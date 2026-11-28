@@ -27,6 +27,10 @@ function fixture({ guest=false, viewer={tenantId:tenant,memberId:member}, limit=
       ? args.p_member!==null||args.p_capability_hash!==capability.hash
       : args.p_member!==member||args.p_capability_hash!==null)) return {error:{code:'PT404'}};
     if(name==='event_funnel_read_session')return {data:structuredClone(state)};
+    if(name==='event_funnel_release_session') {
+      if(!['draft','held','expired','cancelled'].includes(state.session.state))return {error:{code:'PT409'}};
+      state.session.state='cancelled';return {data:{released:true,state:'cancelled'}};
+    }
     if(name==='event_funnel_save_answers') {
       if(args.p_expected_revision!==state.session.revision)return {error:{code:'PT409'}};
       state.session.revision++;state.drafts[args.p_node]=args.p_answers;
@@ -52,7 +56,7 @@ function fixture({ guest=false, viewer={tenantId:tenant,memberId:member}, limit=
     await handler({method,body,headers:{host:'example.test','content-type':'application/json',...headers},socket:{remoteAddress:'127.0.0.1'}},res);
     return res;
   };
-  return {invoke,calls,cookie,capability,getViewerCalls:()=>viewerCalls};
+  return {invoke,calls,cookie,capability,getViewerCalls:()=>viewerCalls,setState:value=>{state.session.state=value;}};
 }
 test('guest capability is high-entropy, host-only, HttpOnly and never returned by read',async()=>{
   const h=fixture({guest:true,viewer:null});
@@ -134,4 +138,20 @@ test('resolver errors never leak attendee information or mutate the original res
   assert.equal(res.code,503);
   assert.equal(JSON.stringify(res.body).includes('Sensitive'),false);
   assert.equal(h.calls.some(([name])=>name==='event_funnel_apply_journey'),false);
+});
+
+test('the owner can release a held reservation; others cannot, and payment-stage sessions are refused',async()=>{
+  const guest=fixture({guest:true,viewer:null});
+  const released=await guest.invoke({action:'release',sessionId:id},{cookie:guest.cookie});
+  assert.equal(released.code,200);
+  assert.deepEqual(released.body,{released:true,state:'cancelled'});
+  assert.equal((await guest.invoke({action:'release',sessionId:id},{cookie:guest.cookie})).code,200);
+  const stranger=fixture({guest:true,viewer:null});
+  assert.equal((await stranger.invoke({action:'release',sessionId:id})).code,404);
+  assert.equal((await guest.invoke({action:'release',sessionId:id,command:{}},{cookie:guest.cookie})).code,400);
+  const paying=fixture();
+  paying.setState('payable');
+  const refused=await paying.invoke({action:'release',sessionId:id});
+  assert.equal(refused.code,409);
+  assert.equal(refused.body.code,'RELEASE_NOT_ALLOWED');
 });

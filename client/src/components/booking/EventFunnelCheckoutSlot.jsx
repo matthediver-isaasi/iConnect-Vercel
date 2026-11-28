@@ -8,6 +8,7 @@ import EventFunnelCart from './EventFunnelCart';
 import EventFunnelVouchers, { EventFunnelDiscountCode, EventFunnelTrainingFund } from './EventFunnelCheckoutFunding';
 import EventFunnelCheckoutPayment from './EventFunnelCheckoutPayment';
 import { checkoutTerminal, useEventFunnelCheckout } from './useEventFunnelCheckout';
+import { markFunnelPaymentStarted } from '@/lib/eventFunnelLeaveGuard.mjs';
 import './EventReservationIntegration.css';
 import './EventFunnelCheckout.css';
 
@@ -59,6 +60,11 @@ function OwnedCheckout({ snapshot, change, refresh, checkoutEligibility, expired
   const confirmationLock = useRef(false);
   const initialized = useRef(false);
   const draftVersion = useRef(0);
+  // Leaving checkout releases places only before a booking is submitted; once
+  // an order exists the places belong to it (and card checks may redirect).
+  useEffect(() => {
+    markFunnelPaymentStarted(snapshot.session.id, Boolean(order) || finalizing);
+  }, [snapshot.session.id, order, finalizing]);
   useEffect(() => {
     if (summary && !initialized.current) {
       initialized.current = true;
@@ -144,6 +150,7 @@ function OwnedCheckout({ snapshot, change, refresh, checkoutEligibility, expired
     const requested = command();
     if (!requested) return;
     confirmationLock.current = true;
+    markFunnelPaymentStarted(snapshot.session.id);
     setFinalizing(true);
     setMessage('');
     try {

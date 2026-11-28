@@ -61,6 +61,15 @@ export function createEventFunnelJourneyService({ db, resolveSelection, validate
       return { ...snapshot, route: readFunnelJourney(snapshot).route,
         membershipOffers: await membershipOffers(db, owner.tenantId, snapshot.graph) };
     },
+    async release(owner) {
+      const { data, error } = await db.rpc('event_funnel_release_session', scope(owner));
+      if (error?.code === 'PT409') {
+        throw new FunnelJourneyError('Payment has started for this reservation, so it cannot be released here.', 'RELEASE_NOT_ALLOWED', 409);
+      }
+      const result = checked({ data, error });
+      if (result.released !== true) throw new FunnelJourneyError('The reservation could not be released.', 'JOURNEY_UNAVAILABLE', 503);
+      return { released: true, state: result.state };
+    },
     async change(owner, command) {
       const snapshot = await read(owner);
       const plan = planFunnelJourneyChange(snapshot, command);

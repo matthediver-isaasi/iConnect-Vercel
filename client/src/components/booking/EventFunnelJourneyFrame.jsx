@@ -2,6 +2,8 @@ import React, { useEffect, useId, useRef, useState } from 'react';
 import { ArrowLeft, Clock3, ShieldCheck } from 'lucide-react';
 import { useEventFunnelJourney } from '../../lib/useEventFunnelJourney';
 import { Button } from '../ui/button';
+import { useInRouterContext } from 'react-router-dom';
+import CheckoutLeaveGuard from './CheckoutLeaveGuard';
 import './EventFunnelJourneyFrame.css';
 
 const monotonicNow = () => performance.now();
@@ -49,6 +51,7 @@ function OwnedJourneyFrame({ sessionId, enabled, sourceLabel, onBack, children, 
     useEventFunnelJourney({ sessionId, enabled });
   const snapshot = enabled && received?.session?.id === String(sessionId).toLowerCase() ? received : null;
   const headingId = useId();
+  const inRouter = useInRouterContext();
   const clock = useRef(null);
   const synced = useRef(null);
   const expiredLatch = useRef(false);
@@ -204,6 +207,7 @@ function OwnedJourneyFrame({ sessionId, enabled, sourceLabel, onBack, children, 
 
   return <section className="event-journey-frame" aria-labelledby={headingId} data-testid="event-funnel-journey-frame"
     data-state={state || (enabled ? 'loading' : 'disabled')}>
+    {inRouter && <CheckoutLeaveGuard sessionId={snapshot?.session?.id} active={held} />}
     <header className="event-journey-frame__header">
       <div className="event-journey-frame__topline">
         <div className="event-journey-frame__identity">

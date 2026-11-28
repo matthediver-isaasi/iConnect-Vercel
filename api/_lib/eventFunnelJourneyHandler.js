@@ -103,12 +103,15 @@ export function createEventFunnelJourneyHandler({ db, resolveTenant, loadViewer,
       requireSameOriginJson(req);
       const body = req.body;
       if (!body || typeof body !== 'object' || Array.isArray(body) || JSON.stringify(body).length > 80000
-        || !uuid(body.sessionId) || !['read', 'change', 'answers'].includes(body.action)) fail('Invalid reservation request.', 'INVALID_REQUEST');
-      const allowed = body.action === 'read' ? ['action', 'sessionId'] : body.action === 'change'
+        || !uuid(body.sessionId) || !['read', 'change', 'answers', 'release'].includes(body.action)) fail('Invalid reservation request.', 'INVALID_REQUEST');
+      const allowed = ['read', 'release'].includes(body.action) ? ['action', 'sessionId'] : body.action === 'change'
         ? ['action', 'sessionId', 'command'] : ['action', 'sessionId', 'nodeId', 'expectedRevision', 'answers'];
       if (Object.keys(body).some(key => !allowed.includes(key))) fail('Unexpected reservation details.', 'INVALID_REQUEST');
       const owner = await requireFunnelOwner({ req, res, db, resolveTenant, loadViewer, sessionId: body.sessionId });
       if (body.action === 'read') return res.status(200).json(publicFunnelSnapshot(await service.read(owner)));
+      // The owner confirmed leaving checkout: give the places back now rather
+      // than when the timer runs out. Refused once payment has started.
+      if (body.action === 'release') return res.status(200).json(await service.release(owner));
       if (body.action === 'change') return res.status(200).json(publicFunnelSnapshot(await service.change(owner, body.command)));
       const snapshot = await service.read(owner);
       const node = snapshot.graph.nodes.find(n => n.id === body.nodeId);

@@ -48,6 +48,10 @@ export function InPageBody({ snapshot, change, pending, refresh, checkoutEligibi
   const stepNode = !atCheckout && current && ['addon', 'event', 'membership'].includes(current.type) ? current : null;
   const modalOpen = Boolean(stepNode && !frozen && !expired && closedNodeId !== stepNode.id);
   const confirmed = snapshot.session.state === 'confirmed';
+  // A released reservation (the visitor chose to leave checkout) is finished:
+  // returning to the event page starts a fresh registration.
+  const released = snapshot.session.state === 'cancelled';
+  useEffect(() => { if (released) onExit?.(); }, [released]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (atCheckout) {
     return <div className="space-y-3" data-testid="event-funnel-in-page-checkout">
