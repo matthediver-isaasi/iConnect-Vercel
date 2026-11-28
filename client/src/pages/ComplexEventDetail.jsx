@@ -1202,6 +1202,7 @@ function BookingSection({ event, sessions, memberInfo, organizationInfo, memberG
       attendees={flatAttendees}
       guestInfo={isGroupEvent ? flatAttendees[0] : undefined}
       guestBookingForSelf={isGroupEvent ? true : undefined}
+      attendeeIsPurchaser={funnelLayout}
       registrationMode="colleagues"
       selectedTicketClass={firstCartTicketClass}
       checkoutTicketClasses={cartItems.map(item => ticketClasses.find(tc => String(tc.id) === String(item.ticketClassId)) || item.ticketClass)}

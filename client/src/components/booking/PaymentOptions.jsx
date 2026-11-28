@@ -493,6 +493,7 @@ function NormalPaymentOptions({
   isGuestCheckout = false,
   guestBookingForSelf = undefined,
   guestInfo = null,
+  attendeeIsPurchaser = false,
   noTicketsForRole = false,
   isSoldOut = false,
   isRegistrationClosed = false,
@@ -619,13 +620,17 @@ function NormalPaymentOptions({
     && (!isComplexEvent || !!event?.member_group_id) && guestBookingForSelf !== undefined;
   const basePurchaserInfo = associationSelfPurchaser || (selfBookingChoiceRequired && guestBookingForSelf === true)
     ? { ...purchaseIdentity(guestInfo), ...normalizePublicInvoicePoAddress(separatePurchaserInfo) } : separatePurchaserInfo;
-  const purchaserInfo = reservation?.purchaser || (reservation?.active ? separatePurchaserInfo : unifiedBooking && isGuestCheckout
+  // Complex-event funnel layout: the single attendee is the person booking, so
+  // a guest is not asked for the same details again as purchaser.
+  const funnelSelfPurchaser = attendeeIsPurchaser && reservation?.active && !reservation?.purchaser
+    && isGuestCheckout && attendees?.length === 1 ? purchaseIdentity(attendees[0]) : null;
+  const purchaserInfo = reservation?.purchaser || funnelSelfPurchaser || (reservation?.active ? separatePurchaserInfo : unifiedBooking && isGuestCheckout
     ? { ...(requiresPurchaserIdentity ? basePurchaserInfo : { ...guestInfo, ...basePurchaserInfo,
         first_name: basePurchaserInfo.first_name || guestInfo?.first_name, last_name: basePurchaserInfo.last_name || guestInfo?.last_name,
         email: basePurchaserInfo.email || guestInfo?.email }), ...unifiedInvoiceSelection.address }
     : basePurchaserInfo);
-  const showPurchaserFields = (reservation?.active && isGuestCheckout) || (requiresPurchaserIdentity
-    && !associationSelfPurchaser && (!selfBookingChoiceRequired || guestBookingForSelf === false));
+  const showPurchaserFields = !funnelSelfPurchaser && ((reservation?.active && isGuestCheckout) || (requiresPurchaserIdentity
+    && !associationSelfPurchaser && (!selfBookingChoiceRequired || guestBookingForSelf === false)));
   const [showStripeModal, setShowStripeModal] = useState(false);
   const [stripeClientSecret, setStripeClientSecret] = useState(null);
   const [stripePaymentIntentId, setStripePaymentIntentId] = useState(null);
@@ -2038,7 +2043,7 @@ function NormalPaymentOptions({
       const purchaser = reservation.purchaser || (memberInfo ? {
         first_name: memberInfo.first_name || '', last_name: memberInfo.last_name || '',
         email: memberInfo.email || '', organization: organizationInfo?.name || memberInfo.organization || '',
-      } : separatePurchaserInfo);
+      } : funnelSelfPurchaser || separatePurchaserInfo);
       if (!purchaser.first_name?.trim() || !purchaser.last_name?.trim()
         || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(purchaser.email || '')) {
         toast.error("Please provide the purchaser's first name, last name and valid email address.");
