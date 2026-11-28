@@ -44,6 +44,7 @@ import TenantEventTimeDisplay from "@/components/events/TenantEventTimeDisplay";
 import { mergeAllocationTicket } from "@/utils/privateTicketAudience";
 import { useTicketViewerKey } from "@/hooks/useTicketViewerKey";
 import { Link, useParams } from "react-router-dom";
+import FunnelStepFallback from "@/components/booking/FunnelStepFallback";
 import { toast } from "sonner";
 import AttendeeList from "../components/booking/AttendeeList";
 import AttendeeOptionsSelector from "../components/booking/AttendeeOptionsSelector";
@@ -270,7 +271,11 @@ export function EventDetailsExperience({
   notifyIframeResize = false,
   debugMode = false,
   allocationToken = null,
+  // Funnel step view: event content only, with the step's choices in place of
+  // the booking column. Unset everywhere else, so normal pages are unchanged.
+  funnelStepPanel = null,
 }) {
+  const stepView = Boolean(funnelStepPanel);
   const ownedReservation = useOwnedEventReservation();
   const ownedGuest = isGuestOwnedReservation(ownedReservation?.snapshot);
   const { memberInfo: browserMemberInfo, organizationInfo: browserOrganizationInfo, memberRole: browserMemberRole, authResolved, sessionValidated, roleStatus, isFeatureExcluded: browserIsFeatureExcluded, reloadMemberInfo, refreshOrganizationInfo } = useMemberAccess();
@@ -422,7 +427,7 @@ export function EventDetailsExperience({
   }, [notifyIframeResize, editorMode, notifyParentResize]);
 
   // Determine if tours should be shown for this user (never in embed mode)
-  const shouldShowTours = !isEmbedMode && !editorMode && memberRole?.show_tours !== false;
+  const shouldShowTours = !isEmbedMode && !editorMode && !stepView && memberRole?.show_tours !== false;
 
   // Check if user has seen this page's tour
   const hasSeenTour = currentMemberInfo?.page_tours_seen?.EventDetails === true;
@@ -515,7 +520,7 @@ export function EventDetailsExperience({
       ticket_classes_configured: true } };
   }, [fetchedEvent, ownedReservation?.offer]);
   const reservation = useEventReservation({ eventId, eventKind: 'simple', viewerKey, selectedTicketIds: selectedTicketClassId ? [selectedTicketClassId] : ['default'],
-    enabled: authResolved && !!event && !editorMode && !allocationToken && event.waiting_list_enabled !== true });
+    enabled: authResolved && !!event && !editorMode && !stepView && !allocationToken && event.waiting_list_enabled !== true });
   const unifiedCapability = useUnifiedBookingCapability({ eventId, viewerId: currentMemberInfo?.id,
     tenantId: currentMemberInfo?.tenant_id || event?.tenant_id,
     enabled: !ownedReservation && authResolved && !!event && (event.waiting_list_enabled === true || !event.program_tag) });
@@ -538,7 +543,7 @@ export function EventDetailsExperience({
   const speakerDisclosure = useEventDisclosure(event?.id, event?.speaker_display_mode);
 
   useEffect(() => {
-    if (editorMode) return;
+    if (editorMode || stepView) return;
     if (event) {
       document.title = event.seo_title || event.title || 'Event';
 
@@ -588,7 +593,7 @@ export function EventDetailsExperience({
     return () => {
       document.title = 'Portal';
     };
-  }, [event, editorMode]);
+  }, [event, editorMode, stepView]);
 
   const { data: eventSessions = [] } = useQuery({
     queryKey: ['event-sessions', event?.id],
@@ -1391,6 +1396,9 @@ export function EventDetailsExperience({
     }
   };
 
+  if (stepView && (isLoading || isSlugLoading || !event)) {
+    return <FunnelStepFallback loading={isLoading || isSlugLoading} panel={funnelStepPanel} />;
+  }
   if (isLoading || isSlugLoading || allocationLoading) {
     return (
       <div className={isEmbedMode
@@ -1806,7 +1814,7 @@ export function EventDetailsExperience({
   };
 
   // Funnel tickets: the journey opens over this page and never navigates away.
-  const inPageJourney = !ownedReservation && !editorMode ? reservation.journeySessionId : null;
+  const inPageJourney = !ownedReservation && !editorMode && !stepView ? reservation.journeySessionId : null;
   const ticketCardShown = isOneOffEvent && !tbcTicketSelectorsHidden
     && (availableTicketClasses.length > 1 || (availableTicketClasses.length === 1 && !!selectedTicketClass));
   const funnelInline = !inPageJourney && reservation.active && !reservation.owned && ticketCardShown
@@ -1874,7 +1882,7 @@ export function EventDetailsExperience({
 
   return (
     <div
-      className={isEmbedMode
+      className={stepView ? "w-full" : isEmbedMode
         ? "w-full event-registration-embed"
         : "min-h-full bg-gradient-to-br from-slate-50 to-blue-50 p-4 md:p-8"}
       onClickCapture={editorMode ? (interactionEvent) => {
@@ -1903,7 +1911,7 @@ export function EventDetailsExperience({
       )}
 
       <div className="max-w-7xl mx-auto">
-        {!isEmbedMode && (
+        {!isEmbedMode && !stepView && (
           <div className="flex items-center justify-between mb-6">
             <Link to={createPageUrl('Events')} className="inline-flex items-center gap-2 text-slate-600 hover:text-slate-900">
               <ArrowLeft className="w-4 h-4" />
@@ -1912,7 +1920,7 @@ export function EventDetailsExperience({
           </div>
         )}
 
-        <div className={`grid gap-8 mb-8 ${embedded ? "event-registration-grid" : "lg:grid-cols-3"}`}>
+        <div className={`grid gap-8 ${stepView ? "" : "mb-8 "}${embedded ? "event-registration-grid" : "lg:grid-cols-3"}`}>
           <div className={`space-y-6 ${embedded ? "event-registration-main" : "lg:col-span-2"}`}>
             {event.image_url && (
               <div className="rounded-xl overflow-hidden shadow-lg aspect-video max-h-[28rem] mx-auto w-full">
@@ -2229,7 +2237,7 @@ export function EventDetailsExperience({
             </Card>
 
             {/* Hide attendees card if no tickets available for user's role, or if CTA override detail-page mode is active */}
-            {!noTicketsForRole && !useCtaOverrideDetailMode && !(waitingListEnabled && isGuestCheckout) && (
+            {!stepView && !noTicketsForRole && !useCtaOverrideDetailMode && !(waitingListEnabled && isGuestCheckout) && (
             <Card className="border-slate-200 shadow-sm">
               <CardHeader className="border-b border-slate-200">
                 <div className="flex flex-col gap-3">
@@ -2669,7 +2677,8 @@ export function EventDetailsExperience({
             )}
           </div>
 
-          <div className={`space-y-6 ${embedded ? "event-registration-sidebar" : "lg:col-span-1"}`}>
+          <div className={`space-y-6 ${embedded ? "event-registration-sidebar" : "lg:col-span-1"}${stepView ? " lg:sticky lg:top-0 lg:self-start" : ""}`}>
+            {stepView ? funnelStepPanel : <>
             {/* Registration closed notice */}
             {isRegistrationClosed && (
               <Card className="border-red-200 bg-red-50 shadow-sm mb-4" data-testid="notice-registration-closed">
@@ -3013,7 +3022,7 @@ export function EventDetailsExperience({
             )}
             </>
             )}
-
+            </>}
           </div>
         </div>
       </div>

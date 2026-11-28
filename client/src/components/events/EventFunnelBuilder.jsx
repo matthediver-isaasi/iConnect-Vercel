@@ -108,8 +108,8 @@ function PurchaseInspector({ node, nodes, graph, catalog, tenantId, update, upda
       Source-ticket mappings: each checked class starts this funnel after normal registration.
       A class can belong to only one published funnel for this event.
     </p>}
-    {node.type === 'addon' && <Suspense fallback={<p className="efb-muted" role="status">Loading add-on presentation…</p>}>
-      <AddonPresentationFields presentation={node.presentation || {}} locked={locked}
+    {['addon', 'event'].includes(node.type) && <Suspense fallback={<p className="efb-muted" role="status">Loading step presentation…</p>}>
+      <AddonPresentationFields presentation={node.presentation || {}} locked={locked} stepType={node.type}
         updatePresentation={updatePresentation} />
     </Suspense>}
     <Field label="Ticket choice at this step"><select aria-label="Ticket choice at this step"

@@ -34,7 +34,7 @@ const bundle = await build({
       b.onResolve({ filter: /^@\// }, args => {
         if (stubs[args.path]) return { path: args.path, namespace: 'fixture' };
         // Child widgets do not participate in lookup/error state.
-        if (args.path.startsWith('@/components/') && !args.path.includes('/ui/') && !args.path.includes('ComplexEventSchedule') && !args.path.includes('EventDisclosure')) {
+        if (args.path.startsWith('@/components/') && !args.path.includes('/ui/') && !args.path.includes('ComplexEventSchedule') && !args.path.includes('EventDisclosure') && !args.path.includes('FunnelStepFallback')) {
           return { path: 'empty', namespace: 'fixture' };
         }
       });
@@ -77,3 +77,29 @@ for (const mode of ['slug', 'id']) {
     container.remove();
   });
 }
+
+test('funnel step view shows the event content with the step choices instead of booking, and keeps choices on errors', async () => {
+  const render = async lookup => {
+    globalThis.loadingTest = { lookup };
+    const container = document.createElement('div');
+    document.body.append(container);
+    const root = createRoot(container);
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } });
+    await React.act(async () => root.render(React.createElement(QueryClientProvider, { client },
+      React.createElement(MemoryRouter, null, React.createElement(Detail, { eventId: 'event',
+        funnelStepPanel: React.createElement('p', { 'data-testid': 'step-panel' }, 'Choices') })))));
+    await React.act(async () => { await new Promise(resolve => setTimeout(resolve, 25)); });
+    return { container, done: async () => { await React.act(async () => root.unmount()); client.clear(); container.remove(); } };
+  };
+  const before = document.title;
+  const shown = await render(async () => ({ id: 'event', title: 'Day two', description: '<p>Programme</p>',
+    start_date: '2030-01-01T09:00:00Z', end_date: '2030-01-01T17:00:00Z', tenant_id: 't' }));
+  assert.ok(shown.container.querySelector('[data-testid="step-panel"]'));
+  assert.match(shown.container.textContent, /Day two/);
+  assert.doesNotMatch(shown.container.textContent, /Back to Events/);
+  assert.equal(document.title, before, 'the host page title is untouched');
+  await shown.done();
+  const failed = await render(async () => { throw Object.assign(new Error('fixture'), { status: 503 }); });
+  assert.ok(failed.container.querySelector('[data-testid="funnel-step-event-fallback"] [data-testid="step-panel"]'));
+  await failed.done();
+});

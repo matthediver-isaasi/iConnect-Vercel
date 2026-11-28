@@ -18,9 +18,9 @@ export function isFunnelImageUrl(value) {
 export function funnelPresentationIssue(node) {
   if (node.presentation === undefined) return null;
   const value = node.presentation;
-  if (node.type !== 'addon' || !value || typeof value !== 'object' || Array.isArray(value)
+  if (!['addon', 'event'].includes(node.type) || !value || typeof value !== 'object' || Array.isArray(value)
     || Object.keys(value).some(key => !['heading', 'bodyHtml', 'imageUrl'].includes(key))) {
-    return 'Modal content is available only for event add-on steps.';
+    return 'Modal content is available only for add-on and further event steps.';
   }
   if (value.heading !== undefined && (typeof value.heading !== 'string' || value.heading.length > 200)) {
     return 'Modal headings must be 200 characters or fewer.';

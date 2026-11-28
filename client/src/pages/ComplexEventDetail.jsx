@@ -52,6 +52,7 @@ import { getEffectiveTicketPrice } from "@/lib/ticketPricing";
 import { getTbcBookingReplacement, isTbcReplacementDisplayActive } from "@/lib/tbcBookingReplacement.mjs";
 import TbcAttendeeControls from "@/components/booking/TbcAttendeeControls.jsx";
 import { Link, useParams } from "react-router-dom";
+import FunnelStepFallback from "@/components/booking/FunnelStepFallback";
 import { toast } from "sonner";
 import { useMemberAccess } from "@/hooks/useMemberAccess";
 import { useEventLogin } from "@/components/auth/useEventLogin";
@@ -1425,7 +1426,11 @@ export function ComplexEventDetailExperience({
   embedded = false,
   editorMode = false,
   allocationToken = null,
+  // Funnel step view: event content only, with the step's choices in place of
+  // the booking column. Unset everywhere else, so normal pages are unchanged.
+  funnelStepPanel = null,
 }) {
+  const stepView = Boolean(funnelStepPanel);
   const ownedReservation = useOwnedEventReservation();
   const ownedGuest = isGuestOwnedReservation(ownedReservation?.snapshot);
   const { memberInfo: sessionMember, organizationInfo: browserOrganizationInfo, isAdmin: browserIsAdmin, authResolved, sessionValidated, roleStatus } = useMemberAccess();
@@ -1667,7 +1672,7 @@ export function ComplexEventDetailExperience({
   }, [speakers, event?.speaker_ids, filteredSessions, speakerSessionsMap]);
 
   useEffect(() => {
-    if (editorMode) return;
+    if (editorMode || stepView) return;
     if (event) {
       document.title = event.seo_title || event.title || 'Event';
       let metaDescription = document.querySelector('meta[name="description"]');
@@ -1679,11 +1684,14 @@ export function ComplexEventDetailExperience({
       metaDescription.content = event.seo_description || event.summary || '';
     }
     return () => { document.title = 'Portal'; };
-  }, [event, editorMode]);
+  }, [event, editorMode, stepView]);
 
   const isLoading = eventLoading || isSlugLoading || sessionsLoading || allocationLoading;
   const tz = event?.timezone || DEFAULT_TIMEZONE;
 
+  if (stepView && (isLoading || !event || (isSlugLookup && slugError) || eventError)) {
+    return <FunnelStepFallback loading={isLoading} panel={funnelStepPanel} />;
+  }
   if (isLoading) {
     return (
       <div className={embedded ? "w-full flex items-center justify-center" : "min-h-screen bg-white flex items-center justify-center"}>
@@ -1738,7 +1746,7 @@ export function ComplexEventDetailExperience({
 
   return (
     <div
-      className={embedded ? "w-full event-registration-embed" : "min-h-screen bg-white"}
+      className={stepView ? "w-full" : embedded ? "w-full event-registration-embed" : "min-h-screen bg-white"}
       onClickCapture={editorMode ? (interactionEvent) => {
         if (interactionEvent.target.closest?.('a, button')) {
           interactionEvent.preventDefault();
@@ -1754,8 +1762,8 @@ export function ComplexEventDetailExperience({
       tabIndex={-1}
     >
       {loginModal}
-      <div className={embedded ? "max-w-7xl mx-auto" : "max-w-7xl mx-auto px-4 py-8"}>
-        {!embedded && (
+      <div className={embedded || stepView ? "max-w-7xl mx-auto" : "max-w-7xl mx-auto px-4 py-8"}>
+        {!embedded && !stepView && (
         <div className="flex items-center justify-between mb-6 gap-2 flex-wrap">
           <Link to="/events" className="inline-flex items-center gap-2 text-slate-600 hover:text-slate-900">
             <ArrowLeft className="w-4 h-4" />
@@ -1798,8 +1806,8 @@ export function ComplexEventDetailExperience({
         </div>
         )}
 
-        <div className={`grid gap-8 mb-8 ${embedded ? "event-registration-grid" : "lg:grid-cols-3 lg:items-start"}`}>
-          <div className={`min-w-0 space-y-6 ${embedded ? "event-registration-main event-registration-scroll" : "lg:col-span-2 lg:sticky lg:top-4 lg:max-h-[calc(100dvh-2rem)] lg:overflow-y-auto lg:pr-2"}`}>
+        <div className={`grid gap-8 ${stepView ? "" : "mb-8 "}${embedded ? "event-registration-grid" : "lg:grid-cols-3 lg:items-start"}`}>
+          <div className={`min-w-0 space-y-6 ${embedded ? "event-registration-main event-registration-scroll" : stepView ? "lg:col-span-2" : "lg:col-span-2 lg:sticky lg:top-4 lg:max-h-[calc(100dvh-2rem)] lg:overflow-y-auto lg:pr-2"}`}>
             {event.image_url && (
               <div className="rounded-xl overflow-hidden shadow-lg aspect-video max-h-[28rem] mx-auto w-full">
                 <img
@@ -2041,11 +2049,12 @@ export function ComplexEventDetailExperience({
             )}
           </div>
 
-          <div className={`space-y-6 ${embedded ? "event-registration-sidebar event-registration-scroll" : "lg:sticky lg:top-4 lg:max-h-[calc(100dvh-2rem)] lg:overflow-y-auto"}`}>
+          <div className={`space-y-6 ${embedded ? "event-registration-sidebar event-registration-scroll" : stepView ? "lg:sticky lg:top-0" : "lg:sticky lg:top-4 lg:max-h-[calc(100dvh-2rem)] lg:overflow-y-auto"}`}>
+            {stepView ? funnelStepPanel : null}
             {/* Task #3508: group events are viewable by everyone but bookable
                 only by members of the linked group — non-members get a
                 join-the-group dialogue instead of the booking section. */}
-            {(() => {
+            {!stepView && (() => {
               const joinGroupGateActive = !!event?.member_group_id && event.group_event_public !== true && (
                 memberInfo
                   ? (myActiveGroupIdsFetched && !(myActiveGroupIds || []).includes(event.member_group_id))

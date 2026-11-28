@@ -14,7 +14,7 @@ export function addonPresentationPatch(current, key, value) {
 
 export function updateAddonPresentationNode(nodes, nodeId, key, value) {
   return (nodes || []).map(node => {
-    if (node.id !== nodeId || node.type !== 'addon') return node;
+    if (node.id !== nodeId || !['addon', 'event'].includes(node.type)) return node;
     const presentation = addonPresentationPatch(node.presentation, key, value);
     if (presentation) return { ...node, presentation };
     const { presentation: ignored, ...rest } = node;

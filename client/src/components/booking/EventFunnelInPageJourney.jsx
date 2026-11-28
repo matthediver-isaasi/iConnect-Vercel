@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { lazy, Suspense, useEffect, useMemo, useState } from 'react';
 import DOMPurify from 'dompurify';
 import { useQuery } from '@tanstack/react-query';
 import { Clock3, Ticket } from 'lucide-react';
@@ -6,6 +6,7 @@ import EventFunnelJourneyFrame from './EventFunnelJourneyFrame';
 import EventFunnelCheckoutSlot from './EventFunnelCheckoutSlot';
 import EventFunnelMembershipOffer, { AcceptedMembershipSummary } from './EventFunnelMembershipOffer';
 import { safeAddonImageUrl } from './addonPresentation.mjs';
+import FunnelStepFallback from './FunnelStepFallback';
 import { readEventFunnelOffer } from '@/hooks/useEventFunnelEntry';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -13,6 +14,11 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { addonSelection, restoreAddonChoices, sourceAttendeePool } from '@/lib/eventFunnelInPage.mjs';
 import { FUNNEL_PRESENTATION_ATTRS, FUNNEL_PRESENTATION_TAGS } from '../../../../shared/eventFunnelPresentation.mjs';
 import './EventReservationIntegration.css';
+
+// The full event page, shown inside a further-event step. Loaded on demand:
+// the event pages themselves import this journey.
+const SimpleEventContent = lazy(() => import('@/pages/EventDetails').then(module => ({ default: module.EventDetailsExperience })));
+const ComplexEventContent = lazy(() => import('@/pages/ComplexEventDetail').then(module => ({ default: module.ComplexEventDetailExperience })));
 
 const sanitize = html => DOMPurify.sanitize(html, {
   ALLOWED_TAGS: FUNNEL_PRESENTATION_TAGS, ALLOWED_ATTR: FUNNEL_PRESENTATION_ATTRS,
@@ -108,7 +114,9 @@ export function InPageBody({ snapshot, change, pending, refresh, checkoutEligibi
     <Dialog open={modalOpen} onOpenChange={open => {
       if (!open && stepNode && !requestLeave?.(() => onExit?.())) setClosedNodeId(stepNode.id);
     }}>
-      <DialogContent className="max-h-[90dvh] max-w-2xl overflow-y-auto p-0" data-testid="journey-step-dialog">
+      <DialogContent className={stepNode?.type === 'event'
+        ? 'max-h-[92dvh] w-[90vw] max-w-[90vw] overflow-y-auto p-0'
+        : 'max-h-[90dvh] max-w-2xl overflow-y-auto p-0'} data-testid="journey-step-dialog">
         {stepNode?.type === 'membership' ? <div className="p-6">
           <DialogHeader className="mb-4">
             <DialogTitle>An offer for your booking</DialogTitle>
@@ -137,10 +145,12 @@ function StepOffer({ snapshot, node, change, disabled, canMutateOffer, requestEr
   const [failure, setFailure] = useState(null);
   useEffect(() => { if (offer && choices === null) setChoices(restoreAddonChoices(pool, offer)); }, [offer, pool, choices]);
 
-  const presentation = node.type === 'addon' && node.presentation ? node.presentation : {};
-  const image = safeAddonImageUrl(presentation.imageUrl) || (node.type === 'event' ? safeAddonImageUrl(offer?.event?.image_url) : '');
+  const presentation = ['addon', 'event'].includes(node.type) && node.presentation ? node.presentation : {};
+  const fullEvent = node.type === 'event';
+  // A further event shows its own page (image included) below the step intro.
+  const image = safeAddonImageUrl(presentation.imageUrl);
   const heading = (typeof presentation.heading === 'string' && presentation.heading.trim())
-    || (node.type === 'event' && offer?.event?.title) || 'An optional extra for your booking';
+    || (fullEvent ? 'An optional event for your booking' : 'An optional extra for your booking');
   const body = typeof presentation.bodyHtml === 'string' ? presentation.bodyHtml : '';
   const single = offer?.selectionMode === 'single';
   const selected = choices || {};
@@ -169,15 +179,7 @@ function StepOffer({ snapshot, node, change, disabled, canMutateOffer, requestEr
     }
   }
 
-  return <article data-testid="journey-step-offer" data-node-type={node.type}>
-    {image && <img src={image} alt="" className="h-48 w-full rounded-t-lg object-cover sm:h-56" data-testid="journey-step-banner" />}
-    <div className="space-y-4 p-6">
-      <DialogHeader>
-        <DialogTitle className="text-xl">{heading}</DialogTitle>
-        <DialogDescription className="sr-only">Choose whether to add this to your booking. Closing this window keeps your reservation unchanged.</DialogDescription>
-      </DialogHeader>
-      {body && <div className="prose prose-sm max-w-none" dangerouslySetInnerHTML={{ __html: sanitize(body) }} />}
-
+  const choicePanel = <>
       {offerQuery.isError ? <div className="event-reservation-notice" role="alert">
         <p>These options could not be loaded. Your reservation has not changed.</p>
         <Button type="button" variant="outline" className="mt-3" onClick={() => offerQuery.refetch()}>Try again</Button>
@@ -229,6 +231,38 @@ function StepOffer({ snapshot, node, change, disabled, canMutateOffer, requestEr
           data-testid="journey-step-continue">Continue</Button>
       </div>
       <p className="text-xs text-muted-foreground">No booking or payment is made until checkout.</p>
+  </>;
+  const intro = <>
+    {image && <img src={image} alt="" className="h-48 w-full rounded-t-lg object-cover sm:h-56" data-testid="journey-step-banner" />}
+    <div className={fullEvent ? 'space-y-3 px-6 pt-6' : 'space-y-4 px-6 pt-6'}>
+      <DialogHeader>
+        <DialogTitle className="text-xl">{heading}</DialogTitle>
+        <DialogDescription className="sr-only">Choose whether to add this to your booking.</DialogDescription>
+      </DialogHeader>
+      {body && <div className="prose prose-sm max-w-none" dangerouslySetInnerHTML={{ __html: sanitize(body) }} />}
+    </div>
+  </>;
+
+  if (fullEvent) {
+    const EventContent = node.event?.kind === 'complex' ? ComplexEventContent : SimpleEventContent;
+    const panel = <div className="space-y-4 rounded-xl border border-slate-200 bg-white p-5 shadow-sm" data-testid="journey-step-choices">
+      <h3 className="text-lg font-semibold">Add this event</h3>
+      {choicePanel}
+    </div>;
+    return <article data-testid="journey-step-offer" data-node-type={node.type}>
+      {intro}
+      <div className="mt-4 border-t bg-slate-50 p-4 sm:p-6" data-testid="journey-step-event">
+        <Suspense fallback={<FunnelStepFallback loading panel={panel} />}>
+          <EventContent eventId={node.event.id} funnelStepPanel={panel} />
+        </Suspense>
+      </div>
+    </article>;
+  }
+
+  return <article data-testid="journey-step-offer" data-node-type={node.type}>
+    {intro}
+    <div className="space-y-4 px-6 pb-6 pt-4">
+      {choicePanel}
     </div>
   </article>;
 }

@@ -19,7 +19,7 @@ before(async () => {
       const event={id:'conference',kind:'simple',tenantId:'fixture'};
       const nodes=[
         {id:'source',type:'source',event,ticketIds:['A'],requires:[],accept:'extra'},
-        {id:'extra',type:'addon',event,ticketIds:['B','C'],requires:['source'],accept:'checkout',skip:'checkout',
+        {id:'extra',type:location.search==='?event=1'?'event':'addon',event,ticketIds:['B','C'],requires:['source'],accept:'checkout',skip:'checkout',
           presentation:{heading:'Join our workshop',imageUrl:'/banner.svg',bodyHtml:'<p><strong>Hands-on learning</strong><script>window.injected=true</script></p>'}},
         {id:'checkout',type:'checkout'}
       ];
@@ -51,8 +51,12 @@ before(async () => {
     plugins: [{ name: 'isolated', setup(b) {
       b.onResolve({ filter: /EventFunnel(JourneyFrame|CheckoutSlot)$/ }, () => ({ path: 'checkout', namespace: 'fixture' }));
       b.onResolve({ filter: /useEventFunnelEntry$/ }, () => ({ path: 'entry', namespace: 'fixture' }));
+      b.onResolve({ filter: /pages\/(EventDetails|ComplexEventDetail)$/ }, () => ({ path: 'eventpage', namespace: 'fixture' }));
       b.onLoad({ filter: /.*/, namespace: 'fixture' }, ({ path: name }) => ({ loader: 'jsx', resolveDir: process.cwd(),
-        contents: name === 'entry' ? `export async function readEventFunnelOffer(session,node){return (await fetch('/offer/'+node)).json();}`
+        contents: name === 'eventpage' ? `function Page({eventId,funnelStepPanel}){return <div data-testid="full-event" data-event={eventId}>
+            <section data-testid="full-event-content">Full event page</section><aside>{funnelStepPanel}</aside></div>;}
+          export const EventDetailsExperience=Page;export const ComplexEventDetailExperience=Page;`
+          : name === 'entry' ? `export async function readEventFunnelOffer(session,node){return (await fetch('/offer/'+node)).json();}`
           : `export default function Checkout(){return <p data-testid="cart">Cart</p>};export const EventFunnelCheckoutSlot=Checkout;` }));
     } }],
   });
@@ -134,5 +138,23 @@ test('a rejected add-on shows its server reason in the modal and keeps the selec
   await page.evaluate(() => { window.rejectNextChoice = false; });
   await dialog.getByTestId('journey-step-continue').click();
   await page.getByTestId('cart').waitFor();
+  await page.close();
+});
+
+test('a further event step shows the step intro above the full event page, with its choices beside it', async () => {
+  const page = await browser.newPage({ viewport: { width: 1400, height: 900 } });
+  await page.goto(origin + '/?event=1');
+  const dialog = page.getByTestId('journey-step-dialog');
+  await dialog.getByTestId('full-event-content').waitFor();
+  assert.match(await dialog.getAttribute('class'), /w-\[90vw\]/);
+  assert.equal(await dialog.getByText('Join our workshop', { exact: true }).count(), 1);
+  assert.equal(await dialog.getByTestId('journey-step-banner').count(), 1);
+  assert.equal(await dialog.locator('strong').first().textContent(), 'Hands-on learning');
+  assert.equal(await dialog.getByTestId('full-event').getAttribute('data-event'), 'conference');
+  const choices = dialog.getByTestId('full-event').getByTestId('journey-step-choices');
+  await choices.getByTestId('journey-step-ticket-B').getByText('Bob B').click();
+  await choices.getByTestId('journey-step-continue').click();
+  await page.getByTestId('cart').waitFor();
+  assert.deepEqual((await page.evaluate(() => window.calls))[0].tickets, [{ id: 'B', quantity: 1 }]);
   await page.close();
 });

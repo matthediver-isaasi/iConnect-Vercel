@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { funnelPresentationIssue, isFunnelImageUrl } from '../../shared/eventFunnelPresentation.mjs';
 import { sanitizeFunnelPresentation } from './eventFunnelPresentation.js';
 
-test('optional presentation preserves legacy steps and validates bounded addon content', () => {
+test('optional presentation preserves legacy steps and validates bounded add-on and further-event content', () => {
   assert.equal(funnelPresentationIssue({ type: 'addon' }), null);
   assert.equal(funnelPresentationIssue({ type: 'addon', presentation: {
     heading: 'Another day?', bodyHtml: '<p><strong>Join us</strong></p>', imageUrl: '/uploads/banner.png',
@@ -12,7 +12,9 @@ test('optional presentation preserves legacy steps and validates bounded addon c
     { bodyHtml: 'a'.repeat(20001) }, { imageUrl: 'javascript:alert(1)' }]) {
     assert.ok(funnelPresentationIssue({ type: 'addon', presentation }));
   }
-  for (const type of ['source', 'event', 'condition', 'checkout', 'membership']) {
+  assert.equal(funnelPresentationIssue({ type: 'event', presentation: { heading: 'Stay for day two', imageUrl: '/day2.png' } }), null);
+  assert.ok(funnelPresentationIssue({ type: 'event', presentation: { imageUrl: 'javascript:alert(1)' } }));
+  for (const type of ['source', 'condition', 'checkout', 'membership']) {
     assert.ok(funnelPresentationIssue({ type, presentation: {} }));
   }
 });
