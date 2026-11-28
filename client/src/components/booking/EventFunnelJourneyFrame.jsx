@@ -59,6 +59,7 @@ function OwnedJourneyFrame({ sessionId, enabled, sourceLabel, onBack, children, 
   const mounted = useRef(true);
   const [, tick] = useState(0);
   const [localError, setLocalError] = useState(null);
+  const leaveControl = useRef(null);
 
   // Revision updates may shorten a hold, never start it over or extend it.
   // Only a successful explicit rereserve below can replace an existing clock.
@@ -178,8 +179,10 @@ function OwnedJourneyFrame({ sessionId, enabled, sourceLabel, onBack, children, 
     aria-label={frozen ? 'Saved event details, read only' : 'Event details'}>
     <div inert={frozen || blocked ? '' : undefined}>{content}</div>
   </fieldset>;
+  // Asks before closing a window while places are held; false means close normally.
+  const requestLeave = after => leaveControl.current?.(after) === true;
   const journey = { snapshot, change, saveAnswers, pending, refresh, checkoutEligibility, renderEventFields, requestError: error,
-    frozen, expired, blocked, canMutateOffer,
+    frozen, expired, blocked, canMutateOffer, requestLeave, holding: held && inRouter,
     timer: timerVisible ? { label: expired ? 'Time ended' : `${timeLabel} remaining`, urgent: seconds <= 300 } : null };
 
   let title = held ? `Your places for ${sourceLabel} are held` : 'Your saved reservation';
@@ -207,7 +210,7 @@ function OwnedJourneyFrame({ sessionId, enabled, sourceLabel, onBack, children, 
 
   return <section className="event-journey-frame" aria-labelledby={headingId} data-testid="event-funnel-journey-frame"
     data-state={state || (enabled ? 'loading' : 'disabled')}>
-    {inRouter && <CheckoutLeaveGuard sessionId={snapshot?.session?.id} active={held} />}
+    {inRouter && <CheckoutLeaveGuard sessionId={snapshot?.session?.id} active={held} controlRef={leaveControl} />}
     <header className="event-journey-frame__header">
       <div className="event-journey-frame__topline">
         <div className="event-journey-frame__identity">

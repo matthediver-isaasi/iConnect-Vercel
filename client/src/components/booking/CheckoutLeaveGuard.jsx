@@ -13,13 +13,25 @@ import { funnelPaymentStarted, leavingDestination, releaseFunnelReservation } fr
  * <BrowserRouter> is not a data router, so blocking is done by hand: a click
  * listener for links and one history entry on top of the page for Back.
  */
-export default function CheckoutLeaveGuard({ sessionId, active }) {
+export default function CheckoutLeaveGuard({ sessionId, active, controlRef }) {
   const navigate = useNavigate();
   const [pendingLeave, setPendingLeave] = useState(null);
   const [releasing, setReleasing] = useState(false);
   const leavingRef = useRef(false);
   const sentinelRef = useRef(null);
   const armed = Boolean(active && sessionId) && !funnelPaymentStarted(sessionId);
+
+  // Closing the checkout or an offer window (X or Escape) is also leaving.
+  // Returns false when nothing is held, so the caller closes as before.
+  useEffect(() => {
+    if (!controlRef) return undefined;
+    controlRef.current = after => {
+      if (!armed || leavingRef.current || funnelPaymentStarted(sessionId)) return false;
+      setPendingLeave({ close: true, after });
+      return true;
+    };
+    return () => { controlRef.current = null; };
+  }, [controlRef, armed, sessionId]);
 
   useEffect(() => {
     if (!armed) return undefined;
@@ -87,7 +99,11 @@ export default function CheckoutLeaveGuard({ sessionId, active }) {
     await releaseFunnelReservation(sessionId);
     setPendingLeave(null);
     setReleasing(false);
-    if (destination.back) window.history.back();
+    if (destination.close) {
+      // Still on this page: let the Back guard tidy its extra history entry.
+      leavingRef.current = false;
+      destination.after?.();
+    } else if (destination.back) window.history.back();
     else if (destination.internal) navigate(destination.path, { replace: Boolean(sentinelRef.current) });
     else window.location.assign(destination.href);
   };

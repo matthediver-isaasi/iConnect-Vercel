@@ -40,7 +40,7 @@ export default function EventFunnelInPageJourney({ sessionId, sourceLabel, onExi
   </div>;
 }
 
-export function InPageBody({ snapshot, change, pending, refresh, checkoutEligibility, frozen, expired, blocked, canMutateOffer, onExit, requestError, timer }) {
+export function InPageBody({ snapshot, change, pending, refresh, checkoutEligibility, frozen, expired, blocked, canMutateOffer, onExit, requestError, timer, requestLeave, holding }) {
   const [closedNodeId, setClosedNodeId] = useState(null);
   const [checkoutClosed, setCheckoutClosed] = useState(false);
   const atCheckout = snapshot.route.atCheckout;
@@ -65,13 +65,17 @@ export function InPageBody({ snapshot, change, pending, refresh, checkoutEligibi
           {confirmed && <Button type="button" variant="outline" onClick={onExit}>Back to event</Button>}
         </div>
       </div>
-      <Dialog open={!checkoutClosed} onOpenChange={open => { if (!open) setCheckoutClosed(true); }}>
+      <Dialog open={!checkoutClosed} onOpenChange={open => {
+        if (!open && !requestLeave?.(() => onExit?.())) setCheckoutClosed(true);
+      }}>
         <DialogContent className="flex max-h-[92dvh] w-[calc(100vw-1.5rem)] max-w-5xl flex-col gap-0 overflow-hidden p-0"
           onInteractOutside={event => event.preventDefault()} data-testid="journey-checkout-dialog">
           <div className="flex flex-wrap items-center gap-x-4 gap-y-1 border-b border-slate-200 bg-white px-6 py-4 pr-14 shadow-sm">
             <DialogHeader className="flex-1 space-y-0.5 text-left">
               <DialogTitle className="text-xl">{confirmed ? 'Booking confirmed' : 'Checkout'}</DialogTitle>
-              <DialogDescription className="max-sm:sr-only">Closing this window keeps your reservation. You can resume from the event page.</DialogDescription>
+              <DialogDescription className="max-sm:sr-only">{holding && requestLeave
+                ? 'Your places are held while you complete checkout.'
+                : 'Closing this window keeps your reservation. You can resume from the event page.'}</DialogDescription>
             </DialogHeader>
             {timer && !confirmed && <span className="event-funnel-cart__timer" data-urgent={timer.urgent}
               data-testid="journey-checkout-timer">{timer.label}</span>}
@@ -101,12 +105,14 @@ export function InPageBody({ snapshot, change, pending, refresh, checkoutEligibi
       <p>Your reservation is waiting for the next step.</p>
       <Button type="button" variant="outline" className="mt-3" onClick={() => refresh()}>Check reservation</Button>
     </div>}
-    <Dialog open={modalOpen} onOpenChange={open => { if (!open && stepNode) setClosedNodeId(stepNode.id); }}>
+    <Dialog open={modalOpen} onOpenChange={open => {
+      if (!open && stepNode && !requestLeave?.(() => onExit?.())) setClosedNodeId(stepNode.id);
+    }}>
       <DialogContent className="max-h-[90dvh] max-w-2xl overflow-y-auto p-0" data-testid="journey-step-dialog">
         {stepNode?.type === 'membership' ? <div className="p-6">
           <DialogHeader className="mb-4">
             <DialogTitle>An offer for your booking</DialogTitle>
-            <DialogDescription>Closing this window keeps your reservation unchanged.</DialogDescription>
+            <DialogDescription>{holding && requestLeave ? 'Your places are held while you decide.' : 'Closing this window keeps your reservation unchanged.'}</DialogDescription>
           </DialogHeader>
           <EventFunnelMembershipOffer node={stepNode} offer={snapshot.membershipOffers?.[stepNode.id]}
             change={change} pending={pending || blocked} />

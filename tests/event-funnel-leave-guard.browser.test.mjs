@@ -15,6 +15,20 @@ before(async () => {
       import {BrowserRouter,Routes,Route,Link} from 'react-router-dom';
       import Guard from './client/src/components/booking/CheckoutLeaveGuard.jsx';
       import {markFunnelPaymentStarted} from './client/src/lib/eventFunnelLeaveGuard.mjs';
+      import {InPageBody} from './client/src/components/booking/EventFunnelInPageJourney.jsx';
+      import {QueryClient,QueryClientProvider} from '@tanstack/react-query';
+      function CheckoutWindow(){
+        const control=React.useRef(null);
+        const [exited,setExited]=useState(false);
+        if(exited)return <h1 data-testid="exited">Event page</h1>;
+        const snapshot={session:{id:'s2',revision:1,state:'held'},serverNow:new Date().toISOString(),
+          graph:{nodes:[{id:'source',type:'source'},{id:'checkout',type:'checkout'}],entry:'source'},
+          route:{route:['source','checkout'],currentNodeId:'checkout',atCheckout:true},holds:[],drafts:{}};
+        return <div><Guard sessionId="s2" active controlRef={control}/>
+          <InPageBody snapshot={snapshot} change={()=>null} refresh={()=>{}} pending={false} frozen={false} expired={false}
+            blocked={false} canMutateOffer={()=>true} checkoutEligibility={{allowed:true}} holding
+            requestLeave={after=>control.current?.(after)===true} onExit={()=>setExited(true)}/></div>;
+      }
       function Checkout(){
         const [paying,setPaying]=useState(false);
         return <div><h1 data-testid="checkout">Checkout</h1>
@@ -27,8 +41,14 @@ before(async () => {
         <Route path="/" element={<Link to="/checkout" data-testid="start">Start</Link>}/>
         <Route path="/checkout" element={<Checkout/>}/>
         <Route path="/other" element={<h1 data-testid="other">Other</h1>}/>
+        <Route path="/window" element={<QueryClientProvider client={new QueryClient()}><CheckoutWindow/></QueryClientProvider>}/>
       </Routes></BrowserRouter>);` },
-    bundle: true, write: false, format: 'esm', outdir: 'out', loader: { '.css': 'css' },
+    bundle: true, write: false, format: 'esm', outdir: 'out', loader: { '.css': 'css' }, jsx: 'automatic',
+    plugins: [{ name: 'isolated', setup(b) {
+      b.onResolve({ filter: /EventFunnelCheckoutSlot$/ }, () => ({ path: 'slot', namespace: 'fixture' }));
+      b.onLoad({ filter: /.*/, namespace: 'fixture' }, () => ({ loader: 'jsx', resolveDir: process.cwd(),
+        contents: 'export default function Slot(){return <p data-testid="cart">Cart</p>};' }));
+    } }],
   });
   const js = output.outputFiles.find(f => f.path.endsWith('.js')).text;
   server = createServer(async (req, res) => {
@@ -103,5 +123,27 @@ test('once payment has started nothing warns or releases', async () => {
   await page.getByTestId('other').waitFor();
   assert.equal(await page.getByTestId('checkout-leave-dialog').count(), 0);
   assert.equal(releases.length, 0);
+  await page.close();
+});
+
+test('the X on the checkout window warns; staying keeps it open; leaving releases and exits', async () => {
+  releases = [];
+  const page = await browser.newPage();
+  const errors = [];
+  page.on('pageerror', e => errors.push(e.message));
+  await page.goto(origin + '/window');
+  const checkout = page.getByTestId('journey-checkout-dialog');
+  await checkout.getByTestId('cart').waitFor();
+  await checkout.getByRole('button', { name: 'Close' }).click();
+  await page.getByTestId('checkout-leave-dialog').waitFor();
+  await page.getByTestId('checkout-leave-stay').click();
+  await page.getByTestId('checkout-leave-dialog').waitFor({ state: 'detached' });
+  assert.equal(await checkout.isVisible(), true);
+  await page.keyboard.press('Escape');
+  await page.getByTestId('checkout-leave-dialog').waitFor();
+  await page.getByTestId('checkout-leave-confirm').click();
+  await page.getByTestId('exited').waitFor();
+  assert.deepEqual(releases, [{ action: 'release', sessionId: 's2' }]);
+  assert.deepEqual(errors, []);
   await page.close();
 });
