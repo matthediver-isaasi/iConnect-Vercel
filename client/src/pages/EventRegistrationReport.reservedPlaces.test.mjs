@@ -9,9 +9,10 @@ const source = readFileSync(new URL('./EventRegistrationReport.jsx', import.meta
 const section = source.slice(source.indexOf('function ReservedPlaces('), source.indexOf('function PaymentMethodBadge('));
 const compiled = await transform(section, { loader: 'jsx', format: 'cjs' });
 const wrapper = ({ children }) => React.createElement('div', null, children);
-const ReservedPlaces = new Function('React', 'Card', 'CardHeader', 'CardTitle', 'CardContent',
-  `${compiled.code}; return ReservedPlaces;`)(React, wrapper, wrapper, wrapper, wrapper);
-const render = reservations => renderToStaticMarkup(React.createElement(ReservedPlaces, { reservations }));
+const Button = ({ children, ...props }) => React.createElement('button', { type: props.type }, children);
+const ReservedPlaces = new Function('React', 'Card', 'CardHeader', 'CardTitle', 'CardContent', 'Button', 'UserPlus',
+  `${compiled.code}; return ReservedPlaces;`)(React, wrapper, wrapper, wrapper, wrapper, Button, () => null);
+const render = (reservations, onSelect) => renderToStaticMarkup(React.createElement(ReservedPlaces, { reservations, onSelect }));
 
 test('reserved places render separately with all commercial details and totals explanation', () => {
   const reservations = [{
@@ -36,7 +37,11 @@ test('reserved places render separately with all commercial details and totals e
   assert.match(html, /not included in attendee or payment totals/);
   assert.equal((html.match(/<tbody>/g) || []).length, 1);
   assert.equal(JSON.stringify(reservations), before);
-  assert.doesNotMatch(html, /<button|<input/);
+  assert.doesNotMatch(html, /<button|<input/, 'read-only without a selection handler');
+  const actionable = render(reservations, () => {});
+  assert.equal((actionable.match(/<button/g) || []).length, 2);
+  assert.match(actionable, /Add attendees/);
+  assert.match(actionable, /Select a reservation to add its attendees/);
 });
 
 test('absent or empty commercial reservations produce no section', () => {
@@ -44,7 +49,8 @@ test('absent or empty commercial reservations produce no section', () => {
 });
 
 test('commercial section stays inside existing authorized successful report branch', () => {
-  const placement = source.indexOf('<ReservedPlaces reservations={reportData?.commercialReservations} />');
+  const placement = source.indexOf('<ReservedPlaces reservations={reportData?.commercialReservations} onSelect={setReservationAllocationId} />');
+  assert.ok(placement > 0);
   assert.ok(placement > source.indexOf('  if (!accessChecked)'));
   assert.ok(placement > source.indexOf('{reportGenerated && !isFetching && !reportError && ('));
   assert.ok(placement < source.indexOf('                Registrations', placement));

@@ -40,6 +40,7 @@ import {
 } from "@/lib/relationshipDisplayLabels";
 import { toast } from "sonner";
 import PublicInvoicePoRegistrations from "@/components/events/PublicInvoicePoRegistrations";
+import ProposalReservationAttendeesDialog from "@/components/events/ProposalReservationAttendeesDialog";
 import { PUBLIC_INVOICE_PO_BILLING_KEY } from "@/hooks/usePublicInvoicePoBilling";
 import PublicInvoicePoFormAnswers from "@/components/events/PublicInvoicePoFormAnswers";
 import EventInvoiceStatus from "@/components/booking/EventInvoiceStatus";
@@ -364,7 +365,7 @@ function RegistrationPricePaid({ attendee }) {
   );
 }
 
-function ReservedPlaces({ reservations }) {
+function ReservedPlaces({ reservations, onSelect }) {
   if (!Array.isArray(reservations) || reservations.length === 0) return null;
 
   return (
@@ -373,6 +374,7 @@ function ReservedPlaces({ reservations }) {
         <CardTitle className="text-base">Reserved places</CardTitle>
         <p className="text-sm text-muted-foreground">
           These are purchased unnamed places, not attendees. They are not included in attendee or payment totals.
+          {onSelect && ' Select a reservation to add its attendees.'}
         </p>
       </CardHeader>
       <CardContent>
@@ -384,16 +386,25 @@ function ReservedPlaces({ reservations }) {
                 {['Event', 'Ticket', 'Proposal number', 'Booking organisation', 'Places'].map(label => (
                   <th key={label} scope="col" className={`pb-3 pr-4 font-medium text-muted-foreground whitespace-nowrap${label === 'Places' ? ' text-right' : ''}`}>{label}</th>
                 ))}
+                {onSelect && <th scope="col" className="pb-3"><span className="sr-only">Actions</span></th>}
               </tr>
             </thead>
             <tbody>
               {reservations.map(reservation => (
-                <tr key={reservation.allocationId} className="border-b last:border-0">
+                <tr key={reservation.allocationId} className={`border-b last:border-0${onSelect ? ' cursor-pointer hover:bg-muted/50' : ''}`}
+                  onClick={onSelect ? () => onSelect(reservation.allocationId) : undefined}
+                  data-testid={`reserved-places-row-${reservation.allocationId}`}>
                   <td className="py-3 pr-4">{reservation.eventName || '—'}</td>
                   <td className="py-3 pr-4">{reservation.ticketName || '—'}</td>
                   <td className="py-3 pr-4">{reservation.proposalNumber || '—'}</td>
                   <td className="py-3 pr-4">{reservation.organizationName || '—'}</td>
                   <td className="py-3 pr-4 text-right tabular-nums">{reservation.places ?? '—'}</td>
+                  {onSelect && <td className="py-2 text-right">
+                    <Button type="button" variant="outline" size="sm" className="whitespace-nowrap"
+                      onClick={event => { event.stopPropagation(); onSelect(reservation.allocationId); }}>
+                      <UserPlus className="mr-1.5 h-4 w-4" />Add attendees
+                    </Button>
+                  </td>}
                 </tr>
               ))}
             </tbody>
@@ -435,6 +446,7 @@ export default function EventRegistrationReport() {
   const canCreateGuestMember = isAccessReady && isAdmin && !isFeatureExcluded("admin.role-management");
   const [guestMemberTarget, setGuestMemberTarget] = useState(null);
   const queryClient = useQueryClient();
+  const [reservationAllocationId, setReservationAllocationId] = useState(null);
   const [accessChecked, setAccessChecked] = useState(false);
   const paymentSettingsQuery = useQuery({
     // Prefix matches Event Settings save invalidation; identity prevents reuse
@@ -2265,7 +2277,9 @@ export default function EventRegistrationReport() {
             </Card>
           </div>
 
-          <ReservedPlaces reservations={reportData?.commercialReservations} />
+          <ReservedPlaces reservations={reportData?.commercialReservations} onSelect={setReservationAllocationId} />
+          <ProposalReservationAttendeesDialog allocationId={reservationAllocationId} open={Boolean(reservationAllocationId)}
+            onOpenChange={value => { if (!value) setReservationAllocationId(null); }} />
 
           <Card>
             <CardHeader className="flex flex-row items-center justify-between gap-4 space-y-0 pb-4">

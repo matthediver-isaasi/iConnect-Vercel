@@ -87,7 +87,9 @@ test('cards and table use the same resolved policy; financial values retain unav
 
 // Render the actual table JSX, including its group-row callbacks, not a replica.
 // Non-financial controls are stubs; row/cell/span markup is left intact.
-const tableSource = source.slice(source.indexOf('<table className="w-full text-sm">'), source.indexOf('</table>') + 8);
+// The registrations table is the first one after the page component starts (Reserved places has its own).
+const tableStart = source.indexOf('<table className="w-full text-sm">', source.indexOf('export default function EventRegistrationReport('));
+const tableSource = source.slice(tableStart, source.indexOf('</table>', tableStart) + 8);
 const compiledTable = transformSync(`const table = (${tableSource});`, { loader: 'jsx', jsx: 'transform' }).code;
 const passthrough = ({ children }) => React.createElement(React.Fragment, null, children);
 const empty = () => null;
