@@ -3,13 +3,11 @@
  * environment variable (inlined at build time by Expo) and falls back to the default
  * below.
  *
- * NOTE: this default points at the preview backend (dev.iconn.app) because the
- * mobile endpoints are not yet deployed to the production site (iconn.app) — the
- * production site returns 404 for /api/auth/mobile-login. Once the backend is
- * published to production, change this back to 'https://iconn.app' (or set
- * EXPO_PUBLIC_API_BASE_URL in a .env file to override without editing code).
+ * Standalone releases use the existing production target, matching .env.example
+ * and the retained legacy production profile. Local overrides are for development
+ * only. Backend release readiness must be verified separately before submission.
  */
-const raw = process.env.EXPO_PUBLIC_API_BASE_URL || 'https://dev.iconn.app';
+const raw = process.env.EXPO_PUBLIC_API_BASE_URL || 'https://iconn.app';
 
 export const API_BASE_URL = raw.replace(/\/+$/, '');
 

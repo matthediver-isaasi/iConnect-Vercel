@@ -1,0 +1,183 @@
+# Apple metadata, privacy audit and reviewer handoff
+
+**Draft, not submitted.** Owner approval and actual release-build evidence are
+required. No approved icon/splash, screenshots, support/privacy URLs, reviewer
+account, synthetic QR or Apple app ID was supplied during preparation.
+
+## Proposed listing copy
+
+**Name:** iConnect Check-In  
+**Subtitle:** Event check-in for staff  
+**Suggested primary category:** Business (owner to confirm)  
+**Keywords:** event,check-in,staff,attendance,QR  
+**Version:** 1.0.0, subject to existing App Store Connect history  
+**Price/territories/copyright/seller/age rating:** owner to supply/approve
+
+**Description draft**
+
+> iConnect Check-In helps authorised staff manage arrival at their
+> organisation's in-person events.
+>
+> Sign in with your existing iConnect staff account, select an organisation
+> and event, and scan attendee check-in QR codes with your device camera.
+> View attendee and ticket details, mark arrivals, undo a check-in with a
+> reason, and monitor arrival totals. Multi-session events include session
+> selection.
+>
+> An existing iConnect account with check-in permission and an internet
+> connection are required. This is a staff operations app, not an attendee
+> registration or ticket-purchasing app. There is no offline scanning queue.
+
+Do not claim public account creation, offline support, ticket sales, Apple
+endorsement, restricted downloading or an approved unlisted link.
+
+### URLs and branding — release blockers
+
+| Requirement | Current state / acceptance |
+| --- | --- |
+| Support URL | **Pending**. Owner supplies public HTTPS page with real support contact, app name, staff login/network/camera help; verify unauthenticated and mobile access. |
+| Privacy URL | **Pending**. Owner supplies public HTTPS policy covering this app, controller/processor roles, data use/retention/rights and service providers; verify unauthenticated access. |
+| In-app policy access | No privacy/support link was found in the audited mobile screens. Resolve Apple's in-app privacy-policy accessibility requirement in an owner-approved follow-on before submission; do not claim a listing URL alone satisfies it. |
+| Icon | Existing 1024×1024 solid-colour placeholder. Owner supplies/approves recognisable branded opaque PNG; no alpha, no pre-rounded corners. |
+| Splash | Existing solid-colour placeholder. Owner supplies/approves branded replacement and confirms launch appearance on iPhone/iPad. |
+| Screenshots | Not captured. Use actual candidate UI, synthetic data only; never fabricated proof or real attendee information. |
+
+### Screenshot capture plan
+
+Tablet support remains enabled, so iPad screenshots and testing are required.
+Apple currently lists iPhone Dynamic Island medium-display screenshots
+(e.g. **1206×2622** or **1179×2556** portrait) and **13-inch iPad**
+(**2064×2752** or **2048×2732** portrait). Confirm sizes accepted by App Store
+Connect at submission and follow device scaling rules. Include 1–10 images per
+required size, PNG/JPEG without alpha. Capture in portrait to match app orientation.
+
+Suggested sequence for each supported family:
+
+1. Staff login (no entered credentials; no personal autofill).
+2. Synthetic organisation/event selection.
+3. Synthetic multi-session event/session selection.
+4. Camera scanner with no real-world personal information in frame.
+5. Resolved synthetic attendee and ticket details.
+6. Synthetic marked attendance and counter (not real attendance evidence).
+
+Store raw captures, device/build details and owner approvals privately, outside
+publishing source. A simulator capture can be a screenshot asset; it cannot
+prove physical camera or signed-device behaviour.
+
+## Source-based privacy inventory
+
+Inspected mobile dependencies, fetch client, SecureStore, auth context, scanner,
+attendee details, mobile login/logout, session creation and check-in service.
+This is **not** a final App Privacy declaration or a backend-provider retention
+audit. Apple's “collected” means transmitted off device and accessible beyond
+servicing the request; purely on-device data differs. Disclose retained data
+even if used only for app functionality. Confirm final App Store Connect
+categories, linkage and purposes with the privacy owner.
+
+| Flow / source evidence | Observed behaviour | Disclosure decision still required |
+| --- | --- | --- |
+| Login email/password (`AuthContext`, `api.ts`, mobile-login) | Sent over HTTPS; password retained only in memory for pending organisation selection. Backend verifies password hashes and updates login/lockout evidence. Logs include login email, tenant and success/failure. | Contact Info → Email, Identifiers → User ID and retained login/security evidence, linked to staff identity, app-functionality/security purpose. Do not call this “Data Not Collected.” Confirm password/request-body redaction at all providers. |
+| Auth session (`storage.ts`, session backend) | Opaque bearer token + user/tenant metadata in OS secure storage; server session retained with expiry (default seven days). No app-level persisted password. | Confirm server retention/cleanup and provider logs. Keychain can survive reinstall; uninstall is not proof of server logout. Do not expose session values in evidence. |
+| QR (`ScannerScreen`, `api.ts`) | Camera decodes QR on device. Only extracted token is sent in a GET query, then in mark/undo POST. No code to save/upload camera images, take photos or record audio. | QR token can identify an attendee/booking; review access logs/query-string retention. Do not assume “not collected” solely because camera frames stay local. No Photos/Videos or Audio collection found in app code. |
+| Attendance (`checkinService`) | Server persists attendee arrival timestamp and actor label; undo persists reversal timestamp/actor/reason. Free-text reason is transmitted. | Identifiers + appropriate Usage Data / Other User Content categories, linked to staff/attendee records, app functionality. Confirm actual retention and audit policy. |
+| Attendee details / dashboard | API returns names/emails, booking/ticket/event/session data, dietary/allergy/accessibility details and flags; UI displays these in memory. Dashboard may return profile-photo URLs even though this component does not render photos. React Query is in-memory, no disk persistence configured. | Data downloaded for display is not automatically new collection from the device. Nevertheless explain existing backend processing and assess health/sensitive information (allergies/disability/flags), linkage and any returned/persisted use. Never blanket-claim no sensitive data. |
+| Network / providers | Native HTTPS fetch to configured API; backend database, hosting and logging services process requests. No direct advertising, analytics, location, contacts, IDFA, push or crash-reporting SDK integration found in mobile source. | Confirm final native dependency graph and backend/processor IP, user-agent, crash/performance logs, purposes and retention. Source absence is not a guarantee about the signed binary or providers. |
+
+**Provisional only:** observed operations serve app functionality, not advertising
+or cross-company tracking. No tracking SDK was identified, so do not add an ATT
+prompt speculatively; owner must confirm tracking answers after checking all
+partners. Do not mark every hypothetical data category as collected either:
+distinguish displayed backend data, retained uploads and provider telemetry.
+
+### Camera and SDK manifests
+
+- Camera purpose: “This app uses the camera to scan attendee check-in QR codes
+  at the event door.” Request occurs in scanner, not login.
+- Config now opts out of the camera plugin's unused microphone permission
+  and Android audio recording. No microphone functionality was removed.
+- `expo-camera`, `expo-secure-store`, Expo modules and React Native ship native
+  code. Inspect included privacy manifests/required-reason API declarations
+  and the aggregated **actual release archive** privacy report before upload.
+  Local JS export is not privacy-manifest validation.
+- SecureStore uses platform storage/crypto and HTTPS uses OS transport. No
+  custom cryptography was found in application code. Owner must determine
+  export-compliance classification and any required documentation from the
+  final binary and Apple's questions. No exemption was asserted in app.json.
+- No registration/account creation UI was found. Reassess Apple's account
+  deletion rules if account creation is later added; staff access provisioning
+  and privacy/data-rights support must be documented now.
+
+## Reviewer access and isolated fixture brief
+
+**Not provisioned.** Owner must approve an ordinary review account and fixture
+tenant; do not create one in a real client tenant or bypass existing auth/RBAC.
+
+1. Use a dedicated synthetic organisation, least-privilege staff role with
+   `events.event-checkin`, one simple in-person event and one multi-session
+   in-person event. Use valid dates/visibility and session eligibility so they
+   appear in the normal picker. Add a second synthetic organisation only if
+   needed to demonstrate organisation choice.
+2. Create fictional attendee bookings with synthetic dietary/allergy/flag
+   examples, a fresh QR, a checked-in QR and invalid/other-tenant/online-event
+   negative cases. No real attendee QR token may be used.
+3. Authorise test-only mark/undo explicitly and verify it cannot trigger real
+   client messages, CPD, payments, reports or attendance side effects. Preserve
+   the ordinary endpoint's tenant and role checks.
+4. Deliver username/password **only** through Apple's App Review Information
+   secure fields and an approved secure owner channel. Put synthetic QR fixture
+   attachments/instructions in the review submission, never in public metadata,
+   repository, build, screenshots with credentials, or chat.
+5. Record who refreshes/maintains credentials and future-dated synthetic events
+   through the review period, how reviewers can contact support, and how access
+   is revoked after review. No automatic lockout bypass.
+
+### Proposed Review Notes
+
+> This final app is intended for **Unlisted App distribution**. Please do not
+> treat it as intended for searchable public discovery. A separate unlisted
+> distribution request will be submitted after this App Review submission.
+>
+> iConnect Check-In is for authorised client organisation staff performing
+> in-person event operations. Anyone may download the binary if they obtain
+> its eventual link, but only existing authenticated staff with check-in
+> permission may access event data. There is no public sign-up, purchasing or
+> offline mode.
+>
+> Use the demo credentials supplied in App Review Information. The owner will
+> supply the synthetic organisation, simple event, multi-session event/session
+> names and synthetic QR attachment before submitting these notes. Sign in,
+> choose the supplied organisation if prompted, select an event/session,
+> permit the camera and scan the provided QR from a second screen or printout.
+> Review the attendee/event/session shown, mark attendance, scan again to
+> observe already-checked-in status, and undo with a test reason. Select
+> “Scan next” for another code; arrival counters refresh after operations.
+> Sign out to switch organisation. All review records must be synthetic.
+>
+> An internet connection and camera-enabled iPhone/iPad are needed for the
+> scan flow. If camera permission was denied, enable it in iOS Settings.
+> No microphone or photo-library access is needed. If the supplied access or
+> fixtures fail, contact the owner-provided review contact.
+
+Replace the fixture-supply sentence with real **synthetic** fixture names before
+submission. Do not submit these notes with missing access, missing QR codes or
+blank contact details. Keep the version manually held until both approvals.
+
+### Proposed unlisted-request rationale
+
+> The app supports event door operations by staff of client organisations using
+> iConnect. It is not useful to the general public: it requires a pre-existing
+> authorised staff login and tenant check-in permission. Clients need a standard
+> App Store installation link on managed or personally owned devices without
+> registering device identifiers. Authentication, not secrecy of the link,
+> protects event/attendee information.
+
+Owner supplies actual audience size, regions, participating organisations and
+business relationship details requested by Apple's form. Do not invent them.
+
+## Official references (checked 30 November 2026)
+
+- [App Privacy definitions](https://developer.apple.com/app-store/app-privacy-details/)
+- [App Review Guidelines, including privacy policy](https://developer.apple.com/app-store/review/guidelines/)
+- [Screenshot specifications](https://developer.apple.com/help/app-store-connect/reference/app-information/screenshot-specifications/)
+- [Encryption/export compliance](https://developer.apple.com/help/app-store-connect/manage-app-information/overview-of-export-compliance/)
+- [TestFlight overview](https://developer.apple.com/help/app-store-connect/test-a-beta-version/testflight-overview/)

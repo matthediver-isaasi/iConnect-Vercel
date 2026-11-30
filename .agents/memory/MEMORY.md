@@ -163,8 +163,6 @@
 - [Member note document privacy](member-note-document-privacy.md) — tenant-wide file access is insufficient for admin CRM notes; protect every signing path.
 - [GFI Role Alignment preservation](gfi-role-alignment-policy.md) — one approved display-label correction retains its original stored value; no broader merging or synchronization authority.
 - [Shared article preview boundary](article-preview-boundary.md) — password access is server-verified and uncached; shared atomic rate counters use a separate namespace.
-- [Validation thread pressure](validation-thread-pressure.md) — concurrent suites can exhaust Node worker threads; rerun affected commands sequentially to distinguish resource failures.
-- [Node test runtime](node-test-runtime.md) — native navigator and mixed CommonJS/ESM React Query contexts can cause harness-only failures.
 - [Project list reorder locking](project-list-reorder-locking.md) — complete-set validation must serialize with legacy create/archive/delete writers, not just other reorders.
 - [Project description images](project-description-images.md) — retain plain-text compatibility; image references resolve only within the task and removal does not delete shared attachments.
 - [Xero tracking whitespace](xero-tracking-whitespace.md) — provider trimming can cause false invoice mismatches; verify existing invoices rather than recreating them.
@@ -197,3 +195,4 @@
 - [event_email has no tenant_id](event-email-no-tenant-column.md) — live table lacks it; harness fixtures adding it hid funnel confirmation/reminder failures.
 - [Event funnel release gate](event-funnel-release-gate.md) — each publish pauses funnel workers until verified_release matches the live commit.
 - [role table optional columns](role-optional-columns.md) — live role has no requires_organization; never select it by name, missing means not required.
+- [Check-in iOS release authority](checkin-ios-release-authority.md) — unlisted only; no public release before both approvals, and mobile build roots do not isolate publishing archives.

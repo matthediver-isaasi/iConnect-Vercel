@@ -18,3 +18,4 @@ private/bnms-nmc-customer-import/
 
 # Private operational exports and retained audit evidence.
 /generated-artifacts/
+/.local/recovery/iconnect-mobile-release/

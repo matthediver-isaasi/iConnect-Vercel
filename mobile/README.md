@@ -1,127 +1,117 @@
-# iConnect Check-In (mobile)
+# iConnect Check-In
 
-A standalone **Expo / React Native** app (iOS + Android) for event door check-in.
-Staff sign in with their iConnect credentials, pick an organisation and event,
-scan attendee QR codes, view attendee details (ticket, dietary, allergies, flags),
-mark/undo attendance, and watch a live "X of Y arrived" counter.
+Existing standalone Expo / React Native staff check-in app, isolated from the
+Vercel website. Online only; no offline queue. Its existing login, organisation
+selection, event/session selection, QR scanner, attendee details, mark/undo and
+10-second attendance counter have not been redesigned.
 
-This is a **separate subproject**. It is intentionally isolated from the Vercel web
-build — it has its own `package.json` and is not referenced by the web app. It talks
-to the existing iConnect REST API over HTTPS using bearer-token auth.
+## Release status: preparation only — NOT ready to submit
 
-> Online-only. There is no offline queue in v1 — the device needs network access at
-> the door.
+The intended iOS distribution is **Unlisted App Store distribution**, not public
+search, ad-hoc provisioning or an Expo Go installation. After **both** App Review
+and Apple's separate unlisted approval, clients install the standalone app from
+an App Store link, without Expo Go or registering device IDs. Anyone with that
+link can download it; authenticated tenant/staff permissions still control use.
 
-## Prerequisites
+No signed build, TestFlight pilot, physical-device test, Apple submission,
+approval or final installation link is claimed by this preparation.
 
-- **Node.js 18+** and **npm**.
-- **Expo CLI** (run via `npx expo`, no global install needed).
-- The **Expo Go** app on your phone for quick testing (development), OR a custom dev
-  build / store build for production (see "Builds").
-- For store builds: an **Expo (EAS) account** (`npx eas login`).
-- **App store accounts** (only needed to publish):
-  - Apple Developer Program — ~$99/year.
-  - Google Play Developer — one-time $25.
+Start with:
 
-## Setup
+- [Owner checklist and publishing safeguards](release/OWNER-CHECKLIST.md)
+- [Draft metadata, privacy audit and reviewer handoff](release/APPLE-REVIEW.md)
+- [Local evidence and physical-device test record](release/VERIFICATION.md)
 
-```bash
+## Local setup / checks
+
+Use **pnpm 10.26.1** (pinned in this subproject). This is a separate install root:
+there is no root pnpm workspace. Do not convert the website's package manager.
+SDK **54**, React **19.1.0** and React Native **0.81.5** are retained. Use a
+Node runtime supported by SDK 54; local verification records its actual runtime
+and is not proof of the remote builder's runtime.
+
+```sh
 cd mobile
-npm install
-cp .env.example .env   # then edit if you need a non-production API
+pnpm install --frozen-lockfile
+pnpm run typecheck
+CI=1 pnpm exec expo install --check
+pnpm exec expo config --type public
+node --test scripts/release-source.test.mjs
 ```
 
-### Environment
+Development previews must use a configured mobile workflow / device preview.
+This legacy subproject is not yet a registered mobile artifact; the website's
+Run workflow is unchanged. Do not assume its web preview is a native preview.
+The iOS camera flow requires a physical device. Current stock Expo Go
+compatibility must be checked separately; do not upgrade SDKs just to prepare a
+release.
 
-| Var | Default | Purpose |
-| --- | ------- | ------- |
-| `EXPO_PUBLIC_API_BASE_URL` | `https://iconn.app` | Base URL of the iConnect API. Point at `https://dev.iconn.app` for the preview backend. |
+### Backend and authentication
 
-`EXPO_PUBLIC_*` vars are inlined into the JS bundle at build time, so rebuild after
-changing them. No secrets live in the app — the only credential is the bearer token,
-which is obtained at login and stored in the OS secure keystore (`expo-secure-store`).
+`EXPO_PUBLIC_API_BASE_URL` defaults to the existing intended production target,
+`https://iconn.app`, matching `.env.example` and the retained legacy production
+profile. The earlier source fallback to `dev.iconn.app` conflicted with those
+settings; it is now consistent. This is **not** evidence that production mobile
+endpoints are deployed or ready. Verify that before building. A development
+override may use an isolated approved test backend.
 
-## Run (development)
+`EXPO_PUBLIC_*` values are embedded in the bundle and are **not secrets**.
+Never put Apple/Expo credentials, service keys or reviewer passwords in them.
+Do not copy the website's environment into the mobile project.
 
-```bash
-npm run start      # Expo dev server + QR code
-npm run ios        # open iOS simulator (macOS only)
-npm run android    # open Android emulator
+- Login: `POST /api/auth/mobile-login`; multi-organisation login asks for a
+  selection and repeats login with `tenantId`.
+- Existing opaque bearer session is stored with user/tenant metadata in
+  `expo-secure-store`; passwords are not persisted (temporarily held in memory
+  during organisation selection).
+- Requests use `Authorization: Bearer …`; server expiry and permissions remain
+  authoritative. `401` handling returns to login.
+- Event operations use `/api/admin/event-checkin`. The selected event/session
+  sets context/counters; the scanned token resolves its own event/session.
+  Do not assume the picker restricts which same-tenant code can be resolved.
+- Sign out clears local credentials then attempts server revocation. If offline,
+  server revocation may not complete; this is not an offline attendance mode.
+- To switch organisations, sign out and sign in again.
+
+## Publishing boundaries
+
+Use the **supported Replit Expo Launch flow**, subject to the blockers in the
+owner checklist. Do not revive the old manual CLI build/submit instructions.
+`eas.json` is retained as historical configuration, not an Expo Launch input;
+its internal profiles are not a client installation solution. Obsolete CLI
+build shortcuts have been removed.
+
+`app.json` stays static. Name `iConnect Check-In`, bundle ID `app.iconn.checkin`,
+scheme and tablet support are preserved. Build number `1` is only an initial
+local value: compare App Store Connect history before the first authorized
+build and verify the final signed number. The invalid placeholder project ID
+was removed, **not replaced with a guessed account/project**.
+Camera-only permissions and HTTPS transport are explicit in static configuration;
+the signed binary still needs independent permission/transport verification.
+
+**Do not launch from this mixed website repository yet.** Expo Launch archives
+the publishing fork, not just `mobile/`, and ignores `.easignore` and
+`.replitignore`. `.vercelignore` protects Vercel only. A narrow asset glob does
+not protect the publishing source archive.
+
+For an inspectable local-only source candidate, run from the repository root:
+
+```sh
+node mobile/scripts/release-source.mjs
+# Optional: write once to an ignored directory; refuses an existing output.
+node mobile/scripts/release-source.mjs --write
 ```
 
-Scan the dev-server QR with Expo Go (or the dev build) to load the app. The QR-code
-scanning feature requires a **real device** — simulators have no camera.
+This allowlists only required mobile source/config/lockfile and known images,
+rejects symlinks/unexpected source files/private-key signatures, and hashes
+each file. It excludes environment files, tenant exports, backend files,
+operational evidence, credentials, dependencies and recovery data. It does
+**not** certify an actual Launch archive or scan for every possible secret.
+Inspect content before any transfer. The output is a handoff source candidate,
+not a new app, a signed binary or permission to upload.
 
-## How it works
+## Artwork
 
-1. **Login** (`POST /api/auth/mobile-login`) returns either a bearer token or, for
-   multi-org accounts, a list of organisations to choose from. Selecting one re-calls
-   login with `tenantId`.
-2. The token is sent as `Authorization: Bearer <token>` on every request and is
-   persisted in the secure keystore so the session survives app restarts.
-3. **Events** come from `GET /api/admin/event-checkin?action=events`. Simple events go
-   straight to the scanner; complex (multi-session) events first show a session picker.
-4. **Scanner** uses `expo-camera` to read a QR code, extracts the `token` query param,
-   resolves it (`GET ...?token=`), shows attendee details, and posts `mark` / `undo`.
-5. The **counter** polls `GET ...?eventId=&eventType=&sessionId=` every 10s and refetches
-   immediately after each mark/undo.
-6. Any `401` response clears the stored session and returns the user to the login screen.
-
-To switch organisations after login, sign out and sign back in (v1 behaviour).
-
-## Builds (EAS)
-
-Set your EAS project id in `app.json` (`expo.extra.eas.projectId`) first, then:
-
-```bash
-npx eas login
-npx eas build:configure          # one-time, if needed
-npm run build:ios                # eas build --platform ios --profile production
-npm run build:android            # eas build --platform android --profile production
-```
-
-Profiles live in `eas.json`. The `preview` profile produces an internally
-distributable build; `production` produces store-ready binaries.
-
-### Submitting to the stores
-
-```bash
-npx eas submit --platform ios
-npx eas submit --platform android
-```
-
-You will need the store accounts listed under Prerequisites and the usual store
-metadata (screenshots, privacy policy, etc.).
-
-## Assets
-
-`assets/icon.png`, `assets/adaptive-icon.png`, and `assets/splash.png` are solid-colour
-**placeholders**. Replace them with real branded artwork before submitting to the stores
-(1024×1024 for the icon).
-
-## Project layout
-
-```
-mobile/
-  App.tsx                  # providers + root navigator
-  app.json                 # Expo config (perms, bundle ids, icons)
-  eas.json                 # EAS build profiles
-  src/
-    config.ts              # API base URL + poll interval
-    theme.ts               # dark palette + spacing/radius tokens
-    types.ts               # API response types
-    config/                # (n/a)
-    lib/
-      api.ts               # fetch client, ApiError, extractToken, endpoints
-      storage.ts           # secure-store session persistence
-    context/AuthContext.tsx
-    navigation/            # RootNavigator + param types
-    components/            # Button, Screen, AttendeeDetails
-    screens/               # Login, OrgSelect, EventList, SessionSelect, Scanner
-```
-
-## Notes / constraints
-
-- Does **not** modify the shared auth layer or the existing web check-in pages.
-- Native `fetch` is not subject to CORS, so no backend changes were required.
-- Type-check with `npm run typecheck`.
+Existing icon/splash assets are solid-colour placeholders, **not approved
+submission artwork**. Retain until the owner approves branded replacements.
+Do not manufacture device screenshots or expose real attendee records.

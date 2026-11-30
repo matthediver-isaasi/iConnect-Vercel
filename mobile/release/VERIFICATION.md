@@ -1,0 +1,154 @@
+# Release verification record
+
+Date: **30 November 2026**. Outcome: **local preparation verified; release held**.
+This document is not an Apple approval or physical-device certificate.
+
+## Local checks actually performed
+
+Environment: Linux, Node **24.22.3**, pnpm **10.26.1**.
+Independent install root: `mobile/`; website dependencies/lockfile untouched.
+No initial mobile lockfile or installed dependency tree existed. The first
+resolution stayed within existing declared dependency ranges. SDK remains 54
+(resolved Expo **54.0.38**), React **19.1.0**, React Native **0.81.5**.
+Remote Launch runtime / Xcode / signing inputs are **not verified**.
+
+| Check | Actual result |
+| --- | --- |
+| Frozen pnpm install | Passed in mobile and a separate fresh allowlisted source directory |
+| SDK-selected dependency check | Passed: `CI=1 pnpm exec expo install --check` |
+| TypeScript | Passed: `pnpm run typecheck`, including the fresh source copy |
+| Static Expo public configuration | Passed; expected name, bundle ID, initial build number, camera plugin and tablet support |
+| Expo configuration introspection | Passed without generating native projects; effective iOS camera purpose present, microphone purpose absent, arbitrary HTTP loads disabled |
+| Release-source regression checks | **4 passed**: allowlist boundaries, source symlink rejection, asset-directory symlink rejection and static identity/config/lockfile contract |
+| iOS JavaScript/Hermes export | Passed in mobile and independently in the fresh source copy, **888 modules**, ~2.43 MB |
+| Android JavaScript/Hermes export | Passed as a preservation check only, **886 modules**, ~2.44 MB; no Android publishing work |
+| Mobile-only source candidate | **27 files**, **292,791 bytes**, individual SHA-256 inventory produced; copy hashes matched |
+| Lockfile portability | No internal registry URLs or local dependency sources found in the mobile lockfile |
+| Original package recovery | Retained pre-change manifest matched original repository JSON; no original mobile lockfile existed |
+| Whitespace/diff check | `git diff --check` passed |
+| Native visual / Expo Go / signed-in UI | **Not verified** |
+| Existing website preview | Opened; showed “Public API Error (404): Tenant not found.” This is not a mobile preview and provides no native verification. No website/runtime/database remediation was attempted. |
+
+### Demonstrated blockers repaired
+
+- Expo's installed-SDK resolver identified `babel-preset-expo` 13 as
+  incompatible with SDK 54. Used `expo install --fix` under pnpm; now
+  **54.0.12**. No SDK major upgrade or unrelated dependency upgrade was made.
+- The legacy `node_modules/expo/AppEntry.js` entry failed iOS bundling because
+  its relative `../../App` lookup followed pnpm's isolated package layout.
+  A local `index.js` calls Expo's normal `registerRootComponent(App)`.
+  Both platform exports then passed, including the fresh source copy.
+- The source fallback targeted the development backend, while the documented
+  and production-profile target was `https://iconn.app`. The default now
+  matches that intended production target. Actual backend readiness remains
+  a separate release gate; no authenticated requests were made to production.
+
+No screen, auth, tenant selection, QR parser, mark/undo, backend permission,
+attendance service or polling behaviour was rewritten.
+
+### Evidence identifiers
+
+These identify local outputs, **not a native IPA, signed release or upload**:
+
+- Mobile lockfile SHA-256:
+  `ca749d4ab4367e38bef421fd96c37875e96d9ac1c1d5039eaa0368a1249c28cd`
+- Fresh-copy iOS Hermes SHA-256:
+  `2b4b13e806a3898edf048170c34e56b20bec58df927a7857f75e71aca8d9723a`
+- Fresh-copy Android Hermes SHA-256:
+  `8eef1ce009dde445281a8bf9fc942da773a01ab771dd81807dde449a324d2a6d`
+
+Ignored local outputs live under `generated-artifacts/`: source manifest,
+introspected config, source candidate and bundle exports. They are not retained
+as committed release artifacts or safe inputs for a whole-project upload.
+After changing source/config/lockfile, regenerate relevant evidence. The local
+source exporter refuses to overwrite an old candidate: use a fresh reviewed
+working copy rather than merging stale output.
+
+SDK source inspection found React Native's privacy manifest with file timestamp
+reason `C617.1`, UserDefaults reason `CA92.1` and tracking false. No standalone
+`.xcprivacy` files were found in the inspected installed camera/SecureStore
+package trees. This is **not** a missing-manifest diagnosis or final compliance
+pass: native aggregation and required-reason usage must be checked against the
+actual release archive. Camera/SecureStore podspecs declare iOS **15.1** minimum;
+confirm the final app's actual minimum OS in native build evidence.
+
+## Repeat the focused checks
+
+From `mobile/`:
+
+```sh
+pnpm install --frozen-lockfile
+CI=1 pnpm exec expo install --check
+pnpm run typecheck
+node --test scripts/release-source.test.mjs
+pnpm exec expo config --type public
+pnpm exec expo config --type introspect --json
+CI=1 pnpm exec expo export --platform ios --max-workers 2 --output-dir ../generated-artifacts/checkin-ios-bundle
+CI=1 pnpm exec expo export --platform android --max-workers 2 --output-dir ../generated-artifacts/checkin-android-bundle
+```
+
+These are local configuration/bundle operations, not prebuild, native builds,
+signing, submission or publishing. No full doctor run, paid build, Apple/Expo
+login, account change, API credential access or deployment was performed.
+
+## Physical-device / TestFlight plan — all NOT RUN
+
+Owner must name a tester, approve isolated test data and provide secure access
+before this is scheduled. Minimum coverage: a supported physical **iPhone**
+and **iPad**, a fresh installation plus a persisted-session launch; cover the
+oldest supported OS/device family and a current OS where available. If a device
+is unavailable, mark it untested and keep that release gate open.
+
+For **each device/build**, record privately:
+
+- Tester and date; device model/OS, app version/build, signed build identifier,
+  source revision/hash, actual API environment and provisioning distribution.
+- Synthetic tenant/event/session IDs and fixture approval reference, with no
+  credentials, bearer values, real attendee data or scannable real QR codes.
+- Each result: NOT RUN / PASS / FAIL, redacted evidence reference, actual versus
+  expected behaviour, issues and retest evidence. No blanket pass from one test.
+
+| Case | Expected observation | iPhone | iPad |
+| --- | --- | --- | --- |
+| Fresh standalone installation | Opens without Expo Go, development server or device registration, through approved TestFlight or eventual unlisted link | NOT RUN | NOT RUN |
+| Valid / invalid login | Ordinary permitted staff login works; invalid credentials rejected without disclosing secrets | NOT RUN | NOT RUN |
+| Organisation selection | Eligible organisations only; correct tenant selected; cancel returns safely; denied tenant cannot be selected | NOT RUN | NOT RUN |
+| Permission boundaries | Staff without check-in feature and other-tenant accounts cannot read/mark/undo event data | NOT RUN | NOT RUN |
+| Simple / multi-session event selection | Eligible in-person events and sessions load; “All sessions” path and counters use selected context | NOT RUN | NOT RUN |
+| Camera grant | Purpose prompt and real rear-camera QR decoding work | NOT RUN | NOT RUN |
+| Camera denial / permanent denial | No crash/data change; scanner remains unavailable; user can restore access in system Settings | NOT RUN | NOT RUN |
+| QR resolve | Valid synthetic raw token/URL resolves correct attendee, organisation, event/session and ticket details | NOT RUN | NOT RUN |
+| Invalid / unknown / other-tenant QR | Clear error, no attendance change, “Scan next” recovers | NOT RUN | NOT RUN |
+| Same-tenant different-context QR | Check actual resolved event/session shown; do not infer selected picker context constrains scanned token. Report any operational mismatch before release | NOT RUN | NOT RUN |
+| Duplicate camera callbacks / repeat mark | One active result; existing attendance shown without duplicate arrival; verify persisted synthetic record | NOT RUN | NOT RUN |
+| Mark arrival | Changes the intended synthetic attendance once and updates status/counter | NOT RUN | NOT RUN |
+| Undo with reason | Requires nonblank reason; reverses intended synthetic attendance, records actor/reason and refreshes counter | NOT RUN | NOT RUN |
+| Counter refresh / polling | Correct selected event/session totals; refresh after mark/undo and nominal 10-second polling | NOT RUN | NOT RUN |
+| Background / kill / relaunch | Session survives ordinary restart through SecureStore; app recovers safely; no unintended attendance mutation | NOT RUN | NOT RUN |
+| Expired / revoked session | A server 401 clears local session and returns to login; no access after revocation. Use approved synthetic session control, never permanent bypass | NOT RUN | NOT RUN |
+| Sign out / change organisation | Local session cleared, server revocation verified online; next login selects correct organisation without prior attendee exposure | NOT RUN | NOT RUN |
+| Lost network at login/list/resolve | Error and retry recovery; no invented empty results or false success | NOT RUN | NOT RUN |
+| Lost network during mark/undo | No claim that timeout proves no write. Restore network, resolve/refetch authoritative state before retry; no offline queue | NOT RUN | NOT RUN |
+| Offline logout | Local sign-out works; record server revocation limitation rather than claiming guaranteed remote revocation | NOT RUN | NOT RUN |
+| Relaunch / layout / accessibility | Icon, splash, keyboard, safe areas, iPad layout and readable attendee details confirmed; no private info in screenshots | NOT RUN | NOT RUN |
+| Final unlisted link installation | Only after both approvals and owner release: fresh install from actual link, correct identity and secure login; no Expo Go/TestFlight/UDID | NOT RUN | NOT RUN |
+
+TestFlight approval is not App Review approval, a local Hermes bundle is not a
+native build, and a signed build is not proof that a physical camera test passed.
+
+## Signed build / approval ledger — entirely pending
+
+| Evidence | State |
+| --- | --- |
+| Verified mobile publishing boundary / actual archive inspection | Pending |
+| Verified Expo UUID / Apple team / app record | Pending |
+| Actual Launch Node/pnpm/Xcode/iOS SDK and clean native build logs | Pending |
+| Signed IPA provenance, provisioning and final build number | Pending |
+| Aggregated native privacy report and approved export answers | Pending |
+| Synthetic reviewer fixtures / stable access | Pending |
+| Physical-device matrix / TestFlight pilot | Not run |
+| App Review submission and decision | Not submitted |
+| Unlisted request and decision | Not submitted |
+| App Store Connect “Unlisted App” verification | Pending |
+| Explicit owner release authorization | Not given |
+| Final Apple-generated installation link and install test | Not available |

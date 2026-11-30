@@ -2189,3 +2189,17 @@ mtime_ms = 1795685555083
 storage_uri = "gcs://replit-rams-assets-picard/rams/assets/repl:51721687-13aa-4a89-b774-fd4b2602af8d/3d6b68ac-decc-4ee8-a940-0a00a2f31da7/21edf47b-0d06-4985-ae9e-31ee35cb08f9"
 storage_version_token = "1795685605536745"
 content_type = "text/html"
+
+[[outputs]]
+id = "MEHjTVstp8saypYSq3pxl"
+uri = "file://mobile/release/OWNER-CHECKLIST.md"
+type = "text"
+title = "Unlisted iOS release owner checklist"
+description = "Release safeguards and outstanding account, testing and Apple approval steps. This is not a signed build or installation link."
+logical_id = "a734da77-4487-46db-a47a-d80416112f47"
+content_hash = "sha256:48359ca749db6ba90d118daaa49783632b1ac32894cd793706d36e494628b975"
+size = 12802
+mtime_ms = 1796021613616
+storage_uri = "gcs://replit-rams-assets-picard/rams/assets/repl:51721687-13aa-4a89-b774-fd4b2602af8d/a734da77-4487-46db-a47a-d80416112f47/6c4dfe38-5ad7-434e-9132-600c52d35a93"
+storage_version_token = "1796022006864553"
+content_type = "text/markdown"

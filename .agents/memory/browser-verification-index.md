@@ -23,3 +23,5 @@ description: Testing modes, route contracts, parallel test artifacts, and stable
 - [Validation registration](validation-registration.md) — registering validation may append it to default Run; keep standalone checks without changing application startup.
 - [Private audit logging](private-audit-logging.md) — redact assertion failures too; deep-equality errors can expose entire private records.
 - [Live import snapshot boundaries](live-import-snapshot-boundaries.md) — separate cohort invariants from concurrent production activity.
+- [Validation thread pressure](validation-thread-pressure.md) — concurrent suites can exhaust worker threads; distinguish resource failures from assertions.
+- [Node test runtime](node-test-runtime.md) — navigator globals and mixed module contexts can cause harness-only failures.
