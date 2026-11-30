@@ -263,8 +263,16 @@ async function handlePost(db, context, action, body, req) {
     return { data: { deleted: true } };
   }
   if (action === 'station-assign-hub') {
+    const hubId = uuidOrNull(body?.hubId, 'hubId');
+    if (hubId) {
+      // A hub whose access was revoked cannot print, so it must be re-paired before use.
+      const { data: credentials, error } = await db.from('print_hub_credential').select('hub_id')
+        .eq('tenant_id', tenantId).eq('hub_id', hubId).is('revoked_at', null).limit(1);
+      if (error) throw printDbError(error, 'Could not check the Print Hub');
+      if (!(credentials || []).length) throw new PrintError(409, "This Print Hub's access has been revoked. Pair it again before assigning it to a station.", 'HUB_REVOKED');
+    }
     const saved = await rpc(db, 'print_station_assign_hub', { p_tenant: tenantId, p_station: uuidOrNull(body?.stationId, 'stationId'),
-      p_hub: uuidOrNull(body?.hubId, 'hubId'), p_actor: actor }, 'Could not assign the Print Hub');
+      p_hub: hubId, p_actor: actor }, 'Could not assign the Print Hub');
     const [row] = await loadStations(db, tenantId, { stationId: saved.id });
     return { data: { station: presentStationAdmin(row) } };
   }

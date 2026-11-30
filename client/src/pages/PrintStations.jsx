@@ -17,7 +17,7 @@ import DeskQrDialog from "@/components/print-stations/DeskQrDialog";
 import PrintQueue from "@/components/print-stations/PrintQueue";
 import PrintReport from "@/components/print-stations/PrintReport";
 import JobDetailDialog from "@/components/print-stations/JobDetailDialog";
-import { HubStatusBadge } from "@/components/print-stations/StationStatus";
+import HubsPanel from "@/components/print-stations/HubsPanel";
 
 const CAPABILITY = "events.print-stations";
 const STATION_REFRESH_MS = 10000;
@@ -219,25 +219,7 @@ function PrintStationsAdmin() {
           </TabsContent>
 
           <TabsContent value="hubs">
-            <Card><CardContent className="space-y-2 pt-4">
-              {hubs.isLoading && <Loader2 className="h-4 w-4 animate-spin" />}
-              {!hubs.isLoading && !(hubs.data || []).length && <p className="text-sm text-muted-foreground">No Print Hubs paired yet.</p>}
-              <div className="divide-y rounded-md border empty:hidden" data-testid="list-hubs">
-                {(hubs.data || []).map((hub) => (
-                  <div key={hub.id} className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 text-sm" data-testid={`row-hub-${hub.id}`}>
-                    <div className="min-w-0">
-                      <div className="font-medium">{hub.name || hub.hubCode} <span className="font-mono text-xs text-muted-foreground">{hub.hubCode}</span></div>
-                      <div className="text-xs text-muted-foreground">
-                        {hub.station ? `Station: ${hub.station.name}` : "Not assigned to a station"}
-                        {hub.printerName ? ` · ${hub.printerName}` : ""}{hub.softwareVersion ? ` · v${hub.softwareVersion}` : ""}
-                        {hub.credentialActive ? "" : " · access revoked"}
-                      </div>
-                    </div>
-                    <HubStatusBadge status={hub.status} lastSeenAt={hub.lastHeartbeatAt} />
-                  </div>
-                ))}
-              </div>
-            </CardContent></Card>
+            <HubsPanel hubs={hubs.data} isLoading={hubs.isLoading} error={hubs.error} onChanged={refresh} />
           </TabsContent>
         </Tabs>
       )}

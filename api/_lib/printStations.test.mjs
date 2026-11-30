@@ -323,3 +323,42 @@ test('check-in print actions: stations list, QR resolution carries no credential
   await print.handleGet('print-job', { query: { jobId: JOB } }, foreign, { tenantId: OTHER_TENANT });
   assert.equal(foreign.statusCode, 404);
 });
+
+test('admin hub management: rename, unpair and revoke are tenant-scoped; revoked hubs cannot be assigned', async () => {
+  const ctx = async () => ({ isAuthenticated: true, tenantId: TENANT, roleId: 'r1', tenantUserId: 'u1' });
+  const baseTables = { role: { data: { excluded_features: [] }, error: null }, print_hub: { data: [], error: null },
+    print_station: { data: [], error: null } };
+  const db = fakeDb({
+    rpc: {
+      print_hub_rename: () => ({ data: [{ id: HUB }], error: null }),
+      print_hub_unpair: () => ({ data: [{ id: HUB }], error: null }),
+      print_hub_revoke_credentials: () => ({ data: 1, error: null }),
+      print_station_assign_hub: () => ({ data: [{ id: STATION }], error: null }),
+    },
+    tables: { ...baseTables, print_hub_credential: { data: [], error: null } },
+  });
+  const post = async (action, body) => {
+    const res = response();
+    await createPrintStationsAdminHandler({ db, getContext: ctx })({ method: 'POST', query: { action }, headers: {}, body }, res);
+    return res;
+  };
+  assert.equal((await post('hub-rename', { hubId: HUB, name: '  Front desk  ', tenantId: OTHER_TENANT })).statusCode, 200);
+  assert.deepEqual(db.calls.find(c => c[1] === 'print_hub_rename')[2], { p_tenant: TENANT, p_hub: HUB, p_name: 'Front desk', p_actor: 'tenant_user:u1' });
+  assert.equal((await post('hub-rename', { hubId: HUB, name: '   ' })).statusCode, 400);
+  assert.equal((await post('hub-unpair', { hubId: HUB })).statusCode, 200);
+  assert.equal(db.calls.find(c => c[1] === 'print_hub_unpair')[2].p_tenant, TENANT);
+  const revoked = await post('hub-revoke', { hubId: HUB });
+  assert.equal(revoked.statusCode, 200);
+  assert.equal(revoked.body.data.revoked, 1);
+
+  // No active credential -> refused before the assignment RPC runs.
+  const blocked = await post('station-assign-hub', { stationId: STATION, hubId: HUB });
+  assert.equal(blocked.statusCode, 409);
+  assert.equal(blocked.body.code, 'HUB_REVOKED');
+  assert.ok(!db.calls.some(c => c[1] === 'print_station_assign_hub'));
+
+  // Clearing the hub never needs a credential check.
+  const cleared = await post('station-assign-hub', { stationId: STATION, hubId: null });
+  assert.notEqual(cleared.statusCode, 409);
+  assert.equal(db.calls.find(c => c[1] === 'print_station_assign_hub')[2].p_hub, null);
+});

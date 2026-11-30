@@ -91,7 +91,7 @@ export default function StationEditorDialog({ open, onOpenChange, station, event
             <select id="station-hub" className={selectClass} value={form.hubId || ""} onChange={(e) => set("hubId", e.target.value)} data-testid="select-station-hub">
               <option value="">No hub assigned</option>
               {hubOptions.map((h) => (
-                <option key={h.id} value={h.id}>{h.name || h.hubCode} · {hubStatusLabel(h.status)}{h.station && h.station.id !== station?.id ? ` · moves from ${h.station.name}` : ""}</option>
+                <option key={h.id} value={h.id}>{h.name || h.hubCode} · {h.credentialActive === false ? "access revoked" : hubStatusLabel(h.status)}{h.station && h.station.id !== station?.id ? ` · moves from ${h.station.name}` : ""}</option>
               ))}
             </select>
             {hubs.length === 0 && <p className="text-xs text-muted-foreground">Pair a Print Hub first, then assign it here.</p>}
