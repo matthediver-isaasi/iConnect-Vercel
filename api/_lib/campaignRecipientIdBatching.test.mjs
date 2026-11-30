@@ -66,3 +66,23 @@ test('category recipient preview batches member ID filters below the response-he
     server.close();
   }
 });
+
+test('concurrent read batches keep batch order, cap concurrency and fail as a whole', async () => {
+  process.env.SUPABASE_URL ||= 'http://127.0.0.1:9';
+  process.env.SUPABASE_SERVICE_KEY ||= 'fixture-service-key';
+  const { mapBatchesConcurrently } = await import('./campaignService.js');
+  let active = 0, peak = 0;
+  const items = Array.from({ length: 25 }, (_, index) => index);
+  const result = await mapBatchesConcurrently(items, 2, async (batch, index) => {
+    active++; peak = Math.max(peak, active);
+    await new Promise(resolve => setTimeout(resolve, (13 - index) % 5));
+    active--;
+    return batch;
+  }, 3);
+  assert.deepEqual(result.flat(), items);
+  assert.equal(peak, 3);
+  await assert.rejects(mapBatchesConcurrently(items, 5, async (_, index) => {
+    if (index === 2) throw new Error('batch failed');
+    return [];
+  }), /batch failed/);
+});

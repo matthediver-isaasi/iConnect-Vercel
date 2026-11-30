@@ -62,6 +62,24 @@ const SUPABASE_PAGE_SIZE = 1000;
 // over 16 KB, which 400+ UUIDs exceed (500 IDs ~ 20 KB -> "fetch failed").
 // 200 IDs keeps the header near 9 KB.
 export const ID_FILTER_BATCH_SIZE = 200;
+// Independent read batches run a few at a time: sequential round trips made
+// large audience previews exceed the 60s serverless limit. Results keep batch
+// order; the first failure rejects the whole run.
+const READ_BATCH_CONCURRENCY = 6;
+export async function mapBatchesConcurrently(items, batchSize, worker, concurrency = READ_BATCH_CONCURRENCY) {
+  const batches = [];
+  for (let index = 0; index < items.length; index += batchSize) batches.push(items.slice(index, index + batchSize));
+  const results = new Array(batches.length);
+  let next = 0;
+  const run = async () => {
+    while (next < batches.length) {
+      const index = next++;
+      results[index] = await worker(batches[index], index);
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(concurrency, batches.length) }, run));
+  return results;
+}
 const supabase = preparationDatabase(rawSupabase);
 
 export function campaignHasTime(deadline, now = Date.now()) {
@@ -1331,24 +1349,21 @@ async function getExplicitCategoryMemberRecipients(categoryIds, tenantId) {
     .order('id', { ascending: true })
     .range(offset, offset + pageSize - 1));
   const subscribedMemberIds = [...new Set(preferences.map(({ member_id }) => member_id).filter(Boolean))];
-  const recipients = [];
-
-  for (let index = 0; index < subscribedMemberIds.length; index += ID_FILTER_BATCH_SIZE) {
-    const memberIds = subscribedMemberIds.slice(index, index + ID_FILTER_BATCH_SIZE);
+  const batches = await mapBatchesConcurrently(subscribedMemberIds, ID_FILTER_BATCH_SIZE, async (memberIds) => {
     const members = await fetchAllMembersPaginated(
       tenantId,
       'id, email, first_name, last_name, role_id, login_enabled, communications_opted_out_all',
       { memberIds, throwOnError: true }
     );
-    recipients.push(...filterExplicitCategorySubscribers(
+    return filterExplicitCategorySubscribers(
       members,
       preferences,
       categoryIds,
       { includeGlobalOptOuts: true }
-    ));
-  }
+    );
+  });
 
-  return recipients;
+  return batches.flat();
 }
 
 async function getRecipientsForSegment(targetType, targetIds, tenantId, segmentData = null) {
@@ -2796,8 +2811,7 @@ export async function getTargetRecipients(campaign, tenantId, countOnly = false,
         const activeMemberIds = new Set();
         const PAGE_SIZE = 100;
 
-        for (let i = 0; i < memberIds.length; i += PAGE_SIZE) {
-          const batch = memberIds.slice(i, i + PAGE_SIZE);
+        await mapBatchesConcurrently(memberIds, PAGE_SIZE, async (batch) => {
           const [{ data: prefs, error: prefError }, { data: members, error: memberError }] = await Promise.all([
             supabase
               .from('member_communication_preference')
@@ -2824,7 +2838,7 @@ export async function getTargetRecipients(campaign, tenantId, countOnly = false,
           for (const member of members || []) {
             if (isActiveCommunicationMember(member)) activeMemberIds.add(member.id);
           }
-        }
+        });
 
         const excludedCount = memberIds.length - subscribedMemberIds.size;
         console.log(`[Campaign Service] Category subscription filter: ${subscribedMemberIds.size} members subscribed, ${excludedCount} excluded (no record or unsubscribed) for category ${communicationCategoryId}`);
