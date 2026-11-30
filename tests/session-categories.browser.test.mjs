@@ -10,9 +10,9 @@ import { readFileSync, mkdirSync } from 'node:fs';
 
 let browser, server, origin;
 const labels = [
-  { id: 'practice', name: 'Clinical practice and interdisciplinary learning', is_active: true },
-  { id: 'research', name: 'Research and innovation', is_active: true },
-  { id: 'long', name: 'LongUnbrokenCategoryNameThatMustWrapWithoutMakingTheDialogWider', is_active: true },
+  { id: 'practice', name: 'Clinical practice and interdisciplinary learning', category_id: 'parent', category_name: 'Programme', is_active: true },
+  { id: 'research', name: 'Research and innovation', category_id: 'parent', category_name: 'Programme', is_active: true },
+  { id: 'long', name: 'LongUnbrokenCategoryNameThatMustWrapWithoutMakingTheDialogWider', category_id: 'parent', category_name: 'Programme', is_active: true },
 ];
 before(async () => {
   // Extract the actual editor card, avoiding unrelated page initialization and
@@ -36,7 +36,7 @@ before(async () => {
         const [ids,setIds]=useState([]); const [saved,setSaved]=useState([]); const [selected,setSelected]=useState(null);
         const [failed,setFailed]=useState(false);
         const categories=catalogue.filter(c=>saved.includes(c.id));
-        const session={id:'session',_localId:'session',title:'Clinical programme',start_time:'2026-11-15T09:00:00Z',end_time:'2026-11-15T09:15:00Z',track_names:['Track A','Track B'],categories,description:'Shared session'};
+        const session={id:'session',_localId:'session',title:'Clinical programme',start_time:'2026-11-15T09:00:00Z',end_time:'2026-11-15T10:00:00Z',track_names:['Track A','Track B'],categories,description:'Shared session'};
         return <main className="p-4 space-y-4">
           <h1>Session editor fixture</h1>
           <SessionCategoryField value={ids} onChange={setIds} query={{data:failed?undefined:catalogue,isError:failed,refetch:()=>setFailed(false)}}/>
@@ -44,7 +44,7 @@ before(async () => {
           <button onClick={async()=>{const s=await(await fetch('/api/fixture-session')).json();setIds(s.category_ids);setSaved(s.category_ids)}}>Reload session</button>
           <button onClick={()=>setFailed(true)}>Fail catalogue</button>
           <h2>Editor preview</h2>
-          <AdminSessionCard session={session} timezone="UTC" fixedHeight={64}/>
+          <AdminSessionCard session={session} timezone="UTC" fixedHeight={120}/>
           <h2>Public programme</h2>
           <ScheduleGrid sessions={[session]} timezone="UTC" trackColorMap={{}} eventTracks={[{name:'Track A'},{name:'Track B'}]} onSessionClick={setSelected}/>
           <ExpandedSessionModal session={selected} open={!!selected} onOpenChange={open=>!open&&setSelected(null)} timezone="UTC" speakerMap={{}} isAdmin={false}/>
@@ -93,7 +93,7 @@ for (const width of [1200, 390]) test(`editor, repeated cards and detail pills a
     const cards = page.locator('[data-testid="session-card-session"]');
     await expect(cards).toHaveCount(3);
     // Editor preview and the same session in both tracks wrap identical labels.
-    // Short duration cards keep their geometry and expose content by scrolling.
+    // Full-size cards retain category details; short compact cards are tested separately.
     for (let i=0;i<3;i++) {
       const card = cards.nth(i);
       const pills = card.getByRole('list', {name:'Session categories'});
@@ -112,9 +112,9 @@ for (const width of [1200, 390]) test(`editor, repeated cards and detail pills a
     await page.keyboard.press('Escape');
     await page.getByRole('button',{name:'Fail catalogue'}).click();
     await expect(page.getByRole('alert')).toContainText('Saved assignments have been kept');
-    await expect(page.getByRole('button',{name:'Remove Saved category'})).toHaveCount(3);
-    await page.getByRole('button',{name:'Remove Saved category'}).first().click();
-    await page.getByRole('button',{name:'Retry loading categories'}).click();
+    await expect(page.getByRole('button',{name:'Remove Saved subcategory'})).toHaveCount(3);
+    await page.getByRole('button',{name:'Remove Saved subcategory'}).first().click();
+    await page.getByRole('button',{name:'Retry loading subcategories'}).click();
     await expect(page.getByRole('checkbox',{name:labels[0].name})).not.toBeChecked();
     await page.getByRole('button',{name:'Save session',exact:true}).click();
     await page.getByRole('button',{name:'Reload session',exact:true}).click();

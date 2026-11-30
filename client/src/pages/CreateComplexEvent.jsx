@@ -268,6 +268,7 @@ function computeGapSlots(sessions, layout, timezone, formatDateForInput) {
 function AdminSessionCard({ session, timezone, colors, isMultiTrack = false, speakerMap = {}, onEdit, onDelete, fixedHeight }) {
   const hasCustomColors = colors?.lightStyle;
   const fallbackClass = "bg-slate-50 border-slate-300";
+  const isCompact = fixedHeight != null && fixedHeight < 96;
 
   const sessionSpeakers = useMemo(() => {
     if (session.speaker_ids?.length) {
@@ -283,13 +284,13 @@ function AdminSessionCard({ session, timezone, colors, isMultiTrack = false, spe
 
   return (
     <div
-      className={`p-2 rounded-md border relative group overflow-y-auto ${hasCustomColors ? '' : fallbackClass}`}
-      tabIndex={fixedHeight != null ? 0 : undefined}
-      aria-label={fixedHeight != null ? `${session.title || "Untitled session"} — scroll for session details` : undefined}
+      className={`p-2 rounded-md border relative group ${isCompact ? "overflow-hidden" : "overflow-y-auto"} ${hasCustomColors ? '' : fallbackClass}`}
+      tabIndex={fixedHeight != null && !isCompact ? 0 : undefined}
+      aria-label={fixedHeight != null && !isCompact ? `${session.title || "Untitled session"} — scroll for session details` : undefined}
       style={cardStyle}
       data-testid={`session-card-${session._localId}`}
     >
-      <div className="absolute top-1 right-1 flex gap-0.5 invisible group-hover:visible z-10">
+      <div className="absolute top-1 right-1 flex gap-0.5 invisible group-hover:visible group-focus-within:visible z-10">
         <Button variant="ghost" size="icon" className="h-7 w-7" onClick={(e) => { e.stopPropagation(); onEdit?.(session); }} data-testid={`button-edit-session-${session._localId}`}>
           <Pencil className="w-3.5 h-3.5" />
         </Button>
@@ -297,15 +298,26 @@ function AdminSessionCard({ session, timezone, colors, isMultiTrack = false, spe
           <Trash2 className="w-3.5 h-3.5 text-red-500" />
         </Button>
       </div>
-      <div className="flex items-center gap-1.5">
-        <span className="font-medium text-sm text-slate-900 truncate">{session.title || "Untitled Session"}</span>
-        {isMultiTrack && (
+      <div className={`flex items-center gap-1.5 ${isCompact ? "pr-14" : ""}`}>
+        {isCompact ? (
+          <button
+            type="button"
+            className="font-medium text-sm text-slate-900 truncate text-left rounded hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-indigo-600"
+            onClick={() => onEdit?.(session)}
+            aria-label={`Edit session details: ${session.title || "Untitled Session"}`}
+          >
+            {session.title || "Untitled Session"}
+          </button>
+        ) : (
+          <span className="font-medium text-sm text-slate-900 truncate">{session.title || "Untitled Session"}</span>
+        )}
+        {!isCompact && isMultiTrack && (
           <Badge variant="secondary" className="text-[10px] px-1.5 py-0">
             <Layers className="h-2.5 w-2.5 mr-0.5" />Multi-Track
           </Badge>
         )}
       </div>
-      <SessionCategoryBadges categories={session.categories} className="mt-1" />
+      {!isCompact && <SessionCategoryBadges categories={session.categories} className="mt-1" />}
       {session.start_time && (
         <div className="flex items-center gap-2 text-xs text-slate-600 mt-0.5">
           <Clock className="w-3 h-3 shrink-0" />
@@ -313,32 +325,32 @@ function AdminSessionCard({ session, timezone, colors, isMultiTrack = false, spe
             {scheduleFormatTime(session.start_time, timezone)}
             {session.end_time && ` - ${scheduleFormatTime(session.end_time, timezone)}`}
           </span>
-          {session.duration_minutes && (
+          {!isCompact && session.duration_minutes && (
             <span className="text-slate-400 shrink-0">({session.duration_minutes} min)</span>
           )}
         </div>
       )}
-      {session.description && (
+      {!isCompact && session.description && (
         <p className="text-xs text-slate-500 line-clamp-2 mt-0.5" dangerouslySetInnerHTML={{ __html: DOMPurify.sanitize(session.description) }} />
       )}
-      {sessionSpeakers.length > 0 ? (
+      {!isCompact && sessionSpeakers.length > 0 ? (
         <div className="flex items-center gap-1 text-xs text-slate-600 mt-0.5">
           <Mic className="w-3 h-3 shrink-0" />
           <span className="truncate">{sessionSpeakers.map(s => s.full_name || s.name).filter(Boolean).join(", ")}</span>
         </div>
-      ) : (session.speaker_names?.length > 0 && (
+      ) : (!isCompact && session.speaker_names?.length > 0 && (
         <div className="flex items-center gap-1 text-xs text-slate-600 mt-0.5">
           <Mic className="w-3 h-3 shrink-0" />
           <span className="truncate">{session.speaker_names.join(", ")}</span>
         </div>
       ))}
-      {session.location && (
+      {!isCompact && session.location && (
         <div className="flex items-center gap-1 text-xs text-slate-500 mt-0.5">
           <MapPin className="w-3 h-3 shrink-0" />
           <span className="truncate">{session.location}</span>
         </div>
       )}
-      <div className="flex items-center gap-1 flex-wrap mt-1">
+      {!isCompact && <div className="flex items-center gap-1 flex-wrap mt-1">
         {session.is_online && (
           <Badge variant="secondary" className="text-[10px] px-1.5 py-0">
             <Monitor className="h-2.5 w-2.5 mr-0.5" />Virtual
@@ -354,7 +366,7 @@ function AdminSessionCard({ session, timezone, colors, isMultiTrack = false, spe
             <Building2 className="h-2.5 w-2.5 mr-0.5" />In-Person
           </Badge>
         )}
-      </div>
+      </div>}
     </div>
   );
 }
@@ -440,7 +452,7 @@ function AdminScheduleGrid({ sessions, tracks, timezone, speakerMap = {}, onEdit
   return (
     <div className="min-w-0 space-y-6">
       {sessionsByDay.map((day, dayIndex) => {
-        const layout = computeTimelineLayout(day.sessions, { timezone, pixelsPerMinute: 2, minCardHeight: 40 });
+        const layout = computeTimelineLayout(day.sessions, { timezone, pixelsPerMinute: 2, minCardHeight: 64 });
         const slotInterval = layout.timeMarkers.length >= 2 ? layout.timeMarkers[1].top - layout.timeMarkers[0].top : 60;
         const gridHeight = layout.totalHeight + slotInterval;
 

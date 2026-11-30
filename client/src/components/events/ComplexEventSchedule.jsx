@@ -201,7 +201,7 @@ function ScheduleGrid({ sessions, timezone, trackColorMap, eventTracks, speakerM
   return (
     <div className="space-y-8">
       {sessionsByDay.map((day, dayIndex) => {
-        const layout = computeTimelineLayout(day.sessions, { timezone, pixelsPerMinute: 2, minCardHeight: 40 });
+        const layout = computeTimelineLayout(day.sessions, { timezone, pixelsPerMinute: 2, minCardHeight: 64 });
         const collapsed = isDayCollapsed(day.date);
         // Day time range: earliest session start to latest session end
         // (fall back to start_time + duration, then start_time alone).
@@ -344,6 +344,7 @@ function ScheduleGrid({ sessions, timezone, trackColorMap, eventTracks, speakerM
 function SessionCard({ session, timezone, colors, isMultiTrack = false, speakerMap = {}, onClick, fixedHeight }) {
   const hasCustomColors = colors?.lightStyle;
   const fallbackClass = "bg-slate-50 border-slate-300";
+  const isCompact = fixedHeight != null && fixedHeight < 96;
 
   const sessionSpeakers = useMemo(() => {
     if (session.speaker_ids?.length) {
@@ -363,37 +364,37 @@ function SessionCard({ session, timezone, colors, isMultiTrack = false, speakerM
 
   return (
     <div
-      className={`p-2 rounded-md border cursor-pointer transition-shadow hover:shadow-md overflow-y-auto ${hasCustomColors ? '' : fallbackClass}`}
-      tabIndex={fixedHeight != null ? 0 : undefined}
+      className={`p-2 rounded-md border cursor-pointer transition-shadow hover:shadow-md ${isCompact ? "overflow-hidden" : "overflow-y-auto"} ${hasCustomColors ? '' : fallbackClass}`}
+      tabIndex={fixedHeight != null && !isCompact ? 0 : undefined}
       role="group"
-      aria-label={`${session.title}${fixedHeight != null ? " — scroll for session details" : ""}`}
+      aria-label={`${session.title}${fixedHeight != null && !isCompact ? " — scroll for session details" : ""}`}
       style={cardStyle}
       data-testid={`session-card-${session.id}`}
       onClick={() => onClick?.(session)}
     >
       <div className="flex items-center gap-1.5">
         <button type="button" className="font-medium text-sm text-slate-900 truncate text-left rounded focus-visible:outline focus-visible:outline-2 focus-visible:outline-indigo-600" onClick={event => { event.stopPropagation(); onClick?.(session); }} aria-label={`Open session details: ${session.title}`}>{session.title}</button>
-        {isMultiTrack && (
+        {!isCompact && isMultiTrack && (
           <Badge variant="secondary" className="text-[10px] px-1.5 py-0">
             <Layers className="h-2.5 w-2.5 mr-0.5" />Multi-Track
           </Badge>
         )}
       </div>
-      <SessionCategoryBadges categories={session.categories} className="mt-1" />
+      {!isCompact && <SessionCategoryBadges categories={session.categories} className="mt-1" />}
       <div className="flex items-center gap-2 text-xs text-slate-600 mt-0.5">
         <Clock className="w-3 h-3 shrink-0" />
         <span className="truncate">
           {formatTime(session.start_time, timezone)}
           {session.end_time && ` - ${formatTime(session.end_time, timezone)}`}
         </span>
-        {session.duration_minutes && (
+        {!isCompact && session.duration_minutes && (
           <span className="text-slate-400 shrink-0">({session.duration_minutes} min)</span>
         )}
       </div>
-      {session.description && (
+      {!isCompact && session.description && (
         <p className="text-xs text-slate-500 line-clamp-2 mt-0.5" dangerouslySetInnerHTML={{ __html: DOMPurify.sanitize(session.description) }} />
       )}
-      {sessionSpeakers.length > 0 && (
+      {!isCompact && sessionSpeakers.length > 0 && (
         <div className="flex items-center gap-2 flex-wrap mt-0.5">
           {sessionSpeakers.map(speaker => {
             const displayName = speaker.full_name || speaker.name || '?';
@@ -413,13 +414,13 @@ function SessionCard({ session, timezone, colors, isMultiTrack = false, speakerM
           })}
         </div>
       )}
-      {fallbackSpeakerNames.length > 0 && (
+      {!isCompact && fallbackSpeakerNames.length > 0 && (
         <div className="flex items-center gap-1 text-xs text-slate-600 mt-0.5">
           <Mic className="w-3 h-3 shrink-0" />
           <span className="truncate">{fallbackSpeakerNames.join(", ")}</span>
         </div>
       )}
-      <div className="flex items-center gap-1 flex-wrap mt-1">
+      {!isCompact && <div className="flex items-center gap-1 flex-wrap mt-1">
         {session.delivery_mode === 'virtual' && (
           <Badge variant="secondary" className="text-[10px] px-1.5 py-0">
             <Monitor className="h-2.5 w-2.5 mr-0.5" />Virtual
@@ -435,7 +436,7 @@ function SessionCard({ session, timezone, colors, isMultiTrack = false, speakerM
             <Building2 className="h-2.5 w-2.5 mr-0.5" />In-Person
           </Badge>
         )}
-      </div>
+      </div>}
     </div>
   );
 }

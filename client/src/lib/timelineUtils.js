@@ -55,28 +55,58 @@ export function computeTimelineLayout(sessions, {
 
   const totalMinutes = (latestMs - snappedEarliestMs) / 60000;
 
+  // Use one expanded time axis for every track. Giving a short card a minimum
+  // height without moving the following start time makes consecutive cards
+  // overlap. Instead, constrain each session's end on the shared axis.
+  const endMinutesCeiled = Math.ceil(totalMinutes / markerInterval) * markerInterval;
+  const timedSessions = withStartTime.map(s => {
+    const start = getMinutesFromOrigin(toDate(s.start_time, timezone).getTime());
+    const end = getMinutesFromOrigin(getEffectiveEnd(s));
+    return { session: s, start, end };
+  });
+  const boundaries = [...new Set([0, endMinutesCeiled,
+    ...timedSessions.flatMap(s => [s.start, s.end])])].sort((a, b) => a - b);
+  const endingAt = new Map();
+  for (const s of timedSessions) {
+    if (s.end > s.start) {
+      if (!endingAt.has(s.end)) endingAt.set(s.end, []);
+      endingAt.get(s.end).push(s.start);
+    }
+  }
+  const positions = new Map();
+  boundaries.forEach((minute, index) => {
+    const previous = boundaries[index - 1];
+    let position = index === 0 ? 0
+      : positions.get(previous) + (minute - previous) * pixelsPerMinute;
+    for (const start of endingAt.get(minute) || []) {
+      position = Math.max(position, positions.get(start) + minCardHeight);
+    }
+    positions.set(minute, position);
+  });
+  function positionAt(minute) {
+    if (positions.has(minute)) return positions.get(minute);
+    const upper = boundaries.findIndex(boundary => boundary > minute);
+    const left = boundaries[upper - 1];
+    const right = boundaries[upper];
+    return positions.get(left) + (minute - left) / (right - left)
+      * (positions.get(right) - positions.get(left));
+  }
+
   const sessionLayouts = {};
   let maxBottom = 0;
-  withStartTime.forEach(s => {
+  timedSessions.forEach(({ session: s, start: startMin, end: endMin }) => {
     const id = s.id || s._localId;
-    const startMs = toDate(s.start_time, timezone).getTime();
-    const endMs = getEffectiveEnd(s);
-    const startMin = getMinutesFromOrigin(startMs);
-    const endMin = getMinutesFromOrigin(endMs);
     const durationMin = endMin - startMin;
     const rawHeight = durationMin * pixelsPerMinute;
-    const height = Math.max(rawHeight, minCardHeight);
-    const top = startMin * pixelsPerMinute;
+    const top = positionAt(startMin);
+    const height = Math.max(positionAt(endMin) - top, minCardHeight);
     const bottom = top + height;
     if (bottom > maxBottom) maxBottom = bottom;
 
     sessionLayouts[id] = { top, height, durationMinutes: durationMin, isCompressed: rawHeight < minCardHeight };
   });
 
-  const endMinutesCeiledForHeight = Math.ceil(totalMinutes / markerInterval) * markerInterval;
-  const totalHeight = Math.max(maxBottom, endMinutesCeiledForHeight * pixelsPerMinute, 100);
-
-  const endMinutesCeiled = Math.ceil(totalMinutes / markerInterval) * markerInterval;
+  const totalHeight = Math.max(maxBottom, positionAt(endMinutesCeiled), 100);
 
   const timeMarkers = [];
   for (let min = 0; min <= endMinutesCeiled; min += markerInterval) {
@@ -88,7 +118,7 @@ export function computeTimelineLayout(sessions, {
       label = markerDate.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
     }
     timeMarkers.push({
-      top: min * pixelsPerMinute,
+      top: positionAt(min),
       label,
       minutes: min,
     });
