@@ -691,6 +691,7 @@ export default function CreateComplexEvent() {
 
   const [activeSection, setActiveSection] = useState("details");
   const [saving, setSaving] = useState(false);
+  const [saveProgress, setSaveProgress] = useState("");
   const [badgeRemovalSave, setBadgeRemovalSave] = useState(null);
   const [clashDialog, setClashDialog] = useState({ open: false, clashes: [], redacted: false, clashCount: 0 });
   const [checkingClashes, setCheckingClashes] = useState(false);
@@ -2074,6 +2075,7 @@ export default function CreateComplexEvent() {
     }
 
     setSaving(true);
+    setSaveProgress("Saving event details…");
     try {
       const eventPayload = {
         registration_association_config: normalizeRegistrationAssociationConfig(formData.registration_association_config),
@@ -2148,6 +2150,7 @@ export default function CreateComplexEvent() {
       }
 
       if (isEditMode) {
+        setSaveProgress("Removing deleted tracks…");
         const existingTrackIds = existingTracks.map((t) => t.id);
         const currentTrackDbIds = tracks.filter((t) => t.id).map((t) => t.id);
         const deletedTrackIds = existingTrackIds.filter((id) => !currentTrackDbIds.includes(id));
@@ -2158,6 +2161,7 @@ export default function CreateComplexEvent() {
 
       const trackIdMap = {};
       for (let ti = 0; ti < tracks.length; ti++) {
+        setSaveProgress(`Saving track ${ti + 1} of ${tracks.length}…`);
         const track = tracks[ti];
         const trackPayload = {
           complex_event_id: eventId,
@@ -2180,6 +2184,7 @@ export default function CreateComplexEvent() {
       }
 
       if (isEditMode) {
+        setSaveProgress("Removing deleted sessions…");
         const existingSessionIds = existingSessions.map((s) => s.id);
         const currentSessionDbIds = sessions.filter((s) => s.id).map((s) => s.id);
         const deletedSessionIds = existingSessionIds.filter(
@@ -2197,6 +2202,7 @@ export default function CreateComplexEvent() {
       }
 
       for (let si = 0; si < sessions.length; si++) {
+        setSaveProgress(`Saving session ${si + 1} of ${sessions.length}…`);
         const session = sessions[si];
         const resolvedTrackIds = (session.track_ids || []).map(id => trackIdMap[id] || id);
         const sessionImageUrl = session.use_event_image ? null : (session.image_url || null);
@@ -2316,6 +2322,7 @@ export default function CreateComplexEvent() {
 
       // Sessions are the authoritative speaker references for complex events,
       // therefore reconcile only once every session has been persisted.
+      setSaveProgress("Saving speaker awards…");
       if (isEditMode && badgeRemovalDecision !== null && removedSpeakerIds.length > 0) {
         try {
           await reconcileSpeakerAwards({
@@ -2334,6 +2341,7 @@ export default function CreateComplexEvent() {
       }
 
       if (isEditMode) {
+        setSaveProgress("Removing deleted tickets…");
         const existingDbIds = existingTicketClasses.map(tc => tc.id);
         const currentDbIds = ticketClasses.filter(t => t._dbId).map(t => t._dbId);
         const deletedIds = existingDbIds.filter(id => !currentDbIds.includes(id));
@@ -2345,6 +2353,7 @@ export default function CreateComplexEvent() {
       const savedTicketClasses = [...ticketClasses];
       const cpdTicketReferenceMap = {};
       for (let ti = 0; ti < ticketClasses.length; ti++) {
+        setSaveProgress(`Saving ticket ${ti + 1} of ${ticketClasses.length}…`);
         const ticket = ticketClasses[ti];
         const tcPayload = {
           ...serializeTicketRelease(ticket),
@@ -2409,6 +2418,7 @@ export default function CreateComplexEvent() {
       if (persistedCpdCertificateConfig !== null) setCpdCertificateConfig(persistedCpdCertificateConfig);
 
       let cpdSaveError = null;
+      setSaveProgress("Saving communication and CPD settings…");
       try {
         await saveEventRegistrationCommunication(eventId, "complex", communicationCategories);
       } catch (error) { cpdSaveError = error.message; }
@@ -2443,6 +2453,7 @@ export default function CreateComplexEvent() {
       }
 
       // Save sponsor assignments (diff-based — never wipes assignments when load failed/pending)
+      setSaveProgress("Saving sponsors…");
       try {
         if (isEditMode && sponsorsLoadFailed) {
           toast.warning('Sponsor assignments were not changed because the existing assignments could not be loaded.');
@@ -2542,6 +2553,7 @@ export default function CreateComplexEvent() {
         // surface a clear error and send the admin to edit mode to fix it.
         let emailSaveFailed = false;
         if (eventEmails.length > 0) {
+          setSaveProgress("Saving email settings…");
           try {
             const { response, result } = await putEventEmails(eventId, eventEmails, true);
             if (!response.ok) {
@@ -2580,6 +2592,7 @@ export default function CreateComplexEvent() {
       toast.error("Failed to save: " + (err.message || "Unknown error"));
     } finally {
       setSaving(false);
+      setSaveProgress("");
     }
   };
 
@@ -2630,6 +2643,11 @@ export default function CreateComplexEvent() {
             </h1>
           </div>
           <div className="flex flex-wrap gap-2">
+            {(saving || checkingClashes) && (
+              <span role="status" aria-live="polite" className="self-center text-sm text-slate-600" data-testid="save-progress">
+                {checkingClashes ? "Checking for clashes…" : saveProgress}
+              </span>
+            )}
             <Button onClick={() => handleSave(false, null, false)} disabled={saving || checkingClashes || !isDirty} data-testid="button-save">
               {saving ? <Loader2 className="w-4 h-4 animate-spin mr-2" /> : <Save className="w-4 h-4 mr-2" />}
               Save

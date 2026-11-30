@@ -230,7 +230,7 @@ export default async function handler(req, res) {
     if (complexIds.length > 0) {
       const { data: sessions, error: sErr } = await supabase
         .from('complex_event_session')
-        .select('id, title, start_time, end_time, complex_event_id, timezone')
+        .select('id, title, start_time, end_time, complex_event_id')
         .eq('tenant_id', tenantId)
         .in('complex_event_id', complexIds)
         .not('start_time', 'is', null)
@@ -243,7 +243,9 @@ export default async function handler(req, res) {
       for (const ses of (sessions || [])) {
         const parent = complexById[ses.complex_event_id];
         if (!parent) continue;
-        const tz = ses.timezone || parent.timezone || DEFAULT_TIMEZONE;
+        // Session wall clocks use the parent event zone; the session table has
+        // no timezone column (selecting it makes every such check return 500).
+        const tz = parent.timezone || DEFAULT_TIMEZONE;
         const s = toDate(ses.start_time, tz);
         const e = toDate(ses.end_time, tz);
         if (!s || !e) continue;

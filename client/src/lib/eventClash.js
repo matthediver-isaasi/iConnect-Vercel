@@ -36,18 +36,30 @@ export function buildClashWindows({ isTraining, agendaLines, agendaItemTypes, ev
 // Tenant-scoped event time-clash check.
 // This is an advisory warning aid only — it must NEVER block saving. If the
 // request fails for any reason we report "no clashes" so the save proceeds.
-export async function checkEventClashes({ windows, excludeEventId = null, excludeComplexEventId = null }) {
+export async function checkEventClashes({ windows, excludeEventId = null, excludeComplexEventId = null }, { timeoutMs = 8000 } = {}) {
+  const controller = new AbortController();
+  let timeout;
   try {
-    const resp = await fetch('/api/events/check-clashes', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      credentials: 'include',
-      body: JSON.stringify({ windows, excludeEventId, excludeComplexEventId }),
+    // Bound both the response headers and body. This advisory request must not
+    // leave the save waiting forever, even if a proxy stops responding.
+    const request = (async () => {
+      const resp = await fetch('/api/events/check-clashes', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        signal: controller.signal,
+        body: JSON.stringify({ windows, excludeEventId, excludeComplexEventId }),
+      });
+      if (!resp.ok) throw new Error(`Clash check returned ${resp.status}`);
+      return resp.json();
+    })();
+    const deadline = new Promise((_, reject) => {
+      timeout = setTimeout(() => {
+        reject(new Error('Clash check timed out'));
+        controller.abort();
+      }, timeoutMs);
     });
-    if (!resp.ok) {
-      return { hasClashes: false, clashes: [], redacted: false, clashCount: 0, error: true };
-    }
-    const data = await resp.json();
+    const data = await Promise.race([request, deadline]);
     const clashes = Array.isArray(data?.clashes) ? data.clashes : [];
     return {
       hasClashes: data?.hasClashes === true,
@@ -59,5 +71,7 @@ export async function checkEventClashes({ windows, excludeEventId = null, exclud
   } catch (err) {
     console.error('[checkEventClashes] failed:', err);
     return { hasClashes: false, clashes: [], redacted: false, clashCount: 0, error: true };
+  } finally {
+    clearTimeout(timeout);
   }
 }
