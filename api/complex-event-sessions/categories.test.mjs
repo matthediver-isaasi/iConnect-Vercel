@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import * as categories from '../_lib/sessionSubcategories.js';
+import { buildSessionTrackLinks } from '../../shared/complexTicketSessionScope.js';
 
 const A = '00000000-0000-0000-0000-000000000001:Practice';
 const B = '00000000-0000-0000-0000-000000000002:Research';
@@ -44,7 +45,7 @@ function fixture() {
       .replace(/import[\s\S]*?from\s+['"][^'"]+['"];?/g, '')
       .replace('export default async function handler', 'return async function handler');
     const deps = {
-      ...categories, supabase: db,
+      ...categories, buildSessionTrackLinks, supabase: db,
       getTenantContext: async req => ({ isAuthenticated: req.auth !== false, tenantId: 'tenant', tenantUserId: req.roleId ? null : 'admin', roleId: req.roleId }),
       resolveTenantFromRequest: async () => ({ id: 'tenant' }),
       authorizeGroupAdminEventWrite: async ({ req, body }) => req.deny ? { ok: false, status: 403, error: 'Forbidden' } : { ok: true, body },

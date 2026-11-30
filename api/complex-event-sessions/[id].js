@@ -1,5 +1,6 @@
 import { supabase } from '../_lib/database.js';
 import { getTenantContext } from '../_lib/tenantContext.js';
+import { sendSessionUnavailable } from '../_lib/sessionAvailability.js';
 import { getZoomAccessTokenForTenant } from '../_lib/zoomClient.js';
 import { recomputeComplexEventDates } from '../_lib/complexEventDateSync.js';
 import { authorizeGroupAdminEventAction, authorizeGroupAdminEventWrite } from '../_lib/groupAdminEventWrite.js';
@@ -170,7 +171,16 @@ export default async function handler(req, res) {
     return res.status(503).json({ error: 'Supabase not configured' });
   }
 
-  const tenantCtx = await getTenantContext(req);
+  let tenantCtx;
+  try {
+    tenantCtx = await getTenantContext(req);
+  } catch (error) {
+    // A temporary verification failure is not a logout, and no writes have
+    // occurred yet. Keep this explicit so callers may safely retry this case.
+    if (sendSessionUnavailable(res, error)) return;
+    console.error('[Sessions] Authentication lookup failed:', error?.message || error);
+    return res.status(500).json({ error: 'Could not verify access to this session' });
+  }
   if (tenantCtx?.tenantMismatch) return res.status(409).json({ error: 'Reload after switching organisation.' });
   if (!tenantCtx?.isAuthenticated || !tenantCtx?.tenantId) {
     return res.status(403).json({ error: 'Authentication required' });

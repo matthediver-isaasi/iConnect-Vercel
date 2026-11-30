@@ -45,6 +45,7 @@ import TicketReleaseFields, { hydrateTicketRelease, serializeTicketRelease, vali
 import EventClashWarningDialog from "@/components/events/EventClashWarningDialog";
 import EventBudgetPanel from "@/components/events/EventBudgetPanel";
 import { checkEventClashes } from "@/lib/eventClash";
+import { saveComplexEventSession } from "@/lib/saveComplexEventSession";
 import DOMPurify from "dompurify";
 import { computeTimelineLayout } from "@/lib/timelineUtils";
 import { latestSessionStart } from "@/lib/sessionStartDefault.mjs";
@@ -2281,16 +2282,11 @@ export default function CreateComplexEvent() {
             link_existing_zoom_id: _lez,
             ...patchPayload
           } = sessionPayload;
-          const resp = await fetch(`/api/complex-event-sessions/${session.id}?skipOverlapCheck=true`, {
-            method: 'PATCH',
-            credentials: 'include',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify(patchPayload),
-          });
-          if (!resp.ok) {
-            const errData = await resp.json().catch(() => ({}));
-            throw new Error(errData.error || `Failed to update session: ${session.title}`);
-          }
+          await saveComplexEventSession(
+            `/api/complex-event-sessions/${session.id}?skipOverlapCheck=true`,
+            patchPayload,
+            { index: si, total: sessions.length, title: session.title },
+          );
           // task-3414: the bypass PATCH strips Zoom columns (task-692), so a
           // "Link Existing" dropdown selection on a saved session must go
           // through the change-zoom API to persist (and safely re-route any

@@ -3,6 +3,19 @@ name: Session role readiness
 description: Safe reuse of verified role data, terminal failures, and observer-driven loading loops.
 ---
 
+An interrupted multi-request save may retry a confirmed pre-write session-verification
+outage once, but must not automatically retry an ambiguous platform or network failure.
+
+**Why:** A transient revocation-fence lookup failure escaped the session-update
+request boundary during a large event save and appeared as a Vercel invocation
+crash. Earlier child requests had already saved. An unknown response cannot prove
+that a later write or provider operation did not occur.
+
+**How to apply:** Keep session verification fail-closed and return structured
+unavailability only before mutations. Bound retries to that explicit response;
+retain the draft and report partial-save uncertainty for other failures. Never
+cache or bypass revocation authority to make a long save finish.
+
 Portal features must not require the admin-dashboard tenant singleton as their
 only context, and successful portal browser fixtures must not seed it manually.
 
