@@ -27,9 +27,15 @@ BEGIN
   IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'print_hub') THEN
     CREATE ROLE print_hub NOLOGIN NOINHERIT;
   END IF;
-  -- Realtime evaluates row security as the subscriber's role.
+  -- Realtime evaluates row security as the subscriber's role. Hosted
+  -- Supabase reserves supabase_realtime_admin, so only a superuser can grant
+  -- it; when refused, hubs rely on their authoritative timer reconciliation.
   IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'supabase_realtime_admin') THEN
-    GRANT print_hub TO supabase_realtime_admin;
+    BEGIN
+      GRANT print_hub TO supabase_realtime_admin;
+    EXCEPTION WHEN insufficient_privilege THEN
+      RAISE NOTICE 'print_hub not granted to supabase_realtime_admin (reserved role); hub realtime wake-ups unavailable, polling fallback applies';
+    END;
   END IF;
 END $$;
 
