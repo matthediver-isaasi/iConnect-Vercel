@@ -236,6 +236,7 @@ export default function EmailCampaignEdit() {
   const [serverRecipientCount, setServerRecipientCount] = useState(null);
   const [serverChannelStats, setServerChannelStats] = useState(null);
   const [loadingServerCount, setLoadingServerCount] = useState(false);
+  const [serverCountError, setServerCountError] = useState(null);
   const [recipientCountMismatch, setRecipientCountMismatch] = useState(false);
   const [recipientPage, setRecipientPage] = useState(1);
   const RECIPIENTS_PER_PAGE = 50;
@@ -735,6 +736,7 @@ export default function EmailCampaignEdit() {
     setLoadingServerCount(true);
     setServerRecipientCount(null);
     setServerChannelStats(null);
+    setServerCountError(null);
     setRecipientCountMismatch(false);
     try {
       const response = await fetch('/api/email-campaigns/send', {
@@ -750,9 +752,13 @@ export default function EmailCampaignEdit() {
         if (recipientPreviewCount !== null && data.recipientCount !== recipientPreviewCount) {
           setRecipientCountMismatch(true);
         }
+      } else {
+        const data = await response.json().catch(() => null);
+        setServerCountError(data?.error || `Recipient count failed (HTTP ${response.status})`);
       }
     } catch (e) {
       console.error('Failed to fetch server-side recipient count:', e);
+      setServerCountError('Recipient count could not be loaded. Check your connection and try again.');
     } finally {
       setLoadingServerCount(false);
     }
@@ -1657,6 +1663,8 @@ export default function EmailCampaignEdit() {
                   <Loader2 className="w-4 h-4 animate-spin inline" />
                 ) : serverRecipientCount !== null ? (
                   `${serverRecipientCount} recipient${serverRecipientCount === 1 ? '' : 's'}`
+                ) : serverCountError ? (
+                  <span className="text-destructive" data-testid="text-recipient-count-error">Unavailable</span>
                 ) : (
                   'Calculating...'
                 )}
@@ -1692,6 +1700,11 @@ export default function EmailCampaignEdit() {
                 Test mode setting has unsaved changes. The saved campaign has test mode <strong>{campaign?.is_test_mode ? 'enabled' : 'disabled'}</strong>, but your current form has it <strong>{formData.is_test_mode ? 'enabled' : 'disabled'}</strong>. Please save your changes first.
               </AlertDescription>
             </Alert>
+          )}
+          {serverCountError && (
+            <p className="text-sm text-destructive" role="alert" data-testid="campaign-recipient-count-error">
+              Recipients could not be calculated, so the campaign cannot be sent yet: {serverCountError}
+            </p>
           )}
           {recipientCountMismatch && serverRecipientCount !== null && (
             <Alert variant="destructive">

@@ -57,6 +57,11 @@ const BATCH_SIZE = 100;
 // bookkeeping and the HTTP response. Never abandon an in-flight provider call.
 const CAMPAIGN_WORK_BUDGET_MS = 38_000;
 const SUPABASE_PAGE_SIZE = 1000;
+// Maximum UUIDs per PostgREST `in` filter. Supabase echoes the full request URL
+// in a Content-Location response header; Node's fetch rejects response headers
+// over 16 KB, which 400+ UUIDs exceed (500 IDs ~ 20 KB -> "fetch failed").
+// 200 IDs keeps the header near 9 KB.
+export const ID_FILTER_BATCH_SIZE = 200;
 const supabase = preparationDatabase(rawSupabase);
 
 export function campaignHasTime(deadline, now = Date.now()) {
@@ -1328,8 +1333,8 @@ async function getExplicitCategoryMemberRecipients(categoryIds, tenantId) {
   const subscribedMemberIds = [...new Set(preferences.map(({ member_id }) => member_id).filter(Boolean))];
   const recipients = [];
 
-  for (let index = 0; index < subscribedMemberIds.length; index += 500) {
-    const memberIds = subscribedMemberIds.slice(index, index + 500);
+  for (let index = 0; index < subscribedMemberIds.length; index += ID_FILTER_BATCH_SIZE) {
+    const memberIds = subscribedMemberIds.slice(index, index + ID_FILTER_BATCH_SIZE);
     const members = await fetchAllMembersPaginated(
       tenantId,
       'id, email, first_name, last_name, role_id, login_enabled, communications_opted_out_all',
@@ -1436,7 +1441,7 @@ async function getRecipientsForSegment(targetType, targetIds, tenantId, segmentD
 
     if (memberIds.length > 0) {
       const allMembers = [];
-      const idBatchSize = 500;
+      const idBatchSize = ID_FILTER_BATCH_SIZE;
       
       for (let i = 0; i < memberIds.length; i += idBatchSize) {
         const idBatch = memberIds.slice(i, i + idBatchSize);
@@ -1488,7 +1493,7 @@ async function getRecipientsForSegment(targetType, targetIds, tenantId, segmentD
 
     if (memberIds.length > 0) {
       const allMembers = [];
-      const idBatchSize = 500;
+      const idBatchSize = ID_FILTER_BATCH_SIZE;
 
       for (let i = 0; i < memberIds.length; i += idBatchSize) {
         const idBatch = memberIds.slice(i, i + idBatchSize);
@@ -1521,7 +1526,7 @@ async function getRecipientsForSegment(targetType, targetIds, tenantId, segmentD
     recipients = members.filter(m => m.email);
   } else if (targetType === 'individual_members' && targetIds.length > 0) {
     const allMembers = [];
-    const idBatchSize = 500;
+    const idBatchSize = ID_FILTER_BATCH_SIZE;
 
     for (let i = 0; i < targetIds.length; i += idBatchSize) {
       const idBatch = targetIds.slice(i, i + idBatchSize);
@@ -1858,7 +1863,7 @@ async function getRecipientsForSegment(targetType, targetIds, tenantId, segmentD
       // Resolve fallback booker member_ids to member rows.
       const fallbackMembers = [];
       const fallbackIdArr = [...fallbackBookerIds];
-      const idBatchSize = 500;
+      const idBatchSize = ID_FILTER_BATCH_SIZE;
       for (let i = 0; i < fallbackIdArr.length; i += idBatchSize) {
         const batch = fallbackIdArr.slice(i, i + idBatchSize);
         const { data: members, error } = await supabase
@@ -2013,7 +2018,7 @@ async function getRecipientsForSegment(targetType, targetIds, tenantId, segmentD
       // Resolve fallback booker member_ids to member rows (gives them an email).
       const fallbackMembers = [];
       const fallbackIdArr = [...fallbackBookerIds];
-      const idBatchSize = 500;
+      const idBatchSize = ID_FILTER_BATCH_SIZE;
       for (let i = 0; i < fallbackIdArr.length; i += idBatchSize) {
         const batch = fallbackIdArr.slice(i, i + idBatchSize);
         const { data: members, error: memberLookupError } = await supabase
@@ -2420,7 +2425,7 @@ async function getRecipientsForSegment(targetType, targetIds, tenantId, segmentD
           if (matchedOrgIds && matchedOrgIds.size > 0) {
             const orgIdArr = [...matchedOrgIds];
             const orgMemberIds = new Set();
-            const idBatchSize = 500;
+            const idBatchSize = ID_FILTER_BATCH_SIZE;
             for (let i = 0; i < orgIdArr.length; i += idBatchSize) {
               const idBatch = orgIdArr.slice(i, i + idBatchSize);
               const members = await fetchAllRows((offset, size) => supabase
