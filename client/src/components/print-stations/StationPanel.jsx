@@ -3,7 +3,7 @@ import { Button } from "@/components/ui/button";
 import { CheckCircle2, Loader2, Printer, X, XCircle } from "lucide-react";
 import StationPicker from "./StationPicker";
 import { StationStatusLine } from "./StationStatus";
-import { stationTone } from "@/lib/printStations";
+import { stationHubRevoked, stationTone } from "@/lib/printStations";
 
 /**
  * Print Station chooser on the web check-in screen. Hidden entirely when the
@@ -80,7 +80,9 @@ export default function StationPanel({ eventTitle, printing, pickerOpen, onPicke
             <StationStatusLine station={station} testIdPrefix="selected-station" />
             {tone === "danger" && (
               <div className="rounded-md bg-red-50 px-3 py-2 text-sm font-medium text-red-800 dark:bg-red-950/40 dark:text-red-200" data-testid="text-station-offline">
-                Printer offline. You can still check people in; badges will wait in the queue until it reconnects.
+                {stationHubRevoked(station)
+                  ? "Hub access revoked — badges sent to this station cannot print. You can still check people in; choose another Print Station or ask an administrator to assign a different Print Hub."
+                  : "Printer offline. You can still check people in; badges will wait in the queue until it reconnects."}
               </div>
             )}
           </>

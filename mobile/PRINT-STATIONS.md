@@ -31,7 +31,8 @@ so already-checked-in attendees show their badge state and Reprint.
 Settings = { enabled: boolean; trigger: 'automatic' | 'manual'; requireStation: boolean;
              allowReprints: boolean; defaultCopies: number }
 Station  = { id; name; description?; enabled?; hubStatus: 'online' | 'degraded' | 'offline';
-             hubLastSeenAt?; printerStatus?; printerStatusLabel?; queueCount?; templateName? }
+             hubLastSeenAt?; printerStatus?; printerStatusLabel?; queueCount?; templateName?;
+             credentialActive?: boolean | null /* false = hub access revoked, cannot print */ }
 Job      = { id; status: CREATED | QUEUED | DISPATCHED | RECEIVED_BY_HUB | PRINTING | PRINTED |
              RETRY_WAITING | FAILED | CANCELLED; stationId?; stationName?; isReprint?;
              lastErrorMessage?; updatedAt? }

@@ -106,6 +106,10 @@ async function mount(t, viewport, url, state, context) {
     if (state.blockCheckin && u.pathname === '/api/admin/event-checkin') return route.fulfill({ status: 403, json: { error: 'Forbidden' } });
     if (state.authStatus !== 200) return route.fulfill({ status: state.authStatus, json: { error: 'Authentication required' } });
     const action = u.searchParams.get('action') || body?.action;
+    // Live updates are optional; screens fall back to polling when unavailable.
+    if (action === 'print-realtime-token' || action === 'realtime-token') {
+      return route.fulfill({ status: 503, json: { error: 'Live updates unavailable', code: 'REALTIME_UNAVAILABLE' } });
+    }
     const job = status => ({ id: 'job-1', status, stationId: body?.printStationId || DESK_A,
       stationName: (state.stations.find(s => s.id === (body?.printStationId || DESK_A)) || {}).name, isReprint: false,
       lastErrorMessage: status === 'FAILED' ? 'Printer out of labels' : null, updatedAt: '2026-11-30T10:00:00Z' });
@@ -210,6 +214,23 @@ for (const [label, viewport] of Object.entries(VIEWPORTS)) {
     assert.deepEqual(retry.body, { action: 'print-retry', jobId: 'job-1', printStationId: DESK_A });
   });
 }
+
+test('a station whose Print Hub access was revoked is flagged in the picker and when selected', async t => {
+  const state = fixture({ stations: [
+    station(DESK_A, 'Registration Desk A', 'online', { credentialActive: false }),
+    station(DESK_B, 'Registration Desk B', 'online', { credentialActive: true }),
+  ] });
+  const { page } = await mount(t, VIEWPORTS.tablet, '/EventCheckIn?token=tok', state);
+  await page.getByTestId('list-station-picker').waitFor();
+  await page.getByTestId(`picker-${DESK_A}-hub-revoked`).waitFor();
+  assert.equal(await page.getByTestId(`picker-${DESK_A}-status`).getAttribute('data-tone'), 'danger');
+  assert.match(await page.getByTestId(`text-picker-problem-${DESK_A}`).innerText(), /Hub access revoked/);
+  assert.equal(await page.getByTestId(`picker-${DESK_B}-status`).getAttribute('data-tone'), 'ok');
+  assert.equal(await page.getByTestId(`picker-${DESK_B}-hub-revoked`).count(), 0);
+  await page.getByTestId(`button-select-station-${DESK_A}`).click();
+  assert.equal(await page.getByTestId('card-print-station').locator('[data-tone="danger"]').count(), 1);
+  assert.match(await page.getByTestId('text-station-offline').innerText(), /Hub access revoked/);
+});
 
 test('desk QR selects the station; signed-out staff get the sign-in prompt', async t => {
   const signedOut = await mount(t, VIEWPORTS.phone, '/EventCheckIn?station=ps_33333333', fixture({ authStatus: 401 }));

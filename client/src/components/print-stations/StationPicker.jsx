@@ -1,7 +1,7 @@
 import { Button } from "@/components/ui/button";
 import { CheckCircle2, Printer } from "lucide-react";
 import { StationStatusLine } from "./StationStatus";
-import { stationTone } from "@/lib/printStations";
+import { stationHubRevoked, stationTone } from "@/lib/printStations";
 
 const TONE_BORDER = {
   ok: "border-border",
@@ -41,8 +41,10 @@ export default function StationPicker({ stations, selectedId, onSelect, onCancel
             {station.description && <div className="mt-0.5 text-xs text-muted-foreground">{station.description}</div>}
             <div className="mt-2"><StationStatusLine station={station} testIdPrefix={`picker-${station.id}`} /></div>
             {tone === "danger" && (
-              <div className="mt-2 text-xs font-medium text-red-700 dark:text-red-300">
-                This printer is offline. Badges sent here will wait until it reconnects.
+              <div className="mt-2 text-xs font-medium text-red-700 dark:text-red-300" data-testid={`text-picker-problem-${station.id}`}>
+                {stationHubRevoked(station)
+                  ? "Hub access revoked — badges sent here cannot print. Ask an administrator to assign a different Print Hub."
+                  : "This printer is offline. Badges sent here will wait until it reconnects."}
               </div>
             )}
           </button>

@@ -7,7 +7,7 @@ import { resolveCheckinToken as defaultResolve, getActorLabel } from './checkinS
 import {
   PrintError, STATION_QR, UUID, cancelJob, eventTitle, eventTypeOf, latestAttendeeJob, loadJob, loadSettings, loadStations,
   presentJob, presentJobWithStation, presentStationForCheckin, printAfterCheckin, printBadgeForResolved, printDbError, reprintJob,
-  retryJob,
+  retryJob, withHubCredentials,
 } from './printStations.js';
 import { staffRealtimeSession } from './printStaffRealtime.js';
 
@@ -18,6 +18,17 @@ function sendError(res, error) {
   const known = error instanceof PrintError ? error : printDbError(error);
   if (known.status >= 500 && !(error instanceof PrintError)) console.error('[event-checkin print]', error?.message || error);
   return res.status(known.status).json({ error: known.message, ...(known.code ? { code: known.code } : {}) });
+}
+
+// Hub access is advisory on the desk: if it cannot be checked, stations stay
+// listed with credentialActive null rather than blocking check-in.
+async function withHubAccess(db, tenantId, rows) {
+  try {
+    return await withHubCredentials(db, tenantId, rows);
+  } catch (error) {
+    console.error('[event-checkin print] hub access check failed', error?.message || error);
+    return rows;
+  }
 }
 
 export function createCheckinPrint(dependencies = {}) {
@@ -32,7 +43,8 @@ export function createCheckinPrint(dependencies = {}) {
     const settings = await loadSettings(db(), context.tenantId, eventType, eventId);
     if (!settings) throw new PrintError(404, 'Badge printing is not available', 'NOT_INSTALLED');
     const stations = settings.enabled
-      ? (await loadStations(db(), context.tenantId, { eventType, eventId })).filter(row => row.enabled)
+      ? (await withHubAccess(db(), context.tenantId,
+        (await loadStations(db(), context.tenantId, { eventType, eventId })).filter(row => row.enabled)))
         .map(row => presentStationForCheckin(row, now()))
       : [];
     const { defaultTemplateId, updatedAt, ...badgePrinting } = settings;
@@ -55,7 +67,7 @@ export function createCheckinPrint(dependencies = {}) {
           .eq('tenant_id', context.tenantId).eq('qr_code', code).maybeSingle();
         if (error) throw printDbError(error);
         if (!found) throw new PrintError(404, 'Print Station not found');
-        const [row] = await loadStations(db(), context.tenantId, { stationId: found.id });
+        const [row] = await withHubAccess(db(), context.tenantId, await loadStations(db(), context.tenantId, { stationId: found.id }));
         if (!row) throw new PrintError(404, 'Print Station not found');
         return res.status(200).json({ data: {
           station: presentStationForCheckin(row, now()), eventId: row.event_id, eventType: row.event_type,

@@ -8,20 +8,9 @@ import { normalizePairingCode, pairingCodeHash } from './printHubProtocol.js';
 import {
   ACTIVE_STATUSES, PRINT_STATIONS_CAPABILITY, PrintError, UUID, actorLabel, cancelJob, deriveHubStatus, eventTypeOf, loadJob,
   loadSettings, loadStations, presentJobAdmin, presentSettings, presentStationAdmin, printDbError, printerStatusLabel, reprintJob,
-  retryJob, testPrint,
+  retryJob, testPrint, withHubCredentials,
 } from './printStations.js';
 import { staffRealtimeSession } from './printStaffRealtime.js';
-
-/** Annotates station rows with whether their assigned hub still holds an unrevoked credential. */
-async function withHubCredentials(db, tenantId, rows) {
-  const hubIds = [...new Set((rows || []).map(r => r.print_hub_id).filter(Boolean))];
-  if (!hubIds.length) return rows || [];
-  const { data, error } = await db.from('print_hub_credential').select('hub_id')
-    .eq('tenant_id', tenantId).in('hub_id', hubIds).is('revoked_at', null);
-  if (error) throw printDbError(error, 'Could not check Print Hub access');
-  const active = new Set((data || []).map(c => c.hub_id));
-  return rows.map(r => (r.print_hub_id ? { ...r, hub_credential_active: active.has(r.print_hub_id) } : r));
-}
 
 async function loadStationsAdmin(db, tenantId, scope) {
   return withHubCredentials(db, tenantId, await loadStations(db, tenantId, scope));

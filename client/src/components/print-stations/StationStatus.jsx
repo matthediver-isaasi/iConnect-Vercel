@@ -1,6 +1,6 @@
 import { Badge } from "@/components/ui/badge";
-import { Circle, Printer, Wifi, WifiOff } from "lucide-react";
-import { hubStatusLabel, printerLabel, relativeTime, stationTone } from "@/lib/printStations";
+import { Circle, Printer, ShieldOff, Wifi, WifiOff } from "lucide-react";
+import { hubStatusLabel, printerLabel, relativeTime, stationHubRevoked, stationTone } from "@/lib/printStations";
 
 const HUB_CLASSES = {
   online: "border-green-300 bg-green-100 text-green-800 dark:border-green-800 dark:bg-green-900 dark:text-green-100",
@@ -43,7 +43,14 @@ export function StationStatusLine({ station, testIdPrefix = "station" }) {
   const tone = stationTone(station);
   return (
     <div className="flex flex-wrap items-center gap-1.5" data-testid={`${testIdPrefix}-status`} data-tone={tone}>
-      <HubStatusBadge status={station.hubStatus} lastSeenAt={station.hubLastSeenAt} testId={`${testIdPrefix}-hub-status`} />
+      {stationHubRevoked(station) ? (
+        <Badge variant="outline" className={`gap-1 ${HUB_CLASSES.offline}`} data-testid={`${testIdPrefix}-hub-revoked`}>
+          <ShieldOff className="h-3 w-3" />
+          Hub access revoked
+        </Badge>
+      ) : (
+        <HubStatusBadge status={station.hubStatus} lastSeenAt={station.hubLastSeenAt} testId={`${testIdPrefix}-hub-status`} />
+      )}
       <PrinterStatusBadge station={station} testId={`${testIdPrefix}-printer-status`} />
       {station.queueCount != null && (
         <Badge variant="outline" data-testid={`${testIdPrefix}-queue`}>Waiting: {station.queueCount}</Badge>

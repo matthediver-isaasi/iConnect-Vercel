@@ -170,8 +170,12 @@ export function normalizeStation(raw) {
     printerStatusLabel: str(raw.printerStatusLabel),
     queueCount: num(raw.queueCount),
     templateName: str(raw.templateName),
+    credentialActive: typeof raw.credentialActive === 'boolean' ? raw.credentialActive : null,
   };
 }
+
+/** The station's Print Hub access was revoked, so badges sent there cannot print. */
+export const stationHubRevoked = station => station?.credentialActive === false;
 
 export function normalizeStationConfig(raw) {
   if (!isObj(raw) || !isObj(raw.badgePrinting)) return null;
@@ -252,7 +256,7 @@ export function printerLabel(station) {
 /** 'ok' | 'warning' | 'danger' — drives how prominently a station is shown. */
 export function stationTone(station) {
   if (!station) return 'warning';
-  if (station.hubStatus === 'offline') return 'danger';
+  if (stationHubRevoked(station) || station.hubStatus === 'offline') return 'danger';
   if (station.hubStatus === 'degraded' || station.hubStatus === 'unknown') return 'warning';
   const printer = (station.printerStatus || '').toLowerCase();
   if (!printer || ['ready', 'idle', 'printing', 'busy'].includes(printer)) return 'ok';
@@ -303,6 +307,11 @@ export function describeBadge({ settings, print, job, station, checkedIn }) {
       case 'DISPATCHED':
       case 'RECEIVED_BY_HUB': {
         const sameStation = !station || !job.stationId || job.stationId === station.id;
+        if (sameStation && stationHubRevoked(station)) {
+          return view('danger', 'Badge queued — this Print Station cannot print', {
+            pending: true, detail: 'Its Print Hub access was revoked. Choose another Print Station.', canChooseStation: true,
+          });
+        }
         if (sameStation && station?.hubStatus === 'offline') {
           return view('warning', 'Badge queued — printer temporarily unavailable', { pending: true, canChooseStation: true });
         }

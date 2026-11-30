@@ -298,6 +298,7 @@ test('check-in print actions: stations list, QR resolution carries no credential
       event_badge_print_settings: settingsRow({ require_station: true }),
       print_station: (state) => ({ data: state.filters.some(f => f[0] === 'eq' && f[1] === 'tenant_id' && f[2] === TENANT) ? { id: STATION, event_type: 'simple', event_id: EVENT } : null, error: null }),
       print_job: (state) => ({ data: state.filters.some(f => f[0] === 'eq' && f[1] === 'tenant_id' && f[2] === TENANT) ? { id: JOB, status: 'PRINTED', print_station_id: null } : null, error: null }),
+      print_hub_credential: { data: [{ hub_id: HUB }], error: null },
     },
   });
   const print = createCheckinPrint({ db });
@@ -308,6 +309,7 @@ test('check-in print actions: stations list, QR resolution carries no credential
   assert.equal(list.body.data.stations.length, 1);
   assert.equal(list.body.data.stations[0].hubStatus, 'online');
   assert.equal(list.body.data.stations[0].printerStatusLabel, 'Ready');
+  assert.equal(list.body.data.stations[0].credentialActive, true);
 
   const qr = response();
   await print.handleGet('print-station-qr', { query: { code: 'ps_abcdefgh' } }, qr, context);
@@ -315,6 +317,7 @@ test('check-in print actions: stations list, QR resolution carries no credential
   assert.equal(qr.body.data.station.id, STATION);
   assert.equal(qr.body.data.eventTitle, 'Annual Conference');
   assert.ok(!('qrCode' in qr.body.data.station) && !('printHubId' in qr.body.data.station));
+  assert.equal(qr.body.data.station.credentialActive, true);
 
   const job = response();
   await print.handleGet('print-job', { query: { jobId: JOB } }, job, context);
@@ -322,6 +325,49 @@ test('check-in print actions: stations list, QR resolution carries no credential
   const foreign = response();
   await print.handleGet('print-job', { query: { jobId: JOB } }, foreign, { tenantId: OTHER_TENANT });
   assert.equal(foreign.statusCode, 404);
+});
+
+test('check-in station views flag hubs whose access was revoked, tenant-scoped and fail-soft', async () => {
+  const NO_HUB = '13131313-1313-4313-8313-131313131313';
+  const overview = [
+    { id: STATION, name: 'Desk A', enabled: true, event_type: 'simple', event_id: EVENT, print_hub_id: HUB, hub_last_heartbeat_at: new Date().toISOString(), printer_status: 'READY' },
+    { id: NO_HUB, name: 'Desk B', enabled: true, event_type: 'simple', event_id: EVENT },
+  ];
+  const tables = (credentials) => ({
+    event: { data: { title: 'Conf' }, error: null },
+    event_badge_print_settings: settingsRow(),
+    print_station: { data: { id: STATION, event_type: 'simple', event_id: EVENT }, error: null },
+    print_hub_credential: credentials,
+  });
+  const rpc = { print_station_overview: ({ p_station }) => ({ data: p_station ? overview.filter(s => s.id === p_station) : overview, error: null }) };
+
+  const revokedDb = fakeDb({ rpc, tables: tables({ data: [], error: null }) });
+  const print = createCheckinPrint({ db: revokedDb });
+  const list = response();
+  await print.handleGet('print-stations', { query: { eventId: EVENT, eventType: 'simple' } }, list, context);
+  assert.equal(list.statusCode, 200);
+  const [desk, unassigned] = list.body.data.stations;
+  assert.equal(desk.credentialActive, false);
+  assert.equal(unassigned.credentialActive, null);
+  const credentialQuery = revokedDb.calls.filter(c => c[0] === 'from' && c[1] === 'print_hub_credential');
+  assert.equal(credentialQuery.length, 1);
+
+  const qr = response();
+  await print.handleGet('print-station-qr', { query: { code: 'ps_abcdefgh' } }, qr, context);
+  assert.equal(qr.body.data.station.credentialActive, false);
+
+  // A failed credential check never blocks the desk: access is reported as unknown.
+  const originalError = console.error;
+  console.error = () => {};
+  try {
+    const broken = response();
+    await createCheckinPrint({ db: fakeDb({ rpc, tables: tables({ data: null, error: { code: '57014', message: 'timeout' } }) }) })
+      .handleGet('print-stations', { query: { eventId: EVENT, eventType: 'simple' } }, broken, context);
+    assert.equal(broken.statusCode, 200);
+    assert.equal(broken.body.data.stations[0].credentialActive, null);
+  } finally {
+    console.error = originalError;
+  }
 });
 
 test('admin hub management: rename, unpair and revoke are tenant-scoped; revoked hubs cannot be assigned', async () => {
