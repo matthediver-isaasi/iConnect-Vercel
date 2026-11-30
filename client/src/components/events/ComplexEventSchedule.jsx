@@ -20,7 +20,7 @@ import { Avatar, AvatarImage, AvatarFallback } from "@/components/ui/avatar";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import {
   Calendar, MapPin, Clock, Layers, Mic, Video, Monitor, Building2,
-  ChevronLeft, ChevronRight, ChevronDown, Loader2,
+  ChevronLeft, ChevronRight, ChevronDown, Loader2, Ticket,
 } from "lucide-react";
 import { format, parseISO } from "date-fns";
 import { formatInTimeZone } from "date-fns-tz";
@@ -147,7 +147,27 @@ function HScrollContainer({ children, trackCount }) {
   );
 }
 
-function ScheduleGrid({ sessions, timezone, trackColorMap, eventTracks, speakerMap = {}, onSessionClick }) {
+// Optional `onSeeTickets({ kind, label, sessions })` adds "See tickets"
+// buttons to each day and track header so the page can list only the tickets
+// that cover that day or track.
+function SeeTicketsButton({ onClick, label, testId, className = "" }) {
+  return (
+    <Button
+      type="button"
+      variant="ghost"
+      size="sm"
+      onClick={onClick}
+      className={`h-7 px-2 text-xs text-indigo-700 ${className}`}
+      aria-label={label}
+      data-testid={testId}
+    >
+      <Ticket className="w-3.5 h-3.5 mr-1" aria-hidden="true" />
+      See tickets
+    </Button>
+  );
+}
+
+function ScheduleGrid({ sessions, timezone, trackColorMap, eventTracks, speakerMap = {}, onSessionClick, onSeeTickets }) {
   // Task #3266: multi-day events default to all days collapsed; user toggles
   // are stored as overrides so the default applies until a day is clicked.
   const [dayOverrides, setDayOverrides] = useState({});
@@ -222,10 +242,11 @@ function ScheduleGrid({ sessions, timezone, trackColorMap, eventTracks, speakerM
 
         return (
           <div key={dayIndex} data-testid={`schedule-day-${dayIndex}`}>
+            <div className="flex items-center justify-between gap-2 flex-wrap mb-4">
             <button
               type="button"
               onClick={() => toggleDay(day.date)}
-              className="text-lg font-semibold text-slate-900 mb-4 flex items-center gap-2 flex-wrap hover-elevate active-elevate-2 rounded-md px-2 py-1 -ml-2 w-auto text-left"
+              className="text-lg font-semibold text-slate-900 flex items-center gap-2 flex-wrap hover-elevate active-elevate-2 rounded-md px-2 py-1 -ml-2 w-auto text-left"
               data-testid={`schedule-day-toggle-${dayIndex}`}
             >
               {collapsed ? <ChevronRight className="w-5 h-5 text-indigo-600" /> : <ChevronDown className="w-5 h-5 text-indigo-600" />}
@@ -238,6 +259,14 @@ function ScheduleGrid({ sessions, timezone, trackColorMap, eventTracks, speakerM
               )}
               <span className="text-sm font-normal text-slate-500">({day.sessions.length} sessions)</span>
             </button>
+            {onSeeTickets && (
+              <SeeTicketsButton
+                onClick={() => onSeeTickets({ kind: 'day', label: formatDate(day.date, timezone), sessions: day.sessions })}
+                label={`See tickets for ${formatDate(day.date, timezone)}`}
+                testId={`button-see-tickets-day-${dayIndex}`}
+              />
+            )}
+            </div>
 
             {collapsed ? null : <HScrollContainer trackCount={totalColumns}>
                 {(allTracks.length > 0) && (
@@ -254,7 +283,19 @@ function ScheduleGrid({ sessions, timezone, trackColorMap, eventTracks, speakerM
                             style={{ ...(hasCustom ? { ...colors.bgStyle, ...colors.textStyle } : {}), minWidth: 180 }}
                             data-testid={`track-header-${track}`}
                           >
-                            {track}
+                            <div>{track}</div>
+                            {onSeeTickets && (
+                              <SeeTicketsButton
+                                onClick={() => onSeeTickets({
+                                  kind: 'track',
+                                  label: track,
+                                  sessions: sessions.filter(s => (s.track_names || (s.track_name ? [s.track_name] : [])).includes(track)),
+                                })}
+                                label={`See tickets for ${track}`}
+                                testId={`button-see-tickets-track-${track}`}
+                                className="mt-1 bg-white/80 hover:bg-white"
+                              />
+                            )}
                           </div>
                         );
                       })}
@@ -606,7 +647,7 @@ function ExpandedSessionModal({ session, open, onOpenChange, timezone, speakerMa
   );
 }
 
-function ScrollableSchedule({ event, sessions, timezone, trackColorMap, eventTracks, speakerMap, eventImageUrl, eventImageFocalPoint, isAdmin, maxHeight }) {
+function ScrollableSchedule({ event, sessions, timezone, trackColorMap, eventTracks, speakerMap, eventImageUrl, eventImageFocalPoint, isAdmin, maxHeight, onSeeTickets }) {
   const scrollRef = useRef(null);
   const [canScrollUp, setCanScrollUp] = useState(false);
   const [canScrollDown, setCanScrollDown] = useState(false);
@@ -660,6 +701,7 @@ function ScrollableSchedule({ event, sessions, timezone, trackColorMap, eventTra
           eventTracks={eventTracks}
           speakerMap={speakerMap}
           onSessionClick={setExpandedSession}
+          onSeeTickets={onSeeTickets}
         />
       </div>
       {canScrollDown && (

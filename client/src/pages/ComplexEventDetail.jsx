@@ -67,7 +67,10 @@ import { getSeatStatusLabels } from "@/lib/seatStatusLabels";
 import { allocationCartUnitPrice, normalizeAllocationContext } from "@/lib/eventAllocation.mjs";
 import { useTicketReleaseClock } from "@/hooks/useTicketReleaseClock";
 import { isTicketReleased, isTicketClosed, ticketReleaseMessage } from "../../../shared/ticketRelease.js";
-import { sessionsCoveredByAnyTicket, ticketDaysLabel } from "../../../shared/complexTicketSessionScope.js";
+import {
+  sessionsCoveredByAnyTicket, ticketDaysLabel, ticketsCoveringAnySession, ticketAllDays,
+  normalizeValidDays, formatTicketDay,
+} from "../../../shared/complexTicketSessionScope.js";
 
 
 function TicketDaysIndicator({ ticket }) {
@@ -129,6 +132,104 @@ function TrackAccessBadges({ ticket, tracks }) {
         );
       })}
     </div>
+  );
+}
+
+function TicketScopeBadges({ ticket, tracks }) {
+  const trackMap = {};
+  (tracks || []).forEach(t => { trackMap[String(t.id)] = t; });
+  const days = ticketAllDays(ticket) ? null : normalizeValidDays(ticket.valid_days);
+  const linkedTracks = ticket.all_tracks === true
+    ? null
+    : (ticket.linked_track_ids || []).map(id => trackMap[String(id)]).filter(Boolean);
+  return (
+    <div className="flex flex-wrap items-center gap-1.5 mt-2" data-testid={`ticket-scope-badges-${ticket.id}`}>
+      {days === null ? (
+        <Badge variant="outline" className="text-[11px] font-normal gap-1" data-testid={`badge-ticket-day-all-${ticket.id}`}>
+          <CalendarDays className="w-3 h-3" aria-hidden="true" />All days
+        </Badge>
+      ) : days.length === 0 ? (
+        <Badge variant="outline" className="text-[11px] font-normal gap-1">
+          <CalendarDays className="w-3 h-3" aria-hidden="true" />No days
+        </Badge>
+      ) : days.map(day => (
+        <Badge key={day} variant="outline" className="text-[11px] font-normal gap-1" data-testid={`badge-ticket-day-${ticket.id}-${day}`}>
+          <CalendarDays className="w-3 h-3" aria-hidden="true" />{formatTicketDay(day)}
+        </Badge>
+      ))}
+      {(tracks || []).length > 0 && (linkedTracks === null ? (
+        <Badge variant="outline" className="text-[11px] font-normal gap-1" data-testid={`badge-ticket-track-all-${ticket.id}`}>
+          <Layers className="w-3 h-3" aria-hidden="true" />All tracks
+        </Badge>
+      ) : linkedTracks.map(t => {
+        const colorStyles = t.colour ? buildTrackColorStyles(t.colour) : null;
+        return (
+          <Badge key={t.id} variant="outline" className="text-[11px] font-normal gap-1" data-testid={`badge-ticket-track-${ticket.id}-${t.id}`}>
+            <span className="w-2 h-2 rounded-full shrink-0" style={colorStyles?.dotStyle || { backgroundColor: '#94a3b8' }} />
+            {t.name}
+          </Badge>
+        );
+      }))}
+    </div>
+  );
+}
+
+function ScheduleTicketsDialog({ scope, onOpenChange, tickets, tracks, timezone }) {
+  const covering = useMemo(
+    () => (scope ? ticketsCoveringAnySession(tickets, scope.sessions, timezone) : []),
+    [scope, tickets, timezone]
+  );
+  const goToBooking = () => {
+    onOpenChange(false);
+    const el = typeof document !== 'undefined' ? document.querySelector('[data-testid="booking-section"]') : null;
+    if (el) setTimeout(() => el.scrollIntoView({ behavior: 'smooth', block: 'start' }), 50);
+  };
+  return (
+    <Dialog open={!!scope} onOpenChange={onOpenChange}>
+      <DialogContent className="max-w-md" data-testid="dialog-schedule-tickets">
+        <DialogHeader>
+          <DialogTitle className="flex items-center gap-2">
+            <Ticket className="w-5 h-5 text-indigo-600" aria-hidden="true" />
+            Tickets for {scope?.label}
+          </DialogTitle>
+          <DialogDescription>
+            {scope?.kind === 'track'
+              ? 'These tickets include sessions in this track.'
+              : 'These tickets include sessions on this day.'}
+          </DialogDescription>
+        </DialogHeader>
+        {covering.length === 0 ? (
+          <p className="text-sm text-slate-500" data-testid="text-schedule-tickets-empty">
+            No tickets currently available to you cover this {scope?.kind === 'track' ? 'track' : 'day'}.
+          </p>
+        ) : (
+          <div className="space-y-2 max-h-[60vh] overflow-y-auto">
+            {covering.map(tc => {
+              const tcPrice = getEffectiveTicketPrice(tc);
+              return (
+                <div key={tc.id} className="p-3 rounded-md border border-slate-200" data-testid={`schedule-ticket-${tc.id}`}>
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <div className="font-medium text-sm text-slate-900">{tc.name}</div>
+                      {tc.description && <p className="text-xs text-slate-500 mt-0.5">{tc.description}</p>}
+                    </div>
+                    <div className="text-sm font-semibold text-slate-900 shrink-0">
+                      {tcPrice.price === 0 ? 'Free' : `\u00a3${tcPrice.price.toFixed(2)}`}
+                    </div>
+                  </div>
+                  <TicketScopeBadges ticket={tc} tracks={tracks} />
+                </div>
+              );
+            })}
+          </div>
+        )}
+        {covering.length > 0 && (
+          <Button type="button" onClick={goToBooking} className="w-full" data-testid="button-schedule-tickets-book">
+            Go to registration
+          </Button>
+        )}
+      </DialogContent>
+    </Dialog>
   );
 }
 
@@ -1464,6 +1565,7 @@ export function ComplexEventDetailExperience({
   const { data: myActiveGroupIds = [], isFetched: myActiveGroupIdsFetched } = useMyGroupIds();
   const [showSpeakerModal, setShowSpeakerModal] = useState(false);
   const [selectedSpeaker, setSelectedSpeaker] = useState(null);
+  const [scheduleTicketsScope, setScheduleTicketsScope] = useState(null);
   const [cart, setCart] = useState(() => ownedReservation ? restoreReservationCart(ownedReservation.offer) : {});
   const { data: allocationPayload, isLoading: allocationLoading, error: allocationError } = useQuery({
     queryKey: ['event-allocation-context', allocationToken, ...viewerKey],
@@ -2005,6 +2107,14 @@ export function ComplexEventDetailExperience({
                     eventImageUrl={event?.image_url}
                     eventImageFocalPoint={event?.image_focal_point}
                     isAdmin={isAdmin}
+                    onSeeTickets={scheduleTicketScope?.tickets?.length ? setScheduleTicketsScope : undefined}
+                  />
+                  <ScheduleTicketsDialog
+                    scope={scheduleTicketsScope}
+                    onOpenChange={(open) => { if (!open) setScheduleTicketsScope(null); }}
+                    tickets={scheduleTicketScope?.tickets || []}
+                    tracks={event?.tracks || []}
+                    timezone={event?.timezone}
                   />
                 </CardContent>
               </Card>

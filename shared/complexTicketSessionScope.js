@@ -234,3 +234,17 @@ export function sessionsCoveredByAnyTicket(tickets, sessions, timezone) {
     return ticketList.some(tc => ticketCoversSession(tc, s, { trackIds, timezone }));
   });
 }
+
+/**
+ * Public "See tickets" for one schedule day or track: the tickets (in input
+ * order) that cover at least one of the given sessions. Sessions carry
+ * `track_ids` like sessionsCoveredByAnyTicket.
+ */
+export function ticketsCoveringAnySession(tickets, sessions, timezone) {
+  const list = Array.isArray(sessions) ? sessions : [];
+  const ticketList = Array.isArray(tickets) ? tickets : [];
+  return ticketList.filter(tc => list.some(s => ticketCoversSession(tc, s, {
+    trackIds: new Set(Array.isArray(s?.track_ids) ? s.track_ids : []),
+    timezone,
+  })));
+}

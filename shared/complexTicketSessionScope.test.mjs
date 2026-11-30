@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {
   coveredSessions, ticketCoversSession, sessionLocalDate, buildSessionTrackLinks,
   normalizeValidDays, ticketDayWarnings, shiftValidDays, formatTicketDay, ticketDaysLabel, eventScheduleDays,
+  ticketsCoveringAnySession,
 } from './complexTicketSessionScope.js';
 
 const MR1 = 'track-mr1', MR2 = 'track-mr2';
@@ -85,4 +86,24 @@ test('editor warnings flag stale and uncovered days without rewriting choices', 
   assert.deepEqual(tuesday.valid_days, ['2026-05-12', '2026-05-20']);
   const none = ticketDayWarnings([{ all_tracks: true }], sessions, 'Europe/London');
   assert.deepEqual(none.uncoveredDays, []);
+});
+
+test('see-tickets for a day or track lists only tickets covering it', () => {
+  const pub = [
+    { id: 'mon', start_time: '2026-05-11T09:00:00Z', track_ids: [MR1] },
+    { id: 'tue-a', start_time: '2026-05-12T09:00:00Z', track_ids: [MR1] },
+    { id: 'tue-b', start_time: '2026-05-12T09:00:00Z', track_ids: [MR2] },
+  ];
+  const all = { id: 'all', all_tracks: true };
+  const tueOnly = { id: 'tue', all_tracks: true, all_days: false, valid_days: ['2026-05-12'] };
+  const mr2 = { id: 'mr2', all_tracks: false, linked_track_ids: [MR2] };
+  const tickets = [all, tueOnly, mr2];
+  const ids = (list) => list.map(t => t.id);
+  const monday = pub.filter(s => s.id === 'mon');
+  assert.deepEqual(ids(ticketsCoveringAnySession(tickets, monday, 'Europe/London')), ['all']);
+  const tuesday = pub.filter(s => s.id.startsWith('tue'));
+  assert.deepEqual(ids(ticketsCoveringAnySession(tickets, tuesday, 'Europe/London')), ['all', 'tue', 'mr2']);
+  const trackMr1 = pub.filter(s => s.track_ids.includes(MR1));
+  assert.deepEqual(ids(ticketsCoveringAnySession(tickets, trackMr1, 'Europe/London')), ['all', 'tue']);
+  assert.deepEqual(ticketsCoveringAnySession(tickets, [], 'Europe/London'), []);
 });
