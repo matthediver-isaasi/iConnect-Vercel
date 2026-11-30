@@ -11,7 +11,7 @@ import { badgeTemplatesApi } from "@/lib/badgeTemplatesApi";
 import { printStationsAdminApi, relativeTime } from "@/lib/printStations";
 import { createPageUrl } from "@/utils";
 import { ArrowLeft, Link2, Loader2, Plus, Printer } from "lucide-react";
-import StationCard from "@/components/print-stations/StationCard";
+import StationCard, { stationBlocked } from "@/components/print-stations/StationCard";
 import StationEditorDialog from "@/components/print-stations/StationEditorDialog";
 import PairHubDialog from "@/components/print-stations/PairHubDialog";
 import DeskQrDialog from "@/components/print-stations/DeskQrDialog";
@@ -141,7 +141,7 @@ function PrintStationsAdmin() {
 
   const notInstalled = [events.error, stations.error, hubs.error].some((e) => e?.code === "NOT_INSTALLED");
   const stationList = stations.data || [];
-  const problems = stationList.filter((s) => s.enabled && (!s.printHubId || s.hubStatus === "offline" || s.failedCount > 0)).length;
+  const problems = stationList.filter(stationBlocked).length;
 
   return (
     <div className="mx-auto max-w-6xl space-y-4 p-4">

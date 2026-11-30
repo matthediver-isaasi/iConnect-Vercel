@@ -5,9 +5,20 @@ import { AlertTriangle, ListOrdered, Loader2, Pencil, Power, QrCode, TestTube2 }
 import { HubStatusBadge, PrinterStatusBadge } from "./StationStatus";
 import { relativeTime, stationTone } from "@/lib/printStations";
 
+/** The assigned hub's access was revoked, so jobs queue to a hub that can no longer print. */
+export function hubRevoked(station) {
+  return !!station.printHubId && station.credentialActive === false;
+}
+
+/** Problems that stop badges printing at an enabled station. */
+export function stationBlocked(station) {
+  return !!station.enabled && (!station.printHubId || hubRevoked(station) || station.hubStatus === "offline" || station.failedCount > 0);
+}
+
 function problemFor(station) {
   if (!station.enabled) return null;
   if (!station.printHubId) return "No Print Hub assigned — badges cannot print.";
+  if (hubRevoked(station)) return "Hub access revoked — badges cannot print. Edit the station to assign a different Print Hub.";
   if (station.hubStatus === "offline") return `Hub offline${station.hubLastSeenAt ? ` since ${relativeTime(station.hubLastSeenAt)}` : ""}. Badges will wait in the queue.`;
   if (station.failedCount > 0) return `${station.failedCount} badge${station.failedCount === 1 ? "" : "s"} failed and need${station.failedCount === 1 ? "s" : ""} attention.`;
   if (stationTone(station) === "danger") return `Printer problem: ${station.printerStatusLabel || station.printerStatus}.`;
@@ -18,7 +29,7 @@ function problemFor(station) {
 /** Admin station card: health first, counts, then actions. */
 export default function StationCard({ station, busy, onEdit, onToggle, onTestPrint, onQueue, onQr }) {
   const problem = problemFor(station);
-  const tone = !station.enabled ? "off" : problem ? (station.hubStatus === "offline" || !station.printHubId || station.failedCount > 0 ? "danger" : "warning") : "ok";
+  const tone = !station.enabled ? "off" : problem ? (stationBlocked(station) ? "danger" : "warning") : "ok";
   const border = tone === "danger" ? "border-2 border-red-500 dark:border-red-700" : tone === "warning" ? "border-2 border-amber-400 dark:border-amber-700" : "";
 
   return (
@@ -28,7 +39,7 @@ export default function StationCard({ station, busy, onEdit, onToggle, onTestPri
           <div className="min-w-0">
             <div className="font-semibold truncate" data-testid={`text-station-name-${station.id}`}>{station.name}</div>
             <div className="text-xs text-muted-foreground truncate">
-              {station.hub ? (station.hub.name || station.hub.hubCode) : "No hub"} · Template: {station.templateName || "Event default"}
+              {station.hub ? `${station.hub.name || station.hub.hubCode}${hubRevoked(station) ? " (access revoked)" : ""}` : "No hub"} · Template: {station.templateName || "Event default"}
             </div>
           </div>
           {!station.enabled && <Badge variant="outline">Disabled</Badge>}
@@ -61,7 +72,7 @@ export default function StationCard({ station, busy, onEdit, onToggle, onTestPri
         <div className="text-xs text-muted-foreground">Last printed: {station.lastPrintedAt ? relativeTime(station.lastPrintedAt) : "never"}</div>
         <div className="flex flex-wrap gap-2">
           <Button size="sm" variant="outline" onClick={onEdit} data-testid={`button-edit-station-${station.id}`}><Pencil className="h-4 w-4" /> Edit</Button>
-          <Button size="sm" variant="outline" onClick={onTestPrint} disabled={!!busy || !station.enabled || !station.printHubId} data-testid={`button-test-print-${station.id}`}>
+          <Button size="sm" variant="outline" onClick={onTestPrint} disabled={!!busy || !station.enabled || !station.printHubId || hubRevoked(station)} data-testid={`button-test-print-${station.id}`}>
             {busy === "test" ? <Loader2 className="h-4 w-4 animate-spin" /> : <TestTube2 className="h-4 w-4" />} Test Print
           </Button>
           <Button size="sm" variant="outline" onClick={onQueue} data-testid={`button-queue-${station.id}`}><ListOrdered className="h-4 w-4" /> Queue</Button>

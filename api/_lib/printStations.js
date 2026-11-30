@@ -110,6 +110,8 @@ export function presentStationAdmin(row, now = Date.now()) {
       id: row.print_hub_id, hubCode: row.hub_code, name: row.hub_name, softwareVersion: row.hub_software_version || null,
       lastHeartbeatAt: row.hub_last_heartbeat_at || null,
     } : null,
+    // null when the caller did not check credentials; false means the assigned hub's access was revoked.
+    credentialActive: row.print_hub_id && typeof row.hub_credential_active === 'boolean' ? row.hub_credential_active : null,
     hubStatus: row.print_hub_id ? deriveHubStatus(row.hub_last_heartbeat_at, now) : 'offline',
     hubLastSeenAt: row.hub_last_heartbeat_at || null,
     printerName: row.printer_name || null, printerType: row.printer_type || null,

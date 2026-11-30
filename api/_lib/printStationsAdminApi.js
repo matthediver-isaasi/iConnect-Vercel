@@ -12,6 +12,21 @@ import {
 } from './printStations.js';
 import { staffRealtimeSession } from './printStaffRealtime.js';
 
+/** Annotates station rows with whether their assigned hub still holds an unrevoked credential. */
+async function withHubCredentials(db, tenantId, rows) {
+  const hubIds = [...new Set((rows || []).map(r => r.print_hub_id).filter(Boolean))];
+  if (!hubIds.length) return rows || [];
+  const { data, error } = await db.from('print_hub_credential').select('hub_id')
+    .eq('tenant_id', tenantId).in('hub_id', hubIds).is('revoked_at', null);
+  if (error) throw printDbError(error, 'Could not check Print Hub access');
+  const active = new Set((data || []).map(c => c.hub_id));
+  return rows.map(r => (r.print_hub_id ? { ...r, hub_credential_active: active.has(r.print_hub_id) } : r));
+}
+
+async function loadStationsAdmin(db, tenantId, scope) {
+  return withHubCredentials(db, tenantId, await loadStations(db, tenantId, scope));
+}
+
 const STATUSES = new Set([...ACTIVE_STATUSES, 'PRINTED', 'FAILED', 'CANCELLED']);
 
 async function readBody(req) {
@@ -157,7 +172,7 @@ async function saveStation(db, context, body) {
     p_description: description, p_enabled: typeof body?.enabled === 'boolean' ? body.enabled : null,
     p_printer_config: printerConfig, p_template: templateId, p_qr_code: newQrCode(), p_actor: actorLabel(context),
   }, 'Could not save the Print Station');
-  const [row] = await loadStations(db, context.tenantId, { stationId: saved.id });
+  const [row] = await loadStationsAdmin(db, context.tenantId, { stationId: saved.id });
   return presentStationAdmin(row);
 }
 
@@ -202,10 +217,10 @@ async function handleGet(db, context, query, dependencies = {}) {
   if (action === 'events') return { events: await listEvents(db, context.tenantId) };
   if (action === 'stations') {
     const scope = eventScope(query, { required: false });
-    return { stations: (await loadStations(db, context.tenantId, scope || {})).map(row => presentStationAdmin(row)) };
+    return { stations: (await loadStationsAdmin(db, context.tenantId, scope || {})).map(row => presentStationAdmin(row)) };
   }
   if (action === 'station') {
-    const [row] = await loadStations(db, context.tenantId, { stationId: uuidOrNull(query.id, 'id') });
+    const [row] = await loadStationsAdmin(db, context.tenantId, { stationId: uuidOrNull(query.id, 'id') });
     if (!row) throw new PrintError(404, 'Print Station not found');
     return { station: presentStationAdmin(row) };
   }
@@ -277,7 +292,7 @@ async function handlePost(db, context, action, body, req) {
     }
     const saved = await rpc(db, 'print_station_assign_hub', { p_tenant: tenantId, p_station: uuidOrNull(body?.stationId, 'stationId'),
       p_hub: hubId, p_actor: actor }, 'Could not assign the Print Hub');
-    const [row] = await loadStations(db, tenantId, { stationId: saved.id });
+    const [row] = await loadStationsAdmin(db, tenantId, { stationId: saved.id });
     return { data: { station: presentStationAdmin(row) } };
   }
   if (action === 'settings-save') return { data: { settings: await saveSettings(db, context, body) } };
