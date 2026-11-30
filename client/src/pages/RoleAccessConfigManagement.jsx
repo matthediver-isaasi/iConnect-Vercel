@@ -63,6 +63,7 @@ const ROLE_BACKFILL_EXCLUSION_KEYS = [
   'cpd',
   'cpd.certificate-templates',
   'events.badge-templates',
+  'events.print-stations',
   'sales',
 ];
 

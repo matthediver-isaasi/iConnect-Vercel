@@ -129,6 +129,10 @@ export const ROLE_ACCESS_MAP: Module[] = [
         label: "Badge Templates"
       },
       {
+        id: "events.print-stations",
+        label: "Print Stations"
+      },
+      {
         id: "events.event-budget-report",
         label: "Event Budget Report"
       }

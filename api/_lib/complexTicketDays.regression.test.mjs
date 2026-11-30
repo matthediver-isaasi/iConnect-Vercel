@@ -150,3 +150,43 @@ test('check-in: tokens issued before a ticket was narrowed to Tuesday are not ad
     assert.equal(tables.complex_event_session_checkin.find(r => r.id === 'c-wed').checked_in_at, '2099-05-13T09:05:00Z');
   });
 });
+
+test('check-in: an unreadable or missing ticket class fails closed; ticketless bookings keep every session', async (t) => {
+  if (!sharedDb) return t.skip('shared database client unavailable');
+  const setup = (ticketClassId) => {
+    const tables = base();
+    tables.complex_event_booking = [{ id: 'cb1', tenant_id: T, event_id: E, ticket_class_id: ticketClassId, status: 'confirmed', attendee_email: 'a@example.invalid' }];
+    tables.complex_event_session_checkin = [
+      { id: 'c-mon', tenant_id: T, complex_event_id: E, booking_id: 'cb1', session_id: 'mon-mr1', token: 'tok-mon', checked_in_at: null },
+    ];
+    return tables;
+  };
+  // Missing ticket row: not admitted.
+  const missing = setup('deleted-ticket');
+  await withSharedDb(missing, async () => {
+    const refused = await markCheckin('tok-mon', 'Door');
+    assert.equal(refused.ok, false);
+    assert.equal((missing._updates || []).length, 0);
+  });
+  // Ticket lookup error: not admitted.
+  const failing = setup('tue-mr1-ticket');
+  const original = sharedDb.from;
+  sharedDb.from = (table) => {
+    const chain = fakeDb(failing).from(table);
+    if (table !== 'complex_event_ticket_class') return chain;
+    const broken = new Proxy(chain, { get: (target, prop) => (prop === 'maybeSingle'
+      ? () => Promise.resolve({ data: null, error: { message: 'timeout' } }) : (...args) => { target[prop](...args); return broken; }) });
+    return broken;
+  };
+  try {
+    const refused = await markCheckin('tok-mon', 'Door');
+    assert.equal(refused.ok, false);
+    assert.equal((failing._updates || []).length, 0);
+  } finally { sharedDb.from = original; }
+  // Genuinely ticketless booking: unchanged (all sessions).
+  const ticketless = setup(null);
+  await withSharedDb(ticketless, async () => {
+    const ok = await markCheckin('tok-mon', 'Door');
+    assert.equal(ok.ok, true);
+  });
+});

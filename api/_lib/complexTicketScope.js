@@ -110,7 +110,10 @@ export async function loadTicketSessionScope({
       return q.maybeSingle();
     }, 'id, all_tracks, linked_track_ids');
     if (strict && (result.error || !result.data)) scopeFail();
-    ticket = result.data || null;
+    // A booking that names a ticket class whose row cannot be read (error or
+    // missing) is not a ticketless booking: never widen it to every session.
+    if (result.error || !result.data) return [];
+    ticket = result.data;
     if (strict) {
       if (ticket.linked_track_ids != null && !Array.isArray(ticket.linked_track_ids)) scopeFail();
       if (ticket.all_days === false && ticket.valid_days != null && !Array.isArray(ticket.valid_days)) scopeFail();

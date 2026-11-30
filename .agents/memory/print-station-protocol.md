@@ -1,0 +1,10 @@
+---
+name: Print station hub protocol
+description: Durable rules for Badge Print Station hubs, jobs and check-in printing.
+---
+- Realtime is a wake-up signal only (ids in print_hub_job_signal); the HTTPS claim/ack/status API is authoritative and hubs reconcile on connect and on a timer.
+  **Why:** missed realtime messages must never lose a job. **How to apply:** never put render payloads or tenant data in realtime rows.
+- Hub JWTs use the dedicated NOLOGIN `print_hub` DB role (not granted to authenticator) and need SUPABASE_JWT_SECRET; without it realtime-token returns 503 and hubs fall back to polling.
+- The first badge for an attendee has one idempotency key shared by automatic and manual printing; retries/reprints are always new linked jobs, hub status only moves forward.
+- Check-in printing never fails or rolls back a mark: print outcome is reported separately in `print`.
+- Migration installation requires owner approval (scripts/apply-print-stations-migration.mjs with reviewed sha).

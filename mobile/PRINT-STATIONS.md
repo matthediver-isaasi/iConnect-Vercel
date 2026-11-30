@@ -3,11 +3,9 @@
 The app never talks to printers or Print Hubs. It only calls iConnect, which
 owns check-in, print jobs and hub delivery (brief sections 11–13, 42–43, 48).
 
-**Status:** the app side is implemented. The server side belongs to the
-separate Print Station Backend work and **was not present in this repository
-when the app was written**. The contract below is what the app sends and
-expects; the backend must implement it as written, or the app must be updated
-in the same change. Until then the app behaves exactly as before (no print UI).
+**Status:** both sides are implemented (server: `api/_lib/checkinPrint.js`).
+Until the print station database migration is installed, the server answers
+"printing unavailable" and the app behaves exactly as before (no print UI).
 
 ## Endpoints
 

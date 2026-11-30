@@ -13,6 +13,10 @@ import {
   getComplexRegisteredSessions,
 } from '../../_lib/checkinService.js';
 
+import { CHECKIN_PRINT_GET_ACTIONS, CHECKIN_PRINT_POST_ACTIONS, createCheckinPrint } from '../../_lib/checkinPrint.js';
+
+const checkinPrint = createCheckinPrint();
+
 const FEATURE_ID = 'events.event-checkin';
 
 async function authorize(req, res) {
@@ -93,6 +97,9 @@ export default async function handler(req, res) {
       if (action === 'events') {
         return await listEvents(req, res, context);
       }
+      if (CHECKIN_PRINT_GET_ACTIONS.has(action)) {
+        return await checkinPrint.handleGet(action, req, res, context);
+      }
 
       const token = (req.query.token || '').toString().trim();
       if (token) {
@@ -100,7 +107,10 @@ export default async function handler(req, res) {
         if (!resolved || !tokenInTenant(resolved, context)) {
           return res.status(404).json({ error: 'Invalid check-in token' });
         }
-        return res.status(200).json({ data: sanitizeResolved(resolved) });
+        const data = sanitizeResolved(resolved);
+        const latestJob = await checkinPrint.latestJobFor(context, resolved);
+        if (latestJob) data.print = { latestJob };
+        return res.status(200).json({ data });
       }
 
       const eventId = (req.query.eventId || '').toString().trim();
@@ -114,6 +124,11 @@ export default async function handler(req, res) {
     if (req.method === 'POST') {
       const body = req.body || {};
       const action = (body.action || '').toString();
+      // Print actions carry attendeeToken/jobId, never `token`, so they can
+      // never be mistaken for a check-in mark.
+      if (CHECKIN_PRINT_POST_ACTIONS.has(action)) {
+        return await checkinPrint.handlePost(action, body, req, res, context);
+      }
       const token = (body.token || '').toString().trim();
       if (!token) return res.status(400).json({ error: 'Missing token' });
 
@@ -148,10 +163,18 @@ export default async function handler(req, res) {
         }
         return res.status(404).json({ error: 'Invalid check-in token' });
       }
-      return res.status(200).json({
+      const response = {
         data: sanitizeResolved(result.resolved),
         alreadyCheckedIn: result.alreadyCheckedIn,
-      });
+      };
+      // Printing is attempted only when the device selected a station, after
+      // the check-in is final; its outcome never changes the check-in result.
+      if (body.printStationId) {
+        response.print = await checkinPrint.afterMark({
+          context, resolved: result.resolved, printStationId: body.printStationId, req,
+        });
+      }
+      return res.status(200).json(response);
     }
 
     res.status(405).json({ error: 'Method not allowed' });
