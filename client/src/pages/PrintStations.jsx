@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useToast } from "@/components/ui/use-toast";
 import { useMemberAccess } from "@/hooks/useMemberAccess";
+import { usePrintRealtime } from "@/hooks/usePrintRealtime";
 import { badgeTemplatesApi } from "@/lib/badgeTemplatesApi";
 import { printStationsAdminApi, relativeTime } from "@/lib/printStations";
 import { createPageUrl } from "@/utils";
@@ -20,7 +21,9 @@ import JobDetailDialog from "@/components/print-stations/JobDetailDialog";
 import HubsPanel from "@/components/print-stations/HubsPanel";
 
 const CAPABILITY = "events.print-stations";
+// Live print updates drive refreshes; polling is the fallback (slow while live).
 const STATION_REFRESH_MS = 10000;
+const STATION_REFRESH_LIVE_MS = 60000;
 
 export default function PrintStations() {
   const { authResolved, isRoleLoading, isFeatureExcluded, memberInfo, memberRole } = useMemberAccess();
@@ -53,6 +56,26 @@ function PrintStationsAdmin() {
   const [queueStationId, setQueueStationId] = useState(null);
   const [busy, setBusy] = useState({});
 
+  const { live } = usePrintRealtime({
+    source: "admin",
+    eventType,
+    eventId,
+    enabled: !!eventId,
+    onSignal: (signals) => {
+      const all = signals.some((s) => s.kind === "resync");
+      const jobs = all || signals.some((s) => s.kind === "job");
+      const stationsChanged = all || signals.some((s) => s.kind === "station" || s.kind === "settings");
+      // Jobs change station counts too, so stations always refresh.
+      queryClient.invalidateQueries({ queryKey: ["print-stations", "stations"] });
+      if (stationsChanged) queryClient.invalidateQueries({ queryKey: ["print-stations", "settings"] });
+      if (jobs) {
+        for (const key of ["queue", "report", "failed"]) queryClient.invalidateQueries({ queryKey: ["print-stations", key] });
+        const ids = new Set(signals.map((s) => s.print_job_id).filter(Boolean));
+        queryClient.invalidateQueries({ queryKey: ["print-job"], predicate: (q) => all || ids.has(q.queryKey[1]) });
+      }
+    },
+  });
+
   const events = useQuery({
     queryKey: ["print-stations", "events"],
     queryFn: printStationsAdminApi.events,
@@ -61,7 +84,7 @@ function PrintStationsAdmin() {
     queryKey: ["print-stations", "stations", eventType, eventId],
     queryFn: () => printStationsAdminApi.stations(eventType, eventId),
     enabled: !!eventId,
-    refetchInterval: STATION_REFRESH_MS,
+    refetchInterval: live ? STATION_REFRESH_LIVE_MS : STATION_REFRESH_MS,
   });
   const hubs = useQuery({ queryKey: ["print-stations", "hubs"], queryFn: printStationsAdminApi.hubs, refetchInterval: STATION_REFRESH_MS * 3 });
   const templates = useQuery({
@@ -211,11 +234,11 @@ function PrintStationsAdmin() {
 
           <TabsContent value="queue">
             <PrintQueue eventType={eventType} eventId={eventId} stations={stationList} stationId={queueStationId}
-              onStationChange={setQueueStationId} onOpenJob={setOpenJobId} />
+              onStationChange={setQueueStationId} onOpenJob={setOpenJobId} live={live} />
           </TabsContent>
 
           <TabsContent value="report">
-            <PrintReport eventType={eventType} eventId={eventId} onOpenJob={setOpenJobId} />
+            <PrintReport eventType={eventType} eventId={eventId} onOpenJob={setOpenJobId} live={live} />
           </TabsContent>
 
           <TabsContent value="hubs">
@@ -238,7 +261,7 @@ function PrintStationsAdmin() {
       <PairHubDialog open={pairOpen} onOpenChange={setPairOpen}
         onPaired={(hub) => { toast({ title: "Print Hub paired", description: `${hub.name || hub.hubCode} can now be assigned to a station.` }); refresh(); }} />
       <DeskQrDialog station={qrStation} open={!!qrStation} onOpenChange={(o) => !o && setQrStation(null)} />
-      <JobDetailDialog jobId={openJobId} onOpenChange={() => setOpenJobId(null)} stations={stationList} />
+      <JobDetailDialog jobId={openJobId} onOpenChange={() => setOpenJobId(null)} stations={stationList} live={live} />
     </div>
   );
 }

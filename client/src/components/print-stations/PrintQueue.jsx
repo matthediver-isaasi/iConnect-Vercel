@@ -15,14 +15,14 @@ const FILTERS = [
 ];
 const selectClass = "h-9 rounded-md border border-input bg-background px-2 text-sm";
 
-/** Live print queue for an event, filterable by status and station. */
-export default function PrintQueue({ eventType, eventId, stations, stationId, onStationChange, onOpenJob }) {
+/** Live print queue for an event, filterable by status and station. `live`: realtime updates are connected (polling slows to a fallback). */
+export default function PrintQueue({ eventType, eventId, stations, stationId, onStationChange, onOpenJob, live = false }) {
   const [status, setStatus] = useState(FILTERS[0].value);
   const [before, setBefore] = useState(null);
   const { data, isLoading, error, isFetching } = useQuery({
     queryKey: ["print-stations", "queue", eventType, eventId, status, stationId, before],
     queryFn: () => printStationsAdminApi.queue(eventType, eventId, { status, stationId, before, limit: 50 }),
-    refetchInterval: before ? false : 5000,
+    refetchInterval: before ? false : live ? 60000 : 5000,
   });
   const jobs = data?.jobs || [];
 

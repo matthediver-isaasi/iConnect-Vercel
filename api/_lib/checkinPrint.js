@@ -9,8 +9,9 @@ import {
   presentJob, presentJobWithStation, presentStationForCheckin, printAfterCheckin, printBadgeForResolved, printDbError, reprintJob,
   retryJob,
 } from './printStations.js';
+import { staffRealtimeSession } from './printStaffRealtime.js';
 
-export const CHECKIN_PRINT_GET_ACTIONS = new Set(['print-stations', 'print-station-qr', 'print-job']);
+export const CHECKIN_PRINT_GET_ACTIONS = new Set(['print-stations', 'print-station-qr', 'print-job', 'print-realtime-token']);
 export const CHECKIN_PRINT_POST_ACTIONS = new Set(['print-retry', 'print-reprint', 'print-badge', 'print-cancel']);
 
 function sendError(res, error) {
@@ -60,6 +61,10 @@ export function createCheckinPrint(dependencies = {}) {
           station: presentStationForCheckin(row, now()), eventId: row.event_id, eventType: row.event_type,
           eventTitle: await eventTitle(db(), context.tenantId, row.event_type, row.event_id),
         } });
+      }
+      if (action === 'print-realtime-token') {
+        const session = await staffRealtimeSession({ db: db(), context, query, scope: 'checkin', env: dependencies.env, now: now() });
+        return res.status(200).json({ data: session });
       }
       if (action === 'print-job') {
         const job = await loadJob(db(), context.tenantId, String(query.jobId || ''));

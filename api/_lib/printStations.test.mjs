@@ -362,3 +362,50 @@ test('admin hub management: rename, unpair and revoke are tenant-scoped; revoked
   assert.notEqual(cleared.statusCode, 409);
   assert.equal(db.calls.find(c => c[1] === 'print_station_assign_hub')[2].p_hub, null);
 });
+
+test('staff realtime token: tenant + event scoped, short-lived, capability-gated, 503/404 fail closed', async () => {
+  const env = { SUPABASE_JWT_SECRET: 'jwt-secret', SUPABASE_URL: 'https://proj.supabase.co', VITE_SUPABASE_ANON_KEY: 'anon', SUPABASE_SERVICE_KEY: 'service-key' };
+  const eventTable = (state) => ({ data: state.filters.some(f => f[0] === 'eq' && f[1] === 'tenant_id' && f[2] === TENANT) ? { title: 'Conf' } : null, error: null });
+  const db = fakeDb({ tables: { event: eventTable, role: { data: { excluded_features: [] }, error: null } } });
+
+  // Check-in screen (events.event-checkin is enforced by the check-in endpoint before handleGet).
+  const print = createCheckinPrint({ db, env });
+  const res = response();
+  await print.handleGet('print-realtime-token', { query: { eventId: EVENT, eventType: 'simple' } }, res, { ...context, tenantId: TENANT });
+  assert.equal(res.statusCode, 200);
+  const data = res.body.data;
+  assert.equal(data.supabaseUrl, 'https://proj.supabase.co');
+  assert.deepEqual(data.subscription, { schema: 'public', table: 'print_staff_signal', event: 'INSERT', filter: `event_id=eq.${EVENT}` });
+  assert.ok(!JSON.stringify(res.body).includes('service-key'));
+  const claims = verifyHs256Jwt(data.accessToken, 'jwt-secret');
+  assert.equal(claims.role, 'print_staff');
+  assert.equal(claims.tenant_id, TENANT);
+  assert.equal(claims.event_type, 'simple');
+  assert.equal(claims.event_id, EVENT);
+  assert.equal(claims.sub, 'print_staff:tenant_user:u1');
+  assert.ok(claims.exp - claims.iat <= 300);
+
+  // Another tenant's event, malformed scope, missing configuration.
+  const foreign = response();
+  await print.handleGet('print-realtime-token', { query: { eventId: EVENT, eventType: 'simple' } }, foreign, { tenantId: OTHER_TENANT });
+  assert.equal(foreign.statusCode, 404);
+  const bad = response();
+  await print.handleGet('print-realtime-token', { query: { eventId: 'x', eventType: 'simple' } }, bad, context);
+  assert.equal(bad.statusCode, 400);
+  const off = response();
+  await createCheckinPrint({ db, env: {} }).handleGet('print-realtime-token', { query: { eventId: EVENT, eventType: 'simple' } }, off, context);
+  assert.equal(off.statusCode, 503);
+  assert.equal(off.body.code, 'REALTIME_UNAVAILABLE');
+
+  // Print Stations page: same token shape, behind the events.print-stations capability.
+  const admin = response();
+  await createPrintStationsAdminHandler({ db, env, getContext: async () => ({ isAuthenticated: true, tenantId: TENANT, roleId: 'r1', memberId: 'm1' }) })(
+    { method: 'GET', query: { action: 'realtime-token', eventId: EVENT, eventType: 'simple' }, headers: {} }, admin);
+  assert.equal(admin.statusCode, 200);
+  assert.equal(verifyHs256Jwt(admin.body.data.accessToken, 'jwt-secret').scope, 'admin');
+  const excludedDb = fakeDb({ tables: { event: eventTable, role: { data: { excluded_features: ['events.print-stations'] }, error: null } } });
+  const denied = response();
+  await createPrintStationsAdminHandler({ db: excludedDb, env, getContext: async () => ({ isAuthenticated: true, tenantId: TENANT, roleId: 'r1' }) })(
+    { method: 'GET', query: { action: 'realtime-token', eventId: EVENT, eventType: 'simple' }, headers: {} }, denied);
+  assert.equal(denied.statusCode, 403);
+});

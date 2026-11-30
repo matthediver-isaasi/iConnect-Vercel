@@ -12,7 +12,7 @@ import { JobStatusBadge } from "./JobStatusBadge";
 const fmt = (v) => (v ? new Date(v).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", second: "2-digit" }) : "—");
 
 /** Error, status history and audit trail for one print job, with actions. */
-export default function JobDetailDialog({ jobId, onOpenChange, stations = [] }) {
+export default function JobDetailDialog({ jobId, onOpenChange, stations = [], live = false }) {
   const { toast } = useToast();
   const queryClient = useQueryClient();
   const [busy, setBusy] = useState(null);
@@ -21,7 +21,7 @@ export default function JobDetailDialog({ jobId, onOpenChange, stations = [] }) 
     queryKey: ["print-job", jobId],
     queryFn: () => printStationsAdminApi.job(jobId),
     enabled: !!jobId,
-    refetchInterval: (query) => (query.state.data && isJobPending({ status: query.state.data.job.status }) ? 3000 : false),
+    refetchInterval: (query) => (query.state.data && isJobPending({ status: query.state.data.job.status }) ? (live ? 30000 : 3000) : false),
   });
   const job = data?.job;
 

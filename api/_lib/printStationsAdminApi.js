@@ -10,6 +10,7 @@ import {
   loadSettings, loadStations, presentJobAdmin, presentSettings, presentStationAdmin, printDbError, printerStatusLabel, reprintJob,
   retryJob, testPrint,
 } from './printStations.js';
+import { staffRealtimeSession } from './printStaffRealtime.js';
 
 const STATUSES = new Set([...ACTIVE_STATUSES, 'PRINTED', 'FAILED', 'CANCELLED']);
 
@@ -196,7 +197,7 @@ async function listEvents(db, tenantId) {
   ];
 }
 
-async function handleGet(db, context, query) {
+async function handleGet(db, context, query, dependencies = {}) {
   const action = String(query.action || 'stations');
   if (action === 'events') return { events: await listEvents(db, context.tenantId) };
   if (action === 'stations') {
@@ -207,6 +208,9 @@ async function handleGet(db, context, query) {
     const [row] = await loadStations(db, context.tenantId, { stationId: uuidOrNull(query.id, 'id') });
     if (!row) throw new PrintError(404, 'Print Station not found');
     return { station: presentStationAdmin(row) };
+  }
+  if (action === 'realtime-token') {
+    return staffRealtimeSession({ db, context, query, scope: 'admin', env: dependencies.env, now: dependencies.now ? dependencies.now() : Date.now() });
   }
   if (action === 'hubs') return { hubs: await listHubs(db, context.tenantId) };
   if (action === 'pairing-lookup') {
@@ -302,7 +306,7 @@ export function createPrintStationsAdminHandler(dependencies = {}) {
     try {
       if (!db) throw new PrintError(503, 'Database unavailable');
       const context = await authorizePrintStations(req, { db, getContext });
-      if (req.method === 'GET') return res.status(200).json({ data: await handleGet(db, context, req.query || {}) });
+      if (req.method === 'GET') return res.status(200).json({ data: await handleGet(db, context, req.query || {}, dependencies) });
       if (req.method === 'POST') {
         const body = await readBody(req);
         const result = await handlePost(db, context, String(req.query?.action || body?.action || ''), body, req);

@@ -1,4 +1,4 @@
-import { useEffect, useState, useCallback, useMemo } from "react";
+import { useEffect, useState, useCallback, useMemo, useRef } from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -37,6 +37,7 @@ import { Link } from "react-router-dom";
 import { CheckCircle2, UserMinus, Search, Loader2, Users, ChevronLeft, ChevronRight, Circle, CalendarClock, Mic, Star, Flag, UserPlus, Tag, Printer, RotateCcw } from "lucide-react";
 
 const BADGE_REFRESH_MS = 4000;
+const BADGE_REFRESH_LIVE_MS = 30000;
 
 const PAGE_SIZE = 25;
 const NO_TICKET_TYPE = "__none__";
@@ -184,30 +185,42 @@ export default function EventCheckInDashboard() {
   });
 
   // Badge printing for the selected event (stations + this device's station).
+  // Print-job changes for this event arrive over live print updates.
+  const refreshBadgesRef = useRef(null);
   const printing = usePrintStationSelection({
     tenantId,
     eventType: selectedEventId ? selectedEventType : null,
     eventId: selectedEventId || null,
+    onJobSignal: () => refreshBadgesRef.current?.(),
   });
   const printEnabled = !!printing.config?.settings.enabled;
   const printStations = printing.config?.stations || [];
 
-  // Print jobs are not available over realtime: refresh quietly while any
-  // badge on the list is still waiting or printing.
+  // Quietly reload the list (badge status) without the loading state. Live
+  // print updates trigger this on every job change; while any badge is still
+  // waiting or printing, polling remains as the fallback (slowly while live).
+  const badgeRequestSeq = useRef(0);
+  const refreshBadges = useCallback(async () => {
+    if (!selectedEventId) return;
+    const seq = ++badgeRequestSeq.current;
+    try {
+      const params = new URLSearchParams({ eventId: selectedEventId, eventType: selectedEventType });
+      if (trackFilter !== "all") params.set("trackId", trackFilter);
+      if (sessionFilter !== "all") params.set("sessionId", sessionFilter);
+      const res = await apiRequest("GET", `/api/admin/event-checkin?${params.toString()}`);
+      if (seq === badgeRequestSeq.current) setData(res.data);
+    } catch { /* keep showing the last good list */ }
+  }, [selectedEventId, selectedEventType, trackFilter, sessionFilter]);
+  refreshBadgesRef.current = refreshBadges;
+  // A different event/filter invalidates any quiet reload still in flight.
+  useEffect(() => { badgeRequestSeq.current += 1; }, [refreshBadges]);
+
   const hasPendingBadge = (data?.attendees || []).some((a) => isJobPending(normalizePrintJob(a.badgeJob)));
   useEffect(() => {
     if (!hasPendingBadge || !selectedEventId) return undefined;
-    const timer = setInterval(async () => {
-      try {
-        const params = new URLSearchParams({ eventId: selectedEventId, eventType: selectedEventType });
-        if (trackFilter !== "all") params.set("trackId", trackFilter);
-        if (sessionFilter !== "all") params.set("sessionId", sessionFilter);
-        const res = await apiRequest("GET", `/api/admin/event-checkin?${params.toString()}`);
-        setData(res.data);
-      } catch { /* keep showing the last good list */ }
-    }, BADGE_REFRESH_MS);
+    const timer = setInterval(refreshBadges, printing.live ? BADGE_REFRESH_LIVE_MS : BADGE_REFRESH_MS);
     return () => clearInterval(timer);
-  }, [hasPendingBadge, selectedEventId, selectedEventType, trackFilter, sessionFilter]);
+  }, [hasPendingBadge, selectedEventId, refreshBadges, printing.live]);
 
   const handlePrintBadge = async (attendee) => {
     const stationId = printing.station?.id || printStations[0]?.id;

@@ -56,6 +56,9 @@ export const checkinPrintApi = {
     });
     return normalizePrintJob(data);
   },
+  /** Short-lived live-update session for one event (503 REALTIME_UNAVAILABLE when not configured). */
+  realtimeToken: (eventType, eventId) =>
+    request(`${CHECKIN_API}?${qs({ action: 'print-realtime-token', eventType, eventId })}`).then(r => r.data),
   async printBadge(attendeeToken, printStationId) {
     const { data } = await request(CHECKIN_API, { method: 'POST', body: { action: 'print-badge', attendeeToken, printStationId } });
     return normalizePrintJob(data);
@@ -67,6 +70,7 @@ export const printStationsAdminApi = {
   events: () => request(`${ADMIN_API}?action=events`).then(r => r.data.events),
   stations: (eventType, eventId) => request(`${ADMIN_API}?${qs({ action: 'stations', eventType, eventId })}`).then(r => r.data.stations),
   hubs: () => request(`${ADMIN_API}?action=hubs`).then(r => r.data.hubs),
+  realtimeToken: (eventType, eventId) => request(`${ADMIN_API}?${qs({ action: 'realtime-token', eventType, eventId })}`).then(r => r.data),
   pairingLookup: code => request(`${ADMIN_API}?${qs({ action: 'pairing-lookup', code })}`).then(r => r.data.hub),
   settings: (eventType, eventId) => request(`${ADMIN_API}?${qs({ action: 'settings', eventType, eventId })}`).then(r => r.data.settings),
   queue: (eventType, eventId, { status, stationId, before, limit } = {}) =>

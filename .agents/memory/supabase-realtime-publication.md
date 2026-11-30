@@ -20,3 +20,14 @@ no payloads ever arrive, so the UI just never updates and there's no error to de
 - The realtime filter (`tenant_id=eq.X`) is matched against the `new` row for INSERT/UPDATE and the
   `old` row for DELETE. With default replica identity the `old` row on UPDATE/DELETE only carries the
   PK, so DELETE events won't match a tenant_id filter — fine if you only care about INSERT/UPDATE.
+
+## Service-role-only tables (print stations pattern)
+Browser realtime uses the anon key, so service-role-only tables can't be subscribed directly.
+The safe pattern is an ids-only signal table written by triggers, readable only by a dedicated
+NOLOGIN role (granted to `supabase_realtime_admin`, NOT `authenticator`) via RLS on short-lived
+API-minted JWT claims (tenant + scope + exp); the browser then reloads through the HTTPS API and
+keeps slow polling as fallback.
+
+**Why:** a signal trigger with a tenant FK aborted tenant deletion when cascaded child deletes
+tried to insert signals for the already-deleted tenant.
+**How to apply:** signal emitters must skip when the parent tenant row no longer exists.

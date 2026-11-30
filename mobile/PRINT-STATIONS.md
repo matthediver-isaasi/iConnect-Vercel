@@ -19,6 +19,7 @@ staff bearer session (`Authorization: Bearer …`) and the existing
 | Resolve desk QR | `GET ?action=print-station-qr&code=<code>` | `{ data: { station: Station, eventId, eventType, eventTitle } }` |
 | Check in + print | `POST { action: 'mark', token, printStationId? }` | existing `{ data, alreadyCheckedIn }` **plus** `print: CheckinPrint` |
 | Job status (polled) | `GET ?action=print-job&jobId=` | `{ data: Job }` |
+| Live updates (optional) | `GET ?action=print-realtime-token&eventId=&eventType=` | `{ data: { supabaseUrl, apiKey, accessToken, expiresAt, refreshAfterSeconds, subscription } }` or `503 REALTIME_UNAVAILABLE`. Subscribe to `subscription` (ids-only wake-ups for this event) and reload via the endpoints above; keep polling as the fallback. |
 | Retry failed job | `POST { action: 'print-retry', jobId, printStationId? }` | `{ data: Job }` |
 | Reprint | `POST { action: 'print-reprint', jobId, mode: 'original'\|'current', reason?, printStationId? }` | `{ data: Job }` (new linked job) |
 | Manual Print Badge | `POST { action: 'print-badge', attendeeToken, printStationId }` | `{ data: Job }` |

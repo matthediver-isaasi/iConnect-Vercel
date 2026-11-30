@@ -17,7 +17,16 @@ import BadgeStatusPanel from "@/components/print-stations/BadgeStatusPanel";
 import ReprintDialog from "@/components/print-stations/ReprintDialog";
 import { CheckCircle2, XCircle, LogIn, Loader2, CalendarClock, MapPin, Ticket, Mic, Star, Utensils, AlertTriangle, Accessibility, Flag, FileText, UserPlus, Tag, Printer, QrCode } from "lucide-react";
 
+// Badge status arrives over live print updates; polling is only the fallback.
 const JOB_POLL_MS = 2000;
+const JOB_POLL_LIVE_MS = 15000;
+
+/** Keep the newer of two snapshots of the same job (responses can arrive out of order). */
+function newerJob(current, next) {
+  if (!next || !current || current.id !== next.id) return current;
+  if (current.updatedAt && next.updatedAt && Date.parse(next.updatedAt) < Date.parse(current.updatedAt)) return current;
+  return next;
+}
 
 function getInitials(first, last, email) {
   const a = (first || "").trim();
@@ -64,7 +73,19 @@ export default function EventCheckIn() {
   const [reprintOpen, setReprintOpen] = useState(false);
   const pendingStationCode = useRef(null);
 
-  const printing = usePrintStationSelection({ tenantId, eventType: eventCtx?.eventType, eventId: eventCtx?.eventId });
+  const jobRef = useRef(null);
+  jobRef.current = job;
+  const refreshJobFromSignal = useCallback(async (signals) => {
+    const current = jobRef.current;
+    if (!current || !signals.some((s) => s.kind === "resync" || s.print_job_id === current.id)) return;
+    try {
+      const next = await checkinPrintApi.job(current.id);
+      if (next) setJob((j) => newerJob(j, next));
+    } catch { /* the polling fallback will try again */ }
+  }, []);
+  const printing = usePrintStationSelection({
+    tenantId, eventType: eventCtx?.eventType, eventId: eventCtx?.eventId, onJobSignal: refreshJobFromSignal,
+  });
   const { config, station, selectStation } = printing;
 
   useEffect(() => {
@@ -160,20 +181,21 @@ export default function EventCheckIn() {
     else setStationNotice({ tone: "error", text: `${scanned.name} is not available for this event. Choose another station.` });
   }, [printing.state, config, selectStation]);
 
-  // Live badge status: poll the job until it reaches a final state.
+  // Fallback: poll the job until it reaches a final state (slowly while live).
   useEffect(() => {
     if (!isJobPending(job)) return undefined;
     let cancelled = false;
     const timer = setTimeout(async () => {
       try {
         const next = await checkinPrintApi.job(job.id);
-        if (!cancelled && next) setJob(next);
+        // Always a new object so the next tick is scheduled while still pending.
+        if (!cancelled && next) setJob((j) => { const kept = newerJob(j, next); return kept ? { ...kept } : kept; });
       } catch {
         if (!cancelled) setJob((j) => (j ? { ...j } : j)); // try again on the next tick
       }
-    }, JOB_POLL_MS);
+    }, printing.live ? JOB_POLL_LIVE_MS : JOB_POLL_MS);
     return () => { cancelled = true; clearTimeout(timer); };
-  }, [job]);
+  }, [job, printing.live]);
 
   const gate = checkinGate({ state: printing.state === "idle" ? "ready" : printing.state, config, station });
 

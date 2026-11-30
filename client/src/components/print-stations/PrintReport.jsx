@@ -11,16 +11,17 @@ const TILES = [
 const n = (v) => Number(v) || 0;
 
 /** Event print reporting: totals, per-station and per-hour, plus failed jobs. */
-export default function PrintReport({ eventType, eventId, onOpenJob }) {
+export default function PrintReport({ eventType, eventId, onOpenJob, live = false }) {
+  const refetchInterval = live ? 60000 : 15000;
   const report = useQuery({
     queryKey: ["print-stations", "report", eventType, eventId],
     queryFn: () => printStationsAdminApi.report(eventType, eventId),
-    refetchInterval: 15000,
+    refetchInterval,
   });
   const failed = useQuery({
     queryKey: ["print-stations", "failed", eventType, eventId],
     queryFn: () => printStationsAdminApi.queue(eventType, eventId, { status: "FAILED", limit: 50 }),
-    refetchInterval: 15000,
+    refetchInterval,
   });
 
   if (report.isLoading) return <div className="flex justify-center py-10"><Loader2 className="h-5 w-5 animate-spin" /></div>;
