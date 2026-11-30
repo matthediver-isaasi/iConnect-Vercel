@@ -125,6 +125,10 @@ export const ROLE_ACCESS_MAP: Module[] = [
         label: "Event Check-In"
       },
       {
+        id: "events.badge-templates",
+        label: "Badge Templates"
+      },
+      {
         id: "events.event-budget-report",
         label: "Event Budget Report"
       }
@@ -1474,6 +1478,9 @@ export const LEGACY_TO_NEW_MAPPING: Record<string, string> = {
   "page_EventCheckIn": "events.event-checkin",
   "page_EventCheckInDashboard": "events.event-checkin",
   "page_admin_EventCheckInDashboard": "events.event-checkin",
+  "page_BadgeTemplates": "events.badge-templates",
+  "page_user_BadgeTemplates": "events.badge-templates",
+  "page_admin_BadgeTemplates": "events.badge-templates",
   "page_BriefManagement": "publications.briefmanagement",
   "page_BriefDetail": "content.briefs",
   "page_BriefSettings": "content.brief-settings",

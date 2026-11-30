@@ -501,6 +501,12 @@ const adminNavigationItems = [
     featureId: "page_EventCheckInDashboard"
   },
   {
+    title: "Badge Templates",
+    url: createPageUrl("BadgeTemplates"),
+    icon: QrCode,
+    featureId: "events.badge-templates"
+  },
+  {
     title: "AI Report Generator",
     url: createPageUrl("AIReports"),
     icon: Sparkles,
@@ -1696,6 +1702,7 @@ useEffect(() => {
   adminPages.push("CanvasPopupEditor");
   adminPages.push("StripePayoutReport");
   adminPages.push("PublicInvoicePoReport");
+  adminPages.push("BadgeTemplates");
   const bareLayoutPages = [];
 
   // Note: hasAdminNavAccess() removed - admin navigation visibility is now determined
@@ -1823,6 +1830,7 @@ useEffect(() => {
     'NMCMembershipReport': NMC_REPORT_FEATURE,
     'EventRegistrationReport': 'page_admin_EventRegistrationReport',
     'PublicInvoicePoReport': 'events.public-invoice-po-report',
+    'BadgeTemplates': 'events.badge-templates',
     'EventBudgetReport': 'page_admin_EventBudgetReport',
     'SurveyReports': 'page_admin_SurveyReports',
     'OrganisationEngagementReport': 'reports.org-engagement',

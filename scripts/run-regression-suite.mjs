@@ -16,6 +16,7 @@ const disposablePostgresSuites = new Set([
   'form-applicant-continuation-postgres',
   'form-member-affiliations',
   'event-email-tracking',
+  'badge-templates',
 ]);
 const [suite, ...extra] = process.argv.slice(2);
 if (!Object.hasOwn(suites, suite) || extra.length) {

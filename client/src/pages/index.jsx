@@ -294,6 +294,7 @@ import InstalledFonts from "./InstalledFonts";
 
 const PortalMenuManagement = lazy(() => import("./PortalMenuManagement"));
 const CPDCertificateTemplates = lazy(() => import("./CPDCertificateTemplates"));
+const BadgeTemplates = lazy(() => import("./BadgeTemplates"));
 
 import MemberGroupAssignmentReport from "./MemberGroupAssignmentReport";
 
@@ -808,6 +809,7 @@ const PAGES = {
     
     PortalMenuManagement: PortalMenuManagement,
     CPDCertificateTemplates: CPDCertificateTemplates,
+    BadgeTemplates: BadgeTemplates,
     
     MemberGroupAssignmentReport: MemberGroupAssignmentReport,
     
@@ -937,6 +939,9 @@ function _getCurrentPage(url, quoteNaming) {
     }
     if (urlParts[0]?.toLowerCase() === 'cpdcertificatetemplates') {
         return 'CPDCertificateTemplates';
+    }
+    if (urlParts[0]?.toLowerCase() === 'badgetemplates') {
+        return 'BadgeTemplates';
     }
     if (urlParts[0]?.toLowerCase() === 'awards') {
         return 'Awards';
@@ -1413,6 +1418,8 @@ function PagesContent() {
                 <Route path="/PortalMenuManagement" element={<PortalMenuManagement />} />
                 <Route path="/CPDCertificateTemplates" element={<CPDCertificateTemplates />} />
                 <Route path="/CPDCertificateTemplates/:templateId" element={<CPDCertificateTemplates />} />
+                <Route path="/BadgeTemplates" element={<BadgeTemplates />} />
+                <Route path="/BadgeTemplates/:templateId" element={<BadgeTemplates />} />
                 
                 <Route path="/MemberGroupAssignmentReport" element={<MemberGroupAssignmentReport />} />
                 

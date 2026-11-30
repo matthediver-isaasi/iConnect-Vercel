@@ -85,6 +85,7 @@ const PAGE_DEFAULT_FEATURES = {
   OrganisationEngagementReport: "reports.org-engagement",
   OrganisationGroups: "crm.organisation-groups",
   CPDCertificateTemplates: "cpd.certificate-templates",
+  BadgeTemplates: "events.badge-templates",
   CpdPoints: "cpd.member_cpd",
 };
 
@@ -97,6 +98,7 @@ const builtInPages = [
   { value: "ArticleView", label: "Article View" },
   { value: "AwardManagement", label: "Award Management" },
   { value: "BadgeManagement", label: "Badge Management" },
+  { value: "BadgeTemplates", label: "Badge Templates" },
   { value: "Balances", label: "Balances" },
   { value: "Bookings", label: "Bookings" },
   { value: "booking-agents", label: "Booking Agents" },
