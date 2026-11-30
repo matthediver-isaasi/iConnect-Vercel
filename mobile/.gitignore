@@ -12,6 +12,18 @@ android/
 # Env
 .env
 .env.local
+.env.*
+!.env.example
+
+# Signing material must never be checked in or included in release source.
+credentials.json
+*.p8
+*.p12
+*.mobileprovision
+*.ipa
+*.key
+*.pem
+release-evidence/
 
 # macOS
 .DS_Store
