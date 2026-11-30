@@ -438,7 +438,7 @@ function AdminScheduleGrid({ sessions, tracks, timezone, speakerMap = {}, onEdit
   };
 
   return (
-    <div className="space-y-6">
+    <div className="min-w-0 space-y-6">
       {sessionsByDay.map((day, dayIndex) => {
         const layout = computeTimelineLayout(day.sessions, { timezone, pixelsPerMinute: 2, minCardHeight: 40 });
         const slotInterval = layout.timeMarkers.length >= 2 ? layout.timeMarkers[1].top - layout.timeMarkers[0].top : 60;
@@ -458,7 +458,9 @@ function AdminScheduleGrid({ sessions, tracks, timezone, speakerMap = {}, onEdit
               <span className="text-xs font-normal text-slate-500">({day.sessions.length} sessions)</span>
             </button>
 
-            {collapsedDays[day.date] ? null : <div>
+            {collapsedDays[day.date] ? null : <div className="w-full min-w-0 overflow-x-auto" tabIndex={0}
+              role="region" aria-label="Session tracks — scroll horizontally" data-testid={`admin-schedule-scroll-${dayIndex}`}>
+                <div className="w-full" style={{ minWidth: 84 + (Math.max(1, allTrackNames.length) + (hasAnyUntracked && allTrackNames.length > 0 ? 1 : 0)) * 244 }}>
                 {allTrackNames.length > 0 && (
                   <div className="flex gap-1 mb-2">
                     <div className="text-xs font-medium text-slate-500 uppercase tracking-wider p-2 sticky left-0 bg-white z-[1]" style={{ width: 80, minWidth: 80 }}>Time</div>
@@ -470,7 +472,7 @@ function AdminScheduleGrid({ sessions, tracks, timezone, speakerMap = {}, onEdit
                           <div
                             key={trackName}
                             className={`text-xs font-semibold p-2 rounded-md text-center flex-1 ${hasCustom ? '' : 'bg-slate-100 text-slate-700'}`}
-                            style={{ ...(hasCustom ? { ...colors.bgStyle, ...colors.textStyle } : {}), minWidth: 180 }}
+                            style={{ ...(hasCustom ? { ...colors.bgStyle, ...colors.textStyle } : {}), minWidth: 240 }}
                             data-testid={`admin-track-header-${trackName}`}
                           >
                             {trackName}
@@ -478,7 +480,7 @@ function AdminScheduleGrid({ sessions, tracks, timezone, speakerMap = {}, onEdit
                         );
                       })}
                       {hasAnyUntracked && (
-                        <div className="text-xs font-semibold p-2 rounded-md text-center flex-1 bg-slate-100 text-slate-700" style={{ minWidth: 180 }}>
+                        <div className="text-xs font-semibold p-2 rounded-md text-center flex-1 bg-slate-100 text-slate-700" style={{ minWidth: 240 }}>
                           General
                         </div>
                       )}
@@ -505,7 +507,7 @@ function AdminScheduleGrid({ sessions, tracks, timezone, speakerMap = {}, onEdit
                         });
                         const colors = isUntracked ? null : trackColorMap[trackName];
                         return (
-                          <div key={trackName || "untracked"} className="relative flex-1" style={{ minWidth: 180 }}>
+                          <div key={trackName || "untracked"} className="relative flex-1" style={{ minWidth: 240 }}>
                             {layout.timeMarkers.map((marker, i) => (
                               <div key={i} className="absolute left-0 right-0 border-t border-slate-100" style={{ top: marker.top }} />
                             ))}
@@ -544,7 +546,7 @@ function AdminScheduleGrid({ sessions, tracks, timezone, speakerMap = {}, onEdit
                         );
                       })}
                       {hasAnyUntracked && allTrackNames.length > 0 && (
-                        <div className="relative flex-1" style={{ minWidth: 180 }}>
+                        <div className="relative flex-1" style={{ minWidth: 240 }}>
                           {layout.timeMarkers.map((marker, i) => (
                             <div key={i} className="absolute left-0 right-0 border-t border-slate-100" style={{ top: marker.top }} />
                           ))}
@@ -589,6 +591,7 @@ function AdminScheduleGrid({ sessions, tracks, timezone, speakerMap = {}, onEdit
                     </div>
                   ))
                 )}
+                </div>
             </div>}
           </div>
         );
@@ -2552,8 +2555,8 @@ export default function CreateComplexEvent() {
   }
 
   return (
-    <div className="min-h-screen p-4 md:p-8">
-      <div className="max-w-4xl mx-auto">
+    <div className="min-h-screen w-full min-w-0 p-4 md:p-8">
+      <div className="w-full min-w-0">
         <div className="flex flex-wrap items-center justify-between gap-4 mb-6">
           <div className="flex items-center gap-3">
             <Button
@@ -3843,7 +3846,7 @@ export default function CreateComplexEvent() {
           </Card>
         </TabsContent>
 
-        <TabsContent value="sessions">
+        <TabsContent value="sessions" className="min-w-0">
           <Card className="border-slate-200 shadow-sm">
             <CardHeader className="pb-4">
               <div className="flex flex-wrap items-center justify-between gap-2">
@@ -3859,7 +3862,7 @@ export default function CreateComplexEvent() {
                 </Button>
               </div>
             </CardHeader>
-            <CardContent className="space-y-4">
+            <CardContent className="min-w-0 space-y-4">
               <AttendancePolicyEditor
                 value={formData}
                 onChange={(policy) => setFormData((prev) => ({ ...prev, ...policy }))}
