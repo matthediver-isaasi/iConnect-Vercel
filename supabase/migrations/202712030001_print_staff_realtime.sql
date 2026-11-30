@@ -26,9 +26,15 @@ BEGIN
   IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'print_staff') THEN
     CREATE ROLE print_staff NOLOGIN NOINHERIT;
   END IF;
-  -- Realtime evaluates row security as the subscriber's role.
+  -- Realtime evaluates row security as the subscriber's role. Hosted
+  -- Supabase reserves supabase_realtime_admin, so only a superuser can grant
+  -- it; when refused, staff screens keep their polling fallback.
   IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'supabase_realtime_admin') THEN
-    GRANT print_staff TO supabase_realtime_admin;
+    BEGIN
+      GRANT print_staff TO supabase_realtime_admin;
+    EXCEPTION WHEN insufficient_privilege THEN
+      RAISE NOTICE 'print_staff not granted to supabase_realtime_admin (reserved role); staff realtime wake-ups unavailable, polling fallback applies';
+    END;
   END IF;
 END $$;
 

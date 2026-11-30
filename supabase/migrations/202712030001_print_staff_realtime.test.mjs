@@ -28,6 +28,7 @@ test('staff print realtime: ids-only signals for job/station/settings/hub change
     await db.connect();
     await db.query(`
       CREATE ROLE anon; CREATE ROLE authenticated; CREATE ROLE service_role;
+      CREATE ROLE supabase_realtime_admin NOLOGIN;
       CREATE SCHEMA auth;
       CREATE FUNCTION auth.role() RETURNS text LANGUAGE sql AS $$ SELECT current_setting('request.jwt.claim.role', true) $$;
       GRANT USAGE ON SCHEMA auth TO anon, authenticated, service_role;
@@ -46,6 +47,29 @@ test('staff print realtime: ids-only signals for job/station/settings/hub change
     await db.query(stations);
     await db.query(migration);
     await db.query(migration); // re-runnable
+    const realtimeMember = async () => (await db.query(
+      "SELECT pg_has_role('supabase_realtime_admin', 'print_staff', 'MEMBER') ok")).rows[0].ok;
+    assert.equal(await realtimeMember(), true);
+
+    // Hosted Supabase reserves supabase_realtime_admin: the grant is refused
+    // with insufficient_privilege. The migration's role step must skip it with
+    // a notice instead of aborting the install.
+    await db.query('REVOKE print_staff FROM supabase_realtime_admin');
+    await db.query('CREATE ROLE restricted_migrator NOLOGIN');
+    const roleStep = migration.match(/DO \$\$\s*BEGIN\s*IF NOT EXISTS \(SELECT 1 FROM pg_roles WHERE rolname = 'print_staff'\)[\s\S]*?END \$\$;/);
+    assert.ok(roleStep, 'role step not found');
+    const notices = [];
+    const onNotice = n => notices.push(n.message);
+    db.on('notice', onNotice);
+    await db.query('BEGIN; SET LOCAL ROLE restricted_migrator');
+    await assert.rejects(db.query('GRANT print_staff TO supabase_realtime_admin'), err => err.code === '42501');
+    await db.query('ROLLBACK');
+    await db.query('BEGIN; SET LOCAL ROLE restricted_migrator');
+    try { await db.query(roleStep[0]); } finally { await db.query('ROLLBACK'); }
+    db.off('notice', onNotice);
+    assert.ok(notices.some(m => /print_staff not granted to supabase_realtime_admin/.test(m)), notices.join('; '));
+    assert.equal(await realtimeMember(), false);
+    await db.query('DROP ROLE restricted_migrator');
 
     assert.equal((await db.query("SELECT count(*)::int n FROM pg_publication_tables WHERE pubname='supabase_realtime' AND tablename='print_staff_signal'")).rows[0].n, 1);
     for (const role of ['anon', 'authenticated', 'print_hub']) {
