@@ -129,7 +129,7 @@ function fixture(tables, segments = [{ type: 'all_members', ids: [] }]) {
             model.clock += journal ? 2 : model.sourceCost;
             if (!journal) {
               model.sourceQueries.push({table,columns});
-              const key = `${table}:${start}:${after}:${regexIdentity}`;
+              const key = `${table}:${start}:${after}:${regexIdentity}:${columns}`;
               model.sourceReads.set(key,(model.sourceReads.get(key)||0)+1);
             }
             if (model.failTable === table) throw new Error('Source unavailable');

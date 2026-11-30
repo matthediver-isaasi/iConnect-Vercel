@@ -21,7 +21,7 @@ import { transitionCampaignClaims, recoverUnsubmittedCampaignClaims, finalizeCam
 import { persistCampaignDeliveryProvenance, verifyCampaignDeliveryProvenance } from './campaignDeliveryProvenance.js';
 import { bulkRecipientEligibility } from './campaignBulkEligibility.js';
 import { validateCampaignInboxOption, publishCampaignInbox } from './campaignInboxOption.js';
-import { campaignAddressConsent } from './campaignAddressConsent.js';
+import { campaignAddressConsent, campaignLifecycleSuppressedAddresses } from './campaignAddressConsent.js';
 import { jobCategoryCampaignMembers } from './jobAlerts.js';
 import { resolveWaitingAudience, activeWaitingEmails, campaignWaitingIds } from './eventWaitingAudience.js';
 import { fittingCampaignBatchSize } from './campaignBulkTransport.js';
@@ -2889,7 +2889,7 @@ export async function getTargetRecipients(campaign, tenantId, countOnly = false,
         uniqueRecipients.push({ ...r, inbox_only: true, bypass_opt_out: false });
       }
     }
-    const lifecycleSuppressed=(await campaignAddressConsent(supabase,tenantId,uniqueRecipients.map(row=>row.email),null)).lifecycle;
+    const lifecycleSuppressed=await campaignLifecycleSuppressedAddresses(supabase,tenantId,uniqueRecipients.map(row=>row.email));
     const lifecycleExcluded=uniqueRecipients.filter(row=>lifecycleSuppressed.has(row.email.trim().toLowerCase())).length;
     for(let index=uniqueRecipients.length-1;index>=0;index--){
       if(lifecycleSuppressed.has(uniqueRecipients[index].email.trim().toLowerCase()))uniqueRecipients.splice(index,1);

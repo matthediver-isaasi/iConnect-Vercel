@@ -38,3 +38,36 @@ export async function campaignAddressConsent(db, tenantId, addresses, categoryId
   }
   return { global, category, lifecycle };
 }
+
+const SUPPRESSED_LIFECYCLE_STATES = ['archived', 'minimised', 'deleted'];
+const LIFECYCLE_PAGE_SIZE = 1000;
+
+// Lifecycle suppression for a whole audience. Suppressed members are few, so
+// read them once per tenant and match addresses in memory instead of probing
+// every recipient address (thousands of sequential requests exceeded the
+// serverless time budget for large campaign previews).
+export async function campaignLifecycleSuppressedAddresses(db, tenantId, addresses) {
+  const wanted = new Set(addresses.map(normalize).filter(Boolean));
+  const suppressed = new Set();
+  if (wanted.size === 0) return suppressed;
+  for (let offset = 0; ; offset += LIFECYCLE_PAGE_SIZE) {
+    const { data, error } = await db.from('member')
+      .select('id,email')
+      .eq('tenant_id', tenantId)
+      .in('lifecycle_state', SUPPRESSED_LIFECYCLE_STATES)
+      .order('id', { ascending: true })
+      .range(offset, offset + LIFECYCLE_PAGE_SIZE - 1);
+    if (error) {
+      // Before the projection migration there cannot be an archived projection.
+      // Other query errors, including permission failures, remain fail-closed.
+      if (offset === 0 && error.code === '42703' && /lifecycle_state/.test(error.message || '')) return suppressed;
+      throw new Error('Member lifecycle state could not be verified');
+    }
+    if (!Array.isArray(data)) throw new Error('Member lifecycle state could not be verified');
+    for (const member of data) {
+      const email = normalize(member.email);
+      if (wanted.has(email)) suppressed.add(email);
+    }
+    if (data.length < LIFECYCLE_PAGE_SIZE) return suppressed;
+  }
+}
