@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 import { base44 } from '../api/base44Client';
 import { publicClient } from '../api/publicClient';
 import { useLayoutContext } from '../contexts/LayoutContext';
+import { fetchNewsPostBySlug } from '../lib/newsPostLookup';
 
 /**
  * Hybrid hook for fetching news posts data.
@@ -77,35 +78,14 @@ export function useNewsPostBySlug(slug, { forcePublic = false } = {}) {
   return useQuery({
     queryKey: ['news-post', slug, isAuthenticated ? 'authenticated' : 'public'],
     enabled: !!slug,
-    queryFn: async () => {
-      try {
-        if (isAuthenticated) {
-          const allNews = await base44.entities.NewsPost.list();
-          const post = allNews.find(n => n.slug === slug);
-          if (!post) return null;
-          const now = new Date();
-          if (post.status !== 'published' || (post.published_date && new Date(post.published_date) > now)) {
-            return null;
-          }
-          return post;
-        } else {
-          const data = await publicClient.getNewsPostBySlug(slug);
-          return data;
-        }
-      } catch (error) {
-        console.error('[useNewsPostBySlug] Error loading news post:', error);
-        if (isAuthenticated) {
-          console.log('[useNewsPostBySlug] Falling back to public API');
-          try {
-            return await publicClient.getNewsPostBySlug(slug);
-          } catch (fallbackError) {
-            console.error('[useNewsPostBySlug] Fallback also failed:', fallbackError);
-            throw fallbackError;
-          }
-        }
-        throw error;
-      }
-    },
+    // Server-side slug lookup (slugs may be shared by a draft copy), with a
+    // public by-slug fallback whenever the member lookup finds nothing.
+    queryFn: () => fetchNewsPostBySlug({
+      slug,
+      isAuthenticated,
+      newsEntity: base44.entities.NewsPost,
+      publicApi: publicClient,
+    }),
     staleTime: 30 * 1000,
   });
 }

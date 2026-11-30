@@ -198,3 +198,4 @@
 - [Complex ticket session scope](complex-ticket-session-scope.md) — one shared tracks-AND-days rule; admission uses current coverage, public matches by track ID.
 - [Print station hub protocol](print-station-protocol.md) — realtime is wake-up only; hub JWT role needs SUPABASE_JWT_SECRET; print never affects check-in.
 - [Raspberry Pi Print Hub](print-hub-service.md) — standalone print-hub/ package; vendored renderer drift check; isolated regression runner blocks its socket tests.
+- [News slugs not unique](news-slug-duplicates.md) — draft copies can share a published slug; filter visibility before choosing a row.
