@@ -1,0 +1,14 @@
+{
+  "source": "shared/badgeRenderer",
+  "note": "Unchanged copy of the iConnect shared badge renderer. Do not edit; run npm run sync:renderer.",
+  "files": {
+    "README.md": "c12966f3a2895041e6f1f605ede6b6023d5c80ba85c93553fe9ff4c2ed1b3d05",
+    "contract.js": "0fff074b170887f4688f55fec3a420edebe7eebccf7fc0a48bdf7b31590968ec",
+    "index.js": "3484a40ef80ca329294d10d4b578269bc017e31aaf581fecbe439f5296ae265d",
+    "layout.js": "8c762c25d5a1ffc9855990f5c2b77a86b2bebf5eb9db7af42c6fdeb0d7d17555",
+    "pdf.js": "1a77b2c14121550b724cdf84583222c7e40fb7c2b33f867eefd2d80090f596b6",
+    "png.js": "783db2b7240f3437196b8a852532a4311c7c27858db9a032d4bfcecb3b0f78f1",
+    "svg.js": "0cf752e6eec5aade08cd8889225fb2176876374a1a3a0d5b1f6ceca829be677a",
+    "text.js": "fb7f6a76317340bdf9689130e843300c50cfee643cb5a02f90e9048a56ac91de"
+  }
+}

@@ -1,0 +1,32 @@
+{
+  "name": "iconnect-print-hub",
+  "version": "0.1.0",
+  "description": "iConnect Print Hub: headless badge print service for Raspberry Pi 5 (Phase 1, mock printer)",
+  "private": true,
+  "type": "module",
+  "license": "UNLICENSED",
+  "bin": {
+    "iconnect-print-hub": "bin/iconnect-print-hub.mjs"
+  },
+  "engines": {
+    "node": ">=22.13.0"
+  },
+  "scripts": {
+    "start": "node bin/iconnect-print-hub.mjs start",
+    "dev": "ICPH_CONFIG=config/dev.json node bin/iconnect-print-hub.mjs start",
+    "test": "node --test --test-concurrency=1 'test/*.test.mjs'",
+    "check:renderer": "node scripts/check-vendored-renderer.mjs",
+    "sync:renderer": "node scripts/sync-vendored-renderer.mjs",
+    "acceptance": "node acceptance/run.mjs --target simulated",
+    "acceptance:dev": "node acceptance/run.mjs --target dev",
+    "check": "npm run check:renderer && npm test && npm run acceptance"
+  },
+  "dependencies": {
+    "pdf-lib": "^1.17.1",
+    "qrcode": "^1.5.4",
+    "sharp": "^0.34.5"
+  },
+  "devDependencies": {
+    "ws": "^8.23.1"
+  }
+}

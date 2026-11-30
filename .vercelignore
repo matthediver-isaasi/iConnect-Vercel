@@ -19,3 +19,6 @@ private/bnms-nmc-customer-import/
 # Private operational exports and retained audit evidence.
 /generated-artifacts/
 /.local/recovery/iconnect-mobile-release/
+
+# Raspberry Pi Print Hub: standalone service, never part of the web deploy.
+/print-hub/

@@ -1,0 +1,194 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>iConnect Print Hub – diagnostics</title>
+<style>
+  :root { --bg:#0f172a; --card:#1e293b; --text:#e2e8f0; --muted:#94a3b8; --ok:#22c55e; --warn:#f59e0b; --bad:#ef4444; --line:#334155; }
+  * { box-sizing: border-box; }
+  body { margin:0; font:14px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; background:var(--bg); color:var(--text); }
+  header { padding:16px 24px; border-bottom:1px solid var(--line); display:flex; gap:16px; align-items:baseline; flex-wrap:wrap; }
+  header h1 { margin:0; font-size:18px; }
+  header .id { font-family:ui-monospace, monospace; font-size:16px; color:#38bdf8; }
+  main { padding:16px 24px; display:grid; gap:16px; grid-template-columns:repeat(auto-fit, minmax(300px, 1fr)); }
+  section { background:var(--card); border:1px solid var(--line); border-radius:8px; padding:14px 16px; }
+  section.wide { grid-column:1 / -1; }
+  h2 { margin:0 0 10px; font-size:13px; text-transform:uppercase; letter-spacing:.06em; color:var(--muted); }
+  dl { margin:0; display:grid; grid-template-columns:max-content 1fr; gap:4px 14px; }
+  dt { color:var(--muted); } dd { margin:0; word-break:break-word; }
+  .pill { display:inline-block; padding:1px 8px; border-radius:999px; font-size:12px; font-weight:600; background:#475569; }
+  .ok { background:var(--ok); color:#052e16; } .warn { background:var(--warn); color:#451a03; } .bad { background:var(--bad); color:#fff; }
+  .code { font:600 28px ui-monospace, monospace; letter-spacing:.08em; color:#fde047; }
+  table { width:100%; border-collapse:collapse; font-size:13px; }
+  th, td { text-align:left; padding:5px 6px; border-bottom:1px solid var(--line); vertical-align:top; }
+  th { color:var(--muted); font-weight:500; }
+  button, select, input { font:inherit; background:#0b1220; color:var(--text); border:1px solid var(--line); border-radius:6px; padding:4px 8px; }
+  button { cursor:pointer; } button:hover { border-color:#64748b; }
+  .row { display:flex; gap:8px; flex-wrap:wrap; align-items:center; margin:6px 0; }
+  .prints { display:grid; grid-template-columns:repeat(auto-fill, minmax(140px, 1fr)); gap:10px; }
+  .prints figure { margin:0; background:#0b1220; border:1px solid var(--line); border-radius:6px; padding:6px; text-align:center; }
+  .prints img { max-width:100%; max-height:180px; background:#fff; }
+  .prints figcaption { font-size:12px; color:var(--muted); }
+  a { color:#7dd3fc; }
+  .muted { color:var(--muted); }
+  #msg { min-height:1.4em; color:var(--warn); }
+</style>
+</head>
+<body>
+<header>
+  <h1>iConnect Print Hub</h1>
+  <span class="id" id="hubId">…</span>
+  <span class="muted" id="version"></span>
+  <span class="muted">Local diagnostics – the hub works without this page.</span>
+</header>
+<main>
+  <section id="pairingCard" hidden>
+    <h2>Pairing</h2>
+    <p>Enter this code in iConnect → Print Stations → Pair hub:</p>
+    <div class="code" id="pairingCode"></div>
+    <p class="muted" id="pairingExpires"></p>
+  </section>
+  <section>
+    <h2>Hub</h2>
+    <dl>
+      <dt>Hub ID</dt><dd id="hubId2"></dd>
+      <dt>Name</dt><dd id="hubName"></dd>
+      <dt>Station</dt><dd id="station"></dd>
+      <dt>Connection</dt><dd id="connection"></dd>
+      <dt>Last contact</dt><dd id="lastContact"></dd>
+      <dt>Uptime</dt><dd id="uptime"></dd>
+      <dt>Free storage</dt><dd id="storage"></dd>
+      <dt>Server</dt><dd id="server"></dd>
+    </dl>
+  </section>
+  <section>
+    <h2>Printer</h2>
+    <dl>
+      <dt>Name</dt><dd id="printerName"></dd>
+      <dt>Type</dt><dd id="printerType"></dd>
+      <dt>Status</dt><dd id="printerStatus"></dd>
+    </dl>
+    <div id="mockControls" hidden>
+      <h2 style="margin-top:14px">Mock printer</h2>
+      <div class="row">State
+        <select id="mockState"></select>
+        <button data-action="state">Apply</button>
+      </div>
+      <div class="row">Simulation
+        <select id="mockMode"></select>
+        <label>slow ms <input id="slowMs" type="number" min="0" style="width:80px"></label>
+        <label>temp failures <input id="tempFailures" type="number" min="1" style="width:56px"></label>
+        <label>random % <input id="randomPct" type="number" min="0" max="100" style="width:56px"></label>
+        <button data-action="simulation">Apply</button>
+      </div>
+      <div class="row">
+        <button data-action="disconnect">Disconnect for 10 s</button>
+        <button data-action="reconnect">Reconnect</button>
+        <button data-action="test">Local test print</button>
+      </div>
+    </div>
+    <div id="msg"></div>
+  </section>
+  <section>
+    <h2>Queue</h2>
+    <dl>
+      <dt>Depth</dt><dd id="depth"></dd>
+      <dt>Printing</dt><dd id="printing"></dd>
+      <dt>Waiting for</dt><dd id="waiting"></dd>
+      <dt>Unsent reports</dt><dd id="outbox"></dd>
+      <dt>Totals</dt><dd id="counts"></dd>
+      <dt>Last job</dt><dd id="lastJob"></dd>
+    </dl>
+  </section>
+  <section class="wide">
+    <h2>Recent jobs</h2>
+    <table><thead><tr><th>#</th><th>Name</th><th>Type</th><th>Status</th><th>Attempt</th><th>Error</th><th>Updated</th></tr></thead>
+    <tbody id="jobs"></tbody></table>
+  </section>
+  <section class="wide" id="printsCard" hidden>
+    <h2>Virtual prints</h2>
+    <div class="prints" id="prints"></div>
+  </section>
+</main>
+<script>
+const $ = id => document.getElementById(id);
+const text = (id, value) => { $(id).textContent = value == null || value === '' ? '—' : String(value); };
+const pill = (label, kind) => `<span class="pill ${kind}">${escapeHtml(label)}</span>`;
+function escapeHtml(value) { return String(value ?? '').replace(/[&<>"']/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' })[c]); }
+function duration(seconds) {
+  const d = Math.floor(seconds / 86400), h = Math.floor(seconds % 86400 / 3600), m = Math.floor(seconds % 3600 / 60);
+  return [d && `${d}d`, (d || h) && `${h}h`, `${m}m`, `${seconds % 60}s`].filter(Boolean).join(' ');
+}
+const STATUS_KIND = { PRINTED:'ok', READY:'ok', realtime:'ok', polling:'warn', LOW_INK:'warn', BUSY:'warn', RETRY_WAITING:'warn', PRINTING:'warn', QUEUED:'', FAILED:'bad', OFFLINE:'bad', ERROR:'bad', OUT_OF_MEDIA:'bad', offline:'bad', CANCELLED:'' };
+let controlsBuilt = false;
+
+async function post(path, body) {
+  const res = await fetch(path, { method:'POST', headers:{ 'content-type':'application/json', 'x-icph-diagnostics':'1' }, body: JSON.stringify(body || {}) });
+  const json = await res.json().catch(() => ({}));
+  $('msg').textContent = res.ok ? '' : (json.error || json.message || `Request failed (${res.status})`);
+  refresh();
+  return json;
+}
+
+function buildControls(mock) {
+  if (controlsBuilt) return;
+  controlsBuilt = true;
+  $('mockState').innerHTML = mock.states.map(s => `<option>${s}</option>`).join('');
+  $('mockMode').innerHTML = mock.modes.map(s => `<option>${s}</option>`).join('');
+  $('mockState').value = mock.state;
+  $('mockMode').value = mock.simulation.mode;
+  $('slowMs').value = mock.simulation.slowMs;
+  $('tempFailures').value = mock.simulation.temporaryFailures;
+  $('randomPct').value = mock.simulation.randomFailurePercent;
+  document.querySelectorAll('[data-action]').forEach(button => button.addEventListener('click', () => {
+    const action = button.dataset.action;
+    if (action === 'state') post('/api/mock/state', { state: $('mockState').value });
+    if (action === 'simulation') post('/api/mock/simulation', { mode: $('mockMode').value, slowMs: Number($('slowMs').value),
+      temporaryFailures: Number($('tempFailures').value), randomFailurePercent: Number($('randomPct').value) });
+    if (action === 'disconnect') post('/api/mock/disconnect', { durationMs: 10000 });
+    if (action === 'reconnect') post('/api/mock/reconnect');
+    if (action === 'test') post('/api/test-print').then(r => { if (r.ok) $('msg').textContent = 'Test badge printed'; });
+  }));
+}
+
+async function refresh() {
+  try {
+    const [status, jobs, prints] = await Promise.all(['/api/status', '/api/jobs?limit=30', '/api/prints'].map(p => fetch(p).then(r => r.json())));
+    text('hubId', status.hubId); text('hubId2', status.hubId); text('version', `v${status.version}`);
+    text('hubName', status.hubName || (status.paired ? '' : 'Not paired'));
+    text('station', status.station ? `${status.station.name}${status.station.enabled ? '' : ' (disabled)'}` : 'Not assigned');
+    $('connection').innerHTML = pill(status.connection.state, STATUS_KIND[status.connection.state] ?? '') + (status.connection.lastError ? ` <span class="muted">${escapeHtml(status.connection.lastError)}</span>` : '');
+    text('lastContact', status.connection.lastContactAt && new Date(status.connection.lastContactAt).toLocaleTimeString());
+    text('uptime', duration(status.uptimeSeconds));
+    text('storage', status.storageFreeBytes == null ? null : `${(status.storageFreeBytes / 1e9).toFixed(2)} GB`);
+    text('server', status.serverUrl);
+    $('pairingCard').hidden = !status.pairing;
+    if (status.pairing) { text('pairingCode', status.pairing.code); text('pairingExpires', `Expires ${new Date(status.pairing.expiresAt).toLocaleTimeString()}`); }
+    text('printerName', status.printer.name); text('printerType', status.printer.type);
+    $('printerStatus').innerHTML = pill(status.printer.state, STATUS_KIND[status.printer.state] ?? '') + (status.printer.message ? ` <span class="muted">${escapeHtml(status.printer.message)}</span>` : '');
+    text('depth', status.queue.depth); text('printing', status.queue.printing); text('outbox', status.queue.outbox);
+    const w = status.queue.waitingFor;
+    text('waiting', w ? (w.reason === 'printer' ? `printer (${w.state})` : `retry at ${new Date(w.until).toLocaleTimeString()}`) : null);
+    text('counts', Object.entries(status.queue.counts).filter(([, n]) => n).map(([k, n]) => `${k} ${n}`).join(' · '));
+    text('lastJob', status.lastJob && `#${status.lastJob.jobNumber ?? '?'} ${status.lastJob.name || ''} – ${status.lastJob.status}`);
+    $('jobs').innerHTML = jobs.jobs.map(j => `<tr><td>${escapeHtml(j.job_number)}</td><td>${escapeHtml(j.display_name || '')}</td>
+      <td>${escapeHtml(j.job_type)}${j.is_reprint ? ' (reprint)' : ''}</td><td>${pill(j.status, STATUS_KIND[j.status] ?? '')}</td>
+      <td>${escapeHtml(j.attempt)}</td><td>${escapeHtml([j.last_error_code, j.last_error_message].filter(Boolean).join(': '))}</td>
+      <td>${escapeHtml(new Date(j.updated_at).toLocaleTimeString())}</td></tr>`).join('') || '<tr><td colspan="7" class="muted">No jobs yet</td></tr>';
+    $('mockControls').hidden = !status.controls.mock;
+    if (status.controls.mock && status.mock) buildControls(status.mock);
+    $('printsCard').hidden = !status.mock;
+    const images = prints.prints.filter(p => p.name.endsWith('.png')).slice(0, 24);
+    $('prints').innerHTML = images.map(p => { const base = p.name.replace(/\.png$/, '');
+      return `<figure><a href="/prints/${encodeURIComponent(p.name)}" target="_blank" rel="noopener"><img src="/prints/${encodeURIComponent(p.name)}" alt="${escapeHtml(base)}" loading="lazy"></a>
+        <figcaption>${escapeHtml(base)} · <a href="/prints/${encodeURIComponent(base)}.pdf" target="_blank" rel="noopener">PDF</a></figcaption></figure>`; }).join('') || '<p class="muted">No virtual prints yet</p>';
+  } catch (error) {
+    $('msg').textContent = `Hub not responding: ${error.message}`;
+  }
+}
+refresh();
+setInterval(refresh, 2000);
+</script>
+</body>
+</html>

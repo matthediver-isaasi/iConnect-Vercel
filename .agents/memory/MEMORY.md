@@ -23,8 +23,7 @@
 - [PostgREST and pagination topics](postgrest-pagination-index.md) — index of durable rules for PostgREST caps, stable ranged pages, bounded exports, large filters, and exact totals.
 - [Membership invoice boundaries](membership-invoice-index.md) — duplicate prevention, override display, add-on lines and PO contracts.
 - [Background worker self-trigger](background-worker-self-trigger.md) — a self-re-triggering chunked worker needs a handoff bypass on its heartbeat lock, or the chain blocks itself and falls back to cron pace.
-- [Reindex concurrency guard](reindex-concurrency-guard.md) — historical background-worker pattern; Member Content now uses the dedicated operation authority documented below, not system_settings.
-- [Member-content reindex operation authority](member-content-reindex-operations.md) — CRON_SECRET is fail-closed; use the dedicated service-only operations singleton/RPCs, never browser-writable system_settings.
+- [Member-content reindex authority](member-content-reindex-operations.md) — CRON_SECRET fail-closed, service-only singleton/RPCs; [old guard pattern](reindex-concurrency-guard.md) is historical.
 - [Platform manual backup orchestration](platform-manual-backup-orchestration.md) — manual R2 backup completes via a browser loop re-invoking a single-chunk resumable /run endpoint, not server self-chaining (stays within serverless maxDuration).
 - [Release evidence validation](release-evidence-validation.md) — keep curl attestations explicit and fresh through commit; accept guard evolution only against exact reviewed migration contracts.
 - [Private subsets of a tenant entity](private-subset-of-tenant-entity.md) — client-side hiding of group-private rows isn't access control; add server-side filter on entity list + by-id reads, exempt admins.
@@ -43,8 +42,7 @@
 - [Transactional inbox delivery](transactional-inbox-delivery.md) — source-aware inbox reads/writes; project mentions must share message state between the main and board inboxes.
 - [Canvas AI generation](canvas-ai-index.md) — source fidelity, editing proposals, style references, design-first gates, and retry carry-forward.
 - [Microsite path-prefix surfaces](microsite-prefix-surfaces.md) — rows with microsite_id serve only at /{prefix}/{slug}; page-by-slug, nav, branding, entityMeta, sitemap must all exclude them from the default site.
-- [Microsite branding overrides](microsite-branding-overrides.md) — a new overridable key needs whitelist + tenant-branding merge + SSR renderHtml + editor card; SSR and the branding endpoint are separate resolution paths.
-- [Typography styles microsite scoping](typography-microsite-scope.md) — a style is scoped to main-site OR one microsite; effective default per style_type = microsite default ?? main-site default; is_default unique per (scope,type) app-level only.
+- [Microsite branding](microsite-branding-overrides.md) / [typography scope](typography-microsite-scope.md) — overrides need whitelist+merge+SSR+editor; styles scope main-site OR one microsite.
 - [Unchecked supabase inserts hide schema drift](unchecked-supabase-inserts.md) — supabase-js returns {error}, never throws; unchecked side-effect inserts fail silently forever on column drift.
 - [Billing, import, and evidence topics](billing-import-evidence-index.md) — index of durable rules for CSV imports, accounting/Xero invoices, BNMS reconciliation, and private report recovery.
 - [Job posting payment legacy pitfalls](job-posting-payment-legacy.md) — non-member postings have NULL tenant_id; legacy admin-notify filter mass-emails the whole tenant, use is_admin roles + hard cap.
@@ -190,8 +188,7 @@
 - [Member DD self-cancellation](member-dd-self-cancellation-policy.md) — >= instalment threshold across lineage, paid-period end, fallback role not login block, no withdrawal.
 - [Members can register others](event-register-others-policy.md) — per-event self-only booking for members; default allowed; reject via compensation path after card payment.
 - [Event funnel groups, links and cart](event-funnel-groups-links.md) — collections, SQL link scoping; cart removals are confirmed skips that release dependants.
-- [Event funnel discount codes](event-funnel-discount-codes.md) — source event only, before funding; usage counted on confirmation; fail-closed until migration installed.
-- [Event funnel invoice email](event-funnel-invoice-email.md) — one collated email per order after all invoices issue; uncertain sends never auto-resent.
+- [Event funnel discount codes](event-funnel-discount-codes.md) / [invoice email](event-funnel-invoice-email.md) — source-event codes fail-closed; one collated email, never auto-resent.
 - [event_email has no tenant_id](event-email-no-tenant-column.md) — live table lacks it; harness fixtures adding it hid funnel confirmation/reminder failures.
 - [Event funnel release gate](event-funnel-release-gate.md) — each publish pauses funnel workers until verified_release matches the live commit.
 - [role table optional columns](role-optional-columns.md) — live role has no requires_organization; never select it by name, missing means not required.
@@ -200,3 +197,4 @@
 - [Badge renderer rasterising](badge-renderer-rasterising.md) — mm-sized SVGs get density applied twice in libvips; badge PNG needs system fonts or fails explicitly.
 - [Complex ticket session scope](complex-ticket-session-scope.md) — one shared tracks-AND-days rule; admission uses current coverage, public matches by track ID.
 - [Print station hub protocol](print-station-protocol.md) — realtime is wake-up only; hub JWT role needs SUPABASE_JWT_SECRET; print never affects check-in.
+- [Raspberry Pi Print Hub](print-hub-service.md) — standalone print-hub/ package; vendored renderer drift check; isolated regression runner blocks its socket tests.

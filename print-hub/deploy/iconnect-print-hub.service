@@ -1,0 +1,48 @@
+# iConnect Print Hub (installed by install.sh; @NODE@ and @PREFIX@ are substituted).
+[Unit]
+Description=iConnect Print Hub
+Documentation=file://@PREFIX@/current/README.md
+Wants=network-online.target
+After=network-online.target time-sync.target
+# Never give up restarting: an event must not lose its print station.
+StartLimitIntervalSec=0
+
+[Service]
+Type=simple
+User=iconnect-print-hub
+Group=iconnect-print-hub
+Environment=NODE_ENV=production
+Environment=ICPH_CONFIG=/etc/iconnect-print-hub/config.json
+WorkingDirectory=@PREFIX@/current
+ExecStart=@NODE@ @PREFIX@/current/bin/iconnect-print-hub.mjs start
+Restart=on-failure
+RestartSec=3
+# Graceful shutdown: SIGTERM lets the current print finish and status reports flush.
+KillSignal=SIGTERM
+TimeoutStopSec=45
+UMask=0027
+
+# Hardening (sharp/libvips needs W^X off, so MemoryDenyWriteExecute stays unset).
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictSUIDSGID=yes
+RestrictRealtime=yes
+RestrictNamespaces=yes
+LockPersonality=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+CapabilityBoundingSet=
+StateDirectory=iconnect-print-hub
+StateDirectoryMode=0700
+LogsDirectory=iconnect-print-hub
+LogsDirectoryMode=0750
+ReadWritePaths=/var/lib/iconnect-print-hub /var/log/iconnect-print-hub
+
+[Install]
+WantedBy=multi-user.target

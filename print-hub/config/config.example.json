@@ -1,0 +1,12 @@
+{
+  "serverUrl": "https://iconn.app",
+  "dataDir": "/var/lib/iconnect-print-hub",
+  "logDir": "/var/log/iconnect-print-hub",
+  "log": { "level": "info", "maxBytes": 5242880, "maxFiles": 5, "stdout": true },
+  "printer": { "adapter": "mock", "options": {} },
+  "queue": { "maxAttempts": 8, "retryBaseMs": 2000, "retryMaxMs": 60000, "printTimeoutMs": 120000, "payloadRetentionDays": 7 },
+  "diagnostics": { "enabled": true, "bind": "localhost", "port": 8787, "allowMockControls": true, "allowDevActions": false },
+  "appliance": { "profile": "developer", "imageVersion": null },
+  "updates": { "channel": "manual", "automatic": false, "quietMinutesBeforeUpdate": 30 },
+  "network": { "setupHotspot": { "enabled": false, "ssidPrefix": "iConnect-PrintHub-" } }
+}

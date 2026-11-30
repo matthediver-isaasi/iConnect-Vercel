@@ -1,0 +1,8 @@
+{
+  "serverUrl": "http://localhost:5000",
+  "allowInsecureHttp": true,
+  "dataDir": "../.dev-data/state",
+  "logDir": "../.dev-data/logs",
+  "log": { "level": "debug" },
+  "diagnostics": { "bind": "localhost", "port": 8787, "allowDevActions": true }
+}

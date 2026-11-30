@@ -16,5 +16,6 @@
   "form-applicant-continuation-postgres": "node --test migrations/formApplicantContinuation.test.mjs scripts/apply-form-applicant-continuation-detachment.test.mjs",
   "event-email-tracking": "node --test api/_lib/eventEmailDelivery.test.mjs api/_lib/eventEmailResend.test.mjs scripts/event-email-delivery.postgres.test.mjs client/src/components/events/EventEmailSettingsEditor.followUp.mounted.test.mjs",
   "badge-templates": "node --test shared/badgeRenderer/badgeRenderer.test.mjs api/_lib/badgeTemplatesApi.test.mjs client/src/pages/BadgeTemplates.mounted.test.mjs supabase/migrations/202712010001_badge_templates.test.mjs",
-  "print-stations": "node --test api/_lib/printStations.test.mjs supabase/migrations/202712020001_print_stations.test.mjs"
+  "print-stations": "node --test api/_lib/printStations.test.mjs supabase/migrations/202712020001_print_stations.test.mjs",
+  "print-hub": "node print-hub/scripts/check-vendored-renderer.mjs && node --test --test-concurrency=1 print-hub/test/foundation.test.mjs print-hub/test/queue.test.mjs print-hub/test/printer.test.mjs print-hub/test/processor.test.mjs"
 }
