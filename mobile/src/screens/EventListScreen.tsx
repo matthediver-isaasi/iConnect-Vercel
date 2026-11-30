@@ -53,7 +53,12 @@ export function EventListScreen({ navigation }: Props) {
     if (ev.type === 'complex') {
       navigation.navigate('SessionSelect', { eventId: ev.id, eventTitle: ev.title });
     } else {
-      navigation.navigate('Scanner', { eventId: ev.id, eventType: 'simple', eventTitle: ev.title });
+      navigation.navigate('StationSelect', {
+        eventId: ev.id,
+        eventType: 'simple',
+        eventTitle: ev.title,
+        mode: 'start',
+      });
     }
   };
 

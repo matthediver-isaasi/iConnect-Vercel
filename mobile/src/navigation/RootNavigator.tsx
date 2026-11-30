@@ -8,6 +8,7 @@ import { OrgSelectScreen } from '@/screens/OrgSelectScreen';
 import { EventListScreen } from '@/screens/EventListScreen';
 import { SessionSelectScreen } from '@/screens/SessionSelectScreen';
 import { ScannerScreen } from '@/screens/ScannerScreen';
+import { StationSelectScreen } from '@/screens/StationSelectScreen';
 import { colors } from '@/theme';
 import type { RootStackParamList } from '@/navigation/types';
 
@@ -62,6 +63,7 @@ export function RootNavigator() {
       <Stack.Navigator screenOptions={screenOptions}>
         <Stack.Screen name="EventList" component={EventListScreen} options={{ headerShown: false }} />
         <Stack.Screen name="SessionSelect" component={SessionSelectScreen} options={{ title: 'Sessions' }} />
+        <Stack.Screen name="StationSelect" component={StationSelectScreen} options={{ title: 'Print Station' }} />
         <Stack.Screen name="Scanner" component={ScannerScreen} options={{ title: 'Scan' }} />
       </Stack.Navigator>
     </NavigationContainer>

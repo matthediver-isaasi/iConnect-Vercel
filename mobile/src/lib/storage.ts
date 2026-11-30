@@ -45,3 +45,48 @@ export async function clearSession(): Promise<void> {
     SecureStore.deleteItemAsync(USER_KEY),
   ]);
 }
+
+// ---- Print Station selection (per tenant + event, on this device) ----
+// Not a secret, but SecureStore is the only persistent store in this app and
+// avoids adding a dependency. Keys may only contain [A-Za-z0-9._-].
+
+const STATION_KEY_PREFIX = 'iconnect_checkin_station';
+
+function stationKey(tenantId: string, eventType: string, eventId: string): string {
+  const safe = (v: string) => v.replace(/[^A-Za-z0-9._-]/g, '_');
+  return `${STATION_KEY_PREFIX}.${safe(tenantId)}.${safe(eventType)}.${safe(eventId)}`;
+}
+
+export interface StoredStationSelection {
+  stationId: string;
+  stationName?: string | null;
+}
+
+export async function loadStationSelection(
+  tenantId: string,
+  eventType: string,
+  eventId: string
+): Promise<StoredStationSelection | null> {
+  try {
+    const raw = await SecureStore.getItemAsync(stationKey(tenantId, eventType, eventId));
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as StoredStationSelection;
+    return parsed && typeof parsed.stationId === 'string' && parsed.stationId ? parsed : null;
+  } catch {
+    return null;
+  }
+}
+
+export async function saveStationSelection(
+  tenantId: string,
+  eventType: string,
+  eventId: string,
+  selection: StoredStationSelection | null
+): Promise<void> {
+  const key = stationKey(tenantId, eventType, eventId);
+  if (!selection) {
+    await SecureStore.deleteItemAsync(key);
+    return;
+  }
+  await SecureStore.setItemAsync(key, JSON.stringify(selection));
+}

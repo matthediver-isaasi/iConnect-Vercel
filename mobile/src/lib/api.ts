@@ -4,8 +4,20 @@ import type {
   EventSummary,
   EventType,
   MobileLoginResponse,
+  CheckinPrintResult,
+  PrintJob,
+  PrintStationConfig,
+  ReprintMode,
   ResolvedCheckin,
+  StationQrResolution,
 } from '@/types';
+import {
+  classifyScan,
+  normalizeCheckinPrint,
+  normalizePrintJob,
+  normalizeStationConfig,
+  normalizeStationQr,
+} from '@/lib/printStation';
 
 export class ApiError extends Error {
   status: number;
@@ -72,36 +84,14 @@ async function request<T>(path: string, options: RequestOptions = {}): Promise<T
 }
 
 /**
- * Extracts the check-in token from a scanned QR payload. The QR encodes a URL
- * such as `https://iconn.app/EventCheckIn?token=<token>`; we pull out the
- * `token` query param. Raw token strings (no URL) are accepted as-is.
+ * Extracts the attendee check-in token from a scanned QR payload
+ * (`https://iconn.app/EventCheckIn?token=<token>` or a bare token). Desk
+ * Print Station QR codes are never returned as tokens; use classifyScan to
+ * tell the two apart.
  */
 export function extractToken(scanned: string): string | null {
-  const value = (scanned || '').trim();
-  if (!value) return null;
-
-  // Try to parse as a URL and read the `token` query param.
-  const queryIndex = value.indexOf('?');
-  if (queryIndex !== -1) {
-    const query = value.slice(queryIndex + 1);
-    for (const pair of query.split('&')) {
-      const [k, v] = pair.split('=');
-      if (k === 'token' && v) {
-        try {
-          return decodeURIComponent(v).trim() || null;
-        } catch {
-          return v.trim() || null;
-        }
-      }
-    }
-  }
-
-  // Not a URL with a token param. If it looks like a bare token (no scheme,
-  // no spaces), accept it directly; otherwise reject.
-  if (!/\s/.test(value) && !/^https?:\/\//i.test(value)) {
-    return value;
-  }
-  return null;
+  const result = classifyScan(scanned);
+  return result.kind === 'attendee' ? result.token : null;
 }
 
 // ---- Auth ----
@@ -150,12 +140,25 @@ export function resolveToken(token: string, checkinToken: string, signal?: Abort
   ).then((r) => r.data);
 }
 
-export function markAttended(token: string, checkinToken: string) {
-  return request<{ data: ResolvedCheckin; alreadyCheckedIn?: boolean }>('/api/admin/event-checkin', {
-    method: 'POST',
-    token,
-    body: { action: 'mark', token: checkinToken },
-  });
+/**
+ * Marks attendance. When a Print Station is selected its ID is sent with the
+ * check-in; the server reports the badge outcome separately in `print`.
+ * Servers without printing ignore the field and omit `print` (-> null).
+ */
+export async function markAttended(token: string, checkinToken: string, printStationId?: string | null) {
+  const res = await request<{ data: ResolvedCheckin; alreadyCheckedIn?: boolean; print?: unknown }>(
+    '/api/admin/event-checkin',
+    {
+      method: 'POST',
+      token,
+      body: { action: 'mark', token: checkinToken, ...(printStationId ? { printStationId } : {}) },
+    }
+  );
+  return {
+    data: res.data,
+    alreadyCheckedIn: res.alreadyCheckedIn,
+    print: normalizeCheckinPrint(res.print) as CheckinPrintResult | null,
+  };
 }
 
 export function undoAttended(token: string, checkinToken: string, reason: string) {
@@ -164,4 +167,103 @@ export function undoAttended(token: string, checkinToken: string, reason: string
     token,
     body: { action: 'undo', token: checkinToken, reason },
   }).then((r) => r.data);
+}
+
+// ---- Badge printing / Print Stations (contract: mobile/PRINT-STATIONS.md) ----
+// Print actions deliberately send `attendeeToken`, never `token`: an older
+// server falls through to its default "mark" branch only when `token` is
+// present, so a print request can never be misread as a check-in.
+
+/**
+ * Event badge settings plus enabled stations with live hub/printer status.
+ * Resolves to null when the server or event has no badge printing (older
+ * servers answer this URL with the dashboard, which fails shape validation).
+ */
+export async function getPrintStations(
+  token: string,
+  params: { eventId: string; eventType: EventType },
+  signal?: AbortSignal
+): Promise<PrintStationConfig | null> {
+  const search = new URLSearchParams({
+    action: 'print-stations',
+    eventId: params.eventId,
+    eventType: params.eventType,
+  });
+  try {
+    const res = await request<{ data?: unknown }>(`/api/admin/event-checkin?${search.toString()}`, {
+      token,
+      signal,
+    });
+    const config = normalizeStationConfig(res?.data);
+    return config && config.settings.enabled ? config : null;
+  } catch (err) {
+    // Unknown action on an older server: printing unavailable, not an error.
+    if (err instanceof ApiError && (err.status === 400 || err.status === 404)) return null;
+    throw err;
+  }
+}
+
+/** Resolves a desk QR code to its station. Never performs a check-in. */
+export async function resolveStationQr(token: string, code: string): Promise<StationQrResolution> {
+  const search = new URLSearchParams({ action: 'print-station-qr', code });
+  const res = await request<{ data?: unknown }>(`/api/admin/event-checkin?${search.toString()}`, { token });
+  const parsed = normalizeStationQr(res?.data);
+  if (!parsed) throw new ApiError(404, 'This Print Station QR code was not recognised.', res);
+  return parsed;
+}
+
+function requireJob(res: { data?: unknown } | null): PrintJob {
+  const job = normalizePrintJob(res?.data);
+  if (!job) throw new ApiError(502, 'The server returned an unexpected badge status.', res);
+  return job;
+}
+
+/** Lightweight job status, polled while a job is unfinished. */
+export async function getPrintJob(token: string, jobId: string, signal?: AbortSignal): Promise<PrintJob> {
+  const search = new URLSearchParams({ action: 'print-job', jobId });
+  const res = await request<{ data?: unknown }>(`/api/admin/event-checkin?${search.toString()}`, {
+    token,
+    signal,
+  });
+  return requireJob(res);
+}
+
+/** Retries a failed job, optionally on the currently selected station. */
+export async function retryPrintJob(token: string, jobId: string, printStationId?: string | null) {
+  const res = await request<{ data?: unknown }>('/api/admin/event-checkin', {
+    method: 'POST',
+    token,
+    body: { action: 'print-retry', jobId, ...(printStationId ? { printStationId } : {}) },
+  });
+  return requireJob(res);
+}
+
+/** Creates a linked reprint job (original payload or current details). */
+export async function reprintBadge(
+  token: string,
+  params: { jobId: string; mode: ReprintMode; reason?: string; printStationId?: string | null }
+) {
+  const reason = params.reason?.trim();
+  const res = await request<{ data?: unknown }>('/api/admin/event-checkin', {
+    method: 'POST',
+    token,
+    body: {
+      action: 'print-reprint',
+      jobId: params.jobId,
+      mode: params.mode,
+      ...(reason ? { reason } : {}),
+      ...(params.printStationId ? { printStationId: params.printStationId } : {}),
+    },
+  });
+  return requireJob(res);
+}
+
+/** Manual "Print badge" for an attendee who is already checked in. */
+export async function printBadge(token: string, attendeeToken: string, printStationId: string) {
+  const res = await request<{ data?: unknown }>('/api/admin/event-checkin', {
+    method: 'POST',
+    token,
+    body: { action: 'print-badge', attendeeToken, printStationId },
+  });
+  return requireJob(res);
 }

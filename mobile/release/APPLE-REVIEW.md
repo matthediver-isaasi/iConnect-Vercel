@@ -22,7 +22,9 @@ account, synthetic QR or Apple app ID was supplied during preparation.
 > and event, and scan attendee check-in QR codes with your device camera.
 > View attendee and ticket details, mark arrivals, undo a check-in with a
 > reason, and monitor arrival totals. Multi-session events include session
-> selection.
+> selection. Where an organisation uses iConnect badge printing, choose or
+> scan the desk's Print Station once and see each badge's print status
+> separately from the check-in, with retry and reprint options.
 >
 > An existing iConnect account with check-in permission and an internet
 > connection are required. This is a staff operations app, not an attendee
@@ -59,6 +61,8 @@ Suggested sequence for each supported family:
 4. Camera scanner with no real-world personal information in frame.
 5. Resolved synthetic attendee and ticket details.
 6. Synthetic marked attendance and counter (not real attendance evidence).
+7. Print Station picker with synthetic station names and status.
+8. Check-in result with a separate synthetic badge status (e.g. queued/printed).
 
 Store raw captures, device/build details and owner approvals privately, outside
 publishing source. A simulator capture can be a screenshot asset; it cannot
@@ -81,6 +85,7 @@ categories, linkage and purposes with the privacy owner.
 | QR (`ScannerScreen`, `api.ts`) | Camera decodes QR on device. Only extracted token is sent in a GET query, then in mark/undo POST. No code to save/upload camera images, take photos or record audio. | QR token can identify an attendee/booking; review access logs/query-string retention. Do not assume “not collected” solely because camera frames stay local. No Photos/Videos or Audio collection found in app code. |
 | Attendance (`checkinService`) | Server persists attendee arrival timestamp and actor label; undo persists reversal timestamp/actor/reason. Free-text reason is transmitted. | Identifiers + appropriate Usage Data / Other User Content categories, linked to staff/attendee records, app functionality. Confirm actual retention and audit policy. |
 | Attendee details / dashboard | API returns names/emails, booking/ticket/event/session data, dietary/allergy/accessibility details and flags; UI displays these in memory. Dashboard may return profile-photo URLs even though this component does not render photos. React Query is in-memory, no disk persistence configured. | Data downloaded for display is not automatically new collection from the device. Nevertheless explain existing backend processing and assess health/sensitive information (allergies/disability/flags), linkage and any returned/persisted use. Never blanket-claim no sensitive data. |
+| Badge printing (`StationSelectScreen`, `ScannerScreen`, `api.ts`, `storage.ts`) | Downloads station names/descriptions, hub/printer status, queue counts and badge template names; sends the selected station ID with check-in and with retry/reprint/print requests. Reprint sends an optional free-text reason. The selected station ID/name is stored in SecureStore per organisation+event and survives sign-out. Job status (no badge contents) is polled while printing. The app does not receive badge render payloads and does not contact printers or hubs. | Reprint reason is staff-entered content retained server-side with actor/time/station (print audit). Confirm backend retention for print jobs and audit, which hold immutable attendee badge data. Station data is operational, not personal. |
 | Network / providers | Native HTTPS fetch to configured API; backend database, hosting and logging services process requests. No direct advertising, analytics, location, contacts, IDFA, push or crash-reporting SDK integration found in mobile source. | Confirm final native dependency graph and backend/processor IP, user-agent, crash/performance logs, purposes and retention. Source absence is not a guarantee about the signed binary or providers. |
 
 **Provisional only:** observed operations serve app functionality, not advertising
@@ -117,17 +122,21 @@ tenant; do not create one in a real client tenant or bypass existing auth/RBAC.
    in-person event. Use valid dates/visibility and session eligibility so they
    appear in the normal picker. Add a second synthetic organisation only if
    needed to demonstrate organisation choice.
-2. Create fictional attendee bookings with synthetic dietary/allergy/flag
+2. If badge printing is to be reviewed, add a synthetic event with printing
+   enabled, a station whose hub is a test/mock hub (never a client printer)
+   and its desk QR code. Otherwise state that printing is not enabled in the
+   review tenant.
+3. Create fictional attendee bookings with synthetic dietary/allergy/flag
    examples, a fresh QR, a checked-in QR and invalid/other-tenant/online-event
    negative cases. No real attendee QR token may be used.
-3. Authorise test-only mark/undo explicitly and verify it cannot trigger real
+4. Authorise test-only mark/undo explicitly and verify it cannot trigger real
    client messages, CPD, payments, reports or attendance side effects. Preserve
    the ordinary endpoint's tenant and role checks.
-4. Deliver username/password **only** through Apple's App Review Information
+5. Deliver username/password **only** through Apple's App Review Information
    secure fields and an approved secure owner channel. Put synthetic QR fixture
    attachments/instructions in the review submission, never in public metadata,
    repository, build, screenshots with credentials, or chat.
-5. Record who refreshes/maintains credentials and future-dated synthetic events
+6. Record who refreshes/maintains credentials and future-dated synthetic events
    through the review period, how reviewers can contact support, and how access
    is revoked after review. No automatic lockout bypass.
 

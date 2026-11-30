@@ -19,10 +19,19 @@ throws "unable to resolve module" at bundle time.
 **How to apply:** when adding aliases, update BOTH tsconfig paths and the babel
 module-resolver alias in lockstep.
 
-**Cannot run/build Expo from this Replit workspace** — bash blocks `npm install`
-(must use the packager tool, which targets the root project, not a subdir) and
-there is no iOS/Android toolchain here. The deliverable is build-ready source +
-README; validation (typecheck, builds) happens via EAS / a dev machine.
+**pnpm checks do run from `mobile/`** (commands in mobile/README.md); only
+native builds and devices are unavailable here. Pure logic can be unit-tested with `node --test` importing `.ts`
+directly (Node 24 strips types) if the module has only `import type` imports.
+Tests must live outside `src/`: the release-source inventory throws on any
+unexpected (e.g. `*.test.ts`) file under `src/`.
+
+**Never send `token` in non-check-in POSTs to `/api/admin/event-checkin`.**
+The server's default POST branch marks attendance for any body with `token`
+and an unrecognised action, so new actions (badge printing) use other field
+names so older servers reject them instead of checking someone in.
+**Why:** a print request misread as a mark would silently record attendance.
+**How to apply:** any new POST action on that endpoint; contract in
+`mobile/PRINT-STATIONS.md`.
 
 **Complex (multi-session) events** use per-session check-in tokens; a scanned
 token resolves its session automatically. The live counter still needs the
@@ -31,10 +40,7 @@ token resolves its session automatically. The live counter still needs the
 Org switching post-login in v1 = sign out and back in (the cookie-based
 tenant-switch flow is not used by mobile).
 
-**Upgrading the Expo SDK from this workspace** — `npx expo install --fix` can't
-run here (no install path for the subdir). Get the exact aligned dependency
+**Upgrading the Expo SDK** — not approved without an owner decision; if ever
+needed, get the exact aligned dependency
 versions from `expo@<sdk>/bundledNativeModules.json` (e.g. via
-`unpkg.com/expo@54.0.35/bundledNativeModules.json`) and hand-write them into
-`mobile/package.json`; that file is the authoritative source of what each SDK
-pins (react, react-native, all expo-* and RN community packages). `npm install`
-and `tsc` typecheck must be verified by the user on a dev machine / EAS.
+`unpkg.com/expo@54.0.35/bundledNativeModules.json`) as the authoritative pins (react, react-native, expo-* and RN community packages).

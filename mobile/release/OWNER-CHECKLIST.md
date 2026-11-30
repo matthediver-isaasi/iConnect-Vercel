@@ -72,6 +72,12 @@ All unchecked items below are outstanding, not implied passes.
   code comment reported missing production routes; no live readiness claim
   was made here. Verify unauthenticated rejection and authorized synthetic
   staff access without exercising real event attendance.
+- [ ] Confirm the Print Station server endpoints in
+  [PRINT-STATIONS.md](../PRINT-STATIONS.md) are deployed to the approved API
+  and match that contract exactly (they were not present when the app screens
+  were written). In particular, print actions must never accept `token` as a
+  mark. If the backend is not ready, the app skips printing; decide whether
+  the first release waits for it.
 - [ ] Inspect the effective Launch environment: `EXPO_PUBLIC_API_BASE_URL`
   must resolve to the approved production target. `eas.json` environment
   values are **not used by Launch**. Do not inherit a development `.env`.
@@ -86,6 +92,10 @@ All unchecked items below are outstanding, not implied passes.
   If the builder cannot satisfy Apple, stop and obtain a scoped upgrade decision.
 - [ ] Approve branded 1024×1024 opaque app icon and splash replacements.
   Existing blank images must not be submitted as finished branding.
+- [ ] Provision a synthetic event with badge printing on, at least two Print
+  Stations with paired test/mock hubs, a printable desk QR code per station and
+  a station-required setting; run the Print Station rows in
+  [VERIFICATION.md](VERIFICATION.md). Never use a live client desk or printer.
 - [ ] Capture real iPhone **and iPad** screenshots from the release candidate,
   using only synthetic accounts and attendees. Complete the shot list in
   [APPLE-REVIEW.md](APPLE-REVIEW.md).
@@ -181,6 +191,7 @@ switch to searchable public distribution, private-business distribution or ad-ho
 | Artwork, screenshots, support/privacy URLs | Pending owner approval / capture |
 | Reviewer access and synthetic event/QR fixtures | Not provisioned |
 | Production authenticated readiness | Not tested |
+| Print Station server endpoints / synthetic stations | Not present in source at app change; not deployed or tested |
 | Signed build / TestFlight / physical devices | Not performed |
 | App Review / unlisted request / approval | Not submitted / not approved |
 | Release / final client install link | Not available |

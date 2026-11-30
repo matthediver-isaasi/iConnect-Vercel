@@ -32,12 +32,13 @@ export function SessionSelectScreen({ navigation, route }: Props) {
   const sessions = data?.sessions || [];
 
   const openScanner = (session?: DashboardSession) => {
-    navigation.navigate('Scanner', {
+    navigation.navigate('StationSelect', {
       eventId,
       eventType: 'complex',
       eventTitle,
       sessionId: session?.id,
       sessionTitle: session?.title,
+      mode: 'start',
     });
   };
 

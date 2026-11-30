@@ -29,6 +29,23 @@ Remote Launch runtime / Xcode / signing inputs are **not verified**.
 | Native visual / Expo Go / signed-in UI | **Not verified** |
 | Existing website preview | Opened; showed “Public API Error (404): Tenant not found.” This is not a mobile preview and provides no native verification. No website/runtime/database remediation was attempted. |
 
+### Print Station change — local checks (30 November 2026)
+
+Badge printing screens were added after the record above. Re-run locally:
+
+| Check | Actual result |
+| --- | --- |
+| Frozen pnpm install | Passed |
+| TypeScript (`pnpm run typecheck`) | Passed |
+| Unit + release-source tests (`node --test tests/print-station.test.mjs scripts/release-source.test.mjs`) | **23 passed** (19 new: QR classification, payload normalisation, badge status wording/actions, required-station gating, late-response scoping; 4 existing) |
+| iOS JavaScript/Hermes export | Passed (~2.48 MB) |
+| Mobile-only source candidate | **34 files** listed by the allowlisted inventory; no unexpected files |
+| Server endpoints | **Not present in this repository**; app written to [PRINT-STATIONS.md](../PRINT-STATIONS.md). No request was made to any server |
+| Native visual / device / printing | **Not verified** |
+
+Evidence identifiers recorded earlier in this document predate this change;
+regenerate them for any release candidate.
+
 ### Demonstrated blockers repaired
 
 - Expo's installed-SDK resolver identified `babel-preset-expo` 13 as
@@ -130,6 +147,19 @@ For **each device/build**, record privately:
 | Lost network at login/list/resolve | Error and retry recovery; no invented empty results or false success | NOT RUN | NOT RUN |
 | Lost network during mark/undo | No claim that timeout proves no write. Restore network, resolve/refetch authoritative state before retry; no offline queue | NOT RUN | NOT RUN |
 | Offline logout | Local sign-out works; record server revocation limitation rather than claiming guaranteed remote revocation | NOT RUN | NOT RUN |
+| Print: server without printing | Against a backend/event without badge printing, the Print Station step is skipped, no station bar is shown and check-in works as before | NOT RUN | NOT RUN |
+| Print: station picker | Enabled synthetic stations listed with hub status, last seen, printer status and queue; remembered station preselected after relaunch; “Check in without printing” only when not required | NOT RUN | NOT RUN |
+| Print: station required | With none selected, attendee codes are refused with “Choose a Print Station first” and nobody is checked in; choosing or scanning a station enables scanning | NOT RUN | NOT RUN |
+| Print: desk station QR | Scanning a same-event desk QR selects that station and confirms it; another event's code or a disabled station leaves the selection unchanged; never attempts a check-in | NOT RUN | NOT RUN |
+| Print: settings fail to load | With the print-settings request failing (e.g. airplane mode after opening the event), attendee codes are refused with “Badge printing settings unavailable”; Retry recovers; nobody is checked in | NOT RUN | NOT RUN |
+| Print: Scan next during a print action | Tap Print/Retry/Reprint, then Scan next and resolve another attendee before it returns; the new attendee never shows the previous badge job | NOT RUN | NOT RUN |
+| Print: change station | Scanner **Change** opens the picker, returns to the scanner with the new station, no sign-out; an open result keeps its check-in state | NOT RUN | NOT RUN |
+| Print: automatic badge | Mark attended shows “<Name> checked in.” first, then badge queued → printing → printed via polling, naming the station | NOT RUN | NOT RUN |
+| Print: hub offline / printer failure | Check-in still shown as successful; badge shows queued — printer temporarily unavailable, then needs attention; Retry and Choose another station work | NOT RUN | NOT RUN |
+| Print: network loss during polling or print action | Badge panel shows refresh/action error stating the check-in is not affected; check-in result is not hidden or undone | NOT RUN | NOT RUN |
+| Print: reprint | Only when the event allows reprints: Original and Current details each create one new job with optional reason, at the selected station | NOT RUN | NOT RUN |
+| Print: manual trigger | No automatic job after mark; **Print badge** creates exactly one job | NOT RUN | NOT RUN |
+| Print: duplicate taps / rescans | Repeated Mark/Retry/Print taps do not produce duplicate physical badges (server idempotency) | NOT RUN | NOT RUN |
 | Relaunch / layout / accessibility | Icon, splash, keyboard, safe areas, iPad layout and readable attendee details confirmed; no private info in screenshots | NOT RUN | NOT RUN |
 | Final unlisted link installation | Only after both approvals and owner release: fresh install from actual link, correct identity and secure login; no Expo Go/TestFlight/UDID | NOT RUN | NOT RUN |
 

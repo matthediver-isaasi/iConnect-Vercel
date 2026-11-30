@@ -5,6 +5,16 @@ Vercel website. Online only; no offline queue. Its existing login, organisation
 selection, event/session selection, QR scanner, attendee details, mark/undo and
 10-second attendance counter have not been redesigned.
 
+**Badge printing (Print Stations)** has been added before first release: a
+Print Station step after event/session selection, a station bar with
+**Change** on the scanner, desk station QR scanning, and a separate badge
+status panel (Retry / Reprint / Print badge / Choose another station) under
+the check-in result. The app never contacts printers directly. See
+[PRINT-STATIONS.md](PRINT-STATIONS.md) for the server contract. The matching
+server endpoints were **not** in this repository when the app was written;
+against a server or event without badge printing, the print screens are
+skipped and the app behaves as before.
+
 ## Release status: preparation only — NOT ready to submit
 
 The intended iOS distribution is **Unlisted App Store distribution**, not public
@@ -36,7 +46,7 @@ pnpm install --frozen-lockfile
 pnpm run typecheck
 CI=1 pnpm exec expo install --check
 pnpm exec expo config --type public
-node --test scripts/release-source.test.mjs
+node --test scripts/release-source.test.mjs tests/print-station.test.mjs
 ```
 
 Development previews must use a configured mobile workflow / device preview.
@@ -69,6 +79,10 @@ Do not copy the website's environment into the mobile project.
 - Event operations use `/api/admin/event-checkin`. The selected event/session
   sets context/counters; the scanned token resolves its own event/session.
   Do not assume the picker restricts which same-tenant code can be resolved.
+- Badge printing uses the same endpoint and bearer session (contract in
+  [PRINT-STATIONS.md](PRINT-STATIONS.md)). The chosen Print Station is stored
+  in SecureStore per organisation and event; it is not a credential and is
+  kept after sign-out so a shared desk device stays on its station.
 - Sign out clears local credentials then attempts server revocation. If offline,
   server revocation may not complete; this is not an offline attendance mode.
 - To switch organisations, sign out and sign in again.

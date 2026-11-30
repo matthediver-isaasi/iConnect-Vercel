@@ -105,6 +105,8 @@ export interface ResolvedCheckin {
   checkedInBy?: string | null;
   alreadyCheckedIn?: boolean;
   flags: CheckinFlag[];
+  /** Latest badge job for this attendee, when the server supports printing. */
+  print?: { latestJob?: unknown } | null;
 }
 
 export interface DashboardSession {
@@ -125,3 +127,85 @@ export interface DashboardData {
   sessions: DashboardSession[];
   attendees: unknown[];
 }
+
+// ---- Badge printing / Print Stations ----
+// Contract documented in mobile/PRINT-STATIONS.md. Every field the server may
+// omit is optional so the app keeps working against servers without printing.
+
+/** Hub health derived by the server from heartbeat age. */
+export type HubStatus = 'online' | 'degraded' | 'offline' | 'unknown';
+
+export interface BadgePrintingSettings {
+  enabled: boolean;
+  trigger: 'automatic' | 'manual';
+  requireStation: boolean;
+  allowReprints: boolean;
+  defaultCopies: number;
+}
+
+export interface PrintStation {
+  id: string;
+  name: string;
+  description?: string | null;
+  enabled: boolean;
+  hubStatus: HubStatus;
+  hubLastSeenAt?: string | null;
+  /** Machine value such as ready, busy, paper_out, error, offline. */
+  printerStatus?: string | null;
+  /** Human label supplied by the server, preferred over printerStatus. */
+  printerStatusLabel?: string | null;
+  queueCount?: number | null;
+  templateName?: string | null;
+}
+
+export interface PrintStationConfig {
+  settings: BadgePrintingSettings;
+  stations: PrintStation[];
+}
+
+export type PrintJobStatus =
+  | 'CREATED'
+  | 'QUEUED'
+  | 'DISPATCHED'
+  | 'RECEIVED_BY_HUB'
+  | 'PRINTING'
+  | 'PRINTED'
+  | 'RETRY_WAITING'
+  | 'FAILED'
+  | 'CANCELLED';
+
+export interface PrintJob {
+  id: string;
+  /** Upper-case status; unknown server values are preserved verbatim. */
+  status: PrintJobStatus | string;
+  stationId?: string | null;
+  stationName?: string | null;
+  isReprint?: boolean;
+  lastErrorMessage?: string | null;
+  updatedAt?: string | null;
+}
+
+/** What the server decided about printing after a check-in or print request. */
+export type CheckinPrintOutcome =
+  | 'job_created'
+  | 'existing_job'
+  | 'disabled'
+  | 'no_station'
+  | 'not_eligible'
+  | 'manual'
+  | 'error';
+
+export interface CheckinPrintResult {
+  outcome: CheckinPrintOutcome;
+  job: PrintJob | null;
+  message?: string | null;
+}
+
+export interface StationQrResolution {
+  station: PrintStation;
+  eventId: string;
+  eventType?: EventType | null;
+  eventTitle?: string | null;
+}
+
+export type ReprintMode = 'original' | 'current';
