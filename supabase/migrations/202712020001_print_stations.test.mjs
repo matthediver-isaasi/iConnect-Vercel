@@ -8,6 +8,7 @@ import { createLocalPostgresHarness } from '../../scripts/test-support/local-pos
 
 const templates = readFileSync(new URL('./202712010001_badge_templates.sql', import.meta.url), 'utf8');
 const migration = readFileSync(new URL('./202712020001_print_stations.sql', import.meta.url), 'utf8');
+const assignHubGuard = readFileSync(new URL('./202712020002_print_station_assign_hub_active_credential.sql', import.meta.url), 'utf8');
 const T1 = '10000000-0000-4000-8000-000000000001';
 const T2 = '10000000-0000-4000-8000-000000000002';
 const E1 = '20000000-0000-4000-8000-000000000001';
@@ -48,6 +49,9 @@ test('print station migration: pairing, credentials, idempotent jobs, forward-on
     await db.query(templates);
     await db.query(migration);
     await db.query(migration); // re-runnable
+    await db.query(assignHubGuard);
+    await db.query(assignHubGuard); // re-runnable
+    assert.equal((await db.query("SELECT has_function_privilege('authenticated', 'print_station_assign_hub(uuid,uuid,uuid,text)', 'EXECUTE') ok")).rows[0].ok, false);
 
     const roles = Object.fromEntries((await db.query('SELECT name, excluded_features FROM role')).rows.map(r => [r.name, r.excluded_features]));
     assert.deepEqual(roles['Super Admin'], ['events.badge-templates'].filter(() => false));
@@ -213,11 +217,29 @@ test('print station migration: pairing, credentials, idempotent jobs, forward-on
     const afterRevoke = await one('SELECT * FROM print_hub_collect_credential($1, $2, $3)', [req1.pairing_id, h64('b'), h64('7')]);
     assert.equal(afterRevoke.status, 'cancelled');
     assert.equal((await db.query('SELECT count(*)::int n FROM print_hub_credential WHERE hub_id=$1 AND revoked_at IS NULL', [hub.id])).rows[0].n, 0);
+    // The database itself refuses to assign a revoked hub; clearing still works.
+    await assert.rejects(one("SELECT * FROM print_station_assign_hub($1, $2, $3, 'member:a')", [T1, st.id, hub.id]),
+      { code: 'PT409', message: /access has been revoked/ });
+    assert.equal((await db.query('SELECT print_hub_id FROM print_station WHERE id=$1', [st.id])).rows[0].print_hub_id, null);
+    assert.equal((await db.query('SELECT print_hub_id FROM print_station WHERE id=$1', [st2.id])).rows[0].print_hub_id, hub.id);
     // Re-pairing needs a new code; then unpair also closes that pairing.
     const req2 = await one("SELECT * FROM print_hub_request_pairing('ICPH-7F29A4B1', '1.0.1', $1, $2, 600)", [h64('1'), h64('2')]);
     await one("SELECT * FROM print_hub_approve_pairing($1, $2, 'Desk hub', 'member:a')", [T1, h64('1')]);
     const cred2 = await one('SELECT * FROM print_hub_collect_credential($1, $2, $3)', [req2.pairing_id, h64('2'), h64('3')]);
     assert.equal(cred2.status, 'paired');
+    // A revoke racing an assignment: the assignment waits on the hub lock and
+    // then sees the committed revocation instead of the stale active credential.
+    {
+      const [revoker, assigner] = extra;
+      await revoker.query("BEGIN; SET LOCAL ROLE service_role; SELECT set_config('request.jwt.claim.role', 'service_role', true)");
+      await revoker.query("SELECT print_hub_revoke_credentials($1, $2, 'member:a')", [T1, hub.id]);
+      const racing = svc(assigner, "SELECT * FROM print_station_assign_hub($1, $2, $3, 'member:a')", [T1, st.id, hub.id]);
+      const outcome = racing.then(() => 'assigned', e => e.code);
+      await new Promise(r => setTimeout(r, 200));
+      await revoker.query('COMMIT');
+      assert.equal(await outcome, 'PT409');
+      assert.equal((await db.query('SELECT print_hub_id FROM print_station WHERE id=$1', [st.id])).rows[0].print_hub_id, null);
+    }
     assert.equal((await one('SELECT * FROM print_hub_collect_credential($1, $2, $3)', [req1.pairing_id, h64('b'), h64('8')])).status, 'cancelled');
     // Another tenant cannot unpair; owner can, which frees the hub.
     await assert.rejects(one("SELECT * FROM print_hub_unpair($1, $2, 'x')", [T2, hub.id]), { code: 'P0002' });
