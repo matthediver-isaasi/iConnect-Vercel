@@ -29,7 +29,14 @@ import { useRealtimeSubscription } from "@/hooks/useRealtimeSubscription";
 import { apiRequest } from "@/lib/queryClient";
 import { getFlagColorClasses } from "@/lib/flagColors";
 import { createPageUrl } from "@/utils";
-import { CheckCircle2, UserMinus, Search, Loader2, Users, ChevronLeft, ChevronRight, Circle, CalendarClock, Mic, Star, Flag, UserPlus, Tag } from "lucide-react";
+import { usePrintStationSelection } from "@/hooks/usePrintStationSelection";
+import { checkinPrintApi, isJobPending, normalizePrintJob } from "@/lib/printStations";
+import { JobStatusBadge } from "@/components/print-stations/JobStatusBadge";
+import ReprintDialog from "@/components/print-stations/ReprintDialog";
+import { Link } from "react-router-dom";
+import { CheckCircle2, UserMinus, Search, Loader2, Users, ChevronLeft, ChevronRight, Circle, CalendarClock, Mic, Star, Flag, UserPlus, Tag, Printer, RotateCcw } from "lucide-react";
+
+const BADGE_REFRESH_MS = 4000;
 
 const PAGE_SIZE = 25;
 const NO_TICKET_TYPE = "__none__";
@@ -78,6 +85,8 @@ export default function EventCheckInDashboard() {
   const [busyToken, setBusyToken] = useState(null);
   const [deregisterTarget, setDeregisterTarget] = useState(null);
   const [deregisterReason, setDeregisterReason] = useState("");
+  const [reprintTarget, setReprintTarget] = useState(null);
+  const [printBusyToken, setPrintBusyToken] = useState(null);
 
   useEffect(() => {
     if (isAccessReady) {
@@ -173,6 +182,65 @@ export default function EventCheckInDashboard() {
     },
     onEvent: () => loadDashboard(),
   });
+
+  // Badge printing for the selected event (stations + this device's station).
+  const printing = usePrintStationSelection({
+    tenantId,
+    eventType: selectedEventId ? selectedEventType : null,
+    eventId: selectedEventId || null,
+  });
+  const printEnabled = !!printing.config?.settings.enabled;
+  const printStations = printing.config?.stations || [];
+
+  // Print jobs are not available over realtime: refresh quietly while any
+  // badge on the list is still waiting or printing.
+  const hasPendingBadge = (data?.attendees || []).some((a) => isJobPending(normalizePrintJob(a.badgeJob)));
+  useEffect(() => {
+    if (!hasPendingBadge || !selectedEventId) return undefined;
+    const timer = setInterval(async () => {
+      try {
+        const params = new URLSearchParams({ eventId: selectedEventId, eventType: selectedEventType });
+        if (trackFilter !== "all") params.set("trackId", trackFilter);
+        if (sessionFilter !== "all") params.set("sessionId", sessionFilter);
+        const res = await apiRequest("GET", `/api/admin/event-checkin?${params.toString()}`);
+        setData(res.data);
+      } catch { /* keep showing the last good list */ }
+    }, BADGE_REFRESH_MS);
+    return () => clearInterval(timer);
+  }, [hasPendingBadge, selectedEventId, selectedEventType, trackFilter, sessionFilter]);
+
+  const handlePrintBadge = async (attendee) => {
+    const stationId = printing.station?.id || printStations[0]?.id;
+    if (!stationId) {
+      toast({ title: "No Print Station", description: "Add a Print Station for this event first.", variant: "destructive" });
+      return;
+    }
+    setPrintBusyToken(attendee.token);
+    try {
+      await checkinPrintApi.printBadge(attendee.token, stationId);
+      toast({ title: "Badge sent to the printer" });
+      await loadDashboard();
+    } catch (err) {
+      toast({ title: "Badge not sent", description: err.message, variant: "destructive" });
+    } finally {
+      setPrintBusyToken(null);
+    }
+  };
+
+  const handleReprint = async (input) => {
+    if (!reprintTarget?.badgeJob) return;
+    setPrintBusyToken(reprintTarget.token);
+    try {
+      await checkinPrintApi.reprint(reprintTarget.badgeJob.id, input);
+      toast({ title: "Reprint sent to the printer" });
+      setReprintTarget(null);
+      await loadDashboard();
+    } catch (err) {
+      toast({ title: "Reprint failed", description: err.message, variant: "destructive" });
+    } finally {
+      setPrintBusyToken(null);
+    }
+  };
 
   const handleSelectEvent = (value) => {
     const ev = events.find((e) => e.id === value);
@@ -318,9 +386,18 @@ export default function EventCheckInDashboard() {
 
   return (
     <div className="max-w-5xl mx-auto p-4 space-y-4">
-      <div>
-        <h1 className="text-2xl font-semibold" data-testid="text-page-title">Event Check-In</h1>
-        <p className="text-sm text-muted-foreground">Track attendance for in-person events at the door.</p>
+      <div className="flex flex-wrap items-start justify-between gap-2">
+        <div>
+          <h1 className="text-2xl font-semibold" data-testid="text-page-title">Event Check-In</h1>
+          <p className="text-sm text-muted-foreground">Track attendance for in-person events at the door.</p>
+        </div>
+        {!isFeatureExcluded("events.print-stations") && (
+          <Button asChild variant="outline" size="sm" data-testid="link-print-stations">
+            <Link to={`${createPageUrl("PrintStations")}${selectedEventId ? `?eventType=${selectedEventType}&eventId=${selectedEventId}` : ""}`}>
+              <Printer className="h-4 w-4" /> Print Stations
+            </Link>
+          </Button>
+        )}
       </div>
 
       {todaysEvents.length > 0 && (
@@ -657,7 +734,29 @@ export default function EventCheckInDashboard() {
                         )}
                       </div>
                     </div>
-                    <div className="flex items-center gap-2">
+                    <div className="flex flex-wrap items-center justify-end gap-2">
+                      {printEnabled && a.badge !== false && (a.badgeJob || a.checked_in_at) && (
+                        <div className="flex items-center gap-1" data-testid={`badge-print-${a.token}`}>
+                          {a.badgeJob ? (
+                            <JobStatusBadge status={a.badgeJob.status} prefix="Badge: " testId={`status-badge-print-${a.token}`} />
+                          ) : (
+                            <Badge variant="outline" className="text-muted-foreground" data-testid={`status-badge-print-${a.token}`}>Badge: not printed</Badge>
+                          )}
+                          {a.badgeJob && printing.config?.settings.allowReprints && !isJobPending(normalizePrintJob(a.badgeJob)) ? (
+                            <Button size="sm" variant="outline" onClick={() => setReprintTarget(a)} disabled={printBusyToken === a.token}
+                              data-testid={`button-reprint-badge-${a.token}`}>
+                              {printBusyToken === a.token ? <Loader2 className="h-4 w-4 animate-spin" /> : <RotateCcw className="h-4 w-4" />}
+                              Reprint Badge
+                            </Button>
+                          ) : !a.badgeJob && a.checked_in_at ? (
+                            <Button size="sm" variant="outline" onClick={() => handlePrintBadge(a)} disabled={printBusyToken === a.token || !printStations.length}
+                              data-testid={`button-print-badge-${a.token}`}>
+                              {printBusyToken === a.token ? <Loader2 className="h-4 w-4 animate-spin" /> : <Printer className="h-4 w-4" />}
+                              Print Badge
+                            </Button>
+                          ) : null}
+                        </div>
+                      )}
                       {a.checked_in_at ? (
                         <>
                           <Badge className="gap-1 border-green-200 bg-green-100 text-green-800 dark:border-green-800 dark:bg-green-900 dark:text-green-100">
@@ -770,6 +869,15 @@ export default function EventCheckInDashboard() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+      <ReprintDialog
+        open={!!reprintTarget}
+        onOpenChange={(o) => !o && setReprintTarget(null)}
+        attendeeName={reprintTarget ? [reprintTarget.first_name, reprintTarget.last_name].filter(Boolean).join(" ") || reprintTarget.email : ""}
+        stations={printStations}
+        defaultStationId={printing.station?.id || reprintTarget?.badgeJob?.stationId}
+        onSubmit={handleReprint}
+        busy={!!reprintTarget && printBusyToken === reprintTarget.token}
+      />
     </div>
   );
 }

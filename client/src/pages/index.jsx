@@ -295,6 +295,7 @@ import InstalledFonts from "./InstalledFonts";
 const PortalMenuManagement = lazy(() => import("./PortalMenuManagement"));
 const CPDCertificateTemplates = lazy(() => import("./CPDCertificateTemplates"));
 const BadgeTemplates = lazy(() => import("./BadgeTemplates"));
+const PrintStations = lazy(() => import("./PrintStations"));
 
 import MemberGroupAssignmentReport from "./MemberGroupAssignmentReport";
 
@@ -810,6 +811,7 @@ const PAGES = {
     PortalMenuManagement: PortalMenuManagement,
     CPDCertificateTemplates: CPDCertificateTemplates,
     BadgeTemplates: BadgeTemplates,
+    PrintStations: PrintStations,
     
     MemberGroupAssignmentReport: MemberGroupAssignmentReport,
     
@@ -1420,6 +1422,7 @@ function PagesContent() {
                 <Route path="/CPDCertificateTemplates/:templateId" element={<CPDCertificateTemplates />} />
                 <Route path="/BadgeTemplates" element={<BadgeTemplates />} />
                 <Route path="/BadgeTemplates/:templateId" element={<BadgeTemplates />} />
+                <Route path="/PrintStations" element={<PrintStations />} />
                 
                 <Route path="/MemberGroupAssignmentReport" element={<MemberGroupAssignmentReport />} />
                 

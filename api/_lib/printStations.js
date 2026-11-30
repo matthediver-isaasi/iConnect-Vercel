@@ -259,6 +259,35 @@ export async function latestAttendeeJob(db, tenantId, eventType, bookingId) {
   return data?.[0] || null;
 }
 
+/**
+ * Latest badge job per booking for the check-in dashboard rows. Returns an
+ * empty map when printing is not installed. Station names are included.
+ */
+export async function latestAttendeeJobsByBooking(db, tenantId, eventType, bookingIds) {
+  const ids = [...new Set((bookingIds || []).filter(Boolean))];
+  const latest = new Map();
+  if (!ids.length) return latest;
+  for (let i = 0; i < ids.length; i += 200) {
+    const { data, error } = await db.from('print_job').select(JOB_COLUMNS).eq('tenant_id', tenantId)
+      .eq('attendee_kind', attendeeKindFor(eventType)).in('attendee_id', ids.slice(i, i + 200)).eq('job_type', 'badge')
+      .order('job_number', { ascending: false }).limit(1000);
+    if (error) {
+      if (isNotInstalled(error)) return latest;
+      throw printDbError(error);
+    }
+    for (const row of data || []) if (!latest.has(row.attendee_id)) latest.set(row.attendee_id, row);
+  }
+  const stationIds = [...new Set([...latest.values()].map(j => j.print_station_id).filter(Boolean))];
+  const names = new Map();
+  if (stationIds.length) {
+    const { data } = await db.from('print_station').select('id, name').eq('tenant_id', tenantId).in('id', stationIds);
+    for (const s of data || []) names.set(s.id, s.name);
+  }
+  const out = new Map();
+  for (const [bookingId, job] of latest) out.set(bookingId, presentJob(job, names.get(job.print_station_id) || null));
+  return out;
+}
+
 function assertStationForEvent(station, eventType, eventId) {
   if (station.event_type !== eventType || station.event_id !== eventId) {
     throw new PrintError(409, 'This Print Station belongs to a different event. Choose a station for this event.', 'WRONG_EVENT');

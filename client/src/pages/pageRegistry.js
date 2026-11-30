@@ -127,6 +127,7 @@ export const PAGE_NAMES = [
   "EventRegistrationReport",
   "PublicInvoicePoReport",
   "BadgeTemplates",
+  "PrintStations",
   "EventBudgetReport",
   "FormConversionReport",
   "OrganisationEngagementReport",

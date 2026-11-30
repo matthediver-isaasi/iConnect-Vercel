@@ -1,3 +1,4 @@
+import BadgePrintingSettings from "@/components/print-stations/BadgePrintingSettings";
 import RegistrationAssociationConfig from "@/components/events/RegistrationAssociationConfig";
 import EventCapacitySummary from "@/components/events/EventCapacitySummary";
 import { serializeItemCpdPoints } from "@/lib/itemCpdPoints";
@@ -4969,6 +4970,10 @@ export default function EditEvent() {
                       data-testid="switch-qr-on-confirmation"
                     />
                   </div>
+                )}
+
+                {!isOnlineEvent && !isGroupLimited && (
+                  <BadgePrintingSettings eventType="simple" eventId={eventId} />
                 )}
               </div>
 

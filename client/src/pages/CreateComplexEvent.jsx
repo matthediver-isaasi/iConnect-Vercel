@@ -1,3 +1,4 @@
+import BadgePrintingSettings from "@/components/print-stations/BadgePrintingSettings";
 import RegistrationAssociationConfig from "@/components/events/RegistrationAssociationConfig";
 import SessionCategoryBadges from "@/components/events/SessionCategoryBadges";
 import SessionCategoryField from "@/components/events/SessionCategoryField";
@@ -3652,6 +3653,8 @@ export default function CreateComplexEvent() {
                       data-testid="switch-qr-on-confirmation"
                     />
                   </div>
+
+                  <BadgePrintingSettings eventType="complex" eventId={isEditMode ? editId : null} />
 
                   <div className="flex items-center justify-between pt-2 border-t">
                     <div>

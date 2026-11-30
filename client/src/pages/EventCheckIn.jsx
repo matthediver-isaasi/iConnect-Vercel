@@ -1,4 +1,4 @@
-import { useEffect, useState, useCallback } from "react";
+import { useEffect, useState, useCallback, useRef } from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -6,7 +6,18 @@ import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { useToast } from "@/components/ui/use-toast";
 import { apiRequest } from "@/lib/queryClient";
 import { getFlagColorClasses } from "@/lib/flagColors";
-import { CheckCircle2, XCircle, LogIn, Loader2, CalendarClock, MapPin, Ticket, Mic, Star, Utensils, AlertTriangle, Accessibility, Flag, FileText, UserPlus, Tag } from "lucide-react";
+import { useMemberAccess } from "@/hooks/useMemberAccess";
+import { usePrintStationSelection } from "@/hooks/usePrintStationSelection";
+import {
+  STATION_CODE_RE, checkinGate, checkinPrintApi, describeBadge, isJobPending, normalizeCheckinPrint, normalizePrintJob,
+  readLastCheckinEvent, rememberLastCheckinEvent,
+} from "@/lib/printStations";
+import StationPanel from "@/components/print-stations/StationPanel";
+import BadgeStatusPanel from "@/components/print-stations/BadgeStatusPanel";
+import ReprintDialog from "@/components/print-stations/ReprintDialog";
+import { CheckCircle2, XCircle, LogIn, Loader2, CalendarClock, MapPin, Ticket, Mic, Star, Utensils, AlertTriangle, Accessibility, Flag, FileText, UserPlus, Tag, Printer, QrCode } from "lucide-react";
+
+const JOB_POLL_MS = 2000;
 
 function getInitials(first, last, email) {
   const a = (first || "").trim();
@@ -33,14 +44,36 @@ function formatDate(value) {
 
 export default function EventCheckIn() {
   const { toast } = useToast();
-  const [token, setToken] = useState("");
-  const [state, setState] = useState("loading"); // loading | ok | unauthenticated | denied | notfound | error
+  const { memberInfo } = useMemberAccess();
+  const tenantId = memberInfo?.tenant_id || null;
+  const [token, setToken] = useState(null);
+  const [stationCode, setStationCode] = useState(null);
+  const [state, setState] = useState("loading"); // loading | ok | idle | unauthenticated | denied | notfound | error
   const [resolved, setResolved] = useState(null);
   const [marking, setMarking] = useState(false);
 
+  // Event whose Print Stations this device uses: from the attendee code, a
+  // scanned desk QR, or the last event this device checked people in for.
+  const [eventCtx, setEventCtx] = useState(null);
+  const [stationNotice, setStationNotice] = useState(null);
+  const [justMarked, setJustMarked] = useState(false);
+  const [printResult, setPrintResult] = useState(null);
+  const [job, setJob] = useState(null);
+  const [busyAction, setBusyAction] = useState(null);
+  const [pickerOpen, setPickerOpen] = useState(false);
+  const [reprintOpen, setReprintOpen] = useState(false);
+  const pendingStationCode = useRef(null);
+
+  const printing = usePrintStationSelection({ tenantId, eventType: eventCtx?.eventType, eventId: eventCtx?.eventId });
+  const { config, station, selectStation } = printing;
+
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
-    setToken((params.get("token") || "").trim());
+    const tok = (params.get("token") || "").trim();
+    const code = (params.get("station") || "").trim();
+    setToken(tok);
+    setStationCode(code);
+    if (!tok && !code) setState("idle");
   }, []);
 
   const loadToken = useCallback(async (tok) => {
@@ -48,6 +81,10 @@ export default function EventCheckIn() {
     try {
       const res = await apiRequest("GET", `/api/admin/event-checkin?token=${encodeURIComponent(tok)}`);
       setResolved(res.data);
+      setJob(normalizePrintJob(res.data?.print?.latestJob));
+      if (res.data?.event?.id) {
+        setEventCtx({ eventId: res.data.event.id, eventType: res.data.type === "complex" ? "complex" : "simple", title: res.data.event.title });
+      }
       setState("ok");
     } catch (err) {
       if (err.status === 401) setState("unauthenticated");
@@ -57,22 +94,103 @@ export default function EventCheckIn() {
     }
   }, []);
 
-  useEffect(() => {
-    if (token) loadToken(token);
-    else if (token === "") {
-      // wait for the effect that reads the URL; only show notfound once resolved empty
+  // Desk QR (?station=<code>): selects that station for this device. The
+  // lookup runs with the staff session, so signed-out or unauthorised users
+  // get the normal sign-in / permission response.
+  const loadStationCode = useCallback(async (code) => {
+    if (!STATION_CODE_RE.test(code)) {
+      setStationNotice({ tone: "error", text: "This is not a valid Print Station code." });
+      if (!token) setState("idle");
+      return;
     }
+    if (!token) setState("loading");
+    try {
+      const found = await checkinPrintApi.resolveStationQr(code);
+      if (!found) throw Object.assign(new Error("Print Station not found"), { status: 404 });
+      pendingStationCode.current = found.station;
+      setEventCtx((prev) => prev && prev.eventId !== found.eventId && token ? prev : {
+        eventId: found.eventId, eventType: found.eventType || "simple", title: found.eventTitle,
+      });
+      setStationNotice({ tone: "success", text: `${found.station.name} selected for this device.` });
+      // Drop the station code from the address so a refresh doesn't re-select it.
+      const params = new URLSearchParams(window.location.search);
+      params.delete("station");
+      const qs = params.toString();
+      window.history.replaceState(window.history.state, "", `${window.location.pathname}${qs ? `?${qs}` : ""}`);
+      if (!token) setState("idle");
+    } catch (err) {
+      if (err.status === 401) setState("unauthenticated");
+      else if (err.status === 403) setState("denied");
+      else {
+        setStationNotice({ tone: "error", text: err.status === 404 ? "This Print Station QR code was not recognised." : "Could not select the Print Station. Try scanning again." });
+        if (!token) setState("idle");
+      }
+    }
+  }, [token]);
+
+  useEffect(() => {
+    if (token === null) return;
+    if (token) loadToken(token);
   }, [token, loadToken]);
 
+  useEffect(() => {
+    if (stationCode && token !== null) loadStationCode(stationCode);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [stationCode, token]);
+
+  // Without an attendee or desk code, reuse the event this device last used.
+  useEffect(() => {
+    if (state === "idle" && !eventCtx && tenantId) {
+      const last = readLastCheckinEvent(tenantId);
+      if (last) setEventCtx({ eventId: last.eventId, eventType: last.eventType, title: last.title });
+    }
+  }, [state, eventCtx, tenantId]);
+
+  useEffect(() => {
+    if (eventCtx && tenantId) rememberLastCheckinEvent(tenantId, eventCtx.eventType, eventCtx.eventId, eventCtx.title);
+  }, [eventCtx, tenantId]);
+
+  // Apply a scanned desk station once the event's station list is loaded.
+  useEffect(() => {
+    const scanned = pendingStationCode.current;
+    if (!scanned || printing.state !== "ready") return;
+    pendingStationCode.current = null;
+    const match = config?.stations.find((s) => s.id === scanned.id);
+    if (match) selectStation(match);
+    else setStationNotice({ tone: "error", text: `${scanned.name} is not available for this event. Choose another station.` });
+  }, [printing.state, config, selectStation]);
+
+  // Live badge status: poll the job until it reaches a final state.
+  useEffect(() => {
+    if (!isJobPending(job)) return undefined;
+    let cancelled = false;
+    const timer = setTimeout(async () => {
+      try {
+        const next = await checkinPrintApi.job(job.id);
+        if (!cancelled && next) setJob(next);
+      } catch {
+        if (!cancelled) setJob((j) => (j ? { ...j } : j)); // try again on the next tick
+      }
+    }, JOB_POLL_MS);
+    return () => { cancelled = true; clearTimeout(timer); };
+  }, [job]);
+
+  const gate = checkinGate({ state: printing.state === "idle" ? "ready" : printing.state, config, station });
+
   const handleMark = async () => {
+    if (gate !== "ok") return;
     setMarking(true);
     try {
-      const res = await apiRequest("POST", "/api/admin/event-checkin", { action: "mark", token });
+      const body = { action: "mark", token };
+      if (config?.settings.enabled && station) body.printStationId = station.id;
+      const res = await apiRequest("POST", "/api/admin/event-checkin", body);
       setResolved(res.data);
+      setJustMarked(!res.alreadyCheckedIn);
+      const print = normalizeCheckinPrint(res.print);
+      setPrintResult(print);
+      if (print?.job) setJob(print.job);
       if (res.alreadyCheckedIn) {
         toast({ title: "Already checked in", description: "This attendee was already marked as attended." });
-      } else {
-        toast({ title: "Checked in", description: "Attendee marked as attended." });
       }
     } catch (err) {
       toast({ title: "Check-in failed", description: err.message, variant: "destructive" });
@@ -80,6 +198,47 @@ export default function EventCheckIn() {
       setMarking(false);
     }
   };
+
+  const runPrintAction = async (name, action) => {
+    setBusyAction(name);
+    try {
+      const next = await action();
+      if (next) {
+        setJob(next);
+        setPrintResult(null);
+      }
+      return true;
+    } catch (err) {
+      toast({ title: "Badge not sent", description: `${err.message} The attendee's check-in is unaffected.`, variant: "destructive" });
+      return false;
+    } finally {
+      setBusyAction(null);
+    }
+  };
+
+  const handleRetry = () => runPrintAction("retry", () => checkinPrintApi.retry(job.id, station?.id));
+  const handlePrintNow = () => runPrintAction("print", () => checkinPrintApi.printBadge(token, station.id));
+  const handleReprint = async (input) => {
+    const ok = await runPrintAction("reprint", () => checkinPrintApi.reprint(job.id, input));
+    if (ok) setReprintOpen(false);
+  };
+
+  const attendeeName = resolved
+    ? [resolved.attendee?.first_name, resolved.attendee?.last_name].filter(Boolean).join(" ") || "Attendee"
+    : "";
+  const badgeView = state === "ok" && resolved
+    ? describeBadge({ settings: config?.settings || null, print: printResult, job, station, checkedIn: !!resolved.alreadyCheckedIn || justMarked })
+    : null;
+  const stationPanel = eventCtx ? (
+    <StationPanel
+      eventTitle={eventCtx.title}
+      printing={printing}
+      pickerOpen={pickerOpen}
+      onPickerOpenChange={setPickerOpen}
+      notice={stationNotice}
+      onDismissNotice={() => setStationNotice(null)}
+    />
+  ) : null;
 
   const loginUrl = `/Login?returnTo=${encodeURIComponent(window.location.pathname + window.location.search)}`;
 
@@ -90,6 +249,24 @@ export default function EventCheckIn() {
           <h1 className="text-xl font-semibold" data-testid="text-checkin-title">Event Check-In</h1>
           <p className="text-sm text-muted-foreground">Scan to mark attendance at the door.</p>
         </div>
+
+        {state !== "unauthenticated" && state !== "denied" && stationPanel}
+
+        {state === "idle" && (
+          <Card data-testid="card-idle">
+            <CardContent className="py-8 text-center space-y-2">
+              <QrCode className="h-8 w-8 mx-auto text-muted-foreground" />
+              <p className="text-sm text-muted-foreground" data-testid="text-idle">
+                {eventCtx
+                  ? "Scan an attendee's check-in QR code with this device's camera to check them in."
+                  : "Scan a Print Station desk QR code or an attendee's check-in QR code to get started."}
+              </p>
+              {!eventCtx && stationNotice?.tone === "error" && (
+                <p className="text-sm text-destructive" data-testid="text-station-error">{stationNotice.text}</p>
+              )}
+            </CardContent>
+          </Card>
+        )}
 
         {state === "loading" && (
           <Card>
@@ -322,7 +499,13 @@ export default function EventCheckIn() {
                 )}
               </div>
 
-              {resolved.alreadyCheckedIn ? (
+              {justMarked ? (
+                <div className="rounded-md border-2 border-green-300 bg-green-50 p-4 text-center space-y-1 dark:border-green-800 dark:bg-green-950/30" role="status" data-testid="status-checked-in">
+                  <CheckCircle2 className="h-7 w-7 mx-auto text-green-700 dark:text-green-400" />
+                  <div className="text-xs font-semibold uppercase tracking-wide text-green-800/80 dark:text-green-100/80">Check-in</div>
+                  <div className="font-semibold text-green-800 dark:text-green-100" data-testid="text-checkin-result">{attendeeName} checked in.</div>
+                </div>
+              ) : resolved.alreadyCheckedIn ? (
                 <div className="rounded-md border border-green-200 bg-green-50 p-4 text-center space-y-1 dark:border-green-900 dark:bg-green-950/30" data-testid="status-already">
                   <CheckCircle2 className="h-6 w-6 mx-auto text-green-700 dark:text-green-400" />
                   <div className="font-medium text-green-800 dark:text-green-100">Already checked in</div>
@@ -336,15 +519,51 @@ export default function EventCheckIn() {
                   <div className="text-xs text-muted-foreground">This attendee's ticket does not cover this session's track or day.</div>
                 </div>
               ) : (
-                <Button className="w-full" onClick={handleMark} disabled={marking} data-testid="button-mark-attended">
-                  {marking ? <Loader2 className="h-4 w-4 animate-spin" /> : <CheckCircle2 className="h-4 w-4" />}
-                  Mark attended
-                </Button>
+                <div className="space-y-2">
+                  {gate === "station_required" && (
+                    <div className="rounded-md border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-100" data-testid="text-station-required">
+                      Choose a Print Station before checking attendees in for this event.
+                    </div>
+                  )}
+                  {gate === "settings_unknown" && (
+                    <div className="rounded-md border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-100 space-y-2" data-testid="text-print-settings-error">
+                      <div>Badge printing settings could not be loaded.</div>
+                      <Button size="sm" variant="outline" className="bg-background" onClick={() => printing.reload()} data-testid="button-reload-print-settings">Try again</Button>
+                    </div>
+                  )}
+                  <Button className="w-full" size="lg" onClick={handleMark} disabled={marking || gate !== "ok"} data-testid="button-mark-attended">
+                    {marking || gate === "loading" ? <Loader2 className="h-4 w-4 animate-spin" /> : <CheckCircle2 className="h-4 w-4" />}
+                    Mark attended
+                  </Button>
+                  {config?.settings.enabled && station && config.settings.trigger === "automatic" && (
+                    <p className="text-center text-xs text-muted-foreground" data-testid="text-auto-print-hint">
+                      <Printer className="inline h-3 w-3 mr-1" />Badge prints automatically at {station.name}.
+                    </p>
+                  )}
+                </div>
               )}
+
+              <BadgeStatusPanel
+                view={badgeView}
+                busyAction={busyAction}
+                onRetry={job ? handleRetry : null}
+                onReprint={job ? () => setReprintOpen(true) : null}
+                onPrintNow={station ? handlePrintNow : null}
+                onChooseStation={() => setPickerOpen(true)}
+              />
             </CardContent>
           </Card>
         )}
       </div>
+      <ReprintDialog
+        open={reprintOpen}
+        onOpenChange={setReprintOpen}
+        attendeeName={attendeeName}
+        stations={config?.stations || []}
+        defaultStationId={station?.id || job?.stationId}
+        onSubmit={handleReprint}
+        busy={busyAction === "reprint"}
+      />
     </div>
   );
 }

@@ -1,0 +1,76 @@
+import { Card, CardContent } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
+import { AlertTriangle, ListOrdered, Loader2, Pencil, Power, QrCode, TestTube2 } from "lucide-react";
+import { HubStatusBadge, PrinterStatusBadge } from "./StationStatus";
+import { relativeTime, stationTone } from "@/lib/printStations";
+
+function problemFor(station) {
+  if (!station.enabled) return null;
+  if (!station.printHubId) return "No Print Hub assigned — badges cannot print.";
+  if (station.hubStatus === "offline") return `Hub offline${station.hubLastSeenAt ? ` since ${relativeTime(station.hubLastSeenAt)}` : ""}. Badges will wait in the queue.`;
+  if (station.failedCount > 0) return `${station.failedCount} badge${station.failedCount === 1 ? "" : "s"} failed and need${station.failedCount === 1 ? "s" : ""} attention.`;
+  if (stationTone(station) === "danger") return `Printer problem: ${station.printerStatusLabel || station.printerStatus}.`;
+  if (station.hubStatus === "degraded") return "Hub connection is unstable.";
+  return null;
+}
+
+/** Admin station card: health first, counts, then actions. */
+export default function StationCard({ station, busy, onEdit, onToggle, onTestPrint, onQueue, onQr }) {
+  const problem = problemFor(station);
+  const tone = !station.enabled ? "off" : problem ? (station.hubStatus === "offline" || !station.printHubId || station.failedCount > 0 ? "danger" : "warning") : "ok";
+  const border = tone === "danger" ? "border-2 border-red-500 dark:border-red-700" : tone === "warning" ? "border-2 border-amber-400 dark:border-amber-700" : "";
+
+  return (
+    <Card className={`${border} ${station.enabled ? "" : "opacity-70"}`} data-testid={`card-station-${station.id}`} data-tone={tone}>
+      <CardContent className="space-y-3 p-4">
+        <div className="flex items-start justify-between gap-2">
+          <div className="min-w-0">
+            <div className="font-semibold truncate" data-testid={`text-station-name-${station.id}`}>{station.name}</div>
+            <div className="text-xs text-muted-foreground truncate">
+              {station.hub ? (station.hub.name || station.hub.hubCode) : "No hub"} · Template: {station.templateName || "Event default"}
+            </div>
+          </div>
+          {!station.enabled && <Badge variant="outline">Disabled</Badge>}
+        </div>
+        {problem && (
+          <div className={`flex items-start gap-2 rounded-md px-3 py-2 text-sm font-medium ${tone === "danger"
+            ? "bg-red-50 text-red-800 dark:bg-red-950/40 dark:text-red-200" : "bg-amber-50 text-amber-900 dark:bg-amber-950/40 dark:text-amber-100"}`}
+            data-testid={`text-station-problem-${station.id}`}>
+            <AlertTriangle className="h-4 w-4 mt-0.5 shrink-0" /> {problem}
+          </div>
+        )}
+        <div className="flex flex-wrap gap-1.5">
+          <HubStatusBadge status={station.printHubId ? station.hubStatus : "unknown"} lastSeenAt={station.hubLastSeenAt} testId={`status-hub-${station.id}`} />
+          <PrinterStatusBadge station={station} testId={`status-printer-${station.id}`} />
+        </div>
+        <div className="grid grid-cols-3 gap-2 text-center">
+          <div className="rounded-md bg-muted/60 py-2">
+            <div className="text-xl font-semibold" data-testid={`stat-waiting-${station.id}`}>{station.queueCount}</div>
+            <div className="text-xs text-muted-foreground">Waiting</div>
+          </div>
+          <div className="rounded-md bg-muted/60 py-2">
+            <div className="text-xl font-semibold" data-testid={`stat-printed-${station.id}`}>{station.printedCount}</div>
+            <div className="text-xs text-muted-foreground">Printed</div>
+          </div>
+          <div className={`rounded-md py-2 ${station.failedCount ? "bg-red-100 text-red-800 dark:bg-red-900/60 dark:text-red-100" : "bg-muted/60"}`}>
+            <div className="text-xl font-semibold" data-testid={`stat-failed-${station.id}`}>{station.failedCount}</div>
+            <div className="text-xs opacity-80">Failed</div>
+          </div>
+        </div>
+        <div className="text-xs text-muted-foreground">Last printed: {station.lastPrintedAt ? relativeTime(station.lastPrintedAt) : "never"}</div>
+        <div className="flex flex-wrap gap-2">
+          <Button size="sm" variant="outline" onClick={onEdit} data-testid={`button-edit-station-${station.id}`}><Pencil className="h-4 w-4" /> Edit</Button>
+          <Button size="sm" variant="outline" onClick={onTestPrint} disabled={!!busy || !station.enabled || !station.printHubId} data-testid={`button-test-print-${station.id}`}>
+            {busy === "test" ? <Loader2 className="h-4 w-4 animate-spin" /> : <TestTube2 className="h-4 w-4" />} Test Print
+          </Button>
+          <Button size="sm" variant="outline" onClick={onQueue} data-testid={`button-queue-${station.id}`}><ListOrdered className="h-4 w-4" /> Queue</Button>
+          <Button size="sm" variant="outline" onClick={onQr} data-testid={`button-desk-qr-${station.id}`}><QrCode className="h-4 w-4" /> Desk QR</Button>
+          <Button size="sm" variant="outline" onClick={onToggle} disabled={!!busy} data-testid={`button-toggle-station-${station.id}`}>
+            {busy === "toggle" ? <Loader2 className="h-4 w-4 animate-spin" /> : <Power className="h-4 w-4" />} {station.enabled ? "Disable" : "Enable"}
+          </Button>
+        </div>
+      </CardContent>
+    </Card>
+  );
+}

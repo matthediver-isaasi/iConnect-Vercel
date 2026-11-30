@@ -7,7 +7,7 @@ import { popupPortalTargetForPath } from "@shared/popupPortalTargets.js";
 import React, { useEffect, useLayoutEffect, useState, useRef, useMemo } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { createPageUrl } from "@/utils";
-import { Calendar, User, CreditCard, LogOut, Ticket, Wallet, Shield, Users, Settings, Sparkles, ShoppingCart, History, BarChart3, Briefcase, FileEdit, Image, FileText, AtSign, FolderTree, Square, Trophy, BookOpen, Mail, MousePointer2, Building, Download, Upload, HelpCircle, Menu, ChevronRight, ChevronLeft, Video, Bell, Newspaper, PenLine, Home, Globe, Folder, MessageSquare, Star, Heart, Eye, Link as LinkIcon, ExternalLink, Tag, Award, Bookmark, Clock, Search, Phone, MapPin, Music, Camera, Mic, Headphones, Tv, Radio, Rss, Share2, Gift, Zap, Target, Flag, Layers, Grid, List, Layout as LayoutIcon, Monitor, Smartphone, Tablet, Laptop, Server, Database, Cloud, Lock, Key, UserCheck, UserPlus, UserMinus, Users2, MessageCircle, Send, Inbox, Archive, Navigation, UserCog, Activity, XCircle, Handshake, Accessibility, QrCode } from "lucide-react";
+import { Calendar, User, CreditCard, LogOut, Ticket, Wallet, Shield, Users, Settings, Sparkles, ShoppingCart, History, BarChart3, Briefcase, FileEdit, Image, FileText, AtSign, FolderTree, Square, Trophy, BookOpen, Mail, MousePointer2, Building, Download, Upload, HelpCircle, Menu, ChevronRight, ChevronLeft, Video, Bell, Newspaper, PenLine, Home, Globe, Folder, MessageSquare, Star, Heart, Eye, Link as LinkIcon, ExternalLink, Tag, Award, Bookmark, Clock, Search, Phone, MapPin, Music, Camera, Mic, Headphones, Tv, Radio, Rss, Share2, Gift, Zap, Target, Flag, Layers, Grid, List, Layout as LayoutIcon, Monitor, Smartphone, Tablet, Laptop, Server, Database, Cloud, Lock, Key, UserCheck, UserPlus, UserMinus, Users2, MessageCircle, Send, Inbox, Archive, Navigation, UserCog, Activity, XCircle, Handshake, Accessibility, QrCode, Printer } from "lucide-react";
 import { useLayoutContext } from "@/contexts/LayoutContext";
 import { useTenantAiAssistant } from "@/hooks/useTenantAiAssistant";
 import { resolveMemberAiLauncherStyle } from "@shared/memberAiLauncherColors.js";
@@ -505,6 +505,12 @@ const adminNavigationItems = [
     url: createPageUrl("BadgeTemplates"),
     icon: QrCode,
     featureId: "events.badge-templates"
+  },
+  {
+    title: "Print Stations",
+    url: createPageUrl("PrintStations"),
+    icon: Printer,
+    featureId: "events.print-stations"
   },
   {
     title: "AI Report Generator",
@@ -1703,6 +1709,7 @@ useEffect(() => {
   adminPages.push("StripePayoutReport");
   adminPages.push("PublicInvoicePoReport");
   adminPages.push("BadgeTemplates");
+  adminPages.push("PrintStations");
   const bareLayoutPages = [];
 
   // Note: hasAdminNavAccess() removed - admin navigation visibility is now determined
@@ -1831,6 +1838,7 @@ useEffect(() => {
     'EventRegistrationReport': 'page_admin_EventRegistrationReport',
     'PublicInvoicePoReport': 'events.public-invoice-po-report',
     'BadgeTemplates': 'events.badge-templates',
+    'PrintStations': 'events.print-stations',
     'EventBudgetReport': 'page_admin_EventBudgetReport',
     'SurveyReports': 'page_admin_SurveyReports',
     'OrganisationEngagementReport': 'reports.org-engagement',

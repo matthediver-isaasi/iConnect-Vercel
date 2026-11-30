@@ -179,8 +179,26 @@ async function saveSettings(db, context, body) {
   return presentSettings(row);
 }
 
+/** In-person events for the station picker; authorised by events.print-stations, not check-in. */
+async function listEvents(db, tenantId) {
+  const [simple, complex] = await Promise.all([
+    db.from('event').select('id, title, start_date, end_date, is_complex').eq('tenant_id', tenantId).eq('is_online', false)
+      .order('start_date', { ascending: false }).limit(200),
+    db.from('complex_event').select('id, title, start_date, end_date').eq('tenant_id', tenantId).eq('is_online', false)
+      .order('start_date', { ascending: false }).limit(200),
+  ]);
+  if (simple.error) throw printDbError(simple.error, 'Could not load events');
+  if (complex.error) throw printDbError(complex.error, 'Could not load events');
+  const shape = type => e => ({ id: e.id, title: e.title, start_date: e.start_date, end_date: e.end_date, type });
+  return [
+    ...(simple.data || []).filter(e => !e.is_complex).map(shape('simple')),
+    ...(complex.data || []).map(shape('complex')),
+  ];
+}
+
 async function handleGet(db, context, query) {
   const action = String(query.action || 'stations');
+  if (action === 'events') return { events: await listEvents(db, context.tenantId) };
   if (action === 'stations') {
     const scope = eventScope(query, { required: false });
     return { stations: (await loadStations(db, context.tenantId, scope || {})).map(row => presentStationAdmin(row)) };

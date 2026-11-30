@@ -14,6 +14,17 @@ import {
 } from '../../_lib/checkinService.js';
 
 import { CHECKIN_PRINT_GET_ACTIONS, CHECKIN_PRINT_POST_ACTIONS, createCheckinPrint } from '../../_lib/checkinPrint.js';
+import { latestAttendeeJobsByBooking } from '../../_lib/printStations.js';
+
+/** Best-effort: badge status must never break the attendance dashboard. */
+async function badgeJobsFor(context, eventType, bookingIds) {
+  try {
+    return await latestAttendeeJobsByBooking(supabase, context.tenantId, eventType, bookingIds);
+  } catch (err) {
+    console.error('[event-checkin] badge status lookup failed:', err.message);
+    return new Map();
+  }
+}
 
 const checkinPrint = createCheckinPrint();
 
@@ -283,6 +294,8 @@ async function dashboard(req, res, context) {
     ),
   ]);
 
+  const badgeJobs = await badgeJobsFor(context, 'simple', (bookings || []).map((b) => b.id));
+
   let attendees = (bookings || []).map((b) => {
     const email = (b.attendee_email || '').trim().toLowerCase();
     const isSpeaker = speakerByEmail.has(email);
@@ -306,6 +319,7 @@ async function dashboard(req, res, context) {
       checked_in_at: b.checked_in_at,
       checked_in_by: b.checked_in_by,
       flags: flagMap.get(`${eventId}::${email}`) || [],
+      badgeJob: badgeJobs.get(b.id) || null,
     };
   });
 
@@ -410,6 +424,8 @@ async function complexDashboard(req, res, context, eventId, filters) {
   }
   const isCovered = (c) => coveredByTicket.get(bookingById[c.booking_id].ticket_class_id || null)?.has(c.session_id) === true;
 
+  const badgeJobs = await badgeJobsFor(context, 'complex', (confirmedBookings || []).map((cb) => cb.id));
+
   let rows = (checkins || [])
     .filter((c) => sessionById[c.session_id]) // in-person sessions only
     .filter((c) => bookingById[c.booking_id]) // confirmed bookings only
@@ -453,6 +469,7 @@ async function complexDashboard(req, res, context, eventId, filters) {
         checked_in_at: c.checked_in_at,
         checked_in_by: c.checked_in_by,
         flags: flagMap.get(`${eventId}::${email}`) || [],
+        badgeJob: badgeJobs.get(c.booking_id) || null,
       };
     });
 

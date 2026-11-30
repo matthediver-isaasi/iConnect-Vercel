@@ -86,6 +86,7 @@ const PAGE_DEFAULT_FEATURES = {
   OrganisationGroups: "crm.organisation-groups",
   CPDCertificateTemplates: "cpd.certificate-templates",
   BadgeTemplates: "events.badge-templates",
+  PrintStations: "events.print-stations",
   CpdPoints: "cpd.member_cpd",
 };
 
@@ -206,6 +207,7 @@ const builtInPages = [
   { value: "PortalMenuManagement", label: "Portal Menu Management" },
   { value: "PortalNavigationManagement", label: "Portal Navigation Management" },
   { value: "PostJob", label: "Post Job" },
+  { value: "PrintStations", label: "Print Stations" },
   { value: "Preferences", label: "User Preferences" },
   { value: "PreferenceSettings", label: "Preference Settings" },
   { value: "about-me", label: "About Me" },
