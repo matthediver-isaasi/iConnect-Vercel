@@ -8,6 +8,13 @@ const digest = value => createHash('sha256').update(value).digest('hex');
 const cookieName = id => `__Host-event-reservation-${id.toLowerCase()}`;
 const fail = (message, code, status = 400) => { throw new FunnelJourneyError(message, code, status); };
 const unavailable = () => fail('This reservation is not available.', 'JOURNEY_NOT_FOUND', 404);
+// A short, non-sensitive classifier (error code or class name only) so an
+// unexpected failure can be identified from the browser network response.
+function unexpectedReason(error) {
+  const code = typeof error?.code === 'string' && /^[A-Z0-9_]{1,40}$/i.test(error.code) ? error.code : null;
+  const name = typeof error?.name === 'string' && /^[A-Za-z]{1,40}$/.test(error.name) ? error.name : 'Error';
+  return code || name;
+}
 
 // For the future gated create-session boundary. Not a bearer API token, not
 // returned in JSON or a URL; only its digest is stored in the private session.
@@ -134,10 +141,22 @@ export function createEventFunnelJourneyHandler({ db, resolveTenant, loadViewer,
       return res.status(200).json(publicFunnelSnapshot(await service.read(owner)));
     } catch (error) {
       const known = error instanceof FunnelJourneyError || error instanceof FunnelGraphError;
-      return res.status(known ? error.status || 400 : 503).json({
-        error: known ? error.message : 'Reservation access is temporarily unavailable.',
-        code: known ? error.code || 'INVALID_SELECTION' : 'JOURNEY_UNAVAILABLE',
+      if (known) return res.status(error.status || 400).json({ error: error.message, code: error.code || 'INVALID_SELECTION' });
+      const reason = unexpectedReason(error);
+      // Unexpected failures were previously silent, leaving only a generic
+      // browser message. Log the class/stage (never request bodies or answers).
+      console.error('[EventFunnelJourney] unexpected failure', {
+        action: typeof req.body?.action === 'string' ? req.body.action.slice(0, 20) : null,
+        commandType: typeof req.body?.command?.type === 'string' ? req.body.command.type.slice(0, 30) : null,
+        reason, stage: typeof error?.cause?.stage === 'string' ? error.cause.stage : undefined,
+        // Frames only: the first stack line repeats the message, which may contain data.
+        frames: typeof error?.stack === 'string' ? error.stack.split('\n').slice(1, 7).map(line => line.trim()) : undefined,
       });
+      if (reason === 'SESSION_UNAVAILABLE') {
+        return res.status(503).json({ error: 'We could not verify your sign-in just now. Your reservation is unchanged; please try again.',
+          code: 'SESSION_UNAVAILABLE' });
+      }
+      return res.status(503).json({ error: 'Reservation access is temporarily unavailable.', code: 'JOURNEY_UNAVAILABLE', reason });
     }
   };
 }

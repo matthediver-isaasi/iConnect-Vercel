@@ -155,3 +155,27 @@ test('the owner can release a held reservation; others cannot, and payment-stage
   assert.equal(refused.code,409);
   assert.equal(refused.body.code,'RELEASE_NOT_ALLOWED');
 });
+
+test('unexpected failures are logged and classified without leaking details; session timeouts get their own message',async()=>{
+  const logged=[];const original=console.error;console.error=(...args)=>logged.push(args);
+  try {
+    const boom=Object.assign(new TypeError('Cannot read properties of undefined (attendee sharon@example.test)'),{});
+    const h=createEventFunnelJourneyHandler({db:{rpc:async name=>name==='event_funnel_consume_limit'?{data:true}:(()=>{throw boom;})()},
+      resolveTenant:async()=>({id:'00000000-0000-4000-8000-000000000001'}),loadViewer:async()=>({tenantId:'00000000-0000-4000-8000-000000000001',memberId:'00000000-0000-4000-8000-000000000002'})});
+    const res={headers:{},setHeader(k,v){this.headers[k]=v;},status(n){this.code=n;return this;},json(v){this.body=v;return this;}};
+    await h({method:'POST',body:{action:'read',sessionId:'00000000-0000-4000-8000-000000000003'},headers:{host:'example.test','content-type':'application/json'},socket:{remoteAddress:'127.0.0.1'}},res);
+    assert.equal(res.code,503);
+    assert.deepEqual(res.body,{error:'Reservation access is temporarily unavailable.',code:'JOURNEY_UNAVAILABLE',reason:'TypeError'});
+    assert.equal(logged.length,1);
+    assert.equal(JSON.stringify(logged).includes('sharon'),false);
+    assert.equal(JSON.stringify(res.body).includes('sharon'),false);
+
+    const session=Object.assign(new Error('Session verification is temporarily unavailable.'),{code:'SESSION_UNAVAILABLE'});
+    const timed=createEventFunnelJourneyHandler({db:{rpc:async()=>({data:true})},resolveTenant:async()=>({id:'00000000-0000-4000-8000-000000000001'}),
+      loadViewer:async()=>{throw session;}});
+    const res2={headers:{},setHeader(){},status(n){this.code=n;return this;},json(v){this.body=v;return this;}};
+    await timed({method:'POST',body:{action:'read',sessionId:'00000000-0000-4000-8000-000000000003'},headers:{host:'example.test','content-type':'application/json'},socket:{remoteAddress:'127.0.0.1'}},res2);
+    assert.equal(res2.code,503);
+    assert.equal(res2.body.code,'SESSION_UNAVAILABLE');
+  } finally { console.error=original; }
+});
