@@ -67,7 +67,7 @@ if [[ $SKIP_APT -eq 0 ]]; then
   say "Installing system packages"
   export DEBIAN_FRONTEND=noninteractive
   apt-get update -qq
-  # Fonts are required for badge text (the renderer fails loudly without them).
+  # Badge text uses bundled outlines; DejaVu is kept only as a general system font.
   apt-get install -y -qq ca-certificates curl gnupg fonts-dejavu-core >/dev/null
   if ! node_ok; then
     say "Installing Node.js $NODE_MAJOR (NodeSource)"
@@ -78,7 +78,6 @@ fi
 node_ok || die "Node.js >= $NODE_MIN is required (found $(node -v 2>/dev/null || echo none))"
 NODE_BIN="$(command -v node)"
 NPM_BIN="$(command -v npm)" || die "npm is required"
-fc-list 2>/dev/null | grep -qi . || warn "No system fonts found; install fonts-dejavu-core or badge rendering will fail"
 
 VERSION="$("$NODE_BIN" -p "require('$SOURCE_DIR/package.json').version")"
 say "Installing iConnect Print Hub $VERSION"

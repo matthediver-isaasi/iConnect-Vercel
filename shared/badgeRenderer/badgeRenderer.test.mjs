@@ -227,3 +227,29 @@ test('PNG and PDF are produced from the same layout (text pixels land in the sam
   assert.ok(Math.abs(mm(maxX) - mm(minX) - line.width_mm) < line.width_mm * 0.08, 'rendered width matches measured width');
   assert.ok(mm(minY) >= 40 - 1 && mm(maxY) <= 60 + 1, `ink y ${mm(minY)}..${mm(maxY)}`);
 });
+
+test('PNG text uses bundled outlines, never system fonts', async t => {
+  const { execFileSync } = await import('node:child_process');
+  const { mkdtempSync, writeFileSync } = await import('node:fs');
+  const { tmpdir } = await import('node:os');
+  const path = await import('node:path');
+  const dir = mkdtempSync(path.join(tmpdir(), 'badge-nofonts-'));
+  const conf = path.join(dir, 'fonts.conf');
+  writeFileSync(conf, `<?xml version="1.0"?><fontconfig><cachedir>${dir}</cachedir></fontconfig>`);
+  // A child process with an empty fontconfig behaves like a host with no fonts.
+  const script = `
+    import sharp from 'sharp';
+    import { renderBadge, normalizeBadgeDefinition, buildRenderPayload } from ${JSON.stringify(new URL('./index.js', import.meta.url).href)};
+    const definition = normalizeBadgeDefinition({ width_mm: 86, height_mm: 120, elements: [
+      { id: 't', type: 'text', text: 'Hello Badge', x_mm: 5, y_mm: 20, width_mm: 76, height_mm: 20, font_size_pt: 30, overflow: 'shrink', color: '#000000' }] });
+    const out = await renderBadge(buildRenderPayload({ template: { id: 'x', version: 1, name: 'T' }, definition, values: {} }), { format: 'png', dpi: 150 });
+    const { data, info } = await sharp(out.body).greyscale().raw().toBuffer({ resolveWithObject: true });
+    let ink = 0; for (const v of data) if (v < 128) ink += 1;
+    process.stdout.write(JSON.stringify({ ink, total: info.width * info.height }));`;
+  const result = JSON.parse(execFileSync(process.execPath, ['--input-type=module', '-e', script], {
+    env: { ...process.env, FONTCONFIG_FILE: conf }, cwd: path.dirname(new URL(import.meta.url).pathname),
+  }).toString());
+  // Real glyphs cover a few % of the line box; no text or stretched boxes would not.
+  assert.ok(result.ink > 2000, `text was drawn (${result.ink} dark pixels)`);
+  t.diagnostic(`dark pixels without system fonts: ${result.ink}`);
+});

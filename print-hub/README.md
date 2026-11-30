@@ -16,7 +16,7 @@ sudo ./install.sh                     # optional: --server-url https://<tenant d
 The installer does the following:
 
 - Checks the OS, architecture and free disk space.
-- Installs Node.js 22 (from NodeSource, if a suitable version is not already installed) and fonts.
+- Installs Node.js 22 (from NodeSource, if a suitable version is not already installed).
 - Creates the `iconnect-print-hub` system user.
 - Installs the software into `/opt/iconnect-print-hub/releases/<version>` with a `current` symlink.
 - Writes `/etc/iconnect-print-hub/config.json`. An existing config file is never overwritten.
@@ -111,4 +111,4 @@ npm run dev                 # run against a local iConnect at http://localhost:5
 
 The badge renderer is **vendored** from `shared/badgeRenderer` so the hub stays standalone. `vendor/badgeRenderer/VENDORED.json` records a checksum of every file, and the drift check runs as part of the iConnect regression suite. If you move this folder to its own repository, keep the vendored copy and the sync script, and set `ICPH_RENDERER_SOURCE` to an iConnect checkout's `shared/badgeRenderer` when syncing.
 
-Requirements: Node.js 22.13 or later (for the built-in `node:sqlite` and `WebSocket`) and system fonts (DejaVu) for badge text.
+Requirements: Node.js 22.13 or later (for the built-in `node:sqlite` and `WebSocket`). Badge text is drawn from glyph outlines bundled with the renderer, so it does not depend on system fonts.

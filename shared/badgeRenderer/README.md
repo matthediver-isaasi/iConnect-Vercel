@@ -78,10 +78,10 @@ are transliterated (accents removed) or replaced with `?`, identically in every
 format. SVG text lines carry `textLength` so raster output keeps the measured
 widths even when a substitute system font is used.
 
-PNG output rasterises the SVG with sharp/librsvg, which uses system fonts and
-ignores `textLength`; each line is measured and scaled horizontally to the
-layout width instead. The host needs at least one sans/serif/mono system font
-(e.g. DejaVu or Liberation on the Print Hub). Without fonts `renderBadge` throws
-`BadgeFontUnavailableError` (`code: 'BADGE_FONT_UNAVAILABLE'`) rather than
-producing a badge with blank text. PNG pixel size is exactly
-`round(mm / 25.4 × dpi)` and the PNG records the DPI.
+PNG output rasterises the SVG with sharp/librsvg. Text is drawn from bundled
+glyph outlines (`fontOutlines.js`, derived from the metric-compatible Liberation
+fonts; licence in `FONTS-LICENSE.md`) instead of `<text>`, so the result never
+depends on system fonts — hosts without fonts (e.g. Vercel) would otherwise
+draw placeholder boxes. Each line is scaled horizontally to the layout width.
+Regenerate the outlines with `scripts/build-badge-font-outlines.mjs`. PNG pixel
+size is exactly `round(mm / 25.4 × dpi)` and the PNG records the DPI.

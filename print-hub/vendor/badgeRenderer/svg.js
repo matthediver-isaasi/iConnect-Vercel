@@ -22,12 +22,13 @@ export function svgFontAttributes(op, sizeMm) {
 /**
  * @param {object} layout from layoutBadge
  * @param {object} assets payload assets
- * @param {{ textScale?: (op, line) => number }} options horizontal scale per
- *   text line; the PNG path uses it to fit the rasteriser's font to AFM widths.
+ * @param {{ textMarkup?: (op, line) => string }} options replaces each text
+ *   line's <text> element; the PNG path uses it to draw bundled glyph outlines
+ *   because the rasteriser cannot rely on system fonts.
  */
 // pixelSize: rasteriser hint ({width,height} in px). libvips scales mm-sized
 // SVGs by density twice, so PNG output declares exact pixels instead.
-export function renderLayoutToSvg(layout, assets = {}, { textScale, pixelSize } = {}) {
+export function renderLayoutToSvg(layout, assets = {}, { textMarkup, pixelSize } = {}) {
   const parts = [];
   for (const op of layout.ops) {
     if (op.kind === 'rect') {
@@ -54,13 +55,11 @@ export function renderLayoutToSvg(layout, assets = {}, { textScale, pixelSize } 
       const sizeMm = op.size_pt * 25.4 / 72;
       const style = `${svgFontAttributes(op, sizeMm)} fill="${op.color}"`;
       // Each line is positioned at, and declares, its AFM-measured width.
-      // Browsers honour textLength; the PNG path supplies an explicit scale
-      // because librsvg ignores textLength.
+      // Browsers honour textLength; the PNG path draws outlines instead
+      // because librsvg ignores textLength and may have no fonts at all.
       for (const line of op.lines) {
-        const sx = textScale ? textScale(op, line) : 1;
-        const place = sx === 1 ? `x="${n(line.x_mm)}" y="${n(line.baseline_mm)}"`
-          : `x="0" y="0" transform="translate(${n(line.x_mm)} ${n(line.baseline_mm)}) scale(${n(sx)} 1)"`;
-        parts.push(`<text ${place} textLength="${n(line.width_mm / sx)}" lengthAdjust="spacingAndGlyphs" xml:space="preserve" ${style}>${esc(line.text)}</text>`);
+        if (textMarkup) { parts.push(textMarkup(op, line)); continue; }
+        parts.push(`<text x="${n(line.x_mm)}" y="${n(line.baseline_mm)}" textLength="${n(line.width_mm)}" lengthAdjust="spacingAndGlyphs" xml:space="preserve" ${style}>${esc(line.text)}</text>`);
       }
     }
   }
