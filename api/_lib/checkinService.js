@@ -2,6 +2,7 @@ import crypto from 'crypto';
 import { supabase } from './database.js';
 import { coerceBooleanPreferenceValue } from './booleanCoercion.js';
 import { loadFunnelSessionScope } from './eventFunnelSessionScope.js';
+import { loadTicketSessionScope } from './complexTicketScope.js';
 const defaultCheckinDatabase = supabase;
 
 // A partial or failed list is not evidence that a confirmed attendee has no
@@ -141,61 +142,11 @@ export async function getComplexRegisteredSessions(complexEventId, ticketClassId
   if (strict) return (await loadFunnelSessionScope({db:supabase,tenantId,eventId:complexEventId,ticketClassId}))
     .filter(session=>!session.is_online);
   if (!supabase || !complexEventId) return [];
-
-  let allTracks = false;
-  let linkedTrackIds = [];
-  if (ticketClassId) {
-    let ticketQuery = supabase
-      .from('complex_event_ticket_class')
-      .select('id, all_tracks, linked_track_ids')
-      .eq('id', ticketClassId);
-    if (strict) ticketQuery = ticketQuery.eq('tenant_id', tenantId).eq('complex_event_id', complexEventId);
-    const { data: tc, error: ticketError } = await ticketQuery.maybeSingle();
-    if (strict && (ticketError || !tc)) throw new Error('Registered ticket scope unavailable');
-    if (tc) {
-      allTracks = !!tc.all_tracks;
-      linkedTrackIds = Array.isArray(tc.linked_track_ids) ? tc.linked_track_ids : [];
-    }
-  }
-
-  let sessionQuery = supabase
-    .from('complex_event_session')
-    .select('id, title, start_time, end_time, location, is_online, complex_event_track_id, complex_event_id, tenant_id')
-    .eq('complex_event_id', complexEventId)
-    .order('start_time', { ascending: true });
-  if (tenantId) sessionQuery = sessionQuery.eq('tenant_id', tenantId);
-
-  if (!allTracks && linkedTrackIds.length > 0) {
-    sessionQuery = sessionQuery.in('complex_event_track_id', linkedTrackIds);
-  } else if (!allTracks && ticketClassId) {
-    // Ticket class restricts to specific tracks but has none linked -> no sessions.
-    return [];
-  }
-
-  const sessions = strict ? await readCompleteCheckinRows(sessionQuery.order('id', { ascending: true }))
-    : (await sessionQuery).data;
-  if (!sessions || sessions.length === 0) return [];
-
-  // In-person sessions only.
-  const inPerson = sessions.filter((s) => !s.is_online);
-  if (inPerson.length === 0) return [];
-
-  const trackIds = [...new Set(inPerson.map((s) => s.complex_event_track_id).filter(Boolean))];
-  let trackNames = {};
-  if (trackIds.length > 0) {
-    for (let offset=0; offset<trackIds.length; offset+=100) {
-      let tracksQuery = supabase.from('complex_event_track').select('id, name').in('id', trackIds.slice(offset,offset+100));
-      if (strict) tracksQuery = tracksQuery.eq('tenant_id', tenantId).eq('complex_event_id', complexEventId);
-      const { data: tracks, error: trackError } = await tracksQuery;
-      if (strict && (trackError || !Array.isArray(tracks))) throw new Error('Session track names unavailable');
-      for (const t of tracks || []) trackNames[t.id] = t.name;
-    }
-  }
-
-  return inPerson.map((s) => ({
-    ...s,
-    track_name: trackNames[s.complex_event_track_id] || null,
-  }));
+  // Shared ticket entitlement rule (tracks + valid days); in-person only.
+  const sessions = await loadTicketSessionScope({
+    db: supabase, tenantId, eventId: complexEventId, ticketClassId: ticketClassId || null,
+  });
+  return sessions.filter((s) => !s.is_online);
 }
 
 /**
@@ -462,7 +413,7 @@ export async function resolveCheckinToken(token) {
     const [{ data: cb }, { data: ce }, { data: session }] = await Promise.all([
       supabase
         .from('complex_event_booking')
-        .select('id, attendee_first_name, attendee_last_name, attendee_email, designation, buddy, badge, dietary_selections, allergy_selections, accessibility_selections, ticket_class_name, booking_reference, status')
+        .select('id, event_id, ticket_class_id, attendee_first_name, attendee_last_name, attendee_email, designation, buddy, badge, dietary_selections, allergy_selections, accessibility_selections, ticket_class_name, booking_reference, status')
         .eq('id', ci.booking_id)
         .maybeSingle(),
       supabase
@@ -493,6 +444,20 @@ export async function resolveCheckinToken(token) {
         ci.tenant_id || ce?.tenant_id
       ),
     ]);
+
+    // Tokens issued earlier stay on record (historical attendance), but the
+    // ticket's CURRENT coverage (tracks AND valid days) decides admission.
+    let entitled = false;
+    if (cb && session) {
+      try {
+        const covered = await getComplexRegisteredSessions(
+          ci.complex_event_id, cb.ticket_class_id || null, ci.tenant_id || ce?.tenant_id || null,
+        );
+        entitled = covered.some((s) => s.id === ci.session_id);
+      } catch {
+        entitled = false;
+      }
+    }
 
     let trackName = null;
     if (session?.complex_event_track_id) {
@@ -532,6 +497,7 @@ export async function resolveCheckinToken(token) {
       checkedInAt: ci.checked_in_at,
       checkedInBy: ci.checked_in_by,
       alreadyCheckedIn: !!ci.checked_in_at,
+      sessionEntitled: entitled,
     };
   }
 
@@ -549,6 +515,9 @@ export async function markCheckin(token, actorLabel) {
   if (resolved.isOnline) return { ok: false, reason: 'online_event', resolved };
   if (resolved.alreadyCheckedIn) {
     return { ok: true, alreadyCheckedIn: true, resolved };
+  }
+  if (resolved.type === 'complex' && resolved.sessionEntitled !== true) {
+    return { ok: false, reason: 'not_entitled', resolved };
   }
 
   const now = new Date().toISOString();

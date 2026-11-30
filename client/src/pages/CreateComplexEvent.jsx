@@ -117,6 +117,14 @@ import {
   resolveAttendancePolicy,
   validateAttendancePolicy,
 } from "@/lib/attendancePolicy";
+import TicketValidDaysControl from "@/components/events/TicketValidDaysControl";
+import {
+  ticketDayFormState,
+  serializeTicketDays,
+  isMissingTicketDayColumnError,
+  TICKET_DAYS_UNAVAILABLE_MESSAGE,
+} from "@/lib/complexTicketDays";
+import { ticketDayWarnings, ticketDaysLabel, formatTicketDay } from "../../../shared/complexTicketSessionScope.js";
 
 const TIMEZONE_OPTIONS = [
   { value: "Europe/London", label: "London (GMT/BST)" },
@@ -662,6 +670,8 @@ const createEmptyTicketClass = (isDefault = false, defaultVatRate = null) => ({
   early_bird_deadline: "",
   all_tracks: true,
   linked_track_ids: [],
+  all_days: true,
+  valid_days: [],
 });
 
 export default function CreateComplexEvent() {
@@ -1210,6 +1220,7 @@ export default function CreateComplexEvent() {
         early_bird_deadline: tc.early_bird_deadline ? tc.early_bird_deadline.slice(0, 16) : "",
         all_tracks: tc.all_tracks !== false,
         linked_track_ids: tc.linked_track_ids || [],
+        ...ticketDayFormState(tc),
       }));
       setTicketClasses(loaded);
       setTicketsInitialized(true);
@@ -1811,6 +1822,21 @@ export default function CreateComplexEvent() {
     ));
   };
 
+  const updateTicketDays = (localId, fields) => {
+    setTicketClasses(prev => prev.map(t => (t._localId === localId ? { ...t, ...fields } : t)));
+  };
+
+  // Valid-days choices and warnings: schedule days (event timezone) from the
+  // sessions, saved ticket days with no sessions, and days no restricted
+  // ticket covers. Saved choices are only flagged, never rewritten.
+  const ticketDayInfo = useMemo(() => {
+    const tz = formData.timezone || DEFAULT_TIMEZONE;
+    const timedSessions = sessions
+      .map(s => ({ start_time: toDateTz(s.start_time, tz)?.toISOString() || null }))
+      .filter(s => s.start_time);
+    return ticketDayWarnings(ticketClasses, timedSessions, tz);
+  }, [sessions, ticketClasses, formData.timezone]);
+
   const setTicketFree = (localId, isFree) => {
     setTicketClasses(prev => prev.map(t =>
       t._localId === localId ? {
@@ -2344,13 +2370,16 @@ export default function CreateComplexEvent() {
           is_unlimited_tickets: ticket.is_unlimited_tickets !== false,
           linked_track_ids: ticket.all_tracks ? [] : (ticket.linked_track_ids || []).map(id => trackIdMap[id] || id),
           all_tracks: ticket.all_tracks !== false,
+          ...serializeTicketDays(ticket),
           display_order: ti,
         };
 
         if (ticket._dbId) {
-          await base44.entities.ComplexEventTicketClass.update(ticket._dbId, tcPayload);
+          await base44.entities.ComplexEventTicketClass.update(ticket._dbId, tcPayload)
+            .catch(error => { throw isMissingTicketDayColumnError(error) ? new Error(TICKET_DAYS_UNAVAILABLE_MESSAGE) : error; });
         } else {
-          const createdTicket = await base44.entities.ComplexEventTicketClass.create(tcPayload);
+          const createdTicket = await base44.entities.ComplexEventTicketClass.create(tcPayload)
+            .catch(error => { throw isMissingTicketDayColumnError(error) ? new Error(TICKET_DAYS_UNAVAILABLE_MESSAGE) : error; });
           cpdTicketReferenceMap[ticket._localId] = createdTicket.id;
           savedTicketClasses[ti] = { ...ticket, _dbId: createdTicket.id };
         }
@@ -3958,6 +3987,16 @@ export default function CreateComplexEvent() {
             </div>
         ) : (
           <div className="space-y-3">
+            {ticketDayInfo.uncoveredDays.length > 0 && (
+              <div className="p-3 bg-warning/10 border border-warning/30 rounded-md text-sm text-warning flex items-start gap-2" data-testid="warning-uncovered-ticket-days">
+                <AlertTriangle className="w-4 h-4 mt-0.5 shrink-0" />
+                <span>
+                  {ticketDayInfo.uncoveredDays.map(formatTicketDay).join(", ")}{" "}
+                  {ticketDayInfo.uncoveredDays.length === 1 ? "has" : "have"} sessions that no day-limited ticket covers
+                  {ticketDayInfo.allDaysTicketExists ? " (only \"All days\" tickets give access)." : ". Attendees can't get access to those sessions."}
+                </span>
+              </div>
+            )}
             {ticketClasses.map((ticket, idx) => (
               <div key={ticket._localId} className="border border-slate-200 rounded-lg overflow-hidden">
                   <div
@@ -4001,6 +4040,17 @@ export default function CreateComplexEvent() {
                           {!ticket.all_tracks && (ticket.linked_track_ids || []).length > 0 && (
                             <Badge variant="outline" className="text-xs">
                               {(ticket.linked_track_ids || []).length} track(s)
+                            </Badge>
+                          )}
+                          {ticket.all_days === false && (
+                            <Badge variant="outline" className="text-xs" data-testid={`badge-ticket-days-${ticket._localId}`}>
+                              {ticketDaysLabel(ticket)}
+                            </Badge>
+                          )}
+                          {ticketDayInfo.staleByTicket.has(ticket) && (
+                            <Badge variant="outline" className="text-xs bg-warning/10 text-warning border-warning/30">
+                              <AlertTriangle className="h-3 w-3 mr-1" />
+                              Day without sessions
                             </Badge>
                           )}
                         </div>
@@ -4160,6 +4210,14 @@ export default function CreateComplexEvent() {
                           </div>
                         )}
                       </div>
+
+                      <TicketValidDaysControl
+                        ticket={ticket}
+                        ticketKey={ticket._localId}
+                        scheduleDays={ticketDayInfo.scheduleDays}
+                        staleDays={ticketDayInfo.staleByTicket.get(ticket) || []}
+                        onChange={(fields) => updateTicketDays(ticket._localId, fields)}
+                      />
 
                       {!ticket.is_free && !isGroupLimited && (
                         <div className="space-y-3">

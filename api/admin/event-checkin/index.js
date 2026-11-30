@@ -10,6 +10,7 @@ import {
   getSpeakersByIds,
   getMemberPhotosByEmails,
   buildEventCheckinFlagMap,
+  getComplexRegisteredSessions,
 } from '../../_lib/checkinService.js';
 
 const FEATURE_ID = 'events.event-checkin';
@@ -71,6 +72,7 @@ function sanitizeResolved(resolved) {
     checkedInAt: resolved.checkedInAt,
     checkedInBy: resolved.checkedInBy,
     alreadyCheckedIn: resolved.alreadyCheckedIn,
+    sessionEntitled: resolved.type === 'complex' ? resolved.sessionEntitled === true : true,
     flags: Array.isArray(resolved.flags) ? resolved.flags : [],
   };
 }
@@ -137,6 +139,12 @@ export default async function handler(req, res) {
       if (!result.ok) {
         if (result.reason === 'online_event') {
           return res.status(400).json({ error: 'Online events cannot be checked in' });
+        }
+        if (result.reason === 'not_entitled') {
+          return res.status(409).json({
+            error: "This attendee's ticket does not cover this session (track or day)",
+            data: sanitizeResolved(result.resolved),
+          });
         }
         return res.status(404).json({ error: 'Invalid check-in token' });
       }
@@ -369,9 +377,20 @@ async function complexDashboard(req, res, context, eventId, filters) {
   const trackNameById = {};
   for (const t of tracks || []) trackNameById[t.id] = t.name;
 
+  // Current ticket coverage (tracks AND valid days) per ticket class. Tokens
+  // issued before a ticket was narrowed are hidden unless already attended,
+  // so historical attendance is kept but excluded sessions are not admitted.
+  const coveredByTicket = new Map();
+  for (const tcId of new Set((confirmedBookings || []).map((cb) => cb.ticket_class_id || null))) {
+    const covered = await getComplexRegisteredSessions(eventId, tcId, context.tenantId);
+    coveredByTicket.set(tcId, new Set(covered.map((s) => s.id)));
+  }
+  const isCovered = (c) => coveredByTicket.get(bookingById[c.booking_id].ticket_class_id || null)?.has(c.session_id) === true;
+
   let rows = (checkins || [])
     .filter((c) => sessionById[c.session_id]) // in-person sessions only
     .filter((c) => bookingById[c.booking_id]) // confirmed bookings only
+    .filter((c) => c.checked_in_at || isCovered(c))
     .map((c) => {
       const cb = bookingById[c.booking_id];
       const s = sessionById[c.session_id];

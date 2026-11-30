@@ -1,6 +1,7 @@
 import { supabase } from '../_lib/database.js';
 import { resolveTenantFromRequest } from '../_lib/tenantResolver.js';
 import { resolveSessionCategories, PUBLIC_SESSION_FIELDS, projectPublicSession } from '../_lib/sessionSubcategories.js';
+import { buildSessionTrackLinks } from '../../shared/complexTicketSessionScope.js';
 
 export default async function handler(req, res) {
   res.setHeader('Cache-Control', 'no-store');
@@ -63,7 +64,7 @@ export default async function handler(req, res) {
 
     const { data: sessions, error: sessionsError } = await supabase
       .from('complex_event_session')
-      .select([...PUBLIC_SESSION_FIELDS, 'subcategory_keys'].join(', '))
+      .select([...PUBLIC_SESSION_FIELDS, 'subcategory_keys', 'complex_event_track_id'].join(', '))
       .eq('complex_event_id', event_id)
       .eq('tenant_id', tenant.id)
       .order('display_order', { ascending: true })
@@ -89,17 +90,14 @@ export default async function handler(req, res) {
       console.error('[Sessions] Junction query error:', junctionError);
     }
 
-    const sessionTrackMap = {};
-    for (const j of (junctions || [])) {
-      if (!sessionTrackMap[j.complex_event_session_id]) {
-        sessionTrackMap[j.complex_event_session_id] = [];
-      }
-      sessionTrackMap[j.complex_event_session_id].push(j.complex_event_track_id);
-    }
+    // Union of direct (complex_event_track_id) and junction track links, the
+    // same links the shared ticket entitlement rule uses on the server, so the
+    // public page can apply that rule by track ID (names may be duplicated).
+    const sessionTrackLinks = buildSessionTrackLinks(sessions, junctions || []);
 
     const safeSessions = await resolveSessionCategories(supabase, tenant.id, sessions.map(projectPublicSession), { isGuest: true });
     const enriched = safeSessions.map(session => {
-      const trackIds = sessionTrackMap[session.id] || [];
+      const trackIds = [...(sessionTrackLinks.get(session.id) || [])];
       const trackNames = trackIds.map(tid => trackMap[tid]?.name).filter(Boolean);
       const trackColours = trackIds.map(tid => trackMap[tid]?.colour).filter(Boolean);
       return {

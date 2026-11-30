@@ -198,3 +198,4 @@
 - [Check-in iOS release authority](checkin-ios-release-authority.md) — unlisted only; no public release before both approvals, and mobile build roots do not isolate publishing archives.
 - [Mobile Expo check-in subproject](mobile-expo-subproject.md) — pnpm checks run in mobile/; tests outside src/; never send `token` in non-mark POSTs.
 - [Badge renderer rasterising](badge-renderer-rasterising.md) — mm-sized SVGs get density applied twice in libvips; badge PNG needs system fonts or fails explicitly.
+- [Complex ticket session scope](complex-ticket-session-scope.md) — one shared tracks-AND-days rule; admission uses current coverage, public matches by track ID.

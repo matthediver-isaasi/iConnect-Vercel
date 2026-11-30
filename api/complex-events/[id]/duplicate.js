@@ -6,6 +6,7 @@ import { resolveSessionCategories } from '../../_lib/sessionSubcategories.js';
 import { getTenantContext, hasAdminAccess } from '../../_lib/tenantContext.js';
 import { authorizeGroupAdminEventAction } from '../../_lib/groupAdminEventWrite.js';
 import { recomputeComplexEventDates } from '../../_lib/complexEventDateSync.js';
+import { shiftValidDays } from '../../../shared/complexTicketSessionScope.js';
 
 const EVENT_FIELDS = [
   'title', 'summary', 'description', 'event_type', 'program_tag', 'start_date',
@@ -197,6 +198,10 @@ export default async function handler(req, res) {
         const linked = Array.isArray(r.linked_track_ids)
           ? r.linked_track_ids.map(tid => trackIdMap.get(tid)).filter(Boolean)
           : r.linked_track_ids;
+        // Valid days are local calendar dates. Sessions are copied with
+        // their original times, so the date offset is zero and the days carry
+        // across unchanged (shiftValidDays is the hook if dates ever shift).
+        if (Array.isArray(r.valid_days)) r.valid_days = shiftValidDays(r.valid_days, 0);
         return { ...r, complex_event_id: newEventId, tenant_id: tenantId, linked_track_ids: linked };
       });
       const { error: tcErr } = await supabase.from('complex_event_ticket_class').insert(tcRows);

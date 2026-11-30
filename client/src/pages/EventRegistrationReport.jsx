@@ -1096,7 +1096,8 @@ export default function EventRegistrationReport() {
           (a.attendee_email || '').toLowerCase().includes(q) ||
           registrationOrganisationLabel(a, organizations).toLowerCase().includes(q) ||
           (a.ticket_class_name || '').toLowerCase().includes(q) ||
-          (a.track_access || '').toLowerCase().includes(q)
+          (a.track_access || '').toLowerCase().includes(q) ||
+          (a.day_access || '').toLowerCase().includes(q)
         ) ||
         (group.groupPayment.purchaseOrderNumber || '').toLowerCase().includes(q) ||
         (group.groupPayment.bookingReference || '').toLowerCase().includes(q) ||
@@ -1312,6 +1313,7 @@ export default function EventRegistrationReport() {
     { key: 'std:org', label: 'Organisation', get: ({ a }) => registrationOrganisationLabel(a, organizations) },
     { key: 'std:ticketType', label: 'Ticket Type', get: ({ a }) => a.ticket_class_name || '' },
     { key: 'std:trackAccess', label: 'Track Access', get: ({ a }) => a.track_access || '' },
+    { key: 'std:dayAccess', label: 'Valid Days', get: ({ a }) => a.day_access || '' },
     { key: 'std:ticketPrice', label: 'Ticket Price', get: ({ a }) => registrationTicketPriceExport(a) },
     { key: 'std:groupDiscount', label: 'Discount', get: ({ gp, isFirstInGroup }) => {
       if (!isFirstInGroup) return '';
@@ -2456,10 +2458,13 @@ export default function EventRegistrationReport() {
                                   {orgName || <span className="italic text-muted-foreground">Not provided</span>}
                                 </td>
                                 <td className="py-3 pr-3 whitespace-nowrap truncate" style={{ maxWidth: '120px' }} title={attendee.ticket_class_name || ''}>{attendee.ticket_class_name || '-'}</td>
-                                <td className="py-3 pr-3 whitespace-nowrap truncate" style={{ maxWidth: '100px' }} title={attendee.track_access || ''} data-testid={`text-track-access-${attendee.id}`}>
+                                <td className="py-3 pr-3 whitespace-nowrap truncate" style={{ maxWidth: '140px' }} title={[attendee.track_access, attendee.day_access].filter(Boolean).join(' · ')} data-testid={`text-track-access-${attendee.id}`}>
                                   {attendee.track_access ? (
                                     <span className="text-xs">{attendee.track_access}</span>
                                   ) : '-'}
+                                  {attendee.day_access && attendee.day_access !== 'All days' && (
+                                    <div className="text-xs text-muted-foreground truncate" data-testid={`text-day-access-${attendee.id}`}>{attendee.day_access}</div>
+                                  )}
                                 </td>
                                 <td className="py-3 pr-3 text-right whitespace-nowrap"><RegistrationTicketPrice attendee={attendee} /></td>
                                 <td className="py-3 pr-3 text-right whitespace-nowrap">
@@ -2704,10 +2709,13 @@ export default function EventRegistrationReport() {
                                   {orgName || <span className="italic text-muted-foreground">Not provided</span>}
                                 </td>
                                 <td className="py-2 pr-3 whitespace-nowrap truncate" style={{ maxWidth: '120px' }} title={attendee.ticket_class_name || ''}>{attendee.ticket_class_name || '-'}</td>
-                                <td className="py-2 pr-3 whitespace-nowrap truncate" style={{ maxWidth: '100px' }} title={attendee.track_access || ''} data-testid={`text-track-access-${attendee.id}`}>
+                                <td className="py-2 pr-3 whitespace-nowrap truncate" style={{ maxWidth: '140px' }} title={[attendee.track_access, attendee.day_access].filter(Boolean).join(' · ')} data-testid={`text-track-access-${attendee.id}`}>
                                   {attendee.track_access ? (
                                     <span className="text-xs">{attendee.track_access}</span>
                                   ) : '-'}
+                                  {attendee.day_access && attendee.day_access !== 'All days' && (
+                                    <div className="text-xs text-muted-foreground truncate" data-testid={`text-day-access-${attendee.id}`}>{attendee.day_access}</div>
+                                  )}
                                 </td>
                                 <td className="py-2 pr-3 text-right whitespace-nowrap"><RegistrationTicketPrice attendee={attendee} /></td>
                                 {renderGroupSpannedCells ? renderGroupFinancialCells(attendee.id) : null}

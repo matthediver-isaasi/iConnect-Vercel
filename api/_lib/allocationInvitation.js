@@ -53,7 +53,7 @@ function allocationTicketSnapshot(ticket) {
     'offer_type', 'bogo_logic_type', 'bogo_buy_quantity', 'bogo_get_free_quantity',
     'bulk_discount_threshold', 'bulk_discount_percentage',
     'available_count', 'is_unlimited_tickets', 'display_order',
-    'all_tracks', 'release_at', 'release_timezone', 'close_at', 'close_timezone',
+    'all_tracks', 'all_days', 'release_at', 'release_timezone', 'close_at', 'close_timezone',
   ];
   const result = {};
   for (const field of fields) {
@@ -62,6 +62,9 @@ function allocationTicketSnapshot(ticket) {
   }
   if (Array.isArray(ticket.linked_track_ids)) {
     result.linked_track_ids = ticket.linked_track_ids.filter(id => typeof id === 'string');
+  }
+  if (Array.isArray(ticket.valid_days)) {
+    result.valid_days = ticket.valid_days.filter(day => typeof day === 'string');
   }
   return {
     ...result,

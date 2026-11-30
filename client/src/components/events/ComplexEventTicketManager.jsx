@@ -1,7 +1,7 @@
 import PublicTicketMemberFields from "@/components/events/PublicTicketMemberFields";
 import PublicTicketMemberDiagnostics from "@/components/events/PublicTicketMemberDiagnostics";
 import { updateTicketMemberField } from "@/utils/publicTicketMembers";
-import { useState } from "react";
+import { useState, useMemo } from "react";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -13,6 +13,8 @@ import { Badge } from "@/components/ui/badge";
 import { Separator } from "@/components/ui/separator";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { toast } from "sonner";
+import TicketValidDaysControl from "@/components/events/TicketValidDaysControl";
+import { ticketDayWarnings, ticketDaysLabel } from "../../../../shared/complexTicketSessionScope.js";
 import {
   Ticket,
   Plus,
@@ -57,6 +59,8 @@ const createEmptyTicketClass = (defaultVatRate = null) => ({
   early_bird_deadline: "",
   linked_track_ids: [],
   all_tracks: true,
+  all_days: true,
+  valid_days: [],
   display_order: 0
 });
 
@@ -65,6 +69,8 @@ export default function ComplexEventTicketManager({
   ticketClasses,
   setTicketClasses,
   tracks = [],
+  sessions = [],
+  timezone = null,
   roles = [],
   loadingRoles = false,
   availableVatRates = [],
@@ -73,6 +79,11 @@ export default function ComplexEventTicketManager({
   setAllowGuestsToViewAllTickets = () => {}
 }) {
   const [expandedTickets, setExpandedTickets] = useState({});
+  // Sessions must carry absolute start times (ISO with offset).
+  const ticketDayInfo = useMemo(
+    () => ticketDayWarnings(ticketClasses, sessions, timezone),
+    [ticketClasses, sessions, timezone],
+  );
 
   const addTicketClass = () => {
     const newTicket = createEmptyTicketClass(defaultVatRate);
@@ -202,6 +213,9 @@ export default function ComplexEventTicketManager({
                         <Layers className="h-3 w-3 mr-1" />
                         All Tracks
                       </Badge>
+                    )}
+                    {ticket.all_days === false && (
+                      <Badge variant="outline" className="text-xs">{ticketDaysLabel(ticket)}</Badge>
                     )}
                     {!ticket.all_tracks && (ticket.linked_track_ids || []).length > 0 && (
                       <Badge variant="outline" className="text-xs bg-indigo-50 text-indigo-700 border-indigo-200">
@@ -470,6 +484,14 @@ export default function ComplexEventTicketManager({
                     </div>
                   )}
                 </div>
+
+                <TicketValidDaysControl
+                  ticket={ticket}
+                  ticketKey={ticket.id}
+                  scheduleDays={ticketDayInfo.scheduleDays}
+                  staleDays={ticketDayInfo.staleByTicket.get(ticket) || []}
+                  onChange={(fields) => setTicketClasses(prev => prev.map(t => (t.id === ticket.id ? { ...t, ...fields } : t)))}
+                />
 
                 <Separator />
 

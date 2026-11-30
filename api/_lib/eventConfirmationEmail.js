@@ -8,6 +8,8 @@ import { fetchTrainingAgendaData, applyAgendaPlaceholders } from './trainingAgen
 import { resolveEventEmailSurvey } from './campaignEventSurvey.js';
 import { trainingReminderTargets, trainingReminderEvent } from './trainingReminderTargets.js';
 import { createEventEmailZoomResolver, personaliseEmailZoomTargets } from './eventEmailZoomLinks.js';
+import { selectWithTicketDays, loadSessionJunctions } from './complexTicketScope.js';
+import { buildSessionTrackLinks, coveredSessions } from '../../shared/complexTicketSessionScope.js';
 
 export function parseCcField(cc) {
   if (!cc || typeof cc !== 'string') return [];
@@ -417,12 +419,12 @@ async function fetchComplexEventData(eventId, ticketClassId, ticketClassName, te
   try {
     let ticketClass = null;
     if (ticketClassId) {
-      const { data } = await supabase
+      const { data } = await selectWithTicketDays(columns => supabase
         .from('complex_event_ticket_class')
-        .select('id, name, linked_track_ids, all_tracks')
+        .select(columns)
         .eq('id', ticketClassId)
         .eq('complex_event_id', eventId)
-        .maybeSingle();
+        .maybeSingle(), 'id, name, linked_track_ids, all_tracks');
       ticketClass = data;
     }
 
@@ -453,31 +455,32 @@ async function fetchComplexEventData(eventId, ticketClassId, ticketClassName, te
       console.warn('[fetchComplexEventData] Track colour fetch failed:', trackErr?.message);
     }
 
-    let accessibleSessions = sessions;
+    // Shared ticket entitlement rule: tracks (direct, junction or name-only
+    // links; untracked sessions are common) AND the ticket's valid days in the
+    // event timezone. Drives the agenda, ICS and Zoom links alike.
+    let junctions = [];
+    try {
+      junctions = await loadSessionJunctions(supabase, sessions.map(s => s.id), { tenantId });
+    } catch (junctionErr) {
+      console.warn('[fetchComplexEventData] Session track links unavailable:', junctionErr?.message);
+    }
+    const links = buildSessionTrackLinks(sessions, junctions, eventTracks);
+    const accessibleSessions = coveredSessions(ticketClass, sessions, { links, timezone: eventTimezone });
     const accessibleTracks = [];
 
     if (ticketClass && !ticketClass.all_tracks && ticketClass.linked_track_ids?.length > 0) {
       const linkedIds = new Set(ticketClass.linked_track_ids);
       let tracks = eventTracks.filter(t => linkedIds.has(t.id));
       if (tracks.length === 0 && eventTracks.length === 0) {
-        // Track fetch above failed — fall back to a direct lookup so access
-        // filtering keeps working.
         const { data } = await supabase
           .from('complex_event_track')
           .select('id, name')
           .in('id', ticketClass.linked_track_ids);
         tracks = data || [];
       }
-
-      const trackNames = tracks.map(t => t.name?.trim().toLowerCase());
       accessibleTracks.push(...tracks.map(t => t.name));
-
-      accessibleSessions = sessions.filter(s => {
-        if (!s.track_name) return true;
-        return trackNames.includes(s.track_name.trim().toLowerCase());
-      });
     } else {
-      const uniqueTracks = [...new Set(sessions.map(s => s.track_name).filter(Boolean))];
+      const uniqueTracks = [...new Set(accessibleSessions.map(s => s.track_name).filter(Boolean))];
       accessibleTracks.push(...uniqueTracks);
     }
 

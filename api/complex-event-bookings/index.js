@@ -1,5 +1,6 @@
 import { supabase } from '../_lib/database.js';
 import { getSessionMember } from '../_lib/session.js';
+import { resolveBookingSessions } from '../_lib/complexTicketScope.js';
 
 export default async function handler(req, res) {
   res.setHeader('Access-Control-Allow-Credentials', 'true');
@@ -74,56 +75,12 @@ export default async function handler(req, res) {
       }
     }
 
-    let allSessionsByEvent = {};
-    if (eventIds.length > 0) {
-      const { data: sessions, error: sessionsError } = await supabase
-        .from('complex_event_session')
-        .select('id, event_id, complex_event_track_id, title, start_time, end_time, track_name, delivery_mode, location')
-        .in('event_id', eventIds)
-        .eq('tenant_id', tenantId)
-        .order('start_time', { ascending: true });
-
-      if (sessionsError) {
-        console.error('[ComplexEventBookings] Error fetching sessions:', sessionsError);
-      } else {
-        for (const s of (sessions || [])) {
-          if (!allSessionsByEvent[s.event_id]) allSessionsByEvent[s.event_id] = [];
-          allSessionsByEvent[s.event_id].push(s);
-        }
-      }
-    }
-
-    const ticketClassIds = [...new Set(bookings.map(b => b.ticket_class_id).filter(Boolean))];
-    let ticketClassesMap = {};
-    if (ticketClassIds.length > 0) {
-      const { data: ticketClasses, error: tcError } = await supabase
-        .from('complex_event_ticket_class')
-        .select('id, linked_track_ids, all_tracks')
-        .in('id', ticketClassIds)
-        .eq('tenant_id', tenantId);
-
-      if (!tcError && ticketClasses) {
-        ticketClassesMap = ticketClasses.reduce((acc, tc) => { acc[tc.id] = tc; return acc; }, {});
-      }
-    }
-
-    const bookingSessionsMap = {};
-    for (const b of bookings) {
-      const eventSessions = allSessionsByEvent[b.event_id] || [];
-      const tc = b.ticket_class_id ? ticketClassesMap[b.ticket_class_id] : null;
-
-      if (!tc || tc.all_tracks) {
-        bookingSessionsMap[b.id] = eventSessions;
-      } else {
-        const linkedIds = Array.isArray(tc.linked_track_ids) ? tc.linked_track_ids : [];
-        if (linkedIds.length === 0) {
-          bookingSessionsMap[b.id] = eventSessions;
-        } else {
-          bookingSessionsMap[b.id] = eventSessions.filter(s =>
-            linkedIds.includes(s.complex_event_track_id)
-          );
-        }
-      }
+    // Shared ticket entitlement rule (tracks + valid days).
+    let bookingSessionsMap = {};
+    try {
+      bookingSessionsMap = await resolveBookingSessions(supabase, tenantId, bookings);
+    } catch (sessionsError) {
+      console.error('[ComplexEventBookings] Error resolving ticket sessions:', sessionsError?.message || sessionsError);
     }
 
     return res.json({

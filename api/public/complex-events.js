@@ -7,6 +7,7 @@ import { normalizeEventDisplayMode } from '../../shared/eventDisplayMode.js';
 import { filterViewerTickets } from '../../shared/ticketAudienceProjection.js';
 import { loadPrivateTicketViewer } from '../_lib/privateTicketAccess.js';
 import { isPrivateTicket } from '../../shared/ticketAudience.js';
+import { normalizeValidDays } from '../../shared/complexTicketSessionScope.js';
 
 export default async function handler(req, res) {
   res.setHeader('Cache-Control', 'private, no-store');
@@ -177,7 +178,9 @@ export default async function handler(req, res) {
           close_at: tc.close_at ?? null,
           close_timezone: tc.close_timezone ?? null,
           linked_track_ids: tc.linked_track_ids || [],
-          all_tracks: tc.all_tracks
+          all_tracks: tc.all_tracks,
+          all_days: tc.all_days !== false,
+          valid_days: tc.all_days === false ? normalizeValidDays(tc.valid_days) : []
         }));
 
       const dayKeys = [...(dayKeysByEvent[event.id] || [])].sort();

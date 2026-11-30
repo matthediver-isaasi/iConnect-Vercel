@@ -11,6 +11,17 @@ import { registrationGroupMatches } from '../../shared/eventRegistrationSearch.m
 import { addUnifiedBookingReportStatus } from '../_lib/unifiedBookingReport.js';
 import { addFunnelInvoiceReportStatus } from '../_lib/eventFunnelInvoiceReaders.js';
 import { salesEventReservations } from '../_lib/salesEventReservations.js';
+import { selectWithTicketDays } from '../_lib/complexTicketScope.js';
+import { ticketDaysLabel, normalizeValidDays } from '../../shared/complexTicketSessionScope.js';
+
+// "All Tracks" or the ticket's track names (fallback: count when names are unknown).
+function ticketTrackAccessLabel(ticket, trackNames) {
+  if (ticket.all_tracks === true) return 'All Tracks';
+  const ids = Array.isArray(ticket.linked_track_ids) ? ticket.linked_track_ids : [];
+  if (!ids.length) return 'No tracks';
+  const names = ids.map(id => trackNames[id]).filter(Boolean);
+  return names.length === ids.length ? names.join(', ') : `${ids.length} track(s)`;
+}
 
 // Never log provider messages/details: they can contain query values or HTML.
 export function reportQueryFailure(stage, error) {
@@ -418,12 +429,13 @@ export default async function handler(req, res, publicPoOnly = false) {
         .map(([id]) => id);
 
       let ticketClassMap = {};
+      const reportTrackNames = {};
       if (complexEventIds.length > 0) {
-        const { data: ticketClasses, error } = await readReportIds(complexEventIds, ids => supabase
+        const { data: ticketClasses, error } = await selectWithTicketDays(columns => readReportIds(complexEventIds, ids => supabase
           .from('complex_event_ticket_class')
-          .select('id, name, linked_track_ids, all_tracks, complex_event_id')
+          .select(columns)
           .in('complex_event_id', ids)
-          .eq('tenant_id', tenantId).order('id'));
+          .eq('tenant_id', tenantId).order('id')), 'id, name, linked_track_ids, all_tracks, complex_event_id');
         if (error) throw reportQueryFailure('ticket_classes', error);
 
         if (ticketClasses) {
@@ -431,6 +443,15 @@ export default async function handler(req, res, publicPoOnly = false) {
             ticketClassMap[tc.id] = tc;
           }
         }
+        // Track names so the report shows which rooms/tracks (and days) each
+        // booking's ticket covers, e.g. "Meeting Room 1 · Tue 12 May".
+        const { data: reportTracks, error: tracksError } = await readReportIds(complexEventIds, ids => supabase
+          .from('complex_event_track')
+          .select('id, name, complex_event_id')
+          .in('complex_event_id', ids)
+          .eq('tenant_id', tenantId).order('id'));
+        if (tracksError) throw reportQueryFailure('ticket_tracks', tracksError);
+        for (const t of reportTracks || []) reportTrackNames[t.id] = t.name;
       }
 
       const orgIds = [...new Set(allBookings.map(b => b.organization_id).filter(Boolean))];
@@ -1058,7 +1079,9 @@ export default async function handler(req, res, publicPoOnly = false) {
               member_id: b.member_id,
               status: b.status,
               created_at: b.created_at,
-              track_access: tcInfo ? (tcInfo.all_tracks ? 'All Tracks' : (tcInfo.linked_track_ids || []).length + ' track(s)') : null,
+              track_access: tcInfo ? ticketTrackAccessLabel(tcInfo, reportTrackNames) : null,
+              day_access: tcInfo ? ticketDaysLabel(tcInfo) : null,
+              valid_days: tcInfo && tcInfo.all_days === false ? normalizeValidDays(tcInfo.valid_days) : null,
               attended,
               attendance_status,
               attendance_duration_seconds,

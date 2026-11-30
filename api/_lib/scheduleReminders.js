@@ -1,5 +1,7 @@
 import { supabase } from './database.js';
 import { pickDayAnchorSessions } from './complexEventReminders.js';
+import { selectWithTicketDays } from './complexTicketScope.js';
+import { buildSessionTrackLinks, coveredSessions } from '../../shared/complexTicketSessionScope.js';
 import { trainingReminderTargets, trainingTargetSnapshot } from './trainingReminderTargets.js';
 import { fetchTrainingAgendaLines } from './trainingAgenda.js';
 import { scheduleEventFollowUps } from './eventFollowUps.js';
@@ -394,7 +396,7 @@ export async function scheduleComplexEventReminderEmails(eventId, client = supab
 
     const { data: sessions, error: sessionsError } = await client
       .from('complex_event_session')
-      .select('id, title, start_time')
+      .select('id, title, start_time, complex_event_track_id')
       .eq('complex_event_id', eventId)
       .order('start_time', { ascending: true });
 
@@ -419,13 +421,7 @@ export async function scheduleComplexEventReminderEmails(eventId, client = supab
       junctions = junctionsData || [];
     }
 
-    const sessionTrackMap = {};
-    for (const j of junctions) {
-      if (!sessionTrackMap[j.complex_event_session_id]) {
-        sessionTrackMap[j.complex_event_session_id] = [];
-      }
-      sessionTrackMap[j.complex_event_session_id].push(j.complex_event_track_id);
-    }
+    const sessionLinks = buildSessionTrackLinks(sessionList, junctions);
 
     const { data: reminderEmails, error: emailsError } = await client
       .from('event_email')
@@ -469,10 +465,10 @@ export async function scheduleComplexEventReminderEmails(eventId, client = supab
       return result;
     }
 
-    const { data: ticketClasses } = await client
+    const { data: ticketClasses } = await selectWithTicketDays(columns => client
       .from('complex_event_ticket_class')
-      .select('id, linked_track_ids, all_tracks')
-      .eq('complex_event_id', eventId);
+      .select(columns)
+      .eq('complex_event_id', eventId), 'id, linked_track_ids, all_tracks');
 
     const ticketClassMap = {};
     for (const tc of (ticketClasses || [])) {
@@ -546,14 +542,11 @@ export async function scheduleComplexEventReminderEmails(eventId, client = supab
       let scheduledForThisEmail = 0;
       for (const booking of bookings) {
         const tc = booking.ticket_class_id ? ticketClassMap[booking.ticket_class_id] : null;
-        let accessibleSessions = sessionList;
-        if (tc && !tc.all_tracks && tc.linked_track_ids?.length > 0) {
-          accessibleSessions = sessionList.filter(s => {
-            const trackIds = sessionTrackMap[s.id] || [];
-            return trackIds.length === 0 ||
-              trackIds.some(tid => tc.linked_track_ids.includes(tid));
-          });
-        }
+        // Shared ticket entitlement rule: tracks AND valid days. Per-day
+        // anchors below are then picked only from the ticket's covered days.
+        const accessibleSessions = coveredSessions(tc, sessionList, {
+          links: sessionLinks, timezone: complexEvent?.timezone || null,
+        });
 
         const dayAnchors = pickDayAnchorSessions(accessibleSessions, eventTimezone);
 

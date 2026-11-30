@@ -1,5 +1,6 @@
 import { supabase } from '../_lib/database.js';
 import { getSession } from '../_lib/session.js';
+import { loadSessionCoverageContext, loadTicketClassesById, ticketCoversContext } from '../_lib/complexTicketScope.js';
 
 export default async function handler(req, res) {
   res.setHeader('Access-Control-Allow-Credentials', 'true');
@@ -95,62 +96,28 @@ export default async function handler(req, res) {
       const sessionIds = [...new Set(sessionEntries.map(se => se.session_id))];
 
       if (ticketClassIds.length > 0 && sessionIds.length > 0) {
-        const { data: ticketClasses } = await supabase
-          .from('complex_event_ticket_class')
-          .select('id, complex_event_id, linked_track_ids, all_tracks')
-          .eq('tenant_id', session.tenantId)
-          .in('id', ticketClassIds);
+        // Shared ticket entitlement rule: tracks AND the ticket's valid days.
+        const [ticketClasses, coverage] = await Promise.all([
+          loadTicketClassesById(supabase, ticketClassIds,
+            { tenantId: session.tenantId, columns: 'id, complex_event_id, linked_track_ids, all_tracks' }),
+          loadSessionCoverageContext(supabase, session.tenantId, sessionIds),
+        ]);
+        const bookingsByEvent = {};
+        complexBookings.forEach(b => {
+          if (!bookingsByEvent[b.event_id]) bookingsByEvent[b.event_id] = [];
+          bookingsByEvent[b.event_id].push(b);
+        });
 
-        const { data: sessionTracks } = await supabase
-          .from('complex_event_session_track')
-          .select('complex_event_session_id, complex_event_track_id')
-          .eq('tenant_id', session.tenantId)
-          .in('complex_event_session_id', sessionIds);
-
-        if (ticketClasses && sessionTracks) {
-          const bookingsByEvent = {};
-          complexBookings.forEach(b => {
-            if (!bookingsByEvent[b.event_id]) bookingsByEvent[b.event_id] = [];
-            bookingsByEvent[b.event_id].push(b);
+        for (const entry of sessionEntries) {
+          const context = coverage.get(entry.session_id);
+          if (!context || context.session.complex_event_id !== entry.event_id) continue;
+          const eventBookings = bookingsByEvent[entry.event_id] || [];
+          const covered = eventBookings.some(booking => {
+            if (!booking.ticket_class_id) return true;
+            const tc = ticketClasses.get(booking.ticket_class_id);
+            return !!tc && ticketCoversContext(tc, context);
           });
-
-          for (const entry of sessionEntries) {
-            const eventBookings = bookingsByEvent[entry.event_id] || [];
-            if (eventBookings.length === 0) continue;
-
-            const sessionTrackIds = sessionTracks
-              .filter(st => st.complex_event_session_id === entry.session_id)
-              .map(st => st.complex_event_track_id);
-
-            if (sessionTrackIds.length === 0) {
-              if (eventBookings.length > 0) {
-                accessibleSessionIds.add(entry.session_id);
-              }
-              continue;
-            }
-
-            for (const booking of eventBookings) {
-              if (!booking.ticket_class_id) {
-                accessibleSessionIds.add(entry.session_id);
-                break;
-              }
-
-              const tc = ticketClasses.find(t => t.id === booking.ticket_class_id);
-              if (!tc) continue;
-
-              if (tc.all_tracks) {
-                accessibleSessionIds.add(entry.session_id);
-                break;
-              }
-
-              const linkedTrackIds = tc.linked_track_ids || [];
-              const hasTrackAccess = sessionTrackIds.some(trackId => linkedTrackIds.includes(trackId));
-              if (hasTrackAccess) {
-                accessibleSessionIds.add(entry.session_id);
-                break;
-              }
-            }
-          }
+          if (covered) accessibleSessionIds.add(entry.session_id);
         }
       }
     }

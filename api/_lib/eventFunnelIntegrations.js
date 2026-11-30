@@ -16,7 +16,7 @@ export async function funnelNeedsNoProvider({db,tenantId,event,booking,source}) 
 export async function loadFunnelProviderTargets({db,tenantId,event,booking,source}) {
   let entries;
   if(source==='complex_event_booking') {
-    const permitted=await loadFunnelSessionScope({db,tenantId,eventId:event.id,ticketClassId:booking.ticket_class_id});
+    const permitted=await loadFunnelSessionScope({db,tenantId,eventId:event.id,ticketClassId:booking.ticket_class_id,timezone:event.timezone||null});
     const ids=new Set(permitted.map(s=>s.id));
     entries=(await readFunnelIntegrationRows(db.from('complex_event_session').select('*')
       .eq('tenant_id',tenantId).eq('complex_event_id',event.id).order('id'))).filter(s=>ids.has(s.id));

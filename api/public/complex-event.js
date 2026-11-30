@@ -7,6 +7,7 @@ import { resolveTenantFromRequest } from '../_lib/tenantResolver.js';
 import { normalizeEventDisplayMode } from '../../shared/eventDisplayMode.js';
 import { filterViewerTickets } from '../../shared/ticketAudienceProjection.js';
 import { loadPrivateTicketViewer } from '../_lib/privateTicketAccess.js';
+import { normalizeValidDays } from '../../shared/complexTicketSessionScope.js';
 
 
 export default async function handler(req, res) {
@@ -159,6 +160,8 @@ export default async function handler(req, res) {
           close_timezone: tc.close_timezone ?? null,
           linked_track_ids: tc.linked_track_ids || [],
           all_tracks: tc.all_tracks,
+          all_days: tc.all_days !== false,
+          valid_days: tc.all_days === false ? normalizeValidDays(tc.valid_days) : [],
           display_order: tc.display_order,
           is_group_ticket: tc.is_group_ticket || false,
           group_size: tc.group_size || null,

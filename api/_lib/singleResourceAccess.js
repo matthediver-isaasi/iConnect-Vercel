@@ -4,6 +4,7 @@ import {
   isResourceHiddenByCategories,
 } from './resourceCategoryAccess.js';
 import { isResourceReleased } from '../../shared/resourceRelease.js';
+import { loadSessionCoverageContext, loadTicketClassesById, ticketCoversContext } from './complexTicketScope.js';
 
 async function rows(query) {
   const { data, error } = await query;
@@ -40,21 +41,17 @@ export async function canAccessResourceEvents(db, resource, ctx) {
   // Preserve check-event-access's outer gate: ticketless-only bookings never
   // reach session evaluation (even for a session with no tracks).
   if (!ticketIds.length) return false;
-  const sessions = await rows(db.from('complex_event_session').select('id, complex_event_id')
-    .eq('tenant_id', ctx.tenantId).in('id', sessionLinks.map(l => l.session_id)));
-  const tracks = sessions.length ? await rows(db.from('complex_event_session_track')
-    .select('complex_event_session_id, complex_event_track_id')
-    .eq('tenant_id', ctx.tenantId).in('complex_event_session_id', sessions.map(s => s.id))) : [];
-  const tickets = ticketIds.length ? await rows(db.from('complex_event_ticket_class')
-    .select('id, complex_event_id, linked_track_ids, all_tracks')
-    .eq('tenant_id', ctx.tenantId).in('id', ticketIds)) : [];
+  // Shared ticket entitlement rule: tracks AND the ticket's valid days.
+  const coverage = await loadSessionCoverageContext(db, ctx.tenantId, sessionLinks.map(l => l.session_id));
+  const tickets = await loadTicketClassesById(db, ticketIds,
+    { tenantId: ctx.tenantId, columns: 'id, complex_event_id, linked_track_ids, all_tracks' });
   return sessionLinks.some(link => {
-    if (!sessions.some(s => s.id === link.session_id && s.complex_event_id === link.event_id)) return false;
-    const sessionTracks = tracks.filter(t => t.complex_event_session_id === link.session_id).map(t => t.complex_event_track_id);
+    const entry = coverage.get(link.session_id);
+    if (!entry || entry.session.complex_event_id !== link.event_id) return false;
     return complex.filter(b => b.event_id === link.event_id).some(b => {
-      if (!sessionTracks.length || !b.ticket_class_id) return true;
-      const ticket = tickets.find(t => t.id === b.ticket_class_id && t.complex_event_id === link.event_id);
-      return ticket && (ticket.all_tracks || sessionTracks.some(id => (ticket.linked_track_ids || []).includes(id)));
+      if (!b.ticket_class_id) return true;
+      const ticket = tickets.get(b.ticket_class_id);
+      return !!ticket && ticket.complex_event_id === link.event_id && ticketCoversContext(ticket, entry);
     });
   });
 }

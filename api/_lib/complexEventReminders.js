@@ -1,3 +1,5 @@
+import { selectWithTicketDays } from './complexTicketScope.js';
+import { buildSessionTrackLinks, coveredSessions } from '../../shared/complexTicketSessionScope.js';
 // Shared scheduler for complex (multi-day) event reminder emails.
 //
 // Relative reminders are scheduled ONE PER CALENDAR DAY (in the event's
@@ -126,7 +128,7 @@ export async function scheduleComplexEventReminders({
 
     const { data: sessions, error: sessionsError } = await supabase
       .from('complex_event_session')
-      .select('id, title, start_time')
+      .select('id, title, start_time, complex_event_track_id')
       .eq('complex_event_id', eventId)
       .order('start_time', { ascending: true });
 
@@ -135,38 +137,24 @@ export async function scheduleComplexEventReminders({
       return;
     }
 
-    const sessionIds = sessions.map(s => s.id);
     const { data: junctions } = await supabase
       .from('complex_event_session_track')
       .select('complex_event_session_id, complex_event_track_id')
-      .in('complex_event_session_id', sessionIds);
+      .in('complex_event_session_id', sessions.map(s => s.id));
 
-    const sessionTrackMap = {};
-    for (const j of (junctions || [])) {
-      if (!sessionTrackMap[j.complex_event_session_id]) {
-        sessionTrackMap[j.complex_event_session_id] = [];
-      }
-      sessionTrackMap[j.complex_event_session_id].push(j.complex_event_track_id);
-    }
-
-    let accessibleSessions = sessions;
-
+    // Shared ticket entitlement rule: tracks AND valid days (event timezone).
+    let ticketClass = null;
     if (ticketClassId) {
-      const { data: ticketClass } = await supabase
+      ({ data: ticketClass } = await selectWithTicketDays(columns => supabase
         .from('complex_event_ticket_class')
-        .select('id, linked_track_ids, all_tracks')
+        .select(columns)
         .eq('id', ticketClassId)
         .eq('complex_event_id', eventId)
-        .maybeSingle();
-
-      if (ticketClass && !ticketClass.all_tracks && ticketClass.linked_track_ids?.length > 0) {
-        accessibleSessions = sessions.filter(s => {
-          const trackIds = sessionTrackMap[s.id] || [];
-          return trackIds.length === 0 ||
-            trackIds.some(tid => ticketClass.linked_track_ids.includes(tid));
-        });
-      }
+        .maybeSingle(), 'id, linked_track_ids, all_tracks'));
     }
+    const accessibleSessions = coveredSessions(ticketClass || null, sessions, {
+      links: buildSessionTrackLinks(sessions, junctions || []), timezone: complexEvent?.timezone || null,
+    });
 
     const dayAnchors = pickDayAnchorSessions(accessibleSessions, timezone);
 

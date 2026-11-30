@@ -6,6 +6,7 @@ import { isTicketAccessibleToMember, isActiveMemberOfGroup } from './ticketAcces
 import { isTicketVisibleToUser, resolveTicketPrice, parsePricingConfig } from './complexEventPricing.js';
 import { enforceAttendeeJobTitles } from './attendeeJobTitleRequirement.js';
 import { sanitizeOptionSelections, EMPTY_OPTION_SELECTIONS } from './eventOptionSelections.js';
+import { buildSessionTrackLinks, coveredSessions } from '../../shared/complexTicketSessionScope.js';
 
 export const WAITING_ENTRY_FIELDS = 'id,registration_id,tenant_id,event_id,event_kind,booker_member_id,member_id,first_name,last_name,email,job_title,ticket_class_id,ticket_name,advertised_price,currency,session_ids,attendee_details,event_title,event_start_date,event_end_date,event_location,status,created_at,withdrawn_at';
 export const validWaitingId = value => typeof value === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value);
@@ -83,7 +84,7 @@ export async function buildWaitingEntries(db, req, member, request, excluded) {
   if (request.event_kind === 'complex') {
     let cursor;
     for (;;) {
-      let query = db.from('complex_event_session').select('id,title')
+      let query = db.from('complex_event_session').select('id,title,start_time,complex_event_track_id')
         .eq('tenant_id', member.tenant_id).eq('complex_event_id', event.id);
       if (cursor) query = query.gt('id',cursor);
       const result = await query.order('id').limit(200);
@@ -110,6 +111,8 @@ export async function buildWaitingEntries(db, req, member, request, excluded) {
       }
     }
   }
+  const sessionLinks = buildSessionTrackLinks(sessions,
+    [...sessionTracks].flatMap(([sessionId, ids]) => ids.map(trackId => ({ complex_event_session_id: sessionId, complex_event_track_id: trackId }))));
   await enforceAttendeeJobTitles(db, member.tenant_id, request.attendees, request.attendees.length);
   const { data: optionSetting, error: optionError } = await db.from('system_settings').select('setting_value')
     .eq('tenant_id', member.tenant_id).eq('setting_key', 'collect_attendee_options').maybeSingle();
@@ -125,8 +128,10 @@ export async function buildWaitingEntries(db, req, member, request, excluded) {
       organizationTypeViewer,
       memberId: member.id, tenantId: member.tenant_id, ticketTenantId: member.tenant_id,
     }))) fail('You do not have access to this ticket', 403);
-    const allowedSessions = sessions.filter(session => !ticket || ticket.all_tracks ||
-      (ticket.linked_track_ids || []).some(id => (sessionTracks.get(session.id) || []).includes(id)));
+    // Shared ticket entitlement rule: tracks (direct/junction; untracked
+    // sessions are common) AND the ticket's valid days in the event timezone.
+    const allowedSessions = coveredSessions(ticket || null, sessions, { links: sessionLinks, timezone: event.timezone })
+      .map(({ id, title }) => ({ id, title }));
     const selection = attendee.session_ids.length ? attendee.session_ids : allowedSessions.map(s=>s.id);
     for (const id of selection) {
       if (!allowedSessions.some(s=>s.id===id)) fail('Selected session is not available for this ticket');

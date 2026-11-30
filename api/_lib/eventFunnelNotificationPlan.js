@@ -35,7 +35,7 @@ export async function planFunnelNotifications({db,tenantId,event,booking,source,
   const entries=await readFunnelIntegrationRows(db.from(complex?'complex_event_session':'event_agenda_item')
     .select('*').eq(complex?'complex_event_id':'event_id',event.id).order('id'));
   if(entries.some(e=>e.tenant_id&&e.tenant_id!==tenantId))throw new Error('Programme scope changed');
-  const eligible=complex?await loadFunnelSessionScope({db,tenantId,eventId:event.id,ticketClassId:booking.ticket_class_id}):entries;
+  const eligible=complex?await loadFunnelSessionScope({db,tenantId,eventId:event.id,ticketClassId:booking.ticket_class_id,timezone:event.timezone||null}):entries;
   const ids=new Set(eligible.map(s=>s.id));
   const ownedEvent={...event,is_complex:complex},rows=[];
   const add=(email,date,extra={})=>{

@@ -9,6 +9,8 @@ import { deliverZoomConfirmation, validZoomConfirmationOperation } from '../../_
 import { zoomAuthority } from '../../_lib/eventZoomRegistration.js';
 import { listZoomRegistrations, registerWithZoom } from '../../_lib/zoomRegistration.js';
 import { enqueueZoomJob, latestZoomJob } from '../../_lib/zoomRegistrationJobs.js';
+import { loadEventTimezones, selectWithTicketDays } from '../../_lib/complexTicketScope.js';
+import { ticketCoversSession } from '../../../shared/complexTicketSessionScope.js';
 
 // Loads a zoom_webinar / zoom_meeting row from the local table by its PK.
 // Returns the cached row including the external Zoom resource ID + URLs +
@@ -45,8 +47,8 @@ function externalZoomIdFromLocal(table, row) {
   return row[table === 'zoom_webinar' ? 'zoom_webinar_id' : 'zoom_meeting_id'] || null;
 }
 
-// A booking impacts a session if its ticket grants access to a track that
-// includes the session, OR the ticket has all_tracks=true.
+// A booking impacts a session if its ticket covers the session under the
+// shared ticket entitlement rule (tracks AND valid days).
 async function resolveSessionScopedBookings(session, tenantId) {
   const { data: stRows, error: trackError } = await supabase
     .from('complex_event_session_track')
@@ -54,20 +56,23 @@ async function resolveSessionScopedBookings(session, tenantId) {
     .eq('complex_event_session_id', session.id)
     .eq('tenant_id', tenantId);
   if (trackError) throw new Error('Session track lookup failed');
-  const trackIds = (stRows || []).map(r => r.complex_event_track_id).filter(Boolean);
+  const trackIds = new Set((stRows || []).map(r => r.complex_event_track_id).filter(Boolean));
+  if (session.complex_event_track_id) trackIds.add(session.complex_event_track_id);
 
-  const { data: tcRows, error: ticketError } = await supabase
+  const { data: tcRows, error: ticketError } = await selectWithTicketDays(columns => supabase
     .from('complex_event_ticket_class')
-    .select('id, all_tracks, linked_track_ids')
+    .select(columns)
     .eq('complex_event_id', session.complex_event_id)
-    .eq('tenant_id', tenantId);
+    .eq('tenant_id', tenantId), 'id, all_tracks, linked_track_ids');
   if (ticketError) throw new Error('Session ticket lookup failed');
 
-  const matchingTcIds = (tcRows || []).filter(tc => {
-    if (tc.all_tracks) return true;
-    const linked = Array.isArray(tc.linked_track_ids) ? tc.linked_track_ids : [];
-    return linked.some(tid => trackIds.includes(tid));
-  }).map(tc => tc.id);
+  // The event timezone is only needed to place the session on a day.
+  const timezone = (tcRows || []).some(tc => tc.all_days === false)
+    ? (await loadEventTimezones(supabase, [session.complex_event_id], tenantId)).get(session.complex_event_id)
+    : null;
+  const matchingTcIds = (tcRows || [])
+    .filter(tc => ticketCoversSession(tc, session, { trackIds, timezone }))
+    .map(tc => tc.id);
 
   if (matchingTcIds.length === 0) return [];
 
@@ -110,7 +115,7 @@ export default async function handler(req, res) {
     try {
     const { data: session } = await supabase
       .from('complex_event_session')
-      .select('id, complex_event_id, tenant_id, zoom_meeting_id, zoom_webinar_id')
+      .select('id, complex_event_id, tenant_id, zoom_meeting_id, zoom_webinar_id, start_time, complex_event_track_id')
       .eq('id', id).eq('tenant_id', tenantId).single();
     if (!session) return res.status(404).json({ error: 'Session not found' });
     const bookings = await resolveSessionScopedBookings(session, tenantId);

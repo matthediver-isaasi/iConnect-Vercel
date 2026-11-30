@@ -16,6 +16,7 @@ import {
 } from './resourceCategoryAccess.js';
 import { evaluateGalleryAccessPolicy } from './galleryAccessPolicy.js';
 import { buildIEditGenerationSnapshot, isCurrentIEditChunk } from './memberContentIEditGeneration.js';
+import { resolveBookingSessions, loadSessionCoverageContext, loadTicketClassesById, ticketCoversContext } from './complexTicketScope.js';
 
 const MAX_PRE_RANK_PDF_CHUNKS = 400;
 const MAX_PRE_RANK_PDF_SOURCES = 200;
@@ -112,53 +113,11 @@ export async function resolveAccessibleSessionIds({ supabase, tenantId, member }
     columns: 'id, event_id, ticket_class_id',
   });
   if (bookingError) throw bookingError;
-  const eventIds = [...new Set((bookings || []).map((booking) => booking.event_id).filter(Boolean))];
-  if (!eventIds.length) return new Set();
-  const ticketClassIds = [...new Set(
-    (bookings || []).map((booking) => booking.ticket_class_id).filter(Boolean)
-  )];
-  const [sessionsResult, ticketClassesResult] = await Promise.all([
-    supabase
-      .from('complex_event_session')
-      .select('id, event_id, complex_event_track_id')
-      .eq('tenant_id', tenantId)
-      .in('event_id', eventIds),
-    ticketClassIds.length
-      ? supabase
-        .from('complex_event_ticket_class')
-        .select('id, linked_track_ids, all_tracks')
-        .eq('tenant_id', tenantId)
-        .in('id', ticketClassIds)
-      : Promise.resolve({ data: [], error: null }),
-  ]);
-  if (sessionsResult.error) throw sessionsResult.error;
-  if (ticketClassesResult.error) throw ticketClassesResult.error;
-  const ticketClasses = new Map(
-    (ticketClassesResult.data || []).map((ticketClass) => [ticketClass.id, ticketClass])
-  );
-  const bookingsByEvent = new Map();
-  for (const booking of bookings || []) {
-    if (!bookingsByEvent.has(booking.event_id)) bookingsByEvent.set(booking.event_id, []);
-    bookingsByEvent.get(booking.event_id).push(booking);
-  }
+  if (!(bookings || []).some((booking) => booking.event_id)) return new Set();
+  // Shared ticket entitlement rule (tracks AND valid days), as My Tickets.
+  const byBooking = await resolveBookingSessions(supabase, tenantId, bookings || []);
   const allowed = new Set();
-  for (const session of sessionsResult.data || []) {
-    const eventBookings = bookingsByEvent.get(session.event_id) || [];
-    if (eventBookings.some((booking) => {
-      const ticket = booking.ticket_class_id
-        ? ticketClasses.get(booking.ticket_class_id)
-        : null;
-      return (
-        !ticket ||
-        ticket.all_tracks === true ||
-        !Array.isArray(ticket.linked_track_ids) ||
-        ticket.linked_track_ids.length === 0 ||
-        ticket.linked_track_ids.includes(session.complex_event_track_id)
-      );
-    })) {
-      allowed.add(session.id);
-    }
-  }
+  for (const sessions of Object.values(byBooking)) for (const session of sessions) allowed.add(session.id);
   return allowed;
 }
 
@@ -214,30 +173,11 @@ async function resolveLinkedSessionEntitlements({ supabase, tenantId, member, re
   });
   if (bookingError) throw bookingError;
   const ticketClassIds = [...new Set((bookings || []).map((row) => row.ticket_class_id).filter(Boolean))];
-  const [classesRes, tracksRes] = await Promise.all([
-    ticketClassIds.length
-      ? supabase
-        .from('complex_event_ticket_class')
-        .select('id, linked_track_ids, all_tracks')
-        .eq('tenant_id', tenantId)
-        .in('id', ticketClassIds)
-      : Promise.resolve({ data: [], error: null }),
-    supabase
-      .from('complex_event_session_track')
-      .select('complex_event_session_id, complex_event_track_id')
-      .eq('tenant_id', tenantId)
-      .in('complex_event_session_id', sessionIds),
+  // Shared ticket entitlement rule: tracks AND the ticket's valid days.
+  const [classes, coverage] = await Promise.all([
+    loadTicketClassesById(supabase, ticketClassIds, { tenantId }),
+    loadSessionCoverageContext(supabase, tenantId, sessionIds),
   ]);
-  if (classesRes.error) throw classesRes.error;
-  if (tracksRes.error) throw tracksRes.error;
-  const classes = new Map((classesRes.data || []).map((row) => [row.id, row]));
-  const tracksBySession = new Map();
-  for (const track of tracksRes.data || []) {
-    if (!tracksBySession.has(track.complex_event_session_id)) {
-      tracksBySession.set(track.complex_event_session_id, new Set());
-    }
-    tracksBySession.get(track.complex_event_session_id).add(track.complex_event_track_id);
-  }
   const bookingsByEvent = new Map();
   for (const booking of bookings || []) {
     if (!bookingsByEvent.has(booking.event_id)) bookingsByEvent.set(booking.event_id, []);
@@ -245,14 +185,13 @@ async function resolveLinkedSessionEntitlements({ supabase, tenantId, member, re
   }
   const allowed = new Set();
   for (const entry of entries) {
+    const context = coverage.get(entry.session_id);
+    if (!context || context.session.complex_event_id !== entry.event_id) continue;
     const bookingsForEvent = bookingsByEvent.get(entry.event_id) || [];
-    const tracks = tracksBySession.get(entry.session_id) || new Set();
     if (bookingsForEvent.some((booking) => {
-      if (!booking.ticket_class_id || tracks.size === 0) return true;
+      if (!booking.ticket_class_id) return true;
       const ticket = classes.get(booking.ticket_class_id);
-      return ticket?.all_tracks === true ||
-        (Array.isArray(ticket?.linked_track_ids) &&
-          ticket.linked_track_ids.some((trackId) => tracks.has(trackId)));
+      return !!ticket && ticketCoversContext(ticket, context);
     })) allowed.add(entry.session_id);
   }
   return allowed;

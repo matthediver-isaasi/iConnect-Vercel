@@ -1,4 +1,5 @@
 import { fetchTrainingAgendaLines } from './trainingAgenda.js';
+import { coveredSessions } from '../../shared/complexTicketSessionScope.js';
 import { followUpTargets, followUpSnapshot, followUpBookingEligible } from './eventFollowUpTargets.js';
 
 export async function followUpPages(client, table, filter) {
@@ -31,15 +32,13 @@ export function accessibleFollowUpEntries(event, booking, programme) {
   if (!event.is_complex) return programme.entries.map(e => e.id);
   const ticket = programme.tickets.find(t => t.id === booking.ticket_class_id);
   if (!ticket) return [];
-  if (ticket.all_tracks === true) return programme.entries.map(e => e.id);
   const links = ticket.linked_track_ids;
-  if (ticket.all_tracks !== false || !Array.isArray(links) || !links.length
-    || links.some(id => !programme.tracks.some(t => t.id === id))) return [];
-  return programme.entries.filter(e => {
-    const ids = [...new Set([e.complex_event_track_id,
-      ...programme.junctions.filter(j => j.complex_event_session_id === e.id).map(j => j.complex_event_track_id)].filter(Boolean))];
-    return ids.length === 0 || ids.some(id => links.includes(id));
-  }).map(e => e.id);
+  // Follow-ups stay fail-closed on malformed or dangling track choices.
+  if (ticket.all_tracks !== true && (ticket.all_tracks !== false || !Array.isArray(links) || !links.length
+    || links.some(id => !programme.tracks.some(t => t.id === id)))) return [];
+  // Shared ticket entitlement rule: tracks AND valid days (event timezone).
+  return coveredSessions(ticket, programme.entries, { junctions: programme.junctions, timezone: event.timezone })
+    .map(e => e.id);
 }
 
 export async function loadFollowUpEvent(client, eventId) {

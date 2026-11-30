@@ -330,6 +330,11 @@ export default function EventCheckIn() {
                     <div className="text-xs text-muted-foreground">{formatDate(resolved.checkedInAt)}</div>
                   )}
                 </div>
+              ) : resolved.sessionEntitled === false ? (
+                <div className="rounded-md border border-amber-200 bg-amber-50 p-4 text-center space-y-1 dark:border-amber-900 dark:bg-amber-950/30" data-testid="status-not-entitled">
+                  <div className="font-medium text-amber-800 dark:text-amber-100">Not valid for this session</div>
+                  <div className="text-xs text-muted-foreground">This attendee's ticket does not cover this session's track or day.</div>
+                </div>
               ) : (
                 <Button className="w-full" onClick={handleMark} disabled={marking} data-testid="button-mark-attended">
                   {marking ? <Loader2 className="h-4 w-4 animate-spin" /> : <CheckCircle2 className="h-4 w-4" />}

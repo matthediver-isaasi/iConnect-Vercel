@@ -67,9 +67,29 @@ import { getSeatStatusLabels } from "@/lib/seatStatusLabels";
 import { allocationCartUnitPrice, normalizeAllocationContext } from "@/lib/eventAllocation.mjs";
 import { useTicketReleaseClock } from "@/hooks/useTicketReleaseClock";
 import { isTicketReleased, isTicketClosed, ticketReleaseMessage } from "../../../shared/ticketRelease.js";
+import { sessionsCoveredByAnyTicket, ticketDaysLabel } from "../../../shared/complexTicketSessionScope.js";
 
+
+function TicketDaysIndicator({ ticket }) {
+  if (ticket?.all_days !== false) return null;
+  return (
+    <div className="flex items-center gap-1 mt-1.5" data-testid={`ticket-days-${ticket.id}`}>
+      <CalendarDays className="w-3 h-3 text-slate-400 shrink-0" />
+      <span className="text-[11px] text-slate-600">{ticketDaysLabel(ticket)}</span>
+    </div>
+  );
+}
 
 function TrackAccessIndicator({ ticket, tracks }) {
+  return (
+    <>
+      <TrackAccessBadges ticket={ticket} tracks={tracks} />
+      <TicketDaysIndicator ticket={ticket} />
+    </>
+  );
+}
+
+function TrackAccessBadges({ ticket, tracks }) {
   if (!tracks?.length) return null;
 
   const trackMap = {};
@@ -1555,9 +1575,8 @@ export function ComplexEventDetailExperience({
     [sessions, event]
   );
 
-  const accessibleTrackNames = useMemo(() => {
+  const scheduleTicketScope = useMemo(() => {
     const eventTracks = event?.tracks || [];
-    if (eventTracks.length === 0) return null;
 
     let pConfig = event?.pricing_config;
     if (typeof pConfig === 'string') {
@@ -1568,7 +1587,7 @@ export function ComplexEventDetailExperience({
       id: String(tc.id),
       price: Number(tc.price) || 0
     }));
-    if (allTickets.length === 0) return pConfig?.ticket_classes_configured === true ? new Set() : null;
+    if (allTickets.length === 0) return pConfig?.ticket_classes_configured === true ? { names: new Set(), tickets: [] } : null;
 
     const isGuest = !memberInfo;
     const userRoleId = memberInfo?.role_id;
@@ -1601,17 +1620,17 @@ export function ComplexEventDetailExperience({
       return roleMatches || groupMatches;
     });
 
-    if (visibleTickets.length === 0) return new Set();
+    if (visibleTickets.length === 0) return { names: new Set(), tickets: [] };
 
     const hasAllTracksTicket = visibleTickets.some(tc => tc.all_tracks);
-    if (hasAllTracksTicket) return null;
+    if (hasAllTracksTicket || eventTracks.length === 0) return { names: null, tickets: visibleTickets };
 
     const accessibleIds = new Set();
     visibleTickets.forEach(tc => {
       (tc.linked_track_ids || []).forEach(id => accessibleIds.add(String(id)));
     });
 
-    if (accessibleIds.size === 0) return new Set();
+    if (accessibleIds.size === 0) return { names: new Set(), tickets: visibleTickets };
 
     const trackIdToName = {};
     eventTracks.forEach(t => { trackIdToName[String(t.id)] = t.name; });
@@ -1622,17 +1641,20 @@ export function ComplexEventDetailExperience({
       if (name) names.add(name);
     });
 
-    return names;
+    return { names, tickets: visibleTickets };
   }, [event, memberInfo, userMemberGroupIds, allocationContext]);
+  const accessibleTrackNames = scheduleTicketScope ? scheduleTicketScope.names : null;
 
+
+
+  // Shared ticket entitlement rule: a session is shown when at least one
+  // ticket the viewer can buy covers it (tracks AND valid days).
   const filteredSessions = useMemo(() => {
-    if (!accessibleTrackNames) return sessions;
-    return sessions.filter(s => {
-      const names = s.track_names || (s.track_name ? [s.track_name] : []);
-      if (names.length === 0) return true;
-      return names.some(n => accessibleTrackNames.has(n));
-    });
-  }, [sessions, accessibleTrackNames]);
+    if (!scheduleTicketScope) return sessions;
+    // The public sessions API returns the union of direct and junction track
+    // IDs, so coverage is matched by ID exactly as the server does.
+    return sessionsCoveredByAnyTicket(scheduleTicketScope.tickets, sessions, event?.timezone);
+  }, [sessions, scheduleTicketScope, event]);
 
   // Task #3266: detect non-consecutive event days (all sessions, not
   // track-filtered) so the header drops the misleading end date.

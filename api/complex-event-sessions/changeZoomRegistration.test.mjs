@@ -1,6 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { loadEventTimezones, selectWithTicketDays } from '../_lib/complexTicketScope.js';
+import { ticketCoversSession } from '../../shared/complexTicketSessionScope.js';
 const source = readFileSync(new URL('./[id]/change-zoom.js',import.meta.url),'utf8')
   .replace(/import[\s\S]*?from\s+['"][^'"]+['"];?/g,'').replace('export default async function handler','return async function handler');
 async function run({same=true,afterBookingId=null,registerNew=true,cancelOld=true,resendConfirmations=false}={}) {
@@ -13,9 +15,9 @@ async function run({same=true,afterBookingId=null,registerNew=true,cancelOld=tru
     :slice?rows.slice(slice[0],slice[1]+1):rows;
     return Promise.resolve({data,error:null}).then(resolve);}};
     for(const op of ['select','eq','in','order','single','maybeSingle','update','range'])chain[op]=(...args)=>{if(op==='update')writes.push([table,args[0]]);if(op==='range')slice=args;return chain;};return chain;}};
-  const handler=new Function('supabase','getTenantContext','hasAdminAccess','cancelZoomRegistrant','cancelZoomMeetingRegistrant','zoomAuthority','listZoomRegistrations','registerWithZoom','sendConfirmationEmailsFromTemplate',source)(
+  const handler=new Function('supabase','getTenantContext','hasAdminAccess','cancelZoomRegistrant','cancelZoomMeetingRegistrant','zoomAuthority','listZoomRegistrations','registerWithZoom','sendConfirmationEmailsFromTemplate','loadEventTimezones','selectWithTicketDays','ticketCoversSession',source)(
     db,async()=>({isAuthenticated:true,tenantId:'tenant'}),async()=>true,async()=>{cancelled++;return true;},async()=>{cancelled++;return true;},
-    async()=>({kind:'meetings',id:'123',token:'t',live:{registration_required:true}}),async()=>new Map(),async()=>{registered++;return {success:true,outcome:'existing',already_registered:true,join_url:'personal'};},async()=>[]);
+    async()=>({kind:'meetings',id:'123',token:'t',live:{registration_required:true}}),async()=>new Map(),async()=>{registered++;return {success:true,outcome:'existing',already_registered:true,join_url:'personal'};},async()=>[],loadEventTimezones,selectWithTicketDays,ticketCoversSession);
   const res={status(n){this.code=n;return this;},json(d){this.body=d;return this;}};
   await handler({method:'POST',query:{id:'session'},body:{zoom_meeting_id:'local',afterBookingId,registerNew,cancelOld,resendConfirmations}},res);
   return {res,writes,cancelled,registered};

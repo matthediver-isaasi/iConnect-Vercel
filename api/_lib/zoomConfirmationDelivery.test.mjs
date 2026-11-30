@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { deliverZoomConfirmation, validZoomConfirmationOperation } from './zoomConfirmationDelivery.js';
 import { createZoomOperation, runZoomOperation } from '../../client/src/components/events/changeZoomWorkflow.mjs';
+import { loadEventTimezones, selectWithTicketDays } from './complexTicketScope.js';
+import { ticketCoversSession } from '../../shared/complexTicketSessionScope.js';
 
 const operationId = '00000000-0000-4000-8000-000000000001';
 function ledger() {
@@ -101,6 +103,7 @@ for (const scope of ['event','session']) {
       zoomAuthority:async()=>({live:{registration_required:registrationRequired},kind:'meetings',id:'123'}),
       enqueueZoomJob:async ({body})=>({id:body.requestKey,status:'queued'}),
       validZoomConfirmationOperation, deliverZoomConfirmation,
+      loadEventTimezones, selectWithTicketDays, ticketCoversSession,
       sendConfirmationEmailsFromTemplate:async()=>{
         sends++; if (hold) await hold; return [{success:true}];
       },
