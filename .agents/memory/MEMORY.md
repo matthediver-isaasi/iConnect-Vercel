@@ -107,8 +107,7 @@
 - [Email column release gate](email-column-release-gate.md) — received-client approval and its CSS-evidence waiver; browser tests alone are not Gmail/Outlook proof.
 - [Transactional preference identity](transactional-preference-boundary.md) — personalization identity is not recipient authority; resolve after the final envelope and footer, separate from campaigns.
 - [Relationship report compatibility](relationship-report-compatibility.md) — saved semantics stay versioned; row-relative counts and native indexed cursors prevent sibling mixing and full-graph sorts.
-- [Verification boundaries](browser-verification-index.md) — isolated tests vs production checks, browser route contracts, parallel output, and animation-safe assertions.
-- [Validation registration](validation-registration-startup.md) — named checks may be added to default startup automatically; retain application-only Run behavior.
+- [Verification](browser-verification-index.md) / [registration](validation-registration-startup.md) — isolated vs live checks, browser contracts; keep Run application-only.
 - [Provider replay outcomes](provider-replay-outcomes.md) — webhook acknowledgement is not recovery success; conflicts and retryable child outcomes must remain visible.
 - [Payment return navigation](payment-return-navigation.md) — checkout departure/return must share browsing context; relay only to the initiating form instance and preserve ordinary encoded query values.
 - [PostgREST literal-star searches](postgrest-literal-star-search.md) — LIKE/ILIKE rewrites even escaped stars; literal-text search needs a different operator for that case.
@@ -196,6 +195,5 @@
 - [Mobile Expo check-in subproject](mobile-expo-subproject.md) — pnpm checks run in mobile/; tests outside src/; never send `token` in non-mark POSTs.
 - [Badge renderer rasterising](badge-renderer-rasterising.md) — mm SVGs get density twice in libvips; PNG text uses bundled outlines, never system fonts.
 - [Complex ticket session scope](complex-ticket-session-scope.md) — one shared tracks-AND-days rule; admission uses current coverage, public matches by track ID.
-- [Print station hub protocol](print-station-protocol.md) — realtime is wake-up only; hub JWT role needs SUPABASE_JWT_SECRET; print never affects check-in.
-- [Raspberry Pi Print Hub](print-hub-service.md) — standalone print-hub/ package; vendored renderer drift check; isolated regression runner blocks its socket tests.
+- [Print Hub service](print-hub-service.md) / [protocol](print-station-protocol.md) — renderer drift and isolated socket tests; realtime is wake-up only.
 - [News slugs not unique](news-slug-duplicates.md) — draft copies can share a published slug; filter visibility before choosing a row.

@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { useTicketConfirmation } from '@/components/booking/useTicketConfirmation';
 import { Badge } from '@/components/ui/badge';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -49,16 +50,22 @@ export default function ComplexFunnelTicketChoice({
   useEffect(() => { onReadyChange?.(ready); }, [ready]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const choose = ticket => {
-    if (disabled) return;
+    if (disabled || isSoldOut(ticket) || isRestricted(ticket) || isReleaseBlocked(ticket)) return;
     const base = memberInfo ? memberSelfAttendee(memberInfo, organizationInfo, current) : guest;
     setCart(() => chooseFunnelTicket(ticket, base));
   };
+  const ticketPrompt = useTicketConfirmation({
+    scope: JSON.stringify([eventId, memberInfo?.id]),
+    tickets,
+    isAvailable: ticket => !disabled && !isSoldOut(ticket) && !isRestricted(ticket) && !isReleaseBlocked(ticket),
+  });
   const update = patch => {
     if (!memberInfo) setGuest(previous => ({ ...previous, ...patch }));
     setCart(previous => updateFunnelAttendee(previous, patch));
   };
 
   return <div className="space-y-5" data-testid="funnel-ticket-choice">
+    {ticketPrompt.dialog}
     <fieldset className="space-y-3" disabled={disabled}>
       <legend className="mb-2 text-sm font-medium">Choose your ticket</legend>
       {tickets.map(ticket => {
@@ -73,7 +80,7 @@ export default function ComplexFunnelTicketChoice({
         return <label key={id} data-testid={`funnel-ticket-${id}`}
           className={`flex items-start gap-3 rounded-md border p-3 transition-colors ${selected ? 'border-indigo-400 bg-indigo-50/60' : 'border-slate-200'} ${unavailable ? 'cursor-not-allowed opacity-60' : 'cursor-pointer hover:border-indigo-300'}`}>
           <input type="radio" name={`funnel-ticket-${eventId}`} className="mt-1 h-4 w-4 accent-indigo-600"
-            checked={selected} disabled={unavailable} onChange={() => choose(ticket)} />
+            checked={selected} disabled={unavailable} onChange={() => ticketPrompt.request(ticket, choose)} />
           <span className="min-w-0 flex-1">
             <span className="flex flex-wrap items-center gap-2 text-sm font-medium text-slate-900">
               {ticket.name}

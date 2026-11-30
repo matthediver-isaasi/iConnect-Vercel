@@ -2,6 +2,9 @@
   "name": "ComplexEventTicketClass",
   "type": "object",
   "properties": {
+    "confirmation_explainer": { "type": "string", "default": "", "description": "Optional plain-text self-declaration shown before interactive ticket selection" },
+    "confirmation_positive_label": { "type": "string", "default": "Confirm" },
+    "confirmation_negative_label": { "type": "string", "default": "Cancel" },
     "organization_type_enabled": { "type": "boolean", "default": false },
     "organization_type_field_id": { "type": ["string", "null"], "format": "uuid" },
     "organization_type_values": { "type": "array", "items": { "type": "string" }, "default": [] },

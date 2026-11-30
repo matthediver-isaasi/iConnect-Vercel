@@ -1,3 +1,5 @@
+import TicketConfirmationFields from "@/components/events/TicketConfirmationFields";
+import { ticketConfirmation, serializeTicketConfirmation, validateTicketConfirmations } from "@shared/ticketConfirmation.js";
 import BadgePrintingSettings from "@/components/print-stations/BadgePrintingSettings";
 import RegistrationAssociationConfig from "@/components/events/RegistrationAssociationConfig";
 import SessionCategoryBadges from "@/components/events/SessionCategoryBadges";
@@ -1193,6 +1195,7 @@ export default function CreateComplexEvent() {
     if (isEditMode && existingTicketClasses.length > 0 && !ticketsInitialized) {
       const loaded = existingTicketClasses.map(tc => ({
         ...hydrateTicketRelease(tc),
+        ...ticketConfirmation(tc),
         _localId: tc.id,
         _dbId: tc.id,
         name: tc.name || "",
@@ -1919,7 +1922,7 @@ export default function CreateComplexEvent() {
       toast.error("Event title is required");
       return;
     }
-    const releaseErrors = validateTicketReleases(ticketClasses);
+    const releaseErrors = [...validateTicketReleases(ticketClasses), ...validateTicketConfirmations(ticketClasses)];
     if (releaseErrors.length > 0) {
       toast.error(releaseErrors[0]);
       setActiveSection("tickets");
@@ -2345,6 +2348,7 @@ export default function CreateComplexEvent() {
         const ticket = ticketClasses[ti];
         const tcPayload = {
           ...serializeTicketRelease(ticket),
+          ...serializeTicketConfirmation(ticket),
           ...ticketMemberPolicy(isGroupLimited ? { ...ticket, create_member_records: false, auto_create_guest_accounts: false, new_member_role_id: null } : ticket),
           complex_event_id: eventId,
           name: ticket.name || "Standard Ticket",
@@ -4285,6 +4289,7 @@ export default function CreateComplexEvent() {
                       )}
 
                       <PublicTicketMemberFields ticket={ticket} eventId={editId} eventType="complex" groupId={lockedGroupId} roles={roles} onChange={patch => setTicketClasses(prev => prev.map(t => t._localId === ticket._localId ? { ...t, ...patch } : t))} />
+                      <TicketConfirmationFields ticket={ticket} onChange={patch => setTicketClasses(prev => prev.map(t => t._localId === ticket._localId ? { ...t, ...patch } : t))} />
                       <TicketReleaseFields
                         ticket={ticket}
                         eventTimezone={formData.timezone}

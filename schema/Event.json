@@ -83,6 +83,9 @@
                 "format": "uuid",
                 "description": "Base role for newly created contacts, separate from ticket eligibility roles"
               },
+              "confirmation_explainer": { "type": "string", "default": "", "description": "Optional plain-text self-declaration before ticket selection" },
+              "confirmation_positive_label": { "type": "string", "default": "Confirm" },
+              "confirmation_negative_label": { "type": "string", "default": "Cancel" },
               "release_at": {
                 "type": ["string", "null"],
                 "format": "date-time",

@@ -1,3 +1,5 @@
+import TicketConfirmationFields from "@/components/events/TicketConfirmationFields";
+import { serializeTicketConfirmation, validateTicketConfirmations } from "@shared/ticketConfirmation.js";
 import RegistrationAssociationConfig from "@/components/events/RegistrationAssociationConfig";
 import EventCapacitySummary from "@/components/events/EventCapacitySummary";
 import { serializeItemCpdPoints } from "@/lib/itemCpdPoints";
@@ -968,6 +970,7 @@ export default function CreateEvent() {
     const errors = [];
     errors.push(...validateRegistrationAssociationConfig(formData.registration_association_config, roles));
     errors.push(...validateTicketReleases(isProgramEvent ? [] : ticketClasses));
+    errors.push(...validateTicketConfirmations(isProgramEvent ? [] : ticketClasses));
     errors.push(...validateTicketMemberPolicies(isProgramEvent || isGroupLimited ? [] : ticketClasses, roles));
     errors.push(...validateEventCpdPointsConfig(cpdPointsConfig, isProgramEvent ? [] : ticketClasses));
     errors.push(...validateEventCpdCertificateConfig(cpdCertificateConfig, isProgramEvent ? [] : ticketClasses));
@@ -1263,6 +1266,7 @@ export default function CreateEvent() {
       const formattedTicketClasses = ticketClasses.map(ticket => {
         const ticketData = {
           ...serializeTicketRelease(ticket),
+          ...serializeTicketConfirmation(ticket),
           ...ticketMemberPolicy(isGroupLimited ? { ...ticket, create_member_records: false, auto_create_guest_accounts: false, new_member_role_id: null } : ticket),
           id: ticket.id,
           name: ticket.name,
@@ -2710,6 +2714,7 @@ export default function CreateEvent() {
 
                         {/* Ticket Availability */}
                         <PublicTicketMemberFields ticket={ticket} groupId={groupId} roles={roles} onChange={patch => setTicketClasses(prev => prev.map(t => t.id === ticket.id ? { ...t, ...patch } : t))} />
+                        <TicketConfirmationFields ticket={ticket} onChange={patch => setTicketClasses(prev => prev.map(t => t.id === ticket.id ? { ...t, ...patch } : t))} />
                         <TicketReleaseFields
                           ticket={ticket}
                           eventTimezone={effectiveTimezone}

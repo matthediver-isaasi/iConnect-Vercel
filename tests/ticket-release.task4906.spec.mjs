@@ -6,6 +6,8 @@ import { simpleEvent, complexEvent } from './fixtures/task-4629-event-display.fi
 import { createLegacySimpleHarness } from './fixtures/ticketReleaseLegacyHandlers.mjs';
 
 const stubs = {
+  'EventInvoiceAddressStep': `export const useEventInvoiceAddress = () => ({ collect: async () => undefined, markDeferred: () => {}, step: null });`,
+  '@/hooks/useUnifiedBookingCapability': `export const useUnifiedBookingCapability = () => ({ data: { version: 2, enabled: false } });`,
   '@/components/auth/useEventLogin': `export const useEventLogin = () => ({ openLogin: () => {}, loginModal: null });`,
   '@stripe/stripe-js': `export const loadStripe = async () => ({});`,
   '@stripe/react-stripe-js': `
@@ -47,6 +49,7 @@ const stubs = {
       listSystemSettings: async () => [],
       getSystemSetting: async () => null,
       getEventSponsors: async () => ({ sponsors: [], categories: [], assignments: [] }),
+      getEventAwards: async () => [],
       getEventAllocationContext: async () => window.fixture.allocation ? {
         id: 'allocation-fixture', event_id: window.fixture.event.id, ticket_class_id: 'future',
         delegate_email: 'allocated@example.invalid', delegate_first_name: 'Allocated',
@@ -133,7 +136,7 @@ const message = 'Tickets available from 1 June 2026 at 10:01 (Europe/London)';
 async function mount(page, {
   complex = false, embedded = false, tickets = [upcoming], allocation = false,
   legacy = null, price = 0, backendEnabled = false, group = false, publicFlag = true, signedIn = false, activeGroup = false,
-  memberRoleId = null,
+  memberRoleId = null, funnel = false,
 } = {}) {
   page.on('pageerror', error => console.error('Isolated event fixture:', error.message));
   const event = (complex ? complexEvent : simpleEvent)('release-fixture', 'hidden', 'hidden');
@@ -169,9 +172,11 @@ async function mount(page, {
     }));
     window.fetch = async (_url, options = {}) => {
       if ((options.method || 'GET') !== 'GET') throw new Error('Fixture rejects all network writes');
-      return new Response('[]', { headers: { 'Content-Type': 'application/json' } });
+      return new Response(String(_url).includes('/api/event-funnels/entry')
+        ? JSON.stringify(window.fixture.funnel ? { active: true, routing: 'ticket' } : { active: false, outcome: 'normal', reason: 'disabled' }) : '[]',
+        { headers: { 'Content-Type': 'application/json' } });
     };
-  }, { event, complex, embedded, allocation, member, backendEnabled, activeGroup });
+  }, { event, complex, embedded, allocation, member, backendEnabled, activeGroup, funnel });
   await page.addScriptTag({ content: script });
 }
 
@@ -406,3 +411,163 @@ test('Canvas registration wrapper delegates to the same release-aware experience
   expect(source).toContain('simpleExperience: SimpleExperience = EventDetailsExperience');
   expect(source).toContain('complexExperience: ComplexExperience = ComplexEventDetailExperience');
 });
+
+const declaration = { ...available, id: 'declaration', name: 'Adult ticket', is_default: true,
+  confirmation_explainer: 'Please confirm your age.\n<img src=x onerror=alert(1)>',
+  confirmation_positive_label: 'I am over 18', confirmation_negative_label: 'I am not yet 18' };
+
+for (const complex of [false, true]) {
+  for (const signedIn of [false, true]) {
+    for (const funnel of [false, true]) {
+      test(`confirmation ${complex ? 'complex' : 'standard'} ${signedIn ? 'member' : 'guest'} ${funnel ? 'funnel' : 'ordinary'} commits only after affirmation`, async ({ page }) => {
+        await page.setViewportSize({ width: signedIn ? 1280 : 390, height: 844 });
+        await mount(page, { complex, signedIn, funnel, tickets: [declaration] });
+        const prompt = page.getByTestId('ticket-confirmation-dialog');
+        const control = complex ? funnel ? page.getByTestId('funnel-ticket-declaration').locator('input')
+          : page.getByTestId('button-add-attendee-declaration') : page.locator('#ticket-declaration');
+        await expect(prompt).toHaveCount(0);
+        if (!complex || funnel) await expect(control).not.toBeChecked();
+        await control.focus();
+        await control.press('Space');
+        await expect(prompt).toBeVisible();
+        await expect(prompt).toContainText(declaration.confirmation_explainer);
+        await expect(prompt.locator('img')).toHaveCount(0);
+        if (!complex || funnel) await expect(control).not.toBeChecked();
+        await prompt.getByRole('button', { name: declaration.confirmation_negative_label, exact: true }).click();
+        await expect(prompt).toHaveCount(0);
+        await expect(control).toBeFocused();
+        if (!complex || funnel) await expect(control).not.toBeChecked();
+        await page.waitForTimeout(100);
+        await expect(prompt).toHaveCount(0);
+        await control.click();
+        await page.keyboard.press('Escape');
+        await expect(prompt).toHaveCount(0);
+        await expect(control).toBeFocused();
+        await control.click();
+        await expect(prompt).toBeVisible();
+        const bounds = await prompt.boundingBox();
+        expect(bounds.width).toBeLessThanOrEqual(signedIn ? 1280 : 390);
+        await prompt.getByRole('button', { name: declaration.confirmation_positive_label, exact: true }).click();
+        await expect(prompt).toHaveCount(0);
+        if (!complex || funnel) await expect(control).toBeChecked();
+        else {
+          const attendee = page.getByRole('dialog');
+          await expect(attendee).toContainText('Add Attendee');
+          if (signedIn) {
+            await page.getByTestId('button-register-myself').click();
+            await expect(page.getByTestId('cart-summary')).toContainText('legacy@example.invalid');
+          } else {
+            await page.getByTestId('input-external-first-name').fill('Guest');
+            await page.getByTestId('input-external-last-name').fill('Attendee');
+            await page.getByTestId('input-external-email').fill('guest@example.invalid');
+            await page.getByTestId('button-add-external').click();
+            await expect(page.getByTestId('cart-summary')).toContainText('guest@example.invalid');
+          }
+        }
+        expect(await page.evaluate(() => window.fixture.calls.filter(call =>
+          /Booking|PaymentIntent/.test(call.name)))).toEqual([]);
+      });
+    }
+  }
+}
+
+for (const complex of [false, true]) {
+  test(`confirmation ${complex ? 'complex funnel' : 'standard'} preserves previous choice and invalidates changed pending configuration`, async ({ page }) => {
+    await mount(page, { complex, funnel: complex, tickets: [available, declaration] });
+    const ordinary = complex ? page.getByTestId('funnel-ticket-available').locator('input') : page.locator('#ticket-available');
+    const guarded = complex ? page.getByTestId('funnel-ticket-declaration').locator('input') : page.locator('#ticket-declaration');
+    await ordinary.click();
+    await expect(ordinary).toBeChecked();
+    await guarded.click();
+    await page.getByRole('button', { name: declaration.confirmation_negative_label, exact: true }).click();
+    await expect(ordinary).toBeChecked();
+    await expect(guarded).not.toBeChecked();
+    await guarded.click();
+    await page.evaluate(async () => {
+      window.fixture.event.pricing_config.ticket_classes[1].confirmation_explainer = 'Changed explanation';
+      await window.fixture.refresh();
+    });
+    await expect(page.getByTestId('ticket-confirmation-dialog')).toHaveCount(0);
+    await expect(ordinary).toBeChecked();
+    await guarded.click();
+    await expect(page.getByTestId('ticket-confirmation-dialog')).toContainText('Changed explanation');
+    await page.keyboard.press('Escape');
+    await page.evaluate(async () => {
+      window.fixture.event.pricing_config.ticket_classes[1].confirmation_explainer = '';
+      await window.fixture.refresh();
+    });
+    await guarded.click();
+    await expect(guarded).toBeChecked();
+    await expect(page.getByTestId('ticket-confirmation-dialog')).toHaveCount(0);
+  });
+}
+
+for (const complex of [false, true]) {
+  test(`confirmation ${complex ? 'complex' : 'standard'} unavailable tickets cannot open prompts`, async ({ page }) => {
+    await mount(page, { complex, tickets: [
+      { ...declaration, id: 'future', release_at: upcoming.release_at },
+      { ...declaration, id: 'sold', is_unlimited_tickets: false, available_count: 1, sold_count: 1, is_sold_out: true },
+      { ...declaration, id: 'closed', close_at: '2026-05-01T09:00:00Z' },
+    ] });
+    if (complex) {
+      await expect(page.getByTestId('button-add-attendee-future')).toBeDisabled();
+      await expect(page.getByTestId('button-add-attendee-sold')).toBeDisabled();
+    } else {
+      await page.getByTestId('ticket-class-future').click();
+      await page.getByTestId('ticket-class-sold').click();
+    }
+    await expect(page.getByTestId('ticket-class-closed')).toHaveCount(0);
+    await expect(page.getByTestId('ticket-confirmation-dialog')).toHaveCount(0);
+  });
+}
+
+test('confirmation repeated requests, outside dismissal and double affirmation do not add duplicate attendees', async ({ page }) => {
+  await mount(page, { complex: true, tickets: [declaration] });
+  const trigger = page.getByTestId('button-add-attendee-declaration');
+  await trigger.click();
+  await page.mouse.click(5, 5);
+  await expect(page.getByTestId('ticket-confirmation-dialog')).toHaveCount(0);
+  await expect(trigger).toBeFocused();
+  await trigger.click();
+  await trigger.evaluate(button => { button.click(); button.click(); });
+  await expect(page.getByTestId('ticket-confirmation-dialog')).toHaveCount(1);
+  await page.getByRole('button', { name: declaration.confirmation_positive_label, exact: true })
+    .evaluate(button => { button.click(); button.click(); });
+  await expect(page.getByRole('dialog')).toHaveCount(1);
+  await page.getByTestId('input-external-first-name').fill('One');
+  await page.getByTestId('input-external-last-name').fill('Attendee');
+  await page.getByTestId('input-external-email').fill('one@example.invalid');
+  await page.getByTestId('button-add-external').click();
+  await expect(page.getByTestId('cart-summary')).toContainText('one@example.invalid');
+  await expect(page.getByTestId('cart-summary').getByText('one@example.invalid', { exact: true })).toHaveCount(1);
+  await trigger.click();
+  await page.keyboard.press('Escape');
+  await expect(page.getByTestId('cart-summary')).toContainText('one@example.invalid');
+});
+
+for (const complex of [false, true]) {
+  test(`confirmation ${complex ? 'complex funnel' : 'standard'} pending choice cannot confirm another ticket or survive lost availability`, async ({ page }) => {
+    await mount(page, { complex, funnel: complex, tickets: [declaration, { ...declaration, id: 'second', name: 'Second ticket' }] });
+    const first = complex ? page.getByTestId('funnel-ticket-declaration').locator('input') : page.locator('#ticket-declaration');
+    const second = complex ? page.getByTestId('funnel-ticket-second').locator('input') : page.locator('#ticket-second');
+    await first.click();
+    // Even a programmatic click behind the modal cannot replace its pending action.
+    await second.evaluate(control => control.click());
+    await expect(page.getByTestId('ticket-confirmation-dialog')).toContainText('Adult ticket');
+    await page.getByRole('button', { name: declaration.confirmation_positive_label, exact: true }).click();
+    await expect(first).toBeChecked();
+    await expect(second).not.toBeChecked();
+    await second.click();
+    await expect(page.getByTestId('ticket-confirmation-dialog')).toContainText('Second ticket');
+    await page.evaluate(async () => {
+      Object.assign(window.fixture.event.pricing_config.ticket_classes[1], {
+        is_unlimited_tickets: false, available_count: 1, sold_count: 1, is_sold_out: true,
+      });
+      await window.fixture.refresh();
+    });
+    await expect(page.getByTestId('ticket-confirmation-dialog')).toHaveCount(0);
+    await expect(first).toBeChecked();
+    if (complex) await expect(second).not.toBeChecked();
+    else await expect(page.getByTestId('ticket-class-second').getByRole('radio')).toHaveCount(0);
+  });
+}

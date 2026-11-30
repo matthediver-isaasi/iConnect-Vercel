@@ -6,6 +6,7 @@ import {
 } from './eventFunnelJourneyHandler.js';
 import { filterViewerTickets } from '../../shared/ticketAudienceProjection.js';
 import { publicTicketMemberPolicy } from '../../shared/publicTicketMemberPolicy.js';
+import { ticketConfirmation } from '../../shared/ticketConfirmation.js';
 import { loadComplexReleaseTickets } from './ticketReleaseAccess.js';
 import { funnelSimpleTickets } from '../../shared/eventFunnelCatalog.mjs';
 import { loadTicketOrganizationTypes } from './ticketOrganizationType.js';
@@ -38,7 +39,8 @@ const TICKET_FIELDS = `id name description price currency is_free visibility_mod
  is_group_ticket group_size group_cutoff_date early_bird_enabled early_bird_price early_bird_deadline
  release_at release_timezone close_at close_timezone offer_type bogo_logic_type bogo_buy_quantity bogo_get_free_quantity
  bulk_discount_threshold bulk_discount_percentage is_default available_count is_unlimited_tickets
- linked_track_ids all_tracks all_days valid_days display_order`.split(/\s+/);
+ linked_track_ids all_tracks all_days valid_days display_order
+ confirmation_explainer confirmation_positive_label confirmation_negative_label`.split(/\s+/);
 
 export async function findFunnelEntry(db, tenantId, kind, eventId, ticketId = null) {
   const entry = check(await db.rpc('event_funnel_resolve_entry', {
@@ -122,7 +124,7 @@ export async function loadFunnelOffer(db, owner, snapshot, nodeId) {
       const left = remaining?.remaining ?? (sourceSwitch && !remaining ? null : remaining?.remaining);
       const frozen = saved.find(hold => hold.ticket_id === String(ticket.id))?.price_snapshot;
       return {
-        ...pick(ticket, TICKET_FIELDS), ...publicTicketMemberPolicy(ticket),
+        ...pick(ticket, TICKET_FIELDS), ...publicTicketMemberPolicy(ticket), ...ticketConfirmation(ticket),
         true_available: left, remaining: left,
         is_sold_out: left !== null && left <= 0,
         ...(frozen?.version === 1 ? {

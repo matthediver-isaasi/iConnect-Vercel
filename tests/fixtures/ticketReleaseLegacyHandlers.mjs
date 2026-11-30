@@ -14,7 +14,7 @@ async function loadHandler() {
   const replacements = new Map();
   for (const [, names, specifier] of source.matchAll(/import\s+([\s\S]*?)\s+from\s+['"]([^'"]+)['"];?/g)) {
     if (specifier.startsWith('node:') || specifier === 'crypto'
-      || /ticketReleaseAccess|privateTicketAccess|ticketAudience|eventPaymentPolicyCompensation|complexEventPricing|ticketAccess|eventOptionSelections|attendeeJobTitleEnrichment|attendeeJobTitleRequirement/.test(specifier)) continue;
+      || /ticketReleaseAccess|privateTicketAccess|ticketAudience|eventPaymentPolicyCompensation|complexEventPricing|ticketAccess|eventOptionSelections|attendeeJobTitleEnrichment|attendeeJobTitleRequirement|eventRegisterOthers/.test(specifier)) continue;
     const exports = [];
     if (names.trim().startsWith('{')) {
       for (const entry of names.replace(/[{}]/g, '').split(',').map(s => s.trim()).filter(Boolean)) {

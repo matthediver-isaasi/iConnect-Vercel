@@ -1,3 +1,4 @@
+import TicketConfirmationFields from "@/components/events/TicketConfirmationFields";
 import PublicTicketMemberFields from "@/components/events/PublicTicketMemberFields";
 import PublicTicketMemberDiagnostics from "@/components/events/PublicTicketMemberDiagnostics";
 import { updateTicketMemberField } from "@/utils/publicTicketMembers";
@@ -326,6 +327,7 @@ export default function ComplexEventTicketManager({
                   </div>
                 </div>
 
+                <TicketConfirmationFields ticket={ticket} onChange={patch => setTicketClasses(prev => prev.map(t => t.id === ticket.id ? { ...t, ...patch } : t))} />
                 {/* Track Access */}
                 <div className="space-y-3">
                   <div className="flex items-center gap-2">

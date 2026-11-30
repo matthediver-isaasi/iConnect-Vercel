@@ -1,3 +1,4 @@
+import { useTicketConfirmation } from "@/components/booking/useTicketConfirmation";
 import { useEventReservation, useOwnedEventReservation } from "@/contexts/EventReservationContext";
 import { restoreReservationCart, heldReservationQuantity, isGuestOwnedReservation } from "@/lib/eventReservationSelection.mjs";
 import { speakersInOrder } from "../../../shared/speakerOrder.js";
@@ -837,13 +838,23 @@ function BookingSection({ event, sessions, memberInfo, organizationInfo, memberG
     return emails;
   }, [cart]);
 
-  const handleOpenAttendeeModal = useCallback((ticketClassId) => {
+  const ticketPrompt = useTicketConfirmation({
+    scope: JSON.stringify([event.id, memberInfo?.id, allocationContext?.ticketTypeId]),
+    tickets: availableTicketClasses,
+    isAvailable: ticket => !reservation.pending && !isTicketRestricted(ticket) && !isReleaseBlocked(ticket) && !isTicketSoldOut(ticket),
+  });
+  const handleOpenAttendeeModal = (ticketClassId) => {
     if (waitingListEnabled && !memberInfo) { openLogin(); return; }
     const ticket = availableTicketClasses.find(tc => tc.id === ticketClassId);
     if (!ticket || isReleaseBlocked(ticket) || isTicketSoldOut(ticket)) return;
-    setModalTicketClassId(ticketClassId);
-    setAttendeeModalOpen(true);
-  }, [availableTicketClasses, isReleaseBlocked, isTicketSoldOut, waitingListEnabled, memberInfo, openLogin]);
+    if (!ticket || isTicketRestricted(ticket)) return;
+    const openAttendee = confirmed => {
+      setModalTicketClassId(confirmed.id);
+      setAttendeeModalOpen(true);
+    };
+    if (allocationContext) openAttendee(ticket);
+    else ticketPrompt.request(ticket, openAttendee);
+  };
 
   // Reconcile against current settings, never a ticket snapshot saved in a cart.
   // Already purchased allocations are exempt from the new-sale release gate.
@@ -899,7 +910,7 @@ function BookingSection({ event, sessions, memberInfo, organizationInfo, memberG
       return;
     }
     const ticket = availableTicketClasses.find(tc => tc.id === modalTicketClassId);
-    if (!ticket || isReleaseBlocked(ticket) || isTicketSoldOut(ticket)) {
+    if (!ticket || isTicketRestricted(ticket) || isReleaseBlocked(ticket) || isTicketSoldOut(ticket)) {
       toast.error(ticket ? ticketReleaseMessage(ticket) || 'This ticket is no longer available' : 'This ticket is no longer available');
       return;
     }
@@ -1496,6 +1507,7 @@ function BookingSection({ event, sessions, memberInfo, organizationInfo, memberG
         )}
       </CardContent>
 
+      {ticketPrompt.dialog}
       <AddAttendeeModal
         eventId={event.id}
         requireJobTitle={requireAttendeeJobTitle(systemSettings)}

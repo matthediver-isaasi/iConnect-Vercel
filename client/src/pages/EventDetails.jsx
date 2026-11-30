@@ -1,3 +1,5 @@
+import { useTicketConfirmation } from "@/components/booking/useTicketConfirmation";
+import { ticketConfirmation, requiresTicketConfirmation } from "@shared/ticketConfirmation.js";
 import { useEventReservation, useOwnedEventReservation } from "@/contexts/EventReservationContext";
 import { restoreReservationCart, heldReservationQuantity, isGuestOwnedReservation } from "@/lib/eventReservationSelection.mjs";
 import { speakersInOrder } from "../../../shared/speakerOrder.js";
@@ -314,6 +316,7 @@ export function EventDetailsExperience({
   const [activeRegistrationPanel, setActiveRegistrationPanel] = useState(null); // 'team' | 'external' | null
   const [selectedTicketClassId, setSelectedTicketClassId] = useState(() => ownedReservation
     ? Object.keys(restoreReservationCart(ownedReservation.offer))[0] || null : null);
+  const confirmedTicketSelection = useRef(null);
   const [earlyBirdExpiredTick, setEarlyBirdExpiredTick] = useState(0);
   const handleEarlyBirdExpired = useCallback(() => setEarlyBirdExpiredTick(t => t + 1), []);
   const [paymentCanProceed, setPaymentCanProceed] = useState(false);
@@ -466,6 +469,7 @@ export function EventDetailsExperience({
       setGuestBookingForSelf(false);
       return;
     }
+    setSelectedTicketClassId(null);
     if (currentMemberInfo && eventId) {
       const savedRegistration = sessionStorage.getItem(`event_registration_${eventId}`);
       console.log('[EventDetails] Saved registration in sessionStorage:', savedRegistration ? 'exists' : 'not found');
@@ -519,7 +523,8 @@ export function EventDetailsExperience({
     return { ...authorized, pricing_config: { ...pricing, ticket_classes: ownedReservation.offer.tickets,
       ticket_classes_configured: true } };
   }, [fetchedEvent, ownedReservation?.offer]);
-  const reservation = useEventReservation({ eventId, eventKind: 'simple', viewerKey, selectedTicketIds: selectedTicketClassId ? [selectedTicketClassId] : ['default'],
+  const reservation = useEventReservation({ eventId, eventKind: 'simple', viewerKey, selectedTicketIds: selectedTicketClassId ? [selectedTicketClassId]
+    : event?.pricing_config?.ticket_classes?.length || event?.pricing_config?.ticket_classes_configured ? [] : ['default'],
     enabled: authResolved && !!event && !editorMode && !stepView && !allocationToken && event.waiting_list_enabled !== true });
   const unifiedCapability = useUnifiedBookingCapability({ eventId, viewerId: currentMemberInfo?.id,
     tenantId: currentMemberInfo?.tenant_id || event?.tenant_id,
@@ -871,6 +876,7 @@ export function EventDetailsExperience({
         }
         
         return {
+          ...ticketConfirmation(tc),
           audience_mode: tc.audience_mode || 'legacy',
           allocation_ticket_eligible: tc.allocation_ticket_eligible === true,
           private_ticket_eligible: tc.private_ticket_eligible === true,
@@ -1062,6 +1068,7 @@ export function EventDetailsExperience({
   
   // Auto-select first available PURCHASABLE ticket class
   // Also reset selection if currently selected ticket becomes non-purchasable
+  const confirmationSelectionKey = ticket => JSON.stringify([eventId, viewerKey, ticket.id, ticket.name, ticketConfirmation(ticket)]);
   useEffect(() => {
     if (ownedReservation && selectedTicketClassId
       && allNormalizedTickets.some(ticket => String(ticket.id) === String(selectedTicketClassId))) return;
@@ -1076,9 +1083,10 @@ export function EventDetailsExperience({
         : null;
       
       // If no selection or current selection is not purchasable, select first purchasable ticket
-      if (!currentSelection || !isTicketPurchasable(currentSelection)) {
+      if (!currentSelection || !isTicketPurchasable(currentSelection)
+        || (requiresTicketConfirmation(currentSelection) && confirmedTicketSelection.current !== confirmationSelectionKey(currentSelection))) {
         // Find the first purchasable ticket, preferring the default one
-        const purchasableTickets = availableTicketClasses.filter(isTicketPurchasable);
+        const purchasableTickets = availableTicketClasses.filter(ticket => isTicketPurchasable(ticket) && !requiresTicketConfirmation(ticket));
         if (purchasableTickets.length > 0) {
           const defaultPurchasable = purchasableTickets.find(tc => tc.is_default);
           setSelectedTicketClassId(defaultPurchasable?.id || purchasableTickets[0]?.id);
@@ -1095,9 +1103,22 @@ export function EventDetailsExperience({
   // Get selected ticket class
   const selectedTicketClass = useMemo(() => {
     if (availableTicketClasses.length === 0) return null;
-    if (!selectedTicketClassId) return availableTicketClasses[0] || null;
-    return availableTicketClasses.find(tc => tc.id === selectedTicketClassId) || availableTicketClasses[0] || null;
+    if (!selectedTicketClassId) return null;
+    return availableTicketClasses.find(tc => tc.id === selectedTicketClassId) || null;
   }, [availableTicketClasses, selectedTicketClassId]);
+
+  const ticketPrompt = useTicketConfirmation({
+    scope: JSON.stringify([eventId, viewerKey, allocationToken]),
+    tickets: availableTicketClasses,
+    isAvailable: ticket => !reservation.pending && isTicketPurchasable(ticket),
+  });
+  const selectTicket = (ticket, control) => {
+    if (allocationMode) { setSelectedTicketClassId(String(ticket.id)); return; }
+    ticketPrompt.request(ticket, confirmed => {
+      confirmedTicketSelection.current = requiresTicketConfirmation(confirmed) ? confirmationSelectionKey(confirmed) : null;
+      setSelectedTicketClassId(String(confirmed.id));
+    }, control);
+  };
   
   // Check if user can self-register based on selected ticket's role/group restrictions.
   // Mirrors the OR logic used by isTicketPurchasable / availableTicketClasses:
@@ -1900,6 +1921,7 @@ export function EventDetailsExperience({
       tabIndex={-1}
     >
       {loginModal}
+      {ticketPrompt.dialog}
       {showTour && shouldShowTours && (
         <PageTour
           tourGroupName="EventDetails"
@@ -2748,8 +2770,9 @@ export function EventDetailsExperience({
               </Card>
             )}
 
-            {/* Ticket Class Selector - Only shown for one-off events with multiple ticket classes */}
-            {isOneOffEvent && availableTicketClasses.length > 1 && !tbcTicketSelectorsHidden && (
+            {/* A configured ticket always needs an explicit choice, even when it is the only ticket. */}
+            {isOneOffEvent && ((availableTicketClasses.length > 1 && !tbcTicketSelectorsHidden)
+              || availableTicketClasses.some(requiresTicketConfirmation)) && (
               <Card className="border-slate-200 shadow-sm mb-4">
                 <CardHeader className="pb-3">
                   <CardTitle className="text-lg flex items-center gap-2">
@@ -2764,7 +2787,7 @@ export function EventDetailsExperience({
                       // Only allow selection of purchasable tickets
                       const ticket = availableTicketClasses.find(tc => String(tc.id) === value);
                       if (ticket && isTicketPurchasable(ticket)) {
-                        setSelectedTicketClassId(value);
+                        selectTicket(ticket);
                       }
                     }}
                     className="space-y-3"
@@ -2792,9 +2815,9 @@ export function EventDetailsExperience({
                                 ? 'border-blue-500 bg-blue-50 cursor-pointer' 
                                 : 'border-slate-200 hover:bg-slate-50 cursor-pointer'
                           }`}
-                          onClick={() => {
+                          onClick={(event) => {
                             if (purchasable) {
-                              setSelectedTicketClassId(ticketId);
+                              selectTicket(tc, event.currentTarget.querySelector('[role="radio"]'));
                             }
                           }}
                           {...ticketLoginInteraction(loginEnabled, openLogin, tc.name)}
@@ -2887,7 +2910,8 @@ export function EventDetailsExperience({
             )}
 
             {/* Single ticket class display - shown when only one option */}
-            {isOneOffEvent && availableTicketClasses.length === 1 && selectedTicketClass && !tbcTicketSelectorsHidden && (
+            {isOneOffEvent && availableTicketClasses.length === 1
+              && !requiresTicketConfirmation(availableTicketClasses[0]) && !tbcTicketSelectorsHidden && (
               <Card className="border-slate-200 shadow-sm mb-4">
                 <CardHeader className="pb-3">
                   <CardTitle className="text-lg flex items-center gap-2">
@@ -2897,13 +2921,15 @@ export function EventDetailsExperience({
                 </CardHeader>
                 <CardContent>
                   {(() => {
-                    const purchasable = isTicketPurchasable(selectedTicketClass);
+                    // Price/release display only; this must not infer a checkout selection.
+                    const displayTicket = availableTicketClasses[0];
+                    const purchasable = isTicketPurchasable(displayTicket);
                     const loginEnabled = canLoginForTicket({ purchasable,
-                      authenticated: !!currentMemberInfo, released: waitingListEnabled || isTicketReleased(selectedTicketClass, releaseNowMs),
-                      soldOut: getTicketSoldOut(selectedTicketClass), registrationClosed: isRegistrationClosed, eventSoldOut: isSoldOut });
-                    const singlePricing = getEffectiveTicketPrice(selectedTicketClass);
+                      authenticated: !!currentMemberInfo, released: waitingListEnabled || isTicketReleased(displayTicket, releaseNowMs),
+                      soldOut: getTicketSoldOut(displayTicket), registrationClosed: isRegistrationClosed, eventSoldOut: isSoldOut });
+                    const singlePricing = getEffectiveTicketPrice(displayTicket);
                     return (
-                      <div {...ticketLoginInteraction(loginEnabled, openLogin, selectedTicketClass.name)}
+                      <div {...ticketLoginInteraction(loginEnabled, openLogin, displayTicket.name)}
                         className={`flex items-center justify-between p-4 rounded-lg border border-slate-200 ${loginEnabled
                           ? 'bg-white hover:border-blue-400 hover:bg-blue-50 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500'
                           : purchasable ? 'bg-slate-50' : 'bg-slate-50 opacity-80'}`}>
@@ -2915,7 +2941,7 @@ export function EventDetailsExperience({
                           )}
                           <div className="flex-1 min-w-0">
                             <div className={`font-medium flex items-center gap-2 flex-wrap ${purchasable || loginEnabled ? 'text-slate-900' : 'text-slate-500'}`}>
-                              {String(selectedTicketClass.name || 'Ticket')}
+                              {String(displayTicket.name || 'Ticket')}
                               {singlePricing.isEarlyBird && (
                                 <Badge variant="secondary" className="text-xs bg-warning/10 text-warning border-warning/30" data-testid="badge-early-bird-single">
                                   <Bird className="w-3 h-3 mr-1" />
@@ -2923,21 +2949,21 @@ export function EventDetailsExperience({
                                 </Badge>
                               )}
                             </div>
-                            <TicketRestrictionMessage ticket={selectedTicketClass} purchasable={purchasable}
-                              released={waitingListEnabled || isTicketReleased(selectedTicketClass, releaseNowMs)} soldOut={getTicketSoldOut(selectedTicketClass)}
+                            <TicketRestrictionMessage ticket={displayTicket} purchasable={purchasable}
+                              released={waitingListEnabled || isTicketReleased(displayTicket, releaseNowMs)} soldOut={getTicketSoldOut(displayTicket)}
                               registrationClosed={isRegistrationClosed} eventSoldOut={isSoldOut}
                               authenticated={!!currentMemberInfo} onLogin={openLogin} suffix="single" cardLogin={loginEnabled} />
                             {singlePricing.isEarlyBird && singlePricing.earlyBirdDeadline && (
                               <EarlyBirdCountdown deadline={singlePricing.earlyBirdDeadline} className="mt-1" onExpired={handleEarlyBirdExpired} />
                             )}
-                            {!isGuestCheckout && selectedTicketClass.offer_type && selectedTicketClass.offer_type !== 'none' && (
+                            {!isGuestCheckout && displayTicket.offer_type && displayTicket.offer_type !== 'none' && (
                               <div className="text-xs text-green-600 mt-0.5">
-                                {selectedTicketClass.offer_type === 'bogo' && `Buy ${selectedTicketClass.bogo_buy_quantity || 0}, get ${selectedTicketClass.bogo_get_free_quantity || 0} free`}
-                                {selectedTicketClass.offer_type === 'bulk_discount' && `${selectedTicketClass.bulk_discount_percentage || 0}% off for ${selectedTicketClass.bulk_discount_threshold || 0}+ tickets`}
+                                {displayTicket.offer_type === 'bogo' && `Buy ${displayTicket.bogo_buy_quantity || 0}, get ${displayTicket.bogo_get_free_quantity || 0} free`}
+                                {displayTicket.offer_type === 'bulk_discount' && `${displayTicket.bulk_discount_percentage || 0}% off for ${displayTicket.bulk_discount_threshold || 0}+ tickets`}
                               </div>
                             )}
                             {event.show_ticket_availability && (() => {
-                              const remaining = getTicketRemaining(selectedTicketClass);
+                              const remaining = getTicketRemaining(displayTicket);
                               if (remaining === null) return null;
                               if (remaining <= 0) {
                                 return <div className="text-xs text-red-600 mt-0.5">Sold out</div>;
@@ -2956,7 +2982,7 @@ export function EventDetailsExperience({
                             {singlePricing.isEarlyBird && (
                               <div className="flex items-center gap-1 text-sm text-slate-400 line-through">
                                 <PoundSterling className="h-3 w-3" />
-                                {(Number(selectedTicketClass.price) || 0).toFixed(2)}
+                                {(Number(displayTicket.price) || 0).toFixed(2)}
                               </div>
                             )}
                           </div>

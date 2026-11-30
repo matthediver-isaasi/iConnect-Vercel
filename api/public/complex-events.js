@@ -1,4 +1,5 @@
 import { createClient } from '@supabase/supabase-js';
+import { ticketConfirmation } from '../../shared/ticketConfirmation.js';
 import { isTicketClosed } from '../../shared/ticketRelease.js';
 import { projectPublicShoppingAvailability } from '../_lib/eventFunnelAvailability.js';
 import { scopeEventFunnelDiscovery } from '../_lib/eventFunnelDiscovery.js';
@@ -162,6 +163,7 @@ export default async function handler(req, res) {
         .filter(tc => !isTicketClosed(tc))
         .map(tc => ({
           id: tc.id,
+          ...ticketConfirmation(tc),
           name: tc.name,
           price: Number(tc.price) || 0,
           currency: 'gbp',

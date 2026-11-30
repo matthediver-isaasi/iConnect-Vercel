@@ -1,3 +1,4 @@
+import { ticketConfirmation } from '../../shared/ticketConfirmation.js';
 import { publicTicketMemberPolicy } from '../../shared/publicTicketMemberPolicy.js';
 import { isTicketClosed } from '../../shared/ticketRelease.js';
 import { projectPublicShoppingAvailability } from '../_lib/eventFunnelAvailability.js';
@@ -143,6 +144,7 @@ export default async function handler(req, res) {
         const remaining = allocationCapacity.true_available;
         return {
           id: tc.id,
+          ...ticketConfirmation(tc),
           name: tc.name,
           price: Number(tc.price) || 0,
           currency: 'gbp',

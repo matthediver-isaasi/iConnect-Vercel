@@ -1,3 +1,4 @@
+import { ticketConfirmation } from '../../shared/ticketConfirmation.js';
 import { publicTicketMemberPolicy } from '../../shared/publicTicketMemberPolicy.js';
 import { isTicketClosed } from '../../shared/ticketRelease.js';
 import { projectSimpleEventCapacity } from '../_lib/simpleEventCapacity.js';
@@ -161,6 +162,7 @@ export default async function handler(req, res) {
       .filter(tc => !isTicketClosed(tc))
       .map(tc => ({
         id: tc.id,
+        ...ticketConfirmation(tc),
         name: tc.name,
         description: tc.description,
         price: tc.price,

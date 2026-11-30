@@ -1,3 +1,5 @@
+import TicketConfirmationFields from "@/components/events/TicketConfirmationFields";
+import { ticketConfirmation, serializeTicketConfirmation, validateTicketConfirmations } from "@shared/ticketConfirmation.js";
 import BadgePrintingSettings from "@/components/print-stations/BadgePrintingSettings";
 import RegistrationAssociationConfig from "@/components/events/RegistrationAssociationConfig";
 import EventCapacitySummary from "@/components/events/EventCapacitySummary";
@@ -1352,6 +1354,7 @@ export default function EditEvent() {
             }
             return {
               ...hydrateTicketRelease(tc),
+              ...ticketConfirmation(tc),
               id: tc.id || `ticket-${Date.now()}-${Math.random().toString(36).substring(2, 7)}`,
               name: tc.name || (isGroupLimited ? groupTicketTypeName : "Standard Ticket"),
               price: priceValue !== null ? String(priceValue) : "",
@@ -1635,6 +1638,7 @@ export default function EditEvent() {
     const releaseErrors = [
       ...validateRegistrationAssociationConfig(formData.registration_association_config, roles),
       ...validateTicketReleases(isOneOffEvent ? ticketClasses : []),
+      ...validateTicketConfirmations(isOneOffEvent ? ticketClasses : []),
       ...validateTicketMemberPolicies(isOneOffEvent && !isGroupLimited ? ticketClasses : [], roles),
     ];
     if (releaseErrors.length > 0) {
@@ -1980,6 +1984,7 @@ export default function EditEvent() {
       const formattedTicketClasses = ticketClasses.map(ticket => {
         const ticketData = {
           ...serializeTicketRelease(ticket),
+          ...serializeTicketConfirmation(ticket),
           ...ticketMemberPolicy(isGroupLimited ? { ...ticket, create_member_records: false, auto_create_guest_accounts: false, new_member_role_id: null } : ticket),
           id: ticket.id,
           name: ticket.name,
@@ -3756,6 +3761,7 @@ export default function EditEvent() {
 
                         {/* Ticket Availability */}
                         <PublicTicketMemberFields ticket={ticket} eventId={eventId} groupId={groupId} roles={roles} onChange={patch => setTicketClasses(prev => prev.map(t => t.id === ticket.id ? { ...t, ...patch } : t))} />
+                        <TicketConfirmationFields ticket={ticket} onChange={patch => setTicketClasses(prev => prev.map(t => t.id === ticket.id ? { ...t, ...patch } : t))} />
                         <TicketReleaseFields
                           ticket={ticket}
                           eventTimezone={eventTimezone}
