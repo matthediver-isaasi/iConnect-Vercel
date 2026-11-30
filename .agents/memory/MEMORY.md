@@ -194,7 +194,7 @@
 - [role table optional columns](role-optional-columns.md) — live role has no requires_organization; never select it by name, missing means not required.
 - [Check-in iOS release authority](checkin-ios-release-authority.md) — unlisted only; no public release before both approvals, and mobile build roots do not isolate publishing archives.
 - [Mobile Expo check-in subproject](mobile-expo-subproject.md) — pnpm checks run in mobile/; tests outside src/; never send `token` in non-mark POSTs.
-- [Badge renderer rasterising](badge-renderer-rasterising.md) — mm-sized SVGs get density applied twice in libvips; badge PNG needs system fonts or fails explicitly.
+- [Badge renderer rasterising](badge-renderer-rasterising.md) — mm SVGs get density twice in libvips; PNG text uses bundled outlines, never system fonts.
 - [Complex ticket session scope](complex-ticket-session-scope.md) — one shared tracks-AND-days rule; admission uses current coverage, public matches by track ID.
 - [Print station hub protocol](print-station-protocol.md) — realtime is wake-up only; hub JWT role needs SUPABASE_JWT_SECRET; print never affects check-in.
 - [Raspberry Pi Print Hub](print-hub-service.md) — standalone print-hub/ package; vendored renderer drift check; isolated regression runner blocks its socket tests.
