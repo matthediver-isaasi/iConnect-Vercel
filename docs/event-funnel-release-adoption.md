@@ -2,8 +2,17 @@
 
 ## Status
 
-Written and tested on disposable PostgreSQL. **Not yet installed on DEST**; it
-needs explicit owner approval. The owner approved the policy on 2026-12-01.
+**Installed on verified DEST (`lvmzliemqnieeoruhkik`) on 2026-12-01** with
+explicit owner approval, as managed migration `20261201155554`
+(`event_funnel_release_adoption`), after a rolled-back rehearsal on DEST that
+reached `RELEASE_ADOPTION_REHEARSAL_PASSED_ROLLED_BACK` with the original
+function body unchanged afterwards. The install was guarded by an advisory
+lock and an exact-md5 drift check of the previous function, and verified the
+new body and service-only grants in the same statement. New function md5:
+`912fc7339e50196ddb35d62608a4f940`. Both production workers reported
+`a750e04…` at 15:56Z after install; readiness healthy, purchasing on. SOURCE
+untouched. **Do not replay** (the drift guard refuses it anyway). The first
+real automatic adoption happens on the next production deploy.
 
 Source: `supabase/migrations/202712060001_event_funnel_release_adoption.sql`
 
