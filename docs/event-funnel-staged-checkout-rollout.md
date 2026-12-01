@@ -1,6 +1,15 @@
 # Event funnel mid-journey checkout steps — rollout
 
-Status: written and tested on disposable PostgreSQL. **NOT applied to DEST or SOURCE.** Installing it needs explicit owner approval and a rolled-back rehearsal first.
+Status: **Installed on verified DEST (`lvmzliemqnieeoruhkik`) on 2026-12-01** with explicit owner approval, as managed migration `20261201173824` (`event_funnel_staged_checkout`). SOURCE untouched. **Do not replay this migration**: it is non-idempotent (creates objects, renames the finalizer) and the install guard refuses a second run.
+
+## Installation evidence (2026-12-01)
+
+- Pre-install read-only check: no settled-line table, readiness function or renamed finalizer; 32 sessions, 5 orders (2 confirmed, 3 cancelled), no duplicate confirmed orders, no staged orders.
+- Pre-install md5 of the 9 patched definitions: session_identity `f1f589ad…`, prepare_order `ef19b71c…`, session_order `c6d54d19…`, maintenance_before_ticket_routing `1ea2f19a…`, replace_holds `f36f530e…`, apply_journey `68346a82…`, switch_source `355b473f…`, read_session `64c2819e…`, finalize_order `f7bd3ae6…`.
+- Rehearsal on DEST: the migration body ran in a DO block ending with `RAISE` (`STAGED_CHECKOUT_REHEARSAL_PASSED_ROLLED_BACK`). Afterwards all 9 md5s were unchanged, no new objects existed and no history row was written.
+- Install: one DO block with an advisory lock, a no-replay check, an exact-md5 drift check of all 9 definitions, the migration body and in-transaction verification. Managed access was used, as for the other recent funnel installs.
+- Post-install read-only verification: `event_funnel_settled_line` exists with RLS on, no grants to anon/authenticated/service_role and the immutable trigger enabled. `event_funnel_staged_checkout_ready()` returns true and only service_role can execute it. The `event_funnel_finalize_order` wrapper is service-only; `event_funnel_finalize_order_unstaged` is internal only. `event_funnel_one_open_order` covers payable/payment_uncertain/confirming, and `event_funnel_one_final_order` covers confirmed unstaged orders. All 9 patched functions reference the settled-line table, and their md5s match the rehearsal (finalize_order `a77f3850…`, session_identity `21fbcd11…`). Sessions/orders are still 32/5, with 0 settled lines.
+- Not exercised: a live staged checkout, providers or the signed-in browser flow. Publishing a funnel with a Checkout step needs the matching application code to be deployed.
 
 - Migration: `supabase/migrations/202712070001_event_funnel_staged_checkout.sql`
 - SHA-256: `f6d1bed94cc3df8e5d530f1a53b7bb629e52a49c1bd5a0ff69dd302024649e03` (release `staged-checkout` in `scripts/event-funnel-recovery-readiness.mjs`)
