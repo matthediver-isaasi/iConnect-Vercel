@@ -282,7 +282,26 @@ export function isReservedPageSlug(slug) {
   // slug, login-form publish gate) live in the entity update path, and the
   // duplicate-slug check prevents a second one.
   if (lower === 'login') return false;
+  // 'membership' is reserved for member slugs only because the payment return
+  // pages live under /membership/<provider>/<outcome>. No route owns the bare
+  // /membership path, so a page at that slug is reachable (GFI and AESP have
+  // published Membership pages there).
+  if (lower === 'membership') return false;
   return RESERVED_MEMBER_SLUGS.has(lower) || BUILTIN_MEMBER_ALIASES.includes(lower);
+}
+
+// Whether an existing page is actually shadowed by a built-in route. Used by
+// the Page Management "URL conflict" badge and the reserved-slug audit.
+// Microsite pages serve under /{prefix}/{slug} and never conflict. A page at
+// /home that is the tenant's selected homepage is intentional: /home redirects
+// to / and the homepage renders that page (homepageRoute in api/_lib/homepage.js
+// matches the selected slug exactly).
+export function pageHasUrlConflict(page, homePageSlug) {
+  if (!page || page.microsite_id) return false;
+  if (!isReservedPageSlug(page.slug)) return false;
+  const lower = String(page.slug).toLowerCase();
+  if (lower === 'home' && homePageSlug && homePageSlug === page.slug) return false;
+  return true;
 }
 
 // Consistent author-facing message for every surface that rejects a slug.

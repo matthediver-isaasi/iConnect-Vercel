@@ -6,6 +6,7 @@ import {
   isReservedPageSlug,
   isReservedMemberSlug,
   reservedPageSlugMessage,
+  pageHasUrlConflict,
   BUILTIN_MEMBER_ALIASES,
   RESERVED_MEMBER_SLUGS,
 } from '../../../shared/memberAliases.js';
@@ -27,6 +28,7 @@ test('every reserved route root is a reserved page slug', () => {
   for (const slug of RESERVED_MEMBER_SLUGS) {
     if (!slug) continue; // '' is handled by required-field validation, not the reserved check
     if (slug === 'login') continue; // see next test
+    if (slug === 'membership') continue; // see membership test
     assert.equal(isReservedPageSlug(slug), true, slug);
   }
 });
@@ -34,6 +36,26 @@ test('every reserved route root is a reserved page slug', () => {
 test('login is exempt: the system login canvas page legitimately owns that slug', () => {
   assert.equal(isReservedPageSlug('login'), false);
   assert.equal(isReservedMemberSlug('login'), true);
+});
+
+test('membership is exempt for pages: only /membership/<provider>/<outcome> routes exist', () => {
+  assert.equal(isReservedPageSlug('membership'), false);
+  assert.equal(isReservedPageSlug('Membership'), false);
+  // Still reserved as a custom members term (detail routes would collide).
+  assert.equal(isReservedMemberSlug('membership'), true);
+  const src = fs.readFileSync(new URL('../pages/index.jsx', import.meta.url), 'utf8');
+  assert.doesNotMatch(src, /<Route path="\/membership"/i);
+});
+
+test('pageHasUrlConflict: selected-homepage /home is intentional, others conflict', () => {
+  assert.equal(pageHasUrlConflict({ slug: 'home' }, 'home'), false);
+  assert.equal(pageHasUrlConflict({ slug: 'home' }, 'bnms-home'), true);
+  assert.equal(pageHasUrlConflict({ slug: 'home' }, null), true);
+  assert.equal(pageHasUrlConflict({ slug: 'Home' }, 'home'), true);
+  assert.equal(pageHasUrlConflict({ slug: 'events' }, 'events'), true);
+  assert.equal(pageHasUrlConflict({ slug: 'events', microsite_id: 'm1' }, null), false);
+  assert.equal(pageHasUrlConflict({ slug: 'Membership' }, null), false);
+  assert.equal(pageHasUrlConflict({ slug: 'about-us' }, null), false);
 });
 
 test('case-insensitive', () => {

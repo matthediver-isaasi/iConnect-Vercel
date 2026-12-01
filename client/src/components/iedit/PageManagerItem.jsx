@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Checkbox } from "@/components/ui/checkbox";
 import { format } from "date-fns";
-import { isReservedPageSlug } from "@shared/memberAliases.js";
+import { pageHasUrlConflict } from "@shared/memberAliases.js";
 import {
   Pencil,
   Trash2,
@@ -143,7 +143,7 @@ export default function PageManagerItem({
               Microsite
             </Badge>
           )}
-          {!page.microsite_id && isReservedPageSlug(page.slug) && (
+          {pageHasUrlConflict(page, homePageSlug) && (
             <Badge
               variant="outline"
               className="flex-shrink-0 text-amber-700 border-amber-300 bg-amber-50"
@@ -202,7 +202,7 @@ export default function PageManagerItem({
           <div className="text-sm">
             <span className="text-slate-500">Slug:</span>
             <span className="ml-2 font-mono text-slate-700">/{page.slug}</span>
-            {!page.microsite_id && isReservedPageSlug(page.slug) && (
+            {pageHasUrlConflict(page, homePageSlug) && (
               <Badge
                 variant="outline"
                 className="ml-2 text-amber-700 border-amber-300 bg-amber-50"
@@ -413,7 +413,7 @@ export default function PageManagerItem({
             Microsite
           </Badge>
         )}
-        {!page.microsite_id && isReservedPageSlug(page.slug) && (
+        {pageHasUrlConflict(page, homePageSlug) && (
           <Badge
             variant="outline"
             className="flex-shrink-0 text-amber-700 border-amber-300 bg-amber-50"
@@ -541,7 +541,7 @@ export default function PageManagerItem({
         <div className="text-sm">
           <span className="text-slate-500">Slug:</span>
           <span className="ml-2 font-mono text-slate-700">/{page.slug}</span>
-          {!page.microsite_id && isReservedPageSlug(page.slug) && (
+          {pageHasUrlConflict(page, homePageSlug) && (
             <Badge
               variant="outline"
               className="ml-2 text-amber-700 border-amber-300 bg-amber-50"

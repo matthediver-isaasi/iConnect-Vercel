@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Read-only audit: lists default-site (non-microsite) website pages whose slug
-// is now a built-in app route (shared/memberAliases.js isReservedPageSlug).
+// is now a built-in app route (shared/memberAliases.js pageHasUrlConflict).
 // Such pages are shadowed by the app route and can only be fixed by renaming
 // the slug (Page Management shows a "URL conflict" badge on them).
 //
@@ -10,7 +10,8 @@
 //
 // Uses DEST_SUPABASE_URL / DEST_SUPABASE_KEY. Performs SELECTs only.
 import { createClient } from '@supabase/supabase-js';
-import { isReservedPageSlug } from '../shared/memberAliases.js';
+import { pageHasUrlConflict } from '../shared/memberAliases.js';
+import { readHomepageSlug } from '../api/_lib/homepage.js';
 
 const url = process.env.DEST_SUPABASE_URL;
 const key = process.env.DEST_SUPABASE_KEY;
@@ -43,10 +44,15 @@ const { data: tenants, error: tenantError } = await sb.from('tenant').select('id
 if (tenantError) throw new Error(`tenant read failed: ${tenantError.message}`);
 const tenantName = Object.fromEntries(tenants.map((t) => [t.id, t.name]));
 
+// A /home page that is the tenant's selected homepage is served at / (and
+// /home redirects there), so it is not a conflict.
+const homeSlugByTenant = {};
+for (const t of tenants) homeSlugByTenant[t.id] = await readHomepageSlug(sb, t.id);
+
 const conflicts = pages.filter((p) => {
   const slug = String(p.slug || '').trim().toLowerCase();
   if (only && !only.has(slug)) return false;
-  return isReservedPageSlug(slug);
+  return pageHasUrlConflict({ slug: String(p.slug || '').trim(), microsite_id: null }, homeSlugByTenant[p.tenant_id]);
 });
 
 console.log(`Scanned ${pages.length} default-site pages across ${tenants.length} tenants.`);
