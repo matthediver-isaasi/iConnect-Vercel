@@ -21,8 +21,17 @@ export async function recoverCampaignAcceptance(db, campaign, domain, fetchEvent
   });
   if (error) throw error;
   let recovered=0, checked=0;
-  for (const row of rows || []) {
+  const list=rows || [];
+  // Provider history expires after a few days, so check a few recipients at a
+  // time. Each check is independent and every write is a processing CAS.
+  for (let i=0; i<list.length; i+=ACCEPTANCE_CONCURRENCY) {
     if (Date.now()+6000>=deadline) break;
+    const results=await Promise.all(list.slice(i,i+ACCEPTANCE_CONCURRENCY).map(checkRecipient));
+    for (const changed of results) { checked++; recovered+=changed; }
+  }
+  return detailed ? { recovered, checked, batchIncomplete: checked < list.length } : recovered;
+
+  async function checkRecipient(row) {
     const response=await fetchEvents(domain,{event:'accepted',recipient:row.email,
       begin:Math.floor(Date.parse(campaign.sent_at)/1000),end:Math.floor(Date.now()/1000),limit:300,ascending:'yes'});
     if (!Array.isArray(response.items)) throw new Error('Invalid provider evidence');
@@ -33,15 +42,15 @@ export async function recoverCampaignAcceptance(db, campaign, domain, fetchEvent
       ...(evidence ? {provider_evidence:evidence} : {}),
     },{onConflict:'recipient_id'});
     if(auditError)throw auditError;
-    checked++;
-    if (!evidence) continue;
+    if (!evidence) return 0;
     const {data:changed,error:writeError}=await db.from('email_campaign_recipient').update({
       status:'sent',sent_at:new Date(evidence.timestamp*1000).toISOString(),
       mailgun_message_id:evidence.message.headers['message-id'],
     }).eq('id',row.id).eq('campaign_id',campaign.id).eq('status','processing')
       .eq('delivery_is_test',row.delivery_is_test).is('sent_at',null).is('mailgun_message_id',null).select('id');
     if(writeError)throw writeError;
-    recovered+=changed?.length || 0;
+    return changed?.length || 0;
   }
-  return detailed ? { recovered, checked, batchIncomplete: checked < (rows || []).length } : recovered;
 }
+
+const ACCEPTANCE_CONCURRENCY = 5;

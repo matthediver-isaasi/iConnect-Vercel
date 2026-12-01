@@ -198,3 +198,4 @@
 - [Print Hub service](print-hub-service.md) / [protocol](print-station-protocol.md) — renderer drift and isolated socket tests; realtime is wake-up only.
 - [News slugs not unique](news-slug-duplicates.md) — draft copies can share a published slug; filter visibility before choosing a row.
 - [Campaign preview time budget](campaign-preview-time-budget.md) — Send-modal count resolves audiences synchronously in 60s, unlike background send preparation; avoid sequential batch loops.
+- [Campaign claim journal exits](campaign-claim-journal-exits.md) — exits from processing must release unsubmitted claims; submitted claims reconcile only from Mailgun evidence (<7 days).
