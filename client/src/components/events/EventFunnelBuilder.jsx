@@ -5,18 +5,23 @@ import EventFunnelStepWidth from './EventFunnelStepWidth';
 import { funnelConnectorKey, isFunnelLayoutPoint, pruneFunnelEditorLayout, DEFAULT_FUNNEL_STEP_WIDTH, MIN_FUNNEL_STEP_WIDTH, MAX_FUNNEL_STEP_WIDTH, isFunnelStepWidth } from '../../../../shared/eventFunnelEditorLayout.mjs';
 import { GitBranch, Plus, Save, Upload, Trash2, Play, CheckCircle2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { evaluateFunnelRoute } from '../../../../shared/eventFunnelGraph.mjs';
-import { createFunnelDraft, draftFingerprint, eventKey, eventReference, findEvent, graphConnections, graphIssues, isPurchase, nodeTitle, nodeLabel, earlierPurchaseNodes, reofferNotes, purchaseVisibilityPatch, purchaseVisibilityIssues, selectableEvents, describeFunnelIssue, findMembershipTier, membershipStagePatch } from './eventFunnelBuilderModel.mjs';
+import { evaluateFunnelBlockRoute, evaluateFunnelRoute } from '../../../../shared/eventFunnelGraph.mjs';
+import { isFunnelBlock, funnelLinkNodes } from '../../../../shared/eventFunnelBlocks.mjs';
+import { createFunnelDraft, createFunnelBlockDraft, previewGraphFor, linkedBlockSteps, findBlock, draftFingerprint, eventKey, eventReference, findEvent, graphConnections, graphIssues, isPurchase, nodeTitle, nodeLabel, earlierPurchaseNodes, reofferNotes, purchaseVisibilityPatch, purchaseVisibilityIssues, selectableEvents, describeFunnelIssue, findMembershipTier, membershipStagePatch } from './eventFunnelBuilderModel.mjs';
 import '@xyflow/react/dist/style.css';
 import './EventFunnelBuilder.css';
 import { autoLayoutFunnel } from './eventFunnelLayout.mjs';
 import { updateAddonPresentationNode } from '@/components/booking/addonPresentation.mjs';
 
 const clone = value => JSON.parse(JSON.stringify(value));
-const typeNames = { source: 'Source event', event: 'Further event', addon: 'Event add-on', membership: 'Membership', condition: 'Condition', checkout: 'Checkout' };
+const typeNames = { source: 'Source event', event: 'Further event', addon: 'Event add-on', membership: 'Membership', condition: 'Condition', checkout: 'Checkout',
+  start: 'Start', continue: 'Continue', link: 'Go to step block' };
+const stepCount = count => `${count} ${count === 1 ? 'step' : 'steps'}`;
 const AddonPresentationFields = lazy(() => import('@/components/booking/AddonPresentationFields'));
 // Tenant membership tiers, supplied by the admin endpoint (names only for labels).
 const TiersContext = createContext([]);
+// Saved step block definitions, for link step names and destinations.
+const BlocksContext = createContext([]);
 
 function Field({ label, children }) {
   return <label className="efb-field"><span>{label}</span>{children}</label>;
@@ -59,10 +64,11 @@ function EventChoice({ value, catalog, tenantId, onChange, label = 'Event' }) {
 
 function Destination({ label, value, nodes, catalog, onChange }) {
   const tiers = useContext(TiersContext);
+  const blocks = useContext(BlocksContext);
   return <Field label={label}><select aria-label={label} value={value || ''} onChange={event => onChange(event.target.value)}>
     <option value="">Choose a destination</option>
     {value && !nodes.some(node => node.id === value) && <option value={value}>Previously connected destination unavailable</option>}
-    {nodes.map(node => <option key={node.id} value={node.id}>{nodeLabel(node, nodes, catalog, tiers)}{isPurchase(node) ? ` — ${typeNames[node.type]}` : ''}</option>)}
+    {nodes.map(node => <option key={node.id} value={node.id}>{nodeLabel(node, nodes, catalog, tiers, blocks)}{isPurchase(node) ? ` — ${typeNames[node.type]}` : ''}</option>)}
   </select></Field>;
 }
 
@@ -74,7 +80,7 @@ function FunnelNode({ data, selected }) {
       onResize={(_, size) => data.onWidthChange(Math.round(size.width))}>
       <span className="efb-width-grip" data-testid={`funnel-resize-${node.id}`} title="Drag to resize step width" aria-hidden="true" />
     </NodeResizeControl>}
-    {node.type !== 'source' && <Handle type="target" position={Position.Top} aria-label="Incoming route" />}
+    {!['source', 'start'].includes(node.type) && <Handle type="target" position={Position.Top} aria-label="Incoming route" />}
      <span className="efb-node-kind">{typeNames[node.type] || 'Unsupported funnel step'}</span>
     <strong>{title}</strong>
     <div className="efb-muted">{detail}</div>
@@ -246,7 +252,23 @@ function ConditionInspector({ node, nodes, catalog, tenantId, update }) {
   </>;
 }
 
-function Builder({ tenantId, catalog = [], membershipTiers, definitions = [], busy = false, unavailable = null, onSave, onPreview, onPublish, initialDefinitionId = null }) {
+function LinkInspector({ node, nodes, catalog, update, onOpen }) {
+  const blocks = useContext(BlocksContext);
+  const block = findBlock(blocks, node.blockId);
+  return <>
+    <p className="efb-muted">Purchasers see this step block’s offers here, in sequence. Changes to the step block reach this funnel when the step block is published.</p>
+    <Field label="Step block"><select aria-label="Step block" data-testid="funnel-link-block" value={node.blockId || ''} onChange={event => update({ blockId: event.target.value })}>
+      <option value="">Choose a step block</option>
+      {node.blockId && !block && <option value={node.blockId}>Previously selected step block unavailable</option>}
+      {blocks.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
+    </select></Field>
+    {block && <p className="efb-muted" data-testid="funnel-link-summary">{stepCount(linkedBlockSteps(node, blocks))}{block.published_version_id ? '' : ' · not yet published'}</p>}
+    {block && <Button type="button" variant="outline" size="sm" data-testid="funnel-open-block" onClick={() => onOpen(block)}><GitBranch />Open step block</Button>}
+    <div style={{ marginTop: 14 }}><Destination label="Then continue to" value={node.accept} nodes={nodes.filter(item => item.id !== node.id)} catalog={catalog} onChange={accept => update({ accept })} /></div>
+  </>;
+}
+
+function Builder({ tenantId, catalog = [], membershipTiers, definitions = [], blocks: blockDefinitions = [], blocksAvailable = false, blockUsage = {}, loadBlockUsage = null, busy = false, unavailable = null, onSave, onPreview, onPublish, initialDefinitionId = null }) {
   const tiers = useMemo(() => membershipTiers || [], [membershipTiers]);
   const [draft, setDraft] = useState(null);
   const [baseline, setBaseline] = useState('');
@@ -265,6 +287,8 @@ function Builder({ tenantId, catalog = [], membershipTiers, definitions = [], bu
   const [serverPreview, setServerPreview] = useState(null);
   const [previewError, setPreviewError] = useState(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
+  // Funnel names a block publication will republish, from a fresh server read.
+  const [confirmPublish, setConfirmPublish] = useState(null);
   const requestGeneration = useRef(0);
   const operationLock = useRef(false);
   const flowRef = useRef(null);
@@ -279,39 +303,55 @@ function Builder({ tenantId, catalog = [], membershipTiers, definitions = [], bu
   const locked = operationBusy || editingLocked;
   editGuard.current = locked;
   const blocked = operationBusy || !!unavailable;
-  const availableDefinitions = [...localDefinitions, ...definitions.filter(item => !localDefinitions.some(local => local.id === item.id))];
+  const allDefinitions = [...localDefinitions, ...[...definitions, ...blockDefinitions].filter(item => !localDefinitions.some(local => local.id === item.id))];
+  const availableDefinitions = allDefinitions.filter(item => !isFunnelBlock(item.graph));
+  const blocks = useMemo(() => allDefinitions.filter(item => isFunnelBlock(item.graph)),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [localDefinitions, definitions, blockDefinitions]);
   const graph = draft?.graph;
+  const isBlock = isFunnelBlock(graph);
   const graphNodes = graph?.nodes || [];
   const selected = graphNodes.find(node => node.id === selectedId);
   const dirty = !!draft && draftFingerprint(draft) !== baseline;
-  const issues = useMemo(() => graph ? graphIssues(graph, catalog, tenantId, tiers) : [], [graph, catalog, tenantId, tiers]);
-  const readableIssues = useMemo(() => issues.map(issue => describeFunnelIssue(issue, graph, catalog, tiers)), [issues, graph, catalog, tiers]);
-  const problems = draft && !draft.name?.trim() ? ['Give this funnel a name.', ...readableIssues] : readableIssues;
-  const invalidSampleQuantity = graphNodes.filter(isPurchase).some(node => !samples[node.id]?.skip &&
+  const issues = useMemo(() => graph ? graphIssues(graph, catalog, tenantId, tiers, blocks) : [], [graph, catalog, tenantId, tiers, blocks]);
+  const readableIssues = useMemo(() => issues.map(issue => describeFunnelIssue(issue, graph, catalog, tiers, blocks)), [issues, graph, catalog, tiers, blocks]);
+  const problems = draft && !draft.name?.trim() ? [isBlock ? 'Give this step block a name.' : 'Give this funnel a name.', ...readableIssues] : readableIssues;
+  // Route simulation runs on the expanded graph: linked step blocks are
+  // inlined from their saved drafts, exactly as the server preview does.
+  const previewGraph = useMemo(() => { try { return previewGraphFor(graph, blocks); } catch { return null; } }, [graph, blocks]);
+  const previewNodes = previewGraph?.nodes || [];
+  const previewLabel = id => {
+    const node = previewNodes.find(item => item.id === id);
+    const link = funnelLinkNodes(graph).find(item => typeof id === 'string' && id.startsWith(`${item.id}__`));
+    const label = nodeLabel(node, previewNodes, catalog, tiers, blocks);
+    return link ? `${findBlock(blocks, link.blockId)?.name || 'Step block'} › ${label.replace(/^Step \d+ · /, '')}` : label;
+  };
+  const invalidSampleQuantity = previewNodes.filter(isPurchase).some(node => !samples[node.id]?.skip &&
     (node.ticketIds || []).some(id => {
       const quantity = Number(samples[node.id]?.quantities?.[id] || 0);
       return !Number.isSafeInteger(quantity) || quantity < 0;
     }));
 
   const previewInput = useMemo(() => ({
-    selections: graphNodes.filter(isPurchase).flatMap(node => {
+    selections: previewNodes.filter(isPurchase).flatMap(node => {
       const sample = samples[node.id];
       if (sample?.skip) return [];
       const tickets = (node.ticketIds || []).filter(id => Number(sample?.quantities?.[id]) > 0).map(id => ({ id, quantity: Number(sample.quantities[id]) }));
       return tickets.length ? [{ nodeId: node.id, tickets }] : [];
     }),
     decisions: Object.fromEntries([
-      ...graphNodes.filter(node => ['event', 'addon'].includes(node.type) && samples[node.id]?.skip).map(node => [node.id, 'skip']),
-      ...graphNodes.filter(node => node.type === 'membership' && ['accept', 'skip'].includes(samples[node.id]?.decision)).map(node => [node.id, samples[node.id].decision]),
+      ...previewNodes.filter(node => ['event', 'addon'].includes(node.type) && samples[node.id]?.skip).map(node => [node.id, 'skip']),
+      ...previewNodes.filter(node => node.type === 'membership' && ['accept', 'skip'].includes(samples[node.id]?.decision)).map(node => [node.id, samples[node.id].decision]),
     ]),
-    checkoutNow,
-  }), [graphNodes, samples, checkoutNow]);
+    checkoutNow: isBlock ? false : checkoutNow,
+  }), [previewNodes, samples, checkoutNow, isBlock]);
   const localPreview = useMemo(() => {
     if (!graph) return null;
+    if (!previewGraph) return { error: 'Finish the step block links before testing a route.' };
     if (invalidSampleQuantity) return { error: 'Sample quantities must be whole numbers of zero or greater.' };
-    try { return { result: evaluateFunnelRoute(graph, previewInput) }; }
+    try { return { result: (isBlock ? evaluateFunnelBlockRoute : evaluateFunnelRoute)(previewGraph, previewInput) }; }
     catch (error) { return { error: error.message }; }
-  }, [graph, previewInput, invalidSampleQuantity]);
+  }, [graph, previewGraph, isBlock, previewInput, invalidSampleQuantity]);
   const routeResult = serverPreview || localPreview?.result;
 
   function invalidatePreview() {
@@ -320,7 +360,7 @@ function Builder({ tenantId, catalog = [], membershipTiers, definitions = [], bu
   }
   function changeDraft(fn) {
     if (editGuard.current) return;
-    invalidatePreview(); setMessage(null); setDraft(current => {
+    invalidatePreview(); setMessage(null); setConfirmPublish(null); setDraft(current => {
       const next = fn(current);
       return { ...next, layout: pruneFunnelEditorLayout(next.layout, next.graph) };
     });
@@ -357,7 +397,7 @@ function Builder({ tenantId, catalog = [], membershipTiers, definitions = [], bu
     next.layout = next.layout || { positions: {} };
     if (next.id !== draft?.id) setNodeMeasurements({});
     setDraft(next); setBaseline(isNew ? '' : draftFingerprint(next)); setSelectedId(next.graph?.entry || null);
-    setSamples({}); setCheckoutNow(false); setConfirmDelete(false); setSelectedConnector(null); setMessage(null); invalidatePreview();
+    setSamples({}); setCheckoutNow(false); setConfirmDelete(false); setConfirmPublish(null); setSelectedConnector(null); setMessage(null); invalidatePreview();
     requestAnimationFrame(() => flowRef.current?.fitView({ padding: .25 }));
   }
   // Deep links (for example "Open funnel setup" from an event) open once.
@@ -379,9 +419,16 @@ function Builder({ tenantId, catalog = [], membershipTiers, definitions = [], bu
     }) } }));
   }
   function addNode(type) {
-    const id = crypto.randomUUID(), checkoutId = graphNodes.find(node => node.type === 'checkout')?.id || '';
-    const anchor = selected && selected.type !== 'checkout' ? selected : graphNodes.find(node => node.accept === checkoutId);
-    const related = selected && isPurchase(selected) ? selected : graphNodes.find(node => node.type === 'source');
+    const id = crypto.randomUUID(), checkoutId = graphNodes.find(node => node.type === (isBlock ? 'continue' : 'checkout'))?.id || '';
+    if (type === 'continue') {
+      // Another exit back to each linking funnel; connect routes to it as needed.
+      changeDraft(current => ({ ...current, graph: { ...current.graph, nodes: [...current.graph.nodes, { id, type }] },
+        layout: { ...current.layout, positions: { ...(current.layout?.positions || {}), [id]: { x: 420, y: 80 + graphNodes.length * 120 } } } }));
+      setSelectedId(id); setConfirmDelete(false);
+      return;
+    }
+    const anchor = selected && !['checkout', 'continue'].includes(selected.type) ? selected : graphNodes.find(node => node.accept === checkoutId);
+    const related = selected && isPurchase(selected) ? selected : graphNodes.find(node => ['source', 'event'].includes(node.type));
     const choices = selectableEvents(catalog);
     const relatedEvent = findEvent(catalog, related?.event);
     const choice = type === 'addon' && relatedEvent?.selectable !== false ? relatedEvent
@@ -393,7 +440,9 @@ function Builder({ tenantId, catalog = [], membershipTiers, definitions = [], bu
     const next = destination || checkoutId;
     const conditionEvent = relatedEvent && relatedEvent.selectable !== false ? related.event : eventReference(choices[0], tenantId);
     const firstTier = tiers.find(tier => tier.active);
-    const node = type === 'membership'
+    const node = type === 'link'
+      ? { id, type, blockId: blocks[0]?.id || '', accept: next }
+      : type === 'membership'
       ? { id, type, ...membershipStagePatch({}, firstTier), requires: [], accept: next, skip: next }
       : type === 'condition'
       ? { id, type, rules: [{ priority: 0, match: 'all', tests: [{ event: conditionEvent, selected: true }], to: next }], fallback: next }
@@ -424,8 +473,9 @@ function Builder({ tenantId, catalog = [], membershipTiers, definitions = [], bu
   async function publish() {
     if (locked || blocked || !draft || dirty || !draft.revision || problems.length || operationLock.current || !onPublish) return;
     operationLock.current = true; setOperation('publish'); setMessage(null);
+    setConfirmPublish(null);
     try {
-      const result = await onPublish({ id: draft.id, expectedRevision: draft.revision });
+      const result = await onPublish({ id: draft.id, expectedRevision: draft.revision, block: isBlock });
       // Publishing need not return a definition; only adopt explicit definition metadata.
       const metadata = {
         ...(Number.isInteger(result?.revision) ? { revision: result.revision } : {}),
@@ -433,9 +483,29 @@ function Builder({ tenantId, catalog = [], membershipTiers, definitions = [], bu
       };
       setDraft(current => ({ ...current, ...metadata }));
       setLocalDefinitions(current => current.map(item => item.id === draft.id ? { ...item, ...metadata } : item));
-      setMessage({ kind: 'success', text: 'Saved funnel published successfully.' });
-    } catch (error) { setMessage({ kind: 'error', text: `Could not publish. ${describeFunnelIssue(error?.message || 'Please retry.', graph, catalog, tiers)} Your draft has not been discarded.` }); }
+      if (isBlock) {
+        const updated = Array.isArray(result?.updated) ? result.updated : [];
+        setMessage({ kind: 'success', updated: updated.map(item => item.name || 'Unnamed funnel'), text: updated.length
+          ? `Step block published. ${updated.length === 1 ? '1 funnel was' : `${updated.length} funnels were`} updated with the new steps:`
+          : 'Step block published. No published funnels use it yet.' });
+      } else setMessage({ kind: 'success', text: 'Saved funnel published successfully.' });
+    } catch (error) { setMessage({ kind: 'error', text: `Could not publish. ${describeFunnelIssue(error?.message || 'Please retry.', graph, catalog, tiers, blocks)} Your draft has not been discarded.${isBlock ? ' No funnel was updated.' : ''}` }); }
     finally { setOperation(null); operationLock.current = false; }
+  }
+  // A block publication republishes every live funnel that uses it. Always read
+  // current usage from the server and name those funnels before publishing;
+  // cached usage can be stale after funnels are published in this session.
+  async function reviewBlockPublish() {
+    if (locked || blocked || !draft?.revision || dirty || problems.length || operationLock.current || !loadBlockUsage) return;
+    operationLock.current = true; setOperation('checking'); setMessage(null); setConfirmPublish(null);
+    try {
+      const fresh = await loadBlockUsage();
+      const ids = fresh?.usage?.[draft.id]?.published;
+      if (!Array.isArray(ids)) throw new Error('The funnels using this step block could not be confirmed.');
+      setConfirmPublish(ids.map(id => (fresh.definitions || []).find(item => item.id === id)?.name || 'Unnamed funnel'));
+    } catch (error) {
+      setMessage({ kind: 'error', text: `Could not check which funnels use this step block. ${error?.message || 'Please retry.'} Nothing was published.` });
+    } finally { setOperation(null); operationLock.current = false; }
   }
   async function preview() {
     if (blocked || !graph || problems.length || invalidSampleQuantity || operationLock.current || !onPreview) return;
@@ -462,17 +532,23 @@ function Builder({ tenantId, catalog = [], membershipTiers, definitions = [], bu
   }
 
   const connections = graphConnections(graph);
+  const routeIds = routeResult?.route || [];
+  const nodeInRoute = node => routeIds.includes(node.id) || (node.type === 'link' && routeIds.some(id => typeof id === 'string' && id.startsWith(`${node.id}__`)));
+  const nodeDetail = node => isPurchase(node) ? `${(node.ticketIds || []).length} ticket classes`
+    : node.type === 'membership' ? (node.membership?.scope === 'member' ? (node.membership.recipientMode === 'attendees' ? 'Individual · each named attendee' : 'Individual · purchaser') : 'Organisation · purchaser’s organisation')
+    : node.type === 'condition' ? `${(node.rules || []).length} rules · first match wins`
+    : node.type === 'link' ? (findBlock(blocks, node.blockId) ? `${findBlock(blocks, node.blockId).name} · ${stepCount(linkedBlockSteps(node, blocks))}` : 'Choose a step block')
+    : node.type === 'start' ? 'Purchasers arrive here from the linking funnel'
+    : node.type === 'continue' ? 'Returns to the linking funnel' : 'All selected offers finish here';
   const flowNodes = graphNodes.map((node, index) => ({
     id: node.id, type: 'funnel', selected: selectedId === node.id,
     style: { width: draft?.layout?.nodeWidths?.[node.id] ?? DEFAULT_FUNNEL_STEP_WIDTH },
     ...(nodeMeasurements[node.id] ? { measured: nodeMeasurements[node.id] } : {}),
     position: draft?.layout?.positions?.[node.id] || { x: 80 + (index % 2) * 300, y: 60 + Math.floor(index / 2) * 180 },
-    data: { node, locked, onWidthChange: width => updateStepWidth(node.id, width), title: nodeLabel(node, graphNodes, catalog, tiers),
-       detail: isPurchase(node) ? `${(node.ticketIds || []).length} ticket classes`
-         : node.type === 'membership' ? (node.membership?.scope === 'member' ? (node.membership.recipientMode === 'attendees' ? 'Individual · each named attendee' : 'Individual · purchaser') : 'Organisation · purchaser’s organisation')
-         : node.type === 'condition' ? `${(node.rules || []).length} rules · first match wins` : 'All selected offers finish here',
+    data: { node, locked, onWidthChange: width => updateStepWidth(node.id, width), title: nodeLabel(node, graphNodes, catalog, tiers, blocks),
+       detail: nodeDetail(node),
        ports: connections.filter(edge => edge.source === node.id).map(edge => ({ id: edge.sourceHandle, label: edge.label, short: edge.sourceHandle.startsWith('rule-') ? `Rule ${Number(edge.sourceHandle.slice(5)) + 1}` : edge.label })),
-      inRoute: routeResult?.route?.includes(node.id),
+      inRoute: nodeInRoute(node),
     },
   }));
   const flowEdges = connections.filter(edge => graphNodes.some(node => node.id === edge.target)).map(edge => ({
@@ -486,21 +562,30 @@ function Builder({ tenantId, catalog = [], membershipTiers, definitions = [], bu
     labelStyle: { fontSize: 11, fill: '#42586b' }, labelBgStyle: { fill: '#f7f9fb' },
   }));
 
-  return <TiersContext.Provider value={tiers}><section className="event-funnel-builder" aria-label="Event funnel builder" data-testid="event-funnel-builder">
+  return <TiersContext.Provider value={tiers}><BlocksContext.Provider value={blocks}><section className="event-funnel-builder" aria-label="Event funnel builder" data-testid="event-funnel-builder">
     <div className="efb-header">
       <div><h3 className="efb-row"><GitBranch size={19} />Event funnels</h3><p className="efb-muted">Offer parking, lunch and further events without changing each event’s identity.</p></div>
       <div className="efb-actions">
         <Button type="button" variant="outline" size="sm" data-testid="funnel-new" disabled={locked} onClick={() => loadDefinition(createFunnelDraft(tenantId), true)}><Plus />New funnel</Button>
+        {blocksAvailable && <Button type="button" variant="outline" size="sm" data-testid="funnel-new-block" disabled={locked} onClick={() => loadDefinition(createFunnelBlockDraft(tenantId), true)}><GitBranch />New step block</Button>}
         <Button type="button" size="sm" variant="outline" data-testid="funnel-save" disabled={locked || blocked || !draft || !!problems.length || !dirty || !onSave} onClick={save}><Save />{operation === 'save' ? 'Saving…' : 'Save draft'}</Button>
-        <Button type="button" size="sm" data-testid="funnel-publish" disabled={locked || blocked || !draft?.revision || dirty || !!problems.length || !onPublish} onClick={publish}><Upload />{operation === 'publish' ? 'Publishing…' : 'Publish saved draft'}</Button>
+        <Button type="button" size="sm" data-testid="funnel-publish" disabled={locked || blocked || !draft?.revision || dirty || !!problems.length || !onPublish || (isBlock && !loadBlockUsage)} onClick={() => isBlock ? reviewBlockPublish() : publish()}><Upload />{operation === 'publish' ? 'Publishing…' : operation === 'checking' ? 'Checking funnels…' : 'Publish saved draft'}</Button>
       </div>
     </div>
     {unavailable && <div role="alert" className="efb-notice efb-error" data-testid="funnel-unavailable">{describeFunnelIssue(unavailable, graph, catalog, tiers)} Saving, publishing and preview are unavailable. In-progress edits are preserved.</div>}
-    {message && <div role={message.kind === 'error' ? 'alert' : 'status'} className={`efb-notice efb-${message.kind}`} data-testid="funnel-operation-message">{message.text}</div>}
+    {confirmPublish && isBlock && <div role="alert" className="efb-notice" data-testid="funnel-block-publish-confirm">
+      {confirmPublish.length ? <><p>Publishing this step block also republishes {confirmPublish.length === 1 ? 'this funnel' : `these ${confirmPublish.length} funnels`} with the new steps. Their unpublished draft edits are not published. Reservations already in progress keep the steps they started with.</p>
+      <ul style={{ paddingLeft: 18, marginTop: 5 }}>{confirmPublish.map((name, index) => <li key={`${name}-${index}`}>{name}</li>)}</ul></>
+        : <p>No published funnels use this step block yet. Funnels that link to it pick up these steps when they are published.</p>}
+      <div className="efb-actions" style={{ marginTop: 8 }}><Button type="button" size="sm" data-testid="funnel-block-publish-confirm-button" disabled={locked || blocked} onClick={publish}>{confirmPublish.length ? 'Publish and update funnels' : 'Publish step block'}</Button><Button type="button" size="sm" variant="outline" onClick={() => setConfirmPublish(null)}>Cancel</Button></div>
+    </div>}
+    {message && <div role={message.kind === 'error' ? 'alert' : 'status'} className={`efb-notice efb-${message.kind}`} data-testid="funnel-operation-message">{message.text}
+      {message.updated?.length > 0 && <ul style={{ paddingLeft: 18, marginTop: 5 }} data-testid="funnel-block-publish-summary">{message.updated.map((name, index) => <li key={`${name}-${index}`}>{name}</li>)}</ul>}</div>}
+    <div className="efb-settings">
     <Field label="Saved funnel"><select data-testid="funnel-definition-choice" disabled={operationBusy} value={draft && availableDefinitions.some(item => item.id === draft.id) ? draft.id : ''} onChange={event => {
       const definition = availableDefinitions.find(item => item.id === event.target.value);
       if (definition) loadDefinition(definition);
-    }}><option value="">{draft ? 'New unsaved funnel' : 'Select a saved funnel or create one'}</option>
+    }}><option value="">{draft && !isBlock ? 'New unsaved funnel' : 'Select a saved funnel or create one'}</option>
       {availableDefinitions.map(item => {
         const source = item.graph?.nodes?.find(node => node.id === item.graph.entry);
         const event = findEvent(catalog, source?.event);
@@ -508,9 +593,22 @@ function Builder({ tenantId, catalog = [], membershipTiers, definitions = [], bu
         return <option key={item.id} value={item.id}>{item.name} · {event?.title || 'Choose source event'} · {labels} · revision {item.revision}{item.published_version_id ? ' · published' : ' · draft'}</option>;
       })}
     </select></Field>
+    {(blocksAvailable || blocks.length > 0) && <Field label="Saved step block"><select data-testid="funnel-block-choice" disabled={operationBusy} value={draft && isBlock && blocks.some(item => item.id === draft.id) ? draft.id : ''} onChange={event => {
+      const definition = blocks.find(item => item.id === event.target.value);
+      if (definition) loadDefinition(definition);
+    }}><option value="">{draft && isBlock ? 'New unsaved step block' : blocks.length ? 'Select a step block' : 'No step blocks yet'}</option>
+      {blocks.map(item => {
+        const used = new Set([...(blockUsage[item.id]?.drafts || []), ...(blockUsage[item.id]?.published || [])]).size;
+        return <option key={item.id} value={item.id}>Step block · {item.name} · {stepCount(linkedBlockSteps({ blockId: item.id }, blocks))} · used by {used} {used === 1 ? 'funnel' : 'funnels'} · revision {item.revision}{item.published_version_id ? ' · published' : ' · draft'}</option>;
+      })}
+    </select></Field>}
+    </div>
     {!draft ? busy ? <div className="efb-skeleton" role="status" aria-label="Loading event funnels" /> : <div className="efb-empty"><GitBranch size={28} style={{ margin: '0 auto 10px' }} /><h3>No funnel selected</h3><p className="efb-muted">Start with a source event and one checkout, then connect additional offers and conditions.</p><Button type="button" variant="outline" size="sm" style={{ marginTop: 12 }} onClick={() => loadDefinition(createFunnelDraft(tenantId), true)}>Create a funnel</Button></div> : <>
       <fieldset disabled={locked}>
-        <div className="efb-settings">
+        {isBlock ? <div className="efb-settings">
+          <p className="efb-notice" data-testid="funnel-block-notice"><strong>Step block.</strong> Reusable steps with no entry ticket. Add it to funnels with a “Go to step block” step. Each funnel’s reservation and invoice settings apply. Steps here may require only earlier purchases in this step block.</p>
+          <Field label="Step block name"><input data-testid="funnel-name" maxLength={120} value={draft.name || ''} onChange={event => changeDraft(current => ({ ...current, name: event.target.value }))} /></Field>
+        </div> : <div className="efb-settings">
           <Field label="Entry routing"><select aria-label="Entry routing" value={graph.entryMode || 'legacy'}
             onChange={event => changeDraft(current => {
               const next = { ...current.graph };
@@ -529,16 +627,16 @@ function Builder({ tenantId, catalog = [], membershipTiers, definitions = [], bu
              {!['per_event', 'consolidated'].includes(graph.invoiceMode) && <option value={graph.invoiceMode || ''}>Previously saved billing choice</option>}
             <option value="per_event">Separate invoice per event</option><option value="consolidated">Consolidated invoice</option>
           </select></Field>
-        </div>
+        </div>}
       </fieldset>
-      <div className="efb-row efb-muted"><span>{dirty ? 'Unsaved changes' : `Saved revision ${draft.revision}`}</span><span>·</span><span>{graphNodes.length} / 100 steps</span><span>·</span><span>Reservation: 60–3600 seconds</span></div>
+      <div className="efb-row efb-muted"><span>{dirty ? 'Unsaved changes' : `Saved revision ${draft.revision}`}</span><span>·</span><span>{graphNodes.length} / 100 steps{funnelLinkNodes(graph).length && previewGraph ? ` (${previewNodes.length} after adding step blocks)` : ''}</span><span>·</span><span>Reservation: 60–3600 seconds</span></div>
        {problems.length > 0 ? <div className="efb-notice" data-testid="funnel-validation" role="status"><strong>Finish these details before saving or publishing</strong><ul style={{ paddingLeft: 18, marginTop: 5 }}>{problems.map(problem => <li key={problem}>{problem}</li>)}</ul></div> : <div className="efb-notice efb-success" data-testid="funnel-validation"><span className="efb-row"><CheckCircle2 size={15} />Funnel steps and event selections look good. We’ll check them again when you save or publish.</span></div>}
        <div className="efb-toolbar"><span className="efb-muted">Add after selected step</span>
         <Button type="button" variant="outline" size="sm" data-testid="funnel-lock-editing" disabled={operationBusy}
           aria-pressed={editingLocked} onClick={() => { setEditingLocked(value => !value); setConfirmDelete(false); }}>
           {editingLocked ? 'Unlock editing' : 'Lock editing'}
         </Button>
-        {['event', 'addon', 'membership', 'condition'].map(type => <Button type="button" variant="outline" size="sm" key={type} disabled={locked || graphNodes.length >= 100} data-testid={`funnel-add-${type}`} onClick={() => addNode(type)}><Plus />{typeNames[type]}</Button>)}
+        {['event', 'addon', 'membership', 'condition', ...(isBlock ? ['continue'] : blocksAvailable ? ['link'] : [])].map(type => <Button type="button" variant="outline" size="sm" key={type} disabled={locked || graphNodes.length >= 100} data-testid={`funnel-add-${type}`} onClick={() => addNode(type)}><Plus />{typeNames[type]}</Button>)}
         <Button type="button" variant="outline" size="sm" data-testid="funnel-auto-layout" disabled={locked || !graphNodes.length} onClick={arrange} title="Arrange steps from top to bottom; reset custom connector bends and label positions without changing routing">Auto layout</Button>
          <span className="efb-muted" role="status">{editingLocked ? 'Editing locked. Select any step to inspect it; panning, zooming and route simulation remain available.' : 'Drag steps to arrange. Select a connector to move its bends or segments; drag its label independently. Arrow keys also adjust focused controls.'}</span>
       </div>
@@ -566,21 +664,24 @@ function Builder({ tenantId, catalog = [], membershipTiers, definitions = [], bu
             if (positions.length) setDraft(current => ({ ...current, layout: { ...current.layout, positions: { ...(current.layout?.positions || {}), ...Object.fromEntries(positions.map(change => [change.id, change.position])) } } }));
           }} onConnect={connection => {
             if (!locked && connection.source && connection.target && connection.sourceHandle) setDestination(connection.source, connection.sourceHandle, connection.target);
-           }} isValidConnection={connection => connection.source !== connection.target && graphNodes.find(node => node.id === connection.target)?.type !== 'source'} deleteKeyCode={null} proOptions={{ hideAttribution: true }} aria-label="Event funnel graph">
+           }} isValidConnection={connection => connection.source !== connection.target && !['source', 'start'].includes(graphNodes.find(node => node.id === connection.target)?.type)} deleteKeyCode={null} proOptions={{ hideAttribution: true }} aria-label="Event funnel graph">
            <Background gap={20} size={1} color="#cbd7e0" /><Controls showInteractive={false} /><MiniMap pannable zoomable nodeColor={node => node.data.inRoute ? '#83b49a' : node.data.node.type === 'condition' ? '#d8bb83' : '#a9c4d5'} />
           </ReactFlow>
         </div>
         <aside className="efb-inspector" aria-label="Selected node settings" data-testid="funnel-inspector">
           {!selected ? <div className="efb-empty"><h4>Select a node</h4><p className="efb-muted">Choose an offer, condition or checkout to inspect its configuration.</p></div> : <fieldset disabled={locked}>
-             <h4>{nodeLabel(selected, graphNodes, catalog, tiers)}</h4>
+             <h4>{nodeLabel(selected, graphNodes, catalog, tiers, blocks)}</h4>
             <EventFunnelStepWidth key={`width:${selected.id}`} width={draft.layout?.nodeWidths?.[selected.id] ?? DEFAULT_FUNNEL_STEP_WIDTH}
               locked={locked} onChange={width => updateStepWidth(selected.id, width)} />
              {isPurchase(selected) && <PurchaseInspector key={`inspector:${selected.id}`} node={selected} nodes={graphNodes} graph={graph} catalog={catalog} tenantId={tenantId} update={updateNode} updatePresentation={(key, value) => updatePresentation(selected.id, key, value)} locked={locked} />}
             {selected.type === 'membership' && <MembershipInspector node={selected} nodes={graphNodes} catalog={catalog} update={updateNode} />}
             {selected.type === 'condition' && <ConditionInspector node={selected} nodes={graphNodes} catalog={catalog} tenantId={tenantId} update={updateNode} />}
+            {selected.type === 'link' && <LinkInspector key={`inspector:${selected.id}`} node={selected} nodes={graphNodes} catalog={catalog} update={updateNode} onOpen={loadDefinition} />}
+            {selected.type === 'start' && <><p className="efb-muted">Purchasers arrive here from each funnel that links to this step block.</p><Destination label="Continue to" value={selected.accept} nodes={graphNodes.filter(node => node.id !== selected.id)} catalog={catalog} onChange={accept => updateNode({ accept })} /></>}
+            {selected.type === 'continue' && <p className="efb-muted">Purchasers return to the linking funnel here, at the destination chosen in its “Go to step block” step.</p>}
             {selected.type === 'checkout' && <p className="efb-muted">All routes must end at this checkout. Only eligible retained purchases are included. The reservation and invoice settings above apply to this funnel.</p>}
             {!typeNames[selected.type] && <div className="efb-notice efb-error">This saved node type is not supported. Its data has been preserved.</div>}
-            {!['source', 'checkout'].includes(selected.type) && <div style={{ marginTop: 20 }}>
+            {!['source', 'checkout', 'start'].includes(selected.type) && <div style={{ marginTop: 20 }}>
               {!confirmDelete ? <Button type="button" variant="outline" size="sm" data-testid="funnel-delete-node" onClick={() => setConfirmDelete(true)}><Trash2 />Remove step</Button> : <div className="efb-notice efb-error" role="alert"><p>Remove this step? Other steps may still lead to an unavailable destination until you reconnect them.</p><div className="efb-actions" style={{ marginTop: 8 }}><Button type="button" variant="destructive" size="sm" onClick={() => {
                 changeDraft(current => {
                   const positions = { ...(current.layout?.positions || {}) }; delete positions[selectedId];
@@ -595,12 +696,12 @@ function Builder({ tenantId, catalog = [], membershipTiers, definitions = [], bu
       <section className="efb-preview" aria-label="Selection-driven route preview" data-testid="funnel-preview">
         <div className="efb-header"><div><h4>Test a route</h4><p className="efb-muted">Administrator simulation only. Enter sample ticket quantities or skip answers. Zero leaves an offer unanswered. No tickets are reserved or purchased.</p></div><Button type="button" variant="outline" size="sm" data-testid="funnel-run-preview" disabled={blocked || !!problems.length || invalidSampleQuantity || !onPreview} onClick={preview}><Play />{operation === 'preview' ? 'Checking…' : 'Check preview'}</Button></div>
         <fieldset disabled={operationBusy}>
-          <label className="efb-check"><input data-testid="funnel-preview-checkout-now" type="checkbox" checked={checkoutNow} onChange={event => { invalidatePreview(); setCheckoutNow(event.target.checked); }} />Simulate checkout after source only (source selection is still required)</label>
-          <div className="efb-samples">{graphNodes.filter(isPurchase).map(node => {
+          {!isBlock && <label className="efb-check"><input data-testid="funnel-preview-checkout-now" type="checkbox" checked={checkoutNow} onChange={event => { invalidatePreview(); setCheckoutNow(event.target.checked); }} />Simulate checkout after source only (source selection is still required)</label>}
+          <div className="efb-samples">{previewNodes.filter(isPurchase).map(node => {
             const event = findEvent(catalog, node.event);
             const sample = samples[node.id] || {};
             return <div className="efb-sample" key={node.id} data-testid={`funnel-sample-${node.id}`}>
-              <strong>{nodeLabel(node, graphNodes, catalog, tiers)}</strong><p className="efb-muted">{typeNames[node.type]}</p>
+              <strong>{previewLabel(node.id)}</strong><p className="efb-muted">{typeNames[node.type]}</p>
               {(node.ticketIds || []).map(id => <label className="efb-quantity" key={id}><span>{event?.tickets?.find(ticket => ticket.id === id)?.name || 'Previously selected ticket unavailable'}</span><input aria-label={`Sample quantity for ${nodeTitle(node, catalog, tiers)} — ${event?.tickets?.find(ticket => ticket.id === id)?.name || 'unavailable ticket'}`} data-testid={`funnel-quantity-${node.id}-${id}`} type="number" min="0" step="1" disabled={sample.skip} value={sample.quantities?.[id] ?? 0} onChange={change => {
                 const quantity = change.target.value;
                 invalidatePreview(); setSamples(current => ({ ...current, [node.id]: { ...current[node.id],
@@ -612,8 +713,8 @@ function Builder({ tenantId, catalog = [], membershipTiers, definitions = [], bu
               }} />Sample answer: skip this offer</label>}
             </div>;
           })}
-          {graphNodes.filter(node => node.type === 'membership').map(node => <div className="efb-sample" key={node.id} data-testid={`funnel-sample-${node.id}`}>
-            <strong>{nodeLabel(node, graphNodes, catalog, tiers)}</strong><p className="efb-muted">{typeNames.membership}</p>
+          {previewNodes.filter(node => node.type === 'membership').map(node => <div className="efb-sample" key={node.id} data-testid={`funnel-sample-${node.id}`}>
+            <strong>{previewLabel(node.id)}</strong><p className="efb-muted">{typeNames.membership}</p>
             <label className="efb-quantity"><span>Sample answer</span><select aria-label={`Sample answer for ${nodeTitle(node, catalog, tiers)}`} data-testid={`funnel-membership-sample-${node.id}`} value={samples[node.id]?.decision || ''} onChange={change => {
               const decision = change.target.value;
               invalidatePreview(); setSamples(current => ({ ...current, [node.id]: { decision } }));
@@ -624,15 +725,15 @@ function Builder({ tenantId, catalog = [], membershipTiers, definitions = [], bu
         {previewError && <div className="efb-notice efb-error" role="alert" data-testid="funnel-preview-error">Server preview could not be completed. Sample answers are preserved; try again.</div>}
         {localPreview?.error && <div className="efb-notice" role="status">Preview unavailable: {describeFunnelIssue(localPreview.error, graph, catalog, tiers)}</div>}
         {routeResult && <div aria-live="polite" data-testid="funnel-preview-result">
-          <p className="efb-muted">{serverPreview ? 'Confirmed preview' : 'Draft simulation'} · {routeResult.atCheckout ? 'Checkout reached' : 'Paused at an unanswered offer'}</p>
-           <ol className="efb-route" aria-label="Preview route">{routeResult.route.map((id, index) => <li key={`${id}-${index}`}>{nodeLabel(graphNodes.find(node => node.id === id), graphNodes, catalog, tiers)}</li>)}</ol>
-           <p className="efb-muted">Included at checkout: {[...(routeResult.retainedNodeIds || []), ...(routeResult.acceptedMembershipNodeIds || [])].map(id => nodeLabel(graphNodes.find(node => node.id === id), graphNodes, catalog, tiers)).join(', ') || 'None'}<br />Still awaiting an answer: {(routeResult.pendingNodeIds || []).map(id => nodeLabel(graphNodes.find(node => node.id === id), graphNodes, catalog, tiers)).join(', ') || 'None'}</p>
-           {(routeResult.matchedRules || []).map(match => <p className="efb-muted" key={match.nodeId}>{nodeLabel(graphNodes.find(node => node.id === match.nodeId), graphNodes, catalog, tiers)}: {match.priority == null ? 'used the required fallback' : `matched priority ${match.priority}`}</p>)}
-           {(routeResult.removed || []).map(item => <p className="efb-notice" key={item.nodeId}>{nodeLabel(graphNodes.find(node => node.id === item.nodeId), graphNodes, catalog, tiers)}: {describeFunnelIssue(item.reason, graph, catalog, tiers)}</p>)}
+          <p className="efb-muted">{serverPreview ? 'Confirmed preview' : 'Draft simulation'} · {routeResult.atCheckout ? (isBlock ? 'Continue reached' : 'Checkout reached') : 'Paused at an unanswered offer'}{funnelLinkNodes(graph).length ? ' · includes step block steps' : ''}</p>
+           <ol className="efb-route" aria-label="Preview route">{routeResult.route.map((id, index) => <li key={`${id}-${index}`}>{previewLabel(id)}</li>)}</ol>
+           <p className="efb-muted">{isBlock ? 'Retained in this step block' : 'Included at checkout'}: {[...(routeResult.retainedNodeIds || []), ...(routeResult.acceptedMembershipNodeIds || [])].map(previewLabel).join(', ') || 'None'}<br />Still awaiting an answer: {(routeResult.pendingNodeIds || []).map(previewLabel).join(', ') || 'None'}</p>
+           {(routeResult.matchedRules || []).map(match => <p className="efb-muted" key={match.nodeId}>{previewLabel(match.nodeId)}: {match.priority == null ? 'used the required fallback' : `matched priority ${match.priority}`}</p>)}
+           {(routeResult.removed || []).map(item => <p className="efb-notice" key={item.nodeId}>{previewLabel(item.nodeId)}: {describeFunnelIssue(item.reason, graph, catalog, tiers, blocks)}</p>)}
         </div>}
       </section>
     </>}
-  </section></TiersContext.Provider>;
+  </section></BlocksContext.Provider></TiersContext.Provider>;
 }
 
 export default function EventFunnelBuilder(props) {

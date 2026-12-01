@@ -14,8 +14,8 @@ export function funnelConnectorKeys(graph) {
   for (const node of nodes) {
     const choices = node.type === 'condition'
       ? [...(node.rules || []).map((rule, i) => [`rule-${i}`, rule.to]), ['fallback', node.fallback]]
-      : node.type === 'source' ? [['accept', node.accept]]
-        : node.type === 'checkout' ? [] : [['accept', node.accept], ['skip', node.skip]];
+      : ['source', 'start', 'link'].includes(node.type) ? [['accept', node.accept]]
+        : ['checkout', 'continue'].includes(node.type) ? [] : [['accept', node.accept], ['skip', node.skip]];
     for (const [sourceHandle, target] of choices) {
       if (target && ids.has(target)) keys.add(funnelConnectorKey({ source: node.id, sourceHandle, target }));
     }

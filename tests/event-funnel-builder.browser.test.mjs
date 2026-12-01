@@ -13,7 +13,8 @@ before(async () => {
     stdin: { resolveDir: process.cwd(), loader: 'jsx', contents: `
       import React from 'react'; import {createRoot} from 'react-dom/client';
       import Builder from './client/src/components/events/EventFunnelBuilder.jsx';
-      import {evaluateFunnelRoute} from './shared/eventFunnelGraph.mjs';
+      import {evaluateFunnelRoute, evaluateFunnelBlockRoute} from './shared/eventFunnelGraph.mjs';
+      import {expandFunnelBlocks} from './shared/eventFunnelBlocks.mjs';
       const event = id => ({id,kind:'simple',tenantId:'tenant'});
       const graph={version:1,tenantId:'tenant',entry:'source',reservationSeconds:900,invoiceMode:'per_event',nodes:[
         {id:'source',type:'source',event:event('admission'),ticketIds:['standard','premium'],requires:[],accept:'branch'},
@@ -26,15 +27,29 @@ before(async () => {
       const definition={id:'fixture',name:'Admission offers',revision:1,graph,layout:{positions:{
         source:{x:200,y:20},branch:{x:200,y:220},parking:{x:30,y:460},dinner:{x:400,y:460},checkout:{x:200,y:700}}}};
       const catalog=[{id:'admission',kind:'simple',title:'Annual conference',status:'active',tickets:[
-        {id:'standard',name:'Standard admission'},{id:'premium',name:'Premium admission'},{id:'parking',name:'Parking'},{id:'dinner',name:'Dinner'}]}];
+        {id:'standard',name:'Standard admission'},{id:'premium',name:'Premium admission'},{id:'parking',name:'Parking'},{id:'dinner',name:'Dinner'}]},
+        {id:'gala',kind:'simple',title:'Gala dinner',status:'active',tickets:[{id:'table',name:'Table seat'}]}];
+      const blockId='00000000-0000-4000-8000-0000000000b1';
+      const block={id:blockId,name:'Gala block',revision:1,published_version_id:'00000000-0000-4000-8000-0000000000b2',
+        graph:{version:1,kind:'block',tenantId:'tenant',entry:'start',nodes:[{id:'start',type:'start',accept:'gala'},
+          {id:'gala',type:'event',event:event('gala'),ticketIds:['table'],requires:[],accept:'exit',skip:'exit'},{id:'exit',type:'continue'}]},
+        layout:{positions:{start:{x:100,y:20},gala:{x:100,y:220},exit:{x:100,y:420}}}};
+      const blockGraphs=()=>new Map([[blockId,block.graph],...window.saved.filter(item=>item.graph.kind==='block').map(item=>[item.id,item.graph])]);
       window.previewCalls=[];window.saved=[];window.publishCalls=[];
       const membershipTiers=[{id:'00000000-0000-4000-8000-000000000011',name:'Individual',scope:'member',active:true},
         {id:'00000000-0000-4000-8000-000000000012',name:'Corporate',scope:'organization',active:true},
         {id:'00000000-0000-4000-8000-000000000013',name:'Retired tier',scope:'member',active:false}];
       createRoot(document.getElementById('root')).render(<Builder tenantId="tenant" catalog={catalog} membershipTiers={membershipTiers} definitions={[definition]} busy={false}
-        onPreview={async input=>{window.previewCalls.push(input); if(window.failPreview)throw new Error('Preview unavailable');return evaluateFunnelRoute(input.graph,input);}}
+        blocks={[block]} blocksAvailable blockUsage={{[blockId]:{drafts:[],published:[]}}}
+        loadBlockUsage={async()=>{window.usageReads=(window.usageReads||0)+1;
+          return {usage:{[blockId]:{drafts:['fixture'],published:['fixture']}},definitions:[definition,block]};}}
+        onPreview={async input=>{window.previewCalls.push(input); if(window.failPreview)throw new Error('Preview unavailable');
+          return input.graph.kind==='block'?evaluateFunnelBlockRoute(input.graph,input):evaluateFunnelRoute(expandFunnelBlocks(input.graph,blockGraphs()),input);}}
         onSave={async input=>{window.saved.push(input);if(window.failSave)throw new Error('Concurrent edit: reload before saving');return {...input,revision:input.expectedRevision+1};}}
-        onPublish={async input=>{window.publishCalls.push(input);throw new Error('Checkout activation is not ready');}} />);
+        onPublish={async input=>{window.publishCalls.push(input);
+          if(input.block)return {published:true,revision:input.expectedRevision,versionId:'00000000-0000-4000-8000-0000000000b3',
+            updated:[{definitionId:'fixture',name:'Admission offers',versionId:'00000000-0000-4000-8000-0000000000b4'}]};
+          throw new Error('Checkout activation is not ready');}} />);
     ` },
     bundle: true, write: false, format: 'iife', jsx: 'automatic', outdir: '/tmp/funnel-fixture-build',
     alias: { '@': `${process.cwd()}/client/src` }, define: { 'process.env.NODE_ENV': '"test"' },
@@ -362,6 +377,75 @@ test('membership stage chooses an active tier and recipient, and saves without t
     assert.ok(saved.graph.nodes.some(item => item.accept === node.id || item.fallback === node.id
       || item.rules?.some(rule => rule.to === node.id)));
     assert.equal(JSON.stringify(saved).includes('Retired tier'), false);
+    assert.deepEqual(errors, []);
+  } finally { await page.close(); }
+});
+
+test('step blocks are created, linked from a funnel, previewed expanded and published with a named cascade', async () => {
+  const { page, errors } = await open();
+  try {
+    // Create and save a new step block: Start and Continue, no source or checkout.
+    await page.getByTestId('funnel-new-block').click();
+    await page.getByTestId('funnel-block-notice').waitFor();
+    assert.equal(await page.getByLabel('Entry routing').count(), 0);
+    assert.equal(await page.getByTestId('funnel-add-link').count(), 0);
+    await page.getByTestId('funnel-add-event').click();
+    await page.getByTestId('funnel-name').fill('Conference extras');
+    await page.getByTestId('funnel-save').click();
+    await page.waitForFunction(() => window.saved.length === 1);
+    const savedBlock = await page.evaluate(() => window.saved[0]);
+    assert.equal(savedBlock.graph.kind, 'block');
+    assert.deepEqual(savedBlock.graph.nodes.map(node => node.type).sort(), ['continue', 'event', 'start']);
+    for (const field of ['entryMode', 'reservationSeconds', 'invoiceMode']) assert.equal(field in savedBlock.graph, false);
+    // Blocks are listed separately from funnels.
+    assert.ok((await page.getByTestId('funnel-block-choice').locator('option').allInnerTexts()).some(text => text.includes('Conference extras')));
+    assert.ok(!(await page.getByTestId('funnel-definition-choice').locator('option').allInnerTexts()).some(text => text.includes('Conference extras')));
+
+    // Link the published Gala block from the funnel, after the source.
+    await page.getByTestId('funnel-definition-choice').selectOption('fixture');
+    await page.getByTestId('funnel-node-source').click();
+    await page.getByTestId('funnel-add-link').click();
+    await page.getByTestId('funnel-link-block').selectOption('00000000-0000-4000-8000-0000000000b1');
+    await page.getByTestId('funnel-link-summary').waitFor();
+    assert.match(await page.getByTestId('funnel-link-summary').innerText(), /1 step\b/);
+    const link = await page.locator('[data-testid^="funnel-node-"].link').first();
+    assert.match(await link.innerText(), /Gala block · 1 step\b/);
+    assert.match(await page.getByTestId('funnel-validation').innerText(), /look good/);
+    // Preview simulates the expanded route through the block's steps.
+    const linkId = (await link.getAttribute('data-testid')).slice('funnel-node-'.length);
+    await page.getByTestId('funnel-quantity-source-standard').fill('1');
+    await page.getByTestId(`funnel-quantity-${linkId}__gala-table`).fill('2');
+    await page.getByTestId('funnel-quantity-parking-parking').fill('1');
+    await page.getByTestId('funnel-run-preview').click();
+    await page.waitForFunction(() => window.previewCalls.length === 1);
+    const route = await page.getByLabel('Preview route').innerText();
+    assert.match(route, /Gala block › .*Gala dinner/);
+    assert.match(await page.getByTestId('funnel-preview-result').innerText(), /Checkout reached/);
+    const previewed = await page.evaluate(() => window.previewCalls[0]);
+    assert.ok(previewed.graph.nodes.some(node => node.type === 'link'), 'the authored graph is sent; the server expands it');
+    await page.getByTestId('funnel-save').click();
+    await page.waitForFunction(() => window.saved.length === 2);
+    const savedFunnel = await page.evaluate(() => window.saved[1]);
+    const linkNode = savedFunnel.graph.nodes.find(node => node.type === 'link');
+    assert.deepEqual(linkNode, { id: linkId, type: 'link', blockId: '00000000-0000-4000-8000-0000000000b1', accept: 'branch' });
+    assert.equal(savedFunnel.graph.nodes.find(node => node.id === 'source').accept, linkId);
+
+    // Open the block from the link and publish it: affected funnels are named first.
+    await page.getByTestId(`funnel-node-${linkId}`).click();
+    await page.getByTestId('funnel-open-block').click();
+    await page.getByTestId('funnel-node-gala').waitFor();
+    // The cached usage says no funnel uses the block (as after publishing a
+    // linking funnel in this session); the fresh server read names it anyway.
+    await page.getByTestId('funnel-publish').click();
+    const confirm = page.getByTestId('funnel-block-publish-confirm');
+    await confirm.waitFor();
+    assert.match(await confirm.innerText(), /Admission offers/);
+    assert.equal(await page.evaluate(() => window.publishCalls.length), 0);
+    assert.equal(await page.evaluate(() => window.usageReads), 1);
+    await page.getByTestId('funnel-block-publish-confirm-button').click();
+    await page.getByTestId('funnel-block-publish-summary').waitFor();
+    assert.match(await page.getByTestId('funnel-block-publish-summary').innerText(), /Admission offers/);
+    assert.deepEqual(await page.evaluate(() => window.publishCalls[0]), { id: '00000000-0000-4000-8000-0000000000b1', expectedRevision: 1, block: true });
     assert.deepEqual(errors, []);
   } finally { await page.close(); }
 });

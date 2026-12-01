@@ -24,7 +24,8 @@ export function eventFunnelChoices({ definitions = [], groups = [], groupMembers
   return {
     groups: sortByName(groups).filter(group => matches(group.name))
       .map(group => ({ ...group, funnelCount: groupMembers.filter(row => row.collection_id === group.id).length })),
-    funnels: sortByName(definitions).map(definition => ({ ...definition, groupName: groupName.get(groupOf.get(definition.id)) || null }))
+    // Step blocks are never entry funnels, so they are never offered for event links.
+    funnels: sortByName(definitions.filter(definition => definition?.graph?.kind !== 'block')).map(definition => ({ ...definition, groupName: groupName.get(groupOf.get(definition.id)) || null }))
       .filter(definition => matches(definition.name, definition.groupName)),
   };
 }

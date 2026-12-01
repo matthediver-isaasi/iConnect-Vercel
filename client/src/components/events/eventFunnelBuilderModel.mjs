@@ -1,4 +1,5 @@
-import { validateFunnelGraph } from '../../../../shared/eventFunnelGraph.mjs';
+import { validateFunnelBlock, validateFunnelGraph } from '../../../../shared/eventFunnelGraph.mjs';
+import { blockStepCount, expandFunnelBlocks, expandedNodeId, funnelLinkNodes, isFunnelBlock } from '../../../../shared/eventFunnelBlocks.mjs';
 
 export const isPurchase = node => ['source', 'event', 'addon'].includes(node.type);
 export const eventKey = event => event ? JSON.stringify([event.kind, event.id]) : '';
@@ -11,7 +12,11 @@ export const selectableEvents = catalog => catalog
   .sort((a, b) => String(a.title || '').localeCompare(String(b.title || ''), undefined, { sensitivity: 'base' }));
 export const findMembershipTier = (tiers, node) => (tiers || []).find(tier => tier.id === node?.membership?.scheduleId);
 // Membership stage titles use the tier name only, never its identifier.
-export const nodeTitle = (node, catalog, tiers = []) => !node ? 'Unavailable destination'
+// `blocks` is the list of saved step block definitions ({id, name, graph}).
+export const findBlock = (blocks, id) => (blocks || []).find(block => block.id === id);
+export const nodeTitle = (node, catalog, tiers = [], blocks = []) => !node ? 'Unavailable destination'
+  : node.type === 'link' ? `Go to step block: ${findBlock(blocks, node.blockId)?.name || (node.blockId ? 'unavailable step block' : 'choose a step block')}`
+  : node.type === 'start' ? 'Start' : node.type === 'continue' ? 'Continue'
   : isPurchase(node) ? (findEvent(catalog, node.event)?.title || 'Previously selected event unavailable')
     : node.type === 'membership' ? `Complimentary membership: ${findMembershipTier(tiers, node)?.name || (node.membership?.scheduleId ? 'unavailable tier' : 'choose a tier')}`
     : node.type === 'condition' ? (typeof node.name === 'string' && node.name.trim() || 'Selection condition') : node.type === 'checkout' ? 'Checkout' : 'Unsupported funnel step';
@@ -22,26 +27,33 @@ export const nodeTitle = (node, catalog, tiers = []) => !node ? 'Unavailable des
 export function nodeStepNumber(node, nodes) {
   if (!node) return null;
   const ordered = [
-    ...nodes.filter(item => item.type === 'source'),
-    ...nodes.filter(item => !['source', 'checkout'].includes(item.type)),
-    ...nodes.filter(item => item.type === 'checkout'),
+    ...nodes.filter(item => ['source', 'start'].includes(item.type)),
+    ...nodes.filter(item => !['source', 'start', 'checkout', 'continue'].includes(item.type)),
+    ...nodes.filter(item => ['checkout', 'continue'].includes(item.type)),
   ];
   const index = ordered.findIndex(item => item.id === node.id);
   return index === -1 ? null : index + 1;
 }
-export function nodeLabel(node, nodes, catalog, tiers = []) {
+export function nodeLabel(node, nodes, catalog, tiers = [], blocks = []) {
   const number = nodeStepNumber(node, nodes);
-  const title = nodeTitle(node, catalog, tiers);
+  const title = nodeTitle(node, catalog, tiers, blocks);
   const tickets = node && isPurchase(node) ? (node.ticketIds || []).map(id =>
     findEvent(catalog, node.event)?.tickets?.find(ticket => ticket.id === id)?.name || 'Previously selected ticket unavailable') : [];
   return `${number ? `Step ${number} · ` : ''}${title}${tickets.length ? ` — ${tickets.join(', ')}` : ''}`;
 }
 
-export function describeFunnelIssue(issue, graph, catalog = [], tiers = []) {
+export function describeFunnelIssue(issue, graph, catalog = [], tiers = [], blocks = []) {
   let message = String(issue || 'Review this funnel step.');
   const nodes = graph?.nodes || [];
+  // Expanded step block identifiers name the block and its step.
+  for (const link of funnelLinkNodes(graph)) {
+    const block = findBlock(blocks, link.blockId);
+    for (const node of block?.graph?.nodes || []) {
+      message = message.replaceAll(expandedNodeId(link.id, node.id), `${block.name || 'Step block'} › ${nodeTitle(node, catalog, tiers)}`);
+    }
+  }
   for (const node of graph?.nodes || []) {
-    if (node.id) message = message.replaceAll(node.id, nodeTitle(node, catalog, tiers));
+    if (node.id) message = message.replaceAll(node.id, nodeTitle(node, catalog, tiers, blocks));
     if (node.membership?.scheduleId) message = message.replaceAll(node.membership.scheduleId,
       findMembershipTier(tiers, node)?.name || 'an unavailable membership tier');
     for (const requiredId of node.requires || []) {
@@ -106,6 +118,33 @@ export function createFunnelDraft(tenantId) {
     layout: { positions: { [source]: { x: 100, y: 70 }, [checkout]: { x: 100, y: 350 } } },
   };
 }
+
+// A step block starts with a plain Start step and ends with Continue exits.
+export function createFunnelBlockDraft(tenantId) {
+  const start = crypto.randomUUID(), exit = crypto.randomUUID();
+  return {
+    id: crypto.randomUUID(), name: 'Untitled step block', revision: 0,
+    graph: { version: 1, kind: 'block', tenantId, entry: start, nodes: [
+      { id: start, type: 'start', accept: exit },
+      { id: exit, type: 'continue' },
+    ] },
+    layout: { positions: { [start]: { x: 100, y: 70 }, [exit]: { x: 100, y: 350 } } },
+  };
+}
+
+/** Block drafts as a Map for client-side expansion (mirrors server save/preview). */
+export const blockGraphs = blocks => new Map((blocks || []).map(block => [block.id, block.graph]));
+
+/**
+ * Graph used for route simulation: the block itself, or the funnel with every
+ * linked step block expanded from its saved draft. Throws when invalid.
+ */
+export function previewGraphFor(graph, blocks = []) {
+  if (!graph || isFunnelBlock(graph)) return graph;
+  return funnelLinkNodes(graph).length ? expandFunnelBlocks(graph, blockGraphs(blocks)) : graph;
+}
+
+export const linkedBlockSteps = (node, blocks) => blockStepCount(findBlock(blocks, node?.blockId)?.graph);
 
 export const draftFingerprint = draft => JSON.stringify([draft.name, draft.graph, draft.layout]);
 
@@ -177,9 +216,17 @@ export function membershipStagePatch(node, tier) {
   } };
 }
 
-export function graphIssues(graph, catalog, tenantId, tiers = []) {
+export function graphIssues(graph, catalog, tenantId, tiers = [], blocks = []) {
   const issues = [];
-  try { validateFunnelGraph(graph); } catch (error) { issues.push(describeFunnelIssue(error.message, graph, catalog, tiers)); }
+  try {
+    if (isFunnelBlock(graph)) validateFunnelBlock(graph);
+    else if (funnelLinkNodes(graph).length) {
+      for (const link of funnelLinkNodes(graph)) {
+        if (link.blockId && !findBlock(blocks, link.blockId)) issues.push('A linked step block is no longer available. Choose another step block.');
+      }
+      expandFunnelBlocks(graph, blockGraphs(blocks));
+    } else validateFunnelGraph(graph);
+  } catch (error) { issues.push(describeFunnelIssue(error.message, graph, catalog, tiers, blocks)); }
   if (graph?.tenantId !== tenantId) issues.push('This funnel is not available to the current organization.');
   for (const node of graph?.nodes || []) {
     issues.push(...purchaseVisibilityIssues(node, graph.nodes));
@@ -205,7 +252,9 @@ export function graphConnections(graph) {
   return (graph?.nodes || []).flatMap(node => {
     const routes = node.type === 'checkout' ? [] : node.type === 'condition'
       ? [...(node.rules || []).map((rule, index) => [`rule-${index}`, rule.to, `Rule ${index + 1} · ${rule.match === 'any' ? 'any answer matches' : 'all answers match'}`]), ['fallback', node.fallback, 'If no rule matches']]
-      : node.type === 'source' ? [['accept', node.accept, 'Continue']]
+      : node.type === 'continue' ? []
+      : ['source', 'start'].includes(node.type) ? [['accept', node.accept, 'Continue']]
+      : node.type === 'link' ? [['accept', node.accept, 'Then continue']]
         : [['accept', node.accept, 'Accept'], ['skip', node.skip, 'Skip']];
     return routes.map(([handle, target, label]) => ({ source: node.id, target, sourceHandle: handle, label }));
   });

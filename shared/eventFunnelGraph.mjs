@@ -40,22 +40,54 @@ export function validateMembershipStage(node) {
     fail('Membership stages cannot sell tickets');
   }
 }
-const destinations = node => node.type === 'checkout' ? []
+const destinations = node => ['checkout', 'continue'].includes(node.type) ? []
   : node.type === 'condition' ? [...node.rules.map(rule => rule.to), node.fallback]
-    : node.type === 'source' ? [node.accept] : [node.accept, node.skip];
+    : ['source', 'start'].includes(node.type) ? [node.accept] : [node.accept, node.skip];
+const FUNNEL_TYPES = ['source', 'event', 'addon', 'membership', 'condition', 'checkout'];
+const BLOCK_TYPES = ['start', 'event', 'addon', 'membership', 'condition', 'continue'];
 
-export function validateFunnelGraph(graph) {
+/**
+ * Purchaser funnels only. A graph containing "Go to step block" links is an
+ * authored form; it must be expanded server-side (eventFunnelBlocks.mjs)
+ * before it can be validated, previewed or published as a funnel.
+ */
+export function validateFunnelGraph(graph) { return validateGraph(graph, false); }
+
+/**
+ * Step blocks: a reusable sequence with one Start step and Continue exits.
+ * Prerequisites may point only to purchase steps inside the block. Conditions
+ * may test selections made earlier in a linking funnel, so their "offered
+ * earlier" rule is checked against each linking funnel's expanded graph.
+ */
+export function validateFunnelBlock(graph) { return validateGraph(graph, true); }
+
+function validateGraph(graph, block) {
   if (!graph || graph.version !== 1 || !identifier(graph.tenantId)) fail('Invalid graph version or tenant');
-  if (graph.entryMode !== undefined && graph.entryMode !== 'ticket_single') fail('Invalid entry mode');
-  if (!Number.isInteger(graph.reservationSeconds) || graph.reservationSeconds < 60 || graph.reservationSeconds > 3600) {
-    fail('Reservation duration must be between 60 and 3600 seconds');
+  if (block) {
+    if (graph.kind !== 'block') fail('Invalid step block');
+    if (['entryMode', 'reservationSeconds', 'invoiceMode'].some(field => graph[field] !== undefined)) {
+      fail('Step blocks use the entry, reservation and invoice settings of each funnel that links to them');
+    }
+  } else {
+    if (graph.kind !== undefined) fail('Step blocks cannot be used as purchaser funnels');
+    if (graph.entryMode !== undefined && graph.entryMode !== 'ticket_single') fail('Invalid entry mode');
+    if (!Number.isInteger(graph.reservationSeconds) || graph.reservationSeconds < 60 || graph.reservationSeconds > 3600) {
+      fail('Reservation duration must be between 60 and 3600 seconds');
+    }
+    if (!['per_event', 'consolidated'].includes(graph.invoiceMode)) fail('Invalid invoice mode');
   }
-  if (!['per_event', 'consolidated'].includes(graph.invoiceMode)) fail('Invalid invoice mode');
   if (!Array.isArray(graph.nodes) || !graph.nodes.length || graph.nodes.length > 100) fail('A graph requires 1–100 nodes');
   const nodes = new Map();
   for (const node of graph.nodes) {
     if (!node || !identifier(node.id) || nodes.has(node.id)) fail('Invalid or duplicate node ID');
-    if (!['source', 'event', 'addon', 'membership', 'condition', 'checkout'].includes(node.type)) fail('Unknown node type');
+    if (node.type === 'link') fail(block ? 'Step blocks cannot contain other step blocks' : 'Step block links must be expanded before use');
+    if (block && node.type === 'source') fail('Step blocks begin with a Start step, not a ticket purchase');
+    if (block && node.type === 'checkout') fail('Step blocks end with Continue steps, not checkout');
+    if (!(block ? BLOCK_TYPES : FUNNEL_TYPES).includes(node.type)) fail('Unknown node type');
+    if (node.type === 'start' && (Object.keys(node).some(field => !['id', 'type', 'accept'].includes(field)) || !identifier(node.accept))) {
+      fail('Invalid Start step');
+    }
+    if (node.type === 'continue' && Object.keys(node).some(field => !['id', 'type'].includes(field))) fail('Invalid Continue step');
     const presentationIssue = funnelPresentationIssue(node);
     if (presentationIssue) fail(presentationIssue);
     nodes.set(node.id, node);
@@ -98,9 +130,11 @@ export function validateFunnelGraph(graph) {
       }
     }
   }
-  const sources = graph.nodes.filter(node => node.type === 'source');
-  const checkouts = graph.nodes.filter(node => node.type === 'checkout');
-  if (sources.length !== 1 || sources[0].id !== graph.entry || checkouts.length !== 1) fail('Exactly one source and checkout are required');
+  const sources = graph.nodes.filter(node => node.type === (block ? 'start' : 'source'));
+  const checkouts = graph.nodes.filter(node => node.type === (block ? 'continue' : 'checkout'));
+  if (block) {
+    if (sources.length !== 1 || sources[0].id !== graph.entry || !checkouts.length) fail('A step block requires one Start step and at least one Continue step');
+  } else if (sources.length !== 1 || sources[0].id !== graph.entry || checkouts.length !== 1) fail('Exactly one source and checkout are required');
   for (const node of graph.nodes) {
     if (destinations(node).some(id => !nodes.has(id))) fail('Missing destination or fallback');
     for (const id of node.requires || []) {
@@ -148,7 +182,7 @@ export function validateFunnelGraph(graph) {
         }
       }
     }
-    if (node.type === 'condition') {
+    if (node.type === 'condition' && !block) {
       for (const rule of node.rules) for (const test of rule.tests) {
         if (![...prior].some(previousId => {
           const previous = nodes.get(previousId);
@@ -177,7 +211,7 @@ export function validateFunnelGraph(graph) {
       facts.set(next, facts.has(next) ? intersectFacts(facts.get(next), established) : established);
     }
   }
-  return { nodes, checkoutId: checkouts[0].id, order, reofferGuards };
+  return { nodes, checkoutId: checkouts[0].id, terminalIds: new Set(checkouts.map(node => node.id)), order, reofferGuards };
 }
 
 // A fact means "no selection retained so far on this route includes this
@@ -213,7 +247,8 @@ const ruleFailed = (rule, origin, implied) => rule.match === 'all'
   ? intersectFacts(...rule.tests.map(test => testFacts(test, false, origin, implied)))
   : unionFacts(...rule.tests.map(test => testFacts(test, false, origin, implied)));
 function edgeFacts(node, known, implied) {
-  if (node.type === 'checkout') return [];
+  if (['checkout', 'continue'].includes(node.type)) return [];
+  if (node.type === 'start') return [[node.accept, known]];
   if (node.type === 'condition') {
     const sorted = [...node.rules].sort((a, b) => a.priority - b.priority);
     const edges = sorted.map((rule, index) => [rule.to, unionFacts(known, ruleMatched(rule, node.id, implied),
@@ -244,8 +279,12 @@ const overlaps = (node, selection, held) => selection.tickets.some(ticket => hel
  * Only selections encountered on the current route can satisfy conditions.
  * Unanswered offers pause traversal; missing prerequisites automatically skip.
  */
-export function evaluateFunnelRoute(graph, { selections = [], decisions = {}, checkoutNow = false } = {}) {
-  const { nodes, checkoutId, order } = validateFunnelGraph(graph);
+export function evaluateFunnelRoute(graph, input) { return evaluateRoute(graph, input, false); }
+/** Administrator preview of a step block on its own; `atCheckout` means a Continue exit was reached. */
+export function evaluateFunnelBlockRoute(graph, input) { return evaluateRoute(graph, input, true); }
+
+function evaluateRoute(graph, { selections = [], decisions = {}, checkoutNow = false } = {}, block) {
+  const { nodes, checkoutId, terminalIds, order } = validateGraph(graph, block);
   if (typeof checkoutNow !== 'boolean') fail('Invalid checkout decision');
   if (!Array.isArray(selections) || selections.length > graph.nodes.length) fail('Invalid selections');
   const selected = new Map();
@@ -280,7 +319,8 @@ export function evaluateFunnelRoute(graph, { selections = [], decisions = {}, ch
   while (current) {
     const node = nodes.get(current);
     route.push(current);
-    if (node.type === 'checkout') break;
+    if (terminalIds.has(current)) break;
+    if (node.type === 'start') { current = node.accept; continue; }
     if (node.type === 'condition') {
       const rule = [...node.rules].sort((a, b) => a.priority - b.priority)
         .find(rule => rule.match === 'all' ? rule.tests.every(matches) : rule.tests.some(matches));
@@ -312,7 +352,7 @@ export function evaluateFunnelRoute(graph, { selections = [], decisions = {}, ch
   // later purchase. Preserve potentially reachable drafts until its answer
   // resolves the route; they are NOT yet eligible for payable checkout.
   const pending = new Set();
-  if (route.at(-1) !== checkoutId) {
+  if (!terminalIds.has(route.at(-1))) {
     const possible = new Set();
     const collect = id => {
       if (possible.has(id)) return;
@@ -347,10 +387,10 @@ export function evaluateFunnelRoute(graph, { selections = [], decisions = {}, ch
   }
   return {
     route, matchedRules, currentNodeId: route.at(-1),
-    atCheckout: route.at(-1) === checkoutId,
+    atCheckout: terminalIds.has(route.at(-1)),
     retainedNodeIds: [...retained],
     // Accepted offers are eligibility requests only; checkout re-verifies them.
-    acceptedMembershipNodeIds: route.at(-1) === checkoutId ? accepted : [],
+    acceptedMembershipNodeIds: terminalIds.has(route.at(-1)) ? accepted : [],
     pendingNodeIds: [...pending],
     removed: [...selected.keys()].filter(id => !retained.has(id) && !pending.has(id)).map(nodeId => ({
       nodeId, reason: conflicts.has(nodeId) ? 'These tickets are already included earlier in your selection.'

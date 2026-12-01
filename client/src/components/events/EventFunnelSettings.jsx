@@ -1,6 +1,7 @@
 import React, { lazy, Suspense, useState } from 'react';
 import { funnelSimpleTickets } from '../../../../shared/eventFunnelCatalog.mjs';
 import { isFutureFunnelEvent, sortFunnelCatalog } from '../../../../shared/eventFunnelAuthoring.mjs';
+import { isFunnelBlock } from '../../../../shared/eventFunnelBlocks.mjs';
 import { Link, useSearchParams } from 'react-router-dom';
 import EventFunnelGroupsPanel from './EventFunnelGroupsPanel';
 import { eventFunnelRequest } from '@/lib/eventFunnelApi';
@@ -60,7 +61,10 @@ export default function EventFunnelSettings({ standalone = false }) {
   const setting = state.data?.eventSettings?.find(row => row.event_kind === chosen?.kind && row.event_id === chosen?.id);
   const error = state.error || catalog.error;
   const groupOf = new Map((state.data?.groupMembers || []).map(row => [row.definition_id, row.collection_id]));
-  const visibleDefinitions = (state.data?.definitions || []).filter(definition => !groupFilter
+  // Step blocks are listed separately; they are never event-linked or grouped.
+  const funnels = (state.data?.definitions || []).filter(definition => !isFunnelBlock(definition.graph));
+  const blocks = (state.data?.definitions || []).filter(definition => isFunnelBlock(definition.graph));
+  const visibleDefinitions = funnels.filter(definition => !groupFilter
     || (groupFilter === '__none' ? !groupOf.has(definition.id) : groupOf.get(definition.id) === groupFilter));
   return <Card className="mb-8" data-testid="event-funnel-settings">
     <CardHeader><CardTitle className="flex items-center gap-2"><GitBranch className="h-5 w-5" />Event ticket sales funnels</CardTitle></CardHeader>
@@ -103,11 +107,12 @@ export default function EventFunnelSettings({ standalone = false }) {
             {!state.data.readiness?.purchasing && <p role="status" className="rounded-md border p-3 text-sm">
               Draft authoring is available. {state.data.readiness?.reason || 'Customer purchasing is not activated.'}
             </p>}
-            {standalone && <EventFunnelGroupsPanel data={state.data} filter={groupFilter} onFilter={setGroupFilter}
+            {standalone && <EventFunnelGroupsPanel data={{ ...state.data, definitions: funnels }} filter={groupFilter} onFilter={setGroupFilter}
               onChange={patch => queryClient.setQueryData(queryKey, current => ({ ...current, ...patch(current) }))} />}
             {standalone && <EventFunnelBuilder key={state.data.tenantId} tenantId={state.data.tenantId}
               initialDefinitionId={searchParams.get('funnel')}
-              definitions={visibleDefinitions} catalog={catalog.data} membershipTiers={state.data.membershipTiers || []} busy={saving}
+              definitions={visibleDefinitions} blocks={blocks} blocksAvailable={state.data.blocksAvailable === true}
+              blockUsage={state.data.blockUsage || {}} catalog={catalog.data} membershipTiers={state.data.membershipTiers || []} busy={saving}
               unavailable={error?.message || null}
               onSave={async input => {
                 setSaving(true);
@@ -120,7 +125,17 @@ export default function EventFunnelSettings({ standalone = false }) {
                 } finally { setSaving(false); }
               }}
               onPreview={input => request({ action: 'preview', ...input })}
-              onPublish={input => request({ action: 'publish', ...input })}
+              loadBlockUsage={async () => {
+                // Authoritative, unfiltered tenant definitions and block usage.
+                const fresh = await request();
+                queryClient.setQueryData(queryKey, fresh);
+                return { usage: fresh?.blockUsage, definitions: fresh?.definitions || [] };
+              }}
+              onPublish={async ({ block, ...input }) => {
+                try { return await request({ action: 'publish', ...input }); }
+                // Publications change block usage and, for blocks, linking funnels.
+                finally { queryClient.invalidateQueries({ queryKey }); }
+              }}
             />}
           </Suspense>}
       </>}

@@ -7,6 +7,13 @@ That release prepares a new migration only; earlier installation approval does
 not authorize applying it. Event toggles, publication mappings and checkout
 activation are distinct authorities.
 
+# Reusable step blocks release
+
+Step blocks (reusable funnels with no entry ticket) and the "Go to step block"
+link step are specified in
+[event-funnel-step-blocks-rollout.md](event-funnel-step-blocks-rollout.md).
+That release prepares a new migration only; no earlier approval authorizes it.
+
 # Event ticket funnel orchestration contract
 
 **Migration hold:** No migrations may be applied to Supabase DEST. The SQL is
@@ -341,6 +348,30 @@ Structural validation does not substitute for tenant-scoped event/ticket lookup.
 Publication must resolve every reference from the database, verify event and
 ticket eligibility, payment/accounting compatibility, access rules and exactly
 one published source entry. Preview uses sample selections and does no stock work.
+
+### Step blocks and links
+
+`shared/eventFunnelBlocks.mjs` adds an authoring-only layer. A step block is a
+graph with `kind: "block"`: one Start step (`{id, type: "start", accept}`), one
+or more Continue exits, and the usual event, add-on, membership and condition
+steps; no source, no checkout, no entry/reservation/invoice settings and no
+links. Prerequisites inside a block may name only purchase steps in that block.
+A normal funnel may contain link steps `{id, type: "link", blockId, accept}`.
+
+Expansion inlines each linked block: step IDs become `<linkId>__<stepId>`, the
+Start step is removed (routes into the link go to the Start destination), and
+Continue exits resolve to the link's `accept`. The result is an ordinary
+version-one graph and is then fully validated, so duplicate event offers,
+conditions about events not offered earlier, add-ons without an earlier
+matching purchase and the 100-step limit all apply to the expanded graph.
+Conditions inside a block may test parent selections; they are checked against
+each linking funnel's expansion.
+
+The server always expands: save and preview use linked block drafts; publish
+uses each block's published version and records the authored graph and block
+revisions. Publishing a block republishes every published linking funnel from
+its retained authored graph, all or nothing. Runtime code never sees blocks or
+links.
 
 ### Invoice preparation progress
 

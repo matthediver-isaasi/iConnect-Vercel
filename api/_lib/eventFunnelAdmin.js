@@ -1,4 +1,5 @@
-import { validateFunnelGraph, evaluateFunnelRoute, FunnelGraphError } from '../../shared/eventFunnelGraph.mjs';
+import { validateFunnelGraph, validateFunnelBlock, evaluateFunnelRoute, evaluateFunnelBlockRoute, FunnelGraphError } from '../../shared/eventFunnelGraph.mjs';
+import { expandFunnelBlocks, isFunnelBlock, linkedBlockIds } from '../../shared/eventFunnelBlocks.mjs';
 import { funnelSimpleTickets } from '../../shared/eventFunnelCatalog.mjs';
 import { isFutureFunnelEvent } from '../../shared/eventFunnelAuthoring.mjs';
 import { buildFunnelPublicationSnapshot } from './eventFunnelPublication.js';
@@ -8,6 +9,8 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 function fail(message, status = 400) { throw Object.assign(new Error(message), { status }); }
 function check(result) {
   if (result.error) {
+    // Step block guards explain themselves; never replace them with a generic message.
+    if (result.error.message?.startsWith('This step block')) fail(result.error.message, result.error.code === 'PT409' ? 409 : 400);
     if (MISSING_SCHEMA.includes(result.error.code)) fail('Funnel authoring schema is not installed.', 503);
     if (result.error.code === 'PT404') fail('This funnel is no longer available.', 404);
     if (result.error.code === 'PT409') fail(result.error.message?.startsWith('Another published funnel already routes ticket ')
@@ -54,8 +57,17 @@ export function validateFunnelLayout(layout, graph) {
   }
   return { ...result, connectors };
 }
-export async function validateFunnelReferences(db, tenantId, graph) {
-  validateFunnelGraph(graph);
+/**
+ * Validates a saved or submitted graph and its live references. A step block
+ * is validated as a block. A funnel with "Go to step block" links is expanded
+ * with the supplied server-loaded block graphs and the EXPANDED graph is
+ * validated, so duplicate events, conditions and the step limit are checked
+ * across the block boundary. Returns references for the validated graph.
+ */
+export async function validateFunnelReferences(db, tenantId, graph, { blocks } = {}) {
+  if (isFunnelBlock(graph)) validateFunnelBlock(graph);
+  else if (linkedBlockIds(graph).length) graph = expandFunnelBlocks(graph, blocks || new Map());
+  else validateFunnelGraph(graph);
   if (graph.tenantId !== tenantId) fail('Invalid tenant scope.', 403);
   const references = new Map();
   const selections = graph.nodes.flatMap(node => [
@@ -105,6 +117,106 @@ export async function validateMembershipReferences(db, tenantId, graph) {
   }
 }
 const MISSING_SCHEMA = ['42P01', '42883', 'PGRST202', 'PGRST205'];
+const MISSING_COLUMN = ['42703', 'PGRST204'];
+// Step blocks are an additive release: detect the retained authored-graph column.
+export async function funnelBlocksAvailable(db, tenantId) {
+  const probe = await db.from('event_funnel_version').select('id,authored_graph').eq('tenant_id', tenantId).limit(1);
+  if (MISSING_COLUMN.includes(probe.error?.code) || MISSING_SCHEMA.includes(probe.error?.code)) return false;
+  check(probe);
+  return true;
+}
+const requireBlocks = async (db, tenantId) => {
+  if (!await funnelBlocksAvailable(db, tenantId)) fail('Step blocks are not installed yet.', 503);
+};
+/**
+ * Loads step blocks by ID for the tenant. `published` selects each block's
+ * published version (publish and cascade); otherwise the latest saved draft
+ * (save validation and preview). Never trusts client-supplied block content.
+ */
+export async function loadFunnelBlocks(db, tenantId, ids, { published = false } = {}) {
+  const blocks = new Map(), revisions = {}, names = new Map();
+  if (!ids.length) return { blocks, revisions, names };
+  if (ids.some(id => !UUID.test(id))) fail('A linked step block is no longer available. Choose another step block.');
+  const rows = check(await db.from('event_funnel_definition').select('id,name,revision,graph,published_version_id')
+    .eq('tenant_id', tenantId).in('id', ids)) || [];
+  const versions = published && rows.some(row => row.published_version_id)
+    ? check(await db.from('event_funnel_version').select('id,definition_id,definition_revision,graph')
+      .eq('tenant_id', tenantId).in('id', rows.map(row => row.published_version_id).filter(Boolean))) || [] : [];
+  for (const id of ids) {
+    const row = rows.find(item => item.id === id);
+    if (!row || !isFunnelBlock(row.graph)) fail('A linked step block is no longer available. Choose another step block.');
+    names.set(id, row.name);
+    if (!published) { blocks.set(id, row.graph); revisions[id] = row.revision; continue; }
+    const version = versions.find(item => item.id === row.published_version_id && item.definition_id === id);
+    if (!version) fail(`The step block "${row.name}" has not been published. Publish the step block first.`, 409);
+    blocks.set(id, version.graph); revisions[id] = version.definition_revision;
+  }
+  return { blocks, revisions, names };
+}
+/**
+ * Published funnels whose CURRENT publication links to a block, from the
+ * retained authored graph (never the draft), plus drafts that link to it.
+ */
+export async function loadBlockUsage(db, tenantId, definitions) {
+  const blockIds = new Set(definitions.filter(row => isFunnelBlock(row.graph)).map(row => row.id));
+  const usage = Object.fromEntries([...blockIds].map(id => [id, { drafts: [], published: [] }]));
+  if (!blockIds.size) return { usage, versions: [] };
+  for (const row of definitions) for (const id of linkedBlockIds(row.graph)) usage[id]?.drafts.push(row.id);
+  const publishedIds = definitions.filter(row => row.published_version_id && !isFunnelBlock(row.graph))
+    .map(row => row.published_version_id);
+  const versions = publishedIds.length ? check(await db.from('event_funnel_version')
+    .select('id,definition_id,definition_revision,authored_graph,block_revisions')
+    .eq('tenant_id', tenantId).in('id', publishedIds)) || [] : [];
+  for (const version of versions) {
+    for (const id of version.authored_graph ? linkedBlockIds(version.authored_graph) : []) usage[id]?.published.push(version.definition_id);
+  }
+  return { usage, versions };
+}
+const funnelName = name => `"${name || 'Untitled event funnel'}"`;
+/**
+ * Publishes a block and atomically republishes every published funnel that
+ * links to it. Each funnel is rebuilt from its retained authored published
+ * graph plus the new block content; unpublished draft edits are never used.
+ * Every funnel is validated before the RPC; any failure publishes nothing.
+ */
+export async function publishFunnelBlock({ db, tenantId, actor, block, loadPublicationSnapshot }) {
+  validateFunnelBlock(block.graph);
+  await validateFunnelReferences(db, tenantId, block.graph);
+  const definitions = check(await db.from('event_funnel_definition').select('id,name,revision,graph,published_version_id')
+    .eq('tenant_id', tenantId).limit(101));
+  if (definitions.length > 100) fail('This tenant has more than 100 funnel definitions; paginated authoring is required.', 409);
+  const { usage, versions } = await loadBlockUsage(db, tenantId, definitions);
+  const parents = [];
+  for (const definitionId of usage[block.id]?.published || []) {
+    const definition = definitions.find(row => row.id === definitionId);
+    const version = versions.find(row => row.definition_id === definitionId && row.id === definition?.published_version_id);
+    if (!definition || !version) fail('The funnels using this step block changed. Reload before publishing.', 409);
+    try {
+      const others = linkedBlockIds(version.authored_graph).filter(id => id !== block.id);
+      const loaded = await loadFunnelBlocks(db, tenantId, others, { published: true });
+      loaded.blocks.set(block.id, block.graph);
+      const blockRevisions = { ...loaded.revisions, [block.id]: block.revision };
+      const graph = expandFunnelBlocks(version.authored_graph, loaded.blocks);
+      const references = await validateFunnelReferences(db, tenantId, graph);
+      const commercial = await loadPublicationSnapshot({ db, tenantId, graph, references });
+      parents.push({ definitionId, versionId: version.id, graph, commercial, blockRevisions, name: definition.name });
+    } catch (error) {
+      const message = `${funnelName(definition.name)}: ${error.message}`;
+      if (error instanceof FunnelGraphError) throw new FunnelGraphError(message);
+      throw Object.assign(new Error(message), { status: error.status || 500 });
+    }
+  }
+  const published = check(await db.rpc('event_funnel_publish_block', {
+    p_tenant: tenantId, p_block: block.id, p_expected_revision: block.revision, p_actor: actor,
+    p_parents: parents.map(({ name, ...parent }) => parent),
+  }));
+  if (published?.published !== true || !UUID.test(published.versionId || '') || published.revision !== block.revision
+    || !Array.isArray(published.updated) || published.updated.length !== parents.length) {
+    fail('Publication could not be confirmed. Reload before retrying.', 503);
+  }
+  return { ...published, published_version_id: published.versionId,
+    updated: published.updated.map(row => ({ definitionId: row.definitionId, name: row.name, versionId: row.versionId })) };
+}
 // Funnel Groups and event links are an additive release. Until installed the
 // existing funnel authoring keeps working and the UI reports them unavailable.
 export async function loadFunnelCollections(db, tenantId) {
@@ -190,7 +302,10 @@ export function createEventFunnelAdminHandler({ db, getContext, hasAdminAccess, 
           .select('event_kind,event_id,enabled,revision').eq('tenant_id', context.tenantId).limit(1000));
         if (eventSettings.length >= 1000) fail('Too many event settings to load safely.', 409);
         const collections = await loadFunnelCollections(db, context.tenantId);
-        return res.status(200).json({ tenantId: context.tenantId, definitions, readiness, membershipTiers, eventSettings, ...collections });
+        const blocksAvailable = await funnelBlocksAvailable(db, context.tenantId);
+        const blockUsage = blocksAvailable ? (await loadBlockUsage(db, context.tenantId, definitions)).usage : {};
+        return res.status(200).json({ tenantId: context.tenantId, definitions, readiness, membershipTiers, eventSettings,
+          ...collections, blocksAvailable, blockUsage });
       }
       const body = req.body;
       if (!body || typeof body !== 'object' || Array.isArray(body) || JSON.stringify(body).length > 350000) fail('Invalid request.');
@@ -221,28 +336,47 @@ export function createEventFunnelAdminHandler({ db, getContext, hasAdminAccess, 
         }
         // Never publish a client-supplied graph, actor, commercial snapshot,
         // price or tenant. Revalidate the saved revision before the atomic RPC.
-        const definition = check(await db.from('event_funnel_definition').select('id,revision,graph')
+        const definition = check(await db.from('event_funnel_definition').select('id,name,revision,graph')
           .eq('tenant_id', context.tenantId).eq('id', body.id).maybeSingle());
         if (!definition) fail('This funnel is no longer available.', 404);
         if (definition.revision !== body.expectedRevision) fail('This definition changed. Reload it before publishing.', 409);
-        const references = await validateFunnelReferences(db, context.tenantId, definition.graph);
+        if (isFunnelBlock(definition.graph)) {
+          await requireBlocks(db, context.tenantId);
+          return res.status(200).json(await publishFunnelBlock({
+            db, tenantId: context.tenantId, actor, block: definition, loadPublicationSnapshot,
+          }));
+        }
+        const linked = linkedBlockIds(definition.graph);
+        if (linked.length) await requireBlocks(db, context.tenantId);
+        // Publication always expands with each block's PUBLISHED version.
+        const { blocks, revisions } = await loadFunnelBlocks(db, context.tenantId, linked, { published: true });
+        const graph = linked.length ? expandFunnelBlocks(definition.graph, blocks) : definition.graph;
+        const references = await validateFunnelReferences(db, context.tenantId, graph);
         const commercial = await loadPublicationSnapshot({
-          db, tenantId: context.tenantId, graph: definition.graph, references,
+          db, tenantId: context.tenantId, graph, references,
         });
-        const published = check(await db.rpc('event_funnel_publish', {
+        const published = check(await db.rpc(linked.length ? 'event_funnel_publish_expanded' : 'event_funnel_publish', {
           p_tenant: context.tenantId, p_definition: body.id, p_expected_revision: body.expectedRevision,
           p_actor: actor, p_commercial: commercial,
+          ...(linked.length ? { p_graph: graph, p_block_revisions: revisions } : {}),
         }));
         if (published?.published !== true || !UUID.test(published.versionId || '')
           || published.revision !== body.expectedRevision) fail('Publication could not be confirmed. Reload before retrying.', 503);
         return res.status(200).json({ ...published, published_version_id: published.versionId });
       }
       if (!['save', 'preview'].includes(body.action)) fail('Unknown action.');
-      await validateFunnelReferences(db, context.tenantId, body.graph);
+      const linked = linkedBlockIds(body.graph);
+      if (isFunnelBlock(body.graph) || linked.length) await requireBlocks(db, context.tenantId);
+      // Save and preview use each linked block's latest saved draft, loaded
+      // server-side; a client-expanded graph is never accepted.
+      const { blocks } = await loadFunnelBlocks(db, context.tenantId, linked);
+      await validateFunnelReferences(db, context.tenantId, body.graph, { blocks });
       if (body.action === 'preview') {
-        return res.status(200).json(evaluateFunnelRoute(body.graph, {
-          selections: body.selections, decisions: body.decisions, checkoutNow: body.checkoutNow,
-        }));
+        const input = { selections: body.selections, decisions: body.decisions, checkoutNow: body.checkoutNow };
+        if (isFunnelBlock(body.graph)) return res.status(200).json(evaluateFunnelBlockRoute(body.graph, input));
+        if (!linked.length) return res.status(200).json(evaluateFunnelRoute(body.graph, input));
+        const expanded = expandFunnelBlocks(body.graph, blocks);
+        return res.status(200).json({ ...evaluateFunnelRoute(expanded, input), expandedGraph: expanded });
       }
       if (!UUID.test(body.id || '') || !Number.isInteger(body.expectedRevision) || body.expectedRevision < 0
         || typeof body.name !== 'string' || !body.name.trim() || body.name.trim().length > 120) fail('Invalid definition details.');
