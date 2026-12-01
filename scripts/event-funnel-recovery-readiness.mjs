@@ -26,7 +26,7 @@ export const FUNNEL_FOLLOW_UP_SHA256 = Object.freeze({
   '202711270004_event_funnel_invoice_email.sql': '067109f73b10629e6beb81b4ad8b457e6c5e7f18fbfc12f3055fcc6359e2b7e0',
   '202711280001_event_funnel_event_email_scope.sql': 'af64c52800d1165dd7dfab8653abe9216cf9bc897ae90ea33605e534ea08b0cc',
   '202711280002_event_funnel_release_session.sql': '2b51292d37e94b32ad85526753e280a9d26ec4baeac1966339a8b675f816efc6',
-  '202712010001_event_funnel_step_blocks.sql': 'a33c8cac94f2307ae61ceeb662a4b4411f2b413d59c1e8ccbdd7c5ef271916db',
+  '202712010001_event_funnel_step_blocks.sql': 'cdc34b06101be465bc93d2046717d230ed87cad324ab97e3f51bf2d3799dec22',
 });
 
 export async function inspectManifest(directory = new URL('../supabase/migrations/', import.meta.url), release = 'base') {

@@ -331,7 +331,10 @@ REVOKE ALL ON FUNCTION public.event_funnel_graph_links(jsonb),
   public.event_funnel_block_linked(uuid,uuid),
   public.event_funnel_publish_graph(uuid,uuid,integer,text,jsonb,jsonb,jsonb,jsonb),
   public.event_funnel_publish_expanded(uuid,uuid,integer,text,jsonb,jsonb,jsonb),
-  public.event_funnel_publish_block(uuid,uuid,integer,text,jsonb)
+  public.event_funnel_publish_block(uuid,uuid,integer,text,jsonb),
+  public.event_funnel_definition_block_guard(),
+  public.event_funnel_version_block_guard(),
+  public.event_funnel_not_block_guard()
   FROM PUBLIC, anon, authenticated, service_role;
 GRANT EXECUTE ON FUNCTION public.event_funnel_publish_expanded(uuid,uuid,integer,text,jsonb,jsonb,jsonb),
   public.event_funnel_publish_block(uuid,uuid,integer,text,jsonb) TO service_role;

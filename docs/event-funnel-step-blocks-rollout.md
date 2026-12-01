@@ -2,29 +2,49 @@
 
 ## Authority and status
 
-Prepared only. `202712010001_event_funnel_step_blocks.sql` is **not installed
-on any live database by this work**. Earlier approval for the original funnel
-release, membership additions, ticket routing, Funnel Groups or controlled
-activation does not authorize this new migration. Obtain explicit owner approval
-after reviewing this file and the exact SQL/hash. Do not run the migrations
-directory or a generic migration runner. Do not add live database work to merge
-setup.
+**Installed on verified DEST on 1 December 2026** with explicit owner approval
+of the exact revised SQL. Do not replay it: the installer refuses when the
+step block columns or functions already exist.
 
-Prepared SQL SHA-256:
-`a33c8cac94f2307ae61ceeb662a4b4411f2b413d59c1e8ccbdd7c5ef271916db`.
-Recalculate and review it again if the SQL changes before installation.
+Installed SQL SHA-256:
+`cdc34b06101be465bc93d2046717d230ed87cad324ab97e3f51bf2d3799dec22`.
+The originally prepared hash (`a33c8cac…16db`) was not installed. Its live
+rollback-only rehearsal failed the service-only check: the three trigger guard
+functions kept the schema's default `anon`/`authenticated` EXECUTE grant. The
+revision adds them to the existing REVOKE; nothing else changed. The owner
+approved the new hash after a second rehearsal passed.
+
+Release manifest: `FUNNEL_FOLLOW_UP_RELEASES['step-blocks']` (hash pinned in `FUNNEL_FOLLOW_UP_SHA256`), deployment version
+`20271201120001` (`--release=step-blocks`). It was not appended to the immutable base batch.
+
+Installation evidence:
+
+* Prerequisites verified read-only before installation: base release, ticket
+  routing (`event_funnel_ticket_entry`), Funnel Groups and event links, and the
+  original `(tenant_id, definition_id, definition_revision)` unique constraint.
+  No installed function used that constraint as an `ON CONFLICT` target.
+* Installed through the managed migration connection as one DO statement.
+  It checks destination identity, takes the funnel schema advisory lock and
+  refuses a replay or a used deployment version. The rehearsal ended with a
+  deliberate exception and was confirmed to leave no columns or history.
+* Post-install: `kind`, `authored_graph`, `block_revisions` and the
+  `event_funnel_version_revision_blocks` index present; publish functions are
+  service-only; no funnel routine is executable by `anon`/`authenticated`;
+  7 existing versions unchanged (no authored graph, empty block revisions);
+  0 block definitions; `event_funnel_readiness()` identical before and after.
+  PostgREST serves `authored_graph` (HTTP 200), so `blocksAvailable` is true.
+* Migration history contains the deployment version plus the provider's own
+  timestamped entry for the same apply.
+
+Purchasing was already enabled on DEST before this installation and was not
+changed. No funnels, blocks, event toggles, workers, provider calls or
+purchases were created or exercised. The signed-in `/EventFunnels` builder was
+not checked in a browser (preview sign-in is not available here).
 
 Prerequisites, in order: the funnel base release, `202702050001_event_funnel_ticket_routing.sql`
 and `202711270002_event_funnel_groups_event_links.sql`. The migration fails
 closed (`Unexpected funnel version prerequisite`) if the version table's
 `(tenant_id, definition_id, definition_revision)` unique constraint is not found.
-
-Like the ticket-routing and Funnel Groups migrations, this file is not yet
-listed in the deployment manifest / `FUNNEL_FOLLOW_UP_RELEASES`. Packaging it
-for an offline release is part of the separately approved installation.
-
-No real funnels, event toggles, purchasing gates, workers, provider calls or
-customer purchases are authorized here.
 
 ## What it changes
 
@@ -60,7 +80,7 @@ customer purchases are authorized here.
 Both RPCs are service-role only. No runtime journey, hold, checkout, invoicing or
 recovery function changes: published graphs remain ordinary version-one graphs.
 
-## Application behaviour without the migration
+## Application behaviour without the migration (other databases)
 
 The admin endpoint probes `event_funnel_version.authored_graph`. When it is
 absent, `blocksAvailable` is false, the builder hides step block authoring, and
