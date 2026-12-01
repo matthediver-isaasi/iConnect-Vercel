@@ -2414,6 +2414,7 @@ const CanvasBuilder = forwardRef(function CanvasBuilder({
                 issuesByBlock={a11yIssuesByBlock}
                 onSelect={handleSelect}
                 onReorder={handleReorderLayers}
+                stackByZIndex={!isFlow}
                 onToggleHidden={toggleHiddenById}
                 onToggleLocked={toggleLockedById}
                 onDelete={deleteById}

@@ -10,6 +10,7 @@ import {
   ContextMenuTrigger,
 } from '@/components/ui/context-menu';
 import { getBlockDefinition } from './blocks/registry';
+import { sortSiblingsByPaintOrder } from '@/lib/canvasA11y';
 import { AccordionReflowProvider, useAccordionReflow } from './AccordionReflowContext';
 import { TooltipProvider } from '@/components/ui/tooltip';
 
@@ -432,6 +433,13 @@ function CanvasStageInner({
       ),
     })),
     [blocks, breakpoint, canvasWidth, constrainToWidth],
+  );
+
+  // Paint rank (z-index, then array order) so focused group members keep
+  // their real stacking when lifted above the focus scrim.
+  const paintRankById = useMemo(
+    () => new Map(sortSiblingsByPaintOrder(blocks).map((b, rank) => [b.id, rank])),
+    [blocks],
   );
 
   const getStageCoords = useCallback((clientX, clientY) => {
@@ -876,7 +884,7 @@ function CanvasStageInner({
         // above the scrim (and keep their decorations); everything else is
         // dimmed and non-interactive beneath it.
         const isFocusMember = !!activeGroupId && block.groupId === activeGroupId;
-        const focusZIndex = isFocusMember ? FOCUS_MEMBER_Z + index : undefined;
+        const focusZIndex = isFocusMember ? FOCUS_MEMBER_Z + (paintRankById.get(block.id) ?? index) : undefined;
         const showDecorations = !activeGroupId || isFocusMember;
         return (
           <div key={block.id} onContextMenu={() => handleContextMenuBlock(block.id)}>

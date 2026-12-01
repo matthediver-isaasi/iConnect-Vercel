@@ -11,7 +11,6 @@ import {
   SortableContext,
   verticalListSortingStrategy,
   useSortable,
-  arrayMove,
   sortableKeyboardCoordinates,
 } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
@@ -36,6 +35,7 @@ import {
 } from 'lucide-react';
 import { resolveBlockAtBreakpoint } from '@/lib/canvasDesign';
 import { SEVERITY, worstSeverity } from '@/lib/canvasA11y';
+import { buildLayerList, reorderLayersByDrag, topLevelSortableId } from '@/lib/canvasLayerOrder';
 
 const SEV_ICON = {
   [SEVERITY.ERROR]: CircleAlert,
@@ -325,87 +325,29 @@ export default function CanvasLayers({
   onToggleGroupHidden,
   onToggleGroupLocked,
   onUngroup,
+  // False for flow (auto-layout) roots, where list order is position.
+  stackByZIndex = true,
 }) {
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 4 } }),
     useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
   );
 
-  // Layers list: top-most z-order first (reverse of array, since later in
-  // array = visually on top in stage). We display top->bottom.
-  const ordered = [...blocks].reverse();
+  // Layers list: top → bottom in ACTUAL paint order (z-index, then array
+  // order), so the top row is the element painted on top. Flow roots keep the
+  // reversed array (order there is position, not stacking).
+  const { topLevel, membersByGroup } = buildLayerList(blocks, groups, { stackByZIndex });
   const blocksById = Object.fromEntries(blocks.map((b) => [b.id, b]));
   const groupsById = Object.fromEntries(groups.map((g) => [g.id, g]));
 
-  // Members of each group, in display (top->bottom) order.
-  const membersByGroup = {};
-  for (const g of groups) membersByGroup[g.id] = [];
-  for (const b of ordered) {
-    if (b.groupId && membersByGroup[b.groupId]) membersByGroup[b.groupId].push(b);
-  }
-
-  // Build the top-level display list. A group is emitted at the position of
-  // its top-most member; ungrouped blocks render inline.
-  const topLevel = [];
-  const emittedGroups = new Set();
-  for (const b of ordered) {
-    if (b.groupId && groupsById[b.groupId]) {
-      if (!emittedGroups.has(b.groupId)) {
-        emittedGroups.add(b.groupId);
-        topLevel.push({ kind: 'group', gid: b.groupId });
-      }
-    } else {
-      topLevel.push({ kind: 'block', id: b.id });
-    }
-  }
-
-  const topLevelSortableId = (item) => (item.kind === 'block' ? item.id : `grp:${item.gid}`);
-
-  // Flatten a top-level order + per-group member order back into storage
-  // order (bottom->top), returning block objects for onReorder.
-  const flattenToStorage = (topOrder, memberOrder) => {
-    const displayIds = [];
-    for (const item of topOrder) {
-      if (item.kind === 'block') displayIds.push(item.id);
-      else displayIds.push(...memberOrder[item.gid].map((b) => b.id));
-    }
-    return displayIds.reverse().map((id) => blocksById[id]);
-  };
-
+  // A drag rewrites z-index (and array order) so the new list order becomes
+  // the real stacking order; a drag inside a group only re-stacks that
+  // group's members.
   const handleDragEnd = (event) => {
     const { active, over } = event;
-    if (!over || active.id === over.id) return;
-    const activeId = String(active.id);
-    const overId = String(over.id);
-
-    // --- Member drag: reorder within the SAME group only ---
-    const activeBlock = blocksById[activeId];
-    if (activeBlock && activeBlock.groupId) {
-      const gid = activeBlock.groupId;
-      const members = membersByGroup[gid] || [];
-      const memberIds = members.map((b) => b.id);
-      if (!memberIds.includes(overId)) return; // don't allow dragging out of a group
-      const oldIdx = memberIds.indexOf(activeId);
-      const newIdx = memberIds.indexOf(overId);
-      const newMembers = arrayMove(members, oldIdx, newIdx);
-      const nextMemberOrder = { ...membersByGroup, [gid]: newMembers };
-      onReorder(flattenToStorage(topLevel, nextMemberOrder));
-      return;
-    }
-
-    // --- Top-level drag (ungrouped block or whole group) ---
-    const overContainerId = (() => {
-      if (overId.startsWith('grp:')) return overId;
-      const ob = blocksById[overId];
-      if (ob && ob.groupId) return `grp:${ob.groupId}`;
-      return overId;
-    })();
-    const ids = topLevel.map(topLevelSortableId);
-    const oldIdx = ids.indexOf(activeId);
-    const newIdx = ids.indexOf(overContainerId);
-    if (oldIdx === -1 || newIdx === -1 || oldIdx === newIdx) return;
-    const newTop = arrayMove(topLevel, oldIdx, newIdx);
-    onReorder(flattenToStorage(newTop, membersByGroup));
+    if (!over) return;
+    const next = reorderLayersByDrag(blocks, groups, active.id, over.id, { stackByZIndex });
+    if (next) onReorder(next);
   };
 
   // Whether every member of a group is currently selected.

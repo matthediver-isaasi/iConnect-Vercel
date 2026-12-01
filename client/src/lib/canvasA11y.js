@@ -551,11 +551,108 @@ export function readingOrderMatchesVisual(children) {
 
 // -- Auto reading order -----------------------------------------------------
 
-const DEFAULT_Z_INDEX = 1;
+// -- Stacking (paint) order --------------------------------------------------
+//
+// Free-positioned siblings paint by (z-index, then document/array order): the
+// editor stage, flow stages and the public renderer all emit blocks in array
+// order with `style.zIndex` applied, so a higher z-index always wins and array
+// order only breaks ties. A missing/invalid z-index is treated as the
+// DEFAULT_STYLE value of 1. These helpers are the single source of truth for
+// that rule — shared by Auto-order, the reading-order arrows and the Layers
+// panel.
 
-function resolveZIndex(block) {
+export const DEFAULT_STACKING_Z_INDEX = 1;
+
+export function resolveStackingZIndex(block) {
   const z = block?.style?.zIndex;
-  return typeof z === 'number' && Number.isFinite(z) ? z : DEFAULT_Z_INDEX;
+  return typeof z === 'number' && Number.isFinite(z) ? z : DEFAULT_STACKING_Z_INDEX;
+}
+
+const resolveZIndex = resolveStackingZIndex;
+
+// [{ block, index, z }] sorted bottom → top in actual paint order.
+function paintEntries(children) {
+  return children
+    .map((block, index) => ({ block, index, z: resolveZIndex(block) }))
+    .sort((a, b) => (a.z - b.z) || (a.index - b.index));
+}
+
+// Siblings in actual paint order, bottom → top (last = painted on top). Pure.
+export function sortSiblingsByPaintOrder(children) {
+  if (!Array.isArray(children)) return [];
+  return paintEntries(children).map((m) => m.block);
+}
+
+// Return `block` with its z-index set to `z`, or the same reference when its
+// resolved z-index already equals `z` (keeps untouched blocks byte identical).
+function withZIndex(block, z) {
+  if (resolveZIndex(block) === z) return block;
+  return { ...block, style: { ...(block.style || {}), zIndex: z } };
+}
+
+// Make `newOrder` (a permutation of the siblings, bottom → top) the REAL paint
+// order. The returned array is `newOrder` itself (so array order matches and
+// keeps tie-breaks consistent) with z-index rewritten only where needed so the
+// z-indices are non-decreasing along it.
+//
+// `movedIds` names the block(s) the user dragged (one block, or every member of
+// a dragged group). Those are adjusted first, relative to their new neighbours,
+// so the dragged item is the one whose z-index changes (and the Inspector shows
+// it) rather than everything around it. When a move has to change a z-index it
+// picks a strictly higher/lower value where there is room, so e.g. a block
+// dragged to the top of the list gets the highest z-index among its siblings.
+// A final pass raises any remaining out-of-order block to its predecessor's
+// value (array order then breaks the tie correctly). Pure.
+export function restackSiblings(newOrder, { movedIds = [] } = {}) {
+  if (!Array.isArray(newOrder)) return [];
+  const n = newOrder.length;
+  const z = newOrder.map(resolveZIndex);
+  const moved = new Set(movedIds);
+
+  let i = 0;
+  while (i < n) {
+    if (!moved.has(newOrder[i]?.id)) { i += 1; continue; }
+    let j = i;
+    while (j < n && moved.has(newOrder[j]?.id)) j += 1;
+    const lo = i > 0 ? z[i - 1] : null; // block now directly beneath the run
+    const hi = j < n ? z[j] : null; // block now directly above the run
+    for (let k = i; k < j; k += 1) {
+      let v = z[k];
+      if (lo !== null && v < lo) {
+        v = hi === null || lo + 1 <= hi ? lo + 1 : lo;
+      } else if (hi !== null && v > hi) {
+        const below = hi - 1;
+        v = (lo === null ? below >= 0 : below >= lo) ? below : hi;
+      }
+      z[k] = v;
+    }
+    i = j;
+  }
+
+  for (let k = 1; k < n; k += 1) {
+    if (z[k] < z[k - 1]) z[k] = z[k - 1];
+  }
+
+  return newOrder.map((block, k) => withZIndex(block, z[k]));
+}
+
+// Re-stack ONLY the given subset of siblings (e.g. one layer group's members)
+// into `newMemberOrder` (bottom → top), within the subset's own range: the
+// members keep the exact paint slots (z-index + array position) they occupied
+// between them, just redistributed in the new order. Every other sibling keeps
+// its z-index and array position, so nothing outside the subset changes. Pure.
+export function restackSubset(children, newMemberOrder) {
+  if (!Array.isArray(children)) return [];
+  const memberIds = new Set((newMemberOrder || []).map((b) => b?.id));
+  const slots = paintEntries(children).filter((m) => memberIds.has(m.block?.id));
+  if (slots.length !== memberIds.size || slots.length !== newMemberOrder.length) {
+    return [...children];
+  }
+  const next = [...children];
+  slots.forEach((slot, k) => {
+    next[slot.index] = withZIndex(newMemberOrder[k], slot.z);
+  });
+  return next;
 }
 
 // Absolutely-positioned blocks paint in (z-index, then document order). If we
@@ -583,7 +680,7 @@ function preserveStackingOrder(children, newOrder) {
     index,
     z: resolveZIndex(block),
   }));
-  const paintOrder = [...withMeta].sort((a, b) => (a.z - b.z) || (a.index - b.index));
+  const paintOrder = paintEntries(children);
   const targetPaintIds = paintOrder.map((m) => m.block.id);
 
   const newIndexById = new Map(newOrder.map((b, i) => [b.id, i]));
@@ -601,11 +698,7 @@ function preserveStackingOrder(children, newOrder) {
   // block when its resolved z-index actually changes, leaving the rest byte
   // identical.
   const zRankById = new Map(paintOrder.map((m, rank) => [m.block.id, rank + 1]));
-  return newOrder.map((block) => {
-    const nextZ = zRankById.get(block.id);
-    if (resolveZIndex(block) === nextZ) return block;
-    return { ...block, style: { ...(block.style || {}), zIndex: nextZ } };
-  });
+  return newOrder.map((block) => withZIndex(block, zRankById.get(block.id)));
 }
 
 function reorderSiblingsByVisualOrder(children) {
