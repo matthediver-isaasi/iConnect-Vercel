@@ -3,14 +3,14 @@ import { funnelSimpleTickets } from '../../../../shared/eventFunnelCatalog.mjs';
 import { isFutureFunnelEvent, sortFunnelCatalog } from '../../../../shared/eventFunnelAuthoring.mjs';
 import { isFunnelBlock } from '../../../../shared/eventFunnelBlocks.mjs';
 import { Link, useSearchParams } from 'react-router-dom';
-import EventFunnelGroupsPanel from './EventFunnelGroupsPanel';
+import EventFunnelLibrary from './EventFunnelLibrary';
 import { eventFunnelRequest } from '@/lib/eventFunnelApi';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { base44 } from '@/api/base44Client';
 import { useMemberAccess } from '@/hooks/useMemberAccess';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { Loader2, GitBranch } from 'lucide-react';
+import { Loader2, GitBranch, ArrowLeft } from 'lucide-react';
 
 const EventFunnelBuilder = lazy(() => import('./EventFunnelBuilder'));
 const request = eventFunnelRequest;
@@ -20,8 +20,11 @@ export default function EventFunnelSettings({ standalone = false }) {
   const [saving, setSaving] = useState(false);
   const [selectedEvent, setSelectedEvent] = useState('');
   const [settingError, setSettingError] = useState(null);
-  const [groupFilter, setGroupFilter] = useState('');
-  const [searchParams] = useSearchParams();
+  const [searchParams, setSearchParams] = useSearchParams();
+  // ?funnel=<id> or ?new=funnel|block opens the designer; otherwise the library.
+  const openId = searchParams.get('funnel');
+  const newKind = ['funnel', 'block'].includes(searchParams.get('new')) ? searchParams.get('new') : null;
+  const designing = standalone && (!!openId || !!newKind);
   const queryClient = useQueryClient();
   const allowed = isAccessReady && isAdmin && !isFeatureExcluded('events.browse-events.create');
   const queryKey = ['event-funnel-definitions', memberInfo?.tenant_id, memberInfo?.id];
@@ -60,17 +63,31 @@ export default function EventFunnelSettings({ standalone = false }) {
   const chosen = catalog.data?.find(event => `${event.kind}:${event.id}` === selectedEvent);
   const setting = state.data?.eventSettings?.find(row => row.event_kind === chosen?.kind && row.event_id === chosen?.id);
   const error = state.error || catalog.error;
-  const groupOf = new Map((state.data?.groupMembers || []).map(row => [row.definition_id, row.collection_id]));
   // Step blocks are listed separately; they are never event-linked or grouped.
   const funnels = (state.data?.definitions || []).filter(definition => !isFunnelBlock(definition.graph));
   const blocks = (state.data?.definitions || []).filter(definition => isFunnelBlock(definition.graph));
-  const visibleDefinitions = funnels.filter(definition => !groupFilter
-    || (groupFilter === '__none' ? !groupOf.has(definition.id) : groupOf.get(definition.id) === groupFilter));
+  const missing = designing && openId && state.data && !(state.data.definitions || []).some(item => item.id === openId);
+  const patchData = patch => queryClient.setQueryData(queryKey, current => ({ ...current, ...patch(current) }));
+  const openDesigner = id => setSearchParams({ funnel: id });
+  // The server copies the SAVED definition (never client edits) as a new
+  // unpublished draft in the same group.
+  const duplicate = async definition => {
+    const name = `Copy of ${definition.name || 'funnel'}`.slice(0, 120);
+    const { definition: copy, groupId } = await request({ action: 'duplicate', sourceId: definition.id, id: crypto.randomUUID(), name });
+    if (!copy?.id || !copy.graph) throw new Error('The copy could not be confirmed. Reload before retrying.');
+    patchData(current => ({
+      definitions: [copy, ...(current?.definitions || []).filter(item => item.id !== copy.id)],
+      groupMembers: groupId ? [...(current?.groupMembers || []), { definition_id: copy.id, collection_id: groupId }] : current?.groupMembers,
+    }));
+    return copy;
+  };
   return <Card className="mb-8" data-testid="event-funnel-settings">
-    <CardHeader><CardTitle className="flex items-center gap-2"><GitBranch className="h-5 w-5" />Event ticket sales funnels</CardTitle></CardHeader>
-    <CardContent className="space-y-4">
-      <p className="text-sm text-muted-foreground">Build optional event and ticket offers that lead to one checkout. Each event keeps its own registrations.</p>
-      {catalog.data && <fieldset disabled={saving} className="space-y-3">
+    {!designing && <CardHeader><CardTitle className="flex items-center gap-2"><GitBranch className="h-5 w-5" />Event ticket sales funnels</CardTitle></CardHeader>}
+    <CardContent className={designing ? 'space-y-4 pt-6' : 'space-y-4'}>
+      {!designing && <p className="text-sm text-muted-foreground">Build optional event and ticket offers that lead to one checkout. Each event keeps its own registrations.</p>}
+      {catalog.data && !designing && <details className="rounded-md border p-3" open={!standalone}>
+        <summary className="cursor-pointer text-sm font-medium">Turn ticket funnels on or off for an event</summary>
+        <fieldset disabled={saving} className="space-y-3">
         <label className="block">Event
           <select aria-label="Event for ticket funnels" value={selectedEvent} className="block w-full rounded border p-2"
             onChange={event => { setSelectedEvent(event.target.value); setSettingError(null); }}>
@@ -95,7 +112,7 @@ export default function EventFunnelSettings({ standalone = false }) {
         </label>}
         <p className="text-sm text-muted-foreground">Registrants choose from normal eligible tickets first. Tickets without a published matching funnel use normal checkout. This setting does not activate purchasing or change existing reservations.</p>
         {settingError && <p role="alert">{settingError}</p>}
-      </fieldset>}
+      </fieldset></details>}
       {!standalone && <Link to="/EventFunnels">Open event funnels and source-ticket mappings</Link>}
       {!opened ? <Button type="button" variant="outline" onClick={() => setOpened(true)}>Open funnel builder</Button> : <>
         {error && <div role="alert" className="text-sm text-destructive">
@@ -104,14 +121,20 @@ export default function EventFunnelSettings({ standalone = false }) {
         </div>}
         {!state.data || !catalog.data ? (!error && <p role="status" className="flex items-center gap-2"><Loader2 className="h-4 w-4 animate-spin" />Loading event definitions…</p>) :
           <Suspense fallback={<p role="status">Loading editor…</p>}>
-            {!state.data.readiness?.purchasing && <p role="status" className="rounded-md border p-3 text-sm">
+            {!designing && !state.data.readiness?.purchasing && <p role="status" className="rounded-md border p-3 text-sm">
               Draft authoring is available. {state.data.readiness?.reason || 'Customer purchasing is not activated.'}
             </p>}
-            {standalone && <EventFunnelGroupsPanel data={{ ...state.data, definitions: funnels }} filter={groupFilter} onFilter={setGroupFilter}
-              onChange={patch => queryClient.setQueryData(queryKey, current => ({ ...current, ...patch(current) }))} />}
-            {standalone && <EventFunnelBuilder key={state.data.tenantId} tenantId={state.data.tenantId}
-              initialDefinitionId={searchParams.get('funnel')}
-              definitions={visibleDefinitions} blocks={blocks} blocksAvailable={state.data.blocksAvailable === true}
+            {standalone && !designing && <EventFunnelLibrary data={state.data} catalog={catalog.data}
+              onOpen={openDesigner} onNew={kind => setSearchParams({ new: kind })} onDuplicate={duplicate} onChange={patchData} />}
+            {missing && <div role="alert" className="space-y-3 rounded-md border p-4 text-sm">
+              <p>This funnel is no longer available. It may have been removed, or the link is incorrect.</p>
+              <Button type="button" variant="outline" size="sm" onClick={() => setSearchParams({})}><ArrowLeft className="h-4 w-4" />All funnels</Button>
+            </div>}
+            {designing && !missing && <EventFunnelBuilder key={state.data.tenantId} tenantId={state.data.tenantId}
+              initialDefinitionId={openId} initialNew={newKind}
+              onBack={() => setSearchParams({})} onDuplicate={duplicate}
+              onSaved={saved => { if (openId !== saved.id) setSearchParams({ funnel: saved.id }, { replace: true }); }}
+              definitions={funnels} blocks={blocks} blocksAvailable={state.data.blocksAvailable === true}
               blockUsage={state.data.blockUsage || {}} catalog={catalog.data} membershipTiers={state.data.membershipTiers || []} busy={saving}
               unavailable={error?.message || null}
               onSave={async input => {

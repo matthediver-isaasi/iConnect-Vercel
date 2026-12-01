@@ -3,7 +3,7 @@ import { ReactFlow, Background, Controls, MiniMap, Handle, Position, MarkerType,
 import EventFunnelConnector from './EventFunnelConnector';
 import EventFunnelStepWidth from './EventFunnelStepWidth';
 import { funnelConnectorKey, isFunnelLayoutPoint, pruneFunnelEditorLayout, DEFAULT_FUNNEL_STEP_WIDTH, MIN_FUNNEL_STEP_WIDTH, MAX_FUNNEL_STEP_WIDTH, isFunnelStepWidth } from '../../../../shared/eventFunnelEditorLayout.mjs';
-import { GitBranch, Plus, Save, Upload, Trash2, Play, CheckCircle2 } from 'lucide-react';
+import { GitBranch, Plus, Save, Upload, Trash2, Play, CheckCircle2, ArrowLeft, Copy } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { evaluateFunnelBlockRoute, evaluateFunnelRoute } from '../../../../shared/eventFunnelGraph.mjs';
 import { isFunnelBlock, funnelLinkNodes } from '../../../../shared/eventFunnelBlocks.mjs';
@@ -268,7 +268,11 @@ function LinkInspector({ node, nodes, catalog, update, onOpen }) {
   </>;
 }
 
-function Builder({ tenantId, catalog = [], membershipTiers, definitions = [], blocks: blockDefinitions = [], blocksAvailable = false, blockUsage = {}, loadBlockUsage = null, busy = false, unavailable = null, onSave, onPreview, onPublish, initialDefinitionId = null }) {
+function Builder({ tenantId, catalog = [], membershipTiers, definitions = [], blocks: blockDefinitions = [], blocksAvailable = false, blockUsage = {}, loadBlockUsage = null, busy = false, unavailable = null, onSave, onPreview, onPublish, initialDefinitionId = null,
+  // Library mode: the funnel library chooses what to open, so the designer
+  // shows Back and Duplicate instead of its own saved-funnel pickers.
+  initialNew = null, onBack = null, onDuplicate = null, onSaved = null }) {
+  const libraryMode = !!onBack;
   const tiers = useMemo(() => membershipTiers || [], [membershipTiers]);
   const [draft, setDraft] = useState(null);
   const [baseline, setBaseline] = useState('');
@@ -403,13 +407,36 @@ function Builder({ tenantId, catalog = [], membershipTiers, definitions = [], bl
   // Deep links (for example "Open funnel setup" from an event) open once.
   const openedInitial = useRef(false);
   useEffect(() => {
-    if (openedInitial.current || !initialDefinitionId || draft) return;
-    const definition = definitions.find(item => item.id === initialDefinitionId);
+    if (openedInitial.current || draft) return;
+    if (!initialDefinitionId && ['funnel', 'block'].includes(initialNew)) {
+      openedInitial.current = true;
+      loadDefinition(initialNew === 'block' ? createFunnelBlockDraft(tenantId) : createFunnelDraft(tenantId), true);
+      return;
+    }
+    if (!initialDefinitionId) return;
+    const definition = [...definitions, ...blockDefinitions].find(item => item.id === initialDefinitionId);
     if (!definition) return;
     openedInitial.current = true;
     loadDefinition(definition);
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [initialDefinitionId, definitions, draft]);
+  }, [initialDefinitionId, initialNew, definitions, blockDefinitions, draft]);
+  function goBack() {
+    if (operationLock.current || (dirty && !window.confirm('Leave without saving your changes?'))) return;
+    onBack();
+  }
+  async function duplicate() {
+    if (locked || blocked || !draft?.revision || dirty || operationLock.current || !onDuplicate) return;
+    operationLock.current = true; setOperation('duplicate'); setMessage(null);
+    try {
+      const copy = await onDuplicate(draft);
+      if (!copy?.id || !copy.graph) throw new Error('The copy could not be confirmed. Reload before retrying.');
+      setLocalDefinitions(current => [copy, ...current.filter(item => item.id !== copy.id)]);
+      loadDefinition(copy);
+      onSaved?.(copy);
+      setMessage({ kind: 'success', text: `You are now editing "${copy.name}", an unpublished copy. The original is unchanged.` });
+    } catch (error) { setMessage({ kind: 'error', text: `Could not duplicate. ${error?.message || 'Please retry.'}` }); }
+    finally { setOperation(null); operationLock.current = false; }
+  }
   function setDestination(nodeId, handle, target) {
     changeDraft(current => ({ ...current, graph: { ...current.graph, nodes: current.graph.nodes.map(node => {
       if (node.id !== nodeId) return node;
@@ -467,6 +494,7 @@ function Builder({ tenantId, catalog = [], membershipTiers, definitions = [], bl
       setDraft(current => current?.id === submitted.id ? { ...current, revision: saved.revision, published_version_id: saved.published_version_id ?? current.published_version_id } : current);
       setBaseline(fingerprint);
       setMessage({ kind: 'success', text: `Draft saved at revision ${saved.revision}.` });
+      onSaved?.(acknowledged);
     } catch (error) { setMessage({ kind: 'error', text: `Could not save. ${describeFunnelIssue(error?.message || 'Please retry.', graph, catalog, tiers)} Your edits are still here.` }); }
     finally { setOperation(null); operationLock.current = false; }
   }
@@ -564,10 +592,15 @@ function Builder({ tenantId, catalog = [], membershipTiers, definitions = [], bl
 
   return <TiersContext.Provider value={tiers}><BlocksContext.Provider value={blocks}><section className="event-funnel-builder" aria-label="Event funnel builder" data-testid="event-funnel-builder">
     <div className="efb-header">
-      <div><h3 className="efb-row"><GitBranch size={19} />Event funnels</h3><p className="efb-muted">Offer parking, lunch and further events without changing each event’s identity.</p></div>
+      {libraryMode ? <div>
+        <Button type="button" variant="ghost" size="sm" className="efb-back" data-testid="funnel-back" disabled={operationBusy} onClick={goBack}><ArrowLeft />All funnels</Button>
+        <h3 className="efb-row"><GitBranch size={19} />{draft ? (draft.name?.trim() || (isBlock ? 'Untitled step block' : 'Untitled funnel')) : 'Event funnel'}</h3>
+        <p className="efb-muted">{isBlock ? 'Step block · reusable steps that funnels can link to' : 'Funnel'}{draft ? ` · ${draft.revision ? (draft.published_version_id ? 'Published' : 'Draft, not yet published') : 'New, not yet saved'}` : ''}</p>
+      </div> : <div><h3 className="efb-row"><GitBranch size={19} />Event funnels</h3><p className="efb-muted">Offer parking, lunch and further events without changing each event’s identity.</p></div>}
       <div className="efb-actions">
-        <Button type="button" variant="outline" size="sm" data-testid="funnel-new" disabled={locked} onClick={() => loadDefinition(createFunnelDraft(tenantId), true)}><Plus />New funnel</Button>
-        {blocksAvailable && <Button type="button" variant="outline" size="sm" data-testid="funnel-new-block" disabled={locked} onClick={() => loadDefinition(createFunnelBlockDraft(tenantId), true)}><GitBranch />New step block</Button>}
+        {!libraryMode && <Button type="button" variant="outline" size="sm" data-testid="funnel-new" disabled={locked} onClick={() => loadDefinition(createFunnelDraft(tenantId), true)}><Plus />New funnel</Button>}
+        {!libraryMode && blocksAvailable && <Button type="button" variant="outline" size="sm" data-testid="funnel-new-block" disabled={locked} onClick={() => loadDefinition(createFunnelBlockDraft(tenantId), true)}><GitBranch />New step block</Button>}
+        {libraryMode && onDuplicate && <Button type="button" variant="outline" size="sm" data-testid="funnel-duplicate" title={dirty ? 'Save your changes before duplicating' : !draft?.revision ? 'Save this draft before duplicating' : undefined} disabled={locked || blocked || !draft?.revision || dirty} onClick={duplicate}><Copy />{operation === 'duplicate' ? 'Duplicating…' : 'Duplicate'}</Button>}
         <Button type="button" size="sm" variant="outline" data-testid="funnel-save" disabled={locked || blocked || !draft || !!problems.length || !dirty || !onSave} onClick={save}><Save />{operation === 'save' ? 'Saving…' : 'Save draft'}</Button>
         <Button type="button" size="sm" data-testid="funnel-publish" disabled={locked || blocked || !draft?.revision || dirty || !!problems.length || !onPublish || (isBlock && !loadBlockUsage)} onClick={() => isBlock ? reviewBlockPublish() : publish()}><Upload />{operation === 'publish' ? 'Publishing…' : operation === 'checking' ? 'Checking funnels…' : 'Publish saved draft'}</Button>
       </div>
@@ -581,7 +614,7 @@ function Builder({ tenantId, catalog = [], membershipTiers, definitions = [], bl
     </div>}
     {message && <div role={message.kind === 'error' ? 'alert' : 'status'} className={`efb-notice efb-${message.kind}`} data-testid="funnel-operation-message">{message.text}
       {message.updated?.length > 0 && <ul style={{ paddingLeft: 18, marginTop: 5 }} data-testid="funnel-block-publish-summary">{message.updated.map((name, index) => <li key={`${name}-${index}`}>{name}</li>)}</ul>}</div>}
-    <div className="efb-settings">
+    {!libraryMode && <div className="efb-settings">
     <Field label="Saved funnel"><select data-testid="funnel-definition-choice" disabled={operationBusy} value={draft && availableDefinitions.some(item => item.id === draft.id) ? draft.id : ''} onChange={event => {
       const definition = availableDefinitions.find(item => item.id === event.target.value);
       if (definition) loadDefinition(definition);
@@ -602,7 +635,7 @@ function Builder({ tenantId, catalog = [], membershipTiers, definitions = [], bl
         return <option key={item.id} value={item.id}>Step block · {item.name} · {stepCount(linkedBlockSteps({ blockId: item.id }, blocks))} · used by {used} {used === 1 ? 'funnel' : 'funnels'} · revision {item.revision}{item.published_version_id ? ' · published' : ' · draft'}</option>;
       })}
     </select></Field>}
-    </div>
+    </div>}
     {!draft ? busy ? <div className="efb-skeleton" role="status" aria-label="Loading event funnels" /> : <div className="efb-empty"><GitBranch size={28} style={{ margin: '0 auto 10px' }} /><h3>No funnel selected</h3><p className="efb-muted">Start with a source event and one checkout, then connect additional offers and conditions.</p><Button type="button" variant="outline" size="sm" style={{ marginTop: 12 }} onClick={() => loadDefinition(createFunnelDraft(tenantId), true)}>Create a funnel</Button></div> : <>
       <fieldset disabled={locked}>
         {isBlock ? <div className="efb-settings">

@@ -264,6 +264,44 @@ export async function manageFunnelCollections(db, tenantId, actor, body) {
     p_collection: groupId, p_revision: revision, p_actor: actor,
   }));
 }
+/**
+ * Copies a SAVED funnel or step block, read server-side, as a new unpublished
+ * draft. The copy keeps its source's step-block links and Funnel Group. Live
+ * event dates are deliberately not rechecked: reusing an earlier funnel and
+ * then swapping its events is the point of copying. The database still rejects
+ * missing events/tickets, and publishing revalidates everything.
+ */
+export async function duplicateFunnelDefinition(db, tenantId, actor, body) {
+  const name = typeof body.name === 'string' ? body.name.trim() : '';
+  if (!UUID.test(body.sourceId || '') || !UUID.test(body.id || '') || body.id === body.sourceId
+    || !name || name.length > 120) fail('Invalid copy details.');
+  const source = check(await db.from('event_funnel_definition').select('id,graph,layout')
+    .eq('tenant_id', tenantId).eq('id', body.sourceId).maybeSingle());
+  if (!source) fail('This funnel is no longer available.', 404);
+  if (source.graph?.tenantId !== tenantId) fail('Invalid tenant scope.', 403);
+  const block = isFunnelBlock(source.graph);
+  const linked = block ? [] : linkedBlockIds(source.graph);
+  if (block || linked.length) await requireBlocks(db, tenantId);
+  if (block) validateFunnelBlock(source.graph);
+  else if (linked.length) expandFunnelBlocks(source.graph, (await loadFunnelBlocks(db, tenantId, linked)).blocks);
+  else validateFunnelGraph(source.graph);
+  const layout = validateFunnelLayout(source.layout || { positions: {} }, source.graph);
+  const definition = check(await db.rpc('event_funnel_save_definition', {
+    p_tenant: tenantId, p_id: body.id, p_actor: actor, p_expected_revision: 0,
+    p_name: name, p_graph: source.graph, p_layout: layout,
+  }));
+  if (block) return { definition, groupId: null };
+  const membership = await db.from('event_funnel_collection_member').select('collection_id')
+    .eq('tenant_id', tenantId).eq('definition_id', source.id).maybeSingle();
+  if (MISSING_SCHEMA.includes(membership.error?.code)) return { definition, groupId: null };
+  const groupId = check(membership)?.collection_id || null;
+  if (groupId) {
+    check(await db.rpc('event_funnel_collection_assign', {
+      p_tenant: tenantId, p_definition: definition.id, p_collection: groupId, p_actor: actor,
+    }));
+  }
+  return { definition, groupId };
+}
 export function createEventFunnelAdminHandler({ db, getContext, hasAdminAccess, hasFeatureAccess,
   loadPublicationSnapshot = buildFunnelPublicationSnapshot }) {
   return async function handler(req, res) {
@@ -294,7 +332,7 @@ export function createEventFunnelAdminHandler({ db, getContext, hasAdminAccess, 
       }
       if (req.method === 'GET') {
         const readiness = check(await db.rpc('event_funnel_readiness'));
-        const definitions = check(await db.from('event_funnel_definition').select('id,name,revision,graph,layout,published_version_id')
+        const definitions = check(await db.from('event_funnel_definition').select('id,name,revision,graph,layout,published_version_id,updated_at')
           .eq('tenant_id', context.tenantId).order('updated_at', { ascending: false }).limit(101));
         if (definitions.length > 100) fail('This tenant has more than 100 funnel definitions; paginated authoring is required.', 409);
         const membershipTiers = await listFunnelMembershipTiers(db, context.tenantId);
@@ -363,6 +401,9 @@ export function createEventFunnelAdminHandler({ db, getContext, hasAdminAccess, 
         if (published?.published !== true || !UUID.test(published.versionId || '')
           || published.revision !== body.expectedRevision) fail('Publication could not be confirmed. Reload before retrying.', 503);
         return res.status(200).json({ ...published, published_version_id: published.versionId });
+      }
+      if (body.action === 'duplicate') {
+        return res.status(200).json(await duplicateFunnelDefinition(db, context.tenantId, actor, body));
       }
       if (!['save', 'preview'].includes(body.action)) fail('Unknown action.');
       const linked = linkedBlockIds(body.graph);

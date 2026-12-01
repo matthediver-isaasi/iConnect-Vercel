@@ -54,7 +54,7 @@ const built = await build({
             : path === 'icons'
               ? `import React from 'react';
                  const Icon = props => React.createElement('span', props);
-                 export const GitBranch = Icon, Plus = Icon, Save = Icon, Upload = Icon, Trash2 = Icon, Play = Icon, CheckCircle2 = Icon;`
+                 export const GitBranch = Icon, Plus = Icon, Save = Icon, Upload = Icon, Trash2 = Icon, Play = Icon, CheckCircle2 = Icon, ArrowLeft = Icon, Copy = Icon;`
               : '',
       }));
     },

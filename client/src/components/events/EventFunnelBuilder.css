@@ -60,3 +60,4 @@
 .efb-settings { display: grid; grid-template-columns: 2fr 1fr 1fr; gap: 14px; margin: 16px 0 4px; }
 .efb-skeleton { height: 330px; background: #edf2f5; border-radius: 8px; }
 @media (max-width: 767px) { .efb-grid, .efb-settings { grid-template-columns: minmax(0, 1fr); } .efb-canvas { height: 480px; } .efb-inspector { border-left: 0; border-top: 1px solid var(--funnel-border); max-height: none; } .efb-header { align-items: flex-start; } }
+.efb-back { margin: 0 0 4px -10px; color: var(--funnel-muted); }

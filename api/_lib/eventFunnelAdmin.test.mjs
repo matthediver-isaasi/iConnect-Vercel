@@ -265,3 +265,45 @@ test('loading funnels reports groups unavailable instead of failing before the g
   const installed = await harness().invoke(undefined, {}, 'GET');
   assert.deepEqual([installed.body.groupsAvailable, installed.body.groups], [true, []]);
 });
+test('duplicate copies the saved definition server-side as a new draft in the same group, even for past events', async () => {
+  const copyId = '00000000-0000-4000-8000-000000000020', group = '00000000-0000-4000-8000-000000000021';
+  const layout = { positions: { source: { x: 1, y: 2 } } };
+  const rows = { event_funnel_definition: { id, graph: graph(), layout }, event_funnel_collection_member: { collection_id: group } };
+  const h = harness();
+  h.db.from = table => {
+    h.calls.push(['from', table]);
+    const chain = { select: () => chain, limit: () => chain, order: () => chain,
+      eq: (...args) => { h.calls.push(['eq', ...args]); return chain; },
+      maybeSingle: async () => ({ data: rows[table] ?? null }), then: resolve => resolve({ data: [] }) };
+    return chain;
+  };
+  // A client-supplied graph is ignored; the stored graph is copied.
+  const res = await h.invoke({ action: 'duplicate', sourceId: id, id: copyId, name: ' Copy of Admissions ', graph: { forged: true } });
+  assert.equal(res.code, 200, JSON.stringify(res.body));
+  const saveArgs = h.calls.find(([name]) => name === 'event_funnel_save_definition')[1];
+  assert.deepEqual([saveArgs.p_id, saveArgs.p_expected_revision, saveArgs.p_name, saveArgs.p_tenant], [copyId, 0, 'Copy of Admissions', tenantId]);
+  assert.deepEqual(saveArgs.p_graph, graph());
+  assert.deepEqual(saveArgs.p_layout, layout);
+  const assign = h.calls.find(([name]) => name === 'event_funnel_collection_assign')[1];
+  assert.deepEqual([assign.p_definition, assign.p_collection], [id, group]); // fake RPC returns the source id
+  assert.equal(res.body.groupId, group);
+  // No live event date lookup: copying last year's funnel is allowed.
+  assert.equal(h.calls.some(([method, table]) => method === 'from' && ['event', 'complex_event'].includes(table)), false);
+  assert.ok(h.calls.filter(([method, column]) => method === 'eq' && column === 'tenant_id').every(([, , value]) => value === tenantId));
+
+  for (const body of [
+    { action: 'duplicate', sourceId: id, id, name: 'Same id' },
+    { action: 'duplicate', sourceId: 'nope', id: copyId, name: 'Bad' },
+    { action: 'duplicate', sourceId: id, id: copyId, name: ' ' },
+    { action: 'duplicate', sourceId: id, id: copyId, name: 'x'.repeat(121) },
+  ]) {
+    const rejected = harness();
+    assert.equal((await rejected.invoke(body)).code, 400, JSON.stringify(body));
+    assert.equal(rejected.calls.some(([name]) => name === 'event_funnel_save_definition'), false);
+  }
+  const missing = harness({}, null);
+  assert.equal((await missing.invoke({ action: 'duplicate', sourceId: id, id: copyId, name: 'Copy' })).code, 404);
+  const forged = harness({}, { id, graph: { ...graph(), tenantId: '00000000-0000-4000-8000-000000000099' }, layout });
+  assert.equal((await forged.invoke({ action: 'duplicate', sourceId: id, id: copyId, name: 'Copy' })).code, 403);
+  assert.equal(forged.calls.some(([name]) => name === 'event_funnel_save_definition'), false);
+});
