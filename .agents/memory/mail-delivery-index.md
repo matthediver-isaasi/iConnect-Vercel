@@ -10,6 +10,7 @@ description: Focused pointers for Mailgun readiness, correspondence, delivery ev
 - [Email bounce authority](email-bounce-authority.md) — address-scoped suppression, chronological outcomes and provider-checked resolution.
 - [Campaign click authority](campaign-click-authority.md) — iConnect requests own counts; provider evidence and historical totals do not prove human clicks.
 - [Recipient history evidence](recipient-history-evidence-boundaries.md) — sender freezes do not freeze event writers; checksums and trigger assignments cannot reconstruct before-images.
+- [Send Survey reconciliation](registrant-survey-reconciliation.md) — stuck sends accept only tagged/message-id evidence; otherwise admin records not sent.
 - [Campaign removal policy](campaign-removal-policy.md) — removal is not permission to cancel delivery or reconcile uncertain provider work automatically.
 - [Campaign outcome evidence](campaign-outcome-evidence.md) — skipped is not recalled; campaign age is not claim age, and uncertain processing is never a safe resend.
 - [External campaign contacts](external-campaign-contacts.md) — non-members may lack subscriber rows; resolve them before shared suppression.

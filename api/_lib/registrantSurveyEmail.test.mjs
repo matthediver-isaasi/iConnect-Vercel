@@ -305,3 +305,100 @@ test('an accepted send stays a labelled resend even after a later failed resend'
   assert.equal(third.preview.body.previous_delivery.status, 'accepted');
   assert.equal(third.result.code, 409);
 });
+
+// Reconciliation of stuck (pending/unknown) sends.
+const stuckId = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+function stuck(f, extra = {}) {
+  f.rows.registrant_survey_delivery.push({ id: stuckId, tenant_id: tenant, booking_source: 'standard', booking_id: booking,
+    assignment_id: assignment, recipient: 'guest@example.org', status: 'unknown', provider_message_id: null,
+    created_at: new Date(Date.now() - 60 * 60 * 1000).toISOString(), ...extra });
+  f.rows.certificate_survey_credential.push({ id: 'cred', registrant_delivery_id: stuckId });
+}
+const accepted = (variables, messageId = '<msg-1@mail>', offset = 0) => ({ event: 'accepted', recipient: 'guest@example.org',
+  timestamp: Date.now() / 1000 - 3000 + offset, 'user-variables': variables, message: { headers: { 'message-id': messageId } } });
+const reconcileBody = extra => ({ ...input, action: 'reconcile', decision: 'check', delivery_id: stuckId, ...extra });
+function events(items) { const calls = []; return { calls, fetchEvents: async (domain, params) => { calls.push([domain, params]); return { items }; } }; }
+const recon = (f, body, ev, extra = {}) => invoke(f, body, { fetchEvents: ev.fetchEvents, senderDomains: async () => ['tenant.example', 'mail.iconn.app'], ...extra });
+
+test('preview exposes the unresolved delivery id and sends are tagged for reconciliation', async () => {
+  const f = fixture(); stuck(f);
+  const preview = await invoke(f, { ...input, action: 'preview' });
+  assert.deepEqual([preview.body.previous_delivery.id, preview.body.previous_delivery.status], [stuckId, 'unknown']);
+  const g = fixture(); let sent;
+  await previewAndSend(g, { send: async m => { sent = m; return { success: true, messageId: 'x' }; } });
+  assert.equal(sent.registrantSurveyDelivery, request);
+});
+test('tagged Mailgun acceptance resolves an unknown send to accepted and unblocks a resend', async () => {
+  const f = fixture(); stuck(f);
+  const ev = events([accepted({ iconn_registrant_survey_delivery: 'other' }, '<other@mail>'), accepted({ iconn_registrant_survey_delivery: stuckId })]);
+  const result = await recon(f, reconcileBody(), ev);
+  assert.equal(result.code, 200); assert.equal(result.body.status, 'accepted');
+  assert.equal(f.rows.registrant_survey_delivery[0].status, 'accepted');
+  assert.equal(f.rows.registrant_survey_delivery[0].provider_message_id, 'msg-1@mail');
+  assert.equal(f.rows.certificate_survey_credential[0].revoked_at, undefined);
+  assert.equal(ev.calls[0][1].recipient, 'guest@example.org');
+  const preview = await invoke(f, { ...input, action: 'preview' });
+  assert.equal(preview.body.previous_delivery.status, 'accepted');
+});
+test('a recorded provider message id is also positive evidence', async () => {
+  const f = fixture(); stuck(f, { status: 'pending', provider_message_id: 'msg-1@mail' });
+  const result = await recon(f, reconcileBody(), events([accepted({})]));
+  assert.equal(result.body.status, 'accepted');
+});
+test('no, ambiguous or untagged evidence never accepts; explicit confirmation records not sent and withdraws the link', async () => {
+  for (const items of [[], [accepted({})], [accepted({ iconn_registrant_survey_delivery: stuckId }), accepted({ iconn_registrant_survey_delivery: stuckId }, '<msg-2@mail>')],
+    [{ ...accepted({ iconn_registrant_survey_delivery: stuckId }), recipient: 'other@example.org' }]]) {
+    const f = fixture(); stuck(f);
+    const check = await recon(f, reconcileBody(), events(items));
+    assert.equal(check.code, 200); assert.equal(check.body.resolved, false);
+    assert.equal(f.rows.registrant_survey_delivery[0].status, 'unknown');
+    assert.equal((await recon(f, reconcileBody({ decision: 'mark_failed' }), events(items))).code, 409, 'confirmation required');
+    assert.equal(f.rows.registrant_survey_delivery[0].status, 'unknown');
+    const failed = await recon(f, reconcileBody({ decision: 'mark_failed', confirmed: true }), events(items));
+    assert.equal(failed.code, 200); assert.equal(failed.body.status, 'failed');
+    assert.equal(f.rows.registrant_survey_delivery[0].status, 'failed');
+    assert.ok(f.rows.certificate_survey_credential[0].revoked_at);
+    assert.equal((await invoke(f, { ...input, action: 'preview' })).body.previous_delivery, null);
+  }
+});
+test('mark failed re-checks the provider and records acceptance when evidence appeared', async () => {
+  const f = fixture(); stuck(f);
+  const result = await recon(f, reconcileBody({ decision: 'mark_failed', confirmed: true }), events([accepted({ iconn_registrant_survey_delivery: stuckId })]));
+  assert.equal(result.body.status, 'accepted');
+  assert.equal(f.rows.certificate_survey_credential[0].revoked_at, undefined);
+});
+test('recent pending sends, provider errors, stale ids and permissions change nothing', async () => {
+  const f = fixture(); stuck(f, { status: 'pending', created_at: new Date().toISOString() });
+  assert.equal((await recon(f, reconcileBody({ decision: 'mark_failed', confirmed: true }), events([]))).code, 409);
+  assert.equal(f.rows.registrant_survey_delivery[0].status, 'pending');
+  const g = fixture(); stuck(g);
+  const down = await recon(g, reconcileBody({ decision: 'mark_failed', confirmed: true }), { fetchEvents: async () => { throw Error('down'); } });
+  assert.equal(down.code, 503);
+  assert.equal((await recon(g, reconcileBody({ delivery_id: request }), events([]))).code, 409);
+  assert.equal((await recon(g, reconcileBody({ decision: 'mark_failed', confirmed: true }), events([]), { adminAccess: async () => false })).code, 403);
+  assert.equal(g.rows.registrant_survey_delivery[0].status, 'unknown');
+  const truncated = await recon(g, reconcileBody(), events(Array.from({ length: 300 }, () => accepted({}))));
+  assert.equal(truncated.body.provider_history_incomplete, true);
+  const none = await recon(fixture(), reconcileBody(), events([]));
+  assert.equal(none.body.status, null);
+});
+test('an unavailable tenant domain does not hide fallback-domain evidence; other errors stay conservative', async () => {
+  const byDomain = (tenantError, fallbackItems) => ({ fetchEvents: async domain => {
+    if (domain === 'tenant.example') throw tenantError;
+    return { items: fallbackItems };
+  } });
+  for (const message of ['Mailgun Events API error: 404 - {}', 'Mailgun Events API error: 403 - {}']) {
+    const f = fixture(); stuck(f);
+    const found = await recon(f, reconcileBody(), byDomain(new Error(message), [accepted({ iconn_registrant_survey_delivery: stuckId })]));
+    assert.equal(found.body.status, 'accepted');
+    const g = fixture(); stuck(g);
+    const failed = await recon(g, reconcileBody({ decision: 'mark_failed', confirmed: true }), byDomain(new Error(message), []));
+    assert.equal(failed.body.status, 'failed');
+  }
+  const f = fixture(); stuck(f);
+  const found = await recon(f, reconcileBody(), byDomain(new Error('timeout'), [accepted({ iconn_registrant_survey_delivery: stuckId })]));
+  assert.equal(found.body.status, 'accepted', 'exact evidence resolves even if another domain failed');
+  const g = fixture(); stuck(g);
+  assert.equal((await recon(g, reconcileBody({ decision: 'mark_failed', confirmed: true }), byDomain(new Error('timeout'), []))).code, 503);
+  assert.equal(g.rows.registrant_survey_delivery[0].status, 'unknown');
+});

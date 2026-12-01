@@ -1,6 +1,8 @@
 import { supabase } from '../_lib/database.js';
 import { getTenantContext, hasAdminAccess, hasFeatureAccess } from '../_lib/tenantContext.js';
-import { sendEmail } from '../_lib/emailService.js';
+import { sendEmail, resolveDefaultSender, MAILGUN_FALLBACK_DOMAIN } from '../_lib/emailService.js';
+import { fetchMailgunEvents } from '../_lib/mailgunEventSync.js';
+import { reconcileRegistrantSurveyDelivery } from '../_lib/registrantSurveyDeliveryReconcile.js';
 import { loadRegistrantSurveyEvent, resolveRegistrantSurveyEmail } from '../_lib/registrantSurveyEmail.js';
 import { prepareCertificateSurveyLinks, setCertificateSurveyGrantsDelivery } from '../_lib/certificateSurveyGrants.js';
 
@@ -36,6 +38,24 @@ export async function handleRegistrantSurveyEmail(req, res, deps = {}) {
       if (!uuid(input.event_id)) return res.status(400).json({ error: 'Invalid event.' });
       const context = await (deps.loadEvent || loadRegistrantSurveyEvent)(db, ctx.tenantId, input.event_id, input.booking_source);
       return res.status(200).json({ tracking: context.tracking, surveys: context.surveys.map(({ token, ...survey }) => survey) });
+    }
+    if (input.action === 'reconcile') {
+      if (!uuid(input.booking_id) || !uuid(input.assignment_id) || (input.delivery_id && !uuid(input.delivery_id))
+        || !['check', 'mark_failed'].includes(input.decision)) {
+        return res.status(400).json({ error: 'Select an unconfirmed send to check.' });
+      }
+      let domains;
+      try {
+        domains = deps.senderDomains ? await deps.senderDomains(ctx.tenantId)
+          : [(await resolveDefaultSender(ctx.tenantId)).domain, MAILGUN_FALLBACK_DOMAIN];
+      } catch { return res.status(503).json({ error: 'The email provider could not be checked. Nothing was changed; try again later.' }); }
+      const result = await reconcileRegistrantSurveyDelivery({
+        db, tenantId: ctx.tenantId, input, domains, fetchEvents: deps.fetchEvents || fetchMailgunEvents,
+        revoke: deliveryId => (deps.setSurveyGrantDelivery || setCertificateSurveyGrantsDelivery)({
+          db, deliveryId, deliveryKind: 'registrant', status: 'failed',
+        }),
+      });
+      return res.status(result.code).json(result.body);
     }
     if (!uuid(input.booking_id) || !uuid(input.assignment_id) || !['preview', 'send'].includes(input.action)) {
       return res.status(400).json({ error: 'Select a registration and survey.' });
@@ -103,6 +123,7 @@ export async function handleRegistrantSurveyEmail(req, res, deps = {}) {
       result = await (deps.send || sendEmail)({
         tenantId: ctx.tenantId, to: message.recipient, subject: email.subject,
         html: email.html, text: email.text, skipFooter: true, enableTracking: false, disableTracking: true,
+        registrantSurveyDelivery: input.request_id,
       });
     } catch { result = { success: false }; }
     const status = result?.success ? 'accepted' : result?.notSubmitted ? 'failed' : 'unknown';

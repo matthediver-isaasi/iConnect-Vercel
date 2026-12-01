@@ -154,3 +154,37 @@ test("report keeps selectors outside actions and requested action ordering and s
   assert.match(css, /data-pinned="selection"[\s\S]*?border-right:/);
   assert.match(css, /calc\(var\(--report-selection-width\) \+ var\(--report-actions-width\)\)/);
 });
+
+test("an unconfirmed earlier send can be checked with the provider and explicitly recorded as not sent", async () => {
+  const calls = [];
+  let status = "unknown";
+  globalThis.fetch = async (url, options) => {
+    if (!options.body) return reply({ tracking: true, surveys: [{ id: "survey", name: "Feedback" }] });
+    const input = JSON.parse(options.body); calls.push(input);
+    if (input.action === "reconcile") {
+      if (input.decision === "check") return reply({ resolved: false, status, message: "The email provider has no record of accepting this survey email." });
+      status = "failed";
+      return reply({ resolved: true, status: "failed", message: "Recorded as not sent and its survey link withdrawn." });
+    }
+    return reply({ fingerprint: "fp", subject: "Feedback", recipient: "alice@example.test", html: "<p>Preview</p>",
+      previous_delivery: status === "unknown" ? { id: "delivery-1", status: "unknown", sent_at: "2026-11-01T00:00:00Z" } : null });
+  };
+  const view = await mount("survey", [rows[0]]);
+  try {
+    await click(button(view.host, "Review recipients"));
+    assert.match(view.host.textContent, /still unconfirmed/);
+    assert.ok(!button(view.host, "Record as not sent"));
+    await click(button(view.host, "Check with email provider"));
+    const check = calls.find(c => c.action === "reconcile");
+    assert.deepEqual([check.decision, check.delivery_id, check.confirmed], ["check", "delivery-1", false]);
+    assert.match(view.host.textContent, /no record of accepting/);
+    await click(button(view.host, "Record as not sent"));
+    assert.equal(calls.filter(c => c.decision === "mark_failed").length, 0, "needs a second confirmation");
+    await click(button(view.host, "Confirm: record as not sent"));
+    const failed = calls.find(c => c.decision === "mark_failed");
+    assert.deepEqual([failed.delivery_id, failed.confirmed], ["delivery-1", true]);
+    assert.match(view.host.textContent, /Recorded as not sent/);
+    assert.ok(!view.host.textContent.includes("still unconfirmed"));
+    assert.equal(button(view.host, "Confirm and send").disabled, false);
+  } finally { await view.close(); }
+});

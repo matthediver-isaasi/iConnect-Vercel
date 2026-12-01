@@ -85,7 +85,7 @@ export async function resolveRegistrantSurveyEmail(db, tenantId, input) {
   // completion ledger) counts, so a new link never enables a second answer.
   const completed = !!entitlement?.completed_at
     || await hasPriorSurveyParticipation(db, { tenantId, formId: survey.form_id, assignmentId: survey.id, recipient });
-  const deliveries = () => db.from('registrant_survey_delivery').select('status,created_at')
+  const deliveries = () => db.from('registrant_survey_delivery').select('id,status,created_at')
     .eq('tenant_id', tenantId).eq('booking_source', source).eq('booking_id', booking.id)
     .eq('assignment_id', survey.id).order('created_at', { ascending: false });
   // Unresolved attempts block sending; any earlier accepted email (even if a
@@ -101,7 +101,7 @@ export async function resolveRegistrantSurveyEmail(db, tenantId, input) {
   const { html, text } = renderRegistrantSurveyMessage({ ...details, url: null, completed });
   return { recipient, subject, html, text, attendance_verified: attended, attendance_warning: !tracking,
     already_responded: completed, personal_link: true,
-    previous_delivery: unresolved ? { status: unresolved.status, sent_at: unresolved.created_at }
+    previous_delivery: unresolved ? { id: unresolved.id, status: unresolved.status, sent_at: unresolved.created_at }
       : lastAccepted ? { status: 'accepted', sent_at: lastAccepted.created_at } : null,
     fingerprint: surveyEmailFingerprint({ recipient, subject, html, tracking, attended, assignment: survey.id, completed }),
     // Server-only send context; the handler strips these before responding.

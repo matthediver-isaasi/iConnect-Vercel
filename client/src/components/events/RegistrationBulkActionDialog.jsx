@@ -33,6 +33,8 @@ export default function RegistrationBulkActionDialog({ action, registrations, on
   const [acknowledged, setAcknowledged] = useState(false);
   const [includeResends, setIncludeResends] = useState(false);
   const [previewKey, setPreviewKey] = useState("");
+  const [reconcileNotes, setReconcileNotes] = useState({});
+  const [confirmFailKey, setConfirmFailKey] = useState("");
   const events = [...new Map(registrations.map(row => [eventKey(row), row])).values()];
   const run = async work => {
     if (active.current) return;
@@ -52,7 +54,7 @@ export default function RegistrationBulkActionDialog({ action, registrations, on
     setChoices(result); setAssignments(selected);
   });
   useEffect(() => { if (action === "survey") load(); }, []); // Frozen selection for this dialog.
-  const review = () => run(async () => {
+  const reviewAll = async () => {
     const items = [];
     setReviews(null); setAcknowledged(false); setIncludeResends(false);
     for (const row of registrations) {
@@ -62,7 +64,8 @@ export default function RegistrationBulkActionDialog({ action, registrations, on
         const preview = await bulkRequest(surveyEndpoint, { ...identity(row), assignment_id: assignment, action: "preview" });
         const previous = preview.previous_delivery;
         if (previous && ["pending", "unknown"].includes(previous.status)) {
-          items.push({ row, error: "An earlier send of this survey is still unconfirmed. Check its delivery record before sending again." });
+          items.push({ row, assignment, unresolved: previous,
+            error: "An earlier send of this survey is still unconfirmed. Check it with the email provider before sending again." });
           continue;
         }
         items.push({ row, assignment, preview, requestId: crypto.randomUUID(), resend: previous?.status === "accepted" });
@@ -70,6 +73,21 @@ export default function RegistrationBulkActionDialog({ action, registrations, on
     }
     setReviews(items);
     setPreviewKey(cpdRegistrationKey(items.find(item => item.preview)?.row || {}));
+  };
+  const review = () => run(async () => { setReconcileNotes({}); setConfirmFailKey(""); await reviewAll(); });
+  // Resolve a stuck send: "check" only accepts positive provider evidence;
+  // "mark_failed" is an explicit administrator decision that withdraws the link.
+  const reconcile = (item, decision) => run(async () => {
+    const key = cpdRegistrationKey(item.row);
+    setConfirmFailKey("");
+    let note;
+    try {
+      const data = await bulkRequest(surveyEndpoint, { ...identity(item.row), assignment_id: item.assignment, action: "reconcile",
+        decision, delivery_id: item.unresolved.id, confirmed: decision === "mark_failed" });
+      note = { message: data.message, canMarkFailed: data.resolved === false };
+    } catch (e) { note = { message: e.message, error: true }; }
+    await reviewAll();
+    setReconcileNotes(notes => ({ ...notes, [key]: note }));
   });
   const cancel = () => run(async () => {
     setAttempted(true);
@@ -110,11 +128,32 @@ export default function RegistrationBulkActionDialog({ action, registrations, on
   const reviewNote = row => {
     const item = reviews?.find(entry => cpdRegistrationKey(entry.row) === cpdRegistrationKey(row));
     if (!item) return "";
-    if (item.error) return ` — Excluded: ${item.error}`;
+    if (item.error) return ` — Excluded: ${item.error}${item.unresolved?.sent_at ? ` (started ${new Date(item.unresolved.sent_at).toLocaleString()})` : ""}`;
     const notes = [];
     if (item.resend) notes.push(`Already sent${item.preview.previous_delivery?.sent_at ? ` on ${new Date(item.preview.previous_delivery.sent_at).toLocaleDateString()}` : ""}${includeResends ? " — will be resent" : " — not resent unless you tick resend"}`);
     if (item.preview.already_responded) notes.push("Already responded — will be told their response was received");
     return notes.length ? ` — ${notes.join("; ")}` : "";
+  };
+  const unresolvedControls = row => {
+    const key = cpdRegistrationKey(row);
+    const item = reviews?.find(entry => cpdRegistrationKey(entry.row) === key);
+    const note = reconcileNotes[key];
+    if (!item?.unresolved && !note) return null;
+    return <span className="block mt-1 space-y-1">
+      {note && <span className={`block ${note.error ? "text-destructive" : ""}`} role={note.error ? "alert" : undefined}>{note.message}</span>}
+      {item?.unresolved && <span className="flex flex-wrap gap-2">
+        <Button size="sm" variant="outline" disabled={busy || attempted} data-testid={`button-survey-check-${key}`}
+          onClick={() => reconcile(item, "check")}>Check with email provider</Button>
+        {note?.canMarkFailed && confirmFailKey !== key && <Button size="sm" variant="outline" disabled={busy || attempted}
+          data-testid={`button-survey-mark-failed-${key}`} onClick={() => setConfirmFailKey(key)}>Record as not sent</Button>}
+        {note?.canMarkFailed && confirmFailKey === key && <>
+          <span className="w-full">Recording it as not sent withdraws the survey link from that email, even if it did arrive. You can then send a new invitation.</span>
+          <Button size="sm" variant="destructive" disabled={busy || attempted} data-testid={`button-survey-confirm-failed-${key}`}
+            onClick={() => reconcile(item, "mark_failed")}>Confirm: record as not sent</Button>
+          <Button size="sm" variant="ghost" disabled={busy} onClick={() => setConfirmFailKey("")}>Keep it</Button>
+        </>}
+      </span>}
+    </span>;
   };
   const preview = eligible.find(item => cpdRegistrationKey(item.row) === previewKey)?.preview;
   return <Dialog open onOpenChange={value => { if (!value && !busy) onClose(); }}>
@@ -162,6 +201,7 @@ export default function RegistrationBulkActionDialog({ action, registrations, on
           {registrations.map(row => <p key={cpdRegistrationKey(row)} className="py-1">
             <strong>{row.attendee_name || "Unnamed attendee"}</strong>{row.attendee_email ? ` — ${row.attendee_email}` : ""} · {row.event_title}
             {outcomes[cpdRegistrationKey(row)] ? ` — ${outcomes[cpdRegistrationKey(row)]}` : reviewNote(row)}
+            {action === "survey" && !outcomes[cpdRegistrationKey(row)] && unresolvedControls(row)}
           </p>)}
         </div>
         <Button disabled={busy || attempted || (action === "survey" && (!sendable.length || (needsAcknowledgement && !acknowledged)))}
