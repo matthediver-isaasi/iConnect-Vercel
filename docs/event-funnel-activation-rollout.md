@@ -61,6 +61,20 @@ be checked and registered against the release-matching worker gate; otherwise
 new schedules cannot refresh the old release's health and checkout pauses when
 its heartbeats expire.
 
+### Membership offers enabled — 1 December 2026
+
+At the owner's explicit approval, `EVENT_FUNNEL_MEMBERSHIP_ENTITLEMENTS_ENABLED=true`
+was added (plain) to the Vercel Production and Preview environments. To apply it
+without shipping new code, the already verified production deployment of commit
+`edb935e3ccdf5842af58d0c46f98727570d51bdb` was rebuilt as
+`dpl_42jRtE4gYVVsU2QgYZEV4bHpNT7E` (READY, aliased). The commit matches
+`verified_release`, so no re-verification was needed; both workers reported that
+release at 15:03Z and readiness stayed healthy with purchasing on.
+`event_funnel_membership_ready()` returned true. No funnel was published and no
+membership-stage purchase was tested; the add-on remains untested end to end.
+Backout: remove the variable and redeploy the same commit, but only while no
+published membership offers or unsettled membership purchases depend on it.
+
 ## Changes
 
 - Publication now uses the saved, tenant-scoped definition and revision, validates
