@@ -176,7 +176,7 @@ import {
   validateRepeatableRowVisibilityConfiguration,
 } from "../../../shared/formRepeatableRows.js";
 import { tomorrowUtcDate } from "../../../shared/formFutureDates.js";
-import { isEnhancedAnonymousSettings, validateAnonymousCompletionConfiguration, surveySettingsForSave } from "../../../shared/surveyCompletionPolicy.js";
+import { isEnhancedAnonymousSettings, requiresVerifiedRespondentIdentity, validateAnonymousCompletionConfiguration, surveySettingsForSave } from "../../../shared/surveyCompletionPolicy.js";
 import { repeatableDateHelp } from "../../../shared/formRepeatableDates.js";
 import { normalizeFormWidth } from "../../../shared/formWidth.js";
 import {
@@ -15246,6 +15246,12 @@ function FormBuilderEditor() {
                           Existing responses and invitation records are never converted.
                         </p>
                       )}
+                      {requiresVerifiedRespondentIdentity(formData.survey_settings) && (
+                        <p className="text-xs text-amber-700" data-testid="anonymous-completion-sign-in-note">
+                          Because duplicates are prevented, respondents without an invitation link must sign in before they see the questions.
+                          People without a portal account can only respond through an invitation link (for example a certificate or campaign invitation).
+                        </p>
+                      )}
                     </div>
                     <div className="space-y-2">
                       <Label>Score Display</Label>
@@ -15296,6 +15302,12 @@ function FormBuilderEditor() {
                         />
                         <Label>One submission per respondent</Label>
                       </div>
+                      {isEnhancedAnonymousSettings(formData.survey_settings) && (
+                        <p className="text-xs text-slate-500" data-testid="one-submission-sign-in-note">
+                          With anonymous answers and separate completion, preventing duplicates means respondents without an invitation link must sign in to respond.
+                          People without a portal account can only respond through an invitation link.
+                        </p>
+                      )}
                       <div className="flex items-center gap-2">
                         <Switch
                           checked={formData.survey_settings?.show_progress === true}

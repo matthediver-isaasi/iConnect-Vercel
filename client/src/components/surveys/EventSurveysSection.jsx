@@ -2,6 +2,7 @@ import { useState, useMemo } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { base44 } from "@/api/base44Client";
 import AssignmentVersionNotice from "./AssignmentVersionNotice";
+import SurveySignInRequiredNotice from "./SurveySignInRequiredNotice";
 import SurveyLifecycleDialog from "./SurveyLifecycleDialog";
 import SurveyAvailabilityBadge from "./SurveyAvailabilityBadge";
 import { assignmentIsRemoved, surveyAssignmentCardClass } from "@/lib/surveyLifecycle";
@@ -222,6 +223,9 @@ export default function EventSurveysSection({ eventId, eventType = "event" }) {
                 </div>
 
                 <AssignmentVersionNotice assignment={row} />
+                {!assignmentIsRemoved(row) && (
+                  <SurveySignInRequiredNotice formId={row.form_id} accessMode={row.access_mode} />
+                )}
 
                 <div className="flex items-center gap-2 flex-wrap">
                   <Button
@@ -386,6 +390,7 @@ export default function EventSurveysSection({ eventId, eventType = "event" }) {
                   <SelectItem value="authenticated">Members only (must be logged in)</SelectItem>
                 </SelectContent>
               </Select>
+              <SurveySignInRequiredNotice formId={assignFormId} accessMode={assignAccessMode} />
             </div>
           </div>
 

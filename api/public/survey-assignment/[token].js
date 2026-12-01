@@ -10,6 +10,7 @@ import { isFormScheduleAvailable } from '../../_lib/formAvailability.js';
 import { getPublicFormWidth } from '../../../shared/formWidth.js';
 import { resolveCertificateSurveyGrantState } from '../../_lib/certificateSurveyGrants.js';
 import { resolveInvitationPrefill } from '../../_lib/surveyInvitationEnrichment.js';
+import { requiresVerifiedRespondentIdentity } from '../../../shared/surveyCompletionPolicy.js';
 
 /**
  * Task #3331: serve a survey via its event-assignment token.
@@ -197,6 +198,16 @@ export default async function handler(req, res, dependencies = {}) {
       .maybeSingle();
     if (!snapshot) {
       return res.status(404).json({ error: 'Survey not found' });
+    }
+    // Task #5998: anonymous once-only surveys accept completion only from a
+    // same-tenant signed-in member or a verified invitation (the submission
+    // guard uses the same helper). Tell signed-out visitors BEFORE releasing
+    // the questions so they are not rejected after answering everything.
+    if (!hasTenantSession && !invited && requiresVerifiedRespondentIdentity(snapshot.survey_settings)) {
+      return res.status(200).json({
+        ...baseResponse,
+        respondent_sign_in_required: true,
+      });
     }
     form.fields = snapshot.fields || [];
     form.pages = snapshot.pages || [];

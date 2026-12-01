@@ -5,7 +5,8 @@ import FormConsentNotice from '@/components/forms/FormConsentNotice';
 import { useFormConsentSettings } from '@/lib/useFormConsentSettings';
 import { mergeSurveyInvitationPrefill } from '../../../shared/surveyInvitationPrefill.js';
 import { isEnhancedAnonymousSurvey } from '../../../shared/surveyCompletionPolicy.js';
-import { anonymousSurveySubmissionPayload } from '@/lib/anonymousSurveySubmission';
+import { anonymousSurveySubmissionPayload, isRespondentSignInRequiredError, RESPONDENT_SIGN_IN_SUBMIT_MESSAGE } from '@/lib/anonymousSurveySubmission';
+import { RespondentSignInPrompt, RespondentSignInSubmitError } from '@/components/surveys/RespondentSignInRequired';
 import React, { useState, useEffect, useMemo, useRef, useCallback } from "react";
 import { base44 } from "@/api/base44Client";
 import { publicClient } from "@/api/publicClient";
@@ -1689,6 +1690,10 @@ function StandardFormViewPage({ slug: slugProp = null, assignmentToken = null })
         setSubmissionError('That bundle is no longer available. Your other answers have been kept. Please choose again.');
         return;
       }
+      if (isRespondentSignInRequiredError(error)) {
+        setSubmissionError(RESPONDENT_SIGN_IN_SUBMIT_MESSAGE);
+        return;
+      }
       setSubmissionError(memberOwnerRequired(error)
         ? `This member record already exists. Sign in as its owner and submit again.${form?.allow_save_continue_later !== false ? ' If you have unsaved answers, save a draft before leaving this page.' : ' Unsaved answers may be lost when leaving this page.'}`
         : error.message || 'Failed to submit form');
@@ -2754,6 +2759,19 @@ function StandardFormViewPage({ slug: slugProp = null, assignmentToken = null })
     );
   }
 
+  // Task #5998: anonymous once-only survey opened without a same-tenant
+  // session or verified invitation — ask for sign-in before any questions.
+  if (assignmentMeta?.respondent_sign_in_required && rawForm?.__assignmentBlocked) {
+    return withManagementReturn(
+      <div className="min-h-[100dvh] bg-gradient-to-br from-slate-50 to-blue-50 p-4 md:p-8 flex items-center justify-center">
+        <RespondentSignInPrompt
+          eventTitle={assignmentMeta.event?.title || null}
+          signedInElsewhere={!!memberInfo}
+        />
+      </div>
+    );
+  }
+
   // Task #3331: assignment link opened outside its window, or requiring
   // authentication — the server returned event context but no form config.
   if (assignmentMeta && (rawForm?.__assignmentBlocked || assignmentMeta.closed_message || assignmentMeta.require_authentication)) {
@@ -3399,7 +3417,9 @@ function StandardFormViewPage({ slug: slugProp = null, assignmentToken = null })
                 <p className="text-sm text-amber-800">{applicantContinuationError}</p>
               </div>
             )}
-            {submissionError && (
+            {submissionError === RESPONDENT_SIGN_IN_SUBMIT_MESSAGE ? (
+              <RespondentSignInSubmitError signedInElsewhere={!!memberInfo} />
+            ) : submissionError && (
               <div className="p-3 bg-red-50 border border-red-200 rounded-md" data-testid="submission-error">
                 <p className="text-sm text-red-700">{submissionError}</p>
               </div>
@@ -3915,7 +3935,9 @@ function StandardFormViewPage({ slug: slugProp = null, assignmentToken = null })
                 <p className="text-sm text-amber-800">{applicantContinuationError}</p>
               </div>
             )}
-            {submissionError && (
+            {submissionError === RESPONDENT_SIGN_IN_SUBMIT_MESSAGE ? (
+              <RespondentSignInSubmitError className="mb-4" signedInElsewhere={!!memberInfo} />
+            ) : submissionError && (
               <div className="mb-4 p-3 bg-red-50 border border-red-200 rounded-md" data-testid="submission-error">
                 <p className="text-sm text-red-700">{submissionError}</p>
               </div>

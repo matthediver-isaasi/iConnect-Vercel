@@ -135,3 +135,16 @@ test('publish checks policy against immutable response snapshot and fails closed
   }), survey())).length);
   await assert.rejects(validateSurveyCompletionPublish(dbFixture({ failure: true }), survey()), /Could not verify/);
 });
+test('verified respondent identity is required only for enhanced anonymous surveys that prevent duplicates', async () => {
+  const { requiresVerifiedRespondentIdentity: requires } = await import('./surveyCompletionPolicy.js');
+  assert.equal(requires({ response_identity: 'anonymous_dedupe', anonymous_completion_version: 1 }), true);
+  assert.equal(requires({ response_identity: 'anonymous', anonymous_completion_version: 1, one_submission_per_respondent: true }), true);
+  assert.equal(requires({ response_identity: 'anonymous', anonymous_completion_version: 1 }), false);
+  assert.equal(requires({ response_identity: 'anonymous', anonymous_completion_version: 1, one_submission_per_respondent: 'true' }), false);
+  // Identified and legacy anonymous policies are unchanged.
+  assert.equal(requires({ response_identity: 'identified', one_submission_per_respondent: true }), false);
+  assert.equal(requires({ response_identity: 'anonymous_dedupe' }), false);
+  assert.equal(requires({ response_identity: 'anonymous', one_submission_per_respondent: true }), false);
+  assert.equal(requires(undefined), false);
+  assert.equal(requires(null), false);
+});

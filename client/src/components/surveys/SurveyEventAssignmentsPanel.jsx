@@ -35,6 +35,7 @@ import {
 import { createPageUrl } from "@/utils";
 import { Link } from "react-router-dom";
 import AssignmentVersionNotice from "./AssignmentVersionNotice";
+import SurveySignInRequiredNotice from "./SurveySignInRequiredNotice";
 import SurveyLifecycleDialog from "./SurveyLifecycleDialog";
 import SurveyAvailabilityBadge from "./SurveyAvailabilityBadge";
 import { assignmentIsRemoved } from "@/lib/surveyLifecycle";
@@ -210,6 +211,9 @@ export default function SurveyEventAssignmentsPanel({ formId }) {
                           <dt className="mb-2 text-xs font-semibold text-slate-500">Access</dt>
                           <dd className="text-sm text-slate-600">
                             {row.access_mode === "authenticated" ? "Members only" : "Public link"}
+                            {!assignmentIsRemoved(row) && (
+                              <SurveySignInRequiredNotice formId={row.form_id} accessMode={row.access_mode} className="mt-2" />
+                            )}
                           </dd>
                         </div>
                         <div className="min-w-0">
@@ -339,6 +343,7 @@ export default function SurveyEventAssignmentsPanel({ formId }) {
                   <SelectItem value="authenticated">Members only</SelectItem>
                 </SelectContent>
               </Select>
+              <SurveySignInRequiredNotice formId={editRow?.form_id || formId} accessMode={editAccessMode} />
             </div>
           </div>
           <DialogFooter>
@@ -606,6 +611,7 @@ function AssignEventDialog({ open, onOpenChange, formId, onAssigned }) {
                       <SelectItem value="authenticated">Members only</SelectItem>
                     </SelectContent>
                   </Select>
+                  <SurveySignInRequiredNotice formId={formId} accessMode={accessMode} />
                 </div>
               </div>
             </div>

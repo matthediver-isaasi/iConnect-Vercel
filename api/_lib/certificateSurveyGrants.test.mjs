@@ -496,3 +496,83 @@ test('head strips fragment but keeps per-tab capability through refresh and rese
   const route = readFileSync(new URL('../public/survey-assignment/[token].js', import.meta.url), 'utf8');
   assert.match(route, /invitation_completed: true/);
 });
+test('anonymous once-only public assignment asks signed-out visitors to sign in before releasing questions', async () => {
+  const enhancedDedupe = { response_identity: 'anonymous_dedupe', anonymous_completion_version: 1 };
+  const enhancedOnce = { response_identity: 'anonymous', anonymous_completion_version: 1, one_submission_per_respondent: true };
+  const setup = settings => {
+    const db = dbFixture();
+    db.rows.event = [];
+    db.rows.event_survey_assignment[0].access_mode = 'public';
+    db.rows.survey_version = [{
+      form_id: form.id, tenant_id: tenant.id, version_number: 1,
+      fields: [{ id: 'feedback', type: 'text', label: 'Feedback' }], pages: [], survey_settings: settings,
+    }];
+    return db;
+  };
+  const invoke = async (db, { grant = null, member = null } = {}) => {
+    const output = {};
+    const res = { setHeader() {}, status(code) { output.status = code; return res; },
+      json(body) { output.body = body; return res; } };
+    await surveyAssignmentHandler({ method: 'GET', query: { token: assignment.token },
+      headers: grant ? { 'x-certificate-survey-grant': grant } : {} }, res, {
+      supabase: db, resolveTenant: async () => tenant,
+      getSessionMember: async () => member, getSession: async () => (member ? { member_id: member.id } : null),
+    });
+    return output;
+  };
+
+  for (const settings of [enhancedDedupe, enhancedOnce]) {
+    const db = setup(settings);
+    const signedOut = await invoke(db);
+    assert.equal(signedOut.status, 200);
+    assert.equal(signedOut.body.respondent_sign_in_required, true);
+    assert.equal(signedOut.body.form, undefined, 'questions must not be released before sign-in');
+    assert.equal(signedOut.body.require_authentication, undefined);
+
+    const otherTenant = await invoke(db, { member: { id: 'm-2', tenant_id: 'tenant-2', email: 'x@example.org' } });
+    assert.equal(otherTenant.body.respondent_sign_in_required, true);
+
+    const signedIn = await invoke(db, { member: { id: 'm-1', tenant_id: tenant.id, email: 'member@example.org' } });
+    assert.equal(signedIn.status, 200);
+    assert.equal(signedIn.body.respondent_sign_in_required, undefined);
+    assert.equal(signedIn.body.form.id, form.id);
+  }
+
+  // A verified invitation proves completion, so no sign-in is requested.
+  const db = setup(enhancedDedupe);
+  const deliveryId = '11111111-1111-4111-8111-111111111111';
+  const links = await prepareCertificateSurveyLinks({
+    db, tenant, eventType: 'event', eventId: 'event-1', bookingSource: 'standard',
+    bookingId: booking.id, recipient: booking.attendee_email, preview: false, deliveryId,
+  });
+  const grant = links.text.match(/certificate_grant=([A-Za-z0-9_-]{43})/)[1];
+  db.rows.attendee_cpd_certificate_delivery.push({
+    id: deliveryId, tenant_id: tenant.id, booking_source: 'standard',
+    booking_id: booking.id, status: 'accepted', purpose: 'test',
+  });
+  const invited = await invoke(db, { grant });
+  assert.equal(invited.status, 200);
+  assert.equal(invited.body.respondent_sign_in_required, undefined);
+  assert.equal(invited.body.form.id, form.id);
+
+  // Identified, plain anonymous, enhanced anonymous without duplicate
+  // prevention and legacy anonymous dedupe are unchanged for signed-out visitors.
+  for (const settings of [
+    { response_identity: 'identified', one_submission_per_respondent: true },
+    { response_identity: 'anonymous' },
+    { response_identity: 'anonymous', anonymous_completion_version: 1 },
+    { response_identity: 'anonymous_dedupe' },
+  ]) {
+    const unchanged = await invoke(setup(settings));
+    assert.equal(unchanged.status, 200);
+    assert.equal(unchanged.body.respondent_sign_in_required, undefined);
+    assert.equal(unchanged.body.form.id, form.id);
+  }
+});
+
+test('submission guard and assignment endpoint share the verified-respondent policy helper', () => {
+  const submission = readFileSync(new URL('../public/form-submission.js', import.meta.url), 'utf8');
+  const route = readFileSync(new URL('../public/survey-assignment/[token].js', import.meta.url), 'utf8');
+  assert.match(submission, /enhancedAnonymousCompletion && !certificateInvitation && !sessionMemberId\s*&& requiresVerifiedRespondentIdentity\(snapshotSettings\)/);
+  assert.match(route, /!hasTenantSession && !invited && requiresVerifiedRespondentIdentity\(snapshot\.survey_settings\)/);
+});

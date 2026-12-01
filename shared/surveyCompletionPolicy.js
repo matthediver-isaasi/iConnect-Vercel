@@ -10,6 +10,19 @@ export function isEnhancedAnonymousSettings(settings) {
     && ['anonymous', 'anonymous_dedupe'].includes(settings?.response_identity);
 }
 
+/**
+ * True when a published enhanced-anonymous survey also prevents duplicates
+ * (anonymous dedupe identity or one submission per respondent). Completion can
+ * then only be proven by a same-tenant signed-in member or a verified
+ * invitation; a typed email never counts. The submission guard and the public
+ * assignment endpoint both use this so client prompts cannot drift from the
+ * server rule.
+ */
+export function requiresVerifiedRespondentIdentity(settings) {
+  return isEnhancedAnonymousSettings(settings)
+    && (settings.response_identity === 'anonymous_dedupe' || settings.one_submission_per_respondent === true);
+}
+
 export function isEnhancedAnonymousSurvey(form) {
   return form?.form_type === 'survey' && isEnhancedAnonymousSettings(form?.survey_settings);
 }

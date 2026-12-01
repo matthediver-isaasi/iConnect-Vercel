@@ -74,7 +74,7 @@ import {
 } from '../_lib/departmentCurrentSet.js';
 import { departmentCurrentSetValidationOptions } from '../_lib/departmentCurrentSetValidation.js';
 import { publishedAnonymousCompletion, anonymousCompletionRequestError, enhancedAnonymousAnswers, enhancedRequiredAnswerErrors } from '../_lib/surveyCompletionBoundary.js';
-import { isEnhancedAnonymousSurvey, validateAnonymousCompletionConfiguration } from '../../shared/surveyCompletionPolicy.js';
+import { isEnhancedAnonymousSurvey, requiresVerifiedRespondentIdentity, validateAnonymousCompletionConfiguration } from '../../shared/surveyCompletionPolicy.js';
 
 function idempotencyAnswerValues(values) {
   if (!values || typeof values !== 'object' || Array.isArray(values)) return values || {};
@@ -977,7 +977,7 @@ export default async function handler(req, res, dependencies = {}) {
     const surveyIdentityMode = isSurvey ? (snapshotSettings.response_identity || 'identified') : null;
     const surveyIsAnonymous = isSurvey && surveyIdentityMode !== 'identified';
     if (enhancedAnonymousCompletion && !certificateInvitation && !sessionMemberId
-        && (surveyIdentityMode === 'anonymous_dedupe' || snapshotSettings.one_submission_per_respondent === true)) {
+        && requiresVerifiedRespondentIdentity(snapshotSettings)) {
       return res.status(401).json({
         error: 'Sign in or use your verified survey invitation to submit this survey once. A typed email cannot verify completion.',
         code: 'RESPONDENT_IDENTITY_REQUIRED',
