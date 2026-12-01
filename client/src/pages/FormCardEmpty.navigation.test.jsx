@@ -9,7 +9,6 @@ const { window } = dom;
 Object.assign(globalThis, {
   window,
   document: window.document,
-  navigator: window.navigator,
   localStorage: window.localStorage,
   sessionStorage: window.sessionStorage,
   location: window.location,
@@ -28,6 +27,7 @@ Object.assign(globalThis, {
   },
   IS_REACT_ACT_ENVIRONMENT: true,
 });
+Object.defineProperty(globalThis, "navigator", { value: window.navigator, configurable: true, writable: true });
 
 const React = (await import('react')).default;
 globalThis.React = React;

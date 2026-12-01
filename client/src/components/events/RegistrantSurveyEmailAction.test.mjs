@@ -8,7 +8,8 @@ import { Simulate } from "react-dom/test-utils";
 import { JSDOM } from "jsdom";
 const require = Module.createRequire(import.meta.url);
 const dom = new JSDOM("<html><body></body></html>", { url: "https://test.example" });
-Object.assign(globalThis, { window: dom.window, document: dom.window.document, navigator: dom.window.navigator, HTMLElement: dom.window.HTMLElement, IS_REACT_ACT_ENVIRONMENT: true });
+Object.assign(globalThis, { window: dom.window, document: dom.window.document, HTMLElement: dom.window.HTMLElement, IS_REACT_ACT_ENVIRONMENT: true });
+Object.defineProperty(globalThis, "navigator", { value: dom.window.navigator, configurable: true, writable: true });
 after(() => dom.window.close());
 const bundle = await build({
   entryPoints: ["client/src/components/events/RegistrantSurveyEmailAction.jsx"],

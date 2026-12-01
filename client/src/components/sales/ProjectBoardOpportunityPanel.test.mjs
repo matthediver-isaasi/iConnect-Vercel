@@ -5,7 +5,8 @@ import { build } from "esbuild";
 import { JSDOM } from "jsdom";
 
 const dom = new JSDOM("<!doctype html><div id='root'></div>", { url: "https://fixture.invalid" });
-Object.assign(globalThis, { window: dom.window, document: dom.window.document, navigator: dom.window.navigator, HTMLElement: dom.window.HTMLElement, DocumentFragment: dom.window.DocumentFragment, MutationObserver: dom.window.MutationObserver, getComputedStyle: dom.window.getComputedStyle, IS_REACT_ACT_ENVIRONMENT: true });
+Object.assign(globalThis, { window: dom.window, document: dom.window.document, HTMLElement: dom.window.HTMLElement, DocumentFragment: dom.window.DocumentFragment, MutationObserver: dom.window.MutationObserver, getComputedStyle: dom.window.getComputedStyle, IS_REACT_ACT_ENVIRONMENT: true });
+Object.defineProperty(globalThis, "navigator", { value: dom.window.navigator, configurable: true, writable: true });
 const bundle = await build({
   entryPoints: ["client/src/components/sales/ProjectBoardOpportunityPanel.jsx"], bundle: true, write: false,
   format: "cjs", platform: "node", packages: "external", jsx: "automatic",

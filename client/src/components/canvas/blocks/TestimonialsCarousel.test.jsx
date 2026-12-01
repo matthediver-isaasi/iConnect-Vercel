@@ -5,7 +5,8 @@ import { normalizeTestimonialsCarousel as normalize, testimonialCountForWidth } 
 import { createBlock, normalizeCanvasDesign } from '../../../lib/canvasDesign.js';
 
 const dom = new JSDOM('<html><body></body></html>');
-Object.assign(globalThis, { window: dom.window, document: dom.window.document, navigator: dom.window.navigator, IS_REACT_ACT_ENVIRONMENT: true });
+Object.assign(globalThis, { window: dom.window, document: dom.window.document, IS_REACT_ACT_ENVIRONMENT: true });
+Object.defineProperty(globalThis, "navigator", { value: dom.window.navigator, configurable: true, writable: true });
 let width = 1200;
 Object.defineProperty(dom.window.HTMLElement.prototype, 'clientWidth', { get: () => width });
 const observers = new Set();

@@ -9,11 +9,11 @@ const dom = new JSDOM('<!doctype html><html><body></body></html>', { url: 'http:
 Object.assign(globalThis, {
   window: dom.window,
   document: dom.window.document,
-  navigator: dom.window.navigator,
   HTMLElement: dom.window.HTMLElement,
   Element: dom.window.Element,
   Node: dom.window.Node,
 });
+Object.defineProperty(globalThis, "navigator", { value: dom.window.navigator, configurable: true, writable: true });
 
 const { designToHtml } = await import('../../../../client/src/components/email-builder/mjmlConverter.js');
 const { applyHybridColumnFallback } = await import('../../../../client/src/components/email-builder/hybridColumns.js');

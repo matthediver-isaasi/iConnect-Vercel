@@ -6,7 +6,7 @@ const dom = new JSDOM('<!doctype html><html><body></body></html>', { url: 'http:
 const { window } = dom;
 globalThis.window = window;
 globalThis.document = window.document;
-globalThis.navigator = window.navigator;
+Object.defineProperty(globalThis, "navigator", { value: window.navigator, configurable: true, writable: true });
 for (const name of ['HTMLElement', 'HTMLInputElement', 'Element', 'Node', 'DOMParser', 'MutationObserver', 'DocumentFragment', 'Event', 'CustomEvent', 'MouseEvent', 'KeyboardEvent']) {
   globalThis[name] = window[name];
 }

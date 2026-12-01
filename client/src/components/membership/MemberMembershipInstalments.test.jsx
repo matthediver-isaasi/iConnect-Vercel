@@ -21,7 +21,6 @@ Object.assign(globalThis, {
   React,
   window: dom.window,
   document: dom.window.document,
-  navigator: dom.window.navigator,
   HTMLElement: dom.window.HTMLElement,
   Element: dom.window.Element,
   Node: dom.window.Node,
@@ -29,6 +28,7 @@ Object.assign(globalThis, {
   getComputedStyle: dom.window.getComputedStyle,
   IS_REACT_ACT_ENVIRONMENT: true,
 });
+Object.defineProperty(globalThis, "navigator", { value: dom.window.navigator, configurable: true, writable: true });
 const { createRoot } = await import("react-dom/client");
 const { act } = React;
 

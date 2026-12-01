@@ -250,12 +250,12 @@ test('actual inspector selector onChange saves composite values and clears the A
   };
   globalThis.window = dom.window;
   globalThis.document = dom.window.document;
-  globalThis.navigator = dom.window.navigator;
+  Object.defineProperty(globalThis, "navigator", { value: dom.window.navigator, configurable: true, writable: true });
   globalThis.IS_REACT_ACT_ENVIRONMENT = true;
   t.after(() => {
     globalThis.window = previous.window;
     globalThis.document = previous.document;
-    globalThis.navigator = previous.navigator;
+    Object.defineProperty(globalThis, "navigator", { value: previous.navigator, configurable: true, writable: true });
     globalThis.IS_REACT_ACT_ENVIRONMENT = previous.act;
     dom.window.close();
   });

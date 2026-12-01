@@ -9,13 +9,13 @@ const { window } = dom;
 Object.assign(globalThis, {
   window,
   document: window.document,
-  navigator: window.navigator,
   HTMLElement: window.HTMLElement,
   Element: window.Element,
   Node: window.Node,
   Event: window.Event,
   IS_REACT_ACT_ENVIRONMENT: true,
 });
+Object.defineProperty(globalThis, "navigator", { value: window.navigator, configurable: true, writable: true });
 
 const React = (await import('react')).default;
 const { act, useEffect, useRef, useState } = React;

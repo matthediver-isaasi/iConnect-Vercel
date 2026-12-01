@@ -9,9 +9,10 @@ import path from "node:path";
 // Isolated React hooks with fixture-only HTTP. No tenant services or database.
 const dom = new JSDOM("<!doctype html><html><body></body></html>", { url: "https://fixture.invalid" });
 Object.assign(globalThis, {
-  window: dom.window, document: dom.window.document, navigator: dom.window.navigator,
+  window: dom.window, document: dom.window.document,
   HTMLElement: dom.window.HTMLElement, IS_REACT_ACT_ENVIRONMENT: true,
 });
+Object.defineProperty(globalThis, "navigator", { value: dom.window.navigator, configurable: true, writable: true });
 const React = await import("react");
 const { createRoot } = await import("react-dom/client");
 const { QueryClient, QueryClientProvider } = await import("@tanstack/react-query");

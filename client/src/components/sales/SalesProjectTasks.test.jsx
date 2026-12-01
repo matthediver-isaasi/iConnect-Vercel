@@ -5,13 +5,14 @@ import { projectTaskRequest, projectTasksSearch, refreshSalesProjects } from "./
 
 const dom = new JSDOM("<!doctype html><html><body></body></html>", { url: "http://localhost/" });
 Object.assign(globalThis, {
-  window: dom.window, document: dom.window.document, navigator: dom.window.navigator,
+  window: dom.window, document: dom.window.document,
   HTMLElement: dom.window.HTMLElement, Element: dom.window.Element, Node: dom.window.Node,
   Event: dom.window.Event, MouseEvent: dom.window.MouseEvent,
   MutationObserver: dom.window.MutationObserver, getComputedStyle: dom.window.getComputedStyle,
   requestAnimationFrame: (callback) => setTimeout(callback, 0), cancelAnimationFrame: clearTimeout,
   IS_REACT_ACT_ENVIRONMENT: true,
 });
+Object.defineProperty(globalThis, "navigator", { value: dom.window.navigator, configurable: true, writable: true });
 const React = (await import("react")).default;
 globalThis.React = React;
 const { act } = React;

@@ -9,13 +9,14 @@ import path from "node:path";
 // Local fixtures only: unexpected network calls fail the test.
 const dom = new JSDOM("<!doctype html><html><body></body></html>", { url: "https://fixture.invalid" });
 Object.assign(globalThis, {
-  window: dom.window, document: dom.window.document, navigator: dom.window.navigator,
+  window: dom.window, document: dom.window.document,
   HTMLElement: dom.window.HTMLElement, Element: dom.window.Element, Node: dom.window.Node,
   HTMLInputElement: dom.window.HTMLInputElement, CustomEvent: dom.window.CustomEvent,
   NodeFilter: dom.window.NodeFilter, KeyboardEvent: dom.window.KeyboardEvent,
   Event: dom.window.Event, MouseEvent: dom.window.MouseEvent, MutationObserver: dom.window.MutationObserver,
   getComputedStyle: dom.window.getComputedStyle, IS_REACT_ACT_ENVIRONMENT: true,
 });
+Object.defineProperty(globalThis, "navigator", { value: dom.window.navigator, configurable: true, writable: true });
 dom.window.HTMLElement.prototype.getBoundingClientRect = () => ({ x: 0, y: 0, top: 0, left: 0, right: 0, bottom: 0, width: 0, height: 0, toJSON() {} });
 dom.window.HTMLElement.prototype.getClientRects = () => [{ x: 0, y: 0, top: 0, left: 0, right: 0, bottom: 0, width: 0, height: 0 }];
 dom.window.Range.prototype.getBoundingClientRect = dom.window.HTMLElement.prototype.getBoundingClientRect;

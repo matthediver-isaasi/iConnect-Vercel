@@ -7,7 +7,7 @@ import Module from 'node:module';
 const dom = new JSDOM('<!doctype html><html><body></body></html>', { url: 'http://localhost/forms/groups', pretendToBeVisual: true });
 const { window } = dom;
 Object.assign(globalThis, {
-  window, document: window.document, navigator: window.navigator,
+  window, document: window.document,
   localStorage: window.localStorage, sessionStorage: window.sessionStorage,
   location: window.location, history: window.history, HTMLElement: window.HTMLElement,
   Element: window.Element, Node: window.Node, Event: window.Event,
@@ -18,6 +18,7 @@ Object.assign(globalThis, {
   ResizeObserver: class { observe() {} unobserve() {} disconnect() {} },
   IS_REACT_ACT_ENVIRONMENT: true,
 });
+Object.defineProperty(globalThis, "navigator", { value: window.navigator, configurable: true, writable: true });
 window.ResizeObserver = globalThis.ResizeObserver;
 window.localStorage.setItem('tenant_slug', 'test-tenant');
 window.matchMedia = () => ({ matches: false, addEventListener() {}, removeEventListener() {} });

@@ -10,7 +10,7 @@ const environment = new JSDOM('<!doctype html><html><body></body></html>', {
 });
 globalThis.window = environment.window;
 globalThis.document = environment.window.document;
-globalThis.navigator = environment.window.navigator;
+Object.defineProperty(globalThis, "navigator", { value: environment.window.navigator, configurable: true, writable: true });
 globalThis.HTMLElement = environment.window.HTMLElement;
 globalThis.Element = environment.window.Element;
 globalThis.Node = environment.window.Node;

@@ -13,7 +13,7 @@ const bootstrapDom = new JSDOM('<!doctype html><html><body></body></html>', {
 });
 global.window = bootstrapDom.window;
 global.document = bootstrapDom.window.document;
-global.navigator = bootstrapDom.window.navigator;
+Object.defineProperty(global, "navigator", { value: bootstrapDom.window.navigator, configurable: true, writable: true });
 global.localStorage = bootstrapDom.window.localStorage;
 global.sessionStorage = bootstrapDom.window.sessionStorage;
 global.React = React;
@@ -49,7 +49,7 @@ beforeEach(() => {
   });
   global.window = dom.window;
   global.document = dom.window.document;
-  global.navigator = dom.window.navigator;
+  Object.defineProperty(global, "navigator", { value: dom.window.navigator, configurable: true, writable: true });
   global.React = React;
   global.HTMLElement = dom.window.HTMLElement;
   global.Element = dom.window.Element;

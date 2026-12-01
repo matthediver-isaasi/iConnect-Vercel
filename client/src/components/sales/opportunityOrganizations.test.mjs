@@ -33,8 +33,9 @@ const result = await build({
 const mod = new Module(`${process.cwd()}/opportunity-org-fixture.cjs`);
 mod.paths = Module._nodeModulePaths(process.cwd());
 const dom = new JSDOM("<div id='root'></div>", { url: "https://fixture.invalid" });
-Object.assign(globalThis, { window: dom.window, document: dom.window.document, navigator: dom.window.navigator,
+Object.assign(globalThis, { window: dom.window, document: dom.window.document,
   HTMLElement: dom.window.HTMLElement, IS_REACT_ACT_ENVIRONMENT: true });
+Object.defineProperty(globalThis, "navigator", { value: dom.window.navigator, configurable: true, writable: true });
 mod._compile(result.outputFiles[0].text, mod.id);
 const React = mod.require("react");
 globalThis.React = React;

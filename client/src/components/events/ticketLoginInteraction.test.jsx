@@ -19,8 +19,9 @@ test('only otherwise available logged-out restricted tickets invite login', () =
 test('whole ticket, message, price and keyboard each open login once without selecting a ticket', async () => {
   const dom = new JSDOM('<div id="root"></div>');
   Object.assign(globalThis, { window: dom.window, document: dom.window.document,
-    HTMLElement: dom.window.HTMLElement, Node: dom.window.Node, navigator: dom.window.navigator, React,
+    HTMLElement: dom.window.HTMLElement, Node: dom.window.Node, React,
     IS_REACT_ACT_ENVIRONMENT: true });
+  Object.defineProperty(globalThis, "navigator", { value: dom.window.navigator, configurable: true, writable: true });
   const { createRoot } = await import('react-dom/client');
   const { default: Message } = await import('./TicketRestrictionMessage.jsx');
   const container = document.getElementById('root');

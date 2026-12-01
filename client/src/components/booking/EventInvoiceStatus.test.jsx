@@ -4,7 +4,7 @@ import { JSDOM } from "jsdom";
 
 const dom = new JSDOM("<!doctype html><html><body></body></html>", { url: "http://localhost/" });
 for (const key of ["window", "document", "navigator", "HTMLElement", "Element", "Node", "NodeFilter", "Event", "CustomEvent", "MutationObserver"]) {
-  globalThis[key] = key === "window" ? dom.window : dom.window[key];
+  Object.defineProperty(globalThis, key, { value: key === "window" ? dom.window : dom.window[key], configurable: true, writable: true });
 }
 globalThis.getComputedStyle = dom.window.getComputedStyle;
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;

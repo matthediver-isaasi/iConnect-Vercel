@@ -6,13 +6,14 @@ import Module from 'node:module';
 
 const dom = new JSDOM('<!doctype html><html><body></body></html>', { url: 'http://localhost/forms/groups' });
 Object.assign(globalThis, {
-  window: dom.window, document: dom.window.document, navigator: dom.window.navigator,
+  window: dom.window, document: dom.window.document,
   localStorage: dom.window.localStorage, sessionStorage: dom.window.sessionStorage,
   location: dom.window.location, history: dom.window.history, HTMLElement: dom.window.HTMLElement,
   Element: dom.window.Element, Node: dom.window.Node, Event: dom.window.Event,
   DocumentFragment: dom.window.DocumentFragment, MutationObserver: dom.window.MutationObserver,
   getComputedStyle: dom.window.getComputedStyle, IS_REACT_ACT_ENVIRONMENT: true,
 });
+Object.defineProperty(globalThis, "navigator", { value: dom.window.navigator, configurable: true, writable: true });
 window.localStorage.setItem('tenant_slug', 'test-tenant');
 const React = (await import('react')).default;
 globalThis.React = React;

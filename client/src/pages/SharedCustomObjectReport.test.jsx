@@ -6,7 +6,7 @@ import { matchesReportViewerQuery, normalizeReportViewerQuery } from "../../../s
 const dom = new JSDOM("<!doctype html><html><head></head><body></body></html>", { url: "https://example.test/shared-reports/test-capability" });
 globalThis.window = dom.window;
 globalThis.document = dom.window.document;
-globalThis.navigator = dom.window.navigator;
+Object.defineProperty(globalThis, "navigator", { value: dom.window.navigator, configurable: true, writable: true });
 globalThis.Node = dom.window.Node;
 globalThis.Element = dom.window.Element;
 globalThis.HTMLElement = dom.window.HTMLElement;

@@ -5,8 +5,9 @@ import { build } from 'esbuild';
 import Module from 'node:module';
 
 const dom = new JSDOM('<!doctype html><html><body></body></html>', {url:'https://fixture.invalid/FormView?slug=renew'});
-Object.assign(globalThis, {window:dom.window,document:dom.window.document,navigator:dom.window.navigator,
+Object.assign(globalThis, {window:dom.window,document:dom.window.document,
   HTMLElement:dom.window.HTMLElement,Node:dom.window.Node,IS_REACT_ACT_ENVIRONMENT:true});
+Object.defineProperty(globalThis, "navigator", { value: dom.window.navigator, configurable: true, writable: true });
 const React = (await import('react')).default;
 globalThis.React = React;
 const {act} = React;

@@ -15,13 +15,13 @@ const dom = new JSDOM('<!doctype html><html><body></body></html>', { url: 'http:
 Object.assign(globalThis, {
   window: dom.window,
   document: dom.window.document,
-  navigator: dom.window.navigator,
   HTMLElement: dom.window.HTMLElement,
   Node: dom.window.Node,
   IS_REACT_ACT_ENVIRONMENT: true,
   requestAnimationFrame: (fn) => setTimeout(fn, 0),
   cancelAnimationFrame: clearTimeout,
 });
+Object.defineProperty(globalThis, "navigator", { value: dom.window.navigator, configurable: true, writable: true });
 Object.defineProperty(document, 'fonts', {
   value: { status: 'loaded', ready: Promise.resolve() },
   configurable: true,

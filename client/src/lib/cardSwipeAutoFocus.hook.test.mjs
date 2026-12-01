@@ -15,7 +15,7 @@ before(() => {
   const { window } = dom;
   globalThis.window = window;
   globalThis.document = window.document;
-  globalThis.navigator = window.navigator;
+  Object.defineProperty(globalThis, "navigator", { value: window.navigator, configurable: true, writable: true });
   globalThis.HTMLElement = window.HTMLElement;
   globalThis.Node = window.Node;
   globalThis.IS_REACT_ACT_ENVIRONMENT = true;

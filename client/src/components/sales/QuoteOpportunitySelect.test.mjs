@@ -9,7 +9,7 @@ import { applyQuoteOpportunity, clearOpportunityContacts, opportunityContacts, o
 
 const dom = new JSDOM("<!doctype html><html><body></body></html>", { url: "https://fixture.invalid" });
 Object.assign(globalThis, {
-  window: dom.window, document: dom.window.document, navigator: dom.window.navigator,
+  window: dom.window, document: dom.window.document,
   HTMLElement: dom.window.HTMLElement, HTMLInputElement: dom.window.HTMLInputElement,
   Element: dom.window.Element, Node: dom.window.Node, NodeFilter: dom.window.NodeFilter,
   Event: dom.window.Event, MouseEvent: dom.window.MouseEvent, KeyboardEvent: dom.window.KeyboardEvent,
@@ -19,6 +19,7 @@ Object.assign(globalThis, {
   requestAnimationFrame: (callback) => setTimeout(callback, 0), cancelAnimationFrame: clearTimeout,
   IS_REACT_ACT_ENVIRONMENT: true,
 });
+Object.defineProperty(globalThis, "navigator", { value: dom.window.navigator, configurable: true, writable: true });
 dom.window.HTMLElement.prototype.scrollIntoView = () => {};
 const React = (await import("react")).default;
 globalThis.React = React;

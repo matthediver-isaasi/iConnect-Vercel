@@ -15,7 +15,6 @@ Object.assign(globalThis, {
   window,
   document: window.document,
   sessionStorage: window.sessionStorage,
-  navigator: window.navigator,
   HTMLElement: window.HTMLElement,
   Element: window.Element,
   Node: window.Node,
@@ -27,6 +26,7 @@ Object.assign(globalThis, {
   getComputedStyle: window.getComputedStyle,
   IS_REACT_ACT_ENVIRONMENT: true,
 });
+Object.defineProperty(globalThis, "navigator", { value: window.navigator, configurable: true, writable: true });
 globalThis.requestAnimationFrame = (cb) => setTimeout(() => cb(Date.now()), 0);
 globalThis.cancelAnimationFrame = (id) => clearTimeout(id);
 globalThis.ResizeObserver = class { observe() {} unobserve() {} disconnect() {} };

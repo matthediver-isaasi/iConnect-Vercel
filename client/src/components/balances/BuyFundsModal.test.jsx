@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { JSDOM } from 'jsdom';
 const dom = new JSDOM('<!doctype html><html><body></body></html>', { url: 'http://localhost/' });
 Object.assign(globalThis, {
-  window: dom.window, document: dom.window.document, navigator: dom.window.navigator,
+  window: dom.window, document: dom.window.document,
   localStorage: dom.window.localStorage, sessionStorage: dom.window.sessionStorage,
   HTMLElement: dom.window.HTMLElement, HTMLInputElement: dom.window.HTMLInputElement,
   Element: dom.window.Element, Node: dom.window.Node, NodeFilter: dom.window.NodeFilter,
@@ -12,6 +12,7 @@ Object.assign(globalThis, {
   requestAnimationFrame: cb => setTimeout(cb, 0), cancelAnimationFrame: clearTimeout,
   IS_REACT_ACT_ENVIRONMENT: true,
 });
+Object.defineProperty(globalThis, "navigator", { value: dom.window.navigator, configurable: true, writable: true });
 const React = (await import('react')).default;
 globalThis.React = React;
 const { act } = React;

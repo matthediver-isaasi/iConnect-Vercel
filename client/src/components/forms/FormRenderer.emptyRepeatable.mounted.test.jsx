@@ -9,7 +9,6 @@ const { window } = dom;
 Object.assign(globalThis, {
   window,
   document: window.document,
-  navigator: window.navigator,
   localStorage: window.localStorage,
   sessionStorage: window.sessionStorage,
   location: window.location,
@@ -23,6 +22,7 @@ Object.assign(globalThis, {
   getComputedStyle: window.getComputedStyle,
   IS_REACT_ACT_ENVIRONMENT: true,
 });
+Object.defineProperty(globalThis, "navigator", { value: window.navigator, configurable: true, writable: true });
 window.localStorage.setItem('tenant_slug', 'test-tenant');
 
 const originalFetch = globalThis.fetch;

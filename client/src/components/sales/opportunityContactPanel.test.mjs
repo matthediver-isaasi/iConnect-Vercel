@@ -38,8 +38,9 @@ test("contacts panel distinguishes loading, no organisation, empty and already a
 
 test("document upload stays visibly pending through transfer and list refresh, then allows retry after failure", async () => {
   const dom = new JSDOM("<!doctype html><html><body><div id='root'></div></body></html>", { url: "https://fixture.invalid" });
-  Object.assign(globalThis, { window: dom.window, document: dom.window.document, navigator: dom.window.navigator,
+  Object.assign(globalThis, { window: dom.window, document: dom.window.document,
     HTMLElement: dom.window.HTMLElement, IS_REACT_ACT_ENVIRONMENT: true });
+  Object.defineProperty(globalThis, "navigator", { value: dom.window.navigator, configurable: true, writable: true });
   const { createRoot } = mod.require("react-dom/client");
   const { act } = React;
   const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false, gcTime: 0 } } });

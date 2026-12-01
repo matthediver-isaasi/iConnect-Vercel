@@ -5,8 +5,9 @@ import { build } from 'esbuild';
 import { JSDOM } from 'jsdom';
 for (const joining of [false,true]) test(`admin can select, save and clear ${joining ? 'joining' : 'renewal'} settings with revision protection`,async()=>{
  const dom=new JSDOM('<html><body></body></html>',{url:'https://fixture.invalid/'});
- Object.assign(globalThis,{window:dom.window,document:dom.window.document,navigator:dom.window.navigator,
+ Object.assign(globalThis,{window:dom.window,document:dom.window.document,
   HTMLElement:dom.window.HTMLElement,Node:dom.window.Node,IS_REACT_ACT_ENVIRONMENT:true});
+ Object.defineProperty(globalThis, "navigator", { value: dom.window.navigator, configurable: true, writable: true });
  const bundle=await build({entryPoints:['client/src/components/admin/MembershipRenewalJourneySettings.jsx'],
   bundle:true,write:false,platform:'node',format:'cjs',packages:'external',jsx:'automatic',
   plugins:[{name:'transport',setup(b){b.onResolve({filter:/^@\/lib\/adminFetch$/},()=>({path:'transport',namespace:'fixture'}));

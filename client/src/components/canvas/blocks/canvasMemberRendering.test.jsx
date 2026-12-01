@@ -10,7 +10,7 @@ for (const name of [
   'window', 'document', 'navigator', 'localStorage', 'sessionStorage',
   'HTMLElement', 'HTMLInputElement', 'Element', 'Node', 'NodeFilter',
   'DocumentFragment', 'CustomEvent', 'MutationObserver', 'getComputedStyle',
-]) globalThis[name] = name === 'window' ? dom.window : dom.window[name];
+]) Object.defineProperty(globalThis, name, { value: name === 'window' ? dom.window : dom.window[name], configurable: true, writable: true });
 globalThis.requestAnimationFrame = window.requestAnimationFrame.bind(window);
 globalThis.cancelAnimationFrame = window.cancelAnimationFrame.bind(window);
 globalThis.ResizeObserver = class {
