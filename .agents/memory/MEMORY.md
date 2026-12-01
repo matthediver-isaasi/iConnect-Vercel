@@ -168,7 +168,7 @@
 - [Simple-event total policy](simple-event-total-capacity-policy.md) — mutable historical counters do not establish intended maxima; require explicit confirmation before live conversion.
 - [Subscriber count authority](subscriber-count-authority.md) — input readiness is not consent eligibility; separate cached rendering, database evidence and campaign recipients.
 - [GFI Heads briefing policy](gfi-heads-briefing-policy.md) — one-time correction only; no future role-driven enrollment or count-semantic changes.
-- [Event funnel policy, release gate, event_email](event-funnel-index.md) — purchase policy, worker release gate, event_email has no tenant_id.
+- [Event funnel topics](event-funnel-index.md) — purchase policy, release gate/adoption, step blocks, staged (mid-journey) checkouts, event_email.
 - [Event funnel membership stage](event-funnel-membership-stage.md) — offered, one-free-period eligibility for org and individual tiers; admin picks individual recipient; cancellation withdraws unused.
 - [QuickBooks tax evidence](quickbooks-tax-evidence.md) — returned percentages may not explain overridden tax; preserve issued amounts and original rate references.
 - [Proposal default VAT](proposal-default-vat-policy.md) — sales default also applies to new free-text lines; preserve explicit selections and saved tax snapshots.
@@ -189,7 +189,6 @@
 - [Members can register others](event-register-others-policy.md) — per-event self-only booking for members; default allowed; reject via compensation path after card payment.
 - [Event funnel groups, links and cart](event-funnel-groups-links.md) — collections, SQL link scoping; cart removals are confirmed skips that release dependants.
 - [Event funnel discount codes](event-funnel-discount-codes.md) / [invoice email](event-funnel-invoice-email.md) — source-event codes fail-closed; one collated email, never auto-resent.
-- [Event funnel step blocks](event-funnel-step-blocks.md) — authoring-only; republish never uses drafts; confirm affected funnels from a fresh read.
 - [role table optional columns](role-optional-columns.md) — live role has no requires_organization; never select it by name, missing means not required.
 - [Check-in iOS release authority](checkin-ios-release-authority.md) — unlisted only; no public release before both approvals, and mobile build roots do not isolate publishing archives.
 - [Mobile Expo check-in subproject](mobile-expo-subproject.md) — pnpm checks run in mobile/; tests outside src/; never send `token` in non-mark POSTs.
@@ -197,5 +196,3 @@
 - [Complex ticket session scope](complex-ticket-session-scope.md) — one shared tracks-AND-days rule; admission uses current coverage, public matches by track ID.
 - [Print Hub service](print-hub-service.md) / [protocol](print-station-protocol.md) — renderer drift and isolated socket tests; realtime is wake-up only.
 - [News slugs not unique](news-slug-duplicates.md) — draft copies can share a published slug; filter visibility before choosing a row.
-- [Funnel release adoption](funnel-release-adoption.md) — production funnel workers auto-adopt new commits; manual re-verify only when workers off or schema incomplete.
-- [Funnel staged checkout policy](event-funnel-staged-checkout.md) — mid-journey checkouts: paid stages stand, same-journey prereqs count, fresh timer, per-checkout emails.

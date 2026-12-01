@@ -15,7 +15,7 @@ import { updateAddonPresentationNode } from '@/components/booking/addonPresentat
 
 const clone = value => JSON.parse(JSON.stringify(value));
 const typeNames = { source: 'Source event', event: 'Further event', addon: 'Event add-on', membership: 'Membership', condition: 'Condition', checkout: 'Checkout',
-  start: 'Start', continue: 'Continue', link: 'Go to step block' };
+  checkout_stage: 'Checkout step', start: 'Start', continue: 'Continue', link: 'Go to step block' };
 const stepCount = count => `${count} ${count === 1 ? 'step' : 'steps'}`;
 const AddonPresentationFields = lazy(() => import('@/components/booking/AddonPresentationFields'));
 // Tenant membership tiers, supplied by the admin endpoint (names only for labels).
@@ -469,6 +469,8 @@ function Builder({ tenantId, catalog = [], membershipTiers, definitions = [], bl
     const firstTier = tiers.find(tier => tier.active);
     const node = type === 'link'
       ? { id, type, blockId: blocks[0]?.id || '', accept: next }
+      : type === 'checkout_stage'
+      ? { id, type, accept: next }
       : type === 'membership'
       ? { id, type, ...membershipStagePatch({}, firstTier), requires: [], accept: next, skip: next }
       : type === 'condition'
@@ -567,7 +569,8 @@ function Builder({ tenantId, catalog = [], membershipTiers, definitions = [], bl
     : node.type === 'condition' ? `${(node.rules || []).length} rules · first match wins`
     : node.type === 'link' ? (findBlock(blocks, node.blockId) ? `${findBlock(blocks, node.blockId).name} · ${stepCount(linkedBlockSteps(node, blocks))}` : 'Choose a step block')
     : node.type === 'start' ? 'Purchasers arrive here from the linking funnel'
-    : node.type === 'continue' ? 'Returns to the linking funnel' : 'All selected offers finish here';
+    : node.type === 'continue' ? 'Returns to the linking funnel'
+    : node.type === 'checkout_stage' ? 'Pays for items chosen since the previous checkout' : 'All selected offers finish here';
   const flowNodes = graphNodes.map((node, index) => ({
     id: node.id, type: 'funnel', selected: selectedId === node.id,
     style: { width: draft?.layout?.nodeWidths?.[node.id] ?? DEFAULT_FUNNEL_STEP_WIDTH },
@@ -669,7 +672,7 @@ function Builder({ tenantId, catalog = [], membershipTiers, definitions = [], bl
           aria-pressed={editingLocked} onClick={() => { setEditingLocked(value => !value); setConfirmDelete(false); }}>
           {editingLocked ? 'Unlock editing' : 'Lock editing'}
         </Button>
-        {['event', 'addon', 'membership', 'condition', ...(isBlock ? ['continue'] : blocksAvailable ? ['link'] : [])].map(type => <Button type="button" variant="outline" size="sm" key={type} disabled={locked || graphNodes.length >= 100} data-testid={`funnel-add-${type}`} onClick={() => addNode(type)}><Plus />{typeNames[type]}</Button>)}
+        {['event', 'addon', 'membership', 'condition', ...(isBlock ? ['continue'] : ['checkout_stage', ...(blocksAvailable ? ['link'] : [])])].map(type => <Button type="button" variant="outline" size="sm" key={type} disabled={locked || graphNodes.length >= 100} data-testid={`funnel-add-${type}`} onClick={() => addNode(type)}><Plus />{typeNames[type]}</Button>)}
         <Button type="button" variant="outline" size="sm" data-testid="funnel-auto-layout" disabled={locked || !graphNodes.length} onClick={arrange} title="Arrange steps from top to bottom; reset custom connector bends and label positions without changing routing">Auto layout</Button>
          <span className="efb-muted" role="status">{editingLocked ? 'Editing locked. Select any step to inspect it; panning, zooming and route simulation remain available.' : 'Drag steps to arrange. Select a connector to move its bends or segments; drag its label independently. Arrow keys also adjust focused controls.'}</span>
       </div>
@@ -712,6 +715,11 @@ function Builder({ tenantId, catalog = [], membershipTiers, definitions = [], bl
             {selected.type === 'link' && <LinkInspector key={`inspector:${selected.id}`} node={selected} nodes={graphNodes} catalog={catalog} update={updateNode} onOpen={loadDefinition} />}
             {selected.type === 'start' && <><p className="efb-muted">Purchasers arrive here from each funnel that links to this step block.</p><Destination label="Continue to" value={selected.accept} nodes={graphNodes.filter(node => node.id !== selected.id)} catalog={catalog} onChange={accept => updateNode({ accept })} /></>}
             {selected.type === 'continue' && <p className="efb-muted">Purchasers return to the linking funnel here, at the destination chosen in its “Go to step block” step.</p>}
+            {selected.type === 'checkout_stage' && <>
+              <p className="efb-muted">A separate payment partway through the journey. It charges only for the items chosen since the previous checkout, as its own order with its own payment method, billing details and confirmation email. Paid items are then locked and a new reservation timer starts for the next items. If nothing new was chosen, this step is skipped. The final checkout is still required.</p>
+              <Field label="Name shown to purchasers (optional)"><input data-testid="funnel-stage-name" maxLength={120} value={selected.name || ''} placeholder="Example: Pay for your conference ticket" onChange={event => updateNode({ name: event.target.value || undefined })} /></Field>
+              <Destination label="After payment, continue to" value={selected.accept} nodes={graphNodes.filter(node => node.id !== selected.id)} catalog={catalog} onChange={accept => updateNode({ accept })} />
+            </>}
             {selected.type === 'checkout' && <p className="efb-muted">All routes must end at this checkout. Only eligible retained purchases are included. The reservation and invoice settings above apply to this funnel.</p>}
             {!typeNames[selected.type] && <div className="efb-notice efb-error">This saved node type is not supported. Its data has been preserved.</div>}
             {!['source', 'checkout', 'start'].includes(selected.type) && <div style={{ marginTop: 20 }}>

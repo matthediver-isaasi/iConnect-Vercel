@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { FunnelJourneyError, readFunnelJourney, assertFunnelCheckoutSelections } from '../../shared/eventFunnelJourney.mjs';
+import { FunnelJourneyError, readFunnelJourney, assertFunnelCheckoutSelections, funnelSourceLine } from '../../shared/eventFunnelJourney.mjs';
 import { assertFunnelCommercialCompatibility, funnelLineTotal } from './eventFunnelCommercial.js';
 import { validateFunnelVoucherAllocations } from './eventFunnelVoucherAllocation.js';
 
@@ -58,7 +58,7 @@ export function buildFunnelRegistrationPlan(snapshot, {
   if (!Number.isFinite(Date.parse(snapshot.serverNow)) || !Number.isFinite(Date.parse(snapshot.session.expires_at))) fail('Reservation time could not be verified.');
   assertFunnelCheckoutSelections(journey);
   const compatibility = assertFunnelCommercialCompatibility(snapshot.holds);
-  const source = snapshot.holds.find(hold => hold.node_id === snapshot.graph.entry);
+  const source = funnelSourceLine(snapshot);
   const purchaser = source?.price_snapshot?.purchaser;
   if (!purchaser?.email || !purchaser.first_name || !purchaser.last_name) fail('Original purchaser evidence is missing.');
   if (!invoiceCustomer || typeof invoiceCustomer !== 'object' || Array.isArray(invoiceCustomer)) fail('A verified invoice customer is required.');

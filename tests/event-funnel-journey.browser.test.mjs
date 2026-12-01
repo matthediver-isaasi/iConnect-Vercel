@@ -32,7 +32,7 @@ before(async()=>{
     stdin:{resolveDir:process.cwd(),loader:'jsx',contents:`
       import React,{useState} from 'react'; import {createRoot} from 'react-dom/client';
       import Frame from './client/src/components/booking/EventFunnelJourneyFrame.jsx';
-      function Contents({snapshot,change,saveAnswers,refresh}) {
+      function Contents({snapshot,change,saveAnswers,refresh,checkoutEligibility}) {
         const [name,setName]=useState(snapshot.drafts.source?.name || '');
         return <div>
           <label>Attendee name<input data-testid="fixture-name" value={name} onChange={e=>setName(e.target.value)} /></label>
@@ -44,6 +44,8 @@ before(async()=>{
           <output data-testid="fixture-holds">{snapshot.holds.length}</output>
           <output data-testid="fixture-revision">{snapshot.session.revision}</output>
           <output data-testid="fixture-route">{snapshot.route.currentNodeId}</output>
+          <output data-testid="fixture-at-checkout">{String(snapshot.route.atCheckout)}</output>
+          <output data-testid="fixture-checkout-allowed">{String(checkoutEligibility?.allowed)}</output>
         </div>;
       }
       function App() {
@@ -120,8 +122,13 @@ before(async()=>{
   browser=await chromium.launch({executablePath:execFileSync('which',['chromium'],{encoding:'utf8'}).trim(),headless:true,args:['--no-sandbox']});
 });
 after(async()=>{await browser?.close();if(server)await new Promise(resolve=>server.close(resolve));});
-async function open({duration=900000,state='held',viewport={width:1200,height:800}}={}){
+async function open({duration=900000,state='held',viewport={width:1200,height:800},staged=false}={}){
   fixture={saved:makeSnapshot(duration,state),calls:[],requests:[]};
+  if(staged){
+    // Mid-journey checkout step between the source and the parking offer.
+    fixture.saved.graph.nodes[0].accept='pay';
+    fixture.saved.graph.nodes.splice(1,0,{id:'pay',type:'checkout_stage',name:'Company payment',accept:'parking'});
+  }
   const page=await browser.newPage({viewport});
   const errors=[];
   page.on('pageerror',e=>errors.push(e.message));
@@ -245,6 +252,34 @@ test('skipping is persisted and Back is navigation only, not an inventory mutati
     assert.equal(fixture.saved.holds.length,1);
     await page.reload();await page.getByTestId('fixture-name').waitFor();
     assert.equal(await page.getByTestId('fixture-route').textContent(),'checkout');
+    assert.deepEqual(errors,[]);
+  }finally{await page.close();}
+});
+
+test('a paid mid-journey checkout step starts a fresh timer and keeps later checkout available',async()=>{
+  const {page,errors}=await open({duration:3000,staged:true});
+  try{
+    await page.waitForFunction(()=>document.querySelector('[data-testid="fixture-at-checkout"]').textContent==='true');
+    assert.equal(await page.getByTestId('fixture-checkout-allowed').textContent(),'true');
+    // The server confirms the step: its lines settle, holds empty, a fresh fixed timer starts.
+    const [source]=fixture.saved.holds;
+    fixture.saved.settled=[{...source,stage_node_id:'pay'}];
+    fixture.saved.holds=[];
+    fixture.saved.session.revision++;
+    fixture.saved.session.expires_at=new Date(Date.now()+900000).toISOString();
+    await page.getByTestId('fixture-refresh').click();
+    await page.waitForFunction(()=>document.querySelector('[data-testid="fixture-route"]').textContent==='parking');
+    // Cross the old step deadline: the reservation must not be treated as expired.
+    await page.waitForTimeout(3500);
+    assert.equal(await page.getByTestId('journey-rereserve').count(),0);
+    assert.equal(await page.getByTestId('journey-reopen-required').count(),0);
+    assert.match(await page.getByTestId('journey-remaining-time').textContent(),/1[45]:\d\d/);
+    await page.getByTestId('fixture-add').click();
+    await page.waitForFunction(()=>document.querySelector('[data-testid="fixture-at-checkout"]').textContent==='true');
+    assert.equal(await page.getByTestId('fixture-holds').textContent(),'1');
+    assert.deepEqual(fixture.saved.holds.map(hold=>hold.node_id),['parking']);
+    // The paid source still counts, so the final checkout can be submitted.
+    assert.equal(await page.getByTestId('fixture-checkout-allowed').textContent(),'true');
     assert.deepEqual(errors,[]);
   }finally{await page.close();}
 });

@@ -17,6 +17,7 @@ export const findBlock = (blocks, id) => (blocks || []).find(block => block.id =
 export const nodeTitle = (node, catalog, tiers = [], blocks = []) => !node ? 'Unavailable destination'
   : node.type === 'link' ? `Go to step block: ${findBlock(blocks, node.blockId)?.name || (node.blockId ? 'unavailable step block' : 'choose a step block')}`
   : node.type === 'start' ? 'Start' : node.type === 'continue' ? 'Continue'
+  : node.type === 'checkout_stage' ? `Checkout step${typeof node.name === 'string' && node.name.trim() ? `: ${node.name.trim()}` : ''}`
   : isPurchase(node) ? (findEvent(catalog, node.event)?.title || 'Previously selected event unavailable')
     : node.type === 'membership' ? `Complimentary membership: ${findMembershipTier(tiers, node)?.name || (node.membership?.scheduleId ? 'unavailable tier' : 'choose a tier')}`
     : node.type === 'condition' ? (typeof node.name === 'string' && node.name.trim() || 'Selection condition') : node.type === 'checkout' ? 'Checkout' : 'Unsupported funnel step';
@@ -255,6 +256,7 @@ export function graphConnections(graph) {
       : node.type === 'continue' ? []
       : ['source', 'start'].includes(node.type) ? [['accept', node.accept, 'Continue']]
       : node.type === 'link' ? [['accept', node.accept, 'Then continue']]
+      : node.type === 'checkout_stage' ? [['accept', node.accept, 'After payment']]
         : [['accept', node.accept, 'Accept'], ['skip', node.skip, 'Skip']];
     return routes.map(([handle, target, label]) => ({ source: node.id, target, sourceHandle: handle, label }));
   });

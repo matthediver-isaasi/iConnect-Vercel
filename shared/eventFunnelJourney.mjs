@@ -35,8 +35,37 @@ export function readFunnelJourney(snapshot) {
     if (!selections.has(node.id)) selections.set(node.id, { nodeId: node.id, tickets: [] });
     selections.get(node.id).tickets.push({ id: hold.ticket_id, quantity: hold.quantity });
   }
-  const route = evaluateFunnelRoute(snapshot.graph, { selections: [...selections.values()], ...journey });
-  return { selections, journey: structuredClone(journey), route, nodes };
+  // Lines paid at an earlier mid-journey checkout of this journey. They are
+  // never held again, but stay on the route and satisfy later prerequisites.
+  const settled = snapshot.settled ?? [];
+  if (!Array.isArray(settled)) reject('Unable to read your completed checkouts.', 'JOURNEY_UNAVAILABLE', 503);
+  const settledNodes = new Set(), settledStages = new Set();
+  for (const line of settled) {
+    const node = nodes.get(line?.node_id);
+    if (!node?.event || node.event.kind !== line.event_kind || node.event.id !== line.event_id
+      || !node.ticketIds.includes(line.ticket_id) || nodes.get(line.stage_node_id)?.type !== 'checkout_stage'
+      || !Number.isSafeInteger(line.quantity) || line.quantity < 1 || line.quantity > 10000) {
+      reject('Unable to read your completed checkouts.', 'JOURNEY_UNAVAILABLE', 503);
+    }
+    const key = JSON.stringify([line.node_id, line.ticket_id]);
+    if (lineKeys.has(key) || (selections.has(node.id) && !settledNodes.has(node.id))) {
+      reject('Duplicate saved tickets.', 'JOURNEY_UNAVAILABLE', 503);
+    }
+    lineKeys.add(key); settledNodes.add(node.id); settledStages.add(line.stage_node_id);
+    if (!selections.has(node.id)) selections.set(node.id, { nodeId: node.id, tickets: [] });
+    selections.get(node.id).tickets.push({ id: line.ticket_id, quantity: line.quantity });
+  }
+  const route = evaluateFunnelRoute(snapshot.graph, { selections: [...selections.values()], ...journey,
+    settledNodeIds: [...settledNodes], settledStageIds: [...settledStages] });
+  return { selections, journey: structuredClone(journey), route, nodes,
+    settledNodeIds: [...settledNodes], settledStageIds: [...settledStages] };
+}
+
+/** The original (source) purchase line: still held, or paid at an earlier checkout. */
+export function funnelSourceLine(snapshot) {
+  const entry = snapshot.graph.entry;
+  return snapshot.holds.find(hold => hold.node_id === entry)
+    ?? (snapshot.settled ?? []).find(line => line.node_id === entry);
 }
 
 /**
@@ -46,7 +75,10 @@ export function readFunnelJourney(snapshot) {
  * with the expected revision in one transaction.
  */
 export function planFunnelJourneyChange(snapshot, command) {
-  const { selections, journey, route: before, nodes } = readFunnelJourney(snapshot);
+  const { selections, journey, route: before, nodes, settledNodeIds, settledStageIds } = readFunnelJourney(snapshot);
+  const settled = new Set(settledNodeIds);
+  // Everything up to the last completed checkout is paid and locked.
+  const lockedUntil = Math.max(-1, ...settledStageIds.map(id => before.route.indexOf(id)));
   if (!fields(command, ['type', 'expectedRevision', 'nodeId', 'tickets', 'answers', 'decision'])
     || !['select', 'skip', 'membership', 'source_only', 'resume_offers', 'rereserve'].includes(command.type)
     || (command.decision !== undefined && command.type !== 'membership')) {
@@ -68,6 +100,13 @@ export function planFunnelJourneyChange(snapshot, command) {
     reject('Your reservation expired. Check availability and prices again before changing tickets.', 'RESERVATION_EXPIRED', 409);
   }
   if (command.type === 'rereserve' && !expired) reject('A live reservation cannot be extended.', 'RESERVATION_ACTIVE', 409);
+  if (settled.size && command.type === 'source_only') {
+    reject('You have already completed a checkout in this journey.', 'CHECKOUT_LOCKED', 409);
+  }
+  if (command.nodeId !== undefined && (settled.has(command.nodeId) || before.route.indexOf(command.nodeId) < lockedUntil
+    && before.route.includes(command.nodeId))) {
+    reject('Items paid at an earlier checkout cannot be changed.', 'CHECKOUT_LOCKED', 409);
+  }
   const original = new Set(selections.keys());
   let answerNode = null, answers = null;
   const membershipNode = nodes.get(command.nodeId)?.type === 'membership';
@@ -127,8 +166,12 @@ export function planFunnelJourneyChange(snapshot, command) {
     if (command.type === 'source_only') { journey.checkoutNow = true; journey.decisions = {}; }
     if (command.type === 'resume_offers') journey.checkoutNow = false;
   }
-  let route = evaluateFunnelRoute(snapshot.graph, { selections: [...selections.values()], ...journey });
+  const settledInput = { settledNodeIds, settledStageIds };
+  let route = evaluateFunnelRoute(snapshot.graph, { selections: [...selections.values()], ...journey, ...settledInput });
   const keep = new Set([...route.retainedNodeIds, ...route.pendingNodeIds]);
+  if ([...settled].some(id => !keep.has(id))) {
+    reject('This change would undo an item you have already paid for.', 'CHECKOUT_LOCKED', 409);
+  }
   for (const id of selections.keys()) if (!keep.has(id)) selections.delete(id);
   const removed = [...original].filter(id => !selections.has(id)).map(nodeId => ({
     nodeId,
@@ -137,9 +180,11 @@ export function planFunnelJourneyChange(snapshot, command) {
         : 'This selection is no longer reachable from your current choices.',
   }));
   // Re-evaluate the pruned set so response route and persisted selection agree.
-  route = evaluateFunnelRoute(snapshot.graph, { selections: [...selections.values()], ...journey });
+  route = evaluateFunnelRoute(snapshot.graph, { selections: [...selections.values()], ...journey, ...settledInput });
   return {
-    expectedRevision: command.expectedRevision, selections: [...selections.values()],
+    expectedRevision: command.expectedRevision,
+    // Paid lines are never re-held: only the current checkout's items persist.
+    selections: [...selections.values()].filter(selection => !settled.has(selection.nodeId)),
     journey, route, removed, answerNode, answers, rereserve: command.type === 'rereserve',
   };
 }
@@ -150,6 +195,9 @@ export function planFunnelJourneyChange(snapshot, command) {
  */
 export function assertFunnelCheckoutSelections(journey) {
   if (!journey.route.atCheckout) reject('Your selection is not ready for checkout.', 'REVISION_CONFLICT', 409);
+  if (!journey.route.payableNodeIds.length) {
+    reject('Everything in this journey has already been paid for.', 'NOTHING_TO_PAY', 409);
+  }
   const seen = new Set();
   for (const selection of journey.selections.values()) {
     if (!journey.route.retainedNodeIds.includes(selection.nodeId)) {

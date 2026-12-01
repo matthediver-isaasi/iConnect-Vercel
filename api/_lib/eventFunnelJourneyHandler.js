@@ -1,6 +1,6 @@
 import { createHash, randomBytes } from 'node:crypto';
 import { createEventFunnelJourneyService } from './eventFunnelJourney.js';
-import { FunnelJourneyError } from '../../shared/eventFunnelJourney.mjs';
+import { FunnelJourneyError, funnelSourceLine } from '../../shared/eventFunnelJourney.mjs';
 import { FunnelGraphError } from '../../shared/eventFunnelGraph.mjs';
 
 const uuid = value => typeof value === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value);
@@ -50,16 +50,19 @@ export function requireSameOriginJson(req) {
 }
 
 export function publicFunnelSnapshot(snapshot) {
+  const publicLine = hold => {
+    const price = hold.price_snapshot || {};
+    return { ...hold, price_snapshot: Object.fromEntries([
+      'version', 'unitMinor', 'unitAmount', 'currency', 'eventId', 'eventKind', 'eventTitle', 'eventReference',
+      'ticketId', 'ticketName', 'groupSize', 'rules', 'tax', 'paymentMethods', 'purchaserKind',
+    ].filter(key => Object.hasOwn(price, key)).map(key => [key, price[key]])) };
+  };
   return {
     ...snapshot,
-    purchaser: snapshot.holds.find(hold => hold.node_id === snapshot.graph.entry)?.price_snapshot?.purchaser || null,
-    holds: snapshot.holds.map(hold => {
-      const price = hold.price_snapshot || {};
-      return { ...hold, price_snapshot: Object.fromEntries([
-        'version', 'unitMinor', 'unitAmount', 'currency', 'eventId', 'eventKind', 'eventTitle', 'eventReference',
-        'ticketId', 'ticketName', 'groupSize', 'rules', 'tax', 'paymentMethods', 'purchaserKind',
-      ].filter(key => Object.hasOwn(price, key)).map(key => [key, price[key]])) };
-    }),
+    purchaser: funnelSourceLine(snapshot)?.price_snapshot?.purchaser || null,
+    holds: snapshot.holds.map(publicLine),
+    // Items paid at an earlier checkout of this journey (display only, locked).
+    settled: (snapshot.settled || []).map(({ order_id, ...line }) => publicLine(line)),
   };
 }
 

@@ -27,15 +27,14 @@ export async function eventFunnelCheckoutRequest(sessionId, action, details = {}
     window.clearTimeout(timeout);
   }
 }
-
-const fenceKey = sessionId => `event-funnel-checkout-attempt:${sessionId}`;
-function readFence(sessionId) {
-  try { return sessionStorage.getItem(fenceKey(sessionId)) || ''; } catch { return ''; }
+const fenceKey = fenceId => `event-funnel-checkout-attempt:${fenceId}`;
+function readFence(fenceId) {
+  try { return sessionStorage.getItem(fenceKey(fenceId)) || ''; } catch { return ''; }
 }
-function writeFence(sessionId, value) {
+function writeFence(fenceId, value) {
   try {
-    if (value) sessionStorage.setItem(fenceKey(sessionId), value);
-    else sessionStorage.removeItem(fenceKey(sessionId));
+    if (value) sessionStorage.setItem(fenceKey(fenceId), value);
+    else sessionStorage.removeItem(fenceKey(fenceId));
   } catch { /* In-memory protection still applies if browser storage is blocked. */ }
 }
 export const checkoutTerminal = state => ['confirmed', 'cancelled', 'failed'].includes(state);
@@ -48,7 +47,10 @@ const attemptOrderId = fence => {
   return match?.[1] || null;
 };
 
-export function useEventFunnelCheckout(sessionId, revision, refresh, canSubmitNow) {
+// Each mid-journey checkout step has its own attempt record, so a confirmed
+// earlier step never blocks the next checkout of the same journey.
+export function useEventFunnelCheckout(sessionId, revision, refresh, canSubmitNow, stageId = null) {
+  const fenceId = stageId ? `${sessionId}:${stageId}` : sessionId;
   const [summary, setSummary] = useState(null);
   const [order, setOrder] = useState(null);
   const [error, setError] = useState(null);
@@ -56,7 +58,7 @@ export function useEventFunnelCheckout(sessionId, revision, refresh, canSubmitNo
   const [payment, setPayment] = useState(null);
   const [cardSubmitting, setCardSubmitting] = useState(false);
   const [resumable, setResumable] = useState(null);
-  const [fence, setFence] = useState(() => readFence(sessionId));
+  const [fence, setFence] = useState(() => readFence(fenceId));
   const orderRef = useRef(null);
   const summaryRef = useRef(null);
   const revisionRef = useRef(revision);
@@ -78,9 +80,9 @@ export function useEventFunnelCheckout(sessionId, revision, refresh, canSubmitNo
 
   const remember = useCallback(value => {
     fenceRef.current = value;
-    writeFence(sessionId, value);
+    writeFence(fenceId, value);
     if (mounted.current) setFence(value);
-  }, [sessionId]);
+  }, [fenceId]);
 
   const adoptOrder = useCallback(next => {
     if (!next?.id || (orderRef.current && next.id !== orderRef.current.id)) return;
@@ -184,7 +186,7 @@ export function useEventFunnelCheckout(sessionId, revision, refresh, canSubmitNo
     const originalId = orderRef.current?.id || attemptOrderId(fenceRef.current);
     if (!originalId) throw new Error('The original checkout reference is not yet verified. Recover its status before returning to the reservation.');
     const localFence = fenceRef.current;
-    const storedFence = readFence(sessionId);
+    const storedFence = readFence(fenceId);
     const localAttempt = attemptOrderId(localFence);
     const storedAttempt = attemptOrderId(storedFence);
     const knownFence = value => !value || value === 'preparing' || attemptOrderId(value) === originalId;
@@ -218,7 +220,7 @@ export function useEventFunnelCheckout(sessionId, revision, refresh, canSubmitNo
     }
     if (!mounted.current) return null;
     if (orderRef.current?.id !== originalId || fenceRef.current !== localFence
-      || readFence(sessionId) !== storedFence) {
+      || readFence(fenceId) !== storedFence) {
       throw new Error('Checkout changed while it was checked. The original safety record has not been cleared.');
     }
     // The two independent authoritative reads are satisfied. Clear this
@@ -234,7 +236,7 @@ export function useEventFunnelCheckout(sessionId, revision, refresh, canSubmitNo
 
   const quote = useCallback(command => run('quote', async () => {
     if (!eligibilityRef.current?.()) throw new Error('Reservation timing must be verified before reviewing a quote. Check availability and prices again.');
-    if (orderRef.current || fenceRef.current || readFence(sessionId)) throw new Error('Resume the original checkout before reviewing another quote.');
+    if (orderRef.current || fenceRef.current || readFence(fenceId)) throw new Error('Resume the original checkout before reviewing another quote.');
     const result = await eventFunnelCheckoutRequest(sessionId, 'quote', { command });
     if (!Number.isSafeInteger(result.payableMinor) || result.payableMinor < 0
       || result.revision !== command.expectedRevision || !Array.isArray(result.lines)
@@ -255,7 +257,7 @@ export function useEventFunnelCheckout(sessionId, revision, refresh, canSubmitNo
   // Inline code check: errors stay with the discount field, not the checkout.
   const checkDiscount = useCallback(async (expectedRevision, discountCode) => {
     if (lock.current) throw new Error('Please wait for the current check to finish.');
-    if (orderRef.current || fenceRef.current || readFence(sessionId)) throw new Error('Resume the original checkout before changing a discount code.');
+    if (orderRef.current || fenceRef.current || readFence(fenceId)) throw new Error('Resume the original checkout before changing a discount code.');
     const result = await eventFunnelCheckoutRequest(sessionId, 'discount', { command: { expectedRevision, discountCode } });
     if (result.revision !== expectedRevision || typeof result.code !== 'string'
       || !Number.isSafeInteger(result.discountMinor) || result.discountMinor <= 0) {
@@ -265,7 +267,7 @@ export function useEventFunnelCheckout(sessionId, revision, refresh, canSubmitNo
   }, [sessionId]);
 
   const prepare = useCallback(command => run('prepare', async () => {
-    if (orderRef.current || fenceRef.current || readFence(sessionId)) {
+    if (orderRef.current || fenceRef.current || readFence(fenceId)) {
       await readSummary();
       return null;
     }
@@ -297,10 +299,10 @@ export function useEventFunnelCheckout(sessionId, revision, refresh, canSubmitNo
     const verifiedResume = current && proof?.orderId === current.id && proof.state === current.state
       && retryableProviderStates.has(proof.state);
     const needsVerification = /^(submitted|uncertain):/.test(fenceRef.current)
-      || /^(submitted|uncertain):/.test(readFence(sessionId));
+      || /^(submitted|uncertain):/.test(readFence(fenceId));
     if (!current || current.paymentMethod !== 'card' || !payableStates.has(current.state)
       || cardSubmittingRef.current || (needsVerification && !verifiedResume)) return null;
-    const storedAttempt = attemptOrderId(readFence(sessionId));
+    const storedAttempt = attemptOrderId(readFence(fenceId));
     const localAttempt = attemptOrderId(fenceRef.current);
     if ((storedAttempt && storedAttempt !== current.id) || (localAttempt && localAttempt !== current.id)) {
       throw new Error('The original payment reference changed. Check the checkout status before continuing.');

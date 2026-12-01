@@ -8,7 +8,7 @@ import EventFunnelCart from './EventFunnelCart';
 import EventFunnelVouchers, { EventFunnelDiscountCode, EventFunnelTrainingFund } from './EventFunnelCheckoutFunding';
 import EventFunnelCheckoutPayment from './EventFunnelCheckoutPayment';
 import { checkoutTerminal, useEventFunnelCheckout } from './useEventFunnelCheckout';
-import { markFunnelPaymentStarted } from '@/lib/eventFunnelLeaveGuard.mjs';
+import { markFunnelPaymentStarted, releaseFunnelReservation } from '@/lib/eventFunnelLeaveGuard.mjs';
 import './EventReservationIntegration.css';
 import './EventFunnelCheckout.css';
 
@@ -42,7 +42,8 @@ function initialDraft(summary) {
 // The reservation parent mounts this explicitly outside the event-editing
 // fieldset. Recovery stays usable even when event details are disabled/inert.
 export function EventFunnelCheckoutSlot(props) {
-  return <OwnedCheckout key={props.snapshot.session.id} {...props} />;
+  // A mid-journey checkout step is its own checkout with its own attempt record.
+  return <OwnedCheckout key={`${props.snapshot.session.id}:${props.snapshot.route?.checkoutStageId || 'final'}`} {...props} />;
 }
 
 function OwnedCheckout({ snapshot, change, refresh, checkoutEligibility, expired = false }) {
@@ -50,7 +51,8 @@ function OwnedCheckout({ snapshot, change, refresh, checkoutEligibility, expired
   eligibilityRef.current = checkoutEligibility;
   const canSubmitNow = () => eligibilityRef.current?.allowed === true
     && eligibilityRef.current.canSubmitNow?.() === true;
-  const checkout = useEventFunnelCheckout(snapshot.session.id, snapshot.session.revision, refresh, canSubmitNow);
+  const stageId = snapshot.route?.checkoutStageId || null;
+  const checkout = useEventFunnelCheckout(snapshot.session.id, snapshot.session.revision, refresh, canSubmitNow, stageId);
   const { summary, order, busy, error } = checkout;
   const [draft, setDraft] = useState(null);
   const [review, setReview] = useState(null);
@@ -242,12 +244,28 @@ function OwnedCheckout({ snapshot, change, refresh, checkoutEligibility, expired
     data-checkout-eligible={eligible} aria-busy={blocked}>
     <header>
       <div className="flex items-center gap-2"><ShieldCheck size={19} aria-hidden="true" />
-        <h3 id="reservation-checkout-heading">{confirmed ? 'Booking confirmed' : order && !quiet && cardAwaitingDetails ? 'Payment' : 'Your basket'}</h3>
+        <h3 id="reservation-checkout-heading">{confirmed ? 'Booking confirmed' : order && !quiet && cardAwaitingDetails ? 'Payment'
+          : stageId ? summary?.checkoutStage?.name || 'Checkout step' : 'Your basket'}</h3>
       </div>
       <p className="event-funnel-checkout__muted mt-1">{confirmed
         ? 'Your payment or invoice submission has been verified and your event bookings are confirmed.'
-        : 'Your tickets and extras are checked together. Nothing is booked or paid until you confirm.'}</p>
+        : stageId ? 'This checkout pays only for the items listed. Once it is complete you can continue choosing further items, which are paid for separately.'
+          : 'Your tickets and extras are checked together. Nothing is booked or paid until you confirm.'}</p>
     </header>
+    {summary?.settledLines?.length > 0 && !confirmed && <section className="event-funnel-checkout__panel" aria-label="Already paid"
+      data-testid="event-funnel-settled-lines">
+      <h4>Already paid</h4>
+      <p className="event-funnel-checkout__muted">These items were confirmed at an earlier checkout and can no longer be changed here.</p>
+      <ul>{summary.settledLines.map(line => <li key={`${line.nodeId}:${line.ticketId}`}>
+        {line.quantity} × {line.eventTitle || 'Event'}{line.ticketName ? ` — ${line.ticketName}` : ''}</li>)}</ul>
+    </section>}
+    {summary?.nothingToPay && !order && <section className="event-funnel-checkout__panel" aria-label="Nothing more to pay"
+      data-testid="event-funnel-nothing-to-pay">
+      <h4>Nothing more to pay</h4>
+      <p className="event-funnel-checkout__muted">Everything you chose has already been paid for and confirmed. Your confirmation emails have been sent.</p>
+      <div className="event-funnel-checkout__actions"><Button type="button" disabled={blocked} data-testid="event-funnel-finish"
+        onClick={async () => { await releaseFunnelReservation(snapshot.session.id); await refresh?.(); }}>Finish</Button></div>
+    </section>}
 
     {error && <div className="event-funnel-checkout__notice" data-error="true" role="alert" data-testid="event-funnel-checkout-error">
       <h4>{error.code === 'CHECKOUT_NOT_READY' ? 'Checkout is not available yet'
@@ -310,7 +328,7 @@ function OwnedCheckout({ snapshot, change, refresh, checkoutEligibility, expired
         onClick={returnToReservation} disabled={blocked}>Return to reservation</Button>}
     </div>}
 
-    {summary && draft && <>
+    {summary && draft && !summary.nothingToPay && <>
       <EventFunnelCart snapshot={snapshot} lines={summary.lines} money={money}
         discounts={discountLines}
         canRemove={editable && !blocked && !review} onRemove={nodeId => change({ type: 'skip', nodeId })} />

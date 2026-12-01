@@ -60,13 +60,22 @@ function OwnedJourneyFrame({ sessionId, enabled, sourceLabel, onBack, children, 
   const [, tick] = useState(0);
   const [localError, setLocalError] = useState(null);
   const leaveControl = useRef(null);
+  const settledStages = useRef(null);
 
   // Revision updates may shorten a hold, never start it over or extend it.
-  // Only a successful explicit rereserve below can replace an existing clock.
+  // Only a successful explicit rereserve below, or a server-verified newly
+  // paid mid-journey checkout step (which starts a fresh fixed timer), can
+  // replace an existing clock.
   if (snapshot && synced.current !== snapshot) {
     synced.current = snapshot;
     const incoming = deadlineClock(snapshot);
-    if (!clock.current && !expiredLatch.current && incoming) clock.current = incoming;
+    const stages = [...new Set((snapshot.settled || []).map(line => line.stage_node_id))];
+    const newStage = settledStages.current !== null && stages.some(id => !settledStages.current.includes(id));
+    settledStages.current = stages;
+    if (newStage && incoming && snapshot.session.state === 'held') {
+      clock.current = incoming;
+      expiredLatch.current = false;
+    } else if (!clock.current && !expiredLatch.current && incoming) clock.current = incoming;
     else if (clock.current && incoming) {
       const remaining = Math.min(remainingAt(clock.current), incoming.remaining,
         Math.max(0, clock.current.deadline - Date.parse(snapshot.serverNow)));
@@ -91,7 +100,8 @@ function OwnedJourneyFrame({ sessionId, enabled, sourceLabel, onBack, children, 
     && reportedDeadline > clock.current.deadline && reportedDeadline > Date.parse(snapshot.serverNow);
   const source = snapshot?.graph?.nodes?.find(node => node.type === 'source');
   const sourceHolds = snapshot?.holds?.filter(hold => hold.node_id === source?.id) || [];
-  const hasSource = sourceHolds.length > 0;
+  // A source paid at an earlier checkout step of this journey still counts.
+  const hasSource = sourceHolds.length > 0 || Boolean(snapshot?.settled?.some(line => line.node_id === source?.id));
   const current = snapshot?.graph?.nodes?.find(node => node.id === snapshot.route?.currentNodeId);
   const optionalNode = current && ['event', 'addon'].includes(current.type);
   const checkoutNow = snapshot?.session?.journey?.checkoutNow === true;

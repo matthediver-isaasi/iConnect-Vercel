@@ -197,3 +197,14 @@ test('discount codes follow normal checkout eligibility and fail closed',async()
   const quote=await fixed.service.quote(fixed.owner,{...fixed.command,discountCode:'SPRING10'});
   assert.equal(quote.discountMinor,500);assert.equal(quote.payableMinor,0);assert.equal(quote.paymentMethod,'free');
 });
+test('after every item was paid at an earlier checkout step, the summary reports nothing to pay with a currency',async()=>{
+  const f=fixture();
+  f.snapshot.graph.nodes[0].accept='pay';
+  f.snapshot.graph.nodes.splice(1,0,{id:'pay',type:'checkout_stage',accept:'checkout'});
+  f.snapshot.settled=[{...f.snapshot.holds[0],stage_node_id:'pay',order_id:uuid(6)}];
+  f.snapshot.holds=[];f.snapshot.session.journey.checkoutNow=false;
+  const summary=await f.service.summary(f.owner);
+  assert.equal(summary.currency,'GBP');assert.equal(summary.nothingToPay,true);
+  assert.deepEqual(summary.lines,[]);assert.equal(summary.checkoutStage,null);
+  assert.equal(summary.settledLines.length,1);assert.equal(JSON.stringify(summary).includes(uuid(6)),false);
+});

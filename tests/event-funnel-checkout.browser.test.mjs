@@ -12,7 +12,7 @@ before(async()=>{
     import React from 'react';import {createRoot} from 'react-dom/client';
     import {QueryClient,QueryClientProvider} from '@tanstack/react-query';
     import Checkout from './client/src/components/booking/EventFunnelCheckoutSlot.jsx';
-    const snapshot={session:{id:'${id}',revision:2,state:'held',journey:{checkoutNow:true}}};
+    const snapshot=window.__snapshot||{session:{id:'${id}',revision:2,state:'held',journey:{checkoutNow:true}}};
     createRoot(document.getElementById('root')).render(<QueryClientProvider client={new QueryClient()}><Checkout snapshot={snapshot}
       checkoutEligibility={{allowed:true,canSubmitNow:()=>true}} change={async()=>{}} refresh={async()=>{}}/></QueryClientProvider>);
   `},bundle:true,write:false,outdir:'out',format:'esm',jsx:'automatic',
@@ -27,6 +27,8 @@ before(async()=>{
       let raw='';for await(const part of req)raw+=part;
       const body=JSON.parse(raw);fixture.requests.push(body);
       res.setHeader('Content-Type','application/json');
+      if(body.action==='summary'&&fixture.summary) return res.end(JSON.stringify({revision:2,customers:[],memberFunding:false,
+        trainingFund:{enabled:false},order:fixture.order,...fixture.summary}));
       if(body.action==='summary') return res.end(JSON.stringify({revision:2,currency:'GBP',totalMinor:0,paymentMethods:['free'],
         atCheckout:true,customers:[],memberFunding:false,trainingFund:{enabled:false},order:fixture.order,
         lines:[{nodeId:'source',ticketId:'A',quantity:1,eventTitle:'Conference',ticketName:'Admission'}]}));
@@ -50,6 +52,10 @@ before(async()=>{
       if(body.action==='cancel'){fixture.status='cancelled';fixture.order=null;return res.end(JSON.stringify({orderId,state:'cancelled'}));}
       res.statusCode=400;return res.end('{}');
     }
+    if(req.url==='/api/event-funnels/journey'){
+      let raw='';for await(const part of req)raw+=part;fixture.requests.push({journey:JSON.parse(raw)});
+      res.setHeader('Content-Type','application/json');return res.end(JSON.stringify({released:true}));
+    }
     if(req.url==='/api/event-funnels/invoices'){
       let data='';for await(const chunk of req)data+=chunk;
       const body=JSON.parse(data);fixture.invoiceRequests??=[];fixture.invoiceRequests.push(body);
@@ -68,9 +74,10 @@ before(async()=>{
   browser=await chromium.launch({executablePath:execFileSync('which',['chromium'],{encoding:'utf8'}).trim(),headless:true,args:['--no-sandbox']});
 });
 after(async()=>{await browser?.close();if(server)await new Promise(resolve=>server.close(resolve));});
-async function open(closed=false,overrides={}){
+async function open(closed=false,overrides={},setup=null){
   fixture={requests:[],order:null,closed,...overrides};
   const page=await browser.newPage();
+  if(setup)await page.addInitScript(setup.script,setup.arg);
   await page.route('**/*',route=>route.request().url().startsWith(origin)?route.continue():route.abort());
   await page.goto(origin);await page.getByTestId('event-funnel-checkout').waitFor();
   return page;
@@ -151,6 +158,38 @@ test('ambiguous setup resumes only the same verified payment after explicit acti
   await page.waitForFunction(()=>!document.querySelector('[data-testid="event-funnel-resume-payment"]'));
   assert.equal(fixture.requests.filter(r=>r.action==='payment').length,2);
   assert.ok(fixture.requests.filter(r=>r.action==='payment').every(r=>r.orderId===orderId));
+  assert.equal(fixture.requests.filter(r=>r.action==='prepare').length,0);
+  await page.close();
+});
+
+const stageSnapshot={session:{id,revision:2,state:'held',journey:{checkoutNow:false}},route:{checkoutStageId:'pay'}};
+test('a mid-journey checkout step keeps its own attempt record and the final checkout is not blocked by it',async()=>{
+  const page=await open(false,{status:'requires_payment_method'},{script:snap=>{window.__snapshot=snap;},arg:stageSnapshot});
+  await page.getByRole('heading',{name:'Checkout step'}).waitFor();
+  await page.getByText('This checkout pays only for the items listed.',{exact:false}).waitFor();
+  await page.getByTestId('event-funnel-submit').click();
+  await page.waitForFunction(key=>sessionStorage.getItem(key)!==null,`event-funnel-checkout-attempt:${id}:pay`);
+  assert.equal(await page.evaluate(key=>sessionStorage.getItem(key),`event-funnel-checkout-attempt:${id}`),null);
+  await page.close();
+});
+test('an unverified attempt stored in the browser is recovered after reload, never resubmitted',async()=>{
+  const page=await open(false,{},{script:([key,value])=>{sessionStorage.setItem(key,value);},
+    arg:[`event-funnel-checkout-attempt:${id}`,`uncertain:${orderId}`]});
+  await page.getByRole('heading',{name:'Recover your original submission'}).waitFor();
+  assert.equal(await page.getByTestId('event-funnel-submit').isDisabled(),true);
+  assert.equal(fixture.requests.filter(r=>r.action==='prepare').length,0);
+  await page.close();
+});
+test('when everything was paid at earlier steps, the final checkout offers Finish instead of payment',async()=>{
+  const page=await open(false,{summary:{currency:'GBP',totalMinor:0,paymentMethods:['free'],atCheckout:true,checkoutStage:null,
+    nothingToPay:true,lines:[],settledLines:[{nodeId:'source',ticketId:'A',quantity:1,eventTitle:'Conference',ticketName:'Admission',amountMinor:1000}]}});
+  await page.getByTestId('event-funnel-nothing-to-pay').waitFor();
+  assert.match(await page.getByTestId('event-funnel-settled-lines').innerText(),/1 × Conference — Admission/);
+  assert.equal(await page.getByTestId('event-funnel-submit').count(),0);
+  await page.getByTestId('event-funnel-finish').click();
+  await page.waitForFunction(()=>true);
+  await new Promise(resolve=>setTimeout(resolve,300));
+  assert.deepEqual(fixture.requests.filter(r=>r.journey).map(r=>r.journey),[{action:'release',sessionId:id}]);
   assert.equal(fixture.requests.filter(r=>r.action==='prepare').length,0);
   await page.close();
 });

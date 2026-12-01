@@ -42,8 +42,10 @@ export function validateMembershipStage(node) {
 }
 const destinations = node => ['checkout', 'continue'].includes(node.type) ? []
   : node.type === 'condition' ? [...node.rules.map(rule => rule.to), node.fallback]
-    : ['source', 'start'].includes(node.type) ? [node.accept] : [node.accept, node.skip];
-const FUNNEL_TYPES = ['source', 'event', 'addon', 'membership', 'condition', 'checkout'];
+    : ['source', 'start', 'checkout_stage'].includes(node.type) ? [node.accept] : [node.accept, node.skip];
+// checkout_stage: a mid-journey checkout that pays for the items reserved
+// since the previous checkout, then continues. The final checkout stays unique.
+const FUNNEL_TYPES = ['source', 'event', 'addon', 'membership', 'condition', 'checkout_stage', 'checkout'];
 const BLOCK_TYPES = ['start', 'event', 'addon', 'membership', 'condition', 'continue'];
 
 /**
@@ -82,12 +84,16 @@ function validateGraph(graph, block) {
     if (!node || !identifier(node.id) || nodes.has(node.id)) fail('Invalid or duplicate node ID');
     if (node.type === 'link') fail(block ? 'Step blocks cannot contain other step blocks' : 'Step block links must be expanded before use');
     if (block && node.type === 'source') fail('Step blocks begin with a Start step, not a ticket purchase');
-    if (block && node.type === 'checkout') fail('Step blocks end with Continue steps, not checkout');
+    if (block && ['checkout', 'checkout_stage'].includes(node.type)) fail('Step blocks end with Continue steps, not checkout');
     if (!(block ? BLOCK_TYPES : FUNNEL_TYPES).includes(node.type)) fail('Unknown node type');
     if (node.type === 'start' && (Object.keys(node).some(field => !['id', 'type', 'accept'].includes(field)) || !identifier(node.accept))) {
       fail('Invalid Start step');
     }
     if (node.type === 'continue' && Object.keys(node).some(field => !['id', 'type'].includes(field))) fail('Invalid Continue step');
+    if (node.type === 'checkout_stage' && (Object.keys(node).some(field => !['id', 'type', 'accept', 'name'].includes(field))
+      || !identifier(node.accept) || (node.name !== undefined && (typeof node.name !== 'string' || node.name.length > 120)))) {
+      fail('Invalid mid-journey checkout step');
+    }
     const presentationIssue = funnelPresentationIssue(node);
     if (presentationIssue) fail(presentationIssue);
     nodes.set(node.id, node);
@@ -248,7 +254,7 @@ const ruleFailed = (rule, origin, implied) => rule.match === 'all'
   : unionFacts(...rule.tests.map(test => testFacts(test, false, origin, implied)));
 function edgeFacts(node, known, implied) {
   if (['checkout', 'continue'].includes(node.type)) return [];
-  if (node.type === 'start') return [[node.accept, known]];
+  if (['start', 'checkout_stage'].includes(node.type)) return [[node.accept, known]];
   if (node.type === 'condition') {
     const sorted = [...node.rules].sort((a, b) => a.priority - b.priority);
     const edges = sorted.map((rule, index) => [rule.to, unionFacts(known, ruleMatched(rule, node.id, implied),
@@ -283,9 +289,16 @@ export function evaluateFunnelRoute(graph, input) { return evaluateRoute(graph, 
 /** Administrator preview of a step block on its own; `atCheckout` means a Continue exit was reached. */
 export function evaluateFunnelBlockRoute(graph, input) { return evaluateRoute(graph, input, true); }
 
-function evaluateRoute(graph, { selections = [], decisions = {}, checkoutNow = false } = {}, block) {
+function evaluateRoute(graph, { selections = [], decisions = {}, checkoutNow = false, settledNodeIds = [], settledStageIds = [] } = {}, block) {
   const { nodes, checkoutId, terminalIds, order } = validateGraph(graph, block);
   if (typeof checkoutNow !== 'boolean') fail('Invalid checkout decision');
+  // Purchases already paid at an earlier mid-journey checkout of THIS journey.
+  // They stay on the route (and satisfy prerequisites) but are never charged again.
+  if (!Array.isArray(settledNodeIds) || settledNodeIds.some(id => !purchasing(nodes.get(id) || {}))
+    || !Array.isArray(settledStageIds) || settledStageIds.some(id => nodes.get(id)?.type !== 'checkout_stage')) {
+    fail('Invalid completed checkout');
+  }
+  const settled = new Set(settledNodeIds), settledStages = new Set(settledStageIds);
   if (!Array.isArray(selections) || selections.length > graph.nodes.length) fail('Invalid selections');
   const selected = new Map();
   for (const selection of selections) {
@@ -306,8 +319,9 @@ function evaluateRoute(graph, { selections = [], decisions = {}, checkoutNow = f
     }
     if (selected.has(id)) fail('A selected offer cannot also be skipped');
   }
+  for (const id of settled) if (!selected.has(id)) fail('Invalid completed checkout');
   const route = [], retained = new Set(), matchedRules = [], accepted = [], conflicts = new Set();
-  let current = graph.entry;
+  let current = graph.entry, stageId = null;
   const matches = test => {
     const found = [...retained].some(id => {
       const node = nodes.get(id);
@@ -321,6 +335,12 @@ function evaluateRoute(graph, { selections = [], decisions = {}, checkoutNow = f
     route.push(current);
     if (terminalIds.has(current)) break;
     if (node.type === 'start') { current = node.accept; continue; }
+    if (node.type === 'checkout_stage') {
+      // Pause for payment only when something reserved since the previous
+      // checkout is still unpaid; empty or completed stages pass through.
+      if (!settledStages.has(current) && [...retained].some(id => !settled.has(id))) { stageId = current; break; }
+      current = node.accept; continue;
+    }
     if (node.type === 'condition') {
       const rule = [...node.rules].sort((a, b) => a.priority - b.priority)
         .find(rule => rule.match === 'all' ? rule.tests.every(matches) : rule.tests.some(matches));
@@ -352,7 +372,9 @@ function evaluateRoute(graph, { selections = [], decisions = {}, checkoutNow = f
   // later purchase. Preserve potentially reachable drafts until its answer
   // resolves the route; they are NOT yet eligible for payable checkout.
   const pending = new Set();
-  if (!terminalIds.has(route.at(-1))) {
+  // At a mid-journey checkout every unpaid reservation must be on that
+  // checkout, so drafts beyond it are released rather than kept pending.
+  if (!terminalIds.has(route.at(-1)) && !stageId) {
     const possible = new Set();
     const collect = id => {
       if (possible.has(id)) return;
@@ -385,12 +407,19 @@ function evaluateRoute(graph, { selections = [], decisions = {}, checkoutNow = f
       }
     } while (changed);
   }
+  const atCheckout = terminalIds.has(route.at(-1)) || !!stageId;
+  // Membership offers belong to the checkout that ends their route segment.
+  const lastStage = route.findLastIndex((id, index) => index < route.length - 1 && nodes.get(id).type === 'checkout_stage');
   return {
     route, matchedRules, currentNodeId: route.at(-1),
-    atCheckout: terminalIds.has(route.at(-1)),
+    atCheckout,
+    checkoutStageId: stageId,
     retainedNodeIds: [...retained],
+    // Unpaid retained selections: exactly what the current checkout charges.
+    payableNodeIds: [...retained].filter(id => !settled.has(id)),
+    settledNodeIds: [...settled],
     // Accepted offers are eligibility requests only; checkout re-verifies them.
-    acceptedMembershipNodeIds: terminalIds.has(route.at(-1)) ? accepted : [],
+    acceptedMembershipNodeIds: atCheckout ? accepted.filter(id => route.indexOf(id) > lastStage) : [],
     pendingNodeIds: [...pending],
     removed: [...selected.keys()].filter(id => !retained.has(id) && !pending.has(id)).map(nodeId => ({
       nodeId, reason: conflicts.has(nodeId) ? 'These tickets are already included earlier in your selection.'

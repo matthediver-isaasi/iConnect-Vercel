@@ -410,6 +410,13 @@ export function createEventFunnelAdminHandler({ db, getContext, hasAdminAccess, 
         // Publication always expands with each block's PUBLISHED version.
         const { blocks, revisions } = await loadFunnelBlocks(db, context.tenantId, linked, { published: true });
         const graph = linked.length ? expandFunnelBlocks(definition.graph, blocks) : definition.graph;
+        if (graph.nodes.some(node => node.type === 'checkout_stage')) {
+          // Fail closed until the settlement schema is installed.
+          const staged = await db.rpc('event_funnel_staged_checkout_ready');
+          if (staged.error || staged.data !== true) {
+            fail('Mid-journey checkout steps are not available yet. Remove them or try again after the update is installed.', 409);
+          }
+        }
         const references = await validateFunnelReferences(db, context.tenantId, graph);
         const commercial = await loadPublicationSnapshot({
           db, tenantId: context.tenantId, graph, references,

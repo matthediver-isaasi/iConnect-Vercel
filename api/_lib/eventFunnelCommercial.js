@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { FunnelJourneyError } from '../../shared/eventFunnelJourney.mjs';
+import { FunnelJourneyError, funnelSourceLine } from '../../shared/eventFunnelJourney.mjs';
 import { assertRequestedTicketsReleased, loadComplexReleaseTickets } from './ticketReleaseAccess.js';
 import { funnelSimpleTickets } from '../../shared/eventFunnelCatalog.mjs';
 import { isTicketVisibleToUser, resolveTicketPrice } from './complexEventPricing.js';
@@ -213,7 +213,7 @@ export function createFunnelSelectionResolver({ db, loadAuthority = loadFunnelCo
     };
     if (!purchaser.first_name || !purchaser.last_name || !validEmail(purchaser.email)) deny('Enter the purchaser’s name and email.', 400);
     if (!member && await publicTicketEmailExists(db, owner.tenantId, purchaser.email)) deny('Please sign in before booking with a member email.');
-    const sourcePurchaser = snapshot.holds.find(hold => hold.node_id === snapshot.graph.entry)?.price_snapshot?.purchaser;
+    const sourcePurchaser = funnelSourceLine(snapshot)?.price_snapshot?.purchaser;
     if (!member && sourcePurchaser && key(purchaser) !== key({
       first_name: boundedText(sourcePurchaser.first_name), last_name: boundedText(sourcePurchaser.last_name),
       email: email(sourcePurchaser.email), organization: boundedText(sourcePurchaser.organization),

@@ -11,7 +11,7 @@ import { eventFunnelRequest, funnelSourceEvent, sortByName } from '@/lib/eventFu
 import { cn } from '@/lib/utils';
 
 const ALL = 'all', UNGROUPED = '__none', BLOCKS = '__blocks', ARCHIVED = '__archived';
-const STRUCTURAL = new Set(['checkout', 'start', 'continue']);
+const STRUCTURAL = new Set(['checkout', 'checkout_stage', 'start', 'continue']);
 const stepTotal = definition => (definition.graph?.nodes || []).filter(node => !STRUCTURAL.has(node.type)).length;
 const plural = (count, word) => `${count} ${word}${count === 1 ? '' : 's'}`;
 const shortDate = value => {

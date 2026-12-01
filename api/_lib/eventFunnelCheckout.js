@@ -1,4 +1,4 @@
-import { FunnelJourneyError, readFunnelJourney, assertFunnelCheckoutSelections } from '../../shared/eventFunnelJourney.mjs';
+import { FunnelJourneyError, readFunnelJourney, assertFunnelCheckoutSelections, funnelSourceLine } from '../../shared/eventFunnelJourney.mjs';
 import { createHash } from 'node:crypto';
 import { INVOICING_ADDRESS_KEYS } from '../../shared/invoicingAddress.js';
 import { createEventFunnelJourneyService } from './eventFunnelJourney.js';
@@ -97,12 +97,22 @@ export function createFunnelCheckoutService({ db, resolveSelection,
     async summary(owner) {
       const snapshot = await journeyService.read(owner);
       const terms = assertFunnelCommercialCompatibility(snapshot.holds);
+      // Everything already paid at earlier checkouts: show the settled
+      // currency so the "nothing more to pay" summary stays displayable.
+      if (!terms.currency && !snapshot.holds.length) terms.currency = (snapshot.settled || [])[0]?.price_snapshot?.currency || null;
       const choices = await loadChoices(db,owner.tenantId,snapshot.session.member_id || null);
       const order = await readOrder(owner);
       const training=await trainingQuote(owner);
       const discounts=await discountReady();
       return { ...terms, revision: snapshot.session.revision, expiresAt: snapshot.session.expires_at,
         serverNow: snapshot.serverNow, atCheckout: snapshot.route.atCheckout,
+        // Mid-journey checkout: pays only for the items listed here.
+        checkoutStage: snapshot.route.checkoutStageId ? { id: snapshot.route.checkoutStageId,
+          name: snapshot.graph.nodes.find(node => node.id === snapshot.route.checkoutStageId)?.name || null } : null,
+        nothingToPay: snapshot.route.atCheckout && !snapshot.route.payableNodeIds.length,
+        settledLines: (snapshot.settled || []).map(line => ({ nodeId: line.node_id, ticketId: line.ticket_id, quantity: line.quantity,
+          eventTitle: line.price_snapshot.eventTitle, ticketName: line.price_snapshot.ticketName,
+          amountMinor: funnelLineTotal(line.price_snapshot, line.quantity) })),
         // Provider contact bindings are private server authority.
         customers: choices.choices.map(({ bindings, ...choice }) => choice),
         personalAddress: choices.personalAddress || null, incomplete: choices.incomplete === true,
@@ -152,11 +162,14 @@ export function createFunnelCheckoutService({ db, resolveSelection,
       const normalized = structuredClone(snapshot);
       // Revalidate every purchase, including previously accepted optional offers,
       // without replacing held economics or acquiring any extra inventory.
+      // Only this checkout's unpaid items; earlier stages are separate orders.
+      const payable = new Set(journey.route.payableNodeIds);
       for (const selection of journey.selections.values()) {
+        if (!payable.has(selection.nodeId)) continue;
         const node = journey.nodes.get(selection.nodeId);
         const result = await resolveSelection({ owner, snapshot, node, tickets: selection.tickets,
           answers: snapshot.drafts[node.id] || {}, previousHolds: snapshot.holds.filter(hold => hold.node_id === node.id),
-          selections: [...journey.selections.values()], rereserve: false });
+          selections: [...journey.selections.values()].filter(selection => payable.has(selection.nodeId)), rereserve: false });
         if (!object(result?.answers) || !Array.isArray(result.lines)) fail('Attendee details could not be verified.');
         const held = snapshot.holds.filter(hold => hold.node_id === node.id);
         if (result.lines.length !== held.length || result.lines.some(line => {
@@ -165,7 +178,7 @@ export function createFunnelCheckoutService({ db, resolveSelection,
         })) fail('Held prices changed. Re-reserve before proceeding.','PRICE_CHANGED');
         normalized.drafts[node.id] = result.answers;
       }
-      const source = snapshot.holds.find(hold => hold.node_id === snapshot.graph.entry);
+      const source = funnelSourceLine(snapshot);
       const customer = await resolveCustomer({ db, tenantId: owner.tenantId,requestId: owner.sessionId,
         memberId: snapshot.session.member_id || null,purchaser: source.price_snapshot.purchaser,selection: command.customer });
       const accounting = snapshot.holds.find(hold => hold.price_snapshot.unitMinor > 0)?.price_snapshot.commercial?.accounting
@@ -199,6 +212,8 @@ export function createFunnelCheckoutService({ db, resolveSelection,
         purchaseOrderNumber: command.purchaseOrderNumber?.trim() || null,
         organizationId: command.trainingFundMinor ? training.organizationId : contact.provenance?.kind === 'organization' ? contact.provenance.id : null });
       plan.submissionKey = requestKey;
+      // A mid-journey checkout settles its own items and the journey continues.
+      if (journey.route.checkoutStageId) plan.stageNodeId = journey.route.checkoutStageId;
       // Accepted complimentary memberships add no charge; recipient eligibility
       // is checked here, before any payment, and re-verified on confirmation.
       plan.memberships = await resolveFunnelMemberships({ db, tenantId: owner.tenantId, snapshot, route: journey.route, plan });

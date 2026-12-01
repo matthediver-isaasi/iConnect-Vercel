@@ -15,6 +15,7 @@ export const FUNNEL_FOLLOW_UP_RELEASES = Object.freeze({
   'step-blocks': ['202712010001_event_funnel_step_blocks.sql'],
   lifecycle: ['202712050001_event_funnel_lifecycle.sql'],
   'release-adoption': ['202712060001_event_funnel_release_adoption.sql'],
+  'staged-checkout': ['202712070001_event_funnel_staged_checkout.sql'],
 });
 
 // Exact reviewed SQL for each follow-up file. A changed source must be
@@ -31,6 +32,7 @@ export const FUNNEL_FOLLOW_UP_SHA256 = Object.freeze({
   '202712010001_event_funnel_step_blocks.sql': 'cdc34b06101be465bc93d2046717d230ed87cad324ab97e3f51bf2d3799dec22',
   '202712050001_event_funnel_lifecycle.sql': '1b86e74dcdf6d50bf0099a7ac39dcd2cdffd8426949e6cd4a803e6428165ef1d',
   '202712060001_event_funnel_release_adoption.sql': '9bcac7498ed66172a51bc8ef338ef0a4ea2ef2424598d713b665064adcd3db7a',
+  '202712070001_event_funnel_staged_checkout.sql': 'f6d1bed94cc3df8e5d530f1a53b7bb629e52a49c1bd5a0ff69dd302024649e03',
 });
 
 export async function inspectManifest(directory = new URL('../supabase/migrations/', import.meta.url), release = 'base') {
