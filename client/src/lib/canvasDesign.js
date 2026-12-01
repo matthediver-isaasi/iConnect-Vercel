@@ -4175,7 +4175,6 @@ export function validateBlock(block) {
       const items = Array.isArray(c.items) ? c.items : [];
       items.forEach((t, i) => {
         if (!t?.quote || !String(t.quote).trim()) errors.push(`Testimonial #${i + 1} requires a quote.`);
-        if (!t?.author || !String(t.author).trim()) errors.push(`Testimonial #${i + 1} requires an author name.`);
         if (t?.avatarUrl && !String(t.avatarAlt || '').trim()) {
           errors.push(`Testimonial #${i + 1} avatar requires alt text.`);
         }

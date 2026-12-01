@@ -7297,7 +7297,7 @@ function TestimonialGridRender({ block, breakpoint }) {
             >
               {t.quote}
             </blockquote>
-            <figcaption
+            {(String(t.author || '').trim() || String(t.role || '').trim() || String(t.company || '').trim() || t.avatarUrl || t.companyLogoUrl) && <figcaption
               data-tg-r="tg-attribution"
               className="flex items-center gap-3 mt-auto"
               style={{
@@ -7314,16 +7314,16 @@ function TestimonialGridRender({ block, breakpoint }) {
                   className="w-10 h-10 rounded-full object-cover shrink-0"
                 />
               ) : null}
-              <div className="min-w-0 flex-1">
-                <cite style={{ fontStyle: 'normal', fontWeight: 600, color: 'var(--cb-color-on-surface, #0f172a)', display: 'block' }}>
+              {(String(t.author || '').trim() || String(t.role || '').trim() || String(t.company || '').trim()) && <div className="min-w-0 flex-1">
+                {String(t.author || '').trim() && <cite style={{ fontStyle: 'normal', fontWeight: 600, color: 'var(--cb-color-on-surface, #0f172a)', display: 'block' }}>
                   {t.author}
-                </cite>
-                {(t.role || t.company) && (
+                </cite>}
+                {(String(t.role || '').trim() || String(t.company || '').trim()) && (
                   <div className="truncate">
-                    {[t.role, t.company].filter(Boolean).join(', ')}
+                    {[t.role, t.company].filter((value) => String(value || '').trim()).join(', ')}
                   </div>
                 )}
-              </div>
+              </div>}
               {t.companyLogoUrl ? (
                 <img
                   src={t.companyLogoUrl}
@@ -7334,7 +7334,7 @@ function TestimonialGridRender({ block, breakpoint }) {
                   style={{ maxWidth: 96 }}
                 />
               ) : null}
-            </figcaption>
+            </figcaption>}
           </figure>
         ))}
       </div>
@@ -7437,7 +7437,7 @@ function TestimonialGridInspector({ block, update }) {
           renderItem={(item, idx, patch) => (
             <>
               <TextField label="Quote" multiline value={item.quote} onChange={(v) => patch({ quote: v })} testId={`testimonial-grid-${idx}-quote`} />
-              <TextField label="Author" value={item.author} onChange={(v) => patch({ author: v })} testId={`testimonial-grid-${idx}-author`} />
+              <TextField label="Author (optional)" value={item.author} onChange={(v) => patch({ author: v })} testId={`testimonial-grid-${idx}-author`} />
               <div className="grid grid-cols-2 gap-2">
                 <TextField label="Role" value={item.role} onChange={(v) => patch({ role: v })} testId={`testimonial-grid-${idx}-role`} />
                 <TextField label="Company" value={item.company} onChange={(v) => patch({ company: v })} testId={`testimonial-grid-${idx}-company`} />
