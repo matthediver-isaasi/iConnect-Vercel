@@ -17,3 +17,5 @@ Related quirk: Xero invoice creation appends "\nBooking reference: <ref>" to lin
 - Funnel publishing was also blocked while paused.
 
 Diagnose with `event_funnel_readiness()` (workersHealthy false) and `event_funnel_worker_health.seen_at`. Compare the live bundle's `VITE_VERCEL_GIT_COMMIT_SHA` with `verified_release`. Re-approval needs explicit owner consent each time; the owner approved it in chat on 2026-11-30.
+
+**Packaging rule (2026-12-01):** every new `*_event_funnel_*.sql` migration must be added as its own follow-up release with its reviewed SHA-256 in the offline release gate, or all three funnel release-check test files fail ("Unreviewed funnel migration source"). Editing a listed follow-up SQL file requires updating its pinned hash. Listing is not install approval.

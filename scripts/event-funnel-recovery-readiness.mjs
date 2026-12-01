@@ -6,6 +6,27 @@ import { pathToFileURL } from 'node:url';
 export const FUNNEL_FOLLOW_UP_RELEASES = Object.freeze({
   membership: ['202701270001_event_funnel_membership_entitlements.sql'],
   activation: ['202702040001_event_funnel_controlled_activation.sql'],
+  'ticket-routing': ['202702050001_event_funnel_ticket_routing.sql'],
+  'funnel-groups': ['202711270002_event_funnel_groups_event_links.sql'],
+  'discount-codes': ['202711270003_event_funnel_discount_codes.sql'],
+  'invoice-email': ['202711270004_event_funnel_invoice_email.sql'],
+  'event-email-scope': ['202711280001_event_funnel_event_email_scope.sql'],
+  'release-session': ['202711280002_event_funnel_release_session.sql'],
+  'step-blocks': ['202712010001_event_funnel_step_blocks.sql'],
+});
+
+// Exact reviewed SQL for each follow-up file. A changed source must be
+// re-reviewed and its hash updated here before it can be packaged.
+export const FUNNEL_FOLLOW_UP_SHA256 = Object.freeze({
+  '202701270001_event_funnel_membership_entitlements.sql': '1541810f2960f77715dd5a88a9148a6a50d2d5871d79586577ac752c9a32ca4c',
+  '202702040001_event_funnel_controlled_activation.sql': 'c08991c69902a05f74ef6af122f00fc58738d5fda8962ba62f4475f5055a2b1c',
+  '202702050001_event_funnel_ticket_routing.sql': 'cc7600655b26a626129c74ff29f110a3c251cef9cf0bca8d13a0c348018d846c',
+  '202711270002_event_funnel_groups_event_links.sql': '998c17a138ac5b5c07ae481b8040796853b17cb295deafa3e090406210761c1b',
+  '202711270003_event_funnel_discount_codes.sql': '1265537a2966e72202984c0be36d879eb38ef20c4a3b0b02a561b09a1f0e3875',
+  '202711270004_event_funnel_invoice_email.sql': '067109f73b10629e6beb81b4ad8b457e6c5e7f18fbfc12f3055fcc6359e2b7e0',
+  '202711280001_event_funnel_event_email_scope.sql': 'af64c52800d1165dd7dfab8653abe9216cf9bc897ae90ea33605e534ea08b0cc',
+  '202711280002_event_funnel_release_session.sql': '2b51292d37e94b32ad85526753e280a9d26ec4baeac1966339a8b675f816efc6',
+  '202712010001_event_funnel_step_blocks.sql': 'a33c8cac94f2307ae61ceeb662a4b4411f2b413d59c1e8ccbdd7c5ef271916db',
 });
 
 export async function inspectManifest(directory = new URL('../supabase/migrations/', import.meta.url), release = 'base') {
@@ -28,9 +49,12 @@ export async function inspectManifest(directory = new URL('../supabase/migration
   for (const file of files) {
     const sql = await readFile(new URL(file, directory), 'utf8');
     const version = file.split('_')[0];
+    const sha256 = createHash('sha256').update(sql).digest('hex');
+    if (release !== 'base' && FUNNEL_FOLLOW_UP_SHA256[file] !== sha256) {
+      throw new Error(`Reviewed funnel migration changed: ${file}`);
+    }
     entries.push({
-      file, version,
-      sha256: createHash('sha256').update(sql).digest('hex'),
+      file, version, sha256,
       collisions: names.filter(name => name !== file && name.startsWith(`${version}_`) && name.endsWith('.sql')),
     });
   }

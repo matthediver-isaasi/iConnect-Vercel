@@ -73,3 +73,27 @@ test('offline package preserves SQL bytes, records identities and refuses overwr
     await rm(root, { recursive: true, force: true });
   }
 });
+
+test('every follow-up release is hash-pinned and packages to a free deployment version', async () => {
+  const { FUNNEL_FOLLOW_UP_RELEASES, FUNNEL_FOLLOW_UP_SHA256 } = await import('./event-funnel-recovery-readiness.mjs');
+  const existing = await readdir(new URL('../supabase/migrations/', import.meta.url));
+  const versions = new Set();
+  for (const [release, files] of Object.entries(FUNNEL_FOLLOW_UP_RELEASES)) {
+    const entries = await inspectManifest(undefined, release);
+    assert.deepEqual(entries.map(entry => entry.file), files);
+    for (const entry of followUpDeploymentManifest(entries, release)) {
+      assert.equal(entry.sha256, FUNNEL_FOLLOW_UP_SHA256[entry.file]);
+      assert.match(entry.deploymentVersion, /^\d{14}$/);
+      assert.ok(!versions.has(entry.deploymentVersion));
+      versions.add(entry.deploymentVersion);
+      assert.ok(!existing.some(name => name.startsWith(`${entry.deploymentVersion}_`)));
+    }
+  }
+  const root = await mkdtemp(path.join(tmpdir(), 'funnel-hash-pin-'));
+  try {
+    const file = FUNNEL_FOLLOW_UP_RELEASES['step-blocks'][0];
+    const { writeFile } = await import('node:fs/promises');
+    await writeFile(path.join(root, file), '-- changed after review\n');
+    await assert.rejects(inspectManifest(new URL(`file://${root}/`), 'step-blocks'), /Reviewed funnel migration changed/);
+  } finally { await rm(root, { recursive: true, force: true }); }
+});

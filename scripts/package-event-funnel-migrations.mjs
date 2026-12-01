@@ -37,8 +37,8 @@ export async function packageFunnelMigrations(output, { release = 'base' } = {})
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   if (![3, 4].includes(process.argv.length) || process.argv[2].startsWith('--')
-    || (process.argv[3] && !/^--release=[a-z]+$/.test(process.argv[3]))) {
-    throw new Error('Usage: node scripts/package-event-funnel-migrations.mjs <new-output-directory> [--release=membership|activation]');
+    || (process.argv[3] && !/^--release=[a-z]+(?:-[a-z]+)*$/.test(process.argv[3]))) {
+    throw new Error('Usage: node scripts/package-event-funnel-migrations.mjs <new-output-directory> [--release=<follow-up release name>]');
   }
   const receipt = await packageFunnelMigrations(process.argv[2], { release: process.argv[3]?.split('=')[1] || 'base' });
   console.log(JSON.stringify({ count: receipt.migrations.length, notice: receipt.notice }));

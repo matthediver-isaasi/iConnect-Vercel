@@ -102,6 +102,13 @@ node scripts/package-event-funnel-migrations.mjs /tmp/funnel-membership-package 
 node scripts/package-event-funnel-migrations.mjs /tmp/funnel-activation-package --release=activation
 ```
 
+Later additions (ticket-routing, funnel-groups, discount-codes, invoice-email,
+event-email-scope, release-session, step-blocks) are listed as separate
+follow-up releases in `scripts/event-funnel-recovery-readiness.mjs`. Each
+follow-up file is pinned to its reviewed SHA-256 there; packaging refuses a
+changed file until it is re-reviewed and the hash is updated. Listing a release
+is not approval to install it.
+
 Never use the base installer to apply these additions. No automatic migration
 step or generic source-directory push is permitted.
 
