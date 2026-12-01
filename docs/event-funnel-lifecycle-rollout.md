@@ -2,9 +2,11 @@
 
 ## Status
 
-Prepared and tested on disposable PostgreSQL only. **Not installed on DEST or
-SOURCE.** Publishing application code does not install this external Supabase
-migration. Owner approval of the exact SQL and hash is required before installation.
+**Installed on verified DEST (`lvmzliemqnieeoruhkik`) on 2026-12-01 with explicit
+owner approval of the exact SQL and hash below. SOURCE was untouched. Do not
+replay.** Matching application code still needs publishing; the signed-in live
+library has not been verified. Publishing code does not install external
+Supabase migrations or independently approve the funnel release gate.
 
 Source: `supabase/migrations/202712050001_event_funnel_lifecycle.sql`
 
@@ -15,6 +17,38 @@ version `20271205120001`. Do not replay historical funnel migrations or apply th
 whole migration directory. Prerequisites are the installed funnel base, ticket
 routing, groups/event links and step-block releases. The generic base installer
 is not an installer for this follow-up.
+
+## Installation evidence
+
+- DEST was independently identified by the managed project reference and the
+  pinned tenant identity in SQL and REST. Project status was `ACTIVE_HEALTHY`.
+  Installed prerequisites included the block-reference `FOR SHARE` guard,
+  immutable version trigger and definition RLS.
+- Pre-change position: `2026-12-01T14:19:58.840287Z`,
+  WAL `35C/9803D6B8`. The owner had previously reported two-minute PITR;
+  backup availability was not independently reverified and no restore test or
+  separate backup was performed for this installation.
+- The migration ran as one guarded DO statement through managed Supabase
+  migration access, with an advisory schema lock, two-second lock timeout,
+  destination/prerequisite checks, a no-replay guard and privilege verification.
+  A deliberate final exception completed the rollback rehearsal. A subsequent
+  read confirmed the archive column, lifecycle function and history entries
+  were all absent and the definition checksum was unchanged.
+- The approved statement was then committed once, recorded as packaged version
+  `20271205120001` and provider version `20261201142112`, both named
+  `event_funnel_lifecycle`. Post-install verification completed at
+  `2026-12-01T14:21:28.867446Z`.
+- All 8 definition records (excluding the new null column), 14 immutable
+  versions and 3 event links retained their pre-install checksums. Counts
+  remained 32 sessions and 5 orders. No funnel was archived or deleted:
+  `archived_at` was null for all definitions.
+- Verified the nullable `timestamptz` column, enabled delete trigger, service-role
+  execution/read grants and denial of execution to anon/authenticated.
+  Read-only REST checks returned HTTP 200 for the archive column and confirmed
+  the lifecycle RPC in PostgREST's OpenAPI schema; no lifecycle RPC was invoked.
+- No event, booking, purchase, email, provider or rollout-flag operation was
+  performed. No application deployment occurred. Local preview remains blocked
+  by its legacy SOURCE tenant configuration, not a verified signed-in page.
 
 ## Behaviour
 
