@@ -1,0 +1,15 @@
+---
+name: Event funnel staged (mid-journey) checkout policy
+description: Owner decisions for adding checkout steps partway through a funnel so different payers can pay for different items.
+---
+Owner-approved rules (2026-12-01) for mid-journey checkout steps:
+
+- A paid mid-journey checkout stands even if the customer abandons the rest of the journey.
+- Items bought at an earlier checkout in the SAME journey satisfy later prerequisites (relaxes the old "same-checkout only" rule just for this case; purchases outside the journey still don't count).
+- After a mid-journey checkout, the next reserved items get a fresh fixed reservation timer (still never extended by ordinary edits).
+- Confirmation emails go out after each checkout, not one at the end.
+- Assumed (stated to owner, not objected): each checkout is its own order with its own payment method/billing/PO/discount code; earlier-paid items are locked in the journey; final checkout remains mandatory; refunds/cancellations are per order.
+
+**Why:** motivating case is a company paying for event tickets while the attendee pays personally for linked social events (dinners).
+
+**How to apply:** never let a later order's refund/cancel/invoice touch an earlier order's allocations; a session can have several settled orders but only one open one at a time.

@@ -198,3 +198,4 @@
 - [Print Hub service](print-hub-service.md) / [protocol](print-station-protocol.md) — renderer drift and isolated socket tests; realtime is wake-up only.
 - [News slugs not unique](news-slug-duplicates.md) — draft copies can share a published slug; filter visibility before choosing a row.
 - [Funnel release adoption](funnel-release-adoption.md) — production funnel workers auto-adopt new commits; manual re-verify only when workers off or schema incomplete.
+- [Funnel staged checkout policy](event-funnel-staged-checkout.md) — mid-journey checkouts: paid stages stand, same-journey prereqs count, fresh timer, per-checkout emails.
