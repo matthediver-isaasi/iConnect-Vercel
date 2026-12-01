@@ -74,7 +74,7 @@ test("scheduled dynamic monthly plans use normal collection history without annu
   function render(policy) {
     const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } });
     client.setQueryData(["member-membership", memberId], {
-      config: { name: "Test structure", billing_period: "annual", currency: "GBP" },
+      config: { name: "Test structure", billing_period: "annual", currency: "GBP", start_mode: "fixed_date" },
       currentCommitments: [{ ...commitment, collectionPolicy: policy,
         mandatePresentation: { mandateStatus: "active", awaitingFirstPayment: true, collectionHeld: false } }],
       currentYearCost: { membershipYear: "2026/2027", yearNumber: 1, annualCost: 120 },
@@ -326,6 +326,7 @@ test("paid historical snapshot is visibly read-only and exposes no pricing contr
             source: "paid_history",
             currency: "GBP",
             billing_period: "annual",
+            start_mode: "fixed_date",
           },
           pricingCapability: {
             mode: "historical_read_only",

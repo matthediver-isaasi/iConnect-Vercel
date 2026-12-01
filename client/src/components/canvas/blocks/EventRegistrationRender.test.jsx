@@ -15,6 +15,8 @@ globalThis.Element = dom.window.Element;
 globalThis.Node = dom.window.Node;
 globalThis.MutationObserver = dom.window.MutationObserver;
 globalThis.getComputedStyle = dom.window.getComputedStyle;
+globalThis.requestAnimationFrame = dom.window.requestAnimationFrame ?? ((callback) => setTimeout(() => callback(Date.now()), 0));
+globalThis.cancelAnimationFrame = dom.window.cancelAnimationFrame ?? ((handle) => clearTimeout(handle));
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 
 const resizeObservers = new Set();

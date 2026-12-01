@@ -34,7 +34,7 @@ const mod = new Module(`${process.cwd()}/opportunity-org-fixture.cjs`);
 mod.paths = Module._nodeModulePaths(process.cwd());
 const dom = new JSDOM("<div id='root'></div>", { url: "https://fixture.invalid" });
 Object.assign(globalThis, { window: dom.window, document: dom.window.document,
-  HTMLElement: dom.window.HTMLElement, IS_REACT_ACT_ENVIRONMENT: true });
+  HTMLElement: dom.window.HTMLElement, getComputedStyle: dom.window.getComputedStyle, IS_REACT_ACT_ENVIRONMENT: true });
 Object.defineProperty(globalThis, "navigator", { value: dom.window.navigator, configurable: true, writable: true });
 mod._compile(result.outputFiles[0].text, mod.id);
 const React = mod.require("react");
@@ -45,7 +45,7 @@ test("dialog loads every status and page, creates with non-live organisation/con
   const { createRoot } = mod.require("react-dom/client");
   const { act } = React;
   const root = createRoot(document.getElementById("root"));
-  const client = new QueryClient({ defaultOptions: { mutations: { retry: false, gcTime: 0 } } });
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity }, mutations: { retry: false, gcTime: 0 } } });
   const originalFetch = globalThis.fetch;
   const rows = Array.from({ length: 1002 }, (_, i) => ({
     id: `org-${String(i).padStart(4, "0")}`, name: i < 1001 ? "Same name" : "Z organisation",

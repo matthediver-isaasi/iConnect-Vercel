@@ -301,6 +301,6 @@ test('actual inspector selector onChange saves composite values and clears the A
     assert.doesNotMatch(html, /Wrong category/);
   }
   assert.doesNotMatch(editorHtml, /href=/);
-  assert.match(publicHtml, /href="\/Events\/right-event"/);
+  assert.match(publicHtml, /href="\/EventDetails\?id=right"/);
   harness.unmount(root);
 });

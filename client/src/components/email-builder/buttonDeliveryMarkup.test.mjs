@@ -13,6 +13,7 @@ globalThis.HTMLElement = dom.window.HTMLElement;
 globalThis.Element = dom.window.Element;
 globalThis.Node = dom.window.Node;
 const { designToHtml } = await import('./mjmlConverter.js');
+const { isStandaloneCampaignPreferencePlaceholder } = await import('../../../../api/_lib/campaignEmailComposition.js');
 
 const campaignSource = await readFile(
   new URL('../../../../api/_lib/campaignService.js', import.meta.url),
@@ -40,13 +41,13 @@ const campaignTransforms = vm.runInNewContext(`
   const htmlSlotToPlainText = value => value;
   ${sourceBetween('export function getTenantBaseUrl', 'async function enrichCampaignCounts')}
   ${sourceBetween('export function generateTrackingToken', '// Helper to fetch all members')}
-  ${sourceBetween('export function encodeSlotValueForHtml', 'function parseCampaignDesign')}
-  ${sourceBetween('const EVENT_QR_BLOCK_RE', 'function buildQrReqFromHost')}
+  ${sourceBetween('export function encodeSlotValueForHtml', 'function buildQrReqFromHost')}
   ({ rewriteLinksForTracking, applyDynamicSlotValues, stripHiddenDynamicRegions });
 `, {
   Buffer,
   encodeURIComponent,
   Set,
+  isStandaloneCampaignPreferencePlaceholder,
 });
 
 const currentButtonSource = converterSource.slice(

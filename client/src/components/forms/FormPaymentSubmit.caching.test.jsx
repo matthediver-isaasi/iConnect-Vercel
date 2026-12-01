@@ -175,7 +175,7 @@ test('inline Stripe completion stores the verified paid receipt for refresh', as
   const paidDone = new Promise((resolve) => { resolvePaid = resolve; });
   window.Stripe = () => ({
     elements: () => ({
-      create: () => ({ mount() {} }),
+      create: () => ({ mount() {}, on() {} }),
       submit: async () => ({}),
     }),
     confirmPayment: async () => ({
@@ -376,7 +376,7 @@ test('inline confirm unmount plus SPA navigation cannot write a receipt to the n
   const confirmResponse = new Promise((resolve) => { resolveConfirmResponse = resolve; });
   window.Stripe = () => ({
     elements: () => ({
-      create: () => ({ mount() {} }),
+      create: () => ({ mount() {}, on() {} }),
       submit: async () => ({}),
     }),
     confirmPayment: async () => ({
@@ -477,7 +477,7 @@ test('repeated inline completion clicks serialize the shared confirm request', a
   const paid = [];
   window.Stripe = () => ({
     elements: () => ({
-      create: () => ({ mount() {} }),
+      create: () => ({ mount() {}, on() {} }),
       submit: async () => ({}),
     }),
     confirmPayment: async () => ({
@@ -666,7 +666,7 @@ for (const scenario of [
     window.addEventListener('error', onError);
     window.addEventListener('unhandledrejection', onError);
     window.Stripe = () => ({
-      elements: () => ({ create: () => ({ mount() {} }), submit: async () => ({}) }),
+      elements: () => ({ create: () => ({ mount() {}, on() {} }), submit: async () => ({}) }),
       confirmPayment: async () => {
         calls.push('stripe-confirm');
         return { paymentIntent: { id: 'pi_mock_only', status: 'succeeded' } };

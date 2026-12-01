@@ -1,6 +1,7 @@
 import { after, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { JSDOM } from 'jsdom';
+import '../test-fixtures/ignoreCssImports.mjs';
 
 const dom = new JSDOM('<!doctype html><html><body></body></html>', {
   url: 'http://localhost/forms/empty-card',
@@ -28,6 +29,10 @@ Object.assign(globalThis, {
   IS_REACT_ACT_ENVIRONMENT: true,
 });
 Object.defineProperty(globalThis, "navigator", { value: window.navigator, configurable: true, writable: true });
+globalThis.CustomEvent = window.CustomEvent;
+window.ResizeObserver = globalThis.ResizeObserver;
+window.requestAnimationFrame ??= (callback) => setTimeout(() => callback(Date.now()), 0);
+window.cancelAnimationFrame ??= (handle) => clearTimeout(handle);
 
 const React = (await import('react')).default;
 globalThis.React = React;
@@ -226,7 +231,7 @@ async function runDynamicProjectionScenario({ layout, embedded }) {
             : React.createElement(
               LayoutContext.Provider,
               { value: layoutValue },
-              React.createElement(FormViewPage, { slug: activeForm.slug }),
+              React.createElement(MemoryRouter, { initialEntries: [`/forms/${activeForm.slug}`] }, React.createElement(FormViewPage, { slug: activeForm.slug })),
             ),
         ),
       );
@@ -353,10 +358,35 @@ async function runDynamicProjectionScenario({ layout, embedded }) {
       false,
       () => !!container.querySelector('[data-testid="repeatable-empty-container-people"]'),
     );
+    const hiddenRow = container.querySelector(
+      '[data-testid="repeatable-empty-container-people"] [data-testid="repeatable-row-people-0"]',
+    );
+    assert.ok(hiddenRow, 'the hidden container keeps the retained row mounted for its resolver');
+    assert.equal(
+      hiddenRow.querySelector('input[type="text"]'),
+      null,
+      'hidden sibling fields are projected out while the container is hidden',
+    );
+
+    if (layout === 'card_swipe') {
+      await clickButton('Previous');
+    }
+    await selectScope('scope-available');
+    if (layout === 'card_swipe') {
+      await clickButton('Next');
+    }
+    await settleAvailability(
+      availability,
+      'scope-available',
+      [{ id: 'org-1', name: 'One Organisation' }],
+      false,
+      () => !container.querySelector('[data-testid="repeatable-empty-container-people"]')
+        && !!container.querySelector('[data-testid="repeatable-row-people-0"] input[type="text"]'),
+    );
     const notesInput = container.querySelector(
       '[data-testid="repeatable-row-people-0"] input[type="text"]',
     );
-    assert.ok(notesInput, 'the retained sibling field remains mounted in the hidden probe');
+    assert.ok(notesInput, 'the restored container renders the retained sibling field');
     assert.equal(notesInput.value, 'Retained dynamic row');
   } finally {
     publicClient.getForm = originalGetForm;
@@ -395,7 +425,7 @@ test('standalone card reaches submit when its only repeatable field is hidden', 
           React.createElement(
             LayoutContext.Provider,
             { value: layoutValue },
-            React.createElement(FormViewPage, { slug: form.slug }),
+            React.createElement(MemoryRouter, { initialEntries: [`/forms/${form.slug}`] }, React.createElement(FormViewPage, { slug: form.slug })),
           ),
         ),
       );

@@ -38,7 +38,7 @@ for (const joining of [false,true]) test(`admin can select, save and clear ${joi
   }
   await act(async()=>Simulate.change(host.querySelector('select'),{target:{value:'form'}}));
   await act(async()=>Simulate.submit(host.querySelector('form')));await settle();
-  assert.deepEqual(posts[0],{...(!joining ? {mode:'questionnaire'} : {}),formId:'form',expectedRevision:0});
+  assert.deepEqual(posts[0],{...(!joining ? {mode:'questionnaire',postGraceFormId:null} : {}),formId:'form',expectedRevision:0});
   assert.match(host.textContent,/journey saved/);
   conflict=true;await act(async()=>Simulate.submit(host.querySelector('form')));await settle();
   assert.match(host.querySelector('[role="alert"]').textContent,/Settings changed/);

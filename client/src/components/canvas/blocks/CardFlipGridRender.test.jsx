@@ -17,6 +17,8 @@ globalThis.DocumentFragment = dom.window.DocumentFragment;
 globalThis.CustomEvent = dom.window.CustomEvent;
 globalThis.MutationObserver = dom.window.MutationObserver;
 globalThis.getComputedStyle = dom.window.getComputedStyle;
+globalThis.requestAnimationFrame = dom.window.requestAnimationFrame ?? ((callback) => setTimeout(() => callback(Date.now()), 0));
+globalThis.cancelAnimationFrame = dom.window.cancelAnimationFrame ?? ((handle) => clearTimeout(handle));
 const resizeObservers = new Set();
 globalThis.ResizeObserver = class ResizeObserver {
   constructor(callback) {
