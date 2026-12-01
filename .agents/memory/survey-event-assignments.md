@@ -170,3 +170,14 @@ revision fences, not just equality checks on email or a booking fingerprint.
 Invalidate stale associations and require reconfirmation. The mounted form may
 retain its original schema through transition state: refresh invitation metadata
 separately, without replacing answers or mixing different published versions.
+
+## Invitation provenance and prior participation
+Each invitation sender keeps its own delivery evidence; a credential is usable only once its own delivery is accepted, and one sender's delivery must never stand in for another's. A new sender kind must be recognised at every database redemption point, not only in JS.
+
+**Why:** a kind known only to JS mints links that fail at submission, or lets a UUID from one ledger authorise another.
+
+"Already responded" must consider every response route, not just invitation completion: invitation responses use a booking-scoped respondent key that never collides with an ordinary-link response. form_submission has no member column; identified responses carry the normalised respondent email.
+
+**Why:** checking only invitation completion let an attendee who answered via the member link receive a fresh link and answer twice.
+
+**How to apply:** resends are explicit admin choices based on any earlier accepted send, never automatic; preview never mints links.

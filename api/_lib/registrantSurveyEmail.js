@@ -1,8 +1,7 @@
-import { createHash } from 'node:crypto';
-import { assignmentWindowState } from './surveyAssignment.js';
+import { createHash, createHmac } from 'node:crypto';
+import { assignmentWindowState, respondentKeyInput } from './surveyAssignment.js';
 import { isFormScheduleAvailable } from './formAvailability.js';
 import { surveyLifecycleState } from './surveyLifecycleState.js';
-import { getTenantTrustedBaseUrl } from './publicBaseUrl.js';
 import { resolveInheritedPolicy } from './attendancePolicy.js';
 
 const checked = result => { if (result.error) throw new Error('Survey or attendance details could not be verified. Please retry.'); return result.data; };
@@ -42,7 +41,7 @@ export async function loadRegistrantSurveyEvent(db, tenantId, eventId, source) {
       ? checked(await db.from('survey_version').select('id').eq('tenant_id', tenantId)
         .eq('form_id', assignment.form_id).eq('version_number', version).maybeSingle()) : null;
     if (surveyAcceptsResponses(form, assignment, published)) surveys.push({
-      id: assignment.id, name: form.name, token: assignment.token,
+      id: assignment.id, name: form.name, token: assignment.token, form_id: assignment.form_id,
       requires_login: assignment.access_mode === 'authenticated',
     });
   }
@@ -75,14 +74,85 @@ export async function resolveRegistrantSurveyEmail(db, tenantId, input) {
   if (tracking && !attended) throw new Error('Attendance has not been verified for this registrant. A survey invitation cannot be sent.');
   const recipient = String(booking.attendee_email || '').trim().toLowerCase();
   if (!/^[^\s<>@,;]+@[^\s<>@,;]+\.[^\s<>@,;]+$/.test(recipient)) throw new Error('The registrant does not have a valid email address.');
-  const tenant = checked(await db.from('tenant').select('name,slug,domain').eq('id', tenantId).maybeSingle());
+  const tenant = checked(await db.from('tenant').select('id,name,slug,domain').eq('id', tenantId).maybeSingle());
   if (!tenant?.slug) throw new Error('The event organisation could not be verified.');
-  const url = `${getTenantTrustedBaseUrl(null, tenant)}/survey/${encodeURIComponent(survey.token)}`;
-  const name = [booking.attendee_first_name, booking.attendee_last_name].filter(Boolean).join(' ') || 'attendee';
+  // Read-only: preview never creates entitlements, credentials or deliveries.
+  const entitlement = checked(await db.from('certificate_survey_entitlement').select('completed_at,revoked_at')
+    .eq('tenant_id', tenantId).eq('booking_source', source).eq('booking_id', booking.id)
+    .eq('assignment_id', survey.id).maybeSingle());
+  if (entitlement?.revoked_at) throw new Error('This registrant\'s survey invitation has been withdrawn.');
+  // A response through ANY route (invitation, member link, anonymous
+  // completion ledger) counts, so a new link never enables a second answer.
+  const completed = !!entitlement?.completed_at
+    || await hasPriorSurveyParticipation(db, { tenantId, formId: survey.form_id, assignmentId: survey.id, recipient });
+  const deliveries = () => db.from('registrant_survey_delivery').select('status,created_at')
+    .eq('tenant_id', tenantId).eq('booking_source', source).eq('booking_id', booking.id)
+    .eq('assignment_id', survey.id).order('created_at', { ascending: false });
+  // Unresolved attempts block sending; any earlier accepted email (even if a
+  // later resend failed) still makes the next send an explicit resend.
+  const unresolved = checked(await deliveries().in('status', ['pending', 'unknown']).limit(1))?.[0] || null;
+  const lastAccepted = checked(await deliveries().eq('status', 'accepted').limit(1))?.[0] || null;
+  const details = {
+    name: [booking.attendee_first_name, booking.attendee_last_name].filter(Boolean).join(' ') || 'attendee',
+    eventTitle: context.event.title, surveyName: survey.name, tenantName: tenant.name,
+  };
   const subject = `Share your feedback: ${context.event.title}`.replace(/[\r\n]/g, ' ');
-  const text = `Hello ${name},\n\nPlease share your feedback on ${context.event.title} by completing ${survey.name}.\n\n${url}\n\n${survey.requires_login ? 'Please sign in with your member account to respond.\n\n' : ''}Thank you,\n${tenant.name || 'The events team'}`;
-  const e = escapeSurveyEmail;
-  const html = `<div style="font-family:Arial,sans-serif;line-height:1.6"><p>Hello ${e(name)},</p><p>Please share your feedback on <strong>${e(context.event.title)}</strong> by completing ${e(survey.name)}.</p><p><a href="${e(url)}">Complete the survey</a></p>${survey.requires_login ? '<p>Please sign in with your member account to respond.</p>' : ''}<p>Thank you,<br>${e(tenant.name || 'The events team')}</p></div>`;
+  // The preview shows a placeholder: the personal link only exists once sent.
+  const { html, text } = renderRegistrantSurveyMessage({ ...details, url: null, completed });
   return { recipient, subject, html, text, attendance_verified: attended, attendance_warning: !tracking,
-    fingerprint: surveyEmailFingerprint({ recipient, subject, html, tracking, attended, assignment: survey.id }) };
+    already_responded: completed, personal_link: true,
+    previous_delivery: unresolved ? { status: unresolved.status, sent_at: unresolved.created_at }
+      : lastAccepted ? { status: 'accepted', sent_at: lastAccepted.created_at } : null,
+    fingerprint: surveyEmailFingerprint({ recipient, subject, html, tracking, attended, assignment: survey.id, completed }),
+    // Server-only send context; the handler strips these before responding.
+    render: url => ({ subject, ...renderRegistrantSurveyMessage({ ...details, url, completed }) }),
+    invitation: { tenant, eventId, eventType: source === 'complex' ? 'complex_event' : 'event',
+      bookingSource: source, bookingId: booking.id, assignmentId: survey.id, completed },
+  };
+}
+
+// Respondent key used by ordinary (non-invitation) once-only responses.
+export function plainRespondentKey(tenantId, formId, assignmentId, recipient) {
+  if (!process.env.SESSION_SECRET) throw new Error('Survey duplicate checks are not configured. No email was sent.');
+  return createHmac('sha256', process.env.SESSION_SECRET)
+    .update(respondentKeyInput(tenantId, formId, assignmentId, recipient)).digest('hex');
+}
+
+// Read-only. Anonymous answers stay unlinked: only the separate completion
+// ledger and identified submission metadata are consulted, never answers.
+export async function hasPriorSurveyParticipation(db, { tenantId, formId, assignmentId, recipient }) {
+  if (!formId) throw new Error('Survey or attendance details could not be verified. Please retry.');
+  const completion = checked(await db.from('survey_completion').select('id').eq('tenant_id', tenantId)
+    .eq('form_id', formId).eq('assignment_id', assignmentId).eq('recipient_email', recipient).limit(1));
+  if (completion?.length) return true;
+  const responses = () => db.from('form_submission').select('id').eq('tenant_id', tenantId)
+    .eq('form_id', formId).eq('survey_assignment_id', assignmentId);
+  const keyed = checked(await db.from('form_submission').select('id').eq('tenant_id', tenantId).eq('form_id', formId)
+    .eq('survey_respondent_key', plainRespondentKey(tenantId, formId, assignmentId, recipient)).limit(1));
+  if (keyed?.length) return true;
+  // Identified responses (including signed-in members) persist the
+  // normalised respondent email; form_submission has no member column.
+  const byEmail = checked(await responses().eq('submitted_by_email', recipient).limit(1));
+  return !!byEmail?.length;
+}
+
+export const SURVEY_LINK_PLACEHOLDER = '[Personal survey link — created when this email is sent]';
+// A personal link carries the attendee's invitation, so it works without a
+// portal account. An attendee who has already answered gets no new link.
+export function renderRegistrantSurveyMessage({ name, eventTitle, surveyName, tenantName, url, completed }) {
+  const e = escapeSurveyEmail;
+  const signoff = tenantName || 'The events team';
+  if (completed) {
+    return {
+      text: `Hello ${name},\n\nWe have already received your response to ${surveyName} for ${eventTitle}. Thank you — there is nothing more you need to do.\n\nThank you,\n${signoff}`,
+      html: `<div style="font-family:Arial,sans-serif;line-height:1.6"><p>Hello ${e(name)},</p><p>We have already received your response to ${e(surveyName)} for <strong>${e(eventTitle)}</strong>. Thank you — there is nothing more you need to do.</p><p>Thank you,<br>${e(signoff)}</p></div>`,
+    };
+  }
+  const link = url
+    ? `<a href="${e(url)}">Complete the survey</a>`
+    : `<span style="color:#555">${e(SURVEY_LINK_PLACEHOLDER)}</span>`;
+  return {
+    text: `Hello ${name},\n\nPlease share your feedback on ${eventTitle} by completing ${surveyName}.\n\n${url || SURVEY_LINK_PLACEHOLDER}\n\nThis link is personal to you, so please do not forward it. You do not need to sign in to respond.\n\nThank you,\n${signoff}`,
+    html: `<div style="font-family:Arial,sans-serif;line-height:1.6"><p>Hello ${e(name)},</p><p>Please share your feedback on <strong>${e(eventTitle)}</strong> by completing ${e(surveyName)}.</p><p>${link}</p><p>This link is personal to you, so please do not forward it. You do not need to sign in to respond.</p><p>Thank you,<br>${e(signoff)}</p></div>`,
+  };
 }

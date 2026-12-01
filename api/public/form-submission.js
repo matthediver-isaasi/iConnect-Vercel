@@ -23,6 +23,7 @@ import {
 import { scoreSubmission, redactIdentityAnswers, anonymizeSubmissionRecord, activeVersionNumber } from '../_lib/surveyScoring.js';
 import { createHmac } from 'node:crypto';
 import { assignmentSubmissionRejection, respondentKeyInput, requiresAssignmentLink } from '../_lib/surveyAssignment.js';
+import { hasPriorSurveyParticipation } from '../_lib/registrantSurveyEmail.js';
 import { resolveCertificateSurveyGrant, resolveCertificateSurveyGrantState, certificateSurveyTokenHash } from '../_lib/certificateSurveyGrants.js';
 import { acceptAnonymousSurveyCompletion } from '../_lib/anonymousSurveyCompletion.js';
 import { isSurveyInvitationConflict, surveySubmissionDiagnostic } from '../_lib/surveySubmissionErrors.js';
@@ -408,6 +409,20 @@ export default async function handler(req, res, dependencies = {}) {
       if (certificateInvitationSideEffectRejection(form, req.body,
         hasCurrentSetProcessing, prefill_organization_id)) {
         return res.status(403).json({ error: 'Certificate survey invitations cannot perform other form actions' });
+      }
+      // Send Survey links can reach attendees who already answered through
+      // the ordinary assignment link; that response must still count once.
+      if (certificateInvitation.status === 'active' && certificateInvitation.credential?.registrant_delivery_id) {
+        let answered;
+        try {
+          answered = await (dependencies.hasPriorSurveyParticipation || hasPriorSurveyParticipation)(supabase, {
+            tenantId: tenantData.id, formId: form.id, assignmentId: invitationAssignment.id,
+            recipient: certificateInvitation.grant.recipient_email,
+          });
+        } catch {
+          return res.status(503).json({ error: 'Your previous responses could not be checked. Please try again.' });
+        }
+        if (answered) return res.status(409).json({ error: 'You have already responded to this survey.', duplicate: true });
       }
     }
     if (form.require_authentication) {

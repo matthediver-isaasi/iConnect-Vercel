@@ -9,8 +9,10 @@ import { Simulate } from "react-dom/test-utils";
 import { JSDOM } from "jsdom";
 const require = Module.createRequire(import.meta.url);
 const dom = new JSDOM("<html><body></body></html>", { url: "https://test.example" });
-Object.assign(globalThis, { window: dom.window, document: dom.window.document, navigator: dom.window.navigator,
+Object.assign(globalThis, { window: dom.window, document: dom.window.document,
   HTMLElement: dom.window.HTMLElement, IS_REACT_ACT_ENVIRONMENT: true });
+// Newer Node versions expose a getter-only global navigator.
+Object.defineProperty(globalThis, "navigator", { value: dom.window.navigator, configurable: true });
 after(() => dom.window.close());
 const bundle = await build({
   entryPoints: ["client/src/components/events/RegistrationBulkActionDialog.jsx"],
@@ -91,6 +93,34 @@ test("survey preview excludes ineligible rows and requires attendance acknowledg
     assert.equal(sends[0].acknowledge_unverified, true);
     assert.ok(sends[0].request_id);
     assert.equal(button(view.host, "Confirm and send").disabled, true);
+  } finally { await view.close(); }
+});
+
+test("previously sent attendees are only resent after an explicit, labelled choice", async () => {
+  const calls = [];
+  globalThis.fetch = async (url, options) => {
+    if (!options.body) return reply({ tracking: true, surveys: [{ id: "survey", name: "Feedback" }] });
+    const input = JSON.parse(options.body); calls.push(input);
+    if (input.action === "send") return reply({ sent: true });
+    return input.booking_source === "complex"
+      ? reply({ fingerprint: "fp2", subject: "Feedback", recipient: "bob@example.test", html: "<p>Preview</p>", previous_delivery: { status: "unknown" } })
+      : reply({ fingerprint: "fp", subject: "Feedback", recipient: "alice@example.test", html: "<p>Preview</p>",
+        already_responded: true, previous_delivery: { status: "accepted", sent_at: "2026-11-01T00:00:00Z" } });
+  };
+  const view = await mount("survey");
+  try {
+    await click(button(view.host, "Review recipients"));
+    assert.match(view.host.textContent, /still unconfirmed/);
+    assert.match(view.host.textContent, /Already sent on/);
+    assert.match(view.host.textContent, /Already responded/);
+    assert.match(view.host.textContent, /Resend to 1 attendee who was already sent this survey/);
+    assert.equal(button(view.host, "Confirm and send").disabled, true);
+    await act(async () => Simulate.change(view.host.querySelector('[data-testid="checkbox-survey-resend"] input'), { target: { checked: true } }));
+    assert.match(button(view.host, "Confirm and send").textContent, /including 1 resends/);
+    await click(button(view.host, "Confirm and send"));
+    const sends = calls.filter(c => c.action === "send");
+    assert.equal(sends.length, 1);
+    assert.equal(sends[0].resend, true);
   } finally { await view.close(); }
 });
 

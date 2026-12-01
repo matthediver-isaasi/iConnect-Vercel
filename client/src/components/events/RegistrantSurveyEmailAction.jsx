@@ -17,6 +17,7 @@ export default function RegistrantSurveyEmailAction({ identity, attendee }) {
   const [assignment, setAssignment] = useState("");
   const [preview, setPreview] = useState(null);
   const [acknowledged, setAcknowledged] = useState(false);
+  const [resendConfirmed, setResendConfirmed] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [requestId, setRequestId] = useState("");
@@ -39,17 +40,21 @@ export default function RegistrantSurveyEmailAction({ identity, attendee }) {
     body: JSON.stringify({ ...identity, assignment_id: assignment, ...body }),
   }).then(read);
   const getPreview = async () => {
-    setBusy(true); setError(""); setPreview(null); setAcknowledged(false);
+    setBusy(true); setError(""); setPreview(null); setAcknowledged(false); setResendConfirmed(false);
     try { setPreview(await post({ action: "preview" })); }
     catch (e) { setError(e.message); }
     finally { setBusy(false); }
   };
+  const previous = preview?.previous_delivery;
+  const isResend = previous?.status === "accepted";
+  const unresolved = previous && ["pending", "unknown"].includes(previous.status);
   const send = async () => {
     setBusy(true); setError(""); setAttempted(true);
     try {
-      await post({ action: "send", request_id: requestId, expected_fingerprint: preview.fingerprint,
-        confirmed: true, acknowledge_unverified: acknowledged });
-      toast.success("Survey invitation sent"); setOpen(false);
+      const data = await post({ action: "send", request_id: requestId, expected_fingerprint: preview.fingerprint,
+        confirmed: true, acknowledge_unverified: acknowledged, resend: isResend });
+      toast.success(data.already_responded ? "Email sent: their response was already received" : isResend ? "Survey invitation resent" : "Survey invitation sent");
+      setOpen(false);
     } catch (e) { setError(e.message); }
     finally { setBusy(false); }
   };
@@ -85,13 +90,20 @@ export default function RegistrantSurveyEmailAction({ identity, attendee }) {
           <p className="text-sm"><strong>To:</strong> {preview.recipient}</p>
           <p className="text-sm"><strong>Subject:</strong> {preview.subject}</p>
           <iframe title="Survey invitation email preview" sandbox="" srcDoc={preview.html} className="w-full h-64 border rounded-md bg-white" />
+          <p className="text-sm text-muted-foreground">The registrant gets their own survey link, created only when the email is sent, so they can respond without signing in.</p>
+          {preview.already_responded && <p className="text-sm">This registrant has already responded. The email tells them their response was received and does not include a new link.</p>}
+          {unresolved && <p role="alert" className="text-sm text-destructive">An earlier send of this survey is still unconfirmed. Check its delivery record before sending again.</p>}
+          {isResend && <label className="flex items-start gap-2 text-sm rounded-md border p-3">
+            <input type="checkbox" className="mt-1" checked={resendConfirmed} disabled={busy || attempted} onChange={event => setResendConfirmed(event.target.checked)} />
+            This registrant was already sent this survey{previous.sent_at ? ` on ${new Date(previous.sent_at).toLocaleDateString()}` : ""}. Resend it with a new personal link.
+          </label>}
           {preview.attendance_warning && <label className="flex items-start gap-2 text-sm">
             <input type="checkbox" className="mt-1" checked={acknowledged} disabled={busy || attempted} onChange={event => setAcknowledged(event.target.checked)} />
             I understand attendance is unverified and confirm sending this survey invitation.
           </label>}
           <div className="flex justify-end gap-2">
             <Button type="button" variant="outline" disabled={busy} onClick={() => setOpen(false)}>Cancel</Button>
-            <Button type="button" onClick={send} disabled={busy || attempted || (preview.attendance_warning && !acknowledged)}>Confirm and send</Button>
+            <Button type="button" onClick={send} disabled={busy || attempted || unresolved || (isResend && !resendConfirmed) || (preview.attendance_warning && !acknowledged)}>{isResend ? "Confirm and resend" : "Confirm and send"}</Button>
           </div>
         </div>}
         {error && <p role="alert" className="text-sm text-destructive">{error}</p>}

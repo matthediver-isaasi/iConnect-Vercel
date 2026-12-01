@@ -153,6 +153,41 @@ test('enhanced verified invitations use completion transaction even on a complet
   assert.doesNotMatch(JSON.stringify(rpc.p_submission), /booking@example|entitlement-1|booking-1/);
 });
 
+test('Send Survey invitation cannot add a second response after an ordinary-link answer', async () => {
+  const run = async ({ registrant, answered }) => {
+    const { token, form, assignment, grant, certificateSurvey, version } = certificateSurveyFixture();
+    form.survey_settings.one_submission_per_respondent = true;
+    if (registrant) {
+      certificateSurvey.certificate_survey_credential = { ...certificateSurvey.certificate_survey_credential,
+        delivery_id: null, registrant_delivery_id: 'registrant-delivery-1' };
+      certificateSurvey.registrant_survey_delivery = { id: 'registrant-delivery-1', tenant_id: form.tenant_id,
+        booking_source: 'standard', booking_id: grant.booking_id, status: 'accepted' };
+    }
+    const db = makePublicSubmissionBoundaryDb(form, { certificateSurvey, surveyVersion: version });
+    const { response, res } = makeResponseRecorder();
+    const checks = [];
+    await handler({ method: 'POST', headers: { host: 'survey.test' }, body: {
+      form_id: form.id, assignment_token: assignment.token, certificate_survey_grant: token,
+      submission_data: { feedback: 'Again', rating: { score: 4 } },
+    } }, res, { supabase: db.client, tenantData: { id: form.tenant_id, slug: 'survey', domain: 'survey.test' },
+      getSessionMember: async () => null, getSession: async () => null,
+      hasPriorSurveyParticipation: async (_db, args) => { checks.push(args); return answered; } });
+    return { response, db, checks, grant, assignment, form };
+  };
+  const blocked = await run({ registrant: true, answered: true });
+  assert.equal(blocked.response.statusCode, 409);
+  assert.equal(blocked.response.body.duplicate, true);
+  assert.equal(blocked.db.certificateSubmissionRpcs.length, 0);
+  assert.deepEqual(blocked.checks, [{ tenantId: blocked.form.tenant_id, formId: blocked.form.id,
+    assignmentId: blocked.assignment.id, recipient: blocked.grant.recipient_email }]);
+  const fresh = await run({ registrant: true, answered: false });
+  assert.equal(fresh.response.statusCode, 201);
+  // Certificate invitations are unchanged by the Send Survey check.
+  const certificate = await run({ registrant: false, answered: true });
+  assert.equal(certificate.checks.length, 0);
+  assert.equal(certificate.response.statusCode, 201);
+});
+
 test('guest invitation submission cannot run member pipelines and persists booking identity, never forged email', async () => {
   const { token, form, assignment, grant, certificateSurvey, version } = certificateSurveyFixture();
   const run = async () => {

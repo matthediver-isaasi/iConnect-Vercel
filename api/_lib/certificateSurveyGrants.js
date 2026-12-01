@@ -10,6 +10,10 @@ const checked = result => {
   if (result.error) throw result.error;
   return result.data;
 };
+// Each invitation credential belongs to exactly one kind of delivery ledger.
+const SURVEY_DELIVERY_COLUMNS = Object.freeze({
+  certificate: 'delivery_id', campaign: 'campaign_delivery_id', registrant: 'registrant_delivery_id',
+});
 export const certificateSurveyTokenHash = token =>
   createHash('sha256').update(token).digest('hex');
 
@@ -26,8 +30,13 @@ export async function resolveCertificateSurveyGrantState(db, tenantId, assignmen
     .eq('id', credential.entitlement_id).eq('tenant_id', tenantId)
     .eq('assignment_id', assignment.id).maybeSingle());
   if (!grant || grant.revoked_at || Date.parse(grant.expires_at) <= Date.now()) return null;
-  const delivery = checked(await db.from(credential.campaign_delivery_id ? 'campaign_survey_delivery' : 'attendee_cpd_certificate_delivery').select('id,status')
-    .eq('id', credential.campaign_delivery_id || credential.delivery_id).eq('tenant_id', tenantId)
+  const [deliveryTable, deliveryId] = credential.registrant_delivery_id
+    ? ['registrant_survey_delivery', credential.registrant_delivery_id]
+    : credential.campaign_delivery_id
+      ? ['campaign_survey_delivery', credential.campaign_delivery_id]
+      : ['attendee_cpd_certificate_delivery', credential.delivery_id];
+  const delivery = checked(await db.from(deliveryTable).select('id,status')
+    .eq('id', deliveryId).eq('tenant_id', tenantId)
     .eq('booking_source', grant.booking_source).eq('booking_id', grant.booking_id).maybeSingle());
   if (delivery?.status !== 'accepted') return null;
   const table = grant.booking_source === 'standard' ? 'booking' : 'complex_event_booking';
@@ -52,7 +61,9 @@ export async function prepareCertificateSurveyLinks({
   db, tenant, eventType, eventId, bookingSource, bookingId, recipient, preview = true, deliveryId,
   deliveryKind = 'certificate', assignmentId = null,
 }) {
-  if (!['certificate', 'campaign'].includes(deliveryKind)) throw new Error('Invalid survey delivery provenance');
+  if (!Object.hasOwn(SURVEY_DELIVERY_COLUMNS, deliveryKind)) throw new Error('Invalid survey delivery provenance');
+  // A Send Survey delivery is recorded for exactly one assignment.
+  if (deliveryKind === 'registrant' && !assignmentId) throw new Error('A survey assignment is required for this delivery');
   if (!tenant?.id || !tenant?.slug || !eventId || !bookingId
     || !['standard', 'complex'].includes(bookingSource)
     || eventType !== (bookingSource === 'standard' ? 'event' : 'complex_event'))
@@ -153,7 +164,7 @@ export async function prepareCertificateSurveyLinks({
         const token = randomBytes(32).toString('base64url');
         const credential = checked(await db.from('certificate_survey_credential')
           .insert({ entitlement_id: entitlement.id,
-            [deliveryKind === 'campaign' ? 'campaign_delivery_id' : 'delivery_id']: deliveryId,
+            [SURVEY_DELIVERY_COLUMNS[deliveryKind]]: deliveryId,
             token_hash: certificateSurveyTokenHash(token), expires_at: expiry })
           .select('id').single());
         grantIds.push(credential.id);
@@ -187,8 +198,9 @@ export async function prepareCertificateSurveyLinks({
   };
 }
 
-export async function setCertificateSurveyGrantsDelivery({ db, grantIds, deliveryId, status }) {
+export async function setCertificateSurveyGrantsDelivery({ db, grantIds, deliveryId, status, deliveryKind = 'certificate' }) {
   if (!['accepted', 'failed'].includes(status)) throw new Error('Invalid grant delivery status');
+  if (!Object.hasOwn(SURVEY_DELIVERY_COLUMNS, deliveryKind)) throw new Error('Invalid survey delivery provenance');
   // Accepted status needs NO second write: each credential is joined to its
   // durable delivery_id at both lookup and atomic submission boundaries.
   if (status === 'accepted' || (!deliveryId && !grantIds?.length)) return;
@@ -196,7 +208,7 @@ export async function setCertificateSurveyGrantsDelivery({ db, grantIds, deliver
   // it can return the credential IDs. Other deliveries' credentials stay valid.
   const query = db.from('certificate_survey_credential')
     .update({ revoked_at: new Date().toISOString() });
-  const { error } = await (deliveryId ? query.eq('delivery_id', deliveryId) : query.in('id', grantIds));
+  const { error } = await (deliveryId ? query.eq(SURVEY_DELIVERY_COLUMNS[deliveryKind], deliveryId) : query.in('id', grantIds));
   if (error) throw error;
 }
 

@@ -1,7 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { resolveRegistrantSurveyEmail, loadRegistrantSurveyEvent, surveyAcceptsResponses } from './registrantSurveyEmail.js';
+import { resolveRegistrantSurveyEmail, loadRegistrantSurveyEvent, surveyAcceptsResponses, plainRespondentKey } from './registrantSurveyEmail.js';
+process.env.SESSION_SECRET ||= 'test-secret';
 import { handleRegistrantSurveyEmail } from '../reports/registrant-survey-email.js';
+import { resolveCertificateSurveyGrantState } from './certificateSurveyGrants.js';
 
 const tenant = '11111111-1111-4111-8111-111111111111';
 const event = '22222222-2222-4222-8222-222222222222';
@@ -16,31 +18,44 @@ function fixture() {
     booking: [{ id: booking, event_id: event, tenant_id: tenant, status: 'confirmed', attendee_email: 'guest@example.org', attendee_first_name: '<Guest>' }],
     complex_event_booking: [], complex_event_session_checkin: [],
     attendance_target: [], attendance_current_outcome: [],
-    event_survey_assignment: [{ id: assignment, tenant_id: tenant, event_id: event, form_id: 'form', status: 'active', token: 'test-token' }],
+    event_survey_assignment: [{ id: assignment, tenant_id: tenant, event_type: 'event', event_id: event, form_id: 'form', status: 'active', token: 'test-token' }],
     form: [{ id: 'form', tenant_id: tenant, name: 'Feedback', form_type: 'survey', is_active: true, survey_settings: { status: 'published', current_version: 1 } }],
     survey_version: [{ id: 'version', tenant_id: tenant, form_id: 'form', version_number: 1 }],
     tenant: [{ id: tenant, name: 'Test organisation', slug: 'test', domain: null }],
-    registrant_survey_delivery: [],
+    registrant_survey_delivery: [], certificate_survey_entitlement: [], certificate_survey_credential: [],
+    survey_completion: [], form_submission: [], member: [],
   };
   const failures = new Set();
+  let sequence = 0;
+  const unique = {
+    registrant_survey_delivery: (r, w) => r.id === w.id || (r.tenant_id === w.tenant_id && r.booking_id === w.booking_id
+      && r.assignment_id === w.assignment_id && ['pending','unknown'].includes(r.status)),
+    certificate_survey_entitlement: (r, w) => r.tenant_id === w.tenant_id && r.booking_source === w.booking_source
+      && r.booking_id === w.booking_id && r.assignment_id === w.assignment_id,
+  };
   const db = { from(table) {
-    const filters = []; let one = false, write = null, update = null;
+    rows[table] ||= [];
+    const filters = []; let one = false, single = false, write = null, update = null, limit = null, range = null;
     const q = {
       select() { return q; }, eq(k, v) { filters.push(r => r[k] === v); return q; },
-      maybeSingle() { one = true; return q; },
+      in(k, v) { filters.push(r => v.includes(r[k])); return q; },
+      order() { return q; }, limit(n) { limit = n; return q; }, range(a, b) { range = [a, b]; return q; },
+      maybeSingle() { one = true; return q; }, single() { one = single = true; return q; },
       insert(v) { write = v; return q; }, update(v) { update = v; return q; },
       then(resolve, reject) {
         return Promise.resolve().then(() => {
           if (failures.has(table)) return { error: { message: 'Test storage error' } };
           if (write) {
-            if (rows[table].some(r => r.id === write.id || (
-              r.tenant_id === write.tenant_id && r.booking_id === write.booking_id
-              && r.assignment_id === write.assignment_id && ['pending','unknown'].includes(r.status)))) return { error: { code: '23505' } };
-            rows[table].push({ status: 'pending', ...write }); return { data: null };
+            if (rows[table].some(r => unique[table]?.(r, write))) return { data: null, error: { code: '23505' } };
+            const row = { id: `${table}-${++sequence}`, status: 'pending', ...write };
+            rows[table].push(row); return { data: one ? row : null, error: null };
           }
-          const found = rows[table].filter(r => filters.every(f => f(r)));
+          let found = rows[table].filter(r => filters.every(f => f(r)));
           if (update) found.forEach(r => Object.assign(r, update));
-          return { data: one ? found[0] || null : found };
+          if (range) found = found.slice(range[0], range[1] + 1);
+          if (limit != null) found = found.slice(0, limit);
+          if (single && !found.length) return { data: null, error: { message: 'No rows' } };
+          return { data: one ? found[0] || null : found, error: null };
         }).then(resolve, reject);
       },
     }; return q;
@@ -54,7 +69,9 @@ test('untracked confirmed guest preview uses attendee, canonical link, escaped c
   assert.equal(p.recipient, 'guest@example.org');
   assert.equal(p.attendance_warning, true);
   assert.match(p.html, /&lt;Guest&gt;/);
-  assert.match(p.html, /\/survey\/test-token/);
+  // Preview never shows a usable link: personal links exist only once sent.
+  assert.doesNotMatch(p.html, /test-token|certificate_grant/);
+  assert.match(p.text, /Personal survey link/);
   assert.equal(JSON.stringify(f.rows), before);
   assert.equal(p.fingerprint, (await resolveRegistrantSurveyEmail(f.db, tenant, input)).fingerprint);
 });
@@ -152,4 +169,139 @@ test('permissions, changed recipients and unresolved sends cannot bypass protect
   assert.equal(f.rows.registrant_survey_delivery[0].status, 'unknown');
   const retry = await invoke(f, { ...body, request_id: '66666666-6666-4666-8666-666666666666' });
   assert.equal(retry.code, 409); assert.equal(retry.sends, 0);
+});
+
+const grantToken = html => html.match(/#certificate_grant=([A-Za-z0-9_-]{43})/)?.[1];
+async function previewAndSend(f, options = {}, extra = {}) {
+  const preview = await invoke(f, { ...input, action: 'preview' });
+  const body = { ...input, action: 'send', request_id: extra.request_id || request, expected_fingerprint: preview.body.fingerprint,
+    confirmed: true, acknowledge_unverified: true, ...extra };
+  return { preview, result: await invoke(f, body, options) };
+}
+test('send issues a personal invitation that only works once the provider accepts the email', async () => {
+  const f = fixture();
+  let sent, stateDuringSend;
+  const { preview, result } = await previewAndSend(f, { send: async message => {
+    sent = message;
+    stateDuringSend = await resolveCertificateSurveyGrantState(f.db, tenant, f.rows.event_survey_assignment[0], grantToken(message.html));
+    return { success: true, messageId: 'provider-message' };
+  } });
+  assert.equal(preview.body.render, undefined); assert.equal(preview.body.invitation, undefined);
+  assert.equal(result.code, 200);
+  assert.equal(sent.disableTracking, true); assert.equal(sent.enableTracking, false);
+  assert.match(sent.html, /\/survey\/test-token#certificate_grant=/);
+  assert.match(sent.text, /\/survey\/test-token#certificate_grant=/);
+  assert.equal(stateDuringSend, null, 'a pending delivery must not authorise the link');
+  const [credential] = f.rows.certificate_survey_credential;
+  assert.equal(credential.registrant_delivery_id, request);
+  assert.equal(credential.delivery_id, undefined); assert.equal(credential.campaign_delivery_id, undefined);
+  assert.notEqual(credential.token_hash, grantToken(sent.html), 'only the hash is stored');
+  assert.equal(f.rows.registrant_survey_delivery[0].status, 'accepted');
+  const state = await resolveCertificateSurveyGrantState(f.db, tenant, f.rows.event_survey_assignment[0], grantToken(sent.html));
+  assert.equal(state?.status, 'active');
+});
+test('a definitely failed send withdraws its link; a later send reuses the entitlement', async () => {
+  const f = fixture();
+  let html;
+  const failed = await previewAndSend(f, { send: async message => { html = message.html; return { success: false, notSubmitted: true }; } });
+  assert.equal(failed.result.code, 503); assert.match(failed.result.body.error, /withdrawn/);
+  assert.equal(f.rows.registrant_survey_delivery[0].status, 'failed');
+  assert.ok(f.rows.certificate_survey_credential[0].revoked_at);
+  assert.equal(await resolveCertificateSurveyGrantState(f.db, tenant, f.rows.event_survey_assignment[0], grantToken(html)), null);
+  const retry = await previewAndSend(f, {}, { request_id: '77777777-7777-4777-8777-777777777777' });
+  assert.equal(retry.result.code, 200);
+  assert.equal(f.rows.certificate_survey_entitlement.length, 1);
+  assert.equal(f.rows.certificate_survey_credential.length, 2);
+});
+test('preparation failure records a failed delivery without emailing', async () => {
+  const f = fixture();
+  const revoked = [];
+  const { result } = await previewAndSend(f, {
+    prepareSurveyLinks: async () => { throw new Error('This survey is no longer open for responses.'); },
+    setSurveyGrantDelivery: async args => { revoked.push(args); },
+  });
+  assert.equal(result.code, 409); assert.equal(result.sends, 0);
+  assert.equal(f.rows.registrant_survey_delivery[0].status, 'failed');
+  assert.deepEqual(revoked.map(r => [r.deliveryId, r.deliveryKind, r.status]), [[request, 'registrant', 'failed']]);
+});
+test('resend needs explicit confirmation and never reopens a completed response', async () => {
+  const f = fixture();
+  let firstHtml;
+  await previewAndSend(f, { send: async m => { firstHtml = m.html; return { success: true, messageId: 'one' }; } });
+  const second = '88888888-8888-4888-8888-888888888888';
+  const blocked = await previewAndSend(f, {}, { request_id: second });
+  assert.equal(blocked.preview.body.previous_delivery.status, 'accepted');
+  assert.equal(blocked.result.code, 409); assert.equal(blocked.result.sends, 0);
+  f.rows.certificate_survey_entitlement[0].completed_at = '2026-12-01T00:00:00Z';
+  let sent;
+  const resent = await previewAndSend(f, { send: async m => { sent = m; return { success: true, messageId: 'two' }; } },
+    { request_id: second, resend: true });
+  assert.equal(resent.preview.body.already_responded, true);
+  assert.equal(resent.result.code, 200); assert.equal(resent.result.body.already_responded, true);
+  assert.doesNotMatch(sent.html, /certificate_grant|\/survey\//);
+  assert.match(sent.text, /already received your response/);
+  assert.equal(f.rows.certificate_survey_credential.length, 1, 'no new link for a completed entitlement');
+  assert.equal(f.rows.certificate_survey_entitlement[0].completed_at, '2026-12-01T00:00:00Z');
+  const old = await resolveCertificateSurveyGrantState(f.db, tenant, f.rows.event_survey_assignment[0], grantToken(firstHtml));
+  assert.equal(old?.status, 'completed');
+});
+test('a response completed after preview stops the send for review', async () => {
+  const f = fixture();
+  const preview = await invoke(f, { ...input, action: 'preview' });
+  f.rows.certificate_survey_entitlement.push({ id: 'e', tenant_id: tenant, booking_source: 'standard', booking_id: booking,
+    assignment_id: assignment, recipient_email: 'guest@example.org', completed_at: '2026-12-01', expires_at: '2099-01-01' });
+  const result = await invoke(f, { ...input, action: 'send', request_id: request, expected_fingerprint: preview.body.fingerprint,
+    confirmed: true, acknowledge_unverified: true });
+  assert.equal(result.code, 409); assert.equal(result.sends, 0);
+});
+
+for (const [label, seed] of [
+  ['an ordinary member-link response', f => {
+    f.rows.form_submission.push({ id: 's1', tenant_id: tenant, form_id: 'form', survey_assignment_id: assignment, submitted_by_email: 'guest@example.org' });
+  }],
+  ['a once-only keyed response', f => f.rows.form_submission.push({ id: 's2', tenant_id: tenant, form_id: 'form',
+    survey_respondent_key: plainRespondentKey(tenant, 'form', assignment, 'guest@example.org') })],
+  ['an enhanced anonymous completion', f => f.rows.survey_completion.push({ id: 'c1', tenant_id: tenant, form_id: 'form',
+    assignment_id: assignment, recipient_email: 'guest@example.org' })],
+]) {
+  test(`${label} counts as already responded and no new link is minted`, async () => {
+    const f = fixture();
+    seed(f);
+    let sent;
+    const { preview, result } = await previewAndSend(f, { send: async m => { sent = m; return { success: true, messageId: 'x' }; } });
+    assert.equal(preview.body.already_responded, true);
+    assert.equal(result.code, 200); assert.equal(result.body.already_responded, true);
+    assert.doesNotMatch(sent.html, /certificate_grant|\/survey\//);
+    assert.equal(f.rows.certificate_survey_entitlement.length, 0);
+    assert.equal(f.rows.certificate_survey_credential.length, 0);
+    assert.equal(f.rows.registrant_survey_delivery[0].status, 'accepted');
+  });
+}
+test('another attendee\'s responses do not block an invitation', async () => {
+  const f = fixture();
+  f.rows.survey_completion.push({ id: 'c', tenant_id: tenant, form_id: 'form', assignment_id: assignment, recipient_email: 'other@example.org' });
+  f.rows.form_submission.push({ id: 's', tenant_id: tenant, form_id: 'form', survey_assignment_id: assignment, submitted_by_email: 'other@example.org' });
+  const { preview, result } = await previewAndSend(f);
+  assert.equal(preview.body.already_responded, false);
+  assert.equal(result.code, 200);
+  assert.equal(f.rows.certificate_survey_credential.length, 1);
+});
+
+test('a registered member with no response gets a personal link', async () => {
+  const f = fixture();
+  f.rows.member.push({ id: 'm1', tenant_id: tenant, email: 'guest@example.org' });
+  const { preview, result } = await previewAndSend(f);
+  assert.equal(preview.body.already_responded, false);
+  assert.equal(result.code, 200);
+  assert.equal(f.rows.certificate_survey_credential.length, 1);
+});
+test('an accepted send stays a labelled resend even after a later failed resend', async () => {
+  const f = fixture();
+  await previewAndSend(f);
+  const second = '88888888-8888-4888-8888-888888888888';
+  await previewAndSend(f, { send: async () => ({ success: false, notSubmitted: true }) }, { request_id: second, resend: true });
+  assert.deepEqual(f.rows.registrant_survey_delivery.map(r => r.status), ['accepted', 'failed']);
+  const third = await previewAndSend(f, {}, { request_id: '99999999-9999-4999-8999-999999999999' });
+  assert.equal(third.preview.body.previous_delivery.status, 'accepted');
+  assert.equal(third.result.code, 409);
 });
