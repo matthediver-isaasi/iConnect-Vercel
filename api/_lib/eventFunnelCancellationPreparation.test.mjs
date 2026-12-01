@@ -36,6 +36,16 @@ test('foreign requests, mixed orders and corrupted private scope fail before pre
   f.options.requests[0].tenant_id='tenant';f.context.order.tenant_id='other';
   await assert.rejects(prepareFunnelCancellation(f.options),/authority/);
 });
+test('registrations from different checkouts of one journey are never cancelled together',async()=>{
+  const f=fixture();
+  f.options.requests.push({id:'request-2',tenant_id:'tenant',booking_id:'booking-2',status:'pending'});
+  f.options.db.rpc=async(name,args)=>{f.calls.push({name,args});return {data:[
+    {bookingSource:'booking',bookingId:'booking',orderId:'stage-order'},
+    {bookingSource:'booking',bookingId:'booking-2',orderId:'final-order'}]};};
+  await assert.rejects(prepareFunnelCancellation(f.options),
+    {status:409,code:'FUNNEL_CANCELLATION_MIXED_CHECKOUTS',message:/different checkouts.*each checkout separately/});
+  assert.deepEqual(f.calls.map(c=>c.name),['event_funnel_invoice_report']);
+});
 test('amount inputs cannot override private order or purchaser authority',async()=>{
   const f=fixture();f.options.amountsByRequest={request:{order:{id:'forged'}}};
   await assert.rejects(prepareFunnelCancellation(f.options),/choices/);

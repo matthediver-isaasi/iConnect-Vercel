@@ -30,8 +30,13 @@ export async function prepareFunnelCancellation({db,tenantId,requests,operationI
   if(report.data.length!==bookings.length
     ||new Set(report.data.map(row=>`${row.bookingSource}:${row.bookingId}`)).size!==bookings.length
     ||report.data.some(row=>!bookings.some(b=>b.source===row.bookingSource&&b.id===row.bookingId))
-    ||new Set(report.data.map(row=>row.orderId)).size!==1||!report.data[0].orderId)
-    fail('Mixed checkout cancellations require separate approval');
+    ||!report.data.every(row=>row.orderId))
+    fail('Original checkout ownership is incomplete');
+  // A journey with Checkout steps has several orders; each checkout is
+  // cancelled and refunded on its own so one never reverses another's payment.
+  if(new Set(report.data.map(row=>row.orderId)).size!==1)throw Object.assign(new Error(
+    'These registrations were paid in different checkouts of the same booking. Cancel and refund each checkout separately.'),
+    {code:'FUNNEL_CANCELLATION_MIXED_CHECKOUTS',status:409});
   const orderId=report.data[0].orderId;
   const read=await db.rpc('event_funnel_reversal_context',{p_tenant:tenantId,p_order:orderId});
   if(read.error||read.data?.order?.id!==orderId||read.data.order.tenant_id!==tenantId

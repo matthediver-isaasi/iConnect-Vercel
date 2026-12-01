@@ -1,4 +1,5 @@
 import {funnelCancellationRecoveryNotice,funnelMembershipBenefitNotice} from '@/lib/eventFunnelCancellationNotice';
+import EventFunnelJourneyCheckouts from '@/components/booking/EventFunnelJourneyCheckouts';
 import React, { useState, useMemo, useEffect } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
@@ -97,6 +98,17 @@ export function CreditNoteRecoveryStatus({ request }) {
       </ul>
     </section>
   );
+}
+
+// One summary per funnel checkout among the given requests (a booking group
+// normally belongs to exactly one checkout).
+function funnelCheckoutSummaries(items) {
+  const byOrder = new Map();
+  for (const item of items || []) {
+    const summary = item.funnelCheckout;
+    if (summary?.orderId && !byOrder.has(summary.orderId)) byOrder.set(summary.orderId, summary);
+  }
+  return [...byOrder.values()];
 }
 
 export default function CancellationRequests() {
@@ -633,6 +645,11 @@ export default function CancellationRequests() {
           </Card>
         ) : (
           <div className="space-y-4">
+            {requestsData?.funnelCheckoutsUnavailable && (
+              <p className="text-sm text-warning" role="status" data-testid="text-funnel-checkouts-unavailable">
+                Checkout details for event journey bookings could not be loaded. Approving still cancels and refunds only the checkout that paid for each registration.
+              </p>
+            )}
             {filteredGroups.map((group) => {
               const firstItem = group.items[0];
               const allPending = group.items.every(i => i.status === 'pending');
@@ -733,6 +750,11 @@ export default function CancellationRequests() {
                           </div>
                         ))}
                       </div>
+
+                      {!isTransfer && funnelCheckoutSummaries(group.items).map(summary => (
+                        <EventFunnelJourneyCheckouts key={summary.orderId} summary={summary}
+                          testId={`funnel-checkouts-${group.key}`} />
+                      ))}
 
                       {isTransfer && group.target_member && (
                         <div className="flex items-center gap-2 p-2 bg-blue-50 rounded-md border border-blue-200">
@@ -891,6 +913,9 @@ export default function CancellationRequests() {
                 <p className="text-sm font-medium" data-testid="text-review-event">
                   {reviewDialog.event?.title || 'Unknown Event'}
                 </p>
+                {reviewDialog._type !== 'transfer' && funnelCheckoutSummaries(reviewDialog.items).map(summary => (
+                  <EventFunnelJourneyCheckouts key={summary.orderId} summary={summary} testId="review-funnel-checkouts" />
+                ))}
                 {reviewDialog.items?.length > 1 && (
                   <div className="flex items-center justify-between">
                     <span className="text-xs text-muted-foreground">

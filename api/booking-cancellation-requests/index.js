@@ -1,5 +1,6 @@
 import { supabase } from '../_lib/database.js';
 import { cancellationCreditStatus } from '../_lib/cancellationCreditRecovery.js';
+import { addFunnelCancellationCheckouts } from '../_lib/eventFunnelSessionOrders.js';
 import { getSessionMember } from '../_lib/session.js';
 import { getTenantContext, hasAdminAccess } from '../_lib/tenantContext.js';
 import { BOOKING_SOURCE_REGULAR, BOOKING_SOURCE_COMPLEX, isComplexSource, normalizeComplexBooking } from '../_lib/bookingLookup.js';
@@ -560,9 +561,14 @@ async function handleGet(req, res) {
       }
     }
 
-    return res.json({ requests: isAdmin
-      ? await cancellationCreditStatus(supabase,tenantId,enrichedRequests)
-      : enrichedRequests });
+    if (!isAdmin) return res.json({ requests: enrichedRequests });
+    // Funnel journeys can have several checkouts (orders); each is cancelled
+    // and refunded on its own, so reviewers see which checkout is affected.
+    const funnelCheckoutsLoaded = await addFunnelCancellationCheckouts(supabase, tenantId, enrichedRequests);
+    return res.json({
+      requests: await cancellationCreditStatus(supabase,tenantId,enrichedRequests),
+      ...(funnelCheckoutsLoaded ? {} : { funnelCheckoutsUnavailable: true }),
+    });
   } catch (err) {
     console.error('[CancellationRequest] Error:', err);
     return res.status(500).json({ error: 'Internal server error' });

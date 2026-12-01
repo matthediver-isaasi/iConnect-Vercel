@@ -15,3 +15,8 @@ Owner-approved rules (2026-12-01) for mid-journey checkout steps:
 **How to apply:** never let a later order's refund/cancel/invoice touch an earlier order's allocations; a session can have several settled orders but only one open one at a time.
 
 **Settlement model (durable):** a paid stage removes its items from the live reservation, so anything that needs the original purchaser or source ticket (checkout eligibility, purchaser evidence, currency for an empty final checkout) must also consult paid lines, not only current holds. **Why:** reviewer caught three UI paths that silently broke after a stage settled.
+
+## Reversal is per checkout (order)
+- Cancelling/refunding a stage order must never touch the final order and vice versa; SQL reversal authority is bound to the owning order and rejects cross-checkout approval (PT409). Mixed-checkout batches fail with 409, telling admins to cancel each checkout separately.
+- **Why:** a journey with Checkout steps has several paid orders; a session-wide reversal would undo an earlier paid stage or make the final order look unpaid.
+- **How to apply:** admin views list all journey checkouts via a service-only read-only projection; when it fails, say so rather than implying one checkout. Settled lines stay immutable evidence even after a stage is reversed.

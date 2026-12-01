@@ -1,3 +1,4 @@
+import {readFunnelSessionOrders,funnelCheckoutSummary} from './eventFunnelSessionOrders.js';
 const unavailable = (status=503) => Object.assign(new Error('The original checkout invoice is not available.'),{status});
 const missing = error => ['42883','PGRST202'].includes(error?.code);
 
@@ -26,13 +27,17 @@ export async function addFunnelInvoiceReportStatus(db,tenantId,groups) {
     rows.push(...result.data);
   }
   const byBooking=new Map(rows.map(row=>[`${row.bookingSource}:${row.bookingId}`,row]));
+  // Multi-checkout journeys: list every checkout so refunds stay per order.
+  const sessionOrders=await readFunnelSessionOrders(db,tenantId,rows.map(row=>row.orderId));
   for(const group of groups) {
     const matched=(group.attendees||[]).map(a=>byBooking.get(`${group.bookingSource}:${a.id}`)).filter(Boolean);
     if(!matched.length) continue;
     const first=matched[0],payment=group.groupPayment;
     if(matched.some(row=>row.orderId!==first.orderId||row.invoiceId!==first.invoiceId)) throw unavailable();
+    const journey=funnelCheckoutSummary(first.orderId,sessionOrders);
     group.sharedCheckout={orderId:first.orderId,invoiceMode:first.invoiceMode,
-      eventPayableMinor:matched.reduce((sum,row)=>sum+Number(row.payableMinor),0)};
+      eventPayableMinor:matched.reduce((sum,row)=>sum+Number(row.payableMinor),0),
+      checkouts:journey.checkouts,...(journey.checkoutsUnavailable?{checkoutsUnavailable:true}:{})};
     payment.sharedCheckout=group.sharedCheckout;
     payment.accountingProvider=first.provider||null;
     payment.accountingInvoiceId=first.invoiceId||null;

@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
 
 // Mid-journey checkout: the company pays for the conference ticket, then the
 // attendee pays separately for the linked dinner, as two independent orders.
@@ -101,4 +102,96 @@ export async function exerciseFunnelStagedCheckout({ db, uuid, tenant, member, s
   assert.equal(p.state, 'confirmed');
   assert.equal((await db.query('SELECT count(*)::int n FROM event_funnel_settled_line WHERE session_id=$1', [plain])).rows[0].n, 0);
   assert.equal((await db.query('SELECT event_funnel_staged_checkout_ready() r')).rows[0].r, true);
+
+  await exerciseStagedReversals({ db, uuid, tenant, session, conference, dinner, first, second, b1, b2, open, apply, line, terms, prepare, finalize, sql });
+}
+
+// Refunds and cancellations are per order: reversing one checkout of a
+// multi-checkout journey never touches another checkout's registrations,
+// payment, settled lines or reversal history.
+async function exerciseStagedReversals({ db, uuid, tenant, session, conference, dinner, first, second, b1, b2, open, apply, line, terms, prepare, finalize, sql }) {
+  await db.query(await sql('202712080001_event_funnel_session_orders.sql'));
+  const status = async id => (await db.query('SELECT status FROM booking WHERE id=$1', [id])).rows[0].status;
+  const orderState = async id => (await db.query('SELECT state FROM event_funnel_order WHERE id=$1', [id])).rows[0].state;
+  const reversals = async id => (await db.query('SELECT count(*)::int n FROM event_funnel_reversal WHERE order_id=$1', [id])).rows[0].n;
+  const settledCount = async id => (await db.query('SELECT count(*)::int n FROM event_funnel_settled_line WHERE session_id=$1', [id])).rows[0].n;
+  const listing = async orders => {
+    await db.query('SET ROLE service_role');
+    try { return (await db.query('SELECT event_funnel_session_orders($1,$2) r', [tenant, orders])).rows[0].r; }
+    finally { await db.query('RESET ROLE'); }
+  };
+  const request = async booking => {
+    const id = randomUUID();
+    await db.query('INSERT INTO booking_cancellation_request(id,tenant_id,booking_id) VALUES($1,$2,$3)', [id, tenant, booking]);
+    return id;
+  };
+  const approve = async (orderId, requestId, booking, operation = randomUUID()) => {
+    await db.query('SET ROLE service_role');
+    try {
+      return (await db.query('SELECT event_funnel_approve_cancellation($1,$2,$3,$4,$5,$6,$7) r', [tenant, orderId, operation, [requestId],
+        JSON.stringify([{ source: 'booking', id: booking, cardMinor: 0, invoiceMinor: 0, trainingFundMinor: 0, voucherMinor: 0 }]), {},
+        { actor: `user:${randomUUID()}`, reviewer: 'Staged reviewer', reviewNotes: null, suppressEmails: true }])).rows[0].r;
+    } finally { await db.query('RESET ROLE'); }
+  };
+
+  // Every checkout of the journey is listed, from either order.
+  const before = await listing([second.id]);
+  assert.deepEqual(before.map(o => [o.orderId, o.position, o.total, o.kind, o.state]),
+    [[first.id, 1, 2, 'stage', 'confirmed'], [second.id, 2, 2, 'final', 'confirmed']]);
+  assert.equal(before[0].stageName, 'Company payment');
+  assert.equal(before[1].stageName, null);
+  assert.deepEqual(await listing([first.id, second.id]), before);
+  assert.equal(JSON.stringify(before).includes('stage@example.test'), false, 'purchaser details are not exposed');
+  for (const role of ['anon', 'authenticated']) {
+    await db.query(`SET ROLE ${role}`);
+    await assert.rejects(db.query('SELECT event_funnel_session_orders($1,$2)', [tenant, [first.id]]), { code: '42501' });
+    await db.query('RESET ROLE');
+  }
+
+  // A registration cannot be reversed through another checkout of the journey.
+  const stageRequest = await request(b1);
+  await assert.rejects(approve(second.id, stageRequest, b1), { code: 'PT409' });
+  assert.equal(await status(b1), 'confirmed');
+
+  // 1. Reverse the STAGE order: the final order stays paid and untouched.
+  const stageReversal = await approve(first.id, stageRequest, b1);
+  assert.equal(stageReversal.order_id, first.id);
+  assert.ok(stageReversal.cancelled_at);
+  assert.equal(await status(b1), 'cancelled');
+  assert.equal(await status(b2), 'confirmed');
+  assert.equal(await orderState(first.id), 'confirmed', 'the stage order keeps its paid evidence');
+  assert.equal(await orderState(second.id), 'confirmed', 'the final order must not look unpaid');
+  assert.equal(await reversals(second.id), 0);
+  assert.equal(await settledCount(session), 1, 'settled stage lines remain purchase evidence');
+  assert.equal((await db.query('SELECT state FROM event_funnel_session WHERE id=$1', [session])).rows[0].state, 'confirmed');
+  const afterStage = await listing([second.id]);
+  assert.deepEqual(afterStage.map(o => [o.kind, o.state, o.registrations, o.cancelledRegistrations]),
+    [['stage', 'confirmed', 1, 1], ['final', 'confirmed', 1, 0]]);
+
+  // 2. Reverse the FINAL order of another journey: the earlier paid stage stands.
+  const s2 = uuid(9970), c1 = uuid(9971), c2 = uuid(9972);
+  await open(s2);
+  await apply([line('source')], 1, s2);
+  const stage2 = await prepare(terms('source', conference, c1, { stageNodeId: 'pay-company' }), s2);
+  await finalize(stage2.id);
+  const held = (await db.query('SELECT revision FROM event_funnel_session WHERE id=$1', [s2])).rows[0];
+  await apply([line('dinner')], held.revision, s2);
+  const final2 = await prepare(terms('dinner', dinner, c2), s2);
+  await finalize(final2.id);
+  const finalRequest = await request(c2);
+  await assert.rejects(approve(stage2.id, finalRequest, c2), { code: 'PT409' });
+  const finalReversal = await approve(final2.id, finalRequest, c2);
+  assert.equal(finalReversal.order_id, final2.id);
+  assert.equal(await status(c2), 'cancelled');
+  assert.equal(await status(c1), 'confirmed', 'reversing the final order never undoes an earlier paid stage');
+  assert.equal(await orderState(stage2.id), 'confirmed');
+  assert.equal(await reversals(stage2.id), 0);
+  assert.equal(await settledCount(s2), 1);
+  const afterFinal = await listing([stage2.id]);
+  assert.deepEqual(afterFinal.map(o => [o.orderId, o.kind, o.registrations, o.cancelledRegistrations]),
+    [[stage2.id, 'stage', 1, 0], [final2.id, 'final', 1, 1]]);
+  // Journeys stay separate in a combined listing.
+  const combined = await listing([first.id, stage2.id]);
+  assert.equal(combined.length, 4);
+  assert.deepEqual(new Set(combined.map(o => o.sessionId)), new Set([session, s2]));
 }

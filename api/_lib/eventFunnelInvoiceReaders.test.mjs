@@ -36,6 +36,31 @@ test('report adds shared invoice references without copying full payment or chan
   assert.equal(groups[0].groupPayment.stripePaymentIntentId,null);
   assert.deepEqual(groups[1].groupPayment,{totalCost:99});
 });
+test('report lists every checkout of a multi-checkout journey and flags an unavailable listing',async()=>{
+  const stage='11111111-1111-4111-8111-111111111111',final='22222222-2222-4222-8222-222222222222';
+  const session='33333333-3333-4333-8333-333333333333';
+  const checkouts=[{orderId:final,sessionId:session,position:2,total:2,kind:'final',state:'confirmed',paymentMethod:'card',
+    currency:'GBP',payableMinor:5000,registrations:1,cancelledRegistrations:0,openReversals:0},
+  {orderId:stage,sessionId:session,position:1,total:2,kind:'stage',stageName:'Company payment',state:'confirmed',
+    paymentMethod:'account',currency:'GBP',payableMinor:20000,registrations:1,cancelledRegistrations:1,openReversals:0}];
+  const report=[{bookingId:'a',bookingSource:'booking',orderId:stage,invoiceMode:'per_event',payableMinor:20000,status:'complete'}];
+  const calls=[];
+  const groups=[{bookingSource:'booking',attendees:[{id:'a'}],groupPayment:{}}];
+  await addFunnelInvoiceReportStatus({rpc:async(name,args)=>{calls.push(name);
+    if(name==='event_funnel_session_orders'){assert.deepEqual(args.p_orders,[stage]);return {data:checkouts};}
+    return {data:report};}},'tenant',groups);
+  assert.deepEqual(calls,['event_funnel_invoice_report','event_funnel_session_orders']);
+  assert.deepEqual(groups[0].sharedCheckout.checkouts.map(c=>[c.position,c.kind,c.stageName]),
+    [[1,'stage','Company payment'],[2,'final',null]]);
+  const failed=[{bookingSource:'booking',attendees:[{id:'a'}],groupPayment:{}}];
+  await addFunnelInvoiceReportStatus({rpc:async name=>name==='event_funnel_session_orders'?{error:{code:'NETWORK'}}:{data:report}},'tenant',failed);
+  assert.equal(failed[0].sharedCheckout.checkouts,null);
+  assert.equal(failed[0].sharedCheckout.checkoutsUnavailable,true);
+  const legacy=[{bookingSource:'booking',attendees:[{id:'a'}],groupPayment:{}}];
+  await addFunnelInvoiceReportStatus({rpc:async name=>name==='event_funnel_session_orders'?{error:{code:'PGRST202'}}:{data:report}},'tenant',legacy);
+  assert.equal(legacy[0].sharedCheckout.checkouts,null);
+  assert.equal(legacy[0].sharedCheckout.checkoutsUnavailable,undefined);
+});
 test('report errors never impersonate empty accounting authority and batches stay bounded',async()=>{
   const groups=[{bookingSource:'booking',attendees:Array.from({length:1001},(_,id)=>({id:String(id)})),groupPayment:{}}];
   const sizes=[];

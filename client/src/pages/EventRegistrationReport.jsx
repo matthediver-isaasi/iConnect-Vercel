@@ -59,6 +59,8 @@ import {
 import { summarizeRegistrationRevenue, registrationRevenueExplanation } from "../../../shared/eventRegistrationRevenue.mjs";
 import { registrationGroupMatches } from "../../../shared/eventRegistrationSearch.mjs";
 import EventFunnelCancellationRecovery from "@/components/booking/EventFunnelCancellationRecovery";
+import EventFunnelJourneyCheckouts from "@/components/booking/EventFunnelJourneyCheckouts";
+import { funnelCheckoutPositionLabel } from "@/lib/eventFunnelJourneyCheckouts";
 import {
   formatRegistrationCreditBreakdown,
   formatRegistrationCreditExplanation,
@@ -80,6 +82,7 @@ function ReportInvoice({ payment, groupRef, testId }) {
     {shared && <span className="text-xs text-muted-foreground" title={`Checkout ${shared.orderId}`}>
       Shared checkout {shared.orderId} · {shared.invoiceMode === 'consolidated' ? 'Combined invoice' : 'Invoice per event'}
     </span>}
+    {shared?.orderId && <EventFunnelJourneyCheckouts summary={shared} compact testId={`${testId || 'report'}-funnel-checkouts`} />}
     {shared?.orderId && <EventFunnelCancellationRecovery orderId={shared.orderId} />}
   </div>;
 }
@@ -99,7 +102,9 @@ function ReportInvoiceContent({ payment, groupRef, testId }) {
 
 function reportInvoiceExport(payment) {
   const invoice=reportInvoiceExportText(payment),shared=payment.sharedCheckout;
-  return shared ? `${invoice ? `${invoice}; ` : ''}Checkout ${shared.orderId}; ${shared.invoiceMode === 'consolidated' ? 'Combined invoice' : 'Invoice per event'}` : invoice;
+  if (!shared) return invoice;
+  const position = funnelCheckoutPositionLabel(shared);
+  return `${invoice ? `${invoice}; ` : ''}Checkout ${shared.orderId}; ${position ? `${position}; ` : ''}${shared.invoiceMode === 'consolidated' ? 'Combined invoice' : 'Invoice per event'}`;
 }
 
 function reportInvoiceExportText(payment) {

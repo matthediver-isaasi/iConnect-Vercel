@@ -35,7 +35,7 @@ export default function EventFunnelCancellationRecovery({orderId}){
     <button type="button" className="underline text-primary" aria-expanded={open}
       onClick={()=>setOpen(value=>!value)}>Cancellation recovery</button>
     {open&&<div role="region" aria-label="Shared checkout cancellation recovery" className="mt-2 space-y-2 rounded border p-3">
-      <p>Only previously approved cancellations can be reconciled here. This does not change refund amounts or cancel another booking.</p>
+      <p>Only previously approved cancellations can be reconciled here. This does not change refund amounts, cancel another booking or refund any other checkout in the same booking.</p>
       <button type="button" className="underline" disabled={state.busy} onClick={()=>load()}>Refresh status</button>
       {state.busy&&<p role="status">Checking cancellation recovery…</p>}
       {state.error&&<p role="alert">{state.error}</p>}

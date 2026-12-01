@@ -33,3 +33,15 @@ Funnels without checkout steps behave exactly as before. No `stageNodeId` means 
 - `node --test shared/eventFunnelStagedCheckout.test.mjs` covers routing and planning.
 
 Not verified: a live card or invoice stage against providers, and the signed-in browser flow.
+
+## Cancelling or refunding one checkout (per-order reversal)
+
+Cancellation and refund authority was already bound to the order that owns each registration (`event_funnel_approve_cancellation`, `event_funnel_reversal_*`), so each checkout of a journey is reversed on its own:
+
+- Approving a cancellation for a registration through a different checkout of the same journey is rejected (`PT409`).
+- Approving registrations from different checkouts together returns HTTP 409 with: "These registrations were paid in different checkouts of the same booking. Cancel and refund each checkout separately."
+- Reversing a stage order leaves the final order confirmed, with no reversal history. Reversing the final order leaves the earlier paid stage confirmed. Settled lines stay as immutable purchase evidence. Card refunds use each order's own payment intent and charge.
+
+Admin visibility: migration `202712080001_event_funnel_session_orders.sql` (release `session-orders`, SHA-256 in `scripts/event-funnel-recovery-readiness.mjs`) adds the read-only, service-only `event_funnel_session_orders(tenant, orders[])`. The registration report and the cancellation review list every checkout in the journey, showing name, payment state, method, amount and registration/cancellation counts, and mark the checkout that paid for the registration. Before the migration is installed, those views keep the single-checkout display. If the listing fails, the views say so instead of implying a single checkout. **Not applied to DEST.** It is independent of the staged-checkout migration and needs owner approval to install.
+
+Tests: the staged scenario (`eventFunnelStagedCheckout.postgres.scenarios.mjs`) reverses a stage order and, in a second journey, the final order, and checks the listing, grants and cross-checkout rejection.
