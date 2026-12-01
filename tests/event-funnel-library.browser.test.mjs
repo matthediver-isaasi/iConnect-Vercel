@@ -28,7 +28,7 @@ before(async () => {
       const block={id:'00000000-0000-4000-8000-0000000000b1',name:'Conference extras',revision:1,updated_at:'2026-11-20T10:00:00Z',published_version_id:null,layout:{positions:{}},
         graph:{version:1,kind:'block',tenantId:tenant,entry:'start',nodes:[{id:'start',type:'start',accept:'done'},{id:'done',type:'continue'}]}};
       const catalog=[{id:eventId,kind:'simple',title:'Annual Conference',start_date:'2099-03-04',selectable:true,supported:true,tickets:[{id:'standard',name:'Standard'},{id:'parking',name:'Parking'}]}];
-      window.initialData={tenantId:tenant,blocksAvailable:true,groupsAvailable:true,
+      window.initialData={tenantId:tenant,blocksAvailable:true,groupsAvailable:true,lifecycleAvailable:true,
         definitions:[funnel('00000000-0000-4000-8000-0000000000a1','Admissions',{published:true}),funnel('00000000-0000-4000-8000-0000000000a2','Gala dinner offers'),block],
         groups:[{id:groupId,name:'Spring Conference',revision:1}],
         groupMembers:[{definition_id:'00000000-0000-4000-8000-0000000000a1',collection_id:groupId}],
@@ -77,6 +77,11 @@ async function open() {
   await page.route('**/api/event-funnels', async route => {
     const body = JSON.parse(route.request().postData());
     posts.push(body);
+    if (['archive', 'restore', 'delete'].includes(body.action)) {
+      const source = await page.evaluate(id => window.initialData.definitions.find(item => item.id === id), body.id);
+      return route.fulfill({ json: body.action === 'delete' ? { id: body.id, deleted: true }
+        : { ...source, revision: body.expectedRevision + 1, archived_at: body.action === 'archive' ? '2026-12-01T12:00:00Z' : null } });
+    }
     if (body.action === 'duplicate') {
       const source = await page.evaluate(id => window.initialData.definitions.find(item => item.id === id), body.sourceId);
       const group = await page.evaluate(id => window.initialData.groupMembers.find(row => row.definition_id === id)?.collection_id || null, body.sourceId);
@@ -110,6 +115,65 @@ test('library shows funnels as cards in folders, with step blocks separate', asy
     await page.getByTestId('funnel-folder-all').click();
     await page.getByTestId('funnel-library-search').fill('conference');
     assert.deepEqual(await names(), ['Admissions', 'Gala dinner offers'], 'search matches the source event name');
+    assert.deepEqual(errors, []);
+  } finally { await page.close(); }
+});
+
+test('archive and restore only change library visibility; delete requires confirmation', async () => {
+  const { page, errors, posts } = await open();
+  try {
+    const cards = page.getByTestId('funnel-card');
+    // Published, linked funnels cannot be permanently deleted from the UI.
+    await page.getByTestId('funnel-card-menu').first().click();
+    assert.equal(await page.getByTestId('funnel-card-delete').getAttribute('aria-disabled'), 'true');
+    page.once('dialog', dialog => { assert.match(dialog.message(), /Live routing.*will not change/); return dialog.accept(); });
+    await page.getByTestId('funnel-card-archive').click();
+    await page.getByText('"Admissions" archived.', { exact: true }).waitFor();
+    assert.equal(await cards.count(), 1);
+    await page.getByTestId('funnel-folder-archived').click();
+    assert.equal(await cards.count(), 1);
+    assert.match(await cards.innerText(), /Admissions[\s\S]*Published · Archived/);
+    await page.getByTestId('funnel-card-menu').click();
+    await page.getByTestId('funnel-card-archive').click(); // restore
+    await page.getByText('"Admissions" restored.', { exact: true }).waitFor();
+    assert.equal(await cards.count(), 0);
+    await page.getByTestId('funnel-folder-all').click();
+    assert.equal(await cards.count(), 2);
+    // Cancelling a deletion sends no request and retains the card.
+    await page.getByTestId('funnel-card-menu').nth(1).click();
+    page.once('dialog', dialog => dialog.dismiss());
+    await page.getByTestId('funnel-card-delete').click();
+    assert.equal(posts.filter(p => p.action === 'delete').length, 0);
+    assert.equal(await cards.count(), 2);
+    await page.keyboard.press('Escape');
+    await page.getByTestId('funnel-card-delete').waitFor({ state: 'hidden' });
+    await page.getByTestId('funnel-card-menu').nth(1).click();
+    page.once('dialog', dialog => { assert.match(dialog.message(), /cannot be undone/); return dialog.accept(); });
+    await page.getByTestId('funnel-card-delete').click();
+    await page.getByText('"Gala dinner offers" permanently deleted.', { exact: true }).waitFor();
+    assert.equal(await cards.count(), 1);
+    assert.deepEqual(posts.filter(p => p.action === 'archive' || p.action === 'restore').map(p => p.expectedRevision), [2, 3]);
+    assert.deepEqual(errors, []);
+  } finally { await page.close(); }
+});
+
+test('step blocks can be archived and restored without changing their usage', async () => {
+  const { page, errors } = await open();
+  try {
+    await page.getByTestId('funnel-folder-blocks').click();
+    await page.getByTestId('funnel-card-menu').click();
+    assert.equal(await page.getByTestId('funnel-card-delete').getAttribute('aria-disabled'), 'true');
+    page.once('dialog', dialog => dialog.accept());
+    await page.getByTestId('funnel-card-archive').click();
+    await page.getByText('"Conference extras" archived.', { exact: true }).waitFor();
+    assert.equal(await page.getByTestId('funnel-card').count(), 0);
+    await page.getByTestId('funnel-folder-archived').click();
+    assert.match(await page.getByTestId('funnel-card').innerText(), /used by 1 funnel/);
+    await page.getByTestId('funnel-card-menu').click();
+    await page.getByTestId('funnel-card-archive').click();
+    await page.getByText('"Conference extras" restored.', { exact: true }).waitFor();
+    await page.getByTestId('funnel-folder-blocks').click();
+    assert.equal(await page.getByTestId('funnel-card').count(), 1);
     assert.deepEqual(errors, []);
   } finally { await page.close(); }
 });

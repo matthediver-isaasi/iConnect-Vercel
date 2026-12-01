@@ -46,6 +46,49 @@ function harness(overrides = {}, eventRow = { id: eventId, start_date: '2099-01-
   return { invoke, calls, db };
 }
 const save = () => ({ action: 'save', id, name: 'Admissions', expectedRevision: 0, graph: graph(), layout: { positions: {} } });
+test('archive, restore and delete use tenant-scoped, revision-checked lifecycle RPC', async () => {
+  for (const action of ['archive', 'restore', 'delete']) {
+    const h = harness();
+    const res = await h.invoke({ action, id, expectedRevision: 2, tenantId: 'forged', actor: 'forged' });
+    assert.equal(res.code, 200);
+    assert.deepEqual(h.calls.find(([name]) => name === 'event_funnel_lifecycle')[1], {
+      p_tenant: tenantId, p_id: id, p_actor: `user:${id}`, p_expected_revision: 2, p_action: action,
+    });
+    assert.equal((await h.invoke({ action, id, expectedRevision: 0 })).code, 400);
+    assert.equal((await h.invoke({ action, id: 'bad', expectedRevision: 2 })).code, 400);
+  }
+});
+test('lifecycle conflicts explain why to archive instead; missing schema stays unavailable', async () => {
+  for (const [code, message, status] of [
+    ['PT409', 'This funnel has published history. Archive it instead.', 409],
+    ['PT409', 'This step block is referenced by a funnel. Archive it instead.', 409],
+    ['42883', 'missing function', 503],
+  ]) {
+    const db = { rpc: async name => name === 'event_funnel_consume_limit' ? { data: true } : { error: { code, message } } };
+    const h = harness({ db });
+    const res = await h.invoke({ action: 'delete', id, expectedRevision: 1 });
+    assert.equal(res.code, status);
+    if (status === 409) assert.equal(res.body.error, message);
+  }
+});
+test('library detects missing archive schema but never hides provider failures', async () => {
+  for (const [code, expected] of [['42703', 200], ['PGRST204', 200], ['57014', 503]]) {
+    const h = harness();
+    const from = h.db.from;
+    h.db.from = table => {
+      const chain = from(table), select = chain.select;
+      chain.select = columns => {
+        select(columns);
+        if (columns === 'id,archived_at') chain.then = resolve => resolve({ error: { code } });
+        return chain;
+      };
+      return chain;
+    };
+    const res = await h.invoke(undefined, {}, 'GET');
+    assert.equal(res.code, expected);
+    if (res.code === 200) assert.equal(res.body.lifecycleAvailable, false);
+  }
+});
 test('addon modal content is saved safely in the versioned graph without changing destinations', async () => {
   const h = harness({}, { id: eventId, start_date: '2099-01-01T12:00:00Z',
     pricing_config: { ticket_classes: [{ id: 'standard' }, { id: 'extra' }] } });

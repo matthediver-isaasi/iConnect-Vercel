@@ -9,6 +9,9 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 function fail(message, status = 400) { throw Object.assign(new Error(message), { status }); }
 function check(result) {
   if (result.error) {
+    if (result.error.code === 'PT409' && /^(This funnel|This step block)/.test(result.error.message || '')) {
+      fail(result.error.message, 409);
+    }
     // Step block guards explain themselves; never replace them with a generic message.
     if (result.error.message?.startsWith('This step block')) fail(result.error.message, result.error.code === 'PT409' ? 409 : 400);
     if (MISSING_SCHEMA.includes(result.error.code)) fail('Funnel authoring schema is not installed.', 503);
@@ -335,6 +338,15 @@ export function createEventFunnelAdminHandler({ db, getContext, hasAdminAccess, 
         const definitions = check(await db.from('event_funnel_definition').select('id,name,revision,graph,layout,published_version_id,updated_at')
           .eq('tenant_id', context.tenantId).order('updated_at', { ascending: false }).limit(101));
         if (definitions.length > 100) fail('This tenant has more than 100 funnel definitions; paginated authoring is required.', 409);
+        // Compatibility with installations awaiting the separately approved
+        // lifecycle migration. Never interpret a provider failure as no archives.
+        const archives = await db.from('event_funnel_definition').select('id,archived_at')
+          .eq('tenant_id', context.tenantId).order('updated_at', { ascending: false }).limit(101);
+        const lifecycleAvailable = ![...MISSING_SCHEMA, ...MISSING_COLUMN].includes(archives.error?.code);
+        if (lifecycleAvailable) {
+          const byId = new Map((check(archives) || []).map(row => [row.id, row.archived_at]));
+          for (const definition of definitions) definition.archived_at = byId.get(definition.id) || null;
+        }
         const membershipTiers = await listFunnelMembershipTiers(db, context.tenantId);
         const eventSettings = check(await db.from('event_funnel_event_setting')
           .select('event_kind,event_id,enabled,revision').eq('tenant_id', context.tenantId).limit(1000));
@@ -343,10 +355,19 @@ export function createEventFunnelAdminHandler({ db, getContext, hasAdminAccess, 
         const blocksAvailable = await funnelBlocksAvailable(db, context.tenantId);
         const blockUsage = blocksAvailable ? (await loadBlockUsage(db, context.tenantId, definitions)).usage : {};
         return res.status(200).json({ tenantId: context.tenantId, definitions, readiness, membershipTiers, eventSettings,
-          ...collections, blocksAvailable, blockUsage });
+          ...collections, blocksAvailable, blockUsage, lifecycleAvailable });
       }
       const body = req.body;
       if (!body || typeof body !== 'object' || Array.isArray(body) || JSON.stringify(body).length > 350000) fail('Invalid request.');
+      if (['archive', 'restore', 'delete'].includes(body.action)) {
+        if (!UUID.test(body.id || '') || !Number.isSafeInteger(body.expectedRevision) || body.expectedRevision < 1) {
+          fail('Invalid funnel lifecycle request.');
+        }
+        return res.status(200).json(check(await db.rpc('event_funnel_lifecycle', {
+          p_tenant: context.tenantId, p_id: body.id, p_actor: actor,
+          p_expected_revision: body.expectedRevision, p_action: body.action,
+        })));
+      }
       if (body.action === 'set_enabled') {
         if (!UUID.test(body.eventId || '') || !['simple', 'complex'].includes(body.eventKind)
           || typeof body.enabled !== 'boolean' || !Number.isSafeInteger(body.expectedRevision) || body.expectedRevision < 0) fail('Invalid event setting.');

@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { Blocks, Copy, Folder, FolderOpen, FolderPlus, GitBranch, Inbox, Layers, MoreHorizontal, Pencil, Plus, Search, Trash2 } from 'lucide-react';
+import { Archive, ArchiveRestore, Blocks, Copy, Folder, FolderOpen, FolderPlus, GitBranch, Inbox, Layers, MoreHorizontal, Pencil, Plus, Search, Trash2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import {
@@ -10,7 +10,7 @@ import { isFunnelBlock } from '../../../../shared/eventFunnelBlocks.mjs';
 import { eventFunnelRequest, funnelSourceEvent, sortByName } from '@/lib/eventFunnelApi';
 import { cn } from '@/lib/utils';
 
-const ALL = 'all', UNGROUPED = '__none', BLOCKS = '__blocks';
+const ALL = 'all', UNGROUPED = '__none', BLOCKS = '__blocks', ARCHIVED = '__archived';
 const STRUCTURAL = new Set(['checkout', 'start', 'continue']);
 const stepTotal = definition => (definition.graph?.nodes || []).filter(node => !STRUCTURAL.has(node.type)).length;
 const plural = (count, word) => `${count} ${word}${count === 1 ? '' : 's'}`;
@@ -38,13 +38,16 @@ export default function EventFunnelLibrary({ data, catalog = [], onOpen, onNew, 
   const groups = useMemo(() => sortByName(data.groups || []), [data.groups]);
   const groupOf = useMemo(() => new Map((data.groupMembers || []).map(row => [row.definition_id, row.collection_id])), [data.groupMembers]);
   const all = data.definitions || [];
-  const funnels = all.filter(definition => !isFunnelBlock(definition.graph));
-  const blocks = all.filter(definition => isFunnelBlock(definition.graph));
+  const lifecycleAvailable = data.lifecycleAvailable === true;
+  const archived = all.filter(definition => !!definition.archived_at);
+  const active = all.filter(definition => !definition.archived_at);
+  const funnels = active.filter(definition => !isFunnelBlock(definition.graph));
+  const blocks = active.filter(definition => isFunnelBlock(definition.graph));
   const activeGroup = groups.find(group => group.id === folder);
   // A deleted or unavailable group falls back to every funnel.
   const current = folder === BLOCKS && !data.blocksAvailable && !blocks.length ? ALL
-    : [ALL, UNGROUPED, BLOCKS].includes(folder) || activeGroup ? folder : ALL;
-  const inFolder = current === BLOCKS ? blocks
+    : [ALL, UNGROUPED, BLOCKS, ARCHIVED].includes(folder) || activeGroup ? folder : ALL;
+  const inFolder = current === ARCHIVED ? archived : current === BLOCKS ? blocks
     : current === UNGROUPED ? funnels.filter(item => !groupOf.has(item.id))
     : current === ALL ? funnels : funnels.filter(item => groupOf.get(item.id) === current);
   const needle = query.trim().toLowerCase();
@@ -97,6 +100,28 @@ export default function EventFunnelLibrary({ data, catalog = [], onOpen, onNew, 
     const copy = await onDuplicate(definition);
     setNotice({ text: `Created "${copy.name}" as an unpublished draft.`, openId: copy.id });
   });
+  const lifecycle = (definition, action) => {
+    const noun = isFunnelBlock(definition.graph) ? 'step block' : 'funnel';
+    const message = action === 'delete'
+      ? `Permanently delete the ${noun} "${definition.name}"? This cannot be undone. Only unused, never-published drafts can be deleted.`
+      : action === 'archive'
+        ? `Archive "${definition.name}"? It will move to Archived. Live routing, linked funnels and existing bookings will not change.`
+        : null;
+    if (message && !window.confirm(message)) return;
+    run(async () => {
+      const saved = await eventFunnelRequest({ action, id: definition.id, expectedRevision: definition.revision });
+      if (saved?.id !== definition.id || (action === 'delete' ? saved.deleted !== true : !saved.revision
+        || (action === 'archive' ? !saved.archived_at : saved.archived_at !== null))) {
+        throw new Error('The change could not be confirmed. Reload before retrying.');
+      }
+      onChange(state => ({
+        definitions: action === 'delete' ? state.definitions.filter(item => item.id !== definition.id)
+          : state.definitions.map(item => item.id === definition.id ? { ...item, ...saved } : item),
+        ...(action === 'delete' ? { groupMembers: (state.groupMembers || []).filter(row => row.definition_id !== definition.id) } : {}),
+      }));
+      setNotice({ text: `"${definition.name}" ${action === 'delete' ? 'permanently deleted' : action === 'archive' ? 'archived' : 'restored'}.` });
+    });
+  };
 
   const FolderButton = ({ id, icon: Icon, label, count, testId }) => <button type="button" onClick={() => { setFolder(id); setRenaming(null); }}
     aria-current={current === id ? 'page' : undefined} data-testid={testId}
@@ -106,8 +131,9 @@ export default function EventFunnelLibrary({ data, catalog = [], onOpen, onNew, 
     <span className={cn('rounded-full px-1.5 text-xs tabular-nums', current === id ? 'bg-white/20' : 'bg-slate-100 text-slate-500')}>{count}</span>
   </button>;
 
-  const title = current === BLOCKS ? 'Step blocks' : current === UNGROUPED ? 'Not in a group' : activeGroup?.name || 'All funnels';
-  const subtitle = current === BLOCKS ? 'Reusable sets of steps. Add one to any funnel with a “Go to step block” step.'
+  const title = current === ARCHIVED ? 'Archived' : current === BLOCKS ? 'Step blocks' : current === UNGROUPED ? 'Not in a group' : activeGroup?.name || 'All funnels';
+  const subtitle = current === ARCHIVED ? 'Hidden from the library only. Live routing, linked funnels and existing bookings are unchanged.'
+    : current === BLOCKS ? 'Reusable sets of steps. Add one to any funnel with a “Go to step block” step.'
     : activeGroup ? `${plural(inFolder.length, 'funnel')} · ${plural(groupLinks(activeGroup.id), 'event')} linked to this whole group`
     : current === UNGROUPED ? 'Funnels that are not in any group.' : 'Every funnel on this site.';
 
@@ -116,6 +142,7 @@ export default function EventFunnelLibrary({ data, catalog = [], onOpen, onNew, 
       <div className="space-y-1">
         <FolderButton id={ALL} icon={Inbox} label="All funnels" count={funnels.length} testId="funnel-folder-all" />
         {(data.blocksAvailable || blocks.length > 0) && <FolderButton id={BLOCKS} icon={Blocks} label="Step blocks" count={blocks.length} testId="funnel-folder-blocks" />}
+        {lifecycleAvailable && <FolderButton id={ARCHIVED} icon={Archive} label="Archived" count={archived.length} testId="funnel-folder-archived" />}
       </div>
       {groupsAvailable && <div className="space-y-1">
         <p className="px-2.5 text-xs font-semibold uppercase tracking-wide text-slate-500">Groups</p>
@@ -164,15 +191,17 @@ export default function EventFunnelLibrary({ data, catalog = [], onOpen, onNew, 
           value={query} onChange={event => setQuery(event.target.value)} data-testid="funnel-library-search" />
       </div>
 
-      {error && <p role="alert" className="rounded-md border border-red-200 bg-red-50 p-3 text-sm text-red-800">{error}</p>}
+       {!lifecycleAvailable && <p role="status" className="text-sm text-slate-500">Archive and Delete are unavailable until the funnel lifecycle database update is installed.</p>}
+       {lifecycleAvailable && <p className="text-xs text-slate-500">Archive only hides an item from this library. Permanent deletion is limited to unused drafts with no published history.</p>}
+       {error && <p role="alert" className="rounded-md border border-red-200 bg-red-50 p-3 text-sm text-red-800">{error}</p>}
       {notice && <div role="status" className="flex flex-wrap items-center gap-3 rounded-md border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-900">
         <span className="flex-1">{notice.text}</span>
         {notice.openId && <Button type="button" size="sm" variant="outline" onClick={() => onOpen(notice.openId)}>Open copy</Button>}
       </div>}
 
       {visible.length === 0 ? <div className="rounded-lg border border-dashed p-10 text-center text-sm text-slate-500" data-testid="funnel-library-empty">
-        {needle ? 'Nothing matches your search.' : current === BLOCKS ? 'No step blocks yet.' : activeGroup ? 'No funnels in this group yet. Use a funnel’s menu to move it here.' : 'No funnels here yet.'}
-        {!needle && !activeGroup && <div className="mt-3"><Button type="button" size="sm" variant="outline" onClick={() => onNew(current === BLOCKS ? 'block' : 'funnel')}>
+          {needle ? 'Nothing matches your search.' : current === ARCHIVED ? 'No archived funnels or step blocks.' : current === BLOCKS ? 'No step blocks yet.' : activeGroup ? 'No funnels in this group yet. Use a funnel’s menu to move it here.' : 'No funnels here yet.'}
+        {!needle && !activeGroup && current !== ARCHIVED && <div className="mt-3"><Button type="button" size="sm" variant="outline" onClick={() => onNew(current === BLOCKS ? 'block' : 'funnel')}>
           <Plus className="h-4 w-4" />{current === BLOCKS ? 'Create a step block' : 'Create a funnel'}</Button></div>}
       </div> : <ul className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4" data-testid="funnel-library-cards">
         {visible.map(definition => {
@@ -192,7 +221,7 @@ export default function EventFunnelLibrary({ data, catalog = [], onOpen, onNew, 
                   <span className="line-clamp-2 font-semibold leading-snug text-slate-900">{definition.name}</span>
                   <span className={cn('mt-1 inline-block rounded-full px-2 py-0.5 text-[11px] font-medium',
                     definition.published_version_id ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800')}>
-                    {definition.published_version_id ? 'Published' : 'Draft'}
+                    {definition.published_version_id ? 'Published' : 'Draft'}{definition.archived_at ? ' · Archived' : ''}
                   </span>
                 </span>
               </div>
@@ -224,6 +253,18 @@ export default function EventFunnelLibrary({ data, catalog = [], onOpen, onNew, 
                       </DropdownMenuRadioGroup>
                     </DropdownMenuSubContent>
                   </DropdownMenuSub>
+                </>}
+                {lifecycleAvailable && <>
+                  <DropdownMenuSeparator />
+                  <DropdownMenuItem onSelect={() => lifecycle(definition, definition.archived_at ? 'restore' : 'archive')} data-testid="funnel-card-archive">
+                    {definition.archived_at ? <ArchiveRestore className="mr-2 h-4 w-4" /> : <Archive className="mr-2 h-4 w-4" />}
+                    {definition.archived_at ? 'Restore to library' : 'Archive'}
+                  </DropdownMenuItem>
+                  <DropdownMenuItem onSelect={() => lifecycle(definition, 'delete')}
+                    disabled={!!definition.published_version_id || links > 0 || (block && blockUsers(definition.id) > 0)}
+                    className="text-red-700 focus:text-red-700" data-testid="funnel-card-delete">
+                    <Trash2 className="mr-2 h-4 w-4" />Delete permanently
+                  </DropdownMenuItem>
                 </>}
               </DropdownMenuContent>
             </DropdownMenu>

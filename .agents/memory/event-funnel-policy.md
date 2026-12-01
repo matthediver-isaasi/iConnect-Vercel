@@ -1,7 +1,21 @@
 ---
 name: Event funnel purchase policy
-description: Approved same-checkout orchestration boundaries and production exclusions.
+description: Approved same-checkout orchestration, archive boundaries and production exclusions.
 ---
+
+# Library archive policy
+
+Archiving is library-only: hide the funnel or step block from active folders,
+but do not stop new entries or change published routing, bookings or sessions.
+Provide a separate Archived view and Restore.
+
+**Why:** The owner explicitly chose “Hide from library only” when asked whether
+archiving should also stop new customers entering a funnel (2026-12-01).
+
+**How to apply:** Retain archived definitions in dependency/runtime reads.
+Library filtering is not authority to unpublish, detach events or delete
+historical versions. Permanent deletion is only for unused, never-published
+drafts, not an alternative way to remove purchase evidence.
 
 Event funnels orchestrate draft selections and one checkout; registrations remain
 owned by their individual events. A previously purchased source outside this
