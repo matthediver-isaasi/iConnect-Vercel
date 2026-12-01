@@ -1231,6 +1231,9 @@ async function handleCreate(req, res, supabase, tenantData, dependencies = {}) {
     try {
       let authority = existingIdempotentPayment?.payment_meta?.invoice_order;
       if (!authority) {
+        // Same authoritative relationship validation as the card/DD paths,
+        // before any charge is derived or invoice details are frozen.
+        if (!await validatePaymentRelationships(res, supabase, tenantData, form, values)) return;
         const resolvedInvoice = await resolvePayableCharge({
           supabase, tenantData, form, paymentField, values, prefill_organization_id,
         });

@@ -59,7 +59,8 @@ test('DynamicPage and HomePageRedirect both dispatch ai_static to the static ren
       src.includes('StaticHtmlPageRenderer'),
       `${rel} must import StaticHtmlPageRenderer`
     );
-    const dispatchIdx = src.indexOf("builder_type === 'ai_static'");
+    const dispatchMatch = /builder_type === (['"])ai_static\1/.exec(src);
+    const dispatchIdx = dispatchMatch ? dispatchMatch.index : -1;
     assert.ok(dispatchIdx > -1, `${rel} must branch on builder_type === 'ai_static'`);
     const elementFallthroughIdx = src.indexOf('IEditElementRenderer\n', dispatchIdx) === -1
       ? src.indexOf('<IEditElementRenderer', dispatchIdx)

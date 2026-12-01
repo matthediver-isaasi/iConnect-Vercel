@@ -234,6 +234,29 @@ export const RESERVED_MEMBER_SLUGS = new Set([
   'survey',
   'surveyreports',
   'team-invite',
+  // Static route roots added to client/src/pages/index.jsx after the list
+  // above was compiled (caught by the route-table regression test).
+  'eventreservation',
+  'galleries',
+  'gallerydirectory',
+  'stripepayoutreport',
+  'nmcmembershipreport',
+  'waitinglist',
+  'eventfunnels',
+  'canvasfootermanagement',
+  'canvasfootereditor',
+  'popupmanagement',
+  'canvaspopupeditor',
+  'awards',
+  'judging',
+  'award-applications',
+  'award-certificate',
+  'award-application',
+  'forms',
+  'badgetemplates',
+  'printstations',
+  'memberlifecycle',
+  'sales-ticket-registration',
 ]);
 
 export function isReservedMemberSlug(slug) {

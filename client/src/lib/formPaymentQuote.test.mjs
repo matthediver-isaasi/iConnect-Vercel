@@ -359,10 +359,13 @@ test('membership Direct Debit is rejected after authoritative quote resolution a
   // assertion is about reusing/creating a pending payment row, which begins
   // at the post-resolution submission block.
   const pendingReuse = create.indexOf('let submissionRow = null');
-  const providerCall = create.indexOf('gocardlessForTenant(');
+  // The client factory may be dependency-injected:
+  // `(dependencies.gocardlessForTenant || gocardlessForTenant)(...)`.
+  const providerCallMatch = /gocardlessForTenant\)?\(/.exec(create);
+  const providerCall = providerCallMatch ? providerCallMatch.index : -1;
   assert.ok(resolution > -1 && rejection > resolution, 'the schedule must be re-resolved before enforcement');
   assert.ok(pendingReuse > rejection, 'rejection must happen before a pending submission is reused or written');
-  assert.ok(providerCall > rejection, 'rejection must happen before GoCardless is contacted');
+  assert.ok(providerCall > -1 && providerCall > rejection, 'rejection must happen before GoCardless is contacted');
 });
 
 test('payment choices and selected Stripe content use responsive full-width layout', () => {
