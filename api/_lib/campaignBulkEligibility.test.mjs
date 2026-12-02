@@ -17,7 +17,15 @@ function fixture({ delay = 0, broken = null } = {}) {
     email_address_bounce: [], email_unsubscribe: [], communication_category: [],
   };
   let calls = 0;
-  const db = { from(table) {
+  const db = {
+    async rpc(name, args) {
+      assert.equal(name, 'campaign_category_email_eligibility');
+      calls++;
+      if (broken === 'category-policy') return { error: { message: 'Unavailable' } };
+      return { data: args.p_recipients.map((r, i) => ({ ordinal: i + 1,
+        allowed: !(data.restrictedEmails || []).includes(r.email) })) };
+    },
+    from(table) {
     const filters = [];
     return {
       select() { return this; },
@@ -39,8 +47,49 @@ function fixture({ delay = 0, broken = null } = {}) {
 test('100 recipients use bounded reads including address lifecycle checks', async () => {
   const f = fixture();
   const states = await bulkRecipientEligibility(f.db, f.entries, f.campaign, 'tenant');
-  assert.equal(f.calls(), 15);
+  assert.equal(f.calls(), 16);
   assert.equal([...states.values()].filter(v => v === 'ready').length, 100);
+});
+
+for (const prepared of [true,false]) {
+  test(`current organisation policy blocks email but preserves optional inbox, prepared=${prepared}`,async()=>{
+    const f=fixture();
+    if(!prepared) delete f.campaign.preparation_generation;
+    f.data.restrictedEmails=[f.entries[0].recipient.email,f.entries[1].recipient.email];
+    f.entries[1].recipient.member_id=null;
+    let decisions=await bulkRecipientEligibility(f.db,f.entries,f.campaign,'tenant');
+    assert.equal(decisions.get('r0'),'policy_blocked');
+    assert.equal(decisions.get('r1'),'policy_blocked');
+    assert.equal(decisions.get('r2'),'ready');
+    f.campaign.deliver_to_inbox_when_opted_out=true;
+    decisions=await bulkRecipientEligibility(f.db,f.entries,f.campaign,'tenant');
+    assert.equal(decisions.get('r0'),'inbox_only');
+    assert.equal(decisions.get('r1'),'policy_blocked');
+    f.data.restrictedEmails=[];
+    assert.equal((await bulkRecipientEligibility(f.db,f.entries,f.campaign,'tenant')).get('r0'),'ready');
+  });
+}
+
+test('policy lookup failure never submits unverified addresses',async()=>{
+  const f=fixture({broken:'category-policy'});
+  await assert.rejects(bulkRecipientEligibility(f.db,f.entries,f.campaign,'tenant'),/could not be verified/);
+});
+
+test('final policy exclusion records a delivery cancellation, not an unsubscribe',async()=>{
+  const f=fixture();f.data.restrictedEmails=[f.entries[0].recipient.email];
+  const released=[];
+  let submitted=0;
+  await finishPreparedCampaignBatch({
+    entries:f.entries.slice(0,1),
+    revalidateBatch:entries=>bulkRecipientEligibility(f.db,entries,f.campaign,'tenant'),
+    gate:async()=>({allowed:true}),
+    release:async(entries,status,reason)=>released.push({status,reason}),
+    submit:async()=>{submitted++;return {success:true};},
+    persist:async()=>{},
+  });
+  assert.equal(submitted,0);
+  assert.equal(released[0].status,'cancelled');
+  assert.match(released[0].reason,/Category email delivery policy/);
 });
 test('archived shared addresses are suppressed even for external identities and consent bypass', async () => {
   const f = fixture();

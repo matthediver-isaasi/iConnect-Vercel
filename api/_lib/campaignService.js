@@ -20,6 +20,11 @@ import { finishPreparedCampaignBatch } from './campaignBulkDrain.js';
 import { transitionCampaignClaims, recoverUnsubmittedCampaignClaims, finalizeCampaignDelivery } from './campaignClaimJournal.js';
 import { persistCampaignDeliveryProvenance, verifyCampaignDeliveryProvenance } from './campaignDeliveryProvenance.js';
 import { bulkRecipientEligibility } from './campaignBulkEligibility.js';
+import {
+  categoryEmailSource, unrestrictedEmailSource, mergeCategoryEmailSources,
+  categoryEmailDecisions, hasCategoryEmailScope, createCategoryEmailSubmissionGate,
+  currentCategoryEmailAllowed, CATEGORY_EMAIL_POLICY_EXCLUSION,
+} from './campaignCategoryEmailPolicy.js';
 import { validateCampaignInboxOption, publishCampaignInbox } from './campaignInboxOption.js';
 import { campaignAddressConsent, campaignLifecycleSuppressedAddresses } from './campaignAddressConsent.js';
 import { jobCategoryCampaignMembers } from './jobAlerts.js';
@@ -1360,7 +1365,9 @@ async function getExplicitCategoryMemberRecipients(categoryIds, tenantId) {
       preferences,
       categoryIds,
       { includeGlobalOptOuts: true }
-    );
+    ).map(member => ({ ...member, category_email_provenance: categoryEmailSource(
+      preferences.filter(p => p.member_id === member.id).map(p => p.category_id),
+    ) }));
   });
 
   return batches.flat();
@@ -1386,7 +1393,7 @@ async function getRecipientsForSegment(targetType, targetIds, tenantId, segmentD
     while (hasMoreExt) {
       const { data: extBatch, error: extError } = await supabase
         .from('email_subscriber')
-        .select('id, email, first_name, last_name')
+        .select('id, email, first_name, last_name, communication_category_id')
         .eq('tenant_id', tenantId)
         .in('communication_category_id', targetIds)
         .eq('opted_out', false)
@@ -1414,6 +1421,10 @@ async function getRecipientsForSegment(targetType, targetIds, tenantId, segmentD
         allExtSubscribers,
         tenantMembers
       );
+      for (const recipient of recipients) {
+        if (!recipient.category_email_provenance) recipient.category_email_provenance = categoryEmailSource(
+          allExtSubscribers.filter(s => s.email?.trim().toLowerCase() === recipient.email?.trim().toLowerCase()).map(s => s.communication_category_id));
+      }
     }
   } else if (targetType === 'member_group' && targetIds.length > 0) {
     // Optional in-group role restriction (used by member-side group emails so
@@ -1605,6 +1616,13 @@ async function getRecipientsForSegment(targetType, targetIds, tenantId, segmentD
           uncategorizedSubscribers,
           []
         );
+        for (const recipient of recipients) {
+          if (!recipient.category_email_provenance) {
+            const subscriber = subscribers.find(s => s.id === recipient.id);
+            const categoryId = forms.find(f => f.id === subscriber?.form_id)?.communication_category_id;
+            recipient.category_email_provenance = categoryId ? categoryEmailSource([categoryId]) : unrestrictedEmailSource();
+          }
+        }
       }
     }
   } else if (targetType === 'fundraisers') {
@@ -2759,6 +2777,12 @@ export async function getTargetRecipients(campaign, tenantId, countOnly = false,
 
     const totalAudience = allRecipients.length;
     const rawAudienceList = detailedLists ? allRecipients.map(r => ({ email: r.email, first_name: r.first_name, last_name: r.last_name })) : null;
+    for (const recipient of allRecipients) {
+      recipient.category_email_provenance ||= unrestrictedEmailSource();
+    }
+    const categoryOrganizationDecisions = await categoryEmailDecisions(supabase, allRecipients, campaign, tenantId);
+    const organizationExcluded = categoryOrganizationDecisions.filter(allowed => !allowed).length;
+    allRecipients = allRecipients.filter((recipient, index) => categoryOrganizationDecisions[index]);
 
     // Step 1: Remove members with global opt-out (communications_opted_out_all flag)
     // Recipients carrying bypass_opt_out (from an "ignore opt-outs" audience list)
@@ -2886,11 +2910,16 @@ export async function getTargetRecipients(campaign, tenantId, countOnly = false,
     const beforeDedup = allRecipients.length;
     const uniqueRecipients = [];
     const seenEmails = new Set();
+    const byEmail = new Map();
     for (const r of allRecipients) {
       const emailLower = r.email.toLowerCase();
       if (!seenEmails.has(emailLower)) {
         seenEmails.add(emailLower);
         uniqueRecipients.push(r);
+        byEmail.set(emailLower, r);
+      } else {
+        const existing = byEmail.get(emailLower);
+        existing.category_email_provenance = mergeCategoryEmailSources(existing.category_email_provenance, r.category_email_provenance);
       }
     }
     const duplicatesRemoved = beforeDedup - uniqueRecipients.length;
@@ -2910,6 +2939,7 @@ export async function getTargetRecipients(campaign, tenantId, countOnly = false,
     }
     emailEligible=uniqueRecipients.filter(row=>!row.inbox_only).length;
     const stats = {
+      organizationExcluded,
       lifecycleExcluded,
       emailEligible,
       inboxOnly: uniqueRecipients.length - emailEligible,
@@ -3926,7 +3956,9 @@ export async function sendToRecipient(recipient, campaign, tenantId, tenantSlug,
       nextTimingStage('preProviderGateMs');
       try {
         if (budget?.signal.aborted) throw new Error('Campaign preparation deadline exhausted');
-        if (!await preparedRecipientStillConsents(recipientDb, recipient, campaign, tenantId)) {
+        const categoryPolicyAllowed = await currentCategoryEmailAllowed(
+          recipientDb, recipient, campaign, tenantId, options.categoryEmailGate);
+        if (!categoryPolicyAllowed || !await preparedRecipientStillConsents(recipientDb, recipient, campaign, tenantId)) {
           if (campaign.deliver_to_inbox_when_opted_out === true) {
             const eligibility = await bulkRecipientEligibility(recipientDb, [{ recipient }], campaign, tenantId);
             if (eligibility.get(recipient.id) === 'inbox_only' && !campaignRecipientTestMode(recipient, campaign)) {
@@ -3951,7 +3983,8 @@ export async function sendToRecipient(recipient, campaign, tenantId, tenantSlug,
             }
           }
           if (surveyDelivery?.deliveryId) await finishCampaignSurveyDelivery(supabase, surveyDelivery.deliveryId, false);
-          await releaseClaimedRecipients([recipient], 'unsubscribed');
+          await releaseClaimedRecipients([recipient], categoryPolicyAllowed ? 'unsubscribed' : 'cancelled',
+            categoryPolicyAllowed ? null : CATEGORY_EMAIL_POLICY_EXCLUSION);
           return 'stopped';
         }
         const gate = await checkCampaignBatchGate(campaign.id, tenantId, campaign);
@@ -4015,7 +4048,10 @@ export async function sendToRecipient(recipient, campaign, tenantId, tenantSlug,
       testMode: testDestination ? false : campaignRecipientTestMode(recipient, campaign)
     }, options.prepareOnly ? { prepareOnly: true } : testDestination ? {} : {
       beforeSubmit: async messageData => {
-        if (campaign.deliver_to_inbox_when_opted_out === true &&
+        if (!await currentCategoryEmailAllowed(supabase, recipient, campaign, tenantId, options.categoryEmailGate)) {
+          throw new Error(CATEGORY_EMAIL_POLICY_EXCLUSION);
+        }
+        if ((hasCategoryEmailScope(campaign) || campaign.deliver_to_inbox_when_opted_out === true) &&
             !await preparedRecipientStillConsents(supabase, recipient, campaign, tenantId)) {
           throw new Error('Email consent changed before submission; email was not sent');
         }
@@ -4399,6 +4435,7 @@ export async function sendBatch(campaignId, tenantId, campaign, tenantSlug, requ
   const bulkPinned = campaign.delivery_transport === BULK_TRANSPORT;
   const useBulk = bulkPinned && bulkCampaignCompatible(campaign);
   const prepared = [];
+  const categoryEmailGate = createCategoryEmailSubmissionGate(supabase, campaign, tenantId);
   const setupMs = Math.max(0, Date.now() - batchStartedAt);
   const recipientClaimer = createCampaignRecipientClaimer(supabase, campaignId, {
     journal: useBulk,
@@ -4426,7 +4463,7 @@ export async function sendBatch(campaignId, tenantId, campaign, tenantSlug, requ
     },
     send: async (recipient, control) => {
       const result = await (options.sendRecipient || sendToRecipient)(recipient, campaign, tenantId, tenantSlug, requestHost, designInfo, null, {
-      deadline: options.deadline, recheckBeforeProvider: true, batchRender, ...control,
+      deadline: options.deadline, recheckBeforeProvider: true, batchRender, categoryEmailGate, ...control,
       prepareOnly: useBulk,
       onTiming: timings => {
         for (const key of Object.keys(stageTimings)) stageTimings[key] += timings[key] || 0;

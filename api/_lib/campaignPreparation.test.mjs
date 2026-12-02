@@ -146,6 +146,19 @@ function fixture(tables, segments = [{ type: 'all_members', ids: [] }]) {
       return query;
     },
     async rpc(name, args) {
+      if (name === 'campaign_category_email_eligibility') {
+        return { data: args.p_recipients.map((r, i) => {
+          const members=(tables.member||[]).filter(m=>m.tenant_id===args.p_tenant &&
+            m.email?.trim().toLowerCase()===r.email?.trim().toLowerCase());
+          const disabled=members.some(m=>m.login_enabled===false);
+          const blocked=members.some(m=>(tables.organization||[]).some(o=>
+            o.tenant_id===args.p_tenant && o.id===m.organization_id && o.member_login_blocked===true));
+          const categoryAllowed=id=>!blocked || !(tables.communication_category||[]).some(c=>
+            c.id===id && c.tenant_id===args.p_tenant && c.send_to_login_blocked_organizations===false);
+          return {ordinal:i+1,allowed:(!args.p_category || (!disabled && categoryAllowed(args.p_category))) &&
+            (r.source?.unrestricted===true || (!disabled && (!blocked || r.source?.category_ids.some(categoryAllowed))))};
+        }), error: null };
+      }
       if(name==='member_lifecycle_closed_addresses'){
         model.clock+=model.sourceCost;
         if(model.lifecycleMissing) return{data:null,error:{code:'PGRST202',message:'Could not find the function public.member_lifecycle_closed_addresses(p_emails, p_tenant) in the schema cache'}};
@@ -713,6 +726,46 @@ test('permanent preparation failures terminate durably, including zero recipient
     assert.equal(model.state.last_error,result.error);
     assert.equal(model.recipients.size,0);
   }
+});
+
+test('category organisation policy preview keeps source unions and selected-category restrictions separate',async()=>{
+  const tables={
+    member:[
+      {id:'blocked',tenant_id:'tenant',email:'blocked@example.invalid',organization_id:'blocked-org',login_enabled:true},
+      {id:'open',tenant_id:'tenant',email:'open@example.invalid',organization_id:'open-org',login_enabled:true},
+      {id:'none',tenant_id:'tenant',email:'none@example.invalid',login_enabled:true},
+      {id:'disabled',tenant_id:'tenant',email:'disabled@example.invalid',organization_id:'blocked-org',login_enabled:false},
+    ],
+    organization:[{id:'blocked-org',tenant_id:'tenant',member_login_blocked:true},
+      {id:'open-org',tenant_id:'tenant',member_login_blocked:false}],
+    communication_category:[
+      {id:'restricted',tenant_id:'tenant',send_to_login_blocked_organizations:false},
+      {id:'permitted',tenant_id:'tenant',send_to_login_blocked_organizations:true},
+    ],
+    member_communication_preference:['blocked','open','none','disabled'].map((id,index)=>({
+      id:`pref${index}`,tenant_id:'tenant',member_id:id,category_id:'restricted',is_subscribed:true})),
+    email_subscriber:[
+      {id:'external-copy',tenant_id:'tenant',email:'blocked@example.invalid',communication_category_id:'restricted',opted_out:false},
+      {id:'external-only',tenant_id:'tenant',email:'external@example.invalid',communication_category_id:'restricted',opted_out:false},
+    ],
+    email_unsubscribe:[],
+  };
+  const m=fixture(tables);
+  const preview=async(categories,selected=null)=>preparationContext.run({db:m.db},()=>getTargetRecipients({
+    target_audiences:[{type:'communication_category',ids:categories}],communication_category_id:selected},'tenant'));
+  let result=await preview(['restricted']);
+  assert.equal(result.success,true,result.error);
+  assert.deepEqual(result.recipients.map(r=>r.email).sort(),['external@example.invalid','none@example.invalid','open@example.invalid']);
+  tables.member_communication_preference.push({id:'pref-allowed',tenant_id:'tenant',member_id:'blocked',category_id:'permitted',is_subscribed:true});
+  result=await preview(['restricted','permitted']);
+  assert.ok(result.recipients.some(r=>r.email==='blocked@example.invalid'),'another eligible category supplies membership');
+  assert.ok(!result.recipients.some(r=>r.email==='disabled@example.invalid'));
+  result=await preview(['permitted'],'restricted');
+  assert.ok(!result.recipients.some(r=>r.email==='blocked@example.invalid'),'campaign category applies to all sources');
+  tables.communication_category[0].send_to_login_blocked_organizations=true;
+  result=await preview(['restricted']);
+  assert.ok(result.recipients.some(r=>r.email==='blocked@example.invalid'),'enabled retains historical delivery');
+  assert.equal(tables.member_communication_preference.length,5,'delivery does not change subscriptions');
 });
 
 test('known operational and quota failures retain resumable state; unknown and permission failures do not',async()=>{

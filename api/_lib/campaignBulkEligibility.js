@@ -2,6 +2,7 @@ import { isActiveCommunicationMember } from '../../shared/communicationCategoryM
 import { jobCategoryCampaignMembers } from './jobAlerts.js';
 import { activeWaitingEmails } from './eventWaitingAudience.js';
 import { campaignAddressConsent } from './campaignAddressConsent.js';
+import { categoryEmailDecisions } from './campaignCategoryEmailPolicy.js';
 
 const normalize = value => String(value || '').trim().toLowerCase();
 const literal = value => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -60,6 +61,10 @@ export async function bulkRecipientEligibility(db, entries, campaign, tenantId) 
   const addressConsent = await campaignAddressConsent(db, tenantId, emails,
     independentInbox ? campaign.communication_category_id : null);
   const provenance = new Map(staged.map(r => [r.recipient_id, r.recipient]));
+  const organizationAllowed = await categoryEmailDecisions(db, recipients.map(r => ({
+    ...r,
+    category_email_provenance: provenance.get(r.id)?.category_email_provenance || r.category_email_provenance,
+  })), campaign, tenantId);
   const memberMap = new Map(members.map(r => [r.id, r]));
   const optedIn = new Set(preferences.map(r => r.member_id));
   const bounced = new Set(bounces.map(r => normalize(r.email)));
@@ -67,7 +72,7 @@ export async function bulkRecipientEligibility(db, entries, campaign, tenantId) 
     (campaign.communication_category_id && r.unsubscribe_type === 'category' &&
       r.communication_category_id === campaign.communication_category_id)).map(r => normalize(r.email)));
   const result = new Map();
-  for (const r of recipients) {
+  for (const [index, r] of recipients.entries()) {
     if (waitingEmails && !waitingEmails.has(normalize(r.email))) {
       result.set(r.id, 'unsubscribed');
       continue;
@@ -90,12 +95,15 @@ export async function bulkRecipientEligibility(db, entries, campaign, tenantId) 
     }
     // Preparation may only remove email eligibility, never restore it later.
     if (independentInbox && provenance.get(r.id)?.inbox_only === true) state = 'unsubscribed';
+    if (!organizationAllowed[index]) state = 'unsubscribed';
     const member = memberMap.get(r.member_id);
     if (independentInbox && state === 'unsubscribed' && member &&
         isActiveCommunicationMember(member) && normalize(member.email) === email) {
       state = 'inbox_only';
     }
     if (independentInbox && r.inbox_published_at) state = 'inbox_only';
+    // A delivery-policy exclusion is not an unsubscribe or a consent change.
+    if (!organizationAllowed[index] && state !== 'inbox_only') state = 'policy_blocked';
     // Consent exceptions never exempt a hard-bounced address.
     if (bounced.has(email) && state !== 'inbox_only') state = 'cancelled';
     if (addressConsent.lifecycle.has(email)) state = 'cancelled';

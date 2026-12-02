@@ -97,7 +97,7 @@ import {
   isCustomObjectStorageEntity,
   loadCorePreferenceValueBeforeUpdate,
 } from '../../_lib/customObjectApiBoundary.js';
-import { authorizeGenericCommunicationPreferenceAccess } from '../../_lib/communicationPreferenceGenericAccess.js';
+import { authorizeGenericCommunicationPreferenceAccess, validateCategoryEmailPolicy } from '../../_lib/communicationPreferenceGenericAccess.js';
 import {
   validateAutomaticMembershipSettings,
   fetchAllowedCustomFieldIdsByScope,
@@ -318,6 +318,8 @@ export default async function handler(req, res, dependencies = {}) {
   if (rejectGenericServerOwnedEntity(entity, res)) return;
 
   const entityNorm = normalizeEntityName(entity);
+  const categoryPolicyError = validateCategoryEmailPolicy(entity, req.body);
+  if (['PATCH', 'PUT'].includes(req.method) && categoryPolicyError) return res.status(400).json({ error: categoryPolicyError.error });
   if (guardGenericSessionCategories(req, res, entityNorm)) return;
   if (req.method === 'PATCH' || req.method === 'PUT') {
     try { req.body = await gatePublicTicketMemberPolicy(entity, req.body, supabase); }

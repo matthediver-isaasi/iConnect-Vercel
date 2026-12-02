@@ -59,6 +59,7 @@ async function fixture({ prepared = true, testMode = false, paused = false, exte
       return q;
     },
     async rpc(name,args) {
+      if(name==='campaign_category_email_eligibility')return {data:args.p_recipients.map((r,i)=>({ordinal:i+1,allowed:true}))};
       assert.equal(name,'publish_campaign_inbox_only');
       assert.equal(args.p_tenant,'tenant');
       assert.equal(args.p_recipient,recipient.id);

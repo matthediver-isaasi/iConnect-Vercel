@@ -1,3 +1,5 @@
+import { CATEGORY_EMAIL_POLICY_EXCLUSION } from './campaignCategoryEmailPolicy.js';
+
 // Every row is already owned by this invocation. No ambiguous provider outcome
 // ever returns it to pending. No provider call is retried here.
 export async function finishPreparedCampaignBatch({
@@ -13,7 +15,7 @@ export async function finishPreparedCampaignBatch({
       const states = await revalidateBatch(entries);
       for (const entry of entries) {
         const state = states.get(entry.recipient.id);
-        if (!['ready', 'unsubscribed', 'cancelled'].includes(state)) throw new Error('Incomplete eligibility result');
+        if (!['ready', 'unsubscribed', 'cancelled', 'policy_blocked'].includes(state)) throw new Error('Incomplete eligibility result');
         if (state === 'ready') ready.push(entry);
       }
       for (const state of ['unsubscribed', 'cancelled']) {
@@ -21,14 +23,17 @@ export async function finishPreparedCampaignBatch({
         if (excluded.length) await release(excluded, state,
           state === 'cancelled' ? 'Hard-bounced address: campaign sends are paused' : null);
       }
+      const policyBlocked = entries.filter(e => states.get(e.recipient.id) === 'policy_blocked');
+      if (policyBlocked.length) await release(policyBlocked, 'cancelled', CATEGORY_EMAIL_POLICY_EXCLUSION);
     } else {
     for (let offset = 0; offset < entries.length; offset += 8) {
       if (expired()) { await release(entries); return { sent: 0, failed: 0, stopReason: 'deadline' }; }
       const outcomes = await Promise.allSettled(entries.slice(offset, offset + 8).map(async entry => {
         const state = await revalidate(entry);
         if (state === 'ready') ready.push(entry);
-        else await release([entry], state,
-          state === 'cancelled' ? 'Hard-bounced address: campaign sends are paused' : null);
+        else await release([entry], state === 'policy_blocked' ? 'cancelled' : state,
+           state === 'policy_blocked' ? CATEGORY_EMAIL_POLICY_EXCLUSION :
+             state === 'cancelled' ? 'Hard-bounced address: campaign sends are paused' : null);
       }));
       if (outcomes.some(outcome => outcome.status === 'rejected')) throw new Error('Batch eligibility could not be verified');
     }

@@ -27,6 +27,15 @@ export function validateGenericCommunicationPreferenceFilter(entity, filter) {
   return isUuid(value) ? null : invalid;
 }
 
+export function validateCategoryEmailPolicy(entity, body) {
+  if (String(entity || '').replace(/[-_]/g, '').toLowerCase() !== 'communicationcategory') return null;
+  if (Object.hasOwn(body || {}, 'send_to_login_blocked_organizations') &&
+      typeof body.send_to_login_blocked_organizations !== 'boolean') {
+    return { status: 400, error: 'send_to_login_blocked_organizations must be a boolean' };
+  }
+  return null;
+}
+
 export async function authorizeGenericCommunicationPreferenceAccess(
   entity,
   tenantContext,

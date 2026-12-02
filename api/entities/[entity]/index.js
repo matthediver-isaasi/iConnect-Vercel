@@ -100,7 +100,7 @@ import {
   isCustomObjectFieldWrite,
   isCustomObjectStorageEntity,
 } from '../../_lib/customObjectApiBoundary.js';
-import { authorizeGenericCommunicationPreferenceAccess, validateGenericCommunicationPreferenceFilter } from '../../_lib/communicationPreferenceGenericAccess.js';
+import { authorizeGenericCommunicationPreferenceAccess, validateGenericCommunicationPreferenceFilter, validateCategoryEmailPolicy } from '../../_lib/communicationPreferenceGenericAccess.js';
 import { authorizeAndCheckTeamRoleAssignment, validateAssignableRoleIds } from '../../_lib/teamRoleAssignment.js';
 import { checkRoleMutationAccess } from '../../_lib/roleMutationAccess.js';
 import { validateRoleMemberGroupPolicy } from '../../../shared/roleMemberGroupPolicy.js';
@@ -456,6 +456,8 @@ export default async function handler(req, res) {
   }
 
   const entityNorm = normalizeEntityName(entity);
+  const categoryPolicyError = validateCategoryEmailPolicy(entity, req.body);
+  if (req.method === 'POST' && categoryPolicyError) return res.status(400).json({ error: categoryPolicyError.error });
   if (req.method === 'POST') {
     try { req.body = await gatePublicTicketMemberPolicy(entity, req.body, supabase); }
     catch (error) { return res.status(error.status || 400).json({ error: error.message }); }

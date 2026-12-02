@@ -7,6 +7,7 @@ import { preparationError } from './campaignPreparation.js';
 import { speakerAudienceChunk } from './eventSpeakerAudience.js';
 import { waitingAudienceChunk } from './eventWaitingAudience.js';
 import { validateAudienceOrganizationGroups, matchOrganizationGroupMembers } from './audienceOrganizationGroups.js';
+import { categoryEmailSource, unrestrictedEmailSource } from './campaignCategoryEmailPolicy.js';
 
 export const RESOLUTION_PAGE_SIZE = 200;
 const normalize = value => typeof value === 'string' ? value.trim().toLowerCase() : '';
@@ -226,7 +227,11 @@ async function normalChunk(db, state, work, bucket) {
         ? await factMap(db, state, `${bucket}:categories`, found.map(r => r.category_id).filter(Boolean)) : null;
       const selected = [...new Set(found.filter(r => !categories || categories.has(r.category_id)).map(r => r.member_id).filter(Boolean))];
       const resolved = selected.length ? await rows(members().in('id', selected).order('id')) : [];
-      return { candidates: resolved.filter(r => r.email && r.login_enabled !== false).map(memberRecipient),
+      return { candidates: resolved.filter(r => r.email && r.login_enabled !== false).map(r => ({
+        ...memberRecipient(r),
+        category_email_provenance: categoryEmailSource(found.filter(p =>
+          p.member_id === r.id && (!categories || categories.has(p.category_id))).map(p => p.category_id)),
+      })),
         next: { ...work, phase: found.length < 200 ? 'external' : phase, cursor: found.length < 200 ? null : found.at(-1).id } };
     }
     let query = db.from('email_subscriber').select('id,email,first_name,last_name,form_id,communication_category_id')
@@ -238,7 +243,11 @@ async function normalChunk(db, state, work, bucket) {
       Boolean(forms.get(r.form_id).communication_category_id) === (phase !== 'uncategorized')));
     const known = phase === 'uncategorized' ? new Map() : await membersForEmails(db, tenant, selected.map(r => r.email), true);
     const done = found.length < 200;
-    return { candidates: selected.filter(r => !known.has(normalize(r.email))).map(r => ({ ...r, member_id: null })),
+    return { candidates: selected.filter(r => !known.has(normalize(r.email))).map(r => ({
+      ...r, member_id: null,
+      category_email_provenance: phase === 'uncategorized' ? unrestrictedEmailSource() :
+        categoryEmailSource([s.type === 'form' ? forms.get(r.form_id).communication_category_id : r.communication_category_id]),
+    })),
       done: done && (s.type !== 'form' || phase === 'uncategorized'),
       next: { ...work, phase: done && s.type === 'form' ? 'uncategorized' : phase,
         cursor: done ? null : found.at(-1).id } };
@@ -395,6 +404,7 @@ export async function resolvePreparationChunk({ db, state, extensions = {}, cond
   return { facts: result.facts || [], candidates: (result.candidates || []).filter(r => r.email &&
     !lifecycle.has(r.email.trim().toLowerCase()) &&
     !/^deleted_.*@deleted\.local$/i.test(r.email)).map(r => ({ ...r,
+      category_email_provenance: r.category_email_provenance || unrestrictedEmailSource(),
       bypass_opt_out: state.snapshot.deliver_to_inbox_when_opted_out !== true && work.bypass === true })),
   continuation: { stack: next }, done: next.length === 0 };
 }

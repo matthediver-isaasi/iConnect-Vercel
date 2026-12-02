@@ -1600,6 +1600,7 @@ export default function CommunicationsManagementPage() {
       is_active: true,
       is_public: false,
       member_enabled: true,
+      send_to_login_blocked_organizations: true,
       audienceMode: 'members_only',
       display_order: categories.length,
       selectedRoles: []
@@ -1612,6 +1613,7 @@ export default function CommunicationsManagementPage() {
     setEditingCategory({
       ...category,
       member_enabled: category.member_enabled !== false,
+      send_to_login_blocked_organizations: category.send_to_login_blocked_organizations !== false,
       audienceMode: getCommunicationCategoryAudienceMode(category),
       selectedRoles: getCategoryRoles(category.id)
     });
@@ -1674,6 +1676,7 @@ CREATE TABLE IF NOT EXISTS communication_category (
   is_active BOOLEAN DEFAULT true,
   is_public BOOLEAN DEFAULT false,
   member_enabled BOOLEAN NOT NULL DEFAULT true,
+  send_to_login_blocked_organizations BOOLEAN NOT NULL DEFAULT true,
   display_order INTEGER DEFAULT 0,
   created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
   updated_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()
@@ -1682,6 +1685,7 @@ CREATE TABLE IF NOT EXISTS communication_category (
 -- Add audience columns if table already exists
 ALTER TABLE communication_category ADD COLUMN IF NOT EXISTS is_public BOOLEAN DEFAULT false;
 ALTER TABLE communication_category ADD COLUMN IF NOT EXISTS member_enabled BOOLEAN NOT NULL DEFAULT true;
+ALTER TABLE communication_category ADD COLUMN IF NOT EXISTS send_to_login_blocked_organizations BOOLEAN NOT NULL DEFAULT true;
 
 -- Role assignments for each category
 CREATE TABLE IF NOT EXISTS communication_category_role (
@@ -2482,6 +2486,26 @@ CREATE POLICY "Service role has full access to member_communication_preference"
                     Choose whether this list is available to members, external subscribers, or both.
                   </p>
                 </div>
+
+                {editingCategory.member_enabled !== false && (
+                <div className="space-y-2">
+                  <div className="flex items-center gap-3">
+                    <Switch
+                      id="category-blocked-organizations"
+                      checked={editingCategory.send_to_login_blocked_organizations !== false}
+                      onCheckedChange={(checked) => setEditingCategory({ ...editingCategory, send_to_login_blocked_organizations: checked })}
+                      data-testid="switch-category-blocked-organizations"
+                    />
+                    <Label htmlFor="category-blocked-organizations" className="cursor-pointer">
+                      Send to members of login-blocked organisations
+                    </Label>
+                  </div>
+                  <p className="text-xs text-slate-500">
+                    Uses the manual “Block member login access” switch on Organisations, not the Organisation Login Gate.
+                    Subscriptions, opt-outs and individual login restrictions still apply.
+                  </p>
+                </div>
+                )}
 
                 {editingCategory.member_enabled !== false && (
                 <div className="space-y-2">
