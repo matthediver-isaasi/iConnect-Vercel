@@ -12,3 +12,4 @@ description: Pointers to event funnel purchase policy, release gating and event_
 - [Event funnel groups, links and cart](event-funnel-groups-links.md) — collections, SQL link scoping; cart removals are confirmed skips that release dependants.
 - [Event funnel discount codes](event-funnel-discount-codes.md) / [invoice email](event-funnel-invoice-email.md) — source-event codes fail-closed; one collated email, never auto-resent.
 - [Checkout payment options](event-funnel-payment-options.md) — per-checkout invoice-to/card-invoice-to customer kinds; omitted = all, empty = method off; server-enforced.
+- [Funnel duplicate attendee](event-funnel-duplicate-attendee.md) — complex-event email uniqueness must be checked before reserve; submitted invoice orders can't be released.

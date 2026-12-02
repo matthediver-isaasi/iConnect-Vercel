@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { recoverEventFunnelOrders,deliverEventFunnelOrders } from './eventFunnelRecovery.js';
+import { recoverEventFunnelOrders,deliverEventFunnelOrders,createFunnelRecoveryPaymentAdapter } from './eventFunnelRecovery.js';
 
 function queue(rows,kind='recovery') {
   const calls=[];
@@ -66,4 +66,14 @@ test('unconfirmed delivery and stale lease completion are not reported as succes
   assert.equal(result.retry,1);
   const broken={rpc:async name=>name.endsWith('_claim')?{data:[row({order_id:'order'})]}:{data:false}};
   await assert.rejects(deliverEventFunnelOrders({db:broken,kind:'invoices',deliver:async()=>({status:'delivered'})}),/lease completion/);
+});
+
+test('a duplicate attendee at finalization is reported as a permanent, specific conflict', async () => {
+  const db={rpc:async name=>name==='event_funnel_finalize_order'
+    ? {error:{code:'23505',message:'duplicate key value violates unique constraint "idx_ceb_event_email_unique"'}} : {data:null}};
+  const {store}=createFunnelRecoveryPaymentAdapter({db,tenantId:'tenant',providerFor:()=>null});
+  await assert.rejects(store.finalize('order',{method:'account'}),{code:'ALREADY_REGISTERED',status:409});
+  const other={rpc:async()=>({error:{code:'PT409'}})};
+  await assert.rejects(createFunnelRecoveryPaymentAdapter({db:other,tenantId:'tenant',providerFor:()=>null}).store.finalize('order',{method:'account'}),
+    {message:'Original registration commit requires retry'});
 });

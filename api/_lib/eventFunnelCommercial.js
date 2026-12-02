@@ -226,6 +226,21 @@ export function createFunnelSelectionResolver({ db, loadAuthority = loadFunnelCo
       attendees.push(...attendeesByTicket[selection.id]);
     }
     await enforceAttendeeJobTitles(db, owner.tenantId, attendees);
+    // Complex events allow one active registration per email. Check before
+    // reserving or submitting, so the final booking step cannot fail on it.
+    if (node.event.kind === 'complex') {
+      const emails = attendees.map(attendee => String(attendee.email || '').trim().toLowerCase());
+      const repeated = emails.find((value, index) => value && emails.indexOf(value) !== index);
+      if (repeated) deny(`${repeated} is entered for more than one ticket. Each attendee needs their own email address.`, 409, 'DUPLICATE_ATTENDEE');
+      for (const value of new Set(emails.filter(Boolean))) {
+        const existing = read(await db.from('complex_event_booking').select('id').eq('tenant_id', owner.tenantId)
+          .eq('event_id', event.id).ilike('attendee_email', value.replace(/[\\%_]/g, character => `\\${character}`))
+          .in('status', ['confirmed', 'pending']).limit(1), 'Existing registrations could not be checked.');
+        if (existing.length) {
+          deny(`${value} is already registered for ${event.title || 'this event'}. Remove this attendee or enter someone else.`, 409, 'ALREADY_REGISTERED');
+        }
+      }
+    }
     const associations = new Map();
     for (const attendee of attendees) if (attendee.registration_association) {
       const selection = attendee.registration_association;

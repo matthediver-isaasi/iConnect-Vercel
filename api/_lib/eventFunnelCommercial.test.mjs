@@ -27,6 +27,7 @@ function fixture({ guest = false, eventChanges = {}, ticketChanges = {}, setting
     const query = {
       select() { return this; }, eq(key, value) { filters.push(row => row[key] === value); return this; },
       in(key, values) { filters.push(row => values.includes(row[key])); return this; },
+      ilike(key, pattern) { filters.push(row => String(row[key]).toLowerCase() === pattern.replace(/\\(.)/g, '$1')); return this; },
       filter(key, op, pattern) { assert.equal(op, 'imatch'); filters.push(row => row.email === person.email); return this; },
       limit() { return this; }, order() { return this; }, maybeSingle() { single = true; return this; },
       then(resolve, reject) {
@@ -194,4 +195,19 @@ test('authority stores a credential fingerprint, never the credential; browser p
     price_snapshot: { ...snapshotFunnelTicket(event, ticket, 'simple', auth, person), purchaser: person } }] });
   assert.equal(snapshot.purchaser.email, person.email);
   assert.doesNotMatch(JSON.stringify(snapshot), /accountFingerprint|accountingSettings|connectionId|company|accountCode/);
+});
+
+test('complex events reject an attendee who is already registered before anything is reserved or submitted', async () => {
+  const complexTicket = { id: 'admission', complex_event_id: eventId, tenant_id: tenant, name: 'Admission', price: 12.5, currency: 'gbp',
+    visibility_mode: 'members_and_public', is_active: true };
+  const make = bookings => {
+    const f = fixture({ tables: { complex_event: [{ ...event, title: 'Spring Meeting' }], complex_event_ticket_class: [complexTicket],
+      complex_event_booking: bookings } });
+    f.input.node.event.kind = 'complex';
+    return f;
+  };
+  const clear = make([{ tenant_id: tenant, event_id: eventId, attendee_email: 'BUYER@example.test', status: 'cancelled' }]);
+  await clear.resolve(clear.input);
+  const taken = make([{ tenant_id: tenant, event_id: eventId, attendee_email: 'BUYER@example.test', status: 'confirmed' }]);
+  await assert.rejects(taken.resolve(taken.input), { code: 'ALREADY_REGISTERED', message: /buyer@example\.test is already registered for Spring Meeting/ });
 });

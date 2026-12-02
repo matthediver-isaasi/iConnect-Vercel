@@ -1,3 +1,4 @@
+import { FunnelJourneyError } from '../../shared/eventFunnelJourney.mjs';
 import { createFunnelOrderStore } from './eventFunnelOrderStore.js';
 import { createFunnelPaymentService } from './eventFunnelPayment.js';
 import { createFunnelStripeProvider } from './eventFunnelStripe.js';
@@ -5,6 +6,11 @@ import { createFunnelStripeProvider } from './eventFunnelStripe.js';
 export function createFunnelRecoveryPaymentAdapter({db,tenantId,providerFor=createFunnelStripeProvider({tenantId})}) {
   const store=createFunnelOrderStore({db,tenantId,finalize:async ({orderId,evidence})=>{
     const result=await db.rpc('event_funnel_finalize_order',{p_tenant:tenantId,p_order:orderId,p_evidence:evidence});
+    // A duplicate attendee will fail on every retry, so say so rather than
+    // presenting it as a temporary verification problem.
+    if(result.error?.code==='23505') {
+      throw new FunnelJourneyError('This booking could not be completed because an attendee is already registered for this event. Contact the organiser; do not pay again.','ALREADY_REGISTERED',409);
+    }
     if(result.error || result.data?.state!=='confirmed') throw new Error('Original registration commit requires retry');
     return result.data;
   }});
