@@ -31,3 +31,9 @@ When mixing touch and wheel input in browser tests, allow touch momentum to sett
 **Why:** A wheel event during touch inertia or over a native select can be consumed without moving the intended form, falsely suggesting broken overflow.
 
 **How to apply:** Assert touch changes the scroll offset independently, then target a non-interactive part of the scroller for wheel assertions. Wait for geometry to settle after visual-viewport changes too.
+
+Mobile-emulated dialog geometry must account for background horizontal overflow.
+
+**Why:** Chromium can expand the mobile layout viewport to fit an overflowing background page, even with the viewport meta tag. A fixed, percentage-centered dialog then appears oversized or displaced on the visible screen.
+
+**How to apply:** Keep `isMobile` enabled for mobile checks; inspect background document width when modal bounds unexpectedly exceed the screen. Compare background scroll with its position after opening, not zero: clicking an off-screen opener may legitimately scroll the page before scroll lock begins.

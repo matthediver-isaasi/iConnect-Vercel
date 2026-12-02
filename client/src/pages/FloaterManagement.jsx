@@ -389,7 +389,7 @@ export default function FloaterManagementPage() {
   return (
     <div className="min-h-screen p-4 md:p-8">
       <div className="max-w-7xl mx-auto">
-        <div className="flex items-center justify-between mb-8">
+        <div className="flex flex-col items-start justify-between gap-4 mb-8 sm:flex-row sm:items-center">
           <div>
             <h1 className="text-3xl md:text-4xl font-bold text-slate-900 mb-2">
               Floater Management
@@ -470,7 +470,7 @@ export default function FloaterManagementPage() {
                             )}
                           </Badge>
                            {getSiteTargetBadges(floater).map((target) => (
-                             <Badge key={target.id} variant="outline" className="bg-amber-50 text-amber-800 border-amber-200">
+                              <Badge key={target.id} variant="outline" className="max-w-full whitespace-normal break-all bg-amber-50 text-amber-800 border-amber-200">
                                {target.label}
                              </Badge>
                            ))}
@@ -558,15 +558,20 @@ export default function FloaterManagementPage() {
       </div>
 
       <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
-        <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
-          <DialogHeader>
+        <DialogContent className="flex max-h-[90dvh] w-[calc(100%-2rem)] max-w-2xl flex-col gap-0 overflow-hidden p-0">
+          <DialogHeader className="shrink-0 p-4 pr-12 sm:p-6 sm:pr-12">
             <DialogTitle>{editingFloater ? 'Edit' : 'Create'} Floater</DialogTitle>
             <DialogDescription>
               Configure a floating widget that can trigger a webhook, navigate to a URL, or open a form.
             </DialogDescription>
           </DialogHeader>
 
-          <div className="space-y-4 py-4">
+          {/* Only settings scroll; min-h-0 lets this flex child shrink below its content. */}
+          <div
+            role="region"
+            aria-label="Floater settings"
+            className="min-h-0 min-w-0 flex-1 space-y-4 overflow-y-auto overscroll-contain px-4 py-4 [overflow-wrap:anywhere] sm:px-6"
+          >
             <div className="space-y-2">
               <Label htmlFor="name">Name *</Label>
               <Input
@@ -688,7 +693,7 @@ export default function FloaterManagementPage() {
                 </div>
 
                 {formData.window_target === 'popup' && (
-                  <div className="grid grid-cols-2 gap-4 pl-4 border-l-2 border-blue-200 bg-blue-50 p-3 rounded">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pl-4 border-l-2 border-blue-200 bg-blue-50 p-3 rounded">
                     <div className="space-y-2">
                       <Label htmlFor="popup-width">Popup Width (px)</Label>
                       <Input
@@ -740,7 +745,7 @@ export default function FloaterManagementPage() {
               </div>
             )}
 
-            <div className="grid grid-cols-2 gap-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div className="space-y-2">
                 <Label htmlFor="display_location">Display Location *</Label>
                 <Select
@@ -848,7 +853,7 @@ export default function FloaterManagementPage() {
                             }));
                           }}
                         />
-                        <Label htmlFor={`floater-site-${site.id}`} className="font-normal cursor-pointer">
+                        <Label htmlFor={`floater-site-${site.id}`} className="min-w-0 font-normal cursor-pointer">
                           {site.name}{site.path_prefix ? ` (/${site.path_prefix})` : ''}
                         </Label>
                       </div>
@@ -933,7 +938,7 @@ export default function FloaterManagementPage() {
             </div>
           </div>
 
-          <DialogFooter>
+          <DialogFooter className="shrink-0 gap-2 border-t p-4 sm:gap-0 sm:p-6">
             <Button variant="outline" onClick={handleCloseDialog}>
               Cancel
             </Button>
