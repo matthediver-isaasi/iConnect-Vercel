@@ -25,3 +25,13 @@ modes are refused while an unused benefit for that tier exists.
 **Why:** withdrawing under an in-flight add-on payment would make the paid
 history insert fail; individual tiers have no add-ons, so a payable Start would
 charge a covered base fee.
+
+Email ledger (owner decision 2026-12-02): people without a member record
+(signed-out purchaser, or attendee with no single member match) never get a
+member record created — "whilst they qualify they may not actually ever
+complete a registration process". The benefit is recorded against the booking
+email and claimed once by the member with that email when a period is reserved
+or created. Organisation tiers still require a signed-in member.
+**How to apply:** reads never claim (PostgREST runs STABLE RPCs read-only);
+checkout must check the email-ledger readiness RPC before sending email
+recipients, or old confirmation triggers reject them after payment.

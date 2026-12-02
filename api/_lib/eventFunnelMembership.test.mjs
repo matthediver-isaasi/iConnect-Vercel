@@ -7,7 +7,7 @@ const TIER = '00000000-0000-4000-8000-000000000011';
 const ORG_TIER = '00000000-0000-4000-8000-000000000012';
 const BUYER = '00000000-0000-4000-8000-000000000004';
 
-function fakeDb({ ready = true, tiers = {}, members = [], pending = null, agreements = [] } = {}) {
+function fakeDb({ ready = true, emailReady = true, tiers = {}, members = [], pending = null, agreements = [] } = {}) {
   const calls = [];
   const builder = table => {
     const filters = {};
@@ -33,6 +33,7 @@ function fakeDb({ ready = true, tiers = {}, members = [], pending = null, agreem
     rpc: async (name, args) => {
       calls.push(name);
       if (name === 'event_funnel_membership_ready') return { data: ready, error: null };
+      if (name === 'event_funnel_membership_email_ready') return emailReady ? { data: true, error: null } : { data: null, error: { code: 'PGRST202' } };
       if (name === 'pending_event_funnel_membership') return { data: pending?.(args) ?? null, error: null };
       return { data: null, error: { message: 'unexpected' } };
     },
@@ -90,13 +91,30 @@ test('unavailable tiers and recipients are explained without charging', async ()
     snapshot: snapshot(node(member)) }), { code: 'MEMBERSHIP_UNAVAILABLE' });
   await assert.rejects(resolveFunnelMemberships({ db: fakeDb({ tiers: { [TIER]: { ...tiers[TIER], structure_scope_type: 'organization' } } }), tenantId: 't', route, plan,
     snapshot: snapshot(node(member)) }), { code: 'MEMBERSHIP_UNAVAILABLE' });
-  await assert.rejects(resolveFunnelMemberships({ db: fakeDb({ tiers }), tenantId: 't', route, plan,
-    snapshot: snapshot(node(member), null) }), { code: 'MEMBERSHIP_RECIPIENT_UNAVAILABLE' });
-  await assert.rejects(resolveFunnelMemberships({ db: fakeDb({ tiers, members: [{ id: BUYER, email: 'buyer@example.test' }] }), tenantId: 't', route, plan,
-    snapshot: snapshot(node(member)) }), error => error.code === 'MEMBERSHIP_RECIPIENT_UNAVAILABLE' && /One named attendee/.test(error.message));
   const orgTier = { [ORG_TIER]: { id: ORG_TIER, name: 'Corporate', structure_scope_type: 'organization', is_active: true } };
   await assert.rejects(resolveFunnelMemberships({ db: fakeDb({ tiers: orgTier, members: [{ id: BUYER, email: 'b' }] }), tenantId: 't', route, plan,
     snapshot: snapshot(node({ scheduleId: ORG_TIER, scope: 'organization', recipientMode: 'purchaser' })) }), { code: 'MEMBERSHIP_RECIPIENT_UNAVAILABLE' });
+  // Organisation tiers still need a signed-in member.
+  await assert.rejects(resolveFunnelMemberships({ db: fakeDb({ tiers: orgTier }), tenantId: 't', route, plan,
+    snapshot: snapshot(node({ scheduleId: ORG_TIER, scope: 'organization', recipientMode: 'purchaser' }), null) }),
+    error => error.code === 'MEMBERSHIP_RECIPIENT_UNAVAILABLE' && /Sign in as a member of your organisation/.test(error.message));
+});
+
+test('people without a single member record are recorded against their email', async () => {
+  const tiers = { [TIER]: { id: TIER, name: 'Individual', structure_scope_type: 'member', is_active: true } };
+  const guestPlan = { ...plan, purchaser: { email: ' Guest@Example.test' } };
+  const purchaserNode = node({ scheduleId: TIER, scope: 'member', recipientMode: 'purchaser' });
+  const guest = await resolveFunnelMemberships({ db: fakeDb({ tiers }), tenantId: 't', route, plan: guestPlan, snapshot: snapshot(purchaserNode, null) });
+  assert.deepEqual(guest[0].recipients, [{ kind: 'email', email: 'guest@example.test', bookingIds: ['b1', 'b2', 'b3'] }]);
+  await assert.rejects(resolveFunnelMemberships({ db: fakeDb({ tiers }), tenantId: 't', route, plan, snapshot: snapshot(purchaserNode, null) }),
+    { code: 'MEMBERSHIP_RECIPIENT_UNAVAILABLE' });
+  // Until the ledger is installed, refuse before payment with the sign-in message.
+  await assert.rejects(resolveFunnelMemberships({ db: fakeDb({ tiers, emailReady: false }), tenantId: 't', route, plan: guestPlan,
+    snapshot: snapshot(purchaserNode, null) }), error => error.code === 'MEMBERSHIP_RECIPIENT_UNAVAILABLE' && /Sign in/.test(error.message));
+  const attendees = await resolveFunnelMemberships({ db: fakeDb({ tiers, members: [{ id: BUYER, email: 'buyer@example.test' }] }),
+    tenantId: 't', route, plan, snapshot: snapshot(node({ scheduleId: TIER, scope: 'member', recipientMode: 'attendees' }), null) });
+  assert.deepEqual(attendees[0].recipients, [{ kind: 'member', id: BUYER, bookingIds: ['b1', 'b3'] },
+    { kind: 'email', email: 'a_b@example.test', bookingIds: ['b2'] }]);
 });
 
 test('membership preview waives only the base fee once and defers to proposal coverage', async () => {

@@ -12,6 +12,15 @@ const escapeLike = value => value.replace(/[\\%_]/g, match => `\\${match}`);
  * re-verifies every field. Never activates a membership or changes pricing.
  * Returns [] when no offer was accepted.
  */
+// Email recipients need the email-ledger migration; until it is installed,
+// refuse before any payment rather than fail at confirmation.
+async function requireEmailLedger(db) {
+  const ready = await db.rpc('event_funnel_membership_email_ready');
+  if (ready.error || ready.data !== true) {
+    fail('Sign in as a member to accept this complimentary membership, or decline the offer.', 'MEMBERSHIP_RECIPIENT_UNAVAILABLE');
+  }
+}
+
 export async function resolveFunnelMemberships({ db, tenantId, snapshot, route, plan }) {
   const accepted = route?.acceptedMembershipNodeIds || [];
   if (!accepted.length) return [];
@@ -37,10 +46,10 @@ export async function resolveFunnelMemberships({ db, tenantId, snapshot, route, 
     if (!registrations.length) fail('This membership offer needs a qualifying booking in this checkout.');
     const allBookings = registrations.map(registration => registration.id);
     let recipients;
-    if (!purchaser) {
-      fail('Sign in as a member to accept this complimentary membership, or decline the offer.', 'MEMBERSHIP_RECIPIENT_UNAVAILABLE');
-    }
     if (scope === 'organization') {
+      if (!purchaser) {
+        fail(`${tier.name} is an organisation membership. Sign in as a member of your organisation to accept it, or decline the offer.`, 'MEMBERSHIP_RECIPIENT_UNAVAILABLE');
+      }
       const member = await db.from('member').select('id,organization_id').eq('tenant_id', tenantId).eq('id', purchaser).maybeSingle();
       if (member.error) fail('Membership eligibility could not be verified.', 'MEMBERSHIP_UNAVAILABLE', 503);
       if (!member.data?.organization_id) {
@@ -48,7 +57,14 @@ export async function resolveFunnelMemberships({ db, tenantId, snapshot, route, 
       }
       recipients = [{ kind: 'organization', id: member.data.organization_id, bookingIds: allBookings }];
     } else if (recipientMode === 'purchaser') {
-      recipients = [{ kind: 'member', id: purchaser, bookingIds: allBookings }];
+      if (purchaser) recipients = [{ kind: 'member', id: purchaser, bookingIds: allBookings }];
+      else {
+        // Signed-out booker: recorded against the booking email, no member record.
+        const email = normalEmail(plan.purchaser?.email);
+        if (!email) fail('Your email address is needed to record this complimentary membership.', 'MEMBERSHIP_RECIPIENT_UNAVAILABLE');
+        await requireEmailLedger(db);
+        recipients = [{ kind: 'email', email, bookingIds: allBookings }];
+      }
     } else {
       const byEmail = new Map();
       for (const registration of registrations) {
@@ -56,19 +72,21 @@ export async function resolveFunnelMemberships({ db, tenantId, snapshot, route, 
         if (!email) fail('Every named attendee needs an email address to receive this membership.', 'MEMBERSHIP_RECIPIENT_UNAVAILABLE');
         byEmail.set(email, [...(byEmail.get(email) || []), registration.id]);
       }
-      const byMember = new Map();
-      const missing = [];
+      recipients = [];
       for (const [email, bookingIds] of byEmail) {
         const found = await db.from('member').select('id,email').eq('tenant_id', tenantId).ilike('email', escapeLike(email)).limit(2);
         if (found.error) fail('Membership eligibility could not be verified.', 'MEMBERSHIP_UNAVAILABLE', 503);
         const matches = (found.data || []).filter(row => normalEmail(row.email) === email);
-        if (matches.length !== 1) { missing.push(email); continue; }
-        byMember.set(matches[0].id, [...(byMember.get(matches[0].id) || []), ...bookingIds]);
+        // No single member record: recorded against the attendee's email.
+        if (matches.length !== 1) {
+          await requireEmailLedger(db);
+          recipients.push({ kind: 'email', email, bookingIds });
+          continue;
+        }
+        const existing = recipients.find(item => item.kind === 'member' && item.id === matches[0].id);
+        if (existing) existing.bookingIds.push(...bookingIds);
+        else recipients.push({ kind: 'member', id: matches[0].id, bookingIds: [...bookingIds] });
       }
-      if (missing.length) {
-        fail(`${missing.length === 1 ? 'One named attendee does' : `${missing.length} named attendees do`} not have a single matching member record, so ${tier.name} cannot be given to each attendee. Correct the attendee emails or decline the offer.`, 'MEMBERSHIP_RECIPIENT_UNAVAILABLE');
-      }
-      recipients = [...byMember].map(([id, bookingIds]) => ({ kind: 'member', id, bookingIds }));
     }
     result.push({ nodeId, scheduleId, scheduleName: tier.name, scope, recipientMode, recipients, qualifyingNodeIds });
   }

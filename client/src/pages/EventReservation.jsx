@@ -129,7 +129,8 @@ export function ReservationBody({ snapshot, change, pending, refresh, checkoutEl
         if (result) setDisplayed(null);
       }}>Remove this optional event</Button>}
     {membershipNode && <EventFunnelMembershipOffer node={membershipNode}
-      offer={snapshot.membershipOffers?.[membershipNode.id]} change={change} pending={pending} />}
+      offer={snapshot.membershipOffers?.[membershipNode.id]} change={change} pending={pending}
+      guest={!snapshot.session?.member_id} email={snapshot.purchaser?.email || ''} />}
     {!checkout && !membershipNode && activeAddon && <>
       {previousEvent && <fieldset disabled className="min-w-0" aria-label="Previous event step, read only">
         <div inert="">

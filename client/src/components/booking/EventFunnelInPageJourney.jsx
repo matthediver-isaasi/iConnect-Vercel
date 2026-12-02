@@ -122,6 +122,7 @@ export function InPageBody({ snapshot, change, pending, refresh, checkoutEligibi
             <DialogDescription>{holding && requestLeave ? 'Your places are held while you decide.' : 'Closing this window keeps your reservation unchanged.'}</DialogDescription>
           </DialogHeader>
           <EventFunnelMembershipOffer node={stepNode} offer={snapshot.membershipOffers?.[stepNode.id]}
+            guest={!snapshot.session?.member_id} email={snapshot.purchaser?.email || ''}
             change={change} pending={pending || blocked} />
         </div> : stepNode ? <StepOffer key={`${stepNode.id}:${snapshot.session.revision}`} snapshot={snapshot}
           node={stepNode} change={change} disabled={pending || blocked} canMutateOffer={canMutateOffer}
