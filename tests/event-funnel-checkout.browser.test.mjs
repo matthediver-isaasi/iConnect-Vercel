@@ -36,6 +36,7 @@ before(async()=>{
         trainingFundMinor:0,voucherMinor:0,discountMinor:0,discountCode:null,paymentMethod:'free',paymentMethods:['free'],invoiceMode:'per_event',
         lines:[{nodeId:'source',ticketId:'A',quantity:1,amountMinor:0,payableMinor:0,trainingFundMinor:0,voucherMinor:0}]}));
       if(body.action==='prepare'){
+        if(fixture.prepareDelay)await new Promise(resolve=>setTimeout(resolve,fixture.prepareDelay));
         if(fixture.closed){res.statusCode=409;return res.end(JSON.stringify({error:'Closed',code:'CHECKOUT_NOT_READY'}));}
         fixture.order={id:orderId,state:'payable',paymentMethod:'free',currency:'GBP',payableMinor:0};
         return res.end(JSON.stringify({order:fixture.order}));
@@ -83,7 +84,7 @@ async function open(closed=false,overrides={},setup=null){
   return page;
 }
 test('one submit confirms silently and invoices show per-line progress',async()=>{
-  const page=await open(false,{invoicesPending:1});
+  const page=await open(false,{invoicesPending:1,prepareDelay:800});
   await page.waitForTimeout(300);
   assert.equal(fixture.requests.filter(r=>r.action==='prepare').length,0);
   // Record every text that appears while submitting; interim panels must not flash.
@@ -92,7 +93,7 @@ test('one submit confirms silently and invoices show per-line progress',async()=
   await page.getByTestId('event-funnel-submit').click();
   await page.getByRole('heading',{name:'Booking confirmed'}).waitFor();
   const seen=[...await page.evaluate(()=>[...window.seen])].join('\n');
-  for(const text of ['Your booking is not confirmed yet','Checking the original reservation','Your original checkout','Server status','Finishing your booking'])
+  for(const text of ['Recover your original submission','Your booking is not confirmed yet','Checking the original reservation','Your original checkout','Server status','Finishing your booking'])
     assert.ok(!seen.includes(text),`unexpected interim text: ${text}`);
   const preparations=fixture.requests.filter(r=>r.action==='prepare');
   assert.equal(preparations.length,1);assert.equal(preparations[0].command.expectedPayableMinor,0);
@@ -191,5 +192,18 @@ test('when everything was paid at earlier steps, the final checkout offers Finis
   await new Promise(resolve=>setTimeout(resolve,300));
   assert.deepEqual(fixture.requests.filter(r=>r.journey).map(r=>r.journey),[{action:'release',sessionId:id}]);
   assert.equal(fixture.requests.filter(r=>r.action==='prepare').length,0);
+  await page.close();
+});
+test('an accepted complimentary membership is a zero-value cart item, not a separate card',async()=>{
+  const page=await open(false,{},{script:arg=>{window.__snapshot=arg;},arg:{session:{id,revision:2,state:'held',journey:{checkoutNow:true}},
+    route:{acceptedMembershipNodeIds:['m1']},membershipOffers:{m1:{available:true,name:'2026-2027 Full member',scope:'member',recipientMode:'purchaser'}}}});
+  const row=page.getByTestId('event-funnel-cart-membership-m1');
+  await row.waitFor();
+  assert.match(await row.textContent(),/2026-2027 Full member/);
+  assert.match(await row.textContent(),/Complimentary membership/);
+  assert.match(await row.locator('[data-label="Total"]').textContent(),/£0\.00/);
+  assert.equal(await row.locator('[data-label="Member"]').textContent(),'You');
+  assert.equal(await page.getByTestId('journey-membership-accepted').count(),0);
+  assert.equal(await page.getByTestId('event-funnel-cart').locator('tbody tr').count(),2);
   await page.close();
 });

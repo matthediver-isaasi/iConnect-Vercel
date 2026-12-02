@@ -8,12 +8,37 @@ import { funnelCartRows, previewFunnelRemoval } from '@/lib/eventFunnelCart.mjs'
  * journey skip: the server re-plans the route, releasing any selection that
  * required it. The confirmation previews that outcome with the same planner.
  */
-export default function EventFunnelCart({ snapshot, lines, money, canRemove, onRemove, discounts = [] }) {
+const membershipRecipient = offer => offer?.scope === 'organization' ? 'Your organisation'
+  : offer?.recipientMode === 'attendees' ? 'Each named attendee' : 'You';
+
+/** Accepted complimentary memberships shown as zero-value cart items. */
+export function funnelCartMemberships(snapshot) {
+  return (snapshot?.route?.acceptedMembershipNodeIds || []).map(nodeId => {
+    const offer = snapshot.membershipOffers?.[nodeId];
+    return { nodeId, name: offer?.name || 'Membership', recipient: membershipRecipient(offer) };
+  });
+}
+
+export default function EventFunnelCart({ snapshot, lines, money, canRemove, onRemove, discounts = [],
+  memberships = [], onRemoveMembership }) {
   const savingFor = line => discounts.find(part => part.nodeId === line.nodeId && part.ticketId === line.ticketId)?.discountMinor || 0;
   const rows = useMemo(() => funnelCartRows(snapshot, lines), [snapshot, lines]);
   const [confirming, setConfirming] = useState(null);
   const [removing, setRemoving] = useState(false);
   const [failure, setFailure] = useState('');
+  const [membershipFailure, setMembershipFailure] = useState('');
+  async function removeMembership(nodeId) {
+    if (removing || !onRemoveMembership) return;
+    setRemoving(true);
+    setMembershipFailure('');
+    try {
+      if (!await onRemoveMembership(nodeId)) setMembershipFailure('The membership could not be removed. Your reservation is unchanged.');
+    } catch (cause) {
+      setMembershipFailure(cause?.message || 'The membership could not be removed. Your reservation is unchanged.');
+    } finally {
+      setRemoving(false);
+    }
+  }
   const stepName = nodeId => {
     const stepLines = lines.filter(line => line.nodeId === nodeId);
     return stepLines.map(line => line.ticketName || line.eventTitle).join(', ') || 'this selection';
@@ -42,10 +67,10 @@ export default function EventFunnelCart({ snapshot, lines, money, canRemove, onR
 
   if (!rows.length) return <p className="event-funnel-checkout__notice">No ticket selections could be verified. Return to the event details in your reservation.</p>;
   const preview = confirming?.preview;
-  return <section className="event-funnel-cart" aria-label="Your tickets">
+  return <section className="event-funnel-cart" aria-label="Your items">
     <table className="event-funnel-cart__table" data-testid="event-funnel-cart">
       <thead><tr>
-        <th scope="col">Ticket</th><th scope="col">Attendee</th>
+        <th scope="col">Item</th><th scope="col">Attendee</th>
         <th scope="col" className="event-funnel-cart__num">Qty</th>
         <th scope="col" className="event-funnel-cart__num">Price</th>
         <th scope="col" className="event-funnel-cart__num">Total</th>
@@ -79,8 +104,28 @@ export default function EventFunnelCart({ snapshot, lines, money, canRemove, onR
             <span className="block text-xs font-normal text-green-700">Discount −{money(savingFor(row.line))}</span>
           </span>
           : row.line.amountMinor === 0 ? 'Free' : money(row.line.amountMinor)}</td>
+      </tr>)}
+      {memberships.map(item => <tr key={`membership:${item.nodeId}`} data-kind="membership" data-depth={0}
+        data-testid={`event-funnel-cart-membership-${item.nodeId}`}>
+        <td data-label="Item">
+          <div className="event-funnel-cart__item">
+            <div>
+              <p className="event-funnel-cart__name">{item.name}</p>
+              <p className="event-funnel-cart__meta">One membership period, base fee waived
+                <span className="event-funnel-cart__tag">Complimentary membership</span></p>
+              {canRemove && onRemoveMembership && <button type="button" className="event-funnel-cart__remove"
+                onClick={() => removeMembership(item.nodeId)} disabled={removing}
+                data-testid={`event-funnel-cart-remove-membership-${item.nodeId}`}>Remove</button>}
+            </div>
+          </div>
+        </td>
+        <td data-label="Member">{item.recipient}</td>
+        <td data-label="Qty" className="event-funnel-cart__num">1</td>
+        <td data-label="Price" className="event-funnel-cart__num">{money(0)}</td>
+        <td data-label="Total" className="event-funnel-cart__num event-funnel-cart__total">{money(0)}</td>
       </tr>)}</tbody>
     </table>
+    {membershipFailure && <p role="alert" className="text-red-700">{membershipFailure}</p>}
 
     {confirming && <div className="event-funnel-checkout__notice event-funnel-cart__confirm" role="alertdialog"
       aria-labelledby="funnel-cart-remove-title" data-testid="event-funnel-cart-confirm">

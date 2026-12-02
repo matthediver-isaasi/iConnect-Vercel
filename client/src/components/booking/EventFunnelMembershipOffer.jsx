@@ -33,17 +33,3 @@ export default function EventFunnelMembershipOffer({ node, offer, change, pendin
     </div>
   </div>;
 }
-
-export function AcceptedMembershipSummary({ snapshot, change, pending }) {
-  const accepted = snapshot?.route?.acceptedMembershipNodeIds || [];
-  if (!accepted.length) return null;
-  return <div className="event-reservation-notice" data-testid="journey-membership-accepted">
-    <h3>Complimentary membership included</h3>
-    <ul className="mt-2 list-disc pl-5">{accepted.map(id => {
-      const offer = snapshot.membershipOffers?.[id];
-      return <li key={id}>{offer?.name || 'Membership offer'} — one period at no charge.{' '}
-        <Button type="button" variant="link" className="h-auto p-0" disabled={pending}
-          onClick={() => change({ type: 'membership', nodeId: id, decision: 'skip' })}>Remove</Button></li>;
-    })}</ul>
-  </div>;
-}

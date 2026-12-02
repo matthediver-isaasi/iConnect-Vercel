@@ -4,7 +4,7 @@ import { CreditCard, PoundSterling, Receipt, ShieldCheck } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { invoiceAddressDraft } from '@/lib/eventInvoiceAddress.mjs';
 import EventFunnelBilling from './EventFunnelBilling';
-import EventFunnelCart from './EventFunnelCart';
+import EventFunnelCart, { funnelCartMemberships } from './EventFunnelCart';
 import EventFunnelVouchers, { EventFunnelDiscountCode, EventFunnelTrainingFund } from './EventFunnelCheckoutFunding';
 import EventFunnelCheckoutPayment from './EventFunnelCheckoutPayment';
 import { checkoutTerminal, useEventFunnelCheckout } from './useEventFunnelCheckout';
@@ -334,7 +334,10 @@ function OwnedCheckout({ snapshot, change, refresh, checkoutEligibility, expired
           data-testid="event-funnel-change-payment">Change payment method</Button>
       </div>}
 
-    {!order && checkout.fence && <div className="event-funnel-checkout__notice" role="status">
+    {/* Only after the submission sequence and any reread have settled: while a
+        submission is in flight its own safety record is expected, not a problem. */}
+    {!order && checkout.fence && !finalizing && !['prepare', 'summary'].includes(busy)
+      && <div className="event-funnel-checkout__notice" role="status" data-testid="event-funnel-recover-original">
       <h4>Recover your original submission</h4>
       <p>The result of an earlier submission has not been verified. Do not submit or pay again. Check for the original order, or contact support with reservation reference {snapshot.session.id} if it remains unavailable.</p>
       <Button type="button" variant="outline" className="mt-3" onClick={checkOriginal} disabled={blocked}>Recover original checkout</Button>
@@ -344,7 +347,8 @@ function OwnedCheckout({ snapshot, change, refresh, checkoutEligibility, expired
 
     {summary && draft && !summary.nothingToPay && <>
       <EventFunnelCart snapshot={snapshot} lines={summary.lines} money={money}
-        discounts={discountLines}
+        discounts={discountLines} memberships={funnelCartMemberships(snapshot)}
+        onRemoveMembership={nodeId => change({ type: 'membership', nodeId, decision: 'skip' })}
         canRemove={editable && !blocked && !review} onRemove={nodeId => change({ type: 'skip', nodeId })} />
       <form onSubmit={submit} className="event-funnel-checkout__columns" aria-label="Checkout details">
         <div className="event-funnel-checkout__fields">

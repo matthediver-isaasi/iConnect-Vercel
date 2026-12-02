@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import DOMPurify from 'dompurify';
-import EventFunnelMembershipOffer, { AcceptedMembershipSummary } from '@/components/booking/EventFunnelMembershipOffer';
+import EventFunnelMembershipOffer from '@/components/booking/EventFunnelMembershipOffer';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { readEventFunnelOffer, startEventFunnel } from '@/hooks/useEventFunnelEntry';
@@ -186,7 +186,6 @@ export function ReservationBody({ snapshot, change, pending, refresh, checkoutEl
           <Button type="button" variant="outline" className="mt-3" onClick={() => refresh()}>Check reservation</Button>
         </div>)}
     </>)}
-    {checkout && <AcceptedMembershipSummary snapshot={snapshot} change={change} pending={pending} />}
     {checkout && <EventFunnelCheckoutSlot snapshot={snapshot} change={change} refresh={refresh}
       checkoutEligibility={checkoutEligibility} />}
   </div>;

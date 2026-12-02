@@ -4,7 +4,7 @@ import { useQuery } from '@tanstack/react-query';
 import { Clock3, Ticket } from 'lucide-react';
 import EventFunnelJourneyFrame from './EventFunnelJourneyFrame';
 import EventFunnelCheckoutSlot from './EventFunnelCheckoutSlot';
-import EventFunnelMembershipOffer, { AcceptedMembershipSummary } from './EventFunnelMembershipOffer';
+import EventFunnelMembershipOffer from './EventFunnelMembershipOffer';
 import { safeAddonImageUrl } from './addonPresentation.mjs';
 import FunnelStepFallback from './FunnelStepFallback';
 import { readEventFunnelOffer } from '@/hooks/useEventFunnelEntry';
@@ -95,7 +95,6 @@ export function InPageBody({ snapshot, change, pending, refresh, checkoutEligibi
               </div>
               <Button type="button" className="w-full bg-red-700 text-white hover:bg-red-800 sm:w-auto" onClick={onExit} data-testid="journey-checkout-restart">Start registration again</Button>
             </div>}
-            <AcceptedMembershipSummary snapshot={snapshot} change={change} pending={pending} />
             <EventFunnelCheckoutSlot snapshot={snapshot} change={change} refresh={refresh}
               checkoutEligibility={checkoutEligibility} expired={expired} />
             {confirmed && <Button type="button" variant="outline" className="mt-4" onClick={onExit}>Back to event</Button>}
