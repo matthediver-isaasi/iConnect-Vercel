@@ -22,6 +22,19 @@ test("real dashboard payload and pipeline views show net values, responsive cont
   };
   const filters = parseSalesReportQuery({ view: "dashboard", expectedCloseFrom: "2026-01-01" });
   const dashboard = buildSalesDashboard(data, buildSalesReport(data, filters), filters);
+  const archiveData = {
+    quotes: [
+      { id: "active", quote_number: "ACTIVE-100" },
+      { id: "archived", quote_number: "ARCHIVED-50", archived_at: "2026-11-30T12:00:00Z" },
+      { id: "archived-missing", quote_number: "ARCHIVED-MISSING", archived_at: "2026-11-30T12:00:00Z" },
+    ],
+    versions: [
+      { id: "active-v", quote_id: "active", version_number: 1, status: "issued", currency: "GBP", net_minor: 10000, tax_minor: 2000, gross_minor: 12000 },
+      { id: "archived-v", quote_id: "archived", version_number: 1, status: "sent", currency: "GBP", net_minor: 5000, tax_minor: 1000, gross_minor: 6000 },
+      { id: "archived-missing-v", quote_id: "archived-missing", version_number: 1, status: "accepted", currency: "GBP", net_minor: null, tax_minor: 0, gross_minor: 6000 },
+    ],
+  };
+  const archivePayload = source => buildSalesDashboard(source, buildSalesReport(source, filters), filters);
   const paths = ["SalesReportingWorkspace", "OutstandingProposalSummary", "OpportunitiesWorkspace", "SalesRecentActivity"].map(name => `client/src/components/sales/${name}.jsx`);
   const sources = await Promise.all(paths.map(path => readFile(path, "utf8")));
   const css = await postcss([tailwindcss({
@@ -69,9 +82,11 @@ test("real dashboard payload and pipeline views show net values, responsive cont
       const errors = [];
       page.on("pageerror", error => errors.push(error.message));
       const requests = [];
+      let dashboardPayload = dashboard;
       await page.route("**/*", async route => {
         const url = new URL(route.request().url());
-        if (url.pathname === "/api/sales/reports") return route.fulfill({ json: dashboard });
+        if (url.pathname === "/api/sales/reports") return route.fulfill({ json: url.searchParams.get("view") === "task-progress"
+          ? { items: [], total: 0, page: 1, pages: 1, summary: {} } : dashboardPayload });
         if (url.pathname === "/api/opportunities") {
           requests.push(url);
           return route.fulfill({ json: { items: [
@@ -101,6 +116,41 @@ test("real dashboard payload and pipeline views show net values, responsive cont
       assert.equal(await row.evaluate(node => document.activeElement === node), true);
       await page.keyboard.press("Enter");
       assert.equal(new URL(page.url()).pathname, "/sales/training-proposals/q%2F0");
+
+      // Render the real corrected cohort, not hand-authored dashboard totals.
+      dashboardPayload = archivePayload(archiveData);
+      await page.goto("https://fixture.example.test/sales/dashboard");
+      await page.getByRole("link").filter({ hasText: "ACTIVE-100" }).waitFor();
+      const outstandingValues = () => page.getByText("Outstanding Training Proposals (net)", { exact: true });
+      const assertOutstanding = async (amount, count) => {
+        const card = outstandingValues().first().locator("..");
+        assert.match(await card.textContent(), new RegExp(`${amount}\\.00 net`));
+        assert.match(await card.textContent(), new RegExp(`${count}$`));
+        const currencyValue = outstandingValues().nth(1).locator("..");
+        assert.match(await currencyValue.textContent(), new RegExp(`${amount}\\.00 net`));
+        assert.match(await page.textContent("#root"), new RegExp(`${count} outstanding training proposals`));
+      };
+      await assertOutstanding(100, 1);
+      assert.equal(await page.getByRole("link").filter({ hasText: "ARCHIVED" }).count(), 0);
+      assert.doesNotMatch(await page.textContent("#root"), /Net unavailable|150\.00|120\.00/);
+      await page.screenshot({ path: `generated-artifacts/sales-net/archive-excluded-${width}.png`, fullPage: true });
+
+      const restored = structuredClone(archiveData);
+      restored.quotes[1].archived_at = null;
+      dashboardPayload = archivePayload(restored);
+      await page.reload();
+      await page.getByRole("link").filter({ hasText: "ARCHIVED-50" }).waitFor();
+      await assertOutstanding(150, 2);
+      assert.equal(await page.getByRole("link").filter({ hasText: "ARCHIVED-MISSING" }).count(), 0);
+
+      restored.quotes[0].archived_at = "2026-11-30T12:00:00Z";
+      restored.quotes[1].archived_at = "2026-11-30T12:00:00Z";
+      dashboardPayload = archivePayload(restored);
+      await page.reload();
+      await page.getByText("No outstanding training proposals.", { exact: true }).waitFor();
+      assert.match(await page.textContent("#root"), /0 outstanding training proposals/);
+      assert.equal(await page.getByRole("link").filter({ hasText: /ACTIVE-100|ARCHIVED/ }).count(), 0);
+
       await page.goto("https://fixture.example.test/sales/pipeline");
       await page.getByText("GBP £100.00 net", { exact: true }).waitFor();
       assert.match(await page.textContent("#root"), /GBP.*50\.00 net estimate/);

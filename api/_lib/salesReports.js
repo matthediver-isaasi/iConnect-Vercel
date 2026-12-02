@@ -469,8 +469,10 @@ export function buildSalesDashboard(data, result, filters = {}) {
     && has(filters.stage || [], row.stage_id) && pipelineIds.has(row.currency)
     && dateInRange(row.expected_close_date, filters)).map(netOpportunity));
   const wonByCurrency = result.summary.sales;
+  // Archive is dashboard eligibility only; retain shared commercial history.
   const outstandingQuotes = result.prepared.quoteRows.filter((row) =>
-    ['issued', 'sent', 'accepted'].includes(row.status)
+    !result.prepared.quotes.get(String(row.quoteId))?.archived_at
+    && ['issued', 'sent', 'accepted'].includes(row.status)
     && !result.prepared.sales.some((sale) => String(sale.quoteId) === String(row.quoteId))).map(row => ({
       ...clean(row), opportunityName: row._opportunity?.name || null,
       netMinor: netMinor(row._version?.net_minor),

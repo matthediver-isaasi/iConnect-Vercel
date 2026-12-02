@@ -244,6 +244,104 @@ test('outstanding eligibility, counts, zero amounts and missing net evidence rem
   assert.equal(dashboard.byCurrency.find(row => row.currency === 'EUR').outstandingQuoteValue, 0);
 });
 
+test('dashboard excludes archived parents locally and restores them on a fresh endpoint read', async () => {
+  const data = {
+    quotes: [
+      { id: 'active', quote_number: 'ACTIVE' },
+      { id: 'archived', quote_number: 'ARCHIVED', archived_at: '2026-02-20T00:00:00Z' },
+    ],
+    versions: [
+      { id: 'active-v', quote_id: 'active', version_number: 1, status: 'issued', currency: 'GBP',
+        net_minor: 10000, tax_minor: 2000, gross_minor: 12000 },
+      { id: 'archived-v', quote_id: 'archived', version_number: 1, status: 'sent', currency: 'GBP',
+        net_minor: 5000, tax_minor: 1000, gross_minor: 6000 },
+    ],
+  };
+  const handler = createSalesReportsHandler({
+    loadSalesReportData: async () => structuredClone(data),
+    loadSalesDashboardActivity: async () => [],
+    getTenantContext: async () => ({ isAuthenticated: true, tenantId: 'tenant-a', tenantUserId: 'user-a' }),
+  });
+  const read = async () => {
+    const res = response();
+    await handler({ method: 'GET', query: { view: 'dashboard' } }, res);
+    assert.equal(res.statusCode, 200);
+    assert.equal(res.headers['Cache-Control'], 'private, no-store');
+    return res.body;
+  };
+  const before = structuredClone(data);
+  let dashboard = await read();
+  assert.equal(dashboard.summary.outstandingQuoteValue, 10000);
+  assert.equal(dashboard.summary.outstandingQuotes, 1);
+  assert.equal(dashboard.byCurrency[0].outstandingQuoteValue, 10000);
+  assert.deepEqual(dashboard.outstandingQuotes.map(row => row.quoteId), ['active']);
+  assert.deepEqual(data, before, 'reporting must not mutate archived records');
+  const history = buildSalesReport(data, filters({ report: 'quotes' }));
+  assert.equal(history.details.length, 2);
+  assert.equal(history.summary.quotes[0].netMinor, 15000);
+  assert.match(salesReportCsv(history.details), /ARCHIVED/);
+
+  data.quotes[1].archived_at = null;
+  dashboard = await read();
+  assert.equal(dashboard.summary.outstandingQuoteValue, 15000);
+  assert.equal(dashboard.summary.outstandingQuotes, 2);
+  assert.equal(dashboard.byCurrency[0].outstandingQuoteValue, 15000);
+  assert.deepEqual(dashboard.outstandingQuotes.map(row => row.quoteId), ['active', 'archived']);
+  assert.deepEqual(buildSalesReport(data, filters({ report: 'quotes' })).details, history.details);
+
+  data.quotes.forEach(row => { row.archived_at = '2026-02-20T00:00:00Z'; });
+  dashboard = await read();
+  assert.equal(dashboard.summary.outstandingQuotes, 0);
+  assert.deepEqual(dashboard.outstandingQuotes, []);
+  assert.deepEqual(dashboard.byCurrency, []);
+  assert.equal(dashboard.summary.outstandingQuoteValue, null, 'no currency must not invent a scalar total');
+});
+
+test('archive exclusion preserves latest immutable status, sale exclusion, currencies and net evidence', () => {
+  const data = { quotes: [], versions: [], sales: [] };
+  const add = (id, status, net, currency = 'GBP', archived = false) => {
+    data.quotes.push({ id, archived_at: archived ? '2026-02-20T00:00:00Z' : null });
+    data.versions.push({ id: `${id}-v`, quote_id: id, version_number: 1, status, currency,
+      net_minor: net, tax_minor: 2000, gross_minor: 99000 });
+  };
+  for (const status of ['issued', 'sent', 'accepted']) {
+    add(status, status, 10000);
+    add(`archived-${status}`, status, 5000, 'GBP', true);
+  }
+  add('archived-missing', 'issued', null, 'GBP', true);
+  add('archived-only-currency', 'issued', 5000, 'USD', true);
+  add('zero', 'accepted', 0, 'EUR');
+  add('missing', 'sent', null, 'CAD');
+  for (const status of ['draft', 'declined', 'expired', 'superseded', 'converted']) add(status, status, 90000);
+  add('sold', 'accepted', 80000);
+  data.sales.push({ id: 'sale', quote_id: 'sold', quote_version_id: 'sold-v' });
+  add('latest-declined', 'issued', 70000);
+  data.versions.push({ ...data.versions.at(-1), id: 'declined-v2', version_number: 2, status: 'declined' });
+  add('new-draft', 'sent', 4000);
+  data.versions.push({ ...data.versions.at(-1), id: 'draft-v2', version_number: 2, status: 'draft' });
+  const query = parseSalesReportQuery({ view: 'dashboard' });
+  const report = buildSalesReport(data, query);
+  const dashboard = buildSalesDashboard(data, report, query);
+  assert.deepEqual(dashboard.outstandingQuotes.map(row => row.quoteId),
+    ['issued', 'sent', 'accepted', 'zero', 'missing', 'new-draft']);
+  assert.equal(dashboard.summary.outstandingQuotes, 6);
+  assert.equal(dashboard.summary.currency, null);
+  assert.equal(dashboard.summary.outstandingQuoteValue, null);
+  assert.deepEqual(dashboard.byCurrency.map(row => [row.currency, row.outstandingQuoteValue]),
+    [['CAD', null], ['EUR', 0], ['GBP', 34000]]);
+  assert.equal(dashboard.outstandingQuotes.find(row => row.quoteId === 'zero').netMinor, 0);
+  assert.equal(dashboard.outstandingQuotes.find(row => row.quoteId === 'missing').netMinor, null);
+
+  // Archiving a confirmed sale cannot change historical sales/report/export contracts.
+  const salesBefore = buildSalesReport(data, filters());
+  data.quotes.find(row => row.id === 'sold').archived_at = '2026-02-20T00:00:00Z';
+  const salesAfter = buildSalesReport(data, filters());
+  assert.deepEqual(salesAfter.details, salesBefore.details);
+  assert.deepEqual(salesAfter.summary, salesBefore.summary);
+  assert.equal(salesReportCsv(salesAfter.details), salesReportCsv(salesBefore.details));
+  assert.deepEqual(buildSalesDashboard(data, salesAfter, query).recentWins, dashboard.recentWins);
+});
+
 test('event report handler exposes reconciled allocation and true availability', async () => {
   const handler = createSalesReportsHandler({
     loadSalesReportData: async () => fixture,

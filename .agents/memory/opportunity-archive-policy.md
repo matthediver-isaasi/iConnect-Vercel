@@ -14,6 +14,12 @@ Proposals also use archive-first deletion, but permanent deletion is limited to 
 
 **How to apply:** Reuse proposal-management permissions. Archiving must not cancel commitments or release reservations. Keep archived proposals linked to their opportunities; only an eligible draft actually deleted ceases to block opportunity deletion.
 
+Archived proposals must not contribute to the dashboard's outstanding proposal cohort, but remain available to historical commercial reporting.
+
+**Why:** The owner requires archive to remove outstanding work without rewriting financial history.
+
+**How to apply:** Keep this eligibility rule local to dashboard outstanding calculations; do not globally filter archived proposals out of shared report inputs.
+
 For an owner-approved correction of an erroneous test amendment, retaining the test version as superseded history and restoring the prior version to its evidenced state is acceptable.
 
 **Why:** The owner explicitly accepted this instead of deleting protected version history. A recollection that a proposal was approved did not establish acceptance when the recorded history showed only Sent.
