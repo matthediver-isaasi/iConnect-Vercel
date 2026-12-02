@@ -112,6 +112,7 @@ parity with an existing member endpoint.
 
 When the pinned DEST SQL password is rejected, approved DDL can go through the Supabase MCP migration callback as one DO block that EXECUTEs the migration body.
 
-**Why:** In Nov 2026 the destination pooler rejected the password, but the MCP migration callback applied an owner-approved migration cleanly; a final RAISE in the same DO block gave a rolled-back rehearsal with no history row.
+**Why:** From Nov 2026 (still true on 2026-12-02) the destination pooler rejected the password, but the MCP migration callback applied an owner-approved migration cleanly; a final RAISE in the same DO block gave a rolled-back rehearsal with no history row.
 
 **How to apply:** Rehearse with a final RAISE, check that nothing persisted, then apply once with identity, advisory-lock and no-replay guards. Keep MCP SQL for reads only.
+A single DO block can EXECUTE a migration body that itself contains nested dollar-quoted functions and DO blocks, provided the outer tags differ; NOTIFY inside it is delivered on commit.
