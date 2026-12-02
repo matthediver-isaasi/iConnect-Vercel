@@ -1,8 +1,9 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
-import { funnelPaymentStarted, leavingDestination, releaseFunnelReservation } from '@/lib/eventFunnelLeaveGuard.mjs';
+import { funnelLeaveHook, funnelLeaveHookVersion, funnelPaymentStarted, leavingDestination, releaseFunnelReservation,
+  subscribeFunnelLeaveHooks } from '@/lib/eventFunnelLeaveGuard.mjs';
 
 /**
  * While places are held (and payment has not started), leaving the page warns
@@ -17,9 +18,14 @@ export default function CheckoutLeaveGuard({ sessionId, active, controlRef }) {
   const navigate = useNavigate();
   const [pendingLeave, setPendingLeave] = useState(null);
   const [releasing, setReleasing] = useState(false);
+  const [leaveError, setLeaveError] = useState('');
   const leavingRef = useRef(false);
   const sentinelRef = useRef(null);
-  const armed = Boolean(active && sessionId) && !funnelPaymentStarted(sessionId);
+  useSyncExternalStore(subscribeFunnelLeaveHooks, funnelLeaveHookVersion);
+  // Also armed while an unpaid card order waits for card details: leaving
+  // cancels that attempt before releasing the places.
+  const cardAwaiting = Boolean(funnelLeaveHook(sessionId));
+  const armed = Boolean((active || cardAwaiting) && sessionId) && !funnelPaymentStarted(sessionId);
 
   // Closing the checkout or an offer window (X or Escape) is also leaving.
   // Returns false when nothing is held, so the caller closes as before.
@@ -90,12 +96,26 @@ export default function CheckoutLeaveGuard({ sessionId, active, controlRef }) {
     if (releasing) return;
     pendingLeave?.rearm?.();
     setPendingLeave(null);
+    setLeaveError('');
   };
   const leave = async () => {
     const destination = pendingLeave;
     if (!destination || releasing) return;
     leavingRef.current = true;
     setReleasing(true);
+    setLeaveError('');
+    const cancelCard = funnelLeaveHook(sessionId);
+    if (cancelCard) {
+      // Payment form open: cancel the unpaid card attempt before releasing.
+      const cancelled = await cancelCard().catch(() => ({ ok: false }));
+      if (!cancelled?.ok) {
+        leavingRef.current = false;
+        setReleasing(false);
+        if (cancelled?.confirmed) { setPendingLeave(null); return; }
+        setLeaveError('We could not cancel the card payment, so your tickets are still reserved. Stay in checkout and try again.');
+        return;
+      }
+    }
     await releaseFunnelReservation(sessionId);
     setPendingLeave(null);
     setReleasing(false);
@@ -120,6 +140,9 @@ export default function CheckoutLeaveGuard({ sessionId, active, controlRef }) {
         If you only want to drop one item, stay here and use <strong>Remove</strong> next to it in your basket,
         or <strong>Skip</strong> an optional extra you don't want.
       </p>
+      {cardAwaiting && <p className="text-sm text-slate-600" data-testid="checkout-leave-card">
+        You have not been charged. Leaving cancels the card payment you started.</p>}
+      {leaveError && <p className="text-sm font-medium text-red-700" role="alert" data-testid="checkout-leave-error">{leaveError}</p>}
       <DialogFooter className="gap-2 sm:gap-0">
         <Button type="button" variant="outline" onClick={leave} disabled={releasing} data-testid="checkout-leave-confirm">
           {releasing ? 'Releasing…' : 'Leave and release my tickets'}

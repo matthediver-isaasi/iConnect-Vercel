@@ -12,6 +12,8 @@ before(async()=>{
     import React from 'react';import {createRoot} from 'react-dom/client';
     import {QueryClient,QueryClientProvider} from '@tanstack/react-query';
     import Checkout from './client/src/components/booking/EventFunnelCheckoutSlot.jsx';
+    import {funnelLeaveHook,funnelPaymentStarted} from './client/src/lib/eventFunnelLeaveGuard.mjs';
+    window.__leave={hook:id=>funnelLeaveHook(id),started:id=>funnelPaymentStarted(id)};
     const snapshot=window.__snapshot||{session:{id:'${id}',revision:2,state:'held',journey:{checkoutNow:true}}};
     createRoot(document.getElementById('root')).render(<QueryClientProvider client={new QueryClient()}><Checkout snapshot={snapshot}
       checkoutEligibility={{allowed:true,canSubmitNow:()=>true}} change={async()=>{}} refresh={async()=>{}}/></QueryClientProvider>);
@@ -146,6 +148,17 @@ test('card payment shows plain wording and can go back to payment choices',async
   assert.equal(await page.evaluate(key=>sessionStorage.getItem(key),`event-funnel-checkout-attempt:${id}`),null);
   await page.close();
 });
+test('closing with the card form open cancels the unpaid card attempt through the same path as Change payment method',async()=>{
+  const page=await open(false,{order:{id:orderId,state:'payable',paymentMethod:'card',currency:'GBP',payableMinor:500},status:'requires_payment_method'});
+  await page.getByRole('heading',{name:'Complete your payment'}).waitFor();
+  assert.deepEqual(await page.evaluate(sid=>[Boolean(window.__leave.hook(sid)),window.__leave.started(sid)],id),[true,false]);
+  assert.deepEqual(await page.evaluate(sid=>window.__leave.hook(sid)(),id),{ok:true});
+  await page.getByTestId('event-funnel-submit').waitFor();
+  assert.equal(fixture.requests.filter(r=>r.action==='cancel').length,1);
+  assert.equal(await page.evaluate(sid=>Boolean(window.__leave.hook(sid)),id),false);
+  await page.close();
+});
+
 test('ambiguous setup resumes only the same verified payment after explicit action',async()=>{
   const page=await open(false,{order:{id:orderId,state:'payable',paymentMethod:'card',currency:'GBP',payableMinor:500},
     status:'requires_payment_method',failPayment:true});

@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import EventFunnelInvoices from './EventFunnelInvoices';
-import { CreditCard, PoundSterling, Receipt, ShieldCheck } from 'lucide-react';
+import { ArrowLeftRight, CreditCard, PoundSterling, Receipt, ShieldCheck } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { invoiceAddressDraft } from '@/lib/eventInvoiceAddress.mjs';
 import EventFunnelBilling from './EventFunnelBilling';
@@ -8,7 +8,7 @@ import EventFunnelCart, { funnelCartMemberships } from './EventFunnelCart';
 import EventFunnelVouchers, { EventFunnelDiscountCode, EventFunnelTrainingFund } from './EventFunnelCheckoutFunding';
 import EventFunnelCheckoutPayment from './EventFunnelCheckoutPayment';
 import { checkoutTerminal, useEventFunnelCheckout } from './useEventFunnelCheckout';
-import { markFunnelPaymentStarted, releaseFunnelReservation } from '@/lib/eventFunnelLeaveGuard.mjs';
+import { markFunnelPaymentStarted, releaseFunnelReservation, setFunnelLeaveHook } from '@/lib/eventFunnelLeaveGuard.mjs';
 import './EventReservationIntegration.css';
 import './EventFunnelCheckout.css';
 
@@ -77,9 +77,24 @@ function OwnedCheckout({ snapshot, change, refresh, checkoutEligibility, expired
   const draftVersion = useRef(0);
   // Leaving checkout releases places only before a booking is submitted; once
   // an order exists the places belong to it (and card checks may redirect).
+  // Exception: a card order still waiting for card details has taken nothing,
+  // so leaving cancels that attempt and then releases the places.
+  const awaitingCard = Boolean(order?.paymentMethod === 'card' && canPay(order.state) && !checkoutTerminal(order.state)
+    && !finalizing && !checkout.cardSubmitting);
+  const changeRef = useRef(null);
   useEffect(() => {
-    markFunnelPaymentStarted(snapshot.session.id, Boolean(order) || finalizing);
-  }, [snapshot.session.id, order, finalizing]);
+    markFunnelPaymentStarted(snapshot.session.id, (Boolean(order) && !awaitingCard) || finalizing);
+  }, [snapshot.session.id, order, finalizing, awaitingCard]);
+  useEffect(() => {
+    if (!awaitingCard) return undefined;
+    const sessionId = snapshot.session.id;
+    setFunnelLeaveHook(sessionId, async () => {
+      const result = await changeRef.current?.();
+      if (result?.returned) return { ok: true };
+      return { ok: false, confirmed: result?.state === 'confirmed' };
+    });
+    return () => setFunnelLeaveHook(sessionId, null);
+  }, [snapshot.session.id, awaitingCard]);
   useEffect(() => {
     if (summary && !initialized.current) {
       initialized.current = true;
@@ -200,6 +215,7 @@ function OwnedCheckout({ snapshot, change, refresh, checkoutEligibility, expired
     else await checkout.reload();
     await refresh();
   }
+  changeRef.current = changePaymentMethod;
   async function changePaymentMethod() {
     setReview(null);
     setMessage('');
@@ -212,6 +228,7 @@ function OwnedCheckout({ snapshot, change, refresh, checkoutEligibility, expired
     } else if (result?.state === 'confirmed') {
       setMessage('Your payment had already gone through, so your booking is confirmed.');
     }
+    return result;
   }
   async function returnToReservation() {
     setReview(null);
@@ -330,8 +347,8 @@ function OwnedCheckout({ snapshot, change, refresh, checkoutEligibility, expired
 
     {order && !quiet && order.paymentMethod === 'card' && !checkoutTerminal(order.state) && canPay(order.state) && !checkout.cardSubmitting
       && <div className="event-funnel-checkout__actions">
-        <Button type="button" variant="ghost" disabled={blocked} onClick={changePaymentMethod}
-          data-testid="event-funnel-change-payment">Change payment method</Button>
+        <Button type="button" variant="outline" className="w-full sm:w-auto" disabled={blocked} onClick={changePaymentMethod}
+          data-testid="event-funnel-change-payment"><ArrowLeftRight className="mr-2 h-4 w-4" aria-hidden="true" />Change payment method</Button>
       </div>}
 
     {/* Only after the submission sequence and any reread have settled: while a

@@ -1,9 +1,10 @@
-import React, { useEffect, useId, useRef, useState } from 'react';
+import React, { useEffect, useId, useRef, useState, useSyncExternalStore } from 'react';
 import { ArrowLeft, Clock3, ShieldCheck } from 'lucide-react';
 import { useEventFunnelJourney } from '../../lib/useEventFunnelJourney';
 import { Button } from '../ui/button';
 import { useInRouterContext } from 'react-router-dom';
 import CheckoutLeaveGuard from './CheckoutLeaveGuard';
+import { funnelLeaveHook, funnelLeaveHookVersion, subscribeFunnelLeaveHooks } from '../../lib/eventFunnelLeaveGuard.mjs';
 import './EventFunnelJourneyFrame.css';
 
 const monotonicNow = () => performance.now();
@@ -60,6 +61,7 @@ function OwnedJourneyFrame({ sessionId, enabled, sourceLabel, onBack, children, 
   const [, tick] = useState(0);
   const [localError, setLocalError] = useState(null);
   const leaveControl = useRef(null);
+  useSyncExternalStore(subscribeFunnelLeaveHooks, funnelLeaveHookVersion);
   const settledStages = useRef(null);
 
   // Revision updates may shorten a hold, never start it over or extend it.
@@ -189,10 +191,12 @@ function OwnedJourneyFrame({ sessionId, enabled, sourceLabel, onBack, children, 
     aria-label={frozen ? 'Saved event details, read only' : 'Event details'}>
     <div inert={frozen || blocked ? '' : undefined}>{content}</div>
   </fieldset>;
+  // An unpaid card attempt still holds the places; leaving cancels it first.
+  const cardAwaiting = Boolean(funnelLeaveHook(snapshot?.session?.id));
   // Asks before closing a window while places are held; false means close normally.
   const requestLeave = after => leaveControl.current?.(after) === true;
   const journey = { snapshot, change, saveAnswers, pending, refresh, checkoutEligibility, renderEventFields, requestError: error,
-    frozen, expired, blocked, canMutateOffer, requestLeave, holding: held && inRouter,
+    frozen, expired, blocked, canMutateOffer, requestLeave, holding: (held || cardAwaiting) && inRouter,
     timer: timerVisible ? { label: expired ? 'Time ended' : `${timeLabel} remaining`, urgent: seconds <= 300 } : null };
 
   let title = held ? `Your places for ${sourceLabel} are held` : 'Your saved reservation';

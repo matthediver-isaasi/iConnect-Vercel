@@ -14,6 +14,28 @@ export function funnelPaymentStarted(sessionId) {
   return Boolean(sessionId) && paymentStarted.has(String(sessionId).toLowerCase());
 }
 
+// A card order still waiting for card details has not taken payment: leaving
+// cancels that unpaid attempt first (the checkout registers how), then the
+// places are released as usual. Listeners let the guard re-arm on change.
+const leaveHooks = new Map();
+const listeners = new Set();
+let hookVersion = 0;
+export function setFunnelLeaveHook(sessionId, hook) {
+  if (!sessionId) return;
+  const key = String(sessionId).toLowerCase();
+  if (hook) leaveHooks.set(key, hook); else if (!leaveHooks.has(key)) return; else leaveHooks.delete(key);
+  hookVersion += 1;
+  listeners.forEach(listener => listener());
+}
+export function funnelLeaveHook(sessionId) {
+  return sessionId ? leaveHooks.get(String(sessionId).toLowerCase()) || null : null;
+}
+export function subscribeFunnelLeaveHooks(listener) {
+  listeners.add(listener);
+  return () => listeners.delete(listener);
+}
+export const funnelLeaveHookVersion = () => hookVersion;
+
 /**
  * Returns the destination URL when a click would take the visitor to another
  * page in this tab, otherwise null. New-tab, download, modified and in-page
