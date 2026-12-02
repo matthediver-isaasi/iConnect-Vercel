@@ -193,3 +193,4 @@
 - [Print Hub service](print-hub-service.md) / [protocol](print-station-protocol.md) — renderer drift and isolated socket tests; realtime is wake-up only.
 - [News slugs not unique](news-slug-duplicates.md) — draft copies can share a published slug; filter visibility before choosing a row.
 - [BNMS expiry sweep health](bnms-expiry-sweep-health.md) — sweep halted since Oct by no-policy rows; many BNMS policies never change role; audit read-only first.
+- [Rolling term date corrections](rolling-term-date-corrections.md) — expiry is renewal−1 and renewal = start+duration; date fixes need a narrow guard bypass and a later-update check.
