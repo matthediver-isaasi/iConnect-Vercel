@@ -80,6 +80,7 @@ const availableIcons = {
 const PAGE_DEFAULT_FEATURES = {
   AwardApplications: "user.my-award-applications",
   PublicInvoicePoReport: "events.public-invoice-po-report",
+  ComplimentaryMembershipReport: "events.event-report",
   NMCMembershipReport: NMC_REPORT_FEATURE,
   EventBudgetReport: "events.event-budget-report",
   OrganisationEngagementReport: "reports.org-engagement",
@@ -130,6 +131,7 @@ const builtInPages = [
   { value: "EventDetails", label: "Event Details" },
   { value: "EventBudgetReport", label: "Event Budget Report" },
   { value: "EventRegistrationReport", label: "Event Registration Report" },
+  { value: "ComplimentaryMembershipReport", label: "Complimentary Membership" },
   { value: "PublicInvoicePoReport", label: "Public Invoice / PO Registrations" },
   { value: "Events", label: "Events" },
   { value: "EventSettings", label: "Event Settings" },

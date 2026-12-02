@@ -483,6 +483,12 @@ const adminNavigationItems = [
     featureId: "events.public-invoice-po-report"
   },
   {
+    title: "Complimentary Membership",
+    url: createPageUrl("ComplimentaryMembershipReport"),
+    icon: Gift,
+    featureId: "page_ComplimentaryMembershipReport"
+  },
+  {
     title: "Event Budget Report",
     url: createPageUrl("EventBudgetReport"),
     icon: FileText,
@@ -1708,6 +1714,7 @@ useEffect(() => {
   adminPages.push("CanvasPopupEditor");
   adminPages.push("StripePayoutReport");
   adminPages.push("PublicInvoicePoReport");
+  adminPages.push("ComplimentaryMembershipReport");
   adminPages.push("BadgeTemplates");
   adminPages.push("PrintStations");
   const bareLayoutPages = [];
@@ -1837,6 +1844,7 @@ useEffect(() => {
     'NMCMembershipReport': NMC_REPORT_FEATURE,
     'EventRegistrationReport': 'page_admin_EventRegistrationReport',
     'PublicInvoicePoReport': 'events.public-invoice-po-report',
+    'ComplimentaryMembershipReport': 'page_admin_ComplimentaryMembershipReport',
     'BadgeTemplates': 'events.badge-templates',
     'PrintStations': 'events.print-stations',
     'EventBudgetReport': 'page_admin_EventBudgetReport',

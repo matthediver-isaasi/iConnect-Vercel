@@ -724,6 +724,8 @@ export const LEGACY_TO_NEW_MAPPING = {
   "page_PublicInvoicePoReport": "events.public-invoice-po-report",
   "page_admin_PublicInvoicePoReport": "events.public-invoice-po-report",
   "page_admin_EventRegistrationReport": "events.event-report",
+  "page_ComplimentaryMembershipReport": "events.event-report",
+  "page_admin_ComplimentaryMembershipReport": "events.event-report",
   "page_EventBudgetReport": "events.event-budget-report",
   "page_admin_EventBudgetReport": "events.event-budget-report",
   "page_OrganisationEngagementReport": "reports.org-engagement",

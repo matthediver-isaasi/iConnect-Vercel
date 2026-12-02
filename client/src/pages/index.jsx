@@ -363,6 +363,7 @@ import EventCheckInDashboard from "./EventCheckInDashboard";
 
 const EventRegistrationReport = lazy(() => import("./EventRegistrationReport"));
 const PublicInvoicePoReport = lazy(() => import("./PublicInvoicePoReport"));
+const ComplimentaryMembershipReport = lazy(() => import("./ComplimentaryMembershipReport"));
 
 const EventBudgetReport = lazy(() => import("./EventBudgetReport"));
 
@@ -620,6 +621,7 @@ const PAGES = {
     PendingPurchaseOrdersReport: PendingPurchaseOrdersReport,
     EventRegistrationReport: EventRegistrationReport,
     PublicInvoicePoReport: PublicInvoicePoReport,
+    ComplimentaryMembershipReport: ComplimentaryMembershipReport,
     EventBudgetReport: EventBudgetReport,
     FormConversionReport: FormConversionReport,
     SurveyReports: SurveyReports,
@@ -1197,6 +1199,7 @@ function PagesContent() {
                 <Route path="/PendingPurchaseOrdersReport" element={<PendingPurchaseOrdersReport />} />
                 <Route path="/EventRegistrationReport" element={<EventRegistrationReport />} />
                 <Route path="/PublicInvoicePoReport" element={<PublicInvoicePoReport />} />
+                <Route path="/ComplimentaryMembershipReport" element={<ComplimentaryMembershipReport />} />
                 <Route path="/EventBudgetReport" element={<EventBudgetReport />} />
                 <Route path="/FormConversionReport" element={<FormConversionReport />} />
                 <Route path="/SurveyReports" element={<SurveyReports />} />
