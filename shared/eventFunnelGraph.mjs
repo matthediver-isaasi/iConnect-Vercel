@@ -192,12 +192,15 @@ function validateGraph(graph, block) {
       }
     }
     if (node.type === 'condition' && !block) {
-      for (const rule of node.rules) for (const test of rule.tests) {
+      for (const [ruleIndex, rule] of node.rules.entries()) for (const test of rule.tests) {
         if (![...prior].some(previousId => {
           const previous = nodes.get(previousId);
           return purchasing(previous) && key(previous.event) === key(test.event)
             && (test.ticketId === undefined || previous.ticketIds.includes(test.ticketId));
-        })) fail('Conditions may reference only earlier offered selections');
+        })) {
+          fail(`${node.id}, rule ${ruleIndex + 1}: a test checks ${test.ticketId ? `the ticket ${test.ticketId}` : 'an event'} that no earlier step offers. `
+            + 'Conditions may reference only earlier offered selections.');
+        }
       }
     }
     // Positive tests imply exclusions only when exactly one earlier offer can

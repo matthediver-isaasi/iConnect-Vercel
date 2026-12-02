@@ -63,9 +63,9 @@ export function describeFunnelIssue(issue, graph, catalog = [], tiers = [], bloc
     for (const rule of node.rules || []) {
       for (const test of rule.tests || []) {
         if (test.event?.id && !findEvent(catalog, test.event)) message = message.replaceAll(test.event.id, 'an unavailable event');
-        if (test.ticketId && !findEvent(catalog, test.event)?.tickets?.some(ticket => ticket.id === test.ticketId)) {
-          message = message.replaceAll(test.ticketId, 'an unavailable ticket');
-        }
+        const ticket = test.ticketId && findEvent(catalog, test.event)?.tickets?.find(item => item.id === test.ticketId);
+        if (test.ticketId) message = message.replaceAll(`the ticket ${test.ticketId}`, ticket ? `“${ticket.name}”` : 'an unavailable ticket');
+        if (test.ticketId && !ticket) message = message.replaceAll(test.ticketId, 'an unavailable ticket');
       }
     }
     for (const ref of [node.accept, node.skip, node.fallback, ...(node.rules || []).map(rule => rule.to)]) {
@@ -152,7 +152,7 @@ export const draftFingerprint = draft => JSON.stringify([draft.name, draft.graph
 // "Earlier" follows connections, not array order or canvas position. A
 // condition may join paths; the server remains authoritative about selection
 // eligibility on the path the attendee actually takes.
-export function earlierPurchaseNodes(nodes, nodeId) {
+function earlierNodes(nodes, nodeId) {
   const edges = graphConnections({ nodes });
   const walk = reverse => {
     const seen = new Set([nodeId]), pending = [nodeId];
@@ -166,7 +166,34 @@ export function earlierPurchaseNodes(nodes, nodeId) {
     return seen;
   };
   const ancestors = walk(true), descendants = walk(false);
-  return nodes.filter(node => isPurchase(node) && ancestors.has(node.id) && !descendants.has(node.id));
+  return nodes.filter(node => ancestors.has(node.id) && !descendants.has(node.id) && node.id !== nodeId);
+}
+
+export function earlierPurchaseNodes(nodes, nodeId) {
+  return earlierNodes(nodes, nodeId).filter(isPurchase);
+}
+
+/**
+ * Events and tickets a condition step may test: only those offered by a
+ * purchase step (including steps inside linked step blocks) that comes before
+ * it. Mirrors the publish rule "Conditions may reference only earlier offered
+ * selections". Grouped per event, earliest offer first.
+ */
+export function earlierOfferedSelections(nodes, nodeId, blocks = []) {
+  const offers = [];
+  for (const node of earlierNodes(nodes, nodeId)) {
+    if (isPurchase(node)) offers.push(node);
+    else if (node.type === 'link') offers.push(...(findBlock(blocks, node.blockId)?.graph?.nodes || []).filter(isPurchase));
+  }
+  const byEvent = new Map();
+  for (const offer of offers.sort((a, b) => (a.type === 'source' ? 0 : 1) - (b.type === 'source' ? 0 : 1))) {
+    const key = eventKey(offer.event);
+    if (!key) continue;
+    const entry = byEvent.get(key) || { event: offer.event, ticketIds: [] };
+    for (const id of offer.ticketIds || []) if (!entry.ticketIds.includes(id)) entry.ticketIds.push(id);
+    byEvent.set(key, entry);
+  }
+  return [...byEvent.values()];
 }
 
 export function purchaseVisibilityPatch(node, property, checked) {

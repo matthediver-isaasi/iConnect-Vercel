@@ -7,7 +7,7 @@ import { GitBranch, Plus, Save, Upload, Trash2, Play, CheckCircle2, ArrowLeft, C
 import { Button } from '@/components/ui/button';
 import { evaluateFunnelBlockRoute, evaluateFunnelRoute } from '../../../../shared/eventFunnelGraph.mjs';
 import { isFunnelBlock, funnelLinkNodes } from '../../../../shared/eventFunnelBlocks.mjs';
-import { createFunnelDraft, createFunnelBlockDraft, previewGraphFor, linkedBlockSteps, findBlock, draftFingerprint, eventKey, eventReference, findEvent, graphConnections, graphIssues, isPurchase, nodeTitle, nodeLabel, earlierPurchaseNodes, reofferNotes, purchaseVisibilityPatch, purchaseVisibilityIssues, selectableEvents, describeFunnelIssue, findMembershipTier, membershipStagePatch } from './eventFunnelBuilderModel.mjs';
+import { createFunnelDraft, createFunnelBlockDraft, previewGraphFor, linkedBlockSteps, findBlock, draftFingerprint, eventKey, eventReference, findEvent, graphConnections, graphIssues, isPurchase, nodeTitle, nodeLabel, earlierPurchaseNodes, earlierOfferedSelections, reofferNotes, purchaseVisibilityPatch, purchaseVisibilityIssues, selectableEvents, describeFunnelIssue, findMembershipTier, membershipStagePatch } from './eventFunnelBuilderModel.mjs';
 import '@xyflow/react/dist/style.css';
 import './EventFunnelBuilder.css';
 import { autoLayoutFunnel } from './eventFunnelLayout.mjs';
@@ -205,15 +205,35 @@ function MembershipInspector({ node, nodes, catalog, update }) {
   </>;
 }
 
-function ConditionInspector({ node, nodes, catalog, tenantId, update }) {
+function ConditionTestEventChoice({ label, value, offered, catalog, onChange }) {
+  const current = eventKey(value);
+  const valid = offered.some(entry => eventKey(entry.event) === current);
+  return <Field label={label}><select aria-label={label} data-testid="funnel-condition-event" value={current} onChange={event => {
+    const entry = offered.find(item => eventKey(item.event) === event.target.value);
+    if (entry) onChange(entry.event);
+  }}>
+    {!current && <option value="" disabled>Choose an earlier offered event</option>}
+    {current && !valid && <option value={current} disabled>{findEvent(catalog, value)?.title || 'Previously selected event'} — not offered by an earlier step</option>}
+    {offered.map(entry => <option key={eventKey(entry.event)} value={eventKey(entry.event)}>{findEvent(catalog, entry.event)?.title || 'Unavailable event'}</option>)}
+  </select></Field>;
+}
+
+function ConditionInspector({ node, nodes, catalog, tenantId, update, restrict = true }) {
+  const blocks = useContext(BlocksContext);
   const rules = node.rules || [];
   const updateRule = (index, patch) => update({ rules: rules.map((rule, i) => i === index ? { ...rule, ...patch } : rule) });
-  const newTest = () => ({ event: eventReference(selectableEvents(catalog)[0], tenantId), selected: true });
+  // Funnel conditions may test only what an earlier step offers; step blocks
+  // are checked once linked into a funnel, so they keep the full event list.
+  const offered = restrict ? earlierOfferedSelections(nodes, node.id, blocks) : null;
+  const newTest = () => offered
+    ? (offered[0] ? { event: { ...offered[0].event, tenantId }, selected: true } : null)
+    : { event: eventReference(selectableEvents(catalog)[0], tenantId), selected: true };
   return <>
     <Field label="Condition name"><input aria-label="Condition name" data-testid="funnel-condition-name"
       maxLength={120} placeholder="Selection condition" value={node.name || ''}
       onChange={event => update({ name: event.target.value })} /></Field>
     <p className="efb-muted">The first matching rule wins. Check answers for earlier offers; a fallback handles every other answer.</p>
+    {offered && !offered.length && <p className="efb-muted" role="status">Connect this condition after a purchase step. It can only check tickets offered by earlier steps.</p>}
     <p className="efb-muted">To offer a ticket again as a later add-on (for example another day), use a rule that requires that ticket to be not selected.</p>
     {rules.map((rule, index) => <div className="efb-rule" key={index} data-testid={`funnel-rule-${index}`}>
       <div className="efb-row" style={{ justifyContent: 'space-between' }}><strong className="efb-muted">Rule {index + 1}</strong>
@@ -223,13 +243,19 @@ function ConditionInspector({ node, nodes, catalog, tenantId, update }) {
       <Field label={`Rule ${index + 1} match`}><select value={rule.match || ''} onChange={event => updateRule(index, { match: event.target.value })}><option value="all">All tests must match</option><option value="any">Any test may match</option></select></Field>
       {(rule.tests || []).map((test, testIndex) => {
         const patchTest = patch => updateRule(index, { tests: rule.tests.map((item, i) => i === testIndex ? { ...item, ...patch } : item) });
-        const tickets = findEvent(catalog, test.event)?.tickets || [];
+        const eventTickets = findEvent(catalog, test.event)?.tickets || [];
+        const offeredIds = offered?.find(entry => eventKey(entry.event) === eventKey(test.event))?.ticketIds;
+        const tickets = offeredIds ? offeredIds.map(id => eventTickets.find(ticket => ticket.id === id) || { id, name: 'Unavailable ticket' })
+          : offered ? [] : eventTickets;
+        const changeEvent = event => {
+          const { ticketId: ignored, ...rest } = test;
+          void ignored;
+          updateRule(index, { tests: rule.tests.map((item, i) => i === testIndex ? { ...rest, event: { ...event, tenantId } } : item) });
+        };
         return <div className="efb-test" key={testIndex}>
-          <EventChoice label={`Rule ${index + 1}, test ${testIndex + 1} event`} value={test.event} catalog={catalog} tenantId={tenantId} onChange={event => {
-            const { ticketId: ignored, ...rest } = test;
-            void ignored;
-            updateRule(index, { tests: rule.tests.map((item, i) => i === testIndex ? { ...rest, event } : item) });
-          }} />
+          {offered
+            ? <ConditionTestEventChoice label={`Rule ${index + 1}, test ${testIndex + 1} event`} value={test.event} offered={offered} catalog={catalog} onChange={changeEvent} />
+            : <EventChoice label={`Rule ${index + 1}, test ${testIndex + 1} event`} value={test.event} catalog={catalog} tenantId={tenantId} onChange={changeEvent} />}
           <Field label={`Rule ${index + 1}, test ${testIndex + 1} ticket`}><select value={test.ticketId ?? ''} onChange={event => {
             if (event.target.value) patchTest({ ticketId: event.target.value });
             else {
@@ -237,17 +263,18 @@ function ConditionInspector({ node, nodes, catalog, tenantId, update }) {
               updateRule(index, { tests: rule.tests.map((item, i) => i === testIndex ? next : item) });
             }
           }}><option value="">Any ticket in this event</option>
-            {test.ticketId && !tickets.some(ticket => ticket.id === test.ticketId) && <option value={test.ticketId}>Previously selected ticket unavailable</option>}
+            {test.ticketId && !tickets.some(ticket => ticket.id === test.ticketId) && <option value={test.ticketId}>{offered && eventTickets.some(ticket => ticket.id === test.ticketId)
+              ? `${eventTickets.find(ticket => ticket.id === test.ticketId).name} — not offered by an earlier step` : 'Previously selected ticket unavailable'}</option>}
             {tickets.map(ticket => <option key={ticket.id} value={ticket.id}>{ticket.name}</option>)}
           </select></Field>
           <Field label={`Rule ${index + 1}, test ${testIndex + 1} selection`}><select value={String(test.selected)} onChange={event => patchTest({ selected: event.target.value === 'true' })}><option value="true">Is selected</option><option value="false">Is not selected</option></select></Field>
           <Button type="button" variant="ghost" size="sm" onClick={() => updateRule(index, { tests: rule.tests.filter((_, i) => i !== testIndex) })}>Remove test {testIndex + 1}</Button>
         </div>;
       })}
-      <Button type="button" size="sm" variant="outline" onClick={() => updateRule(index, { tests: [...(rule.tests || []), newTest()] })}><Plus />Add test</Button>
+      <Button type="button" size="sm" variant="outline" disabled={!newTest()} onClick={() => updateRule(index, { tests: [...(rule.tests || []), newTest()] })}><Plus />Add test</Button>
       <div style={{ marginTop: 12 }}><Destination label={`When rule ${index + 1} matches, continue to`} value={rule.to} nodes={nodes} catalog={catalog} onChange={to => updateRule(index, { to })} /></div>
     </div>)}
-    <Button type="button" size="sm" variant="outline" onClick={() => update({ rules: [...rules, { priority: Math.max(-1, ...rules.map(rule => Number(rule.priority) || 0)) + 1, match: 'all', tests: [newTest()], to: nodes.find(item => item.type === 'checkout')?.id || '' }] })}><Plus />Add rule</Button>
+    <Button type="button" size="sm" variant="outline" disabled={!newTest()} onClick={() => update({ rules: [...rules, { priority: Math.max(-1, ...rules.map(rule => Number(rule.priority) || 0)) + 1, match: 'all', tests: [newTest()], to: nodes.find(item => item.type === 'checkout')?.id || '' }] })}><Plus />Add rule</Button>
      <div style={{ marginTop: 14 }}><Destination label="If no rule matches, continue to" value={node.fallback} nodes={nodes} catalog={catalog} onChange={fallback => update({ fallback })} /></div>
   </>;
 }
@@ -711,7 +738,7 @@ function Builder({ tenantId, catalog = [], membershipTiers, definitions = [], bl
               locked={locked} onChange={width => updateStepWidth(selected.id, width)} />
              {isPurchase(selected) && <PurchaseInspector key={`inspector:${selected.id}`} node={selected} nodes={graphNodes} graph={graph} catalog={catalog} tenantId={tenantId} update={updateNode} updatePresentation={(key, value) => updatePresentation(selected.id, key, value)} locked={locked} />}
             {selected.type === 'membership' && <MembershipInspector node={selected} nodes={graphNodes} catalog={catalog} update={updateNode} />}
-            {selected.type === 'condition' && <ConditionInspector node={selected} nodes={graphNodes} catalog={catalog} tenantId={tenantId} update={updateNode} />}
+            {selected.type === 'condition' && <ConditionInspector node={selected} nodes={graphNodes} catalog={catalog} tenantId={tenantId} update={updateNode} restrict={!isFunnelBlock(graph)} />}
             {selected.type === 'link' && <LinkInspector key={`inspector:${selected.id}`} node={selected} nodes={graphNodes} catalog={catalog} update={updateNode} onOpen={loadDefinition} />}
             {selected.type === 'start' && <><p className="efb-muted">Purchasers arrive here from each funnel that links to this step block.</p><Destination label="Continue to" value={selected.accept} nodes={graphNodes.filter(node => node.id !== selected.id)} catalog={catalog} onChange={accept => updateNode({ accept })} /></>}
             {selected.type === 'continue' && <p className="efb-muted">Purchasers return to the linking funnel here, at the destination chosen in its “Go to step block” step.</p>}

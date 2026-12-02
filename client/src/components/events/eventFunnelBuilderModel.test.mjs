@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createFunnelDraft, draftFingerprint, graphConnections, graphIssues, nodeTitle, earlierPurchaseNodes, selectableEvents, describeFunnelIssue,
+import { createFunnelDraft, draftFingerprint, graphConnections, graphIssues, nodeTitle, earlierPurchaseNodes, earlierOfferedSelections, selectableEvents, describeFunnelIssue,
   purchaseVisibilityPatch, purchaseVisibilityIssues, nodeLabel, nodeStepNumber } from './eventFunnelBuilderModel.mjs';
 
 const catalog = [{ id: 'conference', kind: 'simple', title: 'Annual conference', tickets: [{ id: 'admission', name: 'Admission' }] }];
@@ -172,4 +172,23 @@ test('guarded day re-offers explain their condition and unguarded ones explain t
   assert.match(issue, /Spring Meeting offers Tuesday Non-member again/);
   assert.match(issue, /Tuesday Non-member is not selected/);
   assert.ok(!issue.includes('tue-addon') && !/\btue\b/.test(issue));
+});
+
+test('conditions may choose only events and tickets offered by earlier steps, including linked step blocks', () => {
+  const ev = id => ({ kind: 'simple', id, tenantId: 't' });
+  const nodes = [
+    { id: 'source', type: 'source', event: ev('conf'), ticketIds: ['A', 'B'], requires: [], accept: 'link' },
+    { id: 'link', type: 'link', blockId: 'blk', accept: 'cond' },
+    { id: 'cond', type: 'condition', rules: [], fallback: 'later' },
+    { id: 'later', type: 'event', event: ev('dinner'), ticketIds: ['D'], requires: [], accept: 'checkout', skip: 'checkout' },
+    { id: 'checkout', type: 'checkout' },
+  ];
+  const blocks = [{ id: 'blk', name: 'Training', graph: { nodes: [
+    { id: 'start', type: 'start', accept: 'train' },
+    { id: 'train', type: 'event', event: ev('training'), ticketIds: ['T'], requires: [], accept: 'done', skip: 'done' },
+    { id: 'done', type: 'continue' },
+  ] } }];
+  const offered = earlierOfferedSelections(nodes, 'cond', blocks);
+  assert.deepEqual(offered.map(entry => [entry.event.id, entry.ticketIds]), [['conf', ['A', 'B']], ['training', ['T']]]);
+  assert.deepEqual(earlierOfferedSelections(nodes, 'source', blocks), []);
 });
