@@ -96,3 +96,6 @@ attached_assets/Waitlists_ALL_1793283614417.xlsx
 /generated-artifacts/
 
 /.canvas-builder-isolation-*/
+
+# Private BNMS post-grace role audit (member-level evidence)
+private/bnms-post-grace-audit/
