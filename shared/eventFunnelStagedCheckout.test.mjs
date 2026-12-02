@@ -77,3 +77,27 @@ test('funnels without checkout steps are unchanged', () => {
   const route = evaluateFunnelRoute(g, { selections: [{ nodeId: 'source', tickets: [{ id: 'T', quantity: 1 }] }] });
   assert.equal(route.atCheckout, false); assert.equal(route.checkoutStageId, null);
 });
+
+test('a membership offer cannot follow the mid-journey checkout that pays its qualifying booking', () => {
+  const offer = (requires, accept = 'checkout') => ({ id: 'offer', type: 'membership', requires, accept, skip: accept,
+    membership: { scope: 'member', scheduleId: '9b1615b0-0699-487f-8ee5-c34746b72493', recipientMode: 'purchaser' } });
+  // Offer after the paid step, qualifying on the source (paid at the step): rejected.
+  const afterSource = graph();
+  afterSource.nodes[2].accept = 'offer'; afterSource.nodes[2].skip = 'offer';
+  afterSource.nodes.push(offer([]));
+  assert.throws(() => validateFunnelGraph(afterSource), /membership offer must come before/);
+  const explicit = graph();
+  explicit.nodes[2].accept = 'offer'; explicit.nodes[2].skip = 'offer';
+  explicit.nodes.push(offer(['source']));
+  assert.throws(() => validateFunnelGraph(explicit), /membership offer must come before/);
+  // Qualifying on a purchase in the same final segment: allowed.
+  const sameSegment = graph();
+  sameSegment.nodes[2].accept = 'offer'; sameSegment.nodes[2].skip = 'offer';
+  sameSegment.nodes.push(offer(['dinner']));
+  assert.ok(validateFunnelGraph(sameSegment));
+  // Offer before the paid step: allowed.
+  const before = graph();
+  before.nodes[0].accept = 'offer';
+  before.nodes.push(offer([], 'pay'));
+  assert.ok(validateFunnelGraph(before));
+});

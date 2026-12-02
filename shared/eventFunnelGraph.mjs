@@ -160,6 +160,9 @@ function validateGraph(graph, block) {
   // Propagate potential ancestors (not full paths: joins must remain bounded),
   // plus "not selected" facts that hold on EVERY route reaching a node.
   const ancestors = new Map(order.map(id => [id, new Set()]));
+  // Earlier nodes separated from this node by a mid-journey checkout on at
+  // least one path: anything they reserve is paid before this node is reached.
+  const paidEarlier = new Map(order.map(id => [id, new Set()]));
   const facts = new Map([[graph.entry, new Map()]]);
   const reofferGuards = new Map();
   for (const id of order) {
@@ -210,10 +213,24 @@ function validateGraph(graph, block) {
         && !offers.some(other => other.id !== origins[0].id && other.ticketIds.includes(ticket)))
         .map(ticket => [factKey(test.event, ticket), new Set([node.id])]));
     };
+    // A membership offer is granted by the checkout that ends its segment, and
+    // that checkout must itself pay for a qualifying booking. A qualifying
+    // purchase that a mid-journey checkout may already have paid for can never
+    // be linked to the offer, so the offer could never be granted.
+    if (node.type === 'membership') {
+      const qualifying = node.requires?.length ? node.requires : [graph.entry];
+      if (qualifying.some(required => paidEarlier.get(id).has(required))) {
+        fail('A membership offer must come before any mid-journey checkout that pays for its qualifying booking. '
+          + 'Move the offer before that checkout, or make it require a purchase offered after it.');
+      }
+    }
     for (const [next, established] of edgeFacts(node, known, implied)) {
       const target = ancestors.get(next);
       target.add(id);
       for (const previous of prior) target.add(previous);
+      const paid = paidEarlier.get(next);
+      for (const previous of paidEarlier.get(id)) paid.add(previous);
+      if (node.type === 'checkout_stage') for (const previous of prior) paid.add(previous);
       facts.set(next, facts.has(next) ? intersectFacts(facts.get(next), established) : established);
     }
   }
