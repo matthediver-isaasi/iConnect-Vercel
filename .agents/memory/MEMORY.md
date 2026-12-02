@@ -38,7 +38,7 @@
 - [Guest-rendering an auth-only page](guest-public-admin-page.md) — 4 moves: guest endpoint + gate every auth query (watch TDZ) + render-gate admin affordances + loading gate on authResolved to stop "Not Found" flash.
 - [Member inbox authority](member-inbox-unread-count.md) — historical test modes stay fixed; unread counts ignore ineligible states; auto-read needs exact-key invalidation.
 - [Inbox alert preferences](inbox-alert-preference-boundaries.md) — popup-only choices must never alter messages, badges, email or consent; login scope is server-owned.
-- [Affiliation display-name copy block](affiliation-display-name-copy.md) — preserved affiliation values outside the filtered list block renewal submit/payment.
+- [Display-name copy blocks](affiliation-display-name-copy.md) — BNMS form rules fighting over one target, or unlisted affiliations, block submit and payment.
 - [Help Center RBAC gating](help-center-rbac.md) — /Help articles gated presentation-only by required_feature + {{feature: KEY}} section markers using canonical roleAccessMap keys; content in scripts/seed-help-articles.mjs.
 - [Help AI Q&A retrieval boundary](help-ai-qa-retrieval-boundary.md) — AI help answers use retrieval AS security: per-chunk feature_gates must mirror the HelpArticleContent DSL exactly, resolved server-side, fail-closed; backfill/embeddings need OpenAI key (Vercel/CI only).
 - [Transactional inbox delivery](transactional-inbox-delivery.md) — source-aware inbox reads/writes; project mentions must share message state between the main and board inboxes.
