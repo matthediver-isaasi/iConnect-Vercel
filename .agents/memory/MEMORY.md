@@ -170,7 +170,6 @@
 - [Subscriber count authority](subscriber-count-authority.md) — input readiness is not consent eligibility; separate cached rendering, database evidence and campaign recipients.
 - [GFI Heads briefing policy](gfi-heads-briefing-policy.md) — one-time correction only; no future role-driven enrollment or count-semantic changes.
 - [Event funnel topics](event-funnel-index.md) — purchase policy, release gate/adoption, step blocks, staged (mid-journey) checkouts, event_email.
-- [Event funnel membership stage](event-funnel-membership-stage.md) — offered, one-free-period eligibility for org and individual tiers; admin picks individual recipient; cancellation withdraws unused.
 - [QuickBooks tax evidence](quickbooks-tax-evidence.md) — returned percentages may not explain overridden tax; preserve issued amounts and original rate references.
 - [Proposal default VAT](proposal-default-vat-policy.md) — sales default also applies to new free-text lines; preserve explicit selections and saved tax snapshots.
 - [PostgreSQL test adapters](postgres-test-adapters.md) — preserve JSON result types and service-role RLS visibility; fixture mismatches can disguise successful writes or existing rows.
@@ -188,8 +187,6 @@
 - [Route page classification](route-page-classification.md) — parameterised routes classify by matched component; guest-readable ones must opt into the hybrid set.
 - [Member DD self-cancellation](member-dd-self-cancellation-policy.md) — >= instalment threshold across lineage, paid-period end, fallback role not login block, no withdrawal.
 - [Members can register others](event-register-others-policy.md) — per-event self-only booking for members; default allowed; reject via compensation path after card payment.
-- [Event funnel groups, links and cart](event-funnel-groups-links.md) — collections, SQL link scoping; cart removals are confirmed skips that release dependants.
-- [Event funnel discount codes](event-funnel-discount-codes.md) / [invoice email](event-funnel-invoice-email.md) — source-event codes fail-closed; one collated email, never auto-resent.
 - [role table optional columns](role-optional-columns.md) — live role has no requires_organization; never select it by name, missing means not required.
 - [Check-in iOS release authority](checkin-ios-release-authority.md) — unlisted only; no public release before both approvals, and mobile build roots do not isolate publishing archives.
 - [Mobile Expo check-in subproject](mobile-expo-subproject.md) — pnpm checks run in mobile/; tests outside src/; never send `token` in non-mark POSTs.

@@ -29,14 +29,27 @@ const quoteSignature = quote => JSON.stringify({
   discountMinor: quote.discountMinor || 0, discountCode: quote.discountCode || null,
   lines: [...quote.lines].sort((first, second) => `${first.nodeId}:${first.ticketId}`.localeCompare(`${second.nodeId}:${second.ticketId}`)),
 });
+// Each checkout can limit who card payments and invoices may be billed to.
+const restrictedMethod = method => method === 'card' || method === 'account';
+export function funnelCustomersFor(summary, method) {
+  return summary.customers.filter(choice => !restrictedMethod(method) || !Array.isArray(choice.paymentMethods)
+    || choice.paymentMethods.includes(method));
+}
+const customerDraft = (choice, summary) => choice ? { kind: choice.kind, id: choice.id,
+  address: invoiceAddressDraft(choice.invoicingAddress || summary.personalAddress) } : { kind: 'guest', address: {} };
 function initialDraft(summary) {
-  const choice = summary.customers[0];
+  const paymentMethod = summary.totalMinor === 0 ? 'free' : summary.paymentMethods.find(method => method !== 'free') || '';
   return {
-    customer: choice ? { kind: choice.kind, id: choice.id,
-      address: invoiceAddressDraft(choice.invoicingAddress || summary.personalAddress) } : { kind: 'guest', address: {} },
-    paymentMethod: summary.totalMinor === 0 ? 'free' : summary.paymentMethods.find(method => method !== 'free') || '',
-    purchaseOrderNumber: '', training: '', voucherIds: [], discount: null,
+    customer: customerDraft(funnelCustomersFor(summary, paymentMethod)[0], summary),
+    paymentMethod, purchaseOrderNumber: '', training: '', voucherIds: [], discount: null,
   };
+}
+// Keep the billing customer valid for the chosen method.
+function withAllowedCustomer(draft, summary) {
+  if (!summary.memberFunding) return draft;
+  const allowed = funnelCustomersFor(summary, draft.paymentMethod);
+  if (allowed.some(choice => choice.kind === draft.customer?.kind && choice.id === draft.customer?.id)) return draft;
+  return allowed.length ? { ...draft, customer: customerDraft(allowed[0], summary) } : draft;
 }
 
 // The reservation parent mounts this explicitly outside the event-editing
@@ -75,7 +88,7 @@ function OwnedCheckout({ snapshot, change, refresh, checkoutEligibility, expired
       // Re-reserving can change the unfunded methods. Do not leave a stale,
       // previously funding-only method selected in a newly verified summary.
       setDraft(previous => previous && !summary.paymentMethods.includes(previous.paymentMethod)
-        ? { ...previous, paymentMethod: initialDraft(summary).paymentMethod } : previous);
+        ? withAllowedCustomer({ ...previous, paymentMethod: initialDraft(summary).paymentMethod }, summary) : previous);
     }
   }, [summary, quotedMethods?.revision]);
   // A journey change always invalidates review, even if a later summary has
@@ -100,11 +113,11 @@ function OwnedCheckout({ snapshot, change, refresh, checkoutEligibility, expired
     draftVersion.current += 1;
     const methodOnly = Object.keys(patch).length === 1 && 'paymentMethod' in patch;
     if (!methodOnly) setQuotedMethods(null);
-    setDraft(previous => ({
+    setDraft(previous => withAllowedCustomer({
       ...previous, ...patch,
       ...(!methodOnly && !summary.paymentMethods.includes(previous.paymentMethod)
         ? { paymentMethod: initialDraft(summary).paymentMethod } : {}),
-    }));
+    }, summary));
     setReview(null);
     setMessage('');
   };
@@ -132,7 +145,7 @@ function OwnedCheckout({ snapshot, change, refresh, checkoutEligibility, expired
       return null;
     }
     if (!draft.paymentMethod) { setMessage('No payment method has been verified for this reservation. Check its status before continuing.'); return null; }
-    if (summary.memberFunding && !summary.customers.some(choice => choice.kind === draft.customer.kind && choice.id === draft.customer.id)) {
+    if (summary.memberFunding && !funnelCustomersFor(summary, draft.paymentMethod).some(choice => choice.kind === draft.customer.kind && choice.id === draft.customer.id)) {
       setMessage('Select a verified invoice customer before reviewing your quote.');
       return null;
     }
@@ -214,7 +227,8 @@ function OwnedCheckout({ snapshot, change, refresh, checkoutEligibility, expired
 
   const quote = review?.version === draftVersion.current && currentSummary ? review.quote : null;
   const paymentMethods = quotedMethods?.revision === snapshot.session.revision
-    ? quotedMethods.methods : summary?.paymentMethods || [];
+    ? quotedMethods.methods.filter(method => !summary?.memberFunding || !restrictedMethod(method) || summary.paymentMethods.includes(method))
+    : summary?.paymentMethods || [];
   const discountLines = quote ? quote.lines.filter(line => line.discountMinor > 0) : appliedDiscount?.lines || [];
   const discountMinor = quote ? quote.discountMinor || 0 : appliedDiscount?.discountMinor || 0;
   const displayedDueMinor = (summary?.totalMinor || 0) - discountMinor;
@@ -337,7 +351,8 @@ function OwnedCheckout({ snapshot, change, refresh, checkoutEligibility, expired
           {!order && <fieldset className="event-funnel-checkout__fields" disabled={!editable || blocked}>
             <legend className="sr-only">Billing</legend>
             {summary.incomplete && <p className="event-funnel-checkout__notice">Some invoice customers could not be verified. Only verified customers are listed. You can check the reservation again before proceeding.</p>}
-            <EventFunnelBilling summary={summary} value={draft.customer} onChange={customer => edit({ customer })}
+            <EventFunnelBilling summary={{ ...summary, customers: funnelCustomersFor(summary, draft.paymentMethod) }}
+              key={draft.paymentMethod} value={draft.customer} onChange={customer => edit({ customer })}
               disabled={!editable || blocked} />
           </fieldset>}
           {!order && !editable && !checkout.fence && !expired && <p className="event-funnel-checkout__notice" role="status">
@@ -387,7 +402,9 @@ function OwnedCheckout({ snapshot, change, refresh, checkoutEligibility, expired
                   {!quote && hasFunding && <p className="mt-1 text-xs text-slate-500">Credit and training fund are deducted when you submit.</p>}
                 </div>
                 <div className="space-y-3" role="radiogroup" aria-label="Payment method">
-                  {!draft.paymentMethod && <p className="text-xs text-slate-500">No verified payment method.</p>}
+                  {!draft.paymentMethod && <p className="text-xs text-slate-500">{summary.memberFunding && summary.totalMinor > 0 && !summary.paymentMethods.length
+                    ? 'None of the payment options for this checkout are available to your account. Please contact the organiser.'
+                    : 'No verified payment method.'}</p>}
                   {paymentMethods.filter(method => methodNames[method] && method !== 'free').map(method =>
                     <label key={method} className="event-funnel-checkout__method" data-checked={draft.paymentMethod === method}>
                       <input type="radio" name={`funnel-method-${snapshot.session.id}`} value={method}

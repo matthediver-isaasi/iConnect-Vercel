@@ -7,6 +7,7 @@ import { assertFunnelCommercialCompatibility,funnelLineTotal } from './eventFunn
 import { quoteEventFunnelVouchers } from './eventFunnelVoucherQuote.js';
 import { normalizeFunnelDiscountCode, quoteFunnelDiscount } from './eventFunnelDiscount.js';
 import { resolveFunnelMemberships, publicMemberships } from './eventFunnelMembership.js';
+import { funnelActiveCheckoutNode, funnelAllowedCustomerKinds, funnelCustomerAllowed } from '../../shared/eventFunnelPayment.mjs';
 import { resolveUnifiedBookingCustomer, bindUnifiedBookingCustomer, unifiedBookingChoices } from './unifiedBookingContract.js';
 
 const fail = (message,code='CHECKOUT_UNAVAILABLE',status=409) => { throw new FunnelJourneyError(message,code,status); };
@@ -104,6 +105,12 @@ export function createFunnelCheckoutService({ db, resolveSelection,
       const order = await readOrder(owner);
       const training=await trainingQuote(owner);
       const discounts=await discountReady();
+      // Per-checkout payment options: each customer lists the methods it may
+      // be used with here; a method with no permitted customer is withdrawn.
+      const checkoutNode = funnelActiveCheckoutNode(snapshot.graph, snapshot.route.checkoutStageId);
+      const customers = choices.choices.map(({ bindings, ...choice }) => ({ ...choice,
+        paymentMethods: terms.paymentMethods.filter(method => funnelCustomerAllowed(checkoutNode, method, choice.kind)) }));
+      if (snapshot.session.member_id) terms.paymentMethods = terms.paymentMethods.filter(method => customers.some(choice => choice.paymentMethods.includes(method)));
       return { ...terms, revision: snapshot.session.revision, expiresAt: snapshot.session.expires_at,
         serverNow: snapshot.serverNow, atCheckout: snapshot.route.atCheckout,
         // Mid-journey checkout: pays only for the items listed here.
@@ -114,7 +121,7 @@ export function createFunnelCheckoutService({ db, resolveSelection,
           eventTitle: line.price_snapshot.eventTitle, ticketName: line.price_snapshot.ticketName,
           amountMinor: funnelLineTotal(line.price_snapshot, line.quantity) })),
         // Provider contact bindings are private server authority.
-        customers: choices.choices.map(({ bindings, ...choice }) => choice),
+        customers,
         personalAddress: choices.personalAddress || null, incomplete: choices.incomplete === true,
         memberFunding:!!snapshot.session.member_id,discountCodes:{enabled:discounts},
         trainingFund:training.enabled ? {enabled:true,availableMinor:training.availableMinor} : {enabled:false},
@@ -211,6 +218,15 @@ export function createFunnelCheckoutService({ db, resolveSelection,
         voucherMinor:voucherQuote.voucherMinor,voucherAllocations:voucherQuote.allocations,
         purchaseOrderNumber: command.purchaseOrderNumber?.trim() || null,
         organizationId: command.trainingFundMinor ? training.organizationId : contact.provenance?.kind === 'organization' ? contact.provenance.id : null });
+      // Enforce this checkout's payment options; the browser only hides them.
+      if (snapshot.session.member_id) {
+        const checkoutNode = funnelActiveCheckoutNode(snapshot.graph, journey.route.checkoutStageId);
+        plan.paymentMethods = plan.paymentMethods.filter(method => funnelAllowedCustomerKinds(checkoutNode, method)?.length !== 0);
+        if (!funnelCustomerAllowed(checkoutNode, plan.paymentMethod, customer.contact.provenance?.kind)) {
+          fail(plan.paymentMethod === 'card' ? 'This checkout cannot be paid by card with the selected billing customer. Choose another billing option.'
+            : 'This checkout cannot be invoiced to the selected billing customer. Choose another billing option.','PAYMENT_OPTION_UNAVAILABLE',409);
+        }
+      }
       plan.submissionKey = requestKey;
       // A mid-journey checkout settles its own items and the journey continues.
       if (journey.route.checkoutStageId) plan.stageNodeId = journey.route.checkoutStageId;

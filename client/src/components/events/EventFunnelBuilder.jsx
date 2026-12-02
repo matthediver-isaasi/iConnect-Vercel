@@ -7,6 +7,7 @@ import { GitBranch, Plus, Save, Upload, Trash2, Play, CheckCircle2, ArrowLeft, C
 import { Button } from '@/components/ui/button';
 import { evaluateFunnelBlockRoute, evaluateFunnelRoute } from '../../../../shared/eventFunnelGraph.mjs';
 import { isFunnelBlock, funnelLinkNodes } from '../../../../shared/eventFunnelBlocks.mjs';
+import { FUNNEL_PAYMENT_CUSTOMER_KINDS } from '../../../../shared/eventFunnelPayment.mjs';
 import { createFunnelDraft, createFunnelBlockDraft, previewGraphFor, linkedBlockSteps, findBlock, draftFingerprint, eventKey, eventReference, findEvent, graphConnections, graphIssues, isPurchase, nodeTitle, nodeLabel, earlierPurchaseNodes, earlierOfferedSelections, reofferNotes, purchaseVisibilityPatch, purchaseVisibilityIssues, selectableEvents, describeFunnelIssue, findMembershipTier, membershipStagePatch } from './eventFunnelBuilderModel.mjs';
 import '@xyflow/react/dist/style.css';
 import './EventFunnelBuilder.css';
@@ -25,6 +26,35 @@ const BlocksContext = createContext([]);
 
 function Field({ label, children }) {
   return <label className="efb-field"><span>{label}</span>{children}</label>;
+}
+
+const paymentKindNames = { member: '“Myself”', organization: 'Organisation', organization_group: 'Group' };
+// Who a signed-in purchaser may bill at this checkout. All boxes ticked is the
+// default (no restriction saved); unticking every box turns that method off.
+function PaymentOptionsInspector({ node, update }) {
+  const listFor = key => Array.isArray(node.payment?.[key]) ? node.payment[key] : FUNNEL_PAYMENT_CUSTOMER_KINDS;
+  const toggle = (key, kind) => {
+    const current = listFor(key);
+    const next = FUNNEL_PAYMENT_CUSTOMER_KINDS.filter(item => item === kind ? !current.includes(kind) : current.includes(item));
+    const payment = { ...(node.payment || {}), [key]: next };
+    for (const field of ['invoiceTo', 'cardInvoiceTo']) {
+      if (Array.isArray(payment[field]) && payment[field].length === FUNNEL_PAYMENT_CUSTOMER_KINDS.length) delete payment[field];
+    }
+    update({ payment: Object.keys(payment).length ? payment : undefined });
+  };
+  const none = ['invoiceTo', 'cardInvoiceTo'].every(key => !listFor(key).length);
+  const group = (key, title, hint) => <div className="efb-field" data-testid={`funnel-payment-${key}`}><span>{title}</span>
+    <p className="efb-muted">{hint}</p>
+    {FUNNEL_PAYMENT_CUSTOMER_KINDS.map(kind => <label className="efb-check" key={kind}><input type="checkbox"
+      data-testid={`funnel-payment-${key}-${kind}`} checked={listFor(key).includes(kind)} onChange={() => toggle(key, kind)} />{paymentKindNames[kind]}</label>)}
+  </div>;
+  return <div style={{ marginTop: 16 }}>
+    <h4>Payment options</h4>
+    <p className="efb-muted">Choose who signed-in purchasers can bill at this checkout, for example letting an organisation pay for the main conference but not for social events. Guest bookings are not affected.</p>
+    {group('invoiceTo', 'Pay by invoice', 'Who the invoice can be addressed to. Untick all to turn off paying by invoice here.')}
+    {group('cardInvoiceTo', 'Pay by card, invoice to', 'Who the card payment\'s invoice can be addressed to. Untick all to turn off card payment here.')}
+    {none && <div className="efb-notice efb-error" role="alert">At least one payment option must stay available.</div>}
+  </div>;
 }
 
 function EventChoice({ value, catalog, tenantId, onChange, label = 'Event' }) {
@@ -746,8 +776,10 @@ function Builder({ tenantId, catalog = [], membershipTiers, definitions = [], bl
               <p className="efb-muted">A separate payment partway through the journey. It charges only for the items chosen since the previous checkout, as its own order with its own payment method, billing details and confirmation email. Paid items are then locked and a new reservation timer starts for the next items. If nothing new was chosen, this step is skipped. The final checkout is still required.</p>
               <Field label="Name shown to purchasers (optional)"><input data-testid="funnel-stage-name" maxLength={120} value={selected.name || ''} placeholder="Example: Pay for your conference ticket" onChange={event => updateNode({ name: event.target.value || undefined })} /></Field>
               <Destination label="After payment, continue to" value={selected.accept} nodes={graphNodes.filter(node => node.id !== selected.id)} catalog={catalog} onChange={accept => updateNode({ accept })} />
+              <PaymentOptionsInspector key={`payment:${selected.id}`} node={selected} update={updateNode} />
             </>}
-            {selected.type === 'checkout' && <p className="efb-muted">All routes must end at this checkout. Only eligible retained purchases are included. The reservation and invoice settings above apply to this funnel.</p>}
+            {selected.type === 'checkout' && <><p className="efb-muted">All routes must end at this checkout. Only eligible retained purchases are included. The reservation and invoice settings above apply to this funnel.</p>
+              <PaymentOptionsInspector key={`payment:${selected.id}`} node={selected} update={updateNode} /></>}
             {!typeNames[selected.type] && <div className="efb-notice efb-error">This saved node type is not supported. Its data has been preserved.</div>}
             {!['source', 'checkout', 'start'].includes(selected.type) && <div style={{ marginTop: 20 }}>
               {!confirmDelete ? <Button type="button" variant="outline" size="sm" data-testid="funnel-delete-node" onClick={() => setConfirmDelete(true)}><Trash2 />Remove step</Button> : <div className="efb-notice efb-error" role="alert"><p>Remove this step? Other steps may still lead to an unavailable destination until you reconnect them.</p><div className="efb-actions" style={{ marginTop: 8 }}><Button type="button" variant="destructive" size="sm" onClick={() => {

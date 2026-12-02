@@ -208,3 +208,27 @@ test('after every item was paid at an earlier checkout step, the summary reports
   assert.deepEqual(summary.lines,[]);assert.equal(summary.checkoutStage,null);
   assert.equal(summary.settledLines.length,1);assert.equal(JSON.stringify(summary).includes(uuid(6)),false);
 });
+test('checkout payment options limit who card payments and invoices can be billed to',async()=>{
+  const f=fixture();
+  f.snapshot.graph.nodes[1].payment={invoiceTo:['organization'],cardInvoiceTo:['member']};
+  const org={kind:'organization',id:uuid(7),name:'Hospital',bindings:{xeroId:'org'}};
+  const service=createFunnelCheckoutService({...f.dependencies,
+    loadChoices:async()=>({choices:[{kind:'member',id:f.owner.memberId,name:'Buyer',bindings:{}},org],personalAddress:null}),
+    resolveCustomer:async input=>({contact:{name:'Recipient',email:'r@example.test',provenance:{kind:input.selection.kind,id:input.selection.id}},
+      selectedBindings:{xeroId:'contact',xeroCompany:'original-company'}})});
+  const summary=await service.summary(f.owner);
+  assert.deepEqual(summary.paymentMethods,['card','account']);
+  assert.deepEqual(summary.customers.map(choice=>choice.paymentMethods),[['card'],['account']]);
+  // The server rejects combinations the checkout does not allow.
+  await assert.rejects(service.prepare(f.owner,{...f.command,customer:{kind:'organization',id:org.id}}),{code:'PAYMENT_OPTION_UNAVAILABLE'});
+  await assert.rejects(service.prepare(f.owner,{...f.command,paymentMethod:'account'}),{code:'PAYMENT_OPTION_UNAVAILABLE'});
+  const order=await service.prepare(f.owner,{...f.command,paymentMethod:'account',customer:{kind:'organization',id:org.id}});
+  assert.equal(order.snapshot.paymentMethod,'account');
+  // A method with no billable customer for this member is withdrawn.
+  const solo=createFunnelCheckoutService(f.dependencies);
+  assert.deepEqual((await solo.summary(f.owner)).paymentMethods,['card']);
+  f.snapshot.graph.nodes[1].payment={invoiceTo:['organization','organization_group','member'],cardInvoiceTo:[]};
+  const noCard=await solo.summary(f.owner);
+  assert.deepEqual(noCard.paymentMethods,['account']);
+  await assert.rejects(solo.prepare(f.owner,f.command),{code:'PAYMENT_OPTION_UNAVAILABLE'});
+});

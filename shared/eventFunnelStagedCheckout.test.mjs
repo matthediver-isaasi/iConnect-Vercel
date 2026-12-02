@@ -101,3 +101,18 @@ test('a membership offer cannot follow the mid-journey checkout that pays its qu
   before.nodes.push(offer([], 'pay'));
   assert.ok(validateFunnelGraph(before));
 });
+
+test('checkout steps and the final checkout accept payment options; other steps do not', () => {
+  const g = graph();
+  g.nodes[1].payment = { invoiceTo: ['organization', 'organization_group'], cardInvoiceTo: ['member'] };
+  g.nodes[3].payment = { invoiceTo: [] };
+  assert.ok(validateFunnelGraph(g));
+  const off = graph(); off.nodes[3].payment = { invoiceTo: [], cardInvoiceTo: [] };
+  assert.throws(() => validateFunnelGraph(off), /at least one payment option/);
+  const bad = graph(); bad.nodes[1].payment = { invoiceTo: ['guest'] };
+  assert.throws(() => validateFunnelGraph(bad), /Invalid checkout payment options/);
+  const dup = graph(); dup.nodes[1].payment = { cardInvoiceTo: ['member', 'member'] };
+  assert.throws(() => validateFunnelGraph(dup));
+  const wrong = graph(); wrong.nodes[2].payment = { invoiceTo: ['member'] };
+  assert.throws(() => validateFunnelGraph(wrong), /only on checkout steps/);
+});

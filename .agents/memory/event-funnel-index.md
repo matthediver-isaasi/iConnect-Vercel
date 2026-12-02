@@ -8,3 +8,7 @@ description: Pointers to event funnel purchase policy, release gating and event_
 - [Event funnel step blocks](event-funnel-step-blocks.md) — authoring-only; republish never uses drafts; confirm affected funnels from a fresh read.
 - [Funnel release adoption](funnel-release-adoption.md) — production funnel workers auto-adopt new commits; manual re-verify only when workers off or schema incomplete.
 - [Funnel staged checkout policy](event-funnel-staged-checkout.md) — mid-journey checkouts: paid stages stand, same-journey prereqs count, fresh timer, per-checkout emails.
+- [Event funnel membership stage](event-funnel-membership-stage.md) — offered, one-free-period eligibility for org and individual tiers; admin picks individual recipient; cancellation withdraws unused.
+- [Event funnel groups, links and cart](event-funnel-groups-links.md) — collections, SQL link scoping; cart removals are confirmed skips that release dependants.
+- [Event funnel discount codes](event-funnel-discount-codes.md) / [invoice email](event-funnel-invoice-email.md) — source-event codes fail-closed; one collated email, never auto-resent.
+- [Checkout payment options](event-funnel-payment-options.md) — per-checkout invoice-to/card-invoice-to customer kinds; omitted = all, empty = method off; server-enforced.

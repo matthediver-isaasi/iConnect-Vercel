@@ -1,4 +1,5 @@
 import { funnelPresentationIssue } from './eventFunnelPresentation.mjs';
+import { funnelPaymentSettingsIssue } from './eventFunnelPayment.mjs';
 
 /**
  * Version-one domain graph, independent of React Flow positions and edges.
@@ -90,12 +91,14 @@ function validateGraph(graph, block) {
       fail('Invalid Start step');
     }
     if (node.type === 'continue' && Object.keys(node).some(field => !['id', 'type'].includes(field))) fail('Invalid Continue step');
-    if (node.type === 'checkout_stage' && (Object.keys(node).some(field => !['id', 'type', 'accept', 'name'].includes(field))
+    if (node.type === 'checkout_stage' && (Object.keys(node).some(field => !['id', 'type', 'accept', 'name', 'payment'].includes(field))
       || !identifier(node.accept) || (node.name !== undefined && (typeof node.name !== 'string' || node.name.length > 120)))) {
       fail('Invalid mid-journey checkout step');
     }
     const presentationIssue = funnelPresentationIssue(node);
     if (presentationIssue) fail(presentationIssue);
+    const paymentIssue = funnelPaymentSettingsIssue(node);
+    if (paymentIssue) fail(paymentIssue);
     nodes.set(node.id, node);
     if (node.type === 'membership') validateMembershipStage(node);
     if (purchasing(node)) {
