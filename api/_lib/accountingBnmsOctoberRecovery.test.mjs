@@ -84,14 +84,22 @@ test('subsequent settled collections retain canonical imported-ledger ownership'
 test('only the exact pre-invoice validation throttle can resolve legacy uncertainty', async () => {
   const f = fixture(), e = f.row.snapshot.evidence;
   e.legacyWriteUncertain = true;
-  for (const error of [null, 'timeout', 'HTTP 429', '[Xero invoice-create] HTTP 429 (non-JSON response): ']) {
+  const pause = 'HTTP 429: {"ErrorNumber":429,"Message":"Shared Xero rate-limit pause"}';
+  for (const error of [null, 'timeout', 'HTTP 429', '[Xero invoice-create] HTTP 429 (non-JSON response): ',
+    `[Xero invoice-create] ${pause}`, `[Xero contact-search] ${pause}`, `[Xero alpha-exact-contact] ${pause} `,
+    '[Xero alpha-exact-contact] HTTP 429 (non-JSON response): ']) {
     e.payment.accounting_sync_error = error;
     assert.throws(() => bnmsOctoberRecovery(f.row), /LEGACY_WRITE_REQUIRES_REVIEW/);
   }
-  e.payment.accounting_sync_error = '[Xero bnms-pilot-account-validation] HTTP 429 (non-JSON response): ';
-  assert.ok(await assertBnmsOctoberPreparation(f));
-  f.setOperation({ invoice_id: null });
-  await assert.rejects(assertBnmsOctoberPreparation(f), /PRIOR_OPERATION/);
+  for (const error of ['[Xero bnms-pilot-account-validation] HTTP 429 (non-JSON response): ',
+    `[Xero bnms-pilot-account-validation] ${pause}`, `[Xero alpha-exact-contact] ${pause}`]) {
+    const g = fixture();
+    g.row.snapshot.evidence.legacyWriteUncertain = true;
+    g.row.snapshot.evidence.payment.accounting_sync_error = error;
+    assert.ok(await assertBnmsOctoberPreparation(g));
+    g.setOperation({ invoice_id: null });
+    await assert.rejects(assertBnmsOctoberPreparation(g), /PRIOR_OPERATION/);
+  }
 });
 test('a legacy or different queue owner cannot create an invoice', async () => {
   const f = fixture();

@@ -7,6 +7,18 @@ const prefixes = {
   bnms_manual_95_existing_bank: 'bnms_manual',
 };
 
+// Exact legacy errors proving the old imported writer stopped BEFORE its
+// invoice-operation claim (bank validation and exact-contact lookup both run
+// first). The shared-quota form is our own pre-HTTP refusal: nothing was sent.
+// Invoice-create errors are never accepted here; a claim may exist.
+const SHARED_PAUSE = 'HTTP 429: {"ErrorNumber":429,"Message":"Shared Xero rate-limit pause"}';
+const PRE_INVOICE_THROTTLES = new Set([
+  '[Xero bnms-pilot-account-validation] HTTP 429 (non-JSON response): ',
+  `[Xero bnms-pilot-account-validation] ${SHARED_PAUSE}`,
+  `[Xero alpha-exact-contact] ${SHARED_PAUSE}`,
+]);
+export const isPreInvoiceXeroThrottle = error => PRE_INVOICE_THROTTLES.has(error);
+
 // Import provenance describes the agreement, not the age of the collection.
 // Canonical collection/ownership checks in the ledger RPCs authorize subsequent
 // settled collections too. Import provenance must not expire after October.
@@ -27,8 +39,7 @@ export function bnmsOctoberRecovery(row) {
     || payment.charge_date > new Date().toISOString().slice(0,10)
     || !payment.gocardless_payment_id || context.planId !== payment.plan_id
     || row.snapshot.existingInvoice) fail('GC_IMPORTED_RECOVERY_OUT_OF_SCOPE');
-  if (evidence.legacyWriteUncertain
-    && evidence.payment.accounting_sync_error !== '[Xero bnms-pilot-account-validation] HTTP 429 (non-JSON response): ') {
+  if (evidence.legacyWriteUncertain && !isPreInvoiceXeroThrottle(evidence.payment.accounting_sync_error)) {
     fail('GC_QUEUE_LEGACY_WRITE_REQUIRES_REVIEW');
   }
   return { prefix, context, payment };

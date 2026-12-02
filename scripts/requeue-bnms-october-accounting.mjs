@@ -20,7 +20,8 @@ try {
       AND invoice_status='pending' AND payment_status='pending' AND link_status='pending'
       AND invoice_result IS NULL AND payment_result IS NULL AND link_result IS NULL
       AND resolved_snapshot IS NULL AND lease_token IS NULL
-      AND last_error='ACCOUNTING_PREPARATION_NOT_COMPLETED'
+      AND last_error IN ('ACCOUNTING_PREPARATION_NOT_COMPLETED',
+        'ACCOUNTING_PREPARATION_NOT_COMPLETED:GC_QUEUE_LEGACY_WRITE_REQUIRES_REVIEW')
     ${apply ? 'FOR UPDATE' : ''}
   `);
   const eligible = [], held = {};

@@ -37,3 +37,9 @@ Missing recovery manifests may be reconstructed read-only, but the reconstructed
 **Why:** A paused run's progress log records completed attempts, not every originally eligible request. Matching totals and exclusions support reconstruction but do not independently establish historical authorization.
 
 **How to apply:** Keep the original progress evidence and a separate private, hash-pinned candidate manifest. Validate each candidate's immutable snapshot and current state before releasing it; never widen a recovery run by rerunning an unbounded eligibility query.
+
+The shared Xero limiter's own refusal ("Shared Xero rate-limit pause", JSON 429) means no request was sent, but the legacy GoCardless writer still records it as `failed`, which the queue freezes as an uncertain legacy write.
+
+**Why:** The 1 Dec 2026 BNMS collection burst left ~200 never-sent invoices held in review. Xero scan confirmed none existed, while two other held payments did already have unlinked Xero invoices — so holds stay valuable.
+
+**How to apply:** Only the pause at pre-claim steps (bank validation, exact-contact lookup) is release-eligible; never invoice-create errors, `posting` rows or rows with an operation claim. Scan Xero invoices (summaryOnly, If-Modified-Since) and match references before any release.
