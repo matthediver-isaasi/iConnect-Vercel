@@ -98,6 +98,7 @@ import {
   resolveBleedBorderRadius,
   resolveBoxShadowCss,
   resolveWrapperBackground,
+  resolveBlockWrapperA11yAttrs,
 } from '@/lib/canvasDesign';
 import {
   AdvancedAccordionInspector,
@@ -5456,6 +5457,7 @@ function CountdownRender({ block }) {
     <div
       className="w-full h-full flex items-center"
       style={{ justifyContent }}
+      role="group"
       aria-label={block.a11y?.ariaLabel || 'Countdown timer'}
     >
       <div className="flex flex-wrap items-stretch" style={{ gap: boxed ? 'clamp(0.5rem, 2vw, 1rem)' : 'clamp(0.75rem, 3vw, 2rem)', justifyContent }}>
@@ -8290,8 +8292,7 @@ function SymbolChildPreview({ block, breakpoint, hostWidth }) {
   const isSection = block.type === BLOCK_TYPES.SECTION;
   return (
     <div
-      role={a11y.role || undefined}
-      aria-label={a11y.ariaLabel || undefined}
+      {...resolveBlockWrapperA11yAttrs(a11y)}
       data-block-type={block.type}
       style={{
         position: 'absolute',

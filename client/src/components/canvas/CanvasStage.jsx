@@ -2,7 +2,7 @@ import { useRef, useEffect, useState, useCallback, useMemo } from 'react';
 import { useDroppable } from '@dnd-kit/core';
 import useEdgeAutoScroll from './useEdgeAutoScroll';
 import { Group as GroupIcon, Ungroup as UngroupIcon, EyeOff as EyeOffIcon } from 'lucide-react';
-import { resolveBlockAtBreakpoint, blockIsFullWidthLike, clampGeomToStage, BLOCK_TYPES, resolveBoxShadowCss, resolveBleedBorderRadius, resolveWrapperBackground } from '@/lib/canvasDesign';
+import { resolveBlockAtBreakpoint, resolveBlockWrapperA11yAttrs, blockIsFullWidthLike, clampGeomToStage, BLOCK_TYPES, resolveBoxShadowCss, resolveBleedBorderRadius, resolveWrapperBackground } from '@/lib/canvasDesign';
 import {
   ContextMenu,
   ContextMenuContent,
@@ -243,8 +243,7 @@ function CanvasBlockView({
   const sectionGrow = reflowSectionGrowth || 0;
   return (
     <div
-      role={a11y.role || undefined}
-      aria-label={a11y.ariaLabel || undefined}
+      {...resolveBlockWrapperA11yAttrs(a11y)}
       className={`absolute ${cursor} ${outlineClass} ${fullWidth ? 'ring-1 ring-primary/40 ring-inset' : ''}`}
       data-full-width={fullWidth ? 'true' : undefined}
       style={{

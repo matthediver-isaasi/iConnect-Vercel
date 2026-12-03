@@ -20,6 +20,7 @@ import {
   resolveBoxShadowCss,
   resolveWrapperBackground,
   isFlowDesign,
+  resolveBlockWrapperA11yAttrs,
 } from "@/lib/canvasDesign";
 import { buildFlowCanvasCss } from "@/lib/canvasFlowLayout";
 import { getBlockDefinition, useTenantTypographyStylesState } from "./blocks/registry";
@@ -267,8 +268,7 @@ function CanvasBlockRender({ block, lcpBlockId, forcedBreakpoint, windowBp, pinS
   // If we upgraded the wrapper to a semantic landmark tag, drop the
   // redundant role attribute. Otherwise carry the role through as an
   // attribute so screen readers still receive the author's intent.
-  const usedLandmark = embedded ? null : getSectionLandmarkTag(block?.type, a11y?.role);
-  const explicitRole = embedded ? undefined : (a11y?.role && !usedLandmark ? a11y.role : undefined);
+  const wrapperA11y = resolveBlockWrapperA11yAttrs(a11y, { tag: Tag, embedded });
 
   // In CSS-layout mode (no forcedBreakpoint), positioning comes from the
   // stylesheet. For reflow we override `top` via inline style when there is
@@ -283,8 +283,7 @@ function CanvasBlockRender({ block, lcpBlockId, forcedBreakpoint, windowBp, pinS
   return (
     <Tag
       id={block.anchorId || undefined}
-      role={explicitRole}
-      aria-label={a11y?.ariaLabel || undefined}
+      {...wrapperA11y}
       data-cb={block.id}
       data-block-id={block.id}
       data-block-type={block.type}

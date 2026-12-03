@@ -11,6 +11,7 @@ import {
   AUTO_HEIGHT_LEAF_TYPES,
   BLOCK_TYPES,
   BREAKPOINT_WIDTHS,
+  resolveBlockWrapperA11yAttrs,
 } from "@/lib/canvasDesign";
 import { resolveFlowLayout } from "@/lib/canvasFlowLayout";
 import { getBlockDefinition } from "./blocks/registry";
@@ -76,8 +77,7 @@ function FlowNode({ node, box, breakpoint, isAuto, isPriority, hydrated, registe
   const { style = {}, a11y = {} } = node;
   const Tag = tagForNode(node, embedded);
 
-  const usedLandmark = embedded ? null : getSectionLandmarkTag(node?.type, a11y?.role);
-  const explicitRole = embedded ? undefined : (a11y?.role && !usedLandmark ? a11y.role : undefined);
+  const wrapperA11y = resolveBlockWrapperA11yAttrs(a11y, { tag: Tag, embedded });
 
   // Auto-height leaves size to their content (measured back into the engine);
   // everything else uses the engine-resolved height.
@@ -114,8 +114,7 @@ function FlowNode({ node, box, breakpoint, isAuto, isPriority, hydrated, registe
     <Tag
       ref={isAuto ? registerRef : undefined}
       id={node.anchorId || undefined}
-      role={explicitRole}
-      aria-label={a11y?.ariaLabel || undefined}
+      {...wrapperA11y}
       data-cb={node.id}
       data-block-id={node.id}
       data-block-type={node.type}

@@ -97,7 +97,7 @@ export default function TestimonialsCarousel({ settings, children: cards, asEdit
         </div>
       </div>
       {pages > 1 && (
-        <div aria-label="Testimonial navigation" style={{ flexShrink: 0, minHeight: 0, maxHeight: '40%', boxSizing: 'border-box', overflowY: 'auto', display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'center', gap: 8, padding: '6px 2px' }}>
+        <div role="group" aria-label="Testimonial navigation" style={{ flexShrink: 0, minHeight: 0, maxHeight: '40%', boxSizing: 'border-box', overflowY: 'auto', display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'center', gap: 8, padding: '6px 2px' }}>
           {settings.arrows && <button type="button" style={buttonStyle} disabled={!active || (!settings.loop && current === 0)} aria-label="Previous testimonials" onClick={() => move(-1)}>‹</button>}
           {settings.dots && Array.from({ length: pages }, (_, index) => (
             <button type="button" key={index} style={buttonStyle} disabled={!active} aria-label={`Go to testimonials page ${index + 1}`} aria-current={index === current ? 'page' : undefined} onClick={() => setPage(index)}>{index === current ? '●' : '○'}</button>

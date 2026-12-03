@@ -189,3 +189,4 @@
 - [Portal scroll container](portal-scroll-container.md) — portal layout scrolls <main>, not window; scroll-into-view code must target the nearest scroll container.
 - [Sales dashboard KPI sources](sales-dashboard-kpi-sources.md) — opportunity row vs proposal row (current version, sale ⇒ converted); outstanding list intentionally differs.
 - [Cancellation ticket swap](cancellation-ticket-swap.md) — swap is no-finance, same-base-price only; nest plpgsql to_regclass guards (one expression is planned whole).
+- [Canvas aria-label roles](canvas-aria-label-roles.md) — labels on Canvas div/span need a role; labelled <header>/<footer> inside <main> need explicit landmark role.

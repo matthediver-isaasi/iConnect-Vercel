@@ -121,6 +121,41 @@ export function getSectionLandmarkTag(blockType, role) {
   return tag;
 }
 
+// Elements whose implicit role permits an accessible name, so an
+// `aria-label` on them is valid without an explicit `role`.
+// (<header>/<footer> are excluded: inside <main> they are generic.)
+const LABEL_PERMITTING_TAGS = new Set(['nav', 'main', 'aside', 'section', 'article', 'form']);
+// Explicit roles that prohibit naming (ARIA 1.2) — a label on them is invalid.
+const NAME_PROHIBITED_ROLES = new Set(['presentation', 'none', 'generic']);
+// Neutral role used when a block has an ARIA label but no landmark role.
+export const BLOCK_NEUTRAL_LABEL_ROLE = 'group';
+
+// Shared rule for the `role` / `aria-label` pair emitted on a Canvas block
+// wrapper. Used by every block wrapper (editor freeform + flow stages, public
+// freeform + flow renderers, symbol child previews) so they stay consistent.
+//
+// - A landmark role that already produced the matching landmark element
+//   (e.g. region → <section>) is not repeated as an attribute.
+// - Embedded renders (symbols/nested designs) never emit landmark roles.
+// - ARIA forbids `aria-label` on a role-less <div>/<span>, so when a block has
+//   a label but no name-permitting role/element, a neutral `group` role is
+//   added instead of silently dropping the label.
+export function resolveBlockWrapperA11yAttrs(a11y, { tag = 'div', embedded = false } = {}) {
+  const rawRole = typeof a11y?.role === 'string' ? a11y.role.trim() : '';
+  const label = typeof a11y?.ariaLabel === 'string' ? a11y.ariaLabel.trim() : '';
+  const tagName = String(tag || 'div').toLowerCase();
+  let role;
+  if (!embedded && rawRole && getLandmarkTag(rawRole) !== tagName) role = rawRole;
+  // <header>/<footer> only map to banner/contentinfo outside <main> and
+  // sectioning content; inside the Canvas stage (<main>) they are generic and
+  // a label on them is prohibited. Keep the authored landmark role explicit.
+  if (!role && label && !embedded && rawRole && (tagName === 'header' || tagName === 'footer')) role = rawRole;
+  if (label && (!role || NAME_PROHIBITED_ROLES.has(role.toLowerCase())) && !(LABEL_PERMITTING_TAGS.has(tagName) && !role)) {
+    role = BLOCK_NEUTRAL_LABEL_ROLE;
+  }
+  return { role, 'aria-label': label || undefined };
+}
+
 // ---------------------------------------------------------------------------
 // Responsive image helpers
 //

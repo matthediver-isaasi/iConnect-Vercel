@@ -88,6 +88,7 @@ export default function MemberGroupCardsBlockView({
     <div
       ref={reflowRef}
       className="w-full"
+      role="region"
       aria-label={block?.a11y?.ariaLabel || 'Member groups'}
       data-testid="member-group-cards-block"
     >

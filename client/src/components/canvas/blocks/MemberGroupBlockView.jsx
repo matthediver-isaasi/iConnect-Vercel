@@ -132,6 +132,7 @@ export default function MemberGroupBlockView({
       <div
         ref={reflowRef}
         className="w-full"
+        role="region"
         aria-label={block?.a11y?.ariaLabel || group?.name || 'Member group'}
         data-testid="member-group-block"
       >

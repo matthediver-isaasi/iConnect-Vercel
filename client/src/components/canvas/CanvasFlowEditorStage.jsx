@@ -8,6 +8,7 @@ import {
   resolveBoxShadowCss,
   AUTO_HEIGHT_LEAF_TYPES,
   BLOCK_TYPES,
+  resolveBlockWrapperA11yAttrs,
 } from '@/lib/canvasDesign';
 import { getBlockDefinition } from './blocks/registry';
 import { useFlowMeasurement } from './useFlowMeasurement';
@@ -68,8 +69,7 @@ function FlowLeaf({ node, box, breakpoint, isSelected, measureRef, onSelect }) {
 
   return (
     <div
-      role={a11y.role || undefined}
-      aria-label={a11y.ariaLabel || undefined}
+      {...resolveBlockWrapperA11yAttrs(a11y)}
       ref={isAuto ? measureRef(node.id) : undefined}
       className={`absolute cursor-pointer ${outlineClass}`}
       style={{

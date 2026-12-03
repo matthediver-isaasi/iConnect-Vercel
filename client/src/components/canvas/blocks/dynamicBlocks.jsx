@@ -630,7 +630,7 @@ function EventListRender({ block, breakpoint, asEditor }) {
     : '';
 
   return (
-    <div className="w-full h-full overflow-auto" aria-label={block.a11y?.ariaLabel || c.title || 'Events'}>
+    <div className="w-full h-full overflow-auto" role="region" aria-label={block.a11y?.ariaLabel || c.title || 'Events'}>
       {gridCss ? <style dangerouslySetInnerHTML={{ __html: gridCss }} /> : null}
       {c.title ? <Heading level={c.headingLevel || 2}>{c.title}</Heading> : null}
       {isLoading ? (
@@ -2760,7 +2760,7 @@ function SpeakerGridRender({ block, breakpoint, asEditor }) {
     : speakers;
 
   return (
-    <div className="w-full h-full overflow-auto flex flex-col" aria-label={block.a11y?.ariaLabel || 'Speakers'} data-testid="speaker-grid">
+    <div className="w-full h-full overflow-auto flex flex-col" role="region" aria-label={block.a11y?.ariaLabel || 'Speakers'} data-testid="speaker-grid">
       <div style={gridStyle(cols, gap)}>
         {visible.map((s) => (
           <SpeakerGridCard
@@ -3183,7 +3183,7 @@ function SponsorGridRender({ block, breakpoint, asEditor }) {
       }
     }
     return (
-      <div className="w-full h-full overflow-auto" aria-label={block.a11y?.ariaLabel || 'Sponsors'} data-testid="sponsor-grid">
+      <div className="w-full h-full overflow-auto" role="region" aria-label={block.a11y?.ariaLabel || 'Sponsors'} data-testid="sponsor-grid">
         {centerAlign
           ? chunkedGrid(all, cols, gap, (s) => (
               <SponsorCard sponsor={s} showDescription={showDescription} showSponsorDetail={showSponsorDetail} detail={detailById.get(String(s.id))} nameStyle={nameStyle} descStyle={descStyle} onClick={() => setSelected(s)} websiteNewTab={websiteNewTab} />
@@ -3243,7 +3243,7 @@ function SponsorGridRender({ block, breakpoint, asEditor }) {
   }
 
   return (
-    <div className="w-full h-full overflow-auto" aria-label={block.a11y?.ariaLabel || 'Sponsors'} data-testid="sponsor-grid">
+    <div className="w-full h-full overflow-auto" role="region" aria-label={block.a11y?.ariaLabel || 'Sponsors'} data-testid="sponsor-grid">
       <div className="flex flex-col gap-6">
         {mergedCats.map((cat) => (
           <div key={cat.id} data-testid={`sponsor-group-${cat.id}`}>
@@ -5136,7 +5136,7 @@ function ArticleListRender({ block, breakpoint, asEditor }) {
     : '';
 
   return (
-    <div className="w-full h-full overflow-auto" aria-label={block.a11y?.ariaLabel || c.title || 'Articles'}>
+    <div className="w-full h-full overflow-auto" role="region" aria-label={block.a11y?.ariaLabel || c.title || 'Articles'}>
       {responsiveCss ? <style dangerouslySetInnerHTML={{ __html: responsiveCss }} /> : null}
       {c.title ? <Heading level={c.headingLevel || 2}>{c.title}</Heading> : null}
       {isLoading ? (
@@ -5439,7 +5439,7 @@ function ResourceListRender({ block, breakpoint, asEditor }) {
     : '';
 
   return (
-    <div className="w-full h-full overflow-auto" aria-label={block.a11y?.ariaLabel || c.title || 'Resources'}>
+    <div className="w-full h-full overflow-auto" role="region" aria-label={block.a11y?.ariaLabel || c.title || 'Resources'}>
       {gridCss ? <style dangerouslySetInnerHTML={{ __html: gridCss }} /> : null}
       {c.title ? <Heading level={c.headingLevel || 2}>{c.title}</Heading> : null}
       {isLoading ? (
@@ -5880,7 +5880,7 @@ function ResourceShowcaseRender({ block, breakpoint, asEditor }) {
     : '';
 
   return (
-    <div className="w-full h-full overflow-auto" aria-label={block.a11y?.ariaLabel || 'Resources'}>
+    <div className="w-full h-full overflow-auto" role="region" aria-label={block.a11y?.ariaLabel || 'Resources'}>
       {responsiveCss ? <style dangerouslySetInnerHTML={{ __html: responsiveCss }} /> : null}
       {isLoading ? (
         <ListSkeleton
@@ -6276,6 +6276,7 @@ function FormEmbedRender({ block, asEditor, priority, breakpoint, viewportBreakp
     <div
       className={`w-full relative${asEditor || mode === 'link' ? ' h-full' : ''}`}
       style={wrapperStyle || undefined}
+      role="region"
       aria-label={block.a11y?.ariaLabel || form.name}
       data-full-bleed={c.fullBleed ? 'true' : 'false'}
       {...(isImageBg ? { 'data-bg-type': 'image' } : isGradientBg ? { 'data-bg-type': 'gradient' } : null)}
@@ -6771,7 +6772,7 @@ function CampaignEmbedRender({ block, asEditor }) {
 
   if (layout === 'progress-only') {
     return (
-      <div className="w-full h-full flex flex-col justify-center gap-2" aria-label={block.a11y?.ariaLabel || campaign.name}>
+      <div className="w-full h-full flex flex-col justify-center gap-2" role="group" aria-label={block.a11y?.ariaLabel || campaign.name}>
         <div className="text-sm font-medium text-slate-800">{campaign.name}</div>
         {goal > 0 && !campaign.hide_campaign_target ? (
           <>
@@ -7213,7 +7214,7 @@ function DirectoryCardsRender({ block, breakpoint, asEditor, icon: Icon, fallbac
 
   return (
     <TooltipProvider>
-      <div className="w-full h-full overflow-auto" aria-label={block.a11y?.ariaLabel || c.title || fallbackTitle}>
+      <div className="w-full h-full overflow-auto" role="region" aria-label={block.a11y?.ariaLabel || c.title || fallbackTitle}>
         {responsiveGridCss ? <style dangerouslySetInnerHTML={{ __html: responsiveGridCss }} /> : null}
         {c.title ? <Heading level={c.headingLevel || 2}>{c.title}</Heading> : null}
 
@@ -7972,7 +7973,7 @@ function CardDeckRender({ block, breakpoint, asEditor }) {
   }, [allCards, c.cardIds]);
 
   return (
-    <div className="w-full h-full overflow-auto" aria-label={block.a11y?.ariaLabel || c.title || 'Card deck'}>
+    <div className="w-full h-full overflow-auto" role="region" aria-label={block.a11y?.ariaLabel || c.title || 'Card deck'}>
       {c.title ? <Heading level={c.headingLevel || 2}>{c.title}</Heading> : null}
       {isLoading ? (
         <ListSkeleton count={Math.min((c.cardIds || []).filter(Boolean).length || 3, 6)} columns={cols} gap={gap} />
@@ -8166,7 +8167,7 @@ function WallOfFameRender({ block, breakpoint }) {
 
   if (!c.sectionId) {
     return (
-      <div className="w-full h-full overflow-auto" aria-label={block.a11y?.ariaLabel || 'Wall of Fame'}>
+      <div className="w-full h-full overflow-auto" role="region" aria-label={block.a11y?.ariaLabel || 'Wall of Fame'}>
         <div className="w-full h-full" style={railStyle}>
           {isLoading ? (
             <ListSkeleton count={3} columns={cols} gap={gap} />
@@ -8179,7 +8180,7 @@ function WallOfFameRender({ block, breakpoint }) {
   }
 
   return (
-    <div className="w-full h-full overflow-auto" aria-label={block.a11y?.ariaLabel || 'Wall of Fame'}>
+    <div className="w-full h-full overflow-auto" role="region" aria-label={block.a11y?.ariaLabel || 'Wall of Fame'}>
       <div className="w-full h-full" style={railStyle}>
         {isError ? (
           <ErrorState message="Couldn't load the Wall of Fame right now." />
@@ -8477,6 +8478,7 @@ function GalleryRender({ block, breakpoint, asEditor }) {
     return (
       <div
         className="w-full h-full flex flex-col gap-3"
+        role="region"
         aria-label={block.a11y?.ariaLabel || c.heading || data.title || 'Photo gallery'}
       >
         {headingEl}
@@ -8522,7 +8524,7 @@ function GalleryRender({ block, breakpoint, asEditor }) {
   }
 
   return (
-    <div className="w-full h-full flex flex-col gap-4 overflow-auto" aria-label={block.a11y?.ariaLabel || c.heading || data.title || 'Photo gallery'}>
+    <div className="w-full h-full flex flex-col gap-4 overflow-auto" role="region" aria-label={block.a11y?.ariaLabel || c.heading || data.title || 'Photo gallery'}>
       {headingEl}
       {photoGrid}
       {lightboxEl}
