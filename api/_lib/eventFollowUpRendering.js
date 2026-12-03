@@ -2,6 +2,7 @@ import { replacePlaceholders, formatBodyAsHtml, formatEventDate, buildSessionSch
 import { fetchTrainingAgendaData, applyAgendaPlaceholders, escapeHtml } from './trainingAgenda.js';
 import { resolveEventEmailSurvey } from './campaignEventSurvey.js';
 import { accessibleFollowUpEntries } from './eventFollowUps.js';
+import { addBookingIdToFormLinks, loadBookingFormLinkContext } from './eventEmailFormLinks.js';
 
 // Both preview and delivery use this renderer. Full schedule tokens remain a
 // labelled full schedule; target tokens never silently mean the whole agenda.
@@ -23,5 +24,7 @@ export async function renderFollowUp(client, { event, booking, programme, target
       .replace(/\{\{follow_up_end\}\}/gi, () => escapeHtml(formatEventDate(target.end.toISOString(), timezone)))
       .replace(/\{\{follow_up_scope\}\}/gi, () => escapeHtml(`After ${target.scope}`));
   };
-  return { subject: render(content.subject), html: formatBodyAsHtml(render(content.body)) };
+  const formLinks = await loadBookingFormLinkContext(client, { tenantId: event.tenant_id, eventId: event.id });
+  const html = addBookingIdToFormLinks(formatBodyAsHtml(render(content.body)), { ...formLinks, bookingId: booking?.id });
+  return { subject: render(content.subject), html };
 }

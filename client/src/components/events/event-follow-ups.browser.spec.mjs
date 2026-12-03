@@ -21,9 +21,11 @@ test.beforeAll(async () => {
     plugins: [{name: "isolated-email-browser", setup(builder) {
       builder.onResolve({filter: /CampaignEventSurveySettings$/}, () => ({path: "survey", namespace: "fixture"}));
       builder.onResolve({filter: /^sonner$/}, () => ({path: "toast", namespace: "fixture"}));
+      builder.onResolve({filter: /^@\/api\/base44Client$/}, () => ({path: "base44", namespace: "fixture"}));
       builder.onLoad({filter: /.*/, namespace: "fixture"}, ({path: name}) => ({
         contents: name === "toast"
           ? "export const toast = {success: m => window.emailFixtureToasts.push(m), error: m => window.emailFixtureToasts.push(m)};"
+          : name === "base44" ? "export const base44 = {entities: {Form: {filter: async () => []}}};"
           : "export default () => null;",
       }));
       builder.onResolve({filter: /^@\//}, args => {

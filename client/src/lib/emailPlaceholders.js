@@ -931,8 +931,8 @@ const BASE_EMAIL_PLACEHOLDERS = [
     '{{booking_id}}',
     PLACEHOLDER_SYNTAX.CURLY,
     'Event Confirmation & Reminder',
-    'Booking ID (curly form).',
-    ['Event Confirmations'],
+    'Booking ID (curly form). Use in form links (…&booking_id={{booking_id}}) so the form opens with the attendee\'s booking; links to the event\'s booking-prefill forms on your own site get it automatically.',
+    ['Event Confirmations', 'Event Reminders'],
     'api/_lib/eventConfirmationEmail.js',
   ),
   entry(

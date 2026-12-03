@@ -10,6 +10,7 @@ import { trainingReminderEvent, validateTrainingReminder } from '../_lib/trainin
 import { validateFollowUpDelivery } from '../_lib/eventFollowUps.js';
 import { renderFollowUp } from '../_lib/eventFollowUpRendering.js';
 import { loadAttendeeMemberFieldValues, applyMemberFieldPlaceholders } from '../_lib/eventEmailMemberFields.js';
+import { addBookingIdToFormLinks, loadBookingFormLinkContext } from '../_lib/eventEmailFormLinks.js';
 import {loadScheduledReminderBooking,reminderRecipientStillEligible} from '../_lib/scheduledReminderBooking.js';
 
 // Marks a row a worker has claimed but not finished. A row still carrying it
@@ -441,6 +442,7 @@ export async function processScheduledEventEmail(scheduledEmail, { source = null
     body = applyMemberFieldPlaceholders(body, memberFieldValues);
 
     const ccList = parseCcField(eventEmail.cc);
+    const formLinkContext = await loadBookingFormLinkContext(supabase, { tenantId: event.tenant_id, eventId: eventEmail.event_id });
 
     const inboxDelivery = await buildInboxDelivery({
       tenantId: event.tenant_id,
@@ -461,7 +463,7 @@ export async function processScheduledEventEmail(scheduledEmail, { source = null
     }, {
       to: scheduledEmail.attendee_email,
       subject: subject,
-      html: formatBodyAsHtml(body),
+      html: addBookingIdToFormLinks(formatBodyAsHtml(body), { ...formLinkContext, bookingId: booking.id || scheduledEmail.booking_id }),
       cc: ccList.length > 0 ? ccList : undefined,
       tenantId: event.tenant_id,
       inboxDelivery,

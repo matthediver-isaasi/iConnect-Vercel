@@ -8,6 +8,7 @@ import { fetchTrainingAgendaData, applyAgendaPlaceholders } from './trainingAgen
 import { resolveEventEmailSurvey } from './campaignEventSurvey.js';
 import { trainingReminderTargets, trainingReminderEvent } from './trainingReminderTargets.js';
 import { createEventEmailZoomResolver, personaliseEmailZoomTargets } from './eventEmailZoomLinks.js';
+import { addBookingIdToFormLinks, loadBookingFormLinkContext } from './eventEmailFormLinks.js';
 import { selectWithTicketDays, loadSessionJunctions } from './complexTicketScope.js';
 import { buildSessionTrackLinks, coveredSessions } from '../../shared/complexTicketSessionScope.js';
 
@@ -156,6 +157,10 @@ export async function sendConfirmationEmailsFromTemplate(eventId, booking, atten
       labelKey: 'events',
     });
 
+    // Links to this event's booking-prefill forms carry the recipient's
+    // booking automatically, even when the template omits {{booking_id}}.
+    const formLinkContext = await loadBookingFormLinkContext(supabase, { tenantId: event.tenant_id, eventId: event.id || eventId });
+
     for (const emailConfig of confirmationEmails) {
       try {
         const surveyContent = await resolveEventEmailSurvey(supabase, emailConfig, event, surveyEventType);
@@ -178,7 +183,7 @@ export async function sendConfirmationEmailsFromTemplate(eventId, booking, atten
         const emailResult = await deliver({
           to: bookingData.attendee_email,
           subject: subject,
-          html: formatBodyAsHtml(body) + qrHtml,
+          html: addBookingIdToFormLinks(formatBodyAsHtml(body), { ...formLinkContext, bookingId: booking?.id }) + qrHtml,
           cc: ccList.length > 0 ? ccList : undefined,
           tenantId: event.tenant_id,
           attachments: icsAttachment ? [icsAttachment] : undefined,
@@ -971,7 +976,10 @@ export async function renderEventEmailPreview({ eventId, tenantId, subject, body
   return {
     found: true,
     subject: renderedSubject,
-    html: formatBodyAsHtml(renderedBody) + qrHtml,
+    html: addBookingIdToFormLinks(formatBodyAsHtml(renderedBody), {
+      ...(await loadBookingFormLinkContext(supabase, { tenantId: event.tenant_id || tenantId, eventId: event.id || eventId })),
+      bookingId: sampleBooking.id,
+    }) + qrHtml,
     isComplex: !!event.is_complex,
     reminderContext,
     attendee: previewBooking ? { name: `${previewBooking.attendee_first_name || ''} ${previewBooking.attendee_last_name || ''}`.trim(), email: previewBooking.attendee_email } : null,

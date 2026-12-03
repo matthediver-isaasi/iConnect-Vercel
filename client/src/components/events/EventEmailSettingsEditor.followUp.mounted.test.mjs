@@ -73,13 +73,14 @@ const bundle = await build({
         }`, loader: "jsx",
       }));
       builder.onResolve({ filter: /^react(\/.*)?$/ }, args => ({ path: args.path, external: true }));
-      builder.onResolve({ filter: /^(sonner|react-quill.*|@\/components\/ui\/.*|@\/components\/CampaignEventSurveySettings|@\/components\/events\/TimezoneAwareDateTimeInput)$/ },
+      builder.onResolve({ filter: /^(sonner|react-quill.*|@\/components\/ui\/.*|@\/components\/CampaignEventSurveySettings|@\/components\/events\/TimezoneAwareDateTimeInput|@\/api\/base44Client)$/ },
         args => ({ path: args.path, namespace: "fixture" }));
       builder.onResolve({ filter: /^@\// }, args => ({ path: `${process.cwd()}/client/src/${args.path.slice(2)}.jsx` }));
       builder.onLoad({ filter: /.*/, namespace: "fixture" }, ({path}) => ({
         contents: path === "sonner" ? `export const toast = {success: message => globalThis.emailFixtureToasts.push(message), error: message => globalThis.emailFixtureToasts.push(message)};`
           : path.startsWith("@/components/ui/") ? ui
           : path.endsWith("TimezoneAwareDateTimeInput") ? `export const TimezoneAwareDateTimeInput = () => null;`
+          : path === "@/api/base44Client" ? `export const base44 = {entities: {Form: {filter: async query => { (globalThis.emailFixtureFormQueries ||= []).push(query); return globalThis.emailFixtureForms || []; }}}};`
           : `export default () => null;`,
         loader: "jsx",
       }));
@@ -517,4 +518,26 @@ test("saved email setups show read-only delivery stats and a per-recipient list 
     assert.match(byId(`email-delivery-stats-${row.id}`).textContent, /appear after this email is saved/);
     assert.equal(create.statsCalls.length, 0);
   } finally { await create.cleanup(); }
+});
+
+test("booking-form links without a booking ID show a non-blocking warning; the hint lists {{booking_id}}", async () => {
+  globalThis.emailFixtureForms = [{slug: "dietary-access", title: "Dietary and access"}];
+  globalThis.emailFixtureFormQueries = [];
+  const body = '<p><a href="https://www.example.org/FormView?slug=dietary-access">Dietary form</a></p>';
+  const emails = [{id: "confirmation", email_type: "booking_confirmation", subject: "Booked", body, is_enabled: true, timing_type: null}];
+  const fixture = await mount(surfaces.EventEmailSettingsEditor, {emails, setEmails: () => {}, eventId: "fixture-event"});
+  try {
+    await settle();
+    assert.deepEqual(globalThis.emailFixtureFormQueries[0], {related_event_id: "fixture-event", prefill_source: "booking", is_event_related: true, is_active: true});
+    assert.ok(byId("warning-form-link-booking-confirmation-dietary-access"));
+    assert.match(document.body.textContent, /Dietary and access/);
+    assert.match(document.body.textContent, /\{\{booking_id\}\}/);
+    const tokenised = [{...emails[0], body: body.replace("dietary-access\"", "dietary-access&amp;booking_id={{booking_id}}\"")}];
+    await fixture.render({emails: tokenised, setEmails: () => {}, eventId: "fixture-event"});
+    await settle();
+    assert.equal(byId("warning-form-link-booking-confirmation-dietary-access"), null);
+  } finally {
+    globalThis.emailFixtureForms = [];
+    await fixture.cleanup();
+  }
 });

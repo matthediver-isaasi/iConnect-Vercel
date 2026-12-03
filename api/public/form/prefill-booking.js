@@ -1,6 +1,7 @@
 import { createClient } from '@supabase/supabase-js';
 import { resolveTenantFromRequest } from '../../_lib/tenantResolver.js';
 import { getSessionMember } from '../../_lib/session.js';
+import { findExplicitPrefillBooking } from '../../_lib/explicitPrefillBooking.js';
 import { pickViewerBooking, emailExactIlikePattern } from '../../_lib/viewerBookingMatch.js';
 
 const WHITELISTED_BOOKING_FIELDS = [
@@ -53,7 +54,7 @@ async function getPublicPreferenceFieldIds(supabase, tenantId) {
 // Builds the whitelisted booking/member/org prefill payload from a resolved
 // booking row. Shared by the explicit booking_id path and the authenticated
 // viewer-resolution path so both return the exact same shape.
-async function buildPrefillPayload(supabase, tenantId, booking) {
+async function buildPrefillPayload(supabase, tenantId, booking, eventTable = 'event') {
   const publicBooking = {};
   for (const field of WHITELISTED_BOOKING_FIELDS) {
     if (booking[field] !== undefined) {
@@ -63,7 +64,7 @@ async function buildPrefillPayload(supabase, tenantId, booking) {
 
   if (booking.event_id) {
     const { data: event } = await supabase
-      .from('event')
+      .from(eventTable)
       .select('title')
       .eq('id', booking.event_id)
       .eq('tenant_id', tenantId)
@@ -258,6 +259,7 @@ export default async function handler(req, res) {
     }
 
     let booking = null;
+    let eventTable = 'event';
 
     if (viewerResolution) {
       // Task #3399: resolve the viewer's own booking for the form's linked
@@ -346,21 +348,22 @@ export default async function handler(req, res) {
         booking = { ...booking, member_id: sessionMember.id, organization_id: null };
       }
     } else {
-      const { data: bookingData, error: bookingError } = await supabase
-        .from('booking')
-        .select('*')
-        .eq('id', booking_id)
-        .eq('tenant_id', tenantId)
-        .single();
-
-      if (bookingError || !bookingData) {
+      // Multi-session events keep bookings in complex_event_booking; event
+      // email form links carry those IDs too (Task #6058).
+      const explicit = await findExplicitPrefillBooking(supabase, { tenantId, bookingId: booking_id });
+      if (explicit.error) {
+        console.error('[Public Prefill Booking] Explicit booking lookup error:', explicit.error);
+        return res.status(500).json({ error: 'Failed to fetch booking data' });
+      }
+      if (!explicit.booking) {
         return res.status(404).json({ error: 'Booking not found' });
       }
 
-      booking = bookingData;
+      booking = explicit.booking;
+      eventTable = explicit.eventTable;
     }
 
-    const payload = await buildPrefillPayload(supabase, tenantId, booking);
+    const payload = await buildPrefillPayload(supabase, tenantId, booking, eventTable);
     return res.json(payload);
   } catch (error) {
     console.error('[Public Prefill Booking] Error:', error);

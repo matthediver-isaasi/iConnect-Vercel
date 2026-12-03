@@ -3,6 +3,8 @@ import EmailPreviewAttendees from "./EmailPreviewAttendees";
 import EventEmailTemplatePicker from "./EventEmailTemplatePicker";
 import { useEventEmailDeliveryStats, EventEmailDeliveryStatsRow, EventEmailRecipientsDialog } from "./EventEmailDeliveryStats";
 import { readEventEmailSaveResponse } from "./eventEmailSaveResponse.js";
+import { base44 } from "@/api/base44Client";
+import { findFormLinksMissingBookingId } from "../../lib/eventEmailFormLinkWarnings.js";
 import CampaignEventSurveySettings from '@/components/CampaignEventSurveySettings';
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -226,6 +228,19 @@ export default function EventEmailSettingsEditor({
     setPreview(null);
     setRecipientsEmail(null);
     return () => { previewRequest.current++; };
+  }, [eventId]);
+
+  // Booking-prefill forms linked to this event, for the missing booking ID
+  // warning. A failed lookup only hides the (non-blocking) warning.
+  const [bookingForms, setBookingForms] = useState([]);
+  useEffect(() => {
+    let cancelled = false;
+    setBookingForms([]);
+    if (!eventId) return undefined;
+    base44.entities.Form.filter({ related_event_id: eventId, prefill_source: "booking", is_event_related: true, is_active: true })
+      .then((forms) => { if (!cancelled) setBookingForms(Array.isArray(forms) ? forms : []); })
+      .catch((err) => { console.warn("[EventEmailSettingsEditor] Booking form lookup failed:", err?.message || err); });
+    return () => { cancelled = true; };
   }, [eventId]);
 
   const openPreview = async (email, sessionId = null, ticketClassId = null, selectedAttendee = null) => {
@@ -618,8 +633,16 @@ export default function EventEmailSettingsEditor({
               />
             )}
             <p className="text-xs text-slate-500 mt-1">
-              Available placeholders: {'{{event_name}}'}, {'{{event_date}}'}, {'{{event_location}}'}, {'{{attendee_first_name}}'}, {'{{zoom_link}}'}, {'{{event_sponsors}}'} (or [[event.sponsors]], standalone body paragraph only){mode === "session" ? <>, {'{{session_schedule}}'}</> : <>, {'{{agenda_schedule}}'}</>}
+              Available placeholders: {'{{event_name}}'}, {'{{event_date}}'}, {'{{event_location}}'}, {'{{attendee_first_name}}'}, {'{{zoom_link}}'}, {'{{event_sponsors}}'} (or [[event.sponsors]], standalone body paragraph only){mode === "session" ? <>, {'{{session_schedule}}'}</> : <>, {'{{agenda_schedule}}'}</>}, {'{{booking_id}}'} — the attendee's booking ID, e.g. in a form link: …?slug=your-form&amp;booking_id={'{{booking_id}}'}
             </p>
+            {findFormLinksMissingBookingId(email.body, bookingForms).map((form) => (
+              <p key={form.slug} className="text-xs text-amber-900 bg-amber-50 border border-amber-200 rounded px-2 py-1 mt-2 flex items-start gap-1" data-testid={`warning-form-link-booking-${email.id}-${form.slug}`}>
+                <AlertCircle className="h-3 w-3 mt-0.5 shrink-0" />
+                <span>
+                  The link to “{form.title}” has no booking ID. It is added automatically for links on your own site, but adding booking_id={'{{booking_id}}'} to the link makes sure the form opens with the attendee's booking.
+                </span>
+              </p>
+            ))}
             {email.email_type === "follow_up" && <p className="text-xs text-amber-900 mt-2">
               Follow-up placeholders: {'{{follow_up_target}}'} — target name; {'{{follow_up_end}}'} — target end in the event timezone; {'{{follow_up_scope}}'} — event, day or session. Preview a target to see sample values.
             </p>}
