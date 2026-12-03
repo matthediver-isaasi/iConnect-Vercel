@@ -1,6 +1,7 @@
 import { supabase } from '../_lib/database.js';
 import { getTenantContext, hasAdminAccess } from '../_lib/tenantContext.js';
 import { syncAttendanceForEvent, syncAttendanceForMeeting } from '../_lib/zoomAttendanceService.js';
+import { resolveZoomApiId } from '../_lib/zoomTargetResolution.js';
 
 export default async function handler(req, res) {
   res.setHeader('Access-Control-Allow-Origin', '*');
@@ -58,24 +59,13 @@ export default async function handler(req, res) {
         return res.status(400).json({ error: 'Session is not linked to a Zoom meeting or webinar' });
       }
 
-      const tableName = isWebinar ? 'zoom_webinar' : 'zoom_meeting';
-      const zoomIdColumn = isWebinar ? 'zoom_webinar_id' : 'zoom_meeting_id';
-
-      const { data: zoomRecord, error: zoomRecordError } = await supabase
-        .from(tableName)
-        .select(`id, ${zoomIdColumn}`)
-        .eq('id', zoomRecordId)
-        .eq('tenant_id', tenantId)
-        .single();
-
-      if (zoomRecordError || !zoomRecord) {
-        return res.status(404).json({ error: 'Zoom record not found in database' });
-      }
-
-      const zoomApiId = zoomRecord[zoomIdColumn];
-
-      if (!zoomApiId) {
-        return res.status(400).json({ error: 'Zoom record exists but has no Zoom API ID' });
+      let zoomApiId;
+      try {
+        // Sessions store the external Zoom ID; legacy rows may hold a local PK.
+        zoomApiId = await resolveZoomApiId(supabase, tenantId, zoomRecordId, zoomType);
+      } catch (resolveError) {
+        if (resolveError.message.startsWith('Failed to resolve')) throw resolveError;
+        return res.status(404).json({ error: resolveError.message });
       }
 
       const derivedEventId = session.complex_event_id;
@@ -87,7 +77,7 @@ export default async function handler(req, res) {
         zoomMeetingId: zoomApiId,
         zoomType,
         isComplexEvent: true,
-          scheduledEndAt: session.end_time || null,
+        scheduledEndAt: session.end_time || null,
       });
 
       return res.json({

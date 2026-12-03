@@ -1,18 +1,10 @@
 import { supabase } from '../_lib/database.js';
 import { syncAttendanceForMeeting, syncAttendanceForAgendaItem } from '../_lib/zoomAttendanceService.js';
+import { resolveZoomApiId } from '../_lib/zoomTargetResolution.js';
 
 // Vercel sends CRON_SECRET for scheduled GET requests. Retain the existing
 // POST integration secret without allowing it to override cron authentication.
 const AUTO_SYNC_SECRET = process.env.ZOOM_AUTO_SYNC_SECRET;
-
-async function resolveZoomApiId(tenantId, localId, type) {
-  const table = type === 'webinar' ? 'zoom_webinar' : 'zoom_meeting';
-  const column = type === 'webinar' ? 'zoom_webinar_id' : 'zoom_meeting_id';
-  const { data, error } = await supabase.from(table).select(column)
-    .eq('tenant_id', tenantId).eq('id', localId).single();
-  if (error || !data?.[column]) throw new Error(`Zoom ${type} record not found`);
-  return data[column];
-}
 
 export default async function handler(req, res) {
   res.setHeader('Access-Control-Allow-Origin', '*');
@@ -84,7 +76,7 @@ export default async function handler(req, res) {
       try {
         const zoomType = event.zoom_webinar_id ? 'webinar' : 'meeting';
         const zoomId = await resolveZoomApiId(
-          event.tenant_id, event.zoom_webinar_id || event.zoom_meeting_id, zoomType,
+          supabase, event.tenant_id, event.zoom_webinar_id || event.zoom_meeting_id, zoomType,
         );
         const result = await syncAttendanceForMeeting({
           tenantId: event.tenant_id,
@@ -114,8 +106,9 @@ export default async function handler(req, res) {
     for (const session of zoomSessions) {
       try {
         const zoomType = session.zoom_webinar_id ? 'webinar' : 'meeting';
+        // Sessions store the external Zoom ID (legacy rows may hold a local PK).
         const zoomId = await resolveZoomApiId(
-          session.tenant_id, session.zoom_webinar_id || session.zoom_meeting_id, zoomType,
+          supabase, session.tenant_id, session.zoom_webinar_id || session.zoom_meeting_id, zoomType,
         );
         const result = await syncAttendanceForMeeting({
           tenantId: session.tenant_id,

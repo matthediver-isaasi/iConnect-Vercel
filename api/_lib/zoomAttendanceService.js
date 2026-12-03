@@ -11,6 +11,7 @@ import { agendaScheduledEndAt } from './attendanceSchedule.js';
 import { legacyBookingMatch } from './attendanceMatching.js';
 import { fetchZoomAttendanceRegistrants, createZoomAttendanceMatcher } from './zoomAttendanceIdentity.js';
 import { zoomAttendanceIntervalIdentities } from './zoomAttendanceIntervalIdentity.js';
+import { resolveZoomApiId } from './zoomTargetResolution.js';
 
 async function fetchZoomParticipants(token, zoomId, zoomType) {
   const isWebinar = zoomType === 'webinar';
@@ -490,25 +491,7 @@ export async function syncAttendanceForEvent(tenantId, eventId) {
 
   if (!zoomRecordId) return syncAttendanceForEventAgendaItems(tenantId, eventId);
 
-  const tableName = isWebinar ? 'zoom_webinar' : 'zoom_meeting';
-  const zoomIdColumn = isWebinar ? 'zoom_webinar_id' : 'zoom_meeting_id';
-
-  const { data: zoomRecord, error: zoomRecordError } = await supabase
-    .from(tableName)
-    .select(`id, ${zoomIdColumn}`)
-    .eq('id', zoomRecordId)
-    .eq('tenant_id', tenantId)
-    .single();
-
-  if (zoomRecordError || !zoomRecord) {
-    throw new Error('Zoom record not found in database');
-  }
-
-  const zoomApiId = zoomRecord[zoomIdColumn];
-
-  if (!zoomApiId) {
-    throw new Error('Zoom record exists but has no Zoom API ID');
-  }
+  const zoomApiId = await resolveZoomApiId(supabase, tenantId, zoomRecordId, zoomType);
 
   const eventResult = await syncAttendanceForMeeting({
     tenantId,
@@ -539,11 +522,7 @@ export async function syncAttendanceForAgendaItem(tenantId, agendaItemId, { ende
   const localZoomId = agenda.zoom_webinar_id || agenda.zoom_meeting_id;
   if (!localZoomId) throw new Error('Agenda item is not linked to a Zoom meeting or webinar');
   const zoomType = isWebinar ? 'webinar' : 'meeting';
-  const tableName = isWebinar ? 'zoom_webinar' : 'zoom_meeting';
-  const zoomIdColumn = isWebinar ? 'zoom_webinar_id' : 'zoom_meeting_id';
-  const { data: zoom, error: zoomError } = await supabase.from(tableName).select(zoomIdColumn)
-    .eq('tenant_id', tenantId).eq('id', localZoomId).single();
-  if (zoomError || !zoom?.[zoomIdColumn]) throw new Error('Zoom record not found in database');
+  const zoomApiId = await resolveZoomApiId(supabase, tenantId, localZoomId, zoomType);
   const { data: event, error: eventError } = await supabase.from('event').select('timezone')
     .eq('tenant_id', tenantId).eq('id', agenda.event_id).single();
   if (eventError) throw new Error(`Failed to resolve agenda event timezone: ${eventError.message}`);
@@ -553,7 +532,7 @@ export async function syncAttendanceForAgendaItem(tenantId, agendaItemId, { ende
   }
   return syncAttendanceForMeeting({
     tenantId, eventId: agenda.event_id, complexEventSessionId: null, agendaItemId: agenda.id,
-    zoomMeetingId: zoom[zoomIdColumn], zoomType, isComplexEvent: false,
+    zoomMeetingId: zoomApiId, zoomType, isComplexEvent: false,
     scheduledEndAt,
   });
 }
@@ -605,26 +584,9 @@ async function syncAttendanceForComplexEvent(tenantId, eventId) {
     const isWebinar = !!session.zoom_webinar_id;
     const zoomRecordId = isWebinar ? session.zoom_webinar_id : session.zoom_meeting_id;
     const zoomType = isWebinar ? 'webinar' : 'meeting';
-    const tableName = isWebinar ? 'zoom_webinar' : 'zoom_meeting';
-    const zoomIdColumn = isWebinar ? 'zoom_webinar_id' : 'zoom_meeting_id';
-
     try {
-      const { data: zoomRecord, error: zoomRecordError } = await supabase
-        .from(tableName)
-        .select(`id, ${zoomIdColumn}`)
-        .eq('id', zoomRecordId)
-        .eq('tenant_id', tenantId)
-        .single();
-
-      if (zoomRecordError || !zoomRecord) {
-        throw new Error('Zoom record not found in database');
-      }
-
-      const zoomApiId = zoomRecord[zoomIdColumn];
-
-      if (!zoomApiId) {
-        throw new Error('Zoom record exists but has no Zoom API ID');
-      }
+      // Sessions store the external Zoom ID; legacy rows may hold a local PK.
+      const zoomApiId = await resolveZoomApiId(supabase, tenantId, zoomRecordId, zoomType);
 
       const result = await syncAttendanceForMeeting({
         tenantId,

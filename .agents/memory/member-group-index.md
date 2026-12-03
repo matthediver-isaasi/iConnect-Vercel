@@ -9,3 +9,5 @@ description: Group metadata, permission boundaries and related content behavior.
 - [Group-event body aliasing](group-event-authz-body-aliasing.md) — clear-and-reassign can empty an aliased authorization body.
 - [Admin redaction](redacted-group-admin-surfaces.md) — redact every response branch, not just access checks.
 - [Group card expiry](group-card-expiry-policy.md) — hide expired assignments from member cards without deleting history.
+- [Group resource pin policy](group-resource-pin-policy.md) — group editorial pins stay independent; group-owned resources never gain pin priority in the main library.
+- [Public group reading](public-group-reading-policy.md) — publication includes linked resources and discussions but never membership or participation privileges.
