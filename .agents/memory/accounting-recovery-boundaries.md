@@ -47,3 +47,9 @@ The shared Xero limiter's own refusal ("Shared Xero rate-limit pause", JSON 429)
 The tenant-wide GoCardless bank setting is captured into each queued payment when it is queued; changing the setting never repairs rows already queued (they need an explicit, approved snapshot correction). Imported BNMS cohorts instead use the approved bank in their migration snapshot (Xero "GoCardless-GBP", which has no account code — Xero bank settings therefore accept code, exact name or AccountID), so only existing-invoice payment jobs and non-imported members depend on the tenant setting.
 
 **Why:** In Dec 2026 the owner thought the schedule nominal code was the bank setting. It isn't: the nominal code is income, and the bank is where the money is received.
+
+A pending preparation stage or missing frozen bank setting does not prove that Xero has no payment.
+
+**Why:** Read-only verification found authorised payments on the intended bank account even while their local accounting requests remained blocked in preparation.
+
+**How to apply:** Before correcting a bank snapshot or releasing an existing-invoice request, verify the invoice and its payment IDs, collection reference, amount and bank directly in Xero. Adopt confirmed existing records through the audited recovery path rather than posting them again.

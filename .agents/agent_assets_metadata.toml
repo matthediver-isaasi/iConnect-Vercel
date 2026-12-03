@@ -2203,3 +2203,17 @@ mtime_ms = 1796021613616
 storage_uri = "gcs://replit-rams-assets-picard/rams/assets/repl:51721687-13aa-4a89-b774-fd4b2602af8d/a734da77-4487-46db-a47a-d80416112f47/6c4dfe38-5ad7-434e-9132-600c52d35a93"
 storage_version_token = "1796022006864553"
 content_type = "text/markdown"
+
+[[outputs]]
+id = "tLMNleeEH1ybftvjy9HA6"
+uri = "file://generated-artifacts/bnms-14-existing-xero-payments.csv"
+type = "table"
+title = "14 BNMS payments already recorded in Xero"
+description = "Read-only verified list: matching collection references, amounts, invoices and payments on GoCardless-GBP. No recovery changes have been made."
+logical_id = "d16c250e-6b96-4ca1-bdda-406767c34bc7"
+content_hash = "sha256:8acdb97a3ff317d6dbe08a5331bd7564b8ef730f5c2c05242f5e85dda4022d41"
+size = 4293
+mtime_ms = 1796304792156
+storage_uri = "gcs://replit-rams-assets-picard/rams/assets/repl:51721687-13aa-4a89-b774-fd4b2602af8d/d16c250e-6b96-4ca1-bdda-406767c34bc7/bee53aa3-03d0-46b9-91be-1ab88b8b7fab"
+storage_version_token = "1796304809406723"
+content_type = "text/csv"
