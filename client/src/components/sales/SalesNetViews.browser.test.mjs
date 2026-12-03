@@ -87,6 +87,12 @@ test("real dashboard payload and pipeline views show net values, responsive cont
         const url = new URL(route.request().url());
         if (url.pathname === "/api/sales/reports") return route.fulfill({ json: url.searchParams.get("view") === "task-progress"
           ? { items: [], total: 0, page: 1, pages: 1, summary: {} } : dashboardPayload });
+        if (url.pathname === "/api/opportunities" && url.searchParams.get("stageTotals") === "only") {
+          return route.fulfill({ json: { stageTotals: [{ stageId: "open", count: 4, currencies: [
+            { currency: "EUR", count: 1, unavailableCount: 0, unavailable: false, valueMinor: 0 },
+            { currency: "GBP", count: 3, unavailableCount: 1, unavailable: true, valueMinor: null },
+          ] }] } });
+        }
         if (url.pathname === "/api/opportunities") {
           requests.push(url);
           return route.fulfill({ json: { items: [
@@ -121,16 +127,21 @@ test("real dashboard payload and pipeline views show net values, responsive cont
       dashboardPayload = archivePayload(archiveData);
       await page.goto("https://fixture.example.test/sales/dashboard");
       await page.getByRole("link").filter({ hasText: "ACTIVE-100" }).waitFor();
-      const outstandingValues = () => page.getByText("Outstanding Training Proposals (net)", { exact: true });
-      const assertOutstanding = async (amount, count) => {
-        const card = outstandingValues().first().locator("..");
+      // Proposal KPI cards: one card per current status, archived proposals excluded.
+      const statusCard = (status) => page.getByText(`${status} (net)`, { exact: true });
+      const assertStatus = async (status, amount, count) => {
+        const card = statusCard(status).first().locator("..");
         assert.match(await card.textContent(), new RegExp(`${amount}\\.00 net`));
-        assert.match(await card.textContent(), new RegExp(`${count}$`));
-        const currencyValue = outstandingValues().nth(1).locator("..");
+        assert.match(await card.textContent(), new RegExp(`${count} training proposals?$`));
+        const currencyValue = statusCard(status).nth(1).locator("..");
         assert.match(await currencyValue.textContent(), new RegExp(`${amount}\\.00 net`));
-        assert.match(await page.textContent("#root"), new RegExp(`${count} outstanding training proposals`));
       };
-      await assertOutstanding(100, 1);
+      const assertOutstanding = async (count) =>
+        assert.match(await page.textContent("#root"), new RegExp(`${count} outstanding training proposals`));
+      await assertStatus("Issued", 100, 1);
+      await assertStatus("Sent", 0, 0);
+      await assertStatus("Accepted", 0, 0);
+      await assertOutstanding(1);
       assert.equal(await page.getByRole("link").filter({ hasText: "ARCHIVED" }).count(), 0);
       assert.doesNotMatch(await page.textContent("#root"), /Net unavailable|150\.00|120\.00/);
       await page.screenshot({ path: `generated-artifacts/sales-net/archive-excluded-${width}.png`, fullPage: true });
@@ -140,7 +151,9 @@ test("real dashboard payload and pipeline views show net values, responsive cont
       dashboardPayload = archivePayload(restored);
       await page.reload();
       await page.getByRole("link").filter({ hasText: "ARCHIVED-50" }).waitFor();
-      await assertOutstanding(150, 2);
+      await assertStatus("Issued", 100, 1);
+      await assertStatus("Sent", 50, 1);
+      await assertOutstanding(2);
       assert.equal(await page.getByRole("link").filter({ hasText: "ARCHIVED-MISSING" }).count(), 0);
 
       restored.quotes[0].archived_at = "2026-11-30T12:00:00Z";
@@ -156,6 +169,7 @@ test("real dashboard payload and pipeline views show net values, responsive cont
       assert.match(await page.textContent("#root"), /GBP.*50\.00 net estimate/);
       assert.match(await page.textContent("#root"), /Net unavailable/);
       assert.match(await page.textContent("#root"), /EUR.*0\.00 net/);
+      await page.getByText("EUR €0.00 net · Net unavailable", { exact: true }).first().waitFor();
       await page.getByRole("button", { name: "Table view", exact: true }).click();
       await page.getByRole("columnheader", { name: "Net value (excluding tax)" }).waitFor();
       assert.match(await page.locator("tbody").textContent(), /GBP.*100\.00 net/);

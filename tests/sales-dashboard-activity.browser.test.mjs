@@ -76,7 +76,10 @@ for (const width of [1280, 390]) {
       assert.equal(route.request().method(), 'GET', 'fixture never authorizes mutations');
       requests.push(url);
       return route.fulfill({ json: {
-        summary: { currency: 'GBP', pipelineValue: 123456, weightedPipeline: 50000, wonValue: 90000, wonCount: 1, outstandingQuoteValue: 80000 },
+        summary: { currency: 'GBP', pipelineValue: 123456, weightedPipeline: 50000, openOpportunities: 4,
+          wonValue: 90000, wonCount: 1, lostValue: null, lostCount: 2,
+          issuedValue: 1000, issuedCount: 1, sentValue: 2000, sentCount: 2, acceptedValue: 0, acceptedCount: 0,
+          convertedValue: 80000, convertedCount: 3 },
         expectedCloses: [{ id: 'close', title: 'Autumn sponsorship', opportunityId: 'opp', date: '2026-12-12' }],
         recentActivity: [
           { id: 'send:1', description: 'Proposal sent', quoteId: 'q1', quoteNumber: 'P-0001', opportunityName: 'Annual conference sponsorship', organizationName: 'Example Professional Association', actorName: 'Alex Smith', date: '2026-11-25T12:00:00Z' },
@@ -97,6 +100,18 @@ for (const width of [1280, 390]) {
       assert.equal(await stage.getAttribute('href'), '/sales/opportunities/opp');
       assert.match(await stage.innerText(), /Negotiating → Won/);
       assert.match(await page.locator('body').innerText(), /£1,234.56/);
+      const opportunitiesRow = page.getByRole('region', { name: 'Opportunities', exact: true });
+      const opportunityText = await opportunitiesRow.innerText();
+      for (const value of [/Open \(net\)\s*GBP £1,234.56 net\s*4 opportunities/, /Weighted \(net\)\s*GBP £500.00 net/,
+        /Won \(net\)\s*GBP £900.00 net\s*1 opportunity/, /Lost \(net\)\s*Net unavailable\s*2 opportunities/]) {
+        assert.match(opportunityText, value);
+      }
+      const proposalsRow = page.getByRole('region', { name: 'Training Proposals', exact: true });
+      const proposalText = await proposalsRow.innerText();
+      for (const value of [/Issued \(net\)\s*GBP £10.00 net\s*1 training proposal/, /Sent \(net\)\s*GBP £20.00 net\s*2 training proposals/,
+        /Accepted \(net\)\s*GBP £0.00 net\s*0 training proposals/, /Converted \(net\)\s*GBP £800.00 net\s*3 training proposals/]) {
+        assert.match(proposalText, value);
+      }
       const rowLayout = await sent.evaluate(el => ({ width: el.clientWidth, scrollWidth: el.scrollWidth }));
       assert.ok(rowLayout.scrollWidth <= rowLayout.width, JSON.stringify(rowLayout));
       await page.getByLabel('From date', { exact: true }).fill('01/12/2026');
@@ -136,3 +151,32 @@ for (const width of [1280, 390]) {
     } finally { await page.close(); }
   });
 }
+
+test('multi-currency KPI cards defer to the per-currency panel grouped by row', async () => {
+  const page = await browser.newPage({ viewport: { width: 1280, height: 950 } });
+  const errors = [];
+  page.on('pageerror', error => errors.push(error.message));
+  await page.route('**/api/sales/reports?*', route => {
+    const url = new URL(route.request().url());
+    if (url.searchParams.get('view') === 'task-progress') return route.fulfill({ json: { items: [], page: 1, pageSize: 10, total: 0, pages: 1, summary: {} } });
+    const row = (currency, scale) => ({ currency, pipelineValue: 100 * scale, weightedPipeline: 50 * scale, openCount: scale,
+      wonValue: 200 * scale, wonCount: 1, lostValue: 0, lostCount: 0, issuedValue: 300 * scale, issuedCount: 1,
+      sentValue: null, sentCount: 1, acceptedValue: 0, acceptedCount: 0, convertedValue: 400 * scale, convertedCount: 1 });
+    return route.fulfill({ json: {
+      summary: { currency: null, pipelineValue: null, openOpportunities: 3, wonCount: 2, lostCount: 0,
+        issuedCount: 2, sentCount: 2, acceptedCount: 0, convertedCount: 2 },
+      byCurrency: [row('GBP', 1), row('USD', 2)],
+    } });
+  });
+  try {
+    await page.goto(origin + '/sales/dashboard');
+    const opportunities = page.getByRole('region', { name: 'Opportunities', exact: true });
+    await opportunities.waitFor();
+    await page.waitForFunction(() => document.body.textContent.includes('Pipeline by currency'));
+    assert.match(await opportunities.innerText(), /Open \(net\)\s*By currency\s*3 opportunities/);
+    assert.match(await page.getByRole('region', { name: 'Training Proposals', exact: true }).innerText(), /Converted \(net\)\s*By currency\s*2 training proposals/);
+    const panel = await page.locator('body').innerText();
+    assert.match(panel, /USD\s*OPPORTUNITIES[\s\S]*Open \(net\)\s*USD \$2.00 net · 2 opportunities[\s\S]*TRAINING PROPOSALS[\s\S]*Sent \(net\)\s*Net unavailable · 1 training proposal/i);
+    assert.deepEqual(errors, []);
+  } finally { await page.close(); }
+});

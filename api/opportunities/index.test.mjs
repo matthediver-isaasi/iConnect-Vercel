@@ -330,3 +330,51 @@ test('task choice: board conflicts and ineligible boards surface clear errors wi
   assert.equal(res.statusCode, 500);
   assert.equal(f.inserted.length, 0);
 });
+
+test('stage totals cover the full filtered set beyond one page, per currency, with unavailable flags', async () => {
+  const db = salesPrincipalFixture();
+  const add = (id, stage_id, value_minor, extra = {}) => db.rows.opportunity.push({ id, tenant_id: 'tenant-a',
+    organization_id: 'org', stage_id, owner_id: 'identity', owner_kind: 'tenant_user', archived_at: null,
+    value_minor, currency: 'GBP', name: `Deal ${id}`, ...extra });
+  for (let i = 0; i < 1205; i++) add(`a-${String(i).padStart(4, '0')}`, 'stage', 100);
+  add('usd', 'stage', 700, { currency: 'USD' });
+  add('other', 'won', 50);
+  add('missing', 'won', 999);
+  add('archived', 'stage', 100000, { archived_at: '2026-01-01T00:00:00Z' });
+  add('foreign', 'stage', 100000, { tenant_id: 'tenant-b' });
+  add('not-mine', 'stage', 100000, { owner_id: 'someone-else' });
+  add('Conference', 'won', 300, { name: 'Conference sponsor' });
+  // Two linked proposals leave no single net estimate: unavailable, never zero.
+  db.rows.sales_quote = [
+    { id: 'q1', tenant_id: 'tenant-a', opportunity_id: 'missing', current_version: 1 },
+    { id: 'q2', tenant_id: 'tenant-a', opportunity_id: 'missing', current_version: 1 },
+  ];
+  db.rows.sales_quote_version = [];
+  db.rows.sales_commercial_sale = [];
+  const handler = createOpportunitiesHandler({ db, getTenantContext: async () => unifiedContext,
+    requireCapability: async () => {}, hasAdminAccess: async () => false });
+  const res = salesResponse();
+  await handler({ method: 'GET', query: { stageTotals: 'true', moneyBasis: 'net', limit: '100' } }, res);
+  assert.equal(res.statusCode, 200, JSON.stringify(res.body));
+  assert.equal(res.body.items.length, 100, 'the page stays bounded');
+  const stage = res.body.stageTotals.find(row => row.stageId === 'stage');
+  assert.equal(stage.count, 1206);
+  assert.deepEqual(stage.currencies, [
+    { currency: 'GBP', count: 1205, unavailableCount: 0, unavailable: false, valueMinor: 120500 },
+    { currency: 'USD', count: 1, unavailableCount: 0, unavailable: false, valueMinor: 700 },
+  ]);
+  const won = res.body.stageTotals.find(row => row.stageId === 'won');
+  assert.deepEqual(won.currencies, [{ currency: 'GBP', count: 3, unavailableCount: 1, unavailable: true, valueMinor: null }]);
+
+  await handler({ method: 'GET', query: { stageTotals: 'only', search: 'Conference' } }, res);
+  assert.equal(res.statusCode, 200);
+  assert.equal(res.body.items, undefined);
+  assert.deepEqual(res.body.stageTotals.map(row => [row.stageId, row.count, row.currencies[0].valueMinor]), [['won', 1, 300]]);
+
+  await handler({ method: 'GET', query: { stageTotals: 'only', archived: 'true' } }, res);
+  assert.deepEqual(res.body.stageTotals, [], 'archived lists have no totals');
+
+  db.failures.set('sales_quote', Error('evidence unavailable'));
+  await handler({ method: 'GET', query: { stageTotals: 'only' } }, res);
+  assert.equal(res.statusCode, 500, 'failed evidence is never shown as zero');
+});

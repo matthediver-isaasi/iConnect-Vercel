@@ -7,7 +7,7 @@ import { loadSalesTaskProgress } from '../../_lib/salesTaskProgress.js';
 import {
   buildEventCommercial, buildOrganisationCommercial, buildSalesDashboard, buildSalesReport,
   loadSalesReportData, paginateSalesReport, parseSalesReportQuery, reportColumns, reportTotals,
-  salesReportCsv, salesReportDefinitions, salesReportFacets, salesReportMetricMetadata,
+  salesDashboardDefinitions, salesReportCsv, salesReportDefinitions, salesReportFacets, salesReportMetricMetadata,
 } from '../../_lib/salesReports.js';
 
 export function createSalesReportsHandler(dependencies = {}) {
@@ -41,7 +41,7 @@ export function createSalesReportsHandler(dependencies = {}) {
       }
       const result = build(data, filters);
       const base = {
-        definitions: salesReportDefinitions,
+        definitions: filters.mode === 'dashboard' ? salesDashboardDefinitions : salesReportDefinitions,
         metadata: {
           ...salesReportMetricMetadata,
           filters: { from: filters.from, to: filters.to },

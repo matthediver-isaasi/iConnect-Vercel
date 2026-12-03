@@ -170,7 +170,8 @@ test('view and frontend report key aliases normalize to supported reports', () =
 test('dashboard, organisation, and event builders expose frontend contract sections', () => {
   const result = buildSalesReport(fixture, filters());
   const dashboard = buildSalesDashboard(fixture, result);
-  assert.equal(dashboard.byCurrency.find((row) => row.currency === 'USD').wonValue, 1000);
+  assert.equal(dashboard.byCurrency.find((row) => row.currency === 'USD').convertedValue, 1000);
+  assert.equal(dashboard.byCurrency.find((row) => row.currency === 'USD').wonValue, 0, 'won is opportunity-stage based');
   assert.equal(dashboard.recentWins.length, 1);
   assert.equal(dashboard.recentActivity.length, 1);
   assert.equal(dashboard.overdueTasks, undefined, 'task progress uses its own access-scoped aggregate');
@@ -198,7 +199,7 @@ test('dashboard uses authoritative net amounts while report and organisation con
   const gbp = dashboard.byCurrency.find(row => row.currency === 'GBP');
   assert.equal(gbp.pipelineValue, 500, 'linked proposal replaces manual/gross-backed opportunity amount');
   assert.equal(gbp.weightedPipeline, 125);
-  assert.equal(gbp.outstandingQuoteValue, 500);
+  assert.equal(gbp.issuedValue, 500);
   assert.equal(dashboard.recentWins[0].value, 1000);
   assert.equal(dashboard.expectedCloses.find(row => row.id === 'o-sale').value, 1000);
   assert.equal(dashboard.outstandingQuotes[0].opportunityName, 'Pipeline');
@@ -210,7 +211,8 @@ test('dashboard uses authoritative net amounts while report and organisation con
   assert.equal(single.summary.currency, 'GBP');
   assert.equal(single.summary.pipelineValue, 500);
   assert.equal(single.summary.weightedPipeline, 125);
-  assert.equal(single.summary.outstandingQuoteValue, 500);
+  assert.equal(single.summary.issuedValue, 500);
+  assert.equal(single.summary.issuedCount, 1);
   assert.equal(single.summary.wonValue, 0);
   assert.equal(buildOrganisationCommercial(fixture, result, 'org-b').summary.salesValue, 1200);
   assert.equal(buildSalesReport(fixture, filters({ report: 'pipeline' })).details.find(row => row.id === 'o-open').valueMinor, 10001);
@@ -238,10 +240,11 @@ test('outstanding eligibility, counts, zero amounts and missing net evidence rem
   assert.equal(zero.date, null);
   data.versions.find(row => row.id === 'v2').net_minor = null;
   dashboard = buildSalesDashboard(data, buildSalesReport(data, query), query);
-  assert.equal(dashboard.byCurrency.find(row => row.currency === 'GBP').outstandingQuoteValue, null);
+  assert.equal(dashboard.byCurrency.find(row => row.currency === 'GBP').issuedValue, null);
   assert.equal(dashboard.byCurrency.find(row => row.currency === 'GBP').pipelineValue, null);
   assert.equal(dashboard.outstandingQuotes.find(row => row.quoteId === 'q2').netMinor, null);
-  assert.equal(dashboard.byCurrency.find(row => row.currency === 'EUR').outstandingQuoteValue, 0);
+  assert.equal(dashboard.byCurrency.find(row => row.currency === 'EUR').sentValue, 0);
+  assert.equal(dashboard.byCurrency.find(row => row.currency === 'EUR').sentCount, 2);
 });
 
 test('dashboard excludes archived parents locally and restores them on a fresh endpoint read', async () => {
@@ -271,9 +274,12 @@ test('dashboard excludes archived parents locally and restores them on a fresh e
   };
   const before = structuredClone(data);
   let dashboard = await read();
-  assert.equal(dashboard.summary.outstandingQuoteValue, 10000);
+  assert.equal(dashboard.summary.issuedValue, 10000);
+  assert.equal(dashboard.summary.sentCount, 0);
   assert.equal(dashboard.summary.outstandingQuotes, 1);
-  assert.equal(dashboard.byCurrency[0].outstandingQuoteValue, 10000);
+  assert.equal(dashboard.byCurrency[0].issuedValue, 10000);
+  assert.equal(dashboard.byCurrency[0].sentValue, 0);
+  assert.match(dashboard.definitions.description, /Archived records are excluded/);
   assert.deepEqual(dashboard.outstandingQuotes.map(row => row.quoteId), ['active']);
   assert.deepEqual(data, before, 'reporting must not mutate archived records');
   const history = buildSalesReport(data, filters({ report: 'quotes' }));
@@ -283,9 +289,11 @@ test('dashboard excludes archived parents locally and restores them on a fresh e
 
   data.quotes[1].archived_at = null;
   dashboard = await read();
-  assert.equal(dashboard.summary.outstandingQuoteValue, 15000);
+  assert.equal(dashboard.summary.issuedValue, 10000);
+  assert.equal(dashboard.summary.sentValue, 5000);
+  assert.equal(dashboard.summary.sentCount, 1);
   assert.equal(dashboard.summary.outstandingQuotes, 2);
-  assert.equal(dashboard.byCurrency[0].outstandingQuoteValue, 15000);
+  assert.equal(dashboard.byCurrency[0].sentValue, 5000);
   assert.deepEqual(dashboard.outstandingQuotes.map(row => row.quoteId), ['active', 'archived']);
   assert.deepEqual(buildSalesReport(data, filters({ report: 'quotes' })).details, history.details);
 
@@ -294,7 +302,8 @@ test('dashboard excludes archived parents locally and restores them on a fresh e
   assert.equal(dashboard.summary.outstandingQuotes, 0);
   assert.deepEqual(dashboard.outstandingQuotes, []);
   assert.deepEqual(dashboard.byCurrency, []);
-  assert.equal(dashboard.summary.outstandingQuoteValue, null, 'no currency must not invent a scalar total');
+  assert.equal(dashboard.summary.issuedValue, null, 'no currency must not invent a scalar total');
+  assert.equal(dashboard.summary.issuedCount, 0);
 });
 
 test('archive exclusion preserves latest immutable status, sale exclusion, currencies and net evidence', () => {
@@ -326,9 +335,13 @@ test('archive exclusion preserves latest immutable status, sale exclusion, curre
     ['issued', 'sent', 'accepted', 'zero', 'missing', 'new-draft']);
   assert.equal(dashboard.summary.outstandingQuotes, 6);
   assert.equal(dashboard.summary.currency, null);
-  assert.equal(dashboard.summary.outstandingQuoteValue, null);
-  assert.deepEqual(dashboard.byCurrency.map(row => [row.currency, row.outstandingQuoteValue]),
-    [['CAD', null], ['EUR', 0], ['GBP', 34000]]);
+  assert.equal(dashboard.summary.issuedValue, null);
+  // One card per current status: draft revisions, declined and archived proposals are excluded,
+  // and a recorded sale moves an accepted proposal into Converted.
+  assert.deepEqual(dashboard.byCurrency.map(row => [row.currency,
+    row.issuedValue, row.sentValue, row.acceptedValue, row.convertedValue]),
+  [['CAD', 0, null, 0, 0], ['EUR', 0, 0, 0, 0], ['GBP', 10000, 10000, 10000, 170000]]);
+  assert.deepEqual(['issued', 'sent', 'accepted', 'converted'].map(key => dashboard.summary[`${key}Count`]), [1, 2, 2, 2]);
   assert.equal(dashboard.outstandingQuotes.find(row => row.quoteId === 'zero').netMinor, 0);
   assert.equal(dashboard.outstandingQuotes.find(row => row.quoteId === 'missing').netMinor, null);
 
@@ -461,4 +474,69 @@ test('conversion endpoint real loader includes confirmed commercial sales', asyn
   assert.equal(result.statusCode, 200);
   assert.equal(result.body.rows[0].wonCount, 1);
   assert.equal(result.body.rows[0].conversionRateBps, 5000);
+});
+test('dashboard KPI rows split opportunity stages and proposal statuses, excluding archived records', () => {
+  const stages = [
+    { id: 'open', name: 'Open', probability: 50, is_won: false, is_lost: false },
+    { id: 'won', name: 'Won', probability: 100, is_won: true, is_lost: false },
+    { id: 'lost', name: 'Lost', probability: 0, is_won: false, is_lost: true },
+  ];
+  const opp = (id, stage_id, value_minor, extra = {}) => ({ id, stage_id, value_minor, currency: 'GBP',
+    organization_id: 'org', owner_id: 'u', ...extra });
+  const data = {
+    stages,
+    opportunities: [
+      opp('open-1', 'open', 1000), opp('open-2', 'open', 3000),
+      opp('won-1', 'won', 7000), opp('lost-1', 'lost', 500), opp('lost-2', 'lost', 1500),
+      opp('archived-open', 'open', 90000, { archived_at: '2026-01-01T00:00:00Z' }),
+      opp('archived-won', 'won', 90000, { archived_at: '2026-01-01T00:00:00Z' }),
+      opp('usd-won', 'won', 2500, { currency: 'USD' }),
+      // Linked sale evidence replaces the manual estimate on the won opportunity.
+      opp('won-sale', 'won', 99999),
+    ],
+    quotes: [
+      { id: 'q-issued', current_version: 1 }, { id: 'q-sent', current_version: 2 },
+      { id: 'q-sold', current_version: 1, opportunity_id: 'won-sale' },
+      { id: 'q-archived', current_version: 1, archived_at: '2026-01-01T00:00:00Z' },
+      { id: 'q-draft', current_version: 2 },
+    ],
+    versions: [
+      { id: 'v-issued', quote_id: 'q-issued', version_number: 1, status: 'issued', currency: 'GBP', net_minor: 100 },
+      { id: 'v-sent-1', quote_id: 'q-sent', version_number: 1, status: 'superseded', currency: 'GBP', net_minor: 1 },
+      { id: 'v-sent-2', quote_id: 'q-sent', version_number: 2, status: 'sent', currency: 'GBP', net_minor: 200 },
+      { id: 'v-sold', quote_id: 'q-sold', version_number: 1, status: 'accepted', currency: 'GBP', net_minor: 4000 },
+      { id: 'v-archived', quote_id: 'q-archived', version_number: 1, status: 'issued', currency: 'GBP', net_minor: 9999 },
+      { id: 'v-draft-1', quote_id: 'q-draft', version_number: 1, status: 'issued', currency: 'GBP', net_minor: 9999 },
+      { id: 'v-draft-2', quote_id: 'q-draft', version_number: 2, status: 'draft', currency: 'GBP', net_minor: 9999 },
+    ],
+    sales: [{ id: 'sale', quote_id: 'q-sold', quote_version_id: 'v-sold', opportunity_id: 'won-sale' }],
+  };
+  const query = parseSalesReportQuery({ view: 'dashboard' });
+  const dashboard = buildSalesDashboard(data, buildSalesReport(data, query), query);
+  const gbp = dashboard.byCurrency.find(row => row.currency === 'GBP');
+  assert.deepEqual([gbp.pipelineValue, gbp.weightedPipeline, gbp.openCount], [4000, 2000, 2]);
+  assert.deepEqual([gbp.wonValue, gbp.wonCount, gbp.lostValue, gbp.lostCount], [11000, 2, 2000, 2]);
+  assert.deepEqual([gbp.issuedValue, gbp.issuedCount, gbp.sentValue, gbp.sentCount], [100, 1, 200, 1]);
+  assert.deepEqual([gbp.acceptedValue, gbp.acceptedCount, gbp.convertedValue, gbp.convertedCount], [0, 0, 4000, 1]);
+  const usd = dashboard.byCurrency.find(row => row.currency === 'USD');
+  assert.deepEqual([usd.wonValue, usd.wonCount, usd.issuedCount], [2500, 1, 0]);
+  assert.equal(dashboard.summary.currency, null, 'multiple currencies show By currency');
+  assert.equal(dashboard.summary.wonValue, null);
+  assert.equal(dashboard.summary.wonCount, 3);
+  assert.equal(dashboard.summary.lostCount, 2);
+  assert.equal(dashboard.summary.convertedCount, 1);
+
+  // Unavailable evidence makes only the affected card unavailable, never zero.
+  data.versions.find(row => row.id === 'v-sold').net_minor = null;
+  data.versions.find(row => row.id === 'v-issued').net_minor = null;
+  data.opportunities = data.opportunities.filter(row => row.currency === 'GBP');
+  const single = buildSalesDashboard(data, buildSalesReport(data, query), query);
+  assert.equal(single.summary.currency, 'GBP');
+  assert.equal(single.summary.wonValue, null);
+  assert.equal(single.summary.convertedValue, null);
+  assert.equal(single.summary.issuedValue, null);
+  assert.equal(single.summary.convertedCount, 1);
+  assert.equal(single.summary.sentValue, 200);
+  assert.equal(single.summary.pipelineValue, 4000);
+  assert.equal(single.summary.lostValue, 2000);
 });

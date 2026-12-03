@@ -98,3 +98,43 @@ export function netPipelineGroups(rows) {
     };
   });
 }
+
+export const STAGE_TOTALS_MAX_SCAN = 50000;
+
+// Per-stage net totals over the complete filtered set, never the loaded page.
+// `filtered(columns)` must return the list endpoint's tenant/access/filter
+// query so totals and rows can never disagree about eligibility.
+export async function loadOpportunityStageTotals(db, tenantId, filtered) {
+  const opportunities = [];
+  for (let offset = 0; ; offset += 1000) {
+    const { data, error } = await filtered('id,stage_id,currency,value_minor')
+      .order('id', { ascending: true }).range(offset, offset + 999);
+    if (error) throw error;
+    opportunities.push(...(data || []));
+    if (opportunities.length > STAGE_TOTALS_MAX_SCAN) {
+      throw Object.assign(new Error('Stage totals exceed the maximum scan; narrow the filters'), { code: 'STAGE_TOTALS_LIMIT' });
+    }
+    if ((data || []).length < 1000) break;
+  }
+  const projections = await loadOpportunityNetProjections(db, tenantId, opportunities);
+  const stages = new Map();
+  for (const row of opportunities) {
+    const key = String(row.stage_id ?? '');
+    if (!stages.has(key)) stages.set(key, []);
+    stages.get(key).push({ currency: row.currency || null, ...projections.get(String(row.id)) });
+  }
+  return [...stages.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([stageId, rows]) => ({
+    stageId, count: rows.length,
+    // Currencies are reported separately and never summed together.
+    currencies: [...new Set(rows.map(row => row.currency))].sort((a, b) => String(a).localeCompare(String(b)))
+      .map(currency => {
+        const items = rows.filter(row => row.currency === currency);
+        const unavailableCount = items.filter(row => row.netValueMinor == null).length;
+        const total = items.reduce((sum, row) => sum + (row.netValueMinor ?? 0), 0);
+        return {
+          currency, count: items.length, unavailableCount, unavailable: unavailableCount > 0,
+          valueMinor: unavailableCount || !Number.isSafeInteger(total) ? null : total,
+        };
+      }),
+  }));
+}

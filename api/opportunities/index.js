@@ -9,7 +9,7 @@ import {
   actorFields, enrichOpportunities, sendOpportunityError, validatePrincipal, validateTenantRecord,
 } from '../_lib/opportunityService.js';
 import { resolveOpportunityTaskChoice } from '../_lib/salesProjects.js';
-import { loadOpportunityNetProjections } from '../_lib/salesNetProjection.js';
+import { loadOpportunityNetProjections, loadOpportunityStageTotals } from '../_lib/salesNetProjection.js';
 import { loadOpportunityConvertedProjections } from '../_lib/salesConvertedProjection.js';
 
 // Clear, non-internal messages for the atomic create-with-board RPC.
@@ -50,15 +50,11 @@ export function createOpportunitiesHandler(dependencies = {}) {
         const pagination = parsePagination(req.query);
         const admin = await checkAdminAccess(context);
         const activeOnly = req.query.active === 'true';
-        let query = db.from('opportunity').select(
-          activeOnly ? '*,active_stage:opportunity_stage!inner(id)' : '*', { count: 'exact' })
-          .eq('tenant_id', context.tenantId);
-        query = req.query.archived === 'true'
-          ? query.not('archived_at', 'is', null) : query.is('archived_at', null);
-        // Apply before counting/paging, not to an already paginated client list.
-        if (activeOnly) query = query.eq('active_stage.is_active', true)
-          .eq('active_stage.is_won', false).eq('active_stage.is_lost', false);
-
+        const archived = req.query.archived === 'true';
+        const totalsMode = req.query.stageTotals === 'only' ? 'only' : req.query.stageTotals === 'true' ? 'with' : null;
+        // Scoping lookups are resolved once so the page and stage totals share
+        // exactly the same filters and access rules.
+        let accessClauses = null;
         const mine = req.query.mine === 'true';
         if (!admin || mine) {
           const { data: links, error } = await db.from('opportunity_collaborator')
@@ -66,32 +62,51 @@ export function createOpportunitiesHandler(dependencies = {}) {
             .eq('principal_kind', principal.kind).eq('principal_id', principal.id);
           if (error) throw error;
           const ids = (links || []).map((item) => item.opportunity_id);
-          const clauses = [`and(owner_kind.eq.${principal.kind},owner_id.eq.${principal.id})`];
-          if (ids.length) clauses.push(`id.in.(${ids.join(',')})`);
-          query = query.or(clauses.join(','));
+          accessClauses = [`and(owner_kind.eq.${principal.kind},owner_id.eq.${principal.id})`];
+          if (ids.length) accessClauses.push(`id.in.(${ids.join(',')})`);
         }
-        if (req.query.stageId) query = query.eq('stage_id', req.query.stageId);
-        if (req.query.organizationId) query = query.eq('organization_id', req.query.organizationId);
+        let contactIds = null;
         const contactMemberId = req.query.contactMemberId || req.query.memberId;
         if (contactMemberId) {
           const { data: roles, error } = await db.from('opportunity_contact_role')
             .select('opportunity_id').eq('tenant_id', context.tenantId)
             .eq('member_id', contactMemberId);
           if (error) throw error;
-          const contactIds = (roles || []).map((item) => item.opportunity_id);
+          contactIds = (roles || []).map((item) => item.opportunity_id);
           if (!contactIds.length) {
             return res.status(200).json({
-              items: [], page: pagination.page, pageSize: pagination.pageSize, total: 0,
+              ...(totalsMode === 'only' ? {} : { items: [], page: pagination.page, pageSize: pagination.pageSize, total: 0 }),
+              ...(totalsMode && !archived ? { stageTotals: [] } : {}),
             });
           }
-          query = query.in('id', contactIds);
         }
-        if (req.query.ownerId) query = query.eq('owner_id', req.query.ownerId);
-        if (req.query.search) {
-          const search = String(req.query.search).replace(/[%_,()]/g, '');
-          if (search) query = query.ilike('name', `%${search}%`);
-        }
-        const { data, error, count } = await query.order('updated_at', { ascending: false }).order('id', { ascending: true })
+        const filtered = (columns, options) => {
+          let query = db.from('opportunity').select(
+            activeOnly ? `${columns},active_stage:opportunity_stage!inner(id)` : columns, options)
+            .eq('tenant_id', context.tenantId);
+          query = archived ? query.not('archived_at', 'is', null) : query.is('archived_at', null);
+          // Apply before counting/paging, not to an already paginated client list.
+          if (activeOnly) query = query.eq('active_stage.is_active', true)
+            .eq('active_stage.is_won', false).eq('active_stage.is_lost', false);
+          if (accessClauses) query = query.or(accessClauses.join(','));
+          if (req.query.stageId) query = query.eq('stage_id', req.query.stageId);
+          if (req.query.organizationId) query = query.eq('organization_id', req.query.organizationId);
+          if (contactIds) query = query.in('id', contactIds);
+          if (req.query.ownerId) query = query.eq('owner_id', req.query.ownerId);
+          if (req.query.search) {
+            const search = String(req.query.search).replace(/[%_,()]/g, '');
+            if (search) query = query.ilike('name', `%${search}%`);
+          }
+          return query;
+        };
+        // Totals are not offered for the archived list.
+        const stageTotals = totalsMode && !archived
+          ? await loadOpportunityStageTotals(db, context.tenantId, filtered).catch((error) => {
+            throw error?.code === 'STAGE_TOTALS_LIMIT' ? new OpportunityHttpError(413, error.message) : error;
+          }) : undefined;
+        if (totalsMode === 'only') return res.status(200).json({ stageTotals: stageTotals || [] });
+        const { data, error, count } = await filtered('*', { count: 'exact' })
+          .order('updated_at', { ascending: false }).order('id', { ascending: true })
           .range(pagination.from, pagination.to);
         if (error) throw error;
         const items = await enrichOpportunities(db, context.tenantId, data || []);
@@ -106,6 +121,7 @@ export function createOpportunitiesHandler(dependencies = {}) {
         return res.status(200).json({
           items,
           page: pagination.page, pageSize: pagination.pageSize, total: count || 0,
+          ...(stageTotals ? { stageTotals } : {}),
         });
       }
 

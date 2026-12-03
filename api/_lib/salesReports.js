@@ -10,6 +10,8 @@ const SALES_REPORT_READ_PAGE_SIZE = 1000;
 const IMMUTABLE_QUOTE_STATUSES = new Set([
   'issued', 'sent', 'accepted', 'declined', 'expired', 'superseded', 'converted',
 ]);
+// Dashboard KPI statuses. Each proposal is counted once, by its current status.
+export const DASHBOARD_PROPOSAL_STATUSES = Object.freeze(['issued', 'sent', 'accepted', 'converted']);
 const REPORT_ALIASES = Object.freeze({
   loss_reasons: 'losses', deal_size: 'deal-size', sales_cycle: 'sales-cycle',
 });
@@ -142,6 +144,19 @@ export const salesReportDefinitions = Object.freeze({
     { key: 'loss_reasons', description: 'Lost opportunities grouped by their recorded loss reason.' },
     { key: 'deal_size', description: 'Average confirmed gross sale value, separated by currency.' },
     { key: 'sales_cycle', description: 'Calendar days from opportunity creation to commercial sale confirmation.' },
+  ],
+});
+
+export const salesDashboardDefinitions = Object.freeze({
+  ...salesReportDefinitions,
+  description: 'Opportunity cards use opportunity net values: recorded proposal or sale net totals where linked, otherwise the manual net estimate. Quote cards count each non-archived quote once, by the status of its current version; converted includes quotes with a recorded sale. Archived records are excluded.',
+  cards: [
+    { key: 'open', group: 'opportunities', description: 'Net value of opportunities in stages that are neither Won nor Lost.' },
+    { key: 'weighted', group: 'opportunities', description: 'Open net values multiplied by the current stage probability.' },
+    { key: 'won', group: 'opportunities', description: 'Net value of opportunities in stages marked Won.' },
+    { key: 'lost', group: 'opportunities', description: 'Net value of opportunities in stages marked Lost.' },
+    ...DASHBOARD_PROPOSAL_STATUSES.map((key) => ({ key, group: 'quotes',
+      description: `Count and net total of quotes whose current status is ${key}.` })),
   ],
 });
 
@@ -455,6 +470,62 @@ export function reportTotals(rows) {
   return totals;
 }
 
+const DASHBOARD_OPPORTUNITY_KEYS = ['open', 'won', 'lost'];
+
+// The current version is the one the proposal points at, not merely the
+// latest immutable one: a newer draft revision means the proposal is a draft.
+function currentProposalVersions(data) {
+  const byQuote = new Map();
+  for (const version of data.versions || []) {
+    const key = String(version.quote_id);
+    if (!byQuote.has(key)) byQuote.set(key, []);
+    byQuote.get(key).push(version);
+  }
+  return new Map((data.quotes || []).map((quote) => {
+    const versions = byQuote.get(String(quote.id)) || [];
+    const current = quote.current_version != null
+      ? versions.find((row) => Number(row.version_number) === Number(quote.current_version))
+      : versions.reduce((latest, row) => !latest || Number(row.version_number) > Number(latest.version_number) ? row : latest, null);
+    return [String(quote.id), current || null];
+  }));
+}
+
+function dashboardProposalRows(data, filters) {
+  const opportunities = byId(data.opportunities);
+  const versionMap = byId(data.versions);
+  const current = currentProposalVersions(data);
+  const salesByQuote = new Map();
+  for (const sale of data.sales || []) {
+    const key = String(sale.quote_id);
+    if (!salesByQuote.has(key)) salesByQuote.set(key, []);
+    salesByQuote.get(key).push(sale);
+  }
+  const rows = [];
+  for (const quote of data.quotes || []) {
+    if (quote.archived_at) continue;
+    const version = current.get(String(quote.id));
+    const sales = salesByQuote.get(String(quote.id)) || [];
+    const status = sales.length ? 'converted' : version?.status;
+    if (!DASHBOARD_PROPOSAL_STATUSES.includes(status)) continue;
+    // A recorded sale owns the converted value; otherwise the current version does.
+    const evidence = sales.length ? sales.map((sale) => versionMap.get(String(sale.quote_version_id))) : [version];
+    const currency = evidence.find((row) => row?.currency)?.currency || version?.currency || null;
+    const complete = evidence.every((row) => row && row.currency === currency && netMinor(row.net_minor) !== null);
+    const total = complete ? evidence.reduce((sum, row) => sum + netMinor(row.net_minor), 0) : null;
+    const opportunity = opportunities.get(String(quote.opportunity_id));
+    const organisationId = opportunity?.organization_id || version?.organisation_snapshot?.id || null;
+    const ownerId = opportunity?.owner_id || version?.salesperson_snapshot?.id || null;
+    if (!has(filters.currency || [], currency) || !has(filters.organisation || [], organisationId)
+      || !has(filters.owner || [], ownerId)
+      || (opportunity && !has(filters.stage || [], opportunity.stage_id))) continue;
+    rows.push({ quoteId: quote.id, status, currency, netValueMinor: Number.isSafeInteger(total) ? total : null });
+  }
+  return rows;
+}
+
+const dashboardTotal = (items) => items.some((row) => row.netValueMinor == null)
+  ? null : items.reduce((sum, row) => sum + row.netValueMinor, 0);
+
 export function buildSalesDashboard(data, result, filters = {}) {
   const now = Date.now();
   const closeFrom = filters.expectedCloseFrom || (filters.expectedCloseTo ? null : new Date(now).toISOString().slice(0, 10));
@@ -462,13 +533,17 @@ export function buildSalesDashboard(data, result, filters = {}) {
   const projections = opportunityNetProjections(data.opportunities || [], data.quotes, data.versions, data.sales);
   const netOpportunity = row => ({ ...row, ...projections.get(String(row.id)) });
   // Preserve report/export contracts: only dashboard projections change basis.
-  const pipelineIds = new Set(result.summary.pipeline.map(row => row.currency));
-  const pipelineByCurrency = netPipelineGroups(result.prepared.opportunities.filter(row =>
-    !row.archived_at && !row.stage?.is_won && !row.stage?.is_lost
+  // Archived records are excluded from every KPI card.
+  const eligibleOpportunities = result.prepared.opportunities.filter(row => !row.archived_at
     && has(filters.owner || [], row.owner_id) && has(filters.organisation || [], row.organization_id)
-    && has(filters.stage || [], row.stage_id) && pipelineIds.has(row.currency)
-    && dateInRange(row.expected_close_date, filters)).map(netOpportunity));
-  const wonByCurrency = result.summary.sales;
+    && has(filters.stage || [], row.stage_id) && has(filters.currency || [], row.currency)
+    && dateInRange(row.expected_close_date, filters)).map(netOpportunity);
+  const opportunityBucket = (row) => row.stage?.is_won ? 'won' : row.stage?.is_lost ? 'lost' : 'open';
+  const opportunityGroups = Object.fromEntries(DASHBOARD_OPPORTUNITY_KEYS.map((key) => [key,
+    netPipelineGroups(eligibleOpportunities.filter((row) => opportunityBucket(row) === key))]));
+  const proposalRows = dashboardProposalRows(data, filters);
+  const proposalsByStatus = Object.fromEntries(DASHBOARD_PROPOSAL_STATUSES.map((status) => [status,
+    proposalRows.filter((row) => row.status === status)]));
   // Archive is dashboard eligibility only; retain shared commercial history.
   const outstandingQuotes = result.prepared.quoteRows.filter((row) =>
     !result.prepared.quotes.get(String(row.quoteId))?.archived_at
@@ -477,22 +552,26 @@ export function buildSalesDashboard(data, result, filters = {}) {
       ...clean(row), opportunityName: row._opportunity?.name || null,
       netMinor: netMinor(row._version?.net_minor),
     }));
-  const quoteByCurrency = moneyGroups(outstandingQuotes, (row) => row);
-  const currencies = [...new Set([...pipelineByCurrency, ...wonByCurrency, ...quoteByCurrency]
-    .map((row) => row.currency))].sort();
+  const currencies = [...new Set([...eligibleOpportunities, ...proposalRows]
+    .map((row) => row.currency).filter(Boolean))].sort();
   const byCurrency = currencies.map((currency) => {
-    const pipeline = pipelineByCurrency.find((row) => row.currency === currency);
-    const won = wonByCurrency.find((row) => row.currency === currency);
-    const quotes = quoteByCurrency.find((row) => row.currency === currency);
+    const group = (key) => opportunityGroups[key].find((row) => row.currency === currency);
+    const open = group('open'); const won = group('won'); const lost = group('lost');
+    const proposals = Object.fromEntries(DASHBOARD_PROPOSAL_STATUSES.flatMap((status) => {
+      const items = proposalsByStatus[status].filter((row) => row.currency === currency);
+      return [[`${status}Value`, dashboardTotal(items)], [`${status}Count`, items.length]];
+    }));
     return {
-      currency, value: pipeline ? pipeline.valueMinor : 0, pipelineValue: pipeline ? pipeline.valueMinor : 0,
-      weightedPipeline: pipeline ? pipeline.weightedValueMinor : 0,
-      wonValue: won ? (result.prepared.sales.some(row => row.currency === currency && netMinor(row._version?.net_minor) === null) ? null : won.netMinor) : 0,
-      outstandingQuoteValue: quotes ? (outstandingQuotes.some(row => row.currency === currency && row.netMinor === null) ? null : quotes.netMinor) : 0,
-      unavailableCount: pipeline?.unavailableCount || 0,
+      currency, value: open ? open.valueMinor : 0, pipelineValue: open ? open.valueMinor : 0,
+      weightedPipeline: open ? open.weightedValueMinor : 0, openCount: open?.count || 0,
+      wonValue: won ? won.valueMinor : 0, wonCount: won?.count || 0,
+      lostValue: lost ? lost.valueMinor : 0, lostCount: lost?.count || 0,
+      ...proposals,
+      unavailableCount: [open, won, lost].reduce((sum, row) => sum + (row?.unavailableCount || 0), 0),
     };
   });
   const primary = byCurrency.length === 1 ? byCurrency[0] : null;
+  const countOf = (key) => opportunityGroups[key].reduce((sum, row) => sum + row.count, 0);
   const recentWins = stable(result.prepared.sales).sort((a, b) => dateValue(b.date) - dateValue(a.date)).slice(0, 8)
     .map((row) => ({ ...row, title: row.quoteNumber || 'Commercial sale',
       value: netMinor(result.prepared.sales.find(sale => sale.id === row.id)?._version?.net_minor), moneyBasis: 'net' }));
@@ -511,11 +590,15 @@ export function buildSalesDashboard(data, result, filters = {}) {
   const expectedCloses = matchingCloses.slice(0, 8);
   return {
     summary: {
-      currency: primary?.currency || null, pipelineValue: primary?.pipelineValue ?? null,
-      weightedPipeline: primary?.weightedPipeline ?? null, wonValue: primary?.wonValue ?? null,
-      outstandingQuoteValue: primary?.outstandingQuoteValue ?? null, moneyBasis: 'net',
-      openOpportunities: pipelineByCurrency.reduce((sum, row) => sum + row.count, 0),
-      wonCount: result.prepared.sales.length, outstandingQuotes: outstandingQuotes.length,
+      currency: primary?.currency || null, moneyBasis: 'net',
+      pipelineValue: primary?.pipelineValue ?? null, weightedPipeline: primary?.weightedPipeline ?? null,
+      wonValue: primary?.wonValue ?? null, lostValue: primary?.lostValue ?? null,
+      openOpportunities: countOf('open'), wonCount: countOf('won'), lostCount: countOf('lost'),
+      ...Object.fromEntries(DASHBOARD_PROPOSAL_STATUSES.flatMap((status) => [
+        [`${status}Value`, primary ? primary[`${status}Value`] : null],
+        [`${status}Count`, proposalsByStatus[status].length],
+      ])),
+      outstandingQuotes: outstandingQuotes.length,
     },
     byCurrency, recentActivity, recentWins, expectedCloses, expectedClosesTotal: matchingCloses.length, outstandingQuotes,
   };

@@ -181,6 +181,19 @@ export function OpportunityDialog({ open, onOpenChange, stages, onCreated }) {
   </DialogContent></Dialog>;
 }
 
+function stageTotalEntry(totalsQuery, stageId) {
+  return (totalsQuery.data?.stageTotals || []).find((row) => String(row.stageId) === String(stageId)) || null;
+}
+
+// Net per currency; different currencies are listed separately, never summed.
+function stageTotalLabel(totalsQuery, stageId) {
+  if (totalsQuery.isLoading) return "Loading total…";
+  if (totalsQuery.error) return "Total unavailable";
+  const entry = stageTotalEntry(totalsQuery, stageId);
+  if (!entry || !entry.currencies?.length) return "No value";
+  return entry.currencies.map((row) => netMoney(row.valueMinor, row.currency)).join(" · ");
+}
+
 export function OpportunityCard({ opportunity, onMove, stages, net = false }) {
   const navigate = useNavigate();
   const stageId = opportunity.stage_id || opportunity.stageId || idOf(opportunity.stage);
@@ -223,6 +236,17 @@ export function OpportunitiesList({ destination }) {
     },
     keepPreviousData: true,
   });
+  // Totals cover every matching opportunity, not just the loaded page.
+  const totalsQuery = useQuery({
+    queryKey: ["opportunity-stage-totals", debouncedSearch, stageId, mine],
+    enabled: !archived,
+    queryFn: () => {
+      const params = new URLSearchParams({ stageTotals: "only", search: debouncedSearch, archived: "false" });
+      if (stageId !== "all") params.set("stageId", stageId);
+      if (mine) { params.set("my", "true"); params.set("mine", "true"); }
+      return request(`/api/opportunities?${params}`);
+    },
+  });
   const stageQuery = useQuery({
     queryKey: ["opportunity-settings", "stages"],
     queryFn: () => request("/api/opportunity-settings?resource=stages"),
@@ -250,8 +274,9 @@ export function OpportunitiesList({ destination }) {
       context?.snapshots?.forEach(([key, value]) => qc.setQueryData(key, value));
       toast({ title: error.status === 409 || error.status === 412 ? "Opportunity changed elsewhere" : "Could not move opportunity", description: error.status === 409 || error.status === 412 ? "The latest version has been reloaded. Please try again." : error.message, variant: "destructive" });
     },
-    onSettled: () => qc.invalidateQueries({ queryKey: ["opportunities"] }),
+    onSettled: () => { qc.invalidateQueries({ queryKey: ["opportunities"] }); qc.invalidateQueries({ queryKey: ["opportunity-stage-totals"] }); },
   });
+  const stageTotal = (stage) => stageTotalLabel(totalsQuery, idOf(stage));
   return <div className="space-y-4">
     {destination === "pipeline" && <p className="text-sm text-slate-600">Values exclude tax. Manual values are net estimates; proposal-backed values use recorded net totals. Missing net evidence is shown as unavailable.</p>}
     <div className="flex flex-wrap items-center gap-2">
@@ -272,11 +297,12 @@ export function OpportunitiesList({ destination }) {
            : view === "kanban" && !archived ? <div className="flex snap-x gap-4 overflow-x-auto pb-4">{stages.map((stage) => {
             const rows = opportunities.filter((item) => (item.stage_id || item.stageId || idOf(item.stage)) === idOf(stage));
             return <section key={idOf(stage)} className="w-[290px] shrink-0 snap-start rounded-xl bg-slate-100 p-3" onDragOver={(e) => e.preventDefault()} onDrop={(e) => { const opportunity = opportunities.find((x) => idOf(x) === e.dataTransfer.getData("text/opportunity-id")); if (opportunity) (stage.is_lost || stage.isLost) ? setPendingLossMove({ opportunity, targetStageId: idOf(stage) }) : move.mutate({ opportunity, targetStageId: idOf(stage) }); }}>
-              <div className="mb-3 flex items-center justify-between"><div className="flex items-center gap-2"><span className="h-2.5 w-2.5 rounded-full" style={{ backgroundColor: stage.color || "#64748b" }} /><h3 className="font-semibold">{nameOf(stage)}</h3></div><Badge variant="secondary">{rows.length}</Badge></div>
+              <div className="mb-3 flex items-center justify-between"><div className="flex items-center gap-2"><span className="h-2.5 w-2.5 rounded-full" style={{ backgroundColor: stage.color || "#64748b" }} /><h3 className="font-semibold">{nameOf(stage)}</h3></div><div className="flex items-center gap-2"><span className="text-right text-xs font-medium text-slate-600" data-testid="stage-total">{stageTotal(stage)}</span><Badge variant="secondary" title={stageTotalEntry(totalsQuery, idOf(stage)) ? "Matching opportunities in this stage" : "Loaded opportunities"}>{stageTotalEntry(totalsQuery, idOf(stage))?.count ?? rows.length}</Badge></div></div>
               <div className="space-y-3">{rows.map((item) => <OpportunityCard key={idOf(item)} opportunity={item} stages={stages} net={destination === "pipeline"} />)}</div>
             </section>;
           })}</div>
-             : <Card className="overflow-hidden"><div className="overflow-x-auto"><table className="w-full text-sm">
+             : <>{!archived && <div className="flex snap-x gap-3 overflow-x-auto pb-1" aria-label="Stage totals">{stages.map((stage) => { const entry = stageTotalEntry(totalsQuery, idOf(stage)); return <div key={idOf(stage)} className="w-[200px] shrink-0 snap-start rounded-lg border bg-white px-3 py-2"><div className="flex items-center justify-between gap-2"><span className="flex min-w-0 items-center gap-2"><span className="h-2 w-2 shrink-0 rounded-full" style={{ backgroundColor: stage.color || "#64748b" }} /><span className="truncate text-sm font-medium">{nameOf(stage)}</span></span><Badge variant="secondary">{entry ? entry.count : totalsQuery.isLoading ? "…" : 0}</Badge></div><p className="mt-1 text-xs font-medium text-slate-600" data-testid="stage-total">{stageTotal(stage)}</p></div>; })}</div>}
+             <Card className="overflow-hidden"><div className="overflow-x-auto"><table className="w-full text-sm">
                <thead className="bg-slate-50 text-left text-xs uppercase text-slate-500"><tr>
                  <th className="px-4 py-3">Opportunity</th><th className="px-4 py-3">Organisation</th><th className="px-4 py-3">Stage</th><th className="px-4 py-3">Owner</th>
                  <th className="px-4 py-3 text-right" title={destination === "pipeline" ? undefined : "Sum of confirmed converted proposals, excluding VAT"}>{destination === "pipeline" ? "Net value (excluding tax)" : "Converted"}</th>
@@ -291,9 +317,9 @@ export function OpportunitiesList({ destination }) {
                  {destination !== "pipeline" && <td className="px-4 py-3 text-right">{item.value_minor == null && item.value == null ? "—" : money(opportunityValue(item), item.currency)}</td>}
                  <td className="px-4 py-3">{date(archived ? item.archived_at : item.expected_close_date || item.expectedCloseDate)}</td>
                </tr>)}</tbody>
-             </table></div></Card>}
+             </table></div></Card></>}
     {view === "table" && pages > 1 && <div className="flex items-center justify-between text-sm text-slate-500"><span>{total} opportunities · Page {page} of {pages}</span><div className="flex gap-2"><Button variant="outline" size="icon" disabled={page <= 1} onClick={() => setPage(page - 1)}><ChevronLeft className="h-4 w-4" /></Button><Button variant="outline" size="icon" disabled={page >= pages} onClick={() => setPage(page + 1)}><ChevronRight className="h-4 w-4" /></Button></div></div>}
-    <OpportunityDialog open={createOpen} onOpenChange={setCreateOpen} stages={stages} onCreated={(created) => { qc.invalidateQueries({ queryKey: ["opportunities"] }); if (idOf(created)) navigate(`/sales/opportunities/${idOf(created)}`); }} />
+    <OpportunityDialog open={createOpen} onOpenChange={setCreateOpen} stages={stages} onCreated={(created) => { qc.invalidateQueries({ queryKey: ["opportunities"] }); qc.invalidateQueries({ queryKey: ["opportunity-stage-totals"] }); if (idOf(created)) navigate(`/sales/opportunities/${idOf(created)}`); }} />
     <LossReasonDialog open={Boolean(pendingLossMove)} onOpenChange={(open) => !open && setPendingLossMove(null)} reasons={arr(lossReasonsQuery.data)} onConfirm={(lossReasonId) => { move.mutate({ ...pendingLossMove, lossReasonId }); setPendingLossMove(null); }} />
   </div>;
 }

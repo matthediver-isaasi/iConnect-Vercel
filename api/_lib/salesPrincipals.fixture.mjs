@@ -59,6 +59,10 @@ export function salesPrincipalFixture() {
         }
         return q;
       },
+      ilike(k, pattern) {
+        const needle = String(pattern).replaceAll('%', '').toLowerCase();
+        selected = selected.filter(row => String(row[k] ?? '').toLowerCase().includes(needle)); return q;
+      },
       order() { return q; },
       limit(n) { selected = selected.slice(0, n); return q; },
       range(a, b) { selected = selected.slice(a, b + 1); return Promise.resolve(result()); },

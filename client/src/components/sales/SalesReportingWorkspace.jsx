@@ -4,7 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 import {
   AlertTriangle, ArrowRight, CalendarClock, ChevronLeft, ChevronRight,
   CircleDollarSign, Download, FileText, Loader2, RefreshCw, Save, Target,
-  TrendingUp, Trophy,
+  TrendingUp, Trophy, XCircle, CheckCircle2, Send,
 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -87,6 +87,22 @@ function ActivityList({ title, rows, emptyText, controls, total, query, quoteRow
   </CardContent></Card>;
 }
 
+// Two KPI rows: opportunity values only, then proposal values only (one card per current status).
+function dashboardKpiRows(naming) {
+  return [
+    { key: "opportunities", cards: [
+      { key: "open", title: "Open", value: "pipelineValue", count: "openOpportunities", rowCount: "openCount", noun: ["opportunity", "opportunities"], icon: TrendingUp },
+      { key: "weighted", title: "Weighted", value: "weightedPipeline", icon: Target },
+      { key: "won", title: "Won", value: "wonValue", count: "wonCount", noun: ["opportunity", "opportunities"], icon: Trophy },
+      { key: "lost", title: "Lost", value: "lostValue", count: "lostCount", noun: ["opportunity", "opportunities"], icon: XCircle },
+    ] },
+    { key: "proposals", cards: ["issued", "sent", "accepted", "converted"].map((status) => ({
+      key: status, title: titleCase(status), value: `${status}Value`, count: `${status}Count`, noun: [String(naming.singular).toLowerCase(), String(naming.plural).toLowerCase()],
+      icon: status === "converted" ? CircleDollarSign : status === "accepted" ? CheckCircle2 : status === "sent" ? Send : FileText,
+    })) },
+  ];
+}
+
 export function SalesDashboard() {
   const naming = useQuoteNaming();
   const [applied, setApplied] = useState({ expectedCloseFrom: "", expectedCloseTo: "", expectedCloseSort: "asc" });
@@ -113,19 +129,19 @@ export function SalesDashboard() {
     <div className="flex gap-2"><Button type="submit" size="sm">Apply</Button><Button type="button" variant="outline" size="sm" onClick={() => { setRange({ from: "", to: "" }); setRangeError(""); setApplied((previous) => ({ ...previous, expectedCloseFrom: "", expectedCloseTo: "" })); }}>Clear</Button></div>
     <p className="text-xs text-slate-500" role="status">Applied range: {applied.expectedCloseFrom || applied.expectedCloseTo ? `${applied.expectedCloseFrom ? formatDashboardDate(applied.expectedCloseFrom) : "Any date"} – ${applied.expectedCloseTo ? formatDashboardDate(applied.expectedCloseTo) : "Any date"}` : "Today onwards"}</p>
   </form>;
-  const cards = [
-    ["Open pipeline", summary.pipelineValue ?? summary.openPipeline ?? summary.pipeline_value, TrendingUp, summary.openOpportunities != null ? `${summary.openOpportunities} opportunities` : null],
-    ["Weighted pipeline", summary.weightedPipeline ?? summary.weightedValue ?? summary.weighted_pipeline, Target, null],
-    ["Won", summary.wonValue ?? summary.wonRevenue ?? summary.won_value, Trophy, summary.wonCount != null ? `${summary.wonCount} won` : null],
-    [`Outstanding ${naming.plural}`, summary.outstandingQuoteValue ?? summary.quoteValue ?? summary.outstanding_quotes_value, FileText, summary.outstandingQuotes ?? list(data.outstandingQuotes).length],
-  ];
+  const counted = (count, noun) => count != null ? `${count} ${Number(count) === 1 ? noun[0] : noun[1]}` : null;
+  const kpiRows = dashboardKpiRows(naming);
+  const proposalHeading = naming.plural;
   return <div className="space-y-5">
-    <p className="text-sm text-slate-600">All monetary values are net, excluding tax. Manual opportunity values are net estimates; unavailable net evidence is not counted as zero.</p>
+    <p className="text-sm text-slate-600">All monetary values are net, excluding tax. Manual opportunity values are net estimates; unavailable net evidence is not counted as zero. Archived records are excluded.</p>
     {query.isLoading && <p className="text-sm text-slate-500" role="status">Loading sales data…</p>}
     {data.definitions?.description && <p className="rounded-lg border border-blue-100 bg-blue-50 p-3 text-sm text-blue-900">{reportLabel(data.definitions.description, naming)}</p>}
-    <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">{cards.map(([name, value, icon, hint]) => <SummaryCard key={name} title={`${name} (net)`} value={summary.currency ? netMoney(value, summary.currency) : "By currency"} icon={icon} hint={hint} />)}</div>
+    {kpiRows.map((row) => <section key={row.key} aria-label={row.key === "opportunities" ? "Opportunities" : proposalHeading} className="space-y-2">
+      <h2 className="text-sm font-semibold uppercase tracking-wide text-slate-500">{row.key === "opportunities" ? "Opportunities" : proposalHeading}</h2>
+      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">{row.cards.map((card) => <SummaryCard key={card.key} title={`${card.title} (net)`} value={summary.currency ? netMoney(summary[card.value], summary.currency) : "By currency"} icon={card.icon} hint={card.count ? counted(summary[card.count], card.noun) : null} />)}</div>
+    </section>)}
     {currencyRows.length > 0 && <Card><CardHeader><CardTitle className="text-base">Pipeline by currency</CardTitle></CardHeader><CardContent className="space-y-4">{currencyRows.map((row, index) => {
-      return <div key={row.currency || index} className="rounded-lg border p-3"><p className="font-medium">{row.currency || "Unspecified"}</p><dl className="mt-2 grid gap-2 text-sm sm:grid-cols-2">{[["Open pipeline", row.pipelineValue], ["Weighted pipeline", row.weightedPipeline], ["Won", row.wonValue], [`Outstanding ${naming.plural}`, row.outstandingQuoteValue]].map(([name, amount]) => <div key={name}><dt className="text-slate-500">{name} (net)</dt><dd>{netMoney(amount, row.currency)}</dd></div>)}</dl></div>;
+      return <div key={row.currency || index} className="rounded-lg border p-3"><p className="font-medium">{row.currency || "Unspecified"}</p>{kpiRows.map((group) => <div key={group.key} className="mt-2"><p className="text-xs font-semibold uppercase tracking-wide text-slate-500">{group.key === "opportunities" ? "Opportunities" : proposalHeading}</p><dl className="mt-1 grid gap-2 text-sm sm:grid-cols-2 xl:grid-cols-4">{group.cards.map((card) => <div key={card.key}><dt className="text-slate-500">{card.title} (net)</dt><dd>{netMoney(row[card.value], row.currency)}{card.count && row[card.rowCount || card.count] != null && <span className="text-xs text-slate-500">{" · "}{counted(row[card.rowCount || card.count], card.noun)}</span>}</dd></div>)}</dl></div>)}</div>;
     })}</CardContent></Card>}
     <div className="grid gap-5 xl:grid-cols-2"><div className="min-w-0 space-y-5"><ActivityList title="Expected closes" rows={data.expectedCloses} emptyText={query.isFetching ? "Waiting for expected closes." : "No expected closes match this range."} controls={expectedCloseControls} total={data.expectedClosesTotal} query={query} /><SalesRecentActivity rows={data.recentActivity} query={query} /></div><div className="min-w-0 space-y-5"><ActivityList title="Recent wins" rows={data.recentWins} emptyText="No recent wins." /><OpportunityTaskProgress /></div></div>
     <OutstandingProposalSummary rows={list(data.outstandingQuotes)} total={summary.outstandingQuotes ?? list(data.outstandingQuotes).length} />
