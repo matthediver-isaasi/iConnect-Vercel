@@ -78,7 +78,29 @@ test('static pages exist, are self-contained and link to each other', () => {
   assert.match(privacy, /href="\/checkin-app\/support"/);
   assert.match(support, /href="\/checkin-app\/privacy"/);
   assert.match(privacy, /camera/i);
-  assert.match(privacy, /OWNER TO SUPPLY/);
   assert.match(support, /Settings/);
   assert.match(support, /Lost or stolen device/);
+});
+
+test('owner-confirmed policy facts are filled and no placeholders remain', () => {
+  const privacy = readFileSync(new URL('../client/public/checkin-app/privacy.html', import.meta.url), 'utf8');
+  const support = readFileSync(new URL('../client/public/checkin-app/support.html', import.meta.url), 'utf8');
+  for (const html of [privacy, support]) {
+    assert.doesNotMatch(html, /OWNER TO SUPPLY|owner-placeholder|\[[A-Z ]{6,}/);
+    assert.match(html, /hello@isaasi\.co\.uk/);
+  }
+  assert.match(privacy, /Last updated: \d{1,2} [A-Z][a-z]+ \d{4}/);
+  assert.match(privacy, /isaasi Ltd/);
+  assert.match(privacy, /124–128 City Road, London, EC1V 2NX, United Kingdom/);
+  assert.match(privacy, /controls its own attendee and staff data/);
+  assert.match(privacy, /Washington, D\.C\., United States/);
+  assert.match(privacy, /Frankfurt, Germany/);
+  assert.match(privacy, /No other provider receives data or logs/);
+  assert.match(privacy, /Standard Contractual Clauses/);
+  assert.match(privacy, /UK GDPR/);
+  assert.match(privacy, /Information Commissioner's Office \(ICO\)/);
+  assert.match(privacy, /client organisation's retention policy and instructions/);
+  assert.match(privacy, /log retention of the Vercel and Supabase services/);
+  assert.match(privacy, /Sign-in and security records: [^<]*not currently deleted automatically/);
+  assert.match(support, /We aim to respond within two UK working days\./);
 });

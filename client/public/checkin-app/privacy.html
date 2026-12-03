@@ -1,29 +1,29 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Privacy policy – iConnect Check-In app</title>
 <meta name="description" content="Privacy policy for the iConnect Check-In staff app for iPhone and iPad.">
-<style>body{font:1rem/1.6 system-ui,sans-serif;max-width:50rem;margin:3rem auto;padding:0 1rem;color:#172536}h1{line-height:1.25}h2{margin-top:2rem}a{color:#174b72}table{border-collapse:collapse;width:100%}th,td{padding:.6rem;border:1px solid #ccd3da;text-align:left;vertical-align:top}.owner-placeholder{background:#fff3c4;border:1px dashed #b38600;padding:0 .25rem;font-weight:600}</style></head><body>
+<style>body{font:1rem/1.6 system-ui,sans-serif;max-width:50rem;margin:3rem auto;padding:0 1rem;color:#172536}h1{line-height:1.25}h2{margin-top:2rem}a{color:#174b72}table{border-collapse:collapse;width:100%}th,td{padding:.6rem;border:1px solid #ccd3da;text-align:left;vertical-align:top}</style></head><body>
 <main>
 <h1>Privacy policy – iConnect Check-In app</h1>
 <p>This policy covers only the <strong>iConnect Check-In</strong> app for iPhone and iPad. Authorised staff of organisations that use iConnect use the app to check in attendees at in-person events. It does not replace the privacy policy of any organisation's website or event, or the iConnect platform's general terms.</p>
-<p>Last updated: <span class="owner-placeholder">[OWNER TO SUPPLY: date]</span></p>
+<p>Last updated: 3 December 2026</p>
 
 <h2>Who is responsible</h2>
-<p>The app is provided by <span class="owner-placeholder">[OWNER TO SUPPLY: legal entity name and registered address]</span> ("we"). Each organisation that uses iConnect decides which events, attendees and staff accounts it manages.</p>
-<p><span class="owner-placeholder">[OWNER TO SUPPLY: controller/processor roles: for example, the organisation is the controller of its attendee and staff data and we act as its processor, and we are the controller for app security and server logs]</span></p>
-<p>Privacy contact: <span class="owner-placeholder">[OWNER TO SUPPLY: privacy contact email and postal address]</span></p>
+<p>The app is provided by <strong>isaasi Ltd</strong>, 124–128 City Road, London, EC1V 2NX, United Kingdom ("we"). Each organisation that uses iConnect decides which events, attendees and staff accounts it manages.</p>
+<p>Each client organisation controls its own attendee and staff data. We process that data on the organisation's behalf and on its instructions. We are responsible (as controller) for our own service-security data and logs.</p>
+<p>Privacy contact: <a href="mailto:hello@isaasi.co.uk">hello@isaasi.co.uk</a>, or by post to isaasi Ltd, 124–128 City Road, London, EC1V 2NX, United Kingdom.</p>
 
 <h2>Who can use the app</h2>
 <p>The app is for staff who already have an iConnect account with check-in permission. You cannot create an account in the app, buy tickets in it, or use it as an attendee. Accounts are set up by your organisation.</p>
 
 <h2>What the app uses and why</h2>
 <table><thead><tr><th>Information</th><th>What happens</th><th>Why</th></tr></thead><tbody>
-<tr><td>Staff login email and password</td><td>Sent securely (HTTPS) to iConnect when you sign in. The password is checked on our servers and is never saved on your device. If you belong to more than one organisation, the app keeps it in memory only until you choose one. We record sign-in attempts (email, organisation, success or failure, time) for security and to lock out repeated failed attempts.</td><td>To sign you in and protect accounts.</td></tr>
+<tr><td>Staff login email and password</td><td>Sent securely (HTTPS) to iConnect when you sign in. The password is checked on our servers and is never saved on your device. If you belong to more than one organisation, the app keeps it in memory only until you choose one. Our servers keep the time of your last successful sign-in and a count of failed attempts, which is used to lock the account for 15 minutes after five failures in a row. Server logs can also record the email and organisation of sign-in requests.</td><td>To sign you in and protect accounts.</td></tr>
 <tr><td>Session token</td><td>After sign-in, our servers issue a random session token. The app stores it, with your name, email and organisation, in the device's secure storage (iOS Keychain). Our servers keep the session until it expires (normally after seven days) or you sign out.</td><td>To keep you signed in and check your permissions on every request.</td></tr>
 <tr><td>Organisation, event and attendee information</td><td>The app downloads the organisation's events and sessions, attendance totals, and the details of the attendee you scan. This can include name, email, ticket, booking, session, dietary, allergy and accessibility information, and notes or flags the organisation has recorded. These details are shown on screen and held in the app's memory only while it is running. They are not saved to the device.</td><td>So staff can identify the attendee and meet their needs at the door.</td></tr>
 <tr><td>Check-in actions</td><td>When you mark an attendee as arrived, or undo a check-in, our servers record the time and which staff member did it. For undo, the reason you type is also recorded.</td><td>To keep an accurate attendance record and audit trail for the organisation.</td></tr>
 <tr><td>Camera</td><td>The camera is used only to read QR codes. Each code is decoded on the device, and only the code's text is sent to iConnect so the attendee or print station can be looked up. The app does not take photos, record video or audio, or save or upload camera images. The app does not use the microphone or the photo library.</td><td>To scan attendee check-in codes and desk Print Station codes.</td></tr>
 <tr><td>Print Station choice (where badge printing is used)</td><td>The station you choose is saved on the device for that organisation and event, so a shared desk device stays on its station. This is kept after sign-out and contains no credentials. The selected station is sent with check-in and print requests. Any reprint reason you type is recorded with your name, the time and the station.</td><td>To send name badges to the right desk printer and keep a print record.</td></tr>
-<tr><td>Server and hosting logs</td><td>Like most online services, our servers and hosting providers automatically log requests. Logs can include IP address, device and app information, time, the address requested (which can include a scanned code) and errors.</td><td>To run, secure and fix the service.</td></tr>
+<tr><td>Server and hosting logs</td><td>Like most online services, our servers and our hosting and database providers (Vercel and Supabase) automatically log requests. Logs can include IP address, device and app information, time, the address requested (which can include a scanned code) and errors.</td><td>To run, secure and fix the service.</td></tr>
 </tbody></table>
 
 <h2>What the app does not do</h2>
@@ -35,14 +35,15 @@
 </ul>
 
 <h2>Service providers</h2>
-<p>iConnect uses hosting, database and logging providers to run the service. They process data on our instructions. <span class="owner-placeholder">[OWNER TO SUPPLY: list of providers and the countries where data is processed, plus international transfer safeguards]</span></p>
+<p>iConnect uses two service providers to run the service, and they process data on our instructions. No other provider receives data or logs from the app. Vercel runs our server functions in Washington, D.C., United States, and Supabase hosts our database in Frankfurt, Germany.</p>
+<p>We use Vercel (server processing in the United States) and Supabase (database hosted in Frankfurt, Germany). Where personal data is transferred outside the UK or European Economic Area, we rely on the safeguards in our providers' data processing agreements, such as Standard Contractual Clauses and any applicable UK transfer addendum.</p>
 
 <h2>How long information is kept</h2>
 <ul>
-<li>Session tokens: until they expire (normally seven days) or you sign out. Signing out removes the token from the device and asks the server to end the session. If the device is offline, the server session lasts until it expires.</li>
-<li>Attendance, undo and print records: <span class="owner-placeholder">[OWNER TO SUPPLY: retention period, or "as set by each organisation"]</span></li>
-<li>Sign-in and security records: <span class="owner-placeholder">[OWNER TO SUPPLY: retention period]</span></li>
-<li>Server and hosting logs: <span class="owner-placeholder">[OWNER TO SUPPLY: retention period]</span></li>
+<li>Session tokens: until they expire (normally seven days) or you sign out. Signing out removes the token from the device and asks the server to end the session. If the device is offline, the server session lasts until it expires. An expired session cannot be used again.</li>
+<li>Attendance, check-in undo and badge-print records: kept according to the client organisation's retention policy and instructions.</li>
+<li>Sign-in and security records: the last successful sign-in time and the failed-attempt count are stored with your staff account and replaced at each sign-in; they are kept while the account exists. Where your account is a member account of the organisation, a record of each successful sign-in (time, organisation and sign-in method) may also be kept with the organisation's membership records. We have not set a fixed deletion period for these records, and they are not currently deleted automatically. Sign-in requests in server logs follow the server and hosting log retention below.</li>
+<li>Server and hosting logs: we do not set a separate period. They are kept according to the log retention of the Vercel and Supabase services and plans we use.</li>
 </ul>
 
 <h2>Your choices and rights</h2>
@@ -50,7 +51,8 @@
 <li>You can turn camera access off or on at any time in iOS Settings → iConnect Check-In → Camera. Scanning will not work without it.</li>
 <li>Signing out clears your session from the device. Deleting the app removes its data, though iOS can keep Keychain items after the app is deleted. Sign out first if you want to be sure.</li>
 <li>Staff accounts are created and removed by your organisation. Ask your organisation's iConnect administrator to remove your access.</li>
-<li>Attendees and staff can ask to access, correct or delete their information. Contact the organisation that runs the event, or our privacy contact above. <span class="owner-placeholder">[OWNER TO SUPPLY: applicable law, for example UK GDPR, and the right to complain to a supervisory authority such as the ICO]</span></li>
+<li>Attendees and staff can ask to access, correct or delete their information. Contact the organisation that runs the event, or our privacy contact above.</li>
+<li>We process personal data in accordance with UK data protection law, including the UK GDPR. If you are unhappy with how your information has been handled, you can complain to the Information Commissioner's Office (ICO) at <a href="https://ico.org.uk">ico.org.uk</a>. If you are in the EU, you can also contact your local data protection authority.</li>
 </ul>
 
 <h2>Children</h2>

@@ -38,3 +38,12 @@ sign-in-free policy/support URLs reachable inside the app regardless of API over
 **How to apply:** Keep new mobile source files inside the release allowlist and
 its tests; never generate the app icon — request the owner's file. Policy facts
 only the owner knows stay as visible `[OWNER TO SUPPLY]` placeholders.
+
+Owner policy answers were filled on 3 Dec 2026 (isaasi Ltd; Vercel + Supabase
+only). Sign-in/security retention had no owner-defined period, so the page
+describes what code keeps and says it is not automatically deleted.
+
+**Why:** Policy text must match real behaviour; inventing a period would be false.
+
+**How to apply:** If retention behaviour changes (e.g. a purge of login
+evidence or expired sessions), update the privacy page in the same change.

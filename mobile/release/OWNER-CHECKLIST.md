@@ -3,31 +3,50 @@
 Prepared 30 November 2026; updated 3 December 2026. **HOLD: no build,
 submission or release authorized.** On 3 December 2026 the owner reported that
 an Apple Developer account now exists and chose to publish from a **separate
-mobile-only Replit project**. No App Store Connect app record exists yet.
-All unchecked items below are outstanding, not implied passes.
+mobile-only Replit project**. Later the same day the owner reported that the
+App Store Connect app record now exists, with **Manually release this version**
+set and App Distribution Methods set to **Public** (Apple School Manager volume
+purchase option off). These are settings only: they do not authorize a build,
+submission or release. All unchecked items below are outstanding, not implied
+passes.
 
 ## What is done in code (3 December 2026)
 
 | Item | State |
 | --- | --- |
-| Privacy policy page | `https://iconn.app/checkin-app/privacy`: written from the source audit; **owner placeholders remain** (see below) |
-| Support page | `https://iconn.app/checkin-app/support`: written; **support email and response times are placeholders** |
+| Privacy policy page | `https://iconn.app/checkin-app/privacy`: written from the source audit and **filled with the owner's answers (3 December 2026)**; no placeholders remain (see below) |
+| Support page | `https://iconn.app/checkin-app/support`: written; support email `hello@isaasi.co.uk` and "within two UK working days" response time filled (3 December 2026) |
 | Public access | Static pages, no sign-in, served on `iconn.app`/`www.iconn.app` only, to browsers and crawlers; tenant sites and the apex landing page unchanged. Live only after this change is merged **and** the website is deployed |
 | In-app privacy/support access | Links on the login screen and on the event list after sign-in |
 | Backend endpoints | mobile-login, mobile-logout, event-checkin (incl. print actions) and Print Stations admin API **exist in source**. Deployment on `iconn.app` is **not verified**; the owner must check it |
 | App icon / splash | **Owner's artwork in place** (icon 1024×1024 opaque; splash photo, `cover`). Check appearance on real devices |
 | Mobile-only source copy | Regenerated and checked: 35 allowlisted files (see VERIFICATION.md) |
 
-### Placeholders only the owner can fill
+### Policy answers (owner-confirmed 3 December 2026)
 
-On the privacy page: legal entity name and registered address; privacy contact
-email/postal address; controller/processor roles; service providers and
-processing countries/transfer safeguards; retention for attendance/undo/print
-records, sign-in/security records and server logs; applicable law and
-complaint authority; "Last updated" date. On the support page: support email
-and response times. They are highlighted as `[OWNER TO SUPPLY: …]` in
-`client/public/checkin-app/privacy.html` and `support.html`. Do not enter the
-URLs in App Store Connect until none remain and the pages are live.
+Filled on the pages: provider isaasi Ltd (124–128 City Road, London, EC1V 2NX,
+United Kingdom); privacy and support contact hello@isaasi.co.uk; response time
+"within two UK working days"; client organisations control attendee/staff data
+and isaasi Ltd processes it for them, while being controller of its own
+service-security data and logs; providers Vercel (server functions in
+Washington, D.C., USA) and Supabase (database in Frankfurt, Germany) only, with
+the approved transfer-safeguard wording; UK GDPR / ICO wording; attendance,
+undo and print records kept per the client organisation's retention policy;
+server and hosting logs kept per Vercel and Supabase log retention; "Last
+updated" 3 December 2026.
+
+**Sign-in and security records** (owner had no defined period) were written
+from the code, not invented: the account's last-sign-in time and failed-attempt
+count/15-minute lock are stored on the credential record and overwritten at
+each sign-in; for member-level staff, each successful mobile sign-in can also
+create a member login-evidence row (time, organisation, method), and no code
+deletes those rows; sign-in requests appear in server logs. The page states
+that no fixed deletion period is set and these records are not currently
+deleted automatically. If the owner later sets a period, update the page and
+implement the deletion first. Whether the login-evidence table is installed
+in production was not checked here.
+
+Do not enter the URLs in App Store Connect until the pages are live.
 
 ## Owner walkthrough: mobile-only project → App Store Connect → Replit publishing
 
@@ -35,8 +54,8 @@ Every step below is an owner action. Stop at any step that does not match.
 
 **A. Produce the reviewed source copy (in this website project, after merge)**
 
-1. Make sure the privacy/support placeholders above are filled. (The owner's
-   icon and splash are already in `mobile/assets/`.)
+1. The privacy/support answers are filled (3 December 2026). Re-read both pages
+   before continuing. (The owner's icon and splash are already in `mobile/assets/`.)
 2. In the Shell, from the project root, remove any old copy and generate a new one:
    `rm -rf generated-artifacts/ios-release-source && node mobile/scripts/release-source.mjs --write`
    It prints a manifest of every file with its SHA-256. Expect about 35 files:
@@ -65,15 +84,16 @@ Every step below is an owner action. Stop at any step that does not match.
 
 **C. Create the App Store Connect record (owner, in App Store Connect)**
 
-8. Certificates, Identifiers & Profiles: register the explicit App ID
-   **`app.iconn.checkin`** if the publishing flow does not do it for you.
-9. App Store Connect → Apps → **+ New App**: platform iOS, name
-   **iConnect Check-In**, primary language, bundle ID **app.iconn.checkin**,
-   your own SKU (any internal text), full access for your team.
-10. Pricing and Availability → App Distribution Methods: **Public** (this is the
-    required start for Apple's unlisted process, **not** permission to release).
-11. When the version page exists: App Store Version Release → **Manually
-    release this version**. Save and re-check it after every upload.
+8. **Done by owner (3 December 2026):** the app record exists. Confirm it uses
+   the explicit App ID **`app.iconn.checkin`** and record its Apple app ID privately.
+9. **Done by owner (3 December 2026):** App Store Connect app record created.
+   Check platform iOS, name **iConnect Check-In** and bundle ID
+   **app.iconn.checkin**.
+10. **Done by owner (3 December 2026):** App Distribution Methods set to
+    **Public**, with the Apple School Manager volume purchase option off. This
+    is the required start for Apple's unlisted process, **not** permission to release.
+11. **Done by owner (3 December 2026):** App Store Version Release →
+    **Manually release this version**. Re-check it after every upload.
 12. App Information / App Privacy: Privacy Policy URL
     `https://iconn.app/checkin-app/privacy`, Support URL
     `https://iconn.app/checkin-app/support`, only once both pages are live and
@@ -94,9 +114,10 @@ Every step below is an owner action. Stop at any step that does not match.
 
 ### Approvals still outstanding
 
-- Filled privacy/support placeholders and their deployment on `iconn.app`.
+- Deployment of the filled privacy/support pages on `iconn.app` (and a
+  sign-in retention period, if the owner later wants one).
 - Confirmation that production `iconn.app` serves the mobile and Print Station endpoints.
-- Creation of the mobile-only project and the App Store Connect record.
+- Creation of the mobile-only project.
 - Screenshots, listing copy, App Privacy and export-compliance answers.
 - Reviewer staff account and synthetic event/QR fixtures.
 - Each signed build, TestFlight pilot, App Review submission, unlisted request
@@ -110,7 +131,8 @@ Every step below is an owner action. Stop at any step that does not match.
 - [ ] Confirm Account Holder/Admin/App Manager access for App Store Connect
   distribution and release controls; verify certificate/profile permissions
   required by Launch with the team's administrator.
-- [ ] Inspect whether an App Store Connect record already exists for
+- [ ] Owner reports the App Store Connect record now exists (3 December 2026)
+  with manual release and Public distribution set. Confirm it is for
   **app.iconn.checkin**; record its numeric Apple app ID and team ID in a private
   release record. Verify name, version/build history, current visibility,
   countries, price and any prior private distribution.
@@ -190,8 +212,8 @@ Every step below is an owner action. Stop at any step that does not match.
   If the builder cannot satisfy Apple, stop and obtain a scoped upgrade decision.
 - [x] Owner supplied the branded 1024×1024 opaque icon and splash
   (3 December 2026). Still check both on real iPhone/iPad builds.
-- [ ] Fill the privacy/support page placeholders, deploy the website and open
-  both URLs on a phone without signing in.
+- [x] Privacy/support page answers filled (3 December 2026).
+- [ ] Deploy the website and open both URLs on a phone without signing in.
 - [ ] Provision a synthetic event with badge printing on, at least two Print
   Stations with paired test/mock hubs, a printable desk QR code per station and
   a station-required setting; run the Print Station rows in
@@ -286,10 +308,10 @@ switch to searchable public distribution, private-business distribution or ad-ho
 | Item | State |
 | --- | --- |
 | Apple team/account access | Owner reports account exists (3 Dec 2026); roles/agreements unverified |
-| Apple app record / build history | None exists yet (owner, 3 Dec 2026) |
+| Apple app record / build history | Record exists (owner, 3 Dec 2026); manual release set; distribution Public, Apple School Manager volume option off; no builds |
 | Publishing boundary | Owner chose a separate mobile-only Replit project; not yet created |
 | Expo project UUID / owner / legacy Launch support | Unverified; placeholder removed |
-| Support/privacy pages and in-app links | Written; owner placeholders to fill; live after merge + deploy |
+| Support/privacy pages and in-app links | Written and filled with owner answers (3 Dec 2026); sign-in retention stated from code (no fixed period); live only after merge + deploy |
 | Artwork | Owner-supplied icon and splash in place; device appearance not checked |
 | Screenshots | Not captured |
 | Reviewer access and synthetic event/QR fixtures | Not provisioned |
