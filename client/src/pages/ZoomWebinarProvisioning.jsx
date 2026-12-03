@@ -528,6 +528,8 @@ export default function ZoomWebinarProvisioning() {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['/api/zoom/meetings'] });
       toast.success('Meeting updated successfully');
+      queryClient.invalidateQueries({ queryKey: ['zoom_meeting'] });
+      queryClient.invalidateQueries({ queryKey: ['event-zoom-evidence'] });
       setShowMeetingEditDialog(false);
       setEditingMeeting(null);
       resetMeetingForm();
@@ -585,7 +587,8 @@ export default function ZoomWebinarProvisioning() {
         agenda: meetingFormData.agenda,
         start_time: startTimeLocal,
         duration_minutes: meetingFormData.duration_minutes,
-        timezone: meetingFormData.timezone
+        timezone: meetingFormData.timezone,
+        registration_required: meetingFormData.registration_required
       }
     });
   };
@@ -2360,7 +2363,8 @@ export default function ZoomWebinarProvisioning() {
                 <p id="meeting-registration-help" className="text-sm text-slate-500">
                   Attendees must register with Zoom before joining. Registrations are approved automatically.
                   Without registration Zoom does not report most attendees' emails, so tracked attendance cannot be matched to bookings automatically.
-                  Bookers are registered automatically only for a meeting linked to the whole event, not for agenda items.
+                  Confirmed bookers are registered automatically for whole-event and agenda-item meetings.
+                  For agenda items, only bookings confirmed after registration is enabled are registered.
                 </p>
               </div>
               <Switch
@@ -2594,6 +2598,27 @@ export default function ZoomWebinarProvisioning() {
                 value={meetingFormData.duration_minutes}
                 onChange={(e) => setMeetingFormData(prev => ({ ...prev, duration_minutes: parseInt(e.target.value) || 60 }))}
                 data-testid="input-edit-meeting-duration"
+              />
+            </div>
+
+            <div className="flex items-start justify-between gap-4 p-4 bg-slate-50 rounded-lg">
+              <div>
+                <Label htmlFor="edit-meeting-registration">Require Registration</Label>
+                <p id="edit-meeting-registration-help" className="text-sm text-slate-500">
+                  Attendees must register with Zoom before joining. Registrations are approved automatically.
+                  Without registration, Zoom does not report most attendees' emails, preventing automatic attendance matching.
+                  Saving changes the meeting setting only; it does not register existing bookings or send application confirmation emails.
+                  For a whole-event meeting, use Location &amp; Media → Zoom Link → Reconcile registrations to register existing confirmed attendees.
+                  Agenda-item meetings register new confirmed bookings only; earlier bookers must register separately.
+                  Previously shared links may no longer give direct access. Zoom may send its own registration notifications.
+                </p>
+              </div>
+              <Switch
+                id="edit-meeting-registration"
+                aria-describedby="edit-meeting-registration-help"
+                checked={meetingFormData.registration_required}
+                onCheckedChange={(checked) => setMeetingFormData(prev => ({ ...prev, registration_required: checked }))}
+                data-testid="switch-edit-meeting-registration"
               />
             </div>
           </div>

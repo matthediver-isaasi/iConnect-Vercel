@@ -74,7 +74,7 @@ const click = async id => { assert.ok(byId(id), id); await act(async () => byId(
 const deferred = () => { let resolve; const promise = new Promise(r => { resolve = r; }); return { promise, resolve }; };
 const response = (data, ok = true) => ({ ok, json: async () => data });
 
-async function mount({ endpoint = '/api/events/event-1', mode = 'attach', current = empty, post, job = null, confirm = () => true, schedule = false } = {}) {
+async function mount({ endpoint = '/api/events/event-1', mode = 'attach', current = empty, post, job = null, confirm = () => true, schedule = false, registrationRequired = true } = {}) {
   const requests = [];
   let success = 0, closes = 0, confirmations = 0;
   globalThis.confirm = () => { confirmations++; return confirm(); };
@@ -87,7 +87,7 @@ async function mount({ endpoint = '/api/events/event-1', mode = 'attach', curren
     }
     if (url.startsWith('/api/zoom/')) return response([{ id: 'selected', topic: 'Selected webinar' }, { id: 'other', topic: 'Other webinar' }]);
     if (url.includes('jobStatus=true')) return response({ job });
-    return response({ current, confirmedBookings: 43, live: { registration_required: true } });
+    return response({ current, confirmedBookings: 43, live: { registration_required: registrationRequired } });
   };
   const host = document.createElement('div');
   document.body.append(host);
@@ -232,6 +232,32 @@ test('same-target reconcile uses GET target despite stale parent and queues once
     assert.equal(fixture.requests[0].cancelOld, false);
     assert.equal(fixture.requests[0].zoom_webinar_id, 'selected');
     assert.match(byId('zoom-background-status').textContent, /already registered: 43/);
+  } finally { await fixture.cleanup(); }
+});
+
+test('registration-off reconcile is available and requires explicit enable consent without sending confirmation emails', async () => {
+  const meeting = { zoom_meeting_id: 'selected', zoom_webinar_id: null };
+  const fixture = await mount({
+    mode: 'reconcile', current: meeting, registrationRequired: false,
+    post: () => response({ job: { id: 'registration-job', status: 'queued', processed: 0, total: 43, totals: {} } }),
+  });
+  try {
+    assert.equal(byId('button-change-zoom-confirm').disabled, true);
+    assert.equal(fixture.requests.length, 0);
+    const consent = [...document.querySelectorAll('label')]
+      .find(label => label.textContent.includes('Enable registration and register confirmed attendees'))
+      ?.querySelector('input');
+    assert.ok(consent);
+    assert.equal(consent.checked, false);
+    await act(async () => consent.click());
+    assert.equal(byId('button-change-zoom-confirm').disabled, false);
+    await click('button-change-zoom-confirm');
+    assert.equal(fixture.requests.length, 1);
+    assert.equal(fixture.requests[0].zoom_meeting_id, 'selected');
+    assert.equal(fixture.requests[0].enableRegistration, true);
+    assert.equal(fixture.requests[0].registerNew, true);
+    assert.equal(fixture.requests[0].cancelOld, false);
+    assert.equal(fixture.requests[0].resendConfirmations, false);
   } finally { await fixture.cleanup(); }
 });
 
