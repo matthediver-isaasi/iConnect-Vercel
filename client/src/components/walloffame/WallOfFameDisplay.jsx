@@ -7,11 +7,14 @@ import { Button } from "@/components/ui/button";
 import { User, Mail, Linkedin, Loader2 } from "lucide-react";
 import DOMPurify from 'dompurify';
 import { LazyImage } from "@/components/ui/lazy-image";
+import { resolveWallOfFameHeadingLevel } from "@/lib/wallOfFameHeadings";
 
 export default function WallOfFameDisplay({ 
   sectionId,
   categoryId = null,
   showCategoryName = true,
+  showHeader = true,
+  headingLevel,
   customTitle,
   titleFontFamily = 'Poppins',
   titleFontWeight = 700,
@@ -126,6 +129,16 @@ export default function WallOfFameDisplay({
   // Check if we should show the back button (only when more than one category
   // and the block isn't pinned to a single category).
   const showBackButton = !categoryId && categories.length > 1;
+  // Canvas explicitly supplies a base level. Leave legacy iEdit ranks alone:
+  // its rich-text intro may supply its own hierarchy.
+  const canvasHeadings = headingLevel !== undefined;
+  const baseLevel = resolveWallOfFameHeadingLevel(headingLevel);
+  const headerVisible = showHeader !== false;
+  const categoryHeaderVisible = headerVisible && showCategoryName;
+  const SectionHeading = canvasHeadings ? `h${baseLevel}` : 'h2';
+  const CategoryHeading = canvasHeadings ? `h${baseLevel}` : 'h3';
+  const CategoryCardHeading = canvasHeadings ? `h${baseLevel + (headerVisible ? 1 : 0)}` : 'h3';
+  const PersonHeading = canvasHeadings ? `h${baseLevel + (categoryHeaderVisible ? 1 : 0)}` : 'h4';
 
   const { data: people = [], isLoading: peopleLoading } = useQuery({
     queryKey: ['public-wall-of-fame-people', selectedCategory?.id],
@@ -308,11 +321,11 @@ export default function WallOfFameDisplay({
         )}
 
         {/* Section header - only show if no category selected OR if multiple categories exist */}
-        {!selectedCategory && (
+        {headerVisible && !selectedCategory && (
           <div className="text-center mb-12">
-            <h2 className="text-3xl md:text-4xl font-bold text-slate-900 mb-4">
+            <SectionHeading className="text-3xl md:text-4xl font-bold text-slate-900 mb-4">
               {section.name}
-            </h2>
+            </SectionHeading>
             {section.description && (
               <p className="text-lg text-slate-600 max-w-3xl mx-auto">
                 {section.description}
@@ -333,9 +346,9 @@ export default function WallOfFameDisplay({
                   <div className="w-20 h-20 rounded-full bg-gradient-to-br from-blue-100 to-blue-200 flex items-center justify-center mx-auto mb-4">
                     <User className="w-10 h-10 text-blue-600" />
                   </div>
-                  <h3 className="text-xl font-bold text-slate-900 mb-2">
+                  <CategoryCardHeading className="text-xl font-bold text-slate-900 mb-2">
                     {category.name}
-                  </h3>
+                  </CategoryCardHeading>
                   {category.description && (
                     <p className="text-sm text-slate-600">
                       {category.description}
@@ -347,7 +360,7 @@ export default function WallOfFameDisplay({
           </div>
         ) : (
           <div>
-            {(showBackButton || showCategoryName) && (
+            {(showBackButton || categoryHeaderVisible) && (
               <div className="mb-8" style={{ textAlign: titleAlign }}>
                 {showBackButton && (
                   <div className="mb-4" style={{ textAlign: titleAlign }}>
@@ -362,11 +375,11 @@ export default function WallOfFameDisplay({
                     </Button>
                   </div>
                 )}
-                {showCategoryName && (
+                {categoryHeaderVisible && (
                   <>
-                    <h3 style={titleStyle} className="mb-2">
+                    <CategoryHeading style={titleStyle} className="mb-2">
                       {getDisplayTitle()}
-                    </h3>
+                    </CategoryHeading>
                     {selectedCategory.description && (
                       <p className="text-slate-600" style={{ textAlign: titleAlign }}>
                         {selectedCategory.description}
@@ -426,9 +439,9 @@ export default function WallOfFameDisplay({
                               )}
                             </div>
                           )}
-                          <h4 className="text-lg font-bold text-slate-900 mb-1">
+                          <PersonHeading className="text-lg font-bold text-slate-900 mb-1">
                             {[person.title_prefix, person.first_name, person.last_name].filter(Boolean).join(' ')}
-                          </h4>
+                          </PersonHeading>
                           {showJobTitle && person.job_title && (
                             <p className="text-sm text-slate-600">{person.job_title}</p>
                           )}
@@ -461,9 +474,9 @@ export default function WallOfFameDisplay({
                         <Card className="w-full h-full p-6 overflow-y-auto border-2 border-blue-500 bg-gradient-to-br from-blue-50 to-white">
                           <div className="flex flex-col h-full">
                             <div className="text-center mb-4">
-                              <h4 className="text-lg font-bold text-slate-900 mb-1">
+                              <PersonHeading className="text-lg font-bold text-slate-900 mb-1">
                                 {[person.title_prefix, person.first_name, person.last_name].filter(Boolean).join(' ')}
-                              </h4>
+                              </PersonHeading>
                               {person.job_title && (
                                 <p className="text-sm text-blue-600 font-medium">{person.job_title}</p>
                               )}

@@ -1805,6 +1805,8 @@ export const BLOCK_DEFAULTS = {
     content: {
       sectionId: '',
       categoryId: null,
+      showHeader: true,
+      headingLevel: 2,
       columns: { desktop: 3, tablet: 2, mobile: 1 },
       gap: 24,
       showPhoto: true,

@@ -88,6 +88,7 @@ import {
 } from '@/lib/tenantButtonStyle';
 import { ComplexEventProgramme } from '@/components/events/ComplexEventSchedule';
 import WallOfFameDisplay from '@/components/walloffame/WallOfFameDisplay';
+import { resolveWallOfFameHeadingLevel } from '@/lib/wallOfFameHeadings';
 import ResourceCard from '@/components/resources/ResourceCard';
 import WidgetCard from '@/components/dashboard/WidgetCard';
 import { canvasWidgetDiscoveryOptions } from '@/lib/canvasWidgetDiscovery';
@@ -8188,6 +8189,8 @@ function WallOfFameRender({ block, breakpoint }) {
           <WallOfFameDisplay
             sectionId={c.sectionId}
             categoryId={c.categoryId || null}
+            showHeader={c.showHeader !== false}
+            headingLevel={resolveWallOfFameHeadingLevel(c.headingLevel)}
             cardsPerRow={cols}
             cardGap={gap}
             showPhoto={c.showPhoto !== false}
@@ -8282,6 +8285,14 @@ function WallOfFameInspector({ block, update }) {
       ) : null}
       <PerBreakpointColumns value={c.columns} onChange={(v) => set({ columns: v })} />
       <NumberField label="Gap (px)" min={0} value={c.gap ?? 24} onChange={(v) => set({ gap: Math.max(0, Number(v) || 0) })} testId="input-wall-of-fame-gap" />
+      <ToggleField label="Show header" value={c.showHeader !== false} onChange={(v) => set({ showHeader: v })} testId="toggle-wall-of-fame-header" hint="Show the section or selected category title and description." />
+      <SelectField
+        label="Heading level"
+        value={String(resolveWallOfFameHeadingLevel(c.headingLevel))}
+        onChange={(v) => set({ headingLevel: resolveWallOfFameHeadingLevel(v) })}
+        options={[2, 3, 4].map((level) => ({ value: String(level), label: `H${level}` }))}
+        testId="select-wall-of-fame-heading-level"
+      />
       <ToggleField label="Show photo" value={c.showPhoto !== false} onChange={(v) => set({ showPhoto: v })} testId="toggle-wall-of-fame-photo" />
       <ToggleField label="Show job title" value={c.showJobTitle !== false} onChange={(v) => set({ showJobTitle: v })} testId="toggle-wall-of-fame-job-title" />
       <ToggleField label="Show bio snippet" value={!!c.showBioSnippet} onChange={(v) => set({ showBioSnippet: v })} testId="toggle-wall-of-fame-bio-snippet" />
