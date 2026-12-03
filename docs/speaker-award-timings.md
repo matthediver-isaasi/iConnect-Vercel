@@ -36,8 +36,17 @@ badge timing and still recognizes already-issued member-badge evidence.
 
 ## Historical and rollout boundaries
 
-**Not installed or deployed by this change. No live rewards, PDFs or email sends
-were performed.** The new migration is
+**Installed on verified DEST on 2026-12-03** (managed migration
+`20261203142134`, SHA-256 `80367540a52d158024916b7c59b447be642f01c0187ef3033761971fc6378868`)
+with owner approval, after a rolled-back rehearsal. Rollout control went
+open → draining → paused (inside the guarded install) → open (generation 6);
+a stale 2026-12-01 tracked operation from an old preview was closed as failed
+first. Existing grant/recognition/voucher/badge evidence was fingerprinted
+unchanged and 64 still-future legacy scopes were pinned. **Do not replay.** The
+owner reopened before production carried the new workers; production's older
+workers are equivalent for current start/assignment-only configurations, but
+end/independent voucher timing only takes effect after release. No live rewards,
+PDFs or email sends were performed by the installation. The new migration is
 `supabase/migrations/202712130001_independent_speaker_award_timings.sql`.
 It depends on the coordinated training-speaker scope/processing/lifecycle/save/
 consumer/deletion migrations and the separate speaker rollout control migration,
