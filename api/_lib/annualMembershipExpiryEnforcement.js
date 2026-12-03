@@ -142,6 +142,19 @@ export function annualExpiryEffects(client, invalidateSessions, dispatchRoleEven
  * an interrupted effect is repaired from the immutable, pre-mutation journal.
  * The budget is cooperative: no Promise.race leaves writes running in background.
  */
+// Review identities persist in the runner's review list. Member histories
+// keep their bare id (the historical format); organisation histories are
+// prefixed so revalidation reloads them from the organisation table.
+const ORGANISATION_REVIEW_PREFIX = 'organisation:';
+export function expiryReviewKey(historyType, historyId) {
+  return historyType === 'organisation' ? `${ORGANISATION_REVIEW_PREFIX}${historyId}` : historyId;
+}
+export function parseExpiryReviewKey(key) {
+  return typeof key === 'string' && key.startsWith(ORGANISATION_REVIEW_PREFIX)
+    ? { historyType: 'organisation', historyId: key.slice(ORGANISATION_REVIEW_PREFIX.length) }
+    : { historyType: 'member', historyId: key };
+}
+
 export async function processTenantAnnualExpirySweep(client, tenantId, results = null, now = new Date(), options = {}) {
   const effects = options.effects || annualExpiryEffects(client, options.invalidateSessions, options.dispatchRoleEvents);
   const trace = options.trace || (() => {});
@@ -153,6 +166,8 @@ export async function processTenantAnnualExpirySweep(client, tenantId, results =
     return result;
   }
   let cursor = { historyType: 'member', afterId: null, ...options.cursor };
+  // Key of the review being revalidated, or null during normal traversal.
+  let revalidating = null;
   let enforced = 0;
   let examined = 0;
   const configs = new Map();
@@ -333,22 +348,27 @@ export async function processTenantAnnualExpirySweep(client, tenantId, results =
     const assignedPolicy = assignedPolicies.get(history.id);
     const config = assignedPolicy ? expiryOnlyPolicyConfig(assignedPolicy)
       : history.commitment_snapshot?.config || configs.get(history.config_id);
-    if (!config && cursor.historyType === 'member') {
-      // Attested expiry-only imports and any other expired member term without
-      // an explicit policy are held for review. Never guess or default a
-      // policy, and never let one unresolved row halt the tenant's sweep.
-      const attested = isAttestedExpiryOnlyHistory(history, tenantId);
-      const detail = attested ? { tenantId, historyId: history.id, memberId: history.member_id,
+    if (!config) {
+      // Attested expiry-only imports and any other expired member or
+      // organisation term without an explicit policy are held for review.
+      // Never guess or default a policy, and never let one unresolved row
+      // halt the tenant's sweep.
+      const organisation = cursor.historyType === 'organisation';
+      const owner = organisation ? { historyType: 'organisation', organizationId: history.organization_id }
+        : { memberId: history.member_id };
+      const attested = !organisation && isAttestedExpiryOnlyHistory(history, tenantId);
+      const detail = attested ? { tenantId, historyId: history.id, ...owner,
         stage: 'annual-expiry', status: 'review_required', code: 'legacy_expiry_policy_unassigned',
         reason: 'Attested legacy expiry-only membership has no assigned historical expiry policy. Administrator review must establish access policy authority; no commencement, policy or access change was inferred.' }
-        : { tenantId, historyId: history.id, memberId: history.member_id,
+        : { tenantId, historyId: history.id, ...owner,
           stage: 'annual-expiry', status: 'review_required', code: 'expiry_policy_missing',
-          reason: 'Expired membership term has no assigned expiry policy, commitment snapshot or tenant configuration. Administrator review must assign an explicit expiry policy; no policy, role or login change was inferred.' };
+          reason: `Expired ${organisation ? 'organisation ' : ''}membership term has no assigned expiry policy, commitment snapshot or tenant configuration. Administrator review must assign an explicit expiry policy; no policy, role or login change was inferred.` };
+      const reviewKey = expiryReviewKey(cursor.historyType, history.id);
       // The existing task log is the durable review channel. Persist BEFORE
       // allowing the cursor past this row, even if final runner logging fails.
       // An identity the runner already retains was logged when first held;
       // later traversals must not append a duplicate log row every pass.
-      const retained = options.reviewRequired && (options.reviewHistoryIds || []).includes(history.id);
+      const retained = options.reviewRequired && (options.reviewHistoryIds || []).includes(reviewKey);
       guard();
       if (!retained) await mutate('owner.expiry_insert', attested ? 'Record legacy expiry policy review' : 'Record missing expiry policy review', {
         table: 'scheduled_task_log', values: {
@@ -359,7 +379,7 @@ export async function processTenantAnnualExpirySweep(client, tenantId, results =
       });
       // The runner retains the identity across invocations before this row can
       // leave the cursor. The log is human-readable evidence, not resolution.
-      await options.reviewRequired?.(history.id);
+      await options.reviewRequired?.(reviewKey);
       if (results) {
         results.errors = (results.errors || 0) + 1;
         if (options.reviewRequired) {
@@ -372,9 +392,6 @@ export async function processTenantAnnualExpirySweep(client, tenantId, results =
       trace({ stage: 'annual-expiry', status: 'blocked', reason: detail.reason });
       return;
     }
-    // Organisation history reviews are not retained by the runner's member
-    // review list, so a missing organisation policy still fails closed.
-    if (!config) throw new Error(`Expiry policy missing for history ${history.id}`);
     if (config.start_mode === 'immediate' && !history.commitment_snapshot) {
       trace({ stage: 'annual-expiry', status: 'blocked', reason: 'Legacy rolling term has no trusted commitment; expiry was not guessed.' });
       results?.details?.push({ tenantId, historyId: history.id, status: 'review_required',
@@ -398,7 +415,10 @@ export async function processTenantAnnualExpirySweep(client, tenantId, results =
       await markHistory(history, 'expired');
       return;
     }
-    if (cursor.historyId !== history.id) {
+    // Review revalidation runs outside the traversal cursor and must never
+    // persist into it; its fan-out progress is retained per review instead so
+    // a large organisation finishes across bounded invocations.
+    if (!revalidating && cursor.historyId !== history.id) {
       await checkpoint({ ...cursor, historyId: history.id, memberAfterId: null });
     }
     while (true) {
@@ -412,7 +432,10 @@ export async function processTenantAnnualExpirySweep(client, tenantId, results =
       for (const member of members) {
         guard();
         await enforce(member, history, config);
-        await checkpoint({ ...cursor, memberAfterId: member.id });
+        if (revalidating) {
+          await options.reviewCheckpoint?.(revalidating, member.id);
+          cursor = { ...cursor, memberAfterId: member.id };
+        } else await checkpoint({ ...cursor, memberAfterId: member.id });
       }
     }
     await markHistory(history, 'expired');
@@ -423,30 +446,37 @@ export async function processTenantAnnualExpirySweep(client, tenantId, results =
     // Revisit durable review identities independently of the traversal cursor.
     // Missing/deleted evidence never clears a review; a repaired, explicitly
     // assigned policy must successfully pass normal expiry processing first.
-    const reviewIds = options.reviewHistoryIds || [];
-    const reviewRows = new Map();
+    const reviewKeys = options.reviewHistoryIds || [];
+    const reviewRows = { member: new Map(), organisation: new Map() };
     let reviewPolicyReaders = new Map();
-    if (reviewIds.length) {
-      await anyPage(() => client.from(TABLES.member).select('*')
-        .eq('tenant_id', tenantId).in('id', reviewIds), history => {
-        reviewRows.set(history.id, history);
-        return false;
-      }, 'Could not reload expiry policy reviews');
-      await prepareConfigs([...reviewRows.values()]);
+    if (reviewKeys.length) {
+      for (const historyType of ['member', 'organisation']) {
+        const ids = reviewKeys.map(parseExpiryReviewKey)
+          .filter(entry => entry.historyType === historyType).map(entry => entry.historyId);
+        if (!ids.length) continue;
+        await anyPage(() => client.from(TABLES[historyType]).select('*')
+          .eq('tenant_id', tenantId).in('id', ids), history => {
+          reviewRows[historyType].set(history.id, history);
+          return false;
+        }, 'Could not reload expiry policy reviews');
+      }
+      await prepareConfigs([...reviewRows.member.values(), ...reviewRows.organisation.values()]);
       guard();
+      // Expiry-only policy assignments are member-scoped imports only.
       reviewPolicyReaders = await prepareExpiryOnlyRenewalPolicies(client, {
-        tenantId, histories: [...reviewRows.values()], guard,
+        tenantId, histories: [...reviewRows.member.values()], guard,
       });
     }
-    for (const historyId of reviewIds) {
-      const history = reviewRows.get(historyId);
-      if (!history) throw new Error(`Expiry policy review history missing: ${historyId}`);
-      if (reviewPolicyReaders.has(historyId)) {
+    for (const reviewKey of reviewKeys) {
+      const { historyType, historyId } = parseExpiryReviewKey(reviewKey);
+      const history = reviewRows[historyType].get(historyId);
+      if (!history) throw new Error(`Expiry policy review history missing: ${reviewKey}`);
+      if (historyType === 'member' && reviewPolicyReaders.has(historyId)) {
         guard();
         const load = reviewPolicyReaders.get(historyId);
         assignedPolicies.set(historyId, load ? await load() : null);
       }
-      const assignedPolicy = assignedPolicies.get(history.id);
+      const assignedPolicy = historyType === 'member' ? assignedPolicies.get(history.id) : null;
       const config = history.commitment_snapshot?.config || configs.get(history.config_id);
       const explicitPolicy = assignedPolicy || (config && config.tenant_id === tenantId
         && typeof config.renewal_disable_login === 'boolean'
@@ -458,10 +488,14 @@ export async function processTenantAnnualExpirySweep(client, tenantId, results =
       if (!explicitPolicy) continue;
       const traversalCursor = cursor;
       try {
-        cursor = { historyType: 'member', afterId: null };
+        cursor = { historyType, afterId: null, historyId: history.id,
+          memberAfterId: options.reviewProgress?.[reviewKey] || null };
+        revalidating = reviewKey;
         await processHistory(history);
-        await options.reviewResolved?.(historyId);
+        revalidating = null;
+        await options.reviewResolved?.(reviewKey);
       } finally {
+        revalidating = null;
         cursor = traversalCursor;
       }
     }

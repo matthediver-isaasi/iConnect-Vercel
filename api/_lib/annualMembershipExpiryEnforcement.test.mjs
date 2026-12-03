@@ -479,11 +479,115 @@ test('no-policy row is held and the next enforceable row in the same tenant is s
   assert.equal(orphanMember.login_enabled, false);
 });
 
-test('organisation history without a policy still fails closed', async () => {
-  const db = database({ member_membership_history: [], organisation_membership_history: [
-    { ...history('org-1', { config_id: null }), organization_id: 'org' }] });
-  await assert.rejects(sweep(db, 'tenant', { details: [] }, now), /Expiry policy missing/);
-  assert.deepEqual(db.writes, []);
+test('organisation no-policy row is held with its history type and the next enforceable organisation row is enforced', async () => {
+  const orphan = history('org-00001', { config_id: null, member_id: null, organization_id: 'org-a' });
+  const valid = history('org-00002', { member_id: null, organization_id: 'org-b' });
+  const db = database({ member_membership_history: [], organisation_membership_history: [orphan, valid],
+    membership_tier_config: [structuredClone(config)],
+    member: [member('m-a', { organization_id: 'org-a' }), member('m-b', { organization_id: 'org-b' })] });
+  const results = { details: [] }, retained = [], checkpoints = [];
+  const outcome = await sweep(db, 'tenant', results, now, {
+    invalidateSessions: async () => ({ success: true }),
+    reviewRequired: async key => {
+      assert.ok(db.tables.scheduled_task_log?.length, 'review log precedes retained identity');
+      retained.push(key);
+    },
+    checkpoint: async cursor => checkpoints.push(structuredClone(cursor)),
+  });
+  assert.equal(outcome.complete, true);
+  assert.equal(outcome.enforced, 1);
+  assert.deepEqual(retained, [`organisation:${orphan.id}`], 'history type is stored with the review identity');
+  assert.equal(results.isolatedErrors, 1, 'held review does not fail the worker');
+  assert.ok(checkpoints.some(cursor => cursor.historyType === 'organisation' && cursor.afterId === valid.id),
+    'cursor moved past the held organisation row');
+  assert.equal(orphan.expiry_enforced_at, null, 'held row is never marked handled or defaulted');
+  const [heldMember, enforcedMember] = db.tables.member;
+  assert.equal(heldMember.login_enabled, true);
+  assert.equal(heldMember.role_id, 'original');
+  assert.equal(enforcedMember.login_enabled, false);
+  assert.equal(enforcedMember.role_id, 'fallback');
+  assert.ok(valid.expiry_enforced_at);
+  const log = JSON.parse(db.tables.scheduled_task_log[0].details).details[0];
+  assert.equal(log.historyId, orphan.id);
+  assert.equal(log.historyType, 'organisation');
+  assert.equal(log.organizationId, 'org-a');
+  assert.equal(log.code, 'expiry_policy_missing');
+
+  // Revalidation reloads the organisation history (not the member table),
+  // does not re-log, and keeps holding while no explicit policy exists.
+  const logsBefore = db.tables.scheduled_task_log.length;
+  const reviewKeys = [`organisation:${orphan.id}`], resolved = [], cursorWrites = [];
+  await sweep(db, 'tenant', { details: [] }, now, {
+    reviewHistoryIds: reviewKeys, reviewRequired: async () => {},
+    reviewResolved: async key => resolved.push(key),
+    invalidateSessions: async () => ({ success: true }),
+  });
+  assert.equal(db.tables.scheduled_task_log.length, logsBefore);
+  assert.deepEqual(resolved, []);
+  assert.equal(heldMember.login_enabled, true);
+
+  // An explicitly assigned policy resolves the organisation review through
+  // normal processing without persisting the temporary review cursor.
+  orphan.config_id = 'config';
+  db.tables.membership_tier_config[0].renewal_grace_days = 0;
+  await sweep(db, 'tenant', { details: [] }, now, {
+    cursor: { historyType: 'member', afterId: null },
+    reviewHistoryIds: reviewKeys, reviewRequired: async () => {},
+    reviewResolved: async key => resolved.push(key),
+    checkpoint: async cursor => cursorWrites.push(structuredClone(cursor)),
+    invalidateSessions: async () => ({ success: true }),
+  });
+  assert.deepEqual(resolved, reviewKeys);
+  assert.equal(heldMember.login_enabled, false);
+  assert.ok(orphan.expiry_enforced_at);
+  assert.ok(!cursorWrites.some(cursor => cursor.historyId === orphan.id),
+    'review revalidation never persists its temporary cursor');
+});
+
+test('large organisation review revalidation resumes across fixed budgets without moving the traversal cursor', async () => {
+  const held = history('org-held', { member_id: null, organization_id: 'org', config_id: 'config' });
+  const later = history('h-later');
+  const tables = { organisation_membership_history: [held], member_membership_history: [later],
+    membership_tier_config: [{ ...structuredClone(config), renewal_grace_days: 0 }],
+    member: [member(later.member_id), ...Array.from({ length: 120 },
+      (_, i) => member(`m-org-${String(i).padStart(4, '0')}`, { organization_id: 'org' }))] };
+  const db = database(tables, { cap: 37, latency: 1 });
+  const key = `organisation:${held.id}`;
+  const traversal = { historyType: 'member', afterId: null };
+  let reviewKeys = [key], progress = {}, persisted = structuredClone(traversal), runs = 0;
+  const invalidateSessions = async () => ({ success: true });
+  while (reviewKeys.length || persisted) {
+    assert.ok(++runs < 50, 'revalidation must make progress across invocations');
+    let budget = 60;
+    const outcome = await sweep(db, 'tenant', { details: [] }, now, {
+      cursor: persisted || traversal, reviewHistoryIds: reviewKeys, reviewProgress: { ...progress },
+      reviewRequired: async () => {},
+      reviewCheckpoint: async (k, after) => { progress[k] = after; },
+      reviewResolved: async k => { reviewKeys = reviewKeys.filter(id => id !== k); delete progress[k]; },
+      checkpoint: async next => {
+        assert.notEqual(next?.historyId, held.id, 'review cursor never enters the traversal cursor');
+        persisted = structuredClone(next);
+      },
+      shouldContinue: () => budget-- > 0, invalidateSessions,
+    });
+    if (outcome.complete) persisted = null;
+    if (reviewKeys.length) assert.ok(!outcome.complete, 'traversal waits behind an unfinished review');
+  }
+  assert.ok(runs > 2, 'fixture needs several bounded invocations');
+  assert.deepEqual(progress, {});
+  assert.ok(held.expiry_enforced_at);
+  assert.ok(later.expiry_enforced_at, 'later histories still processed');
+  assert.ok(tables.member.every(m => m.login_enabled === false));
+  assert.equal(tables.membership_expiry_action.length, 121);
+});
+
+test('missing organisation review history is not silently cleared', async () => {
+  const db = database({ member_membership_history: [], organisation_membership_history: [] });
+  const resolved = [];
+  await assert.rejects(sweep(db, 'tenant', { details: [] }, now, {
+    reviewHistoryIds: ['organisation:gone'], reviewResolved: async key => resolved.push(key),
+  }), /review history missing: organisation:gone/);
+  assert.deepEqual(resolved, []);
 });
 
 test('868 observed candidates: batched policy reads remove N+1 latency, including checkpoint writes', async t => {

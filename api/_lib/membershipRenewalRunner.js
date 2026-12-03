@@ -254,6 +254,8 @@ export async function runMembershipRenewals({
           await save();
         },
         cursor: prior.cursor || null,
+        // Review identities: bare ids are member histories; organisation
+        // histories are stored as `organisation:<id>` (see expiryReviewKey).
         reviewHistoryIds: [...(prior.reviewHistoryIds || [])],
         reviewRequired: async historyId => {
           const current = state.expiry[tenantId] || {};
@@ -265,9 +267,20 @@ export async function runMembershipRenewals({
           state.expiry[tenantId] = { ...current, reviewHistoryIds: [...ids] };
           await save();
         },
-        reviewResolved: async historyId => {
+        // Organisation review fan-out progress, kept apart from the
+        // traversal cursor so revalidation resumes instead of replaying.
+        reviewProgress: { ...(prior.reviewProgress || {}) },
+        reviewCheckpoint: async (historyId, memberAfterId) => {
           const current = state.expiry[tenantId] || {};
           state.expiry[tenantId] = { ...current,
+            reviewProgress: { ...(current.reviewProgress || {}), [historyId]: memberAfterId } };
+          await save();
+        },
+        reviewResolved: async historyId => {
+          const current = state.expiry[tenantId] || {};
+          const reviewProgress = { ...(current.reviewProgress || {}) };
+          delete reviewProgress[historyId];
+          state.expiry[tenantId] = { ...current, reviewProgress,
             reviewHistoryIds: (current.reviewHistoryIds || []).filter(id => id !== historyId) };
           await save();
         },

@@ -29,7 +29,12 @@ export default function RenewalExecutionDetails({ log }) {
               {(review.reasons || []).map((reason, i) => <p key={i}>{reason}</p>)}
             </li>
           ))}
-          {data.historyIds.map(id => <li key={id}>Expiry policy needs review — history {id}</li>)}
+          {data.historyIds.map(id => (
+            <li key={id}>
+              Expiry policy needs review — {String(id).startsWith('organisation:')
+                ? `organisation history ${String(id).slice('organisation:'.length)}` : `history ${id}`}
+            </li>
+          ))}
           {data.errors.map((detail, index) => (
             <li key={`error-${index}`} className="break-words">
               {detail.stage || detail.step || 'Renewal'}: {detail.reason || detail.error || 'Needs review'}

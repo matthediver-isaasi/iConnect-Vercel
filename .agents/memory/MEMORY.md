@@ -192,6 +192,6 @@
 - [Complex ticket session scope](complex-ticket-session-scope.md) — one shared tracks-AND-days rule; admission uses current coverage, public matches by track ID.
 - [Print Hub service](print-hub-service.md) / [protocol](print-station-protocol.md) — renderer drift and isolated socket tests; realtime is wake-up only.
 - [News slugs not unique](news-slug-duplicates.md) — draft copies can share a published slug; filter visibility before choosing a row.
-- [BNMS expiry sweep health](bnms-expiry-sweep-health.md) — no-policy rows are held for review, not fatal; stalled billing days hold stale reminders for owner approval.
+- [BNMS expiry sweep health](bnms-expiry-sweep-health.md) — member and organisation no-policy rows are held for review, not fatal; stalled billing days hold stale reminders for owner approval.
 - [Rolling term date corrections](rolling-term-date-corrections.md) — expiry is renewal−1 and renewal = start+duration; date fixes need a narrow guard bypass and a later-update check.
 - [Portal scroll container](portal-scroll-container.md) — portal layout scrolls <main>, not window; scroll-into-view code must target the nearest scroll container.

@@ -200,6 +200,26 @@ test('durable expiry review gates later invocations past the row until explicit 
   assert.deepEqual(h.db.state.expiry.a.reviewHistoryIds, []);
 });
 
+test('organisation review fan-out progress persists separately from the traversal cursor and clears on resolution', async () => {
+  const db = database({ initialState: { expiry: { a: { reviewHistoryIds: ['organisation:org-1'],
+    cursor: { historyType: 'member', afterId: 'prior' } } } } });
+  const h = harness({ db });
+  await h.run({ expiry: async (_db, _tenantId, _results, _now, control) => {
+    assert.deepEqual(control.reviewProgress, {});
+    await control.reviewCheckpoint('organisation:org-1', 'm-10');
+    return { complete: false, examined: 0, enforced: 0, cursor: control.cursor };
+  } });
+  assert.deepEqual(db.state.expiry.a.reviewProgress, { 'organisation:org-1': 'm-10' });
+  assert.deepEqual(db.state.expiry.a.cursor, { historyType: 'member', afterId: 'prior' });
+  await h.run({ expiry: async (_db, _tenantId, _results, _now, control) => {
+    assert.deepEqual(control.reviewProgress, { 'organisation:org-1': 'm-10' });
+    await control.reviewResolved('organisation:org-1');
+    return complete();
+  } });
+  assert.deepEqual(db.state.expiry.a.reviewProgress, {});
+  assert.deepEqual(db.state.expiry.a.reviewHistoryIds, []);
+});
+
 test('expiry review identity capacity fails closed before advancing the cursor', async () => {
   const ids = Array.from({ length: 100 }, (_, i) => `review-${i}`);
   const db = database({ initialState: { expiry: { a: { reviewHistoryIds: ids,
