@@ -23,6 +23,7 @@ import { getAccountingQueueAdapter } from './accountingQueueIntegration.js';
 import { postDdInstalmentToAccounting } from './gocardlessAccounting.js';
 import { processAccountingRequest } from './accountingRequestQueue.js';
 import { reconcileAccounting } from './directDebitReconciliationPipeline.js';
+import { createXeroRateLimitedFetch } from './xeroRateLimit.js';
 
 const tenant = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
 function fixture(provider = 'xero', mode = 'per_instalment', persist = value => value) {
@@ -392,6 +393,21 @@ function combinedFixture(provider, annual, failure) {
     billing_agreement_id: 'agreement', accounting_provider: provider, accounting_invoice_id: 'INV1' }];
   let durable = null, usedFailure = false, clock = 0, due = 0, cooldown = 0;
   const requests = [], rpcCalls = [], financeBodies = { invoice: [], payment: [] };
+  // Isolated stand-in for the shared Xero pause (xero_rate_* RPCs). Production
+  // Xero queue rows send p_cooldown_seconds=0; the transport owns the embargo.
+  const xeroRate = { calls: [], pausedUntil: 0, reservations: 0 };
+  const xeroRateDb = { rpc: async (name, a) => {
+    xeroRate.calls.push({ name, args: structuredClone(a) });
+    if (name === 'xero_rate_reserve') {
+      if (clock < xeroRate.pausedUntil) return { data: { id: null, retry_after: xeroRate.pausedUntil - clock } };
+      return { data: { id: `reservation-${++xeroRate.reservations}` } };
+    }
+    if (name === 'xero_rate_finish') {
+      if (a.p_status === 429 && a.p_retry) xeroRate.pausedUntil = Math.max(xeroRate.pausedUntil, clock + a.p_retry);
+      return { data: true };
+    }
+    assert.fail(`Unexpected Xero rate RPC ${name}`);
+  } };
   const remote = { invoice: annual ? (xero ? {
     InvoiceID: 'INV1', Contact: { ContactID: 'contact' }, CurrencyCode: 'GBP', Type: 'ACCREC',
     Status: 'AUTHORISED', Total: 120, AmountDue: 120, InvoiceNumber: 'ANNUAL-1',
@@ -497,8 +513,10 @@ function combinedFixture(provider, annual, failure) {
     }
     assert.fail(`Unexpected external request ${method} ${url}`);
   };
-  const adapters = (row, controls) => getAccountingQueueAdapter(row, controls, { db: f.db, fetchImpl });
-  return { ...f, requests, rpcCalls, financeBodies, remote,
+  const transport = xero ? createXeroRateLimitedFetch({ fetchImpl,
+    resolve: async () => ({ db: xeroRateDb, appKey: 'isolated-app', companyId: 'company' }) }) : fetchImpl;
+  const adapters = (row, controls) => getAccountingQueueAdapter(row, controls, { db: f.db, fetchImpl: transport });
+  return { ...f, requests, rpcCalls, financeBodies, remote, xeroRate,
     get durable() { return durable; },
     async start() {
       return queueGoCardlessAccountingPayment({ db: f.db, agreement: f.agreement, paymentRow: f.payment,
@@ -518,7 +536,18 @@ for (const provider of ['xero', 'quickbooks']) for (const annual of [false, true
         assert.equal(first.status, 'pending');
         assert.notEqual(f.payment.accounting_sync_status, 'posted');
         assert.ok(['retry', 'unknown'].includes(f.durable.state), `${failure}: ${f.durable.state}`);
-        if (failure.endsWith('429')) assert.ok(f.rpcCalls.some(c => c.name.endsWith('_finish') && c.args.p_cooldown_seconds === 120));
+        if (failure.endsWith('429')) {
+          const finishes = f.rpcCalls.filter(c => c.name.endsWith('_finish'));
+          if (provider === 'xero') {
+            // The shared Xero transport owns the pause; the queue must not
+            // embargo other OAuth applications sharing the organisation.
+            assert.ok(finishes.length && finishes.every(c => c.args.p_cooldown_seconds === 0));
+            assert.ok(f.xeroRate.calls.some(c => c.name === 'xero_rate_finish'
+              && c.args.p_status === 429 && c.args.p_retry === 120), 'shared Xero pause records Retry-After');
+            assert.equal(f.xeroRate.pausedUntil, 120);
+            assert.ok(finishes.some(c => c.args.p_retry_seconds >= 120), 'queue retry waits out the shared pause');
+          } else assert.ok(finishes.some(c => c.args.p_cooldown_seconds === 120));
+        }
         if (failure === 'prep429') {
           f.tables.system_settings[0].setting_value = 'changed-after-acceptance';
           assert.equal(f.durable.snapshot.payment.bankSetting.value, provider === 'xero' ? '090' : 'bank');
