@@ -67,3 +67,9 @@ The deployed accounting cron also claims queue rows. If a local recovery process
 **How to apply:** Run one row at a time. After any crash, re-read the row's stage statuses and check Xero by exact ID before releasing the row again. Only a stage still at `pending` (never reached `writing`) proves nothing was sent.
 
 A Xero 429 on the alpha exact-contact GET is also pre-claim and release-eligible (owner approved 2026-12-03). A later "Alpha exact Xero contact is inactive or ownership/email changed" error is a genuine contact review, not a throttle: never bypass it.
+
+Local release runs must take the queue claim only after the Node process has finished importing (about 15-40s).
+
+**Why:** The queue lease is 120s and every provider call needs 35s of lease left; claiming before a slow cold start made preparation fail with lease/budget errors. The 45s per-run budget also often expires right after the invoice POST, giving ACCOUNTING_WRITE_OUTCOME_UNKNOWN even when Xero created the invoice.
+
+**How to apply:** Warm the process, then claim. Resolve an unknown invoice stage only through the queue's discovery path (it found and adopted the invoice in every case on 2026-12-03). If discovery finds nothing, hold the row for owner review; never reissue the POST.
