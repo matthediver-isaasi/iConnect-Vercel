@@ -40,7 +40,6 @@
 - [Canvas AI generation](canvas-ai-index.md) — source fidelity, editing proposals, style references, design-first gates, and retry carry-forward.
 - [Microsite path-prefix surfaces](microsite-prefix-surfaces.md) — rows with microsite_id serve only at /{prefix}/{slug}; page-by-slug, nav, branding, entityMeta, sitemap must all exclude them from the default site.
 - [Microsite branding](microsite-branding-overrides.md) / [typography scope](typography-microsite-scope.md) — overrides need whitelist+merge+SSR+editor; styles scope main-site OR one microsite.
-- [Unchecked supabase inserts hide schema drift](unchecked-supabase-inserts.md) — supabase-js returns {error}, never throws; unchecked side-effect inserts fail silently forever on column drift.
 - [Billing, import, and evidence topics](billing-import-evidence-index.md) — index of durable rules for CSV imports, accounting/Xero invoices, BNMS reconciliation, and private report recovery.
 - [Job posting payment legacy pitfalls](job-posting-payment-legacy.md) — non-member postings have NULL tenant_id; legacy admin-notify filter mass-emails the whole tenant, use is_admin roles + hard cap.
 - [Form and submission topics](form-submission-index.md) — focused index of form, submission, mapping, validation, and payment-entry rules.
@@ -120,7 +119,7 @@
 - [Unknown-page fallback authority](unknown-page-fallback.md) — missing routes require independent evidence; renderer gaps, access states and stale tenant settings must not decide redirects.
 - [Storage object absence](storage-object-absence.md) — SDK info errors may drop NoSuchKey; distinguish object absence from provider failure and public cache behavior.
 - [Select native hydration](select-native-hydration.md) — late Radix options can emit empty changes that erase saved selections; sentinel-based clearing must ignore these.
-- [Async query-builder returns](async-query-builder-return.md) — wrap Supabase builders in objects across async helpers or they execute before callers finish scoping and paging.
+- [Async query builders](async-query-builder-return.md) / [unchecked inserts](unchecked-supabase-inserts.md) — wrap builders across awaits; always check {error}.
 - [Private uploads and checkpoints](private-upload-checkpoints.md) — automatic checkpoints can track uploads before ignore rules; verify the index and inherited shared history separately.
 - [Widget cache authority](widget-cache-authority.md) — stale/overdue is not active work; unchanged results require request-correlated publication evidence, not old success/pending flags.
 - [Canvas widget discovery sharing](canvas-widget-discovery-sharing.md) — deduplicate auth-scoped metadata discovery without sharing per-card result or refresh state.
@@ -159,11 +158,10 @@
 - [Shared article preview boundary](article-preview-boundary.md) — password access is server-verified and uncached; shared atomic rate counters use a separate namespace.
 - [Project list reorder locking](project-list-reorder-locking.md) — complete-set validation must serialize with legacy create/archive/delete writers, not just other reorders.
 - [Project description images](project-description-images.md) — retain plain-text compatibility; image references resolve only within the task and removal does not delete shared attachments.
-- [Xero tracking whitespace](xero-tracking-whitespace.md) — provider trimming can cause false invoice mismatches; verify existing invoices rather than recreating them.
+- [Xero tracking whitespace](xero-tracking-whitespace.md) / [invoice semantics](xero-optional-credited-amount.md) — trimmed tracking and optional AmountCredited; keep provider evidence.
 - [Live query contract decisions](live-query-contract-policy.md) — ID resource routes and Teams meeting fields do not authorize new slug or parent-meeting schema.
 - [Simple-event total policy](simple-event-total-capacity-policy.md) — mutable historical counters do not establish intended maxima; require explicit confirmation before live conversion.
-- [Subscriber count authority](subscriber-count-authority.md) — input readiness is not consent eligibility; separate cached rendering, database evidence and campaign recipients.
-- [GFI Heads briefing policy](gfi-heads-briefing-policy.md) — one-time correction only; no future role-driven enrollment or count-semantic changes.
+- [GFI Heads briefing](gfi-heads-briefing-policy.md) / [count authority](subscriber-count-authority.md) — one-time approved corrections only; counts stay consent-based, not role-based.
 - [Event funnel topics](event-funnel-index.md) — purchase policy, release gate/adoption, step blocks, staged (mid-journey) checkouts, event_email.
 - [QuickBooks tax evidence](quickbooks-tax-evidence.md) — returned percentages may not explain overridden tax; preserve issued amounts and original rate references.
 - [Proposal default VAT](proposal-default-vat-policy.md) — sales default also applies to new free-text lines; preserve explicit selections and saved tax snapshots.
@@ -172,12 +170,10 @@
 - [Slate admin surface](admin-dark-surface.md) — on navy admin pages use `dark admin-dark-surface` card scope so shared light components stay readable.
 - [Cancelled DD/card restart supersession](cancelled-dd-restart-supersession.md) — confirmed-cancelled individual DD or Stripe card plan restarts immediately via supersession receipt; old debt/dates kept.
 - [Org membership year replacement](org-membership-year-replacement.md) — exact gross credits, QBO single-tax limit, re-price without the replaced row; replaced rows excluded everywhere.
-- [Private (unlisted) events](private-event-listing.md) — hidden from /Events, group lists, search and sitemap; Canvas event widgets must still show them.
 - [Campaign preparation journal errors](campaign-preparation-journal-errors.md) — the audience journal throws provider errors; optional-RPC tolerance needs try/catch, not { error } checks.
 - [Event email delivery ledger](event-email-delivery-ledger.md) — tracked-send wrapper, dedicated Mailgun variable matched before campaigns, recipient-matched (CC-safe), opens-only.
 - [Signed agreement PDF supersession](signed-agreement-pdf-supersession.md) — retained signed PDFs change only via history-recording RPC; per-layout paths, originals never deleted.
 - [Unsaved editor authority](editor-unsaved-boundaries.md) — authored edits must reach navigation checks before rendering debounces; pending destinations and save-time redirects are separate.
-- [Xero invoice semantics](xero-optional-credited-amount.md) — AmountCredited may be absent; verified VOIDED invoices can retain the original AmountDue. Preserve actual provider evidence.
 - [React Flow measurements](react-flow-controlled-measurements.md) — controlled display nodes need retained dimensions for the mini-map, even when the main graph renders normally.
 - [Route page classification](route-page-classification.md) — parameterised routes classify by matched component; guest-readable ones must opt into the hybrid set.
 - [Member DD self-cancellation](member-dd-self-cancellation-policy.md) — >= instalment threshold across lineage, paid-period end, fallback role not login block, no withdrawal.
@@ -187,7 +183,7 @@
 - [Badge renderer rasterising](badge-renderer-rasterising.md) — mm SVGs get density twice in libvips; PNG text uses bundled outlines, never system fonts.
 - [Complex ticket session scope](complex-ticket-session-scope.md) — one shared tracks-AND-days rule; admission uses current coverage, public matches by track ID.
 - [Print Hub service](print-hub-service.md) / [protocol](print-station-protocol.md) — renderer drift and isolated socket tests; realtime is wake-up only.
-- [News slugs not unique](news-slug-duplicates.md) — draft copies can share a published slug; filter visibility before choosing a row.
+- [News slug duplicates](news-slug-duplicates.md) / [private events](private-event-listing.md) — filter visibility before slug pick; unlisted events stay in Canvas widgets.
 - [BNMS expiry and CPD Guest](bnms-expiry-sweep-health.md) — held member/org no-policy rows, stale reminder holds, dated post-grace overrides instead of editing snapshots.
 - [Rolling term date corrections](rolling-term-date-corrections.md) — expiry is renewal−1 and renewal = start+duration; date fixes need a narrow guard bypass and a later-update check.
 - [Portal scroll container](portal-scroll-container.md) — portal layout scrolls <main>, not window; scroll-into-view code must target the nearest scroll container.
