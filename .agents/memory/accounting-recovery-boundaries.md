@@ -48,6 +48,12 @@ The tenant-wide GoCardless bank setting is captured into each queued payment whe
 
 **Why:** In Dec 2026 the owner thought the schedule nominal code was the bank setting. It isn't: the nominal code is income, and the bank is where the money is received.
 
+BNMS beta (`bnms_beta_approved_existing_bank`) and pilot-evidence import cohorts have no invoice-operation claim ledger, so the imported recovery path cannot prove the old writer never claimed them.
+
+**Why:** In Dec 2026, 21 held beta/pilot collections showed only bank-validation throttles and had no Xero invoice, but the recovery code supports only the alpha/manual ledgers.
+
+**How to apply:** Releasing them needs an approved ownership rule designed for those cohorts, not adding them to the alpha/manual prefix map.
+
 A pending preparation stage or missing frozen bank setting does not prove that Xero has no payment.
 
 **Why:** Read-only verification found authorised payments on the intended bank account even while their local accounting requests remained blocked in preparation.
