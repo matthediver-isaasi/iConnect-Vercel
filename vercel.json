@@ -283,6 +283,8 @@
   "rewrites": [
     { "source": "/cookie-consent-preview.html", "destination": "/cookie-consent-preview.html" },
     { "source": "/cookie-declaration", "destination": "/cookie-declaration.html" },
+    { "source": "/checkin-app/privacy", "has": [{ "type": "host", "value": "(?:www\\.)?iconn\\.app" }], "destination": "/checkin-app/privacy.html" },
+    { "source": "/checkin-app/support", "has": [{ "type": "host", "value": "(?:www\\.)?iconn\\.app" }], "destination": "/checkin-app/support.html" },
     { "source": "/api/public/sales-quote/:path+", "destination": "/api/public/sales-quote-entry?path=:path+" },
     { "source": "/favicon.ico", "destination": "/api/public/favicon" },
     { "source": "/favicon.png", "destination": "/api/public/favicon?path=/favicon.png" },

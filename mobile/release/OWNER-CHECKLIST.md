@@ -1,12 +1,110 @@
 # Owner checklist — unlisted iOS release
 
-Prepared 30 November 2026. **HOLD: no build, submission or release authorized.**
-Account access was explicitly reported **not confirmed yet** by the owner.
+Prepared 30 November 2026; updated 3 December 2026. **HOLD: no build,
+submission or release authorized.** On 3 December 2026 the owner reported that
+an Apple Developer account now exists and chose to publish from a **separate
+mobile-only Replit project**. No App Store Connect app record exists yet.
 All unchecked items below are outstanding, not implied passes.
+
+## What is done in code (3 December 2026)
+
+| Item | State |
+| --- | --- |
+| Privacy policy page | `https://iconn.app/checkin-app/privacy`: written from the source audit; **owner placeholders remain** (see below) |
+| Support page | `https://iconn.app/checkin-app/support`: written; **support email and response times are placeholders** |
+| Public access | Static pages, no sign-in, served on `iconn.app`/`www.iconn.app` only, to browsers and crawlers; tenant sites and the apex landing page unchanged. Live only after this change is merged **and** the website is deployed |
+| In-app privacy/support access | Links on the login screen and on the event list after sign-in |
+| Backend endpoints | mobile-login, mobile-logout, event-checkin (incl. print actions) and Print Stations admin API **exist in source**. Deployment on `iconn.app` is **not verified**; the owner must check it |
+| App icon / splash | **Owner's artwork in place** (icon 1024×1024 opaque; splash photo, `cover`). Check appearance on real devices |
+| Mobile-only source copy | Regenerated and checked: 35 allowlisted files (see VERIFICATION.md) |
+
+### Placeholders only the owner can fill
+
+On the privacy page: legal entity name and registered address; privacy contact
+email/postal address; controller/processor roles; service providers and
+processing countries/transfer safeguards; retention for attendance/undo/print
+records, sign-in/security records and server logs; applicable law and
+complaint authority; "Last updated" date. On the support page: support email
+and response times. They are highlighted as `[OWNER TO SUPPLY: …]` in
+`client/public/checkin-app/privacy.html` and `support.html`. Do not enter the
+URLs in App Store Connect until none remain and the pages are live.
+
+## Owner walkthrough: mobile-only project → App Store Connect → Replit publishing
+
+Every step below is an owner action. Stop at any step that does not match.
+
+**A. Produce the reviewed source copy (in this website project, after merge)**
+
+1. Make sure the privacy/support placeholders above are filled. (The owner's
+   icon and splash are already in `mobile/assets/`.)
+2. In the Shell, from the project root, remove any old copy and generate a new one:
+   `rm -rf generated-artifacts/ios-release-source && node mobile/scripts/release-source.mjs --write`
+   It prints a manifest of every file with its SHA-256. Expect about 35 files:
+   `App.tsx`, `index.js`, `app.json`, `babel.config.js`, `package.json`,
+   `pnpm-lock.yaml`, `tsconfig.json`, four `assets/*.png` and `src/**` only.
+3. Open `generated-artifacts/ios-release-source/` and look through it. It must
+   contain no `.env` files, keys, spreadsheets, exports, logs or website code.
+   Download it (right-click the folder → Download).
+
+**B. Create the mobile-only Replit project**
+
+4. Create a new Replit project for the check-in app (an Expo / mobile app
+   project). Name it, for example, "iConnect Check-In". Do not fork this website.
+5. Replace its starter app files with the downloaded copy so the project root
+   holds exactly the reviewed files (the copy's root becomes the project root).
+   Keep only the platform's own hidden config files (for example `.replit`).
+6. Check the project contains only mobile files: no `api/`, `client/`,
+   `server/`, `.env*`, `attached_assets/`, spreadsheets, `.p8`/`.p12` keys or
+   `.mobileprovision` files. Do not copy this project's secrets into it. Only
+   set `EXPO_PUBLIC_API_BASE_URL` if it is `https://iconn.app` (it defaults to
+   that anyway).
+7. In that project's Shell run: `pnpm install --frozen-lockfile`,
+   `pnpm run typecheck`, `CI=1 pnpm exec expo install --check`. All must pass.
+   Open the app on your phone through the project's preview / Expo Go if
+   offered, and check sign-in and the Privacy policy / Support links.
+
+**C. Create the App Store Connect record (owner, in App Store Connect)**
+
+8. Certificates, Identifiers & Profiles: register the explicit App ID
+   **`app.iconn.checkin`** if the publishing flow does not do it for you.
+9. App Store Connect → Apps → **+ New App**: platform iOS, name
+   **iConnect Check-In**, primary language, bundle ID **app.iconn.checkin**,
+   your own SKU (any internal text), full access for your team.
+10. Pricing and Availability → App Distribution Methods: **Public** (this is the
+    required start for Apple's unlisted process, **not** permission to release).
+11. When the version page exists: App Store Version Release → **Manually
+    release this version**. Save and re-check it after every upload.
+12. App Information / App Privacy: Privacy Policy URL
+    `https://iconn.app/checkin-app/privacy`, Support URL
+    `https://iconn.app/checkin-app/support`, only once both pages are live and
+    complete. Answer App Privacy from APPLE-REVIEW.md with your privacy owner.
+
+**D. Start Replit's App Store publishing from the mobile-only project**
+
+13. In the **mobile-only** project (never this website project): Publishing →
+    **Publish to the App Store**. Connect your Apple account inside that UI
+    only. Choose the existing app record for `app.iconn.checkin` when offered.
+14. Before confirming the build, check name, bundle ID, build number (`1`
+    unless App Store Connect already has builds), and that the API is
+    `https://iconn.app`. Stop if any differ or if the flow would release
+    automatically.
+15. After the build uploads, follow sections 4–5 below: TestFlight / device
+    tests, App Review, then the unlisted request, keeping the manual hold.
+    An uploaded build is not a release.
+
+### Approvals still outstanding
+
+- Filled privacy/support placeholders and their deployment on `iconn.app`.
+- Confirmation that production `iconn.app` serves the mobile and Print Station endpoints.
+- Creation of the mobile-only project and the App Store Connect record.
+- Screenshots, listing copy, App Privacy and export-compliance answers.
+- Reviewer staff account and synthetic event/QR fixtures.
+- Each signed build, TestFlight pilot, App Review submission, unlisted request
+  and the final manual release.
 
 ## 1. Resolve the publishing prerequisites
 
-- [ ] Confirm active Apple Developer Program membership, legal owner/team,
+- [ ] Owner reported an account exists (3 December 2026). Confirm active Apple Developer Program membership, legal owner/team,
   accepted agreements and two-factor authentication on the owner's trusted
   device. No account purchase, enrolment, transfer or team change is authorized.
 - [ ] Confirm Account Holder/Admin/App Manager access for App Store Connect
@@ -90,8 +188,10 @@ All unchecked items below are outstanding, not implied passes.
   Inspect actual Launch build image/SDK logs; SDK 54 in package.json alone
   proves neither compliance nor incompatibility. No SDK upgrade is approved.
   If the builder cannot satisfy Apple, stop and obtain a scoped upgrade decision.
-- [ ] Approve branded 1024×1024 opaque app icon and splash replacements.
-  Existing blank images must not be submitted as finished branding.
+- [x] Owner supplied the branded 1024×1024 opaque icon and splash
+  (3 December 2026). Still check both on real iPhone/iPad builds.
+- [ ] Fill the privacy/support page placeholders, deploy the website and open
+  both URLs on a phone without signing in.
 - [ ] Provision a synthetic event with badge printing on, at least two Print
   Stations with paired test/mock hubs, a printable desk QR code per station and
   a station-required setting; run the Print Station rows in
@@ -185,13 +285,16 @@ switch to searchable public distribution, private-business distribution or ad-ho
 
 | Item | State |
 | --- | --- |
-| Apple team/account access | Owner: not confirmed yet |
-| Apple app record / build history | Unverified |
+| Apple team/account access | Owner reports account exists (3 Dec 2026); roles/agreements unverified |
+| Apple app record / build history | None exists yet (owner, 3 Dec 2026) |
+| Publishing boundary | Owner chose a separate mobile-only Replit project; not yet created |
 | Expo project UUID / owner / legacy Launch support | Unverified; placeholder removed |
-| Artwork, screenshots, support/privacy URLs | Pending owner approval / capture |
+| Support/privacy pages and in-app links | Written; owner placeholders to fill; live after merge + deploy |
+| Artwork | Owner-supplied icon and splash in place; device appearance not checked |
+| Screenshots | Not captured |
 | Reviewer access and synthetic event/QR fixtures | Not provisioned |
 | Production authenticated readiness | Not tested |
-| Print Station server endpoints / synthetic stations | Not present in source at app change; not deployed or tested |
+| Mobile + Print Station server endpoints | Present in backend source (3 Dec 2026); deployment on iconn.app not verified; synthetic stations not provisioned |
 | Signed build / TestFlight / physical devices | Not performed |
 | App Review / unlisted request / approval | Not submitted / not approved |
 | Release / final client install link | Not available |

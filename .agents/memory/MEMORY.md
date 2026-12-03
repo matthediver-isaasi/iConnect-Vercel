@@ -43,8 +43,7 @@
 - [Billing, import, and evidence topics](billing-import-evidence-index.md) — index of durable rules for CSV imports, accounting/Xero invoices, BNMS reconciliation, and private report recovery.
 - [Job posting payment legacy pitfalls](job-posting-payment-legacy.md) — non-member postings have NULL tenant_id; legacy admin-notify filter mass-emails the whole tenant, use is_admin roles + hard cap.
 - [Form and submission topics](form-submission-index.md) — focused index of form, submission, mapping, validation, and payment-entry rules.
-- [Survey response deletion](survey-response-deletion.md) — managers may delete responses and remove them from stats without reopening completed invitations.
-- [Anonymous form alerts](anonymous-form-alert-policy.md) — owner-approved redacted alerts do not authorize identity-dependent emails or named completion-to-answer joins.
+- [Survey response deletion](survey-response-deletion.md) / [anonymous alerts](anonymous-form-alert-policy.md) — deletion keeps invitations closed; redacted alerts only.
 - [Country name resolution & LMIC surfaces](country-name-resolution.md) — stored countries include WB-style names; always resolve via resolveCountryToIso2 (+aliases); LMIC needs element-level pruning on measure AND group-by paths.
 - [Membership payment topics](membership-payment-topics.md) — payment reconciliation, settlement, card plans, direct debit, arrears, and activation.
 - [Admin membership waivers](admin-membership-waiver-policy.md) — No charge applies only to the purchased period; preserve normal future pricing and explicit historical evidence.
@@ -55,8 +54,7 @@
 - [Widget click-through drilldown](widget-drilldown-clickthrough.md) — big id lists POST in a body (never URL); toggle enforced server-side; Recharts click key via entry.key ?? payload.key ?? name.
 - [Member-driven membership fee tokens](member-fee-tokens.md) — fee tokens carry org_id OR member_id; every consumer must branch (history/invoicing/notes/sim); token DD adopts unpaid workflow rows.
 - [Cron email delivery model](speaker-award-notifications.md) — one-off notification emails need lease+delivered timestamp pairs (CAS everywhere) and a retry sweep independent of the parent's done-stamp; a claim is not delivery.
-- [Training speaker allocation](training-speaker-allocation-policy.md) — manual allocation only; agenda appearances own new recognition, never reinterpret historical event-wide awards.
-- [Speaker award timing compatibility](speaker-award-timing-policy.md) — pin historical eligibility at installation; future legacy assignment badges must retain their scheduled vouchers.
+- [Training speaker allocation](training-speaker-allocation-policy.md) / [award timing](speaker-award-timing-policy.md) — manual allocation; agenda owns recognition; pin historical eligibility.
 - [Zoom operations](zoom-operations-index.md) — attendance finalization, explicit confirmation retries, and background email recovery.
 - [Resource category & subcategory role access](resource-category-role-access.md) — name-level visible-wins hiding via one shared helper; ~6 surfaces must strip access fields + trim hidden names or roles leak.
 - [record_create workflows & custom fields](workflow-record-create-custom-fields.md) — trigger AFTER preference values persist or custom-field conditions see empty; workflow_log status check allows success|partial|failed|skipped.
@@ -180,7 +178,7 @@
 - [Member DD self-cancellation](member-dd-self-cancellation-policy.md) — >= instalment threshold across lineage, paid-period end, fallback role not login block, no withdrawal.
 - [Members can register others](event-register-others-policy.md) — per-event self-only booking for members; default allowed; reject via compensation path after card payment.
 - [role table optional columns](role-optional-columns.md) — live role has no requires_organization; never select it by name, missing means not required.
-- [Check-in iOS release](checkin-ios-release-authority.md) / [Expo subproject](mobile-expo-subproject.md) — unlisted-only release approvals; pnpm checks in mobile/, no `token` in non-mark POSTs.
+- [Check-in iOS release](checkin-ios-release-authority.md) / [Expo subproject](mobile-expo-subproject.md) — unlisted-only; separate mobile-only project; pnpm in mobile/, no `token` in non-mark POSTs.
 - [Badge renderer rasterising](badge-renderer-rasterising.md) — mm SVGs get density twice in libvips; PNG text uses bundled outlines, never system fonts.
 - [Complex ticket session scope](complex-ticket-session-scope.md) — one shared tracks-AND-days rule; admission uses current coverage, public matches by track ID.
 - [Print Hub service](print-hub-service.md) / [protocol](print-station-protocol.md) — renderer drift and isolated socket tests; realtime is wake-up only.

@@ -10,6 +10,7 @@ import {
 } from 'react-native';
 import { Screen } from '@/components/Screen';
 import { Button } from '@/components/Button';
+import { AppInfoLinks } from '@/components/AppInfoLinks';
 import { useAuth } from '@/context/AuthContext';
 import { ApiError } from '@/lib/api';
 import { colors, radius, spacing } from '@/theme';
@@ -95,6 +96,8 @@ export function LoginScreen() {
               style={styles.submit}
             />
           </View>
+
+          <AppInfoLinks />
         </ScrollView>
       </KeyboardAvoidingView>
     </Screen>

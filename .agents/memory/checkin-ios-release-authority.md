@@ -26,3 +26,15 @@ repository also holds unrelated tenant exports and private operational material.
 **How to apply:** Confirm the current publisher contract and inspect the actual
 publishing boundary before any upload. Require separately approved isolation or
 migration when needed; a local mobile-only source candidate is not archive evidence.
+
+The owner chose (Dec 2026) to publish from a separate mobile-only Replit project
+seeded from the allowlisted source copy, not from this website repository. The
+app's privacy/support pages are static apex-only pages (`/checkin-app/privacy`,
+`/checkin-app/support`) whose in-app URLs are fixed to iconn.app, not the API base.
+
+**Why:** Launch archives the whole publishing fork; Apple needs public,
+sign-in-free policy/support URLs reachable inside the app regardless of API overrides.
+
+**How to apply:** Keep new mobile source files inside the release allowlist and
+its tests; never generate the app icon — request the owner's file. Policy facts
+only the owner knows stay as visible `[OWNER TO SUPPLY]` placeholders.

@@ -61,5 +61,34 @@ test('source and static configuration preserve the release identity and camera-o
   assert.doesNotMatch(await read('pnpm-lock.yaml'), /replit\.internal|(?:tarball:|resolution:).*file:/);
   const manifest = await sourceManifest();
   assert(manifest.some(f => f.path === 'src/context/AuthContext.tsx'));
+  assert(manifest.some(f => f.path === 'src/components/AppInfoLinks.tsx'));
   assert(manifest.every(f => f.sha256.length === 64 && f.bytes > 0));
+});
+
+test('privacy and support links are fixed public apex URLs reachable before and after sign-in', async () => {
+  const read = relative => readFile(path.join(mobileRoot, relative), 'utf8');
+  const config = await read('src/config.ts');
+  assert.match(config, /PRIVACY_POLICY_URL = 'https:\/\/iconn\.app\/checkin-app\/privacy'/);
+  assert.match(config, /SUPPORT_URL = 'https:\/\/iconn\.app\/checkin-app\/support'/);
+  const links = await read('src/components/AppInfoLinks.tsx');
+  assert.match(links, /Linking\.openURL/);
+  assert.match(links, /PRIVACY_POLICY_URL/);
+  assert.match(links, /SUPPORT_URL/);
+  for (const screen of ['src/screens/LoginScreen.tsx', 'src/screens/EventListScreen.tsx']) {
+    assert.match(await read(screen), /<AppInfoLinks \/>/, screen);
+  }
+});
+
+test('owner-supplied icon and splash are opaque PNGs wired in static configuration', async () => {
+  const { expo } = JSON.parse(await readFile(path.join(mobileRoot, 'app.json'), 'utf8'));
+  assert.equal(expo.icon, './assets/icon.png');
+  assert.equal(expo.splash.image, './assets/splash.png');
+  for (const [file, width, height] of [['assets/icon.png', 1024, 1024], ['assets/splash.png', 1024, 1536]]) {
+    const png = await readFile(path.join(mobileRoot, file));
+    assert.equal(png.subarray(1, 4).toString('latin1'), 'PNG', file);
+    assert.equal(png.readUInt32BE(16), width, file);
+    assert.equal(png.readUInt32BE(20), height, file);
+    assert.equal(png[25], 2, `${file} must be truecolour without alpha`);
+    assert.equal(png.includes(Buffer.from('tRNS')), false, `${file} must not carry transparency`);
+  }
 });

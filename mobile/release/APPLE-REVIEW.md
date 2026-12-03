@@ -1,8 +1,9 @@
 # Apple metadata, privacy audit and reviewer handoff
 
 **Draft, not submitted.** Owner approval and actual release-build evidence are
-required. No approved icon/splash, screenshots, support/privacy URLs, reviewer
-account, synthetic QR or Apple app ID was supplied during preparation.
+required. Privacy and support pages now exist (with owner placeholders still to
+fill). The owner's icon and splash are in place. No screenshots, reviewer account,
+synthetic QR or Apple app ID has been supplied yet.
 
 ## Proposed listing copy
 
@@ -37,11 +38,11 @@ endorsement, restricted downloading or an approved unlisted link.
 
 | Requirement | Current state / acceptance |
 | --- | --- |
-| Support URL | **Pending**. Owner supplies public HTTPS page with real support contact, app name, staff login/network/camera help; verify unauthenticated and mobile access. |
-| Privacy URL | **Pending**. Owner supplies public HTTPS policy covering this app, controller/processor roles, data use/retention/rights and service providers; verify unauthenticated access. |
-| In-app policy access | No privacy/support link was found in the audited mobile screens. Resolve Apple's in-app privacy-policy accessibility requirement in an owner-approved follow-on before submission; do not claim a listing URL alone satisfies it. |
-| Icon | Existing 1024×1024 solid-colour placeholder. Owner supplies/approves recognisable branded opaque PNG; no alpha, no pre-rounded corners. |
-| Splash | Existing solid-colour placeholder. Owner supplies/approves branded replacement and confirms launch appearance on iPhone/iPad. |
+| Support URL | **Page written**: `https://iconn.app/checkin-app/support` (static, no sign-in, apex domain only). Covers support contact, sign-in, organisation choice, camera permission and re-enabling it in iOS Settings, internet requirement, badge printing and lost devices. **Owner must fill** the support email and response times (highlighted `[OWNER TO SUPPLY]`), then check the page loads on a phone without signing in once deployed. |
+| Privacy URL | **Page written**: `https://iconn.app/checkin-app/privacy`, based on the source inventory below. **Owner must fill** legal entity/address, privacy contact, controller/processor roles, service providers/transfer countries, retention periods for attendance/print records, sign-in records and server logs, applicable law/complaint authority and the "Last updated" date. Do not submit while placeholders remain. |
+| In-app policy access | **Done in source**: "Privacy policy" and "Support" links on the login screen (before sign-in) and on the event list (after sign-in) open the two pages in the system browser. Confirm on a signed build. |
+| Icon | **Owner-supplied** (3 Dec 2026): iConnect mark, 1024×1024 opaque PNG, no alpha, square corners. Confirm on the signed build's home screen. |
+| Splash | **Owner-supplied** (3 Dec 2026): event check-in photo with iConnect logo, `cover` on `#211E1E`. Owner confirms launch appearance (edge cropping) on iPhone/iPad. |
 | Screenshots | Not captured. Use actual candidate UI, synthetic data only; never fabricated proof or real attendee information. |
 
 ### Screenshot capture plan

@@ -13,7 +13,16 @@ the check-in result. The app never contacts printers directly. See
 [PRINT-STATIONS.md](PRINT-STATIONS.md) for the server contract. The matching
 server endpoints were **not** in this repository when the app was written;
 against a server or event without badge printing, the print screens are
-skipped and the app behaves as before.
+skipped and the app behaves as before. The matching server endpoints are now
+present in this repository's backend source (see the verification record);
+whether they are deployed on `iconn.app` must still be checked by the owner.
+
+**Privacy and support links** appear on the login screen and the event list
+(after sign-in). They open the public pages
+`https://iconn.app/checkin-app/privacy` and
+`https://iconn.app/checkin-app/support` in the system browser. These URLs are
+fixed in `src/config.ts`, independent of the API base URL, and are served by
+the website as static, sign-in-free pages on the apex domain only.
 
 ## Release status: preparation only — NOT ready to submit
 
@@ -26,9 +35,10 @@ link can download it; authenticated tenant/staff permissions still control use.
 No signed build, TestFlight pilot, physical-device test, Apple submission,
 approval or final installation link is claimed by this preparation.
 
-Start with:
+Publishing is planned from a **separate mobile-only Replit project**, not this
+website repository. Start with:
 
-- [Owner checklist and publishing safeguards](release/OWNER-CHECKLIST.md)
+- [Owner checklist, publishing safeguards and step-by-step walkthrough](release/OWNER-CHECKLIST.md)
 - [Draft metadata, privacy audit and reviewer handoff](release/APPLE-REVIEW.md)
 - [Local evidence and physical-device test record](release/VERIFICATION.md)
 
@@ -48,6 +58,9 @@ CI=1 pnpm exec expo install --check
 pnpm exec expo config --type public
 node --test scripts/release-source.test.mjs tests/print-station.test.mjs
 ```
+
+The website-side check for the public privacy/support pages runs from the
+repository root: `npm run test:checkin-app-pages`.
 
 Development previews must use a configured mobile workflow / device preview.
 This legacy subproject is not yet a registered mobile artifact; the website's
@@ -126,6 +139,12 @@ not a new app, a signed binary or permission to upload.
 
 ## Artwork
 
-Existing icon/splash assets are solid-colour placeholders, **not approved
-submission artwork**. Retain until the owner approves branded replacements.
-Do not manufacture device screenshots or expose real attendee records.
+`app.json` points at `assets/icon.png` (app icon) and `assets/splash.png`
+(splash). Both are the **owner-supplied artwork** (3 December 2026): the
+pink iConnect mark on black as a 1024×1024 opaque PNG (no transparency, square
+corners), and the iConnect event check-in photo (1024×1536, opaque) shown
+with `cover` on `#211E1E`, so it fills iPhone and iPad screens and crops the
+edges rather than adding bars. Confirm the launch appearance on a real iPhone
+and iPad. Android `adaptive-icon.png` and `favicon.png` are still
+placeholders (Android publishing is a later step). Do not manufacture device
+screenshots or expose real attendee records.

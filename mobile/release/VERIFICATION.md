@@ -46,6 +46,29 @@ Badge printing screens were added after the record above. Re-run locally:
 Evidence identifiers recorded earlier in this document predate this change;
 regenerate them for any release candidate.
 
+### Privacy/support links and source refresh — local checks (3 December 2026)
+
+Added the "Privacy policy" / "Support" links (login screen and event list)
+and the public website pages. Environment: Linux, Node 24, pnpm 10.26.1.
+
+| Check | Actual result |
+| --- | --- |
+| Frozen pnpm install | Passed |
+| TypeScript (`pnpm run typecheck`) | Passed |
+| SDK dependency check (`CI=1 pnpm exec expo install --check`) | Passed: dependencies up to date |
+| Unit + release-source tests | **25 passed** (adds checks that both screens render the links with URLs fixed to `iconn.app`, and that icon/splash are opaque PNGs of the expected size wired in `app.json`) |
+| iOS JavaScript/Hermes export | Passed (~2.49 MB); Hermes SHA-256 `76a826ed6f8b5ab88c731b84a3e8c4a9c0dc7e2a76d48f1aedfaa6e7189ac3af` |
+| Mobile lockfile SHA-256 | Unchanged: `ca749d4ab4367e38bef421fd96c37875e96d9ac1c1d5039eaa0368a1249c28cd` |
+| Mobile-only source copy (`--write`) | **35 files**, 2,093,327 bytes; adds `src/components/AppInfoLinks.tsx`; no unexpected files; copy hashes matched; frozen install + typecheck passed inside the copy. `assets/icon.png` SHA-256 `8925d91a067bed89d0c7f9006f057d7b84a69c54d0bf89dc55e4bdcaa843150b`, `assets/splash.png` `57db48fce335cd5080b0ac7070d6f2b39d5560d81a02d7c3466f22117df5b926` |
+| Website page routing (`npm run test:checkin-app-pages`) | **5 passed**: apex-only host rewrites before the SPA catch-all; middleware lets browsers and crawlers reach the static pages on the apex; tenant crawlers still prerender; apex `/` still renders the landing page |
+| Backend source presence | Present: `api/auth/mobile-login.js`, `api/auth/mobile-logout.js`, `api/admin/event-checkin/index.js` (events/resolve/mark/undo plus `print-stations`, `print-station-qr`, `print-job`, `print-retry`, `print-reprint`, `print-badge` actions used by the app) and `api/print-stations/index.js`. **Deployment on iconn.app not checked**: no request was made to production |
+| App icon / splash | **Owner-supplied** artwork: icon 1024×1024 RGB (no alpha, metadata stripped); splash 1024×1536 RGB, `cover` on `#211E1E`; `expo config` resolves both paths. Android adaptive icon/favicon remain placeholders (out of scope) |
+| Native visual / device / link opening | **Not verified** |
+
+The regenerated source copy lives in the ignored `generated-artifacts/` folder
+and does not travel with a merge. Regenerate it in the main project when the
+owner is ready (see the walkthrough in OWNER-CHECKLIST.md).
+
 ### Demonstrated blockers repaired
 
 - Expo's installed-SDK resolver identified `babel-preset-expo` 13 as

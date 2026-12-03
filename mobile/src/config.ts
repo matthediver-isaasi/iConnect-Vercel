@@ -13,3 +13,12 @@ export const API_BASE_URL = raw.replace(/\/+$/, '');
 
 /** How often (ms) the live attendance counter re-polls the dashboard. */
 export const COUNTER_POLL_INTERVAL_MS = 10_000;
+
+/**
+ * Public, sign-in-free information pages for this app. These are fixed to the
+ * production apex domain (not API_BASE_URL) so a development API override never
+ * changes the privacy policy or support page shown to staff. Must match the App
+ * Store Connect Privacy Policy URL and Support URL.
+ */
+export const PRIVACY_POLICY_URL = 'https://iconn.app/checkin-app/privacy';
+export const SUPPORT_URL = 'https://iconn.app/checkin-app/support';

@@ -15,6 +15,7 @@
     "test:session-start-default:browser": "playwright test --config=tests/session-start-default.config.mjs",
     "test:member-merge": "node scripts/run-isolated-tests.mjs node --test api/admin/members/merge.test.mjs && node --test tests/member-merge.browser.test.mjs",
     "test:cookie-consent": "node scripts/run-regression-suite.mjs cookie-consent",
+    "test:checkin-app-pages": "node --test tests/checkin-app-public-pages.test.mjs",
     "test:cookie-consent:browser": "playwright test --config=tests/cookie-consent.config.mjs",
     "postinstall": "node scripts/patch-cookieyes.mjs",
     "test:registration-anchors:browser": "playwright test --config=tests/event-registration-price-paid.config.mjs --grep='anchored'",

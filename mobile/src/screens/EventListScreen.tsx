@@ -1,9 +1,11 @@
 import React, { useMemo } from 'react';
 import { ActivityIndicator, FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useQuery } from '@tanstack/react-query';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { Screen } from '@/components/Screen';
 import { Button } from '@/components/Button';
+import { AppInfoLinks } from '@/components/AppInfoLinks';
 import { useAuth } from '@/context/AuthContext';
 import { ApiError, listEvents } from '@/lib/api';
 import { colors, radius, spacing } from '@/theme';
@@ -127,6 +129,9 @@ export function EventListScreen({ navigation }: Props) {
           renderItem={({ item }) => renderEvent(item, 'button-event')}
         />
       )}
+      <SafeAreaView edges={['bottom']} style={styles.footer}>
+        <AppInfoLinks />
+      </SafeAreaView>
     </Screen>
   );
 }
@@ -197,6 +202,10 @@ const styles = StyleSheet.create({
     color: colors.textMuted,
     fontSize: 12,
     fontWeight: '600',
+  },
+  footer: {
+    borderTopColor: colors.border,
+    borderTopWidth: 1,
   },
   center: {
     flex: 1,

@@ -10,8 +10,8 @@
     "newArchEnabled": true,
     "splash": {
       "image": "./assets/splash.png",
-      "resizeMode": "contain",
-      "backgroundColor": "#0B1220"
+      "resizeMode": "cover",
+      "backgroundColor": "#211E1E"
     },
     "assetBundlePatterns": ["assets/*"],
     "ios": {

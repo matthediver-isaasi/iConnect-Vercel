@@ -39,9 +39,23 @@ export const config = {
   ],
 };
 
+// Tenant-free static pages served only on the platform apex domain (see the
+// host-conditioned rewrites in vercel.json). Browsers and crawlers alike must
+// reach the static file, never the tenant prerender or the SaaS landing SPA.
+const APEX_STATIC_PAGES = new Set(['/checkin-app/privacy', '/checkin-app/support']);
+const APEX_HOSTS = new Set(['iconn.app', 'www.iconn.app']);
+
+export function isApexStaticPage(hostname, pathname) {
+  return APEX_HOSTS.has(String(hostname || '').toLowerCase()) && APEX_STATIC_PAGES.has(pathname);
+}
+
 export default async function middleware(request) {
   const userAgent = request.headers.get('user-agent') || '';
   const ua = userAgent.toLowerCase();
+  const staticUrl = new URL(request.url);
+  if (isApexStaticPage(staticUrl.hostname, staticUrl.pathname)) {
+    return;
+  }
 
   const isCrawler = CRAWLER_USER_AGENTS.some(bot => ua.includes(bot));
   const requestUrl = new URL(request.url);
