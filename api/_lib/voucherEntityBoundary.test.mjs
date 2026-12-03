@@ -166,7 +166,8 @@ test('admin setting values trim independently, including explicit clearing', asy
 
 test('accounting funding mappings require admin even when generic settings writes are available', async () => {
   for (const key of ['xero_voucher_clearing_account_code', 'quickbooks_program_sales_item_id',
-    'program_price_vat_rate_percent', 'xero_training_fund_clearing_account_code']) {
+    'program_price_vat_rate_percent', 'xero_training_fund_clearing_account_code',
+    'xero_gocardless_bank_account_code', 'quickbooks_gocardless_bank_account_id']) {
     const f = fixture({ entity: 'systemsettings', method: 'POST',
       body: { setting_key: key, setting_value: 'forged' } });
     assert.equal(await authorizeVoucherSettingWrite(f), true);

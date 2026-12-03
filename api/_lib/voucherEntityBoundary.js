@@ -20,6 +20,8 @@ export const VOUCHER_SETTING_KEYS = new Set([
   'xero_training_fund_clearing_account_code', 'quickbooks_training_fund_clearing_account_id',
   'xero_program_sales_account_code', 'quickbooks_program_sales_item_id',
   'xero_program_tax_code', 'quickbooks_program_tax_code', 'program_price_vat_rate_percent',
+  // Direct Debit settlement bank: where GoCardless payments are recorded.
+  'xero_gocardless_bank_account_code', 'quickbooks_gocardless_bank_account_id',
 ]);
 const uuid = value => typeof value === 'string'
   && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value);
@@ -149,7 +151,7 @@ export async function authorizeVoucherSettingWrite({ entity, id, req, res, conte
   }
   if (!protectedKey) return false;
   if (!context.isAuthenticated || !context.tenantId || context.tenantMismatch || !await hasAdminAccess(context)) {
-    res.status(403).json({ error: 'Admin access required for voucher settings' });
+    res.status(403).json({ error: 'Admin access required for accounting settings' });
     return true;
   }
   if (req.body && Object.hasOwn(req.body, 'setting_value')) {

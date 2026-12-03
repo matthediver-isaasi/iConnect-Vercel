@@ -43,3 +43,7 @@ The shared Xero limiter's own refusal ("Shared Xero rate-limit pause", JSON 429)
 **Why:** The 1 Dec 2026 BNMS collection burst left ~200 never-sent invoices held in review. Xero scan confirmed none existed, while two other held payments did already have unlinked Xero invoices — so holds stay valuable.
 
 **How to apply:** Only the pause at pre-claim steps (bank validation, exact-contact lookup) is release-eligible; never invoice-create errors, `posting` rows or rows with an operation claim. Scan Xero invoices (summaryOnly, If-Modified-Since) and match references before any release.
+
+The tenant-wide GoCardless bank setting is captured into each queued payment when it is queued; changing the setting never repairs rows already queued (they need an explicit, approved snapshot correction). Imported BNMS cohorts instead use the approved bank in their migration snapshot (Xero "GoCardless-GBP", which had no account code as of Dec 2026), so only existing-invoice payment jobs and non-imported members depend on the tenant setting.
+
+**Why:** In Dec 2026 the owner thought the schedule nominal code was the bank setting. It isn't: the nominal code is income, and the bank is where the money is received.

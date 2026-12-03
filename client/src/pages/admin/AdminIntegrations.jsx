@@ -43,6 +43,7 @@ import { useToast } from "@/components/ui/use-toast";
 import { base44, setActiveTenantId } from "@/api/base44Client";
 import { adminFetch } from "@/lib/adminFetch";
 import StripeMembershipWebhookSettings from "@/components/admin/StripeMembershipWebhookSettings";
+import GoCardlessAccountingBankSettings from "@/components/admin/GoCardlessAccountingBankSettings";
 
 function VoucherClearingAccountSettings() {
   const fields = [
@@ -3570,6 +3571,8 @@ export default function AdminIntegrations() {
                   )}
                 </div>
               )}
+
+              <GoCardlessAccountingBankSettings />
 
               <div className="flex items-center gap-3 pt-2">
                 <Button
