@@ -19,7 +19,7 @@ globalThis.__waitingListTest = {
   request: async (url, options) => {
     calls.push({ url, ...JSON.parse(options.body) });
     if (fail) throw new Error('Temporary network failure');
-    return { registration_id: 'r7', entries: [] };
+    return globalThis.__waitingListTest.response?.(url) || { registration_id: 'r7', entries: [] };
   },
   login: () => { logins++; },
 };
@@ -43,9 +43,15 @@ const bundle = await build({
         else if (args.path.endsWith('useEventLogin')) contents = `export const useEventLogin = () => ({ openLogin: globalThis.__waitingListTest.login, loginModal: null });`;
         else if (args.path.endsWith('useEventWaitingList')) contents = `export const waitingListRequest = (...args) => globalThis.__waitingListTest.request(...args);`;
         else if (args.path.endsWith('publicClient')) contents = `export const publicClient = { listSystemSettings: async () => [] };`;
+        else if (args.path.endsWith('CaptchaWidget')) contents = `import React, { forwardRef, useImperativeHandle } from 'react';
+          export const captchaConfig = () => globalThis.__waitingListTest.captcha || null;
+          export default forwardRef(function Captcha({ provider, siteKey, onToken }, ref) {
+            useImperativeHandle(ref, () => ({ reset() { globalThis.__waitingListTest.resets = (globalThis.__waitingListTest.resets || 0) + 1; onToken(''); } }));
+            return <button type="button" data-testid="captcha-solve" data-provider={provider} data-sitekey={siteKey} onClick={() => onToken('solved-' + ((globalThis.__waitingListTest.resets || 0) + 1))}>solve</button>;
+          });`;
         else if (args.path.endsWith('/button')) contents = `import React from 'react'; export const Button = ({children,variant,...props}) => <button {...props}>{children}</button>;`;
         else if (args.path.endsWith('/checkbox')) contents = `import React from 'react'; export const Checkbox = ({onCheckedChange,...props}) => <input type="checkbox" onChange={e => onCheckedChange(e.target.checked)} {...props} />;`;
-        else contents = `import React from 'react'; const Box = ({children,...props}) => <div {...props}>{children}</div>; export const Dialog = ({open,children}) => open ? <div role="dialog">{children}</div> : null; export const Card=Box, CardHeader=Box, CardTitle=Box, CardContent=Box, DialogContent=Box, DialogHeader=Box, DialogTitle=Box;`;
+        else contents = `import React from 'react'; const Box = ({children,...props}) => <div {...props}>{children}</div>; export const Dialog = ({open,children}) => open ? <div role="dialog">{children}</div> : null; export const Input = props => <input {...props} />; export const Card=Box, CardHeader=Box, CardTitle=Box, CardContent=Box, DialogContent=Box, DialogHeader=Box, DialogTitle=Box;`;
         return { contents, loader: 'jsx', resolveDir: process.cwd() };
       });
     },
@@ -185,5 +191,88 @@ test('third-party consent remains separate and is not removed with booking agree
   await click(view.host.querySelector('[data-testid="button-join-waiting-list"]'));
   assert.equal(calls[0].third_party_consent, true);
   await view.close();
+});
+test('logged-out visitors join guest-eligible tickets through the public endpoint with guest wording', async () => {
+  fail = false;
+  calls.length = 0;
+  globalThis.__waitingListTest.response = () => ({ registration_id: 'r9', joined: true, confirmation: 'sent', email_sent: true });
+  const publicTicket = { id: 'ticket3', visibility_mode: 'members_and_public' };
+  const view = await mount({ ...defaults, memberInfo: null, selectedTicketClass: publicTicket });
+  assert.doesNotMatch(view.host.textContent, /Log in to join/);
+  const button = view.host.querySelector('[data-testid="button-join-waiting-list"]');
+  await click(button);
+  assert.equal(calls[0].url, '/api/public/event-waiting-list');
+  assert.equal(calls[0].attendees.length, 1);
+  assert.match(calls[0].idempotency_key, /^[0-9a-f-]{36}$/);
+  assert.match(view.host.textContent, /You're on the waiting list!/);
+  assert.ok(view.host.querySelector('[data-testid="text-guest-waiting-confirmation"]'));
+  assert.equal(view.host.querySelector('a[href="/waitingList"]'), null);
+  await view.close();
+});
+test('restricted tickets, private group events and multi-attendee guest carts keep the login route', async () => {
+  const before = logins;
+  for (const props of [
+    { selectedTicketClass: { id: 't', visibility_mode: 'members_only' } },
+    { selectedTicketClass: { id: 't', visibility_mode: 'members_and_public', audience_mode: 'selected_members' } },
+    { selectedTicketClass: { id: 't', visibility_mode: 'public_only', organization_type_enabled: true } },
+    { selectedTicketClass: { id: 't', visibility_mode: 'members_and_public' }, event: { ...defaults.event, member_group_id: 'g1', group_event_public: false } },
+  ]) {
+    const view = await mount({ ...defaults, memberInfo: null, ...props });
+    assert.equal(view.host.querySelector('[data-testid="button-join-waiting-list"]'), null);
+    await click(view.host.querySelector('button'));
+    await view.close();
+  }
+  assert.equal(logins, before + 4);
+  const many = await mount({ ...defaults, memberInfo: null, isComplexEvent: true,
+    checkoutTicketClasses: [{ id: 'p', visibility_mode: 'members_and_public' }],
+    waitingListItems: [{ ticket_class_id: 'p', attendees: [defaults.attendees[0], { ...defaults.attendees[0], email: 'two@example.org' }] }] });
+  assert.equal(many.host.querySelector('[data-testid="button-join-waiting-list"]'), null);
+  assert.match(many.host.textContent, /one attendee, themselves/);
+  await many.close();
+});
+test('captcha challenge gates guest submission and each single-use token is reset after use', async () => {
+  fail = false; calls.length = 0;
+  globalThis.__waitingListTest.captcha = { provider: 'turnstile', siteKey: 'site-key' };
+  globalThis.__waitingListTest.resets = 0;
+  globalThis.__waitingListTest.response = () => ({ registration_id: 'r9', joined: true, confirmation: 'sent', email_sent: true });
+  const view = await mount({ ...defaults, memberInfo: null, selectedTicketClass: { id: 'ticket3', visibility_mode: 'members_and_public' } });
+  const solve = view.host.querySelector('[data-testid="captcha-solve"]');
+  assert.equal(solve.dataset.provider, 'turnstile');
+  assert.equal(solve.dataset.sitekey, 'site-key');
+  const button = view.host.querySelector('[data-testid="button-join-waiting-list"]');
+  assert.equal(button.disabled, true, 'cannot submit before the challenge');
+  await click(solve);
+  assert.equal(button.disabled, false);
+  await click(button);
+  assert.equal(calls[0].captcha_token, 'solved-1');
+  assert.equal(globalThis.__waitingListTest.resets, 1);
+  assert.ok(view.host.querySelector('[data-testid="text-guest-waiting-confirmation"]'));
+  await view.close();
+  delete globalThis.__waitingListTest.captcha;
+});
+test('a failed confirmation email keeps the join and offers a same-key resend', async () => {
+  fail = false; calls.length = 0;
+  globalThis.__waitingListTest.captcha = { provider: 'hcaptcha', siteKey: 'k' };
+  globalThis.__waitingListTest.resets = 0;
+  let confirmation = 'failed';
+  globalThis.__waitingListTest.response = () => ({ registration_id: 'r9', joined: true, confirmation, email_sent: confirmation === 'sent' });
+  const view = await mount({ ...defaults, memberInfo: null, selectedTicketClass: { id: 'ticket3', visibility_mode: 'members_and_public' } });
+  await click(view.host.querySelector('[data-testid="captcha-solve"]'));
+  await click(view.host.querySelector('[data-testid="button-join-waiting-list"]'));
+  assert.match(view.host.textContent, /You're on the waiting list!/);
+  assert.ok(view.host.querySelector('[data-testid="text-guest-waiting-email-failed"]'));
+  assert.equal(view.host.querySelector('[data-testid="text-guest-waiting-confirmation"]'), null, 'never claims the email was sent');
+  const resend = view.host.querySelector('[data-testid="button-resend-waiting-confirmation"]');
+  assert.equal(resend.disabled, true, 'needs a fresh captcha token');
+  await click(view.host.querySelector('[data-testid="captcha-solve"]'));
+  confirmation = 'sent';
+  await click(view.host.querySelector('[data-testid="button-resend-waiting-confirmation"]'));
+  assert.equal(calls.length, 2);
+  assert.equal(calls[1].idempotency_key, calls[0].idempotency_key);
+  assert.deepEqual(calls[1].attendees, calls[0].attendees);
+  assert.equal(calls[1].captcha_token, 'solved-2');
+  assert.ok(view.host.querySelector('[data-testid="text-guest-waiting-confirmation"]'));
+  await view.close();
+  delete globalThis.__waitingListTest.captcha;
 });
 after(() => { delete globalThis.__waitingListTest; dom.window.close(); });

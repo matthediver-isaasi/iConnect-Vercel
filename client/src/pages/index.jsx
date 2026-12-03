@@ -404,6 +404,7 @@ import MembershipFeePage from "./MembershipFeePage";
 import SubmitPOPage from "./SubmitPOPage";
 import GroupBookingPage from "./GroupBookingPage";
 import GuestApprovalPage from "./GuestApprovalPage";
+import WaitingListRemovalPage from "./WaitingListRemovalPage";
 import MemberGroupRoleInvitePage from "./MemberGroupRoleInvitePage";
 import TeamInvitePage from "./TeamInvitePage";
 import DirectDebitInvitationPage from "./DirectDebitInvitationPage";
@@ -1597,6 +1598,7 @@ function StandaloneRoutes() {
             <Route path="/sales-ticket-registration" element={<PublicSalesTicketRegistration />} />
             <Route path="/group-booking/:token" element={<GroupBookingPage />} />
             <Route path="/guest-approval/:token" element={<GuestApprovalPage />} />
+            <Route path="/waiting-list-removal/:token" element={<WaitingListRemovalPage />} />
             <Route path="/group-role-invite/:token" element={<MemberGroupRoleInvitePage />} />
             <Route path="/team-invite/:token" element={<TeamInvitePage />} />
             <Route path="/dd-setup/:token" element={<DirectDebitInvitationPage />} />
@@ -1714,7 +1716,8 @@ function AppRoutes() {
     const isSubmitPoPage = location.pathname.toLowerCase().startsWith('/submit-po/');
     const isPublicQuotePage = location.pathname.toLowerCase().startsWith('/quote/');
     const isGroupBookingPage = location.pathname.toLowerCase().startsWith('/group-booking/');
-    const isGuestApprovalPage = location.pathname.toLowerCase().startsWith('/guest-approval/');
+    const isGuestApprovalPage = location.pathname.toLowerCase().startsWith('/guest-approval/')
+      || location.pathname.toLowerCase().startsWith('/waiting-list-removal/');
     const isGroupRoleInvitePage = location.pathname.toLowerCase().startsWith('/group-role-invite/');
     const isTeamInvitePage = location.pathname.toLowerCase().startsWith('/team-invite/');
     const isDdSetupPage = location.pathname.toLowerCase().startsWith('/dd-setup/')

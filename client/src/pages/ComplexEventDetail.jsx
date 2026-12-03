@@ -1,4 +1,5 @@
 import { useTicketConfirmation } from "@/components/booking/useTicketConfirmation";
+import { isGuestWaitingTicket, isGuestWaitingEvent } from "../../../shared/guestWaitingTicket.js";
 import { useEventReservation, useOwnedEventReservation } from "@/contexts/EventReservationContext";
 import { restoreReservationCart, heldReservationQuantity, isGuestOwnedReservation } from "@/lib/eventReservationSelection.mjs";
 import { speakersInOrder } from "../../../shared/speakerOrder.js";
@@ -844,8 +845,9 @@ function BookingSection({ event, sessions, memberInfo, organizationInfo, memberG
     isAvailable: ticket => !reservation.pending && !isTicketRestricted(ticket) && !isReleaseBlocked(ticket) && !isTicketSoldOut(ticket),
   });
   const handleOpenAttendeeModal = (ticketClassId) => {
-    if (waitingListEnabled && !memberInfo) { openLogin(); return; }
     const ticket = availableTicketClasses.find(tc => tc.id === ticketClassId);
+    // Guests may join waiting lists only for guest-bookable tickets on public events.
+    if (waitingListEnabled && !memberInfo && !(isGuestWaitingEvent(event) && isGuestWaitingTicket(ticket))) { openLogin(); return; }
     if (!ticket || isReleaseBlocked(ticket) || isTicketSoldOut(ticket)) return;
     if (!ticket || isTicketRestricted(ticket)) return;
     const openAttendee = confirmed => {

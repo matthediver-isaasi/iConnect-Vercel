@@ -55,6 +55,7 @@ import PaymentOptions from "../components/booking/PaymentOptions";
 import EventFunnelInPageJourney from "../components/booking/EventFunnelInPageJourney";
 import ColleagueSelector from "../components/booking/ColleagueSelector";
 import { membersCanRegisterOthers } from "../../../shared/eventRegisterOthers.js";
+import { isGuestWaitingTicket, isGuestWaitingEvent } from "../../../shared/guestWaitingTicket.js";
 import PageTour from "../components/tour/PageTour";
 import EventSponsorsCard from "@/components/events/EventSponsorsCard";
 import EventAwardsSection from "@/components/awards/EventAwardsSection";
@@ -535,7 +536,8 @@ export function EventDetailsExperience({
   // is intentionally disabled to avoid adopting a later login's customer.
   const guestOrganizationOptional = Boolean(ownedReservation) || unifiedBooking;
   const isGuestFormValid = guestInfo.first_name.trim() !== '' && guestInfo.last_name.trim() !== ''
-    && guestInfo.email.includes('@') && (guestOrganizationOptional || guestInfo.organization.trim() !== '');
+    && guestInfo.email.includes('@') && (guestOrganizationOptional || event?.waiting_list_enabled === true
+      || guestInfo.organization.trim() !== '');
   // Set up realtime subscription for seat updates
   const { isConnected: realtimeConnected } = useEventSeatRealtime(eventId, {
     showSoldOutToast: event?.waiting_list_enabled !== true,
@@ -1233,16 +1235,20 @@ export function EventDetailsExperience({
   
   // Check if guest form should be disabled (non-logged-in user without a purchasable ticket selected)
   // This allows showing member-only events to non-members but prevents them from registering
+  // Waiting lists accept guests only for tickets a guest could book; others keep the login prompt.
+  const guestWaitingEligible = isGuestCheckout && waitingListEnabled && isGuestWaitingEvent(event)
+    && (selectedTicketClass ? isGuestWaitingTicket(selectedTicketClass) : availableTicketClasses.length === 0);
   const isGuestFormDisabled = useMemo(() => {
     // Only applies to guest checkout (non-logged-in users)
     if (!isGuestCheckout) return false;
+    if (waitingListEnabled) return !guestWaitingEligible;
     // If no ticket selected, form is disabled
     if (!selectedTicketClass) return true;
     // Check if the selected ticket is purchasable by guests
     const visibilityMode = selectedTicketClass.visibility_mode;
     const isPublicTicket = visibilityMode === 'members_and_public' || visibilityMode === 'public_only';
     return !isPublicTicket;
-  }, [isGuestCheckout, selectedTicketClass]);
+  }, [isGuestCheckout, selectedTicketClass, waitingListEnabled, guestWaitingEligible]);
   
   // ========== END PRICING/TICKET CLASS HOOKS ==========
 
@@ -2259,7 +2265,7 @@ export function EventDetailsExperience({
             </Card>
 
             {/* Hide attendees card if no tickets available for user's role, or if CTA override detail-page mode is active */}
-            {!stepView && !noTicketsForRole && !useCtaOverrideDetailMode && !(waitingListEnabled && isGuestCheckout) && (
+            {!stepView && !noTicketsForRole && !useCtaOverrideDetailMode && !(waitingListEnabled && isGuestCheckout && !guestWaitingEligible) && (
             <Card className="border-slate-200 shadow-sm">
               <CardHeader className="border-b border-slate-200">
                 <div className="flex flex-col gap-3">
@@ -2316,7 +2322,7 @@ export function EventDetailsExperience({
                 {/* Guest Registration Form - shown for non-logged-in users */}
                 {isGuestCheckout ? (
                   <div className="space-y-4">
-                    {!isGroupEvent && ticketMemberPolicy(selectedTicketClass).create_member_records && (
+                    {!isGroupEvent && !waitingListEnabled && ticketMemberPolicy(selectedTicketClass).create_member_records && (
                       <fieldset className="space-y-2 rounded-lg border border-slate-200 p-4">
                         <legend className="px-1 font-medium">Are you booking for yourself?</legend>
                         <label className="flex items-center gap-2">
@@ -2408,7 +2414,7 @@ export function EventDetailsExperience({
                       )}
                     </div>
 
-                    <div className="space-y-2">
+                    {!waitingListEnabled && <div className="space-y-2">
                       <Label htmlFor="guest-organization" className={isGuestFormDisabled ? "text-slate-400" : ""}>
                         Organisation {guestOrganizationOptional ? '(optional)' : <span className="text-red-500">*</span>}
                       </Label>
@@ -2424,7 +2430,7 @@ export function EventDetailsExperience({
                         className={isGuestFormDisabled || allocationMode ? "bg-slate-100 cursor-not-allowed" : ""}
                         data-testid="input-guest-organization"
                       />}
-                    </div>
+                    </div>}
 
                     <div className={`grid gap-4 ${embedded ? "event-registration-options" : "grid-cols-1 md:grid-cols-2"}`}>
                       <div className="space-y-2">
@@ -2441,7 +2447,7 @@ export function EventDetailsExperience({
                           data-testid="input-guest-job-title"
                         />
                       </div>
-                      <div className="space-y-2">
+                      {!waitingListEnabled && <div className="space-y-2">
                         <Label htmlFor="guest-phone" className={isGuestFormDisabled ? "text-slate-400" : ""}>
                           Phone Number
                         </Label>
@@ -2457,7 +2463,7 @@ export function EventDetailsExperience({
                           className={isGuestFormDisabled ? "bg-slate-100 cursor-not-allowed" : ""}
                           data-testid="input-guest-phone"
                         />
-                      </div>
+                      </div>}
                     </div>
 
                     <AttendeeOptionsSelector

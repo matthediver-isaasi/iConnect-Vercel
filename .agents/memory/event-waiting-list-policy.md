@@ -39,3 +39,15 @@ On event cards, waiting-list mode replaces the attendee metric with active peopl
 **Why:** The owner wants one card action reflecting the event's current mode, without adding permissions or treating interest as a booking.
 
 **How to apply:** Preserve this distinction when extending counts, exports or administrative actions. Booking mutations must never accept waiting-list entries.
+
+Public guest self-service joins (`guest_self`) are separate from historical
+guest imports: one attendee (themselves) per join, only for tickets the
+guest-booking audience rule allows, and managed solely by a hashed, expiring
+emailed removal token. Never give guests accounts or a portal, and never let a
+retry re-send a link whose confirmation email was already delivered.
+
+**Why:** The approved scope allowed public interest for guest-bookable tickets
+only; the removal link is the guest's single management credential.
+
+**How to apply:** Reuse the shared guest-ticket helper on client and server;
+keep member and import paths/constraints unchanged when extending guest flows.

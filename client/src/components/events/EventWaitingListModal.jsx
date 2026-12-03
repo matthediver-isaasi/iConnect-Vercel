@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/button';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 
 const PAGE_SIZE = 25;
+const sourceLabel = row => row.source === 'guest' || !row.booker_member_id ? 'Guest' : 'Member';
 export default function EventWaitingListModal({ event, memberInfo, open, onOpenChange }) {
   const [search, setSearch] = useState('');
   const [page, setPage] = useState(1);
@@ -20,8 +21,8 @@ export default function EventWaitingListModal({ event, memberInfo, open, onOpenC
   const currentPage = Math.min(page, pages);
   const exportCsv = () => {
     const cell = value => `"${String(value || '').replace(/^[=+@\-\t\r]/, "'$&").replace(/"/g, '""')}"`;
-    const csv = [['Name', 'Job Title', 'Email', 'Ticket'], ...filtered.map(row => [
-      `${row.first_name || ''} ${row.last_name || ''}`.trim(), row.job_title, row.email, row.ticket_name,
+    const csv = [['Name', 'Job Title', 'Email', 'Ticket', 'Source'], ...filtered.map(row => [
+      `${row.first_name || ''} ${row.last_name || ''}`.trim(), row.job_title, row.email, row.ticket_name, sourceLabel(row),
     ])].map(row => row.map(cell).join(',')).join('\r\n');
     const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8;' }));
     const link = document.createElement('a');
@@ -45,10 +46,11 @@ export default function EventWaitingListModal({ event, memberInfo, open, onOpenC
             <Button variant="outline" onClick={exportCsv} disabled={!filtered.length}>Export CSV</Button>
           </div>
           {!filtered.length ? <p>{search ? 'No waiting-list entries match your search.' : 'No active waiting-list entries yet.'}</p>
-            : <Table><TableHeader><TableRow><TableHead>Name</TableHead><TableHead>Job Title</TableHead><TableHead>Email</TableHead><TableHead>Ticket</TableHead></TableRow></TableHeader>
+            : <Table><TableHeader><TableRow><TableHead>Name</TableHead><TableHead>Job Title</TableHead><TableHead>Email</TableHead><TableHead>Ticket</TableHead><TableHead>Source</TableHead></TableRow></TableHeader>
               <TableBody>{filtered.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE).map(row => <TableRow key={row.id}>
                 <TableCell>{`${row.first_name || ''} ${row.last_name || ''}`.trim()}</TableCell>
                 <TableCell>{row.job_title || '—'}</TableCell><TableCell>{row.email}</TableCell><TableCell>{row.ticket_name || '—'}</TableCell>
+                <TableCell>{sourceLabel(row)}</TableCell>
               </TableRow>)}</TableBody></Table>}
           <div className="flex items-center justify-between">
             <span>{filtered.length} entries · Page {currentPage} of {pages}</span>

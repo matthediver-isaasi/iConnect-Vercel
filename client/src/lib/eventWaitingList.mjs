@@ -1,3 +1,4 @@
+import { isGuestWaitingTicket, isGuestWaitingEvent } from "../../../shared/guestWaitingTicket.js";
 export const WAITING_LIST_MESSAGE = "Join the waiting list to register your interest in this event. We'll keep you informed of news and updates as further details become available. Joining the waiting list does not confirm your place, and no payment is required at this stage.";
 
 export function waitingListAttendee(attendee, ticketClassId, sessionIds = []) {
@@ -40,4 +41,15 @@ export function withdrawWaitingListEntries(entries, target) {
   return entries.filter(entry => target.scope === 'registration'
     ? entry.registration_id !== target.entry.registration_id
     : entry.id !== target.entry.id);
+}
+
+// Who may join: signed-in members use the member endpoint; logged-out
+// visitors may join only for guest-bookable tickets on public events.
+export function waitingListJoinMode({ signedIn, memberPresent = false, authResolved, event, tickets = [], hasTicketClasses = true, attendeeCount = 1 }) {
+  if (signedIn) return 'member';
+  // A member whose session/role is still resolving must never fall back to guest.
+  if (!authResolved || memberPresent) return 'pending';
+  if (!isGuestWaitingEvent(event)) return 'login';
+  if (hasTicketClasses && (!tickets.length || tickets.some(ticket => !isGuestWaitingTicket(ticket)))) return 'login';
+  return attendeeCount > 1 ? 'guest-too-many' : 'guest';
 }

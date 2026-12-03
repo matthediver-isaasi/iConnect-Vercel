@@ -65,7 +65,8 @@
     "test:directory-object-fields:browser": "playwright test",
     "db:push": "drizzle-kit push",
     "test:form-submission-compatibility": "node scripts/run-regression-suite.mjs form-submission-compatibility",
-    "test:form-applicant-continuation-postgres": "node scripts/run-regression-suite.mjs form-applicant-continuation-postgres"
+    "test:form-applicant-continuation-postgres": "node scripts/run-regression-suite.mjs form-applicant-continuation-postgres",
+    "test:guest-waiting-list": "node scripts/run-isolated-tests.mjs --allow-local-postgres node --test --test-concurrency=1 api/_lib/guestEventWaitingList.test.mjs api/_lib/guestEventWaitingList.postgres.test.mjs api/_lib/eventWaitingList.test.mjs api/_lib/eventWaitingList.postgres.test.mjs client/src/lib/eventWaitingList.test.mjs client/src/components/booking/WaitingListCheckout.mounted.test.mjs"
   },
   "dependencies": {
     "@arco-design/web-react": "^2.66.10",
