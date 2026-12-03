@@ -216,3 +216,16 @@ test('getInternalApiBaseUrl prefers live request host, VERCEL_URL only last reso
     assert.equal(getInternalApiBaseUrl(null), '');
   });
 });
+
+import { getTenantProductionBaseUrl } from './publicBaseUrl.js';
+test('getTenantProductionBaseUrl ignores request hosts and picks custom domain (www for apex) or slug', () => {
+  assert.equal(getTenantProductionBaseUrl({ slug: 'gfi', domain: 'graduatefutures.org' }), 'https://www.graduatefutures.org');
+  assert.equal(getTenantProductionBaseUrl({ slug: 'gfi', domain: 'www.graduatefutures.org' }), 'https://www.graduatefutures.org');
+  assert.equal(getTenantProductionBaseUrl({ slug: 'bnms', domain: 'bnms.org.uk' }), 'https://www.bnms.org.uk');
+  assert.equal(getTenantProductionBaseUrl({ slug: 'acme', domain: 'members.acme.org' }), 'https://members.acme.org');
+  assert.equal(getTenantProductionBaseUrl({ slug: 'gfi', domain: null }), 'https://gfi.iconn.app');
+  assert.equal(getTenantProductionBaseUrl({ slug: 'gfi', domain: 'https://evil.example/x' }), 'https://gfi.iconn.app');
+  assert.equal(getTenantProductionBaseUrl({ slug: 'gfi', domain: 'user@evil.example' }), 'https://gfi.iconn.app');
+  assert.equal(getTenantProductionBaseUrl({ slug: '', domain: '' }), null);
+  assert.equal(getTenantProductionBaseUrl({ slug: 'bad/slug' }), null);
+});

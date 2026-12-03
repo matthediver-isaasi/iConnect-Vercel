@@ -60,6 +60,20 @@ export default async function handler(req, res) {
   return handleCampaignToken(req, res, token, tokenData);
 }
 
+// A still-subscribed member whose sign-in is blocked (paused, login disabled,
+// Job Board access removed) can be hidden from the Job postings category by
+// subscribe-eligibility rules, yet alerts would resume if access returns. The
+// signed page is their only way to stop them, so keep any category they are
+// currently subscribed to visible for turning off. Re-subscribing stays gated by
+// eligibleCategoryIds (and the database subscription guard).
+export function withRetainedSubscriptions(eligibleCategories, allCategories, preferences) {
+  const shown = new Set(eligibleCategories.map(category => category.id));
+  const subscribed = new Set((preferences || []).filter(p => p.is_subscribed === true).map(p => p.category_id));
+  const retained = (allCategories || []).filter(category => !shown.has(category.id) && subscribed.has(category.id)
+    && category.system_key === 'job_postings');
+  return [...eligibleCategories, ...retained];
+}
+
 async function handleMemberToken(req, res, token, tokenData) {
   const { tenantId, memberId } = tokenData;
 
@@ -79,14 +93,17 @@ async function handleMemberToken(req, res, token, tokenData) {
       tenantId,
       memberId: member.id,
     });
-    const categories = eligibility?.eligibleCategories || [];
-
     const { data: prefs } = await supabase
       .from('member_communication_preference')
       .select('id, category_id, is_subscribed')
       .eq('member_id', member.id);
 
     const memberPreferences = prefs || [];
+    const categories = withRetainedSubscriptions(
+      eligibility?.eligibleCategories || [],
+      eligibility?.allCategories || [],
+      memberPreferences,
+    );
 
     if (req.method === 'POST') {
       return handlePreferenceUpdate(req, res, {

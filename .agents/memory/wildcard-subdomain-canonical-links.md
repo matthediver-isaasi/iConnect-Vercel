@@ -12,3 +12,6 @@ description: Typo'd *.iconn.app subdomains serve the app for logged-in users; us
 - Custom domains rebuilt from stored `tenant.domain` must pass `sanitizeHostname` (bare hostname only) — otherwise a malformed stored value is an open redirect. Same validation duplicated client-side in TenantBrandingContext (`sanitizeRedirectHostname`).
 - Client: host subdomain is authoritative over `?tenant=` on iconn hosts (publicClient); branding 404 on a slug-pattern host triggers redirect (authed) or a "Site not found" screen (guest).
 - Server tenant resolution may still honour mismatched `?tenant=` for direct API calls (follow-up exists).
+
+**Background-worker emails (crons/queues):** never derive links from the triggering request. Preview shares the live DB and runs the same crons, so request-host links leak `*.dev.iconn.app` into live member email. Use the request-independent production base (custom domain, else `{slug}.iconn.app`).
+- Tenant custom-domain sites serve on `www.` with the apex redirecting (verified 2026-12-03 for GFI and BNMS); `sanitizeHostname` strips `www.`, so apex domains need the `www.` form re-added for direct links.

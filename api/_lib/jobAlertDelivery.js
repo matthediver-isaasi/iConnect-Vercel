@@ -1,6 +1,6 @@
 import { jobAlertSettings, jobBoardEligible, jobStillOpen, jobAlertContent } from './jobAlerts.js';
 import { isActiveCommunicationMember } from '../../shared/communicationCategoryMembership.js';
-import { getTenantTrustedBaseUrl } from './publicBaseUrl.js';
+import { getTenantProductionBaseUrl } from './publicBaseUrl.js';
 
 async function read(query) {
   const { data, error } = await query;
@@ -34,8 +34,22 @@ export async function resolveJobAlert(db, delivery, req) {
   if (unsubscribes.length >= 1000) throw new Error('Incomplete suppression result');
   if (bounces.length || unsubscribes.some(row => row.unsubscribe_type === 'all' ||
       (row.unsubscribe_type === 'category' && row.communication_category_id === delivery.category_id))) return null;
-  const url = `${getTenantTrustedBaseUrl(req, tenant)}/JobDetails?id=${encodeURIComponent(job.id)}&jobAlert=1`;
-  return { email, ...jobAlertContent(job, url) };
+  // Preview shares the live database and may run this worker, so the link is
+  // always the tenant's production address, never the triggering request host.
+  const base = getTenantProductionBaseUrl(tenant);
+  if (!base) return null;
+  const url = `${base}/JobDetails?id=${encodeURIComponent(job.id)}&jobAlert=1`;
+  return { email, baseUrl: base, ...jobAlertContent(job, url) };
+}
+
+const SIGNED_PREFERENCES_URL = /https?:\/\/[^\s"'<>]*\/email-preferences\?(?:[^\s"'<>]*&(?:amp;)?)?t=[^\s"'<>]*/gi;
+
+// The inbox copy is readable after sign-in (and by delegated viewers), so it
+// must not retain the recipient's signed bearer preferences link. Replace any
+// signed preferences URL with the signed-in Preferences page.
+export function redactInboxPreferenceLinks(html, baseUrl) {
+  const replacement = baseUrl ? `${baseUrl}/Preferences` : '/Preferences';
+  return String(html || '').replace(SIGNED_PREFERENCES_URL, replacement);
 }
 
 export async function processJobAlert(db, delivery, { send, req, deadlineAt, resolve = resolveJobAlert }) {
@@ -54,11 +68,16 @@ export async function processJobAlert(db, delivery, { send, req, deadlineAt, res
     const result = await send({
       tenantId: delivery.tenant_id, to: content.email, subject: content.subject, html: content.html,
       includeRenderedContent: true, confidentialDiagnostics: true, campaignDeadlineAt: deadlineAt,
+      // Sole recipient, no CC/BCC, preference resolution on: the signed
+      // preferences link resolves for this member only. Bearer links must not
+      // pass through provider click tracking.
+      resolveTransactionalPreferences: true, disableTracking: true,
       // Inbox is finalized atomically with the durable provider receipt below.
     });
     if (result.success) {
       const args = { p_id: delivery.id, p_lease: delivery.lease_id, p_message_id: result.messageId,
-        p_email: content.email, p_subject: result.renderedSubject || content.subject, p_html: result.renderedHtml || content.html };
+        p_email: content.email, p_subject: result.renderedSubject || content.subject,
+        p_html: redactInboxPreferenceLinks(result.renderedHtml || content.html, content.baseUrl) };
       // A failed response can be an already-committed transaction. Idempotent
       // finalization is safe to retry; provider submission is not.
       let error;

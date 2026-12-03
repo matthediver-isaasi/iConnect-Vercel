@@ -52,10 +52,13 @@ export function escapeJobHtml(value) {
   return String(value || '').replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char]));
 }
 
+// The preference alias is a standalone href so the transactional final-envelope
+// resolver signs it for the actual sole recipient at send time (works without
+// login, e.g. for members whose sign-in is blocked).
 export function jobAlertContent(job, url) {
   return {
     subject: `New job: ${String(job.title || 'Job opportunity').replace(/[\r\n]/g, ' ')}`,
-    html: `<p>A new job has been posted:</p><h2>${escapeJobHtml(job.title)}</h2><p>${escapeJobHtml(job.company_name)}${job.location ? ` · ${escapeJobHtml(job.location)}` : ''}</p><p><a href="${escapeJobHtml(url)}">View job posting</a></p><p>You receive these alerts because you subscribed to Job postings. You can change this in the Job Board or your communication preferences.</p>`,
+    html: `<p>A new job has been posted:</p><h2>${escapeJobHtml(job.title)}</h2><p>${escapeJobHtml(job.company_name)}${job.location ? ` · ${escapeJobHtml(job.location)}` : ''}</p><p><a href="${escapeJobHtml(url)}">View job posting</a></p><p>You receive these alerts because you subscribed to Job postings.</p><p><a href="{{unsubscribe_link}}">Unsubscribe from job alerts / manage email preferences</a></p><p>The link opens your email preferences without signing in. You can turn off Job postings or opt out of all emails there.</p>`,
   };
 }
 

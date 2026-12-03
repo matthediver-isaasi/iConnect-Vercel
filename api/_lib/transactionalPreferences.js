@@ -134,7 +134,7 @@ export function resolveTrustedPreferenceText(text, url) {
  * recipient, not template/workflow entity data or caller-provided origins.
  * Already-rendered links (including external preference identities) are intact.
  */
-export async function resolveTransactionalPreferenceTokens({ html = '', text, subject, to, cc, bcc, tenantId, systemEmail = false }) {
+export async function resolveTransactionalPreferenceTokens({ html = '', text, subject, to, cc, bcc, tenantId, systemEmail = false, database = supabase }) {
   if (![html, text, subject].some(hasToken)) return { html, text, subject };
   let url = null;
   let reason = 'unsupported-recipient';
@@ -142,12 +142,12 @@ export async function resolveTransactionalPreferenceTokens({ html = '', text, su
   const hasRecipients = value => Array.isArray(value) ? value.some(Boolean) : Boolean(value);
   if (email && tenantId && !systemEmail && !hasRecipients(cc) && !hasRecipients(bcc)) {
     try {
-      const { data: members, error } = await supabase.from('member')
+      const { data: members, error } = await database.from('member')
         .select('id, tenant_id, email').eq('tenant_id', tenantId)
         .ilike('email', email.replace(/[\\%_]/g, '\\$&')).limit(2);
       const member = !error && members?.length === 1 ? members[0] : null;
       if (member?.id && member.tenant_id === tenantId && member.email?.trim().toLowerCase() === email) {
-        const { data: tenant, error: tenantError } = await supabase.from('tenant')
+        const { data: tenant, error: tenantError } = await database.from('tenant')
           .select('id, slug').eq('id', tenantId).single();
         const domain = process.env.APP_DOMAIN || 'iconn.app';
         if (!tenantError && tenant?.id === tenantId &&

@@ -171,6 +171,42 @@ export function getTenantTrustedBaseUrl(req, tenant) {
   return `https://${slug}.${envLabel}${ICONN_ROOT}`;
 }
 
+// Second-level labels under country-code TLDs that act as registry suffixes
+// (example.org.uk, example.co.uk). A domain of exactly that shape is an apex.
+const CC_SECOND_LEVEL = new Set(['co', 'org', 'ac', 'gov', 'net', 'ltd', 'plc', 'me', 'com', 'edu', 'nhs', 'sch']);
+
+function isApexDomain(hostname) {
+  const labels = hostname.split('.');
+  if (labels.length === 2) return true;
+  return labels.length === 3 && labels[2].length === 2 && CC_SECOND_LEVEL.has(labels[1]);
+}
+
+/**
+ * Production public base URL for a tenant, independent of any request.
+ *
+ * Background workers (crons, queues) may run on Production OR Preview, and
+ * Preview shares the live database, so links in their emails must never be
+ * derived from the triggering request host (which can be *.dev.iconn.app,
+ * *.vercel.app or a Replit host). Returns the sanitized custom domain when one
+ * is configured, else `{slug}.iconn.app`. Tenant custom-domain sites are
+ * served from `www.` with the apex redirecting to it, so an apex domain is
+ * returned in its `www.` form; stored subdomains (members.example.org) are
+ * returned unchanged.
+ *
+ * @param {{slug?: string, domain?: string}|null} tenant
+ * @returns {string|null} base URL without trailing slash, or null when the
+ *   tenant has neither a valid custom domain nor a valid slug.
+ */
+export function getTenantProductionBaseUrl(tenant) {
+  const customDomain = sanitizeHostname(tenant?.domain);
+  if (customDomain) {
+    return `https://${isApexDomain(customDomain) ? `www.${customDomain}` : customDomain}`;
+  }
+  const slug = String(tenant?.slug || '').trim().toLowerCase();
+  if (!/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(slug)) return null;
+  return `https://${slug}${ICONN_ROOT}`;
+}
+
 /**
  * Convenience wrapper: look up the tenant's slug/domain by id, then apply
  * getTenantTrustedBaseUrl. Falls back to getPublicBaseUrl on any failure —
