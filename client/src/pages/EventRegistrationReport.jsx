@@ -57,7 +57,7 @@ import {
   registrationTicketPriceExport, registrationDiscountExport, registrationPricePaidPresentation,
   RECORDED_TICKET_EXPLANATION, RECORDED_DISCOUNT_EXPLANATION, PARTIAL_DISCOUNTS_EXPLANATION, UNPAID_EXPLANATION,
 } from "@/lib/eventRegistrationRecordedFinancial";
-import { summarizeRegistrationRevenue, registrationRevenueExplanation } from "../../../shared/eventRegistrationRevenue.mjs";
+import { summarizeRegistrationRevenue, registrationRevenueExclusionText } from "../../../shared/eventRegistrationRevenue.mjs";
 import { registrationGroupMatches } from "../../../shared/eventRegistrationSearch.mjs";
 import EventFunnelCancellationRecovery from "@/components/booking/EventFunnelCancellationRecovery";
 import EventFunnelJourneyCheckouts from "@/components/booking/EventFunnelJourneyCheckouts";
@@ -2237,12 +2237,22 @@ export default function EventRegistrationReport() {
                 <div className="flex items-center gap-2 mb-1">
                   <Banknote className="w-4 h-4 text-muted-foreground" />
                   <span className="text-xs text-muted-foreground">Total Revenue</span>
+                  {filteredSummary.isPartialRevenue && (
+                    <Badge variant="outline" className="h-5 px-1.5 text-[10px] font-semibold uppercase tracking-wide border-amber-300 bg-amber-50 text-amber-800" data-testid="badge-revenue-partial">Partial</Badge>
+                  )}
                 </div>
-                <p className="text-xl font-bold" data-testid="text-total-revenue">{filteredSummary.hasUnavailableRevenue ? 'Unavailable' : formatCurrency(filteredSummary.totalRevenue)}</p>
+                <p className={`text-xl font-bold${filteredSummary.isPartialRevenue ? ' text-amber-700' : ''}`} data-testid="text-total-revenue">{filteredSummary.hasUnavailableRevenue ? 'Unavailable' : formatCurrency(filteredSummary.totalRevenue)}</p>
+                {filteredSummary.isPartialRevenue && (
+                  <p className="text-xs font-medium text-amber-800 mt-1" data-testid="text-revenue-partial">
+                    Partial — {registrationRevenueExclusionText(filteredSummary)}.
+                  </p>
+                )}
                 <p className="text-xs text-muted-foreground mt-1">Booking value less confirmed post-booking Credits, not cash received.</p>
                 {filteredSummary.hasUnavailableRevenue && (
                   <p className="text-xs text-muted-foreground mt-1" data-testid="text-revenue-incomplete">
-                    Incomplete for {filteredSummary.revenueUnavailableGroups} booking group(s): {registrationRevenueExplanation(filteredSummary)}.
+                    {filteredSummary.revenueUnavailableReason === 'amount_range'
+                      ? 'The total exceeds the supported range.'
+                      : `No booking can be counted — ${registrationRevenueExclusionText(filteredSummary)}.`}
                   </p>
                 )}
               </CardContent>

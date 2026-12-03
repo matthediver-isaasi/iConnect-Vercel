@@ -647,6 +647,7 @@ async function installFixture(page, { bookingGroups, paymentSettings = [], payme
     if (url.pathname === "/api/tenant-canvas-theme") return json(route, { theme: null });
     if (url.pathname === "/api/public/canvas-symbols") return json(route, { symbols: [] });
     if (url.pathname.startsWith("/api/redirects/resolve")) return json(route, { found: false });
+    if (url.pathname === "/api/reports/registrant-survey-email") return json(route, { surveys: [] });
     return json(route, []);
   });
 
@@ -893,24 +894,37 @@ test("explicit payment intentions and unavailable imported financial history sur
     return group;
   });
   const state = await openGeneratedReport(page, { bookingGroups: groups, readyId: "guest-import" });
+  // Imported £0 bookings are excluded from a clearly partial total rather
+  // than hiding the countable groups' revenue.
+  await expect(page.getByTestId("text-total-revenue")).toHaveText("£75.00");
+  await expect(page.getByTestId("badge-revenue-partial")).toHaveText("Partial");
+  await expect(page.getByTestId("text-revenue-partial")).toHaveText(
+    "Partial — excludes 2 bookings (2 imported with no recorded price).");
+  await expect(page.getByTestId("text-revenue-incomplete")).toHaveCount(0);
+  await page.getByTestId("input-search").fill("Imported");
+  await expect(page.getByTestId("text-total-revenue")).toHaveText("Unavailable");
+  await expect(page.getByTestId("badge-revenue-partial")).toHaveCount(0);
+  await expect(page.getByTestId("text-revenue-incomplete")).toHaveText(
+    "No booking can be counted — excludes 2 bookings (2 imported with no recorded price).");
+  await page.getByTestId("input-search").fill("");
+  await expect(page.getByTestId("text-total-revenue")).toHaveText("£75.00");
   const expected = [
     "Imported (financial history unavailable)", "Imported (financial history unavailable)",
     "Free", "Free", "Stripe", "Invoice / PO", "Unknown", "Account", "Voucher", "Training Fund",
   ];
   for (let i = 0; i < specs.length; i++) {
     const cells = page.getByTestId(`row-booking-${specs[i][0]}`).locator("td");
-    await expect(cells.nth(14)).toHaveText(expected[i]);
+    await expect(cells.nth(15)).toHaveText(expected[i]);
   }
   await expect(financialCells(page, "guest-import").totalAfterDiscount).toHaveText("Unavailable");
   await expect(financialCells(page, "member-import").voucher).toHaveText("-");
   await expect(financialCells(page, "member-import").fund).toHaveText("-");
   await expect(page.getByTestId("text-price-paid-explanation")).toHaveCount(0);
-  await expect(page.getByTestId("text-total-revenue")).toHaveText("Unavailable");
   await expect(page.getByTestId("text-total-vouchers")).toHaveText("£0.00");
   await expect(page.getByTestId("text-total-fund")).toHaveText("£0.00");
   mkdirSync("screenshots", { recursive: true });
   await page.screenshot({ path: "screenshots/task4789-mocked-registration-report.png", fullPage: true });
-  await page.getByTestId("row-booking-guest-import").locator("td").nth(14).scrollIntoViewIfNeeded();
+  await page.getByTestId("row-booking-guest-import").locator("td").nth(15).scrollIntoViewIfNeeded();
   await page.screenshot({ path: "screenshots/task4789-mocked-payment-badges.png", fullPage: true });
   await selectOnlyColumns(page, ["std:name", "std:groupTotal", "std:voucher", "std:trainingFund", "std:accountAmount", "std:paymentMethod"]);
   const csv = await exportSelectedColumns(page);

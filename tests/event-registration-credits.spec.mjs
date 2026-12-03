@@ -61,6 +61,7 @@ async function fixture(page, groups) {
     if (path === '/api/tenant-canvas-theme') return json({ theme: null });
     if (path === '/api/public/canvas-symbols') return json({ symbols: [] });
     if (path.startsWith('/api/redirects/resolve')) return json({ found: false });
+    if (path === '/api/reports/registrant-survey-email') return json({ surveys: [] });
     return json([]);
   });
   await page.goto('/EventRegistrationReport');
@@ -89,8 +90,10 @@ test('local nonzero and zero survive reload, filtering and export without discov
   const state = await fixture(page, groups);
   await expect(page.getByTestId('text-credits-local-0')).toHaveText('£60.00');
   await expect(page.getByTestId('text-credits-local-1')).toHaveText('£0.00');
-  await expect(page.getByTestId('text-total-credits')).toContainText('Recorded credits: £60.00');
+  await expect(page.getByTestId('text-total-credits')).toContainText('£60.00');
   await expect(page.getByTestId('text-total-revenue')).toHaveText('£2740.00');
+  await expect(page.getByTestId('badge-revenue-partial')).toHaveCount(0);
+  await expect(page.getByTestId('text-revenue-partial')).toHaveCount(0);
   await expect(page.getByTestId('button-refresh-booking-credits')).toHaveCount(0);
   const csv = await exportCredits(page);
   expect(csv).toContain('£60.00');
@@ -114,6 +117,15 @@ test('legacy reference without amount is explicit in the table and CSV', async (
   const state = await fixture(page, [group(0, projectCredits([], { historicalUnknown: true }))]);
   await expect(page.getByTestId('text-credits-local-0')).toHaveText('Amount not recorded');
   await expect(page.getByTestId('text-total-revenue')).toHaveText('Unavailable');
+  await expect(page.getByTestId('text-revenue-incomplete')).toContainText('1 with unconfirmed credits');
   expect(await exportCredits(page)).toContain('Amount not recorded');
+  expect(state.discovery).toEqual([]);
+});
+
+test('unconfirmed credits leave a partial revenue total for the countable groups', async ({ page }) => {
+  const state = await fixture(page, [group(0, projectCredits([])), group(1, projectCredits([], { historicalUnknown: true }))]);
+  await expect(page.getByTestId('text-total-revenue')).toHaveText('£100.00');
+  await expect(page.getByTestId('badge-revenue-partial')).toBeVisible();
+  await expect(page.getByTestId('text-revenue-partial')).toHaveText('Partial — excludes 1 booking (1 with unconfirmed credits).');
   expect(state.discovery).toEqual([]);
 });

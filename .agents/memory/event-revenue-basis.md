@@ -24,3 +24,8 @@ The Event Registration Report's Ticket Price and Discount column totals must sum
 **Why:** The owner explicitly wants these column footers to match the row values, including legacy recorded amounts, rather than show “Unavailable.”
 
 **How to apply:** Keep this display-total policy separate from canonical revenue and historical accounting evidence; do not manufacture missing row values.
+The Event Registration Report's Total Revenue card is a partial total: it sums every countable booking group and labels the figure "Partial" with per-reason excluded booking counts. It shows "Unavailable" only when no group is countable or the sum overflows. Admin-import £0/£0 groups are their own plain-language exclusion reason ("imported with no recorded price"), distinct from generic missing booking value.
+
+**Why:** Owner wanted a usable revenue figure for events containing imported bookings (e.g. 24 imported £0 bookings hid all revenue).
+
+**How to apply:** Rows, footers and exports still show imported £0 values as "Unavailable"; only the summary card is partial. Keep `hasUnavailableRevenue` meaning "no figure at all".
