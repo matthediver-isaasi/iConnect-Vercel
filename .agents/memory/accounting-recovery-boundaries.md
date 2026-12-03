@@ -52,4 +52,4 @@ A pending preparation stage or missing frozen bank setting does not prove that X
 
 **Why:** Read-only verification found authorised payments on the intended bank account even while their local accounting requests remained blocked in preparation.
 
-**How to apply:** Before correcting a bank snapshot or releasing an existing-invoice request, verify the invoice and its payment IDs, collection reference, amount and bank directly in Xero. Adopt confirmed existing records through the audited recovery path rather than posting them again.
+**How to apply:** Before correcting a bank snapshot or releasing an existing-invoice request, verify the invoice and its payment IDs, collection reference, amount and bank directly in Xero. Adopt confirmed existing records through the audited recovery path rather than posting them again. Already-settled operations can retain their original missing bank snapshot and original connection: record a non-postable reconciliation receipt instead of reconstructing POST envelopes or rebinding the request.
