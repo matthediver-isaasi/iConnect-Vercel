@@ -1,4 +1,5 @@
 import { supabase } from './database.js';
+import { applyInvoiceLineNote } from './invoiceLineNote.js';
 import { getQuickBooksCredentials, getIntuitEndpoints } from './quickbooksCredentials.js';
 import { resolveMembershipInvoiceReference } from './membershipInvoiceReference.js';
 import { accountingOperationIdentity } from './accountingOperationIdentity.js';
@@ -1877,6 +1878,40 @@ export async function updateQuickBooksInvoiceLineDescription({
     invoiceNumber: updatedInvoice.DocNumber || updatedInvoice.Id,
     updated: true,
   };
+}
+
+/**
+ * Append a note (e.g. "Ticket swapped to Day Pass") to the invoice line for one
+ * attendee. Sparse update of the line description only; the invoice is never
+ * voided or recreated.
+ */
+export async function appendQuickBooksInvoiceLineNote({
+  appTenantId, invoiceId, note, attendeeName, attendeeEmail, fromTicketName,
+}) {
+  if (!appTenantId) throw new Error('appTenantId is required');
+  if (!invoiceId) throw new Error('invoiceId is required');
+  const { accessToken, realmId, environment } = await getValidQuickBooksAccessToken(appTenantId);
+  const { apiBaseUrl } = getIntuitEndpoints(environment);
+  const base = companyBase(apiBaseUrl, realmId);
+  const invResp = await qboFetch('invoice-retrieve', accessToken, 'GET',
+    `${base}/invoice/${encodeURIComponent(invoiceId)}?minorversion=${MINOR_VERSION}`);
+  const invoice = invResp?.Invoice;
+  if (!invoice?.Id) throw new Error(`QBO invoice ${invoiceId} not found`);
+  const invoiceNumber = invoice.DocNumber || invoice.Id;
+  const result = applyInvoiceLineNote(Array.isArray(invoice.Line) ? invoice.Line : [], {
+    note, attendeeName, attendeeEmail, fromTicketName,
+    isItemLine: (line) => line.DetailType === 'SalesItemLineDetail',
+  });
+  if (!result.matched) return { skipped: true, reason: result.reason, invoiceNumber };
+  if (result.alreadyNoted) return { updated: false, alreadyNoted: true, invoiceId: invoice.Id, invoiceNumber };
+  const updated = await qboFetch('invoice-append-line-note', accessToken, 'POST',
+    `${base}/invoice?minorversion=${MINOR_VERSION}`,
+    { Id: invoice.Id, SyncToken: invoice.SyncToken, sparse: true, Line: result.lines });
+  const updatedInvoice = updated?.Invoice;
+  if (!updatedInvoice?.Id) {
+    throw new Error(`Failed to update QBO invoice line note: ${JSON.stringify(updated).substring(0, 500)}`);
+  }
+  return { updated: true, invoiceId: updatedInvoice.Id, invoiceNumber: updatedInvoice.DocNumber || updatedInvoice.Id };
 }
 
 // ---------------------------------------------------------------------------

@@ -36,6 +36,10 @@ const bundle = await build({
         } else if (path.endsWith('useMemberAccess')) {
           contents = `const isFeatureExcluded = () => false;
             export const useMemberAccess = () => ({isFeatureExcluded, isAccessReady: true});`;
+        } else if (path.endsWith('/EventFunnelJourneyCheckouts') || path.endsWith('/CancellationSwapPanel')) {
+          contents = `export default () => null; export const canConfirmSwap = () => false;`;
+        } else if (path.endsWith('/eventFunnelCancellationNotice')) {
+          contents = `export const funnelCancellationRecoveryNotice = () => ''; export const funnelMembershipBenefitNotice = () => '';`;
         } else if (path === '@/utils') {
           contents = 'export const createPageUrl = value => value;';
         } else {

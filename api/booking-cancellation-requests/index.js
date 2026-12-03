@@ -269,7 +269,7 @@ async function handleGet(req, res) {
         query = query.eq('member_id', memberIdFilter);
       }
 
-      if (statusFilter && ['pending', 'approved', 'rejected'].includes(statusFilter)) {
+      if (statusFilter && ['pending', 'approved', 'rejected', 'swapped'].includes(statusFilter)) {
         query = query.eq('status', statusFilter);
       }
 
@@ -286,7 +286,7 @@ async function handleGet(req, res) {
         .eq('tenant_id', tenantId)
         .order('created_at', { ascending: false });
 
-      if (statusFilter && ['pending', 'approved', 'rejected'].includes(statusFilter)) {
+      if (statusFilter && ['pending', 'approved', 'rejected', 'swapped'].includes(statusFilter)) {
         query = query.eq('status', statusFilter);
       }
 

@@ -1,5 +1,6 @@
 import {funnelCancellationRecoveryNotice,funnelMembershipBenefitNotice} from '@/lib/eventFunnelCancellationNotice';
 import EventFunnelJourneyCheckouts from '@/components/booking/EventFunnelJourneyCheckouts';
+import CancellationSwapPanel, { canConfirmSwap } from '@/components/booking/CancellationSwapPanel';
 import React, { useState, useMemo, useEffect } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
@@ -131,6 +132,17 @@ export default function CancellationRequests() {
   const [allocationTrainingFund, setAllocationTrainingFund] = useState('');
   const [allocationVouchers, setAllocationVouchers] = useState({});
   const [customInvoiceAmount, setCustomInvoiceAmount] = useState('');
+  const [reviewMode, setReviewMode] = useState('cancel');
+  const [swapTarget, setSwapTarget] = useState(null);
+  const swapTargetId = swapTarget?.id || null;
+  const [swapOverrideConfirmed, setSwapOverrideConfirmed] = useState(false);
+
+  // Every dialog opening starts in the existing cancel mode.
+  useEffect(() => {
+    setReviewMode('cancel');
+    setSwapTarget(null);
+    setSwapOverrideConfirmed(false);
+  }, [reviewDialog]);
 
   useEffect(() => {
     if (isAccessReady) {
@@ -188,7 +200,8 @@ export default function CancellationRequests() {
   const transferRequests = transferRequestsData?.requests || [];
 
   const requests = typeFilter === 'transfers' ? [] : cancellationRequests;
-  const transfers = typeFilter === 'cancellations' ? [] : transferRequests;
+  // Swapping is a cancellation-only outcome; transfers have no swapped state.
+  const transfers = typeFilter === 'cancellations' || statusFilter === 'swapped' ? [] : transferRequests;
 
   const groupedRequests = useMemo(() => {
     const groups = {};
@@ -287,6 +300,49 @@ export default function CancellationRequests() {
     } catch (error) {
       console.error('Transfer review error:', error);
       toast.error(error.message || `Failed to ${action} transfer request`);
+    } finally {
+      setProcessing(false);
+    }
+  };
+
+  const swapItems = reviewDialog?._type !== 'transfer'
+    ? (reviewDialog?.items || []).filter(i => selectedTickets[i.id] !== false)
+    : [];
+  const swapRequestId = swapItems.length === 1 ? swapItems[0].id : null;
+  const swapReady = reviewMode === 'swap' && !!swapRequestId && canConfirmSwap(swapTarget, swapOverrideConfirmed);
+
+  const handleSwap = async () => {
+    if (!swapRequestId || !swapTargetId) return;
+    setProcessing(true);
+    try {
+      const response = await fetch(`/api/booking-cancellation-requests/${swapRequestId}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        body: JSON.stringify({
+          status: 'swapped',
+          target_ticket_class_id: swapTargetId,
+          confirm_eligibility_override: swapOverrideConfirmed,
+          review_notes: reviewNotes.trim() || null,
+          suppress_emails: !sendEmails,
+        }),
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(data.error || 'Failed to swap ticket');
+      const name = data.swap?.to_ticket_class_name || 'the new ticket';
+      const noteAdded = data.invoiceNote?.status === 'added' || data.invoiceNote?.status === 'already_present';
+      toast.success(`Ticket swapped to ${name}${noteAdded ? '. Invoice note added' : ''}`);
+      for (const warning of data.warnings || []) toast.warning(warning);
+      setReviewDialog(null);
+      setReviewNotes("");
+      setSelectedTickets({});
+      setSendEmails(true);
+      queryClient.invalidateQueries({ queryKey: ['cancellation-requests'] });
+      queryClient.invalidateQueries({ queryKey: ['cancellation-swap-options'] });
+    } catch (error) {
+      console.error('Swap error:', error);
+      toast.error(error.message || 'Failed to swap ticket');
+      queryClient.invalidateQueries({ queryKey: ['cancellation-swap-options', swapRequestId] });
     } finally {
       setProcessing(false);
     }
@@ -527,6 +583,8 @@ export default function CancellationRequests() {
         return <Badge variant="outline" className="bg-green-100 text-green-700 border-green-200"><CheckCircle className="w-3 h-3 mr-1" />Approved</Badge>;
       case 'rejected':
         return <Badge variant="outline" className="bg-red-100 text-red-700 border-red-200"><XCircle className="w-3 h-3 mr-1" />Rejected</Badge>;
+      case 'swapped':
+        return <Badge variant="outline" className="bg-blue-100 text-blue-700 border-blue-200" data-testid="badge-status-swapped"><ArrowRightLeft className="w-3 h-3 mr-1" />Swapped</Badge>;
       default:
         return <Badge variant="outline" className="bg-slate-100 text-slate-700 border-slate-200">{status}</Badge>;
     }
@@ -597,6 +655,7 @@ export default function CancellationRequests() {
               <SelectItem value="pending">Pending</SelectItem>
               <SelectItem value="approved">Approved</SelectItem>
               <SelectItem value="rejected">Rejected</SelectItem>
+              <SelectItem value="swapped">Swapped</SelectItem>
             </SelectContent>
           </Select>
         </div>
@@ -746,6 +805,15 @@ export default function CancellationRequests() {
                             </div>
                             {!allSameStatus && getStatusBadge(item.status)}
                           </div>
+                          {item.status === 'swapped' && (
+                            <div className="flex items-center gap-2 text-xs text-blue-800 p-2 bg-blue-50 rounded-md border border-blue-200" data-testid={`text-swapped-to-${item.id}`}>
+                              <ArrowRightLeft className="w-3 h-3 shrink-0" />
+                              <span>
+                                Swapped{item.swap_from_ticket_class_name ? ` from ${item.swap_from_ticket_class_name}` : ''} to <span className="font-medium">{item.swap_to_ticket_class_name || 'another ticket'}</span> instead of cancelling
+                                {item.swap_eligibility_overridden ? ' (eligibility override confirmed)' : ''}
+                              </span>
+                            </div>
+                          )}
                           {!isTransfer && <CreditNoteRecoveryStatus request={item} />}
                           </div>
                         ))}
@@ -902,7 +970,9 @@ export default function CancellationRequests() {
                 ? (reviewDialog?.action === 'approved'
                     ? 'Approving will transfer the ticket to the target member.'
                     : 'Rejecting will keep the ticket with the current attendee. The requester will be notified.')
-                : (reviewDialog?.action === 'approved'
+                : (reviewDialog?.action === 'approved' && reviewMode === 'swap'
+                    ? 'The attendee keeps a confirmed booking on another ticket of the same price. Nothing is refunded or reversed, and the original ticket place becomes available again.'
+                    : reviewDialog?.action === 'approved'
                     ? `Approving will cancel the selected ticket(s) and reverse applicable financial items.${reviewDialog?.booking_group_reference && (reviewDialog?.items?.length || 0) > 1 ? ' Multiple tickets from the same group will be consolidated into a single Stripe refund and Xero credit note.' : ''}`
                     : `Rejecting will keep the selected ticket(s) active. The member will see their request was declined.`)}
             </DialogDescription>
@@ -1015,7 +1085,48 @@ export default function CancellationRequests() {
               </div>
             )}
 
-            {reviewDialog?.action === 'approved' && reviewDialog?._type !== 'transfer' && (() => {
+            {reviewDialog?.action === 'approved' && reviewDialog?._type !== 'transfer' && (
+              <div className="space-y-3" data-testid="section-review-mode">
+                <div role="radiogroup" aria-label="Approval outcome" className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                  {[
+                    { value: 'cancel', label: 'Cancel ticket', icon: XCircle },
+                    { value: 'swap', label: 'Swap to a different ticket', icon: ArrowRightLeft },
+                  ].map(({ value, label, icon: Icon }) => (
+                    <label
+                      key={value}
+                      className={`flex items-center gap-2 p-2 border rounded-md text-sm cursor-pointer ${reviewMode === value ? 'border-primary bg-primary/5' : ''}`}
+                      data-testid={`radio-review-mode-${value}`}
+                    >
+                      <input
+                        type="radio"
+                        name="review-mode"
+                        className="accent-primary"
+                        value={value}
+                        checked={reviewMode === value}
+                        onChange={() => { setReviewMode(value); setSwapTarget(null); setSwapOverrideConfirmed(false); }}
+                      />
+                      <Icon className="w-4 h-4 text-muted-foreground" />
+                      {label}
+                    </label>
+                  ))}
+                </div>
+                {reviewMode === 'swap' && (swapRequestId ? (
+                  <CancellationSwapPanel
+                    requestId={swapRequestId}
+                    targetId={swapTargetId}
+                    onTargetChange={setSwapTarget}
+                    overrideConfirmed={swapOverrideConfirmed}
+                    onOverrideChange={setSwapOverrideConfirmed}
+                  />
+                ) : (
+                  <p className="text-sm text-muted-foreground p-3 border rounded-md" data-testid="swap-select-one">
+                    Select exactly one ticket to swap. Swaps apply to one ticket at a time.
+                  </p>
+                ))}
+              </div>
+            )}
+
+            {reviewDialog?.action === 'approved' && reviewDialog?._type !== 'transfer' && reviewMode !== 'swap' && (() => {
               const selItems = reviewDialog?.items?.filter(i => selectedTickets[i.id] !== false) || [];
               const selectedCount = selItems.length;
               const totalCount = reviewDialog?.items?.length || 0;
@@ -1431,14 +1542,19 @@ export default function CancellationRequests() {
             </Button>
             <Button
               variant={reviewDialog?.action === 'approved' ? 'default' : 'destructive'}
-              onClick={() => reviewDialog?._type === 'transfer' ? handleTransferReview(reviewDialog?.action) : handleReview(reviewDialog?.action)}
-              disabled={processing || (reviewDialog?._type !== 'transfer' && reviewDialog?.items?.length > 1 && Object.values(selectedTickets).filter(Boolean).length === 0) || (reviewDialog?.action === 'approved' && reviewDialog?._type !== 'transfer' && !refundInFull && customRefundAmount !== '' && (parseFloat(customRefundAmount) <= 0))}
+              onClick={() => reviewDialog?._type === 'transfer' ? handleTransferReview(reviewDialog?.action) : (reviewDialog?.action === 'approved' && reviewMode === 'swap' ? handleSwap() : handleReview(reviewDialog?.action))}
+              disabled={processing || (reviewDialog?.action === 'approved' && reviewDialog?._type !== 'transfer' && reviewMode === 'swap' && !swapReady) || (reviewDialog?._type !== 'transfer' && reviewDialog?.items?.length > 1 && Object.values(selectedTickets).filter(Boolean).length === 0) || (reviewDialog?.action === 'approved' && reviewDialog?._type !== 'transfer' && !refundInFull && customRefundAmount !== '' && (parseFloat(customRefundAmount) <= 0))}
               data-testid="button-review-confirm"
             >
               {processing ? (
                 <>
                   <Loader2 className="w-4 h-4 mr-2 animate-spin" />
                   Processing...
+                </>
+              ) : reviewDialog?.action === 'approved' && reviewDialog?._type !== 'transfer' && reviewMode === 'swap' ? (
+                <>
+                  <ArrowRightLeft className="w-4 h-4 mr-1" />
+                  Confirm Swap
                 </>
               ) : reviewDialog?.action === 'approved' ? (
                 <>

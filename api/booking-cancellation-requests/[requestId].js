@@ -6,7 +6,16 @@ import {
   buildCancellationEmail,
   CANCELLATION_FLOW_REQUEST_APPROVED,
   CANCELLATION_FLOW_REQUEST_REJECTED,
+  buildTicketSwapEmail,
 } from '../_lib/cancellationEmail.js';
+import {
+  appendSwapInvoiceNote,
+  invoiceNoteWarning,
+  listSwapOptions,
+  performTicketSwap,
+  SWAPPED_STATUS,
+  TicketSwapError,
+} from '../_lib/cancellationTicketSwap.js';
 import {
   cancelBooking,
   CANCELLATION_REASON_REQUEST_APPROVED,
@@ -19,14 +28,14 @@ import {
 export default async function handler(req, res) {
   res.setHeader('Access-Control-Allow-Credentials', 'true');
   res.setHeader('Access-Control-Allow-Origin', req.headers.origin || '*');
-  res.setHeader('Access-Control-Allow-Methods', 'PATCH, OPTIONS');
+  res.setHeader('Access-Control-Allow-Methods', 'GET, PATCH, OPTIONS');
   res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
 
   if (req.method === 'OPTIONS') {
     return res.status(200).end();
   }
 
-  if (req.method !== 'PATCH') {
+  if (req.method !== 'PATCH' && req.method !== 'GET') {
     return res.status(405).json({ error: 'Method not allowed' });
   }
 
@@ -50,10 +59,21 @@ export default async function handler(req, res) {
     return res.status(400).json({ error: 'Request ID is required' });
   }
 
-  const { status, review_notes, reversal_options, custom_refund_amount, refund_allocation, credit_note_email, suppress_emails } = req.body;
+  if (req.method === 'GET') {
+    if (req.query.view !== 'swap-options') return res.status(400).json({ error: 'Unsupported view' });
+    try {
+      return res.json(await listSwapOptions(supabase, tenantId, requestId));
+    } catch (err) {
+      if (err instanceof TicketSwapError) return res.status(err.status).json({ error: err.message });
+      console.error('[CancellationRequest] Swap options error:', err);
+      return res.status(500).json({ error: 'Failed to load swap options' });
+    }
+  }
 
-  if (!status || !['approved', 'rejected'].includes(status)) {
-    return res.status(400).json({ error: 'status must be "approved" or "rejected"' });
+  const { status, review_notes, reversal_options, custom_refund_amount, refund_allocation, credit_note_email, suppress_emails } = req.body || {};
+
+  if (!status || !['approved', 'rejected', SWAPPED_STATUS].includes(status)) {
+    return res.status(400).json({ error: 'status must be "approved", "rejected" or "swapped"' });
   }
 
   try {
@@ -77,6 +97,10 @@ export default async function handler(req, res) {
       if (m) reviewerName = m.email || [m.first_name, m.last_name].filter(Boolean).join(' ') || 'Admin';
     }
     let reversalResults = null;
+
+    if (status === SWAPPED_STATUS) {
+      return await handleSwap({ req, res, tenantId, requestId, reviewerName });
+    }
 
     if (status === 'approved') {
       const funnel=await approveFunnelCancellation({db:supabase,ctx,req,requests:[request],reviewerName,
@@ -187,13 +211,57 @@ export default async function handler(req, res) {
 
     return res.json({ request: updated, reversalResults });
   } catch (err) {
+    if (err instanceof TicketSwapError) return res.status(err.status).json({ error: err.message, code: err.code });
     if([400,403,409,429,503].includes(err.status))return res.status(err.status).json({error:err.message});
     console.error('[CancellationRequest] Error:', err);
     return res.status(500).json({ error: 'Internal server error' });
   }
 }
 
-async function sendCancellationNotificationEmails({ request, status, tenantId, reviewNotes, reversalResults }) {
+async function handleSwap({ req, res, tenantId, requestId, reviewerName }) {
+  const { target_ticket_class_id, confirm_eligibility_override, review_notes, suppress_emails } = req.body || {};
+  if (suppress_emails !== undefined && typeof suppress_emails !== 'boolean') {
+    return res.status(400).json({ error: 'suppress_emails must be a boolean' });
+  }
+  const notes = typeof review_notes === 'string' && review_notes.trim() ? review_notes.trim() : null;
+  const { swap, booking, eligibilityOverridden } = await performTicketSwap(supabase, {
+    tenantId, requestId, targetTicketId: target_ticket_class_id,
+    confirmEligibilityOverride: confirm_eligibility_override === true,
+    reviewerName, reviewNotes: notes,
+  });
+  // Booking is already live on the new ticket; follow-up steps never undo it.
+  const invoiceNote = await appendSwapInvoiceNote({
+    booking, tenantId, newTicketName: swap.to_ticket_class_name, fromTicketName: swap.from_ticket_class_name,
+  });
+  const { error: noteError } = await supabase.from('booking_cancellation_request')
+    .update({ swap_invoice_note_status: invoiceNote.status })
+    .eq('id', requestId).eq('tenant_id', tenantId);
+  if (noteError) console.error('[CancellationRequest] Failed to record invoice note status:', noteError.message);
+
+  const { data: updated } = await supabase.from('booking_cancellation_request')
+    .select('*').eq('id', requestId).eq('tenant_id', tenantId).maybeSingle();
+  const request = updated || { id: requestId, booking_id: swap.booking_id, booking_source: swap.booking_source, status: SWAPPED_STATUS };
+
+  if (suppress_emails) {
+    console.log(`[CancellationRequest] Swap emails suppressed by reviewer | requestId: ${requestId}`);
+  } else {
+    try {
+      await sendCancellationNotificationEmails({
+        request, status: SWAPPED_STATUS, tenantId, reviewNotes: notes, reversalResults: null,
+        newTicketName: swap.to_ticket_class_name,
+      });
+    } catch (emailErr) {
+      console.error('[CancellationRequest] Swap email error (non-blocking):', emailErr.stack || emailErr.message, '| requestId:', requestId);
+    }
+  }
+
+  const warnings = [];
+  const noteWarning = invoiceNoteWarning(invoiceNote, swap.to_ticket_class_name);
+  if (noteWarning) warnings.push(noteWarning);
+  return res.json({ request, swap, eligibilityOverridden, invoiceNote, warnings });
+}
+
+async function sendCancellationNotificationEmails({ request, status, tenantId, reviewNotes, reversalResults, newTicketName = null }) {
   const bookingId = request?.booking_id;
   const bookingSource = request?.booking_source || 'booking';
   const isComplex = isComplexSource(bookingSource);
@@ -286,7 +354,9 @@ async function sendCancellationNotificationEmails({ request, status, tenantId, r
   const isApproved = status === 'approved';
   const flow = isApproved ? CANCELLATION_FLOW_REQUEST_APPROVED : CANCELLATION_FLOW_REQUEST_REJECTED;
 
-  const buildForRecipient = (recipientName, isBooker) => buildCancellationEmail({
+  const buildForRecipient = (recipientName, isBooker) => status === SWAPPED_STATUS ? buildTicketSwapEmail({
+    eventName, recipientName, isBooker, bookingRef, attendeeName, newTicketName, reviewNotes,
+  }) : buildCancellationEmail({
     flow,
     isGroup: false,
     eventName,

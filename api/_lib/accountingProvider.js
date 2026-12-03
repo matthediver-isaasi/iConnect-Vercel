@@ -452,6 +452,10 @@ function makeXeroProvider() {
     async updateInvoiceLineAttendeeDescription(args) {
       return xero.updateXeroInvoiceLineAttendeeDescription(args);
     },
+
+    async appendInvoiceLineNote(args) {
+      return xero.appendXeroInvoiceLineNote(args);
+    },
   };
 }
 
@@ -576,6 +580,10 @@ function makeQuickBooksProvider() {
     async updateInvoiceLineAttendeeDescription(args) {
       return qbo.updateQuickBooksInvoiceLineDescription(args);
     },
+
+    async appendInvoiceLineNote(args) {
+      return qbo.appendQuickBooksInvoiceLineNote(args);
+    },
   };
 }
 
@@ -611,6 +619,7 @@ function makeNoneProvider() {
     async fetchCreditNotePdf()         { throw notConnected('fetchCreditNotePdf'); },
     async updateInvoiceReference()     { throw notConnected('updateInvoiceReference'); },
     async updateInvoiceLineAttendeeDescription() { throw notConnected('updateInvoiceLineAttendeeDescription'); },
+    async appendInvoiceLineNote()      { throw notConnected('appendInvoiceLineNote'); },
   };
 }
 

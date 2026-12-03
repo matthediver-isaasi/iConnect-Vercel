@@ -1,4 +1,5 @@
 import { supabase } from './database.js';
+import { applyInvoiceLineNote } from './invoiceLineNote.js';
 import { xeroRateLimitedFetch, xeroRateLimitedFetch as fetch } from './xeroRateLimit.js';
 import { membershipProjectTracking } from '../../shared/membershipProjectCode.js';
 import { getXeroCredentials } from './xeroCredentials.js';
@@ -1167,6 +1168,55 @@ export async function updateXeroInvoiceLineAttendeeDescription({
     invoiceNumber: updatedInvoice?.InvoiceNumber || null,
     updated: true,
   };
+}
+
+/**
+ * Append a note (e.g. "Ticket swapped to Day Pass") to the invoice line for one
+ * attendee. Never voids or recreates the invoice. PAID/VOIDED/DELETED invoices
+ * cannot be edited in Xero, so they are reported as skipped for a manual note.
+ */
+export async function appendXeroInvoiceLineNote({
+  appTenantId, invoiceId, note, attendeeName, attendeeEmail, fromTicketName,
+}) {
+  if (!appTenantId) throw new Error('appTenantId is required');
+  if (!invoiceId) throw new Error('invoiceId is required');
+  const { accessToken, tenantId: xeroTenantId } = await getValidXeroAccessToken(appTenantId);
+  if (!accessToken || !xeroTenantId) throw new Error('Missing Xero token or tenant ID');
+  const headers = { 'Authorization': `Bearer ${accessToken}`, 'xero-tenant-id': xeroTenantId, 'Accept': 'application/json' };
+
+  const invoiceResponse = await fetch(`https://api.xero.com/api.xro/2.0/Invoices/${invoiceId}`, { headers });
+  if (!invoiceResponse.ok) {
+    const errText = await invoiceResponse.text();
+    throw new Error(`Failed to fetch Xero invoice ${invoiceId}: ${invoiceResponse.status} ${errText.substring(0, 300)}`);
+  }
+  const invoice = (await invoiceResponse.json())?.Invoices?.[0];
+  const invoiceNumber = invoice?.InvoiceNumber || null;
+  if (!invoice || !invoice.LineItems?.length) return { skipped: true, reason: 'no-lines', invoiceNumber };
+  if (['PAID', 'VOIDED', 'DELETED'].includes(invoice.Status)) {
+    return { skipped: true, reason: `status-${invoice.Status}`, invoiceNumber };
+  }
+  const result = applyInvoiceLineNote(invoice.LineItems, { note, attendeeName, attendeeEmail, fromTicketName });
+  if (!result.matched) return { skipped: true, reason: result.reason, invoiceNumber };
+  if (result.alreadyNoted) return { updated: false, alreadyNoted: true, invoiceId, invoiceNumber };
+
+  const updateResponse = await fetch('https://api.xero.com/api.xro/2.0/Invoices', {
+    method: 'POST',
+    headers: { ...headers, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ Invoices: [{
+      InvoiceID: invoiceId,
+      LineItems: result.lines.map((li) => ({
+        LineItemID: li.LineItemID, Description: li.Description, Quantity: li.Quantity,
+        UnitAmount: li.UnitAmount, AccountCode: li.AccountCode, TaxType: li.TaxType,
+        ItemCode: li.ItemCode, DiscountRate: li.DiscountRate, Tracking: li.Tracking,
+      })),
+    }] }),
+  });
+  if (!updateResponse.ok) {
+    const errText = await updateResponse.text();
+    throw new Error(`Failed to update Xero invoice ${invoiceId}: ${updateResponse.status} ${errText.substring(0, 300)}`);
+  }
+  const updatedInvoice = (await updateResponse.json())?.Invoices?.[0];
+  return { updated: true, invoiceId: updatedInvoice?.InvoiceID || invoiceId, invoiceNumber: updatedInvoice?.InvoiceNumber || invoiceNumber };
 }
 
 /**

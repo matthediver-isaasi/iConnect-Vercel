@@ -16,6 +16,10 @@ test('the single-request route exits through atomic approval before legacy payme
       export const cancelBooking=async()=>{throw new Error('Legacy refund executed');};`,
     'bookingLookup.js':`export const isComplexSource=value=>value==='complex_event_booking';
       export const normalizeComplexBooking=value=>value;`,
+    'cancellationTicketSwap.js':`export const SWAPPED_STATUS='swapped';export class TicketSwapError extends Error{}
+      export const appendSwapInvoiceNote=async()=>{throw new Error('Swap executed');};
+      export const invoiceNoteWarning=()=>null;export const listSwapOptions=async()=>({});
+      export const performTicketSwap=async()=>{throw new Error('Swap executed');};`,
   };
   const output=await build({stdin:{contents:`export {default} from './api/booking-cancellation-requests/[requestId].js';`,
     resolveDir:process.cwd()},platform:'node',format:'esm',bundle:true,write:false,

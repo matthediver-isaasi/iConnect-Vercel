@@ -16,6 +16,7 @@
 export const CANCELLATION_FLOW_EVENT_DELETED = 'event_deleted';
 export const CANCELLATION_FLOW_REQUEST_APPROVED = 'request_approved';
 export const CANCELLATION_FLOW_REQUEST_REJECTED = 'request_rejected';
+export const CANCELLATION_FLOW_REQUEST_SWAPPED = 'request_swapped';
 
 function escapeHtml(value) {
   return String(value).replace(/</g, '&lt;').replace(/>/g, '&gt;');
@@ -113,6 +114,35 @@ function buildSubject({ flow, isGroup, eventName, ticketCount }) {
   return isGroup
     ? `Group Booking Cancellation Request Rejected — ${eventName}`
     : `Booking Cancellation Request Rejected — ${eventName}`;
+}
+
+/**
+ * Short confirmation that an admin moved the booking to another ticket of the
+ * same value instead of cancelling it. No financial summary: nothing was
+ * refunded or reversed.
+ */
+export function buildTicketSwapEmail({
+  eventName, recipientName, isBooker = false, bookingRef = '', attendeeName = '',
+  newTicketName, reviewNotes = null,
+}) {
+  const safeName = escapeHtml(recipientName || 'there');
+  const ticket = escapeHtml(newTicketName || 'a different ticket');
+  const event = escapeHtml(eventName || 'your event');
+  let body = `<p>Hi ${safeName},</p>`;
+  if (isBooker) {
+    body += `<p>The booking you made for <strong>${escapeHtml(attendeeName)}</strong> for <strong>${event}</strong> has been moved to the <strong>${ticket}</strong> ticket instead of being cancelled.</p>`;
+  } else {
+    body += `<p>Your cancellation request for <strong>${event}</strong> has been reviewed. Instead of cancelling, your booking has been moved to the <strong>${ticket}</strong> ticket.</p>`;
+  }
+  if (bookingRef) body += `<p style="color: #666; font-size: 14px;">Booking reference: <strong>${escapeHtml(bookingRef)}</strong></p>`;
+  if (reviewNotes) {
+    body += `<div style="margin: 20px 0; padding: 16px; background-color: #f8f9fa; border-radius: 6px; border: 1px solid #e9ecef;">`;
+    body += `<p style="margin: 0 0 6px 0; font-weight: 600; color: #333;">Notes from the organiser</p>`;
+    body += `<p style="margin: 0; color: #555;">${escapeHtml(reviewNotes).replace(/\n/g, '<br>')}</p>`;
+    body += `</div>`;
+  }
+  body += `<p style="color: #666; font-size: 14px;">Your booking remains active and no payment changes were made. If you have any questions, please get in touch.</p>`;
+  return { subject: `Booking updated — ${eventName || 'your event'} (${newTicketName || 'new ticket'})`, html: body };
 }
 
 /**
