@@ -545,8 +545,8 @@ function json(route, body, status = 200) {
   });
 }
 
-async function installFixture(page, { bookingGroups, paymentSettings = [], paymentSettingsStatus = 200, attendance = false, cpdReplay = false } = {}) {
-  const state = { writes: [], unexpectedExternal: [], reportRequests: [], failReport: false };
+async function installFixture(page, { bookingGroups, waitingEntries = [], events = [EVENT], paymentSettings = [], paymentSettingsStatus = 200, attendance = false, cpdReplay = false } = {}) {
+  const state = { writes: [], unexpectedExternal: [], reportRequests: [], failReport: false, waitingEntries };
   const reportGroups = bookingGroups
     || [bookingGroup(NET_ATTENDEE), bookingGroup(PENDING_ATTENDEE)];
 
@@ -602,7 +602,8 @@ async function installFixture(page, { bookingGroups, paymentSettings = [], payme
         state.reportRequests.push(Object.fromEntries(url.searchParams));
         if (state.failReport) return json(route, { error: 'Search temporarily unavailable' }, 500);
         return json(route, {
-          events: [EVENT],
+          events,
+          waitingEntries: state.waitingEntries,
           bookingGroups: reportGroups.filter(group => registrationGroupMatches(group, url.searchParams.get('name'), url.searchParams.get('email'))),
           organizations: {},
           summary: {},
@@ -611,7 +612,7 @@ async function installFixture(page, { bookingGroups, paymentSettings = [], payme
           hasAttendanceForSelectedEvents: attendance,
         });
       }
-      return json(route, { events: [EVENT] });
+      return json(route, { events });
     }
 
     if (url.pathname.startsWith("/api/entities/Role/")) return json(route, ADMIN.sessionRole.role);
@@ -1299,11 +1300,42 @@ test("person filters generate across events, refresh, export all pages and disti
   await expect(page.locator('tbody [data-testid^="row-booking-page-"]')).toHaveCount(1);
   await page.getByTestId('input-filter-name').fill('Nobody');
   await page.getByTestId('button-generate-report').click();
-  await expect(page.getByText('No registrations found for the selected filters', { exact: true })).toBeVisible();
+  await expect(page.getByText('No bookings found for the selected filters', { exact: true })).toBeVisible();
   state.failReport = true;
   await page.getByTestId('button-generate-report').click();
   await expect(page.getByRole('alert').filter({ hasText: 'Search temporarily unavailable' })).toBeVisible({ timeout: 20000 });
-  await expect(page.getByText('No registrations found for the selected filters', { exact: true })).toHaveCount(0);
+  await expect(page.getByText('No bookings found for the selected filters', { exact: true })).toHaveCount(0);
+  expect(state.writes).toEqual([]);
+});
+
+test('waiting-list searches show guests without an event selection and refresh with Generate Report', async ({ page }) => {
+  const interest = { id: 'guest-interest', event_title: 'AI Fast Track TBC',
+    first_name: 'Waiting', last_name: 'Guest', email: 'waiting@example.invalid',
+    ticket_name: 'Guest ticket', advertised_price: 99, currency: 'gbp',
+    created_at: '2026-12-03T11:00:00.000Z', attendee_details: {} };
+  const state = await installFixture(page, {
+    bookingGroups: [], waitingEntries: [interest],
+    events: [{ ...EVENT, title: interest.event_title, status: 'tbc', start_date: null }],
+  });
+  await page.goto('/EventRegistrationReport', { waitUntil: 'domcontentloaded' });
+  await page.getByTestId('input-filter-email').fill(interest.email);
+  await page.getByTestId('button-generate-report').click();
+  const panel = page.getByTestId('admin-event-waiting-list');
+  await expect(panel.getByText(interest.email, { exact: true })).toBeVisible();
+  await expect(panel.getByText(interest.event_title, { exact: true })).toBeVisible();
+  await expect(page.getByText('No bookings found for the selected filters', { exact: true })).toBeVisible();
+  expect(state.reportRequests.at(-1)).toEqual({ generate: 'true', email: interest.email });
+  state.waitingEntries = [];
+  await page.getByTestId('button-generate-report').click();
+  await expect(panel.getByText('No active waiting list entries match your filters.')).toBeVisible();
+  await expect(panel.getByText(interest.email, { exact: true })).toHaveCount(0);
+  await page.getByTestId('input-filter-event-name').fill('AI Fast');
+  await expect(page.getByTestId('input-filter-event-name-option-0')).toContainText(interest.event_title);
+  await page.getByTestId('input-filter-event-name-option-0').click();
+  state.waitingEntries = [interest];
+  await page.getByTestId('button-generate-report').click();
+  await expect(panel.getByText(interest.email, { exact: true })).toBeVisible();
+  expect(state.reportRequests.at(-1).eventId).toBe(EVENT.id);
   expect(state.writes).toEqual([]);
 });
 

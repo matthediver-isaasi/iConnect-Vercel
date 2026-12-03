@@ -51,3 +51,16 @@ only; the removal link is the guest's single management credential.
 
 **How to apply:** Reuse the shared guest-ticket helper on client and server;
 keep member and import paths/constraints unchanged when extending guest flows.
+
+Registration-report discovery must include TBC interest events, and person
+searches must find waiting-list entries without requiring an event selection.
+Keep those results in a separate interest section, never in booked places,
+attendance or financial totals.
+
+**Why:** The owner requested this after a successfully emailed guest sign-up
+could not be found by either event name or email in the registration report.
+The earlier TBC exclusion protected reporting totals, not event discovery.
+
+**How to apply:** Apply shared report filters to interest independently of
+bookings; retain TBC booking exclusions and never infer booking entitlement
+from a waiting-list match.

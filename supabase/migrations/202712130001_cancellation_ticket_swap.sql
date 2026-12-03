@@ -169,9 +169,11 @@ REVOKE ALL ON FUNCTION public.cancellation_swap_price_minor(boolean,numeric) FRO
 DO $$ BEGIN
   IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'anon') THEN
     REVOKE ALL ON FUNCTION public.swap_cancellation_request_ticket(uuid,uuid,text,text,text,text,boolean,text) FROM anon;
+    REVOKE ALL ON FUNCTION public.cancellation_swap_price_minor(boolean,numeric) FROM anon;
   END IF;
   IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'authenticated') THEN
     REVOKE ALL ON FUNCTION public.swap_cancellation_request_ticket(uuid,uuid,text,text,text,text,boolean,text) FROM authenticated;
+    REVOKE ALL ON FUNCTION public.cancellation_swap_price_minor(boolean,numeric) FROM authenticated;
   END IF;
   IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'service_role') THEN
     GRANT EXECUTE ON FUNCTION public.swap_cancellation_request_ticket(uuid,uuid,text,text,text,text,boolean,text) TO service_role;

@@ -24,6 +24,7 @@ test('cancellation ticket swap RPC enforces price, capacity and scope without fi
     await db.connect();
     await db.query(`
       CREATE ROLE anon; CREATE ROLE authenticated; CREATE ROLE service_role;
+      ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT EXECUTE ON FUNCTIONS TO anon, authenticated, service_role;
       CREATE TABLE event(id uuid PRIMARY KEY,tenant_id uuid,available_seats integer,pricing_config jsonb);
       CREATE TABLE complex_event(id uuid PRIMARY KEY,tenant_id uuid);
       CREATE TABLE complex_event_ticket_class(id uuid PRIMARY KEY,tenant_id uuid,complex_event_id uuid,name text,
@@ -49,6 +50,12 @@ test('cancellation ticket swap RPC enforces price, capacity and scope without fi
     const start = commercial.indexOf('CREATE OR REPLACE FUNCTION public.sales_capacity_state(');
     await db.query(commercial.slice(start, commercial.indexOf('END $$;', start) + 7));
     await db.query(await readFile(new URL('../../supabase/migrations/202712130001_cancellation_ticket_swap.sql', import.meta.url), 'utf8'));
+    for (const role of ['anon', 'authenticated', 'service_role']) {
+      const grants = (await db.query(`SELECT
+        has_function_privilege($1, 'public.swap_cancellation_request_ticket(uuid,uuid,text,text,text,text,boolean,text)', 'EXECUTE') AS swap,
+        has_function_privilege($1, 'public.cancellation_swap_price_minor(boolean,numeric)', 'EXECUTE') AS helper`, [role])).rows[0];
+      assert.deepEqual(grants, { swap: role === 'service_role', helper: role === 'service_role' });
+    }
 
     const tickets = [
       { id: 'std', name: 'Standard', price: 100, is_free: false, available_count: 5, is_unlimited_tickets: false },

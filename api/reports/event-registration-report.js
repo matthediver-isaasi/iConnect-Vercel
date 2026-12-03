@@ -13,6 +13,7 @@ import { addFunnelInvoiceReportStatus } from '../_lib/eventFunnelInvoiceReaders.
 import { salesEventReservations } from '../_lib/salesEventReservations.js';
 import { selectWithTicketDays } from '../_lib/complexTicketScope.js';
 import { ticketDaysLabel, normalizeValidDays } from '../../shared/complexTicketSessionScope.js';
+import { readWaitingListReport } from './_waitingList.js';
 
 // "All Tracks" or the ticket's track names (fallback: count when names are unknown).
 function ticketTrackAccessLabel(ticket, trackNames) {
@@ -144,10 +145,8 @@ export default async function handler(req, res, publicPoOnly = false) {
       return res.status(500).json({ error: 'Failed to fetch complex events' });
     }
 
-    // Exclude "To be confirmed" events: they are interest-gatherers that
-    // frequently get cancelled/replaced and must never inflate reporting.
-    regularEvents = (regularEvents || []).filter(e => publicPoOnly || e.status !== 'tbc');
-    complexEvents = (complexEvents || []).filter(e => publicPoOnly || e.status !== 'tbc');
+    // TBC events must be discoverable for interest searches. They are excluded
+    // from booking/financial paths below, after the separate waiting-list read.
 
     const allEvents = [
       ...(regularEvents || []).map(e => ({
@@ -171,6 +170,7 @@ export default async function handler(req, res, publicPoOnly = false) {
     });
 
     let bookingGroups = [];
+    let waitingEntries = [];
     let organizations = {};
     let commercialAllocations = [];
     let hasZoomForSelectedEvents = false;
@@ -207,9 +207,7 @@ export default async function handler(req, res, publicPoOnly = false) {
       let targetComplexEventIds = [];
 
       if (eventId) {
-        // Validate the requested eventId against the TBC-filtered lists. A
-        // directly-requested TBC event is absent from both, so it resolves to
-        // no target ids and yields no counted data.
+        // Validate against this tenant's events, including TBC interest events.
         const isComplexEvent = (complexEvents || []).some(e => e.id === eventId);
         const isRegularEvent = (regularEvents || []).some(e => e.id === eventId);
         if (isComplexEvent) {
@@ -304,6 +302,22 @@ export default async function handler(req, res, publicPoOnly = false) {
             return inRange(complexStartById.get(id));
           });
         }
+      }
+
+      if (!publicPoOnly) {
+        try {
+          waitingEntries = await readWaitingListReport(supabase, tenantId,
+            { simple: targetEventIds, complex: targetComplexEventIds },
+            { name, email, dateFrom, dateTo }, readReportIds);
+        } catch (error) {
+          throw reportQueryFailure('waiting_list', error);
+        }
+        // Interest-only TBC events must not contribute bookings, allocations,
+        // attendance or financial totals, even when selected by exact ID.
+        const countableSimple = new Set((regularEvents || []).filter(e => e.status !== 'tbc').map(e => e.id));
+        const countableComplex = new Set((complexEvents || []).filter(e => e.status !== 'tbc').map(e => e.id));
+        targetEventIds = targetEventIds.filter(id => countableSimple.has(id));
+        targetComplexEventIds = targetComplexEventIds.filter(id => countableComplex.has(id));
       }
 
       const allocationQueries = [];
@@ -1186,6 +1200,7 @@ export default async function handler(req, res, publicPoOnly = false) {
       tenantId,
       events: allEvents,
       bookingGroups,
+      ...(!publicPoOnly ? { waitingEntries } : {}),
       organizations,
       commercialAllocations,
       commercialReservations: publicPoOnly ? [] : await salesEventReservations(supabase, tenantId, commercialAllocations),

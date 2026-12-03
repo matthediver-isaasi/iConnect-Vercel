@@ -2378,7 +2378,7 @@ export default function EventRegistrationReport() {
               {bulkToolbar}
               {filteredGroups.length === 0 ? (
                 <div className="text-center py-12 text-muted-foreground" data-testid="text-no-registrations">
-                  {searchQuery ? 'No registrations match your search' : 'No registrations found for the selected filters'}
+                  {searchQuery ? 'No bookings match your search' : 'No bookings found for the selected filters'}
                 </div>
               ) : (
                 <>
@@ -2872,7 +2872,11 @@ export default function EventRegistrationReport() {
           tenantId={memberInfo?.tenant_id} viewerId={memberInfo?.id} canCreateGuestMember={canCreateGuestMember}
           onCreateMember={target => { if (canCreateGuestMember && !guestMemberTarget) setGuestMemberTarget(target); }} />
       )}
-      {accessChecked && <AdminEventWaitingList memberInfo={memberInfo} eventId={appliedFilters?.eventId} eventKind={appliedFilters?.eventKind || 'simple'} />}
+      {accessChecked && <AdminEventWaitingList
+        entries={!reportError && !isFetching ? reportData?.waitingEntries || [] : []}
+        generated={!!appliedFilters} isLoading={isFetching} error={reportError}
+        onRetry={refetchReport}
+      />}
 
       {!reportGenerated && !isLoading && (
         <Card>

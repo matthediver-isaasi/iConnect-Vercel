@@ -31,6 +31,11 @@ async function runRoute(context, admin, feature, { fixtures = {}, query = {}, fa
   let source = await readFile(new URL('./event-registration-report.js', import.meta.url), 'utf8');
   source = source.replace(/^import .*;\r?$/gm, '');
   const prelude = `
+    import { readWaitingListReport } from ${JSON.stringify(new URL('./_waitingList.js', import.meta.url).href)};
+    import { salesEventReservations } from ${JSON.stringify(new URL('../_lib/salesEventReservations.js', import.meta.url).href)};
+    import { addFunnelInvoiceReportStatus } from ${JSON.stringify(new URL('../_lib/eventFunnelInvoiceReaders.js', import.meta.url).href)};
+    import { selectWithTicketDays } from ${JSON.stringify(new URL('../_lib/complexTicketScope.js', import.meta.url).href)};
+    import { ticketDaysLabel, normalizeValidDays } from ${JSON.stringify(new URL('../../shared/complexTicketSessionScope.js', import.meta.url).href)};
     import { registrationGroupMatches } from ${JSON.stringify(new URL('../../shared/eventRegistrationSearch.mjs', import.meta.url).href)};
     import { attachSalesTicketValues } from ${JSON.stringify(new URL('../_lib/salesTicketValue.js', import.meta.url).href)};
     import { registrationMemberLinks } from ${JSON.stringify(new URL('../_lib/eventRegistrationMemberLinks.js', import.meta.url).href)};
@@ -42,37 +47,8 @@ async function runRoute(context, admin, feature, { fixtures = {}, query = {}, fa
     const currencyFactor = ${currencyFactor.toString()};
     const projectCredits = ${projectCredits.toString()};
     const attachReportCredits = ${attachReportCredits.toString()};
-    const normalizeGroupPricePaid = ${normalizeGroupPricePaid.toString()};
-    const knownMoney = ${((value) => {
-      if (value === null || value === undefined || value === '') return null;
-      const number = Number(value);
-      return Number.isFinite(number) ? number : null;
-    }).toString()};
-    const moneyToCents = ${((value) => {
-      if (value === null || value === undefined || value === '') return 0;
-      const number = Number(value);
-      return Number.isFinite(number) ? Math.round((number + Number.EPSILON) * 100) : 0;
-    }).toString()};
-    const centsToMoney = ${(value => value / 100).toString()};
-    const complexDiscountKey = ${((booking) => {
-      const ticketIdentity = booking.ticket_class_id || booking.ticket_class_name || '';
-      return `${ticketIdentity}::${moneyToCents(booking.ticket_price)}`;
-    }).toString()};
-    const complexDiscountCentsByRow = ${((rows) => {
-      const discountByTicket = new Map();
-      for (const booking of rows) {
-        const discountCents = Math.max(0, moneyToCents(booking.discount_amount));
-        if (discountCents > 0) {
-          discountByTicket.set(complexDiscountKey(booking), discountCents);
-        }
-      }
-      return rows.map(booking => {
-        const ownDiscount = Math.max(0, moneyToCents(booking.discount_amount));
-        return ownDiscount || discountByTicket.get(complexDiscountKey(booking)) || 0;
-      });
-    }).toString()};
-    const normalizeGroupPayment = ${normalizeGroupPayment.toString()};
-    const normalizeGroupTicketPrices = ${normalizeGroupTicketPrices.toString()};
+    import { normalizeGroupPricePaid, normalizeGroupPayment, normalizeGroupTicketPrices }
+      from ${JSON.stringify(new URL('./_pricePaid.js', import.meta.url).href)};
     const fixtures = ${JSON.stringify(fixtures)};
     const failTable = ${JSON.stringify(failTable)};
     const maxIds = ${maxIds};
@@ -80,7 +56,13 @@ async function runRoute(context, admin, feature, { fixtures = {}, query = {}, fa
     const ranges = [];
     const logs = [];
     const console = { error: (...args) => logs.push(args), warn: (...args) => logs.push(args) };
-    const supabase = { from(table) {
+    const supabase = {
+      // This legacy-schema fixture intentionally has no funnel RPCs.
+      async rpc(name) {
+        if (name !== 'event_funnel_invoice_report') throw new Error('Unexpected fixture RPC');
+        return { data: null, error: { code: 'PGRST202' } };
+      },
+      from(table) {
       queries.push(table);
       let filters = [], start = 0, end = 1, oversized = false;
       const q = {
@@ -180,6 +162,96 @@ test('authorized admin can load report options', async () => {
   assert.equal(result.code, 200);
   assert.deepEqual(result.body.bookingGroups, []);
   assert.deepEqual(result.queries, ['event', 'complex_event']);
+});
+
+const interestFixtures = () => {
+  const event = { id: 'interest', tenant_id: 'tenant', title: 'AI Fast Track', status: 'tbc', internal_reference: 'AI', start_date: null };
+  const entry = { id: 'guest', tenant_id: 'tenant', event_id: 'interest', event_kind: 'simple',
+    first_name: 'Test', last_name: 'Guest', email: 'guest@example.invalid', status: 'active',
+    event_title: event.title, created_at: '2026-12-03T11:00:00.000Z', advertised_price: 99 };
+  return {
+    event: [event, { ...event, id: 'other', tenant_id: 'other' }],
+    complex_event: [{ ...event, id: 'complex-interest', title: 'Complex interest' }],
+    booking: [{ id: 'legacy', tenant_id: 'tenant', event_id: event.id, total_cost: 99 }],
+    event_waiting_entry: [
+      entry,
+      { ...entry, id: 'member', first_name: 'Member', email: 'member@example.invalid' },
+      { ...entry, id: 'complex-guest', event_id: 'complex-interest', event_kind: 'complex', event_title: 'Complex interest' },
+      { ...entry, id: 'withdrawn', status: 'withdrawn' },
+      { ...entry, id: 'foreign-tenant', tenant_id: 'other' },
+      { ...entry, id: 'foreign-event', event_id: 'other' },
+    ],
+  };
+};
+const reportAdmin = { tenantId: 'tenant', isAuthenticated: true, roleId: 'admin' };
+
+test('report discovers TBC events without generating a waiting-list query', async () => {
+  const result = await runRoute(reportAdmin, true, true, { fixtures: interestFixtures() });
+  assert.equal(result.code, 200);
+  assert.deepEqual(result.body.events.map(e => e.id).sort(), ['complex-interest', 'interest']);
+  assert.equal(result.queries.includes('event_waiting_entry'), false);
+});
+
+test('email-only report finds active guest interest across both event kinds without counting it as bookings', async () => {
+  const result = await runRoute(reportAdmin, true, true, {
+    fixtures: interestFixtures(), query: { generate: 'true', email: ' GUEST@EXAMPLE.INVALID ' },
+  });
+  assert.equal(result.code, 200);
+  assert.deepEqual(result.body.waitingEntries.map(e => e.id).sort(), ['complex-guest', 'guest']);
+  assert.deepEqual(result.body.bookingGroups, []);
+  assert.equal(result.body.summary.totalBookings, 0);
+  assert.equal(result.body.summary.totalRevenue, 0);
+  assert.equal(result.queries.includes('booking'), false);
+  assert.equal(result.queries.includes('complex_event_booking'), false);
+  assert.equal(result.queries.includes('sales_commercial_allocation_totals'), false);
+});
+
+test('exact event, event title and reference searches include guest and member interest', async () => {
+  for (const query of [{ eventId: 'interest' }, { eventName: 'fast track' }, { internalReference: 'AI', eventName: 'fast' }]) {
+    const result = await runRoute(reportAdmin, true, true, {
+      fixtures: interestFixtures(), query: { generate: 'true', ...query },
+    });
+    assert.equal(result.code, 200);
+    assert.deepEqual(result.body.waitingEntries.map(e => e.id).sort(), ['guest', 'member']);
+    assert.equal(result.body.summary.totalRevenue, 0);
+  }
+  const complex = await runRoute(reportAdmin, true, true, {
+    fixtures: interestFixtures(), query: { eventId: 'complex-interest' },
+  });
+  assert.equal(complex.code, 200);
+  assert.deepEqual(complex.body.waitingEntries.map(e => e.id), ['complex-guest']);
+});
+
+test('waiting-list filters combine name, email, registration dates and event dates', async () => {
+  for (const [filters, expected] of [
+    [{ name: 'test guest', email: 'guest@', dateFrom: '2026-12-03', dateTo: '2026-12-03' }, ['guest']],
+    [{ name: 'Member', email: 'guest@' }, []],
+    [{ dateFrom: '2026-12-04' }, []],
+    [{ dateTo: '2026-12-02' }, []],
+    [{ eventDateFrom: '2026-01-01' }, []], // Undated TBC events do not match a date range.
+  ]) {
+    const result = await runRoute(reportAdmin, true, true, {
+      fixtures: interestFixtures(), query: { generate: 'true', eventId: 'interest', ...filters },
+    });
+    assert.equal(result.code, 200);
+    assert.deepEqual(result.body.waitingEntries.map(e => e.id), expected);
+  }
+});
+
+test('waiting-list pages past a two-row server cap and fails explicitly on read errors', async () => {
+  const fixtures = interestFixtures();
+  fixtures.event_waiting_entry = Array.from({ length: 5 }, (_, n) => ({
+    ...fixtures.event_waiting_entry[0], id: `entry-${n}`,
+  }));
+  const result = await runRoute(reportAdmin, true, true, { fixtures, query: { eventId: 'interest' } });
+  assert.equal(result.code, 200);
+  assert.equal(result.body.waitingEntries.length, 5);
+  assert.ok(result.ranges.some(r => r.table === 'event_waiting_entry' && r.from === 4));
+  const failed = await runRoute(reportAdmin, true, true, {
+    fixtures, query: { eventId: 'interest' }, failTable: 'event_waiting_entry',
+  });
+  assert.equal(failed.code, 500);
+  assert.equal(failed.body.waitingEntries, undefined);
 });
 
 test('checkout-created attendee contact is shown as linked without changing public invoice classification', async () => {

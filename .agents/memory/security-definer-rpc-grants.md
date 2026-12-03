@@ -13,3 +13,14 @@ DEST also grants service_role ALL through owner default privileges on new tables
 **Why:** Production ACL checks exposed writable automation evidence tables despite a migration that granted only SELECT; a vanilla disposable PostgreSQL instance did not reproduce the owner's default ACLs.
 
 **How to apply:** For RPC-owned tables, explicitly REVOKE ALL from service_role before granting SELECT. Model Supabase owner default privileges in database fixtures and inspect effective live privileges after applying migrations.
+
+Hosted owner defaults can also grant EXECUTE directly to anon and authenticated
+on newly created functions. Revoking PUBLIC alone does not remove these grants,
+including on ordinary SQL helpers that are not SECURITY DEFINER.
+
+**Why:** A live migration rehearsal exposed default browser-role access on a
+server-only price helper despite its PUBLIC revoke.
+
+**How to apply:** Include every server-only helper in explicit anon and
+authenticated revokes, model function default privileges in fixtures, and
+verify effective EXECUTE privileges for all three application roles.
