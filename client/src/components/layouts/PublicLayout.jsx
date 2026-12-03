@@ -542,6 +542,8 @@ export default function PublicLayout({ children, currentPageName }) {
                 };
               };
               
+              // Footer columns are peer sections beneath the page heading.
+              // Keep their semantic level independent of the visual typography.
               // Render a content block based on its type
               const renderContentBlock = (item) => {
                 const blockType = item.content_block_type;
@@ -582,12 +584,12 @@ export default function PublicLayout({ children, currentPageName }) {
                     
                     return (
                       <div key={item.id}>
-                        <h4 
+                        <h2
                           className="text-sm" 
                           style={headingStyles}
                         >
                           {headingTitle}
-                        </h4>
+                        </h2>
                         {!headingStyle && (
                           <div className="mb-4" style={{ width: '36px', height: '2px', backgroundColor: adjustColorOpacity(footerTextColor, 0.5) }} />
                         )}
@@ -645,9 +647,9 @@ export default function PublicLayout({ children, currentPageName }) {
                       <div key={item.id}>
                         {item.title && (
                           <>
-                            <h4 className="text-sm mb-3" style={{ fontFamily: 'Poppins, sans-serif', textTransform: 'uppercase', letterSpacing: '5px', color: footerTextColor }}>
+                            <h2 className="text-sm mb-3" style={{ fontFamily: 'Poppins, sans-serif', textTransform: 'uppercase', letterSpacing: '5px', color: footerTextColor }}>
                               {item.title}
-                            </h4>
+                            </h2>
                             <div className="mb-4" style={{ width: '36px', height: '2px', backgroundColor: adjustColorOpacity(footerTextColor, 0.5) }} />
                           </>
                         )}
@@ -693,9 +695,9 @@ export default function PublicLayout({ children, currentPageName }) {
                   case 'address':
                     return (
                       <div key={item.id}>
-                        <h4 className="text-sm mb-3" style={{ fontFamily: 'Poppins, sans-serif', textTransform: 'uppercase', letterSpacing: '5px', color: footerTextColor }}>
+                        <h2 className="text-sm mb-3" style={{ fontFamily: 'Poppins, sans-serif', textTransform: 'uppercase', letterSpacing: '5px', color: footerTextColor }}>
                           ADDRESS
-                        </h4>
+                        </h2>
                         <div className="mb-4" style={{ width: '36px', height: '2px', backgroundColor: adjustColorOpacity(footerTextColor, 0.5) }} />
                         <div className="text-sm leading-relaxed" style={{ fontFamily: 'Poppins, sans-serif', color: footerSecondaryTextColor }}>
                           {tenantFooterConfig.address?.name && <p>{tenantFooterConfig.address.name}</p>}
@@ -706,9 +708,9 @@ export default function PublicLayout({ children, currentPageName }) {
                   case 'contact':
                     return (
                       <div key={item.id}>
-                        <h4 className="text-sm mb-3" style={{ fontFamily: 'Poppins, sans-serif', textTransform: 'uppercase', letterSpacing: '5px', color: footerTextColor }}>
+                        <h2 className="text-sm mb-3" style={{ fontFamily: 'Poppins, sans-serif', textTransform: 'uppercase', letterSpacing: '5px', color: footerTextColor }}>
                           CONTACT US
-                        </h4>
+                        </h2>
                         <div className="mb-4" style={{ width: '36px', height: '2px', backgroundColor: adjustColorOpacity(footerTextColor, 0.5) }} />
                         <ul className="space-y-3 text-sm" style={{ fontFamily: 'Poppins, sans-serif', color: footerSecondaryTextColor }}>
                           {tenantFooterConfig.contact?.phone && (

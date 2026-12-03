@@ -1,4 +1,5 @@
 import { test, expect } from "@playwright/test";
+import axe from "axe-core";
 
 const APP_ORIGIN = new URL(
   process.env.PLAYWRIGHT_BASE_URL
@@ -343,18 +344,23 @@ async function installFixtures(page, options = {}) {
       if (url.searchParams.get("key") === "article_display_name" && state.articleMetadataDelayMs) {
         await new Promise((resolve) => setTimeout(resolve, state.articleMetadataDelayMs));
       }
-      return json(route, []);
+      const key = url.searchParams.get("key");
+      return json(route, (options.systemSettings || []).filter(setting => !key || setting.setting_key === key));
     }
     if (path === "/api/public/article-settings") return json(route, {});
+    if (path === "/api/public/homepage-route") return json(route, { target: null });
+    if (path === "/api/public/cookie-consent") return json(route, { enabled: false });
+    if (path === "/api/cms-popups") return json(route, { popups: [] });
     if (path === "/api/public/navigation-items") {
       const suffix = url.searchParams.get("microsite") ? "microsite" : "tenant";
       return json(route, [
         { id: `header-${suffix}`, label: `${suffix} header navigation`, url: "/", location: "header", is_active: true },
         { id: `footer-${suffix}`, label: `${suffix} footer navigation`, url: "/", location: "footer", is_active: true },
+        ...(options.footerItems || []),
       ]);
     }
     if (path === "/api/public/banners") return json(route, []);
-    if (path === "/api/public/typography-styles") return json(route, []);
+    if (path === "/api/public/typography-styles") return json(route, options.typographyStyles || []);
     if (path === "/api/entities/TypographyStyle") return json(route, []);
     if (path === "/api/public/favicon-url") return json(route, { faviconUrl: null });
     if (path === "/api/public/installed-fonts") return json(route, []);
@@ -449,6 +455,53 @@ async function expectNoFixtureEscape(state) {
   // traffic. Any actual cross-origin request is blocked and remains observable.
   expect(state.external).toEqual([]);
 }
+
+test("standard footer uses peer h2 headings without changing authored typography", async ({ page }, testInfo) => {
+  const record = pageRecord("footer-headings", { chrome: "both", copy: "Footer heading audit" });
+  record.canvas_design.root.sections[0].children[0].content.html = "<h1>Footer heading audit</h1>";
+  const branding = standardBranding();
+  branding.footerConfig.address = { name: "Example office", lines: ["Example street"] };
+  branding.footerConfig.contact = { email: "office@example.invalid" };
+  const state = await installFixtures(page, {
+    branding, pages: { "footer-headings": record },
+    systemSettings: [{ setting_key: "social_icons_config", setting_value: JSON.stringify({
+      linkedin: { enabled: true, url: "https://www.linkedin.com/company/example" },
+    }) }],
+    typographyStyles: [{ id: "footer-type", font_family: "Poppins", font_size: 24,
+      font_weight: 600, line_height: 1.2, letter_spacing: 5,
+      text_transform: "uppercase", margin_bottom: 12, color: "#ffffff" }],
+    footerItems: [
+      { content_block_type: "heading", title: "Become a member today", typography_style_id: "footer-type", font_size_override: 30 },
+      { content_block_type: "social", title: "Follow us" },
+      { content_block_type: "address" },
+      { content_block_type: "contact" },
+    ].map((item, i) => ({ ...item, id: `footer-block-${i}`, location: "footer",
+      is_active: true, link_type: "content_block", footer_column: i + 1, sort_order: i })),
+  });
+  await page.goto("/footer-headings");
+  await expect(page.getByRole("heading", { name: "Footer heading audit", level: 1 })).toBeVisible();
+  const footer = page.locator("footer");
+  for (const width of [1440, 390]) {
+    await page.setViewportSize({ width, height: 1000 });
+    for (const name of ["Become a member today", "Follow us", "ADDRESS", "CONTACT US"]) {
+      await expect(footer.getByRole("heading", { name, level: 2, exact: true })).toBeVisible();
+    }
+    await expect(footer.locator("h3,h4,h5,h6")).toHaveCount(0);
+    const heading = footer.getByRole("heading", { name: "Become a member today", level: 2 });
+    await expect(heading).toHaveCSS("font-size", "30px");
+    await expect(heading).toHaveCSS("letter-spacing", "5px");
+    await expect(heading).toHaveCSS("text-transform", "uppercase");
+    await expect(heading).toHaveCSS("margin-bottom", "12px");
+    await expect(heading).toHaveCSS("color", "rgb(255, 255, 255)");
+    await expect(footer.getByRole("heading", { name: "ADDRESS", level: 2 })).toHaveCSS("font-size", "14px");
+    await page.addScriptTag({ content: axe.source });
+    const audit = await page.evaluate(() => window.axe.run(document, { runOnly: ["heading-order"] }));
+    expect(audit.violations).toEqual([]);
+    expect(audit.incomplete).toEqual([]);
+  }
+  await page.screenshot({ path: testInfo.outputPath("footer-headings-mobile.png"), fullPage: true });
+  await expectNoFixtureEscape(state);
+});
 
 test("task1925 all public_chrome values and legacy hide_chrome compose one real app layout", async ({ page }, testInfo) => {
   const state = await installFixtures(page);

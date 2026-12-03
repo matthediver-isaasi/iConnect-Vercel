@@ -55,3 +55,14 @@ database. That is fixture bootstrap failure, not an endpoint assertion failure.
 **How to apply:** Inject a synthetic tenant context and stub session dependencies;
 keep the actual permission decision, role hierarchy and tenant-filter-aware
 database behavior in the test.
+
+System-settings fixtures must honor the requested setting key, not return
+every configured setting to a key-specific lookup.
+
+**Why:** The client takes the first result for a single-setting request.
+Returning unrelated social settings to a visibility-settings lookup can block
+the entire page with an invalid-configuration error and obscure the UI under test.
+
+**How to apply:** Return only the matching row for key-filtered requests,
+and an empty list for a genuinely absent setting; keep unfiltered list reads
+separate.
