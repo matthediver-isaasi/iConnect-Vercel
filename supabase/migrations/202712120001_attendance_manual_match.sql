@@ -85,4 +85,6 @@ CREATE TRIGGER attendance_manual_match_guard_delete
 ALTER TABLE public.attendance_manual_match ENABLE ROW LEVEL SECURITY;
 REVOKE ALL ON public.attendance_manual_match FROM PUBLIC, anon, authenticated;
 GRANT SELECT, INSERT, UPDATE ON public.attendance_manual_match TO service_role;
+-- Hosted default privileges also grant DELETE/TRUNCATE; links are never deleted.
+REVOKE DELETE, TRUNCATE, REFERENCES, TRIGGER ON public.attendance_manual_match FROM service_role;
 REVOKE ALL ON FUNCTION public.attendance_manual_match_guard() FROM PUBLIC, anon, authenticated;

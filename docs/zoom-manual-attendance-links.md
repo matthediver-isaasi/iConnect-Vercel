@@ -43,9 +43,13 @@ Sync messages say "N Zoom participants could not be matched".
 
 ## Installation
 `supabase/migrations/202712120001_attendance_manual_match.sql`
-(SHA-256 `4b2786176f4c5aa79d9180f53d78b6ef9cd7f5e665d13f523615d6dd8e840e6f`).
-Rolled-back rehearsal on DEST passed (2 triggers, RLS on). Not installed until the owner
-approves. Until installed, the panel cannot load or save links.
+(SHA-256 `a5fa4a4f7e52b355d1ae272d90e44cad9c497d32098d00956240ad67cf5057ce`).
+Owner-approved and installed on DEST on 2026-12-03 (managed migrations `20261203100413`
+`attendance_manual_match` and `attendance_manual_match_service_grants`), after a rolled-back
+rehearsal. Verified: RLS on, 2 enabled triggers, service_role SELECT/INSERT/UPDATE only.
+Do not replay. Outbox baseline before any live linking (2026-12-03): CPD badge 2279,
+CPD points 2086, attendance transitions 289. Owner chose to leave the 33 upcoming GFI
+meetings unchanged.
 
 ## Tests
 - `node --test api/zoom/attendance-links.test.mjs client/src/lib/zoomRegistrationSetting.test.js`

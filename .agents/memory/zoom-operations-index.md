@@ -9,3 +9,4 @@ description: Durable Zoom attendance and confirmation-delivery boundaries.
 - [Speaker panelist policy](zoom-speaker-panelist-policy.md) — auto-sync selected speakers while preserving manual panelists and shared-webinar requirements.
 - [Session Zoom ID conventions](session-zoom-id-conventions.md) — sessions store external IDs, events/agenda local PKs; attendance sync must accept both.
 - [Report retention](zoom-report-retention.md) — Zoom reports expire after ~6 months; an unavailable report is not evidence of absence.
+- [Registration-off attendance](zoom-registration-off-attendance.md) — no-email participants need admin links; never auto-match names; agenda meetings don't register bookers.
