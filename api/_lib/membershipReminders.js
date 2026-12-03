@@ -29,6 +29,30 @@ const prepareMembershipFeeToken = ({ client, ...payload }) => perform('reminder.
 const ownerQuery = (query, memberScope) => !owner ? query : query.eq(memberScope ? 'member_id' : 'organization_id', owner[memberScope ? 'member_id' : 'organization_id'] || '00000000-0000-0000-0000-000000000000');
 const rethrowBoundary = error => { if (error?.code === 'DD_DRY_RUN_EFFECT_BOUNDARY') throw error; };
 const skipped = reason => trace({ stage: 'owner-reminders', status: 'skipped', reason });
+// supabase-js serialises a null filter value as the text "null", which uuid
+// columns reject and which previously failed the whole tenant stage. Treat a
+// missing identifier as "nothing to look up" before any query is built.
+const hasId = value => typeof value === 'string' && value.length > 0;
+// A runner that resumes a long-stuck billing day must not burst reminders that
+// fell due while it was stuck. Reminders due before the persisted hold date are
+// held for owner approval instead of being sent automatically.
+const dateKey = date => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+const utcDateKey = date => date.toISOString().slice(0, 10);
+// `delivered` is only consulted for reminders that would be held, so normal
+// runs perform no extra reads; already-delivered reminders are never reported.
+async function holdStale(results, tenantId, sendDateKey, detail, delivered) {
+  const holdBefore = results?.__renewalControl?.reminderHoldBefore;
+  if (!holdBefore || !(sendDateKey < holdBefore)) return false;
+  if (delivered && await delivered()) return false;
+  skipped(`Reminder ${detail.reminderId} due ${sendDateKey} is held for owner approval after a stalled catch-up.`);
+  if (results) {
+    results.heldReminders = (results.heldReminders || 0) + 1;
+    (results.details || []).push({ tenantId, stage: 'reminders', status: 'held', code: 'stale_reminder_held',
+      sendDate: sendDateKey, holdBefore, ...detail,
+      reason: 'Reminder fell due while the renewal day was stalled; not sent automatically pending owner approval.' });
+  }
+  return true;
+}
 
 async function processPaymentLinkReminders(tenantId, results, today) {
   for (const scope of ['member', 'organization']) {
@@ -37,6 +61,7 @@ async function processPaymentLinkReminders(tenantId, results, today) {
     const table = memberScope ? 'member_membership_history' : 'organisation_membership_history';
     for await (const originalHistory of reminderRows(() => ownerQuery(supabase.from(table).select('*').eq('tenant_id', tenantId), memberScope),
       results, `payment-links:${scope}`)) {
+      if (!hasId(originalHistory[column])) { skipped(`Membership history ${originalHistory.id} has no ${column}.`); continue; }
       const history = memberScope ? await resolveMemberAmendmentReadOverlay({
         db: supabase, tenantId, history: originalHistory,
         asOf: new Date(today).toISOString().slice(0, 10), renewal: true,
@@ -45,6 +70,7 @@ async function processPaymentLinkReminders(tenantId, results, today) {
       const { data: histories, error } = await supabase.from(table).select('*').eq('tenant_id', tenantId).eq(column, history[column]);
       if (error) throw new Error(`Could not load reminder owner terms: ${error.message}`);
       let config = history.effective_commitment_snapshot?.config || history.commitment_snapshot?.config;
+      if (!config && !hasId(history.config_id)) { skipped(`Membership history ${history.id} has no reminder configuration.`); continue; }
       if (!config) {
         const loaded = await supabase.from('membership_tier_config').select('*').eq('tenant_id', tenantId).eq('id', history.config_id).maybeSingle();
         if (loaded.error) throw new Error(loaded.error.message);
@@ -57,16 +83,22 @@ async function processPaymentLinkReminders(tenantId, results, today) {
         continue;
       }
       if (term.start > today) { skipped(`Membership history ${history.id} has not started.`); continue; }
-      const reminders = await loadActiveReminders(tenantId, history.effective_config_id || history.config_id);
+      const reminderConfigId = history.effective_config_id || history.config_id;
+      if (!hasId(reminderConfigId)) { skipped(`Membership history ${history.id} has no reminder structure.`); continue; }
+      const reminders = await loadActiveReminders(tenantId, reminderConfigId);
       for (const reminder of reminders) {
         assertRenewalBudget(results?.__renewalControl);
         const template = await loadTemplate(tenantId, reminder.email_template_id);
         if (!requestsReminderPaymentLink(template)) { skipped(`Reminder ${reminder.id} is not a payment-link template.`); continue; }
-        if (computeSendDate(term.nextStart, reminder) > today) { skipped(`Reminder ${reminder.id} send date has not arrived.`); continue; }
+        const sendDate = computeSendDate(term.nextStart, reminder);
+        if (sendDate > today) { skipped(`Reminder ${reminder.id} send date has not arrived.`); continue; }
         const identity = { tenant_id: tenantId, reminder_id: reminder.id,
           membership_year: history.term_key || `renewal:${history.membership_year}`,
           scope_type: scope, member_id: memberScope ? history.member_id : null,
           organization_id: memberScope ? null : history.organization_id };
+        if (await holdStale(results, tenantId, dateKey(sendDate), { reminderId: reminder.id, scope, historyId: history.id,
+          membershipYear: identity.membership_year, memberId: identity.member_id, organizationId: identity.organization_id },
+        () => reminderDelivered(supabase, identity))) continue;
         const { data: owner, error: ownerError } = await supabase.from(scope).select('*').eq('tenant_id', tenantId).eq('id', history[column]).maybeSingle();
         if (ownerError) throw new Error(ownerError.message);
         if (!owner) continue;
@@ -179,6 +211,10 @@ async function claimRollingReminder(client, record, now = new Date()) {
     membership_year: record.membership_year, scope_type: record.scope_type,
     organization_id: record.organization_id || null, member_id: record.member_id || null,
   };
+  if (!hasId(identity.member_id) && !hasId(identity.organization_id)) {
+    trace({ stage: 'owner-reminders', status: 'skipped', reason: 'Reminder claim has no member or organisation identifier.' });
+    return null;
+  }
   let lookup = client.from('membership_tier_reminder_send').select('id, status, sent_at')
     .eq('tenant_id', identity.tenant_id).eq('reminder_id', identity.reminder_id).eq('membership_year', identity.membership_year);
   lookup = identity.member_id ? lookup.eq('member_id', identity.member_id) : lookup.eq('organization_id', identity.organization_id);
@@ -195,6 +231,15 @@ async function claimRollingReminder(client, record, now = new Date()) {
   if (claimError?.code === '23505') return null;
   if (claimError) throw new Error(`Could not reclaim rolling reminder: ${claimError.message}`);
   return claimed;
+}
+
+async function reminderDelivered(client, record) {
+  let lookup = client.from('membership_tier_reminder_send').select('id, status')
+    .eq('tenant_id', record.tenant_id).eq('reminder_id', record.reminder_id).eq('membership_year', record.membership_year);
+  lookup = hasId(record.member_id) ? lookup.eq('member_id', record.member_id) : lookup.eq('organization_id', record.organization_id);
+  const { data, error } = await lookup.maybeSingle();
+  if (error) throw new Error(`Could not inspect reminder delivery: ${error.message}`);
+  return data?.status === 'sent';
 }
 
 function rollingReminderCandidates(histories, today) {
@@ -219,6 +264,9 @@ async function processRollingReminders(tenantId, results, today) {
     const histories = reminderRows(() => ownerQuery(supabase.from(table).select('*')
       .eq('tenant_id', tenantId).not('term_key', 'is', null), memberScope), results, `rolling:${scope}`);
     for await (const originalHistory of histories) {
+      if (!hasId(memberScope ? originalHistory.member_id : originalHistory.organization_id)) {
+        skipped(`History ${originalHistory.id} has no ${memberScope ? 'member' : 'organisation'} identifier.`); continue;
+      }
       const history = memberScope ? await resolveMemberAmendmentReadOverlay({
         db: supabase, tenantId, history: originalHistory,
         asOf: new Date(today).toISOString().slice(0, 10), renewal: true,
@@ -244,7 +292,8 @@ async function processRollingReminders(tenantId, results, today) {
       const renewalDate = new Date(`${history.membership_renewal_date}T00:00:00.000Z`);
       for (const reminder of reminders) {
         assertRenewalBudget(results?.__renewalControl);
-        if (rollingReminderSendDate(history.membership_renewal_date, reminder) > today) { skipped(`Reminder ${reminder.id} send date has not arrived.`); continue; }
+        const sendDate = rollingReminderSendDate(history.membership_renewal_date, reminder);
+        if (sendDate > today) { skipped(`Reminder ${reminder.id} send date has not arrived.`); continue; }
         const roles = reminder.recipient_role_ids || [];
         let recipients = memberScope
           ? (owner.email && (!roles.length || roles.includes(owner.role_id)) ? [owner] : [])
@@ -257,6 +306,10 @@ async function processRollingReminders(tenantId, results, today) {
         const template = await loadTemplate(tenantId, reminder.email_template_id);
         if (!template) continue;
         if (requestsReminderPaymentLink(template)) continue;
+        if (await holdStale(results, tenantId, utcDateKey(sendDate), { reminderId: reminder.id, scope, historyId: history.id,
+          membershipYear: history.term_key, memberId: memberScope ? owner.id : null, organizationId: memberScope ? null : owner.id },
+        () => reminderDelivered(supabase, { tenant_id: tenantId, reminder_id: reminder.id, membership_year: history.term_key,
+          member_id: memberScope ? owner.id : null, organization_id: memberScope ? null : owner.id }))) continue;
         const claim = await claimRollingReminder(supabase, {
           tenant_id: tenantId, reminder_id: reminder.id, membership_year: history.term_key, scope_type: scope,
           member_id: memberScope ? owner.id : null, organization_id: memberScope ? null : owner.id,
@@ -337,6 +390,7 @@ function formatLabel(reminder) {
 }
 
 async function loadActiveReminders(tenantId, configId) {
+  if (!hasId(configId)) return [];
   const { data, error } = await supabase
     .from('membership_tier_reminder')
     .select('*')
@@ -533,6 +587,8 @@ async function processOrgConfigReminders(tenantId, config, reminders, today, res
 
       const template = await loadTemplate(tenantId, reminder.email_template_id);
       if (requestsReminderPaymentLink(template)) continue;
+      if (await holdStale(results, tenantId, dateKey(sendDate), { reminderId: reminder.id, scope: 'organization',
+        organizationId: org.id, membershipYear: yearLabel })) continue;
       if (!template) {
         await logSend({
           tenantId,
@@ -693,6 +749,8 @@ async function processMemberConfigReminders(tenantId, config, reminders, today, 
 
       const template = await loadTemplate(tenantId, reminder.email_template_id);
       if (requestsReminderPaymentLink(template)) continue;
+      if (await holdStale(results, tenantId, dateKey(sendDate), { reminderId: reminder.id, scope: 'member',
+        memberId: member.id, membershipYear: yearLabel })) continue;
       if (!template) {
         await logSend({
           tenantId,

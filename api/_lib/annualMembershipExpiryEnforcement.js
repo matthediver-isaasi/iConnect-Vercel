@@ -333,14 +333,24 @@ export async function processTenantAnnualExpirySweep(client, tenantId, results =
     const assignedPolicy = assignedPolicies.get(history.id);
     const config = assignedPolicy ? expiryOnlyPolicyConfig(assignedPolicy)
       : history.commitment_snapshot?.config || configs.get(history.config_id);
-    if (!config && cursor.historyType === 'member' && isAttestedExpiryOnlyHistory(history, tenantId)) {
-      const detail = { tenantId, historyId: history.id, memberId: history.member_id,
+    if (!config && cursor.historyType === 'member') {
+      // Attested expiry-only imports and any other expired member term without
+      // an explicit policy are held for review. Never guess or default a
+      // policy, and never let one unresolved row halt the tenant's sweep.
+      const attested = isAttestedExpiryOnlyHistory(history, tenantId);
+      const detail = attested ? { tenantId, historyId: history.id, memberId: history.member_id,
         stage: 'annual-expiry', status: 'review_required', code: 'legacy_expiry_policy_unassigned',
-        reason: 'Attested legacy expiry-only membership has no assigned historical expiry policy. Administrator review must establish access policy authority; no commencement, policy or access change was inferred.' };
+        reason: 'Attested legacy expiry-only membership has no assigned historical expiry policy. Administrator review must establish access policy authority; no commencement, policy or access change was inferred.' }
+        : { tenantId, historyId: history.id, memberId: history.member_id,
+          stage: 'annual-expiry', status: 'review_required', code: 'expiry_policy_missing',
+          reason: 'Expired membership term has no assigned expiry policy, commitment snapshot or tenant configuration. Administrator review must assign an explicit expiry policy; no policy, role or login change was inferred.' };
       // The existing task log is the durable review channel. Persist BEFORE
       // allowing the cursor past this row, even if final runner logging fails.
+      // An identity the runner already retains was logged when first held;
+      // later traversals must not append a duplicate log row every pass.
+      const retained = options.reviewRequired && (options.reviewHistoryIds || []).includes(history.id);
       guard();
-      await mutate('owner.expiry_insert', 'Record legacy expiry policy review', {
+      if (!retained) await mutate('owner.expiry_insert', attested ? 'Record legacy expiry policy review' : 'Record missing expiry policy review', {
         table: 'scheduled_task_log', values: {
           tenant_id: tenantId, task_name: 'membership_renewals', task_display_name: 'Membership Renewals',
           status: 'error', executed_at: now.toISOString(),
@@ -362,6 +372,8 @@ export async function processTenantAnnualExpirySweep(client, tenantId, results =
       trace({ stage: 'annual-expiry', status: 'blocked', reason: detail.reason });
       return;
     }
+    // Organisation history reviews are not retained by the runner's member
+    // review list, so a missing organisation policy still fails closed.
     if (!config) throw new Error(`Expiry policy missing for history ${history.id}`);
     if (config.start_mode === 'immediate' && !history.commitment_snapshot) {
       trace({ stage: 'annual-expiry', status: 'blocked', reason: 'Legacy rolling term has no trusted commitment; expiry was not guessed.' });

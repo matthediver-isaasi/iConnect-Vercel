@@ -17,15 +17,19 @@ function fixtureDatabase(tables, queries) {
     assert.ok(Object.hasOwn(tables, table), `Unexpected table ${table}`);
     const filters = [];
     const predicates = [];
-    let columns = '*', single = false, maximum = Infinity;
+    let columns = '*', single = false, maximum = Infinity, nullFilter = null, sortKey = null;
     const query = {
       select(value) { columns = value; return query; },
       eq(key, value) {
+        // PostgREST receives eq.null as text; uuid columns reject it (22P02).
+        if (value === null || value === undefined) nullFilter ||= key;
         filters.push(['eq', key, value]);
         predicates.push(row => row[key] === value);
         return query;
       },
       neq(key, value) { predicates.push(row => row[key] !== value); return query; },
+      gt(key, value) { predicates.push(row => row[key] > value); return query; },
+      order(key) { sortKey = key; return query; },
       gte(key, value) { predicates.push(row => row[key] >= value); return query; },
       is(key, value) {
         filters.push(['is', key, value]);
@@ -55,11 +59,13 @@ function fixtureDatabase(tables, queries) {
       then(resolve, reject) {
         return Promise.resolve().then(() => {
           queries.push({ table, columns, filters });
+          if (nullFilter) return { data: null, error: { code: '22P02', message: 'invalid input syntax for type uuid: "null"' } };
           const selectedColumns = columns.split(',').map(column => column.trim());
           const invalid = columns !== '*' && schemas[table]
             && selectedColumns.find(column => !schemas[table].has(column));
           if (invalid) return { data: null, error: { code: '42703', message: `column ${table}.${invalid} does not exist` } };
           const rows = tables[table].filter(row => predicates.every(predicate => predicate(row)))
+            .sort((a, b) => sortKey ? String(a[sortKey]).localeCompare(String(b[sortKey])) : 0)
             .slice(0, maximum).map(row => columns === '*' ? { ...row }
               : Object.fromEntries(selectedColumns.map(column => [column, row[column]])));
           return { data: single ? rows[0] || null : rows, error: null };
@@ -147,8 +153,10 @@ function setup(scope = 'member', mode = 'rolling', names = {}) {
       }
     } },
   });
-  return { tables, queries, effects, renders, paused, db, async run() {
+  return { tables, queries, effects, renders, paused, db, async run(control = null) {
     const results = { details: [] };
+    if (control) Object.defineProperty(results, '__renewalControl', { value: {
+      cursor: null, shouldContinue: () => true, checkpoint: async () => {}, ...control } });
     await helpers.processTenantReminders('tenant', results);
     return results;
   } };
@@ -249,5 +257,55 @@ for (const scope of ['member', 'organization']) {
     f.paused.add(scope === 'member' ? 'owner' : 'recipient');
     await f.run();
     assert.equal(f.effects.length, 0);
+  });
+}
+// BNMS regression: imported histories without a structure (config_id null, no
+// snapshot) or without an owner identifier used to reach PostgREST as eq.null,
+// fail with `invalid input syntax for type uuid: "null"` and pin the billing day.
+for (const mode of ['rolling', 'payment']) {
+  test(`${mode} reminders skip histories with missing ids instead of querying "null"`, async () => {
+    const f = setup('member', mode);
+    const valid = f.tables.member_membership_history[0];
+    f.tables.member_membership_history.unshift(
+      { ...valid, id: 'a-no-config', config_id: null, commitment_snapshot: undefined },
+      { ...valid, id: 'a-snapshot-no-config', config_id: null },
+      { ...valid, id: 'a-no-member', member_id: null },
+    );
+    const results = await f.run({});
+    assert.equal(results.errors || 0, 0);
+    assert.equal(results.processed, 1, 'the valid history after the broken rows is still delivered');
+    assert.ok(f.queries.every(query => query.filters.every(([op, , value]) => op !== 'eq' || value != null)),
+      'no query may filter a column by null');
+  });
+}
+
+test('rolling claim with no member or organisation id is skipped, not queried', async () => {
+  const f = setup('member');
+  f.tables.member_membership_history[0].member_id = null;
+  const results = await f.run();
+  assert.equal(results.errors || 0, 0);
+  assert.equal(f.effects.length, 0);
+});
+
+for (const mode of ['rolling', 'fixed', 'payment']) {
+  test(`${mode} reminders due before a stalled catch-up hold are held, not sent`, async () => {
+    const f = setup('member', mode);
+    // Send date is 2025-12-02; the stalled day resumed on 2025-12-15.
+    const results = await f.run({ reminderHoldBefore: '2025-12-15' });
+    assert.equal(f.effects.filter(effect => effect.type === 'reminder.email').length, 0);
+    assert.equal(f.effects.filter(effect => effect.type === 'reminder.claim').length, 0);
+    assert.equal(results.heldReminders, 1);
+    const held = results.details.find(detail => detail.code === 'stale_reminder_held');
+    assert.equal(held.status, 'held');
+    assert.equal(held.reminderId, 'reminder');
+    assert.equal(held.sendDate, '2025-12-02');
+    assert.equal(results.errors || 0, 0);
+  });
+
+  test(`${mode} reminders due on or after the hold date still send`, async () => {
+    const f = setup('member', mode);
+    const results = await f.run({ reminderHoldBefore: '2025-12-02' });
+    assert.equal(results.processed, 1);
+    assert.equal(results.heldReminders || 0, 0);
   });
 }

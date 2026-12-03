@@ -4,6 +4,9 @@ import { renewalReviewControl, tenantRenewalReviews } from './membershipRenewalR
 
 const PAGE_SIZE = 200;
 const MAX_EXPIRY_REVIEWS_PER_TENANT = 100;
+// A billing day this many days behind is a stalled catch-up, not a late run.
+export const REMINDER_CATCHUP_HOLD_DAYS = 2;
+const daysBetween = (from, to) => Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86_400_000);
 export const RENEWAL_LIMITS = Object.freeze({
   discoveryMs: 3_000, readMs: 2_000, pauseMs: 5_000,
   billingMs: 30_000, workMs: 48_000, tenantExpiryMs: 4_000, finalizationMs: 54_000,
@@ -188,12 +191,24 @@ export async function runMembershipRenewals({
       if (clock() >= started + limits.billingMs) { results.deferred++; break; }
       const billingBefore = JSON.stringify([pending.stage, pending.cursor]);
       try {
+        // Resuming a long-stalled day must not burst reminders that fell due
+        // meanwhile. Persist a tenant hold date before any stage can send;
+        // reminders due before it wait for owner approval (never auto-cleared).
+        if (daysBetween(pending.date, today) > REMINDER_CATCHUP_HOLD_DAYS
+            && !(state.reminderHolds?.[tenantId]?.holdBefore >= today)) {
+          state.reminderHolds = { ...(state.reminderHolds || {}), [tenantId]: {
+            holdBefore: today, stalledBillingDate: pending.date, recordedAt: new Date(clock()).toISOString(),
+          } };
+          await save();
+          diagnostic('reminders', 'catch-up-hold', { tenantId, holdBefore: today, stalledBillingDate: pending.date });
+        }
         while (pending.stage < stages.length) {
           if (clock() >= started + limits.billingMs) throw new RenewalBudgetExceeded();
           const [name, fn] = stages[pending.stage];
           const before = results.errors - (results.isolatedErrors || 0);
           Object.defineProperty(results, '__renewalControl', { configurable: true, value: {
             ...renewalReviewControl({ state, tenantId, stage: name, save, clock, results }),
+            reminderHoldBefore: state.reminderHolds?.[tenantId]?.holdBefore || null,
             cursor: pending.cursor,
             shouldContinue: () => clock() < started + limits.billingMs,
             checkpoint: async cursor => {
@@ -326,6 +341,7 @@ export async function runMembershipRenewals({
               workerTotals: { processed: results.processed, skipped: results.skipped },
               progress: results.progress.filter(p => p.tenantId === tenantId),
               billing: state?.billing?.[tenantId] || null,
+              reminderHold: state?.reminderHolds?.[tenantId] || null,
             }),
             executed_at: new Date(clock()).toISOString(),
           });

@@ -397,16 +397,93 @@ test('review revalidation is batched across server caps and explicit no-access p
   assert.deepEqual(db.writes, []);
 });
 
-test('missing modern policy and unproven legacy shape are still errors, not review skips', async () => {
+test('missing modern policy and unproven legacy shape are held for review without access changes', async () => {
   for (const extra of [{ notes: null }, { config_id: 'deleted' }, { term_key: 'rolling' },
     { term_start_date: '2025-09-26' }, { payment_method: 'direct_debit' },
     { tenant_id: 'other' }, { term_end_date: '2026-02-30' }]) {
     const legacy = { ...legacyExpiry(), ...extra };
-    const db = database({ member_membership_history: [legacy] });
-    await assert.rejects(sweep(db, legacy.tenant_id, { details: [] }, new Date('2026-09-27')),
-      /Expiry policy missing/);
-    assert.deepEqual(db.writes, []);
+    const db = database({ member_membership_history: [legacy],
+      member: [member(legacy.member_id, { tenant_id: legacy.tenant_id })] });
+    const results = { details: [] }, retained = [];
+    const outcome = await sweep(db, legacy.tenant_id, results, new Date('2026-09-27'), {
+      reviewRequired: async id => retained.push(id),
+    });
+    assert.equal(outcome.complete, true);
+    assert.equal(outcome.enforced, 0);
+    assert.deepEqual(retained, [legacy.id]);
+    assert.equal(results.details[0].code, 'expiry_policy_missing');
+    assert.equal(results.details[0].isolated, true);
+    assert.deepEqual(db.writes.map(w => w.table), ['scheduled_task_log']);
+    assert.equal(legacy.expiry_enforced_at, null);
+    assert.equal(db.tables.member[0].login_enabled, true);
+    assert.equal(db.tables.member[0].role_id, 'original');
   }
+});
+
+test('no-policy row is held and the next enforceable row in the same tenant is still enforced', async () => {
+  // Mirrors the BNMS outage: one imported row without any policy used to
+  // throw and pin the tenant cursor forever.
+  const orphan = history('h-00001', { config_id: null, notes: JSON.stringify({ source: 'bnms_corrected_expiry_operator_attestation' }) });
+  const valid = history('h-00002');
+  const db = database(tablesFor([orphan, valid]));
+  const results = { details: [] }, retained = [], checkpoints = [];
+  const outcome = await sweep(db, 'tenant', results, now, {
+    invalidateSessions: async () => ({ success: true }),
+    reviewRequired: async id => {
+      assert.ok(db.tables.scheduled_task_log?.length, 'review log precedes retained identity');
+      retained.push(id);
+    },
+    checkpoint: async cursor => checkpoints.push(structuredClone(cursor)),
+  });
+  assert.equal(outcome.complete, true);
+  assert.equal(outcome.examined, 2);
+  assert.equal(outcome.enforced, 1);
+  assert.deepEqual(retained, [orphan.id]);
+  assert.equal(results.errors, 1);
+  assert.equal(results.isolatedErrors, 1, 'held review does not fail the worker');
+  assert.ok(checkpoints.some(cursor => cursor.afterId === valid.id), 'cursor moved past the held row');
+  assert.equal(orphan.expiry_enforced_at, null, 'held row is never marked handled');
+  const [orphanMember, validMember] = db.tables.member;
+  assert.equal(orphanMember.login_enabled, true);
+  assert.equal(orphanMember.role_id, 'original');
+  assert.equal(validMember.login_enabled, false);
+  assert.equal(validMember.role_id, 'fallback');
+  assert.ok(valid.expiry_enforced_at);
+  const log = JSON.parse(db.tables.scheduled_task_log[0].details).details[0];
+  assert.equal(log.historyId, orphan.id);
+  assert.equal(log.code, 'expiry_policy_missing');
+
+  // Already-retained identities are not re-logged on every traversal and
+  // are never processed by guessing; they stay held until a policy exists.
+  const logsBefore = db.tables.scheduled_task_log.length;
+  orphan.expiry_enforced_at = null;
+  const again = { details: [] }, resolved = [];
+  await sweep(db, 'tenant', again, now, {
+    reviewHistoryIds: [orphan.id], reviewRequired: async () => {},
+    reviewResolved: async id => resolved.push(id),
+    invalidateSessions: async () => ({ success: true }),
+  });
+  assert.equal(db.tables.scheduled_task_log.length, logsBefore);
+  assert.deepEqual(resolved, []);
+  assert.equal(orphanMember.login_enabled, true);
+
+  // An explicitly assigned policy resolves the review through normal processing.
+  orphan.config_id = 'config';
+  db.tables.membership_tier_config[0].renewal_grace_days = 0;
+  await sweep(db, 'tenant', { details: [] }, now, {
+    reviewHistoryIds: [orphan.id], reviewRequired: async () => {},
+    reviewResolved: async id => resolved.push(id),
+    invalidateSessions: async () => ({ success: true }),
+  });
+  assert.deepEqual(resolved, [orphan.id]);
+  assert.equal(orphanMember.login_enabled, false);
+});
+
+test('organisation history without a policy still fails closed', async () => {
+  const db = database({ member_membership_history: [], organisation_membership_history: [
+    { ...history('org-1', { config_id: null }), organization_id: 'org' }] });
+  await assert.rejects(sweep(db, 'tenant', { details: [] }, now), /Expiry policy missing/);
+  assert.deepEqual(db.writes, []);
 });
 
 test('868 observed candidates: batched policy reads remove N+1 latency, including checkpoint writes', async t => {
@@ -623,8 +700,11 @@ test('missing and cross-tenant live configurations fail closed, while distinct I
     const tables = tablesFor([history()]);
     tables.membership_tier_config = policies;
     const db = database(tables);
-    await assert.rejects(sweep(db, 'tenant', null, now), /Expiry policy missing/);
-    assert.equal(db.writes.length, 0);
+    const retained = [];
+    await sweep(db, 'tenant', null, now, { reviewRequired: async id => retained.push(id) });
+    assert.deepEqual(retained, ['h-00000'], 'held for review, never defaulted');
+    assert.deepEqual(db.writes.map(w => w.table), ['scheduled_task_log']);
+    assert.equal(db.tables.member[0].login_enabled, true);
   }
   const policies = Array.from({ length: 150 }, (_, i) => ({
     ...config, id: `config-${String(i).padStart(3, '0')}`, renewal_disable_login: false, renewal_change_role: false,

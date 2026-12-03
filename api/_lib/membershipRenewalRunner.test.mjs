@@ -228,6 +228,42 @@ test('unfinished prior-day stage resumes before a new daily opportunity', async 
   assert.equal(db.state.billing.a.done, true);
 });
 
+test('resuming a long-stalled billing day persists a reminder hold before any stage runs', async () => {
+  // BNMS: the billing day stalled on 2026-09-18 reminders and resumes months later.
+  const db = database({ initialState: {
+    billing: { a: { date: '2026-09-18', stage: 1, cursor: { 'payment-links:member': 'row' } } },
+  } });
+  const h = harness({ db, at: '2026-12-04T07:00:00Z' });
+  const seen = [];
+  const stages = [['done', async () => assert.fail('Completed stage replayed')],
+    ['reminders', async (_, results) => {
+      assert.equal(db.state.reminderHolds.a.holdBefore, '2026-12-04', 'hold is durable before sending');
+      seen.push(results.__renewalControl.reminderHoldBefore);
+    }]];
+  await h.run({ stages });
+  assert.deepEqual(seen, ['2026-12-04']);
+  assert.deepEqual(db.state.reminderHolds.a, { holdBefore: '2026-12-04', stalledBillingDate: '2026-09-18',
+    recordedAt: '2026-12-04T07:00:00.000Z' });
+  const log = JSON.parse(db.writes.filter(w => w.type === 'log').at(-1).row[0].details);
+  assert.equal(log.reminderHold.holdBefore, '2026-12-04');
+
+  // The hold persists into later normal days and is never auto-cleared.
+  h.setTime('2026-12-05T07:00:00Z');
+  seen.length = 0;
+  await h.run({ stages: [['done', async () => {}], ['reminders', async (_, r) => seen.push(r.__renewalControl.reminderHoldBefore)]] });
+  assert.deepEqual(seen, ['2026-12-04']);
+  assert.equal(db.state.reminderHolds.a.holdBefore, '2026-12-04');
+});
+
+test('an ordinary late or next-day resume does not hold reminders', async () => {
+  const db = database({ initialState: { billing: { a: { date: '2026-09-17', stage: 0, cursor: null } } } });
+  const h = harness({ db });
+  const seen = [];
+  await h.run({ stages: [['reminders', async (_, results) => seen.push(results.__renewalControl.reminderHoldBefore)]] });
+  assert.deepEqual(seen, [null]);
+  assert.equal(db.state.reminderHolds, undefined);
+});
+
 test('a failed row remains under review while later rows finish without replaying earlier effects', async () => {
   const h = harness();
   const source = rowsQuery([{ id: '01' }, { id: '02' }, { id: '03' }], 1);
