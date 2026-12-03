@@ -360,8 +360,8 @@ export async function prepareQuoteDraft(db, tenantId, actor, draft, allowPriceOv
 }
 
 function rpcError(error) {
-  if (['40001','23505','40P01','23514','22023','23503','22P02','23502'].includes(error?.code)) exhibitionError(error);
-  if (error?.code === '40001') throw new SalesHttpError(409, 'Quote was updated by another user');
+  if (['40001', 'PT409','23505','40P01','23514','22023','23503','22P02','23502'].includes(error?.code)) exhibitionError(error);
+  if (['40001', 'PT409'].includes(error?.code)) throw new SalesHttpError(409, 'Quote was updated by another user');
   if (error?.code === 'P0002') throw new SalesHttpError(404, 'Quote not found');
   if (error?.code === '22023' || error?.code === '23514') throw new SalesHttpError(400, error.message);
   throw error;

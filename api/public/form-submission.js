@@ -1782,7 +1782,7 @@ export default async function handler(req, res, dependencies = {}) {
       if (!isSurvey) console.error('[Public Form Submission] Insert error:', insertError);
       const invoiceFailure = invoiceOrderInsertFailure(insertError);
       if (invoiceFailure) return res.status(invoiceFailure.status).json(invoiceFailure.body);
-      if (form.fields?.some(field => field.type === 'sales_cart') && ['P0001', '40001'].includes(insertError.code)) {
+      if (form.fields?.some(field => field.type === 'sales_cart') && ['P0001', '40001', 'PT409'].includes(insertError.code)) {
         return res.status(409).json({ error: 'Cart stock or pricing changed. Refresh the cart and try again.', code: 'CART_UNAVAILABLE' });
       }
       if (insertError.code === 'P0001' && /Bundle is sold out/.test(insertError.message || '')) {

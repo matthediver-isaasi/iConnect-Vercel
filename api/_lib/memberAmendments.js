@@ -35,7 +35,7 @@ function checkResult(result) {
     if (['42P01', 'PGRST205', 'PGRST202', '42883'].includes(error.code)) {
       throw new AmendmentError('Membership amendment migration is not available. Apply the reviewed migration before using this endpoint.', 503, 'migration_required');
     }
-    if (error.code === '40001' || error.code === '23505') {
+    if (['40001', 'PT409'].includes(error.code) || error.code === '23505') {
       throw new AmendmentError(error.message, 409, 'amendment_conflict');
     }
     throw new AmendmentError('Membership amendment data could not be read or persisted.', 500, 'database_error');

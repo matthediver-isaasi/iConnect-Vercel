@@ -220,7 +220,7 @@ export function createPublicSalesQuoteHandler(dependencies = {}) {
         });
         if (error) {
           if (error.code === '22023') return res.status(400).json({ outcome: 'invalid', error: error.message });
-          if (['23514', '40001', '23505'].includes(error.code)) {
+          if (['23514', '40001', 'PT409', '23505'].includes(error.code)) {
             const outcome = /capacity|availability/i.test(error.message || '') ? 'capacity_conflict' : 'conflict';
             return res.status(409).json({ outcome, error: error.message });
           }

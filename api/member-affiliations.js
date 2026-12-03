@@ -86,7 +86,7 @@ export default async function handler(req, res, deps = {}) {
     if (error) throw error;
     return res.json(data);
   } catch (error) {
-    const status = error.status || (error.code === '40001' || error.code === '23505' ? 409
+    const status = error.status || (['40001', 'PT409'].includes(error.code) || error.code === '23505' ? 409
       : error.code === '42501' ? 403 : ['22023', '23514', 'P0001'].includes(error.code) ? 422 : 503);
     return res.status(status).json({ error: [403, 409, 422].includes(status)
       ? error.message : 'Affiliations could not be confirmed. Your draft is retained; retry or contact an administrator.' });

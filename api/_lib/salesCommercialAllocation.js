@@ -1,7 +1,7 @@
 import { SalesHttpError } from './salesAccess.js';
 
 function allocationRpcError(error) {
-  if (error?.code === '40001' || error?.code === '23505') {
+  if (['40001', 'PT409'].includes(error?.code) || error?.code === '23505') {
     throw new SalesHttpError(409, error.message);
   }
   if (error?.code === 'P0002') throw new SalesHttpError(404, error.message);

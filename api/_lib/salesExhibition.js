@@ -4,7 +4,7 @@ import { SalesHttpError } from './salesAccess.js';
 
 export function exhibitionError(error) {
   if (!error) return;
-  if (['40001','23505','40P01'].includes(error.code)) throw new SalesHttpError(409, error.message);
+  if (['40001', 'PT409','23505','40P01'].includes(error.code)) throw new SalesHttpError(409, error.message);
   if (error.code === 'P0002') throw new SalesHttpError(404, error.message);
   if (['22023','23514','23503','22P02','23502'].includes(error.code)) throw new SalesHttpError(400, error.message);
   throw error;

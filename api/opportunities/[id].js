@@ -209,7 +209,7 @@ export function createOpportunityDetailHandler(dependencies = {}) {
             p_loss_reason_id: loss.lossReasonId, p_expected_version: body.expectedVersion,
             p_actor_kind: access.principal.kind, p_actor_id: access.principal.id,
           });
-          if (error?.code === '40001') {
+          if (['40001', 'PT409'].includes(error?.code)) {
             throw new OpportunityHttpError(409, 'Opportunity was updated by another user', 'STALE_UPDATE');
           }
           if (error) throw error;

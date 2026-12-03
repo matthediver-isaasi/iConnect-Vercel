@@ -103,7 +103,7 @@ export function createPopupDeliveryHandler({ db = supabase, resolveTenant = reso
         ...await measure('design', () => resolvePopupDesign(db, tenant.id, popup, !!viewer.memberId)) } });
     } catch (error) {
       console.error('[CMS popup delivery]', error.code || error.message);
-      return res.status(error.code === '40001' ? 409 : 503).json({ error: 'Popup eligibility could not be verified.' });
+      return res.status(['40001', 'PT409'].includes(error.code) ? 409 : 503).json({ error: 'Popup eligibility could not be verified.' });
     }
   };
 }

@@ -11,7 +11,7 @@ export function createMemberAmendmentProviderOperations({
   const result = value => {
     if (value.error) {
       throw Object.assign(new Error('Monthly amendment operation could not be persisted.'), {
-        code: value.error.code === '40001' || value.error.code === '23505'
+        code: ['40001', 'PT409'].includes(value.error.code) || value.error.code === '23505'
           ? 'amendment_operation_conflict' : 'amendment_operation_storage_failed',
         status: 409,
       });

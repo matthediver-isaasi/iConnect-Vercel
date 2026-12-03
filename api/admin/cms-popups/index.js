@@ -77,8 +77,8 @@ export function createPopupAdminHandler({ db = supabase, contextFor = getTenantC
       return res.status(action === 'create' || action === 'duplicate' ? 201 : 200).json({ success: true, popup });
     } catch (error) {
       console.error('[CMS popups admin]', error.code || error.message);
-      return res.status(error.code === '40001' ? 409 : error.status || 503)
-        .json({ error: error.status === 400 ? error.message : error.code === '40001' ? 'Popup changed. Reload before saving.' : 'Popup request could not be completed. Please retry.' });
+      return res.status(['40001', 'PT409'].includes(error.code) ? 409 : error.status || 503)
+        .json({ error: error.status === 400 ? error.message : ['40001', 'PT409'].includes(error.code) ? 'Popup changed. Reload before saving.' : 'Popup request could not be completed. Please retry.' });
     }
   };
 }

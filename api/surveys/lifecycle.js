@@ -21,7 +21,7 @@ export default async function handler(req, res) {
     p_changes: input.changes || {},
   });
   if (error) {
-    const known = ['P0001', '23503', '23505', '40001'].includes(error.code);
+    const known = ['P0001', '23503', '23505', '40001', 'PT409'].includes(error.code);
     return res.status(known ? 409 : 503).json({
       error: known ? 'The survey or its dependencies changed. Review the impact again before continuing.' : 'Survey lifecycle management is unavailable. No change has been confirmed.',
     });

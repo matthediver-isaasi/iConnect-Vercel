@@ -22,7 +22,7 @@ export function createMembershipChangePolicyHandler({
       const { data, error } = await db.rpc('save_membership_change_policy', {
         p_tenant_id: context.tenantId, p_actor: actor, p_policy: policy, p_expected_revision: revision,
       });
-      if (error?.code === '40001') return res.status(409).json({ error: 'These settings changed. Reload them before saving again.' });
+      if (['40001', 'PT409'].includes(error?.code)) return res.status(409).json({ error: 'These settings changed. Reload them before saving again.' });
       if (error) throw error;
       return res.json({ policy: data.policy, revision: data.revision, executionEnabled: false });
     } catch (error) {

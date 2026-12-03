@@ -62,8 +62,8 @@ export default async function handler(req, res, deps = {}) {
       method: req.method,
       code: typeof code === 'string' && /^(?:[0-9A-Z]{5}|PGRST[0-9]{3})$/.test(code) ? code : 'unknown',
     });
-    return res.status(error.code === '40001' ? 409 : 503).json({
-      error: error.code === '40001' ? 'Settings changed. Reload before saving.' : 'Affiliation settings could not be loaded or saved. Editing remains unavailable.',
+    return res.status(['40001', 'PT409'].includes(error.code) ? 409 : 503).json({
+      error: ['40001', 'PT409'].includes(error.code) ? 'Settings changed. Reload before saving.' : 'Affiliation settings could not be loaded or saved. Editing remains unavailable.',
     });
   }
 }

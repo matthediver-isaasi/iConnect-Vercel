@@ -35,7 +35,7 @@ export default async function handler(req, res, deps = {}) {
       }
     }
     const result = await db.rpc('save_member_group_custom_fields', { p_tenant: ctx.tenantId, p_fields: next, p_revision: revision });
-    if (result.error) return res.status(result.error.code === '40001' ? 409 : 500).json({ error: result.error.code === '40001' ? 'Fields changed. Reload before saving.' : 'Unable to save custom fields.' });
+    if (result.error) return res.status(['40001', 'PT409'].includes(result.error.code) ? 409 : 500).json({ error: ['40001', 'PT409'].includes(result.error.code) ? 'Fields changed. Reload before saving.' : 'Unable to save custom fields.' });
     return res.json({ fields: next, revision: revision + 1 });
   } catch (error) {
     return res.status(error.status || 500).json({ error: error.status ? error.message : 'Unable to load or save custom fields.' });

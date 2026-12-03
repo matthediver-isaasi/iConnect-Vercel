@@ -70,7 +70,7 @@ export function createBadgeInstructionsService(db) {
       p_tenant_id: tenantId, p_action: action, ...extra,
     });
     if (error) {
-      if (error.code === '40001') throw failure(409, 'Instructions changed or deletion is pending. Reload settings; retry a pending deletion before other changes.');
+      if (['40001', 'PT409'].includes(error.code)) throw failure(409, 'Instructions changed or deletion is pending. Reload settings; retry a pending deletion before other changes.');
       if (error.code === 'P0002') throw failure(402, 'Tenant storage is full. Free some space or upgrade your plan.');
       if (error.code === '22023') throw failure(400, 'Upload a valid PDF before selecting PDF mode.');
       throw failure(503, 'Could not confirm the save. Reload settings to check the current configuration before retrying.');

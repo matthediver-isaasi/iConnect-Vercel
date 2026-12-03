@@ -284,6 +284,7 @@ async function handlePost(req, res, resolvedTenantId) {
         if (raced.error) throw new Error('Could not recover reserved card agreement');
         reservedAgreement = raced.data;
       } else {
+        if (['PT409', '40001'].includes(result.error?.code)) return res.status(409).json({ error: result.error.message });
         if (result.error) throw new Error('Could not reserve card agreement');
         reservedAgreement = result.data;
       }
@@ -461,11 +462,13 @@ async function handlePost(req, res, resolvedTenantId) {
       if (raced) return res.json({ agreementId: raced.id, status: raced.status, resumed: true });
     }
     console.error('[MonthlyCard] Failed to create agreement:', agreeErr);
+    const ownershipConflict = ['PT409', '40001'].includes(agreeErr.code);
     // A reserved agreement owns this session even if binding failed. Preserve
     // it for idempotent recovery; it is not an orphan that can be expired.
     if (!reservedAgreement) {
       try { await stripe.checkout.sessions.expire(session.id); } catch {}
     }
+    if (ownershipConflict) return res.status(409).json({ error: agreeErr.message });
     return res.status(500).json({ error: 'Failed to start card plan set-up' });
   }
 

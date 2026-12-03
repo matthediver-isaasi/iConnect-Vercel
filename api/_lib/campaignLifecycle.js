@@ -8,7 +8,7 @@ export function campaignLifecycleError(error) {
     success: false,
     code: unavailable ? 'CAMPAIGN_LIFECYCLE_UNAVAILABLE' : error?.code,
     statusCode: unavailable || error?.code === '57014' ? 503 : error?.code === 'P0002' ? 404
-      : ['55000', '23503', '40001', '40P01'].includes(error?.code) ? 409 : 500,
+      : ['55000', '23503', '40001', 'PT409', '40P01'].includes(error?.code) ? 409 : 500,
     error: unavailable
       ? 'Campaign archive management requires the approved database migration. No changes were made.'
       : error?.code === '57014'

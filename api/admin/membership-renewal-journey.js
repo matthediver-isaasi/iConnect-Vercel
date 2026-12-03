@@ -54,7 +54,7 @@ export function createRenewalJourneyHandler({ db = supabase, getContext = getTen
         const {data,error}=await db.rpc('save_membership_renewal_exceptions',{
           p_tenant_id:context.tenantId,p_actor:actor,p_expected_revision:expectedRevision,p_rules:req.body.rules,
         });
-        if(error?.code==='40001')return res.status(409).json({error:'Settings changed. Reload before saving.'});
+        if(['40001','PT409'].includes(error?.code))return res.status(409).json({error:'Settings changed. Reload before saving.'});
         if(['22023','22P02'].includes(error?.code))return res.status(400).json({error:error.message});
         if(error)throw error;
         return res.json({exceptions:data});
@@ -73,7 +73,7 @@ export function createRenewalJourneyHandler({ db = supabase, getContext = getTen
         p_form_id: joining ? formId || null : mode === 'questionnaire' ? formId : null,
         p_expected_revision: expectedRevision,
       });
-      if (error?.code === '40001') return res.status(409).json({ error: 'Settings changed. Reload before saving.' });
+      if (['40001', 'PT409'].includes(error?.code)) return res.status(409).json({ error: 'Settings changed. Reload before saving.' });
       if (error?.code === '22023') return res.status(400).json({ error: error.message });
       if (error) throw error;
       return res.json({ settings: data });

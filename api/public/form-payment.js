@@ -1518,7 +1518,7 @@ async function handleCreate(req, res, supabase, tenantData, dependencies = {}) {
       .select()
       .single();
     if (insertError) {
-      if (cartField(form) && ['P0001', '40001'].includes(insertError.code)) {
+      if (cartField(form) && ['P0001', '40001', 'PT409'].includes(insertError.code)) {
         return res.status(409).json({ error: 'Cart stock or pricing changed. Your other answers have been kept. Refresh the cart and try again.', code: 'CART_UNAVAILABLE' });
       }
       if (insertError.code === 'P0001' && /Bundle is sold out/.test(insertError.message || '')) {

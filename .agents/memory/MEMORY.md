@@ -1,5 +1,5 @@
 - [Awards and judging policy](awards-judging-policy.md) — approved competition contract; moderation, multiple rounds and events remain mandatory initial scope.
-- [PostgREST domain conflicts](postgrest-domain-conflicts.md) — optimistic conflicts use PT409; 40001 can cause endless transport-level serialization retries.
+- [PostgREST domain conflicts](postgrest-domain-conflicts.md) — raise PT409 for conflicts; PostgREST retries 40001 forever (caused a 99% CPU incident). Guard test blocks new 40001.
 - [RLS review boundaries](rls-review-boundaries.md) — retained read-only review; remediation awaits owner approval and preview is not database isolation.
 - [Portal build display](portal-build-display.md) — shared portal build identifier must never show descriptive release labels or tenant-specific comments.
 - [External services and environment](external-services-index.md) — provider leases/timezones, destination DB targets, rollout, domains, runtime logs, Git, npm and SDK isolation.

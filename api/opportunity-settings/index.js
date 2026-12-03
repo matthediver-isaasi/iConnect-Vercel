@@ -54,7 +54,7 @@ export function createOpportunitySettingsHandler(dependencies = {}) {
           p_stage_ids: body.stageIds,
           p_expected_order_version: body.expectedOrderVersion,
         });
-        if (error?.code === '40001') {
+        if (['40001', 'PT409'].includes(error?.code)) {
           throw new OpportunityHttpError(409, 'Pipeline order was updated by another user', 'STALE_UPDATE');
         }
         if (error) throw error;

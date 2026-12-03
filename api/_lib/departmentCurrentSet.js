@@ -74,7 +74,7 @@ export function assertCurrentSetFormValues({ values, configuration }) {
 
 export function rpcError(error) {
   const message = error?.message || 'Current department data could not be saved';
-  if (error?.code === '40001' || error?.code === '40P01') {
+  if (['40001', 'PT409'].includes(error?.code) || error?.code === '40P01') {
     return new DepartmentCurrentSetError(409, 'CURRENT_SET_CONFLICT',
       'Current department data changed; reload and review it before saving');
   }

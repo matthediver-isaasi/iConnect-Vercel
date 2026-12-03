@@ -9,7 +9,7 @@ export function amendmentResult(result) {
     if (['42P01', 'PGRST205', 'PGRST202', '42883'].includes(code)) {
       throw new AmendmentError('Membership amendment settlement migration is required.', 503, 'migration_required');
     }
-    if (['40001', '23505'].includes(code)) throw new AmendmentError(result.error.message, 409, 'amendment_conflict');
+    if (['40001', 'PT409', '23505'].includes(code)) throw new AmendmentError(result.error.message, 409, 'amendment_conflict');
     throw new AmendmentError('Membership amendment lifecycle could not be persisted.', 500, 'database_error');
   }
   return result.data;

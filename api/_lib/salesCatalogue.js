@@ -25,7 +25,7 @@ export const throwDb = (error) => {
   }
   if (error.code === '23503') throw new SalesHttpError(409, 'Catalogue record is still referenced');
   if (error.code === '22023') throw new SalesHttpError(400, error.message);
-  if (error.code === '40001') throw new SalesHttpError(409, 'Bundle changed elsewhere; reload and retry');
+  if (['40001', 'PT409'].includes(error.code)) throw new SalesHttpError(409, 'Bundle changed elsewhere; reload and retry');
   throw error;
 };
 

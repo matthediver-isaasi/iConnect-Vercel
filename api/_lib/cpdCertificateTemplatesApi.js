@@ -312,7 +312,7 @@ export async function handleCpdTemplates(req, res, operation = 'collection', dep
             || /cpd_(text|image)_schema_incompatible/.test(String(error.message || ''))) {
             return res.status(503).json({ error: `Certificate ${hasImages ? 'image' : 'text'} storage needs a database update. Your changes have not been saved. Keep this editor open and ask an administrator to apply the certificate ${hasImages ? 'image' : 'authored-text and checked-save'} migrations, then retry.` });
           }
-          if (error.code === '40001' || String(error.message || '').includes('cpd_template_conflict')) {
+          if (['40001', 'PT409'].includes(error.code) || String(error.message || '').includes('cpd_template_conflict')) {
             return res.status(409).json({ error: 'Template was modified by another user; refresh and retry' });
           }
           throw error;
@@ -443,7 +443,7 @@ export async function handleCpdTemplates(req, res, operation = 'collection', dep
     }
     return res.status(405).json({ error: 'Method not allowed' });
   } catch (error) {
-    if (error.code === '40001') return res.status(409).json({ error: 'Template was modified by another user; refresh and retry' });
+    if (['40001', 'PT409'].includes(error.code)) return res.status(409).json({ error: 'Template was modified by another user; refresh and retry' });
     if (['PGRST202', '42P01', '42703'].includes(error.code)) return res.status(503).json({ error: 'Signature storage needs a database update. Keep your draft open and ask an administrator to apply the certificate image migration.' });
     if (error.code === 'LIMIT_FILE_SIZE' && operation === 'signatures') return res.status(413).json({ error: 'Choose a signature image no larger than 2 MB.' });
     const status = error.status || (error.code === 'LIMIT_FILE_SIZE' ? 413 : 400);
