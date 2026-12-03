@@ -28,6 +28,7 @@ function fixture(overrides = {}) {
     if (name.endsWith('_checkpoint')) {
       row[`${args.p_stage}_status`] = args.p_status;
       if (args.p_status === 'done') row[`${args.p_stage}_result`] = args.p_result;
+      if (args.p_unverified_id) row[`${args.p_stage}_unverified_id`] = args.p_unverified_id;
     }
     if (name.endsWith('_finish')) row.state = args.p_state;
     return { data: structuredClone(row) };
@@ -63,6 +64,34 @@ test('unknown discovery uniquely proves invoice then resumes payment, not invoic
   f.adapter.discoverInvoice = async () => ({ outcome: 'found', result: { id: 'inv' } });
   assert.equal((await f.run()).state, 'complete');
   assert.deepEqual(f.writes, ['payment', 'link']);
+});
+test('POST-issued ID from a failed readback is kept as location evidence, never as a result', async () => {
+  const f = fixture();
+  f.adapter.createInvoice = async () => { throw Object.assign(new Error('readback timeout'),
+    { definitelyNotWritten: false, ambiguous: true, createdId: 'inv' }); };
+  assert.equal((await f.run()).state, 'unknown');
+  const unknown = f.calls.find(([, a]) => a?.p_status === 'unknown')[1];
+  assert.equal(unknown.p_unverified_id, 'inv');
+  assert.equal(unknown.p_result, null);
+  let seen;
+  f.adapter.discoverInvoice = async r => { seen = r.invoice_unverified_id; return { outcome: 'found', result: { id: 'inv' } }; };
+  assert.equal((await f.run()).state, 'complete');
+  assert.equal(seen, 'inv', 'discovery receives the persisted location');
+  assert.deepEqual(f.writes, ['payment', 'link'], 'invoice never recreated');
+});
+test('safe no-write failures and missing IDs never send location evidence; refusal falls back', async () => {
+  for (const error of [{ definitelyNotWritten: true, createdId: 'inv' }, { createdId: '' }, {}]) {
+    const f = fixture();
+    f.adapter.createInvoice = async () => { throw Object.assign(new Error('x'), error); };
+    await f.run();
+    assert.equal(f.calls.some(([, a]) => a && 'p_unverified_id' in a), false);
+  }
+  const f = fixture();
+  const original = f.db.rpc;
+  f.db.rpc = async (name, args) => args?.p_unverified_id ? { error: { code: 'PGRST202' } } : original(name, args);
+  f.adapter.createInvoice = async () => { throw Object.assign(new Error('x'), { createdId: 'inv' }); };
+  assert.equal((await f.run()).state, 'unknown');
+  assert.ok(f.calls.some(([, a]) => a?.p_status === 'unknown' && !('p_unverified_id' in a)));
 });
 test('link failure retries link only; completed financial stages remain durable', async () => {
   const f = fixture({ invoice_status: 'done', invoice_result: { id: 'inv' },

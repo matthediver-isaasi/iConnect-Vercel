@@ -223,3 +223,71 @@ test('isolated queue SQL: service-only RPC, immutable authority, concurrent leas
     await h.cleanup();
   }
 });
+test('isolated queue SQL: unverified POST-issued ID is fenced, once-only location evidence', { timeout: 120000 }, async () => {
+  const h = await createLocalPostgresHarness('accounting-request-unverified-');
+  const command = (name, args) => {
+    const result = spawnSync(name, args, { encoding: 'utf8' });
+    assert.equal(result.status, 0, result.stderr);
+  };
+  const file = name => readFileSync(new URL(`../../supabase/migrations/${name}`, import.meta.url), 'utf8');
+  const snapshot = { version: 1, invoice: { amount: 100 }, payment: { amount: 100 }, linkage: { source: 'real-source' } };
+  const tenant = '00000000-0000-4000-8000-000000000001';
+  let started = false, admin, worker;
+  try {
+    command('initdb', ['-D', h.data, '-A', 'trust', '-U', 'postgres']);
+    command('pg_ctl', ['-D', h.data, '-l', path.join(h.root, 'postgres.log'), '-o',
+      `-F -k ${h.socket} -c listen_addresses= -p ${h.port}`, '-w', 'start']);
+    started = true;
+    admin = new pg.Client({ host: h.socket, port: h.port, user: 'postgres', database: 'postgres' });
+    worker = new pg.Client({ host: h.socket, port: h.port, user: 'postgres', database: 'postgres' });
+    await admin.connect(); await worker.connect();
+    await admin.query('CREATE ROLE anon; CREATE ROLE authenticated; CREATE ROLE service_role;');
+    for (const name of ['202612050001_accounting_request_queue.sql', '202612050002_accounting_request_gc_preparation.sql',
+      '202712150001_accounting_request_unverified_ids.sql']) await admin.query(file(name));
+    await worker.query('SET ROLE service_role');
+    const enqueue = async source => (await worker.query('SELECT * FROM accounting_request_enqueue($1,$2,$3,$4,$5,$6,$7,$8)',
+      [tenant, 'xero', 'connection', 'company', 'booking', source, 'invoice', snapshot])).rows[0];
+    const claim = async id => (await worker.query('SELECT * FROM accounting_request_claim($1)', [id])).rows[0];
+    const checkpoint = async (row, stage, status, result = null) => (await worker.query(
+      'SELECT * FROM accounting_request_checkpoint($1,$2,$3,$4,$5)', [row.id, row.lease_token, stage, status, result])).rows[0];
+    const locate = async (row, stage, id) => (await worker.query(
+      'SELECT * FROM accounting_request_checkpoint(p_id=>$1,p_lease_token=>$2,p_stage=>$3,p_status=>$4,p_unverified_id=>$5)',
+      [row.id, row.lease_token, stage, 'unknown', id])).rows[0];
+    const grants = await admin.query(`SELECT has_function_privilege('authenticated',oid,'EXECUTE') AS allowed,
+      has_function_privilege('service_role',oid,'EXECUTE') AS service FROM pg_proc
+      WHERE pronamespace='public'::regnamespace AND proname='accounting_request_checkpoint'`);
+    assert.deepEqual(grants.rows, [{ allowed: false, service: true }], 'single, service-only checkpoint signature');
+
+    let row = await claim((await enqueue('located')).id);
+    await assert.rejects(locate(row, 'invoice', 'inv-1'), /Invalid accounting stage transition/, 'pending cannot jump to unknown');
+    row = await checkpoint(row, 'invoice', 'writing');
+    await assert.rejects(locate(row, 'invoice', '   '), /unverified location evidence/);
+    await assert.rejects(locate(row, 'invoice', 'x'.repeat(501)), /unverified location evidence/);
+    row = await locate(row, 'invoice', 'inv-1');
+    assert.equal(row.invoice_status, 'unknown');
+    assert.equal(row.invoice_unverified_id, 'inv-1');
+    assert.equal(row.invoice_result, null, 'location evidence is never a stage result');
+    await assert.rejects(admin.query('UPDATE accounting_request_queue SET invoice_unverified_id=NULL WHERE id=$1', [row.id]), /immutable/);
+    await assert.rejects(admin.query("UPDATE accounting_request_queue SET invoice_unverified_id='other' WHERE id=$1", [row.id]), /immutable/);
+    await assert.rejects(checkpoint(row, 'invoice', 'done', {}), /Missing accounting result evidence/);
+    row = await checkpoint(row, 'invoice', 'done', { id: 'inv-1' });
+    assert.equal(row.invoice_unverified_id, 'inv-1', 'retained as historical location evidence');
+
+    row = await checkpoint(row, 'payment', 'writing');
+    await assert.rejects(worker.query(
+      'SELECT * FROM accounting_request_checkpoint(p_id=>$1,p_lease_token=>$2,p_stage=>$3,p_status=>$4,p_unverified_id=>$5)',
+      [row.id, row.lease_token, 'payment', 'pending', 'pay-1']), /unverified location evidence/, 'safe retries carry no location');
+    row = await locate(row, 'payment', 'pay-1');
+    assert.equal(row.payment_unverified_id, 'pay-1');
+    await worker.query('SELECT * FROM accounting_request_finish($1,$2,$3,NULL,1,0)', [row.id, row.lease_token, 'unknown']);
+
+    let other = await claim((await enqueue('plain')).id);
+    other = await checkpoint(other, 'invoice', 'writing');
+    other = await checkpoint(other, 'invoice', 'unknown');
+    assert.equal(other.invoice_unverified_id, null, 'five-argument callers still work');
+  } finally {
+    await Promise.all([admin, worker].filter(Boolean).map(client => client.end()));
+    if (started) command('pg_ctl', ['-D', h.data, '-m', 'immediate', '-w', 'stop']);
+    await h.cleanup();
+  }
+});

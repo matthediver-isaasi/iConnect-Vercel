@@ -86,3 +86,7 @@ Historical Xero opening-balance entries must not be treated as exact membership 
 **Why:** GFI's historical comparison found migrated entries described only as an opening balance, with the gross amount stored as net and zero VAT. They lack membership-period and original tax evidence.
 
 **How to apply:** Separate these from exact period/net/VAT/currency matches and require independent evidence before linking or modifying history. Preserve penny-level differences as review cases rather than silently applying a tolerance.
+## Unverified POST-issued IDs
+A provider ID returned by a successful POST whose readback failed is persisted per stage as unverified location evidence (once-only, set only on writing→unknown). Discovery reads it first but adopts it solely through exact-ID readback + envelope validation; 404/mismatch falls back to the reference scan, transient errors surface.
+**Why:** the ID helps find the record but does not prove the write matched the envelope.
+**How to apply:** never copy it into a `*_result` or link sources from it directly.

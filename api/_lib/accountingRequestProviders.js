@@ -370,6 +370,21 @@ export function createAccountingRequestProviders({
   async function discover(row, kind) {
     const e = envelope(row, kind), xero = row.provider === 'xero';
     const entity = kind === 'invoice' ? 'Invoice' : 'Payment';
+    // The queue may hold the ID the provider issued for this exact POST when
+    // the readback could not run. It is location evidence only: the record is
+    // adopted solely through the same exact-ID readback and envelope
+    // validation as any other result. A missing or non-matching record falls
+    // through to the ordinary reference scan; transient failures surface so
+    // discovery is retried rather than treated as absence.
+    const located = row[`${kind}_unverified_id`];
+    if (nonempty(located)) {
+      try {
+        return { outcome: 'found', result: (await read(row, kind, located)).result };
+      } catch (error) {
+        if (!(error instanceof AccountingRequestProviderError)
+          || !(error.permanent === true || error.code === 'PROVIDER_REJECTED')) throw error;
+      }
+    }
     const candidates = new Set();
     let exhausted = false;
     for (let page = 1; page <= maxPages; page++) {

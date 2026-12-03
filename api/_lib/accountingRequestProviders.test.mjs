@@ -359,3 +359,39 @@ test('HTTP 5xx remains ambiguous, never equivalent to a documented throttle reje
   await assert.rejects(f.adapter.createInvoice(f.row), error =>
     error.status === 503 && error.ambiguous && error.definitelyNotWritten !== true);
 });
+test('discovery reads the persisted unverified ID first and adopts it only after exact validation', async () => {
+  const f = fixture('xero');
+  f.row.invoice_status = 'unknown';
+  f.row.invoice_unverified_id = 'invoice';
+  const result = await f.adapter.discoverInvoice(f.row);
+  assert.equal(result.outcome, 'found');
+  assert.equal(result.result.id, 'invoice');
+  assert.equal(f.calls.length, 1);
+  assert.match(f.calls[0].url, /\/Invoices\/invoice\?/);
+});
+
+test('unverified ID that is missing or does not match falls back to the reference scan', async () => {
+  for (const located of ['gone', 'mismatch']) {
+    let f;
+    const urls = [];
+    f = fixture('xero', { fetchImpl: async url => {
+      urls.push(decodeURIComponent(url));
+      if (url.includes('/Invoices/gone')) return Response.json({ Message: 'not found' }, { status: 404 });
+      if (url.includes('/Invoices/mismatch')) return Response.json({ Invoices: [{ ...f.record, InvoiceID: 'mismatch', Total: 1 }] });
+      return Response.json({ Invoices: url.includes('where=') ? [] : [f.record] });
+    } });
+    f.row.invoice_status = 'unknown';
+    f.row.invoice_unverified_id = located;
+    assert.equal((await f.adapter.discoverInvoice(f.row)).outcome, 'missing', 'location evidence never proves a write');
+    assert.match(urls[1], /Contact.ContactID==Guid/);
+  }
+});
+
+test('transient failure reading the unverified ID surfaces instead of scanning', async () => {
+  const urls = [];
+  const f = fixture('xero', { fetchImpl: async url => { urls.push(url); return new Response('', { status: 429, headers: { 'Retry-After': '30' } }); } });
+  f.row.invoice_status = 'unknown';
+  f.row.invoice_unverified_id = 'invoice';
+  await assert.rejects(f.adapter.discoverInvoice(f.row), error => error.code === 'RATE_LIMITED');
+  assert.equal(urls.length, 1);
+});

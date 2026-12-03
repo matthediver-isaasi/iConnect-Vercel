@@ -108,9 +108,12 @@ async function advance({ db, row, adapters, deadlineAt }) {
         minTimeoutMs: ACCOUNTING_WRITE_MIN_TRANSPORT_MS }
       : { deadlineAt, timeoutMs };
   };
-  const checkpoint = async (stage, status, result = null) => {
+  const checkpoint = async (stage, status, result = null, unverifiedId = null) => {
     row = await rpc(db, 'checkpoint', {
       p_id: row.id, p_lease_token: row.lease_token, p_stage: stage, p_status: status, p_result: result,
+      // Only sent when present, so ordinary checkpoints keep the original
+      // five-argument RPC contract.
+      ...(unverifiedId ? { p_unverified_id: unverifiedId } : {}),
     });
   };
   const finish = (state, error = null, retry = 60, cooldown = 0) => rpc(db, 'finish', {
@@ -206,7 +209,17 @@ async function advance({ db, row, adapters, deadlineAt }) {
       }
     } catch (error) {
       const safe = stage === 'link' || error.definitelyNotWritten === true;
-      await checkpoint(stage, safe ? 'pending' : 'unknown');
+      // A POST that succeeded before its readback failed reports the ID the
+      // provider issued. Persist it as unverified location evidence for the
+      // later discovery readback; it is never treated as a stage result.
+      const unverifiedId = !safe && text(error?.createdId, 500) ? error.createdId : null;
+      if (unverifiedId) {
+        try { await checkpoint(stage, 'unknown', null, unverifiedId); } catch {
+          // Without the location column (or if it was refused) fall back to the
+          // ordinary unknown checkpoint; reference discovery still applies.
+          await checkpoint(stage, 'unknown');
+        }
+      } else await checkpoint(stage, safe ? 'pending' : 'unknown');
       const cooldown = Number(error.status ?? error.statusCode) === 429
         ? accountingRetryAfterSeconds(error.retryAfter) : 0;
       const delay = Math.max(cooldown, Math.min(3600, 30 * 2 ** Math.min(row.attempts, 7)));
