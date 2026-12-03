@@ -66,13 +66,19 @@ function dbError(error, message) {
   if (error) throw new TicketSwapError(message, 503);
 }
 
-async function existsRow(db, table, filters) {
-  let query = db.from(table).select('*').limit(1);
-  for (const [key, value] of Object.entries(filters)) query = query.eq(key, value);
-  const { data, error } = await query;
-  if (error && (error.code === '42P01' || error.code === 'PGRST205')) return false;
+async function purchaseContext(db, tenantId, requestId) {
+  const { data, error } = await db.rpc('cancellation_ticket_swap_purchase_context', {
+    p_tenant_id: tenantId, p_request_id: requestId,
+  });
+  if (['42883', 'PGRST202'].includes(error?.code)) {
+    throw new TicketSwapError('Ticket swap purchase verification is not installed yet. Ask your administrator to install the purchase-verification update.', 503);
+  }
   dbError(error, 'Unable to verify how this booking was purchased');
-  return Array.isArray(data) && data.length > 0;
+  if (!data || Array.isArray(data) || typeof data.shared_checkout !== 'boolean'
+    || typeof data.sales_allocation !== 'boolean') {
+    throw new TicketSwapError('Unable to verify how this booking was purchased', 503);
+  }
+  return data;
 }
 
 /** Loads the request, booking, event tickets and the swap-unavailable reason. */
@@ -100,11 +106,13 @@ export async function loadSwapContext(db, tenantId, requestId) {
   } else if (request.status !== 'pending') unavailableReason = `This request has already been ${request.status}.`;
   else if (!booking) unavailableReason = 'The booking could not be found.';
   else if (booking.status !== 'confirmed') unavailableReason = 'Only confirmed bookings can be swapped.';
-  else if (await existsRow(db, 'event_funnel_order_booking', { tenant_id: tenantId, booking_source: source, booking_id: booking.id })) {
-    unavailableReason = 'This booking was bought through a shared checkout, so it can only be cancelled.';
-  } else if (await existsRow(db, 'sales_commercial_allocation_booking', { tenant_id: tenantId, booking_kind: kind, booking_id: booking.id })
-    || await existsRow(db, 'sales_commercial_allocation_invitation', { tenant_id: tenantId, booking_id: booking.id })) {
-    unavailableReason = 'This booking uses a sales allocation, so its ticket cannot be swapped here.';
+  else {
+    const purchase = await purchaseContext(db, tenantId, requestId);
+    if (purchase.shared_checkout) {
+      unavailableReason = 'This booking was bought through a shared checkout, so it can only be cancelled.';
+    } else if (purchase.sales_allocation) {
+      unavailableReason = 'This booking uses a sales allocation, so its ticket cannot be swapped here.';
+    }
   }
 
   let tickets = [];

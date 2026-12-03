@@ -13,11 +13,14 @@ const EVENT = '00000000-0000-4000-8000-000000000003';
 const ROLE = '00000000-0000-4000-8000-000000000004';
 
 // Minimal PostgREST-style fake: filters by eq, supports count/head, maybeSingle, rpc.
-function fakeDb(tables, { rpc } = {}) {
-  const calls = { rpc: [], updates: [] };
+function fakeDb(tables, { rpc, purchaseRpc } = {}) {
+  const calls = { rpc: [], purchase: [], updates: [] };
   const db = {
     calls,
     from(table) {
+      if (['event_funnel_order_booking', 'sales_commercial_allocation_booking', 'sales_commercial_allocation_invitation'].includes(table)) {
+        throw new Error(`Direct purchase-link reads are forbidden: ${table}`);
+      }
       const filters = [];
       let head = false;
       const rows = () => (tables[table] || []).filter(r => filters.every(([k, v]) => String(r[k]) === String(v)));
@@ -37,6 +40,20 @@ function fakeDb(tables, { rpc } = {}) {
       return builder;
     },
     async rpc(name, args) {
+      if (name === 'cancellation_ticket_swap_purchase_context') {
+        calls.purchase.push(args);
+        if (purchaseRpc) return purchaseRpc(args);
+        const request = tables.booking_cancellation_request.find(r => r.id === args.p_request_id && r.tenant_id === args.p_tenant_id);
+        if (!request) return { data: null, error: { code: 'P0002' } };
+        const source = request.booking_source || 'booking';
+        const kind = source === 'complex_event_booking' ? 'complex' : 'simple';
+        const matches = row => row.tenant_id === args.p_tenant_id && row.booking_id === request.booking_id;
+        return { data: {
+          shared_checkout: (tables.event_funnel_order_booking || []).some(r => matches(r) && r.booking_source === source),
+          sales_allocation: (tables.sales_commercial_allocation_booking || []).some(r => matches(r) && r.booking_kind === kind)
+            || (tables.sales_commercial_allocation_invitation || []).some(matches),
+        }, error: null };
+      }
       if (name === 'event_funnel_inventory_projection') return { data: [], error: null };
       calls.rpc.push({ name, args });
       return rpc ? rpc(name, args) : { data: null, error: { code: 'XX000', message: 'no rpc' } };
@@ -123,6 +140,39 @@ test('swap is reported as not switched on when the database change is missing', 
   assert.match((await listSwapOptions(db, TENANT, 'req-1')).unavailableReason, /not switched on/);
   await assert.rejects(performTicketSwap(db, { tenantId: TENANT, requestId: 'req-1', targetTicketId: 'day', reviewerName: 'a' }),
     e => e.status === 409 && /not switched on/.test(e.message));
+});
+
+test('purchase verification is request-scoped and never reads protected purchase tables directly', async () => {
+  const db = fakeDb(fixture({ tickets: TICKETS }));
+  assert.equal((await listSwapOptions(db, TENANT, 'req-1')).unavailableReason, null);
+  assert.deepEqual(db.calls.purchase, [{ p_tenant_id: TENANT, p_request_id: 'req-1' }]);
+  assert.deepEqual(db.calls.updates, []);
+  assert.deepEqual(db.calls.rpc, []);
+  const invited = fakeDb(fixture({ tickets: TICKETS, extra: {
+    sales_commercial_allocation_invitation: [{ tenant_id: TENANT, booking_id: 'b-1' }],
+  } }));
+  assert.match((await listSwapOptions(invited, TENANT, 'req-1')).unavailableReason, /sales allocation/);
+});
+
+test('purchase verification fails closed on missing RPCs, provider errors and incomplete results', async () => {
+  for (const response of [
+    { data: null, error: { code: 'PGRST202' } },
+    { data: null, error: { code: '42883' } },
+    { data: null, error: { code: '42501' } },
+    { data: null, error: null },
+    { data: {}, error: null },
+    { data: { shared_checkout: false }, error: null },
+    { data: { shared_checkout: 'false', sales_allocation: false }, error: null },
+    { data: [], error: null },
+  ]) {
+    const db = fakeDb(fixture({ tickets: TICKETS }), { purchaseRpc: () => response });
+    await assert.rejects(listSwapOptions(db, TENANT, 'req-1'), e => e.status === 503);
+    await assert.rejects(performTicketSwap(db, {
+      tenantId: TENANT, requestId: 'req-1', targetTicketId: 'day', reviewerName: 'admin',
+    }), e => e.status === 503);
+    assert.deepEqual(db.calls.rpc, []);
+    assert.deepEqual(db.calls.updates, []);
+  }
 });
 
 test('ineligible target fails without override and succeeds with it, recording the override', async () => {

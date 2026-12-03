@@ -50,6 +50,7 @@ test('cancellation ticket swap RPC enforces price, capacity and scope without fi
     const start = commercial.indexOf('CREATE OR REPLACE FUNCTION public.sales_capacity_state(');
     await db.query(commercial.slice(start, commercial.indexOf('END $$;', start) + 7));
     await db.query(await readFile(new URL('../../supabase/migrations/202712130001_cancellation_ticket_swap.sql', import.meta.url), 'utf8'));
+    await db.query(await readFile(new URL('../../supabase/migrations/202712130002_cancellation_ticket_swap_purchase_context.sql', import.meta.url), 'utf8'));
     for (const role of ['anon', 'authenticated', 'service_role']) {
       const grants = (await db.query(`SELECT
         has_function_privilege($1, 'public.swap_cancellation_request_ticket(uuid,uuid,text,text,text,text,boolean,text)', 'EXECUTE') AS swap,
@@ -78,6 +79,30 @@ test('cancellation ticket swap RPC enforces price, capacity and scope without fi
 
     const target = await book('std', { name: 'Standard' });
     const req = await request(target);
+    const purchase = async (requestId, tenantId = tenant, role = 'service_role') => {
+      // No direct table privileges are granted to service_role in this fixture.
+      await db.query('BEGIN');
+      try {
+        assert.ok(['service_role', 'anon', 'authenticated'].includes(role));
+        await db.query(`SET LOCAL ROLE ${role}`);
+        return (await db.query('SELECT public.cancellation_ticket_swap_purchase_context($1,$2) AS context',
+          [tenantId, requestId])).rows[0].context;
+      } finally {
+        await db.query('ROLLBACK');
+      }
+    };
+    assert.equal((await db.query("SELECT has_table_privilege('service_role','public.event_funnel_order_booking','SELECT') AS allowed")).rows[0].allowed, false);
+    assert.deepEqual(await purchase(req), { shared_checkout: false, sales_allocation: false });
+    await assert.rejects(purchase(req, uuid(99)), { code: 'P0002' });
+    await assert.rejects(purchase(uuid(98)), { code: 'P0002' });
+    await assert.rejects(purchase(req, null), { code: '22023' });
+    for (const role of ['anon', 'authenticated']) {
+      await assert.rejects(purchase(req, tenant, role), { code: '42501' });
+    }
+    // A link on a different tenant/source cannot restrict this booking.
+    await db.query('INSERT INTO event_funnel_order_booking VALUES($1,$2,$3),($4,$5,$3)',
+      [uuid(99), 'booking', target, tenant, 'complex_event_booking']);
+    assert.deepEqual(await purchase(req), { shared_checkout: false, sales_allocation: false });
     await book('day'); // Day Pass: 1 of 2 left.
     assert.equal(await remaining('std'), 4);
     assert.equal(await remaining('day'), 1);
@@ -117,10 +142,12 @@ test('cancellation ticket swap RPC enforces price, capacity and scope without fi
 
     // Out-of-scope bookings.
     await db.query('INSERT INTO event_funnel_order_booking VALUES($1,$2,$3)', [tenant, 'booking', other]);
+    assert.deepEqual(await purchase(otherReq), { shared_checkout: true, sales_allocation: false });
     await assert.rejects(swap(otherReq, 'std', 'day'), { code: 'PT409', message: /Shared checkout/ });
     const allocated = await book('std');
     const allocatedReq = await request(allocated);
     await db.query("INSERT INTO sales_commercial_allocation_booking VALUES($1,'simple',$2)", [tenant, allocated]);
+    assert.deepEqual(await purchase(allocatedReq), { shared_checkout: false, sales_allocation: true });
     await assert.rejects(swap(allocatedReq, 'std', 'day'), { code: 'PT409', message: /Allocation-backed/ });
 
     // Complex events use the ticket class table.
@@ -131,9 +158,16 @@ test('cancellation ticket swap RPC enforces price, capacity and scope without fi
     const cxBooking = (await db.query(`INSERT INTO complex_event_booking(tenant_id,event_id,ticket_class_id,ticket_class_name,ticket_price,status)
       VALUES($1,$2,$3,'Full',50,'confirmed') RETURNING id`, [tenant, cx, cxStd])).rows[0].id;
     const cxReq = await request(cxBooking, 'complex_event_booking');
+    assert.deepEqual(await purchase(cxReq), { shared_checkout: false, sales_allocation: false });
     await assert.rejects(swap(cxReq, cxStd, cxVip), { code: '22023' });
     assert.equal((await swap(cxReq, cxStd, cxDay)).rows[0].s.to_ticket_class_name, 'Day');
     assert.equal((await db.query('SELECT ticket_class_id FROM complex_event_booking WHERE id=$1', [cxBooking])).rows[0].ticket_class_id, cxDay);
+    await db.query('INSERT INTO sales_commercial_allocation_invitation VALUES($1,$2)', [tenant, cxBooking]);
+    assert.deepEqual(await purchase(cxReq), { shared_checkout: false, sales_allocation: true });
+
+    // Legacy installations may omit these three optional purchase tables.
+    await db.query('DROP TABLE event_funnel_order_booking, sales_commercial_allocation_booking, sales_commercial_allocation_invitation');
+    assert.deepEqual(await purchase(req), { shared_checkout: false, sales_allocation: false });
 
     for (const role of ['anon', 'authenticated']) {
       assert.equal((await db.query(`SELECT has_function_privilege($1,
