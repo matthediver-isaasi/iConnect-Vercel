@@ -87,12 +87,13 @@ test('only the exact pre-invoice validation throttle can resolve legacy uncertai
   const pause = 'HTTP 429: {"ErrorNumber":429,"Message":"Shared Xero rate-limit pause"}';
   for (const error of [null, 'timeout', 'HTTP 429', '[Xero invoice-create] HTTP 429 (non-JSON response): ',
     `[Xero invoice-create] ${pause}`, `[Xero contact-search] ${pause}`, `[Xero alpha-exact-contact] ${pause} `,
-    '[Xero alpha-exact-contact] HTTP 429 (non-JSON response): ']) {
+    '[Xero alpha-exact-contact] HTTP 429 (non-JSON response)']) {
     e.payment.accounting_sync_error = error;
     assert.throws(() => bnmsOctoberRecovery(f.row), /LEGACY_WRITE_REQUIRES_REVIEW/);
   }
   for (const error of ['[Xero bnms-pilot-account-validation] HTTP 429 (non-JSON response): ',
-    `[Xero bnms-pilot-account-validation] ${pause}`, `[Xero alpha-exact-contact] ${pause}`]) {
+    `[Xero bnms-pilot-account-validation] ${pause}`, `[Xero alpha-exact-contact] ${pause}`,
+    '[Xero alpha-exact-contact] HTTP 429 (non-JSON response): ']) {
     const g = fixture();
     g.row.snapshot.evidence.legacyWriteUncertain = true;
     g.row.snapshot.evidence.payment.accounting_sync_error = error;

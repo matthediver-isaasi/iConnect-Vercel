@@ -59,3 +59,11 @@ A pending preparation stage or missing frozen bank setting does not prove that X
 **Why:** Read-only verification found authorised payments on the intended bank account even while their local accounting requests remained blocked in preparation.
 
 **How to apply:** Before correcting a bank snapshot or releasing an existing-invoice request, verify the invoice and its payment IDs, collection reference, amount and bank directly in Xero. Adopt confirmed existing records through the audited recovery path rather than posting them again. Already-settled operations can retain their original missing bank snapshot and original connection: record a non-postable reconciliation receipt instead of reconstructing POST envelopes or rebinding the request.
+
+The deployed accounting cron also claims queue rows. If a local recovery process dies mid-run, the cron picks the row up once the 120s lease expires, and its outcome can differ from the local run's (in Dec 2026 it parked a row in review with ACCOUNTING_BINDING_OR_ADAPTER_UNAVAILABLE).
+
+**Why:** During the Dec 2026 BNMS 96-failure recovery, a crashed local run and the cron finished stages of the same request one after the other.
+
+**How to apply:** Run one row at a time. After any crash, re-read the row's stage statuses and check Xero by exact ID before releasing the row again. Only a stage still at `pending` (never reached `writing`) proves nothing was sent.
+
+A Xero 429 on the alpha exact-contact GET is also pre-claim and release-eligible (owner approved 2026-12-03). A later "Alpha exact Xero contact is inactive or ownership/email changed" error is a genuine contact review, not a throttle: never bypass it.

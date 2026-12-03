@@ -11,10 +11,14 @@ const prefixes = {
 // invoice-operation claim (bank validation and exact-contact lookup both run
 // first). The shared-quota form is our own pre-HTTP refusal: nothing was sent.
 // Invoice-create errors are never accepted here; a claim may exist.
+// Xero's own 429 on the exact-contact GET was owner-approved (2026-12-03):
+// that read-only lookup also runs before the claim, and the claim ledger is
+// still checked independently before any release.
 const SHARED_PAUSE = 'HTTP 429: {"ErrorNumber":429,"Message":"Shared Xero rate-limit pause"}';
 const PRE_INVOICE_THROTTLES = new Set([
   '[Xero bnms-pilot-account-validation] HTTP 429 (non-JSON response): ',
   `[Xero bnms-pilot-account-validation] ${SHARED_PAUSE}`,
+  '[Xero alpha-exact-contact] HTTP 429 (non-JSON response): ',
   `[Xero alpha-exact-contact] ${SHARED_PAUSE}`,
 ]);
 export const isPreInvoiceXeroThrottle = error => PRE_INVOICE_THROTTLES.has(error);
