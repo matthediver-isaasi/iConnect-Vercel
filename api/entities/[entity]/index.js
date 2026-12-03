@@ -151,6 +151,7 @@ const DEDICATED_ORGANISATION_DIRECTORY_SETTINGS = new Set([
   'org_directory_filterable_back_fields',
   'org_directory_allow_csv_download',
   'org_engagement_report_types',
+  'crm_organisation_engagement',
 ]);
 
 function normalizeIdempotencyAnswers(values) {

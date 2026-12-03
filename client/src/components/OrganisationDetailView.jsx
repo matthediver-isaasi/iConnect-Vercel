@@ -133,6 +133,8 @@ import {
 } from "@/lib/myOrganisationSave";
 import CustomFieldFileUpload, { CustomFieldFileDisplay } from "@/components/CustomFieldFileUpload";
 import OrganisationActivityPurchaseSummary from "@/components/forms/OrganisationActivityPurchaseSummary";
+import OrganisationEngagementTab from "@/components/crm/OrganisationEngagementTab";
+import { useOrganisationMemberTimestamps, OrganisationTimestampHeading, OrganisationMemberTimestamp } from "@/components/crm/OrganisationMemberTimestamps";
 
 const getMemberName = (m) => {
   return [m?.first_name, m?.last_name].filter(Boolean).join(' ') || m?.full_name || '';
@@ -332,6 +334,9 @@ export default function OrganisationDetailView({
   const { isAdmin, memberInfo, sessionValidated, isAccessReady, isFeatureExcluded } = useMemberAccess();
   const canViewPurchaseDetails = !!memberInfo && sessionValidated && isAccessReady
     && !isFeatureExcluded('page_FormSubmissions');
+  const canViewEngagement = !!memberInfo && sessionValidated && isAccessReady && isAdmin
+    && !isFeatureExcluded('admin.role-management') && !isFeatureExcluded('crm.organisations')
+    && !isFeatureExcluded('crm.members');
   const { memberLabel, memberLabelPlural } = useMemberTerminology();
   const hideTrainingFundCard = isFeatureExcluded('crm.organisations.fund');
   const canViewCommercial = isAccessReady && (isAdmin || (
@@ -421,6 +426,10 @@ export default function OrganisationDetailView({
   const createdOwnerRef = useRef(null);
   useEffect(() => { setIsEditing(isNew); }, [organization?.id, isNew]);
   const [activeTab, setActiveTab] = useState('overview');
+  const memberTimestamps = useOrganisationMemberTimestamps({
+    organizationId: organization?.id, tenantId: memberInfo?.tenant_id, viewerId: memberInfo?.id,
+    enabled: !isNew && activeTab === 'members' && canViewEngagement,
+  });
   useEffect(() => {
     if (isNew || !organization?.id) {
       if (activeTab.startsWith('relationship-')) setActiveTab('overview');
@@ -2097,6 +2106,9 @@ export default function OrganisationDetailView({
               <TabsTrigger value="activity" className="data-[state=active]:border-b-2 data-[state=active]:border-blue-600 rounded-none" data-testid="tab-activity">
                 Activity
               </TabsTrigger>
+              {canViewEngagement && <TabsTrigger value="engagement" className="data-[state=active]:border-b-2 data-[state=active]:border-blue-600 rounded-none" data-testid="tab-engagement">
+                Engagement
+              </TabsTrigger>}
               {canViewCommercial && !isNew && (
                 <TabsTrigger value="commercial" className="data-[state=active]:border-b-2 data-[state=active]:border-blue-600 rounded-none" data-testid="tab-commercial">
                   Commercial
@@ -2567,6 +2579,10 @@ export default function OrganisationDetailView({
               </div>
             </CardHeader>
             <CardContent>
+              {canViewEngagement && <p className="mb-3 text-sm text-slate-600">
+                {memberTimestamps.isError ? 'Member timestamps failed to load.' : memberTimestamps.data?.explanation || 'Platform activity is not successful-login evidence.'}
+                {memberTimestamps.isError && <Button variant="link" onClick={() => memberTimestamps.refetch()}>Retry timestamps</Button>}
+              </p>}
               {membersLoading ? (
                 <div className="flex items-center justify-center py-12">
                   <Loader2 className="w-6 h-6 animate-spin text-blue-600" />
@@ -2590,6 +2606,9 @@ export default function OrganisationDetailView({
                         <th className="text-left px-4 py-3 text-xs font-medium text-slate-500 uppercase">Email</th>
                         <th className="text-left px-4 py-3 text-xs font-medium text-slate-500 uppercase">Job Title</th>
                         <th className="text-left px-4 py-3 text-xs font-medium text-slate-500 uppercase">Status</th>
+                        {canViewEngagement && <th scope="col" className="text-left px-4 py-3 text-xs font-medium text-slate-500 uppercase">
+                          <OrganisationTimestampHeading query={memberTimestamps} />
+                        </th>}
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-100">
@@ -2616,6 +2635,9 @@ export default function OrganisationDetailView({
                               {member.disabled ? 'disabled' : 'active'}
                             </Badge>
                           </td>
+                          {canViewEngagement && <td className="px-4 py-3 text-sm text-slate-600">
+                            <OrganisationMemberTimestamp query={memberTimestamps} memberId={member.id} />
+                          </td>}
                         </tr>
                       ))}
                     </tbody>
@@ -2625,6 +2647,12 @@ export default function OrganisationDetailView({
             </CardContent>
           </Card>
         )}
+
+        {activeTab === 'engagement' && canViewEngagement && <OrganisationEngagementTab
+          key={`${memberInfo?.tenant_id}:${memberInfo?.id}:${organization?.id}`}
+          organizationId={organization?.id} tenantId={memberInfo?.tenant_id} viewerId={memberInfo?.id}
+          onOpenMember={id => window.open(`/members/${encodeURIComponent(id)}`, '_blank', 'noopener,noreferrer')}
+        />}
 
         {activeTab === 'activity' && (
           <div className="space-y-6">
