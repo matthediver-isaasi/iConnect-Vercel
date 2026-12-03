@@ -31,6 +31,7 @@ import { toast } from "sonner";
 import ZoomSessionConfig from "@/components/events/ZoomSessionConfig";
 import TeamsMeetingConfig from "@/components/events/TeamsMeetingConfig";
 import AttendancePolicyEditor from "@/components/events/AttendancePolicyEditor";
+import { SESSION_REGISTRATION_OFF_NOTE, sessionZoomRegistrationRequired } from "@/lib/zoomRegistrationSetting";
 import { hasSupportedAttendanceTarget, normalizeAttendancePolicy, resolveAttendancePolicy } from "@/lib/attendancePolicy";
 
 async function apiRequest(url, options = {}) {
@@ -369,6 +370,8 @@ export default function ComplexEventSessions({
                       })}
                       label="Session attendance policy"
                       testId={`session-attendance-policy-${index}`}
+                      zoomRegistrationRequired={sessionZoomRegistrationRequired({ session })}
+                      registrationOffNote={SESSION_REGISTRATION_OFF_NOTE}
                     />
                     </div>
                   )}

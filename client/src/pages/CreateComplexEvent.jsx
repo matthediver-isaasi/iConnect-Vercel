@@ -90,6 +90,7 @@ import EventEmailSettingsEditor, {
   putEventEmails,
 } from "@/components/events/EventEmailSettingsEditor";
 import AttendancePolicyEditor from "@/components/events/AttendancePolicyEditor";
+import { SESSION_REGISTRATION_OFF_NOTE, sessionZoomRegistrationRequired } from "@/lib/zoomRegistrationSetting";
 import DeliveryModeCardSelector from "@/components/events/DeliveryModeCardSelector";
 import EventCpdBadgesSection from "@/components/events/EventCpdBadgesSection";
 import EventFunnelLinkTab from "@/components/events/EventFunnelLinkTab";
@@ -843,6 +844,29 @@ export default function CreateComplexEvent() {
       return resp.json();
     },
     staleTime: 60000
+  });
+
+  // Same lists (and query keys) as the session "Link Existing" picker, used to read
+  // the linked meeting/webinar's stored Require Registration setting.
+  const sessionZoomListsEnabled = Boolean(sessionForm.is_online)
+    && (sessionForm.online_provider || 'zoom') === 'zoom';
+  const fetchSessionZoomList = async (url) => {
+    const resp = await fetch(url, { credentials: 'include' });
+    if (!resp.ok) throw new Error('Failed to load Zoom list');
+    const data = await resp.json();
+    return Array.isArray(data) ? data : [];
+  };
+  const { data: sessionZoomMeetings = [] } = useQuery({
+    queryKey: ['/api/zoom/meetings', 'event-link-options'],
+    queryFn: () => fetchSessionZoomList('/api/zoom/meetings?upcoming=true&status=scheduled'),
+    staleTime: 60000,
+    enabled: sessionZoomListsEnabled,
+  });
+  const { data: sessionZoomWebinars = [] } = useQuery({
+    queryKey: ['/api/zoom/webinars', 'event-link-options'],
+    queryFn: () => fetchSessionZoomList('/api/zoom/webinars?upcoming=true&status=scheduled'),
+    staleTime: 60000,
+    enabled: sessionZoomListsEnabled,
   });
 
   const { eventTypes } = useEventTypes();
@@ -5311,6 +5335,10 @@ export default function CreateComplexEvent() {
                 })}
                 label="Session attendance policy"
                 testId="session-attendance-policy"
+                zoomRegistrationRequired={sessionZoomRegistrationRequired({
+                  session: sessionForm, meetings: sessionZoomMeetings, webinars: sessionZoomWebinars,
+                })}
+                registrationOffNote={SESSION_REGISTRATION_OFF_NOTE}
               />
               </div>
             )}

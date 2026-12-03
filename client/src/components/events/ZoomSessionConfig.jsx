@@ -7,6 +7,7 @@ import { Switch } from "@/components/ui/switch";
 import { Separator } from "@/components/ui/separator";
 import { Video, Users, Check, LinkIcon } from "lucide-react";
 import ZoomSessionPicker from "@/components/events/ZoomSessionPicker";
+import { SESSION_MEETING_REGISTRATION_NOTE } from "@/lib/zoomRegistrationSetting";
 
 async function fetchZoomList(url) {
   const response = await fetch(url, { credentials: 'include' });
@@ -156,6 +157,12 @@ export default function ZoomSessionConfig({
             </SelectContent>
           </Select>
         </div>
+
+        {zoomType !== 'webinar' && (
+          <p className="text-xs text-blue-700" data-testid={`text-session-zoom-meeting-registration${testIdSuffix}`}>
+            {SESSION_MEETING_REGISTRATION_NOTE}
+          </p>
+        )}
 
         {zoomType === 'webinar' && (
           <div className="flex items-center justify-between">

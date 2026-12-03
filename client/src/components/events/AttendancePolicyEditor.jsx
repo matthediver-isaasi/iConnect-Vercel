@@ -21,6 +21,8 @@ export default function AttendancePolicyEditor({
   testId = 'attendance-policy',
   // true / false for the linked Zoom meeting's stored setting; null when unknown.
   zoomRegistrationRequired = null,
+  // Optional extra guidance shown under the registration-off warning.
+  registrationOffNote = null,
 }) {
   const policy = normalizeAttendancePolicy(value, { inherit: allowInheritance });
   const effective = allowInheritance
@@ -111,6 +113,7 @@ export default function AttendancePolicyEditor({
         && zoomRegistrationRequired === false && (
         <p className="text-xs text-amber-700" role="alert" data-testid={`${testId}-registration-off`}>
           {REGISTRATION_OFF_ATTENDANCE_WARNING}
+          {registrationOffNote ? ` ${registrationOffNote}` : ''}
         </p>
       )}
       {effective.attendance_tracking_enabled && !targetSupported && !defaultPolicyOnly && (

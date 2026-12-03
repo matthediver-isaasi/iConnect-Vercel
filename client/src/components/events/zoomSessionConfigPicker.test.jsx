@@ -192,3 +192,57 @@ test('list fetch failure falls back to the manual ID input wired to link_existin
   assert.deepEqual(updates.at(-1), { link_existing_zoom_id: '12345678901' });
   await cleanup();
 });
+
+test('meeting sessions explain that registration is webinar-only (Task #6088)', async () => {
+  mockFetch();
+  const meeting = await renderConfig({ zoomType: 'meeting', zoomLinkMode: 'auto_create' });
+  const note = meeting.container.querySelector('[data-testid="text-session-zoom-meeting-registration"]');
+  assert.ok(note, 'meeting registration note should render');
+  assert.match(note.textContent, /webinar sessions only/);
+  assert.equal(meeting.container.querySelector('[data-testid="switch-session-zoom-registration"]'), null);
+  await meeting.cleanup();
+
+  const webinar = await renderConfig({ zoomType: 'webinar', zoomLinkMode: 'auto_create' });
+  assert.equal(webinar.container.querySelector('[data-testid="text-session-zoom-meeting-registration"]'), null);
+  assert.ok(webinar.container.querySelector('[data-testid="switch-session-zoom-registration"]'));
+  await webinar.cleanup();
+});
+
+test('session attendance settings warn for a tracked registration-off meeting (Task #6088)', async () => {
+  const AttendancePolicyEditor = (await import('./AttendancePolicyEditor.jsx')).default;
+  const {
+    REGISTRATION_OFF_ATTENDANCE_WARNING, SESSION_REGISTRATION_OFF_NOTE, sessionZoomRegistrationRequired,
+  } = await import('@/lib/zoomRegistrationSetting');
+  const render = async (session, parentPolicy) => {
+    const container = document.createElement('div');
+    document.body.appendChild(container);
+    const root = createRoot(container);
+    await act(async () => {
+      root.render(React.createElement(AttendancePolicyEditor, {
+        value: session, onChange: () => {}, allowInheritance: true, parentPolicy,
+        testId: 'session-attendance-policy',
+        zoomRegistrationRequired: sessionZoomRegistrationRequired({ session }),
+        registrationOffNote: SESSION_REGISTRATION_OFF_NOTE,
+      }));
+    });
+    const warning = container.querySelector('[data-testid="session-attendance-policy-registration-off"]');
+    const text = warning?.textContent || null;
+    await act(async () => root.unmount());
+    container.remove();
+    return text;
+  };
+  const tracked = { attendance_tracking_enabled: true, attendance_provider: 'zoom', attendance_threshold_minutes: 30 };
+  const meetingSession = { zoom_type: 'meeting', zoom_link_mode: 'auto_create', auto_create_zoom: true };
+
+  const text = await render(meetingSession, tracked);
+  assert.ok(text, 'warning should render for an auto-created meeting session');
+  assert.ok(text.includes(REGISTRATION_OFF_ATTENDANCE_WARNING));
+  assert.ok(text.includes(SESSION_REGISTRATION_OFF_NOTE));
+
+  assert.equal(await render(meetingSession, { attendance_tracking_enabled: false }), null, 'untracked: no warning');
+  assert.equal(
+    await render({ zoom_type: 'webinar', auto_create_zoom: true, zoom_registration_required: true }, tracked),
+    null,
+    'registration-on webinar: no warning',
+  );
+});

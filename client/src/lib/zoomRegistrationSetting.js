@@ -42,3 +42,40 @@ export const REGISTRATION_OFF_ATTENDANCE_WARNING =
   + 'participant in the Event Registration Report. For a meeting linked to the whole event, turn on '
   + 'Require Registration in Zoom Provisioning (bookers are then registered with Zoom automatically). '
   + 'Agenda-item meetings do not yet register bookers, so leave those unchanged.';
+
+/**
+ * Registration setting for a complex-event session's Zoom meeting/webinar.
+ * Meeting sessions are always created without registration and bookers are
+ * registered with Zoom only for webinar sessions, so an auto-created meeting
+ * session is registration-off. Returns null when unknown (Teams, or a linked
+ * item that is not in the loaded lists).
+ */
+export function sessionZoomRegistrationRequired({ session, meetings = [], webinars = [] }) {
+  if (!session || (session.online_provider || 'zoom') !== 'zoom') return null;
+  const isWebinar = session.zoom_type === 'webinar';
+  const linkExisting = session.zoom_link_mode === 'link_existing';
+  const linkedId = isWebinar
+    ? (session.zoom_webinar_id || (linkExisting ? session.link_existing_zoom_id : null))
+    : (session.zoom_meeting_id || (linkExisting ? session.link_existing_zoom_id : null));
+  const linked = linkedId
+    ? linkedZoomRegistrationRequired({
+      meetings, webinars,
+      zoomMeetingId: isWebinar ? null : linkedId,
+      zoomWebinarId: isWebinar ? linkedId : null,
+    })
+    : null;
+  if (linked !== null) return linked;
+  if (linkExisting) return null;
+  if (isWebinar) return session.zoom_registration_required === true;
+  return linkedId || session.auto_create_zoom ? false : null;
+}
+
+export const SESSION_REGISTRATION_OFF_NOTE =
+  'For complex-event sessions, bookers are registered with Zoom automatically only for webinar sessions '
+  + 'with Require Registration on. Meeting sessions never register bookers, so use a webinar session '
+  + 'when attendance must be matched automatically.';
+
+export const SESSION_MEETING_REGISTRATION_NOTE =
+  'Require Registration is available for webinar sessions only. Meeting sessions are created without '
+  + 'registration and bookers are not registered with Zoom, so tracked attendance has to be matched by an '
+  + 'administrator. Choose Webinar to register bookers automatically.';
