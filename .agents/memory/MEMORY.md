@@ -194,3 +194,4 @@
 - [News slugs not unique](news-slug-duplicates.md) — draft copies can share a published slug; filter visibility before choosing a row.
 - [BNMS expiry sweep health](bnms-expiry-sweep-health.md) — sweep halted since Oct by no-policy rows; many BNMS policies never change role; audit read-only first.
 - [Rolling term date corrections](rolling-term-date-corrections.md) — expiry is renewal−1 and renewal = start+duration; date fixes need a narrow guard bypass and a later-update check.
+- [Portal scroll container](portal-scroll-container.md) — portal layout scrolls <main>, not window; scroll-into-view code must target the nearest scroll container.

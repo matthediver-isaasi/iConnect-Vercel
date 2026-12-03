@@ -1,4 +1,5 @@
 import { isFieldValueFilled } from '@/lib/formFieldPrefill';
+import { scheduleScrollElementToTop } from './scrollToFormTop.js';
 
 // Shared multi-page form navigation + per-page validation logic.
 // Used by both the standalone FormView page and the embedded Canvas form block
@@ -66,14 +67,13 @@ export function getFormPagination({
     return true;
   };
 
+  // Scroll the form's real scroll container (the portal layout scrolls its
+  // <main>, not the window) after the new page has rendered and laid out.
   const scrollToForm = () => {
-    if (formContainerRef?.current) {
-      const header = document.querySelector('header');
-      const headerHeight = header ? header.getBoundingClientRect().height : 0;
-      const targetTop = formContainerRef.current.getBoundingClientRect().top + window.scrollY - headerHeight;
-      window.scrollTo({ top: targetTop, behavior: 'smooth' });
-    } else {
-      window.scrollTo({ top: 0, behavior: 'smooth' });
+    if (formContainerRef) {
+      scheduleScrollElementToTop(() => formContainerRef.current);
+    } else if (typeof window !== 'undefined') {
+      window.scrollTo({ top: 0, behavior: 'auto' });
     }
   };
 

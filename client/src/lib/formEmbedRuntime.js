@@ -1,3 +1,5 @@
+import { scrollElementToTop } from './scrollToFormTop.js';
+
 // Resize reports remain compatible with existing embed scripts. Navigation is a
 // separate signal: a height change alone must never move the containing page.
 export const FORM_PAGE_NAVIGATED_MESSAGE = 'iconn-form-page-navigated';
@@ -122,21 +124,11 @@ export function isFormEmbedMessage(event, iframe, expectedUrl, windowObj = windo
   }
 }
 
+// Parent-side scroll for a Canvas form iframe after a page navigation. The
+// Canvas page may be public (window scrolls) or shown inside the portal layout
+// (its <main> scrolls), so scroll the iframe's nearest scroll container.
+// An immediate, post-layout scroll avoids a smooth animation racing a later
+// resize or browser scroll anchoring during a tall-to-short transition.
 export function scrollFormPageTarget(target, windowObj = window) {
-  let headerBottom = 0;
-  const doc = target.ownerDocument;
-  for (const header of doc.querySelectorAll('header, nav, [data-canvas-sticky]')) {
-    const style = windowObj.getComputedStyle(header);
-    const rect = header.getBoundingClientRect();
-    if ((style.position === 'sticky' || style.position === 'fixed')
-      && rect.bottom > 0 && rect.top < windowObj.innerHeight) {
-      headerBottom = Math.max(headerBottom, rect.bottom);
-    }
-  }
-  // An immediate, post-layout scroll avoids a smooth animation racing a later
-  // resize or browser scroll anchoring during a tall-to-short transition.
-  windowObj.scrollTo({
-    top: Math.max(0, windowObj.scrollY + target.getBoundingClientRect().top - headerBottom - 16),
-    behavior: 'auto',
-  });
+  return scrollElementToTop(target, { windowObj, behavior: 'auto' });
 }
