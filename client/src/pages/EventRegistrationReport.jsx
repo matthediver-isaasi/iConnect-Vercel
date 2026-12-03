@@ -1,4 +1,5 @@
 import AdminEventWaitingList from "@/components/events/AdminEventWaitingList";
+import ZoomUnmatchedParticipantsPanel from "@/components/events/ZoomUnmatchedParticipantsPanel";
 import "./EventRegistrationReport.css";
 import { useState, useMemo, useEffect, useRef, useCallback } from "react";
 import { Link } from "react-router-dom";
@@ -1648,6 +1649,7 @@ export default function EventRegistrationReport() {
 
       let totalParticipants = 0;
       let totalMatched = 0;
+      let totalUnmatched = 0;
       let errors = [];
       let pending = 0;
       for (const [eventId, providers] of providerByEventId) {
@@ -1670,6 +1672,7 @@ export default function EventRegistrationReport() {
           } else if (response.ok && data.success) {
             totalParticipants += data.participantCount || 0;
             totalMatched += data.matchedCount || 0;
+            totalUnmatched += data.unmatchedParticipantCount || 0;
             const aggregateErrors = responseErrors(data);
             if (aggregateErrors.length > 0) errors.push(...aggregateErrors);
             else if (Number(data.failedCount) > 0) {
@@ -1690,10 +1693,12 @@ export default function EventRegistrationReport() {
         matched: totalMatched,
         pending,
         errors,
+        unmatched: totalUnmatched,
       });
       toast[summary.level](summary.message);
 
       queryClient.invalidateQueries({ queryKey: ['event-registration-report', appliedFilters] });
+      queryClient.invalidateQueries({ queryKey: ['zoom-attendance-links'] });
     } catch (error) {
       toast.error(error.message || 'Failed to sync attendance');
     } finally {
@@ -2846,6 +2851,12 @@ export default function EventRegistrationReport() {
         </CardContent></Card>
       )}
 
+      {reportGenerated && reportData && !reportError && appliedFilters?.eventId && (
+        <ZoomUnmatchedParticipantsPanel
+          eventId={appliedFilters.eventId}
+          onChanged={() => queryClient.invalidateQueries({ queryKey: ['event-registration-report', appliedFilters] })}
+        />
+      )}
       {reportGenerated && reportData && !isFetching && !reportError && (
         <PublicInvoicePoRegistrations groups={filteredGroups} allGroups={bookingGroups} organizations={organizations} renderFormAnswers={renderPublicInvoiceFormAnswers}
           tenantId={memberInfo?.tenant_id} viewerId={memberInfo?.id} canCreateGuestMember={canCreateGuestMember}

@@ -96,6 +96,7 @@ import EventEmailSettingsEditor, {
   putEventEmails,
 } from "@/components/events/EventEmailSettingsEditor";
 import AttendancePolicyEditor from "@/components/events/AttendancePolicyEditor";
+import { linkedZoomRegistrationRequired } from "@/lib/zoomRegistrationSetting";
 import EventCpdBadgesSection from "@/components/events/EventCpdBadgesSection";
 import { emptyEventCpdBadgeConfig, putEventCpdBadgeRules } from "@/lib/eventCpdBadgeRules";
 import EventCpdPointsSection from "@/components/events/EventCpdPointsSection";
@@ -1692,6 +1693,13 @@ export default function CreateEvent() {
                     teamsOutlookConnectionId: teamsMeeting.teams_outlook_connection_id,
                   })}
                   testId="event-attendance-policy"
+                  zoomRegistrationRequired={onlineProvider === 'zoom'
+                    ? linkedZoomRegistrationRequired({
+                      meetings, webinars,
+                      zoomMeetingId: zoomType === 'meeting' ? selectedMeetingId : null,
+                      zoomWebinarId: zoomType === 'webinar' ? selectedWebinarId : null,
+                    })
+                    : null}
                 />
               )}
 

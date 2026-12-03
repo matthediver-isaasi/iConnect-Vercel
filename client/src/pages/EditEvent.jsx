@@ -4829,6 +4829,13 @@ export default function EditEvent() {
                     teamsOutlookConnectionId: formData.teams_outlook_connection_id,
                   })}
                   testId="event-attendance-policy"
+                  zoomRegistrationRequired={
+                    formData.zoom_webinar_id && formData.zoom_webinar_id === event?.zoom_webinar_id
+                      ? (typeof linkedZoomWebinar?.registration_required === 'boolean' ? linkedZoomWebinar.registration_required : null)
+                      : !formData.zoom_webinar_id && (selectedMeetingId || formData.zoom_meeting_id) === event?.zoom_meeting_id
+                        ? (typeof linkedZoomMeeting?.registration_required === 'boolean' ? linkedZoomMeeting.registration_required : null)
+                        : null
+                  }
                 />
                 </>
               )}

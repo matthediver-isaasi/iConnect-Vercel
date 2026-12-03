@@ -3,6 +3,14 @@ import { getTenantContext, hasAdminAccess } from '../_lib/tenantContext.js';
 import { syncAttendanceForEvent, syncAttendanceForMeeting } from '../_lib/zoomAttendanceService.js';
 import { resolveZoomApiId } from '../_lib/zoomTargetResolution.js';
 
+export function attendanceSyncMessage(result) {
+  const base = `Synced ${result.participantCount} participants (${result.matchedCount} matched to bookings)`;
+  const unmatched = result.unmatchedParticipantCount || 0;
+  if (!unmatched) return base;
+  return `${base}. ${unmatched} Zoom participant${unmatched === 1 ? '' : 's'} could not be matched`
+    + ' — link them in the Event Registration Report.';
+}
+
 export default async function handler(req, res) {
   res.setHeader('Access-Control-Allow-Origin', '*');
   res.setHeader('Access-Control-Allow-Methods', 'POST, OPTIONS');
@@ -82,9 +90,7 @@ export default async function handler(req, res) {
 
       return res.json({
         success: result.success,
-        message: result.success
-          ? `Synced ${result.participantCount} participants (${result.matchedCount} matched to bookings)`
-          : result.error,
+        message: result.success ? attendanceSyncMessage(result) : result.error,
         ...result,
       });
     }
@@ -93,9 +99,7 @@ export default async function handler(req, res) {
 
     return res.json({
       success: result.success,
-      message: result.success
-        ? `Synced ${result.participantCount} participants (${result.matchedCount} matched to bookings)`
-        : result.error || 'Sync failed',
+      message: result.success ? attendanceSyncMessage(result) : result.error || 'Sync failed',
       ...result,
     });
   } catch (error) {

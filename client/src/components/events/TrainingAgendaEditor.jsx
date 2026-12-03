@@ -24,6 +24,7 @@ import EventSponsorSelector from "@/components/events/EventSponsorSelector";
 import AttendancePolicyEditor from "@/components/events/AttendancePolicyEditor";
 import TeamsMeetingConfig from "@/components/events/TeamsMeetingConfig";
 import ZoomSessionPicker from "@/components/events/ZoomSessionPicker";
+import { linkedZoomRegistrationRequired } from "@/lib/zoomRegistrationSetting";
 import {
   hasSupportedAttendanceTarget,
   normalizeAttendancePolicy,
@@ -484,6 +485,11 @@ export default function TrainingAgendaEditor({
                 })}
                 label="Agenda item attendance policy"
                 testId={`agenda-attendance-policy-${index}`}
+                zoomRegistrationRequired={(line.online_provider || 'zoom') === 'zoom'
+                  ? linkedZoomRegistrationRequired({
+                    meetings, webinars, zoomMeetingId: line.zoom_meeting_id, zoomWebinarId: line.zoom_webinar_id,
+                  })
+                  : null}
               />
               </>
             )}

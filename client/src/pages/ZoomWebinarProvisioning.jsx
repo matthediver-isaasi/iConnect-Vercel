@@ -22,6 +22,7 @@ import { useMemberAccess } from "@/hooks/useMemberAccess";
 import { base44 } from "@/api/base44Client";
 import WebinarDurationFields from "@/components/WebinarDurationFields";
 import { isValidWebinarDuration, WEBINAR_DURATION_ERROR } from "@shared/zoomWebinarDuration.js";
+import { countRegistrationOff, matchesRegistrationFilter, registrationRequiredOf } from "@/lib/zoomRegistrationSetting";
 
 function looksLikeEmail(value) {
   if (!value || value.includes(' ')) return false;
@@ -56,6 +57,7 @@ export default function ZoomWebinarProvisioning() {
   
   // Tab state for switching between webinars and meetings
   const [activeTab, setActiveTab] = useState("webinars");
+  const [registrationFilter, setRegistrationFilter] = useState("all");
   
   const [showCreateDialog, setShowCreateDialog] = useState(false);
   const [showDetailsDialog, setShowDetailsDialog] = useState(false);
@@ -884,6 +886,15 @@ export default function ZoomWebinarProvisioning() {
     }
   };
 
+  const registrationBadge = (item) => {
+    const required = registrationRequiredOf(item);
+    if (required === null) return null;
+    return required
+      ? <Badge variant="outline" className="border-green-300 text-green-700" data-testid={`badge-registration-required-${item.id}`}>Registration Required</Badge>
+      : <Badge variant="outline" className="border-amber-400 text-amber-700" title="Zoom will not report most attendees' emails, so attendance cannot be matched to bookings automatically" data-testid={`badge-registration-off-${item.id}`}>Registration Off</Badge>;
+  };
+  const byRegistration = item => matchesRegistrationFilter(item, registrationFilter);
+
   const upcomingWebinars = webinars.filter(w => 
     w.status !== 'cancelled' && new Date(w.start_time) > new Date()
   );
@@ -1025,6 +1036,29 @@ export default function ZoomWebinarProvisioning() {
           </div>
         </div>
 
+        <div className="mt-4 flex flex-wrap items-center gap-3" data-testid="registration-filter-bar">
+          <Label htmlFor="registration-filter" className="text-sm text-slate-600">Registration</Label>
+          <Select value={registrationFilter} onValueChange={setRegistrationFilter}>
+            <SelectTrigger id="registration-filter" className="w-48" data-testid="select-registration-filter">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">All</SelectItem>
+              <SelectItem value="required">Registration Required</SelectItem>
+              <SelectItem value="off">Registration Off</SelectItem>
+            </SelectContent>
+          </Select>
+          {(() => {
+            const upcoming = activeTab === "webinars" ? upcomingWebinars : upcomingMeetings;
+            const off = countRegistrationOff(upcoming);
+            return off > 0 ? (
+              <span className="text-sm text-amber-700" data-testid="text-registration-off-count">
+                {off} upcoming {activeTab === "webinars" ? "webinar" : "meeting"}{off === 1 ? "" : "s"} with registration off: attendance cannot be matched to bookings automatically.
+              </span>
+            ) : null;
+          })()}
+        </div>
+
         {/* Webinars Tab Content */}
         <TabsContent value="webinars" className="mt-4">
 
@@ -1038,7 +1072,7 @@ export default function ZoomWebinarProvisioning() {
           </CardHeader>
           <CardContent>
             <div className="space-y-3">
-              {upcomingWebinars.map(webinar => {
+              {upcomingWebinars.filter(byRegistration).map(webinar => {
                 const webinarConflicts = getWebinarConflicts(webinar);
                 const hasConflict = webinarConflicts.length > 0;
                 
@@ -1081,7 +1115,9 @@ export default function ZoomWebinarProvisioning() {
                           Overlap
                         </Badge>
                       )}
-                      {getStatusBadge(webinar.status)}
+                      {registrationBadge(webinar)}
+                      {registrationBadge(webinar)}
+                    {getStatusBadge(webinar.status)}
                     </div>
                   </div>
                 );
@@ -1101,7 +1137,7 @@ export default function ZoomWebinarProvisioning() {
           </CardHeader>
           <CardContent>
             <div className="space-y-3">
-              {pastWebinars.slice(0, 5).map(webinar => (
+              {pastWebinars.filter(byRegistration).slice(0, 5).map(webinar => (
                 <div 
                   key={webinar.id}
                   className="flex items-center justify-between p-4 border rounded-lg hover:bg-slate-50 cursor-pointer transition-colors opacity-75"
@@ -1169,7 +1205,7 @@ export default function ZoomWebinarProvisioning() {
               </CardHeader>
               <CardContent>
                 <div className="space-y-3">
-                  {upcomingMeetings.map(meeting => (
+                  {upcomingMeetings.filter(byRegistration).map(meeting => (
                     <div 
                       key={meeting.id}
                       className="flex items-center justify-between p-4 border rounded-lg hover:bg-slate-50 cursor-pointer transition-colors"
@@ -1187,6 +1223,7 @@ export default function ZoomWebinarProvisioning() {
                       </div>
                       <div className="flex items-center gap-3">
                         <span className="text-sm text-slate-500">{meeting.duration_minutes} min</span>
+                        {registrationBadge(meeting)}
                         {getStatusBadge(meeting.status)}
                       </div>
                     </div>
@@ -1206,7 +1243,7 @@ export default function ZoomWebinarProvisioning() {
               </CardHeader>
               <CardContent>
                 <div className="space-y-3">
-                  {pastMeetings.slice(0, 5).map(meeting => (
+                  {pastMeetings.filter(byRegistration).slice(0, 5).map(meeting => (
                     <div 
                       key={meeting.id}
                       className="flex items-center justify-between p-4 border rounded-lg hover:bg-slate-50 cursor-pointer transition-colors opacity-75"
@@ -1224,6 +1261,7 @@ export default function ZoomWebinarProvisioning() {
                       </div>
                       <div className="flex items-center gap-3">
                         <span className="text-sm text-slate-500">{meeting.duration_minutes} min</span>
+                        {registrationBadge(meeting)}
                         {getStatusBadge(meeting.status)}
                       </div>
                     </div>
@@ -2321,6 +2359,8 @@ export default function ZoomWebinarProvisioning() {
                 <Label htmlFor="meeting-registration">Require Registration</Label>
                 <p id="meeting-registration-help" className="text-sm text-slate-500">
                   Attendees must register with Zoom before joining. Registrations are approved automatically.
+                  Without registration Zoom does not report most attendees' emails, so tracked attendance cannot be matched to bookings automatically.
+                  Bookers are registered automatically only for a meeting linked to the whole event, not for agenda items.
                 </p>
               </div>
               <Switch

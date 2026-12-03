@@ -1,6 +1,12 @@
 // Provider-neutral manual-sync response handling. Keep this separate from the
 // report page so mixed Zoom/Teams outcomes are easy to exercise without JSX.
-export function attendanceSyncMessage({ participants = 0, matched = 0, pending = 0, errors = [] } = {}) {
+function unmatchedSuffix(unmatched) {
+  return unmatched > 0
+    ? `. ${unmatched} Zoom participant${unmatched === 1 ? '' : 's'} could not be matched — link them under Unmatched Zoom participants`
+    : '';
+}
+
+export function attendanceSyncMessage({ participants = 0, matched = 0, pending = 0, errors = [], unmatched = 0 } = {}) {
   const failures = (errors || []).filter(Boolean);
   if (failures.length > 0 && participants === 0 && pending === 0) {
     return { level: 'error', message: `Sync failed: ${failures[0]}` };
@@ -12,13 +18,16 @@ export function attendanceSyncMessage({ participants = 0, matched = 0, pending =
     };
   }
   if (failures.length > 0) {
-    return { level: 'info', message: `Synced ${participants} participants (${matched} matched). Some events had errors.` };
+    return { level: 'info', message: `Synced ${participants} participants (${matched} matched)${unmatchedSuffix(unmatched)}. Some events had errors.` };
   }
   if (pending > 0) {
     return {
       level: 'info',
       message: `Attendance reports are still pending for ${pending} Teams target${pending === 1 ? '' : 's'} and will be retried automatically.`,
     };
+  }
+  if (unmatched > 0) {
+    return { level: 'warning', message: `Synced ${participants} participants (${matched} matched to bookings)${unmatchedSuffix(unmatched)}` };
   }
   return { level: 'success', message: `Synced ${participants} participants (${matched} matched to bookings)` };
 }

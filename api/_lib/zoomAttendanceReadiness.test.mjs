@@ -6,6 +6,10 @@ import { evaluateAttendance, normalizeParticipantKey, buildAttendanceSnapshotIde
 import { eventAttendancePolicy } from './attendancePolicy.js';
 import { createZoomAttendanceMatcher } from './zoomAttendanceIdentity.js';
 import { zoomAttendanceIntervalIdentities } from './zoomAttendanceIntervalIdentity.js';
+import {
+  applyManualAttendanceLinks, countUnmatchedParticipants, manualLinkIdempotencySuffix,
+  recomputeAttendanceTargetFromStoredFacts,
+} from './attendanceManualLinks.js';
 
 const source = fs.readFileSync(new URL('./zoomAttendanceService.js', import.meta.url), 'utf8')
   .replace(/^import[\s\S]*?from\s+['"][^'"]+['"];\n/gm, '')
@@ -20,6 +24,10 @@ async function run(durations, { nextPage = false, enabled = true, registrants = 
     console: { log() {}, error() {} }, URL, Date,
     normalizeParticipantKey, buildAttendanceSnapshotIdempotencyKey, eventAttendancePolicy,
     createZoomAttendanceMatcher, zoomAttendanceIntervalIdentities,
+    applyManualAttendanceLinks, countUnmatchedParticipants, manualLinkIdempotencySuffix,
+    recomputeAttendanceTargetFromStoredFacts,
+    findAttendanceTargetId: async () => null,
+    loadActiveManualLinks: async () => [],
     fetchZoomAttendanceRegistrants: async () => {
       if (registrationError) throw new Error(registrationError);
       return registrants;

@@ -12,6 +12,14 @@ import { legacyBookingMatch } from './attendanceMatching.js';
 import { fetchZoomAttendanceRegistrants, createZoomAttendanceMatcher } from './zoomAttendanceIdentity.js';
 import { zoomAttendanceIntervalIdentities } from './zoomAttendanceIntervalIdentity.js';
 import { resolveZoomApiId } from './zoomTargetResolution.js';
+import {
+  applyManualAttendanceLinks,
+  countUnmatchedParticipants,
+  findAttendanceTargetId,
+  loadActiveManualLinks,
+  manualLinkIdempotencySuffix,
+  recomputeAttendanceTargetFromStoredFacts,
+} from './attendanceManualLinks.js';
 
 async function fetchZoomParticipants(token, zoomId, zoomType) {
   const isWebinar = zoomType === 'webinar';
@@ -134,7 +142,7 @@ async function matchParticipantsToBookings(tenantId, eventId, isComplexEvent, pa
   };
 }
 
-async function resolveAttendancePolicy(tenantId, eventId, complexEventSessionId, agendaItemId) {
+export async function resolveAttendancePolicy(tenantId, eventId, complexEventSessionId, agendaItemId) {
   if (complexEventSessionId) {
     const { data: session, error } = await supabase.from('complex_event_session')
       .select('attendance_policy_override,attendance_tracking_enabled,attendance_provider,attendance_threshold_minutes')
@@ -359,14 +367,17 @@ export async function syncAttendanceForMeeting({
       durationSeconds: record.duration_seconds,
       providerParticipantId,
       _identity: record._identity,
-      metadata: { zoomType: zoomType || 'meeting', identitySource: record._identity.matchedBy },
+      metadata: {
+        zoomType: zoomType || 'meeting', identitySource: record._identity.matchedBy,
+        automaticParticipantKey: participantKey,
+      },
     };
   });
   const participantFacts = new Map();
   for (const interval of intervals) {
     if (!participantFacts.has(interval.participantKey)) participantFacts.set(interval.participantKey, interval);
   }
-  const matches = [...participantFacts.values()].flatMap((participant) => {
+  const automaticMatches = [...participantFacts.values()].flatMap((participant) => {
     const candidates = participant._identity.candidates;
     if (!candidates?.length) return [{
       participantKey: participant.participantKey, matchStatus: 'unmatched', matchedBy: null,
@@ -385,14 +396,29 @@ export async function syncAttendanceForMeeting({
       matchStatus: 'matched', matchedBy: participant._identity.matchedBy,
     }];
   });
+  // Administrator-confirmed links survive provider re-syncs. They apply only
+  // to joins automatic identity left unresolved.
+  const targetType = agendaItemId ? 'agenda_item' : (complexEventSessionId ? 'complex_event_session' : 'event');
+  const existingTargetId = await findAttendanceTargetId(supabase, {
+    tenantId, provider: 'zoom', targetType, targetId: agendaItemId || complexEventSessionId || eventId,
+  });
+  const manualLinks = await loadActiveManualLinks(supabase, { tenantId, attendanceTargetId: existingTargetId });
+  const linked = applyManualAttendanceLinks({
+    intervals: intervals.map(({ _identity, ...interval }) => interval),
+    matches: automaticMatches,
+    links: manualLinks,
+    bookings,
+  });
+  const matches = linked.matches;
   matchedCount = matches.filter((match) => match.matchStatus === 'matched').length;
   unmatchedCount = matches.length - matchedCount;
+  const unmatchedParticipantCount = countUnmatchedParticipants(linked.intervals);
 
   const persisted = await persistAttendanceReport(supabase, {
     tenantId,
     provider: 'zoom',
     target: {
-      type: agendaItemId ? 'agenda_item' : (complexEventSessionId ? 'complex_event_session' : 'event'),
+      type: targetType,
       id: agendaItemId || complexEventSessionId || eventId,
       eventId,
       providerTargetId: String(zoomMeetingId),
@@ -401,7 +427,7 @@ export async function syncAttendanceForMeeting({
       scheduledEndAt,
       policy: policy.policy,
     },
-    intervals: intervals.map(({ _identity, ...interval }) => interval),
+    intervals: linked.intervals,
     matches,
     bookings,
     idempotencyKey: buildAttendanceSnapshotIdempotencyKey({
@@ -414,11 +440,11 @@ export async function syncAttendanceForMeeting({
         thresholdMinutes,
         policy: policy.policy,
       },
-      intervals: intervals.map(({ _identity, ...interval }) => interval),
+      intervals: linked.intervals,
       matches,
       bookings,
-    }),
-    metadata: { source: 'zoom_reports_api' },
+    }) + manualLinkIdempotencySuffix(linked.applied),
+    metadata: { source: 'zoom_reports_api', manualLinkCount: linked.applied.length },
   });
 
   const { error: deleteError } = await supabase
@@ -452,6 +478,8 @@ export async function syncAttendanceForMeeting({
     participantCount: records.length,
     matchedCount,
     unmatchedCount,
+    unmatchedParticipantCount,
+    manualLinkCount: linked.applied.length,
     attendanceTargetId: persisted.targetId,
     syncRunId: persisted.syncRunId,
     thresholdMinutes,
@@ -509,6 +537,7 @@ export async function syncAttendanceForEvent(tenantId, eventId) {
     participantCount: eventResult.participantCount + agendaResult.participantCount,
     matchedCount: eventResult.matchedCount + agendaResult.matchedCount,
     unmatchedCount: eventResult.unmatchedCount + agendaResult.unmatchedCount,
+    unmatchedParticipantCount: (eventResult.unmatchedParticipantCount || 0) + (agendaResult.unmatchedParticipantCount || 0),
     sessionResults: [{ targetType: 'event', ...eventResult }, ...agendaResult.sessionResults],
   };
 }
@@ -558,6 +587,7 @@ async function syncAttendanceForEventAgendaItems(tenantId, eventId, { allowEmpty
     participantCount: sessionResults.reduce((sum, result) => sum + (result.participantCount || 0), 0),
     matchedCount: sessionResults.reduce((sum, result) => sum + (result.matchedCount || 0), 0),
     unmatchedCount: sessionResults.reduce((sum, result) => sum + (result.unmatchedCount || 0), 0),
+    unmatchedParticipantCount: sessionResults.reduce((sum, result) => sum + (result.unmatchedParticipantCount || 0), 0),
   };
 }
 
@@ -613,5 +643,17 @@ async function syncAttendanceForComplexEvent(tenantId, eventId) {
     participantCount: totalParticipants,
     matchedCount: totalMatched,
     unmatchedCount: totalParticipants - totalMatched,
+    unmatchedParticipantCount: results.reduce((sum, r) => sum + (r.unmatchedParticipantCount || 0), 0),
   };
+}
+
+async function loadSnapshotBookings(tenantId, eventId, isComplexEvent) {
+  return (await matchParticipantsToBookings(tenantId, eventId, isComplexEvent, [])).bookings;
+}
+
+/** Re-materialize one target from stored Zoom facts and current manual links. */
+export async function recomputeZoomAttendanceTarget(tenantId, attendanceTargetId) {
+  return recomputeAttendanceTargetFromStoredFacts(supabase, {
+    tenantId, attendanceTargetId, resolvePolicy: resolveAttendancePolicy, loadBookings: loadSnapshotBookings,
+  });
 }

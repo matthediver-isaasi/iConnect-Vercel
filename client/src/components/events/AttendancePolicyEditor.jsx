@@ -7,6 +7,7 @@ import {
   normalizeAttendancePolicy,
   resolveAttendancePolicy,
 } from "@/lib/attendancePolicy";
+import { REGISTRATION_OFF_ATTENDANCE_WARNING } from "@/lib/zoomRegistrationSetting";
 
 export default function AttendancePolicyEditor({
   value,
@@ -18,6 +19,8 @@ export default function AttendancePolicyEditor({
   providerAvailability = { zoom: true, teams: true },
   label = 'Attendance tracking',
   testId = 'attendance-policy',
+  // true / false for the linked Zoom meeting's stored setting; null when unknown.
+  zoomRegistrationRequired = null,
 }) {
   const policy = normalizeAttendancePolicy(value, { inherit: allowInheritance });
   const effective = allowInheritance
@@ -102,6 +105,12 @@ export default function AttendancePolicyEditor({
       {effective.attendance_tracking_enabled && defaultPolicyOnly && (
         <p className="text-xs text-slate-500">
           Agenda items inherit this policy. Link an online meeting to each item you want to track. The event’s own meeting is tracked separately.
+        </p>
+      )}
+      {effective.attendance_tracking_enabled && effective.attendance_provider === 'zoom'
+        && zoomRegistrationRequired === false && (
+        <p className="text-xs text-amber-700" role="alert" data-testid={`${testId}-registration-off`}>
+          {REGISTRATION_OFF_ATTENDANCE_WARNING}
         </p>
       )}
       {effective.attendance_tracking_enabled && !targetSupported && !defaultPolicyOnly && (
