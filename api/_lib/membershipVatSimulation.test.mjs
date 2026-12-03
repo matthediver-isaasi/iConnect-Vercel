@@ -208,7 +208,7 @@ before(async () => {
     'memberDateTermPolicy.js',
     'membershipRenewalExceptions.js',
     'reviewedHistoricalRenewal.js',
-    'expiryOnlyRenewalPolicy.js',
+    'expiryOnlyRenewalPolicy.js', 'postGraceRoleOverride.js',
     'formExpiryOnlyRenewal.js',
     'annualRenewalPolicy.js',
     'membershipConfigResolverCore.js',

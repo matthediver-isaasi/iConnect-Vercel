@@ -37,8 +37,7 @@
 - [Member inbox authority](member-inbox-unread-count.md) — historical test modes stay fixed; unread counts ignore ineligible states; auto-read needs exact-key invalidation.
 - [Inbox alert preferences](inbox-alert-preference-boundaries.md) — popup-only choices must never alter messages, badges, email or consent; login scope is server-owned.
 - [Display-name copy blocks](affiliation-display-name-copy.md) — BNMS form rules fighting over one target, or unlisted affiliations, block submit and payment.
-- [Help Center RBAC gating](help-center-rbac.md) — /Help articles gated presentation-only by required_feature + {{feature: KEY}} section markers using canonical roleAccessMap keys; content in scripts/seed-help-articles.mjs.
-- [Help AI Q&A retrieval boundary](help-ai-qa-retrieval-boundary.md) — AI help answers use retrieval AS security: per-chunk feature_gates must mirror the HelpArticleContent DSL exactly, resolved server-side, fail-closed; backfill/embeddings need OpenAI key (Vercel/CI only).
+- [Help Center RBAC](help-center-rbac.md) / [AI Q&A retrieval](help-ai-qa-retrieval-boundary.md) — presentation-only feature markers; AI retrieval gates must mirror the DSL, fail-closed.
 - [Transactional inbox delivery](transactional-inbox-delivery.md) — source-aware inbox reads/writes; project mentions must share message state between the main and board inboxes.
 - [Canvas AI generation](canvas-ai-index.md) — source fidelity, editing proposals, style references, design-first gates, and retry carry-forward.
 - [Microsite path-prefix surfaces](microsite-prefix-surfaces.md) — rows with microsite_id serve only at /{prefix}/{slug}; page-by-slug, nav, branding, entityMeta, sitemap must all exclude them from the default site.
@@ -186,12 +185,11 @@
 - [Member DD self-cancellation](member-dd-self-cancellation-policy.md) — >= instalment threshold across lineage, paid-period end, fallback role not login block, no withdrawal.
 - [Members can register others](event-register-others-policy.md) — per-event self-only booking for members; default allowed; reject via compensation path after card payment.
 - [role table optional columns](role-optional-columns.md) — live role has no requires_organization; never select it by name, missing means not required.
-- [Check-in iOS release authority](checkin-ios-release-authority.md) — unlisted only; no public release before both approvals, and mobile build roots do not isolate publishing archives.
-- [Mobile Expo check-in subproject](mobile-expo-subproject.md) — pnpm checks run in mobile/; tests outside src/; never send `token` in non-mark POSTs.
+- [Check-in iOS release](checkin-ios-release-authority.md) / [Expo subproject](mobile-expo-subproject.md) — unlisted-only release approvals; pnpm checks in mobile/, no `token` in non-mark POSTs.
 - [Badge renderer rasterising](badge-renderer-rasterising.md) — mm SVGs get density twice in libvips; PNG text uses bundled outlines, never system fonts.
 - [Complex ticket session scope](complex-ticket-session-scope.md) — one shared tracks-AND-days rule; admission uses current coverage, public matches by track ID.
 - [Print Hub service](print-hub-service.md) / [protocol](print-station-protocol.md) — renderer drift and isolated socket tests; realtime is wake-up only.
 - [News slugs not unique](news-slug-duplicates.md) — draft copies can share a published slug; filter visibility before choosing a row.
-- [BNMS expiry sweep health](bnms-expiry-sweep-health.md) — member and organisation no-policy rows are held for review, not fatal; stalled billing days hold stale reminders for owner approval.
+- [BNMS expiry and CPD Guest](bnms-expiry-sweep-health.md) — held member/org no-policy rows, stale reminder holds, dated post-grace overrides instead of editing snapshots.
 - [Rolling term date corrections](rolling-term-date-corrections.md) — expiry is renewal−1 and renewal = start+duration; date fixes need a narrow guard bypass and a later-update check.
 - [Portal scroll container](portal-scroll-container.md) — portal layout scrolls <main>, not window; scroll-into-view code must target the nearest scroll container.

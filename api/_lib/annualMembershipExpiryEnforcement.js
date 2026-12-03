@@ -2,6 +2,8 @@ import { normalizeAnnualRenewalConfig, resolveAnnualRenewal, isAnnualNonRecurrin
 import { isRollingCommitment } from '../../shared/rollingMembershipTerm.js';
 import { isAttestedExpiryOnlyHistory, loadExpiryOnlyRenewalPolicy, prepareExpiryOnlyRenewalPolicies,
   expiryOnlyPolicyConfig, expiryOnlyLifecycle } from './expiryOnlyRenewalPolicy.js';
+import { postGraceOverridesApply, preparePostGraceRoleOverrides, validatePostGraceRoleOverride,
+  applyPostGraceRoleOverride, postGraceOverrideJournalDetails } from './postGraceRoleOverride.js';
 
 async function isTenantAdmin(client, tenantId, member) {
   if (!member?.role_id) return false;
@@ -172,6 +174,8 @@ export async function processTenantAnnualExpirySweep(client, tenantId, results =
   let examined = 0;
   const configs = new Map();
   const assignedPolicies = new Map();
+  // history id -> raw override row (or null once checked and absent).
+  const roleOverrides = new Map();
   const today = now.toISOString().slice(0, 10);
   const deferred = new Error('Annual expiry budget deferred');
   function guard() {
@@ -224,6 +228,13 @@ export async function processTenantAnnualExpirySweep(client, tenantId, results =
       for (const id of batch) configs.set(id, found.get(id) || null);
     }
   }
+  async function prepareOverrides(rows) {
+    if (!postGraceOverridesApply(tenantId, cursor.historyType)) return;
+    const pending = rows.filter(row => candidate(row) && !roleOverrides.has(row.id));
+    if (!pending.length) return;
+    const found = await preparePostGraceRoleOverrides(client, { tenantId, histories: pending, guard });
+    for (const row of pending) roleOverrides.set(row.id, found.get(row.id) || null);
+  }
   async function markHistory(history, state) {
     guard();
     await mutate('owner.expiry_update', 'Complete expiry history', {
@@ -263,7 +274,7 @@ export async function processTenantAnnualExpirySweep(client, tenantId, results =
       .eq('member_id', member.id).in('status', ['active', 'scheduled']).gte('term_end_date', today),
     row => isCurrentMembershipProtection(row, now), 'Could not check personal protection');
   }
-  async function enforce(member, history, config, protectionChecked = false) {
+  async function enforce(member, history, config, protectionChecked = false, override = null, sourceConfig = null) {
     if (!protectionChecked && await protectedMember(member, history)) return false;
     const identity = () => client.from('membership_expiry_action').select('*')
       .eq('tenant_id', tenantId).eq('history_type', cursor.historyType)
@@ -282,6 +293,8 @@ export async function processTenantAnnualExpirySweep(client, tenantId, results =
         assigned_role_id: policy.changeRole ? policy.fallbackRoleId : null,
         applied_at: now.toISOString(), action_state: 'pending',
         details: { source: 'annual_membership_expiry_sweep',
+          // Records why the role outcome differs from the immutable snapshot.
+          ...(override ? postGraceOverrideJournalDetails(override, sourceConfig) : {}),
           ...(assignedPolicies.get(history.id) ? {
             expiry_policy_assignment_id: assignedPolicies.get(history.id).assignmentId,
             renewal_policy_config_id: assignedPolicies.get(history.id).configId,
@@ -398,7 +411,19 @@ export async function processTenantAnnualExpirySweep(client, tenantId, results =
         reason: 'Legacy rolling term has no trusted commitment; expiry was not guessed.' });
       return;
     }
-    const policy = normalizeAnnualRenewalConfig(config);
+    let override = null;
+    if (postGraceOverridesApply(tenantId, cursor.historyType)) {
+      if (!roleOverrides.has(history.id)) await prepareOverrides([history]);
+      override = validatePostGraceRoleOverride(roleOverrides.get(history.id), { tenantId, history });
+      // A dated override that is not yet in effect must not let a login-only
+      // journal be written first; the history is revisited on a later run.
+      if (override && today < override.effectiveFrom) {
+        skip(`Post-grace role override for history ${history.id} takes effect on ${override.effectiveFrom}.`);
+        return;
+      }
+    }
+    const effectiveConfig = applyPostGraceRoleOverride(config, override, now);
+    const policy = normalizeAnnualRenewalConfig(effectiveConfig);
     if (!policy.disableLogin && !policy.changeRole) { skip('Expiry policy does not disable login or change roles.'); return; }
     const lifecycle = assignedPolicy ? expiryOnlyLifecycle(assignedPolicy, now)
       : await resolveAnnualRenewal(client, { tenantId, history, config, now });
@@ -411,7 +436,7 @@ export async function processTenantAnnualExpirySweep(client, tenantId, results =
       const member = await read(() => client.from('member').select(MEMBER_FIELDS)
         .eq('tenant_id', tenantId).eq('id', history.member_id).maybeSingle(), 'Could not load member');
       if (!member || await protectedMember(member, history)) { skip('Member missing or protected by pause, administrator role or current inherited membership.'); return; }
-      await enforce(member, history, config, true);
+      await enforce(member, history, effectiveConfig, true, override, config);
       await markHistory(history, 'expired');
       return;
     }
@@ -521,6 +546,7 @@ export async function processTenantAnnualExpirySweep(client, tenantId, results =
         continue;
       }
       await prepareConfigs(rows);
+      await prepareOverrides(rows);
       for (const history of rows) {
         guard();
         await processHistory(history);

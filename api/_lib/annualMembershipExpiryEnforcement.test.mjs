@@ -15,7 +15,7 @@ before(async () => {
   await mkdir(path.join(root, 'shared'));
   await writeFile(path.join(root, 'package.json'), '{"type":"module"}');
   await cp(new URL('memberMonthlyEntitlement.js', import.meta.url), path.join(lib, 'memberMonthlyEntitlement.js'));
-  for (const file of ['membershipAmendmentReadOverlay.js', 'annualMembershipExpiryEnforcement.js', 'annualRenewalPolicy.js', 'membershipYear.js', 'expiryOnlyRenewalPolicy.js']) {
+  for (const file of ['membershipAmendmentReadOverlay.js', 'annualMembershipExpiryEnforcement.js', 'annualRenewalPolicy.js', 'membershipYear.js', 'expiryOnlyRenewalPolicy.js', 'postGraceRoleOverride.js']) {
     await cp(new URL(file, import.meta.url), path.join(lib, file));
   }
   await cp(new URL('../../shared/rollingMembershipTerm.js', import.meta.url), path.join(root, 'shared/rollingMembershipTerm.js'));
@@ -872,4 +872,103 @@ test('pending journal never overwrites a later unrelated manual role change', as
   await sweep(db, 'tenant', null, now, { invalidateSessions: async () => ({ success: true }) });
   assert.equal(tables.member[0].role_id, 'manually-chosen');
   assert.equal(tables.membership_expiry_action[0].previous_role_id, 'original');
+});
+// Owner-approved BNMS post-grace CPD Guest outcome.
+const cpdGuest = 'b640bd84-3d84-4cde-9f27-c3e80edb762f';
+const loginOnlySnapshot = { ...config, tenant_id: bnms, renewal_disable_login: true,
+  renewal_change_role: false, renewal_fallback_role_id: null };
+function reconstructedTables({ effectiveFrom = '2026-09-18', target = cpdGuest, override = true } = {}) {
+  const row = history('reconstructed', { tenant_id: bnms, commitment_snapshot: { config: structuredClone(loginOnlySnapshot) } });
+  return {
+    member_membership_history: [row],
+    member: [member(row.member_id, { tenant_id: bnms })],
+    membership_post_grace_role_override: override ? [{
+      id: 'override', tenant_id: bnms, history_type: 'member', history_id: row.id, member_id: row.member_id,
+      term_end_date: row.term_end_date, grace_end_date: row.term_end_date, basis: 'reconstructed_snapshot',
+      source_policy: { renewal_open_days: null, renewal_grace_days: null, renewal_disable_login: true,
+        renewal_change_role: false, renewal_fallback_role_id: null },
+      target_role_id: target, effective_from: effectiveFrom, approval_source: 'operator',
+      approval_reference: 'owner-approved plan',
+    }] : [],
+  };
+}
+
+test('dated post-grace override takes precedence over an immutable change_role=false snapshot and is journalled', async () => {
+  const tables = reconstructedTables();
+  const snapshot = structuredClone(tables.member_membership_history[0].commitment_snapshot);
+  const result = await sweep(database(tables), bnms, null, now, { invalidateSessions: async () => ({ success: true }) });
+  assert.equal(result.enforced, 1);
+  assert.equal(tables.member[0].role_id, cpdGuest);
+  assert.equal(tables.member[0].login_enabled, false, 'login outcome still follows the snapshot');
+  assert.deepEqual(tables.member_membership_history[0].commitment_snapshot, snapshot);
+  const action = tables.membership_expiry_action[0];
+  assert.equal(action.assigned_role_id, cpdGuest);
+  assert.deepEqual(action.details.post_grace_role_override, {
+    override_id: 'override', basis: 'reconstructed_snapshot', target_role_id: cpdGuest,
+    effective_from: '2026-09-18', grace_end_date: '2025-12-31', approval_reference: 'owner-approved plan',
+    snapshot_renewal_change_role: false, snapshot_renewal_fallback_role_id: null,
+  });
+
+  const plain = reconstructedTables({ override: false });
+  await sweep(database(plain), bnms, null, now, { invalidateSessions: async () => ({ success: true }) });
+  assert.equal(plain.member[0].role_id, 'original', 'without an override the snapshot keeps the role');
+  assert.equal(plain.membership_expiry_action[0].assigned_role_id, null);
+});
+
+test('post-grace override waits for its date, rejects other target roles and never applies outside BNMS', async () => {
+  const future = reconstructedTables({ effectiveFrom: '2026-09-19' });
+  const db = database(future);
+  await sweep(db, bnms, null, now, { invalidateSessions: async () => ({ success: true }) });
+  assert.deepEqual(db.writes.filter(w => w.table !== 'scheduled_task_log'), []);
+  assert.equal(future.member[0].login_enabled, true, 'no login-only journal is written first');
+  await sweep(db, bnms, null, new Date('2026-09-19T12:00:00Z'), { invalidateSessions: async () => ({ success: true }) });
+  assert.equal(future.member[0].role_id, cpdGuest);
+
+  const forged = reconstructedTables({ target: 'd536896d-b43a-4377-89ef-6c95f1496358' });
+  await assert.rejects(sweep(database(forged), bnms, null, now), /override .* is invalid/);
+  assert.equal(forged.member[0].role_id, 'original');
+  assert.equal(forged.member[0].login_enabled, true);
+
+  const other = reconstructedTables();
+  for (const table of ['member_membership_history', 'member']) other[table][0].tenant_id = 'tenant';
+  other.member_membership_history[0].commitment_snapshot.config.tenant_id = 'tenant';
+  other.membership_post_grace_role_override[0].tenant_id = 'tenant';
+  const otherDb = database(other);
+  await sweep(otherDb, 'tenant', null, now, { invalidateSessions: async () => ({ success: true }) });
+  assert.equal(other.member[0].role_id, 'original');
+  assert.equal(otherDb.queries.some(q => q.table === 'membership_post_grace_role_override'), false);
+});
+
+test('paused, admin, renewed and organisation-covered members with an override keep role and login', async () => {
+  for (const protection of ['pause', 'admin', 'renewed', 'organisation']) {
+    const tables = reconstructedTables();
+    const row = tables.member_membership_history[0];
+    if (protection === 'pause') tables.member[0].membership_paused = true;
+    if (protection === 'admin') tables.role = [{ id: 'original', tenant_id: bnms, is_tenant_admin: true }];
+    if (protection === 'renewed') tables.member_membership_history.push(history('next', {
+      tenant_id: bnms, member_id: row.member_id, term_start_date: '2026-01-01', term_end_date: '2026-12-31',
+      payment_status: 'paid',
+    }));
+    if (protection === 'organisation') {
+      tables.member[0].organization_id = 'org';
+      tables.organisation_membership_history = [history('org-term', { tenant_id: bnms,
+        organization_id: 'org', term_start_date: '2026-01-01', term_end_date: '2026-12-31' })];
+    }
+    await sweep(database(tables), bnms, null, now, { invalidateSessions: async () => ({ success: true }) });
+    assert.equal(tables.member[0].role_id, 'original', protection);
+    assert.equal(tables.member[0].login_enabled, true, protection);
+    assert.equal(tables.membership_expiry_action?.length || 0, 0, protection);
+  }
+});
+
+test('approved BNMS CPD Guest expiry-only variant changes the role after grace', async () => {
+  const tables = assignedLegacyTables();
+  Object.assign(tables.membership_expiry_policy_assignment[0].policy_snapshot,
+    { renewal_change_role: true, renewal_fallback_role_id: cpdGuest });
+  await sweep(database(tables), bnms, null, new Date('2026-12-24'));
+  assert.equal(tables.member[0].role_id, 'original', 'grace still protects');
+  await sweep(database(tables), bnms, null, new Date('2026-12-25'), { invalidateSessions: async () => ({ success: true }) });
+  assert.equal(tables.member[0].role_id, cpdGuest);
+  assert.equal(tables.member[0].login_enabled, false);
+  assert.equal(tables.membership_expiry_action[0].details.expiry_policy_assignment_id, 'authority');
 });

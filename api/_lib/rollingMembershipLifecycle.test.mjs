@@ -34,7 +34,7 @@ before(async () => {
     await cp(new URL(file, import.meta.url), path.join(lib, file));
   }
   await cp(new URL('memberMonthlyEntitlement.js', import.meta.url), path.join(lib, 'memberMonthlyEntitlement.js'));
-  for (const file of ['reviewedHistoricalRenewal.js', 'membershipAmendmentReadOverlay.js', 'membershipSimulation.js', 'membershipSimulationCore.js', 'membershipConfigResolverCore.js', 'discountHelperCore.js', 'vatOverrideHelperCore.js', 'selectionMatcher.js', 'membershipConfigResolver.js', 'membershipYear.js', 'membershipReminders.js', 'membershipRenewalBudget.js', 'annualRenewalPolicy.js', 'annualMembershipExpiryEnforcement.js', 'expiryOnlyRenewalPolicy.js', 'formExpiryOnlyRenewal.js']) {
+  for (const file of ['reviewedHistoricalRenewal.js', 'membershipAmendmentReadOverlay.js', 'membershipSimulation.js', 'membershipSimulationCore.js', 'membershipConfigResolverCore.js', 'discountHelperCore.js', 'vatOverrideHelperCore.js', 'selectionMatcher.js', 'membershipConfigResolver.js', 'membershipYear.js', 'membershipReminders.js', 'membershipRenewalBudget.js', 'annualRenewalPolicy.js', 'annualMembershipExpiryEnforcement.js', 'expiryOnlyRenewalPolicy.js', 'postGraceRoleOverride.js', 'formExpiryOnlyRenewal.js']) {
     await cp(new URL(file, import.meta.url), path.join(lib, file));
   }
   const stubs = {

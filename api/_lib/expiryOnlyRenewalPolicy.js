@@ -70,6 +70,16 @@ export async function prepareExpiryOnlyRenewalPolicies(db, { tenantId, histories
   return policies;
 }
 
+// Two approved snapshot variants exist: the original login-only policy, and
+// the owner-approved BNMS variant that also moves the member to CPD Guest.
+// No other fallback role (and no other tenant) can be authorised this way.
+export const BNMS_EXPIRY_ONLY_GUEST_ROLE_ID = 'b640bd84-3d84-4cde-9f27-c3e80edb762f';
+function approvedExpiryOnlyRoleOutcome(policy, tenantId) {
+  if (policy.renewal_change_role === false) return policy.renewal_fallback_role_id === null;
+  return policy.renewal_change_role === true && tenantId === 'ff2df806-b321-4254-b651-3af11fccf1db'
+    && policy.renewal_fallback_role_id === BNMS_EXPIRY_ONLY_GUEST_ROLE_ID;
+}
+
 async function validateExpiryOnlyRenewalPolicy(db, { tenantId, history, row }) {
   const { data: persisted, error: historyError } = await db.from('member_membership_history').select('*')
     .eq('tenant_id', tenantId).eq('id', history.id).eq('member_id', history.member_id).maybeSingle();
@@ -87,8 +97,7 @@ async function validateExpiryOnlyRenewalPolicy(db, { tenantId, history, row }) {
         'renewal_grace_days', 'renewal_open_days',
       ].join(',')
       || policy.renewal_open_days !== 90 || policy.renewal_grace_days !== 90
-      || policy.renewal_disable_login !== true || policy.renewal_change_role !== false
-      || policy.renewal_fallback_role_id !== null) {
+      || policy.renewal_disable_login !== true || !approvedExpiryOnlyRoleOutcome(policy, tenantId)) {
     throw new Error('Expiry-only renewal policy binding or approved snapshot is invalid');
   }
   const { data: member, error: memberError } = await db.from('member').select('id, tenant_id')

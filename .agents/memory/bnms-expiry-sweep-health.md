@@ -12,4 +12,14 @@ The BNMS billing day was stuck on 2026-09-18 at the reminders stage. The cause w
 - Never default a held row. It clears only after an explicit policy passes revalidation.
 - A billing day more than 2 days stale persists `reminderHolds[tenant].holdBefore` in the cron state. Reminders due before that date are reported as `stale_reminder_held` and are never cleared automatically. Releasing them needs owner approval.
 - Before blaming the policy for missing CPD Guest moves, check scheduled_task_log and membership_renewal_cron_state.
-- The MCP SQL helper can write unless each query is prefixed with `set transaction read only;`. The pinned DEST pooler password is still rejected.
+- The MCP SQL helper can write unless each query is prefixed with `set transaction read only;`.
+
+## Post-grace CPD Guest overrides (owner decision 2026-12-03)
+The owner wants lapsed BNMS members on CPD Guest even where the immutable purchase snapshot or expiry-only assignment says `renewal_change_role=false`. Assignments are insert-only and unique per history, so they cannot be re-issued with the CPD Guest variant; an owner-approved, dated override row per history changes only the role decision at journal time (login outcome still follows the source policy) and is recorded in the journal details.
+
+**Why:** snapshots and assignments are purchase/consent evidence and must never be edited; a separate dated row keeps the differing outcome explainable.
+
+**How to apply:**
+- Never edit snapshots or assignments to change an outcome; add a dated override instead. Live overrides cover only the owner-approved list.
+- Overrides apply only from `effective_from`; before then the history is skipped so a login-only journal cannot be written first and lock the outcome.
+- Any new approved expiry-only policy variant must also be accepted by the database form-renewal validator, or renewal reservations reject those members.

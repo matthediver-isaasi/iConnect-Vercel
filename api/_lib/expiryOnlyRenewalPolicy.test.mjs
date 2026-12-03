@@ -85,3 +85,23 @@ test('repair script defaults to offline plan and rejects unreviewed writes befor
   await assert.rejects(main(['--apply'], noConnection), /hash does not match/);
   await assert.rejects(main(['--force'], noConnection), /Supported arguments/);
 });
+test('BNMS CPD Guest variant is approved; other roles, tenants and partial variants fail closed', async () => {
+  const guest = 'b640bd84-3d84-4cde-9f27-c3e80edb762f';
+  const variant = { ...policy, renewal_change_role: true, renewal_fallback_role_id: guest };
+  const result = await load(fixture({ saved: { ...assignment, policy_snapshot: variant } }));
+  assert.equal(result.changeRole, true);
+  assert.equal(result.fallbackRoleId, guest);
+  assert.equal(result.disableLogin, true);
+  assert.equal((await load(fixture())).changeRole, false, 'login-only policy remains valid');
+  for (const snapshot of [
+    { ...variant, renewal_fallback_role_id: 'd536896d-b43a-4377-89ef-6c95f1496358' },
+    { ...variant, renewal_fallback_role_id: null },
+    { ...policy, renewal_fallback_role_id: guest },
+    { ...variant, renewal_disable_login: false },
+    { ...variant, renewal_grace_days: 30 },
+  ]) await assert.rejects(load(fixture({ saved: { ...assignment, policy_snapshot: snapshot } })), /invalid/);
+  const other = 'other-tenant';
+  // Other tenants never gain expiry-only authority, so the variant is unreachable there.
+  assert.equal(await loadExpiryOnlyRenewalPolicy(fixture({ saved: { ...assignment, tenant_id: other, policy_snapshot: variant } }),
+    { tenantId: other, history: { ...history, tenant_id: other } }), null);
+});

@@ -69,7 +69,7 @@ before(async () => {
     'discountHelperCore.js', 'vatOverrideHelperCore.js', 'selectionMatcher.js',
     'invoiceAddressResolver.js', 'tierBandMatcher.js', 'membershipYear.js',
     'annualRenewalPolicy.js', 'membershipIncentiveSnapshot.js',
-    'expiryOnlyRenewalPolicy.js', 'formExpiryOnlyRenewal.js',
+    'expiryOnlyRenewalPolicy.js', 'postGraceRoleOverride.js', 'formExpiryOnlyRenewal.js',
     'funnelMembershipEntitlements.js',
     'formRenewalSimulationAuthority.js', 'reviewedHistoricalRenewal.js',
     'memberDateTermPolicy.js', 'memberDateTermSimulation.js',
