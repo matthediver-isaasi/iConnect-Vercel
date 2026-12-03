@@ -73,3 +73,9 @@ Local release runs must take the queue claim only after the Node process has fin
 **Why:** The queue lease is 120s and every provider call needs 35s of lease left; claiming before a slow cold start made preparation fail with lease/budget errors. The 45s per-run budget also often expires right after the invoice POST, giving ACCOUNTING_WRITE_OUTCOME_UNKNOWN even when Xero created the invoice.
 
 **How to apply:** Warm the process, then claim. Resolve an unknown invoice stage only through the queue's discovery path (it found and adopted the invoice in every case on 2026-12-03). If discovery finds nothing, hold the row for owner review; never reissue the POST.
+
+Beta/pilot clearance is required for EVERY queued beta/pilot collection, including fresh monthly ones with no legacy attempt. After the recovery code reaches production, each new collection is held with GC_IMPORTED_CLEARANCE_REQUIRED until an owner-approved post-queue Xero scan clearance row exists; it never posts unattended.
+
+**Why:** The approved design treats absence of a legacy claim as proof of nothing for these cohorts. Relaxing it for "fresh" rows (no legacyWriteUncertain) is a separate owner decision, not implied by the deployment request.
+
+**How to apply:** Production Vercel deploys have come from funnel branches (not `main`); check the active production deployment's commit contains the recovery code before claiming the live cron stopped parking rows as GC_IMPORTED_RECOVERY_OUT_OF_SCOPE. Task agents cannot deploy; rollout needs the owner.
