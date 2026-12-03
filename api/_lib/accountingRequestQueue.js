@@ -234,7 +234,11 @@ export async function reconcileAccountingRequests({ db, adapters = defaultAdapte
   // One deadline for the entire batch, not a fresh per-row allowance. Stop
   // provider work at 40s, reserving 15s for checkpoint + finish and cron response.
   const deadline = Date.now() + 40_000;
-  for (let index = 0; index < limit && Date.now() < deadline - 5000; index++) {
+  // Claiming increments attempts and takes a 120s company lease, so only claim
+  // while a financial write could still start. A later claim would finish as
+  // 'retry' without progress. Discovery-only rows are not claimed separately:
+  // claim cannot select them, and they would still defer their next write.
+  for (let index = 0; index < limit && deadline - Date.now() >= ACCOUNTING_WRITE_START_MIN_MS; index++) {
     const row = await rpc(db, 'claim');
     if (!row?.id) break;
     const result = await advance({ db, row, adapters, deadlineAt: deadline });

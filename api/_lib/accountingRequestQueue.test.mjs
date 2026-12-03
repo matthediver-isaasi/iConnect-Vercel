@@ -320,3 +320,26 @@ test('discovery of an earlier unknown write is not blocked by the write threshol
   assert.equal(row.state, 'retry'); // payment write deferred, never journalled
   assert.deepEqual(f.writes, []);
 }));
+
+test('batch stops claiming once a financial write could no longer start', () => withClock(async clock => {
+  const f = fixture();
+  const claims = () => f.calls.filter(([name]) => name.endsWith('_claim')).length;
+  // First row consumes 21s: 19s left is below the 20s write-start minimum.
+  let first = true;
+  const results = await reconcileAccountingRequests({ db: f.db, limit: 5, adapters: async () => {
+    if (first) { first = false; clock.now += 21_000; }
+    return f.adapter;
+  } });
+  assert.equal(results.length, 1);
+  assert.equal(claims(), 1);
+}));
+
+test('batch still claims while exactly the write-start minimum remains', () => withClock(async clock => {
+  const f = fixture();
+  const results = await reconcileAccountingRequests({ db: f.db, limit: 5, adapters: async () => {
+    clock.now += 20_000; // 20s left after the first row; none after the second
+    return f.adapter;
+  } });
+  assert.equal(results.length, 2);
+  assert.equal(f.calls.filter(([name]) => name.endsWith('_claim')).length, 2);
+}));
