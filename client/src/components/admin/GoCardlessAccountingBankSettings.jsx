@@ -10,11 +10,11 @@ import { base44 } from "@/api/base44Client";
 export const GOCARDLESS_BANK_FIELDS = [
   {
     key: 'xero_gocardless_bank_account_code',
-    label: 'Xero bank account code',
-    placeholder: 'e.g. 605',
-    help: 'The code of the Xero bank account GoCardless pays out into (Accounting → Chart of accounts). The account must have a code in Xero.',
-    pattern: /^[A-Za-z0-9._-]{1,50}$/,
-    invalid: 'Enter the Xero account code, not the account name.',
+    label: 'Xero bank account (code or exact name)',
+    placeholder: 'e.g. GoCardless-GBP',
+    help: 'The Xero bank account that individual GoCardless payments are recorded in, not the account the payouts land in. Use its code if it has one, otherwise its name exactly as shown in Xero (Accounting → Chart of accounts). If the account is renamed in Xero, update it here too.',
+    pattern: /^[^"\\\u0000-\u001f]{1,150}$/,
+    invalid: 'Enter the Xero account code or its exact name (quotes and backslashes are not allowed).',
   },
   {
     key: 'quickbooks_gocardless_bank_account_id',

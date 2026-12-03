@@ -84,13 +84,30 @@ test('frozen Xero code resolves exact active bank ID without reading current set
   const row = rowFor('xero');
   row.snapshot.payment.bankSetting = { key: 'xero_gocardless_bank_account_code', value: '090' };
   const transport = { fetch: async url => {
-    assert.equal(new URL(url).searchParams.get('where'), 'Code=="090"');
+    assert.equal(new URL(url).searchParams.get('where'), 'Code=="090" OR Name=="090"');
     return Response.json({ Accounts: [{ AccountID: 'resolved-bank', Code: '090', Type: 'BANK', Status: 'ACTIVE', CurrencyCode: 'GBP' }] });
   } };
   assert.equal(await resolveGoCardlessFrozenBank({ row, transport, currency: 'GBP' }), 'resolved-bank');
   await assert.rejects(resolveGoCardlessFrozenBank({ row, transport, currency: 'EUR' }), /CURRENCY/);
   delete row.snapshot.payment.bankSetting;
   await assert.rejects(resolveGoCardlessFrozenBank({ row, transport, currency: 'GBP' }), /FROZEN_BANK/);
+});
+test('frozen Xero account name resolves a code-less bank; ambiguous or non-bank matches fail closed', async () => {
+  const row = rowFor('xero');
+  row.snapshot.payment.bankSetting = { key: 'xero_gocardless_bank_account_code', value: 'GoCardless-GBP' };
+  const gc = { AccountID: 'gc-bank', Name: 'GoCardless-GBP', Type: 'BANK', Status: 'ACTIVE', CurrencyCode: 'GBP' };
+  let accounts = [gc];
+  const transport = { fetch: async url => {
+    assert.equal(new URL(url).searchParams.get('where'), 'Code=="GoCardless-GBP" OR Name=="GoCardless-GBP"');
+    return Response.json({ Accounts: accounts });
+  } };
+  assert.equal(await resolveGoCardlessFrozenBank({ row, transport, currency: 'GBP' }), 'gc-bank');
+  accounts = [gc, { ...gc, AccountID: 'other', Name: 'Other', Code: 'GoCardless-GBP' }];
+  await assert.rejects(resolveGoCardlessFrozenBank({ row, transport, currency: 'GBP' }), /BANK_ACCOUNT_INVALID/);
+  accounts = [{ ...gc, Type: 'REVENUE' }];
+  await assert.rejects(resolveGoCardlessFrozenBank({ row, transport, currency: 'GBP' }), /BANK_ACCOUNT_INVALID/);
+  row.snapshot.payment.bankSetting.value = 'Bad"Name';
+  await assert.rejects(resolveGoCardlessFrozenBank({ row, transport, currency: 'GBP' }), /BANK_ACCOUNT_INVALID/);
 });
 test('QBO frozen bank ID rejects inactive account and retains rate-limit embargo', async () => {
   const row = rowFor('quickbooks');

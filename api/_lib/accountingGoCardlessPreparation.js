@@ -1,4 +1,5 @@
 import { prepareAccountingRequestEnvelope } from './accountingRequestProviders.js';
+import { isValidXeroBankAccountSetting, selectXeroBankAccount, xeroBankAccountLookupPath } from './xeroBankAccountLookup.js';
 
 const fail = code => { throw Object.assign(new Error(code), {
   code, permanent: true, definitelyNotWritten: true,
@@ -15,7 +16,8 @@ export async function resolveGoCardlessFrozenBank({ row, transport, currency }) 
   const value = setting.value.trim();
   const base = xero ? 'https://api.xero.com/api.xro/2.0'
     : `https://${row.snapshot.environment === 'sandbox' ? 'sandbox-' : ''}quickbooks.api.intuit.com/v3/company/${encodeURIComponent(row.company_id)}`;
-  const url = xero ? `${base}/Accounts?where=${encodeURIComponent(`Code==${JSON.stringify(value)}`)}`
+  if (xero && !isValidXeroBankAccountSetting(value)) fail('GC_BANK_ACCOUNT_INVALID');
+  const url = xero ? `${base}${xeroBankAccountLookupPath(value)}`
     : `${base}/account/${encodeURIComponent(value)}?minorversion=75`;
   const response = await transport.fetch(url);
   if (response.status === 429) throw Object.assign(new Error('GC_BANK_RATE_LIMITED'), {
@@ -24,8 +26,8 @@ export async function resolveGoCardlessFrozenBank({ row, transport, currency }) 
   });
   if (!response.ok) fail('GC_BANK_LOOKUP_FAILED');
   const data = await response.json();
-  const account = xero ? data.Accounts?.length === 1 && data.Accounts[0] : data.Account;
-  if (xero ? !text(account?.AccountID) || account.Code !== value || account.Type !== 'BANK' || account.Status !== 'ACTIVE'
+  const account = xero ? data.Accounts?.length === 1 && selectXeroBankAccount(data.Accounts, value) : data.Account;
+  if (xero ? !text(account?.AccountID) || account.Type !== 'BANK' || account.Status !== 'ACTIVE'
     : account?.Id !== value || account.Active !== true || account.AccountType !== 'Bank') fail('GC_BANK_ACCOUNT_INVALID');
   const accountCurrency = xero ? account.CurrencyCode : account.CurrencyRef?.value;
   if (accountCurrency && accountCurrency !== currency) fail('GC_BANK_CURRENCY_MISMATCH');

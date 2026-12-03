@@ -4,6 +4,7 @@ import { membershipProjectTracking } from '../../shared/membershipProjectCode.js
 import { getXeroCredentials } from './xeroCredentials.js';
 import { resolveMembershipInvoiceReference } from './membershipInvoiceReference.js';
 import { accountingOperationIdentity } from './accountingOperationIdentity.js';
+import { selectXeroBankAccount, xeroBankAccountLookupPath } from './xeroBankAccountLookup.js';
 import { fetchFormAccountingTransport, formAccountingTransport } from './formAccountingTransport.js';
 import { BNMS_BETA_BANK, assertBnmsBetaAccountingContext } from './bnmsBetaAccounting.js';
 import { BNMS_ALPHA_BANK, assertBnmsAlphaAccountingContext } from './bnmsAlphaAccounting.js';
@@ -903,7 +904,7 @@ export async function createXeroMembershipInvoice({
       }
 
       if (stripeBankAccountCode || pilotBankAccount) {
-        const accountsResponse = pilotBankAccount ? null : await transportFetch(`https://api.xero.com/api.xro/2.0/Accounts?where=Code=="${stripeBankAccountCode}"`, {
+        const accountsResponse = pilotBankAccount ? null : await transportFetch(`https://api.xero.com/api.xro/2.0${xeroBankAccountLookupPath(stripeBankAccountCode)}`, {
           method: 'GET',
           headers: {
             'Authorization': `Bearer ${accessToken}`,
@@ -913,7 +914,7 @@ export async function createXeroMembershipInvoice({
         });
 
         const accountsData = accountsResponse ? await safeXeroJson(accountsResponse, 'accounts-lookup') : null;
-        const bankAccount = pilotBankAccount || accountsData?.Accounts?.[0];
+        const bankAccount = pilotBankAccount || selectXeroBankAccount(accountsData?.Accounts, stripeBankAccountCode);
 
         if (bankAccount?.AccountID) {
           const paymentPayload = {
@@ -1332,12 +1333,12 @@ export async function applyStripePaymentToXeroInvoice({
       bankCode = fallbackSetting?.setting_value;
     }
     if (bankCode || pilotBankAccount) {
-      const accountsResp = pilotBankAccount ? null : await fetch(`https://api.xero.com/api.xro/2.0/Accounts?where=Code=="${bankCode}"`, {
+      const accountsResp = pilotBankAccount ? null : await fetch(`https://api.xero.com/api.xro/2.0${xeroBankAccountLookupPath(bankCode)}`, {
         method: 'GET',
         headers: { 'Authorization': `Bearer ${accessToken}`, 'xero-tenant-id': xeroTenantId, 'Accept': 'application/json' },
       });
       const accountsData = accountsResp ? await safeXeroJson(accountsResp, 'accounts-lookup') : null;
-      const bankAccount = pilotBankAccount || accountsData?.Accounts?.[0];
+      const bankAccount = pilotBankAccount || selectXeroBankAccount(accountsData?.Accounts, bankCode);
       if (bankAccount?.AccountID) {
         if (String(idempotencyKey || '').startsWith('membership-credit-')) {
           if (!paymentReference || !Number.isFinite(Number(amount)) || Number(amount) <= 0) {
