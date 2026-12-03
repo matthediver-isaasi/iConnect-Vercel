@@ -77,6 +77,7 @@ import {
 } from "./customObjects/recordHelpers";
 import { RelatedRecordsPanel, useRelatedRecordDefinitions } from "./customObjects/RelatedRecordsPanel";
 import { relationshipBackPath } from "./customObjects/relationshipHelpers";
+import { ArchiveDependentsNotice, archiveCascadeBody, archiveDependentsBlocked, archiveDependentsFromError } from "./customObjects/ArchiveDependentsNotice";
 import { loadCustomObjectFields } from "./customObjects/relationshipApi";
 import { RecordFieldControl } from "./customObjects/RecordFieldControls";
 import {
@@ -1310,11 +1311,15 @@ export function CustomObjectRecordDetail() {
   const [archiveOpen, setArchiveOpen] = useState(false);
   const [reason, setReason] = useState("");
   const [archiveDenied, setArchiveDenied] = useState(false);
+  const [archiveDependents, setArchiveDependents] = useState(null);
   const archive = useMutation({
-    mutationFn: () => request(`/api/custom-objects/${objectId}/records/${recordId}`, { method: "DELETE", body: JSON.stringify({ archive_reason: reason || null }) }),
+    mutationFn: ({ confirm = false } = {}) => request(`/api/custom-objects/${objectId}/records/${recordId}`, { method: "DELETE", body: JSON.stringify(archiveCascadeBody(reason, confirm ? archiveDependents : null)) }),
     onSuccess: () => {
-      toast.success(`${object.singular_label} archived`);
-      qc.invalidateQueries({ queryKey: ["custom-object-records", objectId] });
+      const cascaded = archiveDependents?.total || 0;
+      toast.success(cascaded ? `${object.singular_label} and ${cascaded} dependent record${cascaded === 1 ? "" : "s"} archived` : `${object.singular_label} archived`);
+      setArchiveDependents(null);
+      qc.invalidateQueries({ queryKey: ["custom-object-records"] });
+      qc.invalidateQueries({ queryKey: ["custom-object-record"] });
       qc.invalidateQueries({ queryKey: ["record-relationships"] });
       qc.invalidateQueries({ queryKey: ["related-record-definitions"] });
       qc.invalidateQueries({ queryKey: ["relationship-entity-picker"] });
@@ -1323,6 +1328,11 @@ export function CustomObjectRecordDetail() {
       setArchiveOpen(false);
     },
     onError: (error) => {
+      const dependents = archiveDependentsFromError(error);
+      if (dependents) {
+        setArchiveDependents(dependents);
+        return;
+      }
       if (error.status === 403) {
         setArchiveDenied(true);
         setArchiveOpen(false);
@@ -1330,6 +1340,11 @@ export function CustomObjectRecordDetail() {
       toast.error(error.message);
     },
   });
+  const setArchiveDialogOpen = (open) => {
+    if (archive.isPending) return;
+    setArchiveOpen(open);
+    if (!open) setArchiveDependents(null);
+  };
   const loading = objectQuery.isLoading || fieldsQuery.isLoading || recordQuery.isLoading;
   const error = objectQuery.error || fieldsQuery.error || recordQuery.error;
   if (loading) return <Workspace object={{ id: objectId }} backToRecords><Loader2 className="mx-auto mt-24 h-8 w-8 animate-spin" /></Workspace>;
@@ -1400,8 +1415,8 @@ export function CustomObjectRecordDetail() {
           </section>
         )}
       </div>
-      <Dialog open={archiveOpen} onOpenChange={setArchiveOpen}>
-        <DialogContent><DialogHeader><DialogTitle>Archive {record.display_value}?</DialogTitle><DialogDescription>This archives the {object.singular_label.toLowerCase()} record, not only one relationship link.</DialogDescription></DialogHeader><p className="text-sm text-slate-600">This archives this {object.object_key === "member_organisation_assignment" ? "assignment" : "record"} and all relationship links incident to this record. The record and relationship history are retained. Member and Organisation records and the primary organisation remain unchanged, as do relationships between other records.{object.object_key === "member_organisation_assignment" ? " Existing Department links remain unchanged." : ""}</p><div><Label>Reason (optional)</Label><Textarea className="mt-2" value={reason} onChange={(event) => setReason(event.target.value)} /></div><DialogFooter><Button variant="outline" onClick={() => setArchiveOpen(false)}>Cancel</Button><Button variant="destructive" disabled={archive.isPending} onClick={() => archive.mutate()}>{archive.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}Archive record</Button></DialogFooter></DialogContent>
+      <Dialog open={archiveOpen} onOpenChange={setArchiveDialogOpen}>
+        <DialogContent><DialogHeader><DialogTitle>Archive {record.display_value}?</DialogTitle><DialogDescription>This archives the {object.singular_label.toLowerCase()} record, not only one relationship link.</DialogDescription></DialogHeader><p className="text-sm text-slate-600">This archives this {object.object_key === "member_organisation_assignment" ? "assignment" : "record"} and all relationship links incident to this record. The record and relationship history are retained. Member and Organisation records and the primary organisation remain unchanged, as do relationships between other records.{object.object_key === "member_organisation_assignment" ? " Existing Department links remain unchanged." : ""}</p><ArchiveDependentsNotice details={archiveDependents} /><div><Label>Reason (optional)</Label><Textarea className="mt-2" value={reason} onChange={(event) => setReason(event.target.value)} /></div><DialogFooter><Button variant="outline" disabled={archive.isPending} onClick={() => setArchiveDialogOpen(false)}>Cancel</Button>{!archiveDependentsBlocked(archiveDependents) && <Button variant="destructive" disabled={archive.isPending} onClick={() => archive.mutate({ confirm: Boolean(archiveDependents) })}>{archive.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}{archiveDependents ? (archiveDependents.total ? `Archive all (${archiveDependents.total + 1} records)` : "Archive record") : "Archive record"}</Button>}</DialogFooter></DialogContent>
       </Dialog>
     </Workspace>
   );

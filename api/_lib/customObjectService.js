@@ -2092,6 +2092,9 @@ export function createCustomObjectService({
     let payload;
     if (archive) {
       if (before.archived_at) return before;
+      if (body?.confirm_cascade === true) {
+        return archiveRecordCascade(definition, before, body);
+      }
       payload = { archived_at: before.archived_at || now(), archived_by: currentActorReference, archive_reason: body?.archive_reason || null, ...authored() };
     } else {
       if (before.archived_at) throw new CustomObjectHttpError(409, 'Archived records cannot be edited');
@@ -2101,9 +2104,203 @@ export function createCustomObjectService({
     const { data, error } = await db.from('custom_object_record').update(payload)
       .eq('tenant_id', tenantId).eq('custom_object_id', objectId).eq('id', recordId)
       .select('*').single();
+    if (archive && error && isRequiredRelationshipConflict(error)) {
+      // Never cascade without confirmation: describe what would be archived.
+      await throwArchiveDependents(definition, before);
+    }
     throwDb(error);
     const definitions = await fields(objectId);
     return projectRecord(definition, data, definitions, await fieldAccess(objectId, definitions));
+  }
+
+  async function resolveArchiveDependents(recordId) {
+    if (typeof db.rpc !== 'function') {
+      throw new CustomObjectHttpError(503, 'Dependent record archive is unavailable');
+    }
+    const { data, error } = await db.rpc('custom_object_record_archive_dependents', {
+      p_tenant_id: tenantId,
+      p_record_id: recordId,
+    });
+    if (
+      error?.code === 'PGRST202'
+      || /custom_object_record_archive_dependents.*(schema cache|could not find|does not exist)/i.test(error?.message || '')
+    ) {
+      throw new CustomObjectHttpError(
+        409,
+        'A required relationship cannot lose its final active edge. Archiving dependent records together is unavailable until migration 202612030002_custom_object_record_cascade_archive.sql is applied.',
+        { code: 'REQUIRED_RELATIONSHIP' },
+      );
+    }
+    throwDb(error);
+    const plan = typeof data === 'string' ? JSON.parse(data) : data;
+    return {
+      dependents: Array.isArray(plan?.dependents) ? plan.dependents : [],
+      blockers: Array.isArray(plan?.blockers) ? plan.blockers : [],
+      fingerprint: plan?.fingerprint || null,
+    };
+  }
+
+  async function describeArchiveDependents(plan) {
+    const EXAMPLE_LIMIT = 5;
+    const groups = [];
+    const blockers = [];
+    const byObject = new Map();
+    for (const item of plan.dependents) {
+      const key = String(item.custom_object_id);
+      if (!byObject.has(key)) byObject.set(key, []);
+      byObject.get(key).push(item);
+    }
+    for (const [dependentObjectId, items] of byObject) {
+      let dependentObject = null;
+      try {
+        dependentObject = await object(dependentObjectId);
+      } catch (lookupError) {
+        if (!(lookupError instanceof CustomObjectHttpError) || lookupError.status !== 404) throw lookupError;
+      }
+      const [canView, canArchive] = dependentObject
+        ? await Promise.all([
+          hasCapability(dependentObjectId, 'view_records'),
+          hasCapability(dependentObjectId, 'archive_records'),
+        ])
+        : [false, false];
+      let examples = [];
+      if (canView) {
+        const ids = items.slice(0, EXAMPLE_LIMIT).map((item) => item.record_id);
+        const { data: rows, error } = await db.from('custom_object_record').select('*')
+          .eq('tenant_id', tenantId).eq('custom_object_id', dependentObjectId).in('id', ids);
+        throwDb(error);
+        const dependentFields = await fields(dependentObjectId, true);
+        const access = await fieldAccess(dependentObjectId, dependentFields);
+        const rowsById = new Map((rows || []).map((row) => [String(row.id), row]));
+        examples = ids.map((recordId) => rowsById.get(String(recordId))).filter(Boolean)
+          .map((row) => ({
+            record_id: row.id,
+            label: endpointLabel('custom_object', row, dependentObject, dependentFields, access).primary_label,
+          }));
+      }
+      const group = {
+        object_id: dependentObjectId,
+        singular_label: dependentObject?.singular_label || 'Record',
+        plural_label: dependentObject?.plural_label || 'Records',
+        count: items.length,
+        examples,
+      };
+      groups.push(group);
+      if (!canArchive) blockers.push({ type: 'permission', ...group });
+    }
+    const coreKinds = new Map();
+    for (const item of plan.blockers) {
+      if (!coreKinds.has(item.kind)) coreKinds.set(item.kind, []);
+      coreKinds.get(item.kind).push(item);
+    }
+    const coreLabels = { member: ['Member', 'Members'], organization: ['Organisation', 'Organisations'], organization_group: ['Organisation Group', 'Organisation Groups'] };
+    const coreTables = { member: 'member', organization: 'organization', organization_group: 'organization_group' };
+    for (const [kind, items] of coreKinds) {
+      const [singular, plural] = coreLabels[kind] || ['Record', 'Records'];
+      let examples = [];
+      // Core-record identities follow the existing core-relationship rule:
+      // only tenant administrators may see which Members/Organisations are
+      // linked. Everyone else gets an anonymous count.
+      if (isAdmin && coreTables[kind]) {
+        const ids = items.slice(0, EXAMPLE_LIMIT).map((item) => item.record_id);
+        const { data: rows, error } = await db.from(coreTables[kind]).select('*')
+          .eq('tenant_id', tenantId).in('id', ids);
+        throwDb(error);
+        examples = (rows || []).map((row) => ({
+          record_id: row.id,
+          label: endpointLabel(kind, row).primary_label,
+        }));
+      }
+      blockers.push({ type: 'core_record', kind, singular_label: singular, plural_label: plural, count: items.length, examples });
+    }
+    return { groups, blockers, total: plan.dependents.length };
+  }
+
+  function dependentSummary(group) {
+    const names = group.examples.map((example) => example.label).filter(Boolean);
+    const noun = group.count === 1 ? group.singular_label : group.plural_label;
+    return `${group.count} ${noun}${names.length ? ` (${names.join(', ')}${group.count > names.length ? ', …' : ''})` : ''}`;
+  }
+
+  async function throwArchiveDependents(definition, record, { stale = false } = {}) {
+    const plan = await resolveArchiveDependents(record.id);
+    if (!plan.dependents.length && !plan.blockers.length) {
+      if (stale) {
+        throw new CustomObjectHttpError(409, 'The dependent records changed since they were reviewed. Review the archive again.', {
+          code: 'REQUIRED_DEPENDENTS',
+          stale: true,
+          record_id: record.id,
+          object_id: definition.id,
+          total: 0,
+          groups: [],
+          blockers: [],
+          cascade_token: plan.fingerprint,
+        });
+      }
+      throw new CustomObjectHttpError(409, 'A required relationship cannot lose its final active edge', { code: 'REQUIRED_RELATIONSHIP' });
+    }
+    const described = await describeArchiveDependents(plan);
+    const details = {
+      code: described.blockers.length ? 'REQUIRED_DEPENDENTS_BLOCKED' : 'REQUIRED_DEPENDENTS',
+      record_id: record.id,
+      object_id: definition.id,
+      total: described.total,
+      groups: described.groups,
+      blockers: described.blockers,
+      ...(stale ? { stale: true } : {}),
+      ...(described.blockers.length ? {} : { cascade_token: plan.fingerprint }),
+    };
+    if (described.blockers.length) {
+      const reasons = described.blockers.map((blocker) => blocker.type === 'permission'
+        ? `${dependentSummary(blocker)} that you do not have permission to archive`
+        : `${dependentSummary(blocker)} that cannot be archived automatically`);
+      throw new CustomObjectHttpError(
+        409,
+        `This ${definition.singular_label || 'record'} cannot be archived because other records require it: ${reasons.join('; ')}. Nothing was archived.`,
+        details,
+      );
+    }
+    throw new CustomObjectHttpError(
+      409,
+      stale
+        ? 'The dependent records changed since they were reviewed. Review the updated list and confirm again.'
+        : `Archiving this ${definition.singular_label || 'record'} will also archive ${described.groups.map(dependentSummary).join('; ')}. Confirm to archive them together.`,
+      details,
+    );
+  }
+
+  async function archiveRecordCascade(definition, before, body) {
+    const plan = await resolveArchiveDependents(before.id);
+    if (plan.blockers.length || !body?.cascade_token || body.cascade_token !== plan.fingerprint) {
+      await throwArchiveDependents(definition, before, { stale: !plan.blockers.length });
+    }
+    const described = plan.dependents.length ? await describeArchiveDependents(plan) : { blockers: [] };
+    if (described.blockers.length) await throwArchiveDependents(definition, before);
+    const { error } = await db.rpc('archive_custom_object_record_cascade', {
+      p_tenant_id: tenantId,
+      p_custom_object_id: definition.id,
+      p_record_id: before.id,
+      p_expected_fingerprint: body.cascade_token,
+      p_archived_by: currentActorReference,
+      p_archived_at: now(),
+      p_archive_reason: body?.archive_reason || null,
+    });
+    if (error) {
+      const diagnostic = `${error.code || ''} ${error.message || ''}`;
+      if (/CASCADE_STALE|CASCADE_BLOCKED/.test(diagnostic) || isRequiredRelationshipConflict(error)) {
+        await throwArchiveDependents(definition, before, { stale: /CASCADE_STALE/.test(diagnostic) });
+      }
+      if (
+        error.code === 'PGRST202'
+        || /archive_custom_object_record_cascade.*(schema cache|could not find|does not exist)/i.test(error.message || '')
+      ) {
+        throw new CustomObjectHttpError(503, 'Archiving dependent records together is unavailable until migration 202612030002_custom_object_record_cascade_archive.sql is applied.');
+      }
+      throwDb(error);
+    }
+    const archived = await one('custom_object_record', before.id, { custom_object_id: definition.id });
+    const definitions = await fields(definition.id);
+    return projectRecord(definition, archived, definitions, await fieldAccess(definition.id, definitions));
   }
 
   async function listRelationshipDefinitions(objectId, query) {

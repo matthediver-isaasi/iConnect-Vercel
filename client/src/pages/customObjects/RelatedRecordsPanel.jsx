@@ -17,6 +17,7 @@ import {
 } from "./relationshipApi";
 import { canEditDefinitionFrom, cardinalityLimitReached, contextualCreateEligibility, labelForSide, oppositeKindFor, relatedRecordPath, relationshipCreatePayload, relationshipFieldCanEdit, relationshipFieldUpdatePayload, relationshipFieldValue, relationshipFieldsForSide, relationshipLinkState, relationshipPanels, withRelationshipFieldValue } from "./relationshipHelpers";
 import { ContextualRecordCreateDialog } from "./ContextualRecordCreateDialog";
+import { ArchiveDependentsNotice, archiveCascadeBody, archiveDependentsBlocked, archiveDependentsFromError } from "./ArchiveDependentsNotice";
 import {
   compactPreviewColumns,
   relationshipCardColumnLayoutClasses,
@@ -207,6 +208,7 @@ function RelationshipPanel({
   }
   const [draggedColumn, setDraggedColumn] = useState(null);
   const [archiveTarget, setArchiveTarget] = useState(null);
+  const [archiveTargetDependents, setArchiveTargetDependents] = useState(null);
   const [requiredRelationship, setRequiredRelationship] = useState(null);
   const routes = routesFor(context, definition, editSide);
   const queryKey = ["record-relationships", context.kind, context.objectId, context.recordId, definition.id, editSide];
@@ -338,13 +340,17 @@ function RelationshipPanel({
     },
   });
   const archiveRelated = useMutation({
-    mutationFn: (target) => relationshipRequest(
+    mutationFn: ({ target, confirm = false }) => relationshipRequest(
       `/api/custom-objects/${target.object_id}/records/${target.record_id}`,
-      { method: "DELETE", body: JSON.stringify({ archive_reason: null }) },
+      { method: "DELETE", body: JSON.stringify(archiveCascadeBody(null, confirm ? archiveTargetDependents : null)) },
     ),
-    onSuccess: (_data, target) => {
-      toast.success(`${target.label} archived`);
+    onSuccess: (_data, { target }) => {
+      const cascaded = archiveTargetDependents?.total || 0;
+      toast.success(cascaded ? `${target.label} and ${cascaded} dependent record${cascaded === 1 ? "" : "s"} archived` : `${target.label} archived`);
       setArchiveTarget(null);
+      setArchiveTargetDependents(null);
+      qc.invalidateQueries({ queryKey: ["custom-object-records"] });
+      qc.invalidateQueries({ queryKey: ["custom-object-record"] });
       qc.invalidateQueries({ queryKey });
       qc.invalidateQueries({ queryKey: ["record-relationships"] });
       qc.invalidateQueries({ queryKey: ["related-record-definitions"] });
@@ -353,8 +359,19 @@ function RelationshipPanel({
       qc.invalidateQueries({ queryKey: ["custom-object-record", target.object_id, target.record_id] });
       qc.invalidateQueries({ queryKey: ["custom-objects"] });
     },
-    onError: (error) => toast.error(`Record could not be archived: ${error.message}`),
+    onError: (error) => {
+      const dependents = archiveDependentsFromError(error);
+      if (dependents) {
+        setArchiveTargetDependents(dependents);
+        return;
+      }
+      toast.error(`Record could not be archived: ${error.message}`);
+    },
   });
+  const closeArchiveTarget = () => {
+    setArchiveTarget(null);
+    setArchiveTargetDependents(null);
+  };
   const updateEdgeField = useMutation({
     mutationFn: ({ edge, field, value }) => relationshipRequest(
       routes.update(edge.relationship_id),
@@ -663,7 +680,7 @@ function RelationshipPanel({
           </DialogFooter>
         </DialogContent>
       </Dialog>
-      <Dialog open={Boolean(archiveTarget)} onOpenChange={(open) => { if (!open && !archiveRelated.isPending) setArchiveTarget(null); }}>
+      <Dialog open={Boolean(archiveTarget)} onOpenChange={(open) => { if (!open && !archiveRelated.isPending) closeArchiveTarget(); }}>
         <DialogContent>
           <DialogHeader>
             <DialogTitle>Archive {archiveTarget?.label}?</DialogTitle>
@@ -672,11 +689,12 @@ function RelationshipPanel({
           <p className="text-sm text-slate-600">
             This archives this {archiveTarget?.object_key === "member_organisation_assignment" ? "assignment" : "record"} and all relationship links incident to this record. The record and relationship history are retained. Member and Organisation records and the primary organisation remain unchanged, as do relationships between other records.{archiveTarget?.object_key === "member_organisation_assignment" ? " Existing Department links remain unchanged." : ""}
           </p>
+          <ArchiveDependentsNotice details={archiveTargetDependents} />
           <DialogFooter>
-            <Button variant="outline" disabled={archiveRelated.isPending} onClick={() => setArchiveTarget(null)}>Cancel</Button>
-            <Button variant="destructive" disabled={archiveRelated.isPending} onClick={() => archiveRelated.mutate(archiveTarget)}>
-              {archiveRelated.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}Archive record
-            </Button>
+            <Button variant="outline" disabled={archiveRelated.isPending} onClick={closeArchiveTarget}>Cancel</Button>
+            {!archiveDependentsBlocked(archiveTargetDependents) && <Button variant="destructive" disabled={archiveRelated.isPending} onClick={() => archiveRelated.mutate({ target: archiveTarget, confirm: Boolean(archiveTargetDependents) })}>
+              {archiveRelated.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}{archiveTargetDependents?.total ? `Archive all (${archiveTargetDependents.total + 1} records)` : "Archive record"}
+            </Button>}
           </DialogFooter>
         </DialogContent>
       </Dialog>

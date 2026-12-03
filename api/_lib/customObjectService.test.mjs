@@ -8946,3 +8946,224 @@ test('picker edge exclusion reads page two for every cardinality and routed side
       && call.type === 'order' && call.column === 'id'), `${cardinality}/${routedSide}`);
   }
 });
+function cascadeArchiveFixture({ canArchiveEquipment = true, plan = null, rpc = {} } = {}) {
+  const workforceObjectId = 'workforce-object';
+  const equipmentObjectId = 'equipment-object';
+  const defaultPlan = {
+    record_id: 'dept-1',
+    custom_object_id: objectId,
+    dependents: [
+      { record_id: 'wf-1', custom_object_id: workforceObjectId, parent_record_id: 'dept-1', depth: 1 },
+      { record_id: 'wf-2', custom_object_id: workforceObjectId, parent_record_id: 'dept-1', depth: 1 },
+      { record_id: 'eq-1', custom_object_id: equipmentObjectId, parent_record_id: 'dept-1', depth: 1 },
+    ],
+    blockers: [],
+    fingerprint: 'fingerprint-1',
+  };
+  const permissionRow = (customObjectId, canArchive = true) => ({
+    tenant_id: tenantId,
+    custom_object_id: customObjectId,
+    role_id: roleId,
+    can_view_records: true,
+    can_archive_records: canArchive,
+  });
+  const db = mockDb({
+    custom_object_definition: [
+      object({ singular_label: 'Department', plural_label: 'Departments' }),
+      object({ id: workforceObjectId, object_key: 'workforce_row', singular_label: 'Workforce row', plural_label: 'Workforce rows', primary_display_field_id: 'staff-field' }),
+      object({ id: equipmentObjectId, object_key: 'equipment', singular_label: 'Equipment item', plural_label: 'Equipment items', primary_display_field_id: 'equipment-field' }),
+    ],
+    preference_field: [
+      field({ id: 'staff-field', custom_object_id: workforceObjectId, name: 'staff_group', label: 'Staff group', field_type: 'text', is_required: false }),
+      field({ id: 'equipment-field', custom_object_id: equipmentObjectId, name: 'name', label: 'Name', field_type: 'text', is_required: false }),
+    ],
+    custom_object_role_permission: [
+      permissionRow(objectId),
+      permissionRow(workforceObjectId),
+      permissionRow(equipmentObjectId, canArchiveEquipment),
+    ],
+    member: [{ id: 'member-core', tenant_id: tenantId, first_name: 'Jane', last_name: 'Doe' }],
+    custom_object_record: [
+      { id: 'dept-1', tenant_id: tenantId, custom_object_id: objectId, archived_at: null, data: {} },
+      { id: 'wf-1', tenant_id: tenantId, custom_object_id: workforceObjectId, archived_at: null, data: { staff_group: 'Radiographer' } },
+      { id: 'wf-2', tenant_id: tenantId, custom_object_id: workforceObjectId, archived_at: null, data: { staff_group: 'Nurse' } },
+      { id: 'eq-1', tenant_id: tenantId, custom_object_id: equipmentObjectId, archived_at: null, data: { name: 'Gamma camera' } },
+    ],
+  }, {
+    custom_object_record_archive_dependents: { mockData: plan || defaultPlan },
+    archive_custom_object_record_cascade: { mockData: { record_id: 'dept-1', archived_record_ids: ['wf-1', 'wf-2', 'eq-1'] } },
+    ...rpc,
+  });
+  // The required-edge guard rejects a plain archive of a record with dependents.
+  const from = db.from.bind(db);
+  db.from = (table) => {
+    const query = from(table);
+    if (table !== 'custom_object_record') return query;
+    const update = query.update.bind(query);
+    query.update = (payload) => {
+      const updating = update(payload);
+      updating.single = async () => ({
+        data: null,
+        error: { code: '23514', message: 'A required relationship cannot lose its final active edge' },
+      });
+      return updating;
+    };
+    return query;
+  };
+  const rpcCalls = () => db.calls.filter((call) => call.type === 'rpc').map((call) => call.name);
+  return { db, rpcCalls };
+}
+
+test('archiving a record with required dependents returns a grouped preview and never cascades silently', async () => {
+  const { db, rpcCalls } = cascadeArchiveFixture();
+  const service = createCustomObjectService({ db, context: context() });
+  await assert.rejects(
+    () => service.updateRecord(objectId, 'dept-1', { archive_reason: null }, true),
+    (error) => {
+      assert.equal(error.status, 409);
+      assert.equal(error.details.code, 'REQUIRED_DEPENDENTS');
+      assert.equal(error.details.total, 3);
+      assert.equal(error.details.cascade_token, 'fingerprint-1');
+      assert.deepEqual(error.details.blockers, []);
+      assert.deepEqual(error.details.groups.map((group) => [group.plural_label, group.count]), [
+        ['Workforce rows', 2], ['Equipment items', 1],
+      ]);
+      assert.deepEqual(error.details.groups[0].examples.map((item) => item.label), ['Radiographer', 'Nurse']);
+      assert.match(error.message, /will also archive 2 Workforce rows \(Radiographer, Nurse\); 1 Equipment item \(Gamma camera\)/);
+      return true;
+    },
+  );
+  assert.equal(rpcCalls().includes('archive_custom_object_record_cascade'), false);
+});
+
+test('a confirmed cascade with the reviewed token archives through the transactional RPC', async () => {
+  const { db } = cascadeArchiveFixture();
+  const service = createCustomObjectService({ db, context: context() });
+  await service.updateRecord(objectId, 'dept-1', {
+    archive_reason: 'Closed', confirm_cascade: true, cascade_token: 'fingerprint-1',
+  }, true);
+  const call = db.calls.find((item) => item.type === 'rpc' && item.name === 'archive_custom_object_record_cascade');
+  assert.equal(call.args.p_tenant_id, tenantId);
+  assert.equal(call.args.p_custom_object_id, objectId);
+  assert.equal(call.args.p_record_id, 'dept-1');
+  assert.equal(call.args.p_expected_fingerprint, 'fingerprint-1');
+  assert.equal(call.args.p_archive_reason, 'Closed');
+  assert.equal(call.args.p_archived_by, 'member:member-1');
+});
+
+test('a stale cascade token or stale RPC result returns the refreshed preview without archiving', async () => {
+  const stale = cascadeArchiveFixture();
+  await assert.rejects(
+    () => createCustomObjectService({ db: stale.db, context: context() }).updateRecord(objectId, 'dept-1', {
+      confirm_cascade: true, cascade_token: 'old-fingerprint',
+    }, true),
+    (error) => {
+      assert.equal(error.status, 409);
+      assert.equal(error.details.code, 'REQUIRED_DEPENDENTS');
+      assert.equal(error.details.stale, true);
+      assert.equal(error.details.cascade_token, 'fingerprint-1');
+      return true;
+    },
+  );
+  assert.equal(stale.rpcCalls().includes('archive_custom_object_record_cascade'), false);
+
+  const raced = cascadeArchiveFixture({
+    rpc: { archive_custom_object_record_cascade: { code: 'PT409', message: 'CASCADE_STALE: dependent records changed since they were reviewed' } },
+  });
+  await assert.rejects(
+    () => createCustomObjectService({ db: raced.db, context: context() }).updateRecord(objectId, 'dept-1', {
+      confirm_cascade: true, cascade_token: 'fingerprint-1',
+    }, true),
+    (error) => error.status === 409 && error.details.stale === true && error.details.code === 'REQUIRED_DEPENDENTS',
+  );
+});
+
+test('missing archive permission on any dependent object blocks the whole cascade', async () => {
+  const { db, rpcCalls } = cascadeArchiveFixture({ canArchiveEquipment: false });
+  const service = createCustomObjectService({ db, context: context() });
+  for (const body of [{}, { confirm_cascade: true, cascade_token: 'fingerprint-1' }]) {
+    await assert.rejects(
+      () => service.updateRecord(objectId, 'dept-1', body, true),
+      (error) => {
+        assert.equal(error.status, 409);
+        assert.equal(error.details.code, 'REQUIRED_DEPENDENTS_BLOCKED');
+        assert.equal(Object.hasOwn(error.details, 'cascade_token'), false);
+        assert.deepEqual(error.details.blockers.map((blocker) => [blocker.type, blocker.object_id, blocker.count]), [
+          ['permission', 'equipment-object', 1],
+        ]);
+        assert.match(error.message, /1 Equipment item \(Gamma camera\) that you do not have permission to archive/);
+        return true;
+      },
+    );
+  }
+  assert.equal(rpcCalls().includes('archive_custom_object_record_cascade'), false);
+});
+
+test('core-record dependents are named blockers and cannot be confirmed', async () => {
+  const { db, rpcCalls } = cascadeArchiveFixture({
+    plan: {
+      dependents: [],
+      blockers: [{ kind: 'member', record_id: 'member-core', relationship_definition_id: 'def', parent_record_id: 'dept-1' }],
+      fingerprint: 'fingerprint-core',
+    },
+  });
+  // Non-admins only learn that a core record blocks the archive, never which one.
+  const service = createCustomObjectService({ db, context: context() });
+  for (const body of [{}, { confirm_cascade: true, cascade_token: 'fingerprint-core' }]) {
+    await assert.rejects(
+      () => service.updateRecord(objectId, 'dept-1', body, true),
+      (error) => {
+        assert.equal(error.details.code, 'REQUIRED_DEPENDENTS_BLOCKED');
+        assert.deepEqual(error.details.blockers.map((blocker) => [blocker.type, blocker.kind, blocker.count, blocker.examples]), [
+          ['core_record', 'member', 1, []],
+        ]);
+        assert.doesNotMatch(JSON.stringify(error.details), /member-core|Jane|Doe/);
+        assert.doesNotMatch(error.message, /Jane|Doe|member-core/);
+        assert.match(error.message, /1 Member that cannot be archived automatically/);
+        return true;
+      },
+    );
+  }
+  assert.equal(db.calls.some((call) => call.table === 'member'), false);
+  assert.equal(rpcCalls().includes('archive_custom_object_record_cascade'), false);
+
+  // Tenant administrators, who may already manage core relationships, see names.
+  const admin = createCustomObjectService({ db, context: context(), isAdmin: true });
+  await assert.rejects(
+    () => admin.updateRecord(objectId, 'dept-1', {}, true),
+    (error) => {
+      assert.deepEqual(error.details.blockers.map((blocker) => blocker.examples.map((item) => item.label)), [['Jane Doe']]);
+      assert.match(error.message, /1 Member \(Jane Doe\) that cannot be archived automatically/);
+      return true;
+    },
+  );
+  assert.equal(rpcCalls().includes('archive_custom_object_record_cascade'), false);
+});
+
+test('edge-only removal of a final required link still reports REQUIRED_RELATIONSHIP', async () => {
+  const db = mockDb({
+    custom_object_definition: [object()],
+    custom_object_relationship_definition: [{
+      id: 'req-def', tenant_id: tenantId, status: 'active', cardinality: 'many_to_one', is_required: true,
+      source_kind: 'custom_object', source_custom_object_id: objectId,
+      target_kind: 'custom_object', target_custom_object_id: objectId,
+    }],
+    custom_object_record: [
+      { id: 'child', tenant_id: tenantId, custom_object_id: objectId, archived_at: null, data: {} },
+      { id: 'parent', tenant_id: tenantId, custom_object_id: objectId, archived_at: null, data: {} },
+    ],
+    custom_object_relationship: [{
+      id: 'req-edge', tenant_id: tenantId, relationship_definition_id: 'req-def',
+      source_record_id: 'child', target_record_id: 'parent', archived_at: null,
+    }],
+  }, {
+    archive_custom_object_relationship: { code: '23514', message: 'A required relationship cannot lose its final active edge' },
+  });
+  await assert.rejects(
+    () => createCustomObjectService({ db, context: context(), isAdmin: true }).archiveRelationship(objectId, 'req-edge', {
+      routed_side: 'target', routed_record_id: 'parent',
+    }),
+    (error) => error.status === 409 && error.details.code === 'REQUIRED_RELATIONSHIP',
+  );
+  assert.equal(db.calls.some((call) => call.name === 'archive_custom_object_record_cascade'), false);
+});

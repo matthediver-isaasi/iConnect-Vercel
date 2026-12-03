@@ -192,3 +192,4 @@
 - [Cancellation ticket swap](cancellation-ticket-swap.md) — swap is no-finance, same-base-price only; nest plpgsql to_regclass guards (one expression is planned whole).
 - [Canvas aria-label roles](canvas-aria-label-roles.md) — labels on Canvas div/span need a role; labelled <header>/<footer> inside <main> need explicit landmark role.
 - [Organisation engagement policy](organisation-engagement-policy.md) — existing-data-first scope; unknown history stays unknown and the standalone report remains independent.
+- [Custom Object cascade archive](custom-object-cascade-archive.md) — confirmed preview+token only; current-set lock before definition locks; core blockers anonymous to non-admins.
