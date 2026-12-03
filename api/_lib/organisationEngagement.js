@@ -263,6 +263,40 @@ export async function loadEngagementRecognition(db, tenantId, members, period, o
     'Legacy organisation/member/engagement awards use assigned_date, not a competition outcome date. Speaker awards use awarded_at. Competition wins and shortlists are not attributed here: published projections contain display text, not verified typed recipient links and outcome dates. No unpublished decisions, judging evidence or name-based matches are read.');
 }
 
+export async function loadEngagementResources(db, tenantId, members, period) {
+  const selected = new Set(members.map(member => member.id));
+  // Recorded identifiers may be an email or member ID. Do not infer identity
+  // from names, or attribute an ambiguous email to a selected organisation.
+  const identities = new Map();
+  const allMembers = await engagementRows(() => db.from('member').select('id,email').eq('tenant_id', tenantId));
+  for (const member of allMembers) {
+    for (const key of unique([member.id, norm(member.email)].filter(Boolean))) {
+      if (!identities.has(key)) identities.set(key, new Set());
+      identities.get(key).add(member.id);
+    }
+  }
+  const views = (await engagementRows(() => db.from('resource_view')
+    .select('id,resource_id,user_identifier,is_member,viewed_at').eq('tenant_id', tenantId).eq('is_member', true)))
+    .flatMap(view => {
+      const candidates = [...(identities.get(norm(view.user_identifier)) || [])];
+      return candidates.length === 1 && selected.has(candidates[0]) && inEngagementPeriod(view.viewed_at, period)
+        ? [{ ...view, memberId: candidates[0] }] : [];
+    });
+  const resources = await engagementBatches(views.map(view => view.resource_id), ids => db.from('resource')
+    .select('id,title').eq('tenant_id', tenantId).in('id', ids));
+  const byId = new Map(resources.map(resource => [resource.id, resource]));
+  const rows = views.filter(view => byId.has(view.resource_id)).map(view => ({
+    id: view.id, title: byId.get(view.resource_id).title, date: view.viewed_at, memberIds: [view.memberId],
+    detail: 'Recorded resource view (not a verified download)',
+    href: `/Resources?resourceId=${encodeURIComponent(view.resource_id)}`,
+  })).sort((a, b) => (+new Date(b.date) - +new Date(a.date)) || a.id.localeCompare(b.id));
+  return engagementCategory(rows, [
+    metric('Recorded resource views', rows.length),
+    metric('Distinct resources viewed', unique(views.filter(view => byId.has(view.resource_id)).map(view => view.resource_id)).length),
+    metric('Members with recorded views', unique(rows.flatMap(row => row.memberIds)).length),
+  ], 'Recorded resource views, not downloads. The source retains one view per resource and recorded user identifier, not every repeat visit. Dates use the retained viewed_at timestamp. Only unambiguously identified, currently linked members and tenant-owned resources are included.');
+}
+
 export async function loadOrganisationEngagementCategories({ db, context, members, settings, period, organizationId, access = requireCrmListAccess }) {
   const tenantId = context.tenantId;
   const run = async (features, load) => {
@@ -274,16 +308,15 @@ export async function loadOrganisationEngagementCategories({ db, context, member
         error.status === 403 ? 'Your permissions do not allow this engagement source.' : 'This category failed to load. Retry; no zero or partial total has been substituted.');
     }
   };
-  const [events, groups, contributions, speaking, recognition, logins] = await Promise.all([
+  const [events, groups, contributions, speaking, recognition, resources] = await Promise.all([
     run(['events.event-report', 'events.event-details'], () => loadEngagementEvents(db, tenantId, members, period)),
     run(['membership.member-groups'], () => loadEngagementGroups(db, tenantId, members, settings)),
     run(['content.articles'], () => loadEngagementContributions(db, tenantId, members, period)),
     run(['events.speakers', 'events.event-details'], () => loadEngagementSpeaking(db, tenantId, members, period)),
     run(['events.speakers', 'membership.awards'], () => loadEngagementRecognition(db, tenantId, members, period, organizationId)),
-    run([], () => loadEngagementLogins(db, tenantId, members, period)),
+    run(['content.resources'], () => loadEngagementResources(db, tenantId, members, period)),
   ]);
-  return { events, groups, contributions, speaking, recognition, logins,
-    resources: unavailable('not_recorded', 'Downloads are not recorded by a verified individual download source. Resource views are separate records, not downloads, and are not included in these totals.') };
+  return { events, groups, contributions, speaking, recognition, resources };
 }
 
 export function paginateEngagement(rows, page = 1, pageSize = 50) {

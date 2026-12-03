@@ -16,3 +16,15 @@ member never logged in or participated.
 Never treat a purchaser as the attendee, an Awards applicant as the recipient,
 or an external speaker's name/email as a member link. Annual periods and CoP
 classification mappings require explicit tenant setup rather than conventions.
+
+The Organisation engagement dashboard should show last platform activity and
+omit login analytics. Resources may show existing recorded resource views,
+clearly labelled as views rather than downloads.
+
+**Why:** On 2026-12-03 the owner said last activity is more useful and that last
+login is not collected, and explicitly chose recorded resource views rather
+than adding download tracking.
+
+**How to apply:** Keep future dashboard changes within these evidence limits.
+Do not reintroduce a login card or imply that a view proves a download or every
+repeat visit. This decision does not authorize new tracking or backfills.

@@ -5,10 +5,11 @@ import { adminFetch } from "@/lib/adminFetch";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { EngagementMemberHeading, EngagementGroupSections } from "./OrganisationEngagementTables";
 
 const CATEGORY_META = [
   ["events", "Events"], ["groups", "Groups"], ["contributions", "Contributions"],
-  ["speaking", "Speaking"], ["recognition", "Recognition"], ["resources", "Resources"], ["logins", "Logins"],
+  ["speaking", "Speaking"], ["recognition", "Recognition"], ["resources", "Resources"],
 ];
 const PERIODS = [
   ["all", "All time"], ["current", "Current academic year"], ["previous", "Previous academic year"], ["custom", "Custom dates"],
@@ -20,6 +21,8 @@ function buildParams(filters, extra = {}) {
     includeDisabled: String(filters.includeDisabled),
     period: filters.period,
     page: String(filters.page),
+    sortBy: filters.memberSort.by,
+    sortDirection: filters.memberSort.direction,
     ...extra,
   });
   if (filters.period === "custom") {
@@ -130,7 +133,7 @@ function CategorySection({ category, title, payload, loading, error, retry, page
               <dd className="mt-1 font-mono text-xl font-semibold text-slate-900">{metric.value == null ? "Not recorded" : metric.value}</dd>
             </div>)}
           </dl>}
-          <div className="overflow-x-auto" tabIndex={0} role="region" aria-label={`${title} records`}>
+          {category === "groups" ? <EngagementGroupSections groups={rows} /> : <div className="overflow-x-auto" tabIndex={0} role="region" aria-label={`${title} records`}>
             <table className="w-full min-w-[620px] text-left text-sm">
               <thead className="bg-slate-50 text-xs uppercase tracking-wide text-slate-500"><tr>
                 <th className="px-5 py-3 font-semibold">Record</th><th className="px-5 py-3 font-semibold">Date</th><th className="px-5 py-3 font-semibold">Members</th><th className="px-5 py-3 font-semibold">Details</th>
@@ -145,8 +148,8 @@ function CategorySection({ category, title, payload, loading, error, retry, page
                 {!rows.length && <tr><td colSpan="4" className="px-5 py-5 text-slate-600">No recorded rows in this view.</td></tr>}
               </tbody>
             </table>
-          </div>
-          {(payload.total != null || rows.length >= 50) && <Pagination page={payload.page || page} pageSize={payload.pageSize || 50} total={payload.total ?? rows.length} onChange={onPage} />}
+          </div>}
+          {(payload.total != null || rows.length >= 50) && <Pagination page={payload.page || page} pageSize={payload.pageSize || 50} total={payload.total ?? rows.length} onChange={onPage} label={category === "groups" ? "groups" : ""} />}
           {selectedMember && <p className="border-t border-slate-100 px-5 py-3 text-xs text-slate-500">Showing records linked to this member in the current organisation.</p>}
         </CardContent>}
   </Card>;
@@ -244,9 +247,15 @@ export function OrganisationEngagementPanel({ organizationId, tenantId, viewerId
   const [memberId, setMemberId] = useState("");
   const [showSettings, setShowSettings] = useState(false);
   const [categoryPages, setCategoryPages] = useState({});
-  const filters = useMemo(() => ({ organizationId, tenantId, viewerId, includeDisabled, period, ...customDates, page, memberId }), [organizationId, tenantId, viewerId, includeDisabled, period, customDates, page, memberId]);
+  const [memberSort, setMemberSort] = useState({ by: "name", direction: "asc" });
+  const sortMembers = (by) => {
+    setPage(1);
+    setCategoryPages({});
+    setMemberSort(old => ({ by, direction: old.by === by && old.direction === "asc" ? "desc" : "asc" }));
+  };
+  const filters = useMemo(() => ({ organizationId, tenantId, viewerId, includeDisabled, period, ...customDates, page, memberId, memberSort }), [organizationId, tenantId, viewerId, includeDisabled, period, customDates, page, memberId, memberSort]);
   const customInvalid = period === "custom" && (!customDates.startDate || !customDates.endDate || customDates.startDate > customDates.endDate);
-  const queryKey = ["organisation-engagement", tenantId, viewerId, organizationId, includeDisabled, period, customDates.startDate, customDates.endDate, page, memberId];
+  const queryKey = ["organisation-engagement", tenantId, viewerId, organizationId, includeDisabled, period, customDates.startDate, customDates.endDate, page, memberId, memberSort.by, memberSort.direction];
   const query = useQuery({
     queryKey,
     enabled: !!organizationId && !customInvalid,
@@ -320,18 +329,20 @@ export function OrganisationEngagementPanel({ organizationId, tenantId, viewerId
         <CardContent className="p-0">
           <div className="overflow-x-auto" tabIndex={0} role="region" aria-label="Engagement members"><table className="w-full min-w-[760px] text-left text-sm">
             <thead className="bg-slate-50 text-xs uppercase tracking-wide text-slate-500"><tr>
-              <th className="px-5 py-3 font-semibold">Member</th><th className="px-5 py-3 font-semibold">Account</th><th className="px-5 py-3 font-semibold">Last platform activity</th><th className="px-5 py-3 font-semibold">Last recorded tenant login</th><th className="px-5 py-3 font-semibold">Registrations</th><th className="px-5 py-3 font-semibold">Attendances</th><th className="px-5 py-3 font-semibold">Activity</th>
+              {[["name", "Member"], ["enabled", "Account"], ["lastActivity", "Last platform activity"], ["registrations", "Registrations"], ["attendances", "Attendances"]].map(([field, label]) =>
+                <EngagementMemberHeading key={field} field={field} label={label} sort={memberSort} onSort={sortMembers} />)}
+              <th className="px-5 py-3 font-semibold">Activity</th>
             </tr></thead>
             <tbody className="divide-y divide-slate-100">{memberRows.map((member) => <tr key={member.id} className="hover:bg-[#f8faf9]">
               <td className="px-5 py-3">
                 <button type="button" onClick={() => onOpenMember?.(member.id)} className="font-medium text-teal-900 underline decoration-teal-300 underline-offset-2 hover:text-teal-950 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-800">{member.name || `Member ${member.id}`}</button>
               </td>
               <td className="px-5 py-3"><Badge variant="outline" className={member.enabled ? "border-teal-300 bg-teal-50 text-teal-800" : "border-slate-300 bg-slate-100 text-slate-600"}>{member.enabled ? "Enabled" : "Disabled"}</Badge></td>
-              <td className="px-5 py-3 text-slate-600">{formatDate(member.lastActivity)}</td><td className="px-5 py-3 text-slate-600">{categories.logins?.state === "error" ? "Failed to load" : categories.logins?.state === "restricted" ? "Access restricted" : formatDate(member.lastLogin)}</td>
+              <td className="px-5 py-3 text-slate-600">{formatDate(member.lastActivity)}</td>
               <td className="px-5 py-3 font-mono text-slate-700">{member.registrations ?? "Not recorded"}</td><td className="px-5 py-3 font-mono text-slate-700">{member.attendances ?? "Not recorded"}</td>
               <td className="px-5 py-3"><Button variant={String(memberId) === String(member.id) ? "default" : "outline"} size="sm" onClick={() => { setCategoryPages({}); setMemberId(String(member.id) === String(memberId) ? "" : String(member.id)); setPage(1); }}>{String(memberId) === String(member.id) ? "Focused" : "View activity"}</Button></td>
             </tr>)}
-            {!memberRows.length && <tr><td colSpan="7" className="px-5 py-8 text-center text-slate-600">No currently linked members match these filters.</td></tr>}
+            {!memberRows.length && <tr><td colSpan="6" className="px-5 py-8 text-center text-slate-600">No currently linked members match these filters.</td></tr>}
             </tbody>
           </table></div>
           <Pagination page={data.members?.page || page} pageSize={data.members?.pageSize || 50} total={data.members?.total || 0} onChange={(next) => setPage(next)} />
@@ -355,7 +366,7 @@ function CategoryDetail({ category, title, initialPayload, filters, tenantId, pa
   const shouldFetch = page > 1;
   const params = buildParams(filters, { category, detailPage: String(page) });
   const query = useQuery({
-    queryKey: ["organisation-engagement-category", tenantId, filters.viewerId, filters.organizationId, filters.includeDisabled, filters.period, filters.startDate, filters.endDate, filters.memberId, category, page],
+    queryKey: ["organisation-engagement-category", tenantId, filters.viewerId, filters.organizationId, filters.includeDisabled, filters.period, filters.startDate, filters.endDate, filters.memberId, filters.memberSort.by, filters.memberSort.direction, category, page],
     enabled: shouldFetch,
     queryFn: () => getJson(`/api/crm/organisation-engagement?${params}`, tenantId),
   });

@@ -1,4 +1,5 @@
 import { supabase } from '../_lib/database.js';
+import { sortEngagementMembers, orderEngagementCategory } from '../_lib/organisationEngagementOrdering.js';
 import { getTenantContext, hasAdminAccess } from '../_lib/tenantContext.js';
 import { requireCrmListAccess } from '../_lib/crmListAccess.js';
 import {
@@ -75,13 +76,12 @@ export function createOrganisationEngagementHandler(deps = {}) {
         registrations.set(id, (registrations.get(id) || 0) + 1);
         if (row.attendance === 'attended') attendances.set(id, (attendances.get(id) || 0) + 1);
       }
-      const memberRows = members.map(m => ({
+      const memberRows = sortEngagementMembers(members.map(m => ({
         id: m.id, name: [m.first_name, m.last_name].filter(Boolean).join(' ') || 'Unnamed member',
         enabled: engagementEnabled(m), lastActivity: m.last_activity || null,
-        lastLogin: categories.logins.latestByMember?.[m.id] || null,
         registrations: ['available', 'empty'].includes(categories.events.state) ? registrations.get(m.id) || 0 : null,
         attendances: ['available', 'empty'].includes(categories.events.state) ? attendances.get(m.id) || 0 : null,
-      }));
+      })), query.sortBy, query.sortDirection);
       const names = new Map(memberRows.map(m => [m.id, m.name]));
       const knownCategories = Object.keys(categories);
       if (query.category && !knownCategories.includes(query.category)) throw engagementError('Invalid engagement category', 400);
@@ -89,8 +89,8 @@ export function createOrganisationEngagementHandler(deps = {}) {
         const rows = query.memberId ? category.rows.filter(r => r.memberIds.includes(query.memberId)) : category.rows;
         // Do not leak unrequested identities through internal lookup maps.
         delete category.latestByMember;
-        const paginated = paginateEngagement(rows, query.category === key ? detailPage : 1);
-        paginated.rows = paginated.rows.map(row => ({ ...row, memberNames: row.memberIds.map(id => names.get(id) || 'Member') }));
+        const namedRows = rows.map(row => ({ ...row, memberNames: row.memberIds.map(id => names.get(id) || 'Member') }));
+        const paginated = paginateEngagement(orderEngagementCategory(key, namedRows), query.category === key ? detailPage : 1);
         Object.assign(category, paginated);
         if (query.memberId) {
           // Organisation totals are not member-specific metrics.

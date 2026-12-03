@@ -6,7 +6,7 @@ import { __setRoleAccessOverlayForTests } from '../_lib/roleVisibility.js';
 import { createOrganisationEngagementHandler } from './organisation-engagement.js';
 import {
   loadEngagementEvents, loadEngagementContributions, loadEngagementGroups, loadEngagementSpeaking,
-  loadEngagementRecognition, engagementEligible, engagementAttendee,
+  loadEngagementRecognition, loadEngagementLogins, engagementEligible, engagementAttendee,
 } from '../_lib/organisationEngagement.js';
 import {
   engagementRows, organisationEngagementPeriod, validateDashboardSettings, inEngagementPeriod,
@@ -97,7 +97,7 @@ test('every organisation and member-derived source is tenant-scoped and returned
   }
   assert.equal(JSON.stringify(res.body).includes('@example.test'), false);
   assert.equal(JSON.stringify(res.body).includes('Foreign organisation'), false);
-  assert.equal(res.body.categories.logins.latestByMember, undefined);
+  assert.equal(res.body.categories.logins, undefined);
 });
 test('confirmed registrations and attendance distinguish booker, attendee, pending and cancellation across event types', async () => {
   const db = engagementFixture(); populateEvents(db);
@@ -140,8 +140,10 @@ test('disabled filter applies to all member-derived numerators, denominators, de
 test('unavailable login evidence is not never-logged-in and latest activity is never treated as authentication', async () => {
   const db = engagementFixture(); db.fail.member_lifecycle_login_evidence = 'PGRST205';
   const res = await request(db);
-  assert.equal(res.body.categories.logins.state, 'not_recorded');
-  assert.equal(res.body.members.rows[0].lastLogin, null);
+  assert.equal(res.body.categories.logins, undefined);
+  assert.equal(res.body.members.rows[0].lastLogin, undefined);
+  assert.equal(res.body.members.rows[0].lastActivity, '2026-05-01T12:00:00Z');
+  assert.equal(db.calls.some(call => call.table === 'member_lifecycle_login_evidence'), false);
   const stamps = (await request(db, { view: 'timestamps', includeDisabled: 'true' })).body;
   assert.equal(stamps.label, 'Last platform activity');
   assert.equal(stamps.rows[0].timestamp, '2026-05-01T12:00:00Z');
@@ -150,17 +152,17 @@ test('unavailable login evidence is not never-logged-in and latest activity is n
 test('genuine tenant login evidence has accurate selected-member denominators and unknown historical absence', async () => {
   const db = engagementFixture();
   db.tables.member_lifecycle_login_evidence.push({ id: eid(200), tenant_id: tenant, member_id: eid(20), source: 'password', occurred_at: '2026-05-02T10:00:00Z' });
-  const res = await request(db, { includeDisabled: 'true' });
-  const metrics = res.body.categories.logins.metrics;
+  const result = await loadEngagementLogins(db, tenant, members(db), all);
+  const metrics = result.metrics;
   assert.equal(metrics.find(m => m.label.startsWith('Members with recorded')).value, 1);
   assert.equal(metrics.find(m => m.label.startsWith('Recorded-login percentage')).value, 50);
   assert.equal(metrics.find(m => m.label.startsWith('Never logged')).value, null);
   const stamps = (await request(db, { view: 'timestamps', includeDisabled: 'true' })).body;
   assert.equal(stamps.label, 'Last login');
   assert.equal(stamps.rows.find(m => m.id === eid(21)).timestamp, null);
-  const period = await request(db, { period: 'custom', startDate: '2026-06-01', endDate: '2026-06-30' });
-  assert.equal(period.body.categories.logins.total, 0);
-  assert.equal(period.body.members.rows[0].lastLogin, '2026-05-02T10:00:00Z');
+  const period = await loadEngagementLogins(db, tenant, members(db), { start: '2026-06-01', end: '2026-06-30' });
+  assert.equal(period.rows.length, 0);
+  assert.equal(period.latestByMember[eid(20)], '2026-05-02T10:00:00Z');
 });
 test('source restrictions and category failures are not successful zeros and have no affected detail reads', async () => {
   const db = engagementFixture(); db.tables.role[0].excluded_features = ['events.event-report'];
@@ -257,7 +259,7 @@ test('recognition retains legacy organisation/member awards and never reads conf
 });
 test('resources clearly state downloads are not recorded, never views-as-downloads', async () => {
   const result = (await request(engagementFixture())).body.categories.resources;
-  assert.equal(result.state, 'not_recorded'); assert.equal(result.metrics.length, 0);
+  assert.equal(result.state, 'empty'); assert.equal(result.metrics[0].value, 0);
   assert.match(result.message, /not downloads/);
 });
 test('member detail category totals paginate and cannot return other members or organisation-only recognition', async () => {

@@ -14,7 +14,7 @@ const origin = 'http://organisation-engagement.fixture.test';
 let script, parentScript, stylesheet;
 test.beforeAll(async () => {
   const config = loadConfig(path.resolve('tailwind.config.ts'));
-  config.content = ['client/src/components/crm/OrganisationEngagementTab.jsx', 'client/src/components/crm/OrganisationMemberTimestamps.jsx',
+  config.content = ['client/src/components/crm/OrganisationEngagementTab.jsx', 'client/src/components/crm/OrganisationEngagementTables.jsx', 'client/src/components/crm/OrganisationMemberTimestamps.jsx',
     'client/src/components/ui/{button,card,badge,tabs}.jsx'];
   stylesheet = (await postcss([tailwindcss(config)]).process(readFileSync('client/src/index.css', 'utf8'), { from: path.resolve('client/src/index.css') })).css;
   const result = await build({
@@ -138,7 +138,9 @@ test('CRM tab integration remains gated and the standalone report stays independ
   const fixture = await mount(page);
   await expect(page.getByRole('tab', { name: 'Engagement', exact: true })).toHaveAttribute('aria-selected', 'true');
   await expect(page.getByText('Confirmed attendance', { exact: false }).first()).toBeVisible();
-  await expect(page.getByText(/Downloads are not recorded by a verified/).first()).toBeVisible();
+  await expect(page.getByText(/Recorded resource views, not downloads/).first()).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Logins', exact: true })).toHaveCount(0);
+  await expect(page.getByRole('columnheader', { name: 'Last recorded tenant login', exact: true })).toHaveCount(0);
   await expect(page.getByRole('option', { name: 'Current academic year' })).toBeDisabled();
   expect(fixture.unexpected).toEqual([]); expect(fixture.errors).toEqual([]);
   await page.screenshot({ path: '/tmp/organisation-engagement-desktop.jpg' });
@@ -197,10 +199,85 @@ test('invalid custom ranges hide old data and do not issue invalid API requests'
 test('source failures and unavailable history are distinct and retry restores the source', async ({ page }) => {
   const { db } = await mount(page, { prepare(db) { db.fail.booking = 'XX000'; db.fail.member_lifecycle_login_evidence = 'PGRST205'; } });
   await expect(page.getByText('Source unavailable', { exact: true })).toBeVisible();
-  await expect(page.getByText(/Tenant-specific successful-login evidence is not installed/).first()).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Logins', exact: true })).toHaveCount(0);
   delete db.fail.booking;
   await page.getByRole('button', { name: 'Retry source', exact: true }).click();
   await expect(page.getByRole('link', { name: /Simple fixture event/ })).toBeVisible();
+});
+
+test('Resources shows recorded views and member focus without inventing downloads', async ({ page }) => {
+  const { calls, errors } = await mount(page, { prepare(db) {
+    db.tables.resource.push({ id: eid(500), tenant_id: eid(1), title: 'A recorded resource' });
+    db.tables.resource_view.push({ id: eid(501), tenant_id: eid(1), resource_id: eid(500),
+      user_identifier: 'member20@example.test', is_member: true, viewed_at: '2026-05-03T12:00:00Z' });
+  } });
+  const resources = category(page, 'Resources');
+  await expect(resources.getByRole('link', { name: /A recorded resource/ })).toHaveAttribute('href', `/Resources?resourceId=${eid(500)}`);
+  await expect(resources.getByText('Recorded resource views', { exact: true })).toBeVisible();
+  await expect(resources.getByText('Member 20 Fixture', { exact: true })).toBeVisible();
+  await expect(resources.getByText('Recorded resource view (not a verified download)', { exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'View activity', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Member activity detail', exact: true })).toBeVisible();
+  await expect(category(page, 'Resources').getByRole('link', { name: /A recorded resource/ })).toBeVisible();
+  expect(calls.at(-1).query.memberId).toBe(eid(20));
+  expect(errors).toEqual([]);
+});
+
+test('Groups renders alphabetical group sections and alphabetically ordered members', async ({ page }) => {
+  await mount(page, { prepare(db) {
+    db.tables.member[0].first_name = 'Zoe';
+    db.tables.member.push(db.member(25, { first_name: 'Amy' }));
+    db.tables.system_settings.push({ id: eid(600), tenant_id: eid(1), setting_key: 'crm_organisation_engagement',
+      setting_value: JSON.stringify({ version: 1, revision: 'fixture', academicStart: null, copClassificationIds: [eid(40)] }) });
+    for (const [i, name] of [[0, 'Zebra group'], [1, 'Alpha group']]) {
+      db.tables.member_group.push({ id: eid(700 + i), tenant_id: eid(1), classification_id: eid(40), name, is_active: true });
+      for (const [j, id] of [eid(20), eid(25)].entries()) db.tables.member_group_assignment.push({
+        id: eid(800 + i * 2 + j), tenant_id: eid(1), group_id: eid(700 + i), member_id: id, group_role: 'Member',
+      });
+    }
+  } });
+  await expect(category(page, 'Groups').getByRole('heading', { level: 4 })).toHaveText(['Alpha group (opens in a new tab)', 'Zebra group (opens in a new tab)']);
+  for (const group of ['Alpha group', 'Zebra group']) {
+    const section = page.getByRole('region', { name: `${group} group members`, exact: true });
+    await expect(section.locator('li > span:first-child')).toHaveText(['Amy Fixture', 'Zoe Fixture']);
+  }
+});
+
+test('Events uses descending event dates, including additional category pages', async ({ page }) => {
+  await mount(page, { prepare(db) {
+    for (let i = 0; i < 56; i++) {
+      db.tables.event.push({ id: eid(1000 + i), tenant_id: eid(1), title: `Dated event ${i}`,
+        start_date: new Date(Date.UTC(2026, 5, i + 1)).toISOString(), status: 'published', speaker_ids: [] });
+      db.tables.booking.push({ id: eid(2000 + i), tenant_id: eid(1), event_id: eid(1000 + i),
+        attendee_email: 'member20@example.test', status: 'confirmed' });
+    }
+  } });
+  const events = category(page, 'Events');
+  await expect(events.locator('tbody tr').first()).toContainText('Dated event 55');
+  await events.getByRole('button', { name: 'Next page' }).click();
+  await expect(events.locator('tbody tr').first()).toContainText('Dated event 5');
+  await expect(events.locator('tbody tr').last()).toContainText('Simple fixture event');
+});
+
+test('Members sorting is accessible, server-wide and resets paging when direction changes', async ({ page }) => {
+  const { calls, errors } = await mount(page, { prepare(db) {
+    db.tables.member.push(...Array.from({ length: 60 }, (_, i) => db.member(3000 + i, { first_name: `Person ${60 - i}` })));
+  } });
+  const members = page.getByRole('region', { name: 'Engagement members' }).locator('..');
+  await expect(members.getByRole('columnheader').first()).toHaveAttribute('aria-sort', 'ascending');
+  await members.getByRole('button', { name: 'Next page' }).click();
+  await expect(members.getByText('Page 2 of 2')).toBeVisible();
+  await members.getByRole('button', { name: 'Sort Member descending', exact: true }).click();
+  await expect(members.getByText('Page 1 of 2')).toBeVisible();
+  await expect(members.locator('tbody tr').first()).toContainText('Person 60 Fixture');
+  for (const label of ['Account', 'Last platform activity', 'Registrations', 'Attendances']) {
+    await members.getByRole('button', { name: `Sort ${label} ascending`, exact: true }).click();
+    await expect(members.getByRole('button', { name: `Sort ${label} descending`, exact: true })).toBeVisible();
+    await members.getByRole('button', { name: `Sort ${label} descending`, exact: true }).click();
+    await expect(members.getByRole('button', { name: `Sort ${label} ascending`, exact: true })).toBeVisible();
+  }
+  expect(calls.some(call => call.query.sortBy === 'attendances' && call.query.sortDirection === 'desc' && call.query.page === '1')).toBe(true);
+  expect(errors).toEqual([]);
 });
 test('the Members timestamp uses platform activity without login evidence, never a false never-login date', async ({ page }) => {
   await mount(page, { prepare(db) { db.fail.member_lifecycle_login_evidence = 'PGRST205'; } });

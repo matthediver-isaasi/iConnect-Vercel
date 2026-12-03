@@ -23,7 +23,7 @@ export function engagementFixture() {
     complex_event: [{ id: eid(51), tenant_id, title: 'Complex fixture event', start_date: '2026-05-11', status: 'published' }],
     booking: [], complex_event_booking: [], attendance_current_outcome: [], attendance_target: [],
     complex_event_session: [], complex_event_session_checkin: [], event_agenda_item: [],
-    blog_post: [], blog_post_author: [], speaker: [], speaker_award_history: [],
+    blog_post: [], blog_post_author: [], speaker: [], speaker_award_history: [], resource: [], resource_view: [],
     offline_award: [], offline_award_assignment: [], engagement_award: [], engagement_award_assignment: [],
     organisation_award: [], organisation_award_assignment: [],
   };
