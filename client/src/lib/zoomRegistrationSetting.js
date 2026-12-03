@@ -39,9 +39,11 @@ export function linkedZoomRegistrationRequired({ meetings = [], webinars = [], z
 export const REGISTRATION_OFF_ATTENDANCE_WARNING =
   'This Zoom meeting does not require registration, so Zoom will not report most attendees’ emails. '
   + 'Attendance cannot be matched to bookings automatically; an administrator will have to link each '
-  + 'participant in the Event Registration Report. For a meeting linked to the whole event, turn on '
-  + 'Require Registration in Zoom Provisioning (bookers are then registered with Zoom automatically). '
-  + 'Agenda-item meetings do not yet register bookers, so leave those unchanged.';
+  + 'participant in the Event Registration Report. To fix this, turn on Require Registration in Zoom '
+  + 'Provisioning: bookers are then registered with Zoom automatically, whether the meeting is linked '
+  + 'to the whole event or to an agenda item. For an agenda-item meeting, only bookings confirmed after '
+  + 'registration is turned on are registered; anyone who booked earlier would need to register in Zoom '
+  + 'themselves, so turn it on before bookings open.';
 
 /**
  * Registration setting for a complex-event session's Zoom meeting/webinar.

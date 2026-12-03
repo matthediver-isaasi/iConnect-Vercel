@@ -29,7 +29,8 @@ import {
   buildCancellationEmail,
   CANCELLATION_FLOW_EVENT_DELETED,
 } from './cancellationEmail.js';
-import { cancelZoomRegistrant, resolveEventZoomWebinar } from './zoomClient.js';
+import { cancelZoomRegistrant, resolveEventZoomWebinar, getZoomAccessTokenForTenant } from './zoomClient.js';
+import { cancelBookingAgendaZoom } from './bookingAgendaZoom.js';
 import Stripe from 'stripe';
 import { captureCancellationCredits, prepareCancellationCredits } from './bookingCreditEvidence.js';
 import { assertLegacyFunnelReversalAllowed } from './eventFunnelReversalBoundary.js';
@@ -238,6 +239,13 @@ export async function cancelBooking({
           }
         } catch (err) {
           console.error(`${LP} Zoom cancel error:`, err.message);
+        }
+        try {
+          const agendaZoom = await cancelBookingAgendaZoom(supabase, { id: booking.event_id, tenant_id: tenantId },
+            [{ ...booking, tenant_id: booking.tenant_id ?? tenantId }], getZoomAccessTokenForTenant);
+          if (agendaZoom.some(result => !result.success)) console.error(`${LP} Agenda Zoom cancellation needs reconciliation`);
+        } catch {
+          console.error(`${LP} Agenda Zoom cancellation needs reconciliation`);
         }
       }
     }

@@ -4,7 +4,8 @@ import { sendEmail } from '../_lib/emailService.js';
 import { buildInboxDelivery } from '../_lib/transactionalInbox.js';
 import { getAccountingProvider } from '../_lib/accountingProvider.js';
 import { sendConfirmationEmailsFromTemplate } from '../_lib/eventConfirmationEmail.js';
-import { cancelZoomRegistrant, registerZoomWebinarAttendee, resolveEventZoomWebinar } from '../_lib/zoomClient.js';
+import { cancelZoomRegistrant, registerZoomWebinarAttendee, resolveEventZoomWebinar, getZoomAccessTokenForTenant } from '../_lib/zoomClient.js';
+import { changeBookingAgendaZoomAttendee } from '../_lib/bookingAgendaZoom.js';
 import { BOOKING_SOURCE_COMPLEX, isComplexSource, normalizeComplexBooking, getBookingTable, swapComplexEventZoomRegistrations } from '../_lib/bookingLookup.js';
 
 export default async function handler(req, res) {
@@ -273,6 +274,20 @@ export default async function handler(req, res) {
           }
         } catch (err) {
           console.error(`[TransferRequest] Zoom swap error (non-blocking):`, err.message);
+        }
+        // Training agenda-item meetings/webinars with registration on: cancel the
+        // original attendee and register the new one. Personal agenda links are
+        // resolved from Zoom when the confirmation email is rendered.
+        try {
+          const agendaZoom = await changeBookingAgendaZoomAttendee(supabase, { id: eventData.id, tenant_id: tenantId }, {
+            ...booking, tenant_id: booking.tenant_id ?? tenantId, attendee_email: targetMember.email,
+            attendee_first_name: targetMember.first_name, attendee_last_name: targetMember.last_name,
+          }, originalAttendeeEmail, getZoomAccessTokenForTenant);
+          if ([...agendaZoom.cancelled, ...agendaZoom.registered].some(result => !result.success)) {
+            console.error('[TransferRequest] Agenda Zoom attendee change needs reconciliation');
+          }
+        } catch {
+          console.error('[TransferRequest] Agenda Zoom attendee change needs reconciliation');
         }
       }
     }

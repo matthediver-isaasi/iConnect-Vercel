@@ -1861,6 +1861,12 @@ const functionHandlers = {
       zoomRegistrationResults.push(...await registerBookingZoomMeeting(
         supabase, event, createdBookings, getZoomAccessTokenForTenant));
     }
+    // Training agenda-item meetings/webinars with registration on (Zoom setting).
+    if (registrationMode === 'self' || registrationMode === 'colleagues') {
+      const { registerBookingAgendaZoom } = await import('../_lib/bookingAgendaZoom.js');
+      const agendaZoom = await registerBookingAgendaZoom(supabase, event, createdBookings, getZoomAccessTokenForTenant);
+      if (agendaZoom.some(result => !result.success)) console.error('[createBooking] Agenda Zoom registration needs reconciliation');
+    }
     if (!event.zoom_meeting_id && eventIsZoom && matchingWebinar && (registrationMode === 'self' || registrationMode === 'colleagues')) {
       for (const attendee of (attendees || [])) {
         const result = await registerWithZoom(matchingWebinar, {
@@ -3429,6 +3435,13 @@ const functionHandlers = {
       const { registerBookingZoomMeeting } = await import('../_lib/bookingZoomMeeting.js');
       zoomRegistrationResults = await registerBookingZoomMeeting(
         supabase, event, createdBookings, getZoomAccessTokenForTenant);
+    }
+    // Training agenda-item meetings/webinars with registration on (Zoom setting).
+    // Kept separate from zoomRegistrationResults: those carry the whole-event join URL.
+    {
+      const { registerBookingAgendaZoom } = await import('../_lib/bookingAgendaZoom.js');
+      const agendaZoom = await registerBookingAgendaZoom(supabase, event, createdBookings, getZoomAccessTokenForTenant);
+      if (agendaZoom.some(result => !result.success)) console.error('[createOneOffEventBooking] Agenda Zoom registration needs reconciliation');
     }
     if (event.zoom_webinar_id && !event.zoom_meeting_id) {
       console.log('[createOneOffEventBooking] Event has zoom_webinar_id:', event.zoom_webinar_id);

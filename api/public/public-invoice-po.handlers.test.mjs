@@ -73,7 +73,7 @@ function fixture({ enabled = true, member = null, memberEmail = null, free = fal
     booking: [], complex_event_booking: [], member: memberEmail ? [{ id: 'member-email', email: memberEmail, tenant_id: 'tenant-a', status: 'active' }] : [],
     system_settings: [{ tenant_id: 'tenant-a', setting_key: 'xero_invoice_enabled', setting_value: 'true' }],
     event_email: [], scheduled_email: [], complex_event_session: [], organization: [],
-    public_ticket_member_link: [], invoicing_address_private: [],
+    public_ticket_member_link: [], invoicing_address_private: [], event_agenda_item: [],
   };
   const calls = [];
   const paymentIntent = {

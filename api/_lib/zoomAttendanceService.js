@@ -11,6 +11,7 @@ import { agendaScheduledEndAt } from './attendanceSchedule.js';
 import { legacyBookingMatch } from './attendanceMatching.js';
 import { fetchZoomAttendanceRegistrants, createZoomAttendanceMatcher } from './zoomAttendanceIdentity.js';
 import { zoomAttendanceIntervalIdentities } from './zoomAttendanceIntervalIdentity.js';
+import { agendaIdentityBookings } from './bookingAgendaZoom.js';
 import { resolveZoomApiId } from './zoomTargetResolution.js';
 import {
   applyManualAttendanceLinks,
@@ -284,9 +285,15 @@ export async function syncAttendanceForMeeting({
     return { success: false, pending, error, participantCount: 0, matchedCount: 0, unmatchedCount: 0 };
   }
 
-  const { identityBookings, bookings } = await matchParticipantsToBookings(
+  const matched = await matchParticipantsToBookings(
     tenantId, eventId, isComplexEvent, participants,
   );
+  const { bookings } = matched;
+  const identityBookings = agendaItemId && !isComplexEvent
+    ? await agendaIdentityBookings(supabase, tenantId, agendaItemId, {
+      kind: zoomType === 'webinar' ? 'webinars' : 'meetings', providerId: String(zoomMeetingId),
+    }, matched.identityBookings)
+    : matched.identityBookings;
   const thresholdMinutes = policy.thresholdMinutes;
   const matchIdentity = createZoomAttendanceMatcher(identityBookings, registrants);
 

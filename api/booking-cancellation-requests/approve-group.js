@@ -10,7 +10,8 @@ import {
   CANCELLATION_FLOW_REQUEST_APPROVED,
   CANCELLATION_FLOW_REQUEST_REJECTED,
 } from '../_lib/cancellationEmail.js';
-import { cancelZoomRegistrant, resolveEventZoomWebinar } from '../_lib/zoomClient.js';
+import { cancelZoomRegistrant, resolveEventZoomWebinar, getZoomAccessTokenForTenant } from '../_lib/zoomClient.js';
+import { cancelBookingAgendaZoom } from '../_lib/bookingAgendaZoom.js';
 import Stripe from 'stripe';
 import { captureCancellationCredits, prepareCancellationCredits } from '../_lib/bookingCreditEvidence.js';
 import { createRecoverableCancellationCredit } from '../_lib/cancellationCreditRecovery.js';
@@ -400,6 +401,14 @@ async function processGroupCancellation(requests, tenantId, reversalOptions = {}
           }
         } catch (err) {
           console.error(`[GroupApproval] Zoom registrant cancellation error (non-blocking):`, err.message);
+        }
+        try {
+          const agendaZoom = await cancelBookingAgendaZoom(supabase, { id: firstBooking.event_id, tenant_id: tenantId },
+            newlyCancelledBookings.map(booking => ({ ...booking, tenant_id: booking.tenant_id ?? tenantId })),
+            getZoomAccessTokenForTenant);
+          if (agendaZoom.some(result => !result.success)) console.error('[GroupApproval] Agenda Zoom cancellation needs reconciliation');
+        } catch {
+          console.error('[GroupApproval] Agenda Zoom cancellation needs reconciliation');
         }
       }
     }

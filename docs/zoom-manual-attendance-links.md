@@ -37,9 +37,35 @@ Sync messages say "N Zoom participants could not be matched".
   Required/Off badge, a filter, and a count of upcoming meetings with registration off.
 - Attendance policy editors (event and agenda item) warn when attendance tracking uses a
   linked Zoom meeting with registration off.
-- Bookers are registered with Zoom automatically only for a meeting/webinar linked to the
-  whole event, and for complex-event webinar sessions. Agenda-item meetings are not
-  registered, so switching them to registration would block unregistered attendees.
+- Bookers are registered with Zoom automatically for a meeting/webinar linked to the whole
+  event, for complex-event webinar sessions, and for training agenda-item meetings/webinars
+  (see below). Registration is only ever used when Require Registration is already on in
+  Zoom; booking flows never change a meeting's settings.
+
+## Agenda-item registration
+When a simple-event booking is confirmed (`createBooking` program registrations and
+`createOneOffEventBooking`), `api/_lib/bookingAgendaZoom.js` registers each confirmed booker
+with every Zoom meeting/webinar linked to the event's agenda items whose live Zoom setting
+requires registration. It runs after the booking commits and before confirmation emails,
+whose agenda schedule then shows each attendee's personal join link
+(`api/_lib/eventEmailZoomLinks.js`). Ended one-off meetings and registration-off meetings
+get no provider writes; existing Zoom registrations are adopted, not duplicated.
+
+- Registrant IDs are stored per booking and agenda item in
+  `booking_agenda_zoom_registration`; attendance sync for an agenda item matches on that
+  ID (never the whole-event registrant ID), falling back to email.
+- Cancellation (`bookingCancellation.js`, group approval) cancels the booker's agenda
+  registrations unless another confirmed booking of the event uses the same email, and
+  marks stored rows `cancelled_at`.
+- An approved transfer cancels the original attendee and registers the new one.
+- Bookings confirmed before registration was turned on are not registered retroactively;
+  turn registration on before bookings open.
+- Failures are logged as "Agenda Zoom registration needs reconciliation" and never block
+  the booking.
+
+Migration `supabase/migrations/202712130001_booking_agenda_zoom_registration.sql` needs owner
+approval to install. Until it is installed, bookers are still registered with Zoom and
+matched by email; only the stored registrant ID is missing.
 
 ## Installation
 `supabase/migrations/202712120001_attendance_manual_match.sql`
