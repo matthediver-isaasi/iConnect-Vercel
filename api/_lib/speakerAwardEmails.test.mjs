@@ -18,6 +18,8 @@ function makeFakeDb(tables, log = []) {
         update(values) { mode = 'update'; updateValues = values; return chain; },
         eq(col, val) { filters[col] = val; return chain; },
         is(col, val) { filters[`${col} is`] = val; return chain; },
+        or(value) { filters.or = value; return chain; },
+        order() { return chain; },
         limit() { return chain; },
         async maybeSingle() {
           const rows = await run();
@@ -57,6 +59,9 @@ function grantTable(row) {
   return {
     select: (filters) => {
       if (filters.id) return row.id === filters.id ? [{ ...row }] : [];
+      if (filters.lifecycle_version === 1) return row.lifecycle_version === 1
+        && ['badge','voucher'].some(reward => row[`${reward}_issued_at`] && !row[`${reward}_notified_at`]) ? [{ ...row }] : [];
+      if (filters['lifecycle_version is'] === null && row.lifecycle_version === 1) return [];
       return row.status === 'granted' && !row.notified_at ? [{ ...row }] : [];
     },
     update: (values, filters) => {
@@ -91,6 +96,79 @@ function standardTables(grantRow) {
     organization: { select: () => [{ id: 'o1', name: 'Acme Ltd', invoicing_email: 'invoices@acme.example' }] },
   };
 }
+
+function stagedGrant(first) {
+  const row = baseGrant({ lifecycle_version: 1, status: 'pending',
+    badge_issued_at: first === 'badge' ? new Date().toISOString() : null,
+    voucher_issued_at: first === 'voucher' ? new Date().toISOString() : null,
+    voucher_id: first === 'voucher' ? 'v1' : null,
+    member_badge_id: first === 'badge' ? 'mb1' : null,
+  });
+  for (const reward of ['badge','voucher']) for (const suffix of [
+    'notified_at','member_notified_at','org_notified_at','member_notify_lease_at','org_notify_lease_at',
+  ]) row[`${reward}_${suffix}`] = null;
+  return row;
+}
+
+for (const first of ['badge','voucher']) test(`${first} notifies while other reward waits; later stage never repeats it`, async () => {
+  const row=stagedGrant(first), sent=[];
+  const db=makeFakeDb(standardTables(row));
+  const send=async message=>{ sent.push(message); return {success:true}; };
+  const summary=await sendPendingSpeakerAwardNotifications({db,send});
+  assert.equal(summary.failed,0);
+  assert.equal(sent.length,first==='badge'?1:2);
+  assert.ok(row[`${first}_notified_at`]);
+  const firstBody=sent[0].html;
+  assert.equal(firstBody.includes('Speaker 2026'),first==='badge');
+  assert.equal(firstBody.includes('£100.00'),first==='voucher');
+  const later=first==='badge'?'voucher':'badge';
+  row[`${later}_issued_at`]=new Date().toISOString();
+  row.voucher_id='v1'; row.member_badge_id='mb1'; row.status='granted';
+  sent.length=0;
+  await sendPendingSpeakerAwardNotifications({db,send});
+  assert.equal(sent.length,later==='badge'?1:2);
+  assert.equal(sent[0].html.includes('Speaker 2026'),later==='badge');
+  assert.equal(sent[0].html.includes('£100.00'),later==='voucher');
+  sent.length=0;
+  await sendPendingSpeakerAwardNotifications({db,send});
+  assert.equal(sent.length,0);
+});
+
+test('stage retries retain successful recipients without blocking the other reward',async()=>{
+  const row=stagedGrant('voucher');
+  row.badge_issued_at=new Date().toISOString(); row.member_badge_id='mb1';
+  const db=makeFakeDb(standardTables(row)), sent=[];
+  await sendPendingSpeakerAwardNotifications({db,send:async message=>{
+    sent.push(message);
+    return {success: message.to!=='invoices@acme.example'};
+  }});
+  assert.ok(row.badge_notified_at);
+  assert.ok(row.voucher_member_notified_at);
+  assert.equal(row.voucher_notified_at,null);
+  assert.equal(row.voucher_org_notify_lease_at,null);
+  sent.length=0;
+  await sendPendingSpeakerAwardNotifications({db,send:async message=>{sent.push(message);return {success:true};}});
+  assert.equal(sent.length,1);
+  assert.equal(sent[0].to,'invoices@acme.example');
+  assert.ok(row.voucher_notified_at);
+});
+
+test('concurrent staged sweeps claim each reward and recipient independently',async()=>{
+  const row=stagedGrant('badge');
+  row.voucher_issued_at=new Date().toISOString();row.voucher_id='v1';
+  const db=makeFakeDb(standardTables(row)), sent=[];
+  const send=async message=>{sent.push(message);await Promise.resolve();return {success:true};};
+  await Promise.all([
+    sendPendingSpeakerAwardNotifications({db,send}),
+    sendPendingSpeakerAwardNotifications({db,send}),
+  ]);
+  assert.equal(sent.length,3,'one badge member, one voucher member and one voucher organisation send');
+  assert.ok(row.badge_notified_at);assert.ok(row.voucher_notified_at);
+  assert.equal(sent.filter(message=>message.html.includes('Speaker 2026')).length,1);
+  assert.equal(row.badge_member_notify_lease_at,null);
+  assert.equal(row.voucher_member_notify_lease_at,null);
+  assert.equal(row.voucher_org_notify_lease_at,null);
+});
 
 test('new award emails use escaped organisation terminology without changing recipients', async () => {
   const sent = [];

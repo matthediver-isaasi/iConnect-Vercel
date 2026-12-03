@@ -2340,26 +2340,6 @@ export default function CreateComplexEvent() {
         }
       }
 
-      // Sessions are the authoritative speaker references for complex events,
-      // therefore reconcile only once every session has been persisted.
-      setSaveProgress("Saving speaker awards…");
-      if (isEditMode && badgeRemovalDecision !== null && removedSpeakerIds.length > 0) {
-        try {
-          await reconcileSpeakerAwards({
-            action: "remove", eventType: "complex_event", eventId,
-            speakerIds: removedSpeakerIds, revokeBadge: badgeRemovalDecision,
-          });
-        } catch (err) {
-          toast.error(`Event saved, but speaker badge removal could not be processed: ${err.message}`);
-        }
-      } else if (eventPayload.speaker_award_config?.badge_timing === "on_assignment") {
-        try {
-          await reconcileSpeakerAwards({ action: "reconcile", eventType: "complex_event", eventId });
-        } catch (err) {
-          toast.error(`Event saved, but speaker badges could not be reconciled: ${err.message}`);
-        }
-      }
-
       if (isEditMode) {
         setSaveProgress("Removing deleted tickets…");
         const existingDbIds = existingTicketClasses.map(tc => tc.id);
@@ -2533,6 +2513,25 @@ export default function CreateComplexEvent() {
         toast.error('Event saved but sponsor assignments could not be saved');
       }
 
+      // Award reconciliation is last: never issue from a failed editor save.
+      setSaveProgress("Saving speaker awards…");
+      if (isEditMode && badgeRemovalDecision !== null && removedSpeakerIds.length > 0) {
+        try {
+          await reconcileSpeakerAwards({
+            action: "remove", eventType: "complex_event", eventId,
+            speakerIds: removedSpeakerIds, revokeBadge: badgeRemovalDecision,
+          });
+        } catch (err) {
+          toast.error(`Event saved, but speaker badge removal could not be processed: ${err.message}`);
+        }
+      } else {
+        try {
+          await reconcileSpeakerAwards({ action: "reconcile", eventType: "complex_event", eventId });
+        } catch (err) {
+          toast.error(`Event saved, but speaker awards could not be reconciled: ${err.message}`);
+        }
+      }
+      queryClient.invalidateQueries({ queryKey: ['speaker-award-grants', 'complex_event', eventId] });
       queryClient.invalidateQueries({ queryKey: ["/api/entities/ComplexEvent"] });
       queryClient.invalidateQueries({ queryKey: ["/api/entities/ComplexEventTicketClass"] });
       queryClient.invalidateQueries({ queryKey: ["/api/entities/EventSponsorAssignment"] });

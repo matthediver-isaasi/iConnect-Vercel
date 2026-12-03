@@ -18,7 +18,7 @@ const EVENT_FIELDS = [
   'organization_id', 'program_id', 'pricing_config',
   'attached_documents', 'documents_section_title',
   'member_group_id', 'group_event_public', 'is_private', 'members_can_register_others',
-  'speaker_display_mode', 'sponsor_display_mode'
+  'speaker_display_mode', 'sponsor_display_mode', 'speaker_award_config'
 ];
 
 async function findUniqueSlug(tenantId, base) {

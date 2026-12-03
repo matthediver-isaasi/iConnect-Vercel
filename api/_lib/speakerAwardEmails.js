@@ -58,7 +58,11 @@ function formatValue(v) {
   return Number.isFinite(n) ? `£${n.toFixed(2)}` : null;
 }
 
-const GRANT_COLUMNS = 'id, tenant_id, event_type, event_id, agenda_item_id, agenda_snapshot, speaker_id, speaker_name, member_id, organization_id, status, voucher_id, voucher_value, badge_id, member_badge_id, notified_at, member_notified_at, org_notified_at, member_notify_lease_at, org_notify_lease_at';
+const DELIVERY_COLUMNS = ['notified_at','member_notified_at','org_notified_at','member_notify_lease_at','org_notify_lease_at'];
+const GRANT_COLUMNS = [
+  'id, tenant_id, event_type, event_id, agenda_item_id, agenda_snapshot, speaker_id, speaker_name, member_id, organization_id, status, voucher_id, voucher_value, badge_id, member_badge_id, lifecycle_version, badge_issued_at, voucher_issued_at',
+  ...DELIVERY_COLUMNS, ...['badge','voucher'].flatMap(reward => DELIVERY_COLUMNS.map(column => `${reward}_${column}`)),
+].join(',');
 
 // Sweep ALL granted-but-unnotified rows (regardless of whether their event is
 // still in the grant queue) and send the owed notification emails.
@@ -77,13 +81,20 @@ async function sendPendingSpeakerAwardNotificationsImpl({
 } = {}) {
   const summary = { notified: 0, failed: 0 };
   try {
-    const { data: grants, error } = await db
+    const { data: legacy, error } = await db
       .from('speaker_award_grant')
       .select(GRANT_COLUMNS)
+      .is('lifecycle_version', null)
       .eq('status', 'granted')
       .is('notified_at', null)
       .limit(limit);
     if (error) throw new Error(`unnotified grant fetch failed: ${error.message}`);
+    const { data: staged, error: stagedError } = await db.from('speaker_award_grant')
+      .select(GRANT_COLUMNS).eq('lifecycle_version', 1)
+      .or('and(badge_issued_at.not.is.null,badge_notified_at.is.null),and(voucher_issued_at.not.is.null,voucher_notified_at.is.null)')
+      .order('created_at').limit(limit);
+    if (stagedError) throw new Error(`staged notification fetch failed: ${stagedError.message}`);
+    const grants = [...(legacy || []), ...(staged || [])];
     if (!grants || grants.length === 0) return summary;
 
     // Resolve the events behind the grants (title + tenant for the emails).
@@ -124,12 +135,22 @@ async function sendPendingSpeakerAwardNotificationsImpl({
         summary.failed += 1;
         continue; // event unfetchable — retried next sweep
       }
-      const result = await notifyGrant(db, send, { event, grant, baseUrl: baseUrls[grant.tenant_id] });
-      summary.notified += result.notified;
-      summary.failed += result.failed;
+      const stages = grant.lifecycle_version === 1
+        ? ['badge','voucher'].filter(reward => grant[`${reward}_issued_at`] && !grant[`${reward}_notified_at`])
+        : [null];
+      for (const reward of stages) {
+        // Mask the other reward even if both now exist: retries cannot repeat
+        // the earlier reward or describe an unissued one.
+        const stage = reward === 'badge' ? { ...grant, voucher_id: null }
+          : reward === 'voucher' ? { ...grant, member_badge_id: null, badge_id: null } : grant;
+        const result = await notifyGrant(db, send, { event, grant: stage, reward, baseUrl: baseUrls[grant.tenant_id] });
+        summary.notified += result.notified;
+        summary.failed += result.failed;
+      }
     }
   } catch (err) {
     console.error(`[speakerAwardEmails] sweep failed: ${err.message}`);
+    summary.failed += 1;
   }
   return summary;
 }
@@ -185,10 +206,18 @@ async function releaseLease(db, grantId, tenantId, leaseColumn, leaseValue) {
 // Process one grant: lease + send + stamp each outstanding recipient, then
 // stamp notified_at only once a RE-READ confirms every required recipient has
 // a confirmed-delivery stamp.
-async function notifyGrant(db, send, { event, grant, baseUrl, now = new Date() }) {
+async function notifyGrant(db, send, { event, grant, baseUrl, reward = null, now = new Date() }) {
   const result = { notified: 0, failed: 0 };
   try {
     const ctx = await buildGrantContext(db, { event, grant, baseUrl });
+    const doneColumn = reward ? `${reward}_notified_at` : 'notified_at';
+    if (reward) {
+      ctx.recipients = ctx.recipients.map(recipient => ({
+        ...recipient,
+        deliveredColumn: `${reward}_${recipient.deliveredColumn}`,
+        leaseColumn: `${reward}_${recipient.leaseColumn}`,
+      }));
+    }
 
     let anyFailed = false;
     let anyDeliveredByUs = false;
@@ -305,10 +334,10 @@ async function notifyGrant(db, send, { event, grant, baseUrl, now = new Date() }
 
     const { error: doneErr } = await db
       .from('speaker_award_grant')
-      .update({ notified_at: new Date().toISOString() })
+      .update({ [doneColumn]: new Date().toISOString() })
       .eq('id', grant.id)
       .eq('tenant_id', grant.tenant_id)
-      .is('notified_at', null);
+      .is(doneColumn, null);
     if (doneErr) {
       console.error(`[speakerAwardEmails] failed to stamp notified_at for grant ${grant.id}: ${doneErr.message}`);
       result.failed = 1;

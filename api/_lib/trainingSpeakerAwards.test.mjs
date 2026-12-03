@@ -33,7 +33,7 @@ test('removing one appearance still prompts even if the same speaker remains on 
   assert.deepEqual(removedAgendaSpeakerGrants(grants,after),[grants[0]]);
 });
 test('generic callers cannot forge readiness, completion or processing error state',()=>{
-  assert.deepEqual(stripGenericServerOwnedFields('Event',{speaker_scope_ready:true,speaker_scope_attempted_at:'x',title:'Event'}),{title:'Event'});
+  assert.deepEqual(stripGenericServerOwnedFields('Event',{speaker_scope_ready:true,speaker_scope_attempted_at:'x',speaker_award_lifecycle_version:1,speaker_award_attempted_at:'x',title:'Event'}),{title:'Event'});
   assert.deepEqual(stripGenericServerOwnedFields('EventAgendaItem',{speaker_awards_error:'x',speaker_awards_granted_at:'x',description:'Line'}),{description:'Line'});
   assert.deepEqual(redactSpeakerAwardSettings('EventAgendaItem',[{id:'line',speaker_award_config:{enabled:true},speaker_awards_error:'private',speaker_ids:['speaker']}]),
     [{id:'line',speaker_ids:['speaker']}]);

@@ -11,7 +11,8 @@ async function processTrainingSpeakerAwardsImpl(db, { tenantId, eventId, assignm
     p_tenant: tenantId, p_event: eventId, p_assignment: assignment,
   });
   if (error) throw new Error(`Agenda speaker awards failed: ${error.message}`);
-  return data || [];
+  if (!Array.isArray(data)) throw new Error('Agenda speaker awards returned an invalid result');
+  return data;
 }
 
 export async function loadTrainingSpeakerIds(db, tenantId, eventId) {

@@ -84,9 +84,13 @@ test('scheduled queue excludes complex drafts, orders deterministically and appl
   assert.equal(queue.at(-1).event.id, 's06');
 });
 
-test('selection filters draft states before per-table limits to prevent queue starvation', async () => {
+test('selection delegates fair discovery and draft filtering to the independent lifecycle queue', async () => {
   const log = [];
   const db = {
+    async rpc(name,args) {
+      log.push({name,args});
+      return {data:[],error:null};
+    },
     from(table) {
       const chain = {};
       for (const method of ['select', 'not', 'is', 'eq', 'or', 'lte', 'order', 'limit']) {
@@ -97,14 +101,7 @@ test('selection filters draft states before per-table limits to prevent queue st
     },
   };
   assert.deepEqual(await loadEligibleSpeakerAwardEvents(db, '2026-09-08T10:00:00Z'), []);
-  for (const table of ['event', 'complex_event']) {
-    const calls = log.filter(entry => entry.table === table);
-    const draftFilter = calls.findIndex(entry =>
-      entry.method === 'or' && entry.args[0] === 'event_state.is.null,event_state.neq.draft'
-    );
-    const limit = calls.findIndex(entry => entry.method === 'limit');
-    assert.ok(draftFilter >= 0 && draftFilter < limit, `${table} filters drafts before limiting`);
-  }
+  assert.deepEqual(log,[{name:'speaker_award_event_queue',args:{p_limit:20}}]);
 });
 
 test('cron grants an eligible event, stamps completion, and always hands off to notification sweep', async () => {
@@ -115,6 +112,10 @@ test('cron grants an eligible event, stamps completion, and always hands off to 
   };
   const updates = [];
   const db = {
+    async rpc(name) {
+      assert.equal(name,'speaker_award_event_queue');
+      return {data:[{eventType:'event',event}],error:null};
+    },
     from(table) {
       const filters = {};
       let mode = 'select';
@@ -135,7 +136,7 @@ test('cron grants an eligible event, stamps completion, and always hands off to 
             updates.push({ table, filters, values });
             return resolve({ data: [], error: null });
           }
-          if (table === 'event') return resolve({ data: [event], error: null });
+          if (table === 'event') return resolve({ data: [], error: null });
           if (table === 'complex_event') return resolve({ data: [], error: null });
           if (table === 'event_agenda_item') return resolve({ data: [], error: null });
           if (table === 'speaker') return resolve({ data: [{ id: 's1', member_id: 'm1' }], error: null });

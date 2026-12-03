@@ -154,6 +154,7 @@ export default async function handler(req, res) {
             delete row.speaker_awards_error;
             delete row.speaker_awards_granted_at;
             delete row.speaker_recognition_processed_at;
+            delete row.speaker_award_lifecycle_version;
           }
           if (tenantScoped) row.tenant_id = ctx.tenantId;
           if (table === 'event_sponsor_assignment' && row.category_id) {

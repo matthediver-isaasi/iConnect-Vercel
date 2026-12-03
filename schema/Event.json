@@ -241,7 +241,11 @@
     },
     "speaker_award_config": {
       "type": "object",
-      "description": "Speaker awards: { enabled, badge_timing: 'event_start'|'on_assignment' (default event_start), default: { voucher_value, voucher_expiry, badge_id }, overrides }. Vouchers always grant at event start; on_assignment affects badges only."
+      "description": "Independent badge_timing and voucher_timing: on_assignment, event_start (default), or event_end. Published saved assignments only; training uses each agenda appearance. No per-speaker timing overrides.",
+      "properties": {
+        "badge_timing": { "type": "string", "enum": ["on_assignment", "event_start", "event_end"], "default": "event_start" },
+        "voucher_timing": { "type": "string", "enum": ["on_assignment", "event_start", "event_end"], "default": "event_start" }
+      }
     },
     "speaker_awards_granted_at": {
       "type": "string",

@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import test from 'node:test';
 import pg from 'pg';
 
-const id = n => `00000000-0000-0000-0000-${String(n).padStart(12,'0')}`;
+export const id = n => `00000000-0000-0000-0000-${String(n).padStart(12,'0')}`;
 const migrations = [
   '20260804_speaker_awards.sql','20261011_speaker_award_assignment_reconciliation.sql',
   '20261124_speaker_recognition.sql','20261124_speaker_recognition_history.sql',
@@ -14,7 +14,7 @@ const migrations = [
   '202701220003_training_speaker_lifecycle.sql','202701220004_training_speaker_atomic_save.sql',
   '202701220005_training_speaker_consumers.sql','202701220006_training_speaker_deletion.sql',
 ];
-async function fixture(t, arrayType, rolloutControls = false) {
+export async function fixture(t, arrayType, rolloutControls = false, independent = false) {
   const root = await mkdtemp(join(tmpdir(),'training-speaker-scope-'));
   execFileSync('initdb',['-D',join(root,'data'),'-A','trust','-U','postgres'],{stdio:'ignore'});
   execFileSync('pg_ctl',['-D',join(root,'data'),'-o',`-F -k ${root} -c listen_addresses=''`,'-w','start'],{stdio:'ignore'});
@@ -60,14 +60,18 @@ async function fixture(t, arrayType, rolloutControls = false) {
     CREATE UNIQUE INDEX member_badge_active ON member_badge(badge_id,member_id) WHERE revoked_at IS NULL;`);
   await c.query('ALTER TABLE speaker_award_grant ADD COLUMN notified_at timestamptz');
   for (const file of migrations.slice(1)) {
-    if (rolloutControls && file === '202701220001_training_speaker_scope.sql') {
+    if ((rolloutControls || independent) && file === '202701220001_training_speaker_scope.sql') {
       await c.query(await readFile(new URL('./202701230001_training_speaker_rollout_control.sql',import.meta.url),'utf8'));
       await c.query(`SELECT set_speaker_rollout_phase('draining',0,'isolated fixture coverage verified');
         SELECT set_speaker_rollout_phase('paused',1,'isolated fixture drain verified');`);
     }
     await c.query(await readFile(new URL(`./${file}`,import.meta.url),'utf8'));
   }
-  if (rolloutControls) await c.query(`SELECT set_speaker_rollout_phase('open',2,'isolated fixture schema installed')`);
+  if (independent) {
+    await c.query(await readFile(new URL('./20260805_speaker_award_notifications.sql',import.meta.url),'utf8'));
+    await c.query(await readFile(new URL('./202712130001_independent_speaker_award_timings.sql',import.meta.url),'utf8'));
+  }
+  if (rolloutControls || independent) await c.query(`SELECT set_speaker_rollout_phase('open',2,'isolated fixture schema installed')`);
   await c.query(`INSERT INTO tenant VALUES('${id(1)}'),('${id(2)}');
     INSERT INTO organization VALUES('${id(3)}','${id(1)}','Organisation');
     INSERT INTO member VALUES('${id(4)}','${id(1)}','${id(3)}','speaker@example.test');

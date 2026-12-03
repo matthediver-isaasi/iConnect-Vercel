@@ -56,7 +56,11 @@
     },
     "speaker_award_config": {
       "type": "object",
-      "description": "Independent speaker awards, exclusions, overrides and certificate selection for this training agenda line."
+      "description": "Independent speaker awards, exclusions, overrides and certificate selection for this training agenda line.",
+      "properties": {
+        "badge_timing": { "type": "string", "enum": ["on_assignment", "event_start", "event_end"], "default": "event_start" },
+        "voucher_timing": { "type": "string", "enum": ["on_assignment", "event_start", "event_end"], "default": "event_start" }
+      }
     },
     "sponsor_ids": {
       "type": "array",

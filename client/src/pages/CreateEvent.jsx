@@ -870,9 +870,9 @@ export default function CreateEvent() {
         cpdError = cpdFailures.join("; ");
       }
 
-      // Badges configured for immediate timing are reconciled only after all
-      // agenda rows exist. A failure is reported but never reverses a saved event.
-      if (isTraining || eventData.speaker_award_config?.badge_timing === "on_assignment") {
+      // Assignment rewards reconcile only after all agenda assignments exist.
+      // A processing failure is reported but never reverses a saved event.
+      if (isTraining || eventData.speaker_award_config?.enabled) {
         try {
           await reconcileSpeakerAwards({
             action: "reconcile",
@@ -880,7 +880,7 @@ export default function CreateEvent() {
             eventId: createdEvent.id,
           });
         } catch (err) {
-          toast.error(`Event created, but speaker badges could not be reconciled: ${err.message}`);
+          toast.error(`Event created, but speaker awards could not be reconciled: ${err.message}`);
         }
       }
 

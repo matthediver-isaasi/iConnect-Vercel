@@ -1138,13 +1138,14 @@ export default function EditEvent() {
       // Keep immediate badges in sync only after both the event and every
       // agenda row are persisted. This is intentionally non-transactional:
       // surface the failure without pretending the event update failed.
-      if ((isTraining || eventData.speaker_award_config?.badge_timing === "on_assignment") && !postSaveRemovalRef.current) {
+      if (!postSaveRemovalRef.current) {
         try {
           await reconcileSpeakerAwards({ action: "reconcile", eventType: "event", eventId });
         } catch (err) {
-          toast.error(`Event saved, but speaker badges could not be reconciled: ${err.message}`);
+          toast.error(`Event saved, but speaker awards could not be reconciled: ${err.message}`);
         }
       }
+      queryClient.invalidateQueries({ queryKey: ['speaker-award-grants', 'event', eventId] });
 
       return updated;
     },
@@ -2131,6 +2132,7 @@ export default function EditEvent() {
           }
         }
         queryClient.invalidateQueries({ queryKey: ['events'] });
+        queryClient.invalidateQueries({ queryKey: ['speaker-award-grants', 'event', eventId] });
         queryClient.invalidateQueries({ queryKey: ['event', eventId] });
         queryClient.invalidateQueries({ queryKey: ['/api/entities/EventSponsorAssignment'] });
         // Only Save & Close leaves the editor. Preserve the original group

@@ -1,17 +1,10 @@
-// Task #3285: grant configured speaker awards (training vouchers + library
-// badges) once an event's start time has passed. Speakers often change before
-// the event, so nothing is granted at save time — this cron grants to the
-// speakers attached at start.
-//
-// Idempotency: per-speaker rows in speaker_award_grant are claimed under a
-// unique(event_type, event_id, speaker_id) constraint before any voucher or
-// badge is created; the event is then stamped speaker_awards_granted_at so it
-// never re-enters the queue.
+// Recover assignment/start/end speaker rewards using locked live scopes.
+// Per-reward state, not a shared parent completion marker, owns pending work.
 
 import { supabase } from '../_lib/database.js';
-import { grantSpeakerAwardsForEvent, normalizeSpeakerAwardConfig } from '../_lib/speakerAwards.js';
+import { grantSpeakerAwardsForEvent } from '../_lib/speakerAwards.js';
 import { sendPendingSpeakerAwardNotifications } from '../_lib/speakerAwardEmails.js';
-import { processSpeakerRecognition } from '../_lib/speakerRecognition.js';
+import { processSpeakerRecognition, syncSpeakerRecognition } from '../_lib/speakerRecognition.js';
 import { processTrainingSpeakerAwards, loadTrainingSpeakerIds } from '../_lib/trainingSpeakerAwards.js';
 import { withSpeakerRolloutOperation } from '../_lib/speakerRolloutControl.js';
 
@@ -40,32 +33,10 @@ export function buildSpeakerAwardEventQueue(simpleEvents, complexEvents, limit =
 }
 
 export async function loadEligibleSpeakerAwardEvents(db, nowIso) {
-  const [simpleRes, complexRes] = await Promise.all([
-    db
-      .from('event')
-      .select('id, tenant_id, title, start_date, speaker_ids, speaker_award_config, speaker_awards_granted_at, status, event_state')
-      .not('speaker_award_config', 'is', null)
-      .or('is_training.is.null,is_training.eq.false')
-      .is('speaker_awards_granted_at', null)
-      .eq('status', 'published')
-      .or('event_state.is.null,event_state.neq.draft')
-      .lte('start_date', nowIso)
-      .order('start_date', { ascending: true })
-      .limit(MAX_EVENTS_PER_RUN),
-    db
-      .from('complex_event')
-      .select('id, tenant_id, title, start_date, speaker_award_config, speaker_awards_granted_at, status, event_state')
-      .not('speaker_award_config', 'is', null)
-      .is('speaker_awards_granted_at', null)
-      .eq('status', 'published')
-      .or('event_state.is.null,event_state.neq.draft')
-      .lte('start_date', nowIso)
-      .order('start_date', { ascending: true })
-      .limit(MAX_EVENTS_PER_RUN),
-  ]);
-  if (simpleRes.error) throw new Error(`event query failed: ${simpleRes.error.message}`);
-  if (complexRes.error) throw new Error(`complex_event query failed: ${complexRes.error.message}`);
-  return buildSpeakerAwardEventQueue(simpleRes.data, complexRes.data);
+  const { data, error } = await db.rpc('speaker_award_event_queue', { p_limit: MAX_EVENTS_PER_RUN });
+  if (error) throw new Error(`Speaker award queue unavailable: ${error.message}`);
+  if (!Array.isArray(data)) throw new Error('Speaker award queue returned an invalid result');
+  return data;
 }
 
 export function createGrantSpeakerAwardsHandler({
@@ -74,6 +45,7 @@ export function createGrantSpeakerAwardsHandler({
   grantAwards = grantSpeakerAwardsForEvent,
   sendNotifications = sendPendingSpeakerAwardNotifications,
   processRecognition = processSpeakerRecognition,
+  syncRecognition = syncSpeakerRecognition,
   runOperation = withSpeakerRolloutOperation,
   now = () => new Date(),
 } = {}) {
@@ -112,21 +84,18 @@ export function createGrantSpeakerAwardsHandler({
         const attempt = await db.from('event').update({ speaker_scope_attempted_at: nowIso })
           .eq('id', event.id).eq('tenant_id', event.tenant_id);
         if (attempt.error) throw attempt.error;
-        const assignmentResults = await processTrainingSpeakerAwards(db, { tenantId: event.tenant_id, eventId: event.id, assignment: true });
-        const startResults = await processTrainingSpeakerAwards(db, { tenantId: event.tenant_id, eventId: event.id });
-        summary.errors.push(...[...assignmentResults,...startResults].filter(result => result.error).map(result => ({ eventId: event.id, ...result })));
+        const results = await processTrainingSpeakerAwards(db, { tenantId: event.tenant_id, eventId: event.id });
+        summary.errors.push(...results.filter(result => result.error).map(result => ({ eventId: event.id, ...result })));
       } catch (error) { summary.errors.push({ eventId: event.id, error: error.message }); }
     }
     const queue = await loadEligibleSpeakerAwardEvents(db, nowIso);
 
     for (const { eventType, event } of queue) {
       try {
-        const config = normalizeSpeakerAwardConfig(event.speaker_award_config);
-        if (!config || !config.enabled || !event.tenant_id) {
-          // Nothing to do — stamp so it never re-enters the queue.
-          await stampGranted(db, eventType, event.id, event.tenant_id);
-          continue;
-        }
+        const attempted = await db.from(eventType).update({ speaker_award_attempted_at: nowIso })
+          .eq('id', event.id).eq('tenant_id', event.tenant_id);
+        if (attempted.error) throw attempted.error;
+        if (!event.tenant_id) throw new Error('Speaker award event has no tenant');
 
         const speakerIds = await collectSpeakerIds(db, eventType, event);
         let speakers = [];
@@ -141,6 +110,13 @@ export function createGrantSpeakerAwardsHandler({
         }
 
         const results = await grantAwards(db, { eventType, event, speakers });
+        try {
+          // Start certificates may already be processed while an external
+          // speaker's end badge is still owed. Never use that marker as a gate.
+          await syncRecognition(db, { tenantId: event.tenant_id, eventType, eventId: event.id });
+        } catch (error) {
+          summary.errors.push({ eventType, eventId: event.id, error: `Speaker recognition: ${error.message}` });
+        }
 
         // Only stamp the event once no grant is left pending — checked
         // against the DATABASE (not just this run's results) so grants from
@@ -178,9 +154,8 @@ export function createGrantSpeakerAwardsHandler({
     // sweep over ALL granted-but-unnotified rows — deliberately independent of
     // the event's speaker_awards_granted_at stamp, so notification sends that
     // failed on an earlier run are retried even after the event has left the
-    // grant queue above. Exactly-once per recipient is guarded by
-    // member_notified_at/org_notified_at claims inside the helper; it never
-    // throws.
+    // grant queue above. Per-reward recipient leases and delivered stamps
+    // provide retryable at-least-once notification delivery.
     const notifySummary = await sendNotifications({ db });
     summary.notified += notifySummary.notified;
     if (notifySummary.failed > 0) {
@@ -197,7 +172,12 @@ export function createGrantSpeakerAwardsHandler({
     return res.status(200).json({ ok: true, ...summary });
   } catch (err) {
     console.error('[cron/grant-speaker-awards] run failed:', err.message);
-    // The independent sweep still runs when the legacy queue has failed.
+    // Delivery recovery is independent of discovery/fulfilment failures.
+    try {
+      const recovered = await sendNotifications({ db });
+      summary.notified += recovered.notified;
+      if (recovered.failed) summary.errors.push({ error: 'Speaker notification recovery failed; will retry' });
+    } catch (error) { summary.errors.push({ error: error.message }); }
     try { summary.recognition = await processRecognition(db, { now: now() }); }
     catch (error) { summary.errors.push({ error: `Speaker recognition: ${error.message}` }); }
     return res.status(500).json({ error: err.message, ...summary });

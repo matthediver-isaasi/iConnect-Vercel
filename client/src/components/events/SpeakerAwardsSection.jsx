@@ -1,9 +1,9 @@
 // Task #3285: "Speaker awards" section for event create/edit (simple and
 // complex). Admins configure a default training-voucher amount + expiry and/or
 // a library badge for all speakers, with per-speaker overrides/exclusions.
-// Nothing is granted at save time — a scheduled job grants awards when the
-// event starts, so late speaker changes are respected.
+// Assignment awards reconcile only after the editor successfully saves.
 import React, { useState, useEffect, useMemo } from "react";
+import { useQuery } from "@tanstack/react-query";
 import { Label } from "@/components/ui/label";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
@@ -28,7 +28,18 @@ export default function SpeakerAwardsSection({ speakers, value, onChange, eventI
   const [templates, setTemplates] = useState([]);
   const [templateError, setTemplateError] = useState("");
   const [eligibility, setEligibility] = useState({});
-  const [grants, setGrants] = useState(null);
+  const { data: allGrants, error: grantsError } = useQuery({
+    queryKey: ['speaker-award-grants', eventType, eventId],
+    enabled: Boolean(eventId && eventType),
+    queryFn: async () => {
+      const response = await fetch(`/api/admin/speaker-award-grants?event_id=${encodeURIComponent(eventId)}&event_type=${encodeURIComponent(eventType)}`, { credentials: "include" });
+      if (!response.ok) throw new Error("Could not load speaker award processing");
+      const body = await response.json();
+      if (!Array.isArray(body.grants)) throw new Error("Speaker award processing returned an invalid response");
+      return body.grants;
+    },
+  });
+  const grants = allGrants?.filter(g => (g.agenda_item_id || null) === (agendaItemId || null));
 
   const speakerIdsKey = useMemo(
     () => (speakers || []).map(s => s.id).sort().join(","),
@@ -74,17 +85,6 @@ export default function SpeakerAwardsSection({ speakers, value, onChange, eventI
     return () => { cancelled = true; };
   }, [state.enabled, speakerIdsKey]);
 
-  // When editing a started event, show what was actually granted.
-  useEffect(() => {
-    if (!eventId || !eventType) return;
-    let cancelled = false;
-    fetch(`/api/admin/speaker-award-grants?event_id=${encodeURIComponent(eventId)}&event_type=${encodeURIComponent(eventType)}`, { credentials: "include" })
-      .then(r => (r.ok ? r.json() : { grants: [] }))
-      .then(d => { if (!cancelled) setGrants((d.grants || []).filter(g => (g.agenda_item_id || null) === (agendaItemId || null))); })
-      .catch(() => {});
-    return () => { cancelled = true; };
-  }, [eventId, eventType, agendaItemId]);
-
   const update = (patch) => onChange({ ...state, ...patch });
   const updateDefault = (patch) => update({ default: { ...state.default, ...patch } });
   const updateOverride = (speakerId, patch) => {
@@ -108,6 +108,12 @@ export default function SpeakerAwardsSection({ speakers, value, onChange, eventI
     skipped_no_member: "Skipped — no linked member",
     skipped_no_award: "No award configured",
   };
+  const rewardStatusLabel = status => ({
+    issued: "Granted", waiting_start: "Waiting until start", waiting_end: "Waiting until end",
+    waiting_assignment: "Waiting for a published assignment", blocked_boundary: "Pending — missing or invalid date",
+    retry: "Pending — will retry", skipped_no_award: "Not configured", skipped_excluded: "Excluded",
+    skipped_no_member: "Not eligible", cancelled: "Assignment removed",
+  }[status] || status || "Pending");
 
   return (
     <div className="space-y-3 border border-slate-200 rounded-lg p-4" data-testid="section-speaker-awards">
@@ -134,6 +140,7 @@ export default function SpeakerAwardsSection({ speakers, value, onChange, eventI
               <span>
                 <span className="font-medium">{g.speaker_name || g.speaker_id}</span>
                 {" — "}{grantStatusLabel[g.status] || g.status}
+                 {g.lifecycle_version === 1 && `; badge: ${rewardStatusLabel(g.badge_state)}${g.badge_error ? ` (${g.badge_error})` : ""}; voucher: ${rewardStatusLabel(g.voucher_state)}${g.voucher_error ? ` (${g.voucher_error})` : ""}`}
                 {g.agenda_snapshot && `; ${g.agenda_snapshot.description || 'Agenda item'} (${g.agenda_snapshot.start_date})`}
                 {g.recognition && `; certificate ${g.recognition.certificate_status}`}
                 {g.voucher_id && g.voucher_value ? `; voucher £${g.voucher_value}` : ""}
@@ -146,14 +153,16 @@ export default function SpeakerAwardsSection({ speakers, value, onChange, eventI
           ))}
         </div>
       )}
+      {grantsError && <p role="alert" className="text-xs text-red-600">{grantsError.message}</p>}
 
       {state.enabled && (
         <>
           <div className="flex items-start gap-2 text-xs text-slate-500">
             <Info className="w-4 h-4 shrink-0 mt-0.5" />
             <span>
-              Training vouchers are granted automatically when the event starts, to the speakers attached at that time.
-              Badges can be awarded at event start or as soon as a speaker is assigned.
+              Badges and vouchers are awarded independently at assignment, start or end.
+              Assignment awards require a successfully saved, published assignment; draft saves issue nothing.
+              Start and end use the parent event, or the assigned agenda item for training events, in the event timezone.
               Training vouchers can only be awarded when the speaker is a member connected to an organisation
               (the voucher is credited to that organisation).
               Certificates are issued at event start, including to speakers without a linked member or email.
@@ -221,22 +230,25 @@ export default function SpeakerAwardsSection({ speakers, value, onChange, eventI
               <p className="text-xs text-amber-700">Selected certificate template is no longer active or available.</p>
             )}
           </div>
-          <div className="space-y-1">
-            <Label className="text-xs">Badge timing</Label>
+          {["badge", "voucher"].map(reward => (
+          <div key={reward} className="space-y-1">
+            <Label className="text-xs">{reward === "badge" ? "Badge timing" : "Voucher timing"}</Label>
             <Select
-              value={state.badge_timing || "event_start"}
-              onValueChange={(badge_timing) => update({ badge_timing })}
+              value={state[`${reward}_timing`] || "event_start"}
+              onValueChange={(timing) => update({ [`${reward}_timing`]: timing })}
             >
-              <SelectTrigger data-testid="select-award-badge-timing">
+              <SelectTrigger data-testid={`select-award-${reward}-timing`}>
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="event_start">Award badge when the event starts</SelectItem>
-                <SelectItem value="on_assignment">Award badge as soon as a speaker is assigned</SelectItem>
+                <SelectItem value="on_assignment">At assignment</SelectItem>
+                <SelectItem value="event_start">At start</SelectItem>
+                <SelectItem value="event_end">At end</SelectItem>
               </SelectContent>
             </Select>
-            <p className="text-xs text-slate-500">This setting affects badges only; vouchers are always awarded when the event starts.</p>
+            <p className="text-xs text-slate-500">Already issued awards are retained and never reissued by timing edits. Missing or invalid boundaries remain pending.</p>
           </div>
+          ))}
           {state.default.voucher_value && !state.default.voucher_expiry && (
             <div className="flex items-center gap-2 text-xs text-warning-foreground">
               <AlertCircle className="w-4 h-4 text-warning" />

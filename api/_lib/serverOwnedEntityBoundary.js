@@ -42,9 +42,9 @@ const SERVER_OWNED_ENTITY_NAMES = new Set([
 
 const GENERIC_SERVER_OWNED_FIELDS = new Map([
   ['form', new Set(['current_set_enabled', 'current_set_configuration'])],
-  ['event', new Set(['speaker_scope_ready','speaker_scope_attempted_at','speaker_awards_granted_at','speaker_recognition_processed_at'])],
-  ['complexevent', new Set(['speaker_awards_granted_at','speaker_recognition_processed_at'])],
-  ['eventagendaitem', new Set(['speaker_awards_error','speaker_awards_granted_at','speaker_recognition_processed_at'])],
+  ['event', new Set(['speaker_scope_ready','speaker_scope_attempted_at','speaker_awards_granted_at','speaker_recognition_processed_at','speaker_award_attempted_at','speaker_award_lifecycle_version'])],
+  ['complexevent', new Set(['speaker_awards_granted_at','speaker_recognition_processed_at','speaker_award_attempted_at','speaker_award_lifecycle_version'])],
+  ['eventagendaitem', new Set(['speaker_awards_error','speaker_awards_granted_at','speaker_recognition_processed_at','speaker_award_lifecycle_version'])],
   ['formsubmission', new Set(['legacy_application_scope','awards_binding_id','awards_applicant_member_id','awards_amendment_application_id'])],
   // This is retry bookkeeping owned by the due-diligence stage-action
   // processor. FormSubmissionDueDiligence itself remains available through
@@ -60,7 +60,7 @@ export function redactSpeakerAwardSettings(entity, rows) {
   if (!['event','eventagendaitem'].includes(normalizeGenericEntityName(entity))) return rows;
   return rows.map(row => {
     const { speaker_award_config, speaker_awards_error, speaker_scope_ready, speaker_scope_attempted_at,
-      speaker_awards_granted_at, speaker_recognition_processed_at, ...safe } = row;
+      speaker_awards_granted_at, speaker_recognition_processed_at, speaker_award_lifecycle_version, speaker_award_attempted_at, ...safe } = row;
     return safe;
   });
 }
