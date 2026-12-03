@@ -54,6 +54,22 @@ async function holdStale(results, tenantId, sendDateKey, detail, delivered) {
   return true;
 }
 
+// A before-renewal ("expires in N days") reminder is inaccurate once the
+// rolling renewal date has passed, e.g. after a delayed run. Record it as a
+// visible skip; after-renewal (overdue) reminders are unaffected.
+function skipPassedBeforeRenewal(results, tenantId, today, { reminder, renewalDate, sendDate, ...detail }) {
+  if (reminder.direction === 'after' || !(renewalDate < today)) return false;
+  const renewalKey = utcDateKey(renewalDate);
+  const reason = `Before-renewal reminder not sent: the renewal date ${renewalKey} has already passed.`;
+  skipped(`Reminder ${reminder.id}: ${reason}`);
+  if (results) {
+    results.skipped = (results.skipped || 0) + 1;
+    (results.details || []).push({ tenantId, type: 'reminder', ...detail, reminderId: reminder.id,
+      sendDate: utcDateKey(sendDate), status: 'skipped', code: 'renewal_date_passed', reason });
+  }
+  return true;
+}
+
 async function processPaymentLinkReminders(tenantId, results, today) {
   for (const scope of ['member', 'organization']) {
     const memberScope = scope === 'member';
@@ -92,6 +108,8 @@ async function processPaymentLinkReminders(tenantId, results, today) {
         if (!requestsReminderPaymentLink(template)) { skipped(`Reminder ${reminder.id} is not a payment-link template.`); continue; }
         const sendDate = computeSendDate(term.nextStart, reminder);
         if (sendDate > today) { skipped(`Reminder ${reminder.id} send date has not arrived.`); continue; }
+        if (history.term_key && skipPassedBeforeRenewal(results, tenantId, today, { reminder, renewalDate: term.nextStart,
+          sendDate, scope, historyId: history.id, termKey: history.term_key })) continue;
         const identity = { tenant_id: tenantId, reminder_id: reminder.id,
           membership_year: history.term_key || `renewal:${history.membership_year}`,
           scope_type: scope, member_id: memberScope ? history.member_id : null,
@@ -294,6 +312,11 @@ async function processRollingReminders(tenantId, results, today) {
         assertRenewalBudget(results?.__renewalControl);
         const sendDate = rollingReminderSendDate(history.membership_renewal_date, reminder);
         if (sendDate > today) { skipped(`Reminder ${reminder.id} send date has not arrived.`); continue; }
+        // Payment-link templates are routed (and expiry-checked) by processPaymentLinkReminders.
+        const template = await loadTemplate(tenantId, reminder.email_template_id);
+        if (template && requestsReminderPaymentLink(template)) continue;
+        if (skipPassedBeforeRenewal(results, tenantId, today, { reminder, renewalDate, sendDate,
+          scope, historyId: history.id, termKey: history.term_key })) continue;
         const roles = reminder.recipient_role_ids || [];
         let recipients = memberScope
           ? (owner.email && (!roles.length || roles.includes(owner.role_id)) ? [owner] : [])
@@ -303,9 +326,7 @@ async function processRollingReminders(tenantId, results, today) {
           recipients = recipients.filter(member => !recipientPauses.has(member.id));
         }
         if (!recipients.length) continue;
-        const template = await loadTemplate(tenantId, reminder.email_template_id);
         if (!template) continue;
-        if (requestsReminderPaymentLink(template)) continue;
         if (await holdStale(results, tenantId, utcDateKey(sendDate), { reminderId: reminder.id, scope, historyId: history.id,
           membershipYear: history.term_key, memberId: memberScope ? owner.id : null, organizationId: memberScope ? null : owner.id },
         () => reminderDelivered(supabase, { tenant_id: tenantId, reminder_id: reminder.id, membership_year: history.term_key,

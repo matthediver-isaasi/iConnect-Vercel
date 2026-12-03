@@ -137,3 +137,40 @@ test('tier with upfront card disabled withholds payment-link reminder with visib
   assert.equal(f.sends.length, 0);
   assert.equal(f.tables.membership_tier_reminder_send.length, 0);
 });
+// BNMS audit: delayed runs must not send "expires in N days" payment-link
+// reminders for rolling terms whose renewal date has already passed, even
+// while the grace period still permits renewal.
+for (const member of [true, false]) {
+  test(`rolling before-renewal payment-link reminder is skipped after the renewal date (${member})`, async () => {
+    const f = setup(member, true);
+    const results = await f.run('2026-01-02');
+    assert.equal(f.sends.length, 0);
+    assert.equal(f.tables.membership_tier_reminder_send.length, 0, 'no claim or token minted');
+    const skips = results.details.filter(detail => detail.code === 'renewal_date_passed');
+    assert.equal(skips.length, 1);
+    assert.equal(skips[0].status, 'skipped');
+    assert.match(skips[0].reason, /renewal date 2026-01-01 has already passed/);
+    assert.equal(results.skipped, 1);
+  });
+
+  test(`rolling before-renewal payment-link reminder still sends on the renewal date (${member})`, async () => {
+    const f = setup(member, true);
+    const results = await f.run('2026-01-01');
+    assert.equal(f.sends.length, 1);
+    assert.equal(results.details.some(detail => detail.code === 'renewal_date_passed'), false);
+  });
+
+  test(`rolling after-renewal payment-link reminder still sends after the renewal date (${member})`, async () => {
+    const f = setup(member, true);
+    Object.assign(f.tables.membership_tier_reminder[0], { direction: 'after', offset_value: 1 });
+    const results = await f.run('2026-01-02');
+    assert.equal(f.sends.length, 1);
+    assert.equal(results.details.some(detail => detail.code === 'renewal_date_passed'), false);
+  });
+
+  test(`fixed-year payment-link reminders keep their grace-period behaviour (${member})`, async () => {
+    const f = setup(member, false);
+    const results = await f.run('2026-01-02');
+    assert.equal(results.details.some(detail => detail.code === 'renewal_date_passed'), false);
+  });
+}

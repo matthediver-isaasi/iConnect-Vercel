@@ -6,7 +6,7 @@ From 2026-10-14 the BNMS annual expiry sweep failed every run with "Expiry polic
 
 The BNMS billing day was stuck on 2026-09-18 at the reminders stage. The cause was a payment-link history with a null `config_id`: supabase-js sends a null `.eq` as the text "null", which uuid columns reject. AESP was stuck the same way from 2026-12-01.
 
-**Why:** A tenant-level error stops the cursor completely. Rolling reminders also send whenever send_date ≤ today, even for expired terms, so a catch-up after an unstuck day would email many members at once with incorrect "expires in N days" wording.
+**Why:** A tenant-level error stops the cursor completely. A catch-up after an unstuck day would otherwise burst many due reminders at once. Policy: a before-renewal ("expires in N days") reminder must never send after its rolling renewal date, even inside grace; overdue reminders may.
 
 **How to apply:**
 - Never default a held row. It clears only after an explicit policy passes revalidation.

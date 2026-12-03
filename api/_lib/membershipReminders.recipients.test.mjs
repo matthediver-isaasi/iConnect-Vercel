@@ -309,3 +309,59 @@ for (const mode of ['rolling', 'fixed', 'payment']) {
     assert.equal(results.heldReminders || 0, 0);
   });
 }
+
+// BNMS audit: delayed runs sent "expires in N days" reminders to members whose
+// rolling term had already expired. Before-renewal reminders must be skipped
+// once the renewal date has passed; overdue (after) reminders still send.
+for (const scope of ['member', 'organization']) {
+  const expire = f => {
+    const history = f.tables[scope === 'member' ? 'member_membership_history' : 'organisation_membership_history'][0];
+    Object.assign(history, { term_end_date: '2025-12-09', membership_renewal_date: '2025-12-10' });
+  };
+
+  test(`rolling ${scope} before-renewal reminders are skipped once the renewal date has passed`, async () => {
+    const f = setup(scope);
+    expire(f);
+    const results = await f.run();
+    assert.equal(f.effects.length, 0, 'no claim, email or inbox effect');
+    assert.equal(results.processed || 0, 0);
+    assert.equal(results.errors || 0, 0);
+    assert.equal(results.skipped, 1);
+    const detail = results.details.find(item => item.code === 'renewal_date_passed');
+    assert.equal(detail.status, 'skipped');
+    assert.equal(detail.reminderId, 'reminder');
+    assert.equal(detail.historyId, 'history');
+    assert.match(detail.reason, /renewal date 2025-12-10 has already passed/);
+  });
+
+  test(`rolling ${scope} before-renewal reminders still send on the renewal date itself`, async () => {
+    const f = setup(scope);
+    const history = f.tables[scope === 'member' ? 'member_membership_history' : 'organisation_membership_history'][0];
+    Object.assign(history, { term_end_date: '2025-12-14', membership_renewal_date: '2025-12-15' });
+    const results = await f.run();
+    assert.equal(results.processed, 1);
+    assert.equal(results.skipped || 0, 0);
+  });
+
+  test(`rolling ${scope} after-renewal (overdue) reminders still send after the renewal date`, async () => {
+    const f = setup(scope);
+    expire(f);
+    Object.assign(f.tables.membership_tier_reminder[1], { direction: 'after', offset_value: 3 });
+    const results = await f.run();
+    assert.equal(results.processed, 1);
+    assert.equal(results.errors || 0, 0);
+    assert.equal(results.details.some(item => item.code === 'renewal_date_passed'), false);
+    assert.equal(f.effects.filter(effect => effect.type === 'reminder.email').length, 1);
+    assert.equal(f.effects.find(effect => effect.type === 'reminder.finish').payload.values.status, 'sent');
+  });
+}
+
+test('expired rolling payment-link reminders are recorded as skipped exactly once', async () => {
+  const f = setup('member', 'rolling');
+  f.tables.email_template[1].body += '|{{payment_link}}';
+  Object.assign(f.tables.member_membership_history[0], { term_end_date: '2025-12-09', membership_renewal_date: '2025-12-10' });
+  const results = await f.run();
+  assert.equal(f.effects.filter(effect => effect.type === 'reminder.email').length, 0);
+  assert.equal(results.details.filter(detail => detail.code === 'renewal_date_passed').length, 1);
+  assert.equal(results.skipped, 1);
+});
