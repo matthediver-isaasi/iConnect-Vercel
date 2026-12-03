@@ -214,7 +214,12 @@ export function createAccountingRequestProviders({
   async function boundedFetch(url, init, budget = {}) {
     const requestTimeoutMs = Math.min(timeoutMs, budget?.timeoutMs ?? Infinity,
       (budget?.deadlineAt ?? Infinity) - Date.now(), deadlineAt - Date.now());
-    if (requestTimeoutMs <= 0) fail('REQUEST_BUDGET_EXHAUSTED', { retry: true, definitelyNotWritten: true });
+    // Checked immediately before transport: earlier hooks (lease guard, source
+    // validation) may have consumed time after the budget was issued. A write
+    // budget's deadlineAt already excludes its readback reserve.
+    if (requestTimeoutMs <= 0 || requestTimeoutMs < (budget?.minTimeoutMs ?? 0)) {
+      fail('REQUEST_BUDGET_EXHAUSTED', { retry: true, definitelyNotWritten: true });
+    }
     const controller = new AbortController();
     let timer;
     try {
@@ -353,6 +358,11 @@ export function createAccountingRequestProviders({
       // invoice was not written. Preserve cooldown metadata, never safe-retry.
       error.definitelyNotWritten = false;
       error.ambiguous = true;
+      // Keep the provider-issued ID from the POST response even when its
+      // readback could not run (e.g. the run's deadline passed). It is NOT
+      // verified evidence; callers may only use it to locate the record for a
+      // later exact-ID readback.
+      error.createdId = String(id);
       throw error;
     }
   }

@@ -340,6 +340,20 @@ test('successful POST followed by readback 429 stays ambiguous, never safe retry
     error.status === 429 && error.retryAfter === '120' && error.ambiguous && error.definitelyNotWritten === false);
 });
 
+test('readback refused by the run deadline keeps the POST-issued ID without certifying the write', async () => {
+  let f, posted = false;
+  f = fixture('quickbooks', {
+    fetchImpl: async (url, init) => { posted = init.method === 'POST' || posted; return Response.json({ Invoice: f.record }); },
+    beforeRequest: async (row, { method } = {}) => {
+      if (posted && method !== 'POST') throw Object.assign(new Error('ACCOUNTING_QUEUE_REQUEST_BUDGET_EXHAUSTED'),
+        { code: 'ACCOUNTING_QUEUE_REQUEST_BUDGET_EXHAUSTED', retry: true, definitelyNotWritten: true });
+      return { timeoutMs: 1000 };
+    },
+  });
+  await assert.rejects(f.adapter.createInvoice(f.row), error =>
+    error.createdId === String(f.record.Id) && error.ambiguous && error.definitelyNotWritten === false);
+});
+
 test('HTTP 5xx remains ambiguous, never equivalent to a documented throttle rejection', async () => {
   const f = fixture('xero', { fetchImpl: async () => Response.json({ ErrorNumber: 10 }, { status: 503 }) });
   await assert.rejects(f.adapter.createInvoice(f.row), error =>

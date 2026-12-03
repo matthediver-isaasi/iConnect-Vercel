@@ -242,3 +242,81 @@ test('Xero and QBO retry exact resolved financial stages after direct throttle r
     }
   }
 });
+// Deadline tests: an invoice POST must leave room for its exact-ID readback.
+function withClock(fn) {
+  const originalNow = Date.now;
+  const clock = { now: 1_000_000 };
+  Date.now = () => clock.now;
+  return Promise.resolve().then(() => fn(clock)).finally(() => { Date.now = originalNow; });
+}
+function fencedAdapter(f, clock, { startMs = 0, postMs = 0, readMs = 0, beforePostMs = 0 } = {}) {
+  const seen = [];
+  const adapters = async (initial, controls) => (clock.now += startMs, {
+    ...f.adapter,
+    createInvoice: async r => {
+      clock.now += beforePostMs; // e.g. token refresh / contact lookup
+      const budget = await controls.beforeRequest(r, { kind: 'invoice', method: 'POST' });
+      seen.push(['POST', budget.timeoutMs]);
+      f.writes.push('invoice');
+      clock.now += Math.min(postMs, budget.timeoutMs);
+      const read = await controls.beforeRequest(r, { kind: 'invoice', method: 'GET' });
+      seen.push(['GET', read.timeoutMs]);
+      clock.now += readMs;
+      return { id: 'inv' };
+    },
+  });
+  return { adapters, seen };
+}
+
+test('slow cold start refuses the invoice POST before any write; request stays safely retryable', () => withClock(async clock => {
+  const f = fixture();
+  const row = await processAccountingRequest({ db: f.db, requestId: 'request', adapters: async () => {
+    clock.now += 30_000; // cold import + binding + token refresh
+    return f.adapter;
+  } });
+  assert.equal(row.state, 'retry');
+  assert.deepEqual(f.writes, []);
+  assert.equal(f.calls.some(([, a]) => a?.p_status === 'writing'), false);
+  assert.equal(f.calls.at(-1)[1].p_error, 'ACCOUNTING_QUEUE_BATCH_BUDGET_EXHAUSTED');
+}));
+
+test('slowness inside the invoice stage refuses the POST itself as definitely not written', () => withClock(async clock => {
+  const f = fixture();
+  const { adapters } = fencedAdapter(f, clock, { startMs: 20_000, beforePostMs: 8_000 });
+  const row = await processAccountingRequest({ db: f.db, requestId: 'request', adapters });
+  assert.equal(row.state, 'retry');
+  assert.deepEqual(f.writes, []);
+  assert.equal(row.invoice_status, 'pending');
+  assert.notEqual(f.calls.at(-1)[1].p_error.startsWith('ACCOUNTING_WRITE_OUTCOME_UNKNOWN'), true);
+  // The guard RPC was never asked to fence a POST.
+  assert.equal(f.calls.some(([name, a]) => name.endsWith('_guard') && a.p_stage === 'invoice'), false);
+}));
+
+test('a POST completing near the deadline still leaves time for readback; no unknown outcome', () => withClock(async clock => {
+  const f = fixture();
+  f.adapter.createPayment = async () => { f.writes.push('payment'); return { id: 'pay' }; };
+  f.adapter.linkSource = async () => { f.writes.push('link'); return { linked: true }; };
+  const start = clock.now;
+  // 24s left after a slow start: just above the write threshold.
+  const { adapters, seen } = fencedAdapter(f, clock, { startMs: 21_000, postMs: 60_000, readMs: 2_000 });
+  const row = await processAccountingRequest({ db: f.db, requestId: 'request', adapters });
+  const [[, postTimeout], [, readTimeout]] = seen;
+  assert.equal(postTimeout, 45_000 - 21_000 - 12_000); // POST aborts before eating the readback reserve
+  assert.equal(readTimeout, 12_000);
+  assert.ok(clock.now - start < 45_000);
+  assert.equal(row.invoice_status, 'done');
+  assert.equal(f.calls.some(([, a]) => a?.p_stage === 'invoice' && a?.p_status === 'unknown'), false);
+  // The payment stage is deferred to a separate run instead of risking its own unknown.
+  assert.equal(row.state, 'retry');
+  assert.deepEqual(f.writes, ['invoice']);
+}));
+
+test('discovery of an earlier unknown write is not blocked by the write threshold', () => withClock(async clock => {
+  const f = fixture({ invoice_status: 'unknown' });
+  f.adapter.discoverInvoice = async () => ({ outcome: 'found', result: { id: 'inv' } });
+  const row = await processAccountingRequest({ db: f.db, requestId: 'request',
+    adapters: async () => { clock.now += 40_000; return f.adapter; } });
+  assert.equal(row.invoice_status, 'done');
+  assert.equal(row.state, 'retry'); // payment write deferred, never journalled
+  assert.deepEqual(f.writes, []);
+}));

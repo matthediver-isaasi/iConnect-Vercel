@@ -61,6 +61,16 @@ export async function enqueueAccountingRequest({
   });
 }
 
+// A financial POST is only worth starting when its exact-ID readback (and any
+// ledger linking) still fits in the same run. Otherwise the provider may create
+// the record while the queue can only journal ACCOUNTING_WRITE_OUTCOME_UNKNOWN,
+// which needs a separate discovery run that is not guaranteed to succeed.
+export const ACCOUNTING_WRITE_READBACK_RESERVE_MS = 12_000;
+export const ACCOUNTING_WRITE_MIN_TRANSPORT_MS = 8_000;
+export const ACCOUNTING_WRITE_START_MIN_MS = ACCOUNTING_WRITE_READBACK_RESERVE_MS + ACCOUNTING_WRITE_MIN_TRANSPORT_MS;
+// GoCardless payment allocation also reads the invoice balance before its POST.
+const PAYMENT_PREFLIGHT_RESERVE_MS = 5_000;
+
 async function defaultAdapters(row, controls) {
   const { getAccountingQueueAdapter } = await import('./accountingQueueIntegration.js');
   return getAccountingQueueAdapter(row, controls);
@@ -69,7 +79,9 @@ async function defaultAdapters(row, controls) {
 async function advance({ db, row, adapters, deadlineAt }) {
   let requests = 0;
   const beforeRequest = async (candidate, { kind, method } = {}) => {
-    if (Date.now() >= deadlineAt || ++requests > 40) {
+    const financialWrite = ['invoice', 'payment'].includes(kind) && method === 'POST';
+    if (Date.now() >= deadlineAt || ++requests > 40
+      || (financialWrite && deadlineAt - Date.now() < ACCOUNTING_WRITE_START_MIN_MS)) {
       throw new AccountingRequestQueueError('ACCOUNTING_QUEUE_REQUEST_BUDGET_EXHAUSTED');
     }
     for (const key of ['id', 'tenant_id', 'provider', 'connection_id', 'company_id', 'source_type', 'source_id', 'operation', 'lease_token', 'preparation_status']) {
@@ -81,11 +93,20 @@ async function advance({ db, row, adapters, deadlineAt }) {
       }
     }
     const permitted = await rpc(db, 'guard', { p_id: row.id, p_lease_token: row.lease_token,
-      p_stage: ['invoice', 'payment'].includes(kind) && method === 'POST' ? kind : null });
+      p_stage: financialWrite ? kind : null });
     if (permitted !== true) throw new AccountingRequestQueueError('ACCOUNTING_QUEUE_GUARD_FAILED');
-    const timeoutMs = Math.min(30000, deadlineAt - Date.now());
-    if (timeoutMs <= 0) throw new AccountingRequestQueueError('ACCOUNTING_QUEUE_REQUEST_BUDGET_EXHAUSTED');
-    return { deadlineAt, timeoutMs };
+    // A POST may not consume the readback reserve: abort it early instead, so
+    // the readback after a successful (even slow) POST still has its time.
+    const timeoutMs = Math.min(30000, deadlineAt - Date.now()
+      - (financialWrite ? ACCOUNTING_WRITE_READBACK_RESERVE_MS : 0));
+    if (timeoutMs <= 0 || (financialWrite && timeoutMs < ACCOUNTING_WRITE_MIN_TRANSPORT_MS)) throw new AccountingRequestQueueError('ACCOUNTING_QUEUE_REQUEST_BUDGET_EXHAUSTED');
+    // Source validation and other wrappers still run after this hook, so the
+    // reserve is also expressed as an absolute transport deadline plus a
+    // minimum allowance that the transport re-checks immediately before send.
+    return financialWrite
+      ? { deadlineAt: deadlineAt - ACCOUNTING_WRITE_READBACK_RESERVE_MS, timeoutMs,
+        minTimeoutMs: ACCOUNTING_WRITE_MIN_TRANSPORT_MS }
+      : { deadlineAt, timeoutMs };
   };
   const checkpoint = async (stage, status, result = null) => {
     row = await rpc(db, 'checkpoint', {
@@ -148,14 +169,9 @@ async function advance({ db, row, adapters, deadlineAt }) {
   ]) {
     const status = row[`${stage}_status`];
     if (status === 'done' || status === 'skipped') continue;
-    // Leave a separate invocation for collection allocation when invoice
-    // preparation/creation consumed the budget. Do not journal a payment write
-    // with too little time left for its preflight, POST and readback.
-    if (Date.now() >= deadlineAt || (stage === 'payment' && row.source_type === 'gocardless_payment'
-      && deadlineAt - Date.now() < 15000)) {
-      const unknown = row.invoice_status === 'unknown' || row.payment_status === 'unknown';
-      return finish(unknown ? 'unknown' : 'retry', 'ACCOUNTING_QUEUE_BATCH_BUDGET_EXHAUSTED');
-    }
+    const budgetExhausted = () => finish(row.invoice_status === 'unknown' || row.payment_status === 'unknown'
+      ? 'unknown' : 'retry', 'ACCOUNTING_QUEUE_BATCH_BUDGET_EXHAUSTED');
+    if (Date.now() >= deadlineAt) return budgetExhausted();
     if (status === 'unknown') {
       // Absence is NOT proof of no write: provider indexing may be delayed.
       let found;
@@ -169,6 +185,13 @@ async function advance({ db, row, adapters, deadlineAt }) {
       }
       await checkpoint(stage, 'done', found.result);
       continue;
+    }
+    // Leave a separate invocation when a slow start, preparation or an earlier
+    // stage consumed the budget. Do not journal a financial write with too
+    // little time left for its preflight, POST and exact-ID readback.
+    if (stage !== 'link' && deadlineAt - Date.now() < ACCOUNTING_WRITE_START_MIN_MS
+      + (stage === 'payment' && row.source_type === 'gocardless_payment' ? PAYMENT_PREFLIGHT_RESERVE_MS : 0)) {
+      return budgetExhausted();
     }
     // Each individual write rechecks binding. No mutable snapshot reaches the adapter.
     try { await adapter.assertBinding(structuredClone(row)); } catch (error) {

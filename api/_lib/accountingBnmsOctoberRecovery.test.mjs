@@ -125,6 +125,31 @@ test('uncertain provider write discovers rather than posting again', async () =>
   assert.equal((await runBnmsOctoberInvoice({ ...f, discover: true })).outcome, 'found');
   assert.deepEqual(f.calls, ['binding', 'discover', 'bnms_alpha_link_invoice']);
 });
+test('POST accepted but readback cut off by the deadline keeps the invoice ID for exact readback', async () => {
+  const f = fixture();
+  const created = '0f8fad5b-d9cb-469f-a165-70867728950e';
+  f.adapter.createInvoice = async () => { f.calls.push('post');
+    throw Object.assign(new Error('ACCOUNTING_QUEUE_REQUEST_BUDGET_EXHAUSTED'),
+      { definitelyNotWritten: false, ambiguous: true, createdId: created }); };
+  await assert.rejects(runBnmsOctoberInvoice(f), error => error.definitelyNotWritten === false);
+  assert.deepEqual(f.calls, ['binding', 'bnms_alpha_claim_invoice', 'post', 'bnms_alpha_link_invoice']);
+  f.calls.length = 0;
+  let readId;
+  f.adapter.readInvoice = async (row, id) => { f.calls.push('read'); readId = id; return { result: { id } }; };
+  const found = await runBnmsOctoberInvoice({ ...f, discover: true });
+  assert.equal(found.outcome, 'found');
+  assert.equal(readId, created);
+  // Reference discovery, which can miss a fresh invoice, is not needed.
+  assert.deepEqual(f.calls, ['binding', 'read', 'bnms_alpha_link_invoice']);
+});
+test('an unusable POST-issued ID or failed best-effort link keeps the original ambiguous error', async () => {
+  for (const [createdId, linkFails] of [['not-a-uuid', false], ['0f8fad5b-d9cb-469f-a165-70867728950e', true]]) {
+    const f = fixture(), rpc = f.db.rpc;
+    if (linkFails) f.db.rpc = async (name, args) => { if (name.endsWith('_link_invoice')) throw new Error('db down'); return rpc(name, args); };
+    f.adapter.createInvoice = async () => { throw Object.assign(new Error('readback timeout'), { createdId }); };
+    await assert.rejects(runBnmsOctoberInvoice(f), /readback timeout/);
+  }
+});
 test('failed final ledger write remains an uncertain outcome', async () => {
   const f = fixture(), rpc = f.db.rpc;
   f.db.rpc = async (name, args) => name.endsWith('_link_invoice') ? { error: true } : rpc(name, args);

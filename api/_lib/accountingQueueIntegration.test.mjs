@@ -309,3 +309,68 @@ test('advance accepted pending branch precedes destructive legacy rollback', () 
   const advance = code.slice(code.indexOf('// Strict: the whole point'));
   assert.ok(advance.indexOf('accounting_pending') < advance.indexOf(".delete()"));
 });
+// Production wrapper order: core queue hook -> source validation -> transport.
+// Slow source validation after the hook must not let a POST eat the readback reserve.
+async function deadlineRun({ remainingAtStart, sourceDelayMs, postMs = 0 }) {
+  const { processAccountingRequest, ACCOUNTING_WRITE_READBACK_RESERVE_MS } = await import('./accountingRequestQueue.js');
+  const originalNow = Date.now;
+  const clock = { now: 5_000_000 };
+  Date.now = () => clock.now;
+  try {
+    let row = { ...request(), state: 'running', lease_token: 'lease', attempts: 1, preparation_status: 'done',
+      invoice_status: 'pending', payment_status: 'skipped', link_status: 'skipped' };
+    delete row.invoice_result;
+    row.snapshot.invoice = { envelope: envelope() };
+    let pendingPostGuard = false;
+    const rpcCalls = [];
+    const base = database({ member_membership_history: [source()] }, async (name, args) => {
+      rpcCalls.push([name, args]);
+      if (name.endsWith('_guard')) { if (args.p_stage === 'invoice') pendingPostGuard = true; return { data: true, error: null }; }
+      if (name.endsWith('_checkpoint')) {
+        row[`${args.p_stage}_status`] = args.p_status;
+        if (args.p_status === 'done') row[`${args.p_stage}_result`] = args.p_result;
+      }
+      if (name.endsWith('_finish')) row.state = args.p_state;
+      return { data: structuredClone(row), error: null };
+    });
+    const db = { ...base, from(table) {
+      if (pendingPostGuard) { pendingPostGuard = false; clock.now += sourceDelayMs; }
+      return base.from(table);
+    } };
+    const deadlineAt = clock.now + 45_000;
+    const transport = [];
+    const result = await processAccountingRequest({ db, requestId: 'request', deadlineAt, adapters: (candidate, controls) =>
+      getAccountingQueueAdapter(candidate, controls, { db,
+        resolveConnection: async () => ({ tenantId: tenant, provider: 'xero', connectionId: 'connection',
+          companyId: 'company', accessToken: 'test-only' }),
+        fetchImpl: async (url, init) => {
+          transport.push({ method: init.method, remaining: deadlineAt - clock.now });
+          if (init.method === 'POST') clock.now += postMs;
+          return Response.json({ Invoices: [{ InvoiceID: 'invoice', InvoiceNumber: 'INV-1', Type: 'ACCREC',
+            Reference: row.snapshot.invoice.envelope.payload.Reference, Contact: { ContactID: 'contact' },
+            CurrencyCode: 'GBP', Total: 10 }] });
+        } }).then(adapter => { clock.now = deadlineAt - remainingAtStart; return adapter; }) });
+    return { result, transport, rpcCalls, reserve: ACCOUNTING_WRITE_READBACK_RESERVE_MS };
+  } finally { Date.now = originalNow; }
+}
+
+test('slow source validation after the queue hook prevents POST transport as definitely not written', async () => {
+  // 13s: past the reserved transport deadline; 8s: before it, but too short for a POST.
+  for (const sourceDelayMs of [13_000, 8_000]) {
+    const { result, transport, rpcCalls } = await deadlineRun({ remainingAtStart: 24_000, sourceDelayMs });
+    assert.deepEqual(transport, []);
+    assert.equal(result.state, 'retry');
+    assert.equal(result.invoice_status, 'pending');
+    assert.equal(rpcCalls.some(([, a]) => a?.p_status === 'unknown'), false);
+  }
+});
+
+test('a permitted POST near the deadline keeps the full readback reserve', async () => {
+  const { result, transport, reserve } = await deadlineRun({ remainingAtStart: 24_000, sourceDelayMs: 2_000,
+    postMs: 24_000 - 2_000 - 12_000 - 1 });
+  assert.deepEqual(transport.map(call => call.method), ['POST', 'GET']);
+  assert.ok(transport[0].remaining - reserve >= 8_000);
+  assert.ok(transport[1].remaining > reserve - 1_000); // readback starts with its reserve intact
+  assert.equal(result.invoice_status, 'done');
+  assert.equal(result.state, 'complete');
+});

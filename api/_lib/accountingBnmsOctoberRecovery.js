@@ -144,7 +144,23 @@ export async function runBnmsOctoberInvoice({ db, row, adapter, discover = false
     if (found.outcome !== 'found') return found;
     result = found.result;
   } else {
-    result = await adapter.createInvoice(row);
+    try {
+      result = await adapter.createInvoice(row);
+    } catch (error) {
+      // Xero accepted the POST but its readback did not complete (typically the
+      // run's deadline). Keep the returned ID on this claim so the next run
+      // reads that exact invoice instead of relying on reference discovery,
+      // which can miss a freshly created invoice. Linking is best effort; the
+      // queue still records the write as unknown and never repeats it.
+      if (/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(error?.createdId || '')) {
+        try {
+          await db.rpc(`${recovery.prefix}_link_invoice`, {
+            p_operation: operation.id, p_token: operation.token, p_invoice: error.createdId,
+          });
+        } catch { /* The original ambiguous error below remains authoritative. */ }
+      }
+      throw error;
+    }
   }
   const { data, error } = await db.rpc(`${recovery.prefix}_link_invoice`, {
     p_operation: operation.id, p_token: operation.token, p_invoice: result.id,
