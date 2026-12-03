@@ -79,3 +79,11 @@ Beta/pilot clearance is required for EVERY queued beta/pilot collection, includi
 **Why:** The approved design treats absence of a legacy claim as proof of nothing for these cohorts. Relaxing it for "fresh" rows (no legacyWriteUncertain) is a separate owner decision, not implied by the deployment request.
 
 **How to apply:** Production Vercel deploys have come from funnel branches (not `main`); check the active production deployment's commit contains the recovery code before claiming the live cron stopped parking rows as GC_IMPORTED_RECOVERY_OUT_OF_SCOPE. Task agents cannot deploy; rollout needs the owner.
+
+Beta/pilot rows must be run locally until the deployed worker recognises the beta cohort. The deployed cron claims a released row within about a minute and parks it with GC_IMPORTED_RECOVERY_OUT_OF_SCOPE before any provider write.
+
+**Why:** On 2026-12-03 two releases lost the race to the cron. Polling for `pending` was too slow. A detached `nohup` child also died when the shell call returned.
+
+**How to apply:** Start the warmed local runner as a managed background task. Then, in ONE database statement, release (or set `next_attempt_at=now()`) and call `accounting_request_claim(id)`, and pass the returned row to the runner as its first claim. Supabase MCP SQL accepted these queue writes; the service role can only SELECT the queue.
+
+A name-collision identity hold (XERO_CONTACT_IDENTITY_REVIEW_REQUIRED) on a beta member is resolved by the owner choosing a contact. Aligning that Xero contact's email with the app's invoicing email (owner-approved, read back) lets the normal resolver pick it. Cross-check the chosen contact against the contactId in the member's beta release evidence.
