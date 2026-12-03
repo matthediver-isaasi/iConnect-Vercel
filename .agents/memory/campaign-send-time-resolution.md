@@ -48,3 +48,10 @@ reporting can hide a later 429 and let the worker start another campaign.
 **How to apply:** retain fresh per-recipient checks immediately before submission,
 give rate-limit signals invocation-wide priority, and preserve source-recipient
 test isolation on rejection/non-submission branches as well as success.
+
+## Booking-form links in event campaigns
+Event-scoped campaigns append the attendee's own booking_id to booking-prefill form links only when the resolved booking's event is inside the campaign's event scope; forms are looked up for that booking's event.
+
+**Why:** a recipient's newest booking may belong to another event; attaching it would prefill the wrong booking.
+
+**How to apply:** keep the shared lazy booking lookup (tokens + form links resolve once), and keep form-link augmentation before tracking rewrites.

@@ -34,6 +34,7 @@ import { drainCampaignRecipients as drainRecipients, campaignSendConcurrency } f
 import { createCampaignRecipientClaimer } from './campaignRecipientClaims.js';
 import { readCampaignDeliverySummary } from './campaignDeliverySummary.js';
 import { replaceBookingPlaceholders } from './eventConfirmationEmail.js';
+import { addBookingIdToFormLinks, loadBookingFormLinkContext } from './eventEmailFormLinks.js';
 import { resolveCampaignAttendeeContent } from './campaignAttendeeContent.js';
 import { prepareCampaignSurveyDelivery, finishCampaignSurveyDelivery } from './campaignSurveyDelivery.js';
 import { buildQrImageUrl, ensureBookingToken, ensureComplexSessionTokens } from './checkinService.js';
@@ -3673,6 +3674,7 @@ async function resolveRecipientBooking(recipient, campaign, tenantId, db = supab
 
   const normalize = (row, totalKey) => ({
     id: row.id,
+    event_id: row.event_id || null,
     booking_reference: row.booking_reference,
     ticket_class_name: row.ticket_class_name,
     ticket_price: row.ticket_price,
@@ -3680,7 +3682,7 @@ async function resolveRecipientBooking(recipient, campaign, tenantId, db = supab
   });
 
   const lookup = async (table, totalKey) => {
-    const sel = `id, booking_reference, ticket_class_name, ticket_price, ${totalKey}, attendee_email, member_id, created_at`;
+    const sel = `id, event_id, booking_reference, ticket_class_name, ticket_price, ${totalKey}, attendee_email, member_id, created_at`;
     // Attendee-level match: the recipient is the attendee.
     if (email) {
       let q = db
@@ -3727,6 +3729,29 @@ async function resolveRecipientBooking(recipient, campaign, tenantId, db = supab
   }
 
   return null;
+}
+
+// Event-scoped campaigns: append the recipient's own booking ID to links that
+// point at booking-prefill forms linked to the booking's event, mirroring
+// event confirmation/reminder/follow-up emails. Only applies when the campaign
+// has an event scope and the resolved booking belongs to it. Must run BEFORE
+// rewriteLinksForTracking so the parameter is carried inside the tracked URL.
+// Failures leave the links exactly as authored.
+export async function addCampaignBookingFormLinks(html, {
+  campaign, tenantId, db = supabase, getBooking, loadContext = loadBookingFormLinkContext,
+} = {}) {
+  if (!html || !/\bhref\s*=/i.test(html) || typeof getBooking !== 'function') return html;
+  try {
+    const eventIds = await resolveCampaignBookingEventScope(campaign, tenantId, db);
+    if (!eventIds || eventIds.length === 0) return html;
+    const booking = await getBooking();
+    if (!booking?.id || !booking.event_id || !eventIds.includes(booking.event_id)) return html;
+    const context = await loadContext(db, { tenantId, eventId: booking.event_id });
+    return addBookingIdToFormLinks(html, { ...context, bookingId: booking.id });
+  } catch (err) {
+    console.warn('[Campaign] booking form links skipped:', err?.message || err);
+    return html;
+  }
 }
 
 async function preparedRecipientStillConsents(db, recipient, campaign, tenantId) {
@@ -3936,16 +3961,19 @@ export async function sendToRecipient(recipient, campaign, tenantId, tenantSlug,
     // the tracked URL. When the recipient has no matching booking the tokens
     // resolve to empty (an empty booking object), matching how other unmatched
     // placeholders behave rather than leaking the raw [[booking.id]] text.
-    if (/\[\[booking\.|\{\{booking_/i.test(html) || /\[\[booking\.|\{\{booking_/i.test(subject)) {
-      let booking = null;
-      try {
-        booking = await resolveRecipientBooking(recipient, campaign, tenantId, recipientDb);
-      } catch (bookingErr) {
+    // The booking is resolved at most once and shared with the form-link step.
+    let bookingLookup = null;
+    const getRecipientBooking = () => (bookingLookup ??= resolveRecipientBooking(recipient, campaign, tenantId, recipientDb)
+      .catch((bookingErr) => {
         console.warn('[Campaign] booking resolution failed for recipient', recipient.id, bookingErr?.message);
-      }
+        return null;
+      }));
+    if (/\[\[booking\.|\{\{booking_/i.test(html) || /\[\[booking\.|\{\{booking_/i.test(subject)) {
+      const booking = await getRecipientBooking();
       html = replaceBookingPlaceholders(html, booking || {});
       subject = replaceBookingPlaceholders(subject, booking || {});
     }
+    html = await addCampaignBookingFormLinks(html, { campaign, tenantId, db: recipientDb, getBooking: getRecipientBooking });
 
     if (!testDestination) html = rewriteLinksForTracking(html, campaign.id, recipient.id, tenantSlug, requestHost);
 
