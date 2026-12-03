@@ -48,11 +48,11 @@ The tenant-wide GoCardless bank setting is captured into each queued payment whe
 
 **Why:** In Dec 2026 the owner thought the schedule nominal code was the bank setting. It isn't: the nominal code is income, and the bank is where the money is received.
 
-BNMS beta (`bnms_beta_approved_existing_bank`) and pilot-evidence import cohorts have no invoice-operation claim ledger, so the imported recovery path cannot prove the old writer never claimed them.
+BNMS beta (`bnms_beta_approved_existing_bank`) and pilot-evidence cohorts have no legacy pre-POST claim, so their ownership rule is different: an immutable, operator-inserted per-payment clearance recording a complete Xero reference scan taken AFTER the queue request was created, plus a single-owner non-reclaimable ledger shared by both cohorts.
 
-**Why:** In Dec 2026, 21 held beta/pilot collections showed only bank-validation throttles and had no Xero invoice, but the recovery code supports only the alpha/manual ledgers.
+**Why:** Once a payment is queued, the legacy writer resumes the queue request instead of writing, so only a post-queue scan covers every earlier legacy attempt. Absence of a claim alone proves nothing for these cohorts.
 
-**How to apply:** Releasing them needs an approved ownership rule designed for those cohorts, not adding them to the alpha/manual prefix map.
+**How to apply:** Never add these cohorts to the alpha/manual ledgers. Only the bank-validation throttle (not exact-contact) counts as a pre-invoice stop for them. Clearance rows need separate owner approval of the scan; the app has no write path for them. Positive-control the scan against already-posted payments.
 
 A pending preparation stage or missing frozen bank setting does not prove that Xero has no payment.
 

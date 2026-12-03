@@ -5,6 +5,10 @@ const fail = code => { throw Object.assign(new Error(code), { code, permanent: t
 const prefixes = {
   bnms_alpha_approved_existing_bank: 'bnms_alpha',
   bnms_manual_95_existing_bank: 'bnms_manual',
+  // Beta/pilot legacy writers never claimed before POST. Their ledger also
+  // requires an owner-approved post-queue Xero scan clearance per payment.
+  bnms_beta_approved_existing_bank: 'bnms_beta',
+  bnms_pilot_existing_payment_evidence: 'bnms_beta',
 };
 
 // Exact legacy errors proving the old imported writer stopped BEFORE its
@@ -22,6 +26,10 @@ const PRE_INVOICE_THROTTLES = new Set([
   `[Xero alpha-exact-contact] ${SHARED_PAUSE}`,
 ]);
 export const isPreInvoiceXeroThrottle = error => PRE_INVOICE_THROTTLES.has(error);
+// The beta/pilot writer has no exact-contact lookup; only its bank validation
+// runs before any contact or invoice write.
+const BETA_PRE_INVOICE_THROTTLES = new Set([...PRE_INVOICE_THROTTLES]
+  .filter(error => error.startsWith('[Xero bnms-pilot-account-validation] ')));
 
 // Import provenance describes the agreement, not the age of the collection.
 // Canonical collection/ownership checks in the ledger RPCs authorize subsequent
@@ -41,9 +49,13 @@ export function bnmsOctoberRecovery(row) {
     || new Date(payment.charge_date).toISOString().slice(0,10) !== payment.charge_date
     || payment.charge_date < '2026-10-01'
     || payment.charge_date > new Date().toISOString().slice(0,10)
-    || !payment.gocardless_payment_id || context.planId !== payment.plan_id
+    || !payment.gocardless_payment_id || !payment.plan_id
+    // Beta/pilot contexts carry no plan; their ledger RPC binds the plan to
+    // the adoption/release (beta) or the pinned pilot agreement instead.
+    || (prefix !== 'bnms_beta' && context.planId !== payment.plan_id)
     || row.snapshot.existingInvoice) fail('GC_IMPORTED_RECOVERY_OUT_OF_SCOPE');
-  if (evidence.legacyWriteUncertain && !isPreInvoiceXeroThrottle(evidence.payment.accounting_sync_error)) {
+  const throttles = prefix === 'bnms_beta' ? BETA_PRE_INVOICE_THROTTLES : PRE_INVOICE_THROTTLES;
+  if (evidence.legacyWriteUncertain && !throttles.has(evidence.payment.accounting_sync_error)) {
     fail('GC_QUEUE_LEGACY_WRITE_REQUIRES_REVIEW');
   }
   return { prefix, context, payment };
@@ -56,6 +68,19 @@ async function existingOperation(db, row, recovery) {
   return data;
 }
 
+// Beta/pilot legacy writers have no claim ledger, so absence of a claim proves
+// nothing. Release needs an owner-approved, immutable post-queue scan record
+// for exactly this queue request, payment and legacy error.
+async function assertBetaClearance(db, row, recovery) {
+  const { data, error } = await db.from('bnms_beta_recovery_clearance').select('*')
+    .eq('tenant_id', row.tenant_id).eq('payment_id', recovery.payment.gocardless_payment_id).maybeSingle();
+  if (error) fail('GC_IMPORTED_CLEARANCE_UNAVAILABLE');
+  if (!data || data.queue_request_id !== row.id || data.plan_id !== recovery.payment.plan_id
+    || data.cohort !== recovery.context.snapshot.source
+    || data.legacy_error !== row.snapshot.evidence.payment.accounting_sync_error
+    || !(Date.parse(data.scanned_at) > Date.parse(row.created_at))) fail('GC_IMPORTED_CLEARANCE_REQUIRED');
+}
+
 export async function assertBnmsOctoberPreparation({ db, row }) {
   const recovery = bnmsOctoberRecovery(row);
   if (!recovery) return null;
@@ -64,6 +89,7 @@ export async function assertBnmsOctoberPreparation({ db, row }) {
   // Absence is meaningful here: both imported writers claim durably BEFORE POST,
   // and the sole accepted legacy error is from their earlier bank validation.
   if (operation) fail('GC_IMPORTED_PRIOR_OPERATION_REQUIRES_REVIEW');
+  if (recovery.prefix === 'bnms_beta') await assertBetaClearance(db, row, recovery);
   return recovery;
 }
 
