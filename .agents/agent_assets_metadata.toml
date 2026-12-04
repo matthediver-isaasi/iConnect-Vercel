@@ -2217,3 +2217,31 @@ mtime_ms = 1796304792156
 storage_uri = "gcs://replit-rams-assets-picard/rams/assets/repl:51721687-13aa-4a89-b774-fd4b2602af8d/d16c250e-6b96-4ca1-bdda-406767c34bc7/bee53aa3-03d0-46b9-91be-1ab88b8b7fab"
 storage_version_token = "1796304809406723"
 content_type = "text/csv"
+
+[[outputs]]
+id = "l4lsdT9lplwgKgjMr5VKW"
+uri = "file://generated-artifacts/bnms-invoice-preview-20261204-c/BNMS-invoice-address-preview-review.xlsx"
+type = "table"
+title = "Private BNMS invoice-address preview"
+description = "Read-only review of all 1,979 rows, with protected before/proposed fields, cohort flags and explicit clears. No import authorised or performed."
+logical_id = "fe201b8d-d538-437d-ad39-a54c8049d0a7"
+content_hash = "sha256:af3a1b883f7c2e067d2038f37543fc73aa8d344c0abe42b2c3e4dab33d211e39"
+size = 660527
+mtime_ms = 1796379528996
+storage_uri = "gcs://replit-rams-assets-picard/rams/assets/repl:51721687-13aa-4a89-b774-fd4b2602af8d/fe201b8d-d538-437d-ad39-a54c8049d0a7/e0357bda-f429-4621-9e7b-febcaac22c81"
+storage_version_token = "1796379554069059"
+content_type = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+
+[[outputs]]
+id = "p2dm14erWE6qQ34xDDLx4"
+uri = "file://generated-artifacts/bnms-invoice-preview-20261204-c/manifest.json"
+type = "unspecified"
+title = "Private pinned BNMS review manifest"
+description = "Exact immutable before/proposed review evidence. SHA-256: 4621f2e675a88f783fa3ed1413459b991dde1a24eea9a0d62a61ed0fe7e61021. Any later import requires explicit approval and fresh target revalidation."
+logical_id = "1e5e55bc-b8b3-42d4-8d20-bc334b905bfd"
+content_hash = "sha256:4621f2e675a88f783fa3ed1413459b991dde1a24eea9a0d62a61ed0fe7e61021"
+size = 3359165
+mtime_ms = 1796379391288
+storage_uri = "gcs://replit-rams-assets-picard/rams/assets/repl:51721687-13aa-4a89-b774-fd4b2602af8d/1e5e55bc-b8b3-42d4-8d20-bc334b905bfd/38ab241f-8865-4369-aabc-dac0f662ab96"
+storage_version_token = "1796379554727298"
+content_type = "application/octet-stream"

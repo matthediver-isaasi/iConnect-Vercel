@@ -83,6 +83,20 @@ Destination SQL TLS may require the public Supabase root CA rather than the cont
 
 **How to apply:** Supply the trusted provider CA while retaining certificate and hostname verification, and independently pin the REST project and SQL pooler project identity for live data runners.
 
+Existing managed SQL access can preserve an explicit read-only repeatable-read
+snapshot when the known pooler authentication problem persists.
+
+**Why:** With the owner confirming the database password had not changed, the
+documented same-project managed connection successfully returned SELECT results
+from one `BEGIN ... REPEATABLE READ READ ONLY; ...; ROLLBACK` call. Asking for a
+password update was unnecessary; independent paginated REST calls would have
+lost the required snapshot guarantee.
+
+**How to apply:** Read the current database-access section of `replit.md` first.
+Keep the DEST project pin, verify read-only/isolation/TLS settings inside the
+capture, and record any change from a planned raw connection. Keep large private
+results out of chat; validate completeness before using them.
+
 For hash-pinned SQL audit/replay runners, normalize PostgreSQL dates identically on initial and replay reads. Prefer `SELECT to_jsonb(row_alias)` when validating JSON manifests with ISO date strings: node-postgres can decode a direct `SELECT *` date column into a JavaScript Date, causing a false immutable-row drift failure even though the database is unchanged. Test a complete zero-write replay, not only the first insert.
 
 Even JSONB timestamp text needs normalization against JavaScript-generated timestamps: PostgreSQL may return `.31+00:00` for the same instant written as `.310Z`.
