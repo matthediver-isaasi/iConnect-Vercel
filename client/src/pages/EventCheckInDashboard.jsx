@@ -33,8 +33,9 @@ import { usePrintStationSelection } from "@/hooks/usePrintStationSelection";
 import { checkinPrintApi, isJobPending, normalizePrintJob } from "@/lib/printStations";
 import { JobStatusBadge } from "@/components/print-stations/JobStatusBadge";
 import ReprintDialog from "@/components/print-stations/ReprintDialog";
+import AttendeeCheckInQrDialog from "@/components/events/AttendeeCheckInQrDialog";
 import { Link } from "react-router-dom";
-import { CheckCircle2, UserMinus, Search, Loader2, Users, ChevronLeft, ChevronRight, Circle, CalendarClock, Mic, Star, Flag, UserPlus, Tag, Printer, RotateCcw } from "lucide-react";
+import { CheckCircle2, UserMinus, Search, Loader2, Users, ChevronLeft, ChevronRight, Circle, CalendarClock, Mic, Star, Flag, UserPlus, Tag, Printer, RotateCcw, QrCode } from "lucide-react";
 
 const BADGE_REFRESH_MS = 4000;
 const BADGE_REFRESH_LIVE_MS = 30000;
@@ -88,6 +89,11 @@ export default function EventCheckInDashboard() {
   const [deregisterReason, setDeregisterReason] = useState("");
   const [reprintTarget, setReprintTarget] = useState(null);
   const [printBusyToken, setPrintBusyToken] = useState(null);
+  const [qrTarget, setQrTarget] = useState(null);
+
+  useEffect(() => {
+    setQrTarget(null);
+  }, [selectedEventId, selectedEventType, trackFilter, sessionFilter]);
 
   useEffect(() => {
     if (isAccessReady) {
@@ -802,6 +808,17 @@ export default function EventCheckInDashboard() {
                           </Button>
                         </>
                       )}
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        onClick={() => setQrTarget(a)}
+                        disabled={!a.token}
+                        aria-label={`Show check-in QR code for ${[a.first_name, a.last_name].filter(Boolean).join(" ") || a.email || "attendee"}${a.session_title ? ` — ${a.session_title}` : ""}`}
+                        title="Show check-in QR code"
+                        data-testid={`button-checkin-qr-${a.token}`}
+                      >
+                        <QrCode className="h-4 w-4" aria-hidden="true" />
+                      </Button>
                     </div>
                   </div>
                 ))}
@@ -842,6 +859,14 @@ export default function EventCheckInDashboard() {
             )}
           </CardContent>
         </Card>
+      )}
+
+      {qrTarget && (
+        <AttendeeCheckInQrDialog
+          key={qrTarget.token}
+          attendee={qrTarget}
+          onClose={() => setQrTarget(null)}
+        />
       )}
 
       <Dialog open={!!deregisterTarget} onOpenChange={(open) => { if (!open) closeDeregister(); }}>

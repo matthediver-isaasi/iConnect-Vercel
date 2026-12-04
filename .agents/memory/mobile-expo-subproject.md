@@ -11,6 +11,14 @@ The owner chose a signed APK for device testing first, followed by Google Play d
 
 **How to apply:** Continue in the separate mobile-only project, preserving the iOS release configuration. This choice does not determine Google Play visibility or authorize chargeable builds or store release.
 
+## Separate mobile and website work
+
+Use the separate mobile-only project for iOS builds; this project remains the main website build.
+
+**Why:** The owner explicitly assigned iOS work to the separate project after installing the app through TestFlight.
+
+**How to apply:** Implement website requests here without changing the mobile release unless explicitly requested. Mobile testing helpers on the website must use existing attendee/session tokens and must not record attendance merely by displaying a QR code.
+
 ## Existing project guidance
 
 The event check-in mobile app lives in `mobile/` as a **fully isolated Expo
