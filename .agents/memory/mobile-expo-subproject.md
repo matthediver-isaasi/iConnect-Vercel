@@ -3,6 +3,16 @@ name: Mobile Expo check-in subproject
 description: Conventions/gotchas for the standalone Expo app under mobile/
 ---
 
+## Android distribution choice
+
+The owner chose a signed APK for device testing first, followed by Google Play distribution.
+
+**Why:** A directly installable build enables Android hardware testing without Expo Go before store submission.
+
+**How to apply:** Continue in the separate mobile-only project, preserving the iOS release configuration. This choice does not determine Google Play visibility or authorize chargeable builds or store release.
+
+## Existing project guidance
+
 The event check-in mobile app lives in `mobile/` as a **fully isolated Expo
 subproject** with its own `package.json`. It is deliberately NOT part of the
 Vercel web build and must not be imported by the web app. It talks to the
