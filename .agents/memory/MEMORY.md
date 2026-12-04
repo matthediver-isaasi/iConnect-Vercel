@@ -1,3 +1,4 @@
+- [BNMS invoice workbook approval](bnms-invoice-workbook-policy.md) — import all 142 existing/partial rows plus complete addresses; blank source cells never clear existing values.
 - [Awards and judging policy](awards-judging-policy.md) — approved competition contract; moderation, multiple rounds and events remain mandatory initial scope.
 - [PostgREST domain conflicts](postgrest-domain-conflicts.md) — raise PT409 for conflicts; PostgREST retries 40001 forever (caused a 99% CPU incident). Guard test blocks new 40001.
 - [RLS review boundaries](rls-review-boundaries.md) — retained read-only review; remediation awaits owner approval and preview is not database isolation.
