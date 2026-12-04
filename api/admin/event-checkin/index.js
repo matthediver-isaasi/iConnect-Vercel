@@ -15,6 +15,7 @@ import {
 
 import { CHECKIN_PRINT_GET_ACTIONS, CHECKIN_PRINT_POST_ACTIONS, createCheckinPrint } from '../../_lib/checkinPrint.js';
 import { latestAttendeeJobsByBooking } from '../../_lib/printStations.js';
+import { checkinAnalytics, isAnalyticsRequest, setAnalyticsHeaders } from '../../_lib/checkinAnalytics.js';
 
 /** Best-effort: badge status must never break the attendance dashboard. */
 async function badgeJobsFor(context, eventType, bookingIds) {
@@ -98,6 +99,8 @@ function tokenInTenant(resolved, context) {
 }
 
 export default async function handler(req, res) {
+  const analyticsRequested = isAnalyticsRequest(req);
+  if (analyticsRequested) setAnalyticsHeaders(res);
   const context = await authorize(req, res);
   if (!context) return;
 
@@ -105,6 +108,11 @@ export default async function handler(req, res) {
     if (req.method === 'GET') {
       const action = (req.query.action || '').toString();
 
+      // Analytics must never fall through to token issuance or dashboard reads,
+      // including when the router represents repeated action values as arrays.
+      if (analyticsRequested) {
+        return await checkinAnalytics(req, res, context, supabase);
+      }
       if (action === 'events') {
         return await listEvents(req, res, context);
       }
