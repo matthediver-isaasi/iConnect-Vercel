@@ -9,6 +9,7 @@ import {
   refreshSalesInvoiceStatus, saveSalesAccountingConfiguration,
 } from '../../_lib/salesAccounting.js';
 import { getSalesSchedules, dispatchSalesSchedule, deliverSalesSchedule } from '../../_lib/salesInvoiceSchedule.js';
+import { getSalesInvoiceDocument } from '../../_lib/salesInvoiceDocument.js';
 
 export const salesAccountingPathParts = (req) => {
   // Serverless requests may omit catch-all query params. The URL also keeps
@@ -31,6 +32,10 @@ export function createSalesAccountingHandler(dependencies = {}) {
   const db = dependencies.db || supabase;
   const contextFor = dependencies.getTenantContext || getTenantContext;
   return async (req, res) => {
+    res.setHeader('Cache-Control', 'private, no-store');
+    res.setHeader('CDN-Cache-Control', 'no-store');
+    res.setHeader('Vercel-CDN-Cache-Control', 'no-store');
+    res.setHeader('X-Content-Type-Options', 'nosniff');
     try {
       if (!db) throw new SalesHttpError(503, 'Database not configured');
       const [saleId, pathAction, provider] = salesAccountingPathParts(req);
@@ -62,6 +67,15 @@ export function createSalesAccountingHandler(dependencies = {}) {
         return res.status(405).json({ error: 'Method not allowed' });
       }
       if (!saleId) throw new SalesHttpError(400, 'saleId is required');
+      if (req.method === 'GET' && action === 'pdf') {
+        const params = new URL(req.url || '/', 'http://localhost').searchParams;
+        const { pdf, filename } = await getSalesInvoiceDocument(db, actor.tenantId, saleId,
+          params.get('invoiceLinkId') || req.query?.invoiceLinkId, { ...dependencies, documentContext: context });
+        res.setHeader('Content-Type', 'application/pdf');
+        res.setHeader('Content-Length', pdf.length);
+        res.setHeader('Content-Disposition', `${(params.get('inline') || req.query?.inline) === 'true' ? 'inline' : 'attachment'}; filename="${filename}"`);
+        return res.status(200).send(pdf);
+      }
       if (req.method === 'GET' && action === 'schedules') {
         return res.status(200).json({ schedules: await getSalesSchedules(db, actor.tenantId, saleId) });
       }

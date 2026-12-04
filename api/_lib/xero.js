@@ -170,7 +170,7 @@ export async function getValidXeroAccessToken(appTenantId, transportOptions = nu
   const fiveMinutesFromNow = new Date(now.getTime() + 5 * 60 * 1000);
 
   if (expiresAt > fiveMinutesFromNow) {
-    return { accessToken: token.access_token, tenantId: token.tenant_id };
+    return { accessToken: token.access_token, tenantId: token.tenant_id, connectionId: token.id };
   }
 
   const xeroCredentials = reportCredentials || await getXeroCredentials(appTenantId);
@@ -224,7 +224,7 @@ export async function getValidXeroAccessToken(appTenantId, transportOptions = nu
     throw new Error(`Xero token refreshed but rotated credentials could not be saved: ${updateError.message}`);
   }
 
-  return { accessToken: tokenData.access_token, tenantId: token.tenant_id };
+  return { accessToken: tokenData.access_token, tenantId: token.tenant_id, connectionId: token.id };
 }
 
 function parseAddressLines(addressText) {
@@ -1872,14 +1872,16 @@ function parseXeroDate(value) {
   return Number.isNaN(t) ? null : t;
 }
 
-export async function fetchXeroInvoicePdf(invoiceId, appTenantId, expectedContext) {
-  const { accessToken, tenantId } = await getValidXeroAccessToken(appTenantId);
-  if (expectedContext?.companyId && String(expectedContext.companyId) !== String(tenantId)) {
+export async function fetchXeroInvoicePdf(invoiceId, appTenantId, expectedContext, dependencies = {}) {
+  const { accessToken, tenantId, connectionId } = await (dependencies.loadToken || getValidXeroAccessToken)(appTenantId);
+  if ((expectedContext?.companyId && String(expectedContext.companyId) !== String(tenantId))
+    || (expectedContext?.connectionId && String(expectedContext.connectionId) !== String(connectionId))) {
     throw new Error('Original invoice accounting account is unavailable');
   }
   
-  const pdfResponse = await fetch(`https://api.xero.com/api.xro/2.0/Invoices/${encodeURIComponent(invoiceId)}`, {
+  const pdfResponse = await (dependencies.fetch || fetch)(`https://api.xero.com/api.xro/2.0/Invoices/${encodeURIComponent(invoiceId)}`, {
     method: 'GET',
+    signal: AbortSignal.timeout(15000),
     headers: {
       'Authorization': `Bearer ${accessToken}`,
       'xero-tenant-id': tenantId,

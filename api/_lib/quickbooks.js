@@ -161,6 +161,7 @@ export async function getValidQuickBooksAccessToken(appTenantId, transportOption
   if (expiresAt > fiveMinutesFromNow) {
     return {
       accessToken: token.access_token,
+      connectionId: token.id,
       realmId: token.realm_id,
       environment: token.environment || 'production',
     };
@@ -221,6 +222,7 @@ export async function getValidQuickBooksAccessToken(appTenantId, transportOption
 
   return {
     accessToken: tokenData.access_token,
+    connectionId: token.id,
     realmId: token.realm_id,
     environment: token.environment || 'production',
   };
@@ -1918,14 +1920,17 @@ export async function appendQuickBooksInvoiceLineNote({
 // PDF fetch
 // ---------------------------------------------------------------------------
 
-async function fetchPdf(appTenantId, entity, id, expectedContext) {
-  const { accessToken, realmId, environment } = await getValidQuickBooksAccessToken(appTenantId);
-  if (expectedContext?.companyId && String(expectedContext.companyId) !== String(realmId)) {
+async function fetchPdf(appTenantId, entity, id, expectedContext, dependencies = {}) {
+  const { accessToken, realmId, environment, connectionId } = await (dependencies.loadToken || getValidQuickBooksAccessToken)(appTenantId);
+  if ((expectedContext?.companyId && String(expectedContext.companyId) !== String(realmId))
+    || (expectedContext?.connectionId && String(expectedContext.connectionId) !== String(connectionId))
+    || (expectedContext?.environment && expectedContext.environment !== (environment || 'production'))) {
     throw new Error('Original invoice accounting account is unavailable');
   }
   const { apiBaseUrl } = getIntuitEndpoints(environment);
   const url = `${companyBase(apiBaseUrl, realmId)}/${entity}/${encodeURIComponent(id)}/pdf?minorversion=${MINOR_VERSION}`;
-  const resp = await fetch(url, {
+  const resp = await (dependencies.fetch || fetch)(url, {
+    signal: AbortSignal.timeout(15000),
     headers: { Authorization: `Bearer ${accessToken}`, Accept: 'application/pdf' },
   });
   if (!resp.ok) {
@@ -2001,8 +2006,8 @@ export async function fetchQuickBooksInvoiceStatus(invoiceId, appTenantId) {
   };
 }
 
-export async function fetchQuickBooksInvoicePdf(appTenantId, invoiceId, expectedContext) {
-  return fetchPdf(appTenantId, 'invoice', invoiceId, expectedContext);
+export async function fetchQuickBooksInvoicePdf(appTenantId, invoiceId, expectedContext, dependencies = {}) {
+  return fetchPdf(appTenantId, 'invoice', invoiceId, expectedContext, dependencies);
 }
 
 export async function fetchQuickBooksCreditNotePdf(appTenantId, creditNoteId) {

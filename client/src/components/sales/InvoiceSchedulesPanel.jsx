@@ -9,6 +9,7 @@ import { invoiceErrorText, invoiceReference, normalizeInvoice } from "@/lib/invo
 import { accountingErrorGuidance } from "@/lib/salesAccountingConfiguration";
 import { scheduleCommandId, scheduleCustomerMatch } from "./scheduleOperations";
 import { useSalesSettingsScope } from "./useSalesSettings";
+import InvoiceDocumentActions from "./InvoiceDocumentActions";
 
 const label = value => String(value || "pending").replaceAll("_", " ");
 const errorText = value => typeof value === "string" ? value : value?.message || (typeof value?.error === "string" ? value.error : value?.error?.message) || value?.details?.message || "";
@@ -74,6 +75,7 @@ function ScopedInvoiceSchedulesPanel({ saleId, access, schedules: initial }) {
           {(guidance || row.status === "blocked") && <div className="rounded-md border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900"><p>{guidance?.message || "Review the blocking error before retrying. Accepted prices, tax and recipient snapshots cannot be rewritten here."}</p><a className="mt-1 inline-block font-semibold text-blue-700 underline" href={`/sales/settings${saleId ? `?saleId=${encodeURIComponent(saleId)}` : ""}`}>Review Sales accounting settings</a></div>}
           {match.ambiguous && !zero && !historical && <CustomerMatchConfirmation key={`${query.scopeKey}-${row.id}-${JSON.stringify(match.candidates)}`} candidates={match.candidates} rowId={row.id} enabled={access.canRetryInvoice && query.actionReady && retryAllowed} busy={busy} onConfirm={providerCustomerId => query.retry.mutate({ scheduleId: row.id, providerCustomerId, confirmCustomerMatch: true })} />}
           <div className="flex flex-wrap gap-2">{!historical && invoice?.externalUrl && <Button asChild size="sm" variant="outline"><a href={invoice.externalUrl} target="_blank" rel="noreferrer">Open provider invoice</a></Button>}
+            <InvoiceDocumentActions saleId={saleId} invoice={row.invoice} canView={access.canViewInvoice} size="sm" />
             {access.canRetryInvoice && retryAllowed && !zero && !match.ambiguous && <Button size="sm" variant="outline" disabled={busy || !query.actionReady} onClick={() => query.retry.mutate(row.id)}>{query.retry.isPending && scheduleCommandId(query.retry.variables) === row.id ? "Retrying…" : "Retry this group"}</Button>}
             {access.canRetryInvoice && invoice && !zero && !historical && billingValue(row, "canRefresh", "can_refresh", true) !== false && <Button size="sm" variant="outline" disabled={busy || !query.actionReady} onClick={() => query.refresh.mutate(row.id)}>{query.refresh.isPending && scheduleCommandId(query.refresh.variables) === row.id ? "Refreshing payment status…" : "Refresh payment status"}</Button>}
           </div>

@@ -7,6 +7,7 @@
     "node": "24.x"
   },
   "scripts": {
+    "test:sales-invoice-documents": "node scripts/run-isolated-tests.mjs node --test api/_lib/salesInvoiceDocument.test.mjs api/_lib/salesInvoiceScheduleRoute.test.mjs api/_lib/salesInvoiceSchedule.test.mjs api/form-submission-invoice/formSubmissionInvoice.test.mjs && node --test client/src/components/sales/InvoiceDocumentActions.browser.test.mjs client/src/components/sales/InvoiceSchedulesPanel.browser.test.mjs",
     "test:booking-reference:browser": "node --test tests/booking-reference.browser.test.mjs",
     "test:event-email-ticket-audiences": "node scripts/test-event-email-ticket-audiences.mjs",
     "test:event-email-ticket-audiences:browser": "playwright test --config=client/src/components/events/event-follow-ups.browser.config.mjs",

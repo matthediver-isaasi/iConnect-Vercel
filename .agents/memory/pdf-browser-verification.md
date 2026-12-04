@@ -15,6 +15,12 @@ Native PDF iframes and new-tab PDF navigation do not reliably render in headless
 
 **How to apply:** Check browser download/navigation events before blaming reloads. A reserved new tab may stay at `about:blank` while that tab emits a real PDF download; inspect the tab's download bytes instead of requiring a committed blob URL. This proves document delivery, not built-in viewer rendering. Use in-dialog canvas rendering for predictable previews, and verify real rendering separately from mocked component tests.
 
+Allow Chromium-owned resources separately from application network requests in isolated native-PDF browser fixtures.
+
+**Why:** Native PDF iframes may request `chrome:` and `chrome-extension:` resources, and keyboard focus inside the PDF viewer does not reliably forward Escape to the surrounding dialog. Neither is evidence of an application network leak or a broken dialog.
+
+**How to apply:** Keep HTTP requests strictly intercepted, permit local browser resources, and focus a dialog control before testing Escape. Use a structurally valid synthetic PDF and assert exact downloaded bytes.
+
 Validate actual rendered text widths, not only the PDF writer's wrap calculations.
 
 **Why:** jsPDF's built-in Helvetica wrapping and PDF.js's measured text widths differed enough for a supposedly margin-safe answer to extend about 1.6 mm into the right margin.

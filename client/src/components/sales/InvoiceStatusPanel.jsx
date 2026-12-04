@@ -7,6 +7,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { ambiguousCustomerCandidates, historicalInvoices, invoiceErrorText, invoicePermissions, invoiceReference, normalizeInvoice } from "@/lib/invoiceStatus";
 import { accountingErrorGuidance } from "@/lib/salesAccountingConfiguration";
 import InvoiceSchedulesPanel from "./InvoiceSchedulesPanel";
+import InvoiceDocumentActions from "./InvoiceDocumentActions";
 
 const detailText = (value) => {
   if (!value) return "";
@@ -76,13 +77,14 @@ export default function InvoiceStatusPanel({ saleId, invoice, invoices, activePr
         {canCreate && <Button disabled={busy} onClick={() => run("create", onCreate)}>{pendingAction === "create" && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}Create invoice</Button>}
         {canRetry && (visibleInvoice?.failed || effectiveError || !normalized) && <Button disabled={busy} onClick={() => run("retry", onRetry || onCreate)}>{pendingAction === "retry" ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <RefreshCw className="mr-2 h-4 w-4" />}Retry invoice creation</Button>}
         {visibleInvoice?.externalUrl && <Button variant="outline" asChild><a href={visibleInvoice.externalUrl} target="_blank" rel="noreferrer">View in {visibleInvoice.provider}<ExternalLink className="ml-2 h-4 w-4" /></a></Button>}
+        <InvoiceDocumentActions saleId={saleId} invoice={visibleInvoice?.raw} canView={access.canViewInvoice} />
         {visibleInvoice && onRefresh && <Button variant="outline" disabled={busy || visibleInvoice.pending} onClick={() => run("refresh", onRefresh)}>{pendingAction === "refresh" ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <RefreshCw className="mr-2 h-4 w-4" />}Refresh status</Button>}
       </div>
       {history.length > 0 && <div className="border-t pt-4">
         <p className="mb-2 text-sm font-semibold">Previous provider invoices</p>
         <div className="space-y-2">{history.map((historical, index) => <div key={historical.id || `${historical.provider}-${index}`} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border bg-slate-50 p-3 text-sm">
           <div><p className="font-medium">{historical.provider}</p><p className="text-slate-600">{invoiceReference(historical.raw)} · {historical.createdAt ? new Date(historical.createdAt).toLocaleString() : "Creation time unavailable"}</p></div>
-          <div className="flex items-center gap-2"><Badge variant="outline" className="capitalize">{historical.status.replaceAll("_", " ")}</Badge>{historical.externalUrl && <Button variant="outline" size="sm" asChild><a href={historical.externalUrl} target="_blank" rel="noreferrer">Open invoice<ExternalLink className="ml-2 h-3.5 w-3.5" /></a></Button>}</div>
+           <div className="flex flex-wrap items-center gap-2"><Badge variant="outline" className="capitalize">{historical.status.replaceAll("_", " ")}</Badge>{historical.externalUrl && <Button variant="outline" size="sm" asChild><a href={historical.externalUrl} target="_blank" rel="noreferrer">Open invoice<ExternalLink className="ml-2 h-3.5 w-3.5" /></a></Button>}<InvoiceDocumentActions saleId={saleId} invoice={historical.raw} canView={access.canViewInvoice} size="sm" /></div>
         </div>)}</div>
       </div>}
     </CardContent>
