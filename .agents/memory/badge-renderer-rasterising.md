@@ -14,3 +14,14 @@ Badge PNG text must never use <text>/system fonts: on hosts without fonts (Verce
 **Why:** live preview showed black bars instead of names on Vercel (2026-11-30); detection-based fallbacks were unreliable.
 
 **How to apply:** keep outline data inside the renderer folder (vendored to the Print Hub, loaded via a literal dynamic import so serverless tracing includes it); never reintroduce system-font measurement.
+
+## Badge wrapping expectation
+
+The owner expects lower badge content to flow down when a text field wraps,
+rather than leaving independent fixed positions that can overlap.
+
+**Why:** Reported overlap during badge design; wrapping is intended to remain
+readable without manually repositioning every lower field for each attendee.
+
+**How to apply:** Preserve this expectation in previews and physical output,
+without moving preprinted stock or silently changing retained print snapshots.

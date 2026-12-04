@@ -5,7 +5,7 @@
 // through ./index.js. See ./README.md for the documented payload contract.
 
 export const BADGE_SCHEMA_VERSION = 1;
-export const BADGE_RENDER_VERSION = 1;
+export const BADGE_RENDER_VERSION = 2;
 export const MM_PER_PT = 25.4 / 72;
 export const MAX_BADGE_ELEMENTS = 100;
 export const MAX_BADGE_ASSET_BYTES = 2 * 1024 * 1024;

@@ -145,6 +145,8 @@ export function layoutTextBlock(element, rawText) {
   return {
     font: metrics.name,
     font_size_pt: size,
+    top_mm: top,
+    height_mm: blockHeight,
     lines: placed,
     shrunk: size < element.font_size_pt,
     truncated,

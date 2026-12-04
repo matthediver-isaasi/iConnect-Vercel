@@ -3,14 +3,15 @@
   "note": "Unchanged copy of the iConnect shared badge renderer. Do not edit; run npm run sync:renderer.",
   "files": {
     "FONTS-LICENSE.md": "e8aeff8dc640469afda91440b8b2ec79f0c11fbc19f12918bd61e2d382c6d7bc",
-    "README.md": "9c19ecf9c08e6e22381a830794ad8fb23cc4f72c82a29693818b8c4f720d5b7e",
-    "contract.js": "0fff074b170887f4688f55fec3a420edebe7eebccf7fc0a48bdf7b31590968ec",
+    "README.md": "9f4bb604840cee6725c7c1aafef3adaa764e985195866df7c176d792049cef70",
+    "contract.js": "d232a494e42e011e4edc373ab58e37bae0e00892434071e6dc1a9e75924c4ff3",
+    "flow.js": "416767706f36e66447297bd471eed10e8008b5a5ba91d5c37bf88a46cc44b360",
     "fontOutlines.js": "471972c425b1e64fa454f4f870e7621238a9e6606a25059200a3ad75c0ae2f37",
-    "index.js": "3484a40ef80ca329294d10d4b578269bc017e31aaf581fecbe439f5296ae265d",
-    "layout.js": "8c762c25d5a1ffc9855990f5c2b77a86b2bebf5eb9db7af42c6fdeb0d7d17555",
+    "index.js": "85c02de11a06f7ca628fc7ceabb57b8ee99e9c25a2db158150656420bd82cd0d",
+    "layout.js": "5f4e0fdb777c11742e5e617fb3ca6b21f8e7906d25da4d6cfa83b8a2ad53f86d",
     "pdf.js": "1a77b2c14121550b724cdf84583222c7e40fb7c2b33f867eefd2d80090f596b6",
     "png.js": "c0ca6ebaaa03021c36cd1f718b6b4cffba3c68e5216b8577141680072690c22b",
     "svg.js": "d85b5a61830d436bcfb05660204229365df6e759316e4b02b7ee0e1d18411f36",
-    "text.js": "fb7f6a76317340bdf9689130e843300c50cfee643cb5a02f90e9048a56ac91de"
+    "text.js": "7db3bce343e044de66b3275320c70186c50ec55419f49a12d1ab039f98e0b111"
   }
 }

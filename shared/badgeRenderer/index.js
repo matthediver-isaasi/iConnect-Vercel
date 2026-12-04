@@ -57,8 +57,8 @@ export function buildRenderPayload({ template, definition, values, assets = {} }
 /** Validate a payload received from elsewhere (e.g. by the Print Hub). */
 export function validateRenderPayload(payload) {
   if (!payload || typeof payload !== 'object') throw new BadgeTemplateError('Render payload must be an object');
-  if (payload.render_version !== BADGE_RENDER_VERSION) {
-    throw new BadgeTemplateError(`Unsupported render_version ${payload.render_version}; this renderer supports ${BADGE_RENDER_VERSION}`);
+  if (![1, BADGE_RENDER_VERSION].includes(payload.render_version)) {
+    throw new BadgeTemplateError(`Unsupported render_version ${payload.render_version}; this renderer supports 1 and ${BADGE_RENDER_VERSION}`);
   }
   const definition = normalizeBadgeDefinition(payload.definition);
   const values = {};
@@ -81,7 +81,7 @@ export function validateRenderPayload(payload) {
     }
     assets[ref.asset_id] = { mime_type: asset.mime_type, data_base64: asset.data_base64, sha256: digest };
   }
-  return { render_version: BADGE_RENDER_VERSION, template: payload.template || {}, definition, values, assets };
+  return { render_version: payload.render_version, template: payload.template || {}, definition, values, assets };
 }
 
 /**
@@ -92,7 +92,7 @@ export function validateRenderPayload(payload) {
  */
 export async function renderBadge(payload, { format = 'svg', target = 'preview', dpi } = {}) {
   const valid = validateRenderPayload(payload);
-  const layout = layoutBadge(valid.definition, valid.values, { target });
+  const layout = layoutBadge(valid.definition, valid.values, { target, renderVersion: valid.render_version });
   const base = { width_mm: layout.width_mm, height_mm: layout.height_mm, report: layout.report };
   if (format === 'svg') return { ...base, format, mime_type: 'image/svg+xml', body: renderLayoutToSvg(layout, valid.assets) };
   if (format === 'png') {

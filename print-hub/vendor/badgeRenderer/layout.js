@@ -4,6 +4,7 @@
 import QRCode from 'qrcode';
 import { effectivePrintLayer, evaluateCondition, substituteTokens } from './contract.js';
 import { layoutTextBlock } from './text.js';
+import { badgeFlowOffsets } from './flow.js';
 
 export const RENDER_TARGETS = ['preview', 'print'];
 
@@ -31,17 +32,21 @@ function qrMatrix(text, level) {
  *   print + variable_only omits the background and every element whose
  *   effective print layer is "preprinted" (hybrid pre-printed badge workflow).
  */
-export function layoutBadge(definition, values = {}, { target = 'preview' } = {}) {
+export function layoutBadge(definition, values = {}, { target = 'preview', renderVersion = 2 } = {}) {
   if (!RENDER_TARGETS.includes(target)) throw new Error(`Unknown render target ${target}`);
   const variableOnly = target === 'print' && definition.print_profile.output_mode === 'variable_only';
   const ops = [];
   const report = { hidden: [], omitted_preprinted: [], shrunk: [], truncated: [], empty_qr: [] };
+  // Compute before omitting preprinted layers so hybrid preview and output
+  // always use identical coordinates for variable elements.
+  const offsets = renderVersion >= 2 ? badgeFlowOffsets(definition, values) : new Map();
   if (!variableOnly) {
     const bg = definition.background;
     if (bg.color) ops.push({ kind: 'rect', id: '__background', x: 0, y: 0, w: definition.width_mm, h: definition.height_mm, r: 0, fill: bg.color, stroke: null, strokeWidth: 0 });
     if (bg.asset_id) ops.push({ kind: 'image', id: '__background_image', x: 0, y: 0, w: definition.width_mm, h: definition.height_mm, fit: bg.fit, asset_id: bg.asset_id });
   }
-  for (const element of definition.elements) {
+  for (const original of definition.elements) {
+    const element = { ...original, y_mm: original.y_mm + (offsets.get(original.id) || 0) };
     if (!evaluateCondition(element.condition, values)) { report.hidden.push(element.id); continue; }
     if (variableOnly && effectivePrintLayer(element) === 'preprinted') { report.omitted_preprinted.push(element.id); continue; }
     const box = { id: element.id, x: element.x_mm, y: element.y_mm, w: element.width_mm, h: element.height_mm };

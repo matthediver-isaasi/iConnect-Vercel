@@ -15,11 +15,11 @@ output. Badges are physical objects: every coordinate is in millimetres.
 Runtime dependencies: `pdf-lib`, `qrcode`, `sharp`. No imports from `client/`,
 `api/` or `server/`. Copy the directory as-is to vendor it.
 
-## Render payload contract (`render_version: 1`)
+## Render payload contract (`render_version: 2`, accepts retained version 1)
 
 ```json
 {
-  "render_version": 1,
+  "render_version": 2,
   "template": { "id": "uuid", "version": 3, "name": "Conference 2027" },
   "definition": { "schema_version": 1, "width_mm": 86, "height_mm": 120, "...": "normalised definition" },
   "values": { "full_name": "Jane Smith", "qr_code": "https://…" },
@@ -37,6 +37,31 @@ Runtime dependencies: `pdf-lib`, `qrcode`, `sharp`. No imports from `client/`,
   layout semantics (metrics, overflow, coordinate rules) requires a new
   `render_version`; adding optional definition properties requires a new
   `schema_version`.
+
+### Wrapping-aware flow (render version 2)
+
+New payloads use version 2. Wrapped text keeps its single-line starting
+position and grows downwards; elements below it in overlapping horizontal
+columns move down, preserving the original gaps. Multiple expanded fields
+accumulate their displacement. Flow uses geometric order, not paint order;
+hidden/empty content does not move other items. Authored template coordinates
+are not rewritten. The existing maximum-lines/font-fitting rules still apply.
+
+Decorative rectangles/ellipses stay fixed. On preprinted stock, all preprinted
+elements stay fixed; preview and variable-only output share the same placement.
+When flow cannot fit the physical badge, or would overlap a lower preprinted
+label/image, rendering fails with an actionable size/spacing error rather than
+silently clipping or overlapping the content.
+
+Retained version-1 payloads render with their original absolute positioning.
+Retrying an old snapshot does not adopt the new layout. New manual/automatic
+jobs and reprints using current data use version 2.
+
+**Release order:** update the installed Print Hub's vendored renderer before
+deploying a backend that creates version-2 jobs. Old hubs deliberately reject
+unsupported versions. Run `npm run sync:renderer` and `npm run check:renderer`
+inside `print-hub/` when changing the shared renderer. A web/backend deployment
+does not update a running physical Print Hub.
 
 ## Definition
 
