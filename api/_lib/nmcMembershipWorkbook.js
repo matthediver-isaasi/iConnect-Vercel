@@ -1,9 +1,9 @@
 import * as XLSX from 'xlsx';
-import { NMC_HEADERS, NMC_SHEETS } from './nmcMembershipReport.js';
+import { NMC_HEADERS, NMC_ONLINE_HEADERS, NMC_SHEETS } from './nmcMembershipReport.js';
 
 export const NMC_EXPORT_COLUMNS = {
   'Full and Full Junior': [0, 1, 2, 4, 5, 6, 7, 8, 9, 10, 16, 14],
-  'Online-only': [0, 1, 2, 10, 16, 14],
+  'Online-only': [0, 1, 2, 10, 16, 14, 17],
 };
 
 export function nmcMembershipWorkbook(report) {
@@ -12,7 +12,8 @@ export function nmcMembershipWorkbook(report) {
   for (const name of NMC_SHEETS) {
     const rows = report.rows.filter(row => row.sheet === name);
     const columns = NMC_EXPORT_COLUMNS[name];
-    const sheet = XLSX.utils.aoa_to_sheet([columns.map(c => NMC_HEADERS[c]), ...rows.map(row => columns.map(c => row.cells[c]))]);
+    const headers = name === NMC_SHEETS[1] ? NMC_ONLINE_HEADERS : NMC_HEADERS;
+    const sheet = XLSX.utils.aoa_to_sheet([columns.map(c => headers[c]), ...rows.map(row => columns.map(c => row.cells[c]))]);
     // Explicit string cells: preserve leading zeroes/+ phone prefixes exactly.
     // No formula or hyperlink properties are ever derived from member data.
     rows.forEach((row, r) => columns.forEach((original, c) => {

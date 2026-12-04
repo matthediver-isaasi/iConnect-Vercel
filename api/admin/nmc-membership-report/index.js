@@ -38,7 +38,7 @@ export function createNmcReportHandler(deps = {}) {
         return res.status(200).json({ settings });
       }
       const reportDate = (deps.now ? deps.now() : new Date()).toISOString().slice(0, 10);
-      const report = await (deps.loadReport || loadNmcReport)(db, reportDate);
+      const report = await (deps.loadReport || loadNmcReport)(db, reportDate, { includeExport: query.format === 'xlsx' });
       if (query.format === 'xlsx') {
         const buffer = nmcMembershipWorkbook(report);
         res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');

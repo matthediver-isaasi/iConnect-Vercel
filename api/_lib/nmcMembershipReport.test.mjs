@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as XLSX from 'xlsx';
-import { NMC_TENANT as tenant_id, NMC_FIELDS, NMC_HEADERS, NMC_SHEETS, projectNmcReport, nmcSheet, completedMonths } from './nmcMembershipReport.js';
+import { NMC_TENANT as tenant_id, NMC_FIELDS, NMC_HEADERS, NMC_ONLINE_HEADERS, NMC_SHEETS, projectNmcReport, projectNmcInvoiceCountries, nmcSheet, completedMonths } from './nmcMembershipReport.js';
 import { nmcMembershipWorkbook, NMC_EXPORT_COLUMNS } from './nmcMembershipWorkbook.js';
 import { nmcReadAll, loadNmcReport } from './nmcMembershipReportLoader.js';
 import { createNmcReportHandler } from '../admin/nmc-membership-report/index.js';
@@ -62,7 +62,7 @@ test('live first-payment waits are separate from review and never exported; paym
       assert.ok(pending.sheets.every(s => s.count === 0));
       const wb = XLSX.read(nmcMembershipWorkbook(pending), { type: 'buffer' });
       assert.equal(wb.Sheets[NMC_SHEETS[0]]['!ref'], 'A1:L1');
-      assert.equal(wb.Sheets['Online-only']['!ref'], 'A1:F1');
+       assert.equal(wb.Sheets['Online-only']['!ref'], 'A1:G1');
       const paid = { ...input,
         plans: [{ ...input.plans[0], status: 'active', instalments_paid: 1, last_payment_status: 'confirmed' }],
         agreements: [{ ...input.agreements[0], status: 'active' }],
@@ -244,7 +244,7 @@ test('two recipient sheets use exact reduced headers and literal text; class cou
   for (const name of NMC_SHEETS) {
     assert.ok(name.length <= 31);
     const grid = XLSX.utils.sheet_to_json(wb.Sheets[name], { header: 1, defval: '' });
-    assert.deepEqual(grid[0], NMC_EXPORT_COLUMNS[name].map(c => NMC_HEADERS[c]));
+    assert.deepEqual(grid[0], NMC_EXPORT_COLUMNS[name].map(c => (name === 'Online-only' ? NMC_ONLINE_HEADERS : NMC_HEADERS)[c]));
   }
   const sheet = wb.Sheets[NMC_SHEETS[0]];
   for (const cell of ['B2', 'C2', 'D2', 'H2', 'J2']) {
@@ -255,7 +255,7 @@ test('two recipient sheets use exact reduced headers and literal text; class cou
   assert.equal(wb.Sheets['Class counts'].B5.v, 1);
   const empty = XLSX.read(nmcMembershipWorkbook(report({ members: [] })), { type: 'buffer' });
   assert.equal(empty.Sheets[NMC_SHEETS[0]]['!ref'], 'A1:L1');
-  assert.equal(empty.Sheets['Online-only']['!ref'], 'A1:F1');
+  assert.equal(empty.Sheets['Online-only']['!ref'], 'A1:G1');
   assert.equal(empty.Sheets[NMC_SHEETS[0]].K1.v, 'NMC Customer Number');
   assert.equal(empty.Sheets['Online-only'].E1.v, 'NMC Customer Number');
 });
@@ -287,7 +287,7 @@ test('customer numbers append to both recipient sheets as literal text without c
   const expectedHeaders = [
     ['Title', 'First name', 'Last name', 'NMC address line 1', 'NMC address line 2', 'NMC address line 3',
       'NMC address city', 'NMC address post/zip code', 'NMC address country', 'Email address', 'NMC Customer Number', 'Member Class'],
-    ['Title', 'First name', 'Last name', 'Email address', 'NMC Customer Number', 'Member Class'],
+    ['Title', 'First name', 'Last name', 'Email address', 'NMC Customer Number', 'Member Class', 'Invoice country'],
   ];
   NMC_SHEETS.forEach((name, group) => {
     const sheet = wb.Sheets[name], grid = XLSX.utils.sheet_to_json(sheet, { header: 1, defval: '' });
@@ -466,6 +466,134 @@ test('customer-number loading fails closed on read errors and out-of-scope value
   ] }, { cap: 1 }), '2026-10-07');
   assert.equal(duplicate.total, 0);
   assert.deepEqual(duplicate.reviewCounts, { duplicate_custom_values: 1 });
+});
+
+const countryField = { id: 'invoice-country-definition', tenant_id, name: 'invoice_country',
+  entity_scope: 'member', is_active: true };
+function countryFixture() {
+  const members = Array.from({ length: 209 }, (_, i) => ({
+    ...member, id: `country-${String(i).padStart(3, '0')}`, last_name: `Recipient ${209 - i}`,
+    is_guest: i === 208,
+  }));
+  return fixture({
+    members,
+    history: members.map((m, i) => ({ ...term, id: `history-${m.id}`, member_id: m.id,
+      payment_status: i === 207 ? 'unpaid' : 'paid' })),
+    preferences: members.flatMap((m, i) => [
+      pref('member_class', i < 2 ? 'Full with NMC' : 'Full', m.id),
+      pref('nmc_address_country', 'Not invoice country', m.id),
+    ]),
+  });
+}
+function countryTables(input, values = [], definitions = [countryField]) {
+  return { member: input.members, member_membership_history: input.history,
+    organization: input.organizations, preference_field: [...input.fields, ...definitions],
+    member_preference_value: [...input.preferences, ...values] };
+}
+test('online country projection and workbook preserve every printed cell, count and diagnostic', () => {
+  const input = countryFixture();
+  const before = structuredClone(input);
+  const baseline = projectNmcReport(input);
+  const countries = ['United Kingdom', '  Saved country  ', '=1+1', '+00123', '-00123', '@SUM(A1:A2)',
+    ' \t=HYPERLINK("https://example.invalid")', 'https://example.invalid', null, undefined];
+  const online = baseline.rows.filter(r => r.sheet === 'Online-only');
+  const values = online.flatMap((row, i) => countries[i % countries.length] === undefined ? []
+    : [pref(countryField.id, countries[i % countries.length], row.memberId)]);
+  const projected = projectNmcInvoiceCountries(baseline, [countryField], values);
+  assert.deepEqual({ ...projected, rows: projected.rows.map(r => r.sheet === 'Online-only'
+    ? { ...r, cells: r.cells.slice(0, 17) } : r) }, baseline,
+  'recipient IDs, sorting, routing, totals, class counts and diagnostics are identical');
+  assert.deepEqual(input, before);
+  const read = result => XLSX.read(nmcMembershipWorkbook(result), { type: 'buffer', cellNF: true, cellStyles: true });
+  const original = read(baseline), workbook = read(projected);
+  for (const sheet of [NMC_SHEETS[0], 'Class counts']) {
+    assert.deepEqual(workbook.Sheets[sheet], original.Sheets[sheet]);
+  }
+  const sheet = workbook.Sheets['Online-only'];
+  assert.equal(sheet.G1.v, 'Invoice country');
+  assert.equal(sheet['!autofilter'].ref, sheet['!ref']);
+  online.forEach((row, index) => {
+    const cell = sheet[`G${index + 2}`];
+    assert.equal(cell.v, countries[index % countries.length] ?? '');
+    assert.equal(cell.t, 's'); assert.equal(cell.z, '@');
+    assert.equal(cell.f, undefined); assert.equal(cell.l, undefined);
+    for (const column of ['A', 'B', 'C', 'D', 'E', 'F']) {
+      assert.deepEqual(sheet[`${column}${index + 2}`], original.Sheets['Online-only'][`${column}${index + 2}`]);
+    }
+  });
+  const blank = projectNmcInvoiceCountries(baseline, [], []);
+  assert.ok(blank.rows.filter(r => r.sheet === 'Online-only').every(r => r.cells[17] === ''));
+});
+
+test('country loading is bounded, tenant/member-owned and never reads printed country values', async () => {
+  const input = countryFixture(), baseline = projectNmcReport(input);
+  const values = input.members.flatMap((m, i) => i === 0 ? [] : [
+    pref(countryField.id, `Country ${i}`, m.id),
+    ...(i === 1 ? [{ ...pref(countryField.id, 'Duplicate printed country', m.id), id: 'printed-duplicate' }] : []),
+    ...['foreign-country', 'org-country', 'inactive-country'].map(id => pref(id, 'Wrong country', m.id)),
+  ]);
+  values.push(pref(countryField.id, 'Foreign member country', 'foreign-member'));
+  const definitions = [countryField,
+    { ...countryField, id: 'foreign-country', tenant_id: 'foreign' },
+    { ...countryField, id: 'org-country', entity_scope: 'organization' },
+    { ...countryField, id: 'inactive-country', is_active: false }];
+  const tables = countryTables(input, values, definitions);
+  tables.member.push({ ...member, id: 'foreign-member', tenant_id: 'foreign' });
+  const result = await loadNmcReport(fakeDatabase(tables, { cap: 7 }), input.reportDate, { includeExport: true });
+  assert.deepEqual({ ...result, rows: result.rows.map(r => r.sheet === 'Online-only'
+    ? { ...r, cells: r.cells.slice(0, 17) } : r) }, baseline);
+  for (const row of result.rows) {
+    assert.equal(row.cells.length, row.sheet === 'Online-only' ? 18 : 17);
+    if (row.sheet === 'Online-only') assert.equal(row.cells[17], `Country ${Number(row.memberId.slice(-3))}`);
+  }
+  const read = r => XLSX.read(nmcMembershipWorkbook(r), { type: 'buffer', cellNF: true, cellStyles: true });
+  const wb = read(result), original = read(baseline);
+  for (const name of [NMC_SHEETS[0], 'Class counts']) assert.deepEqual(wb.Sheets[name], original.Sheets[name]);
+  const absent = await loadNmcReport(fakeDatabase(countryTables(countryFixture(), [], [])), input.reportDate, { includeExport: true });
+  assert.ok(absent.rows.filter(r => r.sheet === 'Online-only').every(r => r.cells[17] === ''));
+});
+
+// Simulate a provider violating a query's scope, or failing just the supplemental read.
+function faultyCountryDatabase(tables, target, mutate) {
+  const db = fakeDatabase(tables, { cap: 7 }), from = db.from;
+  db.from = table => {
+    const q = from(table), eq = q.eq, then = q.then;
+    let countryRead = false;
+    q.eq = (key, value) => {
+      if ((target === 'definition' && table === 'preference_field' && key === 'name' && value === 'invoice_country')
+        || (target === 'value' && table === 'member_preference_value' && key === 'field_id' && value === countryField.id)) countryRead = true;
+      return eq(key, value);
+    };
+    q.then = (resolve, reject) => then(result => resolve(countryRead ? mutate(result) : result), reject);
+    return q;
+  };
+  return db;
+}
+test('supplemental country ambiguity, ownership violations and read failures reject the export, not JSON eligibility', async () => {
+  const input = fixture({ preferences: [pref('member_class', 'Full')] });
+  const tables = countryTables(input, [pref(countryField.id, 'Saved country')]);
+  const load = db => loadNmcReport(db, input.reportDate, { includeExport: true });
+  await assert.rejects(load(fakeDatabase(countryTables(input, [], [countryField,
+    { ...countryField, id: 'duplicate-definition' }]))), /definition scope or uniqueness/);
+  await assert.rejects(load(fakeDatabase(countryTables(input, [
+    pref(countryField.id, null), { ...pref(countryField.id, 'Saved country'), id: 'duplicate-value' },
+  ]))), /values are ambiguous/);
+  for (const target of ['definition', 'value']) {
+    const failed = () => faultyCountryDatabase(tables, target, () => ({ data: null, error: { message: 'PRIVATE_COUNTRY_ERROR' } }));
+    await assert.rejects(load(failed()), /could not be loaded completely/);
+    assert.deepEqual(await loadNmcReport(failed(), input.reportDate), projectNmcReport(input));
+  }
+  for (const patch of [{ member_id: 'foreign-member' }, { field_id: 'foreign-field' }]) {
+    await assert.rejects(load(faultyCountryDatabase(tables, 'value',
+      result => ({ ...result, data: result.data.map(row => ({ ...row, ...patch })) }))), /ownership mismatch/);
+  }
+  for (const patch of [{ tenant_id: 'foreign' }, { entity_scope: 'organization' }, { is_active: false }]) {
+    await assert.rejects(load(faultyCountryDatabase(tables, 'definition',
+      result => ({ ...result, data: result.data.map(row => ({ ...row, ...patch })) }))), /definition scope or uniqueness/);
+  }
+  const baseline = projectNmcReport(input);
+  assert.throws(() => projectNmcInvoiceCountries(baseline, [countryField],
+    [pref(countryField.id, 'country', 'not-an-online-recipient')]), /ownership mismatch/);
 });
 
 test('complete-read safeguards reject changing totals, repeated keys and truncated pages', async () => {
@@ -708,4 +836,37 @@ test('JSON allowlists diagnostic fields and projection fields; workbook ignores 
   const withDiagnostics = XLSX.read(nmcMembershipWorkbook(contaminated), { type: 'buffer' });
   assert.deepEqual(withDiagnostics, original);
   for (const sheet of Object.values(withDiagnostics.Sheets)) assert.doesNotMatch(JSON.stringify(sheet), /PRIVATE_|fixture@example/);
+});
+
+test('endpoint loads invoice country only for XLSX and never discloses it in JSON or errors', async () => {
+  const input = fixture({ preferences: [pref('member_class', 'Full')] });
+  const baseline = projectNmcReport(input);
+  const projected = projectNmcInvoiceCountries(baseline, [countryField], [pref(countryField.id, 'PRIVATE_INVOICE_COUNTRY')]);
+  const options = [];
+  const deps = { db: {}, getTenantContext: async () => ctx, hasAdminAccess: async () => true,
+    hasFeatureAccess: async () => true,
+    now: () => new Date('2026-10-07T12:00:00Z'),
+    loadReport: async (_, date, option) => { options.push(option); return projected; } };
+  const json = response();
+  await createNmcReportHandler(deps)({ method: 'GET' }, json);
+  assert.equal(json.statusCode, 200);
+  assert.doesNotMatch(JSON.stringify(json.body), /PRIVATE_INVOICE_COUNTRY|invoice_country|"rows"|"cells"/);
+  const excel = response();
+  await createNmcReportHandler(deps)({ method: 'GET', query: { format: 'xlsx' } }, excel);
+  assert.equal(excel.statusCode, 200);
+  const workbook = XLSX.read(excel.body, { type: 'buffer' });
+  assert.equal(workbook.Sheets['Online-only'].G2.v, 'PRIVATE_INVOICE_COUNTRY');
+  assert.deepEqual(options, [{ includeExport: false }, { includeExport: true }]);
+
+  const tables = countryTables(input, [pref(countryField.id, 'PRIVATE_INVOICE_COUNTRY')]);
+  const handler = createNmcReportHandler({ ...deps, loadReport: loadNmcReport,
+    db: faultyCountryDatabase(tables, 'value', () => ({ data: null, error: { message: 'PRIVATE_COUNTRY_FAILURE' } })) });
+  const unaffected = response();
+  await handler({ method: 'GET', query: { format: 'json' } }, unaffected);
+  assert.deepEqual(unaffected.body, json.body);
+  const failed = response();
+  await handler({ method: 'GET', query: { format: 'xlsx' } }, failed);
+  assert.equal(failed.statusCode, 500);
+  assert.equal(failed.headers['Content-Disposition'], undefined);
+  assert.doesNotMatch(JSON.stringify(failed.body), /PRIVATE_|invoice_country/);
 });

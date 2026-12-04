@@ -15,7 +15,27 @@ export const NMC_SHEETS = ['Full and Full Junior', 'Online-only'];
 export const NMC_ADDRESS_FIELDS = ['nmc_address_line_1', 'nmc_address_line_2', 'nmc_address_line_3', 'nmc_address_city', 'nmc_address_zip', 'nmc_address_country'];
 export const NMC_FIELDS = ['member_class', 'membership_status', 'ym_date_membership_expires', 'title', ...NMC_ADDRESS_FIELDS, 'nmc_customer_number'];
 export const NMC_HEADERS = ['Title', 'First name', 'Last name', 'Organisation', 'NMC address line 1', 'NMC address line 2', 'NMC address line 3', 'NMC address city', 'NMC address post/zip code', 'NMC address country', 'Email address', 'Phone number', 'Membership status', 'Number of months expired', 'Member Class', 'RBAC Role', 'NMC Customer Number'];
+export const NMC_INVOICE_COUNTRY_FIELD = 'invoice_country';
+export const NMC_ONLINE_HEADERS = [...NMC_HEADERS, 'Invoice country'];
 const text = value => value == null ? '' : String(value);
+// Supplemental export projection, deliberately outside eligibility and diagnostics.
+export function projectNmcInvoiceCountries(report, fields, preferences) {
+  if (fields.some(f => f.tenant_id !== NMC_TENANT || f.entity_scope !== 'member'
+    || f.is_active !== true || f.name !== NMC_INVOICE_COUNTRY_FIELD) || fields.length > 1) {
+    throw new Error('Invoice country definition scope or uniqueness mismatch');
+  }
+  const onlineIds = new Set(report.rows.filter(r => r.sheet === NMC_SHEETS[1]).map(r => r.memberId));
+  const countries = new Map();
+  for (const p of preferences) {
+    if (!onlineIds.has(p.member_id) || !fields.length || p.field_id !== fields[0].id) {
+      throw new Error('Invoice country preference ownership mismatch');
+    }
+    if (countries.has(p.member_id)) throw new Error('Invoice country values are ambiguous');
+    countries.set(p.member_id, text(p.value));
+  }
+  return { ...report, rows: report.rows.map(row => row.sheet === NMC_SHEETS[1]
+    ? { ...row, cells: [...row.cells, countries.get(row.memberId) ?? ''] } : row) };
+}
 export function nmcDate(value) {
   if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return null;
   const date = new Date(`${value}T00:00:00Z`);
