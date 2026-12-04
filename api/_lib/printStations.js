@@ -7,6 +7,7 @@ import {
   BadgeTemplateError, badgeSampleValues, buildRenderPayload, normalizeBadgeDefinition, referencedBadgeAssets, requiredBadgeFields,
 } from '../../shared/badgeRenderer/index.js';
 import { BadgeResolutionError, resolveBadgeFieldsForAttendee } from './badgeFieldResolver.js';
+import { resolveManualBadgeFields } from './manualBadgeResolver.js';
 
 export const PRINT_STATIONS_CAPABILITY = 'events.print-stations';
 export const HUB_ONLINE_SECONDS = 45;
@@ -14,7 +15,7 @@ export const HUB_DEGRADED_SECONDS = 180;
 export const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export const STATION_QR = /^[A-Za-z0-9_-]{4,128}$/;
 export const ACTIVE_STATUSES = ['CREATED', 'QUEUED', 'DISPATCHED', 'RECEIVED_BY_HUB', 'PRINTING', 'RETRY_WAITING'];
-const JOB_COLUMNS = 'id, job_number, tenant_id, event_type, event_id, attendee_kind, attendee_id, display_name, print_station_id, '
+export const JOB_COLUMNS = 'id, job_number, tenant_id, event_type, event_id, attendee_kind, attendee_id, display_name, print_station_id, '
   + 'print_hub_id, badge_template_id, badge_template_version, job_type, status, copies, render_version, created_at, queued_at, '
   + 'dispatched_at, received_at, printing_at, printed_at, failed_at, cancelled_at, updated_at, attempt_count, last_error_code, '
   + 'last_error_message, created_by_user_id, original_job_id, retry_of_job_id, superseded_by_job_id, is_reprint, reprint_mode, '
@@ -34,6 +35,7 @@ export function printDbError(error, fallback = 'Print request failed') {
   if (error instanceof BadgeTemplateError) return new PrintError(422, error.message);
   if (error?.code === 'PT409') return new PrintError(409, error.message || 'This print job changed elsewhere. Reload and try again.');
   if (error?.code === 'PT429') return new PrintError(429, error.message || 'Too many requests');
+  if (error?.code === '42501') return new PrintError(403, error.message || 'Access denied');
   if (error?.code === 'P0002') return new PrintError(404, error.message || 'Not found');
   if (error?.code === '22023' || error?.code === '23514') return new PrintError(400, error.message || 'Invalid request');
   if (error?.code === '23505') return new PrintError(409, 'That value is already in use');
@@ -197,7 +199,7 @@ export async function loadStationRow(db, tenantId, stationId) {
 }
 
 /** Load a published template version and its images for a station. */
-async function loadTemplateForPrint(db, tenantId, templateId) {
+export async function loadTemplateForPrint(db, tenantId, templateId) {
   if (!templateId) throw new PrintError(422, 'No badge template is assigned to this Print Station or event.', 'NO_TEMPLATE');
   const { data: template, error } = await db.from('badge_template').select('id, name, current_version')
     .eq('tenant_id', tenantId).eq('id', templateId).maybeSingle();
@@ -229,11 +231,12 @@ export function stationTemplateId(station, settings) {
 }
 
 /** Resolve attendee data into an immutable render payload. */
-export async function buildAttendeePayload({ db, tenantId, templateId, kind, bookingId, req, resolveAttendee = resolveBadgeFieldsForAttendee }) {
+export async function buildAttendeePayload({ db, tenantId, templateId, kind, bookingId, req, resolveAttendee }) {
   const loaded = await loadTemplateForPrint(db, tenantId, templateId);
   let resolved;
   try {
-    resolved = await resolveAttendee({ db, tenantId, kind, bookingId, fields: requiredBadgeFields(loaded.definition), req });
+    const resolver = resolveAttendee || (kind === 'manual_badge' ? resolveManualBadgeFields : resolveBadgeFieldsForAttendee);
+    resolved = await resolver({ db, tenantId, kind, bookingId, fields: requiredBadgeFields(loaded.definition), req });
   } catch (error) {
     if (error instanceof BadgeResolutionError) throw new PrintError(error.status || 422, error.message);
     throw error;
@@ -439,7 +442,7 @@ export async function reprintJob({ db, tenantId, jobId, mode, reason, printStati
   let displayName = root.display_name;
   if (mode === 'current') {
     const built = await buildAttendeePayload({ db, tenantId, templateId: stationTemplateId(station, settings),
-      kind: root.event_type, bookingId: root.attendee_id, req, resolveAttendee });
+      kind: root.attendee_kind === 'manual_badge' ? 'manual_badge' : root.event_type, bookingId: root.attendee_id, req, resolveAttendee });
     ({ payload, templateId, templateVersion, displayName } = built);
   }
   const result = await createJobRpc(db, {

@@ -16,6 +16,7 @@ import {
 import { CHECKIN_PRINT_GET_ACTIONS, CHECKIN_PRINT_POST_ACTIONS, createCheckinPrint } from '../../_lib/checkinPrint.js';
 import { latestAttendeeJobsByBooking } from '../../_lib/printStations.js';
 import { checkinAnalytics, isAnalyticsRequest, setAnalyticsHeaders } from '../../_lib/checkinAnalytics.js';
+import { createCheckinBadges } from '../../_lib/checkinBadges.js';
 
 /** Best-effort: badge status must never break the attendance dashboard. */
 async function badgeJobsFor(context, eventType, bookingIds) {
@@ -28,6 +29,7 @@ async function badgeJobsFor(context, eventType, bookingIds) {
 }
 
 const checkinPrint = createCheckinPrint();
+const checkinBadges = createCheckinBadges();
 
 const FEATURE_ID = 'events.event-checkin';
 
@@ -107,6 +109,7 @@ export default async function handler(req, res) {
   try {
     if (req.method === 'GET') {
       const action = (req.query.action || '').toString();
+      if (action.startsWith('badge-')) return await checkinBadges(action, req, res, context);
 
       // Analytics must never fall through to token issuance or dashboard reads,
       // including when the router represents repeated action values as arrays.
@@ -143,6 +146,7 @@ export default async function handler(req, res) {
     if (req.method === 'POST') {
       const body = req.body || {};
       const action = (body.action || '').toString();
+      if (action.startsWith('badge-')) return await checkinBadges(action, req, res, context);
       // Print actions carry attendeeToken/jobId, never `token`, so they can
       // never be mistaken for a check-in mark.
       if (CHECKIN_PRINT_POST_ACTIONS.has(action)) {

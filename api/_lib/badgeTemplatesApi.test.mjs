@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash, randomUUID } from 'node:crypto';
 import sharp from 'sharp';
-import { defaultBadgeDefinition } from '../../shared/badgeRenderer/index.js';
+import { defaultBadgeDefinition, BADGE_RENDER_VERSION } from '../../shared/badgeRenderer/index.js';
 
 // The role-visibility module primes a DB overlay at import; tests use the
 // hardcoded hierarchy only and must not reach the network.
@@ -284,7 +284,7 @@ test('print payloads come only from published versions', async () => {
   await call('a', 'item', { method: 'POST', query: { id: template.id, action: 'publish' }, body: { expected_revision: 1 } });
   const res = await call('a', 'item', { method: 'POST', query: { id: template.id, action: 'payload' }, body: { version: 1, source: { type: 'test' } } });
   assert.equal(res.code, 200);
-  assert.equal(res.body.payload.render_version, 1);
+  assert.equal(res.body.payload.render_version, BADGE_RENDER_VERSION);
   assert.equal(res.body.payload.template.version, 1);
   assert.ok(!('email' in res.body.payload.values));
 });

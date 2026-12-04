@@ -13,7 +13,7 @@ test('preview dispatch keeps staff authorization and never marks attendance; mar
   const output = await build({
     entryPoints: ['api/admin/event-checkin/index.js'], bundle: true, write: false, platform: 'node', format: 'esm',
     plugins: [{ name: 'badge-preview-boundaries', setup(plugin) {
-      plugin.onResolve({ filter: /\/_lib\/(database|tenantContext|checkinService|checkinPrint|printStations)\.js$/ },
+      plugin.onResolve({ filter: /\/_lib\/(database|tenantContext|checkinService|checkinPrint|printStations|checkinBadges)\.js$/ },
         args => ({ path: args.path.match(/([^/]+)\.js$/)[1], namespace: 'fixture' }));
       plugin.onLoad({ filter: /.*/, namespace: 'fixture' }, args => {
         const code = {
@@ -38,6 +38,7 @@ test('preview dispatch keeps staff authorization and never marks attendance; mar
               afterMark:async(args)=>{globalThis.__badgePreviewDispatch.calls.push(['afterMark',args]);return {outcome:'manual',job:null};}
             });`,
           printStations: `export const latestAttendeeJobsByBooking=()=>{throw new Error('Unexpected dashboard read');};`,
+          checkinBadges: `export const createCheckinBadges=()=>async(action,req,res)=>{globalThis.__badgePreviewDispatch.calls.push(['badge',action]);return res.status(200).json({data:{}});};`,
         };
         return { contents: code[args.path], loader: 'js' };
       });
@@ -70,6 +71,8 @@ test('preview dispatch keeps staff authorization and never marks attendance; mar
       assert.equal((await run({ action: 'mark', token: 't', printStationId: 's', deferBadgePrint: flag })).statusCode, 200);
       assert.equal(fixture.calls.findLast(c => c[0] === 'afterMark')[1].deferBadgePrint, flag === true);
     }
+    assert.equal(fixture.calls.filter(c => c[0] === 'mark').length, 4);
+    assert.equal((await run({ action: 'badge-save', token: 'must-never-mark' })).statusCode, 200);
     assert.equal(fixture.calls.filter(c => c[0] === 'mark').length, 4);
   } finally { delete globalThis.__badgePreviewDispatch; }
 });

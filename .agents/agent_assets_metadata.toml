@@ -2245,3 +2245,17 @@ mtime_ms = 1796379391288
 storage_uri = "gcs://replit-rams-assets-picard/rams/assets/repl:51721687-13aa-4a89-b774-fd4b2602af8d/1e5e55bc-b8b3-42d4-8d20-bc334b905bfd/38ab241f-8865-4369-aabc-dac0f662ab96"
 storage_version_token = "1796379554727298"
 content_type = "application/octet-stream"
+
+[[outputs]]
+id = "O4Qets6nUVLCoyG3DGjy-"
+uri = "file://mobile/ATTENDEE-BADGES.md"
+type = "text"
+title = "Mobile agent brief: implemented badge APIs"
+description = "Standalone endpoint, permissions, payload and recovery instructions. Implemented and locally tested; migration and deployment remain pending."
+logical_id = "fadc36d5-e2b6-4f63-b8a6-364ffa13dd09"
+content_hash = "sha256:1fed29e95072ca028261c6bb1a61ebc08610286db5001cbf254113d564a1435c"
+size = 10044
+mtime_ms = 1796410375203
+storage_uri = "gcs://replit-rams-assets-picard/rams/assets/repl:51721687-13aa-4a89-b774-fd4b2602af8d/fadc36d5-e2b6-4f63-b8a6-364ffa13dd09/0edc2d78-2feb-4a6b-bb48-c6dc8b88eeab"
+storage_version_token = "1796410587408720"
+content_type = "text/markdown"

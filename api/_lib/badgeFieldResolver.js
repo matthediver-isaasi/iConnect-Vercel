@@ -84,6 +84,7 @@ async function loadMember(db, tenantId, booking, needs) {
  * only when the attendee IS that member (same rule as the registration report).
  */
 async function resolveJobTitle(db, tenantId, booking, member) {
+  if (Object.hasOwn(booking.badgeOverrides || {}, 'job_title')) return text(booking.badgeOverrides.job_title);
   const stored = text(booking.attendee_job_title);
   if (stored) return stored;
   if (member) return text(member.job_title);
@@ -98,6 +99,7 @@ async function resolveJobTitle(db, tenantId, booking, member) {
 }
 
 async function resolveOrganisation(db, tenantId, booking, member, kind) {
+  if (Object.hasOwn(booking.badgeOverrides || {}, 'organisation')) return text(booking.badgeOverrides.organisation);
   const typed = text(kind === 'simple' ? booking.guest_organisation_name : booking.attendee_organization);
   if (typed) return typed;
   const orgId = booking.organization_id || member?.organization_id;
@@ -149,6 +151,14 @@ export async function resolveBadgeFieldsForAttendee({ db, tenantId, kind, bookin
   const booking = await one(db.from(table).select(kind === 'simple' ? SIMPLE_COLUMNS : COMPLEX_COLUMNS)
     .eq('tenant_id', tenantId).eq('id', bookingId).maybeSingle(), 'attendee');
   if (!booking) throw new BadgeResolutionError('Attendee not found', 404);
+  if (needs.has('organisation') || needs.has('job_title')) {
+    const { data: override, error } = await db.from('event_badge_record').select('fields')
+      .eq('tenant_id', tenantId).eq('kind', kind === 'simple' ? 'booking' : 'complex_event_booking')
+      .eq('subject_id', bookingId).maybeSingle();
+    // Existing printing remains available before this additive migration.
+    if (error && !['42P01', 'PGRST205'].includes(error.code)) throw new BadgeResolutionError('Could not load badge corrections', 502);
+    booking.badgeOverrides = override?.fields || {};
+  }
   const event = await one(db.from(kind === 'simple' ? 'event' : 'complex_event')
     .select(kind === 'simple' ? 'id, title, start_date, end_date, timezone, speaker_ids, is_training' : 'id, title, start_date, end_date, timezone')
     .eq('tenant_id', tenantId).eq('id', booking.event_id).maybeSingle(), 'event');

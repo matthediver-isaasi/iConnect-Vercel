@@ -34,8 +34,9 @@ import { checkinPrintApi, isJobPending, normalizePrintJob } from "@/lib/printSta
 import { JobStatusBadge } from "@/components/print-stations/JobStatusBadge";
 import ReprintDialog from "@/components/print-stations/ReprintDialog";
 import AttendeeCheckInQrDialog from "@/components/events/AttendeeCheckInQrDialog";
+import { AttendeeBadgeEditor, BadgeCapabilityNotice, ManualBadgeManager } from "@/components/events/AttendeeBadgeTools";
 import { Link } from "react-router-dom";
-import { CheckCircle2, UserMinus, Search, Loader2, Users, ChevronLeft, ChevronRight, Circle, CalendarClock, Mic, Star, Flag, UserPlus, Tag, Printer, RotateCcw, QrCode } from "lucide-react";
+import { CheckCircle2, UserMinus, Search, Loader2, Users, ChevronLeft, ChevronRight, Circle, CalendarClock, Mic, Star, Flag, UserPlus, Tag, Printer, RotateCcw, QrCode, Pencil } from "lucide-react";
 
 const BADGE_REFRESH_MS = 4000;
 const BADGE_REFRESH_LIVE_MS = 30000;
@@ -90,6 +91,30 @@ export default function EventCheckInDashboard() {
   const [reprintTarget, setReprintTarget] = useState(null);
   const [printBusyToken, setPrintBusyToken] = useState(null);
   const [qrTarget, setQrTarget] = useState(null);
+  const [badgeCapability, setBadgeCapability] = useState("loading");
+  const [badgeCapabilityAttempt, setBadgeCapabilityAttempt] = useState(0);
+  const [badgeEditTarget, setBadgeEditTarget] = useState(null);
+  const capabilitySeq = useRef(0);
+
+  useEffect(() => {
+    setBadgeEditTarget(null);
+    if (!selectedEventId) {
+      setBadgeCapability("loading");
+      return;
+    }
+    const seq = ++capabilitySeq.current;
+    setBadgeCapability("loading");
+    const params = new URLSearchParams({ action: "badge-capabilities", eventId: selectedEventId, eventType: selectedEventType });
+    apiRequest("GET", `/api/admin/event-checkin?${params.toString()}`).then((response) => {
+      if (seq === capabilitySeq.current) {
+        const ready = response.data?.attendeeBadgesV1 === true && response.data?.canManage === true;
+        setBadgeCapability(ready ? "ready" : "unavailable");
+      }
+    }).catch(() => {
+      if (seq === capabilitySeq.current) setBadgeCapability({ error: true });
+    });
+    return () => { capabilitySeq.current += 1; };
+  }, [selectedEventId, selectedEventType, badgeCapabilityAttempt]);
 
   useEffect(() => {
     setQrTarget(null);
@@ -776,6 +801,12 @@ export default function EventCheckInDashboard() {
                           ) : null}
                         </div>
                       )}
+                      {badgeCapability === "ready" && a.bookingId && (
+                        <Button size="sm" variant="outline" onClick={() => setBadgeEditTarget(a)}
+                          data-testid={`button-edit-attendee-badge-${a.bookingId}`}>
+                          <Pencil className="h-4 w-4" />Edit attendee details
+                        </Button>
+                      )}
                       {a.checked_in_at ? (
                         <>
                           <Badge className="gap-1 border-green-200 bg-green-100 text-green-800 dark:border-green-800 dark:bg-green-900 dark:text-green-100">
@@ -868,6 +899,33 @@ export default function EventCheckInDashboard() {
           onClose={() => setQrTarget(null)}
         />
       )}
+
+      {selectedEventId && badgeCapability === "ready" && (
+        <ManualBadgeManager
+          key={`${tenantId || "tenant"}:${selectedEventType}:${selectedEventId}`}
+          tenantId={tenantId}
+          eventId={selectedEventId}
+          eventType={selectedEventType}
+          stations={printStations}
+          defaultStationId={printing.station?.id}
+        />
+      )}
+      {selectedEventId && badgeCapability === "loading" && (
+        <BadgeCapabilityNotice status={badgeCapability} />
+      )}
+      {selectedEventId && badgeCapability?.error && <BadgeCapabilityNotice status={badgeCapability} onRetry={() => setBadgeCapabilityAttempt((attempt) => attempt + 1)} />}
+      <AttendeeBadgeEditor
+        key={`${tenantId || "tenant"}:${selectedEventType}:${selectedEventId}`}
+        open={!!badgeEditTarget}
+        onOpenChange={(open) => { if (!open) setBadgeEditTarget(null); }}
+        eventId={selectedEventId}
+        eventType={selectedEventType}
+        attendee={badgeEditTarget}
+        stationId={printing.station?.id || printStations[0]?.id}
+        stations={printStations}
+        tenantId={tenantId}
+        onSaved={() => loadDashboard()}
+      />
 
       <Dialog open={!!deregisterTarget} onOpenChange={(open) => { if (!open) closeDeregister(); }}>
         <DialogContent data-testid="dialog-deregister">
