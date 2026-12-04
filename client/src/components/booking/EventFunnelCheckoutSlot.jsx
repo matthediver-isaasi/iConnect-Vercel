@@ -3,6 +3,7 @@ import EventFunnelInvoices from './EventFunnelInvoices';
 import { ArrowLeftRight, CreditCard, PoundSterling, Receipt, ShieldCheck } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { invoiceAddressDraft } from '@/lib/eventInvoiceAddress.mjs';
+import { funnelBillingAddress } from '@/lib/eventFunnelBillingAddress.mjs';
 import EventFunnelBilling from './EventFunnelBilling';
 import EventFunnelCart, { funnelCartMemberships } from './EventFunnelCart';
 import EventFunnelVouchers, { EventFunnelDiscountCode, EventFunnelTrainingFund } from './EventFunnelCheckoutFunding';
@@ -36,13 +37,14 @@ export function funnelCustomersFor(summary, method) {
     || choice.paymentMethods.includes(method));
 }
 const customerDraft = (choice, summary) => choice ? { kind: choice.kind, id: choice.id,
-  address: invoiceAddressDraft(choice.invoicingAddress || summary.personalAddress) } : { kind: 'guest', address: {} };
-function initialDraft(summary) {
+  address: funnelBillingAddress(invoiceAddressDraft(choice.invoicingAddress || summary.personalAddress)) }
+  : { kind: 'guest', address: funnelBillingAddress() };
+function initialDraft(summary, previousCustomer) {
   const paymentMethod = summary.totalMinor === 0 ? 'free' : summary.paymentMethods.find(method => method !== 'free') || '';
-  return {
-    customer: customerDraft(funnelCustomersFor(summary, paymentMethod)[0], summary),
+  return withAllowedCustomer({
+    customer: previousCustomer || customerDraft(funnelCustomersFor(summary, paymentMethod)[0], summary),
     paymentMethod, purchaseOrderNumber: '', training: '', voucherIds: [], discount: null,
-  };
+  }, summary);
 }
 // Keep the billing customer valid for the chosen method.
 function withAllowedCustomer(draft, summary) {
@@ -59,15 +61,21 @@ export function EventFunnelCheckoutSlot(props) {
   return <OwnedCheckout key={`${props.snapshot.session.id}:${props.snapshot.route?.checkoutStageId || 'final'}`} {...props} />;
 }
 
-function OwnedCheckout({ snapshot, change, refresh, checkoutEligibility, expired = false }) {
+function OwnedCheckout({ snapshot, change, refresh, checkoutEligibility, expired = false, billingDrafts }) {
   const eligibilityRef = useRef(checkoutEligibility);
   eligibilityRef.current = checkoutEligibility;
   const canSubmitNow = () => eligibilityRef.current?.allowed === true
     && eligibilityRef.current.canSubmitNow?.() === true;
   const stageId = snapshot.route?.checkoutStageId || null;
+  const billingKey = `${snapshot.session.id}:${stageId || 'final'}`;
   const checkout = useEventFunnelCheckout(snapshot.session.id, snapshot.session.revision, refresh, canSubmitNow, stageId);
   const { summary, order, busy, error } = checkout;
   const [draft, setDraft] = useState(null);
+  // Journey-owned memory survives Back to options, but never leaks between
+  // sessions/stages or writes billing details to browser storage.
+  useEffect(() => {
+    if (draft?.customer) billingDrafts?.current.set(billingKey, draft.customer);
+  }, [draft?.customer, billingDrafts, billingKey]);
   const [review, setReview] = useState(null);
   const [quotedMethods, setQuotedMethods] = useState(null);
   const [message, setMessage] = useState('');
@@ -98,7 +106,7 @@ function OwnedCheckout({ snapshot, change, refresh, checkoutEligibility, expired
   useEffect(() => {
     if (summary && !initialized.current) {
       initialized.current = true;
-      setDraft(initialDraft(summary));
+      setDraft(initialDraft(summary, billingDrafts?.current.get(billingKey)));
     } else if (summary && quotedMethods?.revision !== summary.revision) {
       // Re-reserving can change the unfunded methods. Do not leave a stale,
       // previously funding-only method selected in a newly verified summary.
@@ -222,7 +230,7 @@ function OwnedCheckout({ snapshot, change, refresh, checkoutEligibility, expired
     const result = await checkout.changePaymentMethod();
     if (result?.returned) {
       draftVersion.current += 1;
-      setDraft(initialDraft(result.summary));
+      setDraft(previous => initialDraft(result.summary, previous?.customer));
       setQuotedMethods(null);
       setMessage('Choose how you would like to pay and submit your booking again.');
     } else if (result?.state === 'confirmed') {
@@ -236,7 +244,7 @@ function OwnedCheckout({ snapshot, change, refresh, checkoutEligibility, expired
     const result = await checkout.returnToReservation();
     if (result?.returned) {
       draftVersion.current += 1;
-      setDraft(initialDraft(result.summary));
+      setDraft(previous => initialDraft(result.summary, previous?.customer));
       setQuotedMethods(null);
       setMessage('Choose how you would like to pay and submit your booking again.');
     }

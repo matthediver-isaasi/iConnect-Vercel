@@ -17,7 +17,7 @@ export default function EventFunnelBilling({ summary, value, onChange, disabled 
   if (editing || (required && !complete)) {
     return <div className="space-y-2">
       <UnifiedBookingCustomer choices={summary.customers} value={value} onChange={onChange}
-        guest={!summary.memberFunding} required={required} />
+        guest={!summary.memberFunding} required={required} funnelCountry />
       {complete && <button type="button" className="event-funnel-cart__remove" disabled={disabled}
         onClick={() => setEditing(false)}>Done</button>}
     </div>;

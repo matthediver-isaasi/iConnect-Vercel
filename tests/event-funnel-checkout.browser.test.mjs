@@ -85,6 +85,36 @@ async function open(closed=false,overrides={},setup=null){
   await page.goto(origin);await page.getByTestId('event-funnel-checkout').waitFor();
   return page;
 }
+test('country dropdown supports keyboard changes and preserves selection when billing is reopened',async()=>{
+  const page=await open(false,{summary:{
+    revision:2,currency:'GBP',totalMinor:1000,atCheckout:true,paymentMethods:['card','public_invoice_po'],
+    memberFunding:true,trainingFund:{enabled:false},lines:[{nodeId:'source',ticketId:'A',quantity:1,amountMinor:1000}],
+    customers:[{kind:'member',id:'me',name:'Test member',invoicingAddress:{source:'structured',address:{
+      invoicing_address_line1:'12 Test Road',invoicing_city:'Leeds',invoicing_postal_code:'LS1 1AA',invoicing_country:'',
+    }}}],
+  }});
+  try{
+    await page.getByRole('button',{name:'Change',exact:true}).click();
+    const country=page.getByRole('combobox',{name:'Invoicing country',exact:true});
+    assert.equal(await country.inputValue(),'United Kingdom');
+    assert.equal(await country.getAttribute('required'),'');
+    await page.getByLabel('Invoicing postcode / ZIP',{exact:true}).focus();
+    await page.keyboard.press('Tab');
+    assert.equal(await country.evaluate(node=>node===document.activeElement),true);
+    await page.keyboard.press('Home');
+    await page.keyboard.press('ArrowDown');
+    assert.equal(await country.inputValue(),'Afghanistan');
+    await page.keyboard.press('Tab');
+    assert.equal(await country.evaluate(node=>node===document.activeElement),false);
+    await page.getByRole('button',{name:'Done',exact:true}).click();
+    await page.getByRole('button',{name:'Change',exact:true}).click();
+    assert.equal(await country.inputValue(),'Afghanistan');
+    await page.getByRole('radio',{name:'Invoice / PO',exact:false}).check();
+    if(!await country.count())await page.getByRole('button',{name:'Change',exact:true}).click();
+    assert.equal(await country.inputValue(),'Afghanistan');
+    assert.equal(fixture.requests.some(request=>['quote','prepare','payment'].includes(request.action)),false);
+  }finally{await page.close();}
+});
 test('one submit confirms silently and invoices show per-line progress',async()=>{
   const page=await open(false,{invoicesPending:1,prepareDelay:800});
   await page.waitForTimeout(300);

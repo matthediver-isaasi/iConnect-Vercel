@@ -80,6 +80,7 @@ export function ReservationBody({ snapshot, change, pending, refresh, checkoutEl
   frozen = false, expired = false, blocked = false, canMutateOffer = () => true }) {
   // Navigation changes the display only. It never mutates the route or sends
   // a client-selected destination; the server recomputes after every selection.
+  const billingDrafts = useRef(new Map());
   const [displayed, setDisplayed] = useState(null);
   const [closedAddonId, setClosedAddonId] = useState(null);
   useEffect(() => { setDisplayed(null); }, [snapshot.session.revision]);
@@ -188,7 +189,7 @@ export function ReservationBody({ snapshot, change, pending, refresh, checkoutEl
         </div>)}
     </>)}
     {checkout && <EventFunnelCheckoutSlot snapshot={snapshot} change={change} refresh={refresh}
-      checkoutEligibility={checkoutEligibility} />}
+      checkoutEligibility={checkoutEligibility} billingDrafts={billingDrafts} />}
   </div>;
 }
 

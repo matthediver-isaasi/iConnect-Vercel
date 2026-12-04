@@ -1,4 +1,4 @@
-import React, { lazy, Suspense, useEffect, useMemo, useState } from 'react';
+import React, { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import DOMPurify from 'dompurify';
 import { useQuery } from '@tanstack/react-query';
 import { Clock3, Ticket } from 'lucide-react';
@@ -47,6 +47,7 @@ export default function EventFunnelInPageJourney({ sessionId, sourceLabel, onExi
 }
 
 export function InPageBody({ snapshot, change, pending, refresh, checkoutEligibility, frozen, expired, blocked, canMutateOffer, onExit, requestError, timer, requestLeave, holding }) {
+  const billingDrafts = useRef(new Map());
   const [closedNodeId, setClosedNodeId] = useState(null);
   const [checkoutClosed, setCheckoutClosed] = useState(false);
   const atCheckout = snapshot.route.atCheckout;
@@ -96,7 +97,7 @@ export function InPageBody({ snapshot, change, pending, refresh, checkoutEligibi
               <Button type="button" className="w-full bg-red-700 text-white hover:bg-red-800 sm:w-auto" onClick={onExit} data-testid="journey-checkout-restart">Start registration again</Button>
             </div>}
             <EventFunnelCheckoutSlot snapshot={snapshot} change={change} refresh={refresh}
-              checkoutEligibility={checkoutEligibility} expired={expired} />
+              checkoutEligibility={checkoutEligibility} expired={expired} billingDrafts={billingDrafts} />
             {confirmed && <Button type="button" variant="outline" className="mt-4" onClick={onExit}>Back to event</Button>}
           </div>
         </DialogContent>
