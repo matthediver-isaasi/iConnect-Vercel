@@ -28,6 +28,7 @@ import MembershipPricingDisplay from "@/components/membership/MembershipPricingD
 import { getMembershipPricingPresentation } from "@/components/membership/membershipPricingPresentation";
 import EventInvoiceStatus from "@/components/booking/EventInvoiceStatus";
 import BookingReference from "@/components/booking/BookingReference";
+import BookingProgramme from "@/components/booking/BookingProgramme";
 import { eventInvoiceGroupRecord, eventInvoiceId, eventInvoiceNumber, eventInvoiceRefetchInterval } from "../../../shared/eventInvoiceRecoveryPresentation.mjs";
 
 const ITEMS_PER_PAGE = 10;
@@ -221,6 +222,9 @@ export default function HistoryPage({ hasBanner: bannerProp }) {
       total_cost: Number(b.total_paid) || 0,
       created_date: b.created_at,
       event_name: complexBookingsQuery.data?.events?.[b.event_id]?.title || 'Multi-session event',
+      _complexEvent: complexBookingsQuery.data?.events?.[b.event_id] || null,
+      _sessions: complexBookingsQuery.data?.sessions?.[b.id],
+      _programme: complexBookingsQuery.data?.programmes?.[b.id],
     })),
   ], [bookingsQuery.data, complexBookingsQuery.data]);
 
@@ -331,7 +335,9 @@ export default function HistoryPage({ hasBanner: bannerProp }) {
         bookings: items,
         firstBooking: items[0],
         created_date: items[0].created_date || items[0].created_at,
-        event: events.find(e => e.id === items[0].event_id)
+        event: items[0]._source === 'complex'
+          ? items[0]._complexEvent
+          : events.find(e => e.id === items[0].event_id)
       }))
       .sort((a, b) => {
         const dateA = a.created_date ? new Date(a.created_date).getTime() : 0;
@@ -1040,7 +1046,7 @@ export default function HistoryPage({ hasBanner: bannerProp }) {
     const transactionDate = dateValue ? new Date(dateValue) : null;
 
     return (
-      <div key={group.reference} className="flex flex-col gap-3 p-4 bg-slate-50 rounded-lg border border-slate-200">
+      <div key={group.reference} className="flex flex-col min-w-0 gap-3 p-4 bg-slate-50 rounded-lg border border-slate-200">
         <div className="flex items-start gap-3 sm:gap-4">
           {/* Date Column (desktop) */}
           <TransactionDateColumn date={transactionDate} />
@@ -1104,6 +1110,13 @@ export default function HistoryPage({ hasBanner: bannerProp }) {
           </div>
         </div>
         
+        {firstBooking._source === 'complex' && (
+          <BookingProgramme bookings={bookings} event={event}
+            loading={complexBookingsQuery.isFetching && !complexBookingsQuery.data}
+            failed={complexBookingsQuery.isError}
+            onRetry={() => complexBookingsQuery.refetch()} />
+        )}
+
         {/* Invoice buttons */}
         {canAccessInvoices && hasInvoice && (
           <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-200">
