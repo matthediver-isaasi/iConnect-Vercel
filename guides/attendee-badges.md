@@ -178,28 +178,45 @@ UUID returns `IDEMPOTENCY_CONFLICT`.
 
 ## Configuration and rollout
 
-**Written and tested locally, not installed or deployed by this task.**
-Read-only DEST metadata inspection on 4 December 2026 confirmed the old
+**Installed on DEST with owner approval on 4 December 2026**, as managed
+migration `20261204214150` (`attendee_badges`) on project
+`lvmzliemqnieeoruhkik` (`iconn-multi-tenant`). **Do not replay.** Application
+deployment was not performed or verified by this database installation.
+
+Before installation, read-only DEST metadata inspection confirmed the old
 two-kind print-job constraint, UUID identity/tenant columns, existing name/title
 text columns, and absence of `event_badge_record`. No customer rows were read
 or changed by that preflight.
 
-1. Review and separately approve `202712170001_attendee_badges.sql` for the
-   verified destination. It adds two empty service-only tables/four RPCs, an
-   audit index and only widens the print identity constraint. No backfill.
-2. Rehearse transactionally against the approved target; verify installed
-   prerequisites and guard definitions. Never replay the historical migrations.
-   The new migration is deliberately non-repeatable and fails on existing state
-   or a changed source identity constraint.
-3. Apply only after approval, then verify RLS/grants, functions and schema cache.
-   New tables must have no browser-role access or direct service-role writes.
-4. Deploy matching application code to the intended backend host. The native
+The rollback-only rehearsal passed on DEST and was independently confirmed
+to have left none of the new objects behind. The approved installation then
+passed the same assertions and a post-commit catalogue verification:
+
+- Both new tables had RLS enabled, service-role SELECT only, no browser-role
+  access, and zero records/receipts.
+- All four RPCs were SECURITY DEFINER with pinned search paths, service-role
+  execution and no anon/authenticated/PUBLIC execution.
+- The service-role readiness call returned true during installation.
+- Both added indexes were valid/ready, and receipt immutability was enabled.
+- The print identity check now permits `manual_badge`.
+- Existing print-job triggers and all five checked prerequisite function
+  fingerprints were unchanged.
+- No customer edits, badge creation, print submission, backfill, deployment
+  or native release was performed.
+
+Remaining rollout:
+
+1. Do not reapply `202712170001_attendee_badges.sql` or historical prerequisites.
+   The migration is deliberately non-repeatable. Verify installed definitions
+   if investigating drift rather than treating the source filename as a missing
+   managed version.
+2. Deploy matching application code to the intended backend host. The native
    app currently points at `dev.iconn.app` on Vercel's `mobapp` branch; this
    preview alias does not imply a separate database.
-5. Confirm `badge-capabilities` returns literal `attendeeBadgesV1:true` and
+3. Confirm `badge-capabilities` returns literal `attendeeBadgesV1:true` and
    appropriate `canManage` for the intended signed-in user.
-6. Verify signed-in web/native flows and only separately authorise physical
-   printing. This task sends no live jobs and changes no tenant settings.
+4. Verify signed-in web/native flows and only separately authorise physical
+   printing. Installation sent no live jobs and changed no tenant settings.
 
 | Setting | Location | Values/default |
 | --- | --- | --- |
@@ -363,7 +380,8 @@ identity, immutable audit and unchanged admission/payment/counter fields.
 Mounted UI fixtures exercise saving and separate print outcomes. These are not
 live signed-in, native-device or hardware evidence.
 
-Verification recorded on 4 December 2026:
+Original implementation verification recorded on 4 December 2026, before the
+separately approved database installation:
 
 - `attendee-badges`: passed (16 checks, including disposable PostgreSQL).
 - `print-stations`: passed (26 checks).
@@ -377,9 +395,9 @@ Verification recorded on 4 December 2026:
   visually verified; mounted UI fixture tests are separate evidence.
 - No live migration, app deployment, native release or physical print ran.
 
-Prepared migration SHA-256:
+Installed source migration SHA-256:
 `99c810ccdd5fc0f250faeb5865e5be639332cd52cd4761b2e78d08b7b629645a`.
-Recompute and review before any separately approved installation.
+Retain as installation evidence; do not replay the installed migration.
 
 ### Controls are absent
 Check the capability response, event-management authority and matching deployed

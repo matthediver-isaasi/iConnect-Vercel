@@ -5,8 +5,13 @@
 the relative endpoint `/api/admin/event-checkin` for every request below.
 **Delivery status:** implemented in this repository and covered by isolated API,
 mounted web UI and disposable PostgreSQL tests.
-Not deployed or installed on any live database by this task. Do not enable
-native production controls until capability discovery returns literal `true`.
+**Database installation:** owner-approved and installed on DEST on 4 December
+2026 as managed migration `20261204214150` (`attendee_badges`). Both tables,
+all four RPCs, service-only permissions and manual print-job identity were
+verified. Do not replay the migration.
+**Application deployment:** not performed or verified by that installation.
+Do not enable native controls until capability discovery returns literal `true`
+for both `attendeeBadgesV1` and `canManage` on the app's configured backend.
 The native agent can start screens and fixtures against this contract now.
 
 ## Authentication and access
