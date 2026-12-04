@@ -41,6 +41,26 @@ export function groupBoardCards(cards) {
   return groups;
 }
 
+/** Presentation only: never change saved positions or the calendar's card feed. */
+export function completedCardSections(cards = [], expanded = false) {
+  const ordered = cards.slice().sort((a, b) => a.position - b.position);
+  const open = ordered.filter(card => !card.is_complete);
+  const completed = ordered.filter(card => card.is_complete);
+  return { open, completed, rendered: expanded ? [...open, ...completed] : open };
+}
+
+/** Project a grouped visual drop onto the moved card's own completion section.
+ * Dropping across the disclosure clamps to the beginning/end of that section;
+ * moving a card is never an implicit completion or reopening action.
+ */
+export function sectionInsertionPosition(fullCards, renderedCards, movedCard, droppedIndex) {
+  const remaining = renderedCards.filter(card => String(card.id) !== String(movedCard.id));
+  const sameSection = card => Boolean(card.is_complete) === Boolean(movedCard.is_complete);
+  const index = Math.max(0, Math.min(droppedIndex, remaining.length));
+  return filteredInsertionPosition(fullCards, remaining.filter(sameSection), movedCard.id,
+    remaining.slice(0, index).filter(sameSection).length);
+}
+
 /** DnD indices refer to the visible list after removing the dragged card.
  * Anchor before the next visible card, or directly after the last visible card.
  * When no cards are visible, append; never reorder the hidden cards.
@@ -50,8 +70,7 @@ export function filteredInsertionPosition(fullCards, visibleCards, movedCardId, 
     .slice().sort((a, b) => a.position - b.position);
   const remainingIds = new Set(remaining.map(card => String(card.id)));
   const visible = visibleCards.filter(card =>
-    String(card.id) !== String(movedCardId) && remainingIds.has(String(card.id)))
-    .slice().sort((a, b) => a.position - b.position);
+    String(card.id) !== String(movedCardId) && remainingIds.has(String(card.id)));
   const index = Math.max(0, Math.min(droppedIndex, visible.length));
   if (visible[index]) return remaining.findIndex(card => String(card.id) === String(visible[index].id));
   if (visible.length) return remaining.findIndex(card => String(card.id) === String(visible.at(-1).id)) + 1;

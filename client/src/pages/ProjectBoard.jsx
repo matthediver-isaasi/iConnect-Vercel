@@ -21,7 +21,9 @@ import ProjectCardTileSummary from "@/components/projects/ProjectCardTileSummary
 import ProjectBoardCalendar from "@/components/projects/ProjectBoardCalendar";
 import ProjectBoardFilters from "@/components/projects/ProjectBoardFilters";
 import { useProjectBoardFilters } from "@/components/projects/useProjectBoardFilters";
-import { filteredInsertionPosition } from "@/components/projects/projectBoardFilters.mjs";
+import { completedCardSections, sectionInsertionPosition } from "@/components/projects/projectBoardFilters.mjs";
+import { useProjectCompletedSections } from "@/components/projects/useProjectCompletedSections";
+import ProjectListCardSections from "@/components/projects/ProjectListCardSections";
 import { useBoardInboxSummary } from "@/components/projects/useBoardInbox";
 import { useInboxCardDeepLink } from "@/components/projects/useInboxCardDeepLink";
 import ProjectBoardOpportunityPanel from "@/components/sales/ProjectBoardOpportunityPanel";
@@ -65,6 +67,8 @@ export default function ProjectBoardPage() {
   const [editingListName, setEditingListName] = useState('');
   const [showSettingsModal, setShowSettingsModal] = useState(false);
   const [boardView, setBoardView] = useState('board');
+  const completedSections = useProjectCompletedSections(boardId);
+  const [dragging, setDragging] = useState(false);
 
   const queryClient = useQueryClient();
   const completion = useProjectCardCompletion();
@@ -285,6 +289,7 @@ export default function ProjectBoardPage() {
   });
 
   const handleDragEnd = useCallback((result) => {
+    setDragging(false);
     const { destination, source, draggableId, type } = result;
 
     if (!destination) return;
@@ -296,17 +301,23 @@ export default function ProjectBoardPage() {
     }
 
     if (type === 'card') {
+      const movedCard = boardData?.cards?.find(card => String(card.id) === String(draggableId));
+      if (!movedCard) return;
       moveCardMutation.mutate({
         cardId: draggableId,
         list_id: destination.droppableId,
-        position: filteredInsertionPosition(
+        position: sectionInsertionPosition(
           boardFilters.cardsByList.get(String(destination.droppableId)) || [],
-          boardFilters.filteredByList.get(String(destination.droppableId)) || [],
-          draggableId, destination.index,
+          completedCardSections(
+            boardFilters.filteredByList.get(String(destination.droppableId)) || [],
+            completedSections.isExpanded(destination.droppableId) && !boardFilters.filters.hideCompleted,
+          ).rendered,
+          movedCard, destination.index,
         )
       });
     }
-  }, [moveCardMutation, boardFilters.cardsByList, boardFilters.filteredByList, listWrites, boardData?.board?.user_role]);
+  }, [moveCardMutation, boardFilters.cardsByList, boardFilters.filteredByList, boardFilters.filters.hideCompleted,
+    completedSections, listWrites, boardData?.cards, boardData?.board?.user_role]);
 
   const handleCreateList = () => {
     if (!newListName.trim()) return;
@@ -444,7 +455,7 @@ export default function ProjectBoardPage() {
       </div>
       <div className={`min-w-0 flex-1 overflow-auto ${boardView === 'calendar' ? 'hidden' : ''}`}>
         <div className="p-4">
-          <DragDropContext onDragEnd={handleDragEnd}>
+          <DragDropContext onDragStart={() => setDragging(true)} onDragEnd={handleDragEnd}>
             <Droppable droppableId={`lists-${boardId}`} type="list" direction="horizontal">
             {(listDrop) => <div ref={listDrop.innerRef} {...listDrop.droppableProps} className="flex gap-4 items-start min-w-max">
               {lists.map((list, listIndex) => (
@@ -545,7 +556,13 @@ export default function ProjectBoardPage() {
                           snapshot.isDraggingOver ? 'bg-muted/80' : ''
                         }`}
                       >
-                        {getCardsByList(list.id).map((card, index) => (
+                        <ProjectListCardSections
+                          sections={completedCardSections(getCardsByList(list.id))}
+                          expanded={completedSections.isExpanded(list.id)}
+                          onToggle={() => completedSections.toggle(list.id)}
+                          hideCompleted={boardFilters.filters.hideCompleted}
+                          list={list} boardId={boardId} dragging={dragging}
+                          renderCard={(card, index) => (
                           <Draggable 
                             key={card.id} 
                             draggableId={card.id} 
@@ -640,7 +657,7 @@ export default function ProjectBoardPage() {
                               </div>
                             )}
                           </Draggable>
-                        ))}
+                        )} />
                         {provided.placeholder}
 
                         {addingCardToList === list.id ? (
