@@ -3,9 +3,95 @@
 The app never talks to printers or Print Hubs. It only calls iConnect, which
 owns check-in, print jobs and hub delivery (brief sections 11–13, 42–43, 48).
 
-**Status:** both sides are implemented (server: `api/_lib/checkinPrint.js`).
+**Status:** the original printing flow is implemented on both sides. The
+preview-first server additions below are implemented in this repository;
+they are available on a deployed host only after that host receives this code.
+The separate mobile project owns the native preview UI.
 Until the print station database migration is installed, the server answers
 "printing unavailable" and the app behaves exactly as before (no print UI).
+
+## Preview-first flow
+
+The mobile app currently targets `https://dev.iconn.app`, which Vercel maps to
+the `mobapp` preview branch. Deploy this backend code to that branch/alias;
+publishing a different web host does not update it. No additional migration is
+needed beyond the existing Print Stations schema. `SESSION_SECRET` must be
+configured on the backend (never in the mobile app).
+
+All requests below use the same staff bearer authentication and
+`events.event-checkin` authorization as the original flow. Images and receipts
+are private, `no-store`; do not persist them, log them or use shared caches.
+
+1. Load `GET /api/admin/event-checkin?action=print-stations&eventId=…&eventType=simple|complex`.
+   Its existing `data.badgePrinting` and `data.stations` are unchanged. The
+   additive `data.capabilities.badgePreviewV1` is `true` when this backend
+   supports preview-first printing and its signing secret is configured.
+   Require literal `true` before using this flow. Older backends may ignore an
+   unknown deferral flag and automatically print.
+2. Check in using the existing mark request with `deferBadgePrint: true`:
+   `POST { action: "mark", token, printStationId, deferBadgePrint: true }`.
+   Attendance is recorded normally but this request never creates an automatic
+   print job, even when event printing is automatic. Its print outcome is
+   `manual` (or the existing disabled/not-eligible/no-station/error outcome).
+   Without literal boolean `true`, previous behavior is preserved.
+3. Open a preview with
+   `POST { action: "print-preview", attendeeToken, printStationId }`.
+   **Never** use a `token` field for non-mark printing actions.
+   Opening a preview does not create a print job or change attendance.
+   The server uses the station's published template, falling back to the
+   event's default published template, and resolves attendee fields server-side.
+
+   ```ts
+   {
+     data: {
+       previewKey: string; // opaque signed receipt, expires in five minutes
+       expiresAt: string;  // ISO UTC
+       attendeeName: string;
+       station: { id: string; name: string };
+       badge: {
+         imageDataUrl: string; // complete badge PNG, preserve aspect ratio
+         printerOutputImageDataUrl: string | null;
+         widthMm: number;
+         heightMm: number;
+         outputMode: "full_badge" | "variable_only";
+       };
+       existingJob: PrintJob | null;
+       canPrint: boolean;
+     }
+   }
+   ```
+
+   When `outputMode` is `variable_only`, explain that variable details print
+   onto preprinted stock and offer the actual `printerOutputImageDataUrl`.
+   If a first-print job already exists, `canPrint` is false and the preview
+   displays the latest job's retained payload, not a newly edited template.
+   Use the existing explicit retry/reprint controls; do not make a duplicate
+   first print. Offline/unassigned hubs retain the existing queue semantics;
+   `canPrint` does not promise that a physical printer is online.
+4. The printer-icon CTA submits
+   `POST { action: "print-badge", attendeeToken, printStationId, previewKey }`.
+   Accept HTTP 200 (existing job) or 201 (new job), both `{ data: PrintJob }`.
+   The backend re-resolves authoritative data, validates the receipt against
+   the payload, tenant, token, event/attendee, station, hub/config and copies,
+   then submits that same validated payload without a second rebuild.
+   The original first-print idempotency key is preserved across both flows.
+   Clients without a `previewKey` retain the existing manual-print behavior.
+
+   A changed/expired/tampered receipt fails with HTTP 409:
+   ```json
+   {
+     "error": "Badge preview has changed or expired. Refresh the preview.",
+     "code": "BADGE_PREVIEW_STALE"
+   }
+   ```
+   Refresh the image and require another operator tap; refreshing must not
+   print. Disabled printing/stations and other eligibility/configuration
+   failures retain their existing errors. Changing station/attendee discards
+   the preview. Disable submission in flight and ignore late responses after
+   Scan next. If submission times out, resolve the attendee's latest job
+   before offering any further action; do not blindly resubmit.
+5. Poll the existing `GET ?action=print-job&jobId=…` while foregrounded/relevant,
+   at the existing two-second interval and bounded timeout.
 
 ## Endpoints
 

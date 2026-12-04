@@ -10,9 +10,10 @@ import {
   retryJob, withHubCredentials,
 } from './printStations.js';
 import { staffRealtimeSession } from './printStaffRealtime.js';
+import { previewBadgeForResolved, printPreviewedBadge } from './badgePrintPreview.js';
 
 export const CHECKIN_PRINT_GET_ACTIONS = new Set(['print-stations', 'print-station-qr', 'print-job', 'print-realtime-token']);
-export const CHECKIN_PRINT_POST_ACTIONS = new Set(['print-retry', 'print-reprint', 'print-badge', 'print-cancel']);
+export const CHECKIN_PRINT_POST_ACTIONS = new Set(['print-retry', 'print-reprint', 'print-badge', 'print-cancel', 'print-preview']);
 
 function sendError(res, error) {
   const known = error instanceof PrintError ? error : printDbError(error);
@@ -48,10 +49,12 @@ export function createCheckinPrint(dependencies = {}) {
         .map(row => presentStationForCheckin(row, now()))
       : [];
     const { defaultTemplateId, updatedAt, ...badgePrinting } = settings;
-    return { badgePrinting, stations };
+    return { badgePrinting, stations, capabilities: { badgePreviewV1: !!(dependencies.env || process.env).SESSION_SECRET } };
   }
 
   async function handleGet(action, req, res, context) {
+    res.setHeader('Cache-Control', 'private, no-store');
+    res.setHeader('Vary', 'Cookie, Authorization');
     try {
       const query = req.query || {};
       if (action === 'print-stations') {
@@ -89,16 +92,25 @@ export function createCheckinPrint(dependencies = {}) {
   }
 
   async function handlePost(action, body, req, res, context) {
+    res.setHeader('Cache-Control', 'private, no-store');
+    res.setHeader('Vary', 'Cookie, Authorization');
     try {
       const actor = getActorLabel(context);
       const stationId = body.printStationId == null || body.printStationId === '' ? null : String(body.printStationId);
-      if (action === 'print-badge') {
+      if (action === 'print-badge' || action === 'print-preview') {
         const token = String(body.attendeeToken || '').trim();
         if (!token) throw new PrintError(400, 'Missing attendeeToken');
         if (!stationId) throw new PrintError(400, 'Choose a Print Station');
         const resolved = await resolveToken(token);
         if (!resolved || resolved.tenantId !== context.tenantId) throw new PrintError(404, 'Invalid check-in token');
-        const result = await printBadgeForResolved({ db: db(), context, resolved, printStationId: stationId, actor, req, resolveAttendee });
+        const options = { db: db(), context, resolved, attendeeToken: token, printStationId: stationId, actor, req, resolveAttendee,
+          env: dependencies.env || process.env, now: now(), render: dependencies.renderBadge };
+        if (action === 'print-preview') {
+          return res.status(200).json({ data: await previewBadgeForResolved(options) });
+        }
+        const result = Object.hasOwn(body, 'previewKey')
+          ? await printPreviewedBadge({ ...options, previewKey: body.previewKey })
+          : await printBadgeForResolved(options);
         return res.status(result.created ? 201 : 200).json({ data: presentJob(result.job, result.stationName) });
       }
       const jobId = String(body.jobId || '');
@@ -122,9 +134,9 @@ export function createCheckinPrint(dependencies = {}) {
   }
 
   /** Never throws. */
-  async function afterMark({ context, resolved, printStationId, req }) {
+  async function afterMark({ context, resolved, printStationId, deferBadgePrint, req }) {
     return printAfterCheckin({ db: db(), context, resolved, printStationId: printStationId || null,
-      actor: getActorLabel(context), req, resolveAttendee });
+      deferBadgePrint: deferBadgePrint === true, actor: getActorLabel(context), req, resolveAttendee });
   }
 
   /** Best-effort latest badge job for the attendee resolve response. */

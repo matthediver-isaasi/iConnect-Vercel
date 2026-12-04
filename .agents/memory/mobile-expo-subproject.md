@@ -19,6 +19,20 @@ Use the separate mobile-only project for iOS builds; this project remains the ma
 
 **How to apply:** Implement website requests here without changing the mobile release unless explicitly requested. Mobile testing helpers on the website must use existing attendee/session tokens and must not record attendance merely by displaying a QR code.
 
+## Mobile backend release target
+
+The separate mobile app targets `https://dev.iconn.app`, the Vercel preview
+alias for the `mobapp` branch (confirmed by the owner and Vercel configuration).
+
+**Why:** A backend change in this workspace, the production web deployment, or
+the Replit published preview does not by itself update the server the mobile app
+uses.
+
+**How to apply:** Recheck the alias mapping before releases and verify deployed
+capabilities on the actual mobile API host. A preview branch does not imply an
+isolated database; do not create attendance or print jobs merely to test release
+availability.
+
 ## Existing project guidance
 
 The event check-in mobile app lives in `mobile/` as a **fully isolated Expo

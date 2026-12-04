@@ -190,7 +190,8 @@ export default async function handler(req, res) {
       // the check-in is final; its outcome never changes the check-in result.
       if (body.printStationId) {
         response.print = await checkinPrint.afterMark({
-          context, resolved: result.resolved, printStationId: body.printStationId, req,
+          context, resolved: result.resolved, printStationId: body.printStationId,
+          deferBadgePrint: body.deferBadgePrint === true, req,
         });
       }
       return res.status(200).json(response);

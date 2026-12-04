@@ -189,7 +189,7 @@ export async function presentJobWithStation(db, tenantId, job) {
   return presentJob(job, await stationName(db, tenantId, job.print_station_id));
 }
 
-async function loadStationRow(db, tenantId, stationId) {
+export async function loadStationRow(db, tenantId, stationId) {
   if (!UUID.test(String(stationId || ''))) throw new PrintError(404, 'Print Station not found');
   const [row] = await loadStations(db, tenantId, { stationId });
   if (!row) throw new PrintError(404, 'Print Station not found');
@@ -224,7 +224,7 @@ async function loadTemplateForPrint(db, tenantId, templateId) {
   return { template, version: version.version, definition, assets };
 }
 
-function stationTemplateId(station, settings) {
+export function stationTemplateId(station, settings) {
   return station.badge_template_id || settings?.defaultTemplateId || null;
 }
 
@@ -256,7 +256,7 @@ async function createJobRpc(db, args) {
 export const badgeJobKey = (tenantId, attendeeKind, attendeeId) => `badge:${tenantId}:${attendeeKind}:${attendeeId}`;
 const attendeeKindFor = eventType => (eventType === 'complex' ? 'complex_event_booking' : 'booking');
 
-async function findJobByKey(db, key) {
+export async function findJobByKey(db, key) {
   const { data, error } = await db.from('print_job').select(JOB_COLUMNS).eq('idempotency_key', key).maybeSingle();
   if (error) throw printDbError(error, 'Could not load the print job');
   return data || null;
@@ -303,7 +303,7 @@ export async function latestAttendeeJobsByBooking(db, tenantId, eventType, booki
   return out;
 }
 
-function assertStationForEvent(station, eventType, eventId) {
+export function assertStationForEvent(station, eventType, eventId) {
   if (station.event_type !== eventType || station.event_id !== eventId) {
     throw new PrintError(409, 'This Print Station belongs to a different event. Choose a station for this event.', 'WRONG_EVENT');
   }
@@ -322,6 +322,13 @@ export async function createFirstBadgeJob({ db, tenantId, eventType, eventId, bo
   const existing = await findJobByKey(db, key);
   if (existing) return { job: existing, created: false, station };
   const built = await buildAttendeePayload({ db, tenantId, templateId: stationTemplateId(station, settings), kind: eventType, bookingId, req, resolveAttendee });
+  return enqueueFirstBadgeSnapshot({ db, tenantId, eventType, bookingId, station, settings, actor, built });
+}
+
+/** Queue the exact validated snapshot; never resolve or rebuild it here. */
+export async function enqueueFirstBadgeSnapshot({ db, tenantId, eventType, bookingId, station, settings, actor, built }) {
+  const attendeeKind = attendeeKindFor(eventType);
+  const key = badgeJobKey(tenantId, attendeeKind, bookingId);
   const result = await createJobRpc(db, {
     p_tenant: tenantId, p_station: station.id, p_attendee_kind: attendeeKind, p_attendee: bookingId,
     p_display_name: built.displayName, p_job_type: 'badge', p_copies: settings.defaultCopies || 1, p_payload: built.payload,
@@ -344,7 +351,7 @@ function attendeeFromResolved(resolved) {
  * Check-in hook. Runs after a successful mark and never throws: the check-in
  * result is already final and is reported separately from this outcome.
  */
-export async function printAfterCheckin({ db, context, resolved, printStationId, actor, req, resolveAttendee, log = console }) {
+export async function printAfterCheckin({ db, context, resolved, printStationId, deferBadgePrint = false, actor, req, resolveAttendee, log = console }) {
   try {
     const attendee = attendeeFromResolved(resolved);
     if (!attendee.eventId || !attendee.bookingId) return { outcome: 'not_eligible', job: null };
@@ -356,7 +363,7 @@ export async function printAfterCheckin({ db, context, resolved, printStationId,
         message: settings.requireStation ? 'Choose a Print Station to print this badge.' : undefined };
     }
     if (!UUID.test(String(printStationId))) return { outcome: 'error', job: null, message: 'Print Station not found.' };
-    if (settings.trigger === 'manual') {
+    if (deferBadgePrint === true || settings.trigger === 'manual') {
       const latest = await latestAttendeeJob(db, context.tenantId, attendee.eventType, attendee.bookingId);
       return { outcome: 'manual', job: latest ? await presentJobWithStation(db, context.tenantId, latest) : null };
     }

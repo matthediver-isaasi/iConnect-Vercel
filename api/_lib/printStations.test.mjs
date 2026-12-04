@@ -16,6 +16,7 @@ const { createPrintHubHandler } = await import('./printHubApi.js');
 const { createPrintStationsAdminHandler } = await import('./printStationsAdminApi.js');
 const { HUB_DEGRADED_SECONDS, HUB_ONLINE_SECONDS, deriveHubStatus, printAfterCheckin } = await import('./printStations.js');
 const { createCheckinPrint } = await import('./checkinPrint.js');
+const { renderBadge, defaultBadgeDefinition } = await import('../../shared/badgeRenderer/index.js');
 
 const TENANT = '11111111-1111-4111-8111-111111111111';
 const OTHER_TENANT = '22222222-2222-4222-8222-222222222222';
@@ -26,6 +27,7 @@ const STATION = '66666666-6666-4666-8666-666666666666';
 const EVENT = '77777777-7777-4777-8777-777777777777';
 const BOOKING = '88888888-8888-4888-8888-888888888888';
 const SECRET = 'a'.repeat(43);
+const TEMPLATE = '99999999-9999-4999-8999-999999999999';
 
 function response() {
   return {
@@ -65,6 +67,206 @@ function fakeDb({ rpc = {}, tables = {} } = {}) {
     },
   };
 }
+
+function previewFixture({ eventType = 'simple', outputMode = 'full_badge', render } = {}) {
+  const state = {
+    now: Date.parse('2026-12-04T12:00:00Z'), name: 'Ada Example', version: 1, job: null, latest: null,
+    settings: { enabled: true, print_trigger: 'automatic', default_template_id: TEMPLATE, default_copies: 1 },
+    station: { id: STATION, name: 'Desk A', enabled: true, event_type: eventType, event_id: EVENT, badge_template_id: TEMPLATE },
+    definition: { version: 1, width_mm: 86, height_mm: 54, print_profile: { output_mode: outputMode }, elements: [] },
+    resolved: { tenantId: TENANT, type: eventType, event: { id: EVENT }, booking: { id: BOOKING }, attendee: { name: 'Ada Example' } },
+    renders: [], builds: 0,
+  };
+  const db = fakeDb({
+    tables: {
+      event: { data: { title: 'Conference' } },
+      event_badge_print_settings: () => ({ data: state.settings }),
+      badge_template: () => ({ data: { id: TEMPLATE, name: 'Conference', current_version: state.version } }),
+      badge_template_version: () => ({ data: { version: state.version, definition: state.definition } }),
+      print_station: { data: { name: 'Desk A' } },
+      print_job: query => {
+        if (query.filters.some(f => f[0] === 'eq' && f[1] === 'idempotency_key')) return { data: state.job };
+        const id = query.filters.find(f => f[0] === 'eq' && f[1] === 'id')?.[2];
+        if (id) return { data: [state.job, state.latest].find(j => j?.id === id) || null };
+        return { data: state.latest ? [state.latest] : state.job ? [state.job] : [] };
+      },
+    },
+    rpc: {
+      print_station_overview: () => ({ data: [state.station] }),
+      print_job_create: args => {
+        const created = !state.job;
+        state.job ||= { id: JOB, job_number: 1, status: 'QUEUED', print_station_id: STATION,
+          render_payload: structuredClone(args.p_payload), badge_template_id: args.p_template,
+          badge_template_version: args.p_template_version, display_name: args.p_display_name, copies: args.p_copies };
+        return { data: [{ job: state.job, created }] };
+      },
+    },
+  });
+  const print = createCheckinPrint({
+    db, env: { SESSION_SECRET: 'isolated-preview-secret' }, now: () => state.now,
+    resolveCheckinToken: async () => state.resolved,
+    resolveAttendee: async () => { state.builds++; return { values: { full_name: state.name }, attendee: { name: state.name } }; },
+    renderBadge: async (payload, options) => {
+      state.renders.push({ payload: structuredClone(payload), options });
+      return render ? render(payload, options) : { body: Buffer.from(options.target), width_mm: 86, height_mm: 54 };
+    },
+  });
+  const invoke = async (action, extra = {}) => {
+    const res = response();
+    await print.handlePost(action, { action, attendeeToken: 'attendee-secret-token', printStationId: STATION, ...extra },
+      {}, res, { tenantId: TENANT, tenantUserId: 'staff' });
+    return res;
+  };
+  return { state, db, print, invoke };
+}
+
+test('badge preview advertises capability, is read-only and renders the exact snapshot subsequently queued', async () => {
+  const { state, db, print, invoke } = previewFixture({ render: renderBadge });
+  const stations = response();
+  await print.handleGet('print-stations', { query: { eventId: EVENT, eventType: 'simple' } }, stations, { tenantId: TENANT });
+  assert.equal(stations.body.data.capabilities.badgePreviewV1, true);
+  const preview = await invoke('print-preview');
+  assert.equal(preview.statusCode, 200, JSON.stringify(preview.body));
+  assert.match(preview.headers['cache-control'], /no-store/);
+  assert.match(preview.headers.vary, /Authorization/);
+  const data = preview.body.data;
+  assert.equal(data.canPrint, true);
+  assert.equal(data.existingJob, null);
+  assert.equal(data.badge.widthMm, 86);
+  assert.equal(data.badge.heightMm, 54);
+  assert.equal(data.badge.outputMode, 'full_badge');
+  assert.equal(data.badge.printerOutputImageDataUrl, null);
+  const png = Buffer.from(data.badge.imageDataUrl.split(',')[1], 'base64');
+  assert.equal(png.subarray(1, 4).toString(), 'PNG');
+  assert.equal(state.job, null, 'preview must never queue a badge');
+  assert.ok(!data.previewKey.includes('Ada') && !data.previewKey.includes('attendee-secret-token'));
+  const submitted = await invoke('print-badge', { previewKey: data.previewKey });
+  assert.equal(submitted.statusCode, 201, JSON.stringify(submitted.body));
+  const create = db.calls.find(c => c[1] === 'print_job_create')[2];
+  assert.deepEqual(create.p_payload, state.renders[0].payload, 'enqueue the preview payload, not a second build');
+  assert.equal(state.builds, 2, 'one resolution at preview, one at validation; no third resolution to queue');
+  const duplicate = await invoke('print-badge', { previewKey: data.previewKey });
+  assert.equal(duplicate.statusCode, 200);
+  assert.equal(duplicate.body.data.id, submitted.body.data.id);
+  assert.equal(db.calls.filter(c => c[1] === 'print_job_create').length, 1);
+});
+
+test('variable-only badge exposes both full design and actual printer output', async () => {
+  const { state, invoke } = previewFixture({ outputMode: 'variable_only' });
+  const res = await invoke('print-preview');
+  assert.equal(res.statusCode, 200, JSON.stringify(res.body));
+  assert.equal(res.body.data.badge.outputMode, 'variable_only');
+  assert.notEqual(res.body.data.badge.imageDataUrl, res.body.data.badge.printerOutputImageDataUrl);
+  assert.deepEqual(state.renders.map(r => r.options.target), ['preview', 'print']);
+  assert.deepEqual(state.renders[0].payload, state.renders[1].payload);
+});
+
+test('preview receipts reject tampering, expiry, wrong token/station/tenant, and source changes without queuing', async () => {
+  const cases = [
+    async (f, body) => { body.previewKey += 'x'; },
+    async (f, body) => { body.previewKey = ''; },
+    async (f, body) => { body.previewKey = null; },
+    async f => { f.state.now += 300_000; },
+    async (f, body) => { body.attendeeToken = 'different-token'; },
+    async f => { f.state.station = { ...f.state.station, id: '12121212-1212-4212-8212-121212121212' }; },
+    async f => { f.state.resolved.tenantId = OTHER_TENANT; },
+    async f => { f.state.version = 2; },
+    async f => { f.state.settings.default_copies = 2; },
+    async f => { f.state.station.print_hub_id = HUB; },
+    async f => { f.state.station.printer_config = { paper: 'changed' }; },
+    async f => { f.state.definition.height_mm = 55; },
+    async f => { f.state.definition = defaultBadgeDefinition(); },
+    async f => { f.state.version = null; },
+    async f => { f.state.resolved.booking.id = '12121212-1212-4212-8212-121212121212'; },
+  ];
+  for (const change of cases) {
+    const f = previewFixture();
+    const preview = await f.invoke('print-preview');
+    assert.equal(preview.statusCode, 200, JSON.stringify(preview.body));
+    const body = { previewKey: preview.body.data.previewKey };
+    await change(f, body);
+    const res = await f.invoke('print-badge', body);
+    assert.ok([404, 409].includes(res.statusCode), JSON.stringify(res.body));
+    if (res.statusCode === 409) assert.equal(res.body.code, 'BADGE_PREVIEW_STALE');
+    assert.ok(!f.db.calls.some(c => c[1] === 'print_job_create'));
+  }
+});
+
+test('a changed printed attendee field invalidates its preview', async () => {
+  const f = previewFixture();
+  f.state.definition = defaultBadgeDefinition();
+  const preview = await f.invoke('print-preview');
+  assert.equal(preview.statusCode, 200);
+  f.state.name = 'Changed Name';
+  const submitted = await f.invoke('print-badge', { previewKey: preview.body.data.previewKey });
+  assert.equal(submitted.statusCode, 409);
+  assert.equal(submitted.body.code, 'BADGE_PREVIEW_STALE');
+  assert.ok(!f.db.calls.some(c => c[1] === 'print_job_create'));
+});
+
+test('preview authorization and configuration fail closed without any print writes', async () => {
+  for (const mutate of [
+    f => { f.state.settings.enabled = false; },
+    f => { f.state.station.enabled = false; },
+    f => { f.state.station.event_id = '12121212-1212-4212-8212-121212121212'; },
+    f => { f.state.resolved.attendee.badge = false; },
+    f => { f.state.resolved.tenantId = OTHER_TENANT; },
+    f => { f.state.version = null; },
+  ]) {
+    const f = previewFixture();
+    mutate(f);
+    const res = await f.invoke('print-preview');
+    assert.ok(res.statusCode >= 400, JSON.stringify(res.body));
+    assert.equal(f.state.renders.length, 0);
+    assert.ok(!f.db.calls.some(c => c[1] === 'print_job_create'));
+  }
+  const f = previewFixture();
+  const res = response();
+  await createCheckinPrint({ db: f.db, env: {} }).handleGet('print-stations',
+    { query: { eventId: EVENT, eventType: 'simple' } }, res, { tenantId: TENANT });
+  assert.equal(res.body.data.capabilities.badgePreviewV1, false);
+  const unavailable = response();
+  await createCheckinPrint({ db: f.db, env: {}, resolveCheckinToken: async () => f.state.resolved })
+    .handlePost('print-preview', { attendeeToken: 't', printStationId: STATION }, {}, unavailable, { tenantId: TENANT });
+  assert.equal(unavailable.statusCode, 503);
+});
+
+test('existing badge preview uses retained latest job payload instead of mutable current templates', async () => {
+  const f = previewFixture();
+  await f.invoke('print-badge'); // existing callers without previewKey remain supported
+  const original = structuredClone(f.state.job.render_payload);
+  f.state.latest = { ...f.state.job, id: '12121212-1212-4212-8212-121212121212', job_number: 2,
+    render_payload: { ...original, definition: { ...original.definition, height_mm: 70 } } };
+  f.state.version = null; // current template can even become unavailable
+  const builds = f.state.builds;
+  const res = await f.invoke('print-preview');
+  assert.equal(res.statusCode, 200, JSON.stringify(res.body));
+  assert.equal(res.body.data.canPrint, false);
+  assert.equal(res.body.data.existingJob.id, f.state.latest.id);
+  assert.deepEqual(f.state.renders[0].payload, f.state.latest.render_payload);
+  assert.equal(f.state.builds, builds);
+});
+
+test('complex-event preview keeps booking-level print identity and station/event isolation', async () => {
+  const f = previewFixture({ eventType: 'complex' });
+  const preview = await f.invoke('print-preview');
+  assert.equal(preview.statusCode, 200, JSON.stringify(preview.body));
+  const printed = await f.invoke('print-badge', { previewKey: preview.body.data.previewKey });
+  assert.equal(printed.statusCode, 201);
+  const args = f.db.calls.find(c => c[1] === 'print_job_create')[2];
+  assert.equal(args.p_attendee_kind, 'complex_event_booking');
+  assert.equal(args.p_key, `badge:${TENANT}:complex_event_booking:${BOOKING}`);
+});
+
+test('deferred check-in printing requires literal true and never queues; ordinary automatic behavior stays intact', async () => {
+  for (const flag of [true, false, undefined, 'true']) {
+    const f = previewFixture();
+    const result = await f.print.afterMark({ context: { tenantId: TENANT }, resolved: f.state.resolved,
+      printStationId: STATION, deferBadgePrint: flag, req: {} });
+    assert.equal(result.outcome, flag === true ? 'manual' : 'job_created');
+    assert.equal(f.db.calls.some(c => c[1] === 'print_job_create'), flag !== true);
+  }
+});
 
 const credentialHeader = { 'x-print-hub-credential': formatHubCredential(CREDENTIAL, SECRET) };
 const authenticated = { print_hub_authenticate: ({ p_credential, p_secret_hash }) => (
