@@ -28,6 +28,7 @@ import DOMPurify from "dompurify";
 import { computeTimelineLayout } from "@/lib/timelineUtils";
 import { getFocalPointStyle } from "@/components/FocalPointPicker";
 import { publicClient } from "@/api/publicClient";
+import { scheduleTrackKeys, scheduleTrackKey, scheduleTrackLabel } from "./scheduleTrackIdentity.mjs";
 
 const DEFAULT_TIMEZONE = "Europe/London";
 
@@ -118,6 +119,8 @@ function HScrollContainer({ children, trackCount }) {
         <>
           <div className="absolute top-0 bottom-0 left-0 w-12 bg-gradient-to-r from-white to-transparent z-10 pointer-events-none" />
           <button
+            type="button"
+            aria-label="Scroll to previous tracks"
             onClick={() => scrollBy(-1)}
             className="absolute top-1/2 left-1 -translate-y-1/2 z-20 w-8 h-8 rounded-full bg-white border border-slate-200 shadow-md flex items-center justify-center text-slate-500 hover:text-slate-700 hover:shadow-lg transition-all"
             data-testid="button-scroll-tracks-left"
@@ -126,7 +129,7 @@ function HScrollContainer({ children, trackCount }) {
           </button>
         </>
       )}
-      <div ref={scrollRef} className="overflow-x-auto">
+      <div ref={scrollRef} className="overflow-x-auto" role="region" aria-label="Programme tracks" tabIndex={0}>
         <div className="min-w-[600px]">
           {children}
         </div>
@@ -135,6 +138,8 @@ function HScrollContainer({ children, trackCount }) {
         <>
           <div className="absolute top-0 bottom-0 right-0 w-12 bg-gradient-to-l from-white to-transparent z-10 pointer-events-none" />
           <button
+            type="button"
+            aria-label="Scroll to next tracks"
             onClick={() => scrollBy(1)}
             className="absolute top-1/2 right-1 -translate-y-1/2 z-20 w-8 h-8 rounded-full bg-white border border-slate-200 shadow-md flex items-center justify-center text-slate-500 hover:text-slate-700 hover:shadow-lg transition-all"
             data-testid="button-scroll-tracks-right"
@@ -192,7 +197,7 @@ function ScheduleGrid({ sessions, timezone, trackColorMap, eventTracks, speakerM
   const allTracks = useMemo(() => {
     const trackSet = new Set();
     sessions.forEach(s => {
-      const names = s.track_names || (s.track_name ? [s.track_name] : []);
+      const names = scheduleTrackKeys(s);
       names.forEach(n => trackSet.add(n));
     });
     const allowed = Object.keys(trackColorMap).length > 0
@@ -200,7 +205,7 @@ function ScheduleGrid({ sessions, timezone, trackColorMap, eventTracks, speakerM
       : null;
     const seen = new Set();
     const ordered = (eventTracks || [])
-      .map(t => t.name)
+      .map(scheduleTrackKey)
       .filter(n => n && trackSet.has(n) && (!allowed || allowed.has(n)) && !seen.has(n) && seen.add(n));
     const orderedSet = seen;
     const extras = Array.from(trackSet).filter(n => !orderedSet.has(n) && (!allowed || allowed.has(n)));
@@ -209,7 +214,7 @@ function ScheduleGrid({ sessions, timezone, trackColorMap, eventTracks, speakerM
 
   const hasAnyUntracked = useMemo(() => {
     return sessions.some(s => {
-      const names = s.track_names || (s.track_name ? [s.track_name] : []);
+      const names = scheduleTrackKeys(s);
       return names.length === 0;
     });
   }, [sessions]);
@@ -245,6 +250,7 @@ function ScheduleGrid({ sessions, timezone, trackColorMap, eventTracks, speakerM
             <div className="flex items-center justify-between gap-2 flex-wrap mb-4">
             <button
               type="button"
+              aria-expanded={!collapsed}
               onClick={() => toggleDay(day.date)}
               className="text-lg font-semibold text-slate-900 flex items-center gap-2 flex-wrap hover-elevate active-elevate-2 rounded-md px-2 py-1 -ml-2 w-auto text-left"
               data-testid={`schedule-day-toggle-${dayIndex}`}
@@ -283,13 +289,13 @@ function ScheduleGrid({ sessions, timezone, trackColorMap, eventTracks, speakerM
                             style={{ ...(hasCustom ? { ...colors.bgStyle, ...colors.textStyle } : {}), minWidth: 180 }}
                             data-testid={`track-header-${track}`}
                           >
-                            <div>{track}</div>
+                            <div>{scheduleTrackLabel(track, eventTracks)}</div>
                             {onSeeTickets && (
                               <SeeTicketsButton
                                 onClick={() => onSeeTickets({
                                   kind: 'track',
                                   label: track,
-                                  sessions: sessions.filter(s => (s.track_names || (s.track_name ? [s.track_name] : [])).includes(track)),
+                                   sessions: sessions.filter(s => scheduleTrackKeys(s).includes(track)),
                                 })}
                                 label={`See tickets for ${track}`}
                                 testId={`button-see-tickets-track-${track}`}
@@ -321,7 +327,7 @@ function ScheduleGrid({ sessions, timezone, trackColorMap, eventTracks, speakerM
                       {(allTracks.length > 0 ? allTracks : [null]).map(trackName => {
                         const isUntracked = trackName === null;
                         const trackSessions = day.sessions.filter(s => {
-                          const names = s.track_names || (s.track_name ? [s.track_name] : []);
+                           const names = scheduleTrackKeys(s);
                           if (isUntracked) return names.length === 0;
                           return names.includes(trackName);
                         });
@@ -335,7 +341,7 @@ function ScheduleGrid({ sessions, timezone, trackColorMap, eventTracks, speakerM
                               const sid = session.id;
                               const sl = layout.sessionLayouts[sid];
                               if (!sl) return null;
-                              const isMultiTrack = (session.track_names || []).length > 1;
+                               const isMultiTrack = scheduleTrackKeys(session).length > 1;
                               return (
                                 <div key={`${sid}-${trackName}`} className="absolute left-0 right-0 px-0.5" style={{ top: sl.top, height: sl.height }}>
                                   <SessionCard session={session} timezone={timezone} colors={colors} isMultiTrack={isMultiTrack} speakerMap={speakerMap} onClick={onSessionClick} fixedHeight={sl.height - 2} />
@@ -351,7 +357,7 @@ function ScheduleGrid({ sessions, timezone, trackColorMap, eventTracks, speakerM
                             <div key={i} className="absolute left-0 right-0 border-t border-slate-100" style={{ top: marker.top }} />
                           ))}
                           {day.sessions.filter(s => {
-                            const names = s.track_names || (s.track_name ? [s.track_name] : []);
+                             const names = scheduleTrackKeys(s);
                             return names.length === 0;
                           }).map(session => {
                             const sid = session.id;
@@ -738,17 +744,17 @@ function ScrollableSchedule({ event, sessions, timezone, trackColorMap, eventTra
 function buildTrackColorMap(sessions, eventTracks = []) {
   const map = {};
   const tracksByName = {};
-  (eventTracks || []).forEach((t) => { if (t.name) tracksByName[t.name] = t; });
+  (eventTracks || []).forEach((t) => { if (t.name) tracksByName[scheduleTrackKey(t)] = t; });
 
   const trackNames = new Set();
   (sessions || []).forEach((s) => {
-    const names = s.track_names || (s.track_name ? [s.track_name] : []);
+    const names = scheduleTrackKeys(s);
     names.forEach((n) => trackNames.add(n));
   });
 
   const seenColors = new Set();
   const orderedTrackNames = (eventTracks || [])
-    .map((t) => t.name)
+    .map(scheduleTrackKey)
     .filter((n) => n && trackNames.has(n) && !seenColors.has(n) && seenColors.add(n));
   const orderedSet = seenColors;
   const extraNames = Array.from(trackNames).filter((n) => !orderedSet.has(n));

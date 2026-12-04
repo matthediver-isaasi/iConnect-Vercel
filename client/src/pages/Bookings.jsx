@@ -28,6 +28,7 @@ import { useMemberAccess } from "@/hooks/useMemberAccess";
 import { useLayoutContext } from "@/contexts/LayoutContext";
 import TransferTicketDialog from "@/components/TransferTicketDialog";
 import EventInvoiceStatus from "@/components/booking/EventInvoiceStatus";
+import BookingProgramme from "@/components/booking/BookingProgramme";
 import { eventInvoiceAwaited, eventInvoiceGroupRecord, eventInvoiceId, eventInvoiceNumber, eventInvoiceRefetchInterval } from "../../../shared/eventInvoiceRecoveryPresentation.mjs";
 
 export default function BookingsPage() {
@@ -97,13 +98,13 @@ export default function BookingsPage() {
     refetchInterval: query => canAccessInvoices ? eventInvoiceRefetchInterval(query, query.state.data || []) : false,
   });
 
-  const { data: complexBookingsData, isLoading: loadingComplexBookings } = useQuery({
+  const { data: complexBookingsData, isLoading: loadingComplexBookings, isFetching: refreshingComplexBookings, isError: complexBookingsError, refetch: retryComplexBookings } = useQuery({
     queryKey: ['my-complex-bookings', memberInfo?.id],
     queryFn: async () => {
       const response = await fetch('/api/complex-event-bookings', {
         credentials: 'include',
       });
-      if (!response.ok) return { bookings: [], events: {}, sessions: {} };
+      if (!response.ok) throw new Error('Complex-event bookings could not be loaded');
       return response.json();
     },
     enabled: !!memberInfo?.id,
@@ -141,6 +142,7 @@ export default function BookingsPage() {
         xero_credit_note_number: b.xero_credit_note_number || null,
         _complexEvent: ce || null,
         _sessions: complexSessionsMap[b.id] || [],
+        _programme: complexBookingsData?.programmes?.[b.id],
       };
     });
 
@@ -713,6 +715,11 @@ export default function BookingsPage() {
           </div>
         )}
 
+        {complexBookingsError && <div role="alert" className="mb-6 rounded-md border border-red-200 bg-red-50 p-4 text-sm text-red-700">
+          <p>Multi-session bookings could not be refreshed. Please retry to load your ticket programmes.</p>
+          <Button type="button" variant="outline" size="sm" className="mt-2" onClick={() => retryComplexBookings()} disabled={refreshingComplexBookings}>Retry multi-session bookings</Button>
+        </div>}
+
         {!isLoading && nonTbcBookings.length > 0 && (
           <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 mb-6">
             <div className="relative flex-1">
@@ -809,13 +816,12 @@ export default function BookingsPage() {
               const eventLocation = event?.location;
               const eventImageUrl = event?.image_url;
               const programTag = event?.program_tag;
-              const complexSessions = isComplex ? (firstBooking._sessions || []) : [];
 
               return (
                 <Card 
                   key={bookingRef} 
                   id={index === 0 ? "first-booking-card" : undefined}
-                  className="border-slate-200 shadow-sm hover:shadow-md transition-shadow"
+                  className="min-w-0 border-slate-200 shadow-sm hover:shadow-md transition-shadow"
                 >
                   <CardHeader className="border-b border-slate-200">
                     <div className="flex items-start justify-between gap-4">
@@ -1019,37 +1025,9 @@ export default function BookingsPage() {
                         </div>
                       </div>
                       
-                      {isComplex && complexSessions.length > 0 && (
-                        <div className="p-4 bg-indigo-50 border border-indigo-200 rounded-lg">
-                          <h4 className="text-sm font-semibold text-indigo-700 mb-3">Session Schedule</h4>
-                          <div className="space-y-2">
-                            {complexSessions.map(session => (
-                              <div key={session.id} className="flex items-start gap-3 text-sm">
-                                <div className="flex items-center gap-1 text-indigo-600 shrink-0 min-w-[140px]">
-                                  <Clock className="w-3 h-3" />
-                                  {session.start_time ? (
-                                    <span className="text-xs">
-                                      {format(new Date(session.start_time), "MMM d, h:mm a")}
-                                      {session.end_time && (<> – {format(new Date(session.end_time), "h:mm a")}</>)}
-                                    </span>
-                                  ) : (
-                                    <span className="text-xs">TBC</span>
-                                  )}
-                                </div>
-                                <div className="flex-1 min-w-0">
-                                  <span className="text-slate-800">{session.title}</span>
-                                  {session.track_name && (
-                                    <span className="ml-2 text-xs text-indigo-500">({session.track_name})</span>
-                                  )}
-                                  {session.location && (
-                                    <span className="ml-2 text-xs text-slate-500">{session.location}</span>
-                                  )}
-                                </div>
-                              </div>
-                            ))}
-                          </div>
-                        </div>
-                      )}
+                      {isComplex && <BookingProgramme bookings={groupBookings} event={event}
+                        loading={refreshingComplexBookings && !complexBookingsData}
+                        failed={complexBookingsError} onRetry={() => retryComplexBookings()} />}
 
                       {showFinancials && firstBooking.total_cost > 0 && (
                         <div className="p-4 bg-slate-50 border border-slate-200 rounded-lg">

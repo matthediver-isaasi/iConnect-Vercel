@@ -3,6 +3,7 @@ import { getSessionMember } from '../_lib/session.js';
 import { resolveBookingSessions } from '../_lib/complexTicketScope.js';
 
 export default async function handler(req, res) {
+  res.setHeader('Cache-Control', 'private, no-store');
   res.setHeader('Access-Control-Allow-Credentials', 'true');
   res.setHeader('Access-Control-Allow-Origin', req.headers.origin || '*');
   res.setHeader('Access-Control-Allow-Methods', 'GET, OPTIONS');
@@ -64,7 +65,7 @@ export default async function handler(req, res) {
     if (eventIds.length > 0) {
       const { data: events, error: eventsError } = await supabase
         .from('complex_event')
-        .select('id, title, slug, description, summary, image_url, start_date, end_date, location, status, program_tag')
+        .select('id, title, slug, description, summary, image_url, start_date, end_date, location, status, program_tag, timezone')
         .in('id', eventIds)
         .eq('tenant_id', tenantId);
 
@@ -77,10 +78,14 @@ export default async function handler(req, res) {
 
     // Shared ticket entitlement rule (tracks + valid days).
     let bookingSessionsMap = {};
+    let programmes = {};
     try {
-      bookingSessionsMap = await resolveBookingSessions(supabase, tenantId, bookings);
+      const result = await resolveBookingSessions(supabase, tenantId, bookings, { programme: true });
+      bookingSessionsMap = result.sessions;
+      programmes = result.programmes;
     } catch (sessionsError) {
       console.error('[ComplexEventBookings] Error resolving ticket sessions:', sessionsError?.message || sessionsError);
+      programmes = Object.fromEntries(bookings.map(b => [b.id, { status: 'error' }]));
     }
 
     return res.json({
@@ -88,6 +93,7 @@ export default async function handler(req, res) {
       bookings: bookings.map(({ xero_invoice_error, accounting_invoice_error, accounting_sync_error, invoice_recovery_error, invoice_recovery_last_error, ...booking }) => booking),
       events: eventsMap,
       sessions: bookingSessionsMap,
+      programmes,
     });
   } catch (err) {
     console.error('[ComplexEventBookings] Error:', err);

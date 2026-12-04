@@ -10,3 +10,14 @@ Ticket→session coverage (tracks AND valid days) is decided by one shared rule 
 - Coverage is evaluated against the ticket's CURRENT settings at admission time. Previously issued check-in tokens are kept (historical attendance is never deleted) but are not admitted once the ticket stops covering that session.
 - Public display must match by track ID (direct + junction union), never by track name — names can repeat.
 - Narrowing a ticket never rewrites saved day choices; the editor only warns.
+
+Display-column scope is narrower than session entitlement: a shared session may
+be covered while some of its actual track assignments must remain hidden.
+
+**Why:** a ticket covering one track admits a multi-track session, not the other
+tracks. Combining track permissions before applying each ticket's day limits
+can also expose columns on days that ticket does not cover.
+
+**How to apply:** project each covered session's display assignments per ticket
+first, then merge those projections for a combined booking programme. Preserve
+canonical assignments separately; never use joined labels as track identity.

@@ -2,7 +2,7 @@
 // sessions, tracks or speakers here, and never serialize whole API records.
 const MARGIN = 32;
 const LINE_HEIGHT = 13;
-const namesFor = session => session.track_names || (session.track_name ? [session.track_name] : []);
+import { scheduleTrackKeys as namesFor, scheduleTrackKey, scheduleTrackLabel } from "./scheduleTrackIdentity.mjs";
 const text = value => typeof value === "string" || typeof value === "number"
   ? String(value).replace(/[\u0000-\u001f]/g, " ").trim() : "";
 
@@ -20,10 +20,10 @@ export function buildSchedulePdfModel({
   const allowed = new Set(Object.keys(trackColorMap));
   const used = new Set(sessions.flatMap(namesFor).filter(name => allowed.has(name)));
   const ordered = [...new Set([
-    ...eventTracks.map(track => track.name).filter(name => used.has(name)),
+    ...eventTracks.map(scheduleTrackKey).filter(name => used.has(name)),
     ...used,
   ])];
-  const tracks = ordered.map(name => ({ name, key: name, color: trackColorMap[name]?.accent }));
+  const tracks = ordered.map(key => ({ name: scheduleTrackLabel(key, eventTracks), key, color: trackColorMap[key]?.accent }));
   if (sessions.some(session => namesFor(session).length === 0)) {
     tracks.push({ key: null, name: "General", color: "#64748b" });
   }

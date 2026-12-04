@@ -199,16 +199,21 @@ export function ticketCoversContext(ticket, entry) {
 }
 
 /** Read ticket classes by id with day columns when installed. */
-export async function loadTicketClassesById(db, ids, { tenantId = null, columns = 'id, linked_track_ids, all_tracks' } = {}) {
+export async function loadTicketClassesById(db, ids, { tenantId = null, columns = 'id, linked_track_ids, all_tracks', strict = false } = {}) {
   const list = [...new Set((ids || []).filter(Boolean))];
   const map = new Map();
   for (let i = 0; i < list.length; i += 100) {
     const batch = list.slice(i, i + 100);
-    const { data, error } = await selectWithTicketDays(cols => {
+    const build = cols => {
       let q = db.from('complex_event_ticket_class').select(cols).in('id', batch);
       if (tenantId) q = q.eq('tenant_id', tenantId);
       return q;
-    }, columns);
+    };
+    const { data, error } = strict
+      ? { data: await completeRows(() => ({
+        range: (start, end) => selectWithTicketDays(cols => build(cols).order('id').range(start, end), columns),
+      })) }
+      : await selectWithTicketDays(build, columns);
     if (error) throw error;
     for (const row of data || []) map.set(row.id, row);
   }
@@ -222,12 +227,28 @@ const ALT_SESSION_COLUMNS = 'id, event_id, complex_event_track_id, title, start_
  * Sessions for several complex events, keyed by event id. Tolerates both the
  * live schema (`complex_event_id`) and the alternative `event_id` schema.
  */
-export async function loadSessionsForEvents(db, eventIds, tenantId) {
+export async function loadSessionsForEvents(db, eventIds, tenantId, { strict = false } = {}) {
   const ids = [...new Set((eventIds || []).filter(Boolean))];
   const byEvent = new Map(ids.map(id => [id, []]));
   if (!ids.length) return byEvent;
-  const run = (columns, parent) => db.from('complex_event_session').select(columns)
-    .in(parent, ids).eq('tenant_id', tenantId).order('start_time', { ascending: true });
+  const run = async (columns, parent) => {
+    const build = () => db.from('complex_event_session').select(strict ? `${columns}, duration_minutes` : columns)
+      .in(parent, ids).eq('tenant_id', tenantId).order(strict ? 'id' : 'start_time', { ascending: true });
+    if (!strict) return build();
+    // Preserve the schema-compatibility retry, but never accept partial pages.
+    const rows = [];
+    for (let offset = 0; offset < 10000; offset += 500) {
+      const result = await build().range(offset, offset + 499);
+      if (result.error) return result;
+      if (!Array.isArray(result.data)) scopeFail();
+      rows.push(...result.data);
+      if (result.data.length < 500) {
+        if (new Set(rows.map(s => s.id)).size !== rows.length) scopeFail();
+        return { data: rows };
+      }
+    }
+    scopeFail();
+  };
   let { data, error } = await run(LIVE_SESSION_COLUMNS, 'complex_event_id');
   if (error && (error.code === '42703' || error.code === 'PGRST204')) {
     ({ data, error } = await run(ALT_SESSION_COLUMNS, 'event_id'));
@@ -245,34 +266,69 @@ export async function loadSessionsForEvents(db, eventIds, tenantId) {
  * and the booking sessions endpoint. A booking without a ticket class sees the
  * whole programme; a booking whose ticket class cannot be found sees nothing.
  */
-export async function resolveBookingSessions(db, tenantId, bookings) {
+export async function resolveBookingSessions(db, tenantId, bookings, { programme = false } = {}) {
   const list = (bookings || []).filter(b => b?.id && b.event_id);
   const out = {};
-  if (!list.length) return out;
+  if (!list.length) return programme ? { sessions: out, programmes: {} } : out;
   const eventIds = [...new Set(list.map(b => b.event_id))];
-  const sessionsByEvent = await loadSessionsForEvents(db, eventIds, tenantId);
+  const sessionsByEvent = await loadSessionsForEvents(db, eventIds, tenantId, { strict: programme });
   const allSessions = [...sessionsByEvent.values()].flat();
   const [junctions, tickets, timezones] = await Promise.all([
-    loadSessionJunctions(db, allSessions.map(s => s.id), { tenantId }),
-    loadTicketClassesById(db, list.map(b => b.ticket_class_id), { tenantId }),
-    loadEventTimezones(db, eventIds, tenantId),
+    loadSessionJunctions(db, allSessions.map(s => s.id), { tenantId, strict: programme }),
+    loadTicketClassesById(db, list.map(b => b.ticket_class_id), {
+      tenantId, strict: programme,
+      columns: programme ? 'id, complex_event_id, linked_track_ids, all_tracks' : 'id, linked_track_ids, all_tracks',
+    }),
+    loadEventTimezones(db, eventIds, tenantId, { strict: programme }),
   ]);
   const links = buildSessionTrackLinks(allSessions, junctions);
   const trackIds = [...new Set([...links.values()].flatMap(set => [...set]))];
   const names = new Map();
+  const tracks = new Map();
   for (let i = 0; i < trackIds.length; i += 100) {
-    const { data } = await db.from('complex_event_track').select('id, name')
-      .eq('tenant_id', tenantId).in('id', trackIds.slice(i, i + 100));
-    for (const t of data || []) names.set(t.id, t.name);
+    const batch = trackIds.slice(i, i + 100);
+    const build = () => db.from('complex_event_track')
+      .select(programme ? 'id, name, complex_event_id, colour, display_order' : 'id, name')
+      .eq('tenant_id', tenantId).in('id', batch);
+    const result = programme ? { data: await completeRows(() => build().order('id')) } : await build();
+    if (programme && result.data.length !== batch.length) scopeFail();
+    for (const t of result.data || []) { names.set(t.id, t.name); tracks.set(t.id, t); }
   }
+  const programmes = {};
   for (const b of list) {
     const sessions = sessionsByEvent.get(b.event_id) || [];
-    if (b.ticket_class_id && !tickets.has(b.ticket_class_id)) { out[b.id] = []; continue; }
+    if (b.ticket_class_id && (!tickets.has(b.ticket_class_id)
+      || (programme && tickets.get(b.ticket_class_id).complex_event_id !== b.event_id))) {
+      out[b.id] = [];
+      programmes[b.id] = { status: 'unavailable' };
+      continue;
+    }
     const ticket = b.ticket_class_id ? tickets.get(b.ticket_class_id) : null;
+    if (programme && ticket) {
+      if (ticket.linked_track_ids != null && !Array.isArray(ticket.linked_track_ids)) scopeFail();
+      if (ticket.all_days === false && ticket.valid_days != null && !Array.isArray(ticket.valid_days)) scopeFail();
+    }
     out[b.id] = coveredSessions(ticket, sessions, { links, timezone: timezones.get(b.event_id) }).map(s => ({
       ...s,
-      track_name: s.track_name || [...(links.get(s.id) || [])].map(id => names.get(id)).filter(Boolean).join(' / ') || null,
+      ...(programme ? {
+        // Full canonical assignment is retained, but columns are projected for
+        // THIS ticket before grouping. A shared session cannot add other tracks.
+        track_ids: [...links.get(s.id)],
+        display_track_ids: [...links.get(s.id)].filter(id => ticketAllTracks(ticket) || ticket.linked_track_ids.includes(id)),
+      } : {}),
+      track_name: (programme
+        ? [...(links.get(s.id) || [])].filter(id => ticketAllTracks(ticket) || ticket.linked_track_ids.includes(id)).map(id => names.get(id)).filter(Boolean).join(' / ')
+        : s.track_name || [...(links.get(s.id) || [])].map(id => names.get(id)).filter(Boolean).join(' / ')) || null,
     }));
+    if (programme) {
+      const visibleIds = new Set(out[b.id].flatMap(s => s.display_track_ids));
+      const visibleTracks = [...visibleIds].map(id => tracks.get(id));
+      if (visibleTracks.some(t => !t || t.complex_event_id !== b.event_id)) scopeFail();
+      programmes[b.id] = {
+        status: 'ready', timezone: timezones.get(b.event_id),
+        tracks: visibleTracks.map(({ id, name, colour, display_order }) => ({ id, name, colour, display_order })),
+      };
+    }
   }
-  return out;
+  return programme ? { sessions: out, programmes } : out;
 }
