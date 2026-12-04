@@ -1,4 +1,5 @@
 import { useState, useRef, useEffect } from "react";
+import { normalizeEventEmailAudience, eventEmailAudienceError, emailAudienceTicketId } from "../../../../shared/eventEmailAudience.js";
 import EmailPreviewAttendees from "./EmailPreviewAttendees";
 import EventEmailTemplatePicker from "./EventEmailTemplatePicker";
 import { useEventEmailDeliveryStats, EventEmailDeliveryStatsRow, EventEmailRecipientsDialog } from "./EventEmailDeliveryStats";
@@ -50,6 +51,7 @@ export const getTimingOptions = (mode = "event") => {
 export const createEmptyEmail = (emailType = "reminder", mode = "event") => ({
   id: `email-${Date.now()}-${Math.random().toString(36).substring(2, 7)}`,
   email_type: emailType,
+  ticket_audience: { mode: "all", ticket_ids: [] },
   timing_type: emailType === "reminder" ? "1_day_before" : null,
   ...(emailType === "follow_up" ? {
     follow_up_scope: "event",
@@ -128,6 +130,10 @@ export const formatSkippedSummary = (skipped) => {
 // Throws on network/unreadable responses; callers inspect response.ok for API errors.
 export const putEventEmails = async (eventId, emails, isComplexEvent = false) => {
   const normalizedEmails = emails.map(email => {
+    const audience = normalizeEventEmailAudience(email.ticket_audience);
+    if (audience.mode === "invalid" || (audience.mode === "selected" && !audience.ticket_ids.length)) {
+      throw new Error(`${getEmailRowLabel(email)}: select at least one valid ticket`);
+    }
     if (email.email_type !== "follow_up") return email;
     const delay = Number(email.follow_up_delay ?? 0);
     if (!Number.isFinite(delay) || delay < 0) throw new Error(`${getEmailRowLabel(email)}: delay must be a nonnegative number`);
@@ -213,6 +219,8 @@ export default function EventEmailSettingsEditor({
   mode = "event",
   hasProgramme = mode === "session",
   eventId = null,
+  tickets = [],
+  ticketsLoading = false,
 }) {
   const [codeViewMode, setCodeViewMode] = useState({});
   // Preview modal state: null | { emailId, loading, error, subject, html }
@@ -380,6 +388,47 @@ export default function EventEmailSettingsEditor({
           </div>
 
           <EventEmailDeliveryStatsRow email={email} eventId={eventId} statsState={deliveryStats} onShowRecipients={setRecipientsEmail} />
+          <fieldset className="my-3 p-3 border rounded-md bg-white space-y-2">
+            <legend className="text-sm font-medium px-1">Ticket audience</legend>
+            {["all", "selected"].map(mode => (
+              <label key={mode} className="flex items-center gap-2 text-sm">
+                <input type="radio" name={`ticket-audience-${email.id}`} value={mode}
+                  checked={normalizeEventEmailAudience(email.ticket_audience).mode === mode}
+                  onChange={() => updateEmail(email.id, "ticket_audience", {
+                    mode, ticket_ids: normalizeEventEmailAudience(email.ticket_audience).ticket_ids,
+                  })} />
+                {mode === "all" ? "Send to all tickets" : "Send to selected tickets"}
+              </label>
+            ))}
+            <p className="text-xs text-slate-600">
+              {normalizeEventEmailAudience(email.ticket_audience).mode === "all"
+                ? "Includes tickets added later."
+                : `${normalizeEventEmailAudience(email.ticket_audience).ticket_ids.length} ticket(s) selected. Only matching bookings receive this email.`}
+            </p>
+            {normalizeEventEmailAudience(email.ticket_audience).mode !== "all" && (
+              <div className="space-y-2">
+                {ticketsLoading ? <p role="status">Loading tickets…</p> : tickets.map(ticket => {
+                  const id = emailAudienceTicketId(ticket);
+                  const audience = normalizeEventEmailAudience(email.ticket_audience);
+                  return <label key={id} className="flex items-center gap-2 text-sm">
+                    <input type="checkbox" checked={audience.ticket_ids.includes(id)}
+                      onChange={e => updateEmail(email.id, "ticket_audience", { mode: "selected",
+                        ticket_ids: e.target.checked ? [...audience.ticket_ids, id] : audience.ticket_ids.filter(v => v !== id) })} />
+                    {ticket.name || "Unnamed ticket"}
+                  </label>;
+                })}
+                {!ticketsLoading && eventEmailAudienceError(email.ticket_audience, tickets) &&
+                  <p role="alert" className="text-sm text-red-700">{eventEmailAudienceError(email.ticket_audience, tickets)} Nothing will be sent to unmatched bookings.</p>}
+                {!ticketsLoading && normalizeEventEmailAudience(email.ticket_audience).ticket_ids
+                  .filter(id => !tickets.some(t => emailAudienceTicketId(t) === id)).map(id =>
+                    <label key={id} className="flex gap-2 text-sm text-red-700">
+                      <input type="checkbox" checked onChange={() => updateEmail(email.id, "ticket_audience", {
+                        mode: "selected", ticket_ids: normalizeEventEmailAudience(email.ticket_audience).ticket_ids.filter(v => v !== id),
+                      })} /> Missing ticket ({id}) — uncheck to remove
+                    </label>)}
+              </div>
+            )}
+          </fieldset>
 
           {saveErrors[email.id] && (
             <div

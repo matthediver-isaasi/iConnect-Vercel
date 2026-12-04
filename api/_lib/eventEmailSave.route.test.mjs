@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { build } from 'esbuild';
+import { fakeClient } from '../../tests/fixtures/training-reminders.mjs';
 
 const bundled = await build({
   entryPoints: ['api/event-emails/[eventId].js'], bundle: true, write: false,
@@ -77,3 +78,56 @@ for (const complex of [false, true]) {
     });
   }
 }
+
+test('whole audience request validates before any deletion or partial write', async () => {
+  for (const complex of [false, true]) {
+    for (const ticket_audience of [{ mode: 'selected', ticket_ids: [] }, { mode: 'selected', ticket_ids: ['foreign'] },
+      { mode: 'selected', ticket_ids: ['A', 'deleted'] }, { mode: 'selected', ticket_ids: 'A' }, { mode: 'bogus' }]) {
+      const data = {
+        [complex ? 'complex_event' : 'event']: [{ id: 'event', tenant_id: 'fixture-tenant',
+          pricing_config: { ticket_classes: [{ id: 'A' }] } }],
+        complex_event_ticket_class: [{ id: 'A', complex_event_id: 'event' }, { id: 'foreign', complex_event_id: 'other' }],
+        event_email: [{ id: 'existing', event_id: 'event', body: 'Keep history' }],
+      };
+      const db = fakeClient(data);
+      let writes = 0;
+      globalThis.__emailSaveFixture = { from(table) {
+        const query = db.from(table);
+        for (const op of ['update', 'insert', 'delete']) query[op] = () => { writes++; throw new Error('Write before validation'); };
+        return query;
+      } };
+      let status, body;
+      try {
+        await handler({ method: 'PUT', query: { eventId: 'event' }, body: { is_complex_event: complex,
+          emails: [{ id: 'new-all', isNew: true, email_type: 'reminder' },
+            { id: 'bad', isNew: true, email_type: 'booking_confirmation', ticket_audience }] } },
+        { status(n) { status = n; return this; }, json(value) { body = value; } });
+        assert.equal(status, 400, JSON.stringify(body));
+        assert.equal(writes, 0);
+        assert.equal(data.event_email[0].body, 'Keep history');
+      } finally { delete globalThis.__emailSaveFixture; }
+    }
+  }
+});
+
+test('audiences persist on the actual owned event model without scheduling', async () => {
+  for (const complex of [false, true]) {
+    const data = {
+      [complex ? 'complex_event' : 'event']: [{ id: 'event', tenant_id: 'fixture-tenant',
+        pricing_config: { ticket_classes: [{ id: 'A' }] } }],
+      complex_event_ticket_class: [{ id: 'A', complex_event_id: 'event' }],
+      event_email: [{ id: 'existing', event_id: 'event', email_type: 'booking_confirmation' }],
+    };
+    const db = fakeClient(data);
+    globalThis.__emailSaveFixture = db;
+    let status;
+    try {
+      await handler({ method: 'PUT', query: { eventId: 'event' }, body: {
+        emails: [{ ...data.event_email[0], ticket_audience: { mode: 'selected', ticket_ids: ['A'] } }],
+      } }, { status(n) { status = n; return this; }, json() {} });
+      assert.equal(status, 200);
+      assert.equal(data.event_email[0].is_complex_event, complex);
+      assert.deepEqual(data.event_email[0].ticket_audience, { mode: 'selected', ticket_ids: ['A'] });
+    } finally { delete globalThis.__emailSaveFixture; }
+  }
+});

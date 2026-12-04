@@ -7,6 +7,8 @@
     "node": "24.x"
   },
   "scripts": {
+    "test:event-email-ticket-audiences": "node scripts/test-event-email-ticket-audiences.mjs",
+    "test:event-email-ticket-audiences:browser": "playwright test --config=client/src/components/events/event-follow-ups.browser.config.mjs",
     "test:form-reply-sender": "node scripts/run-isolated-tests.mjs node --test api/forms/send-submission-reply.test.mjs api/crm/send.test.mjs api/crm/send.mailgun-boundary.test.mjs api/_lib/salesQuoteSenders.test.mjs api/_lib/emailServiceMailgunBoundary.test.mjs api/_lib/emailServiceDeliveryFailure.test.mjs && node scripts/run-isolated-tests.mjs node --import tsx --test client/src/components/forms/SubmissionReplies.test.jsx",
     "test:biography-helper": "node scripts/run-isolated-tests.mjs --allow-local-postgres node --test --test-concurrency=1 api/biography-helper-settings.test.mjs api/biography-helper-settings.postgres.test.mjs",
     "test:biography-helper:browser": "playwright test --config=tests/about-me-profile-save.config.mjs",

@@ -147,6 +147,50 @@ async function mount(Surface, props = {}, previewResponse = null, schedulingResu
   };
 }
 
+test("all email types retain independent ticket selections across save, reload and renaming", async () => {
+  for (const Surface of [surfaces.CreateEventFixture, surfaces.EditEventFixture, surfaces.CreateComplexEventFixture]) {
+    const initial = ["booking_confirmation", "reminder", "follow_up"].map(type => createEmptyEmail(type));
+    let fixture = await mount(Surface, { initial, editing: true, tickets: [{ id: "A", name: "Adult" }, { id: "B", name: "Student" }] });
+    try {
+      const fields = [...document.querySelectorAll("fieldset")].filter(e => e.textContent.includes("Ticket audience"));
+      assert.equal(fields.length, 3);
+      assert.ok(fields.every(f => f.querySelector('input[value="all"]').checked));
+      await click(fields[0].querySelector('input[value="selected"]'));
+      await click(fields[0].querySelector('input[type="checkbox"]'));
+      await click(fields[1].querySelector('input[value="selected"]'));
+      const checks = fields[1].querySelectorAll('input[type="checkbox"]');
+      await click(checks[0]); await click(checks[1]);
+      assert.deepEqual(rows().map(r => r.ticket_audience), [
+        { mode: "selected", ticket_ids: ["A"] }, { mode: "selected", ticket_ids: ["A", "B"] }, { mode: "all", ticket_ids: [] },
+      ]);
+      await click(byId("button-save-emails") || byId("fixture-create"));
+      const saved = fixture.saved();
+      assert.equal(saved.length, 3);
+      assert.ok(fixture.calls.every(c => c.method === "PUT"), "Saving never schedules or sends");
+      await fixture.cleanup();
+      fixture = await mount(Surface, { initial: saved, editing: true, tickets: [{ id: "A", name: "Renamed" }, { id: "B", name: "Student" }] });
+      assert.equal(rows()[0].ticket_audience.ticket_ids[0], "A");
+      assert.match(document.body.textContent, /Renamed/);
+    } finally { await fixture.cleanup(); }
+  }
+});
+
+test("ticket loading never erases restricted IDs and missing selections remain visible", async () => {
+  const email = { ...createEmptyEmail(), ticket_audience: { mode: "selected", ticket_ids: ["saved"] } };
+  let state = [email];
+  const props = { emails: state, setEmails: update => { state = update(state); }, tickets: [], ticketsLoading: true };
+  const fixture = await mount(surfaces.EventEmailSettingsEditor, props);
+  try {
+    assert.match(document.body.textContent, /Loading tickets/);
+    await fixture.render({ ...props, ticketsLoading: false, tickets: [{ id: "saved", name: "Arrived later" }] });
+    assert.equal(document.querySelector('input[type="checkbox"]').checked, true);
+    await fixture.render({ ...props, ticketsLoading: false });
+    assert.match(document.body.textContent, /missing or deleted/);
+    assert.match(document.body.textContent, /Missing ticket/);
+    assert.deepEqual(state[0].ticket_audience.ticket_ids, ["saved"]);
+  } finally { await fixture.cleanup(); }
+});
+
 test("factories preserve legacy timing and default follow-ups independently; PUT validates and never schedules", async () => {
   assert.equal(createEmptyEmail("reminder").timing_type, "1_day_before");
   assert.equal(createEmptyEmail("booking_confirmation").timing_type, null);

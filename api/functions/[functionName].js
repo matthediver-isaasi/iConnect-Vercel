@@ -1,4 +1,5 @@
 import Stripe from 'stripe';
+import { eventEmailBookingEligible } from '../_lib/eventEmailAudience.js';
 import { xeroRateLimitedFetch as fetch } from '../_lib/xeroRateLimit.js';
 import { optionalEventRegistrationConsent, recoverEventRegistrationConsent } from '../_lib/eventRegistrationConsent.js';
 import { redactInvoicingAddress } from '../../shared/invoicingAddress.js';
@@ -370,6 +371,7 @@ async function scheduleBookingReminderEmails(bookingId, eventId, attendeeEmail, 
 
     for (let i = 0; i < reminderEmails.length; i++) {
       const email = reminderEmails[i];
+      if (!await eventEmailBookingEligible(supabase, email, { ticket_class_id: ticketClassId })) continue;
       console.log(`[scheduleBookingReminderEmails] Processing email ${i + 1}/${reminderEmails.length}: id=${email.id}, timing_type=${email.timing_type}`);
 
       const isAbsolute = isAbsoluteReminder(email);

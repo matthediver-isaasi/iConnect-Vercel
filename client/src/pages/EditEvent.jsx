@@ -5071,6 +5071,8 @@ export default function EditEvent() {
             </CardHeader>
             <CardContent className="space-y-4">
               <EventEmailSettingsEditor
+                tickets={ticketClasses}
+                ticketsLoading={loadingEvent}
                 emails={eventEmails}
                 setEmails={setEventEmails}
                 emailTemplates={emailTemplates}

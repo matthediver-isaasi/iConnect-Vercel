@@ -1,4 +1,5 @@
 import { supabase } from '../../_lib/database.js';
+import { eventEmailBookingEligible } from '../../_lib/eventEmailAudience.js';
 import { getTenantContext, hasAdminAccess } from '../../_lib/tenantContext.js';
 import {
   isDeliveryId, resendBlockReason, findSupersedingDeliveries,
@@ -43,6 +44,9 @@ export function createResendHandler({
     if (error) throw error;
     if (!booking || (booking.tenant_id && booking.tenant_id !== ctx.tenantId)) return { outcome: 'skipped', reason: 'Booking not found' };
     if (booking.status === 'cancelled') return { outcome: 'skipped', reason: 'Booking is cancelled' };
+    if (!await eventEmailBookingEligible(db, { ...setting, is_complex_event: eventTable === 'complex_event' }, booking)) {
+      return { outcome: 'skipped', reason: 'Booking ticket is outside this email audience' };
+    }
     if (!booking.attendee_email) return { outcome: 'skipped', reason: 'Booking has no attendee email' };
     const forSend = bookingTable === 'complex_event_booking' ? { ...booking, total_cost: booking.total_paid } : booking;
     const results = await sendConfirmation(eventId, forSend, {

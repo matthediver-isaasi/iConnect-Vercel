@@ -138,6 +138,22 @@ test('resend is admin-only, requires explicit confirmation and bounds the batch'
   assert.equal(h.confirmations.length + h.scheduled.length, 0);
 });
 
+test('explicit confirmation resend rechecks this booking ticket and releases excluded claims', async () => {
+  const data = fixture();
+  data.event[0].pricing_config = { ticket_classes: [{ id: 'A' }, { id: 'B' }] };
+  data.event_email[0].ticket_audience = { mode: 'selected', ticket_ids: ['A'] };
+  data.booking[0].ticket_class_id = 'B';
+  data.event_email_delivery = data.event_email_delivery.filter(r => ![id(3), id(4)].includes(r.id));
+  const h = await harness(data);
+  const result = await h.run({ emailId: CONFIRM, deliveryIds: [id(1)], confirm: true });
+  assert.equal(result.body.skipped, 1);
+  assert.match(result.body.results[0].reason, /ticket.*audience/);
+  assert.equal(h.confirmations.length, 0);
+  assert.equal(h.db.leases.size, 0);
+  data.booking[0].ticket_class_id = 'A';
+  assert.equal((await h.run({ emailId: CONFIRM, deliveryIds: [id(1)], confirm: true })).body.sent, 1);
+});
+
 test('confirmation resend sends once per booking, uses the selected setting and never resends delivered/accepted rows', async () => {
   const data = fixture();
   const h = await harness(data);

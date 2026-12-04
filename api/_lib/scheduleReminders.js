@@ -1,4 +1,5 @@
 import { supabase } from './database.js';
+import { loadEventEmailAudienceMatcher } from './eventEmailAudience.js';
 import { pickDayAnchorSessions } from './complexEventReminders.js';
 import { selectWithTicketDays } from './complexTicketScope.js';
 import { buildSessionTrackLinks, coveredSessions } from '../../shared/complexTicketSessionScope.js';
@@ -133,7 +134,7 @@ export async function scheduleReminderEmails(eventId) {
 
     const { data: bookings, error: bookingsError } = await supabase
       .from('booking')
-      .select('id, attendee_email')
+      .select('id, attendee_email, ticket_class_id')
       .eq('event_id', eventId)
       .neq('status', 'cancelled');
 
@@ -157,6 +158,7 @@ export async function scheduleReminderEmails(eventId) {
     }
 
     const eventStart = event.start_date ? new Date(event.start_date) : null;
+    const matchesAudience = await loadEventEmailAudienceMatcher(supabase, reminderEmails, eventId);
 
     for (const email of reminderEmails) {
       const isAbsolute = isAbsoluteReminder(email);
@@ -181,9 +183,10 @@ export async function scheduleReminderEmails(eventId) {
       }
 
       for (const booking of bookings) {
+        if (!matchesAudience(email, booking)) continue;
         const { data: existing, error: existingError } = await supabase
           .from('scheduled_email')
-          .select('id')
+          .select('id, status')
           .eq('event_email_id', email.id)
           .eq('booking_id', booking.id)
           .maybeSingle();
@@ -194,17 +197,20 @@ export async function scheduleReminderEmails(eventId) {
         }
 
         if (existing) {
-          const { error: updateError } = await supabase
+          if (!['pending', 'cancelled'].includes(existing.status)) { result.preserved++; continue; }
+          const { data: updated, error: updateError } = await supabase
             .from('scheduled_email')
             .update({
               scheduled_send_time: scheduledTime.toISOString(),
               status: 'pending',
+              error_message: null,
             })
-            .eq('id', existing.id);
+            .eq('id', existing.id).eq('status', existing.status).select('id');
           if (updateError) {
             recordWriteFailure(failureBag, email, updateError, booking.id);
             continue;
           }
+          if (!updated?.length) { result.preserved++; continue; }
         } else {
           const { error: insertError } = await supabase
             .from('scheduled_email')
@@ -262,7 +268,7 @@ export async function scheduleTrainingEventReminderEmails(event, client = supaba
     const bookings = [];
     let bookingsError = null;
     for (let offset = 0; ; offset += 500) {
-      let query = client.from('booking').select('id, attendee_email, status')
+      let query = client.from('booking').select('id, attendee_email, status, ticket_class_id')
         .eq('event_id', eventId).order('id').range(offset, offset + 499);
       if (bookingId) query = query.eq('id', bookingId);
       const page = await query;
@@ -283,6 +289,7 @@ export async function scheduleTrainingEventReminderEmails(event, client = supaba
     }
 
     const agendaLines = await fetchTrainingAgendaLines(eventId, client);
+    const matchesAudience = await loadEventEmailAudienceMatcher(client, reminderEmails, eventId);
 
     for (const email of reminderEmails) {
       const calculation = trainingReminderTargets(event, email, agendaLines, now);
@@ -290,7 +297,8 @@ export async function scheduleTrainingEventReminderEmails(event, client = supaba
       if (!calculation.eligible.length) result.skipped.push({ event_email_id: email.id, reason: 'No future reminder times' });
 
       for (const booking of bookings) {
-        const targets = email.is_enabled && booking.status !== 'cancelled' ? calculation.eligible : [];
+        const targets = email.is_enabled && booking.status !== 'cancelled'
+          && matchesAudience(email, booking) ? calculation.eligible : [];
         const targetIds = new Set(targets.map(t => t.sessionId));
         // Reconcile: cancel pending line-bound rows whose line no longer exists.
         const { data: existingRows, error: existingRowsError } = await client
@@ -441,7 +449,7 @@ export async function scheduleComplexEventReminderEmails(eventId, client = supab
     }
 
     const { data: bookings, error: bookingsError } = await client
-      .from('booking')
+      .from('complex_event_booking')
       .select('id, attendee_email, ticket_class_id')
       .eq('event_id', eventId)
       .neq('status', 'cancelled');
@@ -474,6 +482,7 @@ export async function scheduleComplexEventReminderEmails(eventId, client = supab
     for (const tc of (ticketClasses || [])) {
       ticketClassMap[tc.id] = tc;
     }
+    const matchesAudience = await loadEventEmailAudienceMatcher(client, reminderEmails, eventId, true);
 
     for (const email of reminderEmails) {
       if (isAbsoluteReminder(email)) {
@@ -488,9 +497,10 @@ export async function scheduleComplexEventReminderEmails(eventId, client = supab
         }
 
         for (const booking of bookings) {
+          if (!matchesAudience(email, booking)) continue;
           const { data: existing, error: existingError } = await client
             .from('scheduled_email')
-            .select('id')
+            .select('id, status')
             .eq('event_email_id', email.id)
             .eq('booking_id', booking.id)
             .is('session_id', null)
@@ -502,17 +512,20 @@ export async function scheduleComplexEventReminderEmails(eventId, client = supab
           }
 
           if (existing) {
-            const { error: updateError } = await client
+            if (!['pending', 'cancelled'].includes(existing.status)) { result.preserved++; continue; }
+            const { data: updated, error: updateError } = await client
               .from('scheduled_email')
               .update({
                 scheduled_send_time: scheduledTime.toISOString(),
                 status: 'pending',
+                error_message: null,
               })
-              .eq('id', existing.id);
+              .eq('id', existing.id).eq('status', existing.status).select('id');
             if (updateError) {
               recordWriteFailure(failureBag, email, updateError, booking.id);
               continue;
             }
+            if (!updated?.length) { result.preserved++; continue; }
           } else {
             const { error: insertError } = await client
               .from('scheduled_email')
@@ -541,6 +554,7 @@ export async function scheduleComplexEventReminderEmails(eventId, client = supab
       // can access. session_id stores the day's anchor session for dedupe.
       let scheduledForThisEmail = 0;
       for (const booking of bookings) {
+        if (!matchesAudience(email, booking)) continue;
         const tc = booking.ticket_class_id ? ticketClassMap[booking.ticket_class_id] : null;
         // Shared ticket entitlement rule: tracks AND valid days. Per-day
         // anchors below are then picked only from the ticket's covered days.
@@ -590,7 +604,7 @@ export async function scheduleComplexEventReminderEmails(eventId, client = supab
 
           const { data: existing, error: existingError } = await client
             .from('scheduled_email')
-            .select('id')
+            .select('id, status')
             .eq('event_email_id', email.id)
             .eq('booking_id', booking.id)
             .eq('session_id', session.id)
@@ -602,17 +616,20 @@ export async function scheduleComplexEventReminderEmails(eventId, client = supab
           }
 
           if (existing) {
-            const { error: updateError } = await client
+            if (!['pending', 'cancelled'].includes(existing.status)) { result.preserved++; continue; }
+            const { data: updated, error: updateError } = await client
               .from('scheduled_email')
               .update({
                 scheduled_send_time: scheduledTime.toISOString(),
                 status: 'pending',
+                error_message: null,
               })
-              .eq('id', existing.id);
+              .eq('id', existing.id).eq('status', existing.status).select('id');
             if (updateError) {
               recordWriteFailure(failureBag, email, updateError, booking.id);
               continue;
             }
+            if (!updated?.length) { result.preserved++; continue; }
           } else {
             const { error: insertError } = await client
               .from('scheduled_email')

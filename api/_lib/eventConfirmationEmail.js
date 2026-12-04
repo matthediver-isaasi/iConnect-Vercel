@@ -1,4 +1,5 @@
 import { supabase } from './database.js';
+import { eventEmailBookingEligible } from './eventEmailAudience.js';
 import { sendEmail } from './emailService.js';
 import { sendTrackedEventEmail } from './eventEmailDelivery.js';
 import { buildInboxDelivery } from './transactionalInbox.js';
@@ -163,6 +164,13 @@ export async function sendConfirmationEmailsFromTemplate(eventId, booking, atten
 
     for (const emailConfig of confirmationEmails) {
       try {
+        // Injected configurations (imports, resends and funnel snapshots) obey
+        // the same booking-specific rule as configurations loaded above.
+        if (!deliveryOptions.audienceHandledByJournal && !await eventEmailBookingEligible(supabase, { ...emailConfig, event_id: eventId,
+          is_complex_event: event.is_complex === true }, booking)) {
+          results.push({ success: false, skipped: true, error: 'Booking ticket is outside this email audience' });
+          continue;
+        }
         const surveyContent = await resolveEventEmailSurvey(supabase, emailConfig, event, surveyEventType);
         let subject = replacePlaceholders(surveyContent.subject, { event, booking: bookingData, complexEventData });
         let body = replacePlaceholders(surveyContent.body, { event, booking: bookingData, complexEventData });

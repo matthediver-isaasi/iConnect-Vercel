@@ -1,4 +1,5 @@
 import TicketConfirmationFields from "@/components/events/TicketConfirmationFields";
+import { remapEventEmailAudiences, eventEmailAudienceError } from "../../../shared/eventEmailAudience.js";
 import { ticketConfirmation, serializeTicketConfirmation, validateTicketConfirmations } from "@shared/ticketConfirmation.js";
 import BadgePrintingSettings from "@/components/print-stations/BadgePrintingSettings";
 import RegistrationAssociationConfig from "@/components/events/RegistrationAssociationConfig";
@@ -1991,6 +1992,10 @@ export default function CreateComplexEvent() {
     // Emails configured during creation are saved right after the event is
     // created — validate their CC addresses up front (Task #3263).
     if (!isEditMode && eventEmails.length > 0) {
+      for (const email of eventEmails) {
+        const error = eventEmailAudienceError(email.ticket_audience, ticketClasses);
+        if (error) { toast.error(`Email ticket audience: ${error}`); return; }
+      }
       const invalidCc = findInvalidCcAddresses(eventEmails);
       if (invalidCc.length > 0) {
         toast.error(`Invalid CC email address in Emails tab: ${invalidCc.join(', ')}`);
@@ -2413,6 +2418,8 @@ export default function CreateComplexEvent() {
         ? null
         : remapEventCpdCertificateTicketReferences(cpdCertificateConfig, cpdTicketReferenceMap);
       setTicketClasses(savedTicketClasses);
+      const persistedEventEmails = remapEventEmailAudiences(eventEmails, cpdTicketReferenceMap);
+      setEventEmails(persistedEventEmails);
       if (persistedCpdConfig !== null) setCpdBadgeConfig(persistedCpdConfig);
       if (persistedCpdPointsConfig !== null) setCpdPointsConfig(persistedCpdPointsConfig);
       if (persistedCpdCertificateConfig !== null) setCpdCertificateConfig(persistedCpdCertificateConfig);
@@ -2574,7 +2581,7 @@ export default function CreateComplexEvent() {
         if (eventEmails.length > 0) {
           setSaveProgress("Saving email settings…");
           try {
-            const { response, result } = await putEventEmails(eventId, eventEmails, true);
+            const { response, result } = await putEventEmails(eventId, persistedEventEmails, true);
             if (!response.ok) {
               throw new Error(result?.error || 'Failed to save email configurations');
             }
@@ -4970,6 +4977,7 @@ export default function CreateComplexEvent() {
                 </div>
               )}
               <EventEmailSettingsEditor
+                tickets={ticketClasses}
                 emails={eventEmails}
                 setEmails={setEventEmails}
                 emailTemplates={emailTemplates}

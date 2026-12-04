@@ -1,4 +1,5 @@
 import { fetchTrainingAgendaLines } from './trainingAgenda.js';
+import { eventEmailBookingEligible, loadEventEmailAudienceMatcher } from './eventEmailAudience.js';
 import { coveredSessions } from '../../shared/complexTicketSessionScope.js';
 import { followUpTargets, followUpSnapshot, followUpBookingEligible } from './eventFollowUpTargets.js';
 
@@ -62,6 +63,7 @@ export async function scheduleEventFollowUps(client, eventId, { bookingId = null
     if (!emails.length) return result;
     const event = await loadFollowUpEvent(client, eventId);
     const programme = await loadFollowUpProgramme(client, event);
+    const matchesAudience = await loadEventEmailAudienceMatcher(client, emails, eventId, event.is_complex);
     const bookingTables = event.is_complex ? ['booking', 'complex_event_booking'] : ['booking'];
     const scheduled = new Set();
     for (const table of bookingTables) {
@@ -72,7 +74,8 @@ export async function scheduleEventFollowUps(client, eventId, { bookingId = null
       result.bookingsConsidered += bookings.length;
       for (const booking of bookings) for (const email of emails) {
         const calculation = calculateBookingFollowUps(event, email, programme, booking, now);
-        const targets = email.is_enabled && followUpBookingEligible(booking, event) ? calculation.eligible : [];
+        const targets = email.is_enabled && followUpBookingEligible(booking, event)
+          && matchesAudience(email, booking) ? calculation.eligible : [];
         result.skipped.push(...calculation.skipped.map(s => ({ ...s, event_email_id: email.id })));
         if (!targets.length) result.skipped.push({ event_email_id: email.id, reason: 'No eligible future follow-up targets; check end times, ticket entitlement and delay.' });
         const rows = await followUpPages(client, 'scheduled_email',
@@ -115,6 +118,9 @@ export async function validateFollowUpDelivery(client, row, email, now = new Dat
     .eq('event_id', email.event_id).maybeSingle();
   if (error) throw error;
   if (!followUpBookingEligible(booking, event)) return { reason: 'Booking or event no longer eligible' };
+  if (!await eventEmailBookingEligible(client, { ...email, is_complex_event: event.is_complex }, booking)) {
+    return { reason: 'Booking ticket is outside this email audience' };
+  }
   const programme = await loadFollowUpProgramme(client, event);
   const calculation = calculateBookingFollowUps(event, email, programme, booking, now);
   const target = calculation.targets.find(t => t.key === row.follow_up_target_key);

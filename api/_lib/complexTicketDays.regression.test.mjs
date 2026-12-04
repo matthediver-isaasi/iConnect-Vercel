@@ -33,7 +33,7 @@ const base = () => ({
     all_tracks: false, linked_track_ids: [MR1], all_days: false, valid_days: ['2099-05-12'],
   }],
   event_email: [{ id: 'rem', event_id: E, email_type: 'reminder', is_enabled: true, send_offset_value: 1, send_offset_unit: 'hours', timing_type: 'relative' }],
-  booking: [{ id: 'b1', event_id: E, attendee_email: 'a@example.invalid', ticket_class_id: 'tue-mr1-ticket', status: 'confirmed' }],
+  complex_event_booking: [{ id: 'b1', event_id: E, attendee_email: 'a@example.invalid', ticket_class_id: 'tue-mr1-ticket', status: 'confirmed' }],
   scheduled_email: [],
 });
 const EXPECTED = ['tue-mr1', 'tue-plenary'];

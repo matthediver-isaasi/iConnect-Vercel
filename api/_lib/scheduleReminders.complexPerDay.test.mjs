@@ -32,7 +32,7 @@ function makeFakeSupabase({ event, sessions, junctions, reminderEmails, bookings
       then(onF, onR) {
         if (updatePayload) {
           for (const row of resolve()) Object.assign(row, updatePayload);
-          return Promise.resolve({ error: null }).then(onF, onR);
+          return Promise.resolve({ data: resolve().map(r => ({ id: r.id })), error: null }).then(onF, onR);
         }
         return Promise.resolve({ data: resolve(), error: null }).then(onF, onR);
       }
@@ -43,7 +43,7 @@ function makeFakeSupabase({ event, sessions, junctions, reminderEmails, bookings
       else if (table === 'complex_event_session') rows = sessions;
       else if (table === 'complex_event_session_track') rows = junctions;
       else if (table === 'event_email') rows = reminderEmails;
-      else if (table === 'booking') rows = bookings;
+      else if (table === 'complex_event_booking') rows = bookings;
       else if (table === 'complex_event_ticket_class') rows = ticketClasses;
       else if (table === 'scheduled_email') rows = scheduledRows;
       else rows = [];

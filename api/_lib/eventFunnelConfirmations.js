@@ -22,13 +22,14 @@ export async function deliverFunnelConfirmations({db,job,deadlineAt=Date.now()+1
     const benefitHtml=renderGrantedBenefitsHtml(grantedBenefitsForBooking(benefits,item.booking_id??item.booking?.id));
     const renderConfirmation=render||(await import('./eventConfirmationEmail.js')).sendConfirmationEmailsFromTemplate;
     await renderConfirmation(item.event_id,item.booking,null,null,null,job.tenant_id,{
-      emailConfigs:[item.template],deadlineAt,requireCheckin:true,
+      emailConfigs:[item.template],deadlineAt,requireCheckin:true,audienceHandledByJournal:true,
       send:async payload=>{
         if(deadlineAt-now()<8000) return {success:false,notSubmitted:true};
         // The original envelope survives known-not-submitted retries; a
         // writing marker never expires into permission to send again.
         const envelope=benefitHtml?{...payload,html:`${payload.html||''}${benefitHtml}`}:payload;
         const claimed=await operation('begin',item.id,JSON.parse(JSON.stringify(envelope)));
+        if(claimed.status==='cancelled')return {success:false,skipped:true,notSubmitted:true};
         if(claimed.status==='delivered') return {success:true};
         if(claimed.status!=='send') return {success:false,error:'Confirmation requires review'};
         let result;

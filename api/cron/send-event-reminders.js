@@ -1,5 +1,6 @@
 import { sendEmail } from '../_lib/emailService.js';
 import { sendTrackedEventEmail } from '../_lib/eventEmailDelivery.js';
+import { eventEmailBookingEligible } from '../_lib/eventEmailAudience.js';
 import { createEventEmailZoomResolver, personaliseEmailZoomTargets } from '../_lib/eventEmailZoomLinks.js';
 import { supabase } from '../_lib/database.js';
 import { resolveEventEmailSurvey } from '../_lib/campaignEventSurvey.js';
@@ -299,6 +300,10 @@ export async function processScheduledEventEmail(scheduledEmail, { source = null
       await markAsFailed(scheduledEmail.id, 'Booking not found (may have been deleted)');
       return { outcome: 'failed', reason: 'Booking not found (may have been deleted)' };
     }
+    if (!await eventEmailBookingEligible(supabase, eventEmail, booking)) {
+      await markAsCancelled(scheduledEmail.id, 'Booking ticket is outside this email audience');
+      return { outcome: 'skipped', skipped: { reason: 'Booking ticket is outside this email audience' } };
+    }
 
     if (booking.status === 'cancelled' || booking.event_id !== eventEmail.event_id) {
       console.log(`[cron/send-event-reminders] Booking ${scheduledEmail.booking_id} is cancelled, skipping`);
@@ -452,6 +457,15 @@ export async function processScheduledEventEmail(scheduledEmail, { source = null
     });
 
     const latestBooking = await loadScheduledReminderBooking(supabase,reminderScope,scheduledEmail.booking_id);
+    const { data: currentEmail, error: currentEmailError } = await supabase.from('event_email')
+      .select('*').eq('id', eventEmail.id).maybeSingle();
+    if (currentEmailError) throw currentEmailError;
+    if (!currentEmail?.is_enabled || currentEmail.email_type !== 'reminder'
+      || currentEmail.event_id !== eventEmail.event_id
+      || !await eventEmailBookingEligible(supabase, currentEmail, latestBooking)) {
+      await markAsCancelled(scheduledEmail.id, 'Booking ticket is outside this email audience or email disabled');
+      return { outcome: 'skipped', skipped: { reason: 'Ticket audience changed' } };
+    }
     if (!reminderRecipientStillEligible(booking,latestBooking,scheduledEmail.attendee_email)) {
       await markAsCancelled(scheduledEmail.id,'Booking or recipient changed during reminder preparation');
       return { outcome: 'skipped', skipped: {id:scheduledEmail.id,reason:'Booking or recipient changed during reminder preparation'} };

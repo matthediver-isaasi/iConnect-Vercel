@@ -1,4 +1,5 @@
 import { selectWithTicketDays } from './complexTicketScope.js';
+import { eventEmailBookingEligible } from './eventEmailAudience.js';
 import { buildSessionTrackLinks, coveredSessions } from '../../shared/complexTicketSessionScope.js';
 // Shared scheduler for complex (multi-day) event reminder emails.
 //
@@ -163,6 +164,8 @@ export async function scheduleComplexEventReminders({
     const nowMs = Date.now();
 
     for (const email of reminderEmails) {
+      if (!await eventEmailBookingEligible(supabase, { ...email, event_id: eventId, is_complex_event: true },
+        { ticket_class_id: ticketClassId })) continue;
       if (isAbsoluteReminder(email)) {
         const scheduledTimeMs = calculateScheduledTimeMs(0, email);
         if (scheduledTimeMs == null || scheduledTimeMs <= nowMs) {

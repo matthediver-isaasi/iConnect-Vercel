@@ -1,4 +1,5 @@
 import {loadFunnelSessionScope} from './eventFunnelSessionScope.js';
+import {eventEmailBookingEligible} from './eventEmailAudience.js';
 import {calculateScheduledTimeMs,isAbsoluteReminder,pickDayAnchorSessions} from './complexEventReminders.js';
 import {calculateScheduledTime} from './scheduleReminders.js';
 import {trainingReminderTargets,trainingTargetSnapshot} from './trainingReminderTargets.js';
@@ -45,6 +46,7 @@ export async function planFunnelNotifications({db,tenantId,event,booking,source,
       scheduled_send_time:date.toISOString(),status:'pending',session_id:null,...extra});
   };
   for(const email of templates) {
+    if(!await eventEmailBookingEligible(db,{...email,is_complex_event:complex},booking))continue;
     if(email.email_type==='follow_up') {
       const targets=followUpTargets({event:ownedEvent,email,entries,accessibleIds:[...ids],now});
       if(targets.skipped.length)throw new Error('Follow-up programme requires attention');

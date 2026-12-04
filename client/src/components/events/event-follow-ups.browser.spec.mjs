@@ -40,6 +40,31 @@ test.beforeAll(async () => {
 
 const confirmation = {id: "confirmation", email_type: "booking_confirmation", subject: "Booking confirmed", body: "Thank you for booking.", is_enabled: true, timing_type: null};
 const reminder = {id: "reminder", email_type: "reminder", subject: "Before the event", body: "{{agenda_schedule}}", is_enabled: true, timing_type: "1_day_before", custom_unit: "hours"};
+
+for (const [surface, editing] of [["CreateEvent", false], ["EditEvent", true], ["CreateComplexEvent", false], ["CreateComplexEvent", true]]) {
+  test(`${surface} ${editing ? "edit" : "create"} ticket audience persists independently without scheduling`, async ({ page }) => {
+    const fixture = await isolate(page);
+    await boot(page, surface, { editing, initial: [confirmation, reminder], tickets: [
+      { id: "ticket-A", name: "Adult" }, { id: "ticket-B", name: "Student" },
+    ] });
+    const audiences = page.getByRole("group", { name: "Ticket audience" });
+    await expect(audiences).toHaveCount(2);
+    await expect(audiences.nth(0).getByRole("radio", { name: "Send to all tickets" })).toBeChecked();
+    await audiences.nth(0).getByRole("radio", { name: "Send to selected tickets" }).check();
+    await expect(audiences.nth(0).getByRole("alert")).toContainText("Select at least one ticket");
+    await audiences.nth(0).getByRole("checkbox", { name: "Adult", exact: true }).check();
+    await audiences.nth(1).getByRole("radio", { name: "Send to selected tickets" }).check();
+    await audiences.nth(1).getByRole("checkbox", { name: "Student", exact: true }).check();
+    expect(fixture.writes).toHaveLength(0);
+    await page.getByTestId(editing ? "button-save-emails" : "fixture-create").click();
+    await expect.poll(() => fixture.saved().length).toBe(2);
+    expect(fixture.saved().map(e => e.ticket_audience)).toEqual([
+      { mode: "selected", ticket_ids: ["ticket-A"] }, { mode: "selected", ticket_ids: ["ticket-B"] },
+    ]);
+    expect(fixture.writes).toHaveLength(1);
+    expect(fixture.errors).toEqual([]);
+  });
+}
 const targets = [
   {sessionId: "day:2036-06-12", sessionDate: "2036-06-12T20:00:00Z", description: "Programme day 12 June"},
   {sessionId: "day:2036-06-13", sessionDate: "2036-06-13T17:30:00Z", description: "Programme day 13 June"},
@@ -56,6 +81,9 @@ async function isolate(page) {
     const request = route.request(), url = new URL(request.url());
     // Fail closed: nothing may escape to the app, a tenant, or an email provider.
     if (url.hostname !== "event-follow-ups.test") return route.abort();
+    if (url.pathname === "/api/event-emails/fixture-event/stats" && request.method() === "GET") {
+      return route.fulfill({json: {trackingStartedAt: null, emails: {}}});
+    }
     if (url.pathname === "/api/event-emails/fixture-event" && request.method() === "PUT") {
       const body = request.postDataJSON();
       writes.push({path: url.pathname, body});
@@ -68,6 +96,7 @@ async function isolate(page) {
     }
     if (url.pathname === "/api/event-emails/fixture-event/preview" && request.method() === "POST") {
       const body = request.postDataJSON();
+      if (body.action === "attendees") return route.fulfill({json: {items: [], hasMore: false}});
       previews.push(body);
       if (failPreview) return route.fulfill({status: 503, json: {error: "Sample rendering unavailable"}});
       const followUp = body.reminder.email_type === "follow_up";

@@ -27,6 +27,7 @@ import { exerciseFunnelQuickBooks } from './eventFunnelQuickBooks.postgres.scena
 import { exerciseFunnelInvoiceReaders } from './eventFunnelInvoiceReaders.postgres.scenarios.mjs';
 import { exerciseFunnelOwnedInvoices } from './eventFunnelOwnedInvoices.postgres.scenarios.mjs';
 import { exerciseFunnelEventEmailScope } from './eventFunnelEventEmailScope.postgres.scenarios.mjs';
+import { exerciseEventEmailAudiences } from './eventEmailAudience.postgres.scenarios.mjs';
 import { exerciseFunnelConfirmations } from './eventFunnelConfirmations.postgres.scenarios.mjs';
 import { exerciseFunnelConfirmationRetention } from './eventFunnelConfirmationRetention.postgres.scenarios.mjs';
 import { exerciseFunnelIntegrations } from './eventFunnelIntegrations.postgres.scenarios.mjs';
@@ -275,6 +276,7 @@ test('shared funnel holds serialize ordinary/commercial stock, preserve failed e
     await exerciseFunnelStepBlocks({db,uuid,tenant,member,sql});
     await exerciseFunnelLifecycle({db,connect,uuid,tenant,sql});
     await exerciseFunnelStagedCheckout({db,uuid,tenant,member,sql});
+    await exerciseEventEmailAudiences({db,sql,tenant,member});
   } finally {
     if(gateway)await gateway.stop();
     await Promise.all(clients.map(c=>c.end()));

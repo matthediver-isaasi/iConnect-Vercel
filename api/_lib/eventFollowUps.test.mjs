@@ -158,7 +158,7 @@ async function loadHarness() {
     'campaignEventSurvey.js': 'export const resolveEventEmailSurvey = async (_db, e) => ({subject:e.subject,body:e.body}); export const usesEventSurvey = () => false;',
     'checkinService.js': 'export const buildQrImageUrl = () => ""; export const ensureBookingToken = async () => ""; export const ensureComplexSessionTokens = async () => [];',
   };
-  const output = await build({ stdin: { contents: 'export { default as cron } from "./api/cron/send-event-reminders.js"; export {default as preview} from "./api/event-emails/[eventId]/preview.js"; export {default as save} from "./api/event-emails/[eventId].js";', resolveDir: process.cwd() },
+  const output = await build({ stdin: { contents: 'export { default as cron, processScheduledEventEmail } from "./api/cron/send-event-reminders.js"; export {default as preview} from "./api/event-emails/[eventId]/preview.js"; export {default as save} from "./api/event-emails/[eventId].js"; export {sendConfirmationEmailsFromTemplate} from "./api/_lib/eventConfirmationEmail.js"; export {scheduleReminderEmails,scheduleTrainingEventReminderEmails,scheduleComplexEventReminderEmails} from "./api/_lib/scheduleReminders.js";', resolveDir: process.cwd() },
     bundle: true, write: false, platform: 'node', format: 'esm',
     banner:{js:`import {createRequire as fixtureRequire} from 'node:module'; const require=fixtureRequire(${JSON.stringify(import.meta.url)});`},
     plugins: [{ name: 'isolated-followup', setup(b) {
@@ -209,4 +209,78 @@ test('real preview/save/worker share rendering, never send on save, claim once a
     if (previous === undefined) delete process.env.CRON_SECRET; else process.env.CRON_SECRET = previous;
     delete globalThis.__followUpTest;
   }
+});
+
+test('ticket targeting isolates confirmations, scheduling and queued delivery for shared-address guest bookings', async () => {
+  const { sendConfirmationEmailsFromTemplate: confirm, scheduleReminderEmails: schedule,
+    processScheduledEventEmail: deliver } = await loadHarness();
+  const data = fixture();
+  data.event[0] = { ...data.event[0], is_training: false, is_online: true,
+    pricing_config: { ticket_classes: [{ id: 'A' }, { id: 'B' }] } };
+  data.booking = ['A', 'B', 'A'].map((ticket_class_id, i) => ({
+    ...booking, id: `booking-${i}`, tenant_id: 'tenant', ticket_class_id, member_id: null,
+  }));
+  const restricted = { mode: 'selected', ticket_ids: ['A'] };
+  data.event_email = [
+    { id: 'all-confirm', event_id: 'event', email_type: 'booking_confirmation', is_enabled: true, subject: 'All', body: 'All' },
+    { id: 'selected-confirm', event_id: 'event', email_type: 'booking_confirmation', is_enabled: true, subject: 'Selected', body: 'Selected', ticket_audience: restricted },
+    { id: 'selected-reminder', event_id: 'event', email_type: 'reminder', is_enabled: true, timing_type: '1_day_before', subject: 'Reminder', body: 'Reminder', ticket_audience: restricted },
+  ];
+  const db = fakeClient(data), sends = [];
+  globalThis.__followUpTest = { db, send: async payload => { sends.push(payload); return { success: true }; } };
+  const RealDate = globalThis.Date;
+  let clock = new RealDate('2027-01-01T00:00Z').getTime();
+  globalThis.Date = class extends RealDate { constructor(...args) { super(...(args.length ? args : [clock])); } static now() { return clock; } };
+  try {
+    for (const b of data.booking) await confirm('event', b, null, null, null, 'tenant');
+    assert.deepEqual(sends.map(s => s.subject), ['All', 'Selected', 'All', 'All', 'Selected']);
+    sends.length = 0;
+    assert.equal((await schedule('event')).requeued, 2);
+    assert.deepEqual(data.scheduled_email.map(r => r.booking_id), ['booking-0', 'booking-2']);
+    // An already queued recipient must be excluded after an audience edit.
+    const queued = data.scheduled_email[0];
+    data.event_email[2].ticket_audience = { mode: 'selected', ticket_ids: ['B'] };
+    clock = new RealDate('2027-01-02T08:00Z').getTime();
+    assert.equal((await deliver({ ...queued })).outcome, 'skipped');
+    assert.equal(queued.status, 'cancelled');
+    assert.equal(sends.length, 0);
+    assert.equal((await deliver({ ...queued })).outcome, 'not_claimed');
+    // A changed booking or removed ticket is equally authoritative.
+    data.event_email[2].ticket_audience = restricted;
+    data.booking[2].ticket_class_id = 'B';
+    const changed = data.scheduled_email[1];
+    assert.equal((await deliver({ ...changed })).outcome, 'skipped');
+    assert.equal(changed.status, 'cancelled');
+    data.event[0].pricing_config.ticket_classes = [{ id: 'B' }];
+    const result = await confirm('event', data.booking[0], null, null, null, 'tenant', { emailConfigs: [data.event_email[1]] });
+    assert.ok(result[0].skipped);
+    assert.equal(sends.length, 0);
+  } finally { globalThis.Date = RealDate; delete globalThis.__followUpTest; }
+});
+
+test('selected follow-ups and training reminders reconcile excluded queued bookings without altering delivery history', async () => {
+  const { scheduleTrainingEventReminderEmails } = await loadHarness();
+  const data = fixture();
+  data.event[0].pricing_config = { ticket_classes: [{ id: 'A' }, { id: 'B' }] };
+  data.booking = ['A', 'B'].map((ticket_class_id, i) => ({ ...booking, id: `booking-${i}`, ticket_class_id }));
+  data.event_email.forEach(email => { email.ticket_audience = { mode: 'selected', ticket_ids: ['A'] }; });
+  const db = fakeClient(data);
+  assert.equal((await scheduleEventFollowUps(db, 'event', { now })).bookingsScheduled, 1);
+  assert.ok(data.scheduled_email.every(row => row.booking_id === 'booking-0'));
+  const row = data.scheduled_email[0];
+  data.event_email[0].ticket_audience.ticket_ids = ['B'];
+  assert.match((await validateFollowUpDelivery(db, row, data.event_email[0], new Date('2027-01-03T20:00Z'))).reason, /ticket.*audience/);
+  await scheduleEventFollowUps(db, 'event', { now });
+  assert.equal(row.status, 'cancelled');
+
+  data.event_email = [{ id: 'training', event_id: 'event', email_type: 'reminder', is_enabled: true,
+    timing_type: '1_hour_before', ticket_audience: { mode: 'selected', ticket_ids: ['A'] } }];
+  data.scheduled_email = [];
+  const result = await scheduleTrainingEventReminderEmails(data.event[0], db, { now });
+  assert.equal(result.bookingsScheduled, 1);
+  assert.equal(data.scheduled_email.length, 2);
+  data.event_email[0].ticket_audience.ticket_ids = ['B'];
+  await scheduleTrainingEventReminderEmails(data.event[0], db, { now });
+  assert.ok(data.scheduled_email.filter(r => r.booking_id === 'booking-0').every(r => r.status === 'cancelled'));
+  assert.ok(data.scheduled_email.filter(r => r.booking_id === 'booking-1').every(r => r.status === 'pending'));
 });

@@ -14,7 +14,7 @@ test('shared confirmation renderer preserves the ordinary mailer contract and su
       then:resolve=>resolve({data:[config]})};
     return q;
   }};
-  const dependencies={supabase:db,sendEmail:async(...args)=>{calls.push(args);return {success:true};},
+  const dependencies={supabase:db,eventEmailBookingEligible:async()=>true,sendEmail:async(...args)=>{calls.push(args);return {success:true};},
     fetchTrainingAgendaData:async()=>null,personaliseEmailZoomTargets:async()=>{},
     createEventEmailZoomResolver:()=>({}),buildSessionScheduleHtml:()=>'',buildIcsAttachment:()=>null,
     buildInboxDelivery:async()=>({}),resolveEventEmailSurvey:async(_db,c)=>c,

@@ -20,7 +20,8 @@ export function eventEmailSurfaceFixtureSource() {
       return source.slice(from, source.indexOf("\n  };", from) + "\n  };".length);
     }).join("\n");
     return `
-export function ${name}Fixture({initial = [], editing = ${name === "EditEvent"}, programme = false, templates = []}) {
+export function ${name}Fixture({initial = [], editing = ${name === "EditEvent"}, programme = false, templates = [], tickets = [], ticketsLoading = false}) {
+  const ticketClasses = tickets, loadingEvent = ticketsLoading;
   const [eventEmails, setEventEmails] = useState(initial);
   const [emailSaveErrors, setEmailSaveErrors] = useState({});
   const [isSavingEmails, setIsSavingEmails] = useState(false);

@@ -1,4 +1,5 @@
 import TicketConfirmationFields from "@/components/events/TicketConfirmationFields";
+import { eventEmailAudienceError } from "../../../shared/eventEmailAudience.js";
 import { serializeTicketConfirmation, validateTicketConfirmations } from "@shared/ticketConfirmation.js";
 import RegistrationAssociationConfig from "@/components/events/RegistrationAssociationConfig";
 import EventCapacitySummary from "@/components/events/EventCapacitySummary";
@@ -991,6 +992,10 @@ export default function CreateEvent() {
     // created — validate their CC addresses up front (Task #3263).
     if (eventEmails.length > 0) {
       const invalidCc = findInvalidCcAddresses(eventEmails);
+      for (const email of eventEmails) {
+        const error = eventEmailAudienceError(email.ticket_audience, ticketClasses);
+        if (error) errors.push(`Email ticket audience: ${error}`);
+      }
       if (invalidCc.length > 0) {
         errors.push(`Invalid CC email address in email settings: ${invalidCc.join(', ')}`);
       }
@@ -3648,6 +3653,7 @@ export default function CreateEvent() {
             </CardHeader>
             <CardContent className="space-y-4">
               <EventEmailSettingsEditor
+                tickets={ticketClasses}
                 emails={eventEmails}
                 setEmails={setEventEmails}
                 emailTemplates={emailTemplates}

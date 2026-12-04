@@ -2,6 +2,8 @@ import { supabase } from '../_lib/database.js';
 import { getTenantContext, hasAdminAccess } from '../_lib/tenantContext.js';
 import { resolveEventEmailSurvey, usesEventSurvey } from '../_lib/campaignEventSurvey.js';
 import { validateFollowUpConfig } from '../_lib/eventFollowUpTargets.js';
+import { eventEmailAudienceError, normalizeEventEmailAudience } from '../../shared/eventEmailAudience.js';
+import { loadEventEmailTickets } from '../_lib/eventEmailAudience.js';
 
 export default async function handler(req, res) {
   if (!supabase) {
@@ -18,11 +20,12 @@ export default async function handler(req, res) {
   if (!ctx.isAuthenticated) return res.status(401).json({ error: 'Authentication required' });
   if (!ctx.tenantId || !await hasAdminAccess(ctx)) return res.status(403).json({ error: 'Admin access required' });
   let owned = false;
+  let eventTable = null;
   for (const table of ['event', 'complex_event']) {
     const { data, error } = await supabase.from(table).select('id').eq('id', eventId)
       .eq('tenant_id', ctx.tenantId).maybeSingle();
     if (error) return res.status(500).json({ error: 'Unable to verify event ownership' });
-    if (data) { owned = true; break; }
+    if (data) { owned = true; eventTable = table; break; }
   }
   if (!owned) return res.status(404).json({ error: 'Event not found' });
 
@@ -52,6 +55,21 @@ export default async function handler(req, res) {
 
       if (!Array.isArray(emails)) {
         return res.status(400).json({ error: 'Emails must be an array' });
+      }
+      if (is_complex_event != null && !!is_complex_event !== (eventTable === 'complex_event')) {
+        return res.status(400).json({ error: 'Event type does not match the owned event' });
+      }
+      // Validate the entire request before deleting or updating any row.
+      const needsTickets = emails.some(email => normalizeEventEmailAudience(email?.ticket_audience).mode !== 'all');
+      const tickets = needsTickets ? await loadEventEmailTickets(supabase, eventId, eventTable === 'complex_event') : [];
+      for (const email of emails) {
+        if (!email || typeof email !== 'object') return res.status(400).json({ error: 'Invalid email configuration' });
+        const audienceError = eventEmailAudienceError(email.ticket_audience, tickets);
+        if (audienceError) return res.status(400).json({ error: audienceError });
+        if (email.cc && (typeof email.cc !== 'string' ||
+          email.cc.split(',').map(s => s.trim()).filter(Boolean).some(s => !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(s)))) {
+          return res.status(400).json({ error: 'Invalid CC email address' });
+        }
       }
       try {
         for (const email of emails) validateFollowUpConfig(email);
@@ -134,6 +152,7 @@ export default async function handler(req, res) {
           : '';
 
         const emailData = {
+          ticket_audience: normalizeEventEmailAudience(email.ticket_audience),
           event_id: eventId,
           event_survey_assignment_id: email.event_survey_assignment_id || null,
           email_type: email.email_type,
@@ -145,7 +164,7 @@ export default async function handler(req, res) {
           body: email.body,
           cc: normalizedCc || null,
           is_enabled: email.is_enabled !== false,
-          is_complex_event: is_complex_event || false,
+          is_complex_event: eventTable === 'complex_event',
           updated_at: new Date().toISOString()
         };
         if (email.email_type === 'follow_up') Object.assign(emailData, {
