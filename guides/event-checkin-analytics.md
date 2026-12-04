@@ -399,6 +399,50 @@ Local timing is not a production load test or a ten-second polling service guara
 
 ## Migration status and rollout
 
+### Production verification on 2026-12-04
+
+The owner reported production deployment
+`dpl_Ahr8Vvdt839vjRvL4a6zyACb1fkc` live and requested release of the mobile
+statistics backend. Independent Vercel API checks confirmed this is the active
+READY production target for the existing project, serving the analytics commit
+`2966d446b47d1ae1da9559d180dfd97abc1a1af5` on `iconn.app`.
+
+DEST catalog access through the existing managed SQL integration confirmed that
+the migration was **already installed**, recorded as version `20261204092645`,
+name `event_checkin_analytics`. No migration was run or replayed during this
+verification. Both expected partial indexes and the existing unique
+booking/session index are present. The function body MD5
+`8606f072aced18168ed45cdf19934342` matches the reviewed source exactly.
+Its STABLE/invoker/search-path/UTC/timeout settings match, anon/authenticated
+execute privileges are false, service-role execute is true, and the service role
+has SELECT privileges on all ten required tables.
+
+Live service-role REST RPC checks passed for a nonempty simple event (399
+current check-ins) and a nonempty complex event (1 current check-in). Both
+returned 60 buckets, available activity, consistent coverage totals and no more
+than five leaderboard entries. End-to-end database REST request times were
+556 ms and 363 ms respectively. Read-only EXPLAIN ANALYZE of the aggregate
+reported 49.62 ms and 27.682 ms server execution, with zero shared/temp blocks
+written. These are representative single-call timings, not a concurrent polling
+load guarantee.
+
+The production API returned 401 for both absent authentication and an invalid
+bearer token, preserving private/no-store and cookie/authorization vary
+headers. Four isolated analytics tests passed again, including actual endpoint
+dispatch and cookie/bearer parsing. **A successful signed-in production API
+request and the separate native app UI were not exercised**; no live session
+was created or authentication bypass installed for verification.
+
+There is no analytics backend feature flag or polling-enable switch. The
+released endpoint is available to authorized check-in clients now; client-side
+foreground polling is owned by the separate mobile project. This verification
+did not change native code, enable a native polling loop, upload a TestFlight
+build, or release an App Store version. No attendance, token, printing, provider
+or customer-data mutations occurred.
+
+The table and original failed-preflight notes below record the initial task's
+state; their DEST installation status is superseded by this verification.
+
 | Database / destination | Required files | Applied in this work | Status |
 |------------------------|----------------|----------------------|--------|
 | Disposable local PostgreSQL 16 fixture (ephemeral Unix-socket cluster; destroyed after tests) | `202702040001_event_checkin_analytics.sql`; minimal fixture schema | Yes, including a fixture-only frozen time-anchor version | Correctness/grants/plans tested; not a shared environment |

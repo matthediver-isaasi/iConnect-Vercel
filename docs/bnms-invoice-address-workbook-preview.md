@@ -1,5 +1,11 @@
 # BNMS invoice-address workbook preview
 
+**Subsequent approved import:** The owner later requested a fresh comparison and
+no-clearing import from the reattached spreadsheet. That import is complete;
+see [the import result](bnms-invoice-address-workbook-import.md). The preview
+results and holds below describe the earlier read-only task, not the current
+import status.
+
 ## Status: live preview completed; all proposed changes await approval
 
 The new workbook-only runner is independent of the historical Xero audit. It
