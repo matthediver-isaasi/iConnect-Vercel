@@ -27,6 +27,7 @@ import MemberMembershipInstalments, { isMonthlyMembershipRecord } from "@/compon
 import MembershipPricingDisplay from "@/components/membership/MembershipPricingDisplay";
 import { getMembershipPricingPresentation } from "@/components/membership/membershipPricingPresentation";
 import EventInvoiceStatus from "@/components/booking/EventInvoiceStatus";
+import BookingReference from "@/components/booking/BookingReference";
 import { eventInvoiceGroupRecord, eventInvoiceId, eventInvoiceNumber, eventInvoiceRefetchInterval } from "../../../shared/eventInvoiceRecoveryPresentation.mjs";
 
 const ITEMS_PER_PAGE = 10;
@@ -1024,8 +1025,9 @@ export default function HistoryPage({ hasBanner: bannerProp }) {
     </div>
   );
 
-  // Component for standard ticket booking group with date column
-  const BookingGroupCard = ({ group, loadingBookingInvoice, handleViewBookingInvoice, handleDownloadBookingInvoice, canAccessInvoices }) => {
+  // Render helpers (not nested component types) retain each keyed card's
+  // disclosure identity and focus when unrelated page state changes.
+  const renderBookingGroupCard = ({ group, loadingBookingInvoice, handleViewBookingInvoice, handleDownloadBookingInvoice, canAccessInvoices }) => {
     const { reference, bookings, firstBooking, event } = group;
     const invoiceReference = group.invoiceReference || reference;
     const eventTitle = event?.title || firstBooking.event_name || 'Event';
@@ -1038,7 +1040,7 @@ export default function HistoryPage({ hasBanner: bannerProp }) {
     const transactionDate = dateValue ? new Date(dateValue) : null;
 
     return (
-      <div className="flex flex-col gap-3 p-4 bg-slate-50 rounded-lg border border-slate-200">
+      <div key={group.reference} className="flex flex-col gap-3 p-4 bg-slate-50 rounded-lg border border-slate-200">
         <div className="flex items-start gap-3 sm:gap-4">
           {/* Date Column (desktop) */}
           <TransactionDateColumn date={transactionDate} />
@@ -1060,9 +1062,7 @@ export default function HistoryPage({ hasBanner: bannerProp }) {
               <p className="text-sm text-slate-600">
                 {attendeeCount} attendee{attendeeCount > 1 ? 's' : ''} • £{totalCost.toFixed(2)}
               </p>
-              <p className="text-xs text-slate-500">
-                Ref: {invoiceReference}
-              </p>
+              <BookingReference value={invoiceReference} />
               {firstBooking.purchase_order_number && (
                 <p className="text-xs text-slate-500">
                   PO: {firstBooking.purchase_order_number}
@@ -1110,7 +1110,7 @@ export default function HistoryPage({ hasBanner: bannerProp }) {
             <Button
               variant="outline"
               size="sm"
-              onClick={() => handleViewBookingInvoice(invoiceReference, invoiceNumber || invoiceReference)}
+              onClick={() => handleViewBookingInvoice(invoiceReference, invoiceNumber)}
               disabled={loadingBookingInvoice === invoiceReference}
               data-testid={`button-view-invoice-${reference}`}
             >
@@ -1146,7 +1146,7 @@ export default function HistoryPage({ hasBanner: bannerProp }) {
   };
 
   // Component for program ticket transaction with date column
-  const ProgramTransactionCard = ({ transaction, downloadingInvoice, handleViewInvoice, canAccessInvoices }) => {
+  const renderProgramTransactionCard = ({ transaction, downloadingInvoice, handleViewInvoice, canAccessInvoices }) => {
     let icon, colorClass, label;
     if (transaction.transaction_type === 'purchase') {
       icon = ShoppingCart;
@@ -1166,7 +1166,7 @@ export default function HistoryPage({ hasBanner: bannerProp }) {
     const transactionDate = transaction.created_at || transaction.created_date ? new Date(transaction.created_at || transaction.created_date) : null;
 
     return (
-      <div className="flex items-start sm:items-center gap-3 sm:gap-4 p-4 bg-slate-50 rounded-lg border border-slate-200">
+      <div key={transaction.id} className="flex items-start sm:items-center gap-3 sm:gap-4 p-4 bg-slate-50 rounded-lg border border-slate-200">
         {/* Date Column (desktop) */}
         <TransactionDateColumn date={transactionDate} />
         
@@ -1198,13 +1198,14 @@ export default function HistoryPage({ hasBanner: bannerProp }) {
           ) : transaction.transaction_type === 'refund' ? (
             <p className="text-sm text-slate-600">
               {transaction.event_name} • {transaction.quantity} ticket{transaction.quantity > 1 ? 's' : ''} returned
-              {transaction.booking_reference && ` • ${transaction.booking_reference}`}
             </p>
           ) : (
             <p className="text-sm text-slate-600">
               {transaction.event_name} • {transaction.quantity} ticket{transaction.quantity > 1 ? 's' : ''}
-              {transaction.booking_reference && ` • ${transaction.booking_reference}`}
             </p>
+          )}
+          {transaction.transaction_type !== 'purchase' && (
+            <BookingReference value={transaction.booking_reference} />
           )}
         </div>
         
@@ -1252,7 +1253,7 @@ export default function HistoryPage({ hasBanner: bannerProp }) {
   };
 
   // Component for training fund transaction with date column
-  const TrainingFundTransactionCard = ({ transaction }) => {
+  const renderTrainingFundTransactionCard = ({ transaction }) => {
     const isCredit = transaction.type === 'add' || transaction.type === 'credit' || transaction.type === 'credit_adjustment';
     
     const getTypeInfo = () => {
@@ -1278,7 +1279,7 @@ export default function HistoryPage({ hasBanner: bannerProp }) {
       : null;
 
     return (
-      <div className="flex items-start sm:items-center gap-3 sm:gap-4 p-4 bg-slate-50 rounded-lg border border-slate-200">
+      <div key={transaction.id} className="flex items-start sm:items-center gap-3 sm:gap-4 p-4 bg-slate-50 rounded-lg border border-slate-200">
         {/* Date Column (desktop) */}
         <TransactionDateColumn date={transactionDate} />
         
@@ -1301,9 +1302,7 @@ export default function HistoryPage({ hasBanner: bannerProp }) {
           {transaction.event_title && (
             <p className="text-sm text-slate-600">Event: {transaction.event_title}</p>
           )}
-          {transaction.booking_reference && (
-            <p className="text-xs text-slate-500">Ref: {transaction.booking_reference}</p>
-          )}
+          <BookingReference value={transaction.booking_reference} />
           
           <div className="flex items-center gap-4 text-xs text-slate-500 mt-1">
             <span>Before: £{(transaction.balance_before || 0).toFixed(2)}</span>
@@ -1424,7 +1423,7 @@ export default function HistoryPage({ hasBanner: bannerProp }) {
   };
 
   // Component for voucher transaction with date column
-  const VoucherTransactionCard = ({ transaction }) => {
+  const renderVoucherTransactionCard = ({ transaction }) => {
     const isCredit = transaction.type === 'credit_adjustment';
     
     const getTypeInfo = () => {
@@ -1444,7 +1443,7 @@ export default function HistoryPage({ hasBanner: bannerProp }) {
     const transactionDate = transaction.created_at ? new Date(transaction.created_at) : null;
 
     return (
-      <div className="flex items-start sm:items-center gap-3 sm:gap-4 p-4 bg-slate-50 rounded-lg border border-slate-200">
+      <div key={transaction.id} className="flex items-start sm:items-center gap-3 sm:gap-4 p-4 bg-slate-50 rounded-lg border border-slate-200">
         {/* Date Column (desktop) */}
         <TransactionDateColumn date={transactionDate} />
         
@@ -1464,9 +1463,7 @@ export default function HistoryPage({ hasBanner: bannerProp }) {
           {transaction.event_title && (
             <p className="text-sm text-slate-600">Event: {transaction.event_title}</p>
           )}
-          {transaction.booking_reference && (
-            <p className="text-xs text-slate-500">Ref: {transaction.booking_reference}</p>
-          )}
+          <BookingReference value={transaction.booking_reference} />
           
           <div className="flex items-center gap-4 text-xs text-slate-500 mt-1">
             <span>Before: £{(transaction.balance_before || 0).toFixed(2)}</span>
@@ -1844,14 +1841,7 @@ export default function HistoryPage({ hasBanner: bannerProp }) {
                         Standard Ticket Purchases ({filteredBookingGroups.length})
                       </h3>
                       {filteredBookingGroups.slice(0, 5).map((group) => (
-                        <BookingGroupCard
-                          key={group.reference}
-                          group={group}
-                          loadingBookingInvoice={loadingBookingInvoice}
-                          handleViewBookingInvoice={handleViewBookingInvoice}
-                          handleDownloadBookingInvoice={handleDownloadBookingInvoice}
-                          canAccessInvoices={canAccessInvoices}
-                        />
+                        renderBookingGroupCard({ group, loadingBookingInvoice, handleViewBookingInvoice, handleDownloadBookingInvoice, canAccessInvoices })
                       ))}
                       {filteredBookingGroups.length > 5 && (
                         <Button 
@@ -1873,13 +1863,7 @@ export default function HistoryPage({ hasBanner: bannerProp }) {
                         Program Ticket Transactions ({filteredTransactions.length})
                       </h3>
                       {filteredTransactions.slice(0, 5).map((transaction) => (
-                        <ProgramTransactionCard
-                          key={transaction.id}
-                          transaction={transaction}
-                          downloadingInvoice={downloadingInvoice}
-                          handleViewInvoice={handleViewInvoice}
-                          canAccessInvoices={canAccessInvoices}
-                        />
+                        renderProgramTransactionCard({ transaction, downloadingInvoice, handleViewInvoice, canAccessInvoices })
                       ))}
                       {filteredTransactions.length > 5 && (
                         <Button 
@@ -1926,10 +1910,7 @@ export default function HistoryPage({ hasBanner: bannerProp }) {
                         Training Fund Transactions ({filteredTrainingFundTransactions.length})
                       </h3>
                       {filteredTrainingFundTransactions.slice(0, 5).map((transaction) => (
-                        <TrainingFundTransactionCard
-                          key={transaction.id}
-                          transaction={transaction}
-                        />
+                        renderTrainingFundTransactionCard({ transaction })
                       ))}
                       {filteredTrainingFundTransactions.length > 5 && (
                         <Button 
@@ -1951,10 +1932,7 @@ export default function HistoryPage({ hasBanner: bannerProp }) {
                         Voucher transactions ({filteredVoucherTransactions.length})
                       </h3>
                       {filteredVoucherTransactions.slice(0, 5).map((transaction) => (
-                        <VoucherTransactionCard
-                          key={transaction.id}
-                          transaction={transaction}
-                        />
+                        renderVoucherTransactionCard({ transaction })
                       ))}
                       {filteredVoucherTransactions.length > 5 && (
                         <Button 
@@ -2038,14 +2016,7 @@ export default function HistoryPage({ hasBanner: bannerProp }) {
                     ) : (
                       <>
                         {pagination.items.map((group) => (
-                          <BookingGroupCard
-                            key={group.reference}
-                            group={group}
-                            loadingBookingInvoice={loadingBookingInvoice}
-                            handleViewBookingInvoice={handleViewBookingInvoice}
-                            handleDownloadBookingInvoice={handleDownloadBookingInvoice}
-                            canAccessInvoices={canAccessInvoices}
-                          />
+                          renderBookingGroupCard({ group, loadingBookingInvoice, handleViewBookingInvoice, handleDownloadBookingInvoice, canAccessInvoices })
                         ))}
                         <PaginationControls pagination={pagination} />
                       </>
@@ -2072,13 +2043,7 @@ export default function HistoryPage({ hasBanner: bannerProp }) {
                     ) : (
                       <>
                         {pagination.items.map((transaction) => (
-                          <ProgramTransactionCard
-                            key={transaction.id}
-                            transaction={transaction}
-                            downloadingInvoice={downloadingInvoice}
-                            handleViewInvoice={handleViewInvoice}
-                            canAccessInvoices={canAccessInvoices}
-                          />
+                          renderProgramTransactionCard({ transaction, downloadingInvoice, handleViewInvoice, canAccessInvoices })
                         ))}
                         <PaginationControls pagination={pagination} />
                       </>
@@ -2119,10 +2084,7 @@ export default function HistoryPage({ hasBanner: bannerProp }) {
                     ) : (
                       <>
                         {pagination.items.map((transaction) => (
-                          <TrainingFundTransactionCard
-                            key={transaction.id}
-                            transaction={transaction}
-                          />
+                          renderTrainingFundTransactionCard({ transaction })
                         ))}
                         <PaginationControls pagination={pagination} />
                       </>
@@ -2149,10 +2111,7 @@ export default function HistoryPage({ hasBanner: bannerProp }) {
                     ) : (
                       <>
                         {pagination.items.map((transaction) => (
-                          <VoucherTransactionCard
-                            key={transaction.id}
-                            transaction={transaction}
-                          />
+                          renderVoucherTransactionCard({ transaction })
                         ))}
                         <PaginationControls pagination={pagination} />
                       </>

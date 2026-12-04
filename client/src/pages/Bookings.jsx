@@ -29,6 +29,7 @@ import { useLayoutContext } from "@/contexts/LayoutContext";
 import TransferTicketDialog from "@/components/TransferTicketDialog";
 import EventInvoiceStatus from "@/components/booking/EventInvoiceStatus";
 import BookingProgramme from "@/components/booking/BookingProgramme";
+import BookingReference from "@/components/booking/BookingReference";
 import { eventInvoiceAwaited, eventInvoiceGroupRecord, eventInvoiceId, eventInvoiceNumber, eventInvoiceRefetchInterval } from "../../../shared/eventInvoiceRecoveryPresentation.mjs";
 
 export default function BookingsPage() {
@@ -886,10 +887,9 @@ export default function BookingsPage() {
                   
                   <CardContent className="pt-6">
                     <div className="space-y-4">
-                      <div className="flex items-center gap-2 text-sm">
-                        <Ticket className="w-4 h-4 text-slate-400" />
-                        <span className="text-slate-600">Booking Reference:</span>
-                        <span className="font-semibold text-slate-900">{displayRef}</span>
+                      <div className="flex items-start gap-2 text-sm min-w-0">
+                        <Ticket aria-hidden="true" className="w-4 h-4 mt-2 shrink-0 text-slate-400" />
+                        <BookingReference value={displayRef} />
                       </div>
                       
                       <div>
@@ -1130,7 +1130,7 @@ export default function BookingsPage() {
                           <div className="flex items-center gap-2">
                             <FileText className="w-4 h-4 text-blue-600" />
                             <span className="text-sm text-blue-800">
-                              Invoice: <span className="font-mono font-medium">{invoiceNumber || displayRef}</span>
+                              {invoiceNumber ? <>Invoice: <span className="font-mono font-medium">{invoiceNumber}</span></> : 'Invoice'}
                             </span>
                           </div>
                           <div className="flex gap-2">
