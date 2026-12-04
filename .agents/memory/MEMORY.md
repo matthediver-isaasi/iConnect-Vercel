@@ -45,6 +45,7 @@
 - [Form and submission topics](form-submission-index.md) — focused index of form, submission, mapping, validation, and payment-entry rules.
 - [Survey response deletion](survey-response-deletion.md) / [anonymous alerts](anonymous-form-alert-policy.md) — deletion keeps invitations closed; redacted alerts only.
 - [Country name resolution & LMIC surfaces](country-name-resolution.md) — stored countries include WB-style names; always resolve via resolveCountryToIso2 (+aliases); LMIC needs element-level pruning on measure AND group-by paths.
+- [Booking billing country defaults](booking-billing-country-policy.md) — standard and funnel booking drafts default missing countries to UK; saved values and shared blank defaults remain unchanged.
 - [Membership payment topics](membership-payment-topics.md) — payment reconciliation, settlement, card plans, direct debit, arrears, and activation.
 - [Admin membership waivers](admin-membership-waiver-policy.md) — No charge applies only to the purchased period; preserve normal future pricing and explicit historical evidence.
 - [Proposal membership benefits](proposal-membership-entitlement-policy.md) — one exact-schedule period, base fee only; acceptance is eligibility, not payment evidence.

@@ -26,6 +26,7 @@
     "test:campaign-pdf": "node scripts/run-isolated-tests.mjs node --test client/src/lib/campaignPdfEligibility.test.mjs client/src/components/EmailCampaigns.lifecycle.mounted.test.mjs api/email-campaigns/timings.test.mjs api/member-campaigns/authorization.test.mjs",
     "test:campaign-pdf:browser": "playwright test --config=tests/campaign-pdf.config.mjs",
     "test:speaker-selection": "node scripts/run-isolated-tests.mjs node --test client/src/components/SpeakerSelectionModal.mounted.test.mjs client/src/lib/eventAgendaPersistence.test.mjs",
+    "test:booking-country": "node scripts/run-isolated-tests.mjs node --test client/src/components/booking/StandardBookingCountry.mounted.test.mjs client/src/components/booking/EventFunnelCountry.mounted.test.mjs client/src/components/booking/PublicInvoicePoAddress.mounted.test.mjs client/src/lib/eventInvoiceAddress.test.mjs",
     "test:testimonials-carousel": "node scripts/run-isolated-tests.mjs node --import tsx --test client/src/components/canvas/blocks/TestimonialsCarousel.test.jsx",
     "test:testimonials-carousel:browser": "playwright test --config=tests/testimonials-carousel.config.mjs",
     "test:form-preview-return:browser": "playwright test --config=tests/form-width.config.mjs --grep='management preview'",

@@ -6,6 +6,7 @@ import RegistrationAssociationField from "./RegistrationAssociationField";
 import UnifiedBookingCustomer from "./UnifiedBookingCustomer";
 import { useUnifiedBookingCapability } from "@/hooks/useUnifiedBookingCapability";
 import { invoiceAddressDraft } from "@/lib/eventInvoiceAddress.mjs";
+import { bookingBillingAddress } from "@/lib/bookingBillingAddress.mjs";
 import PublicInvoicePoAddressFields from "./PublicInvoicePoAddressFields";
 import { normalizePublicInvoicePoAddress, publicInvoicePoAddressError } from "../../../../shared/publicInvoicePoAddress.js";
 import WaitingListCheckout from "./WaitingListCheckout";
@@ -567,8 +568,8 @@ function NormalPaymentOptions({
   const [unifiedDraft, setUnifiedDraft] = useState(null);
   const firstCustomer = unifiedDiscovery.data?.choices?.[0];
   const unifiedInvoiceSelection = unifiedDraft?.scope === checkoutScope ? unifiedDraft.value
-    : firstCustomer ? { kind: firstCustomer.kind, id: firstCustomer.id, address: invoiceAddressDraft(firstCustomer.invoicingAddress) }
-      : { kind: 'guest', address: {} };
+    : firstCustomer ? { kind: firstCustomer.kind, id: firstCustomer.id, address: bookingBillingAddress(invoiceAddressDraft(firstCustomer.invoicingAddress)) }
+      : { kind: 'guest', address: bookingBillingAddress() };
   const unifiedBookingPayload = unifiedBooking ? { booking_contract_version: 2, unifiedInvoiceSelection } : {};
 
   const [selectedVouchers, setSelectedVouchers] = useState([]);

@@ -1,10 +1,10 @@
 import React from 'react';
 import { INVOICING_ADDRESS_FIELDS } from '../../../../shared/invoicingAddress.js';
 import { invoiceAddressDraft } from '../../lib/eventInvoiceAddress.mjs';
-import { funnelBillingAddress } from '../../lib/eventFunnelBillingAddress.mjs';
+import { bookingBillingAddress } from '../../lib/bookingBillingAddress.mjs';
 import { COUNTRIES, resolveCountryToIso2 } from '../../../../shared/countries.js';
 
-export default function UnifiedBookingCustomer({ choices = [], value, onChange, guest = false, required = false, funnelCountry = false }) {
+export default function UnifiedBookingCustomer({ choices = [], value, onChange, guest = false, required = false }) {
   const selected = choices.find(choice => choice.kind === value?.kind && choice.id === value?.id) || choices[0];
   const savedCountry = value?.address?.invoicing_country || '';
   const country = COUNTRIES.find(item => item.code === resolveCountryToIso2(savedCountry));
@@ -23,7 +23,7 @@ export default function UnifiedBookingCustomer({ choices = [], value, onChange, 
           const choice = choices.find(choice => `${choice.kind}:${choice.id}` === event.target.value);
           if (choice) {
             const address = invoiceAddressDraft(choice.invoicingAddress);
-            onChange({ kind: choice.kind, id: choice.id, address: funnelCountry ? funnelBillingAddress(address) : address });
+            onChange({ kind: choice.kind, id: choice.id, address: bookingBillingAddress(address) });
           }
         }}>
         {choices.map(choice => <option key={`${choice.kind}:${choice.id}`} value={`${choice.kind}:${choice.id}`}>
@@ -32,7 +32,7 @@ export default function UnifiedBookingCustomer({ choices = [], value, onChange, 
       </select>
     </label>}
     {INVOICING_ADDRESS_FIELDS.map(({ key, label, maxLength }) => <label key={key} htmlFor={`unified-${key}`} className="block text-sm">{label}
-      {funnelCountry && key === 'invoicing_country'
+      {key === 'invoicing_country'
         ? <select id={`unified-${key}`} className="mt-1 block w-full rounded-md border p-2"
           value={country?.name || savedCountry} required={required}
           onChange={event => changeAddress(key, event.target.value)}>

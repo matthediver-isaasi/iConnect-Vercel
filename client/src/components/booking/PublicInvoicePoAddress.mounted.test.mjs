@@ -69,7 +69,8 @@ test("unified member customers include self and independently select organisatio
 });
 test("unified guest address collection never offers another entity as invoice customer",async()=>{
   const cleanup=await mount(UnifiedCustomer,{guest:true,required:true,value:{kind:"guest",address:{}},onChange(){}});
-  assert.equal(document.querySelector("select"),null);
+  assert.equal(document.querySelectorAll("select").length,1);
+  assert.equal(document.querySelector("select").id,"unified-invoicing_country");
   assert.match(document.body.textContent,/invoice is made out to you/);
   assert.match(document.body.textContent,/optional reference information/);
   for(const key of ["invoicing_address_line1","invoicing_city","invoicing_postal_code","invoicing_country"]){
