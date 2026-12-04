@@ -69,7 +69,11 @@ test("dashboard controls apply ranges, retain applied bounds on sort, clear and 
     }
     requests.push(new URL(url, "http://localhost").searchParams);
     return { ok: !fail, status: fail ? 503 : 200, json: async () => fail ? { message: "Reporting unavailable" } : {
-      summary: { currency: "GBP", pipelineValue: 1234 },
+      summary: { currency: "GBP", pipelineValue: 1234, weightedPipeline: 600, openOpportunities: 3,
+        wonValue: 2000, wonCount: 1, lostValue: null, lostCount: 2,
+        issuedValue: 3000, issuedCount: 1, sentValue: 4000, sentCount: 2,
+        acceptedValue: 0, acceptedCount: 0, convertedValue: 5000, convertedCount: 1 },
+      byCurrency: [{ currency: "GBP", pipelineValue: 1234 }],
       expectedCloses: requests.length === 1 ? [{ id: "close-1", name: "Training renewal", expectedCloseDate: "2026-01-02" }] : [],
       expectedClosesTotal: requests.length === 1 ? 13 : 0,
       recentActivity: emptyActivity ? [] : [{ id: "activity-1", description: "Proposal sent", quoteId: "quote/19", quoteNumber: "P-19", opportunityName: "Training renewal", organizationName: "Example Organisation", actorName: "Alex Smith", date: "2026-01-01T00:00:00Z" },
@@ -97,6 +101,15 @@ test("dashboard controls apply ranges, retain applied bounds on sort, clear and 
   try {
     await settle(() => root.render(React.createElement(QueryClientProvider, { client: cache }, React.createElement(MemoryRouter, null, React.createElement(mod.exports.SalesDashboard)))));
     await settle();
+    const sections = () => [...document.querySelectorAll("section[aria-label]")];
+    const cards = (section) => [...section.children[1].children];
+    assert.deepEqual(sections().map(section => section.getAttribute("aria-label")), ["Opportunities", "Training Proposals"]);
+    const singleValues = ["GBP £12.34 net", "GBP £6.00 net", "GBP £20.00 net", "Net unavailable",
+      "GBP £30.00 net", "GBP £40.00 net", "GBP £0.00 net", "GBP £50.00 net"];
+    sections().flatMap(cards).forEach((card, index) => assert.ok(card.textContent.includes(singleValues[index]), card.textContent));
+    assert.match(cards(sections()[0])[0].textContent, /3 opportunities/);
+    assert.match(cards(sections()[1])[1].textContent, /2 training proposals/);
+    assert.doesNotMatch(document.body.textContent, /Pipeline by currency|By currency/);
     assert.match(document.body.textContent, /Showing 1 of 13/);
     assert.match(document.body.textContent, /02\/01\/2026/);
     assert.match(document.body.textContent, /01\/01\/2026/);
@@ -160,6 +173,37 @@ test("dashboard controls apply ranges, retain applied bounds on sort, clear and 
     assert.equal(progressRequests.length, 1, "expected-close controls never filter or refetch task totals");
     assert.match(document.body.textContent, /Independent opportunity/);
     assert.match(document.body.textContent, /Weighted completion40%/);
+    const multiSummary = { currency: null, openOpportunities: 3, wonCount: 2, lostCount: 0,
+      issuedCount: 2, sentCount: 2, acceptedCount: 0, convertedCount: 2 };
+    const currencyRow = (currency, scale) => ({ currency, pipelineValue: 100 * scale, weightedPipeline: 50 * scale,
+      openCount: scale, wonValue: 200 * scale, wonCount: 1, lostValue: 0, lostCount: 0,
+      issuedValue: 300 * scale, issuedCount: 1, sentValue: null, sentCount: 1,
+      acceptedValue: 0, acceptedCount: 0, convertedValue: 400 * scale, convertedCount: 1 });
+    const setMoney = (summary, byCurrency) => cache.setQueriesData({ queryKey: ["sales-reports", "dashboard"] },
+      previous => ({ ...previous, summary, byCurrency }));
+    await settle(() => setMoney(multiSummary, [currencyRow("GBP", 1), currencyRow("USD", 2)]));
+    assert.deepEqual(sections().map(section => section.getAttribute("aria-label")), ["Opportunities", "Training Proposals"]);
+    const multiValues = [
+      ["GBP £1.00 net", "USD $2.00 net", "1 opportunity", "2 opportunities", "3 opportunities"],
+      ["GBP £0.50 net", "USD $1.00 net"],
+      ["GBP £2.00 net", "USD $4.00 net", "2 opportunities"],
+      ["GBP £0.00 net", "USD $0.00 net", "0 opportunities"],
+      ["GBP £3.00 net", "USD $6.00 net", "2 training proposals"],
+      ["GBP · Net unavailable", "USD · Net unavailable", "2 training proposals"],
+      ["GBP £0.00 net", "USD $0.00 net", "0 training proposals"],
+      ["GBP £4.00 net", "USD $8.00 net", "2 training proposals"],
+    ];
+    sections().flatMap(cards).forEach((card, index) => {
+      for (const value of multiValues[index]) assert.ok(card.textContent.includes(value), card.textContent);
+    });
+    assert.doesNotMatch(document.body.textContent, /Pipeline by currency|By currency/);
+    assert.ok(sections()[1].nextElementSibling.contains(document.getElementById("expected-close-sort")), "activity grid immediately follows KPI rows");
+    for (const title of ["Expected closes", "Recent activity", "Recent wins", "Independent opportunity", "Outstanding Training Proposals"]) {
+      assert.ok(document.body.textContent.includes(title), title);
+    }
+    await settle(() => setMoney({ currency: null }, []));
+    for (const card of sections().flatMap(cards)) assert.match(card.textContent, /Net unavailable/);
+    assert.doesNotMatch(document.body.textContent, /Pipeline by currency|By currency/);
   } finally {
     await act(async () => root.unmount());
     cache.clear();

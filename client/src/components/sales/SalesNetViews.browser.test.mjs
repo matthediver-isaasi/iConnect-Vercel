@@ -133,8 +133,7 @@ test("real dashboard payload and pipeline views show net values, responsive cont
         const card = statusCard(status).first().locator("..");
         assert.match(await card.textContent(), new RegExp(`${amount}\\.00 net`));
         assert.match(await card.textContent(), new RegExp(`${count} training proposals?$`));
-        const currencyValue = statusCard(status).nth(1).locator("..");
-        assert.match(await currencyValue.textContent(), new RegExp(`${amount}\\.00 net`));
+        assert.equal(await statusCard(status).count(), 1, "status appears only in its KPI card");
       };
       const assertOutstanding = async (count) =>
         assert.match(await page.textContent("#root"), new RegExp(`${count} outstanding training proposals`));

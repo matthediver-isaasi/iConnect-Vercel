@@ -152,8 +152,9 @@ for (const width of [1280, 390]) {
   });
 }
 
-test('multi-currency KPI cards defer to the per-currency panel grouped by row', async () => {
-  const page = await browser.newPage({ viewport: { width: 1280, height: 950 } });
+for (const width of [1280, 390]) {
+test(`multi-currency amounts stay inside both KPI rows without a duplicate panel at ${width}px`, async () => {
+  const page = await browser.newPage({ viewport: { width, height: 950 } });
   const errors = [];
   page.on('pageerror', error => errors.push(error.message));
   await page.route('**/api/sales/reports?*', route => {
@@ -172,11 +173,30 @@ test('multi-currency KPI cards defer to the per-currency panel grouped by row', 
     await page.goto(origin + '/sales/dashboard');
     const opportunities = page.getByRole('region', { name: 'Opportunities', exact: true });
     await opportunities.waitFor();
-    await page.waitForFunction(() => document.body.textContent.includes('Pipeline by currency'));
-    assert.match(await opportunities.innerText(), /Open \(net\)\s*By currency\s*3 opportunities/);
-    assert.match(await page.getByRole('region', { name: 'Training Proposals', exact: true }).innerText(), /Converted \(net\)\s*By currency\s*2 training proposals/);
-    const panel = await page.locator('body').innerText();
-    assert.match(panel, /USD\s*OPPORTUNITIES[\s\S]*Open \(net\)\s*USD \$2.00 net · 2 opportunities[\s\S]*TRAINING PROPOSALS[\s\S]*Sent \(net\)\s*Net unavailable · 1 training proposal/i);
+    await page.waitForFunction(() => document.body.textContent.includes('USD $2.00 net'));
+    assert.match(await opportunities.innerText(), /Open \(net\)\s*GBP £1.00 net\s*1 opportunity\s*USD \$2.00 net\s*2 opportunities\s*3 opportunities/);
+    const proposals = page.getByRole('region', { name: 'Training Proposals', exact: true });
+    assert.match(await proposals.innerText(), /Converted \(net\)\s*GBP £4.00 net\s*1 training proposal\s*USD \$8.00 net\s*1 training proposal\s*2 training proposals/);
+    assert.match(await proposals.innerText(), /Sent \(net\)\s*GBP · Net unavailable\s*1 training proposal\s*USD · Net unavailable/);
+    assert.doesNotMatch(await page.locator('body').innerText(), /Pipeline by currency|By currency/);
+    assert.equal(await opportunities.locator(':scope > div > div').count(), 4);
+    assert.equal(await proposals.locator(':scope > div > div').count(), 4);
+    const geometry = await proposals.evaluate(section => {
+      const next = section.nextElementSibling;
+      const cards = [...document.querySelectorAll('section[aria-label] > div > div')];
+      return {
+        gap: next.getBoundingClientRect().top - section.getBoundingClientRect().bottom,
+        nextHasCloses: next.textContent.includes('Expected closes'),
+        overflow: document.documentElement.scrollWidth > window.innerWidth,
+        cardsFit: cards.every(card => card.scrollWidth <= card.clientWidth),
+      };
+    });
+    assert.ok(geometry.nextHasCloses);
+    assert.ok(geometry.gap >= 16 && geometry.gap <= 24, `normal section spacing: ${geometry.gap}px`);
+    assert.equal(geometry.overflow, false);
+    assert.equal(geometry.cardsFit, true);
+    await page.screenshot({ path: `generated-artifacts/sales-activity/dashboard-multi-${width}.png`, fullPage: true });
     assert.deepEqual(errors, []);
   } finally { await page.close(); }
 });
+}

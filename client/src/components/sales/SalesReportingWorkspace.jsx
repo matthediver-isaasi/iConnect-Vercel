@@ -103,6 +103,19 @@ function dashboardKpiRows(naming) {
   ];
 }
 
+function DashboardKpiValue({ summary, currencyRows, card, counted }) {
+  if (summary.currency) return netMoney(summary[card.value], summary.currency);
+  if (!currencyRows.length) return "Net unavailable";
+  return <span className="block space-y-2 text-base">{currencyRows.map((row, index) => {
+    const amount = netMoney(row[card.value], row.currency);
+    const count = card.count ? counted(row[card.rowCount || card.count], card.noun) : null;
+    return <span key={row.currency || index} className="block">
+      {amount.startsWith("Net ") ? `${row.currency || "Unspecified"} · ${amount}` : amount}
+      {count && <span className="block text-xs font-normal text-slate-500">{count}</span>}
+    </span>;
+  })}</span>;
+}
+
 export function SalesDashboard() {
   const naming = useQuoteNaming();
   const [applied, setApplied] = useState({ expectedCloseFrom: "", expectedCloseTo: "", expectedCloseSort: "asc" });
@@ -138,11 +151,8 @@ export function SalesDashboard() {
     {data.definitions?.description && <p className="rounded-lg border border-blue-100 bg-blue-50 p-3 text-sm text-blue-900">{reportLabel(data.definitions.description, naming)}</p>}
     {kpiRows.map((row) => <section key={row.key} aria-label={row.key === "opportunities" ? "Opportunities" : proposalHeading} className="space-y-2">
       <h2 className="text-sm font-semibold uppercase tracking-wide text-slate-500">{row.key === "opportunities" ? "Opportunities" : proposalHeading}</h2>
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">{row.cards.map((card) => <SummaryCard key={card.key} title={`${card.title} (net)`} value={summary.currency ? netMoney(summary[card.value], summary.currency) : "By currency"} icon={card.icon} hint={card.count ? counted(summary[card.count], card.noun) : null} />)}</div>
+      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">{row.cards.map((card) => <SummaryCard key={card.key} title={`${card.title} (net)`} value={<DashboardKpiValue summary={summary} currencyRows={currencyRows} card={card} counted={counted} />} icon={card.icon} hint={card.count ? counted(summary[card.count], card.noun) : null} />)}</div>
     </section>)}
-    {currencyRows.length > 0 && <Card><CardHeader><CardTitle className="text-base">Pipeline by currency</CardTitle></CardHeader><CardContent className="space-y-4">{currencyRows.map((row, index) => {
-      return <div key={row.currency || index} className="rounded-lg border p-3"><p className="font-medium">{row.currency || "Unspecified"}</p>{kpiRows.map((group) => <div key={group.key} className="mt-2"><p className="text-xs font-semibold uppercase tracking-wide text-slate-500">{group.key === "opportunities" ? "Opportunities" : proposalHeading}</p><dl className="mt-1 grid gap-2 text-sm sm:grid-cols-2 xl:grid-cols-4">{group.cards.map((card) => <div key={card.key}><dt className="text-slate-500">{card.title} (net)</dt><dd>{netMoney(row[card.value], row.currency)}{card.count && row[card.rowCount || card.count] != null && <span className="text-xs text-slate-500">{" · "}{counted(row[card.rowCount || card.count], card.noun)}</span>}</dd></div>)}</dl></div>)}</div>;
-    })}</CardContent></Card>}
     <div className="grid gap-5 xl:grid-cols-2"><div className="min-w-0 space-y-5"><ActivityList title="Expected closes" rows={data.expectedCloses} emptyText={query.isFetching ? "Waiting for expected closes." : "No expected closes match this range."} controls={expectedCloseControls} total={data.expectedClosesTotal} query={query} /><SalesRecentActivity rows={data.recentActivity} query={query} /></div><div className="min-w-0 space-y-5"><ActivityList title="Recent wins" rows={data.recentWins} emptyText="No recent wins." /><OpportunityTaskProgress /></div></div>
     <OutstandingProposalSummary rows={list(data.outstandingQuotes)} total={summary.outstandingQuotes ?? list(data.outstandingQuotes).length} />
   </div>;
