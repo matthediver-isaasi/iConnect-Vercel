@@ -24,8 +24,8 @@ function InboxContent({ boardId, onOpenCard }) {
   const [opening, setOpening] = useState(null);
   const [openError, setOpenError] = useState(null);
   const [actionError, setActionError] = useState("");
-  // Display-only filter: defaults to every mention and never changes message state.
-  const [showRead, setShowRead] = useState(true);
+  // Display-only filter: defaults to unread mentions and never changes message state.
+  const [showRead, setShowRead] = useState(false);
   const controller = useRef(null);
   const contentId = useId();
   const showReadId = useId();

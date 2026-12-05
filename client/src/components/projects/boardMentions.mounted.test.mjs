@@ -136,9 +136,13 @@ test("inbox explicit actions, scoped bulk read, checked card access and no impli
       if (typeof body.pinned === "boolean") current.pinned_at = body.pinned ? "2026-03-12" : null;
       return json({ updated: true });
     }
-    return json({ items: [current], total: 1, unreadCount: current.read_at ? 0 : 1, page: 1, pageSize: 30 });
+    const unreadOnly = new URL(String(url), "https://fixture.test").searchParams.get("unread") === "true";
+    const listed = unreadOnly && current.read_at ? [] : [current];
+    return json({ items: listed, total: listed.length, unreadCount: current.read_at ? 0 : 1, page: 1, pageSize: 30 });
   });
   await waitFor(() => host.querySelector('[aria-label="Open card: Review checklist"]'), "inbox loaded");
+  await click(host.querySelector('[data-testid="switch-show-read-mentions"]'));
+  await waitFor(() => host.querySelector('[aria-label="Open card: Review checklist"]') && client.getQueryCache().find({ queryKey: ["board-inbox", "board-1", 1, "all"] })?.state.status === "success", "all view for read/unread actions");
   const query = client.getQueryCache().find({ queryKey: ["board-inbox", "board-1", 1, "all"] });
   assert.equal(query.options.refetchInterval, 30000);
   assert.equal(query.options.refetchIntervalInBackground, false);
@@ -197,7 +201,10 @@ test("inbox loading, network error/retry and empty states", async () => {
   await waitFor(() => host.textContent.includes("couldn’t load"), "load error");
   fail = false;
   await click([...host.querySelectorAll("button")].find((button) => button.textContent === "Retry"));
-  await waitFor(() => host.textContent.includes("Nothing waiting for you"), "empty after retry");
+  await waitFor(() => host.textContent.includes("No unread mentions"), "unread empty after retry");
+  assert.ok(host.textContent.includes("Turn on Show read messages to see earlier mentions."));
+  await click(host.querySelector('[data-testid="switch-show-read-mentions"]'));
+  await waitFor(() => host.textContent.includes("Nothing waiting for you"), "all mentions empty");
 });
 
 test("inbox pagination clears page selection and uses the contract pageSize", async () => {
@@ -213,7 +220,7 @@ test("inbox pagination clears page selection and uses the contract pageSize", as
   await click(host.querySelector('[aria-label="Next inbox page"]'));
   await waitFor(() => host.querySelector('[aria-label="Open card: Card page 2"]'), "second page");
   assert.equal(host.textContent.includes("1 selected"), false);
-  assert.ok(calls.some((url) => url.endsWith("?page=2&pageSize=30")));
+  assert.ok(calls.some((url) => url.endsWith("?page=2&pageSize=30&unread=true")));
 });
 
 test("show read messages toggle filters the whole inbox, resets page/selection and survives read actions", async () => {
@@ -238,10 +245,23 @@ test("show read messages toggle filters the whole inbox, resets page/selection a
   const toggle = () => host.querySelector('[data-testid="switch-show-read-mentions"]');
   const footer = () => host.textContent;
   const button = (text) => [...host.querySelectorAll("button")].find((node) => node.textContent === text);
-  await waitFor(() => host.querySelector('[aria-label="Open card: Card 0"]'), "all view");
+  await waitFor(() => host.querySelector('[aria-label="Open card: Card 2"]'), "initial unread view");
+  assert.deepEqual(gets, ["page=1&pageSize=30&unread=true"], "first list fetch is unread-only");
   assert.equal(toggle().getAttribute("role"), "switch");
-  assert.equal(toggle().getAttribute("aria-checked"), "true", "defaults to showing read messages");
+  assert.equal(toggle().getAttribute("aria-checked"), "false", "defaults to unread messages");
   assert.equal(host.querySelector(`label[for="${toggle().id}"]`).textContent, "Show read messages");
+  assert.ok(footer().includes("32 unread mentions · Page 1 / 2"));
+  assert.equal(host.querySelector('[aria-label="Open card: Card 0"]'), null, "pinned read mention hidden by default");
+  assert.equal(host.querySelector('[aria-label="Open card: Card 1"]'), null, "ordinary read mention hidden by default");
+  await click(host.querySelector('[aria-label="Next inbox page"]'));
+  await waitFor(() => footer().includes("Page 2 / 2") && host.querySelectorAll('[aria-label^="Open card:"]').length === 2, "initial unread page 2");
+  await click(host.querySelector('[aria-label="Select all mentions on this page"]'));
+  assert.ok(footer().includes("2 selected"));
+  await click(toggle());
+  await waitFor(() => host.querySelector('[aria-label="Open card: Card 0"]') && footer().includes("Page 1 / 2"), "opt into all view");
+  assert.equal(toggle().getAttribute("aria-checked"), "true");
+  assert.ok(host.querySelector('[aria-label="Open card: Card 1"]'));
+  assert.equal(footer().includes("selected"), false, "enabling read messages resets page and selection");
   assert.ok(footer().includes("34 mentions · Page 1 / 2"));
   await click(host.querySelector('[aria-label="Next inbox page"]'));
   await waitFor(() => host.querySelector('[aria-label="Open card: Card 30"]'), "all page 2");
@@ -278,6 +298,70 @@ test("show read messages toggle filters the whole inbox, resets page/selection a
   await waitFor(() => host.querySelector('[aria-label="Open card: Card 0"]') && footer().includes("34 mentions · Page 1 / 2"), "read mentions restored");
   assert.equal(gets.at(-1), "page=1&pageSize=30");
   assert.equal(writes.length, 3);
+});
+
+test("reopening and switching boards restore unread-only without changing shared inbox state", async () => {
+  const rows = [
+    { ...item },
+    { ...item, id: "read-mention", card_title: "Read card", read_at: "2026-03-12", pinned_at: "2026-03-12" },
+  ];
+  const originalRows = structuredClone(rows);
+  const requests = [];
+  const { host, client } = await mount(h(Inbox, { boardId: "board-1", onOpenCard: () => {} }), async (url, options = {}) => {
+    assert.notEqual(options.method, "PATCH", "display filtering must never write message state");
+    requests.push(String(url));
+    const unreadOnly = new URL(String(url), "https://fixture.test").searchParams.get("unread") === "true";
+    const boardRows = String(url).includes("/board-2/") ? rows.filter((row) => row.read_at) : rows;
+    const listed = boardRows.filter((row) => !unreadOnly || !row.read_at);
+    return json({ items: listed, total: listed.length, unreadCount: boardRows.filter((row) => !row.read_at).length, page: 1, pageSize: 30 });
+  });
+  // Retain both filter caches across remounts: cached all-mentions data is not a preference.
+  client.setQueryDefaults(["board-inbox"], { gcTime: Infinity });
+  const mainInbox = { items: [{ source: "project", recipient_id: item.id, is_read: false, is_pinned: false }] };
+  client.setQueryDefaults(["inbox"], { gcTime: Infinity });
+  client.setQueryData(["inbox"], mainInbox);
+  client.setQueryData(["inbox", "unread"], { count: 1 });
+  const root = mounts.at(-1).root;
+  const render = async (boardId) => act(async () => root.render(h(QueryClientProvider, { client },
+    boardId ? h(Inbox, { boardId, onOpenCard: () => {} }) : null)));
+  const toggle = () => host.querySelector('[data-testid="switch-show-read-mentions"]');
+  const showAll = async () => {
+    await click(toggle());
+    await waitFor(() => host.querySelector('[aria-label="Open card: Read card"]'), "read mention included");
+    await click(host.querySelector('[aria-label="Select all mentions on this page"]'));
+    assert.ok(host.textContent.includes("selected"));
+  };
+  const assertUnread = () => {
+    assert.equal(toggle().getAttribute("aria-checked"), "false");
+    assert.equal(host.querySelector('[aria-label="Open card: Read card"]'), null);
+    assert.equal(host.textContent.includes("selected"), false);
+  };
+  await waitFor(() => host.querySelector('[aria-label="Open card: Review checklist"]'), "first board unread");
+  await showAll();
+  await render(null);
+  let start = requests.length;
+  await render("board-1");
+  await waitFor(() => requests.length > start && host.querySelector('[aria-label="Open card: Review checklist"]'), "same board reopened");
+  assertUnread();
+  assert.equal(requests[start], "/api/projects/boards/board-1/inbox?page=1&pageSize=30&unread=true");
+  await showAll();
+  start = requests.length;
+  await render("board-2");
+  await waitFor(() => host.textContent.includes("No unread mentions"), "read-only board opens empty");
+  assertUnread();
+  assert.equal(requests[start], "/api/projects/boards/board-2/inbox?page=1&pageSize=30&unread=true");
+  assert.ok(host.textContent.includes("Turn on Show read messages to see earlier mentions."));
+  await showAll();
+  start = requests.length;
+  await render("board-1");
+  await waitFor(() => requests.length > start && host.querySelector('[aria-label="Open card: Review checklist"]'), "return to first board");
+  assertUnread();
+  assert.equal(requests[start], "/api/projects/boards/board-1/inbox?page=1&pageSize=30&unread=true");
+  assert.deepEqual(rows, originalRows, "authoritative read and pin state stays unchanged");
+  assert.deepEqual(client.getQueryData(["inbox"]), mainInbox);
+  assert.deepEqual(client.getQueryData(["inbox", "unread"]), { count: 1 });
+  assert.equal(client.getQueryState(["inbox"]).isInvalidated, false);
+  assert.equal(client.getQueryState(["inbox", "unread"]).isInvalidated, false);
 });
 
 test("shared comment modal sends picked IDs only, invalidates board inbox, preserves ordinary comments and viewer permissions", async () => {
