@@ -12,11 +12,16 @@ welcome, today's own ticket QRs, all own registrations with event banners,
 existing simple/complex agendas, and a persistent next-event/session bar across
 delegate pages. Event-local time and existing light/dark styling are required.
 
-The agenda should include a horizontally scrolling event-sponsor list directly
-above the "View x tickets" button.
+The approved agenda design includes a horizontally scrolling event-sponsor list
+directly above the "View x tickets" button.
 
-**Why:** The owner explicitly requested this placement in the native Conference
-agenda, rather than a separate sponsor destination.
+Speaker avatars should appear horizontally below the ticket button on the
+agenda card, with names underneath and a clear left/right swipe affordance when
+the row overflows. Complex events need event/session speaker context. Tapping
+an avatar should show full name, email, job title, organisation and biography.
+
+**Why:** The owner confirmed the sponsor strip works in the separate native
+project and requested the complementary speaker row and profile interaction.
 
 **Why:** The mobile product serves attendees as well as event staff; a shared
 login must not turn attendee access into authority to administer admission.
