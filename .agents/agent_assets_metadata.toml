@@ -2273,3 +2273,17 @@ mtime_ms = 1796471240726
 storage_uri = "gcs://replit-rams-assets-picard/rams/assets/repl:51721687-13aa-4a89-b774-fd4b2602af8d/5d84e1f3-c745-4c0b-b221-635ac48aeb9a/f8552ed7-b579-4dd7-bf67-8b23e4c274a0"
 storage_version_token = "1796471265151765"
 content_type = "text/markdown"
+
+[[outputs]]
+id = "aPDmxkZO44JhmtX51zNXg"
+uri = "file://mobile/CONFERENCE.md"
+type = "text"
+title = "Final mobile-agent brief: Delegate Conference"
+description = "Implemented backend contract with complete response types, attendee-only tickets, today’s QR carousel, agendas, sticky next item and native acceptance checks. Backend deployment and signed-in/native testing remain separate."
+logical_id = "c4fc6c1b-2d86-4fb5-9ced-beb192e6db50"
+content_hash = "sha256:4c92843e15aca825ad30ffca863584f498f75817f81668c804f970df7d86285e"
+size = 8652
+mtime_ms = 1796473342005
+storage_uri = "gcs://replit-rams-assets-picard/rams/assets/repl:51721687-13aa-4a89-b774-fd4b2602af8d/c4fc6c1b-2d86-4fb5-9ced-beb192e6db50/faf549d8-6198-4ccc-aa47-144a90ad1d4b"
+storage_version_token = "1796473552831228"
+content_type = "text/markdown"
