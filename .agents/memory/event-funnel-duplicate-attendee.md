@@ -22,3 +22,17 @@ existing bookings. Do not retry payment, discard the submitted order or remove
 duplicate protection indiscriminately. Supporting multiple day tickets requires
 an explicitly reviewed booking-identity/database change and separate recovery
 of the original order.
+
+Treat this as a complex multi-track event booking-model issue, not a
+funnel-only exception.
+
+**Why:** The owner explicitly clarified that multiple day tickets belong to a
+complex multi-track event and the correction may affect more than funnels.
+
+**How to apply:** Review ordinary and funnel booking writers and all consumers
+of attendee identity before changing uniqueness. Preserve each ticket's
+tracks-AND-days coverage; do not combine tracks and dates independently and
+thereby grant unintended sessions. Include capacity, session check-in/QR,
+web/mobile attendee lists, badges, reporting, billing and per-ticket
+cancellation in the compatibility review. This scope clarification does not
+authorize a live migration or recovery operation.
