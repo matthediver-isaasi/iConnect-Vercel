@@ -10,7 +10,18 @@ import QRCode from "qrcode";
 test("dashboard QR displays each existing token without marking attendance", async (t) => {
   const mocks = {
     access: `export const useMemberAccess = () => ({ isAccessReady: true, isFeatureExcluded: () => false, memberInfo: { tenant_id: 'fixture' } });`,
-    realtime: `export const useRealtimeSubscription = () => {};`,
+    realtime: `
+      import { useEffect } from 'react';
+      export const useRealtimeSubscription = (table, keys, options) => {
+        useEffect(() => {
+          window.checkinRealtime ||= {};
+          window.checkinRealtime[table] = payload => {
+            if (options.enabled && (!options.predicate || options.predicate(payload))) options.onEvent?.(payload);
+          };
+          return () => { delete window.checkinRealtime[table]; };
+        });
+      };
+    `,
     printing: `export const usePrintStationSelection = () => ({ config: { settings: { enabled: false }, stations: [] }, state: 'ready' });`,
   };
   const result = await build({
@@ -33,7 +44,7 @@ test("dashboard QR displays each existing token without marking attendance", asy
         plugin.onResolve({ filter: /\/useMemberAccess$/ }, () => ({ path: "access", namespace: "fixture" }));
         plugin.onResolve({ filter: /\/useRealtimeSubscription$/ }, () => ({ path: "realtime", namespace: "fixture" }));
         plugin.onResolve({ filter: /\/usePrintStationSelection$/ }, () => ({ path: "printing", namespace: "fixture" }));
-        plugin.onLoad({ filter: /.*/, namespace: "fixture" }, ({ path: name }) => ({ contents: mocks[name], loader: "js" }));
+        plugin.onLoad({ filter: /.*/, namespace: "fixture" }, ({ path: name }) => ({ contents: mocks[name], loader: "js", resolveDir: process.cwd() }));
       },
     }],
   });
@@ -51,6 +62,7 @@ test("dashboard QR displays each existing token without marking attendance", asy
       const qrTokens = [];
       let failQr = false;
       let checkedIn = false;
+      let holdNextDashboard = null;
       page.on("pageerror", (error) => errors.push(error.message));
       await page.route("**/*", async (route) => {
         const req = route.request();
@@ -84,13 +96,20 @@ test("dashboard QR displays each existing token without marking attendance", asy
           });
           const complex = url.searchParams.get("eventType") === "complex";
           const person = { first_name: "Sam", last_name: "Fixture", email: "sam@example.invalid", booking_reference: "TEST-123", badge: false };
-          return route.fulfill({ json: { data: { attendees: complex ? [
+          const response = { json: { data: { attendees: complex ? [
             { ...person, token: "session-one", session_title: "Morning session" },
             { ...person, token: "session-two", session_title: "Afternoon session", checked_in_at: "2026-12-04T08:00:00Z" },
           ] : [
             { ...person, token: "simple-token", checked_in_at: checkedIn ? "2026-12-04T08:00:00Z" : null },
             { ...person, first_name: "Missing", token: null },
-          ], tracks: [], sessions: [] } } });
+          ], tracks: [], sessions: [] } } };
+          if (holdNextDashboard) {
+            const hold = holdNextDashboard;
+            holdNextDashboard = null;
+            hold(() => route.fulfill(response));
+            return;
+          }
+          return route.fulfill(response);
         }
         return route.fulfill({ contentType: "text/html", body: '<html><body><div id="root"></div></body></html>' });
       });
@@ -98,6 +117,8 @@ test("dashboard QR displays each existing token without marking attendance", asy
         await page.goto("http://dashboard.example.test/EventCheckInDashboard");
         await page.addScriptTag({ content: result.outputFiles[0].text });
         await page.getByRole("heading", { name: "Today’s Events", exact: true }).waitFor();
+        assert.equal(await page.getByTestId("input-search").count(), 0, "Initial view only selects an event");
+        assert.equal(await page.getByTestId("link-back-event-list").count(), 0);
         const picker = page.getByTestId("event-picker");
         assert.equal(await page.getByTestId("button-today-event-simple").count(), 1);
         assert.equal(await page.getByTestId("button-today-event-spanning").count(), 1, "Multi-day events running today are included");
@@ -134,6 +155,9 @@ test("dashboard QR displays each existing token without marking attendance", asy
         await page.getByTestId("button-today-event-simple").click();
         const qrButton = page.getByTestId("button-checkin-qr-simple-token");
         await qrButton.waitFor();
+        assert.equal(await picker.isVisible(), false, "Event list is a separate view");
+        assert.equal(await page.getByTestId("text-selected-event").innerText(), "Simple fixture");
+        await page.getByTestId("link-back-event-list").waitFor();
         assert.equal(await page.getByTestId("manual-badges-panel").count(), 1);
         assert.equal(await page.getByTestId("button-manual-badges").count(), 1, "Only one manual badge entry point");
         assert.equal(await page.getByTestId("button-checkin-qr-null").isDisabled(), true);
@@ -162,7 +186,41 @@ test("dashboard QR displays each existing token without marking attendance", asy
         await page.keyboard.press("Escape");
         await dialog.waitFor({ state: "detached" });
 
+        // A scan elsewhere updates results without taking focus or erasing filters.
+        const search = page.getByTestId("input-search");
+        await search.fill("Sam");
+        await page.getByTestId("button-filter-checked-in").click();
+        await page.getByTestId("text-empty").waitFor();
+        await search.focus();
+        await search.evaluate(el => el.setSelectionRange(1, 2));
+        checkedIn = true;
+        const held = new Promise(resolve => { holdNextDashboard = resolve; });
+        await page.evaluate(() => window.checkinRealtime.booking({ new: { event_id: "simple" } }));
+        const release = await held;
+        assert.equal(await search.evaluate(el => document.activeElement === el), true);
+        await search.fill("sam@e");
+        await search.evaluate(el => el.setSelectionRange(3, 5));
+        await release();
+        await page.getByTestId("button-deregister-simple-token").waitFor();
+        assert.equal(await search.inputValue(), "sam@e", "Typing during an in-flight refresh is retained");
+        assert.deepEqual(await search.evaluate(el => [document.activeElement === el, el.selectionStart, el.selectionEnd]), [true, 3, 5]);
+        assert.equal(await page.locator("[data-testid^='row-attendee-']").count(), 1, "Checked-in filter survives scan elsewhere");
+        // Start an older refresh, then switch event before it returns.
+        const stale = new Promise(resolve => { holdNextDashboard = resolve; });
+        await page.evaluate(() => window.checkinRealtime.booking({ new: { event_id: "simple" } }));
+        const releaseStale = await stale;
+        await page.getByTestId("link-back-event-list").click();
+        assert.equal(await page.getByTestId("input-search").count(), 0);
+        assert.equal(await page.getByTestId("manual-badges-panel").count(), 0);
+        assert.equal(await page.getByTestId("button-toggle-all-events").innerText(), "Today’s Events", "Picker retains full-list view on return");
         await page.getByTestId("button-today-event-complex").click();
+        await page.getByTestId("button-checkin-qr-session-one").waitFor();
+        const staleResponse = page.waitForResponse(response => response.url().includes("eventId=simple") && !response.url().includes("action="));
+        await releaseStale();
+        await staleResponse;
+        // Let the resolved fetch and React commit run before checking stale suppression.
+        await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+        assert.equal(await page.getByTestId("button-checkin-qr-simple-token").count(), 0, "Late response cannot replace a different event");
         await page.getByTestId("button-checkin-qr-session-one").click();
         await image.waitFor({ state: "visible" });
         assert.match(await dialog.innerText(), /Morning session/);
@@ -176,7 +234,20 @@ test("dashboard QR displays each existing token without marking attendance", asy
         await page.keyboard.press("Escape");
         assert.deepEqual(writes, [], "No attendance writes from any QR action");
 
+        const complexSearch = page.getByTestId("input-search");
+        await complexSearch.fill("Sam");
+        await complexSearch.focus();
+        const complexRefreshed = page.waitForResponse(response => response.url().includes("eventId=complex") && !response.url().includes("action="));
+        await page.evaluate(() => window.checkinRealtime.complex_event_session_checkin({ new: { complex_event_id: "complex" } }));
+        await complexRefreshed;
+        await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+        assert.equal(await complexSearch.inputValue(), "Sam");
+        assert.equal(await complexSearch.evaluate(el => document.activeElement === el), true, "Session check-ins also preserve input focus");
+
+        await page.getByTestId("link-back-event-list").click();
+        checkedIn = false;
         await page.getByTestId("button-today-event-simple").click();
+        assert.equal(await search.inputValue(), "", "Selecting an event starts a fresh attendee search");
         await page.getByTestId("button-checkin-simple-token").click();
         await page.getByTestId("button-deregister-simple-token").waitFor();
         await page.getByTestId("button-manual-badges").waitFor();

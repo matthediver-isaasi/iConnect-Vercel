@@ -16,3 +16,14 @@ An event is past only when its end day is before today (fallback to start).
 Ending-today and ongoing multi-day events remain current. Unknown dates are not
 evidence of being past. Keep server discovery complete; hiding is a picker
 filter, not an attendance or print authorization rule.
+
+Event selection and the selected event's check-in are separate views, with a
+Back to Event List control. Do not stack the event cards above attendance.
+Live scans must preserve attendee-search text, focus and filters.
+
+**Why:** The owner found the combined page too long and reported that scans on
+other devices interrupted an attendee search.
+
+**How to apply:** Keep automatic data updates independent of operator-owned
+input state; event selection, rather than a scan, is the boundary for resetting
+the attendee view.

@@ -96,6 +96,11 @@ export default function EventCheckInDashboard() {
   const [badgeCapabilityAttempt, setBadgeCapabilityAttempt] = useState(0);
   const [badgeEditTarget, setBadgeEditTarget] = useState(null);
   const capabilitySeq = useRef(0);
+  const dashboardRequestSeq = useRef(0);
+  const dashboardScope = `${selectedEventType}:${selectedEventId}:${trackFilter}:${sessionFilter}`;
+  const dashboardScopeRef = useRef(dashboardScope);
+  dashboardScopeRef.current = dashboardScope;
+  useEffect(() => () => { dashboardRequestSeq.current += 1; }, []);
 
   useEffect(() => {
     setBadgeEditTarget(null);
@@ -144,9 +149,11 @@ export default function EventCheckInDashboard() {
     if (accessChecked) loadEvents();
   }, [accessChecked, loadEvents]);
 
-  const loadDashboard = useCallback(async () => {
+  const loadDashboard = useCallback(async ({ background = true, quiet = false } = {}) => {
     if (!selectedEventId) return;
-    setLoading(true);
+    const seq = ++dashboardRequestSeq.current;
+    const scope = dashboardScope;
+    if (!background) setLoading(true);
     try {
       const params = new URLSearchParams({
         eventId: selectedEventId,
@@ -155,16 +162,18 @@ export default function EventCheckInDashboard() {
       if (trackFilter !== "all") params.set("trackId", trackFilter);
       if (sessionFilter !== "all") params.set("sessionId", sessionFilter);
       const res = await apiRequest("GET", `/api/admin/event-checkin?${params.toString()}`);
-      setData(res.data);
+      if (seq === dashboardRequestSeq.current && scope === dashboardScopeRef.current) setData(res.data);
     } catch (err) {
-      toast({ title: "Failed to load attendees", description: err.message, variant: "destructive" });
+      if (!quiet && seq === dashboardRequestSeq.current && scope === dashboardScopeRef.current) {
+        toast({ title: "Failed to load attendees", description: err.message, variant: "destructive" });
+      }
     } finally {
-      setLoading(false);
+      if (seq === dashboardRequestSeq.current && scope === dashboardScopeRef.current) setLoading(false);
     }
-  }, [selectedEventId, selectedEventType, trackFilter, sessionFilter, toast]);
+  }, [selectedEventId, selectedEventType, trackFilter, sessionFilter, dashboardScope, toast]);
 
   useEffect(() => {
-    if (selectedEventId) loadDashboard();
+    if (selectedEventId) loadDashboard({ background: false });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedEventId, selectedEventType, trackFilter, sessionFilter]);
 
@@ -231,21 +240,10 @@ export default function EventCheckInDashboard() {
   // Quietly reload the list (badge status) without the loading state. Live
   // print updates trigger this on every job change; while any badge is still
   // waiting or printing, polling remains as the fallback (slowly while live).
-  const badgeRequestSeq = useRef(0);
   const refreshBadges = useCallback(async () => {
-    if (!selectedEventId) return;
-    const seq = ++badgeRequestSeq.current;
-    try {
-      const params = new URLSearchParams({ eventId: selectedEventId, eventType: selectedEventType });
-      if (trackFilter !== "all") params.set("trackId", trackFilter);
-      if (sessionFilter !== "all") params.set("sessionId", sessionFilter);
-      const res = await apiRequest("GET", `/api/admin/event-checkin?${params.toString()}`);
-      if (seq === badgeRequestSeq.current) setData(res.data);
-    } catch { /* keep showing the last good list */ }
-  }, [selectedEventId, selectedEventType, trackFilter, sessionFilter]);
+    await loadDashboard({ quiet: true });
+  }, [loadDashboard]);
   refreshBadgesRef.current = refreshBadges;
-  // A different event/filter invalidates any quiet reload still in flight.
-  useEffect(() => { badgeRequestSeq.current += 1; }, [refreshBadges]);
 
   const hasPendingBadge = (data?.attendees || []).some((a) => isJobPending(normalizePrintJob(a.badgeJob)));
   useEffect(() => {
@@ -421,11 +419,35 @@ export default function EventCheckInDashboard() {
         )}
       </div>
 
-      <EventCheckInEventPicker
-        events={events}
-        selectedEventId={selectedEventId}
-        onSelect={handleSelectEvent}
-      />
+      {/* Retain picker filters when returning without showing it above check-in. */}
+      <div hidden={!!selectedEventId}>
+        <EventCheckInEventPicker
+          events={events}
+          selectedEventId={selectedEventId}
+          onSelect={handleSelectEvent}
+        />
+      </div>
+      {selectedEventId && (
+        <div className="space-y-2">
+          <Button
+            variant="link"
+            className="h-auto px-0"
+            onClick={() => {
+              dashboardRequestSeq.current += 1;
+              setSelectedEventId("");
+              setData(null);
+              setDeregisterTarget(null);
+              setReprintTarget(null);
+            }}
+            data-testid="link-back-event-list"
+          >
+            <ChevronLeft className="h-4 w-4" /> Back to Event List
+          </Button>
+          <h2 className="text-xl font-semibold" data-testid="text-selected-event">
+            {events.find((event) => event.id === selectedEventId && event.type === selectedEventType)?.title || "Event check-in"}
+          </h2>
+        </div>
+      )}
       {data && <Card>
         <CardContent className="space-y-4 pt-6">
           {data && (
