@@ -1,8 +1,9 @@
 # Mobile agent handoff: RBAC and login destinations
 
 **Contract defined: 5 December 2026. Backend implementation is complete and
-tested locally, but the DEST migration is not installed and the backend has not
-been deployed. No native build or publishing is requested.**
+tested locally. The owner-approved DEST migration is installed and verified
+as `20261205115236` (`mobile_checkin_desk_access`). Backend deployment and explicit
+desk-staff role grants remain pending. No native build or publishing is requested.**
 
 ## Scope and ownership
 
@@ -120,8 +121,10 @@ role-management access alone must not bypass it.
 
 Do not add role-name allowlists or local permission toggles to the mobile app.
 Permission updates are read server-side without requiring a new native build.
-Before coordinated rollout, the main project must install the migration and
-administrators must grant this new permission to the intended desk-staff roles.
+The migration was installed on verified DEST on 5 December 2026: 43 ordinary
+roles default to denied; the 7 Super Admin role records were unchanged. Before
+coordinated rollout, administrators must explicitly grant this new permission
+to the intended desk-staff roles. Installation alone does not deploy the API.
 
 ## Acceptance tests for the mobile project
 

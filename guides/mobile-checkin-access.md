@@ -195,15 +195,27 @@ are preserved.
 
 ## Rollout
 
-The migration is **prepared and tested, not installed on DEST**:
+The owner-approved migration was **installed on verified DEST**
+(`lvmzliemqnieeoruhkik`, `iconn-multi-tenant`) on 2026-12-05 as managed migration
+`20261205115236`, `mobile_checkin_desk_access`. Reviewed source:
 `202712190001_mobile_checkin_desk_access.sql`, SHA-256
 `94614720e102e37b671400f984d5d791e2de0f7f2673d2424de41afb2f88dfaf`.
-No live permissions, customer records, deployment or native release were changed.
+
+A rollback-only rehearsal passed before committing. Transactional assertions
+verified unrelated role fields/exclusions, all 7 Super Admin records, existing
+access-tree rows and existing role trigger definitions/security were preserved.
+Independent post-commit checks confirmed the active Events child, all 43
+ordinary roles excluded, the enabled new-role trigger, pinned function path
+and no anon/authenticated/service-role direct execution of its helper.
+
+Only registration/default exclusions were installed. No explicit staff grant,
+application deployment or native release was performed.
 
 1. The mobile agent may implement against the handoff now, with fail-closed
    behavior while the endpoint is unavailable.
-2. Obtain approval to install only the reviewed migration on verified DEST,
-   after rollback rehearsal and preservation checks. Do not run the directory.
+2. Completed: owner-approved installation of only the reviewed migration after
+   actual-target rollback rehearsal and preservation checks. Do not replay it
+   or run the migration directory.
 3. Explicitly grant the new permission to intended desk-staff roles using
    existing Role Access. Installing the seed alone does not preserve admission
    for non-Super Admin staff roles; the explicit grants are necessary.
