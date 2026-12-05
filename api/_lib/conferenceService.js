@@ -1,6 +1,7 @@
 import { resolveBookingSessions } from './complexTicketScope.js';
 import { normalizeEmail } from './viewerBookingMatch.js';
 import { ownAttendeeQuery, conferenceError, conferenceUnavailable } from './conferenceAccess.js';
+import { conferenceStage } from './conferenceDiagnostics.js';
 import {
   conferenceTiming, conferenceTimezone, conferenceIsToday, conferenceOrder, conferenceNext,
 } from './conferenceTiming.js';
@@ -25,14 +26,15 @@ export async function conferenceRows(build, { bookingSnapshot = false } = {}) {
       result = await build(false).order('id', { ascending: true }).range(0, 499);
     }
     const { data, error } = result;
-    if (error || !Array.isArray(data)) throw conferenceUnavailable();
+    if (error) throw conferenceUnavailable('read-failed', error);
+    if (!Array.isArray(data)) throw conferenceUnavailable('invalid-rows');
     for (const row of data) {
-      if (!row.id || seen.has(row.id)) throw conferenceUnavailable();
+      if (!row.id || seen.has(row.id)) throw conferenceUnavailable('invalid-row-identity');
       seen.add(row.id); rows.push(row);
     }
     if (data.length < 500) return rows;
   }
-  throw conferenceUnavailable();
+  throw conferenceUnavailable('read-limit');
 }
 async function batches(ids, build) {
   const rows = [], unique = [...new Set(ids.filter(Boolean))];
@@ -44,20 +46,20 @@ const eligible = b => b.status === 'confirmed';
 const cleanUrl = value => typeof value === 'string' && /^(https?:\/\/|\/(?!\/))/.test(value) ? value : null;
 
 export async function conferenceOwnBookings(db, viewer, type, { eventId, bookingId } = {}) {
-  const rows = await conferenceRows(includeSnapshot => {
+  const rows = await conferenceStage(`${type}-bookings`, () => conferenceRows(includeSnapshot => {
     let q = ownAttendeeQuery(db.from(tableFor(type))
       .select(`${BOOKING_COLUMNS}${type === 'complex' ? ',ticket_class_id' : ',check_in_token'}${includeSnapshot ? ',event_name' : ''}`), viewer);
     if (eventId) q = q.eq('event_id', eventId);
     if (bookingId) q = q.eq('id', bookingId);
     return q;
-  }, { bookingSnapshot: true });
+  }, { bookingSnapshot: true }));
   return rows.filter(b => b.tenant_id === viewer.tenantId && normalizeEmail(b.attendee_email) === viewer.email);
 }
 async function eventsFor(db, viewer, type, bookings, now) {
   const table = type === 'simple' ? 'event' : 'complex_event';
-  const rows = await batches(bookings.map(b => b.event_id),
+  const rows = await conferenceStage(`${type}-events`, () => batches(bookings.map(b => b.event_id),
     ids => db.from(table).select(`${EVENT_COLUMNS}${type === 'simple' ? ',is_complex' : ''}`)
-      .eq('tenant_id', viewer.tenantId).in('id', ids));
+      .eq('tenant_id', viewer.tenantId).in('id', ids)));
   return new Map(rows.filter(e => e.tenant_id === viewer.tenantId && !(type === 'simple' && e.is_complex))
     .map(e => [e.id, { raw: e, summary: {
       id: e.id, type, title: e.title || 'Event', imageUrl: cleanUrl(e.image_url),
@@ -90,16 +92,21 @@ function qrTicket(b, event, session, token, now) {
 
 async function loadComplex(db, viewer, bookings) {
   if (!bookings.length) return { sessions: {}, programmes: {} };
-  try {
-    const result = await resolveBookingSessions(db, viewer.tenantId, bookings, { programme: true });
-    if (bookings.some(b => result.programmes[b.id]?.status !== 'ready')) throw conferenceUnavailable();
-    return result;
-  } catch { throw conferenceUnavailable(); }
+  return conferenceStage('complex-programme', async () => {
+    try {
+      const result = await resolveBookingSessions(db, viewer.tenantId, bookings, { programme: true });
+      if (bookings.some(b => result.programmes[b.id]?.status !== 'ready')) throw conferenceUnavailable('programme-not-ready');
+      return result;
+    } catch (error) {
+      if (error?.code === 'CONFERENCE_UNAVAILABLE') throw error;
+      throw conferenceUnavailable('programme-failed', error);
+    }
+  });
 }
 async function tokenMap(db, viewer, bookings) {
-  const rows = await batches(bookings.map(b => b.id), ids => db.from('complex_event_session_checkin')
+  const rows = await conferenceStage('complex-tokens', () => batches(bookings.map(b => b.id), ids => db.from('complex_event_session_checkin')
     .select('id,tenant_id,complex_event_id,booking_id,session_id,token')
-    .eq('tenant_id', viewer.tenantId).in('booking_id', ids));
+    .eq('tenant_id', viewer.tenantId).in('booking_id', ids)));
   return new Map(rows.filter(r => r.tenant_id === viewer.tenantId)
     .map(r => [`${r.complex_event_id}:${r.booking_id}:${r.session_id}`, r.token]));
 }
@@ -112,9 +119,9 @@ function complexTickets(bookings, eventMap, scope, tokens, now) {
   });
 }
 async function simpleEntries(db, viewer, event, now) {
-  const rows = await conferenceRows(() => db.from('event_agenda_item')
+  const rows = await conferenceStage('simple-agenda', () => conferenceRows(() => db.from('event_agenda_item')
     .select('id,event_id,tenant_id,start_date,start_time,end_date,end_time,description,item_type,location')
-    .eq('tenant_id', viewer.tenantId).eq('event_id', event.raw.id));
+    .eq('tenant_id', viewer.tenantId).eq('event_id', event.raw.id)));
   if (!rows.length) return [{ id: `event:${event.raw.id}`, title: event.summary.title,
     description: null, location: event.summary.location, timing: event.summary.timing, trackIds: [] }];
   const plain = value => String(value || '').replace(/<(script|style)\b[^>]*>[\s\S]*?<\/\1>/gi, '')

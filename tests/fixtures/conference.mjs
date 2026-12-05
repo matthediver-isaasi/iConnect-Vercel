@@ -38,7 +38,7 @@ export function conferenceFixture() {
     item_type: 'In person', description: '<p>Clinical workshop</p>', location: 'Lab',
     zoom_join_url: 'must-never-leak',
   }];
-  const f = { tables, calls: [], prepared: [], fail: null, missingSnapshot: false };
+  const f = { tables, calls: [], prepared: [], diagnostics: [], fail: null, missingSnapshot: false };
   f.db = { from(table) {
     let columns = '*', page, single = false;
     const filters = [], orders = [];
@@ -61,7 +61,11 @@ export function conferenceFixture() {
       maybeSingle() { single = true; return q; },
       then(resolve, reject) {
         f.calls.push({ table, columns, page });
-        if (f.fail === table) return Promise.resolve({ data: null, error: { code: 'UNAVAILABLE' } }).then(resolve, reject);
+        if (f.fail === table) return Promise.resolve({ data: null, error: f.providerError || { code: 'UNAVAILABLE' } }).then(resolve, reject);
+        const missing = columns.split(',').map(c => c.trim()).find(c => f.missingColumns?.[table]?.includes(c));
+        if (missing) return Promise.resolve({
+          data: null, error: { code: '42703', message: `column ${table}.${missing} does not exist` },
+        }).then(resolve, reject);
         if (f.missingSnapshot && columns.includes('event_name')) return Promise.resolve({
           data: null, error: { code: '42703', message: 'event_name does not exist' },
         }).then(resolve, reject);
@@ -85,6 +89,7 @@ export function conferenceFixture() {
     email: 'delegate@example.invalid', first_name: 'Ada', last_name: 'Delegate' };
   f.deps = {
     db: f.db, now: () => now, readSession: async () => f.session,
+    logConferenceFailure: (...args) => f.diagnostics.push(args),
     readMember: async () => f.member, readUser: async () => f.user || null,
     ensureSimple: async (id, tenant, opts) => {
       f.prepared.push({ type: 'simple', id, tenant, strict: opts.strict });

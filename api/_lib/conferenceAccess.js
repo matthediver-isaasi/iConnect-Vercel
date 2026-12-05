@@ -1,19 +1,23 @@
 import { getSession, getSessionMember, getSessionTenantUser } from './session.js';
 import { isResourceExcluded } from './roleVisibility.js';
 import { normalizeEmail, emailExactIlikePattern } from './viewerBookingMatch.js';
+import { conferenceStage } from './conferenceDiagnostics.js';
 
 export function conferenceError(status, message, code) {
   return Object.assign(new Error(message), { status, code });
 }
-export const conferenceUnavailable = () => conferenceError(503, 'Conference information could not be verified. Please retry.', 'CONFERENCE_UNAVAILABLE');
+export const conferenceUnavailable = (conferenceReason, cause) => Object.assign(
+  conferenceError(503, 'Conference information could not be verified. Please retry.', 'CONFERENCE_UNAVAILABLE'),
+  { conferenceReason, cause },
+);
 
 export async function conferenceViewer(req, {
   db, readSession = getSession, readMember = getSessionMember, readUser = getSessionTenantUser,
 }) {
-  const session = await readSession(req);
+  const session = await conferenceStage('session', () => readSession(req));
   if (!session?.data) throw conferenceError(401, 'Authentication required', 'AUTHENTICATION_REQUIRED');
-  const member = await readMember(req, session);
-  const user = member ? null : await readUser(req, session);
+  const member = await conferenceStage('member', () => readMember(req, session));
+  const user = member ? null : await conferenceStage('tenant-user', () => readUser(req, session));
   const identity = member || user;
   if (!identity) throw conferenceError(401, 'Authentication required', 'AUTHENTICATION_REQUIRED');
   const tenantId = member
@@ -22,12 +26,15 @@ export async function conferenceViewer(req, {
   if (!tenantId || tenantId !== session.data.tenantId) {
     throw conferenceError(403, 'Conference access denied', 'CONFERENCE_ACCESS_FORBIDDEN');
   }
-  if (!db) throw conferenceUnavailable();
+  if (!db) throw conferenceUnavailable('database-unavailable');
   if (member) {
     if (!member.role_id) throw conferenceError(403, 'Conference access denied', 'CONFERENCE_ACCESS_FORBIDDEN');
-    const { data: role, error } = await db.from('role').select('id,tenant_id,excluded_features')
-      .eq('tenant_id', tenantId).eq('id', member.role_id).maybeSingle();
-    if (error) throw conferenceUnavailable();
+    const role = await conferenceStage('role', async () => {
+      const { data, error } = await db.from('role').select('id,tenant_id,excluded_features')
+        .eq('tenant_id', tenantId).eq('id', member.role_id).maybeSingle();
+      if (error) throw conferenceUnavailable('read-failed', error);
+      return data;
+    });
     if (!role || role.id !== member.role_id || role.tenant_id !== tenantId ||
         (role.excluded_features !== null && !Array.isArray(role.excluded_features)) ||
         isResourceExcluded([...(role.excluded_features || []),

@@ -3,6 +3,10 @@ import assert from 'node:assert/strict';
 import { build } from 'esbuild';
 import { conferenceFixture, simpleId, complexId, bookingId, complexBookingId, otherBookingId, now } from '../../tests/fixtures/conference.mjs';
 import { conferenceTiming, conferenceInstant, conferenceIsToday, conferenceNext } from './conferenceTiming.js';
+import { createClient } from '@supabase/supabase-js';
+import {
+  conferenceDatabase, conferenceRequest, conferenceStage, logConferenceFailure,
+} from './conferenceDiagnostics.js';
 
 const out = await build({
   entryPoints: ['api/mobile/conference/index.js'], bundle: true, write: false, platform: 'node', format: 'esm',
@@ -169,8 +173,137 @@ test('read/scope errors never become empty or broadened programmes', async () =>
     const f = conferenceFixture(); f.fail = table;
     const res = await request(f);
     assert.equal(res.statusCode, 503, table); assert.equal(res.body.code, 'CONFERENCE_UNAVAILABLE');
+    assert.match(res.headers['Cache-Control'], /private.*no-store/);
+    assert.equal(res.headers.Vary, 'Cookie, Authorization, Host');
+    assert.equal(f.diagnostics.length, 1, table);
+    assert.equal(f.diagnostics[0][1].requestId, res.headers['X-Conference-Request-Id']);
     assert.deepEqual(f.prepared, []);
   }
+});
+
+test('post-authentication projection failures retain the stage and safe SQL code without disclosing provider messages', async () => {
+  const f = conferenceFixture();
+  f.user = { ...f.member, _sessionTenantId: f.member.tenant_id };
+  f.member = null;
+  f.missingColumns = { complex_event_session: ['duration_minutes', 'event_id'] };
+  const res = await request(f);
+  assert.equal(res.statusCode, 503);
+  assert.deepEqual(res.body, {
+    error: 'Conference information could not be verified. Please retry.', code: 'CONFERENCE_UNAVAILABLE',
+  });
+  const detail = f.diagnostics[0][1];
+  assert.equal(detail.stage, 'complex-programme');
+  // The canonical reader tries both supported schemas. Neither may convert a
+  // missing required projection into an empty successful programme.
+  assert.equal(f.calls.filter(c => c.table === 'complex_event_session').length, 2);
+  assert.deepEqual(detail.reads, [{
+    stage: 'complex-programme', table: 'complex_event_session', code: '42703', missingColumn: 'event_id',
+    priorFailures: [{ code: '42703', missingColumn: 'duration_minutes' }],
+  }]);
+  assert.equal(detail.errors[0].reason, 'programme-failed');
+  assert.doesNotMatch(JSON.stringify(res.body), /duration_minutes|42703|complex-programme/);
+  assert.deepEqual(f.prepared, []);
+
+  const sensitive = conferenceFixture();
+  sensitive.fail = 'booking';
+  sensitive.providerError = {
+    code: '42501',
+    message: 'provider-secret delegate@example.invalid Bearer must-never-leak',
+    details: 'attendee_email=delegate@example.invalid token=simple-existing-token',
+    hint: 'https://private-provider.invalid/secret',
+  };
+  assert.equal((await request(sensitive)).statusCode, 503);
+  const log = JSON.stringify(sensitive.diagnostics);
+  assert.doesNotMatch(log, /provider-secret|@|Bearer|must-never-leak|attendee_email|existing-token|https:/);
+  assert.ok(log.includes('42501'));
+  assert.equal(sensitive.diagnostics[0][1].stage, 'simple-bookings');
+});
+
+test('successful compatibility retries are not logged as unresolved failures and requests do not share diagnostic state', async () => {
+  const legacy = conferenceFixture();
+  legacy.missingSnapshot = true;
+  legacy.fail = 'event_agenda_item';
+  const ordinary = conferenceFixture();
+  const [failed, success] = await Promise.all([request(legacy), request(ordinary)]);
+  assert.equal(failed.statusCode, 503);
+  assert.equal(success.statusCode, 200);
+  assert.notEqual(failed.headers['X-Conference-Request-Id'], success.headers['X-Conference-Request-Id']);
+  assert.equal(ordinary.diagnostics.length, 0);
+  assert.equal(legacy.diagnostics.length, 1);
+  assert.equal(legacy.diagnostics[0][1].stage, 'simple-agenda');
+  assert.deepEqual(legacy.diagnostics[0][1].reads.map(r => r.table), ['event_agenda_item']);
+  assert.equal(legacy.diagnostics[0][1].requestId, failed.headers['X-Conference-Request-Id']);
+});
+
+test('diagnostics preserve unexpected session failures, denial behavior and private response headers', async () => {
+  const f = conferenceFixture();
+  f.deps.readSession = async () => {
+    throw Object.assign(new Error('sensitive session details'), {
+      code: 'SESSION_UNAVAILABLE', cause: {
+        code: '42501', message: 'provider-private-secret', cause: { code: 'ENOTFOUND', message: 'private-hostname' },
+      },
+    });
+  };
+  const res = await request(f);
+  assert.equal(res.statusCode, 503);
+  assert.equal(f.diagnostics[0][1].stage, 'session');
+  assert.equal(f.diagnostics[0][1].errors[1].code, '42501');
+  assert.equal(f.diagnostics[0][1].errors[2].code, 'ENOTFOUND');
+  assert.doesNotMatch(JSON.stringify(f.diagnostics), /sensitive session details|provider-private-secret|private-hostname/);
+  const denied = conferenceFixture();
+  denied.session = null;
+  assert.equal((await request(denied)).statusCode, 401);
+  denied.session = { data: { tenantId: 'programme-tenant' } };
+  denied.tables.role[0].excluded_features = ['events.my-tickets'];
+  const forbidden = await request(denied);
+  assert.equal(forbidden.statusCode, 403);
+  assert.match(forbidden.headers['Cache-Control'], /private.*no-store/);
+  assert.equal(forbidden.headers.Vary, 'Cookie, Authorization, Host');
+  assert.equal(denied.diagnostics.length, 0);
+  const unloggable = conferenceFixture();
+  unloggable.fail = 'booking';
+  unloggable.deps.logConferenceFailure = () => { throw new Error('logger unavailable'); };
+  assert.equal((await request(unloggable)).statusCode, 503);
+});
+
+test('diagnostics observe real Supabase query builders without changing transport, filters or schema errors', async () => {
+  const calls = [], logs = [];
+  const db = conferenceDatabase(createClient('https://conference.example.invalid', 'fixture-key', {
+    auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
+    global: { fetch: async (url, init) => {
+      const query = new URL(url);
+      calls.push({ path: query.pathname, params: query.searchParams });
+      assert.equal(init.method, 'GET');
+      return new Response(JSON.stringify({
+        code: '42703', message: 'column complex_event_session.duration_minutes does not exist',
+        details: 'private-provider-message', hint: 'Bearer secret@example.invalid',
+      }), { status: 400, headers: { 'Content-Type': 'application/json' } });
+    } },
+  }));
+  const res = { headers: {}, setHeader(k, v) { this.headers[k] = v; } };
+  await conferenceRequest(res, async () => {
+    try {
+      await conferenceStage('complex-programme', async () => {
+        const result = await db.from('complex_event_session').select('id,duration_minutes')
+          .eq('tenant_id', 'fixture-tenant').in('complex_event_id', ['fixture-event'])
+          .order('id').range(0, 499).abortSignal(new AbortController().signal);
+        assert.equal(result.error.code, '42703');
+        assert.equal(result.error.details, 'private-provider-message');
+        throw new Error('An outer helper discarded the provider error');
+      });
+    } catch (error) {
+      logConferenceFailure(error, (...args) => logs.push(args));
+    }
+  });
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].path, '/rest/v1/complex_event_session');
+  assert.equal(calls[0].params.get('tenant_id'), 'eq.fixture-tenant');
+  assert.equal(calls[0].params.get('complex_event_id'), 'in.(fixture-event)');
+  assert.deepEqual(logs[0][1].reads, [{
+    stage: 'complex-programme', table: 'complex_event_session', code: '42703', missingColumn: 'duration_minutes',
+  }]);
+  assert.equal(logs[0][1].requestId, res.headers['X-Conference-Request-Id']);
+  assert.doesNotMatch(JSON.stringify(logs), /private-provider-message|secret@|fixture-tenant|fixture-event/);
 });
 
 test('agenda is chronological and contextual next-item changes as sessions progress', async () => {
