@@ -1,6 +1,7 @@
 # Mobile agent brief: delegate welcome, tickets and agenda
 
-**Contract: 5 December 2026. Backend implemented and locally tested, not deployed.**
+**Contract: 5 December 2026. Speaker-profile extension implemented; deployment
+and signed-in verification of this extension are separate.**
 Implement in the separate active mobile project, not the retained mobile source
 copy in the main project. No signing, bundle-ID, build or publishing changes.
 
@@ -27,6 +28,54 @@ creates a booking, charges or prints. Repeated successful preparation reuses
 persisted tokens. Never call staff mark/print endpoints from Conference.
 
 All successes wrap the payload in `{ "data": ... }`.
+
+## Speaker profiles (agenda only)
+
+Use the same authenticated `action=agenda` request. No extra speaker request,
+new authentication flow or Check-In Desk permission is required. These are
+additions to the existing `data` envelope; old agenda fields are unchanged.
+
+```ts
+type SpeakerProfile = {
+  id: string;
+  fullName: string;
+  email: string | null;
+  jobTitle: string | null;
+  organisation: string | null;
+  avatarUrl: string | null;
+  biography: string | null; // Plain text; render as native Text, not HTML.
+};
+// data.speakerProfilesV1: boolean
+// data.speakers: SpeakerProfile[]
+// data.event.speakerIds: string[]
+// data.entries[].speakerIds: string[]
+```
+
+Require literal `speakerProfilesV1 === true` before showing speaker controls.
+Missing means an older backend; false means optional speaker discovery failed
+or exceeded its three-second budget. In either case keep agenda/tickets usable.
+Refetching the agenda retries discovery. A successful empty or administratively
+hidden collection returns true with empty arrays, not an error.
+
+Index `data.speakers` by ID. Preserve the order of `speakerIds`, not alphabetical
+order. Event IDs aggregate explicit event assignments and agenda speakers;
+complex-event IDs aggregate only sessions in this delegate's track/day scope.
+An entry's IDs represent that entry alone. A synthetic simple-event card with
+no agenda uses its event-level assignments. Training events use agenda
+assignments, not stale event-level arrays. Never copy the whole event list onto
+each session. Inactive, deleted and cross-tenant speakers are omitted.
+
+Place small horizontally scrolling avatars **below View ticket**, with names,
+initials for missing photos, and an overflow fade/partially visible next avatar.
+Tapping opens full name, email, job title, organisation and biography. Omit
+null fields. Relative avatar paths resolve against the configured API origin.
+Email belongs to this authenticated response; do not fetch it from a public
+speaker catalogue or a staff/member endpoint.
+
+Cache by environment, authenticated viewer, tenant, event type and event ID.
+Clear on logout/tenant change and refetch with the agenda on access changes.
+Respect `speaker_display_mode=hidden`: the backend suppresses all speakers.
+Collapsed/default/expanded modes allow the native horizontal presentation.
 
 ## Shared types
 

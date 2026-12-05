@@ -33,3 +33,14 @@ desk permission on the server as well as navigation, and reflect revocation
 during existing sessions without requiring a native rebuild. Preserve the
 separate active mobile project's ownership of native UI/builds and give its
 agent an early API contract when backend and native work must proceed together.
+
+Speaker email is authorised for the authenticated delegate's event/session
+profile, not for publication in the public speaker catalogue. Complex-event
+speaker aggregates must not reveal speakers from tracks/days absent from that
+delegate's permitted agenda.
+
+**Why:** The owner approved backend work for full native speaker profiles while
+the separate mobile project builds the UI; the existing public profile omits email.
+
+**How to apply:** Keep contact details within attendee-owned agenda access and
+preserve a usable agenda/tickets view when optional speaker discovery fails.

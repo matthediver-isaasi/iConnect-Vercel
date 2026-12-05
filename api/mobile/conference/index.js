@@ -26,7 +26,9 @@ async function handleRequest(req, res, deps) {
       const action = req.query?.action || 'home';
       if (action === 'home') data = await conferenceStage('home', () => conferenceHome(db, viewer, now));
       else if (action === 'agenda') {
-        data = await conferenceStage('agenda', () => conferenceAgenda(db, viewer, req.query.eventType, req.query.eventId, now));
+        data = await conferenceStage('agenda', () => conferenceAgenda(db, viewer, req.query.eventType, req.query.eventId, now, {
+          logFailure: deps.logConferenceFailure,
+        }));
       }
     } else if (req.body?.action === 'prepare-ticket') {
       data = await conferenceStage('prepare-ticket', () => conferencePrepare(db, viewer, req.body.eventType, req.body.bookingId, now, {

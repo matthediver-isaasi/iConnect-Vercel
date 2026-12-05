@@ -48,6 +48,7 @@ authorised POST idempotently prepares missing existing admission identities.
 | `api/mobile/conference/index.js` | Authenticated GET/POST entry point and private error envelope |
 | `api/_lib/conferenceAccess.js` | Fresh session/identity, tenant and My Tickets permission checks |
 | `api/_lib/conferenceService.js` | Owned records, narrow DTOs, agenda composition and QR preparation |
+| `api/_lib/conferenceSpeakers.js` | Optional, bounded event/session speaker enrichment and authenticated profile projection |
 | `api/_lib/conferenceTiming.js` | Event-local days, unambiguous instants, status and next selection |
 | `api/_lib/session.js` | Existing validated cookie/bearer session and lifecycle authority |
 | `api/_lib/viewerBookingMatch.js` | Normalised attendee-email and escaped literal ILIKE patterns |
@@ -157,6 +158,51 @@ identity, event QR settings and current complex track/day scope. Changed or
 missing entitlements cannot disclose an old token through the prepared response.
 
 ---
+
+### Authenticated speaker profiles
+
+The agenda response additionally supplies `speakerProfilesV1`, `speakers`,
+`event.speakerIds` and `entries[].speakerIds`. The native contract and complete
+profile type are in `mobile/CONFERENCE.md`. Each profile contains only `id`,
+`fullName`, `email`, `jobTitle`, `organisation`, `avatarUrl` and `biography`.
+Nullable values are explicit. Biography is plain text with paragraph breaks;
+avatars allow only HTTP(S) and root-relative paths, without embedded credentials.
+
+After existing attendee ownership and track/day scope succeed, we read speaker
+assignments only for the already-authorised agenda entry IDs, constrained again
+by tenant and parent event. For complex events we do not assume a
+`complex_event.speaker_ids` column: the event aggregate derives solely from
+those permitted sessions. Simple events include their explicit parent speakers
+and agenda assignments, except training events, where agenda ownership wins.
+Synthetic simple-event entries inherit parent assignments. Real agenda entries
+never inherit unrelated event speakers.
+
+We preserve authored ID order, deduplicate, batch reads in groups of 100, and use
+the existing complete-page reader. Only active speakers in the same tenant
+resolve. Dangling, invalid and foreign references are omitted. The event
+aggregate and entry lists include only IDs present in the returned dictionary.
+Hidden event-level speaker display produces a successful empty collection;
+collapsed, expanded and unset modes allow the native presentation.
+
+Speaker profiles, including email, are private delegate data under the existing
+agenda ownership checks. This does not change `/api/public/speakers`, expose
+profiles through `home`, grant staff permissions or read linked CRM identities.
+All responses retain private/no-store headers.
+
+Enrichment is optional and has a three-second total deadline with abortable
+queries. Any failed page, schema mismatch, incomplete assignment discovery or
+timeout discards the entire speaker result, logs only the existing redacted
+diagnostics and returns `speakerProfilesV1: false` with empty speaker arrays.
+Agenda, tickets and QR state remain usable. A subsequent agenda read retries
+without any data writes. An empty/hidden but successfully verified list instead
+returns `speakerProfilesV1: true`. No database migration or new endpoint is needed.
+
+```text
+Authenticated own agenda → existing track/day scope → permitted entry IDs
+  → tenant/event-scoped assignments → active tenant-scoped speaker profiles
+    → ordered event/entry IDs + native profile dictionary
+    → optional failure: empty capability result, preserve agenda and tickets
+```
 
 ## Timing and next item
 
@@ -285,6 +331,16 @@ Existing authentication reads are delegated to the shared session layer. No
 table grants, RLS policies, event rows or role configuration are changed here.
 
 ---
+
+### Additional speaker projections
+
+| Table | Additional projection | Boundary |
+|---|---|---|
+| `event` | `id,tenant_id,speaker_display_mode,speaker_ids,is_training` | Current authorised simple event only |
+| `complex_event` | `id,tenant_id,speaker_display_mode` | Current authorised complex event only; no parent speaker-ID column assumed |
+| `event_agenda_item` | `id,tenant_id,event_id,speaker_ids` | Only IDs in the already-loaded simple agenda |
+| `complex_event_session` | `id,tenant_id,complex_event_id,speaker_ids` | Only IDs from the existing track/day-scoped agenda |
+| `speaker` | `id,tenant_id,is_active,full_name,email,job_title,organization,profile_photo_url,biography` | Explicitly assigned IDs, same tenant, active only; internal scope columns removed from DTO |
 
 ## Data flows
 

@@ -29,6 +29,232 @@ async function request(f, query = {}, body) {
   return res;
 }
 
+const speakerId = n => `30000000-0000-4000-8000-${n.toString(16).padStart(12, '0')}`;
+function speakerFixture() {
+  const f = conferenceFixture();
+  f.tables.speaker = [1, 2, 3, 4, 5].map(n => ({
+    id: speakerId(n), tenant_id: f.member.tenant_id, is_active: true,
+    full_name: `Speaker ${n}`, email: `speaker${n}@example.invalid`,
+    job_title: 'Clinical lead', organization: 'Example institute',
+    profile_photo_url: '/avatars/speaker.png',
+    biography: '<p>Research &amp; teaching.</p><p>Second paragraph.</p>',
+    private_notes: 'NEVER-RETURN-INTERNAL-NOTES', member_id: 'NEVER-RETURN-LINKED-MEMBER',
+  }));
+  return f;
+}
+const speakerAgenda = (f, type = 'simple', extra = {}) => request(f, {
+  action: 'agenda', eventType: type, eventId: type === 'simple' ? simpleId : complexId, ...extra,
+});
+
+test('the public speaker catalogue projection remains email-free', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const source = await readFile(new URL('../public/speakers.js', import.meta.url), 'utf8');
+  const projection = source.match(/\.select\(`([\s\S]*?)`\)/)?.[1];
+  assert.ok(projection, 'Review the public projection if the query format changes');
+  assert.doesNotMatch(projection, /\bemail\b/i);
+});
+
+test('speaker profiles follow explicit simple-event and agenda assignments in authored order', async () => {
+  const f = speakerFixture();
+  f.tables.event[0].speaker_ids = [speakerId(2), speakerId(1), speakerId(2)];
+  f.tables.event_agenda_item[0].speaker_ids = [speakerId(3), speakerId(1), 'not-a-uuid'];
+  const res = await speakerAgenda(f);
+  assert.equal(res.statusCode, 200);
+  const data = res.body.data;
+  assert.equal(data.speakerProfilesV1, true);
+  assert.deepEqual(data.event.speakerIds, [speakerId(2), speakerId(1), speakerId(3)]);
+  assert.deepEqual(data.entries[0].speakerIds, [speakerId(3), speakerId(1)]);
+  assert.deepEqual(data.speakers.map(s => s.id), data.event.speakerIds);
+  assert.deepEqual(data.speakers[0], {
+    id: speakerId(2), fullName: 'Speaker 2', email: 'speaker2@example.invalid',
+    jobTitle: 'Clinical lead', organisation: 'Example institute', avatarUrl: '/avatars/speaker.png',
+    biography: 'Research & teaching.\nSecond paragraph.',
+  });
+  assert.doesNotMatch(JSON.stringify(data), /NEVER-RETURN|private_notes|member_id/);
+  assert.match(res.headers['Cache-Control'], /private.*no-store/);
+  assert.deepEqual(f.prepared, []);
+});
+
+test('complex speaker aggregates exclude other days, unpurchased tracks and hidden sessions', async () => {
+  const f = speakerFixture();
+  for (const s of f.tables.complex_event_session) {
+    s.speaker_ids = [speakerId(['hidden', 'a-mon', 'b-tue', 'duplicate'].includes(s.id) ? 5 : 1)];
+  }
+  f.tables.complex_event_session.find(s => s.id === 'a-tue').speaker_ids = [speakerId(2), speakerId(1)];
+  const res = await speakerAgenda(f, 'complex', { speakerIds: speakerId(5), sessionId: 'hidden' });
+  assert.equal(res.statusCode, 200);
+  assert.equal(res.body.data.speakerProfilesV1, true);
+  assert.deepEqual(new Set(res.body.data.event.speakerIds), new Set([speakerId(1), speakerId(2)]));
+  assert.deepEqual(res.body.data.entries.find(e => e.id === 'a-tue').speakerIds, [speakerId(2), speakerId(1)]);
+  assert.doesNotMatch(JSON.stringify(res.body), /Speaker 5|speaker5@example|30000000-0000-4000-8000-000000000005/);
+  assert.ok(f.calls.filter(c => c.table === 'complex_event').every(c => !c.columns.includes('speaker_ids')));
+});
+
+test('inactive, deleted and foreign speakers never resolve through a valid event assignment', async () => {
+  const f = speakerFixture();
+  f.tables.event[0].speaker_ids = [1, 2, 3, 6].map(speakerId);
+  f.tables.speaker[1].is_active = false;
+  f.tables.speaker[2].tenant_id = 'foreign-tenant';
+  const data = (await speakerAgenda(f)).body.data;
+  assert.equal(data.speakerProfilesV1, true);
+  assert.deepEqual(data.event.speakerIds, [speakerId(1)]);
+  assert.deepEqual(data.speakers.map(s => s.id), [speakerId(1)]);
+  assert.doesNotMatch(JSON.stringify(data), /speaker2@example|speaker3@example/);
+});
+
+test('training assignments use agenda ownership, not stale parent speaker arrays', async () => {
+  const f = speakerFixture();
+  f.tables.event[0].is_training = true;
+  f.tables.event[0].speaker_ids = [speakerId(5)];
+  f.tables.event_agenda_item[0].speaker_ids = [speakerId(2)];
+  const data = (await speakerAgenda(f)).body.data;
+  assert.deepEqual(data.event.speakerIds, [speakerId(2)]);
+  assert.deepEqual(data.entries[0].speakerIds, [speakerId(2)]);
+});
+
+test('an event without agenda rows uses its explicit speakers on the synthetic event card', async () => {
+  const f = speakerFixture();
+  f.tables.event[0].speaker_ids = [speakerId(2)];
+  f.tables.event_agenda_item = [];
+  const data = (await speakerAgenda(f)).body.data;
+  assert.equal(data.entries[0].id, `event:${simpleId}`);
+  assert.deepEqual(data.entries[0].speakerIds, [speakerId(2)]);
+});
+
+test('hidden speaker display suppresses every profile without loading the catalogue', async () => {
+  for (const type of ['simple', 'complex']) {
+    const f = speakerFixture();
+    f.tables[type === 'simple' ? 'event' : 'complex_event'][0].speaker_display_mode = 'hidden';
+    f.tables.event[0].speaker_ids = [speakerId(1)];
+    f.tables.complex_event_session.forEach(s => { s.speaker_ids = [speakerId(1)]; });
+    const data = (await speakerAgenda(f, type)).body.data;
+    assert.equal(data.speakerProfilesV1, true);
+    assert.deepEqual(data.speakers, []);
+    assert.deepEqual(data.event.speakerIds, []);
+    assert.ok(data.entries.every(e => e.speakerIds.length === 0));
+    assert.equal(f.calls.some(c => c.table === 'speaker'), false);
+  }
+});
+
+test('empty assignments do not fetch the speaker directory and home never includes speaker email', async () => {
+  const f = speakerFixture();
+  assert.deepEqual((await speakerAgenda(f)).body.data.speakers, []);
+  assert.equal(f.calls.some(c => c.table === 'speaker'), false);
+  f.tables.event[0].speaker_ids = [speakerId(1)];
+  const home = await request(f);
+  assert.equal(home.body.data.speakers, undefined);
+  assert.equal(home.body.data.speakerProfilesV1, undefined);
+  assert.doesNotMatch(JSON.stringify(home.body), /speaker1@example/);
+});
+
+test('speaker failures and missing schema preserve tickets and withdraw the capability without partial profiles', async () => {
+  for (const missingColumn of [false, true]) {
+    const f = speakerFixture();
+    f.tables.event[0].speaker_ids = [speakerId(1)];
+    if (missingColumn) f.missingColumns = { speaker: ['email'] };
+    else { f.fail = 'speaker'; f.providerError = { code: 'PGRST204', message: 'PRIVATE-PROVIDER-ERROR speaker1@example.invalid' }; }
+    const res = await speakerAgenda(f);
+    assert.equal(res.statusCode, 200);
+    assert.equal(res.body.data.speakerProfilesV1, false);
+    assert.deepEqual(res.body.data.speakers, []);
+    assert.deepEqual(res.body.data.event.speakerIds, []);
+    assert.ok(res.body.data.entries.every(e => e.speakerIds.length === 0));
+    assert.equal(res.body.data.tickets[0].bookingId, bookingId);
+    assert.equal(f.diagnostics[0][1].stage, 'agenda-speakers');
+    assert.doesNotMatch(JSON.stringify([res.body, f.diagnostics]), /PRIVATE-PROVIDER|speaker1@example/);
+    f.fail = null; f.missingColumns = {};
+    assert.equal((await speakerAgenda(f)).body.data.speakerProfilesV1, true);
+  }
+});
+
+test('incomplete assignment discovery does not publish a partially verified speaker collection', async () => {
+  const f = speakerFixture();
+  f.tables.event[0].speaker_ids = [speakerId(1)];
+  f.missingColumns = { event_agenda_item: ['speaker_ids'] };
+  const res = await speakerAgenda(f);
+  assert.equal(res.statusCode, 200);
+  assert.equal(res.body.data.speakerProfilesV1, false);
+  assert.deepEqual(res.body.data.speakers, []);
+  assert.equal(res.body.data.entries.length, 1);
+});
+
+test('nullable profiles and unsafe avatar schemes produce a safe native projection', async () => {
+  const f = speakerFixture();
+  f.tables.event[0].speaker_ids = [speakerId(1)];
+  Object.assign(f.tables.speaker[0], {
+    full_name: '', job_title: null, organization: null, email: 'bad@example.invalid\r\nBcc: private@example.invalid',
+    profile_photo_url: 'javascript:alert(1)',
+    biography: '<script>PRIVATE-SCRIPT</script><style>PRIVATE-STYLE</style><p>A &#38; B &#x1F600;</p>',
+  });
+  const speaker = (await speakerAgenda(f)).body.data.speakers[0];
+  assert.deepEqual(speaker, {
+    id: speakerId(1), fullName: 'Speaker', jobTitle: null, organisation: null,
+    email: null, avatarUrl: null, biography: 'A & B 😀',
+  });
+});
+
+test('speaker discovery is batched and never silently truncates a large assignment list', async () => {
+  const f = speakerFixture();
+  const base = f.tables.speaker[0];
+  f.tables.speaker = Array.from({ length: 205 }, (_, n) => ({ ...base, id: speakerId(n + 1) }));
+  f.tables.event[0].speaker_ids = f.tables.speaker.map(s => s.id).reverse();
+  const data = (await speakerAgenda(f)).body.data;
+  assert.equal(data.speakerProfilesV1, true);
+  assert.deepEqual(data.speakers.map(s => s.id), f.tables.event[0].speaker_ids);
+  assert.equal(f.calls.filter(c => c.table === 'speaker').length, 3);
+});
+
+test('failure in a later speaker batch discards profiles already read from earlier batches', async () => {
+  const f = speakerFixture();
+  const base = f.tables.speaker[0];
+  f.tables.speaker = Array.from({ length: 105 }, (_, n) => ({ ...base, id: speakerId(n + 1) }));
+  f.tables.event[0].speaker_ids = f.tables.speaker.map(s => s.id);
+  const from = f.db.from.bind(f.db);
+  let speakerReads = 0;
+  f.db.from = table => {
+    const q = from(table);
+    if (table === 'speaker' && ++speakerReads === 2) {
+      q.then = (resolve, reject) => Promise.resolve({ data: null, error: { code: 'PGRST204' } }).then(resolve, reject);
+    }
+    return q;
+  };
+  const data = (await speakerAgenda(f)).body.data;
+  assert.equal(speakerReads, 2);
+  assert.equal(data.speakerProfilesV1, false);
+  assert.deepEqual(data.speakers, []);
+  assert.deepEqual(data.event.speakerIds, []);
+  assert.equal(data.tickets[0].bookingId, bookingId);
+});
+
+test('revoked, purchaser-only and foreign-event access is denied before reading speaker profiles', async () => {
+  for (const change of [
+    f => { f.session = null; },
+    f => { f.tables.role[0].excluded_features = ['events.my-tickets']; },
+    f => { f.tables.booking[0].attendee_email = 'another-attendee@example.invalid'; },
+    f => { f.tables.event[0].tenant_id = 'foreign-tenant'; },
+    f => { f.tables.booking[0].status = 'cancelled'; },
+  ]) {
+    const f = speakerFixture(); change(f);
+    assert.ok([401, 403, 404].includes((await speakerAgenda(f)).statusCode));
+    assert.equal(f.calls.some(c => c.table === 'speaker'), false);
+  }
+});
+
+test('a stalled speaker provider cannot indefinitely block an otherwise usable agenda', { timeout: 10000 }, async () => {
+  const f = speakerFixture();
+  f.tables.event[0].speaker_ids = [speakerId(1)];
+  const from = f.db.from.bind(f.db);
+  f.db.from = table => {
+    const q = from(table);
+    if (table === 'speaker') q.then = () => new Promise(() => {});
+    return q;
+  };
+  const res = await speakerAgenda(f);
+  assert.equal(res.statusCode, 200);
+  assert.equal(res.body.data.speakerProfilesV1, false);
+  assert.equal(res.body.data.tickets[0].bookingId, bookingId);
+});
+
 test('delegate home uses attendee ownership, not purchaser identity, and returns only safe projections', async () => {
   const f = conferenceFixture();
   f.tables.booking.push(

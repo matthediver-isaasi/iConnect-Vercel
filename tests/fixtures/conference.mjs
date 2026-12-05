@@ -44,6 +44,7 @@ export function conferenceFixture() {
     const filters = [], orders = [];
     const q = {
       select(value) { columns = value; return q; },
+      abortSignal() { return q; },
       eq(key, value) { filters.push(row => row[key] === value); return q; },
       in(key, values) { filters.push(row => values.includes(row[key])); return q; },
       ilike(key, pattern) {

@@ -2,6 +2,7 @@ import { resolveBookingSessions } from './complexTicketScope.js';
 import { normalizeEmail } from './viewerBookingMatch.js';
 import { ownAttendeeQuery, conferenceError, conferenceUnavailable } from './conferenceAccess.js';
 import { conferenceStage } from './conferenceDiagnostics.js';
+import { conferenceSpeakers } from './conferenceSpeakers.js';
 import {
   conferenceTiming, conferenceTimezone, conferenceIsToday, conferenceOrder, conferenceNext,
 } from './conferenceTiming.js';
@@ -220,7 +221,7 @@ export async function conferenceHome(db, viewer, now) {
   };
 }
 
-export async function conferenceAgenda(db, viewer, type, eventId, now) {
+export async function conferenceAgenda(db, viewer, type, eventId, now, { logFailure } = {}) {
   conferenceScope(type, eventId);
   const bookings = (await conferenceOwnBookings(db, viewer, type, { eventId })).filter(eligible);
   if (!bookings.length) throw missing();
@@ -235,7 +236,13 @@ export async function conferenceAgenda(db, viewer, type, eventId, now) {
     ({ entries, tracks } = scopedEntries(bookings, scope, event, now));
     tickets = complexTickets(bookings, events, scope, await tokenMap(db, viewer, bookings), now);
   }
-  return { conferenceV1: true, serverTime: now.toISOString(), event: event.summary, tracks, entries, tickets };
+  const profiles = await conferenceSpeakers(db, viewer, { type, eventId, entries }, { readRows: conferenceRows, logFailure });
+  return {
+    conferenceV1: true, serverTime: now.toISOString(),
+    event: { ...event.summary, speakerIds: profiles.eventSpeakerIds },
+    tracks, entries: entries.map(entry => ({ ...entry, speakerIds: profiles.entrySpeakerIds.get(entry.id) || [] })),
+    tickets, speakerProfilesV1: profiles.speakerProfilesV1, speakers: profiles.speakers,
+  };
 }
 
 export async function conferencePrepare(db, viewer, type, bookingId, now, { ensureSimple, ensureComplex }) {

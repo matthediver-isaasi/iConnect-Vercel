@@ -4,14 +4,14 @@ import { randomUUID } from 'node:crypto';
 const requests = new AsyncLocalStorage();
 const errorStages = new WeakMap();
 const tables = new Set([
-  'role', 'booking', 'complex_event_booking', 'event', 'complex_event',
+  'role', 'booking', 'complex_event_booking', 'event', 'complex_event', 'speaker',
   'event_agenda_item', 'complex_event_session', 'complex_event_session_track',
   'complex_event_ticket_class', 'complex_event_track', 'complex_event_session_checkin',
 ]);
 const stages = new Set([
   'session', 'member', 'tenant-user', 'role', 'home', 'agenda', 'prepare-ticket',
   'simple-bookings', 'complex-bookings', 'simple-events', 'complex-events',
-  'complex-programme', 'complex-tokens', 'simple-agenda',
+  'complex-programme', 'complex-tokens', 'simple-agenda', 'agenda-speakers',
 ]);
 const reasons = new Set([
   'database-unavailable', 'read-failed', 'invalid-rows', 'invalid-row-identity',
