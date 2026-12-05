@@ -8,6 +8,7 @@ import path from "node:path";
 import QRCode from "qrcode";
 
 test("dashboard QR displays each existing token without marking attendance", async (t) => {
+  const css = execFileSync("node", ["node_modules/tailwindcss/lib/cli.js", "-i", "client/src/index.css"], { maxBuffer: 12 * 1024 * 1024 }).toString();
   const mocks = {
     access: `export const useMemberAccess = () => ({ isAccessReady: true, isFeatureExcluded: () => false, memberInfo: { tenant_id: 'fixture' } });`,
     realtime: `
@@ -22,7 +23,7 @@ test("dashboard QR displays each existing token without marking attendance", asy
         });
       };
     `,
-    printing: `export const usePrintStationSelection = () => ({ config: { settings: { enabled: false }, stations: [] }, state: 'ready' });`,
+    printing: `export const usePrintStationSelection = () => ({ config: { settings: { enabled: true, allowReprints: true }, stations: [] }, state: 'ready' });`,
   };
   const result = await build({
     stdin: {
@@ -53,7 +54,7 @@ test("dashboard QR displays each existing token without marking attendance", asy
     headless: true, args: ["--no-sandbox", "--disable-dev-shm-usage"],
   });
   t.after(() => browser.close());
-  for (const viewport of [{ width: 1280, height: 900 }, { width: 390, height: 844 }]) {
+  for (const viewport of [{ width: 1280, height: 900 }, { width: 1024, height: 900 }, { width: 390, height: 844 }]) {
     await t.test(`${viewport.width}px: simple and session-specific codes, retry and close`, async () => {
       const page = await browser.newPage({ viewport });
       await page.clock.install({ time: new Date("2026-12-05T12:00:00Z") });
@@ -95,12 +96,16 @@ test("dashboard QR displays each existing token without marking attendance", asy
             json: { data: { attendeeBadgesV1: true, canManage: true } },
           });
           const complex = url.searchParams.get("eventType") === "complex";
-          const person = { first_name: "Sam", last_name: "Fixture", email: "sam@example.invalid", booking_reference: "TEST-123", badge: false };
+          const person = { bookingId: "fixture-booking", first_name: "Sam", last_name: "Fixture", email: "sam@example.invalid", booking_reference: "TEST-123", badge: false };
           const response = { json: { data: { attendees: complex ? [
             { ...person, token: "session-one", session_title: "Morning session" },
             { ...person, token: "session-two", session_title: "Afternoon session", checked_in_at: "2026-12-04T08:00:00Z" },
           ] : [
             { ...person, token: "simple-token", checked_in_at: checkedIn ? "2026-12-04T08:00:00Z" : null },
+            { ...person, bookingId: "long-booking", first_name: "Long", last_name: "Details", email: "long@example.invalid",
+              token: "long-token", booking_reference: "OOE-" + "1234567890".repeat(15),
+              ticket_class_name: "University Member full conference plus accommodation at Fitzpatrick Castle " + "LongTicketName".repeat(12),
+              badge: true, badgeJob: { id: "fixture-job", status: "printed" } },
             { ...person, first_name: "Missing", token: null },
           ], tracks: [], sessions: [] } } };
           if (holdNextDashboard) {
@@ -115,6 +120,7 @@ test("dashboard QR displays each existing token without marking attendance", asy
       });
       try {
         await page.goto("http://dashboard.example.test/EventCheckInDashboard");
+        await page.addStyleTag({ content: css });
         await page.addScriptTag({ content: result.outputFiles[0].text });
         await page.getByRole("heading", { name: "Today’s Events", exact: true }).waitFor();
         assert.equal(await page.getByTestId("input-search").count(), 0, "Initial view only selects an event");
@@ -155,6 +161,20 @@ test("dashboard QR displays each existing token without marking attendance", asy
         await page.getByTestId("button-today-event-simple").click();
         const qrButton = page.getByTestId("button-checkin-qr-simple-token");
         await qrButton.waitFor();
+        await page.getByTestId("button-edit-attendee-badge-long-booking").waitFor();
+        await page.getByTestId("button-reprint-badge-long-token").waitFor();
+        for (const token of ["simple-token", "long-token"]) {
+          const row = await page.getByTestId(`row-attendee-${token}`).boundingBox();
+          const actions = await page.getByTestId(`actions-attendee-${token}`).boundingBox();
+          const details = await page.getByTestId(`row-attendee-${token}`).locator(":scope > div").first().boundingBox();
+          assert.ok(actions.x >= row.x && actions.x + actions.width <= row.x + row.width + 1, "Actions stay within the attendee card");
+          if (viewport.width >= 1024) {
+            assert.ok(actions.x >= details.x + details.width - 1, `Actions stay beside ${token} even with long text`);
+          } else {
+            assert.ok(actions.y >= details.y + details.height - 1, "Narrow screens consistently place actions beneath details");
+          }
+        }
+        assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, "Long references do not create horizontal page overflow");
         assert.equal(await picker.isVisible(), false, "Event list is a separate view");
         assert.equal(await page.getByTestId("text-selected-event").innerText(), "Simple fixture");
         await page.getByTestId("link-back-event-list").waitFor();

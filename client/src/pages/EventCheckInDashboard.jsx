@@ -628,7 +628,7 @@ export default function EventCheckInDashboard() {
                 {attendees.map((a) => (
                   <div
                     key={a.token || `${a.bookingId}-${a.sessionId || ""}`}
-                    className={`flex flex-wrap items-center justify-between gap-3 rounded-md border p-3 transition-colors ${
+                    className={`grid min-w-0 grid-cols-1 items-center gap-3 rounded-md border p-3 transition-colors lg:grid-cols-[minmax(0,1fr)_auto] ${
                       a.checked_in_at
                         ? "border-green-200 bg-green-50 dark:border-green-900 dark:bg-green-950/30"
                         : "bg-card"
@@ -654,16 +654,16 @@ export default function EventCheckInDashboard() {
                           {getInitials(a.first_name, a.last_name, a.email)}
                         </AvatarFallback>
                       </Avatar>
-                      <div className="min-w-0">
-                        <div className="font-medium truncate">
+                      <div className="min-w-0 flex-1">
+                        <div className="font-medium truncate" title={[a.first_name, a.last_name].filter(Boolean).join(" ") || a.email}>
                           {[a.first_name, a.last_name].filter(Boolean).join(" ") || a.email}
                         </div>
-                        <div className="text-xs text-muted-foreground truncate">
+                        <div className="text-xs text-muted-foreground [overflow-wrap:anywhere]">
                           {a.email}
                           {a.booking_reference ? ` · ${a.booking_reference}` : ""}
                         </div>
                         {a.ticket_class_name && (
-                          <div className="text-xs text-muted-foreground truncate" data-testid={`text-ticket-${a.token}`}>
+                          <div className="text-xs text-muted-foreground [overflow-wrap:anywhere]" data-testid={`text-ticket-${a.token}`}>
                             Ticket: {a.ticket_class_name}
                           </div>
                         )}
@@ -734,7 +734,7 @@ export default function EventCheckInDashboard() {
                         )}
                       </div>
                     </div>
-                    <div className="flex flex-wrap items-center justify-end gap-2">
+                    <div className="flex min-w-0 flex-wrap items-center justify-end gap-2 lg:max-w-xl" data-testid={`actions-attendee-${a.token}`}>
                       {printEnabled && a.badge !== false && (a.badgeJob || a.checked_in_at) && (
                         <div className="flex items-center gap-1" data-testid={`badge-print-${a.token}`}>
                           {a.badgeJob ? (
