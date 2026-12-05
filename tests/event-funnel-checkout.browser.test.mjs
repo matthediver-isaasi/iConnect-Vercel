@@ -14,9 +14,14 @@ before(async()=>{
     import Checkout from './client/src/components/booking/EventFunnelCheckoutSlot.jsx';
     import {funnelLeaveHook,funnelPaymentStarted} from './client/src/lib/eventFunnelLeaveGuard.mjs';
     window.__leave={hook:id=>funnelLeaveHook(id),started:id=>funnelPaymentStarted(id)};
-    const snapshot=window.__snapshot||{session:{id:'${id}',revision:2,state:'held',journey:{checkoutNow:true}}};
-    createRoot(document.getElementById('root')).render(<QueryClientProvider client={new QueryClient()}><Checkout snapshot={snapshot}
-      checkoutEligibility={{allowed:true,canSubmitNow:()=>true}} change={async()=>{}} refresh={async()=>{}}/></QueryClientProvider>);
+    function Journey(){
+      const [snapshot,setSnapshot]=React.useState(JSON.parse(sessionStorage.getItem('fixture-route')||'null')||window.__snapshot
+        ||{session:{id:'${id}',revision:2,state:'held',journey:{checkoutNow:true}}});
+      window.__advance=snapshot=>{sessionStorage.setItem('fixture-route',JSON.stringify(snapshot));setSnapshot(snapshot);};
+      return <Checkout snapshot={snapshot} checkoutEligibility={{allowed:true,canSubmitNow:()=>true}}
+        change={async()=>{}} refresh={async()=>{}}/>;
+    }
+    createRoot(document.getElementById('root')).render(<QueryClientProvider client={new QueryClient()}><Journey/></QueryClientProvider>);
   `},bundle:true,write:false,outdir:'out',format:'esm',jsx:'automatic',
     alias:{'@':path.resolve('client/src')},plugins:[{name:'isolated-funding-and-provider-ui',setup(b){
       b.onResolve({filter:/EventFunnelCheckout(Funding|Payment)$/},args=>({path:args.path,namespace:'fixture'}));
@@ -29,6 +34,30 @@ before(async()=>{
       let raw='';for await(const part of req)raw+=part;
       const body=JSON.parse(raw);fixture.requests.push(body);
       res.setHeader('Content-Type','application/json');
+      if(fixture.sequential){
+        const phase=fixture.phase||0,revision=phase?4:2,amount=phase?27000:29600;
+        const line={nodeId:phase?'dinner':'source',ticketId:phase?'D':'A',quantity:1,
+          eventTitle:phase?'Dinner':'Conference',amountMinor:amount,payableMinor:amount,trainingFundMinor:0,voucherMinor:0};
+        if(body.action==='summary')return res.end(JSON.stringify({revision,currency:'GBP',totalMinor:amount,
+          atCheckout:true,checkoutStage:phase?null:{id:'pay',name:'Company checkout'},lines:[line],
+          customers:[{kind:'member',id:phase?'final-payer':'stage-payer',name:phase?'Final buyer':'Stage buyer',
+            invoicingAddress:{source:'structured',address:{invoicing_address_line1:'12 Fixture Road',invoicing_city:'Leeds',
+              invoicing_postal_code:'LS1 1AA',invoicing_country:'United Kingdom'}}}],memberFunding:true,
+          paymentMethods:['account'],trainingFund:{enabled:false},order:fixture.orders?.[phase]||null}));
+        if(body.action==='quote')return res.end(JSON.stringify({revision,currency:'GBP',payableMinor:amount,
+          paymentMethod:'account',paymentMethods:['account'],trainingFundMinor:0,voucherMinor:0,discountMinor:0,lines:[line]}));
+        if(body.action==='prepare'){
+          fixture.orders??=[];
+          assert.equal(fixture.orders[phase],undefined,'no duplicate order');
+          const order={id:phase?'00000000-0000-4000-8000-000000000004':orderId,
+            state:'confirmed',paymentMethod:'account',currency:'GBP',payableMinor:amount};
+          fixture.orders[phase]=order;
+          if(phase&&fixture.loseFinalResponse){fixture.loseFinalResponse=false;res.statusCode=503;
+            return res.end(JSON.stringify({error:'Isolated lost prepare response'}));}
+          return res.end(JSON.stringify({order}));
+        }
+        if(body.action==='status')return res.end(JSON.stringify({orderId:body.orderId,state:'confirmed'}));
+      }
       if(body.action==='summary'&&fixture.summary) return res.end(JSON.stringify({revision:2,customers:[],memberFunding:false,
         trainingFund:{enabled:false},order:fixture.order,...fixture.summary}));
       if(body.action==='summary') return res.end(JSON.stringify({revision:2,currency:'GBP',totalMinor:0,paymentMethods:['free'],
@@ -63,11 +92,16 @@ before(async()=>{
       let data='';for await(const chunk of req)data+=chunk;
       const body=JSON.parse(data);fixture.invoiceRequests??=[];fixture.invoiceRequests.push(body);
       if(fixture.invoiceFailure){res.statusCode=503;return res.end('{}');}
+      if(fixture.invoiceState)return res.end(JSON.stringify(fixture.invoiceState));
       if(body.action==='list'&&fixture.invoicesPending>0){fixture.invoicesPending--;res.setHeader('Content-Type','application/json');
         return res.end(JSON.stringify({state:'pending',invoices:[{id:'00000000-0000-4000-8000-000000000003',number:null,status:'processing',available:false}],
           email:{to:'finance@example.test',state:'pending'}}));}
       if(body.action==='download'){res.setHeader('Content-Type','application/pdf');return res.end('%PDF-1.4 fixture');}
       res.setHeader('Content-Type','application/json');
+      if(fixture.sequential)return res.end(JSON.stringify({state:'delivered',
+        invoices:[{id:body.orderId===orderId?'00000000-0000-4000-8000-000000000003':'00000000-0000-4000-8000-000000000005',
+          number:body.orderId===orderId?'INV-STAGE':'INV-FINAL',status:'complete',available:true}],
+        email:{to:body.orderId===orderId?'company@example.test':'attendee@example.test',state:'sent'}}));
       return res.end(JSON.stringify({state:'delivered',invoices:[{id:'00000000-0000-4000-8000-000000000003',
         number:'INV-FIXTURE',status:'complete',available:true}],email:{to:'finance@example.test',state:'sent'}}));
     }
@@ -156,6 +190,68 @@ test('an invoice list failure can be checked again without affecting the booking
   assert.equal(fixture.requests.filter(r=>r.action==='prepare').length,1);
   await page.close();
 });
+
+test('one mounted stage-to-final invoiced journey survives ambiguous preparation, reload, unavailable status and delayed delivery',async()=>{
+  const page=await open(false,{sequential:true},{script:snap=>{window.__snapshot=snap;},arg:stageSnapshot});
+  await page.getByTestId('event-funnel-submit').click();
+  await page.getByRole('button',{name:'Download invoice'}).waitFor();
+  const first=structuredClone(fixture.orders[0]);
+  fixture.phase=1;
+  await page.evaluate(snap=>window.__advance(snap),{session:{id,revision:4,state:'held',journey:{checkoutNow:true}},route:{checkoutStageId:null}});
+  await page.getByTestId('event-funnel-total').filter({hasText:'£270.00'}).waitFor();
+  fixture.invoiceFailure=true;fixture.loseFinalResponse=true;
+  await page.getByTestId('event-funnel-submit').click();
+  await page.getByRole('button',{name:'Check invoices again'}).waitFor();
+  const finalId=fixture.orders[1].id;
+  await page.reload();
+  await page.getByRole('button',{name:'Check invoices again'}).waitFor();
+  assert.match(await page.getByTestId('event-funnel-order-panel').innerText(),new RegExp(finalId));
+  fixture.invoiceFailure=false;fixture.invoicesPending=1;
+  await page.getByRole('button',{name:'Check invoices again'}).click();
+  await page.locator('[data-status="preparing"]').waitFor();
+  await page.getByRole('button',{name:'Download invoice'}).waitFor();
+  await page.getByRole('button',{name:'Download invoice'}).click();
+  await page.waitForFunction(()=>true);
+  assert.equal(fixture.invoiceRequests.at(-1).orderId,finalId);
+  assert.equal(fixture.requests.filter(r=>r.action==='prepare').length,2);
+  assert.deepEqual(fixture.requests.filter(r=>r.action==='prepare').map(r=>[r.command.expectedRevision,r.command.customer.id]),[
+    [2,'stage-payer'],[4,'final-payer'],
+  ]);
+  assert.deepEqual(fixture.orders[0],first);
+  const fences=await page.evaluate(()=>Object.fromEntries(Object.entries(sessionStorage)));
+  assert.equal(fences[`event-funnel-checkout-attempt:${id}:pay`],`order:${orderId}`);
+  assert.equal(fences[`event-funnel-checkout-attempt:${id}`],`order:${finalId}`);
+  await page.close();
+});
+
+test('review-required and unknown email outcomes never promise issuance or another send',async()=>{
+  for(const email of ['pending','unconfirmed']){
+    const page=await open(false,{invoiceState:{state:'needs_review',invoices:[],email:{to:'finance@example.test',state:email}}});
+    await page.getByTestId('event-funnel-submit').click();
+    await page.getByTestId('event-funnel-invoices-review').waitFor();
+    assert.equal(await page.locator('[data-status="preparing"]').count(),0);
+    assert.equal(await page.getByTestId('event-funnel-invoices-email').count(),0);
+    assert.equal(await page.getByRole('button',{name:'Download invoice'}).count(),0);
+    await page.getByRole('button',{name:'Check invoices again'}).click();
+    assert.equal(fixture.requests.filter(r=>r.action==='prepare').length,1);
+    assert.ok(fixture.invoiceRequests.every(r=>r.action==='list'));
+    await page.close();
+  }
+});
+
+test('email-only delay has a bounded wait and safe rechecking',async()=>{
+  const page=await open(false,{invoiceState:{state:'running',invoices:[{id:'invoice',number:'INV',status:'complete',available:true}],
+    email:{to:'finance@example.test',state:'pending'}}});
+  await page.clock.install();
+  await page.getByTestId('event-funnel-submit').click();
+  await page.getByTestId('event-funnel-invoices-email').waitFor();
+  await page.clock.fastForward(181000);
+  await page.getByRole('button',{name:'Check invoices again'}).waitFor();
+  assert.match(await page.getByTestId('event-funnel-invoices-helper').innerText(),/email delivery is taking longer/);
+  assert.equal(await page.getByRole('button',{name:'Download invoice'}).count(),1);
+  assert.equal(await page.getByText('Emailed to',{exact:false}).count(),0);
+  await page.close();
+});
 test('closed activation never presents confirmation',async()=>{
   const page=await open(true);
   await page.getByTestId('event-funnel-submit').click();
@@ -221,6 +317,21 @@ test('an unverified attempt stored in the browser is recovered after reload, nev
     arg:[`event-funnel-checkout-attempt:${id}`,`uncertain:${orderId}`]});
   await page.getByRole('heading',{name:'Recover your original submission'}).waitFor();
   assert.equal(await page.getByTestId('event-funnel-submit').isDisabled(),true);
+  assert.equal(fixture.requests.filter(r=>r.action==='prepare').length,0);
+  await page.close();
+});
+test('a remembered original order rejects a different summary without replacing its payment fence',async()=>{
+  const page=await open(false,{order:{id:'00000000-0000-4000-8000-000000000004',state:'confirmed'}},
+    {script:([key,value])=>sessionStorage.setItem(key,value),
+      arg:[`event-funnel-checkout-attempt:${id}`,`uncertain:${orderId}`]});
+  await page.getByTestId('event-funnel-checkout-error').waitFor();
+  assert.match(await page.getByTestId('event-funnel-checkout-error').innerText(),/original checkout does not match/);
+  assert.equal(await page.getByTestId('event-funnel-order-panel').count(),0);
+  assert.equal(await page.evaluate(key=>sessionStorage.getItem(key),`event-funnel-checkout-attempt:${id}`),`uncertain:${orderId}`);
+  // The bound order remains explicitly checkable even if summary is stale.
+  await page.getByRole('button',{name:'Check original checkout',exact:true}).click();
+  await page.getByTestId('event-funnel-order-panel').waitFor();
+  assert.ok(fixture.requests.filter(r=>r.action==='status').every(r=>r.orderId===orderId));
   assert.equal(fixture.requests.filter(r=>r.action==='prepare').length,0);
   await page.close();
 });

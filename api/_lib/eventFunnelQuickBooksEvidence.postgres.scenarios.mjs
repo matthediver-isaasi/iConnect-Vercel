@@ -65,7 +65,7 @@ export async function exerciseFunnelQuickBooksEvidence({db,sql}) {
     p_tenant:original.tenant_id,p_order:original.order_id,p_token:token,p_key:key});
   assert.ifError(handoff.error);
   let writes=0;
-  const processed=await processAccountingRequest({db:adapter,requestId:handoff.data.requestId,deadlineAt:Date.now()+20000,
+  const processed=await processAccountingRequest({db:adapter,requestId:handoff.data.requestId,deadlineAt:Date.now()+60000,
     adapters:async(_row,{beforeRequest})=>({
       assertBinding:row=>assertAccountingEventSource({db:adapter,row}),
       prepare:row=>prepareAccountingEventSource({db:adapter,row,transport}),

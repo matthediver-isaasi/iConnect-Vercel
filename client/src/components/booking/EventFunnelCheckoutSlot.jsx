@@ -219,8 +219,9 @@ function OwnedCheckout({ snapshot, change, refresh, checkoutEligibility, expired
   async function checkOriginal() {
     setReview(null);
     setMessage('');
-    if (order) await checkout.status();
-    else await checkout.reload();
+    // Status can use an order-bound attempt even when the active-order
+    // summary omits it (for example after a lost response or a stale read).
+    await checkout.status();
     await refresh();
   }
   changeRef.current = changePaymentMethod;

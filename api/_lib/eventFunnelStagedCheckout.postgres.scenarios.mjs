@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
+import {exerciseSequentialInvoices} from './eventFunnelSequentialInvoices.postgres.scenarios.mjs';
 
 // Mid-journey checkout: the company pays for the conference ticket, then the
 // attendee pays separately for the linked dinner, as two independent orders.
@@ -103,6 +104,7 @@ export async function exerciseFunnelStagedCheckout({ db, uuid, tenant, member, s
   assert.equal((await db.query('SELECT count(*)::int n FROM event_funnel_settled_line WHERE session_id=$1', [plain])).rows[0].n, 0);
   assert.equal((await db.query('SELECT event_funnel_staged_checkout_ready() r')).rows[0].r, true);
 
+  await exerciseSequentialInvoices({db,uuid,tenant,member,open,prepare,conference,dinner,purchaser});
   await exerciseStagedReversals({ db, uuid, tenant, session, conference, dinner, first, second, b1, b2, open, apply, line, terms, prepare, finalize, sql });
 }
 

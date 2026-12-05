@@ -102,7 +102,8 @@ export async function exerciseFunnelQuickBooks({db,connect,sql}) {
     },
   });
   const processRequest=input=>processAccountingRequest({...input,adapters});
-  const delivery=()=>deliverFunnelQuickBooks({db:client,job,key:invoice.key,deadlineAt:Date.now()+20000,processRequest});
+  // Leave headroom above the shared queue's 20s write-start floor.
+  const delivery=()=>deliverFunnelQuickBooks({db:client,job,key:invoice.key,deadlineAt:Date.now()+60000,processRequest});
   assert.equal((await delivery()).status,'pending');
   assert.equal(invoiceWrites,1);assert.equal(paymentWrites,0);
   await db.query('RESET ROLE');

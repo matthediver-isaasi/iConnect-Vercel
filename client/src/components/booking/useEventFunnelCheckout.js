@@ -111,6 +111,10 @@ export function useEventFunnelCheckout(sessionId, revision, refresh, canSubmitNo
   const readSummary = useCallback(async () => {
     const data = await loadSummary();
     if (mounted.current) {
+      const originalId = orderRef.current?.id || attemptOrderId(fenceRef.current);
+      if (data.order && originalId && data.order.id !== originalId) {
+        throw new Error('The original checkout does not match the latest reservation. Its safety record has been retained; do not submit or pay again.');
+      }
       allowResume(null);
       summaryRef.current = data;
       setSummary(data);
@@ -118,11 +122,16 @@ export function useEventFunnelCheckout(sessionId, revision, refresh, canSubmitNo
       if (data.order) {
         const changed = orderRef.current?.id !== data.order.id || orderRef.current?.state !== data.order.state;
         adoptOrder(data.order);
+        // A lost prepare response initially leaves only "preparing". Once an
+        // owned summary recovers its order, retain that exact ID across reloads
+        // instead of leaving recovery dependent on whichever order is current.
+        // Never downgrade an uncertain/submitted payment fence.
+        if (fenceRef.current === 'preparing') remember(`order:${data.order.id}`);
         if (changed) await refreshRef.current?.();
       }
     }
     return data;
-  }, [loadSummary, adoptOrder, allowResume]);
+  }, [loadSummary, adoptOrder, allowResume, remember]);
 
   const run = useCallback(async (name, task) => {
     if (lock.current || !mounted.current) return null;
@@ -146,7 +155,7 @@ export function useEventFunnelCheckout(sessionId, revision, refresh, canSubmitNo
     if (cardSubmittingRef.current) return null;
     allowResume(null);
     const current = orderRef.current;
-    if (!current) {
+    if (!current && !attemptOrderId(fenceRef.current)) {
       const data = await readSummary();
       // An active-order summary excludes ended orders. A fence still carries
       // the original ID across reload, allowing authoritative terminal checks.
