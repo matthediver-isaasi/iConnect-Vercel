@@ -7,6 +7,7 @@ import EventFunnelCheckoutSlot from './EventFunnelCheckoutSlot';
 import EventFunnelMembershipOffer from './EventFunnelMembershipOffer';
 import { safeAddonImageUrl } from './addonPresentation.mjs';
 import FunnelStepFallback from './FunnelStepFallback';
+import FunnelTicketPrice from './FunnelTicketPrice';
 import { readEventFunnelOffer } from '@/hooks/useEventFunnelEntry';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -24,13 +25,6 @@ const sanitize = html => DOMPurify.sanitize(html, {
   ALLOWED_TAGS: FUNNEL_PRESENTATION_TAGS, ALLOWED_ATTR: FUNNEL_PRESENTATION_ATTRS,
   ALLOW_DATA_ATTR: false, ALLOW_ARIA_ATTR: false,
 });
-const price = ticket => {
-  const amount = Number(ticket.price) || 0;
-  if (ticket.is_free || amount === 0) return 'Free';
-  const currency = typeof ticket.currency === 'string' && ticket.currency ? ticket.currency.toUpperCase() : 'GBP';
-  try { return new Intl.NumberFormat('en-GB', { style: 'currency', currency }).format(amount); }
-  catch { return `£${amount.toFixed(2)}`; }
-};
 const attendeeName = attendee => `${attendee.first_name || attendee.firstName || ''} ${attendee.last_name || attendee.lastName || ''}`.trim()
   || attendee.email || 'Attendee';
 
@@ -203,7 +197,7 @@ function StepOffer({ snapshot, node, change, disabled, canMutateOffer, requestEr
                   {ticket.description && <p className="text-sm text-slate-600">{ticket.description}</p>}
                 </div>
               </div>
-              <span className="shrink-0 font-semibold">{soldOut ? 'Sold out' : price(ticket)}</span>
+              <FunnelTicketPrice ticket={ticket} soldOut={soldOut} />
             </div>
             {!soldOut && pool.length > 0 && <div className="mt-3 space-y-2">
               {pool.length > 1 && <p className="text-xs font-medium uppercase tracking-wide text-slate-500">Add for</p>}

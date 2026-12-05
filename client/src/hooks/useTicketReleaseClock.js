@@ -1,10 +1,13 @@
 import { useEffect, useMemo, useState } from 'react';
 
-// Wake precisely at the next release (including schedules beyond the browser's
+// Wake precisely at the next release, close or live price deadline (including schedules beyond the browser's
 // maximum timeout), and reconcile after sleep/backgrounding or clock changes.
 export function useTicketReleaseClock(tickets = []) {
   const [nowMs, setNowMs] = useState(() => Date.now());
-  const scheduleKey = JSON.stringify(tickets.flatMap(ticket => [ticket?.release_at || null, ticket?.close_at || null]));
+  const scheduleKey = JSON.stringify(tickets.flatMap(ticket => [
+    ticket?.release_at || null, ticket?.close_at || null,
+    ticket?.early_bird_enabled && !ticket?.is_free ? ticket?.early_bird_deadline || null : null,
+  ]));
 
   useEffect(() => {
     let timer;

@@ -7,6 +7,7 @@
     "node": "24.x"
   },
   "scripts": {
+    "test:event-funnel-early-bird": "node scripts/run-isolated-tests.mjs node --test api/_lib/eventFunnelEarlyBird.test.mjs api/_lib/eventFunnelPublic.test.mjs api/_lib/eventFunnelCommercial.test.mjs api/_lib/eventFunnelCheckout.test.mjs && node scripts/run-isolated-tests.mjs node --import tsx --test client/src/hooks/useTicketReleaseClock.test.jsx && node --test tests/event-funnel-in-page.browser.test.mjs tests/event-funnel-addon-modal.browser.test.mjs tests/event-funnel-ticket-routing.browser.test.mjs",
     "test:sales-invoice-documents": "node scripts/run-isolated-tests.mjs node --test api/_lib/salesInvoiceDocument.test.mjs api/_lib/salesInvoiceScheduleRoute.test.mjs api/_lib/salesInvoiceSchedule.test.mjs api/form-submission-invoice/formSubmissionInvoice.test.mjs && node --test client/src/components/sales/InvoiceDocumentActions.browser.test.mjs client/src/components/sales/InvoiceSchedulesPanel.browser.test.mjs",
     "test:booking-reference:browser": "node --test tests/booking-reference.browser.test.mjs",
     "test:event-email-ticket-audiences": "node scripts/test-event-email-ticket-audiences.mjs",

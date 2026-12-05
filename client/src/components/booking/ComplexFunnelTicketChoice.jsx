@@ -8,7 +8,7 @@ import AttendeeOptionsSelector from '@/components/booking/AttendeeOptionsSelecto
 import RegistrationAssociationField from '@/components/booking/RegistrationAssociationField';
 import { useOwnedEventReservation } from '@/contexts/EventReservationContext';
 import { useUnifiedBookingCapability } from '@/hooks/useUnifiedBookingCapability';
-import { getEffectiveTicketPrice } from '@/lib/ticketPricing';
+import FunnelTicketPrice from './FunnelTicketPrice';
 import { ticketMemberPolicy } from '@/utils/publicTicketMembers';
 import { ticketReleaseMessage } from '../../../../shared/ticketRelease.js';
 import {
@@ -70,7 +70,6 @@ export default function ComplexFunnelTicketChoice({
       <legend className="mb-2 text-sm font-medium">Choose your ticket</legend>
       {tickets.map(ticket => {
         const id = String(ticket.id);
-        const price = getEffectiveTicketPrice(ticket);
         const restricted = isRestricted(ticket);
         const soldOut = isSoldOut(ticket);
         const blocked = isReleaseBlocked(ticket);
@@ -86,7 +85,6 @@ export default function ComplexFunnelTicketChoice({
               {ticket.name}
               {restricted && <Badge variant="secondary" className="bg-slate-100 text-xs text-slate-600">
                 <Lock className="mr-1 h-3 w-3" />{memberInfo ? 'Not available to you' : 'Members only'}</Badge>}
-              {price.isEarlyBird && <Badge variant="secondary" className="border-warning/30 bg-warning/10 text-xs text-warning">Early Bird</Badge>}
               {soldOut && <Badge variant="destructive" className="text-xs">Sold Out</Badge>}
             </span>
             {blocked && <span className="mt-1 block text-xs text-slate-600" role="status">{ticketReleaseMessage(ticket)}</span>}
@@ -95,10 +93,7 @@ export default function ComplexFunnelTicketChoice({
               {remaining <= 5 ? `Only ${remaining} left` : `${remaining} available`}</span>}
             {renderTrackAccess?.(ticket)}
           </span>
-          <span className="shrink-0 text-right">
-            <span className="block text-base font-semibold text-slate-900">{price.price === 0 ? 'Free' : `£${price.price.toFixed(2)}`}</span>
-            {price.isEarlyBird && <span className="block text-xs text-slate-400 line-through">£{price.standardPrice.toFixed(2)}</span>}
-          </span>
+          <FunnelTicketPrice ticket={ticket} />
         </label>;
       })}
       {tickets.length === 0 && <p className="text-center text-sm text-slate-500">No tickets are currently available.</p>}

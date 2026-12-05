@@ -5,12 +5,13 @@ export function getEffectiveTicketPrice(ticketClass) {
   }
 
   const now = new Date();
-  const standardPrice = Number(ticketClass.price) || 0;
+  const standardPrice = ticketClass.is_free ? 0 : Number(ticketClass.price) || 0;
 
   if (
     !ticketClass.is_free &&
     ticketClass.early_bird_enabled &&
     ticketClass.early_bird_price != null &&
+    Number.isFinite(Number(ticketClass.early_bird_price)) &&
     Number(ticketClass.early_bird_price) > 0 &&
     ticketClass.early_bird_deadline
   ) {
@@ -26,4 +27,11 @@ export function getEffectiveTicketPrice(ticketClass) {
   }
 
   return { price: standardPrice, isEarlyBird: false, earlyBirdDeadline: null, standardPrice };
+}
+
+export function formatTicketPrice(amount, currency = 'GBP') {
+  if (amount === 0) return 'Free';
+  const code = typeof currency === 'string' && currency ? currency.toUpperCase() : 'GBP';
+  try { return new Intl.NumberFormat('en-GB', { style: 'currency', currency: code }).format(amount); }
+  catch { return `£${amount.toFixed(2)}`; }
 }

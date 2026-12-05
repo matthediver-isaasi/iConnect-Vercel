@@ -50,7 +50,7 @@ import { publicClient } from "@/api/publicClient";
 import { computeComplexEventDayInfo } from "@/lib/complexEventDays";
 import { supabase } from "@/api/supabaseClient";
 import { getFocalPointStyle } from "@/components/FocalPointPicker";
-import { getEffectiveTicketPrice } from "@/lib/ticketPricing";
+import { getEffectiveTicketPrice, formatTicketPrice } from "@/lib/ticketPricing";
 import { getTbcBookingReplacement, isTbcReplacementDisplayActive } from "@/lib/tbcBookingReplacement.mjs";
 import TbcAttendeeControls from "@/components/booking/TbcAttendeeControls.jsx";
 import { Link, useParams } from "react-router-dom";
@@ -216,7 +216,7 @@ function ScheduleTicketsDialog({ scope, onOpenChange, tickets, tracks, timezone 
                       {tc.description && <p className="text-xs text-slate-500 mt-0.5">{tc.description}</p>}
                     </div>
                     <div className="text-sm font-semibold text-slate-900 shrink-0">
-                      {tcPrice.price === 0 ? 'Free' : `\u00a3${tcPrice.price.toFixed(2)}`}
+                      {formatTicketPrice(tcPrice.price, tc.currency)}
                     </div>
                   </div>
                   <TicketScopeBadges ticket={tc} tracks={tracks} />
@@ -1011,7 +1011,7 @@ function BookingSection({ event, sessions, memberInfo, organizationInfo, memberG
           discountInfo: di || null
         };
       });
-  }, [cart, allocationContext]);
+  }, [cart, allocationContext, releaseNowMs]);
 
   const grandTotal = useMemo(() => {
     return cartItems.reduce((sum, item) => sum + item.subtotal, 0);
@@ -1263,11 +1263,12 @@ function BookingSection({ event, sessions, memberInfo, organizationInfo, memberG
               {!tbcReplacementActive && (
                 <div className="flex flex-col items-end gap-1.5 shrink-0">
                   <div className="text-base font-semibold text-slate-900">
-                    {allocationContext?.ticketTypeId === String(tc.id) ? <Badge className="bg-emerald-600">Covered by allocation</Badge> : (tcPrice.price === 0 ? 'Free' : `\u00a3${tcPrice.price.toFixed(2)}`)}
+                    {allocationContext?.ticketTypeId === String(tc.id) ? <Badge className="bg-emerald-600">Covered by allocation</Badge> : formatTicketPrice(tcPrice.price, tc.currency)}
                   </div>
                   {tcPrice.isEarlyBird && (
                     <div className="text-xs text-slate-400 line-through">
-                      {'\u00a3'}{tcPrice.standardPrice.toFixed(2)}
+                      <span className="sr-only">Standard price </span>
+                      <del>{formatTicketPrice(tcPrice.standardPrice, tc.currency)}</del>
                     </div>
                   )}
                 </div>
@@ -1431,11 +1432,12 @@ function BookingSection({ event, sessions, memberInfo, organizationInfo, memberG
                       </div>
                       <div className="flex flex-col items-end gap-1.5 shrink-0">
                         <div className="text-base font-semibold text-slate-900">
-                          {tcPrice.price === 0 ? 'Free' : `\u00a3${tcPrice.price.toFixed(2)}`}
+                          {formatTicketPrice(tcPrice.price, tc.currency)}
                         </div>
                         {tcPrice.isEarlyBird && (
                           <div className="text-xs text-slate-400 line-through">
-                            {'\u00a3'}{tcPrice.standardPrice.toFixed(2)}
+                            <span className="sr-only">Standard price </span>
+                            <del>{formatTicketPrice(tcPrice.standardPrice, tc.currency)}</del>
                           </div>
                         )}
                       </div>

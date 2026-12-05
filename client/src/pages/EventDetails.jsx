@@ -34,7 +34,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/u
 import { Avatar, AvatarImage, AvatarFallback } from "@/components/ui/avatar";
 import { Tooltip, TooltipContent, TooltipTrigger, TooltipProvider } from "@/components/ui/tooltip";
 import { Calendar, MapPin, Clock, Users, ArrowLeft, Ticket, Plus, Loader2, Video, AlertTriangle, PoundSterling, User, Mic, ChevronRight, ChevronDown, ChevronUp, X, Lock, FileText, LogIn, Bird, ExternalLink } from "lucide-react";
-import { getEffectiveTicketPrice } from "@/lib/ticketPricing";
+import { getEffectiveTicketPrice, formatTicketPrice } from "@/lib/ticketPricing";
 import { getTbcBookingReplacement, isTbcReplacementDisplayActive, resolveTbcCtaLabel } from "@/lib/tbcBookingReplacement.mjs";
 import EarlyBirdCountdown from "@/components/EarlyBirdCountdown";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -886,6 +886,8 @@ export function EventDetailsExperience({
           id: String(tc.id || `ticket-${Date.now()}-${Math.random().toString(36).substring(2, 7)}`),
           name: String(tc.name || 'Ticket'),
           price: Number(tc.price) || 0,
+          is_free: Boolean(tc.is_free),
+          currency: tc.currency,
           release_at: tc.release_at ?? null,
           release_timezone: tc.release_timezone ?? null,
           close_at: tc.close_at ?? null,
@@ -2895,13 +2897,12 @@ export function EventDetailsExperience({
                           {!tbcBookingReplacementActive && (
                             <div className="flex flex-col items-end flex-shrink-0">
                               <div className={`flex items-center gap-1 text-lg font-semibold ${purchasable ? 'text-slate-900' : 'text-slate-500'}`}>
-                                <PoundSterling className="h-4 w-4" />
-                                {tcPricing.price.toFixed(2)}
+                                {formatTicketPrice(tcPricing.price, tc.currency)}
                               </div>
                               {tcPricing.isEarlyBird && (
                                 <div className="flex items-center gap-1 text-sm text-slate-400 line-through">
-                                  <PoundSterling className="h-3 w-3" />
-                                  {(Number(tc.price) || 0).toFixed(2)}
+                                  <span className="sr-only">Standard price </span>
+                                  <del>{formatTicketPrice(tcPricing.standardPrice, tc.currency)}</del>
                                 </div>
                               )}
                             </div>
@@ -2983,12 +2984,12 @@ export function EventDetailsExperience({
                         {!tbcBookingReplacementActive && (
                           <div className="flex flex-col items-end flex-shrink-0">
                             <div className={`flex items-center gap-1 text-lg font-semibold ${purchasable ? 'text-slate-900' : 'text-slate-500'}`}>
-                              {allocationMode ? <Badge className="bg-emerald-600">Covered by allocation</Badge> : <><PoundSterling className="h-4 w-4" />{singlePricing.price.toFixed(2)}</>}
+                              {allocationMode ? <Badge className="bg-emerald-600">Covered by allocation</Badge> : formatTicketPrice(singlePricing.price, displayTicket.currency)}
                             </div>
                             {singlePricing.isEarlyBird && (
                               <div className="flex items-center gap-1 text-sm text-slate-400 line-through">
-                                <PoundSterling className="h-3 w-3" />
-                                {(Number(displayTicket.price) || 0).toFixed(2)}
+                                <span className="sr-only">Standard price </span>
+                                <del>{formatTicketPrice(singlePricing.standardPrice, displayTicket.currency)}</del>
                               </div>
                             )}
                           </div>
