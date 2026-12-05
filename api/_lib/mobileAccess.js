@@ -1,0 +1,106 @@
+import { supabase } from './database.js';
+import { getSession } from './session.js';
+import { getTenantContext } from './tenantContext.js';
+import { isResourceExcluded } from './roleVisibility.js';
+
+export const MOBILE_CHECKIN_FEATURE = 'events.mobile-checkin-desk';
+export const MOBILE_CHECKIN_DENIED = 'MOBILE_CHECKIN_DESK_FORBIDDEN';
+
+export function mobileAccessHeaders(res) {
+  res.setHeader('Cache-Control', 'private, no-store, must-revalidate');
+  res.setHeader('Vary', 'Cookie, Authorization, Host');
+}
+
+function unavailable() {
+  return Object.assign(new Error('Mobile access could not be verified'), { status: 503 });
+}
+
+async function readOne(query) {
+  const { data, error } = await query.maybeSingle();
+  if (error) throw unavailable();
+  return data;
+}
+
+/** No session, role, member exclusion or permission result is cached. */
+export async function loadMobileAccess(req, {
+  db = supabase, readSession = getSession, readContext = getTenantContext,
+  session, context,
+} = {}) {
+  session ??= await readSession(req);
+  if (!session?.data) throw Object.assign(new Error('Authentication required'), { status: 401 });
+  context ??= await readContext(req);
+  if (!context?.isAuthenticated) throw Object.assign(new Error('Authentication required'), { status: 401 });
+  if (context.tenantMismatch || !context.tenantId ||
+      context.tenantId !== session.data.tenantId) {
+    throw Object.assign(new Error('Invalid tenant context'), { status: 403 });
+  }
+  if (!db) throw unavailable();
+
+  // Exclusion-based RBAC otherwise treats an unknown new permission as allowed.
+  // Require its installed, active, correctly placed registration before granting.
+  const leaf = await readOne(db.from('role_access_item')
+    .select('id,item_type,parent_id,is_active').eq('item_key', MOBILE_CHECKIN_FEATURE));
+  let configured = false;
+  if (leaf?.is_active === true && leaf.item_type === 'page' && leaf.parent_id) {
+    const parent = await readOne(db.from('role_access_item')
+      .select('id,item_key,item_type,is_active').eq('id', leaf.parent_id));
+    configured = parent?.item_key === 'events' &&
+      parent.item_type === 'module' && parent.is_active === true;
+  }
+
+  let allowed = false;
+  if (configured) {
+    // Only freshly validated tenant-user authority retains the existing bypass.
+    // Member-role admins must still pass the dedicated capability below.
+    if (context.tenantUserId) {
+      allowed = true;
+    } else if (context.roleId) {
+      const role = await readOne(db.from('role').select('id,tenant_id,excluded_features')
+        .eq('id', context.roleId).eq('tenant_id', context.tenantId));
+      if (role && role.tenant_id === context.tenantId && role.id === context.roleId &&
+          (role.excluded_features === null || Array.isArray(role.excluded_features))) {
+        const exclusions = [
+          ...(role.excluded_features || []),
+          ...(Array.isArray(context.memberExcludedFeatures) ? context.memberExcludedFeatures : []),
+        ];
+        allowed = !isResourceExcluded(exclusions, MOBILE_CHECKIN_FEATURE) &&
+          !isResourceExcluded(exclusions, 'events.event-checkin');
+      }
+    }
+  }
+  return {
+    mobileAccessV1: true,
+    tenantId: context.tenantId,
+    permissions: { mobileCheckInDesk: allowed },
+    destinations: { checkInDesk: allowed, conference: true },
+    ...(!allowed ? { reason: configured ? 'permission_denied' : 'setup_required' } : {}),
+  };
+}
+
+export function sendMobileAccessError(res, err) {
+  const status = [401, 403].includes(err?.status) ? err.status : 503;
+  return res.status(status).json({
+    error: status === 503 ? 'Mobile access could not be verified. Please retry.' : err.message,
+    code: status === 503 ? 'MOBILE_ACCESS_UNAVAILABLE' :
+      status === 401 ? 'AUTHENTICATION_REQUIRED' : 'MOBILE_ACCESS_TENANT_FORBIDDEN',
+  });
+}
+
+/** Additional bearer-only gate; existing web and action-specific gates remain. */
+export async function requireMobileCheckinDesk(req, res, context, deps = {}) {
+  mobileAccessHeaders(res);
+  try {
+    const session = await (deps.readSession || getSession)(req);
+    if (!session?.data) throw Object.assign(new Error('Authentication required'), { status: 401 });
+    if (session.data.authMethod !== 'bearer') return true;
+    const access = await loadMobileAccess(req, { ...deps, session, context });
+    if (access.permissions.mobileCheckInDesk === true) return true;
+    res.status(403).json({
+      error: 'Mobile Check-In Desk access required',
+      code: MOBILE_CHECKIN_DENIED,
+    });
+  } catch (error) {
+    sendMobileAccessError(res, error);
+  }
+  return false;
+}

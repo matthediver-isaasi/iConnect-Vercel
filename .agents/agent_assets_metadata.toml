@@ -2259,3 +2259,17 @@ mtime_ms = 1796410375203
 storage_uri = "gcs://replit-rams-assets-picard/rams/assets/repl:51721687-13aa-4a89-b774-fd4b2602af8d/fadc36d5-e2b6-4f63-b8a6-364ffa13dd09/0edc2d78-2feb-4a6b-bb48-c6dc8b88eeab"
 storage_version_token = "1796410587408720"
 content_type = "text/markdown"
+
+[[outputs]]
+id = "sJh5UT-9zefqgDgHd__vf"
+uri = "file://mobile/MOBILE-ACCESS.md"
+type = "text"
+title = "Mobile RBAC implementation brief"
+description = "Finalised standalone brief for the mobile agent. Backend code is locally tested; DEST migration and deployment remain pending."
+logical_id = "5d84e1f3-c745-4c0b-b221-635ac48aeb9a"
+content_hash = "sha256:9f764d1fa99ce5c08fea1d3f4373dd710a592afa5e191c0cb0971128a72b103b"
+size = 6340
+mtime_ms = 1796471240726
+storage_uri = "gcs://replit-rams-assets-picard/rams/assets/repl:51721687-13aa-4a89-b774-fd4b2602af8d/5d84e1f3-c745-4c0b-b221-635ac48aeb9a/f8552ed7-b579-4dd7-bf67-8b23e4c274a0"
+storage_version_token = "1796471265151765"
+content_type = "text/markdown"

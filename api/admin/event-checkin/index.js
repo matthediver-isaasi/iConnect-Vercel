@@ -18,6 +18,7 @@ import { latestAttendeeJobsByBooking } from '../../_lib/printStations.js';
 import { checkinAnalytics, isAnalyticsRequest, setAnalyticsHeaders } from '../../_lib/checkinAnalytics.js';
 import { createCheckinBadges } from '../../_lib/checkinBadges.js';
 import { listCheckinEvents } from '../../_lib/checkinEventList.js';
+import { requireMobileCheckinDesk, mobileAccessHeaders } from '../../_lib/mobileAccess.js';
 
 /** Best-effort: badge status must never break the attendance dashboard. */
 async function badgeJobsFor(context, eventType, bookingIds) {
@@ -51,7 +52,7 @@ async function authorize(req, res) {
     res.status(403).json({ error: 'Access denied' });
     return null;
   }
-  const allowed = await hasFeatureAccess(context.roleId, FEATURE_ID);
+  const allowed = await hasFeatureAccess(context.roleId, FEATURE_ID, context.memberExcludedFeatures || []);
   if (!allowed) {
     res.status(403).json({ error: 'Access denied' });
     return null;
@@ -102,12 +103,14 @@ function tokenInTenant(resolved, context) {
 }
 
 export default async function handler(req, res) {
+  mobileAccessHeaders(res);
   const analyticsRequested = isAnalyticsRequest(req);
   if (analyticsRequested) setAnalyticsHeaders(res);
-  const context = await authorize(req, res);
-  if (!context) return;
 
   try {
+    const context = await authorize(req, res);
+    if (!context) return;
+    if (!await requireMobileCheckinDesk(req, res, context)) return;
     if (req.method === 'GET') {
       const action = (req.query.action || '').toString();
       if (action.startsWith('badge-')) return await checkinBadges(action, req, res, context);
@@ -205,6 +208,9 @@ export default async function handler(req, res) {
     res.status(405).json({ error: 'Method not allowed' });
   } catch (err) {
     console.error('[event-checkin] Error:', err.message);
+    if (err?.code === 'SESSION_UNAVAILABLE') {
+      return res.status(503).json({ error: 'Session verification unavailable. Please retry.', code: 'MOBILE_ACCESS_UNAVAILABLE' });
+    }
     res.status(500).json({ error: 'Internal server error' });
   }
 }

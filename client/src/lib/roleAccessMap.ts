@@ -125,6 +125,10 @@ export const ROLE_ACCESS_MAP: Module[] = [
         label: "Event Check-In"
       },
       {
+        id: "events.mobile-checkin-desk",
+        label: "Mobile Check-In Desk"
+      },
+      {
         id: "events.badge-templates",
         label: "Badge Templates"
       },

@@ -63,10 +63,12 @@ async function endpointFixture() {
   const output=await build({
     entryPoints:['api/admin/event-checkin/index.js'],bundle:true,write:false,platform:'node',format:'esm',
     plugins:[{name:'analytics-boundaries',setup(plugin){
-      plugin.onResolve({filter:/\/_lib\/(database|tenantContext|checkinService|checkinPrint|checkinBadges|printStations)\.js$/},
+      plugin.onResolve({filter:/\/_lib\/(database|tenantContext|checkinService|checkinPrint|checkinBadges|printStations|mobileAccess)\.js$/},
         args=>({path:args.path.match(/([^/]+)\.js$/)[1],namespace:'fixture'}));
       plugin.onLoad({filter:/.*/,namespace:'fixture'},args=>{
         const code={
+          mobileAccess:`export const requireMobileCheckinDesk=async()=>true;
+            export const mobileAccessHeaders=()=>{};`,
           database:`export const supabase={rpc:async(...args)=>{const f=globalThis.__checkinAnalyticsFixture;f.calls.push(['rpc',...args]);return f.rpcResult;},
             from:()=>{throw new Error('Analytics entered dashboard/attendee reads');}};`,
           tenantContext:`export const getTenantContext=async(req)=>{const f=globalThis.__checkinAnalyticsFixture;f.calls.push(['auth',req.headers]);return f.context;};

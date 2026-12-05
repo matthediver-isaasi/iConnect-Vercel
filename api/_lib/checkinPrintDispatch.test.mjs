@@ -13,10 +13,13 @@ test('preview dispatch keeps staff authorization and never marks attendance; mar
   const output = await build({
     entryPoints: ['api/admin/event-checkin/index.js'], bundle: true, write: false, platform: 'node', format: 'esm',
     plugins: [{ name: 'badge-preview-boundaries', setup(plugin) {
-      plugin.onResolve({ filter: /\/_lib\/(database|tenantContext|checkinService|checkinPrint|printStations|checkinBadges)\.js$/ },
+      plugin.onResolve({ filter: /\/_lib\/(database|tenantContext|checkinService|checkinPrint|printStations|checkinBadges|mobileAccess)\.js$/ },
         args => ({ path: args.path.match(/([^/]+)\.js$/)[1], namespace: 'fixture' }));
       plugin.onLoad({ filter: /.*/, namespace: 'fixture' }, args => {
         const code = {
+          // Full mobile admission/revocation is covered in mobileAccess.test.mjs.
+          mobileAccess: `export const requireMobileCheckinDesk=async()=>true;
+            export const mobileAccessHeaders=()=>{};`,
           database: `export const supabase={from(){throw new Error('Unexpected DB access');}};`,
           tenantContext: `export const getTenantContext=async()=>globalThis.__badgePreviewDispatch.context;
             export const hasAdminAccess=async()=>false;
