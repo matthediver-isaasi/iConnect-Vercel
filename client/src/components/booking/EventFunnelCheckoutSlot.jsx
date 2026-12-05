@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import EventFunnelInvoices from './EventFunnelInvoices';
 import { ArrowLeftRight, CreditCard, PoundSterling, Receipt, ShieldCheck } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -12,6 +12,8 @@ import { checkoutTerminal, useEventFunnelCheckout } from './useEventFunnelChecko
 import { markFunnelPaymentStarted, releaseFunnelReservation, setFunnelLeaveHook } from '@/lib/eventFunnelLeaveGuard.mjs';
 import './EventReservationIntegration.css';
 import './EventFunnelCheckout.css';
+import FunnelBookingProgress from './FunnelBookingProgress';
+import { funnelBookingInProgress } from '@/lib/eventFunnelBookingProgress.mjs';
 
 const methodNames = { card: 'Card', account: 'Invoice to account', public_invoice_po: 'Invoice / PO', free: 'No payment required' };
 const methodLabels = { card: 'Pay by Credit/Debit Card', account: 'Pay by Invoice', public_invoice_po: 'Invoice / PO' };
@@ -61,7 +63,7 @@ export function EventFunnelCheckoutSlot(props) {
   return <OwnedCheckout key={`${props.snapshot.session.id}:${props.snapshot.route?.checkoutStageId || 'final'}`} {...props} />;
 }
 
-function OwnedCheckout({ snapshot, change, refresh, checkoutEligibility, expired = false, billingDrafts }) {
+function OwnedCheckout({ snapshot, change, refresh, checkoutEligibility, expired = false, billingDrafts, onBookingProgressChange }) {
   const eligibilityRef = useRef(checkoutEligibility);
   eligibilityRef.current = checkoutEligibility;
   const canSubmitNow = () => eligibilityRef.current?.allowed === true
@@ -80,6 +82,13 @@ function OwnedCheckout({ snapshot, change, refresh, checkoutEligibility, expired
   const [quotedMethods, setQuotedMethods] = useState(null);
   const [message, setMessage] = useState('');
   const [finalizing, setFinalizing] = useState(false);
+  const bookingInProgress = funnelBookingInProgress({
+    order, finalizing, cardSubmitting: checkout.cardSubmitting, busy, payment: checkout.payment, error,
+  });
+  useLayoutEffect(() => {
+    onBookingProgressChange?.(billingKey, bookingInProgress);
+    return () => onBookingProgressChange?.(billingKey, false);
+  }, [onBookingProgressChange, billingKey, bookingInProgress]);
   const confirmationLock = useRef(false);
   const initialized = useRef(false);
   const draftVersion = useRef(0);
@@ -282,6 +291,7 @@ function OwnedCheckout({ snapshot, change, refresh, checkoutEligibility, expired
   return <section className="event-funnel-checkout" aria-labelledby="reservation-checkout-heading"
     data-testid="event-funnel-checkout" data-session-state={snapshot.session.state}
     data-checkout-eligible={eligible} aria-busy={blocked}>
+    {!onBookingProgressChange && <FunnelBookingProgress active={bookingInProgress} local />}
     <header>
       <div className="flex items-center gap-2"><ShieldCheck size={19} aria-hidden="true" />
         <h3 id="reservation-checkout-heading">{confirmed ? 'Booking confirmed' : order && !quiet && cardAwaitingDetails ? 'Payment'

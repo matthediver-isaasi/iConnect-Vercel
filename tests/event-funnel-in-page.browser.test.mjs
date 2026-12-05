@@ -24,6 +24,8 @@ before(async () => {
         {id:'source',type:'source',event,ticketIds:['A'],requires:[],accept:'extra'},
         {id:'extra',type:params.has('event')?'event':'addon',event,ticketIds:['B','C'],requires:['source'],accept:'checkout',skip:'checkout',
           presentation:{heading:'Join our workshop',imageUrl:'/banner.svg',bodyHtml:'<p><strong>Hands-on learning</strong><script>window.injected=true</script></p>'}},
+        ...(params.has('sequence') ? [{id:'next',type:'event',event:{id:'conference',kind:'simple'},
+          presentation:{heading:'Next event',bodyHtml:'<p>Choose a further event</p>'}}] : []),
         {id:'checkout',type:'checkout'}
       ];
       const sourceAnswers={purchaser:{first_name:'Pat',last_name:'Buyer',email:'pat@example.org'},terms_accepted:true,terms_content:'T',
@@ -53,13 +55,14 @@ before(async () => {
             setRequestError({code:'INCOMPATIBLE_COMPANY',message:'These events use different payment or accounting accounts.'});
             return null;
           }
-          setRequestError(null);setStep('checkout');setRevision(v=>v+1);return {ok:true};
+          setRequestError(null);setStep(params.has('sequence')&&step==='extra'?'next':'checkout');setRevision(v=>v+1);return {ok:true};
         }
         return <main><h1>Spring Meeting</h1><InPageBody snapshot={snapshot} change={change} refresh={()=>{}} pending={false}
           frozen={false} expired={false} blocked={false} canMutateOffer={()=>true} checkoutEligibility={{allowed:true}}
           requestError={requestError} onExit={()=>{}}/></main>;
       }
-      createRoot(document.getElementById('root')).render(<QueryClientProvider client={new QueryClient({defaultOptions:{queries:{retry:false}}})}>
+      const client=new QueryClient({defaultOptions:{queries:{retry:false}}});window.fixtureQueryClient=client;
+      createRoot(document.getElementById('root')).render(<QueryClientProvider client={client}>
         {params.has('entry')?<EntryApp/>:<App/>}</QueryClientProvider>);
     ` },
     bundle: true, write: false, format: 'esm', outdir: 'out', jsx: 'automatic',
@@ -71,8 +74,17 @@ before(async () => {
       b.onResolve({ filter: /\/(AttendeeOptionsSelector|RegistrationAssociationField)$/ }, () => ({ path: 'empty', namespace: 'fixture' }));
       b.onResolve({ filter: /pages\/(EventDetails|ComplexEventDetail)$/ }, () => ({ path: 'eventpage', namespace: 'fixture' }));
       b.onLoad({ filter: /.*/, namespace: 'fixture' }, ({ path: name }) => ({ loader: 'jsx', resolveDir: process.cwd(),
-        contents: name === 'eventpage' ? `function Page({eventId,funnelStepPanel}){return <div data-testid="full-event" data-event={eventId}>
-            <section data-testid="full-event-content">Full event page</section><aside>{funnelStepPanel}</aside></div>;}
+        contents: name === 'eventpage' ? `import {useQuery} from '@tanstack/react-query';
+          function Page({eventId,funnelStepPanel}){
+            const detail=useQuery({queryKey:['fixture-step-details',eventId],
+              queryFn:()=>fetch('/step-details/'+eventId).then(r=>r.json())});
+            const speakers=useQuery({queryKey:['event-speakers',detail.data?.speakerIds||[]],
+              enabled:!!detail.data,queryFn:()=>fetch('/step-speakers').then(r=>r.json())});
+            return <div data-testid="full-event" data-event={eventId}>
+            <section data-testid="full-event-content">Full event page</section>
+            {detail.data&&<section data-testid="loaded-agenda" style={{height:160}}>Loaded agenda</section>}
+            {speakers.data&&<section data-testid="loaded-speakers" style={{height:100}}>Loaded speakers</section>}
+            <aside>{funnelStepPanel}</aside></div>;}
           export const EventDetailsExperience=Page;export const ComplexEventDetailExperience=Page;`
           : name === 'entry' ? `export async function readEventFunnelOffer(session,node){return (await fetch('/offer/'+node)).json();}
             export const useEventFunnelEntry=()=>({});export const startEventFunnel=()=>{throw Error('Unexpected start')};`
@@ -85,6 +97,12 @@ before(async () => {
   const css = output.outputFiles.filter(file => file.path.endsWith('.css')).map(file => file.text).join('\n');
   server = createServer((req, res) => {
     if (req.url === '/app.js') { res.setHeader('Content-Type', 'text/javascript'); res.end(js); return; }
+    if (req.url.startsWith('/step-details/')) {
+      res.setHeader('Content-Type', 'application/json'); res.end(JSON.stringify({ speakerIds: ['fixture-speaker'] })); return;
+    }
+    if (req.url === '/step-speakers') {
+      res.setHeader('Content-Type', 'application/json'); res.end(JSON.stringify([{ name: 'Fixture speaker' }])); return;
+    }
     if (req.url === '/banner.svg') { res.setHeader('Content-Type', 'image/svg+xml');
       res.end('<svg xmlns="http://www.w3.org/2000/svg" width="600" height="200"><rect width="600" height="200" fill="#cce5e1"/></svg>'); return; }
     if (req.url.startsWith('/offer/')) {
@@ -266,4 +284,80 @@ test('a further event step shows the step intro above the full event page, with 
   await page.getByTestId('cart').waitFor();
   assert.deepEqual((await page.evaluate(() => window.calls))[0].tickets, [{ id: 'B', quantity: 1 }]);
   await page.close();
+});
+
+test('add-on content waits for both offer data and its image, then reveals together', async () => {
+  const page = await browser.newPage({ viewport: { width: 1200, height: 900 } });
+  let releaseOffer, releaseImage;
+  const offer = new Promise(resolve => { releaseOffer = resolve; });
+  const image = new Promise(resolve => { releaseImage = resolve; });
+  await page.route('**/offer/extra', async route => { await offer; await route.continue().catch(() => {}); });
+  await page.route('**/banner.svg', async route => { await image; await route.continue().catch(() => {}); });
+  try {
+    await page.goto(origin, { waitUntil: 'domcontentloaded' });
+    const dialog = page.getByTestId('journey-step-dialog');
+    await dialog.getByText('Loading your options…').waitFor();
+    const before = await dialog.boundingBox();
+    assert.equal(await dialog.getByRole('heading', { name: 'Join our workshop' }).isVisible(), false);
+    releaseOffer();
+    await dialog.getByTestId('journey-step-ticket-B').waitFor({ state: 'attached' });
+    assert.equal(await dialog.getByTestId('journey-step-ticket-B').isVisible(), false);
+    assert.equal(await dialog.getByTestId('funnel-step-reveal').getAttribute('data-ready'), 'false');
+    const during = await dialog.boundingBox();
+    assert.ok(Math.abs(before.height - during.height) < 1, 'offer response must not resize the loading modal');
+    releaseImage();
+    await dialog.locator('[data-testid="funnel-step-reveal"][data-ready="true"]').waitFor();
+    assert.equal(await dialog.getByTestId('journey-step-ticket-B').isVisible(), true);
+    assert.equal(await dialog.getByRole('heading', { name: 'Join our workshop' }).isVisible(), true);
+  } finally { releaseOffer(); releaseImage(); await page.close(); }
+});
+
+test('further event waits for dependent agenda and speakers without waiting for unrelated background requests', async () => {
+  const page = await browser.newPage();
+  let releaseDetails, releaseSpeakers;
+  const details = new Promise(resolve => { releaseDetails = resolve; });
+  const speakers = new Promise(resolve => { releaseSpeakers = resolve; });
+  await page.route('**/step-details/conference', async route => { await details; await route.continue().catch(() => {}); });
+  await page.route('**/step-speakers', async route => { await speakers; await route.continue().catch(() => {}); });
+  try {
+    await page.goto(origin + '/?event=1');
+    const dialog = page.getByTestId('journey-step-dialog');
+    await dialog.getByTestId('full-event').waitFor({ state: 'attached' });
+    await page.evaluate(() => { void window.fixtureQueryClient.fetchQuery({
+      queryKey: ['unrelated-background-task'], queryFn: () => new Promise(() => {}),
+    }); });
+    assert.equal(await dialog.getByTestId('full-event').isVisible(), false);
+    releaseDetails();
+    await dialog.getByTestId('loaded-agenda').waitFor({ state: 'attached' });
+    assert.equal(await dialog.getByTestId('loaded-agenda').isVisible(), false);
+    releaseSpeakers();
+    await dialog.getByTestId('loaded-speakers').waitFor();
+    assert.equal(await dialog.getByTestId('loaded-agenda').isVisible(), true);
+    assert.equal(await dialog.getByTestId('journey-step-ticket-B').isVisible(), true);
+  } finally { releaseDetails(); releaseSpeakers(); await page.close(); }
+});
+
+test('advancing to a larger event preserves the previous modal dimensions until the new step is ready', async () => {
+  const page = await browser.newPage({ viewport: { width: 1200, height: 1000 } });
+  let release;
+  const gate = new Promise(resolve => { release = resolve; });
+  await page.route('**/offer/next', async route => { await gate; await route.continue().catch(() => {}); });
+  try {
+    await page.goto(origin + '/?sequence=1');
+    const dialog = page.getByTestId('journey-step-dialog');
+    await dialog.getByTestId('journey-step-ticket-B').waitFor();
+    const before = await dialog.boundingBox();
+    await dialog.getByTestId('journey-step-skip').click();
+    await dialog.getByText('Loading your options…').waitFor();
+    const during = await dialog.boundingBox();
+    assert.ok(Math.abs(before.width - during.width) < 1, 'width changed before the new step was ready');
+    assert.ok(Math.abs(before.height - during.height) < 1, 'height changed before the new step was ready');
+    release();
+    await dialog.getByRole('heading', { name: 'Next event' }).waitFor();
+    assert.equal(await dialog.getByTestId('loaded-speakers').isVisible(), true);
+    const after = await dialog.boundingBox();
+    await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+    const settled = await dialog.boundingBox();
+    assert.ok(Math.abs(after.height - settled.height) < 1, 'revealed content changed size again');
+  } finally { release(); await page.close(); }
 });

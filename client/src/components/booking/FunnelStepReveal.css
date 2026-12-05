@@ -1,0 +1,12 @@
+.funnel-step-reveal { height: 100%; min-height: 16rem; }
+.funnel-step-loading { display: flex; min-height: 16rem; height: 100%; align-items: center; justify-content: center; flex-direction: column; gap: 1rem; padding: 2rem; color: #334155; }
+.funnel-step-staging { position: fixed; left: -100000px; top: 0; width: min(42rem, calc(100vw - 1.5rem)); visibility: hidden; pointer-events: none; }
+.funnel-step-staging[data-wide] { width: 90vw; }
+.funnel-progress-spinner { display: inline-block; width: 2rem; height: 2rem; border: 3px solid currentColor; border-right-color: transparent; border-radius: 50%; animation: funnel-progress-spin .8s linear infinite; }
+.funnel-booking-progress { position: absolute; inset: 0; z-index: 60; display: grid; place-items: center; padding: 1.5rem; background: rgb(15 23 42 / .55); border-radius: inherit; }
+.funnel-booking-progress[data-local] { position: fixed; }
+.funnel-booking-progress__message { max-width: 26rem; padding: 1.75rem; border-radius: .75rem; background: #fff; color: #0f172a; text-align: center; box-shadow: 0 12px 36px rgb(0 0 0 / .2); }
+.funnel-booking-progress__message h4 { margin-top: .85rem; font-weight: 600; font-size: 1.125rem; }
+.funnel-booking-progress__message p { margin-top: .5rem; font-size: .875rem; color: #475569; }
+@keyframes funnel-progress-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .funnel-progress-spinner { animation-duration: 2s; } }

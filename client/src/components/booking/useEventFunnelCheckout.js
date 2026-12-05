@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { funnelAwaitingBooking } from '@/lib/eventFunnelBookingProgress.mjs';
 
 // This is the only checkout transport. In particular, do not fall back to any
 // single-event payment endpoint when aggregate checkout is unavailable.
@@ -54,6 +55,8 @@ export function useEventFunnelCheckout(sessionId, revision, refresh, canSubmitNo
   const [summary, setSummary] = useState(null);
   const [order, setOrder] = useState(null);
   const [error, setError] = useState(null);
+  const errorRef = useRef(null);
+  errorRef.current = error;
   const [busy, setBusy] = useState('');
   const [payment, setPayment] = useState(null);
   const [cardSubmitting, setCardSubmitting] = useState(false);
@@ -390,11 +393,25 @@ export function useEventFunnelCheckout(sessionId, revision, refresh, canSubmitNo
   const recoveredId = order?.id;
   useEffect(() => {
     if (!recoveredId) return undefined;
+    let completingSince = null;
     const timers = [500, 3500, 9000].map(delay => window.setTimeout(() => {
       const current = orderRef.current;
       if (current && !checkoutTerminal(current.state)) void status();
     }, delay));
-    return () => timers.forEach(window.clearTimeout);
+    // Keep checking an acknowledged booking commit between and beyond the
+    // initial recovery reads. Never create another order/payment or retry a
+    // customer-action/uncertain state. Invoices have their own independent poll.
+    const completionTimer = window.setInterval(() => {
+      const current = orderRef.current;
+      if (!funnelAwaitingBooking(current) || errorRef.current) { completingSince = null; return; }
+      completingSince ??= Date.now();
+      if (Date.now() - completingSince >= 120000) {
+        if (mounted.current) setError(new Error('Your booking is still being checked. Check the original checkout; do not submit or pay again.'));
+        return;
+      }
+      if (!cardSubmittingRef.current) void status();
+    }, 5000);
+    return () => { timers.forEach(window.clearTimeout); window.clearInterval(completionTimer); };
   }, [recoveredId, status]);
 
   const canResumePayment = Boolean(order && resumable?.orderId === order.id

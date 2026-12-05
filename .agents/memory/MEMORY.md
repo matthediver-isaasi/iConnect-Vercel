@@ -163,7 +163,7 @@
 - [Live query contract decisions](live-query-contract-policy.md) — ID resource routes and Teams meeting fields do not authorize new slug or parent-meeting schema.
 - [Simple-event total policy](simple-event-total-capacity-policy.md) — mutable historical counters do not establish intended maxima; require explicit confirmation before live conversion.
 - [GFI Heads briefing](gfi-heads-briefing-policy.md) / [count authority](subscriber-count-authority.md) — one-time approved corrections only; counts stay consent-based, not role-based.
-- [Event funnel topics](event-funnel-index.md) — purchase policy, release gate/adoption, step blocks, staged (mid-journey) checkouts, event_email.
+- [Event funnel topics](event-funnel-index.md) — purchase/release policy, staged checkouts, step loading and booking feedback, event_email.
 - [QuickBooks tax evidence](quickbooks-tax-evidence.md) — returned percentages may not explain overridden tax; preserve issued amounts and original rate references.
 - [Proposal default VAT](proposal-default-vat-policy.md) — sales default also applies to new free-text lines; preserve explicit selections and saved tax snapshots.
 - [PostgreSQL test adapters](postgres-test-adapters.md) — preserve JSON result types and service-role RLS visibility; fixture mismatches can disguise successful writes or existing rows.

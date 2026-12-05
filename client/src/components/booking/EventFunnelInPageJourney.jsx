@@ -1,4 +1,4 @@
-import React, { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
+import React, { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import DOMPurify from 'dompurify';
 import { useQuery } from '@tanstack/react-query';
 import { Clock3, Ticket } from 'lucide-react';
@@ -8,6 +8,8 @@ import EventFunnelMembershipOffer from './EventFunnelMembershipOffer';
 import { safeAddonImageUrl } from './addonPresentation.mjs';
 import FunnelStepFallback from './FunnelStepFallback';
 import FunnelTicketPrice from './FunnelTicketPrice';
+import FunnelStepReveal, { useFunnelStepLoading } from './FunnelStepReveal';
+import FunnelBookingProgress from './FunnelBookingProgress';
 import { readEventFunnelOffer } from '@/hooks/useEventFunnelEntry';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -44,10 +46,31 @@ export function InPageBody({ snapshot, change, pending, refresh, checkoutEligibi
   const billingDrafts = useRef(new Map());
   const [closedNodeId, setClosedNodeId] = useState(null);
   const [checkoutClosed, setCheckoutClosed] = useState(false);
+  const [bookingOwner, setBookingOwner] = useState(null);
+  const bookingProgress = useCallback((owner, active) => {
+    setBookingOwner(previous => active ? owner : previous === owner ? null : previous);
+  }, []);
+  const dialog = useRef(null);
+  const lastSize = useRef(null);
+  const [presentedStep, setPresentedStep] = useState(null);
   const atCheckout = snapshot.route.atCheckout;
   const current = snapshot.graph.nodes.find(node => node.id === snapshot.route.currentNodeId);
   const stepNode = !atCheckout && current && ['addon', 'event', 'membership'].includes(current.type) ? current : null;
   const modalOpen = Boolean(stepNode && !frozen && !expired && closedNodeId !== stepNode.id);
+  const stepKey = stepNode ? `${snapshot.session.id}:${stepNode.id}:${snapshot.session.revision}` : null;
+  const waitingForStep = presentedStep !== stepKey;
+  useEffect(() => { if (!modalOpen) setPresentedStep(null); }, [modalOpen]);
+  useLayoutEffect(() => {
+    if (!modalOpen || waitingForStep || !dialog.current) return undefined;
+    const measure = () => {
+      const { width, height } = dialog.current.getBoundingClientRect();
+      lastSize.current = { width, height };
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(dialog.current);
+    return () => observer.disconnect();
+  }, [modalOpen, waitingForStep, stepKey]);
   const confirmed = snapshot.session.state === 'confirmed';
   // A released reservation (the visitor chose to leave checkout) is finished:
   // returning to the event page starts a fresh registration.
@@ -67,9 +90,12 @@ export function InPageBody({ snapshot, change, pending, refresh, checkoutEligibi
         </div>
       </div>
       <Dialog open={!checkoutClosed} onOpenChange={open => {
+        if (!open && bookingOwner) return;
         if (!open && !requestLeave?.(() => onExit?.())) setCheckoutClosed(true);
       }}>
-        <DialogContent className="flex max-h-[92dvh] w-[calc(100vw-1.5rem)] max-w-5xl flex-col gap-0 overflow-hidden p-0"
+        <DialogContent className={`flex max-h-[92dvh] w-[calc(100vw-1.5rem)] max-w-5xl flex-col gap-0 overflow-hidden p-0 ${bookingOwner ? '[&>button:last-child]:hidden' : ''}`}
+          aria-busy={Boolean(bookingOwner)}
+          onEscapeKeyDown={event => { if (bookingOwner) event.preventDefault(); }}
           onInteractOutside={event => event.preventDefault()} data-testid="journey-checkout-dialog">
           <div className="flex flex-wrap items-center gap-x-4 gap-y-1 border-b border-slate-200 bg-white px-6 py-4 pr-14 shadow-sm">
             <DialogHeader className="flex-1 space-y-0.5 text-left">
@@ -91,9 +117,11 @@ export function InPageBody({ snapshot, change, pending, refresh, checkoutEligibi
               <Button type="button" className="w-full bg-red-700 text-white hover:bg-red-800 sm:w-auto" onClick={onExit} data-testid="journey-checkout-restart">Start registration again</Button>
             </div>}
             <EventFunnelCheckoutSlot snapshot={snapshot} change={change} refresh={refresh}
-              checkoutEligibility={checkoutEligibility} expired={expired} billingDrafts={billingDrafts} />
+              checkoutEligibility={checkoutEligibility} expired={expired} billingDrafts={billingDrafts}
+              onBookingProgressChange={bookingProgress} />
             {confirmed && <Button type="button" variant="outline" className="mt-4" onClick={onExit}>Back to event</Button>}
           </div>
+          <FunnelBookingProgress active={Boolean(bookingOwner)} />
         </DialogContent>
       </Dialog>
     </div>;
@@ -108,9 +136,15 @@ export function InPageBody({ snapshot, change, pending, refresh, checkoutEligibi
     <Dialog open={modalOpen} onOpenChange={open => {
       if (!open && stepNode && !requestLeave?.(() => onExit?.())) setClosedNodeId(stepNode.id);
     }}>
-      <DialogContent className={stepNode?.type === 'event'
+      <DialogContent ref={dialog} style={waitingForStep && lastSize.current ? {
+        boxSizing: 'border-box',
+        width: lastSize.current.width, maxWidth: lastSize.current.width,
+        height: lastSize.current.height, maxHeight: lastSize.current.height,
+      } : undefined} className={stepNode?.type === 'event'
         ? 'max-h-[92dvh] w-[90vw] max-w-[90vw] overflow-y-auto p-0'
-        : 'max-h-[90dvh] max-w-2xl overflow-y-auto p-0'} data-testid="journey-step-dialog">
+        : 'max-h-[90dvh] w-[calc(100vw-1.5rem)] max-w-2xl overflow-y-auto p-0'} data-testid="journey-step-dialog">
+        {stepNode && <FunnelStepReveal key={stepKey} eventId={stepNode.type === 'event' ? stepNode.event?.id : null}
+          wide={stepNode.type === 'event'} onReady={() => setPresentedStep(stepKey)}>
         {stepNode?.type === 'membership' ? <div className="p-6">
           <DialogHeader className="mb-4">
             <DialogTitle>An offer for your booking</DialogTitle>
@@ -122,6 +156,7 @@ export function InPageBody({ snapshot, change, pending, refresh, checkoutEligibi
         </div> : stepNode ? <StepOffer key={`${stepNode.id}:${snapshot.session.revision}`} snapshot={snapshot}
           node={stepNode} change={change} disabled={pending || blocked} canMutateOffer={canMutateOffer}
           requestError={requestError} /> : null}
+        </FunnelStepReveal>}
       </DialogContent>
     </Dialog>
   </div>;
@@ -138,6 +173,7 @@ function StepOffer({ snapshot, node, change, disabled, canMutateOffer, requestEr
   const pool = useMemo(() => sourceAttendeePool(sourceAnswers), [sourceAnswers]);
   const [choices, setChoices] = useState(null);
   const [failure, setFailure] = useState(null);
+  useFunnelStepLoading(offerQuery.isPending || offerQuery.isFetching || Boolean(offer && choices === null));
   useEffect(() => { if (offer && choices === null) setChoices(restoreAddonChoices(pool, offer)); }, [offer, pool, choices]);
 
   const presentation = ['addon', 'event'].includes(node.type) && node.presentation ? node.presentation : {};

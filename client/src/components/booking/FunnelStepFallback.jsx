@@ -1,4 +1,5 @@
 import React from 'react';
+import { useFunnelStepLoading } from './FunnelStepReveal';
 
 /**
  * Funnel step view while the offered event's page content is loading or
@@ -6,6 +7,7 @@ import React from 'react';
  * still add or skip the event.
  */
 export default function FunnelStepFallback({ loading, panel }) {
+  useFunnelStepLoading(loading);
   return <div className="grid gap-8 lg:grid-cols-3" data-testid="funnel-step-event-fallback">
     <div className="lg:col-span-2">
       {loading

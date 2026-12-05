@@ -19,7 +19,9 @@ before(async()=>{
         ||{session:{id:'${id}',revision:2,state:'held',journey:{checkoutNow:true}}});
       window.__advance=snapshot=>{sessionStorage.setItem('fixture-route',JSON.stringify(snapshot));setSnapshot(snapshot);};
       return <Checkout snapshot={snapshot} checkoutEligibility={{allowed:true,canSubmitNow:()=>true}}
-        change={async()=>{}} refresh={async()=>{}}/>;
+        change={async()=>{}} refresh={async()=>{
+          if(window.holdReservationRefresh)await new Promise(resolve=>{window.releaseReservationRefresh=resolve;});
+        }}/>;
     }
     createRoot(document.getElementById('root')).render(<QueryClientProvider client={new QueryClient()}><Journey/></QueryClientProvider>);
   `},bundle:true,write:false,outdir:'out',format:'esm',jsx:'automatic',
@@ -69,7 +71,7 @@ before(async()=>{
       if(body.action==='prepare'){
         if(fixture.prepareDelay)await new Promise(resolve=>setTimeout(resolve,fixture.prepareDelay));
         if(fixture.closed){res.statusCode=409;return res.end(JSON.stringify({error:'Closed',code:'CHECKOUT_NOT_READY'}));}
-        fixture.order={id:orderId,state:'payable',paymentMethod:'free',currency:'GBP',payableMinor:0};
+        fixture.order={id:orderId,state:fixture.confirmInPrepare?'confirmed':'payable',paymentMethod:'free',currency:'GBP',payableMinor:0};
         return res.end(JSON.stringify({order:fixture.order}));
       }
       if(body.action==='status'){
@@ -157,6 +159,8 @@ test('one submit confirms silently and invoices show per-line progress',async()=
   await page.evaluate(()=>{window.seen=new Set();new MutationObserver(()=>window.seen.add(document.body.innerText))
     .observe(document.body,{subtree:true,childList:true,characterData:true});});
   await page.getByTestId('event-funnel-submit').click();
+  await page.getByTestId('funnel-booking-progress').waitFor({ state: 'visible' });
+  assert.match(await page.getByTestId('funnel-booking-progress').textContent(), /Booking your places/);
   await page.getByRole('heading',{name:'Booking confirmed'}).waitFor();
   const seen=[...await page.evaluate(()=>[...window.seen])].join('\n');
   for(const text of ['Recover your original submission','Your booking is not confirmed yet','Checking the original reservation','Your original checkout','Server status','Finishing your booking'])
@@ -167,6 +171,8 @@ test('one submit confirms silently and invoices show per-line progress',async()=
   assert.ok(fixture.requests.some(r=>r.action==='status'));
   // First the invoice row is being prepared with a wait helper, then it updates by itself.
   await page.locator('[data-testid="event-funnel-invoice-row"][data-status="preparing"]').waitFor();
+  assert.equal(await page.getByTestId('funnel-booking-progress').count(), 0,
+    'booking mask must be gone while the separate invoice progress remains');
   assert.match(await page.getByTestId('event-funnel-invoices-helper').textContent(),
     /We'll email your invoice to finance@example\.test as soon as it is ready, so you can close this window/);
   await page.locator('[data-testid="event-funnel-invoice-row"][data-status="ready"]').getByText('Invoice INV-FIXTURE').waitFor({timeout:10000});
@@ -178,6 +184,19 @@ test('one submit confirms silently and invoices show per-line progress',async()=
   assert.deepEqual(fixture.invoiceRequests.at(-1),{action:'download',sessionId:id,orderId,
     invoiceId:'00000000-0000-4000-8000-000000000003'});
   await page.close();
+});
+
+test('confirmation removes booking progress even when the parent refresh is still awaiting completion',async()=>{
+  const page=await open(false,{confirmInPrepare:true,invoicesPending:2},
+    {script:()=>{window.holdReservationRefresh=true;}});
+  try {
+    await page.getByTestId('event-funnel-submit').click();
+    await page.getByRole('heading',{name:'Booking confirmed'}).waitFor();
+    await page.locator('[data-testid="event-funnel-invoice-row"][data-status="preparing"]').waitFor();
+    assert.equal(await page.evaluate(()=>typeof window.releaseReservationRefresh),'function');
+    assert.equal(await page.getByTestId('funnel-booking-progress').count(),0);
+    await page.evaluate(()=>{window.holdReservationRefresh=false;window.releaseReservationRefresh();});
+  } finally { await page.close(); }
 });
 test('an invoice list failure can be checked again without affecting the booking',async()=>{
   const page=await open(false,{invoiceFailure:true});
