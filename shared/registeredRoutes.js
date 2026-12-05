@@ -16,7 +16,7 @@ const extra = `
 /GroupProjects /GroupEvents /CPDCertificateTemplates /MemberGroupClassificationReport
 /EditEvent /MemberRoleReport /AIReports /AccessibilityAudits /CanvasLinksManager /ImportManager /Help
 /AdminMemberEdit /PublicComplexEvents /ComplexEventDetail
-/EventCheckIn /EventCheckInDashboard /DomainSettings /domain-settings /search
+/EventCheckIn /EventCheckInDashboard /EventsMessaging /DomainSettings /domain-settings /search
 /signup /register /signup-verify /embed/alternative-signer /fundraiser/login
 /fundraiser/dashboard /campaigns /email-preferences /CaseStudyUpload
 /admin/login /admin/setup-password /admin/dashboard /admin/settings /admin/branding

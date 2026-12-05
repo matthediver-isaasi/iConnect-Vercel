@@ -2287,3 +2287,17 @@ mtime_ms = 1796473342005
 storage_uri = "gcs://replit-rams-assets-picard/rams/assets/repl:51721687-13aa-4a89-b774-fd4b2602af8d/c4fc6c1b-2d86-4fb5-9ced-beb192e6db50/faf549d8-6198-4ccc-aa47-144a90ad1d4b"
 storage_version_token = "1796473552831228"
 content_type = "text/markdown"
+
+[[outputs]]
+id = "bjmlTUmBi7aU84e-C3Z7D"
+uri = "file://mobile/EVENT-MESSAGING.md"
+type = "text"
+title = "Mobile event messaging handoff"
+description = "Complete API types, realtime rules and native UI instructions. The DEST migration and backend deployment are still pending."
+logical_id = "521905a8-0623-4ec7-891a-923541e5b173"
+content_hash = "sha256:ab4e607d4f4fedda2310da1977718b731b67fe78f3c0f54e024bf7ce937aea0c"
+size = 8488
+mtime_ms = 1796507404607
+storage_uri = "gcs://replit-rams-assets-picard/rams/assets/repl:51721687-13aa-4a89-b774-fd4b2602af8d/521905a8-0623-4ec7-891a-923541e5b173/f7bdc9af-f787-4e0c-ba32-48d82a449da4"
+storage_version_token = "1796507561971032"
+content_type = "text/markdown"

@@ -22,6 +22,7 @@ export const PAGE_NAMES = [
   "DiscountCodeManagement",
   "MyTickets",
   "EventSettings",
+  "EventsMessaging",
   "Bookings",
   "TourManagement",
   "History",

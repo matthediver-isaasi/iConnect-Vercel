@@ -1,0 +1,268 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { build } from 'esbuild';
+import { createHmac } from 'node:crypto';
+import { conferenceFixture, simpleId, complexId } from '../../tests/fixtures/conference.mjs';
+import {
+  decodeMessagingCursor, encodeMessagingCursor, messageSequence,
+} from './eventMessagingStore.js';
+
+const T = '70000000-0000-4000-8000-000000000001';
+const MEMBER = '70000000-0000-4000-8000-000000000002';
+const STAFF = '70000000-0000-4000-8000-000000000003';
+const THREAD = '70000000-0000-4000-8000-000000000004';
+const INTENT = '70000000-0000-4000-8000-000000000005';
+const out = await build({
+  entryPoints: [new URL('../event-messaging/index.js', import.meta.url).pathname],
+  bundle: true, write: false, platform: 'node', format: 'esm',
+  plugins: [{ name: 'messaging-isolation', setup(p) {
+    p.onResolve({ filter: /\/(database|session|tenantContext|mobileAccess)\.js$/ },
+      a => ({ path: a.path.match(/([^/]+)\.js$/)[1], namespace: 'isolated' }));
+    p.onLoad({ filter: /.*/, namespace: 'isolated' }, a => ({ loader: 'js', contents: {
+      database: 'export const supabase=null;',
+      session: 'const fail=()=>{throw new Error("Uninjected identity read")};export const getSession=fail,getSessionMember=fail,getSessionTenantUser=fail;',
+      tenantContext: 'export const getTenantContext=()=>{throw new Error("Uninjected context")};',
+      mobileAccess: 'export const loadMobileAccess=()=>{throw new Error("Uninjected desk check")};',
+    }[a.path] }));
+  } }],
+});
+const { default: handler } = await import(`data:text/javascript;base64,${Buffer.from(out.outputFiles[0].text).toString('base64')}`);
+function fixture(staff = false) {
+  const f = conferenceFixture();
+  for (const rows of Object.values(f.tables)) for (const row of rows) {
+    if (row.tenant_id === 'programme-tenant') row.tenant_id = T;
+  }
+  f.member.tenant_id = T; f.member.id = MEMBER;
+  f.session.data.tenantId = T;
+  f.context = { isAuthenticated: true, tenantId: T, memberId: MEMBER, roleId: 'delegate-role', memberExcludedFeatures: [] };
+  if (staff) {
+    f.member = null;
+    f.user = { id: STAFF, _sessionTenantId: T, first_name: 'Sam', last_name: 'Responder' };
+    f.context = { isAuthenticated: true, tenantId: T, tenantUserId: STAFF, memberId: null };
+  }
+  f.ready = true; f.live = true; f.rpcCalls = []; f.logs = [];
+  f.db.rpc = async (name, args) => {
+    f.rpcCalls.push({ name, args });
+    if (name === 'event_messaging_ready') return f.readyError
+      ? { data: null, error: f.readyError }
+      : !f.ready ? { data: null, error: { code: 'PGRST202' } }
+      : { data: { eventMessagingV1: true, realtimeV1: f.live }, error: null };
+    if (f.rpcError) return { data: null, error: f.rpcError };
+    if (name === 'event_messaging_send') return { data: {
+      threadId: THREAD, replayed: false, message: {
+        id: INTENT, threadId: THREAD, sequence: 1, text: args.p_text,
+        clientMessageId: args.p_client_message_id,
+        sender: { id: args.p_actor, role: args.p_sender_role, name: args.p_sender_name }, createdAt: '2026-12-05T12:00:00Z',
+      },
+    }, error: null };
+    if (name === 'event_messaging_mark_read') return { data: { readThrough: args.p_through }, error: null };
+    return { data: f.fetchResult || ({
+      summary: { unansweredCount: 2, unreadCount: 1 },
+      threads: { threads: [], nextCursor: null, summary: { unansweredCount: 2, unreadCount: 1 } },
+      'own-thread': { thread: null },
+      messages: { thread: { id: THREAD }, messages: [], nextCursor: null, nextAfterSequence: null },
+    })[args.p_action], error: null };
+  };
+  f.deps = {
+    ...f.deps, readContext: async () => f.context,
+    readDeskAccess: async () => ({ permissions: { mobileCheckInDesk: f.desk === true } }),
+    env: { SUPABASE_URL: 'https://realtime.example.invalid', VITE_SUPABASE_ANON_KEY: 'synthetic-public-key', SUPABASE_JWT_SECRET: 'synthetic-test-secret' },
+    now: () => Date.parse('2026-12-05T12:00:00Z'), log: (...args) => f.logs.push(args),
+  };
+  return f;
+}
+async function request(f, action, values = {}, method = 'GET') {
+  const input = { action, view: f.user ? 'staff' : 'delegate', eventId: simpleId, eventType: 'simple', ...values };
+  const res = { statusCode: 200, headers: {}, setHeader(k, v) { this.headers[k] = v; },
+    status(status) { this.statusCode = status; return this; }, json(body) { this.body = body; return this; } };
+  await handler({ method, headers: { 'content-type': 'application/json' },
+    query: method === 'GET' ? input : {}, body: method === 'POST' ? input : undefined }, res, f.deps);
+  return res;
+}
+
+test('capabilities require authentication and a verified matching tenant; schema absence is not an empty inbox', async () => {
+  const f = fixture();
+  assert.deepEqual((await request(f, 'capabilities')).body.data, { eventMessagingV1: true, canStaff: false, canDelegate: true });
+  f.ready = false;
+  assert.equal((await request(f, 'capabilities')).body.data.eventMessagingV1, false);
+  assert.equal((await request(f, 'own-thread')).statusCode, 503);
+  f.ready = true; f.readyError = { code: 'ECONNRESET', message: 'PRIVATE-TRANSPORT-DETAIL' };
+  const failed = await request(f, 'capabilities');
+  assert.equal(failed.statusCode, 503);
+  assert.equal(failed.body.data, undefined);
+  assert.doesNotMatch(JSON.stringify([failed.body, f.logs]), /PRIVATE-TRANSPORT/);
+  f.readyError = null; f.session = null;
+  assert.equal((await request(f, 'capabilities')).statusCode, 401);
+  f.session = { data: { tenantId: T } }; f.context.tenantMismatch = true;
+  assert.equal((await request(f, 'capabilities')).statusCode, 403);
+});
+
+test('delegate sends use real attendee ownership and server identity, never purchaser/client assertions', async () => {
+  const f = fixture();
+  const sent = await request(f, 'send', {
+    text: '  Please help me find the hall.  ', clientMessageId: INTENT,
+    memberId: STAFF, tenantId: STAFF, senderName: 'SPOOFED STAFF', senderRole: 'staff',
+  }, 'POST');
+  assert.equal(sent.statusCode, 200);
+  const rpc = f.rpcCalls.find(r => r.name === 'event_messaging_send');
+  assert.equal(rpc.args.p_member, MEMBER);
+  assert.equal(rpc.args.p_actor, `member:${MEMBER}`);
+  assert.equal(rpc.args.p_tenant, T);
+  assert.equal(rpc.args.p_sender_role, 'delegate');
+  assert.equal(rpc.args.p_sender_name, 'Ada Delegate');
+  assert.equal(rpc.args.p_text, 'Please help me find the hall.');
+  assert.deepEqual(f.prepared, []);
+  assert.match(sent.headers['Cache-Control'], /private.*no-store/);
+  assert.match(sent.headers.Vary, /Authorization/);
+  assert.doesNotMatch(JSON.stringify(sent.body), /SPOOFED/);
+
+  f.tables.booking[0].member_id = MEMBER;
+  f.tables.booking[0].attendee_email = 'someone-else@example.invalid';
+  assert.equal((await request(f, 'send', { text: 'Help', clientMessageId: INTENT }, 'POST')).statusCode, 403);
+});
+
+test('delegate eligibility rechecks cancellation, My Tickets exclusions, member validity and event tenancy', async () => {
+  for (const change of [
+    f => { f.tables.booking[0].status = 'cancelled'; },
+    f => { f.tables.role[0].excluded_features = ['events.my-tickets']; },
+    f => { f.member = null; },
+    f => { f.tables.event[0].tenant_id = STAFF; },
+  ]) {
+    const f = fixture(); change(f);
+    assert.ok([403, 404].includes((await request(f, 'own-thread')).statusCode));
+    assert.equal(f.rpcCalls.some(r => r.name === 'event_messaging_fetch'), false);
+  }
+  const f = fixture(); f.fail = 'booking';
+  assert.equal((await request(f, 'own-thread')).statusCode, 503, 'read failure must not imply no registration');
+});
+
+test('ordinary delegates cannot read staff lists, counts or impersonate staff', async () => {
+  for (const action of ['events', 'summary', 'threads', 'send', 'realtime-token']) {
+    const f = fixture();
+    const response = await request(f, action, {
+      view: 'staff', text: 'Forged reply', clientMessageId: INTENT, threadId: THREAD,
+    }, action === 'send' ? 'POST' : 'GET');
+    assert.equal(response.statusCode, 403);
+    assert.equal(f.rpcCalls.some(r => r.name !== 'event_messaging_ready'), false);
+  }
+  assert.equal((await request(fixture(), 'summary')).statusCode, 403);
+});
+
+test('all verified tenant team users can reply with a server-attributed name; fresh revocation denies', async () => {
+  const f = fixture(true);
+  assert.equal((await request(f, 'capabilities')).body.data.canStaff, true);
+  const reply = await request(f, 'send', { threadId: THREAD, text: 'Use the west entrance', clientMessageId: INTENT, senderName: 'Another responder' }, 'POST');
+  assert.equal(reply.statusCode, 200);
+  assert.deepEqual(reply.body.data.message.sender, { id: `tenant_user:${STAFF}`, role: 'staff', name: 'Sam Responder' });
+  assert.equal(f.rpcCalls.at(-1).args.p_member, null);
+  f.user = null;
+  assert.equal((await request(f, 'summary', { view: 'staff' })).statusCode, 403);
+  const memberDesk = fixture(); memberDesk.desk = true;
+  assert.equal((await request(memberDesk, 'summary', { view: 'staff' })).statusCode, 200);
+  memberDesk.member = null;
+  assert.equal((await request(memberDesk, 'summary', { view: 'staff' })).statusCode, 403);
+});
+
+test('delegate thread reads always pass the current member fence; GET never creates or marks read', async () => {
+  const f = fixture();
+  assert.deepEqual((await request(f, 'own-thread')).body.data, { thread: null });
+  await request(f, 'messages', { threadId: THREAD, memberId: STAFF, afterSequence: '0' });
+  const reads = f.rpcCalls.filter(r => r.name === 'event_messaging_fetch');
+  assert.ok(reads.every(r => r.args.p_member === MEMBER));
+  assert.equal(reads.at(-1).args.p_after, 0);
+  assert.ok(f.rpcCalls.every(r => !['event_messaging_send', 'event_messaging_mark_read'].includes(r.name)));
+  await request(f, 'read', { threadId: THREAD, throughSequence: 5 }, 'POST');
+  assert.equal(f.rpcCalls.at(-1).args.p_through, 5);
+  assert.equal(f.rpcCalls.at(-1).args.p_member, MEMBER);
+});
+
+test('unanswered and unread counts are distinct and failed reads are not reported as zero', async () => {
+  const f = fixture(true);
+  assert.deepEqual((await request(f, 'summary')).body.data, { unansweredCount: 2, unreadCount: 1 });
+  f.rpcError = { code: 'XX000', message: 'PRIVATE-QUERY-SQL' };
+  const failed = await request(f, 'summary');
+  assert.equal(failed.statusCode, 503);
+  assert.equal(failed.body.data, undefined);
+  assert.doesNotMatch(JSON.stringify([failed.body, f.logs]), /PRIVATE-QUERY/);
+});
+
+test('safe message validation, conflict/rate outcomes and unsupported mutations remain recoverable', async () => {
+  for (const invalid of [
+    { text: '' }, { text: ' '.repeat(2) }, { text: 'x'.repeat(4001) },
+    { text: ['injected'] }, { clientMessageId: 'not-uuid' },
+  ]) {
+    assert.equal((await request(fixture(), 'send', { text: 'Help', clientMessageId: INTENT, ...invalid }, 'POST')).statusCode, 400);
+  }
+  for (const [code, status] of [['PT409', 409], ['PT429', 429], ['P0002', 404], ['22023', 400], ['42501', 403]]) {
+    const f = fixture(); f.rpcError = { code, message: 'UNSAFE-PROVIDER-MESSAGE' };
+    const response = await request(f, 'send', { text: 'Help', clientMessageId: INTENT }, 'POST');
+    assert.equal(response.statusCode, status);
+    assert.doesNotMatch(JSON.stringify(response.body), /UNSAFE/);
+  }
+  assert.equal((await request(fixture(), 'send', {}, 'DELETE')).statusCode, 405);
+  assert.equal((await request(fixture(), 'send')).statusCode, 400);
+  assert.equal((await request(fixture(), 'erase', {}, 'POST')).statusCode, 400);
+});
+
+test('realtime uses an isolated ids-only role, exact event/member scope and a five-minute signed token', async () => {
+  for (const staff of [false, true]) {
+    const f = fixture(staff);
+    const response = await request(f, 'realtime-token');
+    assert.equal(response.statusCode, 200);
+    const data = response.body.data;
+    const [head, body, signature] = data.accessToken.split('.');
+    const claims = JSON.parse(Buffer.from(body, 'base64url').toString());
+    assert.equal(signature, createHmac('sha256', 'synthetic-test-secret').update(`${head}.${body}`).digest('base64url'));
+    assert.equal(claims.role, 'event_messaging_live');
+    assert.equal(claims.event_id, simpleId);
+    assert.equal(claims.event_type, 'simple');
+    assert.equal(claims.tenant_id, T);
+    assert.equal(claims.scope, staff ? 'staff' : 'delegate');
+    assert.equal(claims.member_id, staff ? undefined : MEMBER);
+    assert.equal(claims.exp - claims.iat, 300);
+    assert.equal(data.refreshAfterSeconds, 210);
+    assert.equal(data.subscription.table, 'event_messaging_signal');
+    assert.equal(data.subscription.filter, `event_id=eq.${simpleId}`);
+    assert.doesNotMatch(JSON.stringify(data), /synthetic-test-secret|attendee_email|body_text/);
+  }
+  const f = fixture(); f.live = false;
+  assert.equal((await request(f, 'realtime-token')).statusCode, 503);
+  f.live = true; f.deps.env = {};
+  assert.equal((await request(f, 'realtime-token')).statusCode, 503);
+  f.deps.env = { SUPABASE_URL: 'https://realtime.example.invalid', VITE_SUPABASE_ANON_KEY: 'public', SUPABASE_JWT_SECRET: 'test' };
+  f.tables.booking[0].status = 'cancelled';
+  assert.equal((await request(f, 'realtime-token')).statusCode, 403);
+});
+
+test('event/type/thread cursors and sequence positions cannot be mixed or widened', async () => {
+  const scope = { eventId: simpleId, eventType: 'simple' };
+  const time = '2026-12-05T12:00:00.123456+00:00';
+  const encoded = encodeMessagingCursor({ nextCursor: { id: THREAD, time } }, 'threads', scope);
+  assert.deepEqual(decodeMessagingCursor(encoded.nextCursor, 'threads', scope), { id: THREAD, time });
+  assert.throws(() => decodeMessagingCursor(encoded.nextCursor, 'threads', { ...scope, eventType: 'complex' }), { status: 400 });
+  for (const value of ['not json', 'a'.repeat(800)]) assert.throws(() => decodeMessagingCursor(value, 'threads', scope), { status: 400 });
+  for (const value of [-1, '1 OR 1=1', {}, true, 2147483648, 1.5]) assert.throws(() => messageSequence(value), { status: 400 });
+  const f = fixture();
+  assert.equal((await request(f, 'messages', { threadId: THREAD, afterSequence: '-1' })).statusCode, 400);
+  const cursor = encodeMessagingCursor({ nextCursor: { sequence: 10 } }, 'messages', scope, THREAD).nextCursor;
+  assert.equal((await request(f, 'messages', { threadId: THREAD, cursor, afterSequence: '1' })).statusCode, 400);
+  const res = await request(f, 'messages', { threadId: THREAD, cursor });
+  assert.equal(res.statusCode, 200);
+  assert.deepEqual(f.rpcCalls.at(-1).args.p_cursor, { sequence: 10 });
+});
+
+test('event picker reads complete pages and includes online/non-QR events for Help support', async () => {
+  const f = fixture(true);
+  f.tables.event[0].is_online = true; f.tables.event[0].qr_on_confirmation = false;
+  const base = f.tables.event[0];
+  f.tables.event.push(...Array.from({ length: 501 }, (_, i) => ({ ...base,
+    id: `80000000-0000-4000-8000-${String(i).padStart(12, '0')}`, title: `Extra ${i}`,
+  })));
+  const res = await request(f, 'events');
+  assert.equal(res.statusCode, 200);
+  assert.ok(res.body.data.some(e => e.id === simpleId));
+  assert.ok(res.body.data.some(e => e.id === complexId && e.type === 'complex'));
+  assert.equal(res.body.data.length, 503);
+  assert.ok(f.calls.some(c => c.table === 'event' && c.page?.[0] === 500));
+  assert.ok(res.body.data.every(e => !('tenant_id' in e) && !('is_complex' in e)));
+});

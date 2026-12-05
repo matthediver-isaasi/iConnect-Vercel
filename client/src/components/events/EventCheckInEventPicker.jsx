@@ -60,7 +60,7 @@ function EventCard({ event, selected, onSelect }) {
           ? "border-primary bg-primary/5 ring-1 ring-primary/20"
           : "bg-card hover:border-primary/40 hover:bg-muted/30"
       }`}
-      onClick={() => onSelect(event.id)}
+      onClick={() => onSelect(event.id, event.type || event.eventType || "simple")}
       aria-pressed={selected}
       aria-label={`${event.title || "Untitled event"}, ${dateLabel}, ${event.location || "Location to be confirmed"}${selected ? ", selected" : ""}`}
       data-testid={`button-today-event-${event.id}`}
@@ -85,7 +85,7 @@ function EventCard({ event, selected, onSelect }) {
   );
 }
 
-export default function EventCheckInEventPicker({ events = [], selectedEventId, onSelect }) {
+export default function EventCheckInEventPicker({ events = [], selectedEventId, selectedEventType, onSelect }) {
   const [showAll, setShowAll] = useState(false);
   const [showPast, setShowPast] = useState(false);
   const [query, setQuery] = useState("");
@@ -177,9 +177,9 @@ export default function EventCheckInEventPicker({ events = [], selectedEventId, 
           <div className="grid gap-3 sm:grid-cols-2">
             {matchingEvents.map((event) => (
               <EventCard
-                key={event.id}
+                key={`${event.type || event.eventType || "simple"}:${event.id}`}
                 event={event}
-                selected={String(event.id) === String(selectedEventId)}
+                selected={String(event.id) === String(selectedEventId) && (!selectedEventType || (event.type || event.eventType || "simple") === selectedEventType)}
                 onSelect={onSelect}
               />
             ))}

@@ -44,3 +44,21 @@ the separate mobile project builds the UI; the existing public profile omits ema
 
 **How to apply:** Keep contact details within attendee-owned agenda access and
 preserve a usable agenda/tickets view when optional speaker discovery fails.
+
+## Event support messaging
+
+The owner wants a private event/member support conversation between delegates
+and event staff, with live updates and named staff responders. In the first
+version any tenant team member may respond; there is no staff assignment step.
+
+The web entry uses the Check-In Dashboard's event-finding experience before
+opening a separate inbox. Native staff entry is a small unanswered-chat card
+above the checked-in count. Delegate entry is Help beside Back at the bottom
+of the agenda.
+
+**Why:** The owner explicitly requested concurrent main-app backend/web work and
+separate native implementation, while retaining one thread per member.
+
+**How to apply:** Give the native agent an early shared contract. Treat messaging
+authority independently from permission to scan/admit attendees, and do not let
+ordinary delegates read other members' conversations.

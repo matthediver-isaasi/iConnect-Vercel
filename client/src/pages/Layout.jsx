@@ -58,6 +58,7 @@ import {
   resolvePortalMenuDestination,
 } from "@/lib/portalMenuLinks";
 import { publicClient } from "@/api/publicClient";
+import { eventMessagingApi } from "@/lib/eventMessaging";
 import {
   Sidebar,
   SidebarContent,
@@ -504,6 +505,12 @@ const adminNavigationItems = [
     title: "Event Check-In",
     url: createPageUrl("EventCheckInDashboard"),
     icon: QrCode,
+    featureId: "page_EventCheckInDashboard"
+  },
+  {
+    title: "Events Messaging",
+    url: createPageUrl("EventsMessaging"),
+    icon: MessageCircle,
     featureId: "page_EventCheckInDashboard"
   },
   {
@@ -1092,6 +1099,7 @@ function clearInboxPopupSessionFlags() {
 }
 
 export default function Layout({ children, currentPageName, authenticationOnly = false }) {
+  const [eventMessagingAvailable, setEventMessagingAvailable] = useState(false);
   const isCanvasEditor = currentPageName === 'CanvasPageEditor' || currentPageName === 'CanvasPopupEditor';
   const location = useLocation();
   const navigate = useNavigate();
@@ -1185,6 +1193,21 @@ export default function Layout({ children, currentPageName, authenticationOnly =
       return null;
     }
   });
+  useEffect(() => {
+    let current = true;
+    if (!memberInfo?.id) {
+      setEventMessagingAvailable(false);
+      return () => { current = false; };
+    }
+    eventMessagingApi.capabilities()
+      .then(capabilities => {
+        if (current) setEventMessagingAvailable(capabilities?.eventMessagingV1 === true && capabilities?.canStaff === true);
+      })
+      .catch(() => {
+        if (current) setEventMessagingAvailable(false);
+      });
+    return () => { current = false; };
+  }, [memberInfo?.id, memberInfo?.tenant_id]);
   const [organizationInfo, setOrganizationInfo] = useState(() => {
     const stored = localStorage.getItem('agcas_organization');
     return stored ? JSON.parse(stored) : null;
@@ -1703,7 +1726,7 @@ useEffect(() => {
   hybridPages.push("EventReservation");
   hybridPages.push("MemberGroups", "MemberGroupDetail");
   
-  const adminPages = ["AdminSetup", "RoleManagement", "RoleAccessConfigManagement", "MemberRoleAssignment", "TeamMemberManagement", "CustomObjectsAdmin", "DiscountCodeManagement", "EventSettings", "CancellationRequests", "TicketSalesAnalytics", "PendingPurchaseOrdersReport", "MonthlyFinanceReport", "MembershipPaymentReport", "EventRegistrationReport", "EventBudgetReport", "SurveyReports", "AIReports", "AccessibilityAudits", "MembershipTierManagement", "MembershipSettings", "ResourceSettings", "ResourceManagement", "TagManagement", "ResourceAuthorSettings", "TourManagement", "FileManagement", "JobPostingManagement", "JobBoardSettings", "IEditPageManagement", "IEditTemplateManagement", "PageBannerManagement", "NavigationManagement", "MemberHandleManagement", "ButtonElements", "ButtonStyleManagement", "AwardManagement", "WallOfFameManagement", "TeamInviteSettings", "FormManagement", "FormSubmissions", "FloaterManagement", "MemberDirectorySettings", "SupportManagement", "PageVisibilitySettings", "CreateComplexEvent", "PhotoGalleries", "EventCheckIn", "EventCheckInDashboard", "CanvasLinksManager"];
+  const adminPages = ["AdminSetup", "RoleManagement", "RoleAccessConfigManagement", "MemberRoleAssignment", "TeamMemberManagement", "CustomObjectsAdmin", "DiscountCodeManagement", "EventSettings", "CancellationRequests", "TicketSalesAnalytics", "PendingPurchaseOrdersReport", "MonthlyFinanceReport", "MembershipPaymentReport", "EventRegistrationReport", "EventBudgetReport", "SurveyReports", "AIReports", "AccessibilityAudits", "MembershipTierManagement", "MembershipSettings", "ResourceSettings", "ResourceManagement", "TagManagement", "ResourceAuthorSettings", "TourManagement", "FileManagement", "JobPostingManagement", "JobBoardSettings", "IEditPageManagement", "IEditTemplateManagement", "PageBannerManagement", "NavigationManagement", "MemberHandleManagement", "ButtonElements", "ButtonStyleManagement", "AwardManagement", "WallOfFameManagement", "TeamInviteSettings", "FormManagement", "FormSubmissions", "FloaterManagement", "MemberDirectorySettings", "SupportManagement", "PageVisibilitySettings", "CreateComplexEvent", "PhotoGalleries", "EventCheckIn", "EventCheckInDashboard", "EventsMessaging", "CanvasLinksManager"];
 
   adminPages.push("EventFunnels");
 
@@ -1854,6 +1877,7 @@ useEffect(() => {
     'AccessibilityAudits': 'page_admin_AccessibilityAudits',
     'CanvasLinksManager': 'page_admin_CanvasLinksManager',
     'EventCheckInDashboard': 'page_admin_EventCheckInDashboard',
+    'EventsMessaging': 'page_EventCheckInDashboard',
     'MembershipTierManagement': 'page_admin_MembershipTierManagement',
     'MembershipSettings': 'page_MembershipSettings',
     'AwardManagement': 'page_admin_AwardManagement',
@@ -1898,6 +1922,10 @@ useEffect(() => {
 
   // Helper function to check if current page is excluded
   const isCurrentPageExcluded = () => {
+    // This first version admits any verified team member (and authorised desk
+    // members). The page and every API operation use server capabilities; an
+    // unrelated legacy admission grant must not override that scoped decision.
+    if (currentPageName === 'EventsMessaging') return false;
     // Member ownership still requires normal authentication. External shells
     // instead use independently verified scoped credentials; neither grants
     // an administrative awards capability or legacy badge-awards access.
@@ -2809,6 +2837,7 @@ useEffect(() => {
     return !isNmcReportDestination(item) || !isFeatureExcluded(NMC_REPORT_FEATURE);
   };
   const filterNavTree = (items) => items.flatMap((item) => {
+    if (item.url === createPageUrl("EventsMessaging")) return eventMessagingAvailable ? [item] : [];
     if (!canDiscoverReportDestination(item)) return [];
     if (!item.subItems) return [item];
     const children = filterNavTree(item.subItems);
