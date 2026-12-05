@@ -9,7 +9,7 @@ import {
 } from './conferenceDiagnostics.js';
 
 const out = await build({
-  entryPoints: ['api/mobile/conference/index.js'], bundle: true, write: false, platform: 'node', format: 'esm',
+  entryPoints: [new URL('../mobile/conference/index.js', import.meta.url).pathname], bundle: true, write: false, platform: 'node', format: 'esm',
   plugins: [{ name: 'delegate-isolation', setup(p) {
     p.onResolve({ filter: /\/(database|session|checkinService)\.js$/ },
       a => ({ path: a.path.match(/([^/]+)\.js$/)[1], namespace: 'isolated' }));
@@ -185,7 +185,7 @@ test('post-authentication projection failures retain the stage and safe SQL code
   const f = conferenceFixture();
   f.user = { ...f.member, _sessionTenantId: f.member.tenant_id };
   f.member = null;
-  f.missingColumns = { complex_event_session: ['duration_minutes', 'event_id'] };
+  f.missingColumns = { complex_event_session: ['start_time', 'event_id'] };
   const res = await request(f);
   assert.equal(res.statusCode, 503);
   assert.deepEqual(res.body, {
@@ -198,10 +198,10 @@ test('post-authentication projection failures retain the stage and safe SQL code
   assert.equal(f.calls.filter(c => c.table === 'complex_event_session').length, 2);
   assert.deepEqual(detail.reads, [{
     stage: 'complex-programme', table: 'complex_event_session', code: '42703', missingColumn: 'event_id',
-    priorFailures: [{ code: '42703', missingColumn: 'duration_minutes' }],
+    priorFailures: [{ code: '42703', missingColumn: 'start_time' }],
   }]);
   assert.equal(detail.errors[0].reason, 'programme-failed');
-  assert.doesNotMatch(JSON.stringify(res.body), /duration_minutes|42703|complex-programme/);
+  assert.doesNotMatch(JSON.stringify(res.body), /start_time|42703|complex-programme/);
   assert.deepEqual(f.prepared, []);
 
   const sensitive = conferenceFixture();

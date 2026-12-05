@@ -390,7 +390,7 @@ All mutation/concurrency checks used disposable local PostgreSQL via Unix socket
 | 12,052 eligible complex rows | Correct complete joined totals; approximately 623 ms including psql and selective joined-plan check in the recorded local run |
 | Restricted execution | anon/authenticated privilege checks false, direct calls denied; service-role execute true; invoker, stable function; callable in a read-only transaction |
 | Query plans | Selective simple event used `booking_checkin_analytics_event`; selective complex joined plan used `complex_checkin_analytics_event` |
-| Pinned DEST catalog preflight | Failed with SQLSTATE `28P01` / password authentication failure before catalog results; no installed-schema or rollout-readiness claim |
+| Pinned DEST catalog preflight | Direct runner still failed with SQLSTATE `28P01` on 2026-12-04; authorized Supabase MCP catalog reads succeeded against the exact DEST project; see the catalog checkpoint below |
 | Application startup and unauthenticated preview | Workflow restarted and served port 5000 cleanly. The preview displayed `Public API Error (404): Tenant not found`; no live signed-in analytics response or signed-in UI was verified. No UI changes are part of this feature. |
 
 Local timing is not a production load test or a ten-second polling service guarantee. No live marks, undo, token issuance, printing, emails, payments or backfills were performed.
@@ -398,6 +398,255 @@ Local timing is not a production load test or a ten-second polling service guara
 ---
 
 ## Migration status and rollout
+
+| Database / destination | Required files | Applied in this work | Status |
+|------------------------|----------------|----------------------|--------|
+| Disposable local PostgreSQL 16 fixture (ephemeral Unix-socket cluster; destroyed after tests) | `202702040001_event_checkin_analytics.sql`; minimal fixture schema | Yes, including a fixture-only frozen time-anchor version | Correctness/grants/plans tested; not a shared environment |
+| **DEST Supabase project `lvmzliemqnieeoruhkik`**, the documented live destination | New analytics migration; existing attendance and identity catalog checked on 2026-12-04 | **Yes, separately approved on 2026-12-04** | Database checks and post-release plans/timings passed; matching app release and 401/header checks verified; authenticated API verification and polling clearance pending |
+| Workspace **SOURCE `zkvgzcruhniduuswbfyh`**, identified by the legacy runtime client (not DEST) | No installation targeted | **None** | Analytics schema not inspected or modified; do not substitute SOURCE or claim its schema is ready |
+| Any separate staging/development database | No destination established | **None** | Not inspected, installed or verified |
+
+Prerequisite references are `supabase/migrations/20260529_event_qr_checkin.sql` (attendance columns, check-in table and unique pair index) and `20260530_event_checkin_reversal_realtime.sql` (existing reversal behavior). The latter is not read by the aggregate. Verify actual installed columns, types, keys and grants rather than replaying either historical migration because its filename is missing in history. In particular, the original QR migration includes a token backfill, and the reversal migration changes realtime publication: **do not run them as part of analytics installation**.
+
+Before an approved rollout:
+
+1. Restore authorized DEST catalog access and run `node scripts/verify-event-checkin-analytics-destination.mjs`; verify the intended destination and exact schema/identity types against this guide.
+2. Reconcile existing function/index definitions, grants and migration history without replaying prerequisites or changing attendance data. If the live schema differs, stop and adapt/retest the new pinned migration.
+3. Obtain separate approval to install **only** the reviewed new analytics migration on the explicitly identified database. The migration is transactional; index creation is ordinary, not concurrent, so schedule for acceptable locking on large live tables. A large-table concurrent-index rollout would require a separately reviewed split migration.
+4. Reload PostgREST's schema cache through the approved operations process if needed, verify service-only grants and read-only RPC availability, and obtain representative live read-only plans/timings before enabling broad polling.
+5. Merge and release matching API code through the normal approved process, then perform separately authorized cookie/bearer read-only API verification against the exact released build.
+
+Only the separately approved analytics migration was installed on DEST. No production deployment, prerequisite replay or mobile release occurred. A code merge alone does not install a migration, and credential presence is not approval to perform live operations.
+
+
+### DEST catalog checkpoint before installation — 2026-12-04
+
+**Read-only access:** `node scripts/verify-event-checkin-analytics-destination.mjs`
+still fails before catalog results with SQLSTATE `28P01`. No password was
+displayed, changed or replaced. The already-authorized Supabase MCP connection
+successfully queried the exact project `lvmzliemqnieeoruhkik`
+(`iconn-multi-tenant`, `ACTIVE_HEALTHY`, PostgreSQL 17). This restores a usable
+catalog access path, **not** the direct runner's credential. Every SQL check
+used `BEGIN READ ONLY`, a local ten-second statement timeout and `ROLLBACK`.
+No attendee rows, session credentials or scanner names were read.
+
+| Contract checked | Observed DEST catalog |
+|------------------|-----------------------|
+| Event, booking, session and legacy identity keys | All ten referenced tables have a primary key on `id`; event/booking/session/member/legacy team IDs and tenant/event/join IDs are UUID |
+| Attendance | Both attendance tables have nullable `checked_in_at timestamptz` and `checked_in_by text`; both also have `check_in_reversed_at timestamptz` |
+| Eligibility | Booking status columns are text; `event.is_complex` is nullable boolean; `complex_event_session.is_online` is non-null boolean |
+| Name resolution | Member names are text; legacy team and unified identity names are varchar; `tenant_identity.id` and `tenant_membership.identity_id` are varchar, not UUID |
+| Unified tenant evidence | `tenant_membership` has `UNIQUE (identity_id, tenant_id)` |
+| Session-pair uniqueness | `idx_ce_session_checkin_booking_session` is a unique, valid, ready, non-partial btree on `(booking_id, session_id)` |
+| Check-in foreign keys | No foreign keys on `complex_event_session_checkin` were returned, consistent with the original table definition; retain all explicit tenant/event join checks |
+| Invoker table access | `service_role` has public schema USAGE and SELECT on all ten referenced tables; its role has BYPASSRLS |
+| Analytics installation | No `public.event_checkin_analytics` overload exists; neither `booking_checkin_analytics_event` nor `complex_checkin_analytics_event` exists |
+| Migration history | No matching rows for versions `20260529`, `20260530`, `202702040001`, relevant event QR/check-in names, or stored statements matching the analytics function, pair index or reversal-column addition |
+
+History reconciliation is **documentary only**: the required attendance,
+identity and pair-uniqueness contracts exist despite absent matching history.
+This does not prove when or how they were installed. Do not insert synthetic
+history rows or replay `20260529_event_qr_checkin.sql` (token backfill) or
+`20260530_event_checkin_reversal_realtime.sql` (publication changes). Realtime
+publication membership and complete historical scan coverage were not audited
+and are not prerequisites for this read-only aggregate.
+
+The reviewed file is unchanged:
+
+```text
+supabase/migrations/202702040001_event_checkin_analytics.sql
+SHA-256 649ad1e256b86ec6a37e5eb70d7f5d72913bf1078fe910f96e86b05b2cb06ddf
+```
+
+**Approval boundary at preflight:** only that file was proposed for installation on DEST.
+It creates two ordinary indexes and the service-only function in one
+transaction. Ordinary index creation can block attendance writes while
+building; choose an acceptable installation window. Catalog estimates were
+6,097 booking rows (2,416 kB heap) and 392 session check-in rows (576 kB heap).
+These are planner estimates, not exact counts or timing/locking guarantees.
+An authorized installation must recheck object absence and the file hash,
+preserve the transaction, and stop on drift; direct password failure does not
+authorize credential changes or SOURCE fallback.
+
+### Approved DEST installation — 2026-12-04
+
+The owner explicitly selected **Approve installation now**, limited to the
+reviewed analytics migration on DEST. No API deployment or polling approval
+was included.
+
+Installation used the existing authorized Supabase migration connection, not
+the rejected direct SQL password. The unchanged migration body was wrapped
+in one atomic `DO` statement (replacing only the outer `BEGIN`/`COMMIT`),
+with a transaction-scoped advisory lock, five-second lock timeout and guards
+that reject any existing analytics overload or either new index. A rehearsal
+ended with the intentional `ANALYTICS_REHEARSAL_ROLLBACK` exception. A separate
+read-only check confirmed zero analytics functions, absent indexes and no
+rehearsal/history rows before applying once.
+
+| Verification | Result |
+|--------------|--------|
+| Applied migration | Supabase reported success; history name `event_checkin_analytics`, generated version `20261204092645` |
+| History reconciliation | Generated version records this approved installation; it is not the source filename version `202702040001`. No synthetic prerequisite history was inserted |
+| Function source | `pg_proc.prosrc` matched the reviewed file's function body exactly |
+| Function contract | `event_checkin_analytics(uuid,uuid,text,integer)`, STABLE, SECURITY INVOKER, `search_path=pg_catalog, public`, UTC, five-second statement timeout |
+| Execute access | `service_role=true`, `anon=false`, `authenticated=false`; no PUBLIC EXECUTE ACL |
+| Indexes | Both new indexes valid and ready; definitions match the reviewed keys, INCLUDE columns and partial predicates |
+| Read-only service execution | Under `SET LOCAL ROLE service_role`, one existing simple event and one existing complex event each returned non-null data, exactly one requested minute bucket, UTC and an available leaderboard |
+| PostgREST discovery | Pinned DEST service-role RPC with all-zero, nonexistent tenant/event IDs returned HTTP 200 and JSON null, as expected; no manual schema-cache reload was needed |
+
+The execution checks returned only role/kind/availability/bucket metadata, not
+scanner identities, names, attendance records or credentials. The PostgREST
+POST invoked only the installed read-only function; it did not mark attendance.
+No backfill, realtime change, attendance/provider mutation, SOURCE installation
+or deployment was performed. The direct verifier password remains unresolved,
+but the authorized catalog and migration access path worked.
+
+### Live query measurements and release identification — 2026-12-04
+
+Read-only DEST measurements were run under `service_role` after an initial
+release-status response indicated that a matching build was available.
+The owner subsequently clarified that the app changes were **not deployed
+yet**. These measurements therefore verify the installed database function
+only; they do not establish API release readiness or satisfy the post-release
+verification gate.
+Samples were chosen by the largest number of **eligible current check-ins**
+using the aggregate's tenant/event/confirmed/in-person rules. The simple
+sample contained 399 eligible check-ins; the complex sample contained just
+one. This is representative of current data, not proof of large complex-event
+capacity.
+
+Every query ran in an explicit read-only transaction with UTC and a local
+ten-second timeout. `EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON)` measured:
+
+- The full installed function, including event validation and JSON output.
+- The reviewed aggregate body extracted unchanged from the pinned migration,
+  replacing only function parameters with the sample constants and the
+  PL/pgSQL `INTO result` with a normal SELECT output. This exposes inner plans;
+  the function's outer EXPLAIN alone does not show its internal indexes.
+
+| Sample | Window minutes | Full RPC execution ms | Aggregate planning ms | Aggregate execution ms |
+|--------|----------------|-----------------------|-----------------------|------------------------|
+| Simple, 399 current check-ins | 1 | 48.112 | 10.627 | 43.842 |
+| Simple, 399 current check-ins | 1440 | 56.615 | 6.741 | 44.608 |
+| Complex, 1 current check-in | 1 | 17.655 | 8.532 | 3.182 |
+| Complex, 1 current check-in | 1440 | 22.760 | 10.616 | 17.075 |
+
+Both simple aggregate plans used `booking_checkin_analytics_event`; both
+complex aggregate plans used `complex_checkin_analytics_event` and indexed
+booking/session joins. Aggregate plans reported 42 shared-hit blocks for the
+simple sample and 20 for complex, with zero shared-read blocks. Legacy team
+name resolution included a `tenant_user` sequential scan (zero returned rows
+in the simple sample; unexecuted in the complex sample). Other name lookups
+used existing member/identity/membership indexes. These cached, single-query
+measurements are **not** cold-cache, concurrent load, API latency or polling
+capacity guarantees.
+
+Separate service-role function reads for all four sample/window combinations
+confirmed the expected current counts, exactly 1 or 1,440 buckets, UTC,
+correct window duration, reconciled attribution counts, at most five
+leaderboard entries and available activity. Only summary metadata/counts were
+returned to the evidence, not scanner identities or names.
+
+**Release mismatch:** Replit deployment metadata reported no Replit-hosted
+deployment; this application is hosted externally. The authorized Vercel
+connection, scoped to the known owning team/project, reported the production
+deployment `dpl_ELpRv8VkgwQi4xULRGb7qjrJHqJx` as READY at:
+
+```text
+https://vite-migrate-replit-6-efns4f2kx-isaasi.vercel.app
+source commit b6e2a9fd48f6df627d369095b121bffb73846901
+```
+
+Inspection of that recorded Git tree found no
+`api/_lib/checkinAnalytics.js`, and its `api/admin/event-checkin/index.js`
+contained no analytics dispatch. This deployment therefore cannot establish
+that the approved analytics API is live. The owner subsequently confirmed
+**Not deployed yet**; the missing handler is consistent with that clarification,
+not evidence of a failed deployment.
+
+Three GET requests to that immutable deployment's analytics URL—with no
+session, a fabricated invalid bearer and a fabricated invalid signed
+cookie—returned JSON HTTP 401 and `Authentication required`. They returned
+`Cache-Control: no-cache, no-store, must-revalidate` and no `Vary` header,
+not the new analytics header contract. These are old-build authentication
+denials only, **not** successful cookie/bearer analytics verification.
+No real session credential was fetched, minted, read from the session table
+or exposed; no attendance/provider action or deployment was invoked.
+
+**Historical checkpoint before the release below:** once the matching
+API build is available, identify its immutable deployment/source, verify
+successful cookie/bearer analytics, denied tenant/permission paths and
+private/no-store headers using securely supplied, authorized test access,
+and confirm representative query plans/timings against that released path.
+No real cookie/bearer success response or signed-in UI has been verified.
+The task remains incomplete; it must not be marked complete on the strength
+of database-only evidence. Do not deploy as part of this task or enable broad
+ten-second polling based only on these database measurements.
+
+### Matching release verified; authenticated access pending — 2026-12-04
+
+The owner subsequently identified deployment
+`dpl_Ahr8Vvdt839vjRvL4a6zyACb1fkc` and reported that the mobile app was showing
+statistics. The existing authorized Vercel connection verified:
+
+```text
+State: READY
+Target: production
+Project: prj_iPFlb9rOOVNVtbobMRR1vyV934lf
+Branch: mobapp
+Source commit: 2966d446b47d1ae1da9559d180dfd97abc1a1af5
+Immutable URL: https://vite-migrate-replit-6-4uvi73ny8-isaasi.vercel.app
+```
+
+The recorded source commit's `api/_lib/checkinAnalytics.js`,
+`api/admin/event-checkin/index.js`, `api/_lib/session.js`,
+`api/_lib/tenantContext.js` and analytics migration matched the reviewed
+workspace bytes exactly. The migration SHA-256 remained
+`649ad1e256b86ec6a37e5eb70d7f5d72913bf1078fe910f96e86b05b2cb06ddf`.
+No deployment was initiated or changed by this task.
+
+Three read-only GET requests to this immutable build, using no session,
+a fabricated invalid bearer, and a fabricated invalid signed cookie, each
+returned JSON HTTP 401 with `Authentication required`, and exactly:
+
+```http
+Cache-Control: private, no-store, max-age=0
+Vary: Cookie, Authorization, X-Tenant-Id
+```
+
+Unlike the historical production build above, these responses demonstrate
+the released analytics request/header path. They do not demonstrate a
+successful authenticated aggregate or a permission/tenant denial after login.
+The owner's mobile statistics observation is recorded as **user-reported
+success**, not an independently captured bearer response.
+
+Post-release DEST plans/timings were measured again, under the same explicit
+read-only/service-role/UTC/timeout rules and with the same current sample sizes:
+
+| Sample | Window minutes | Full RPC execution ms | Aggregate planning ms | Aggregate execution ms |
+|--------|----------------|-----------------------|-----------------------|------------------------|
+| Simple, 399 current check-ins | 1 | 52.953 | 9.833 | 44.414 |
+| Simple, 399 current check-ins | 1440 | 55.934 | 7.455 | 42.988 |
+| Complex, 1 current check-in | 1 | 18.394 | 7.978 | 2.548 |
+| Complex, 1 current check-in | 1440 | 27.221 | 8.976 | 18.667 |
+
+The respective attendance indexes appeared in both windows' aggregate plans;
+shared-hit blocks remained 42/20 with zero shared-read blocks. These are
+database execution times, not HTTP latency or broad-polling load guarantees.
+In particular, only one eligible live complex check-in existed in the
+largest sample.
+
+**Current blocker:** authorized test cookie and bearer sessions are not
+available to the verifier. Existing app sessions must be supplied through
+the secure secrets flow, never pasted in chat, committed to the repository,
+extracted from the live session table or fabricated by writing session rows.
+The app's existing Supabase/Vercel integrations do not supply an authorized
+end-user cookie/bearer session. Successful authenticated responses and the
+post-login tenant/permission denial matrix remain unverified, as does the
+signed-in UI. The task is still incomplete. Broad ten-second polling has
+not been enabled or approved by this task.
+
+---
 
 ### Production verification on 2026-12-04
 
@@ -446,7 +695,7 @@ state; their DEST installation status is superseded by this verification.
 | Database / destination | Required files | Applied in this work | Status |
 |------------------------|----------------|----------------------|--------|
 | Disposable local PostgreSQL 16 fixture (ephemeral Unix-socket cluster; destroyed after tests) | `202702040001_event_checkin_analytics.sql`; minimal fixture schema | Yes, including a fixture-only frozen time-anchor version | Correctness/grants/plans tested; not a shared environment |
-| **DEST Supabase project `lvmzliemqnieeoruhkik`**, the documented live destination | New analytics migration; verify existing attendance and identity schema first | **None** | New migration pending approval and installation; catalog preflight failed authentication, existing installation unknown |
+| **DEST Supabase project `lvmzliemqnieeoruhkik`**, the documented live destination | New analytics migration; existing attendance and identity catalog checked on 2026-12-04 | **Yes, separately approved on 2026-12-04** | Exact function body and both valid indexes verified; service-role SQL and PostgREST reads passed; released API verification and polling clearance pending |
 | Workspace **SOURCE `zkvgzcruhniduuswbfyh`**, identified by the legacy runtime client (not DEST) | No installation targeted | **None** | Analytics schema not inspected or modified; do not substitute SOURCE or claim its schema is ready |
 | Any separate staging/development database | No destination established | **None** | Not inspected, installed or verified |
 
@@ -460,7 +709,7 @@ Before an approved rollout:
 4. Reload PostgREST's schema cache through the approved operations process if needed, verify service-only grants and read-only RPC availability, and obtain representative live read-only plans/timings before enabling broad polling.
 5. Merge and release matching API code through the normal approved process, then perform separately authorized cookie/bearer read-only API verification against the exact released build.
 
-No production deployment, shared migration, prerequisite replay or mobile release occurred. A code merge alone does not install the migration, and credential presence is not approval to perform live operations.
+Only the separately approved analytics migration was installed on DEST. No production deployment, prerequisite replay or mobile release occurred. A code merge alone does not install a migration, and credential presence is not approval to perform live operations.
 
 ---
 

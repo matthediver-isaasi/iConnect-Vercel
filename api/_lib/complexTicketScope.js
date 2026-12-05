@@ -232,7 +232,10 @@ export async function loadSessionsForEvents(db, eventIds, tenantId, { strict = f
   const byEvent = new Map(ids.map(id => [id, []]));
   if (!ids.length) return byEvent;
   const run = async (columns, parent) => {
-    const build = () => db.from('complex_event_session').select(strict ? `${columns}, duration_minutes` : columns)
+    // Strict mode requires complete, scoped rows, not extra schema columns.
+    // Sessions store their authored end_time; duration_minutes is not part of
+    // the supported session projections on either schema.
+    const build = () => db.from('complex_event_session').select(columns)
       .in(parent, ids).eq('tenant_id', tenantId).order(strict ? 'id' : 'start_time', { ascending: true });
     if (!strict) return build();
     // Preserve the schema-compatibility retry, but never accept partial pages.
