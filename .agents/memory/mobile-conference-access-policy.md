@@ -12,6 +12,12 @@ welcome, today's own ticket QRs, all own registrations with event banners,
 existing simple/complex agendas, and a persistent next-event/session bar across
 delegate pages. Event-local time and existing light/dark styling are required.
 
+The agenda should include a horizontally scrolling event-sponsor list directly
+above the "View x tickets" button.
+
+**Why:** The owner explicitly requested this placement in the native Conference
+agenda, rather than a separate sponsor destination.
+
 **Why:** The mobile product serves attendees as well as event staff; a shared
 login must not turn attendee access into authority to administer admission.
 Delegate pages should help a person find their own tickets and schedule, not
