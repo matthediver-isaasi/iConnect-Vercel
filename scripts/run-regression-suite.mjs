@@ -19,6 +19,7 @@ const disposablePostgresSuites = new Set([
   'badge-templates',
   'print-stations',
   'attendee-badges',
+  'complex-event-ticket-identity',
 ]);
 const [suite, ...extra] = process.argv.slice(2);
 if (!Object.hasOwn(suites, suite) || extra.length) {

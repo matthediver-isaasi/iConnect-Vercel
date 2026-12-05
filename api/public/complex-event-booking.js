@@ -39,6 +39,7 @@ import { loadBookingVouchers } from '../_lib/complexEventCreditQuote.js';
 import { reserveVoucherCredit, commitVoucherCredit, releaseVoucherCredit } from '../_lib/voucherCreditService.js';
 import { runBookingCreditAttempt, finalizeBookingCredit, bookingCreditInvoiceInput } from '../_lib/bookingCreditAttempt.js';
 import { memberSelfOnlyViolation } from '../../shared/eventRegisterOthers.js';
+import { assertComplexTicketAttendeesAvailable, isComplexBookingIdentityConflict } from '../_lib/complexBookingIdentity.js';
 import { sendConfirmationEmailsFromTemplate } from '../_lib/eventConfirmationEmail.js';
 import {
   claimAllocationInvitation,
@@ -589,6 +590,15 @@ async function processBooking(req, res) {
       });
     }
 
+    // Fail before funding deductions, capacity changes or provider work. The
+    // database repeats this ticket-level check atomically for every writer.
+    try {
+      await assertComplexTicketAttendeesAvailable({ db: supabase, tenantId: tenant.id, eventId: event.id,
+        items: resolvedItems.map(item => ({ ticketId: item.ticket_class_id, attendees: item.attendees })) });
+    } catch (error) {
+      return res.status(error.statusCode || 503).json({ error: error.message, code: error.code });
+    }
+
     const isFree = grandTotalMinor === 0;
     if (publicTicketPurchase && isFree && payment_method === 'card') {
       return res.status(400).json({ error: 'A zero-cost purchase must use confirmed free booking, not a card payment.' });
@@ -802,46 +812,6 @@ async function processBooking(req, res) {
         paymentStatus = 'paid';
         confirmedPaymentMethod = 'voucher';
       }
-    }
-
-    const allAttendeeEmails = [];
-    for (const item of resolvedItems) {
-      for (const attendee of item.attendees) {
-        const email = (attendee.email || '').toLowerCase().trim();
-        if (email) allAttendeeEmails.push(email);
-      }
-    }
-
-    const emailSet = new Set();
-    for (const email of allAttendeeEmails) {
-      if (emailSet.has(email)) {
-        return res.status(400).json({ error: `Duplicate email in request: ${email}` });
-      }
-      emailSet.add(email);
-    }
-
-    const duplicateEmails = [];
-    for (const email of allAttendeeEmails) {
-      const { data: existing } = await supabase
-        .from('complex_event_booking')
-        .select('id, attendee_email')
-        .eq('tenant_id', tenant.id)
-        .eq('event_id', event_id)
-        .ilike('attendee_email', email)
-        .in('status', ['confirmed', 'pending'])
-        .limit(1);
-
-      if (existing && existing.length > 0) {
-        duplicateEmails.push(email);
-      }
-    }
-
-    if (duplicateEmails.length > 0) {
-      return res.status(409).json({
-        error: 'Duplicate registration detected',
-        duplicates: duplicateEmails,
-        message: `The following email(s) are already registered: ${duplicateEmails.join(', ')}`
-      });
     }
 
     let validatedTrainingFundAmount = 0;
@@ -1134,10 +1104,10 @@ async function processBooking(req, res) {
               .delete()
               .eq('booking_group_reference', bookingGroupRef);
           }
-          if (insertError.code === '23505') {
+          if (isComplexBookingIdentityConflict(insertError)) {
             return res.status(409).json({
               error: 'Duplicate registration',
-              message: `${email} is already registered for this event`
+              message: `${email} already has this ticket, or a legacy registration with unknown ticket coverage`
             });
           }
           return res.status(500).json({ error: 'Failed to create booking' });

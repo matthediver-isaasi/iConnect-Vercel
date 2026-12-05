@@ -123,6 +123,32 @@ function withSharedDb(tables, fn) {
   return Promise.resolve().then(fn).finally(() => { sharedDb.from = original; });
 }
 
+test('same attendee with two tickets keeps separate day/track admission and check-in state', async () => {
+  const tables = base();
+  tables.complex_event_session.push({ id: 'wed-mr2', tenant_id: T, complex_event_id: E, title: 'Wed MR2',
+    complex_event_track_id: MR2, start_time: at(13, 9) });
+  tables.complex_event_ticket_class.push({ id: 'wed-mr2-ticket', tenant_id: T, complex_event_id: E,
+    all_tracks: false, linked_track_ids: [MR2], all_days: false, valid_days: ['2099-05-13'] });
+  tables.complex_event_booking = [
+    { id: 'cb1', tenant_id: T, event_id: E, attendee_email: 'same@example.invalid', status: 'confirmed', ticket_class_id: 'tue-mr1-ticket' },
+    { id: 'cb2', tenant_id: T, event_id: E, attendee_email: 'same@example.invalid', status: 'confirmed', ticket_class_id: 'wed-mr2-ticket' },
+  ];
+  tables.complex_event_session_checkin = [
+    { id: 'first', tenant_id: T, complex_event_id: E, booking_id: 'cb1', session_id: 'tue-mr1', token: 'first', checked_in_at: null },
+    { id: 'second', tenant_id: T, complex_event_id: E, booking_id: 'cb2', session_id: 'wed-mr2', token: 'second', checked_in_at: null },
+    { id: 'crossed', tenant_id: T, complex_event_id: E, booking_id: 'cb1', session_id: 'tue-mr2', token: 'crossed', checked_in_at: null },
+  ];
+  const sessions = await resolveBookingSessions(fakeDb(tables), T, tables.complex_event_booking);
+  assert.deepEqual(sessions.cb1.map(s => s.id), EXPECTED);
+  assert.deepEqual(sessions.cb2.map(s => s.id), ['wed-mr2']);
+  await withSharedDb(tables, async () => {
+    assert.deepEqual(await markCheckin('crossed', 'Door').then(r => [r.ok, r.reason]), [false, 'not_entitled']);
+    assert.equal((await markCheckin('second', 'Door')).ok, true);
+    assert.equal(tables.complex_event_session_checkin.find(r => r.id === 'first').checked_in_at, null);
+    assert.equal((await markCheckin('first', 'Door')).ok, true);
+  });
+});
+
 test('check-in: tokens issued before a ticket was narrowed to Tuesday are not admitted', async (t) => {
   if (!sharedDb) return t.skip('shared database client unavailable');
   const tables = base();

@@ -264,7 +264,7 @@ async function recomputeOnce(db, {
     if (!keysWithMatch.has(key)) automaticMatches.push({ participantKey: key, matchStatus: 'unmatched', matchedBy: null });
   }
 
-  const bookings = await loadBookings(tenantId, target.event_id, isComplex);
+  const bookings = await loadBookings(tenantId, target.event_id, isComplex, isComplex ? target.target_id : null);
   const links = await loadActiveManualLinks(db, { tenantId, attendanceTargetId: target.id });
   const linked = applyManualAttendanceLinks({ intervals: automaticIntervals, matches: automaticMatches, links, bookings });
 

@@ -28,8 +28,8 @@ function fixture({ guest = false, eventChanges = {}, ticketChanges = {}, setting
       select() { return this; }, eq(key, value) { filters.push(row => row[key] === value); return this; },
       in(key, values) { filters.push(row => values.includes(row[key])); return this; },
       ilike(key, pattern) { filters.push(row => String(row[key]).toLowerCase() === pattern.replace(/\\(.)/g, '$1')); return this; },
-      filter(key, op, pattern) { assert.equal(op, 'imatch'); filters.push(row => row.email === person.email); return this; },
-      limit() { return this; }, order() { return this; }, maybeSingle() { single = true; return this; },
+      filter(key, op, pattern) { assert.equal(op, 'imatch'); filters.push(row => new RegExp(pattern, 'i').test(row[key])); return this; },
+      limit() { return this; }, order() { return this; }, range() { return this; }, maybeSingle() { single = true; return this; },
       then(resolve, reject) {
         const data = (rows[table] || []).filter(row => filters.every(predicate => predicate(row)));
         return Promise.resolve(table === errorTable ? { error: { code: 'XX000' } } : { data: single ? data[0] || null : data })
@@ -197,7 +197,7 @@ test('authority stores a credential fingerprint, never the credential; browser p
   assert.doesNotMatch(JSON.stringify(snapshot), /accountFingerprint|accountingSettings|connectionId|company|accountCode/);
 });
 
-test('complex events reject an attendee who is already registered before anything is reserved or submitted', async () => {
+test('complex events reject an already owned ticket but permit another ticket before reserving', async () => {
   const complexTicket = { id: 'admission', complex_event_id: eventId, tenant_id: tenant, name: 'Admission', price: 12.5, currency: 'gbp',
     visibility_mode: 'members_and_public', is_active: true };
   const make = bookings => {
@@ -208,6 +208,15 @@ test('complex events reject an attendee who is already registered before anythin
   };
   const clear = make([{ tenant_id: tenant, event_id: eventId, attendee_email: 'BUYER@example.test', status: 'cancelled' }]);
   await clear.resolve(clear.input);
-  const taken = make([{ tenant_id: tenant, event_id: eventId, attendee_email: 'BUYER@example.test', status: 'confirmed' }]);
-  await assert.rejects(taken.resolve(taken.input), { code: 'ALREADY_REGISTERED', message: /buyer@example\.test is already registered for Spring Meeting/ });
+  const taken = make([{ tenant_id: tenant, event_id: eventId, attendee_email: 'BUYER@example.test', ticket_class_id: 'admission', status: 'confirmed' }]);
+  await assert.rejects(taken.resolve(taken.input), { code: 'ALREADY_REGISTERED', message: /buyer@example\.test already has this ticket/ });
+  const other = make([{ tenant_id: tenant, event_id: eventId, attendee_email: 'BUYER@example.test', ticket_class_id: 'another-day', status: 'confirmed' }]);
+  await other.resolve(other.input);
+  const both = make([]);
+  both.rows.complex_event_ticket_class.push({ ...complexTicket, id: 'wednesday' });
+  both.input.node.ticketIds.push('wednesday');
+  both.input.tickets.push({ id: 'wednesday', quantity: 1 });
+  both.input.answers.attendeesByTicket.wednesday = [{ ...person }];
+  const selection = await both.resolve(both.input);
+  assert.equal(selection.answers.attendeesByTicket.admission[0].email, selection.answers.attendeesByTicket.wednesday[0].email);
 });

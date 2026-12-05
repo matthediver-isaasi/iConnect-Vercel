@@ -829,15 +829,16 @@ function BookingSection({ event, sessions, memberInfo, organizationInfo, memberG
     };
   }, [event, collectAttendeeOptionsEnabled]);
 
-  const allExistingEmails = useMemo(() => {
+  // Prevent two places on this ticket, not a second day/track entitlement.
+  const existingTicketEmails = useMemo(() => {
     const emails = [];
-    Object.values(cart).forEach(item => {
+    Object.entries(cart).filter(([id]) => id === String(modalTicketClassId)).forEach(([, item]) => {
       item.attendees.forEach(a => {
-        if (a.email) emails.push(a.email.toLowerCase());
+        if (a.email) emails.push(a.email.trim().toLowerCase());
       });
     });
     return emails;
-  }, [cart]);
+  }, [cart, modalTicketClassId]);
 
   const ticketPrompt = useTicketConfirmation({
     scope: JSON.stringify([event.id, memberInfo?.id, allocationContext?.ticketTypeId]),
@@ -1519,7 +1520,7 @@ function BookingSection({ event, sessions, memberInfo, organizationInfo, memberG
         memberInfo={memberInfo}
         organizationInfo={organizationInfo}
         onAddAttendee={handleAddAttendee}
-        existingEmails={allExistingEmails}
+        existingEmails={existingTicketEmails}
         isGroupEvent={isGroupEvent}
         memberSelfOnly={memberSelfOnly}
         allocationContext={allocationContext}

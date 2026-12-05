@@ -1,4 +1,5 @@
 import { supabase } from './database.js';
+import { scopeComplexAttendanceBookings } from './complexAttendanceScope.js';
 import { getZoomAccessTokenForTenant } from './zoomClient.js';
 import {
   normalizeParticipantKey,
@@ -83,7 +84,7 @@ export function zoomDurationSeconds(participant) {
   return seconds;
 }
 
-async function matchParticipantsToBookings(tenantId, eventId, isComplexEvent, participants) {
+async function matchParticipantsToBookings(tenantId, eventId, isComplexEvent, participants, sessionId = null) {
   const emails = [...new Set(
     participants
       .map(p => (p.user_email || p.email || '').toLowerCase().trim())
@@ -96,15 +97,15 @@ async function matchParticipantsToBookings(tenantId, eventId, isComplexEvent, pa
   if (isComplexEvent) {
     const { data: bookings, error } = await supabase
       .from('complex_event_booking')
-      .select('id, member_id, attendee_email, ticket_class_id')
+      .select('id, event_id, member_id, attendee_email, ticket_class_id')
       .eq('event_id', eventId)
       .eq('tenant_id', tenantId)
       .eq('status', 'confirmed');
     if (error) throw new Error(`Failed to load complex event bookings: ${error.message}`);
-    confirmedBookings = bookings || [];
+    confirmedBookings = await scopeComplexAttendanceBookings(supabase, tenantId, eventId, sessionId, bookings || []);
 
-    if (bookings) {
-      for (const b of bookings) {
+    if (confirmedBookings.length) {
+      for (const b of confirmedBookings) {
         const email = (b.attendee_email || '').toLowerCase().trim();
         if (email) {
           (bookingsByEmail[email] ||= []).push({ booking_id: b.id, member_id: b.member_id });
@@ -286,7 +287,7 @@ export async function syncAttendanceForMeeting({
   }
 
   const matched = await matchParticipantsToBookings(
-    tenantId, eventId, isComplexEvent, participants,
+    tenantId, eventId, isComplexEvent, participants, complexEventSessionId,
   );
   const { bookings } = matched;
   const identityBookings = agendaItemId && !isComplexEvent
@@ -654,8 +655,8 @@ async function syncAttendanceForComplexEvent(tenantId, eventId) {
   };
 }
 
-async function loadSnapshotBookings(tenantId, eventId, isComplexEvent) {
-  return (await matchParticipantsToBookings(tenantId, eventId, isComplexEvent, [])).bookings;
+async function loadSnapshotBookings(tenantId, eventId, isComplexEvent, sessionId = null) {
+  return (await matchParticipantsToBookings(tenantId, eventId, isComplexEvent, [], sessionId)).bookings;
 }
 
 /** Re-materialize one target from stored Zoom facts and current manual links. */

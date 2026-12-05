@@ -76,4 +76,7 @@ test('a duplicate attendee at finalization is reported as a permanent, specific 
   const other={rpc:async()=>({error:{code:'PT409'}})};
   await assert.rejects(createFunnelRecoveryPaymentAdapter({db:other,tenantId:'tenant',providerFor:()=>null}).store.finalize('order',{method:'account'}),
     {message:'Original registration commit requires retry'});
+  const unrelated={rpc:async()=>({error:{code:'23505',message:'unrelated_unique_constraint'}})};
+  await assert.rejects(createFunnelRecoveryPaymentAdapter({db:unrelated,tenantId:'tenant',providerFor:()=>null}).store.finalize('order',{method:'account'}),
+    {message:'Original registration commit requires retry'});
 });
