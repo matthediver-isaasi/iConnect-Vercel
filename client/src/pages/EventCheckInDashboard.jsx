@@ -1,4 +1,4 @@
-import { useEffect, useState, useCallback, useMemo, useRef } from "react";
+import { useEffect, useState, useCallback, useRef } from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -35,8 +35,9 @@ import { JobStatusBadge } from "@/components/print-stations/JobStatusBadge";
 import ReprintDialog from "@/components/print-stations/ReprintDialog";
 import AttendeeCheckInQrDialog from "@/components/events/AttendeeCheckInQrDialog";
 import { AttendeeBadgeEditor, BadgeCapabilityNotice, ManualBadgeManager } from "@/components/events/AttendeeBadgeTools";
+import EventCheckInEventPicker from "@/components/events/EventCheckInEventPicker";
 import { Link } from "react-router-dom";
-import { CheckCircle2, UserMinus, Search, Loader2, Users, ChevronLeft, ChevronRight, Circle, CalendarClock, Mic, Star, Flag, UserPlus, Tag, Printer, RotateCcw, QrCode, Pencil } from "lucide-react";
+import { CheckCircle2, UserMinus, Search, Loader2, Users, ChevronLeft, ChevronRight, Circle, Mic, Star, Flag, UserPlus, Tag, Printer, RotateCcw, QrCode, Pencil } from "lucide-react";
 
 const BADGE_REFRESH_MS = 4000;
 const BADGE_REFRESH_LIVE_MS = 30000;
@@ -349,30 +350,6 @@ export default function EventCheckInDashboard() {
     ? [deregisterTarget.first_name, deregisterTarget.last_name].filter(Boolean).join(" ") || deregisterTarget.email
     : "";
 
-  // Event picker, alphabetised by title.
-  const sortedEvents = useMemo(
-    () => [...events].sort((a, b) => (a.title || "").localeCompare(b.title || "")),
-    [events]
-  );
-
-  // Events whose run spans today (date-only), for one-tap selection on the day.
-  const todaysEvents = useMemo(() => {
-    const now = new Date();
-    const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-    const dayOf = (value) => {
-      const d = new Date(value);
-      return Number.isNaN(d.getTime())
-        ? null
-        : new Date(d.getFullYear(), d.getMonth(), d.getDate());
-    };
-    return sortedEvents.filter((e) => {
-      const start = dayOf(e.start_date);
-      if (!start) return false;
-      const end = e.end_date ? dayOf(e.end_date) || start : start;
-      return start <= today && today <= end;
-    });
-  }, [sortedEvents]);
-
   if (!accessChecked) {
     return (
       <div className="flex items-center justify-center py-20 text-muted-foreground">
@@ -444,56 +421,13 @@ export default function EventCheckInDashboard() {
         )}
       </div>
 
-      {todaysEvents.length > 0 && (
-        <Card data-testid="card-today">
-          <CardHeader>
-            <CardTitle className="text-base flex items-center gap-2">
-              <CalendarClock className="h-4 w-4 text-muted-foreground" />
-              Running today
-            </CardTitle>
-          </CardHeader>
-          <CardContent>
-            <div className="flex flex-wrap gap-2">
-              {todaysEvents.map((e) => {
-                const isActive = e.id === selectedEventId;
-                return (
-                  <Button
-                    key={e.id}
-                    variant={isActive ? "default" : "outline"}
-                    onClick={() => handleSelectEvent(e.id)}
-                    className="justify-start gap-2"
-                    data-testid={`button-today-event-${e.id}`}
-                  >
-                    <span className="truncate max-w-[14rem]">{e.title}</span>
-                    {e.type === "complex" && (
-                      <Badge variant="secondary" className="shrink-0">multi-session</Badge>
-                    )}
-                  </Button>
-                );
-              })}
-            </div>
-          </CardContent>
-        </Card>
-      )}
-
-      <Card>
-        <CardHeader>
-          <CardTitle className="text-base">Select an event</CardTitle>
-        </CardHeader>
-        <CardContent className="space-y-4">
-          <Select value={selectedEventId} onValueChange={handleSelectEvent}>
-            <SelectTrigger data-testid="select-event">
-              <SelectValue placeholder="Choose an in-person event" />
-            </SelectTrigger>
-            <SelectContent>
-              {sortedEvents.map((e) => (
-                <SelectItem key={e.id} value={e.id} data-testid={`option-event-${e.id}`}>
-                  {e.title}{e.type === "complex" ? " (multi-session)" : ""}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-
+      <EventCheckInEventPicker
+        events={events}
+        selectedEventId={selectedEventId}
+        onSelect={handleSelectEvent}
+      />
+      {data && <Card>
+        <CardContent className="space-y-4 pt-6">
           {data && (
             <div className="space-y-3">
               <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
@@ -537,7 +471,7 @@ export default function EventCheckInDashboard() {
             </div>
           )}
         </CardContent>
-      </Card>
+      </Card>}
 
       {selectedEventId && (
         <Card>
@@ -902,7 +836,7 @@ export default function EventCheckInDashboard() {
 
       {selectedEventId && badgeCapability === "ready" && (
         <ManualBadgeManager
-          key={`${tenantId || "tenant"}:${selectedEventType}:${selectedEventId}`}
+          key={`manual-badges:${tenantId || "tenant"}:${selectedEventType}:${selectedEventId}`}
           tenantId={tenantId}
           eventId={selectedEventId}
           eventType={selectedEventType}
@@ -915,7 +849,7 @@ export default function EventCheckInDashboard() {
       )}
       {selectedEventId && badgeCapability?.error && <BadgeCapabilityNotice status={badgeCapability} onRetry={() => setBadgeCapabilityAttempt((attempt) => attempt + 1)} />}
       <AttendeeBadgeEditor
-        key={`${tenantId || "tenant"}:${selectedEventType}:${selectedEventId}`}
+        key={`attendee-editor:${tenantId || "tenant"}:${selectedEventType}:${selectedEventId}`}
         open={!!badgeEditTarget}
         onOpenChange={(open) => { if (!open) setBadgeEditTarget(null); }}
         eventId={selectedEventId}

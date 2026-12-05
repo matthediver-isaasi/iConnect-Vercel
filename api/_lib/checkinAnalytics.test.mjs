@@ -63,7 +63,7 @@ async function endpointFixture() {
   const output=await build({
     entryPoints:['api/admin/event-checkin/index.js'],bundle:true,write:false,platform:'node',format:'esm',
     plugins:[{name:'analytics-boundaries',setup(plugin){
-      plugin.onResolve({filter:/\/_lib\/(database|tenantContext|checkinService|checkinPrint|printStations)\.js$/},
+      plugin.onResolve({filter:/\/_lib\/(database|tenantContext|checkinService|checkinPrint|checkinBadges|printStations)\.js$/},
         args=>({path:args.path.match(/([^/]+)\.js$/)[1],namespace:'fixture'}));
       plugin.onLoad({filter:/.*/,namespace:'fixture'},args=>{
         const code={
@@ -78,6 +78,7 @@ async function endpointFixture() {
             getMemberPhotosByEmails=forbidden,buildEventCheckinFlagMap=forbidden,getComplexRegisteredSessions=forbidden;`,
           checkinPrint:`export const CHECKIN_PRINT_GET_ACTIONS=new Set(),CHECKIN_PRINT_POST_ACTIONS=new Set();
             export const createCheckinPrint=()=>new Proxy({},{get(){throw new Error('Analytics touched printing');}});`,
+          checkinBadges:`export const createCheckinBadges=()=>()=>{throw new Error('Analytics touched badge editing');};`,
           printStations:`export const latestAttendeeJobsByBooking=()=>{throw new Error('Analytics touched print jobs');};`,
         };
         return {contents:code[args.path],loader:'js'};

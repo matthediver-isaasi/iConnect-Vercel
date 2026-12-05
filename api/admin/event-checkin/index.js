@@ -17,6 +17,7 @@ import { CHECKIN_PRINT_GET_ACTIONS, CHECKIN_PRINT_POST_ACTIONS, createCheckinPri
 import { latestAttendeeJobsByBooking } from '../../_lib/printStations.js';
 import { checkinAnalytics, isAnalyticsRequest, setAnalyticsHeaders } from '../../_lib/checkinAnalytics.js';
 import { createCheckinBadges } from '../../_lib/checkinBadges.js';
+import { listCheckinEvents } from '../../_lib/checkinEventList.js';
 
 /** Best-effort: badge status must never break the attendance dashboard. */
 async function badgeJobsFor(context, eventType, bookingIds) {
@@ -210,41 +211,7 @@ export default async function handler(req, res) {
 
 /** Picker data: in-person simple events + in-person complex events. */
 async function listEvents(req, res, context) {
-  // Only surface events whose entrance QR check-in is enabled. The flag
-  // (`qr_on_confirmation`) defaults to enabled, so treat NULL or true as on and
-  // exclude only rows explicitly set to false.
-  const QR_ENABLED_FILTER = 'qr_on_confirmation.is.null,qr_on_confirmation.eq.true';
-  const [{ data: events }, { data: complex }] = await Promise.all([
-    supabase
-      .from('event')
-      .select('id, title, start_date, end_date, is_online, is_complex')
-      .eq('tenant_id', context.tenantId)
-      .eq('is_online', false)
-      .or(QR_ENABLED_FILTER)
-      .order('start_date', { ascending: false })
-      .limit(200),
-    supabase
-      .from('complex_event')
-      .select('id, title, start_date, end_date, is_online')
-      .eq('tenant_id', context.tenantId)
-      .eq('is_online', false)
-      .or(QR_ENABLED_FILTER)
-      .order('start_date', { ascending: false })
-      .limit(200),
-  ]);
-
-  const simple = (events || [])
-    .filter((e) => !e.is_complex)
-    .map((e) => ({ id: e.id, title: e.title, start_date: e.start_date, end_date: e.end_date, type: 'simple' }));
-  const complexList = (complex || []).map((e) => ({
-    id: e.id,
-    title: e.title,
-    start_date: e.start_date,
-    end_date: e.end_date,
-    type: 'complex',
-  }));
-
-  return res.status(200).json({ data: [...simple, ...complexList] });
+  return res.status(200).json({ data: await listCheckinEvents(supabase, context.tenantId) });
 }
 
 async function dashboard(req, res, context) {

@@ -2,7 +2,6 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { apiRequest } from "@/lib/queryClient";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import { Card, CardHeader, CardTitle } from "@/components/ui/card";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -524,12 +523,9 @@ export function ManualBadgeManager({ eventId, eventType, stations = [], defaultS
   const badgeName = detail ? [detail.fields.first_name, detail.fields.last_name].filter(Boolean).join(" ") : "";
 
   return <>
-    <Card className="border-dashed" data-testid="manual-badges-panel">
-      <CardHeader className="flex flex-row items-center justify-between space-y-0">
-        <div><CardTitle className="text-base">Manual badges</CardTitle><p className="mt-1 text-sm text-muted-foreground">Create retained badge records separately from event registrations.</p></div>
-        <Button size="sm" variant="outline" onClick={() => setOpen(true)} data-testid="button-manual-badges">Manage badges</Button>
-      </CardHeader>
-    </Card>
+    <div className="flex justify-end" data-testid="manual-badges-panel">
+      <Button size="sm" variant="outline" onClick={() => setOpen(true)} data-testid="button-manual-badges">Manage manual badges</Button>
+    </div>
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-2xl" data-testid="dialog-manual-badges">
         <DialogHeader>

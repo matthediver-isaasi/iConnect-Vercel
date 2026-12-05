@@ -45,6 +45,7 @@ test("dashboard QR displays each existing token without marking attendance", asy
   for (const viewport of [{ width: 1280, height: 900 }, { width: 390, height: 844 }]) {
     await t.test(`${viewport.width}px: simple and session-specific codes, retry and close`, async () => {
       const page = await browser.newPage({ viewport });
+      await page.clock.install({ time: new Date("2026-12-05T12:00:00Z") });
       const errors = [];
       const writes = [];
       const qrTokens = [];
@@ -73,9 +74,14 @@ test("dashboard QR displays each existing token without marking attendance", asy
             return route.fulfill({ json: { success: true } });
           }
           if (url.searchParams.get("action") === "events") return route.fulfill({ json: { data: [
-            { id: "simple", title: "Simple fixture", type: "simple" },
-            { id: "complex", title: "Sessions fixture", type: "complex" },
+            { id: "simple", title: "Simple fixture", type: "simple", start_date: "2026-12-05", location: "Town Hall" },
+            { id: "complex", title: "Sessions fixture", type: "complex", start_date: "2027-01-10", location: "Conference Centre" },
+            { id: "past", title: "Z earlier fixture", type: "simple", start_date: "2026-12-01", location: null },
+            { id: "spanning", title: "Multi-day fixture", type: "complex", start_date: "2026-12-04", end_date: "2026-12-06", location: "Main Campus" },
           ] } });
+          if (url.searchParams.get("action") === "badge-capabilities") return route.fulfill({
+            json: { data: { attendeeBadgesV1: true, canManage: true } },
+          });
           const complex = url.searchParams.get("eventType") === "complex";
           const person = { first_name: "Sam", last_name: "Fixture", email: "sam@example.invalid", booking_reference: "TEST-123", badge: false };
           return route.fulfill({ json: { data: { attendees: complex ? [
@@ -91,10 +97,28 @@ test("dashboard QR displays each existing token without marking attendance", asy
       try {
         await page.goto("http://dashboard.example.test/EventCheckInDashboard");
         await page.addScriptTag({ content: result.outputFiles[0].text });
-        await page.getByTestId("select-event").click();
-        await page.getByTestId("option-event-simple").click();
+        await page.getByRole("heading", { name: "Today’s Events", exact: true }).waitFor();
+        const picker = page.getByTestId("event-picker");
+        assert.equal(await page.getByTestId("button-today-event-simple").count(), 1);
+        assert.equal(await page.getByTestId("button-today-event-spanning").count(), 1, "Multi-day events running today are included");
+        assert.equal(await page.getByTestId("button-today-event-complex").count(), 0);
+        assert.match(await page.getByTestId("button-today-event-simple").innerText(), /5 Dec 2026[\s\S]*Town Hall/);
+        await page.getByTestId("input-search-events").fill("SESSIONS");
+        assert.equal(await page.getByTestId("button-today-event-complex").count(), 1, "Search covers future events without Show All");
+        assert.equal(await page.getByTestId("button-today-event-simple").count(), 0);
+        await page.getByTestId("input-search-events").fill("no matching name");
+        await page.getByTestId("text-empty-event-search").waitFor();
+        await page.getByTestId("input-search-events").fill("");
+        await page.getByTestId("button-toggle-all-events").click();
+        assert.deepEqual(await picker.locator("button[data-testid^='button-today-event-']").evaluateAll(
+          nodes => nodes.map(node => node.dataset.testid)
+        ), ["button-today-event-past", "button-today-event-spanning", "button-today-event-simple", "button-today-event-complex"]);
+        assert.match(await page.getByTestId("button-today-event-past").innerText(), /Location to be confirmed/);
+        await page.getByTestId("button-today-event-simple").click();
         const qrButton = page.getByTestId("button-checkin-qr-simple-token");
         await qrButton.waitFor();
+        assert.equal(await page.getByTestId("manual-badges-panel").count(), 1);
+        assert.equal(await page.getByTestId("button-manual-badges").count(), 1, "Only one manual badge entry point");
         assert.equal(await page.getByTestId("button-checkin-qr-null").isDisabled(), true);
         // Adjacent to the manual check-in control.
         assert.equal(await page.getByTestId("button-checkin-simple-token").evaluate(
@@ -121,8 +145,7 @@ test("dashboard QR displays each existing token without marking attendance", asy
         await page.keyboard.press("Escape");
         await dialog.waitFor({ state: "detached" });
 
-        await page.getByTestId("select-event").click();
-        await page.getByTestId("option-event-complex").click();
+        await page.getByTestId("button-today-event-complex").click();
         await page.getByTestId("button-checkin-qr-session-one").click();
         await image.waitFor({ state: "visible" });
         assert.match(await dialog.innerText(), /Morning session/);
@@ -136,10 +159,11 @@ test("dashboard QR displays each existing token without marking attendance", asy
         await page.keyboard.press("Escape");
         assert.deepEqual(writes, [], "No attendance writes from any QR action");
 
-        await page.getByTestId("select-event").click();
-        await page.getByTestId("option-event-simple").click();
+        await page.getByTestId("button-today-event-simple").click();
         await page.getByTestId("button-checkin-simple-token").click();
         await page.getByTestId("button-deregister-simple-token").waitFor();
+        await page.getByTestId("button-manual-badges").waitFor();
+        assert.equal(await page.getByTestId("manual-badges-panel").count(), 1, "Event switching and attendance refresh must not duplicate badge controls");
         assert.deepEqual(writes, [{ action: "mark", token: "simple-token" }], "Original manual check-in still works");
         assert.deepEqual(errors, []);
       } finally {
