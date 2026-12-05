@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
@@ -38,6 +38,13 @@ function runsToday(event, today) {
   const startDay = new Date(start.getFullYear(), start.getMonth(), start.getDate()).getTime();
   const endDay = new Date(end.getFullYear(), end.getMonth(), end.getDate()).getTime();
   return startDay <= todayStart && todayStart <= endDay;
+}
+
+function isPastEvent(event, today) {
+  const end = parseEventDate(event.end_date) || parseEventDate(event.start_date);
+  if (!end) return false;
+  return new Date(end.getFullYear(), end.getMonth(), end.getDate()).getTime()
+    < new Date(today.getFullYear(), today.getMonth(), today.getDate()).getTime();
 }
 
 function EventCard({ event, selected, onSelect }) {
@@ -80,20 +87,35 @@ function EventCard({ event, selected, onSelect }) {
 
 export default function EventCheckInEventPicker({ events = [], selectedEventId, onSelect }) {
   const [showAll, setShowAll] = useState(false);
+  const [showPast, setShowPast] = useState(false);
   const [query, setQuery] = useState("");
+  const [today, setToday] = useState(() => new Date());
+  useEffect(() => {
+    const refreshDay = () => setToday(current => {
+      const now = new Date();
+      return now.toDateString() === current.toDateString() ? current : now;
+    });
+    const timer = window.setInterval(refreshDay, 60000);
+    window.addEventListener("focus", refreshDay);
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener("focus", refreshDay);
+    };
+  }, []);
   const orderedEvents = useMemo(
     () => [...events].sort((a, b) => startTime(a) - startTime(b) || (a.title || "").localeCompare(b.title || "")),
     [events],
   );
   const todayEvents = useMemo(() => {
-    const today = new Date();
     return orderedEvents.filter((event) => runsToday(event, today));
-  }, [orderedEvents]);
+  }, [orderedEvents, today]);
   const matchingEvents = useMemo(() => {
     const term = query.trim().toLocaleLowerCase();
-    if (term) return orderedEvents.filter((event) => (event.title || "").toLocaleLowerCase().includes(term));
-    return showAll ? orderedEvents : todayEvents;
-  }, [orderedEvents, query, showAll, todayEvents]);
+    const candidates = term || showAll ? orderedEvents : todayEvents;
+    return candidates.filter(event =>
+      (showPast || !isPastEvent(event, today)) &&
+      (!term || (event.title || "").toLocaleLowerCase().includes(term)));
+  }, [orderedEvents, query, showAll, showPast, todayEvents, today]);
   const searching = !!query.trim();
   const heading = searching ? "Search results" : showAll ? "All Events" : "Today’s Events";
 
@@ -109,12 +131,33 @@ export default function EventCheckInEventPicker({ events = [], selectedEventId, 
             type="button"
             variant="outline"
             size="sm"
-            onClick={() => setShowAll((current) => !current)}
+            onClick={() => {
+              if (showAll) setShowPast(false);
+              setShowAll(current => !current);
+            }}
             aria-pressed={showAll}
             data-testid="button-toggle-all-events"
           >
             {showAll ? "Today’s Events" : "Show All Events"}
           </Button>
+        </div>
+        <div className="flex flex-wrap items-center gap-3">
+          <Button
+            type="button"
+            variant={showPast ? "secondary" : "outline"}
+            size="sm"
+            aria-pressed={showPast}
+            onClick={() => {
+              if (!showPast) setShowAll(true);
+              setShowPast(current => !current);
+            }}
+            data-testid="button-toggle-past-events"
+          >
+            {showPast ? "Hide Past Events" : "Show Past Events"}
+          </Button>
+          <p className="text-xs text-muted-foreground">
+            {showPast ? "Past events included" : "Past events hidden"}
+          </p>
         </div>
         <div className="relative">
           <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
@@ -144,7 +187,7 @@ export default function EventCheckInEventPicker({ events = [], selectedEventId, 
         ) : searching ? (
           <div className="rounded-md border border-dashed px-4 py-8 text-center" data-testid="text-empty-event-search">
             <p className="font-medium">No events match “{query.trim()}”</p>
-            <p className="mt-1 text-sm text-muted-foreground">Try another event name.</p>
+            <p className="mt-1 text-sm text-muted-foreground">Try another event name{showPast ? "." : " or show past events."}</p>
           </div>
         ) : showAll ? (
           <div className="rounded-md border border-dashed px-4 py-8 text-center" data-testid="text-empty-events">

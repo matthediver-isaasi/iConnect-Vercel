@@ -77,7 +77,7 @@ test("dashboard QR displays each existing token without marking attendance", asy
             { id: "simple", title: "Simple fixture", type: "simple", start_date: "2026-12-05", location: "Town Hall" },
             { id: "complex", title: "Sessions fixture", type: "complex", start_date: "2027-01-10", location: "Conference Centre" },
             { id: "past", title: "Z earlier fixture", type: "simple", start_date: "2026-12-01", location: null },
-            { id: "spanning", title: "Multi-day fixture", type: "complex", start_date: "2026-12-04", end_date: "2026-12-06", location: "Main Campus" },
+            { id: "spanning", title: "Multi-day fixture", type: "complex", start_date: "2026-12-04", end_date: "2026-12-05", location: "Main Campus" },
           ] } });
           if (url.searchParams.get("action") === "badge-capabilities") return route.fulfill({
             json: { data: { attendeeBadgesV1: true, canManage: true } },
@@ -112,8 +112,25 @@ test("dashboard QR displays each existing token without marking attendance", asy
         await page.getByTestId("button-toggle-all-events").click();
         assert.deepEqual(await picker.locator("button[data-testid^='button-today-event-']").evaluateAll(
           nodes => nodes.map(node => node.dataset.testid)
+        ), ["button-today-event-spanning", "button-today-event-simple", "button-today-event-complex"], "All events excludes past events by default");
+        await page.getByTestId("input-search-events").fill("earlier");
+        await page.getByTestId("text-empty-event-search").waitFor();
+        await page.getByTestId("button-toggle-past-events").click();
+        assert.equal(await page.getByTestId("button-today-event-past").count(), 1, "Past toggle also applies to search");
+        assert.equal(await page.getByTestId("button-toggle-past-events").getAttribute("aria-pressed"), "true");
+        await page.getByTestId("input-search-events").fill("");
+        assert.deepEqual(await picker.locator("button[data-testid^='button-today-event-']").evaluateAll(
+          nodes => nodes.map(node => node.dataset.testid)
         ), ["button-today-event-past", "button-today-event-spanning", "button-today-event-simple", "button-today-event-complex"]);
         assert.match(await page.getByTestId("button-today-event-past").innerText(), /Location to be confirmed/);
+        await page.getByTestId("button-toggle-past-events").click();
+        assert.equal(await page.getByTestId("button-today-event-past").count(), 0, "Hiding past restores current/future results");
+        await page.getByTestId("button-toggle-all-events").click();
+        await page.getByTestId("button-toggle-past-events").click();
+        assert.equal(await page.getByTestId("button-today-event-past").count(), 1, "Show past from Today view opens full list");
+        await page.getByTestId("button-toggle-all-events").click();
+        assert.equal(await page.getByTestId("button-toggle-past-events").getAttribute("aria-pressed"), "false", "Returning to Today resets past toggle");
+        await page.getByTestId("button-toggle-all-events").click();
         await page.getByTestId("button-today-event-simple").click();
         const qrButton = page.getByTestId("button-checkin-qr-simple-token");
         await qrButton.waitFor();
