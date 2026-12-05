@@ -42,6 +42,7 @@ without a known ticket conflicts with every ticket for that person/event.
 |---|---|
 | `api/_lib/complexBookingIdentity.js` | Shared early duplicate check, normalization and known conflict classification |
 | `supabase/migrations/202712180001_complex_event_ticket_identity.sql` | Atomic uniqueness, legacy guard and pinned Sales precheck patches |
+| `supabase/migrations/202712180002_event_funnel_order_review_holds.sql` | Operator-only per-order hold receipts and a database completion guard |
 | `api/_lib/eventFunnelCommercial.js` | Validates complex tickets before reservation |
 | `api/_lib/eventFunnelRecovery.js` | Maps only known booking-identity conflicts to `ALREADY_REGISTERED` |
 | `api/public/complex-event-booking.js` | Ordinary purchase validation before funding/capacity work |
@@ -187,6 +188,28 @@ UUIDs determine ticket identity for roster prechecks. Existing invitations retai
 their allocation UUID, delegate email and claim/release/expiry timestamps.
 No invitation, movement or booking is changed during installation.
 
+### `event_funnel_order_review_hold`
+
+Operator-owned, RLS-protected rollout receipts. Application service access is
+SELECT only; PUBLIC, anon and authenticated have no access. The initial
+receipt cannot be changed or deleted. An operator can record a single release,
+which requires both a release time and a non-empty explanation.
+
+| Column | Type | Meaning |
+|---|---|---|
+| `tenant_id`, `order_id` | UUID | Composite order identity and foreign key |
+| `reason` | text | `complex_ticket_identity_rollout` |
+| `snapshot_md5` | text | Checksum of the immutable order snapshot, not its contents |
+| `original_next_attempt_at` | timestamptz | Prior recovery schedule, retained for audit |
+| `held_at` | timestamptz | Hold creation time |
+| `released_at`, `release_reason` | timestamptz, text | One explicitly approved operator release |
+
+An active hold rejects **every order state change**, including finalization
+from checkout polling and workers. Rejection rolls back the whole finalization
+statement, including bookings and queued delivery. Other updates retain
+`next_attempt_at=infinity`, so a worker finishing an old lease cannot requeue it.
+Other orders/tenants are unaffected, and global rollout settings need not change.
+
 ---
 
 ## Data flow
@@ -228,17 +251,43 @@ tickets. Both database and application changes are required.
 
 1. Verify DEST identity and inspect the exact installed index/functions.
 2. Obtain explicit approval for a coordinated release and its recovery effects.
-3. Stop/drain relevant purchasing and recovery/delivery workers using the existing
-   funnel rollout controls; identify payable orders that must remain held.
+3. Identify payable orders that must remain held and drain their active leases.
+   Install and seed the operator review-hold safeguard before changing uniqueness,
+   under the same transaction and order-table lock. Use wider rollout controls
+   only when necessary; per-order holds do not require disabling global checkout.
 4. Rehearse the reviewed migration in a transaction that is rolled back. Confirm
    collision preflight, row preservation, grants, indexes and function patches.
 5. Install only the reviewed new migration; never replay historical migrations.
 6. Release compatible application readers/writers and verify the existing rollout gates.
-7. Separately review the original payable order before restoring worker processing.
+7. Separately review each protected payable order before releasing its hold.
    Do not retry payment or create a replacement purchase to work around it.
 
-As delivered, the migration is prepared/tested locally, **not installed on DEST**.
-No order recovery, invoice, confirmation or application deployment was performed.
+**Installed on verified DEST on 2026-12-05** as managed migration
+`20261205105038`, `complex_ticket_identity_with_order_review_holds`, combining
+the two reviewed source files atomically. Source SHA-256:
+
+| Source | SHA-256 |
+|---|---|
+| `202712180001_complex_event_ticket_identity.sql` | `c4f93bb2bbf4155262427c66b8ba39d8e7bcaff8180d5fb2a8a86209dee4ea64` |
+| `202712180002_event_funnel_order_review_holds.sql` | `a0ad83511727902b2ef4035d7aae166a15c190fd6ce439efbec88840817a1252` |
+
+The owner approved keeping three already-submitted account orders held
+(£733 total). Their immutable snapshots, values and payable states were
+preserved; only their recovery schedule was held. All 67 existing complex
+bookings retained matching full-row checksums. Three guards, valid uniqueness,
+RLS and service read-only receipt access were verified. Existing finalizer and
+worker function fingerprints and global rollout settings were unchanged.
+There were zero booking links or delivery jobs for the held orders.
+
+**Do not replay either migration.** No order recovery, invoice, confirmation
+or application deployment was performed. Matching application rollout and
+review/release of the protected orders remain separate.
+
+To release an order after explicit approval, an operator must lock its order
+row, record `released_at` and `release_reason` on its tenant-bound receipt,
+then set its order's `next_attempt_at` to the intended retry time in the same
+transaction. Merely publishing new application code never releases a hold.
+Do not restore the prior retry time automatically.
 
 ---
 
@@ -272,3 +321,12 @@ historical Sales precheck fragments, identity/status updates, legacy conflicts,
 concurrent same/different-ticket writers, preserved rows and RLS, per-ticket
 session admission and reversal allocation contracts. These tests are not proof
 of live Stripe/accounting delivery or authenticated web/native behavior.
+
+The additional operator hold regression runs with:
+
+```sh
+node scripts/run-regression-suite.mjs event-funnel-order-review-holds
+```
+
+It verifies finalization rollback, tenant/order isolation, protected scheduling,
+service-role release denial and the immutable release receipt.

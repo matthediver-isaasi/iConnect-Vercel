@@ -17,6 +17,9 @@ export const FUNNEL_FOLLOW_UP_RELEASES = Object.freeze({
   'release-adoption': ['202712060001_event_funnel_release_adoption.sql'],
   'staged-checkout': ['202712070001_event_funnel_staged_checkout.sql'],
   'session-orders': ['202712080001_event_funnel_session_orders.sql'],
+  'membership-email-ledger': ['202712090001_event_funnel_membership_email_ledger.sql'],
+  'membership-revocation': ['202712100001_event_funnel_membership_revocation.sql'],
+  'order-review-holds': ['202712180002_event_funnel_order_review_holds.sql'],
 });
 
 // Exact reviewed SQL for each follow-up file. A changed source must be
@@ -35,6 +38,9 @@ export const FUNNEL_FOLLOW_UP_SHA256 = Object.freeze({
   '202712060001_event_funnel_release_adoption.sql': '9bcac7498ed66172a51bc8ef338ef0a4ea2ef2424598d713b665064adcd3db7a',
   '202712070001_event_funnel_staged_checkout.sql': 'f6d1bed94cc3df8e5d530f1a53b7bb629e52a49c1bd5a0ff69dd302024649e03',
   '202712080001_event_funnel_session_orders.sql': 'a60be44ab8cc429145f01c3b08085a5ff608862cf46ed3b3320630dc5f1ce13d',
+  '202712090001_event_funnel_membership_email_ledger.sql': 'd95f49ff19897b7057a2420c142455bc9e7809e8d6f8fbe2e1041fc7188c8ad2',
+  '202712100001_event_funnel_membership_revocation.sql': '652ac281b51dad99e6a476c973049974ba399a495d562813fe0ccbcfc45a3650',
+  '202712180002_event_funnel_order_review_holds.sql': 'a0ad83511727902b2ef4035d7aae166a15c190fd6ce439efbec88840817a1252',
 });
 
 export async function inspectManifest(directory = new URL('../supabase/migrations/', import.meta.url), release = 'base') {

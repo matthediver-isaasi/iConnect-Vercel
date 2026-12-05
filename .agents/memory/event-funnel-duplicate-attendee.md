@@ -32,3 +32,16 @@ release logic.
 coordinate existing worker controls and retain the original immutable order.
 Never retry payment, discard the submitted order or invoke a reservation page
 as a supposedly read-only diagnostic.
+
+During the complex-ticket rollout the owner explicitly chose to keep the
+already-submitted orders held, rather than let schema installation recover them.
+Treat their release as a separate approval; a later application deployment is
+not permission to release them.
+
+**Why:** Checkout status polling can finalize an existing order independently
+of scheduled worker admission. A worker-only pause or recovery delay is not
+sufficient protection against invoices and confirmations.
+
+**How to apply:** Enforce an order-specific database state-transition hold,
+retain the original financial snapshot and record any approved release.
+Keep other orders and global checkout operating normally where possible.
