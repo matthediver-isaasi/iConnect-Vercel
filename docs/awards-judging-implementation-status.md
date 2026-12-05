@@ -6,7 +6,16 @@ The policy contract is in `awards-judging-integration-contract.md`.
 
 ## Environment and release boundary
 
-- No awards migration has been applied to a live database.
+- **Historical notes below are not current installation evidence.** On
+  2026-12-05, read-only DEST inspection confirmed the panel dashboard,
+  authority/policy objects and later evidence readers are installed. A real
+  service-role REST read reproduced dashboard SQLSTATE `42702`. The narrowly
+  scoped repair was then owner-approved, rollback-rehearsed and installed as
+  managed migration `20261205121129`. The same REST read now returns the valid
+  empty catalog; signed-in tenant UI and application diagnostics rollout remain
+  unverified. See
+  [panel access repair evidence](judging-panel-access-repair.md).
+- The original staged implementation did not apply awards migrations live.
 - No actual invitation, outcome message or certificate has been sent.
 - Local PostgreSQL tests use disposable schemas and fixture identities.
 - Provider tests inject a delivery adapter; they are not delivery evidence.

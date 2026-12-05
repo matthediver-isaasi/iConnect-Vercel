@@ -7,6 +7,8 @@ import { join } from 'node:path';
 import pg from 'pg';
 import {createHash} from 'node:crypto';
 import {startAwardsPostgrest} from '../../scripts/test-support/awards-postgrest.mjs';
+import {runRepair,signature} from '../../scripts/repair-judging-panel-dashboard.mjs';
+const panelRepair = await readFile(new URL('202712200001_assessment_panel_dashboard_alias.sql', import.meta.url), 'utf8');
 const id = n => `00000000-0000-0000-0000-${String(n).padStart(12, '0')}`;
 const migrations = await Promise.all([
   '202701220001_awards_assessment_foundation.sql',
@@ -124,6 +126,21 @@ test('isolated awards foundation: tenant ownership, grants, immutability and tra
   `);
   await db.query('ALTER TABLE form_submission ADD COLUMN submitted_by_email text');
   for (const sql of migrations) await db.query(sql);
+  // Reproduce the installed DEST failure with no appointments, then prove the
+  // guarded repair rolls back, applies narrowly, verifies and refuses replay.
+  await db.query("SET request.jwt.claim.role='service_role'; SET ROLE service_role");
+  const emptyPanel=()=>db.query(`SELECT ${signature.split('(')[0]}($1,$2,NULL,NULL,1) result`,[id(1),id(20)]);
+  await assert.rejects(emptyPanel(),error=>error.code==='42702'&&error.message.includes('j.round_id'));
+  await db.query('RESET ROLE');
+  await runRepair(db,'--preflight',panelRepair);
+  await runRepair(db,'--rehearse',panelRepair);
+  await runRepair(db,'--apply',panelRepair);
+  await runRepair(db,'--verify',panelRepair);
+  await assert.rejects(runRepair(db,'--apply',panelRepair),/Dashboard body drift/);
+  await db.query('SET ROLE service_role');
+  assert.deepEqual((await emptyPanel()).rows[0].result,
+    {panels:[],total:0,applications:[],applicationTotal:0,page:1,pageSize:25});
+  await db.query('RESET ROLE; RESET request.jwt.claim.role');
   const changedChoices=async(fields,before,after)=>(await db.query(
     'SELECT public.awards_changed_choice_fields($1,$2,$3) changes',[JSON.stringify(fields),JSON.stringify(before),JSON.stringify(after)])).rows[0].changes;
   const linkedFields=[{id:'org',type:'organisation_dropdown'},{id:'rows',type:'repeatable_rows',children:[
@@ -193,6 +210,8 @@ test('isolated awards foundation: tenant ownership, grants, immutability and tra
   await assert.rejects(redeem('a'.repeat(64),'d'.repeat(64)),/unavailable/);
   await rotate(3,'e'.repeat(64));
   await assert.rejects(authority('b'.repeat(64)),/unavailable/);
+  await assert.rejects(db.query('SELECT assessment_panel_dashboard($1,NULL,$2,NULL,1)',
+    [id(1),'b'.repeat(64)]),error=>error.code==='42501');
   await redeem('e'.repeat(64),'f'.repeat(64));
   await rotate(5,null,true);
   await assert.rejects(authority('f'.repeat(64)),/unavailable/);
@@ -462,6 +481,8 @@ test('isolated awards foundation: tenant ownership, grants, immutability and tra
   await assert.rejects(db.query('SELECT assessment_session_logout($1,$2,$3)',[id(2),'f1'.repeat(32),'c'.repeat(64)]),/verification/);
   await db.query('SELECT assessment_session_logout($1,$2,$3)',[id(1),'f1'.repeat(32),'c'.repeat(64)]);
   await assert.rejects(authority('f1'.repeat(32)),/unavailable/);
+  await assert.rejects(db.query('SELECT assessment_panel_dashboard($1,NULL,$2,NULL,1)',
+    [id(1),'f1'.repeat(32)]),error=>error.code==='42501');
   const control=async(command,version,actor=id(22))=>(await db.query(
     'SELECT assessment_assignment_command($1,$2,$3,$4,$5,$6,$7) AS result',
     [id(1),id(102),version,command,'member',actor,'Documented assignment review'])).rows[0].result;
@@ -653,6 +674,20 @@ test('isolated awards foundation: tenant ownership, grants, immutability and tra
     [id(1),id(102),{quality:{value:4,comment:'Independent completed evidence'}},{numerator:'80',denominator:'1'}]);
   await db.query('SET ROLE service_role');
   const panel=(person)=>db.query('SELECT assessment_panel_evidence($1,$2,$3,$4,NULL,1) AS result',[id(1),id(60),id(70),person]);
+  const catalog=(person,tenant=id(1),round=null)=>db.query(
+    'SELECT assessment_panel_dashboard($1,$2,NULL,$3,1) result',[tenant,person,round]);
+  const worksheetSnapshot=async()=> (await db.query(
+    'SELECT coalesce(jsonb_agg(to_jsonb(r) ORDER BY id),\'[]\') evidence FROM assessment_revision r')).rows[0].evidence;
+  const independentBeforePanel=await worksheetSnapshot();
+  assert.equal((await catalog(id(167))).rows[0].result.panels[0].round_id,id(60));
+  const applicationCatalog=(await catalog(id(167),id(1),id(60))).rows[0].result;
+  assert.ok(applicationCatalog.applications.some(row=>row.id===id(70)));
+  assert.equal((await catalog(id(20))).rows[0].result.total,0,'ordinary judge is not a panel member');
+  assert.equal((await catalog(id(167),id(2))).rows[0].result.total,0,'other tenant has no appointment');
+  assert.equal((await catalog(id(999))).rows[0].result.total,0,'unrelated member has no appointment');
+  await assert.rejects(catalog(id(20),id(1),id(60)),error=>error.code==='42501');
+  await assert.rejects(catalog(id(167),id(2),id(60)),error=>error.code==='42501');
+  await assert.rejects(panel(id(20)),error=>error.code==='42501');
   await assert.rejects(panel(id(167)),/Declare or resolve/);
   for(const person of [id(167),id(168)]){
     await db.query("SELECT assessment_panel_conflict_command($1,$2,$3,$4,NULL,NULL,0,'none',$5)",
@@ -661,6 +696,15 @@ test('isolated awards foundation: tenant ownership, grants, immutability and tra
   const chairView=(await panel(id(167))).rows[0].result;
   assert.equal(chairView.capabilities.propose,true);assert.equal(chairView.capabilities.approve,false);
   assert.equal(JSON.stringify(chairView).includes('PRIVATE DRAFT'),false);
+  assert.deepEqual(await worksheetSnapshot(),independentBeforePanel,'catalog and evidence reads do not change independent assessments');
+  await db.query('RESET ROLE');
+  await db.query("UPDATE assessment_appointment SET expires_at=now()-interval '1 second' WHERE id=$1",[id(169)]);
+  await db.query('SET ROLE service_role');
+  assert.equal((await catalog(id(167))).rows[0].result.total,0);
+  await assert.rejects(panel(id(167)),error=>error.code==='42501');
+  await db.query('RESET ROLE');
+  await db.query('UPDATE assessment_appointment SET expires_at=NULL WHERE id=$1',[id(169)]);
+  await db.query('SET ROLE service_role');
   const sources=chairView.evidence.assessments.filter(row=>row.state==='submitted'&&row.included&&!row.recused).map(row=>row.revisionId);
   const proposePanel=(person,command,version)=>db.query('SELECT assessment_panel_moderate($1,$2,$3,$4,NULL,NULL,$5,$6,$7,$8,$9,$10,$11,$12) AS result',
     [id(1),id(60),id(70),person,command,version,'overall',{}, {numerator:'82',denominator:'1'}, {numerator:'80',denominator:'1'},sources,'Panel reasoning']);
@@ -868,6 +912,17 @@ test('isolated awards foundation: tenant ownership, grants, immutability and tra
       const {default:publicHandler}=await import('../../api/public/awards.js');
       const response=()=>({statusCode:200,headers:{},setHeader(key,value){this.headers[key]=value;},
         status(code){this.statusCode=code;return this;},json(data){this.body=data;return this;}});
+      const {default:panelHandler}=await import('../../api/judging/panel.js');
+      for(const person of [id(167),id(999)]){
+        const res=response();
+        await panelHandler({method:'GET',headers:{},query:{}},res,{
+          supabase:gateway.client,resolveTenant:async()=>({id:id(1)}),
+          getMember:async()=>({id:person,tenant_id:id(1)}),
+        });
+        assert.equal(res.statusCode,200,JSON.stringify(res.body));
+        assert.equal(res.headers['Cache-Control'],'private, no-store');
+        if(person===id(999))assert.equal(res.body.total,0);
+      }
       const dependencies={supabase:gateway.client,resolveTenant:async()=>({id:id(1)}),
         getMember:async()=>{throw new Error('External access must not use a member session');}};
       for(const [application,token,expected]of [[externalApp.id,'t'.repeat(43),200],
