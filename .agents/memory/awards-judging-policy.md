@@ -62,3 +62,9 @@ Applicant amendment links grant no additional access to directory-backed choices
 **Why:** The owner explicitly approved “Existing access only”: new selections must be public or already accessible to the applicant, while private linked answers remain read-only.
 
 **How to apply:** Reuse current ordinary form/session permissions for choice access independently of application-link authority. Enforce the boundary on writes as well as picker reads; never treat the link as a tenant session.
+
+Awards management section changes are presentation-only; retain independent workflow contexts and all local recovery state.
+
+**Why:** The owner explicitly excluded consolidating business authorities or automatically sharing round selections. Unmounting a hidden editor can erase uncertain-write evidence and retry identifiers even when its ordinary draft flag is clear.
+
+**How to apply:** Keep section navigation separate from destructive competition/session replacement, preserve busy protections, and leave approval, publication, recipient release and messaging as independent explicit actions.

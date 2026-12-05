@@ -16,20 +16,23 @@ export default function AwardReviewReopening(props) {
   return <ReviewWorkspace key={`${props.tenant.scopeKey}:${props.award.id}`} {...props} />;
 }
 
-function ReviewWorkspace({ award, tenant, canEdit, disabled, refreshMetadata, onMetadataChanged, onDirtyChange, onBusyChange }) {
+function ReviewWorkspace({ award, tenant, canEdit, disabled, refreshMetadata, onMetadataChanged, onDirtyChange, onBusyChange, onRetainedChange }) {
   const [reason, setReason] = useState(''), [confirmation, setConfirmation] = useState(null), [acknowledged, setAcknowledged] = useState(false);
   const [busy, setBusy] = useState(false), [blocked, setBlocked] = useState(false), [confirmed, setConfirmed] = useState(null);
   const [error, setError] = useState(''), [notice, setNotice] = useState('');
+  const [expanded, setExpanded] = useState(false);
+  const retained = !!(reason || confirmation || blocked || confirmed || error || notice);
   const pending = useRef(false), alive = useRef(false), attempted = useRef(false), callbacks = useRef({});
-  callbacks.current = { refreshMetadata, onMetadataChanged, onDirtyChange, onBusyChange };
+  callbacks.current = { refreshMetadata, onMetadataChanged, onDirtyChange, onBusyChange, onRetainedChange };
   const queryClient = useQueryClient();
   const dirty = (!confirmed && !!(reason || confirmation)) || (blocked && attempted.current);
   const guard = usePopupUnsavedChanges({ dirty, isDirty: () => pending.current || dirty });
   useEffect(() => { callbacks.current.onDirtyChange(dirty); }, [dirty]);
   useEffect(() => { callbacks.current.onBusyChange(busy); }, [busy]);
+  useEffect(() => { callbacks.current.onRetainedChange?.(retained); }, [retained]);
   useEffect(() => {
     alive.current = true;
-    return () => { alive.current = false; callbacks.current.onDirtyChange(false); callbacks.current.onBusyChange(false); };
+    return () => { alive.current = false; callbacks.current.onDirtyChange(false); callbacks.current.onBusyChange(false); callbacks.current.onRetainedChange?.(false); };
   }, []);
   const canReview = canEdit && !disabled && !busy && !blocked && !confirmed && finalised(award.state)
     && Number.isSafeInteger(award.version) && award.version >= 1 && !!reason.trim() && reason.length <= 2000;
@@ -50,7 +53,12 @@ function ReviewWorkspace({ award, tenant, canEdit, disabled, refreshMetadata, on
     finally { pending.current = false; if (alive.current) setBusy(false); }
   };
   if (!canEdit || (!finalised(award.state) && !reason && !blocked && !confirmed && !confirmation)) return null;
-  return <Card className="mt-6 shadow-sm">
+  return <details className="mt-6 rounded-lg border" open={expanded} onToggle={event => setExpanded(event.currentTarget.open)}>
+    <summary className="cursor-pointer p-4 text-sm font-semibold" onClick={event => { if (pending.current || busy) event.preventDefault(); }}>
+      Advanced actions: reopen finalised review
+      {retained && <span className="block awards-help mt-1">{blocked || error ? 'Recovery details retained — expand to reconcile the request.' : 'Review reopening inputs and status retained — expand to review.'}</span>}
+    </summary>
+    <Card className="shadow-sm">
     <CardHeader className="border-b"><p className="awards-kicker mb-2">Exceptional review lifecycle</p><CardTitle className="text-xl">Reopen finalised award review</CardTitle><p className="awards-help">Current stage: {award.state.replaceAll('_', ' ')} · version {award.version}. Only results approved, completed or archived awards can return to judging through this separate configure-authorised operation.</p></CardHeader>
     <CardContent className="pt-5 space-y-4">
       <p className="text-sm">Reopening changes only the award review stage to judging and advances its version. Applications stay closed as before; application deadlines, rounds, scores, publications, issued certificates and recipient releases are not changed. Nothing is resent or emailed.</p>
@@ -102,5 +110,6 @@ function ReviewWorkspace({ award, tenant, canEdit, disabled, refreshMetadata, on
       </DialogContent></Dialog>
       <Dialog open={!!guard.pending} onOpenChange={open => { if (!open) guard.stay(); }}><DialogContent className="awards-workspace"><DialogHeader><DialogTitle>Leave retained review reopening inputs?</DialogTitle><DialogDescription>{busy ? 'Wait for the current request and its reconciliation before leaving.' : 'Leaving discards the local reopening reason/confirmation. It does not undo an accepted server change. An unconfirmed write must be reconciled, not blindly retried.'}</DialogDescription></DialogHeader><DialogFooter><Button type="button" variant="outline" onClick={guard.stay}>Stay here</Button><Button type="button" variant="destructive" disabled={busy} onClick={guard.discard}>Discard local reopening inputs and leave</Button></DialogFooter></DialogContent></Dialog>
     </CardContent>
-  </Card>;
+    </Card>
+  </details>;
 }

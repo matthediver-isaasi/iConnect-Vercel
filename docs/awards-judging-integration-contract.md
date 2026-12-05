@@ -64,3 +64,27 @@ Stages refer to the assigned 15-stage plan. Every row is required; none represen
 ## Release gates
 
 Policy approval precedes dependent implementation. Before release, verify destination identity and deployed constraints again; build and test additive migrations on an isolated PostgreSQL database, then use the existing reviewed migration safeguards. Test actual API, database policy, concurrency and browser paths, not only helper calculations. Provider fixtures demonstrate integration logic, not provider delivery. Do not declare the task complete until every stage and all six scenarios pass. No deployment is authorised from this task fork.
+
+## Competition management navigation
+
+`/Awards` retains the competition directory, pagination, creation, saved-configuration duplication and reload controls. Selecting a different competition, creating one or duplicating one opens **Setup**. Programme management remains a collapsed secondary disclosure.
+
+The selected competition's name and current state sit above seven capability-filtered destinations:
+
+| Destination | Existing responsibilities |
+| --- | --- |
+| Setup | Configuration, form binding, competition-stage changes; eligible finalised-review reopening inside **Advanced actions: reopen finalised review** |
+| Applications | Application eligibility/status, external applicant access and moderation |
+| Judging | Rounds, versioned criteria, reusable scoring templates, appointments, assignments and round administration |
+| Decisions | Existing independent shortlist, outcomes/categories, publication/release and shortlist visibility/release workflows |
+| Certificates | Artwork, preview, immutable issuance history and private-link controls |
+| Communications | Message configuration, scheduling and delivery history/recovery |
+| Reports & History | A secondary choice between reporting/exports and audit history |
+
+Section selection is presentation-only: it never submits, saves or discards. Panels stay mounted with stable competition/session keys, retaining drafts, confirmation context and uncertain-write recovery. Inactive sections are hidden and inert, including the inactive reports/history view. No round selection is copied between independent workflows. Requests that already report busy block section and competition navigation until reconciliation finishes. Competition replacement keeps the existing discard confirmations; competition reload only replaces its configuration editor and retains sibling drafts.
+
+Advanced review reopening retains its existing finalised-state eligibility, versioned confirmation and explicit reconciliation. Retained inputs/status or recovery errors are indicated even while its disclosure is closed and when Setup is inactive. A confirmed reopening remains available for inspection after the competition returns to judging; navigation never retries it.
+
+Desktop navigation uses wrapping native buttons; mobile uses a labelled native select. Active-section headings receive focus, and scrolling uses the actual portal scroll container while keeping competition identity/navigation above the heading.
+
+`tests/awards-workspace.browser.test.mjs` exercises the actual management parent and panels against isolated session/HTTP fixtures with the application stylesheet. It covers visibility/focus, capability combinations/read-only configuration, immediate edits, retained drafts, busy writes, uncertain and confirmed reopening, default/reset behavior, reload, duplication, creation, pagination, tenant replacement and desktop/mobile keyboard navigation. The existing Awards suite discovers this file automatically. These checks are not evidence of a signed-in deployed tenant, real notification delivery, production data changes or financial operations.

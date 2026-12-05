@@ -18,8 +18,9 @@ import ApplicationReview from './ApplicationReview';
 import ProgrammeManager from './ProgrammeManager';
 import { useAwardProgrammes } from './useAwardProgrammes';
 import DecisionWorkspace from './DecisionWorkspace';
-import ReportingPanel from './ReportingPanel';
-import AuditHistory from './AuditHistory';
+import ReportsAndHistory from './ReportsAndHistory';
+import WorkspaceSection, { WORKSPACE_SECTIONS } from './WorkspaceSection';
+import WorkspaceNavigation from './WorkspaceNavigation';
 import CertificateAdmin from './CertificateAdmin';
 import CommunicationsPanel from './CommunicationsPanel';
 import './awards.css';
@@ -59,9 +60,26 @@ function AwardsWorkspace({ tenant, canEdit, canAssign, canReviewApplications, ca
   const [duplicateError, setDuplicateError] = useState('');
   const [editorRevision, setEditorRevision] = useState(0);
   const [reloadError, setReloadError] = useState('');
+  const [section, setSection] = useState('setup');
+  const [reviewRetained, setReviewRetained] = useState(false);
   const pending = useRef(false);
   const selectionRef = useRef(selection); selectionRef.current = selection;
   const workspaceBusy = busy || reviewBusy;
+  const navigationBusy = workspaceBusy || roundBusy || applicationBusy || programmeBusy || decisionBusy || certificateBusy || communicationBusy;
+  // Match the original panel gates, including read-only round configuration.
+  const allowedSections = {
+    setup: true,
+    applications: canReviewApplications || canModerate || canApprove,
+    judging: canEdit || canAssign || canReviewApplications || canModerate || canApprove || canPublish || canCommunicate || canReport,
+    decisions: canApprove || canPublish || canCommunicate || canEdit,
+    certificates: canCertificates, communications: canCommunicate, reports: canReport,
+  };
+  const sections = WORKSPACE_SECTIONS.filter(item => allowedSections[item.id]);
+  const activeSection = allowedSections[section] ? section : 'setup';
+  const retainedSections = Object.entries({
+    setup: dirty || reviewDirty || reviewRetained, applications: applicationDirty, judging: roundDirty,
+    decisions: decisionDirty, certificates: certificateDirty, communications: communicationDirty,
+  }).filter(([, retained]) => retained).map(([id]) => id);
   const programmesQuery = useAwardProgrammes(tenant);
   useEffect(() => {
     if (!duplicateSource || !duplicateName) return undefined;
@@ -86,7 +104,7 @@ function AwardsWorkspace({ tenant, canEdit, canAssign, canReviewApplications, ca
   });
   const confirmLeave = () => !(reviewBusy || roundBusy || applicationBusy || programmeBusy || decisionBusy || certificateBusy || communicationBusy) && (!(dirty || reviewDirty || roundDirty || applicationDirty || programmeDirty || decisionDirty || certificateDirty || communicationDirty) || window.confirm('Discard unsaved competition, review-reopening, round, application, programme, decision, certificate or communication changes? Unconfirmed writes may have committed; leaving does not undo them or cancel queued mail.'));
   const reloadSelection = async () => {
-    if (workspaceBusy || roundBusy || (dirty && !window.confirm('Discard unsaved competition changes? Round edits will be retained.'))) return;
+    if (navigationBusy || (dirty && !window.confirm('Discard unsaved competition changes? Round edits will be retained.'))) return;
     setReloadError('');
     setBusy(true);
     try {
@@ -155,6 +173,7 @@ function AwardsWorkspace({ tenant, canEdit, canAssign, canReviewApplications, ca
         ...old, awards: old.awards.map(item => item.id === result.id ? result : item),
       } : old);
       setSelection(result); setCreating(false);
+      if (name === 'create' || name === 'duplicate') setSection('setup');
       if (name === 'create' || name === 'configure' || name === 'duplicate') setDirty(false);
       if (name === 'duplicate') { setPage(1); setRoundDirty(false); setApplicationDirty(false); }
       if (name === 'create' || name === 'duplicate') {
@@ -166,12 +185,12 @@ function AwardsWorkspace({ tenant, canEdit, canAssign, canReviewApplications, ca
   const awards = awardsQuery.data?.awards || [];
   const { total = 0, pageSize = 1 } = awardsQuery.data || {};
   const pages = Math.max(1, Math.ceil(total / Math.max(1, pageSize)));
-  const changePage = next => { if (!workspaceBusy && confirmLeave()) { setDirty(false); setSelection(null); setCreating(false); setPage(next); setReloadError(''); } };
+  const changePage = next => { if (!navigationBusy && confirmLeave()) { setDirty(false); setSelection(null); setCreating(false); setPage(next); setReloadError(''); setSection('setup'); } };
   return <div className="awards-workspace min-h-[100dvh] p-4 md:p-8">
     <div className="max-w-7xl mx-auto space-y-6">
       <header className="flex flex-wrap items-start justify-between gap-4">
         <div><p className="awards-kicker mb-2">Awards administration</p><h1 className="text-3xl font-bold tracking-tight">Competitions</h1><p className="text-sm text-slate-600 mt-2 max-w-xl">Configure each award’s intake, application window and evidence retention.</p></div>
-        {canEdit && <Button disabled={workspaceBusy || certificateBusy || communicationBusy} onClick={() => { if (creating || !confirmLeave()) return; setDirty(false); setSelection(null); setCreating(true); setReloadError(''); }}><Plus className="h-4 w-4 mr-2" />New competition</Button>}
+        {canEdit && <Button disabled={navigationBusy} onClick={() => { if (creating || !confirmLeave()) return; setDirty(false); setSelection(null); setCreating(true); setReloadError(''); setSection('setup'); }}><Plus className="h-4 w-4 mr-2" />New competition</Button>}
       </header>
       <div className="awards-intro px-5 py-4 flex items-start gap-3">
         <ShieldCheck className="h-5 w-5 shrink-0 mt-0.5" /><div><h2 className="text-sm font-semibold">Separate competitions. Preserved evidence.</h2><p className="awards-help mt-1">Configure in draft, then explicitly open applications. These competitions are separate from member award badges.</p></div>
@@ -183,30 +202,41 @@ function AwardsWorkspace({ tenant, canEdit, canAssign, canReviewApplications, ca
           {awardsQuery.isLoading ? <div className="p-5 space-y-5" aria-label="Loading competitions">{[1, 2, 3, 4].map(item => <div key={item} className="space-y-2"><Skeleton className="h-5 w-3/4" /><Skeleton className="h-3 w-1/2" /></div>)}</div>
             : awardsQuery.isError ? <div role="alert" className="p-5"><p className="font-medium text-sm">Unable to load competitions</p><p className="text-sm text-red-700 mt-2">{awardsQuery.error.message}</p><Button variant="outline" className="mt-4" onClick={() => awardsQuery.refetch()}>Try again</Button></div>
               : !awards.length ? <div className="p-8 text-center"><Trophy className="h-7 w-7 mx-auto mb-4 text-slate-400" /><h3 className="font-semibold text-sm">{page === 1 ? 'No competitions yet' : 'No competitions on this page'}</h3><p className="awards-help mt-2">{page === 1 ? canEdit ? 'Create a draft to begin configuring your first competition.' : 'Competitions will appear here when an administrator creates one.' : 'Return to the previous page to browse competitions.'}</p></div>
-                : <nav aria-label="Competitions">{awards.map(award => <button type="button" key={award.id} disabled={workspaceBusy} className="awards-choice disabled:opacity-60" aria-pressed={selection?.id === award.id && !creating} onClick={() => { if (selection?.id === award.id && !creating) return; if (confirmLeave()) { setDirty(false); setSelection(award); setCreating(false); setReloadError(''); } }}>
+                : <nav aria-label="Competitions">{awards.map(award => <button type="button" key={award.id} disabled={navigationBusy} className="awards-choice disabled:opacity-60" aria-pressed={selection?.id === award.id && !creating} onClick={() => { if (selection?.id === award.id && !creating) return; if (confirmLeave()) { setDirty(false); setSelection(award); setCreating(false); setReloadError(''); setSection('setup'); } }}>
                   <span className="flex items-start justify-between gap-3"><span className="font-medium text-sm break-words min-w-0">{award.name}</span><span className="awards-status" data-state={award.state}>{award.state.replaceAll('_', ' ')}</span></span>
                   <span className="block text-xs text-slate-500 mt-2">{award.cycle || 'No cycle specified'} · {award.timezone}</span>
                 </button>)}</nav>}
-          {awardsQuery.data && <div className="p-4 flex justify-between gap-2 items-center"><Button size="icon" variant="outline" aria-label="Previous page" disabled={workspaceBusy || page <= 1} onClick={() => changePage(page - 1)}><ChevronLeft className="w-4 h-4" /></Button><span className="text-xs text-slate-500">Page {page} of {pages}</span><Button size="icon" variant="outline" aria-label="Next page" disabled={workspaceBusy || page >= pages} onClick={() => changePage(page + 1)}><ChevronRight className="w-4 h-4" /></Button></div>}
+          {awardsQuery.data && <div className="p-4 flex justify-between gap-2 items-center"><Button size="icon" variant="outline" aria-label="Previous page" disabled={navigationBusy || page <= 1} onClick={() => changePage(page - 1)}><ChevronLeft className="w-4 h-4" /></Button><span className="text-xs text-slate-500">Page {page} of {pages}</span><Button size="icon" variant="outline" aria-label="Next page" disabled={navigationBusy || page >= pages} onClick={() => changePage(page + 1)}><ChevronRight className="w-4 h-4" /></Button></div>}
         </Card>
-        <div className="min-w-0">
-          {selection && !creating && <div className="flex flex-wrap justify-end gap-2 mb-2">{canEdit && <Button size="sm" variant="outline" disabled={workspaceBusy || roundBusy || applicationBusy || programmeBusy || decisionBusy || certificateBusy || communicationBusy} onClick={() => {
+        <div className="min-w-0" data-award-competition-workspace>
+          {selection && !creating && <><div className="flex flex-wrap items-start justify-between gap-3 mb-4" role="group" aria-label="Selected competition" data-award-workspace-header>
+            <h2 className="text-xl font-semibold break-words min-w-0">{selection.name}</h2><span className="awards-status" data-state={selection.state}>{selection.state.replaceAll('_', ' ')}</span>
+          </div><div className="flex flex-wrap justify-end gap-2 mb-2">{canEdit && <Button size="sm" variant="outline" disabled={navigationBusy} onClick={() => {
             if (!confirmLeave()) return;
             setDuplicateSource(selection); setDuplicateName(''); setDuplicateError('');
-          }}><Copy className="h-4 w-4 mr-2" />Duplicate configuration</Button>}<Button size="sm" variant="outline" disabled={workspaceBusy} onClick={reloadSelection}>Reload competition</Button></div>}
+          }}><Copy className="h-4 w-4 mr-2" />Duplicate configuration</Button>}<Button size="sm" variant="outline" disabled={navigationBusy} onClick={reloadSelection}>Reload competition</Button></div>
+            <WorkspaceNavigation sections={sections} activeSection={activeSection} disabled={navigationBusy} retainedSections={retainedSections}
+              onChange={next => { if (!navigationBusy && !pending.current && allowedSections[next]) setSection(next); }} />
+            <p className="awards-help mt-3">Switching sections keeps local drafts and recovery details. It does not save or submit anything.</p>
+            {retainedSections.some(id => id !== activeSection) && <p role="status" className="awards-help mt-2">Retained inputs or recovery details in: {sections.filter(item => item.id !== activeSection && retainedSections.includes(item.id)).map(item => item.label).join(', ')}.</p>}
+            {navigationBusy && <p role="status" className="awards-help mt-2">Wait for the current request and its reconciliation before switching sections or competitions.</p>}
+          </>}
           {reloadError && <p role="alert" className="text-sm text-red-700 mb-3">{reloadError}</p>}
-          {creating || selection ? <AwardEditor key={creating ? 'new' : `${selection.id}-${editorRevision}`} award={selection} creating={creating} canEdit={canEdit} busy={workspaceBusy} onCommand={command} formsQuery={formsQuery} programmesQuery={programmesQuery} onDirtyChange={setDirty} onCancel={() => { setDirty(false); setCreating(false); }} />
+          {creating || selection ? <WorkspaceSection id="setup" active={creating || activeSection === 'setup'}>
+            <AwardEditor key={creating ? 'new' : `${selection.id}-${editorRevision}`} award={selection} creating={creating} canEdit={canEdit} busy={workspaceBusy} onCommand={command} formsQuery={formsQuery} programmesQuery={programmesQuery} onDirtyChange={setDirty} onCancel={() => { setDirty(false); setCreating(false); }} />
+            {selection && !creating && canEdit && <AwardReviewReopening award={selection} tenant={tenant} canEdit={canEdit}
+              disabled={busy || roundBusy || applicationBusy || programmeBusy || decisionBusy || certificateBusy || communicationBusy}
+              onMetadataChanged={acceptReviewMetadata} refreshMetadata={refreshReviewMetadata} onDirtyChange={setReviewDirty} onBusyChange={setReviewBusy} onRetainedChange={setReviewRetained} />}
+          </WorkspaceSection>
             : <Card className="shadow-sm"><CardContent className="py-20 px-8 text-center"><div className="rounded-full bg-slate-50 w-14 h-14 flex items-center justify-center mx-auto mb-5"><Trophy className="h-6 w-6 text-slate-500" /></div><h2 className="text-lg font-semibold">Choose a competition</h2><p className="awards-help max-w-sm mx-auto mt-2">Select an award to review its saved configuration{canEdit ? ', or create a new competition to set up an application window.' : '.'}</p></CardContent></Card>}
-          {selection && !creating && canEdit && <AwardReviewReopening award={selection} tenant={tenant} canEdit={canEdit}
-            disabled={busy || roundBusy || applicationBusy || programmeBusy || decisionBusy || certificateBusy || communicationBusy}
-            onMetadataChanged={acceptReviewMetadata} refreshMetadata={refreshReviewMetadata} onDirtyChange={setReviewDirty} onBusyChange={setReviewBusy} />}
-          {selection && !creating && (canEdit || canAssign || canReviewApplications || canModerate || canApprove || canPublish || canCommunicate || canReport) && <RoundConfiguration key={selection.id} award={selection} tenant={tenant} canEdit={canEdit} canAssign={canAssign} onDirtyChange={setRoundDirty} onBusyChange={setRoundBusy} />}
-          {selection && !creating && (canReviewApplications || canModerate || canApprove) && <ApplicationReview key={selection.id} award={selection} tenant={tenant} canManageApplications={canReviewApplications} canModerate={canModerate} canApprove={canApprove} onDirtyChange={setApplicationDirty} onBusyChange={setApplicationBusy} />}
-          {selection && !creating && (canApprove || canPublish || canCommunicate || canEdit) && <DecisionWorkspace key={selection.id} award={selection} tenant={tenant} canApprove={canApprove} canPublish={canPublish} canCommunicate={canCommunicate} canEdit={canEdit} onDirtyChange={setDecisionDirty} onBusyChange={setDecisionBusy} />}
-          {selection && !creating && canReport && <ReportingPanel key={selection.id} award={selection} tenant={tenant} canReport={canReport} />}
-          {selection && !creating && canReport && <AuditHistory key={selection.id} award={selection} tenant={tenant} canReport={canReport} />}
-          {selection && !creating && canCertificates && <CertificateAdmin key={selection.id} award={selection} tenant={tenant} onDirtyChange={setCertificateDirty} onBusyChange={setCertificateBusy} additionalNavigationDirty={communicationDirty} additionalNavigationBusy={communicationBusy} />}
-          {selection && !creating && canCommunicate && <CommunicationsPanel key={selection.id} award={selection} tenant={tenant} onDirtyChange={setCommunicationDirty} onBusyChange={setCommunicationBusy} navigationManaged={canCertificates} />}
+          {selection && !creating && <>
+            {allowedSections.applications && <WorkspaceSection id="applications" active={activeSection === 'applications'}><ApplicationReview key={selection.id} award={selection} tenant={tenant} canManageApplications={canReviewApplications} canModerate={canModerate} canApprove={canApprove} onDirtyChange={setApplicationDirty} onBusyChange={setApplicationBusy} /></WorkspaceSection>}
+            {allowedSections.judging && <WorkspaceSection id="judging" active={activeSection === 'judging'}><RoundConfiguration key={selection.id} award={selection} tenant={tenant} canEdit={canEdit} canAssign={canAssign} onDirtyChange={setRoundDirty} onBusyChange={setRoundBusy} /></WorkspaceSection>}
+            {allowedSections.decisions && <WorkspaceSection id="decisions" active={activeSection === 'decisions'}><DecisionWorkspace key={selection.id} award={selection} tenant={tenant} canApprove={canApprove} canPublish={canPublish} canCommunicate={canCommunicate} canEdit={canEdit} onDirtyChange={setDecisionDirty} onBusyChange={setDecisionBusy} /></WorkspaceSection>}
+            {canCertificates && <WorkspaceSection id="certificates" active={activeSection === 'certificates'}><CertificateAdmin key={selection.id} award={selection} tenant={tenant} onDirtyChange={setCertificateDirty} onBusyChange={setCertificateBusy} additionalNavigationDirty={communicationDirty} additionalNavigationBusy={communicationBusy} /></WorkspaceSection>}
+            {canCommunicate && <WorkspaceSection id="communications" active={activeSection === 'communications'}><CommunicationsPanel key={selection.id} award={selection} tenant={tenant} onDirtyChange={setCommunicationDirty} onBusyChange={setCommunicationBusy} navigationManaged={canCertificates} /></WorkspaceSection>}
+            {canReport && <WorkspaceSection id="reports" active={activeSection === 'reports'}><ReportsAndHistory key={selection.id} award={selection} tenant={tenant} canReport={canReport} /></WorkspaceSection>}
+          </>}
         </div>
       </div>
       <Dialog open={Boolean(duplicateSource)} onOpenChange={open => {
