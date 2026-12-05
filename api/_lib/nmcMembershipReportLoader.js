@@ -1,6 +1,7 @@
-import { NMC_FIELDS, NMC_TENANT, NMC_SHEETS, NMC_INVOICE_COUNTRY_FIELD, projectNmcReport, projectNmcInvoiceCountries } from './nmcMembershipReport.js';
+import { NMC_FIELDS, NMC_TENANT, projectNmcReport } from './nmcMembershipReport.js';
 import { MEMBERSHIP_RECOGNITION_TABLES } from './alphaMembershipRecognition.js';
 import { loadNmcJournalSettings } from './nmcJournalSettings.js';
+import { loadNmcInvoiceCountries } from './nmcInvoiceCountryLoader.js';
 
 // Keyset pagination handles even a provider cap below the requested page size.
 // Exact counts and unique IDs detect incomplete reads rather than exporting them.
@@ -52,21 +53,5 @@ export async function loadNmcReport(db, reportDate, { includeExport = false } = 
   const report = projectNmcReport({ members, fields, preferences, history, organizations, agreements, plans, roles,
     recognitions: recognitionSets.flat(), reportDate, settings });
   if (!includeExport) return report;
-  const countryFields = await read('preference_field', 'id,tenant_id,name,entity_scope,is_active',
-    q => q.eq('name', NMC_INVOICE_COUNTRY_FIELD).eq('entity_scope', 'member').eq('is_active', true));
-  // Validate definitions before reading values, never pick an arbitrary definition.
-  projectNmcInvoiceCountries(report, countryFields, []);
-  const onlineIds = report.rows.filter(r => r.sheet === NMC_SHEETS[1]).map(r => r.memberId);
-  const countryValues = [];
-  for (let index = 0; index < onlineIds.length && countryFields.length; index += 100) {
-    const memberIds = onlineIds.slice(index, index + 100);
-    const values = await nmcReadAll(() => db.from('member_preference_value')
-      .select('id,member_id,field_id,value', { count: 'exact' })
-      .in('member_id', memberIds).eq('field_id', countryFields[0].id));
-    if (values.some(v => !memberIds.includes(v.member_id) || v.field_id !== countryFields[0].id)) {
-      throw new Error('Invoice country preference ownership mismatch');
-    }
-    countryValues.push(...values);
-  }
-  return projectNmcInvoiceCountries(report, countryFields, countryValues);
+  return loadNmcInvoiceCountries(db, report, members, nmcReadAll);
 }

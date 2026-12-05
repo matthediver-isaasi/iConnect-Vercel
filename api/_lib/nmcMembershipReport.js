@@ -18,23 +18,42 @@ export const NMC_HEADERS = ['Title', 'First name', 'Last name', 'Organisation', 
 export const NMC_INVOICE_COUNTRY_FIELD = 'invoice_country';
 export const NMC_ONLINE_HEADERS = [...NMC_HEADERS, 'Invoice country'];
 const text = value => value == null ? '' : String(value);
-// Supplemental export projection, deliberately outside eligibility and diagnostics.
-export function projectNmcInvoiceCountries(report, fields, preferences) {
-  if (fields.some(f => f.tenant_id !== NMC_TENANT || f.entity_scope !== 'member'
-    || f.is_active !== true || f.name !== NMC_INVOICE_COUNTRY_FIELD) || fields.length > 1) {
+export const NMC_COUNTRY_SOURCES = {
+  member: { name: NMC_INVOICE_COUNTRY_FIELD, owner: 'member_id' },
+  organization: { name: 'country', owner: 'organization_id' },
+  organization_group: { name: 'group_country', owner: 'organization_group_id' },
+};
+export const nmcNonblankCountry = value => text(value).trim() ? text(value) : '';
+
+// Absence may advance the fallback chain; ambiguity must never do so.
+export function nmcCountryValues(scope, ownerIds, fields, preferences) {
+  const source = NMC_COUNTRY_SOURCES[scope], allowed = new Set(ownerIds);
+  if (fields.some(f => !f.id || f.tenant_id !== NMC_TENANT || f.entity_scope !== scope
+    || f.is_active !== true || f.name !== source.name) || fields.length > 1) {
     throw new Error('Invoice country definition scope or uniqueness mismatch');
   }
-  const onlineIds = new Set(report.rows.filter(r => r.sheet === NMC_SHEETS[1]).map(r => r.memberId));
   const countries = new Map();
   for (const p of preferences) {
-    if (!onlineIds.has(p.member_id) || !fields.length || p.field_id !== fields[0].id) {
+    if (!allowed.has(p[source.owner]) || !fields.length || p.field_id !== fields[0].id
+      || (scope === 'organization_group' && p.tenant_id !== NMC_TENANT)
+      || (p.tenant_id != null && p.tenant_id !== NMC_TENANT)) {
       throw new Error('Invoice country preference ownership mismatch');
     }
-    if (countries.has(p.member_id)) throw new Error('Invoice country values are ambiguous');
-    countries.set(p.member_id, text(p.value));
+    if (countries.has(p[source.owner])) throw new Error('Invoice country values are ambiguous');
+    countries.set(p[source.owner], nmcNonblankCountry(p.value));
+  }
+  return countries;
+}
+// Supplemental export projection, deliberately outside eligibility and diagnostics.
+export function projectNmcInvoiceCountries(report, fields, preferences, fallbackCountries = new Map()) {
+  const onlineIds = report.rows.filter(r => r.sheet === NMC_SHEETS[1]).map(r => r.memberId);
+  const countries = nmcCountryValues('member', onlineIds, fields, preferences);
+  if ([...fallbackCountries.keys()].some(id => !onlineIds.includes(id))) {
+    throw new Error('Invoice country preference ownership mismatch');
   }
   return { ...report, rows: report.rows.map(row => row.sheet === NMC_SHEETS[1]
-    ? { ...row, cells: [...row.cells, countries.get(row.memberId) ?? ''] } : row) };
+    ? { ...row, cells: [...row.cells, countries.get(row.memberId)
+      || nmcNonblankCountry(fallbackCountries.get(row.memberId))] } : row) };
 }
 export function nmcDate(value) {
   if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return null;

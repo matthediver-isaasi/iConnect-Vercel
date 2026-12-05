@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as XLSX from 'xlsx';
-import { NMC_TENANT as tenant_id, NMC_FIELDS, NMC_HEADERS, NMC_ONLINE_HEADERS, NMC_SHEETS, projectNmcReport, projectNmcInvoiceCountries, nmcSheet, completedMonths } from './nmcMembershipReport.js';
+import { NMC_TENANT as tenant_id, NMC_FIELDS, NMC_HEADERS, NMC_ONLINE_HEADERS, NMC_SHEETS, projectNmcReport, projectNmcInvoiceCountries, nmcCountryValues, nmcSheet, completedMonths } from './nmcMembershipReport.js';
 import { nmcMembershipWorkbook, NMC_EXPORT_COLUMNS } from './nmcMembershipWorkbook.js';
 import { nmcReadAll, loadNmcReport } from './nmcMembershipReportLoader.js';
 import { createNmcReportHandler } from '../admin/nmc-membership-report/index.js';
@@ -869,4 +869,299 @@ test('endpoint loads invoice country only for XLSX and never discloses it in JSO
   assert.equal(failed.statusCode, 500);
   assert.equal(failed.headers['Content-Disposition'], undefined);
   assert.doesNotMatch(JSON.stringify(failed.body), /PRIVATE_|invoice_country/);
+});
+
+const orgCountryField = { ...countryField, id: 'org-country', entity_scope: 'organization', name: 'country' };
+const groupCountryField = { ...countryField, id: 'group-country', entity_scope: 'organization_group', name: 'group_country' };
+const relatedValue = (scope, owner, value, id = `${scope}-${owner}`) => ({
+  id, tenant_id, [`${scope}_id`]: owner,
+  field_id: scope === 'organization' ? orgCountryField.id : groupCountryField.id, value,
+});
+function fallbackTables() {
+  const input = fixture({ preferences: [pref('member_class', 'Full')] });
+  return {
+    ...countryTables(input, [], [countryField, orgCountryField, groupCountryField]),
+    member: [{ ...member, organization_group_id: 'stale-direct' }],
+    organization: input.organizations.map(o => ({ ...o, organization_group_id: 'g1' })),
+    organization_group: [{ id: 'g1', tenant_id }, { id: 'stale-direct', tenant_id }],
+    organization_preference_value: [relatedValue('organization', 'o1', 'PRIVATE_ORG_COUNTRY')],
+    organization_group_preference_value: [
+      relatedValue('organization_group', 'g1', 'PRIVATE_GROUP_COUNTRY'),
+      relatedValue('organization_group', 'stale-direct', 'WRONG_DIRECT_COUNTRY'),
+    ],
+  };
+}
+// Inspect exact export-only query scopes and simulate failures/provider scope
+// violations without permitting any real database or provider calls.
+function inspectCountryDatabase(tables, { cap = 7, transform = r => r, queries = [] } = {}) {
+  const db = fakeDatabase(tables, { cap }), from = db.from;
+  db.from = table => {
+    const q = from(table), select = q.select, eq = q.eq, inside = q.in, then = q.then;
+    const query = { table, filters: [], columns: '*' };
+    q.select = (columns, opts) => { query.columns = columns; return select(columns, opts); };
+    q.eq = (key, value) => { query.filters.push([key, value]); return eq(key, value); };
+    q.in = (key, values) => { query.filters.push([key, values]); return inside(key, values); };
+    q.then = (resolve, reject) => {
+      queries.push(query);
+      return then(result => resolve(transform(result, query)), reject);
+    };
+    return q;
+  };
+  return db;
+}
+const filterValue = (q, key) => q.filters.find(([k]) => k === key)?.[1];
+const loadFallback = db => loadNmcReport(db, '2026-10-07', { includeExport: true });
+const countryCells = report => report.rows.filter(r => r.sheet === 'Online-only').map(r => r.cells[17]);
+
+test('fallback precedence preserves selected text and all non-country report/workbook content', async () => {
+  const tables = fallbackTables();
+  const blanks = [undefined, null, '', ' \t\n '];
+  const expected = ['  PRIVATE_MEMBER_COUNTRY  ', ...blanks.map(() => 'PRIVATE_ORG_COUNTRY'),
+    ' \t=HYPERLINK("https://example.invalid")', '', 'PRIVATE_GROUP_COUNTRY'];
+  tables.member = expected.map((_, i) => ({ ...member, id: `m${i}`, last_name: `Recipient ${i}`,
+    organization_id: i < 6 ? `o${i}` : null, organization_group_id: i === 7 ? 'g1' : 'stale-direct' }));
+  tables.member.push({ ...member, id: 'printed' }, { ...member, id: 'review' });
+  tables.member_membership_history = tables.member.filter(m => m.id !== 'review')
+    .map(m => ({ ...term, id: `h-${m.id}`, member_id: m.id }));
+  tables.member_preference_value = tables.member.map(m => pref('member_class', m.id === 'printed' ? 'Full with NMC' : 'Full', m.id));
+  tables.member_preference_value.push(pref(countryField.id, expected[0], 'm0'),
+    ...blanks.flatMap((value, i) => value === undefined ? [] : [pref(countryField.id, value, `m${i + 1}`)]),
+    pref('nmc_address_country', 'NEVER_POSTAL_COUNTRY', 'm6'),
+    pref(countryField.id, 'printed-country', 'printed'),
+    { ...pref(countryField.id, 'ambiguous printed country', 'printed'), id: 'printed-duplicate' });
+  tables.member[6].organization_group_id = null;
+  tables.organization = [tables.organization.find(o => o.is_primary),
+    ...expected.slice(0, 6).map((_, i) => ({ id: `o${i}`, tenant_id, name: `Org ${i}`, organization_group_id: 'g1' }))];
+  tables.organization_preference_value = expected.slice(0, 5).map((_, i) =>
+    relatedValue('organization', `o${i}`, i === 0 ? 'Conflicting lower country' : 'PRIVATE_ORG_COUNTRY'));
+  tables.organization_group_preference_value = [
+    relatedValue('organization_group', 'g1', expected[5]),
+    relatedValue('organization_group', 'stale-direct', 'WRONG_DIRECT_COUNTRY'),
+  ];
+  // Direct group has an ordinary country; parent group has formula-like text.
+  tables.member[7].organization_group_id = 'direct-valid';
+  tables.organization_group.push({ id: 'direct-valid', tenant_id });
+  tables.organization_group_preference_value.push(relatedValue('organization_group', 'direct-valid', expected[7]));
+  const queries = [];
+  const baseline = await loadNmcReport(inspectCountryDatabase(tables), '2026-10-07');
+  const result = await loadFallback(inspectCountryDatabase(tables, { queries }));
+  assert.deepEqual(countryCells(result), expected);
+  assert.deepEqual({ ...result, rows: result.rows.map(r => r.sheet === 'Online-only'
+    ? { ...r, cells: r.cells.slice(0, 17) } : r) }, baseline);
+  const read = r => XLSX.read(nmcMembershipWorkbook(r), { type: 'buffer', cellNF: true, cellStyles: true });
+  const wb = read(result), before = read(baseline);
+  for (const name of [NMC_SHEETS[0], 'Class counts']) assert.deepEqual(wb.Sheets[name], before.Sheets[name]);
+  expected.forEach((value, index) => {
+    const cell = wb.Sheets['Online-only'][`G${index + 2}`];
+    assert.equal(cell.v, value); assert.equal(cell.t, 's'); assert.equal(cell.z, '@');
+    assert.equal(cell.f, undefined); assert.equal(cell.l, undefined);
+    for (const c of ['A', 'B', 'C', 'D', 'E', 'F']) {
+      assert.deepEqual(wb.Sheets['Online-only'][`${c}${index + 2}`], before.Sheets['Online-only'][`${c}${index + 2}`]);
+    }
+  });
+  const orgIds = queries.filter(q => q.table === 'organization_preference_value').flatMap(q => filterValue(q, 'organization_id'));
+  assert.ok(!orgIds.includes('o0'), 'member country prevents reading conflicting organisation data');
+  const groupIds = queries.filter(q => q.table === 'organization_group_preference_value').flatMap(q => filterValue(q, 'organization_group_id'));
+  assert.ok(!groupIds.includes('stale-direct'), 'stale direct groups never participate');
+});
+
+test('absent definitions and blank values advance each level; missing/foreign links never use stale direct groups', async () => {
+  for (const value of [undefined, null, '', ' \t\n']) {
+    const tables = fallbackTables();
+    tables.organization_preference_value = value === undefined ? [] : [relatedValue('organization', 'o1', value)];
+    assert.deepEqual(countryCells(await loadFallback(fakeDatabase(tables))), ['PRIVATE_GROUP_COUNTRY']);
+    tables.organization_group_preference_value = value === undefined ? [] : [relatedValue('organization_group', 'g1', value)];
+    assert.deepEqual(countryCells(await loadFallback(fakeDatabase(tables))), ['']);
+  }
+  for (const remove of [
+    [countryField], [countryField, orgCountryField], [countryField, orgCountryField, groupCountryField],
+  ]) {
+    const tables = fallbackTables();
+    tables.preference_field = tables.preference_field.filter(f => !remove.includes(f));
+    const expected = remove.includes(groupCountryField) ? '' : remove.includes(orgCountryField) ? 'PRIVATE_GROUP_COUNTRY' : 'PRIVATE_ORG_COUNTRY';
+    assert.deepEqual(countryCells(await loadFallback(fakeDatabase(tables))), [expected]);
+  }
+  for (const patch of ['no-parent', 'foreign-parent', 'missing-parent', 'foreign-organization', 'missing-organization']) {
+    const tables = fallbackTables();
+    tables.organization_preference_value = [];
+    if (patch === 'no-parent') tables.organization[0].organization_group_id = null;
+    if (patch === 'foreign-parent') tables.organization_group[0].tenant_id = 'foreign';
+    if (patch === 'missing-parent') tables.organization_group.shift();
+    // The base report still sees the organisation; only its supplemental lookup
+    // is absent (deleted concurrently) or returns an out-of-scope injected row.
+    const db = inspectCountryDatabase(tables, { transform: (r, q) => {
+      if (q.table === 'organization' && q.columns === 'id,tenant_id,organization_group_id') {
+        if (patch === 'foreign-organization' || patch === 'missing-organization') return { ...r, data: [], count: 0 };
+      }
+      return r;
+    } });
+    assert.deepEqual(countryCells(await loadFallback(db)), [''], patch);
+  }
+  const direct = fallbackTables();
+  direct.member[0].organization_id = null;
+  direct.member[0].organization_group_id = 'g1';
+  assert.deepEqual(countryCells(await loadFallback(fakeDatabase(direct))), ['PRIVATE_GROUP_COUNTRY']);
+  direct.organization_group[0].tenant_id = 'foreign';
+  assert.deepEqual(countryCells(await loadFallback(fakeDatabase(direct))), ['']);
+});
+
+test('all required country reads fail closed while JSON and higher-priority countries remain independent', async () => {
+  const sources = [
+    ['member', 'member_preference_value', countryField, 'member_id'],
+    ['organization', 'organization_preference_value', orgCountryField, 'organization_id'],
+    ['organization_group', 'organization_group_preference_value', groupCountryField, 'organization_group_id'],
+  ];
+  for (const [scope, table, definition, ownerKey] of sources) {
+    const tables = fallbackTables();
+    if (scope === 'member') tables.member_preference_value.push(pref(countryField.id, 'PRIVATE_MEMBER_COUNTRY'));
+    if (scope === 'organization_group') tables.organization_preference_value = [];
+    for (const kind of ['definition', 'value']) {
+      const match = q => kind === 'definition'
+        ? q.table === 'preference_field' && filterValue(q, 'name') === definition.name
+        : q.table === table && filterValue(q, 'field_id') === definition.id;
+      const mutations = [
+        () => ({ data: null, error: { message: 'PRIVATE_FAILURE_COUNTRY' } }),
+        r => ({ ...r, data: r.data.map(row => ({ ...row, [kind === 'definition' ? 'tenant_id' : ownerKey]: 'foreign' })) }),
+        r => ({ ...r, data: [...r.data, ...r.data.map(row => ({ ...row, id: `duplicate-${row.id}` }))], count: r.count * 2 }),
+      ];
+      if (kind === 'value') mutations.push(r => ({ ...r, data: r.data.map(row => ({ ...row, field_id: 'foreign' })) }));
+      if (kind === 'value' && scope !== 'member') mutations.push(r =>
+        ({ ...r, data: r.data.map(row => ({ ...row, tenant_id: 'foreign' })) }));
+      if (kind === 'definition') for (const patch of [{ entity_scope: 'community_group' }, { is_active: false }]) {
+        mutations.push(r => ({ ...r, data: r.data.map(row => ({ ...row, ...patch })) }));
+      }
+      for (const mutate of mutations) {
+        const db = () => inspectCountryDatabase(tables, { transform: (r, q) => match(q) ? mutate(r) : r });
+        await assert.rejects(loadFallback(db()), /could not be loaded|mismatch|ambiguous|changed|pagination/);
+        const deps = { db: db(), getTenantContext: async () => ctx, hasAdminAccess: async () => true,
+          hasFeatureAccess: async () => true, now: () => new Date('2026-10-07T12:00:00Z') };
+        const json = response(), excel = response();
+        await createNmcReportHandler(deps)({ method: 'GET' }, json);
+        await createNmcReportHandler(deps)({ method: 'GET', query: { format: 'xlsx' } }, excel);
+        assert.equal(json.statusCode, 200);
+        assert.doesNotMatch(JSON.stringify(json.body), /PRIVATE_|COUNTRY|invoice_country|group_country/);
+        assert.equal(excel.statusCode, 500);
+        assert.equal(excel.headers['Content-Disposition'], undefined);
+        assert.doesNotMatch(JSON.stringify(excel.body), /PRIVATE_|COUNTRY|invoice_country|group_country/);
+      }
+    }
+  }
+  for (const scope of ['member', 'organization']) {
+    const tables = fallbackTables(), queries = [];
+    if (scope === 'member') tables.member_preference_value.push(pref(countryField.id, 'Selected member country'));
+    const result = await loadFallback(inspectCountryDatabase(tables, { queries, transform: (r, q) => {
+      const lower = scope === 'member' ? ['country', 'group_country'] : ['group_country'];
+      if ((q.table === 'preference_field' && lower.includes(filterValue(q, 'name')))
+        || q.table === 'organization_group_preference_value') throw new Error('Lower-priority data must not be read');
+      return r;
+    } }));
+    assert.deepEqual(countryCells(result), [scope === 'member' ? 'Selected member country' : 'PRIVATE_ORG_COUNTRY']);
+  }
+});
+
+test('country relationships enforce ownership, uniqueness and complete required reads', async () => {
+  for (const table of ['organization', 'organization_group', 'member']) {
+    const tables = fallbackTables();
+    tables.organization_preference_value = [];
+    if (table === 'member') Object.assign(tables.member[0], { organization_id: null, organization_group_id: 'g1' });
+    const match = q => q.table === table && filterValue(q, 'id') !== undefined;
+    for (const mutate of [
+      () => ({ data: null, error: { message: 'PRIVATE_RELATIONSHIP_ERROR' } }),
+      r => ({ ...r, data: r.data.map(row => ({ ...row, tenant_id: 'foreign' })) }),
+      r => ({ ...r, data: r.data.map(row => ({ ...row, id: 'unrequested' })) }),
+      r => ({ ...r, data: [], count: 1 }),
+    ]) {
+      await assert.rejects(loadFallback(inspectCountryDatabase(tables, {
+        transform: (r, q) => match(q) ? mutate(r) : r,
+      })), /could not be loaded|ownership mismatch|pagination/);
+    }
+  }
+});
+
+test('related country loading deduplicates shared owners and batches complete pages beyond 1000 records', async () => {
+  const tables = fallbackTables(), queries = [], total = 1007;
+  tables.member = Array.from({ length: total }, (_, i) => ({
+    ...member, id: `m${String(i).padStart(4, '0')}`, organization_id: `o${i}`,
+  }));
+  tables.member_membership_history = tables.member.map(m => ({ ...term, id: `h-${m.id}`, member_id: m.id }));
+  tables.member_preference_value = tables.member.map(m => pref('member_class', 'Full', m.id));
+  tables.organization = [tables.organization.find(o => o.is_primary), ...tables.member.map(m =>
+    ({ id: m.organization_id, tenant_id, name: 'Organisation', organization_group_id: `g${m.id}` }))];
+  tables.organization_preference_value = [];
+  tables.organization_group = tables.member.map(m => ({ id: `g${m.id}`, tenant_id }));
+  tables.organization_group_preference_value = tables.member.map(m =>
+    relatedValue('organization_group', `g${m.id}`, `Country ${m.id}`));
+  const result = await loadFallback(inspectCountryDatabase(tables, { cap: 31, queries }));
+  assert.equal(result.total, total);
+  for (const row of result.rows) assert.equal(row.cells[17], `Country ${row.memberId}`);
+  for (const q of queries) for (const [, values] of q.filters) if (Array.isArray(values)) assert.ok(values.length <= 100);
+  const valuesReads = queries.filter(q => q.table === 'organization_group_preference_value');
+  assert.ok(valuesReads.length > 30 && valuesReads.length < 70, 'bounded pages, not one query per member');
+  tables.organization.forEach(o => { o.organization_group_id = 'shared'; });
+  tables.organization_group = [{ id: 'shared', tenant_id }];
+  tables.organization_group_preference_value = [relatedValue('organization_group', 'shared', 'Shared country')];
+  const sharedQueries = [];
+  assert.ok(countryCells(await loadFallback(inspectCountryDatabase(tables, { queries: sharedQueries })))
+    .every(v => v === 'Shared country'));
+  assert.equal(sharedQueries.filter(q => q.table === 'organization_group_preference_value').length, 2,
+    'one owner read plus the keyset completion probe, regardless of recipient count');
+});
+
+test('projection treats whitespace as empty without trimming chosen values or accepting foreign fallback recipients', () => {
+  const baseline = report({ preferences: [pref('member_class', 'Full')] });
+  for (const blank of [undefined, null, '', ' \t\n']) {
+    const values = blank === undefined ? [] : [pref(countryField.id, blank)];
+    assert.equal(projectNmcInvoiceCountries(baseline, [countryField], values,
+      new Map([['m1', '  @SUM(A1:A2)  ']])).rows[0].cells[17], '  @SUM(A1:A2)  ');
+  }
+  assert.equal(projectNmcInvoiceCountries(baseline, [countryField], [pref(countryField.id, ' Exact member ')],
+    new Map([['m1', 'Other country']])).rows[0].cells[17], ' Exact member ');
+  assert.throws(() => projectNmcInvoiceCountries(baseline, [], [], new Map([['printed', 'country']])), /ownership/);
+  for (const scope of ['organization', 'organization_group']) {
+    const definition = scope === 'organization' ? orgCountryField : groupCountryField;
+    assert.throws(() => nmcCountryValues(scope, ['o'], [definition], [
+      relatedValue(scope, 'o', null), relatedValue(scope, 'o', '', 'duplicate'),
+    ]), /ambiguous/);
+  }
+});
+
+test('real endpoint exports related countries as literal text without requiring legacy value tenant columns', async () => {
+  for (const scope of ['organization', 'organization_group']) {
+    const tables = fallbackTables(), queries = [];
+    const literal = ' \t=HYPERLINK("https://example.invalid")';
+    tables.organization_preference_value = scope === 'organization'
+      ? [relatedValue('organization', 'o1', literal)] : [];
+    tables.organization_group_preference_value = [relatedValue('organization_group', 'g1', literal)];
+    const db = inspectCountryDatabase(tables, { queries, transform: (r, q) => {
+      if (q.table === 'member_preference_value' || q.table === 'organization_preference_value') {
+        assert.ok(!q.columns.split(',').includes('tenant_id'), 'legacy values are scoped through validated owners');
+        assert.equal(filterValue(q, 'tenant_id'), undefined);
+      }
+      return r;
+    } });
+    const handler = createNmcReportHandler({ db, getTenantContext: async () => ctx,
+      hasAdminAccess: async () => true, hasFeatureAccess: async () => true,
+      now: () => new Date('2026-10-07T12:00:00Z') });
+    const excel = response(), json = response();
+    await handler({ method: 'GET', query: { format: 'xlsx' } }, excel);
+    assert.equal(excel.statusCode, 200);
+    const workbook = XLSX.read(excel.body, { type: 'buffer', cellNF: true });
+    const cell = workbook.Sheets['Online-only'].G2;
+    assert.equal(cell.v, literal); assert.equal(cell.t, 's'); assert.equal(cell.z, '@');
+    assert.equal(cell.f, undefined); assert.equal(cell.l, undefined);
+    queries.length = 0;
+    await handler({ method: 'GET' }, json);
+    assert.equal(json.statusCode, 200);
+    assert.doesNotMatch(JSON.stringify(json.body), /HYPERLINK|invoice_country|group_country|"cells"/);
+    assert.ok(!queries.some(q => q.table === 'organization_group'
+      || q.table === 'organization_preference_value' || q.table === 'organization_group_preference_value'));
+    assert.ok(!queries.some(q => q.table === 'preference_field' && typeof filterValue(q, 'name') === 'string'));
+  }
+  const printed = fallbackTables();
+  printed.member_preference_value = [pref('member_class', 'Full with NMC')];
+  const queries = [];
+  const result = await loadFallback(inspectCountryDatabase(printed, { queries }));
+  assert.equal(result.rows[0].cells.length, 17);
+  assert.ok(!queries.some(q => q.table === 'preference_field' && typeof filterValue(q, 'name') === 'string'),
+    'no supplemental definitions read when no online recipients exist');
 });

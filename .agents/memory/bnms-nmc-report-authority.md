@@ -36,16 +36,21 @@ Customer numbers are fulfilment identifiers, not membership evidence. Missing me
 
 **How to apply:** Preserve the delivery-only export scope; both recipient downloads may also include Member Class, as explicitly requested by the owner, using the member custom field rather than RBAC roles. The online-only download may include the customer number alongside title, first name, last name and email.
 
-Invoice country is approved only for Online-only fulfilment exports, using the
-saved member-owned value verbatim, with missing values left blank.
+Invoice country is approved only for Online-only fulfilment exports. Use the
+first non-blank saved value: member invoice country, Organisation country,
+effective Organisation Group country, then blank. Preserve the selected text verbatim.
 
-**Why:** The owner expressly excluded postal/organisation country substitution,
-normalisation, data corrections, and changes to Printed Journal records or
-membership diagnostics from this addition.
+**Why:** The owner explicitly replaced the earlier member-only/no-substitution
+requirement with this fallback, confirming Organisation Group, not Member Group.
+Postal substitution, normalisation, data corrections, Printed Journal changes
+and membership diagnostic changes remain excluded.
 
 **How to apply:** Keep country uncertainty separate from eligibility. Printed
 members' missing or duplicate invoice countries must not change report results;
 ambiguous online export data must not be resolved by choosing an arbitrary value.
+Use the Organisation's parent group for organised members, ignoring stale direct
+group assignments; direct Organisation Group applies only without an Organisation.
+Only unresolved online recipients need lower-priority country reads.
 
 Normal new monthly first-collection waits should be distinguished from
 membership evidence problems inside Review before fulfilment, not a separate
