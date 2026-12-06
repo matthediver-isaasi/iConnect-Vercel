@@ -1,4 +1,5 @@
 import { supabase } from './database.js';
+import { ANNOUNCEMENT_POLL_INTERVAL_MS } from '../../shared/announcementInbox.js';
 import {
   announcementIdentity, announcementRpc, announcementError, unavailable, announcementEvents,
   ANNOUNCEMENT_UUID, pushConfiguration, continuation, readContinuation, eventInput, publicationInput, hash,
@@ -34,6 +35,9 @@ export function createAnnouncementsHandler({ mobile = false, ...defaults } = {})
       const respond = data => res.status(200).json({ data: { ...data, ...(mobile ? { scope: identity.scope } : {}) } });
       if (input.action === 'capabilities') return respond({
         eventAnnouncementsV1: ready?.ready === true, pushRegistrationV1: pushReady, ...(!mobile ? { canSend: identity.canSend } : {}),
+        ...(mobile ? { foregroundInbox: ready?.ready === true && identity.viewer ? {
+          transport: 'polling', pollIntervalSeconds: ANNOUNCEMENT_POLL_INTERVAL_MS / 1000, backgroundPolling: false,
+        } : null } : {}),
       });
       if (!ready?.ready) throw announcementError(503, 'Event announcements are not installed yet.', 'ANNOUNCEMENTS_NOT_READY');
       if (!mobile && !identity.canSend) throw announcementError(403, 'Explicit announcement send permission required.', 'ANNOUNCEMENTS_FORBIDDEN');

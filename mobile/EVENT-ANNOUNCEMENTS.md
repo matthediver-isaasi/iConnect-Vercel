@@ -1,11 +1,141 @@
 # Event announcements: mobile v1 handoff
 
+## Current task: foreground inbox only
+
+Implement the delegate inbox, unread badge and detail/read flow below. **Do not
+implement push registration, permission prompts, Expo/APNs/FCM setup, background
+fetch or OS/local notifications for this task.** No new database migration is
+required. The native app is a separate project: this repository supplies the
+backend contract and a portable controller, not a completed native screen.
+
+Copy **`shared/announcementInbox.js`** and its tests
+**`shared/announcementInbox.test.mjs`** into the mobile project. The ES module
+has no Node, Expo, React or Supabase dependencies. Its injected request adapter
+must use the existing selected-origin authenticated JSON client, honour
+`AbortSignal`, apply a finite request timeout (recommended 15 seconds), reject
+non-2xx responses with numeric `error.status`, and return the parsed **whole**
+response envelope, not only its `data`.
+
+```js
+import { AppState } from 'react-native';
+import { createAnnouncementInbox } from './shared/announcementInbox.js';
+
+// Inside the authenticated Conference provider's effect:
+const inbox = createAnnouncementInbox({
+  scope: { tenantId: login.tenantId, userId: login.user.id },
+  request: authenticatedRequest, // adapt { method, path, signal } to your client
+  onChange: setAnnouncementInbox,
+});
+const subscription = AppState.addEventListener('change', state => {
+  void inbox.setActive(state === 'active');
+});
+void inbox.setActive(AppState.currentState === 'active');
+
+// Effect cleanup: also run on logout, origin, account, tenant OR session change.
+// subscription.remove();
+// inbox.dispose();
+```
+
+Keep exactly one controller per current authenticated scope/session/origin, not
+one per mounted screen. `setActive(false)` cancels its timer and aborts in-flight
+reads; generation fencing ignores late results even if transport ignores abort.
+Resume fetches immediately. Each subsequent poll occurs 20 seconds after the
+previous refresh finishes; overlapping manual refreshes share pending work.
+`refresh()` supports pull-to-refresh and refresh after a confirmed read.
+`dispose()` clears private content and permanently stops the old controller.
+After a terminal forbidden/unsupported state, an explicit Retry can call
+`setActive(true)` only if AppState is currently active. A signed-out state instead
+returns control to login and a new controller. Do not repeatedly retry terminal
+states from a render effect.
+Restarting a new controller with the same user is still required after a new
+login: response scope does not identify session generations or API origins.
+
+The controller loads capabilities and the **newest page** only. It returns:
+
+```ts
+{
+  scope: { tenantId: string; userId: string };
+  status: "idle" | "loading" | "ready" | "error" |
+          "unsupported" | "forbidden" | "signed_out";
+  refreshing: boolean;
+  items: Announcement[];
+  unreadCount: number | null;
+  nextCursor: string | null;
+  error: { status: number | null; code: string } | null;
+}
+```
+
+Native UI requirements:
+
+1. Add an **Announcements** entry and server-provided unread badge to Conference.
+   The feed covers all the delegate's eligible parent events; show `eventTitle`
+   on each item. Do not derive the global count from the newest page's rows.
+2. Distinguish loading (`unreadCount:null`), a successful empty feed, a temporary
+   error with retained content, unavailable capability, and denied access.
+   `401` asks the existing auth owner to reauthenticate; an announcement `403`
+   disables this feature only, never the whole app.
+3. Display title/body as plain text. Opening detail requires its authenticated
+   detail GET and a matching current scope; **then** POST `read`, then refresh
+   the inbox. Do not mark read when polling or merely displaying a list row.
+4. Implement **Load more** using `nextCursor` and the list endpoint below.
+   Validate scope and session/origin generation for these independent requests
+   too. Never filter only the first global page and claim an event feed is empty.
+   On a new first-page refresh, reset/rebase older pages and discard stale page
+   requests. On expired/invalid cursor, restart from the first page.
+5. If adding an in-app banner, establish a baseline first and deduplicate newly
+   observed unread IDs. Do not alert repeatedly on polling or announce historical
+   content on every resume. Use an in-app component only, never local/OS alerts.
+6. No direct Supabase table subscription is supported. Private tables remain
+   service-only. Foreground polling is sufficient; stop while inactive,
+   backgrounded, logged out or terminated.
+
+Existing `eventAnnouncementsV1 === true` is the inbox capability; it is independent
+of `pushRegistrationV1`. The additive source capability response now includes:
+
+```json
+{
+  "data": {
+    "scope": { "tenantId": "tenant-example", "userId": "user-example" },
+    "eventAnnouncementsV1": true,
+    "pushRegistrationV1": false,
+    "foregroundInbox": {
+      "transport": "polling",
+      "pollIntervalSeconds": 20,
+      "backgroundPolling": false
+    }
+  }
+}
+```
+
+`foregroundInbox` is null without schema readiness or Conference access. It is
+optional metadata: older deployed APIs with a true inbox capability still work
+with the controller and its conservative 20-second default. Event-specific
+eligibility remains enforced by list/detail/read, not by this transport hint.
+The additive metadata needs deployment; do not interpret source as hosted proof.
+
+**Acceptance:** test inbox-only publication from an explicitly permitted sender,
+an eligible delegate's first load and next poll, unread/detail/read, pagination,
+temporary errors, cancellation, team-only versus dual staff/delegate access,
+foreground/pause/resume, late responses, logout and account/tenant/origin/session
+switches on iOS and Android. No live announcement was published by this work.
+At the last read-only audit BNMS had zero publications; an empty feed is expected
+until an authorised sender deliberately publishes for an eligible event.
+
 ## Rollout status
 
 Backend/web source is implemented and locally tested against this contract.
 **The migration is installed on shared DEST** (2026-12-06, managed version
 `20261206153023`). Preview and Production share that database; Preview is not
-database-isolated. The matching API deployment has not been verified here.
+database-isolated. Existing Preview inbox routes were checked and correctly
+returned 401 without a login; DEST inbox readiness returned true read-only.
+This is not a successful authenticated mobile GET or native UI verification.
+The new foreground transport metadata above still requires backend deployment.
+Validation for this update: the named event-announcements suite passed all 39
+checks, including portable controller lifecycle/scope tests, API capabilities
+and the isolated PostgreSQL publication/ownership/read/revocation checks.
+The local server restarted successfully; a no-login browser request to mobile
+capabilities returned the expected 401. Signed-in hosted/native UI remains
+unverified.
 Push remains disabled; no credentials, native build or real push were changed,
 and sending remains denied until specific roles are explicitly granted access.
 Mobile work can proceed behind the capability gates below; installing the schema

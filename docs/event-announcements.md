@@ -1,5 +1,35 @@
 # Event announcements and optional Expo push
 
+## Foreground-only mobile delivery
+
+The current native implementation scope excludes push, background fetch and
+local/OS notifications. The existing mobile list/detail/read API is sufficient.
+`createAnnouncementsHandler` in `api/_lib/eventAnnouncementsApi.js` adds optional
+`foregroundInbox` transport metadata to mobile capabilities, independently from
+push readiness. With schema readiness and Conference access it advertises polling
+every 20 seconds with `backgroundPolling:false`; otherwise the metadata is null.
+Existing inbox capability and response shapes remain compatible.
+
+`shared/announcementInbox.js` supplies a dependency-free native controller for
+the newest inbox page and total unread count. The native project provides the
+existing authenticated, scoped, finite-timeout JSON request adapter and binds
+React Native AppState to `setActive`. The controller checks capabilities and
+response scope on each refresh, serialises refreshes, schedules after completion,
+cancels on backgrounding, and rejects late responses from retired generations.
+Dispose and recreate it on account, tenant, origin or session change.
+
+Failures do not become empty feeds: transient errors preserve the last successful
+data; 401/403/unsupported endpoints clear private content and stop automatic
+polling. Manual retry or a later active transition may recheck access. Detail
+and read writes, paginated older pages and native UI are deliberately owned by
+the separate mobile project, using the existing API contract. Polling never
+marks messages read. No realtime publication or direct table access was added.
+
+The current handoff, adapter contract, screen requirements, read sequencing,
+pagination and acceptance cases are in `mobile/EVENT-ANNOUNCEMENTS.md`. This
+source change does not publish announcements, enable Expo or deploy the app.
+No migration is needed; do not replay the installed migration.
+
 The migration `supabase/migrations/202712250001_event_announcements.sql` was
 owner-approved, rollback-rehearsed and installed on verified DEST
 (`lvmzliemqnieeoruhkik`, `iconn-multi-tenant`) on 2026-12-06 as managed version

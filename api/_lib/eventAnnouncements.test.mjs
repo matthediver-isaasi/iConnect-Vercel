@@ -34,11 +34,21 @@ async function api(action, { method = 'GET', mobile = true, fields = {}, actor =
 test('capabilities are scoped and independently gate inbox and push readiness', async () => {
   const disabled = await api('capabilities');
   assert.equal(disabled.statusCode, 200); assert.equal(disabled.body.data.eventAnnouncementsV1, true);
+  assert.deepEqual(disabled.body.data.foregroundInbox,
+    { transport: 'polling', pollIntervalSeconds: 20, backgroundPolling: false });
   assert.equal(disabled.body.data.pushRegistrationV1, false); assert.deepEqual(disabled.body.data.scope, identity.scope);
   assert.equal((await api('capabilities', { variables: enabledEnv })).body.data.pushRegistrationV1, true);
   assert.equal((await api('capabilities', { variables: enabledEnv, rpc: () => ({ ready: true, pushWorkerReady: false }) })).body.data.pushRegistrationV1, false);
   assert.equal(pushConfiguration({ ...enabledEnv, EXPO_PROJECT_ID: 'invalid' }).configured, false);
   assert.equal(pushConfiguration({ ...enabledEnv, EVENT_ANNOUNCEMENTS_APP_ENVIRONMENT: 'staging' }).configured, false);
+});
+test('foreground transport is advertised only with installed inbox and Conference access', async () => {
+  const missing = await api('capabilities', { rpc: () => ({ ready: false }) });
+  assert.equal(missing.body.data.foregroundInbox, null);
+  const forbidden = await api('capabilities', { actor: { ...identity, viewer: null } });
+  assert.equal(forbidden.body.data.foregroundInbox, null);
+  const staff = await api('capabilities', { mobile: false });
+  assert.equal(staff.body.data.foregroundInbox, undefined);
 });
 test('every private error keeps no-store and auth/tenant Vary headers', async () => {
   for (const options of [{ action: 'bad' }, { action: 'read', fields: { announcementId: A } }, { action: 'capabilities', method: 'DELETE' }]) {
