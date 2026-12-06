@@ -1,3 +1,5 @@
+import { submitNativeSurvey } from '../_lib/nativeSurvey.js';
+import { assessNativeSurvey, validateNativeSurvey } from '../../shared/nativeSurveyContract.js';
 import { attachRetainedRenewalAffiliations } from '../_lib/retainedRenewalAffiliations.js';
 import { resolveAwardIntake, verifySavedAwardContext, finaliseAwardIntake, AwardsIntakeError } from '../_lib/assessment/intake.js';
 import { createLegacyApplicationScope } from '../_lib/formLegacyApplication.js';
@@ -169,7 +171,7 @@ export default async function handler(req, res, dependencies = {}) {
     return res.status(405).json({ error: 'Method not allowed' });
   }
 
-  const { form_id, form_name, answers, submission_data, source, tenant, prefill_organization_id: requestedPrefillOrganizationId, contract_instance_id, role_id: clientRoleId, brief_id, vacancy_id, submitterCopyRequested, submitterCopyEmail, idempotency_key, assignment_token, certificate_survey_grant } = req.body;
+  const { form_id, form_name, answers, submission_data, source, tenant, prefill_organization_id: requestedPrefillOrganizationId, contract_instance_id, role_id: clientRoleId, brief_id, vacancy_id, submitterCopyRequested, submitterCopyEmail, idempotency_key, assignment_token, certificate_survey_grant } = req.body || {};
   let prefill_organization_id = normalizeFormPrefillOrganizationId(requestedPrefillOrganizationId);
 
   if (!form_id) {
@@ -193,6 +195,16 @@ export default async function handler(req, res, dependencies = {}) {
     if (!tenantData) {
       console.error('[Public Form Submission] Tenant not found');
       return res.status(404).json({ error: 'Tenant not found' });
+    }
+    if (req.body.native_contract !== undefined || req.body.expected_snapshot !== undefined) {
+      try { return await submitNativeSurvey(req, res, { db: supabase, tenant: tenantData, ...dependencies }); }
+      catch (e) {
+        return res.status([400, 401, 403, 404, 409, 503].includes(e.status) ? e.status : 503).json({
+          error: e.status ? e.message : 'Survey acceptance unavailable.',
+          code: e.code || 'ATTEMPT_UNRESOLVED',
+          ...(e.code === 'ATTEMPT_UNRESOLVED' && { outcome: 'unresolved' }),
+        });
+      }
     }
     const publicBaseUrl = dependencies.publicBaseUrl
       || getTenantTrustedBaseUrl(req, tenantData);
@@ -641,7 +653,18 @@ export default async function handler(req, res, dependencies = {}) {
       const scoringData = (scoringSettings.response_identity || 'identified') === 'identified'
         ? authoritativeSurveyData
         : redactIdentityAnswers(surveyVersion.fields || [], authoritativeSurveyData).data;
-      surveyScoring = scoreSubmission(surveyVersion, scoringData);
+      const sharedProfile = assessNativeSurvey(form, surveyVersion, { sessionAssignment: !!surveyAssignment?.session_id });
+      if (sharedProfile.compatible) {
+        const validation = validateNativeSurvey(surveyVersion, authoritativeSurveyData);
+        if (validation.fieldErrors.length) return res.status(400).json({
+          error: 'Survey answers failed validation', code: 'VALIDATION_FAILED',
+          details: validation.fieldErrors.map(e => e.message), fieldErrors: validation.fieldErrors,
+        });
+        const hidden = new Set(validation.hiddenIds);
+        authoritativeSurveyData = validation.answers;
+        surveyScoring = scoreSubmission({ ...surveyVersion, fields: surveyVersion.fields.filter(f => !hidden.has(f.id)),
+          pages: [], visibility_rules: [] }, validation.answers);
+      } else surveyScoring = scoreSubmission(surveyVersion, scoringData);
       if (existingIdempotentSubmission) {
         if (!existingIdempotentSubmission.survey_version_id) {
           return res.status(409).json({

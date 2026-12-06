@@ -1,3 +1,7 @@
+import { NATIVE_SURVEY_RULES, nativeDefaults, nativeSurveyState, validateNativeSurvey } from '../../../shared/nativeSurveyContract.js';
+
+const usesSharedSurveyRules = form => form?.__assignment?.native_contract?.compatible === true
+  && form.__assignment.native_contract.rulesVersion === NATIVE_SURVEY_RULES;
 import { applySurveyPresentation, surveySuccessMessage, surveyIntroText, showSurveyProgress, surveyProgress } from '@/lib/surveyPresentation';
 import { publicSurveyUnavailableMessage } from '@/lib/surveyLifecycle';
 import { SessionSurveyNotice, SessionSurveyAnswerBoundary } from '@/components/surveys/SessionSurveyState';
@@ -1198,8 +1202,8 @@ function StandardFormViewPage({ slug: slugProp = null, assignmentToken = null })
   useEffect(() => {
     if (!form?.fields || defaultsInitialized) return;
     
-    const fieldDefaults = {};
-    for (const field of form.fields) {
+    const fieldDefaults = usesSharedSurveyRules(form) ? nativeDefaults(form) : {};
+    for (const field of usesSharedSurveyRules(form) ? [] : form.fields) {
       // Boolean fields - use default_value or false
       if (field.type === 'boolean') {
         fieldDefaults[field.id] = field.default_value === true ? true : false;
@@ -1861,6 +1865,11 @@ function StandardFormViewPage({ slug: slugProp = null, assignmentToken = null })
   // Evaluate visibility rules to determine which fields and pages should be hidden
   // Key principle: Fields with "show" rules START HIDDEN and only become visible when condition is met
   const { hiddenFieldIds, hiddenPageIds } = useMemo(() => {
+    if (usesSharedSurveyRules(form)) {
+      const hidden = new Set(nativeSurveyState(form, formValues).hiddenIds);
+      return { hiddenFieldIds: new Set((form.fields || []).filter(f => hidden.has(f.id)).map(f => f.id)),
+        hiddenPageIds: new Set((form.pages || []).filter(p => hidden.has(p.id)).map(p => p.id)) };
+    }
     const hiddenFields = new Set(initialHiddenFieldIds);
     const hiddenPages = new Set(initialHiddenPageIds);
     
@@ -1959,7 +1968,8 @@ function StandardFormViewPage({ slug: slugProp = null, assignmentToken = null })
     }
     
     return { hiddenFieldIds: hiddenFields, hiddenPageIds: hiddenPages };
-  }, [form?.visibility_rules, form?.fields, formValues, emptyRelationshipParentValues, initialHiddenFieldIds, initialHiddenPageIds, pageIdSet]);
+  }, [form?.visibility_rules, form?.fields, formValues, emptyRelationshipParentValues, initialHiddenFieldIds, initialHiddenPageIds, pageIdSet,
+    form?.__assignment?.native_contract?.rulesVersion, form?.__assignment?.native_contract?.compatible]);
 
   const visiblePagesForClamp = useMemo(() => {
     return (form?.pages || []).filter(p => !hiddenPageIds.has(p.id));
@@ -2932,6 +2942,13 @@ function StandardFormViewPage({ slug: slugProp = null, assignmentToken = null })
   // or null (after toasting) when validation fails.
   const buildSubmissionPayload = async ({ beforeMembershipPayment = false } = {}) => {
     if (prefillState.locked || isTransitioning) return null;
+    if (usesSharedSurveyRules(form)) {
+      const validation = validateNativeSurvey(form, formValues);
+      if (validation.fieldErrors.length) {
+        toast.error(validation.fieldErrors[0].message);
+        return null;
+      }
+    }
     if (applicantVerificationActive && applicantVerification.isPending) {
       setSubmissionError('Verifying your secure applicant link. Please wait a moment and try again.');
       return null;

@@ -2371,3 +2371,17 @@ mtime_ms = 1796579977557
 storage_uri = "gcs://replit-rams-assets-picard/rams/assets/repl:51721687-13aa-4a89-b774-fd4b2602af8d/b15e0650-3600-400b-b841-83a3cda50692/8b29f7e1-9334-483c-a964-ddb542349a41"
 storage_version_token = "1796580014734305"
 content_type = "application/octet-stream"
+
+[[outputs]]
+id = "Gj7pySEDD80QlGv_t_Lx8"
+uri = "file://generated-artifacts/native-session-surveys-handoff-v2.zip"
+type = "unspecified"
+title = "Shared native survey contract v2"
+description = "Mobile-agent handoff, final wire/rules specification, supported and rejected synthetic fixtures, verification results and the separate migration proposal."
+logical_id = "9c06201b-7f23-4a68-af4a-208e73c3a5cf"
+content_hash = "sha256:f770653d334d79939d9f238296b0a618cea32ce29d54201d24381bd14e6fc04d"
+size = 20961
+mtime_ms = 1796582164056
+storage_uri = "gcs://replit-rams-assets-picard/rams/assets/repl:51721687-13aa-4a89-b774-fd4b2602af8d/9c06201b-7f23-4a68-af4a-208e73c3a5cf/335942a3-9f10-489f-a644-ea190a921aca"
+storage_version_token = "1796582202177215"
+content_type = "application/octet-stream"

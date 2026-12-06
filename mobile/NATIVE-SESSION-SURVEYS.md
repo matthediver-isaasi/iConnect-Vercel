@@ -1,3 +1,9 @@
+# Superseded by the completed shared contract
+
+For current implementation use `mobile/NATIVE-SESSION-SURVEYS-V2.md` and
+`guides/native-session-surveys-v2.md`. The following v1 document is the historical
+API audit, not native readiness or the current native submission contract.
+
 # Native session-survey handoff
 
 **Contract document:** `native-session-surveys/1.0.0`  

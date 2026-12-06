@@ -1,0 +1,74 @@
+{
+  "note": "Entirely synthetic implementation fixtures, not hosted responses. The published snapshot is separate from the internal form used by the server assessor.",
+  "internalForm": {
+    "id": "11111111-1111-4111-8111-111111111111",
+    "tenant_id": "22222222-2222-4222-8222-222222222222",
+    "form_type": "survey",
+    "name": "Session feedback",
+    "is_active": true,
+    "layout_type": "standard",
+    "allow_save_continue_later": false,
+    "entity_pipelines": [],
+    "survey_settings": { "status": "published", "current_version": 1 }
+  },
+  "published": {
+    "id": "33333333-3333-4333-8333-333333333333",
+    "version_number": 1,
+    "survey_settings": { "status": "published", "current_version": 1, "response_identity": "identified", "one_submission_per_respondent": true },
+    "pages": [{ "id": "main", "title": "Feedback" }, { "id": "improve", "title": "Suggestions", "starts_hidden": true }],
+    "fields": [
+      { "id": "rating", "page_id": "main", "type": "score", "label": "Rating", "required": true, "score_style": "stars" },
+      { "id": "smileys", "page_id": "main", "type": "score", "label": "Smileys", "score_style": "smileys" },
+      { "id": "numbers", "page_id": "main", "type": "score", "label": "Numbers", "score_style": "numbers" },
+      { "id": "descriptive", "page_id": "main", "type": "score", "label": "Descriptive", "score_style": "descriptive" },
+      { "id": "slider", "page_id": "main", "type": "score", "label": "Slider", "score_style": "slider" },
+      { "id": "nps", "page_id": "main", "type": "score", "label": "NPS", "score_style": "nps", "allow_na": true },
+      { "id": "text", "page_id": "main", "type": "text", "label": "Text", "required": true },
+      { "id": "textarea", "page_id": "improve", "type": "textarea", "label": "Suggestions", "max_characters": 500 },
+      { "id": "email", "page_id": "main", "type": "email", "label": "Optional email" },
+      { "id": "url", "page_id": "main", "type": "url", "label": "Website" },
+      { "id": "tel", "page_id": "main", "type": "tel", "label": "Telephone" },
+      { "id": "number", "page_id": "main", "type": "number", "label": "Count" },
+      { "id": "percentage", "page_id": "main", "type": "percentage", "label": "Percentage" },
+      { "id": "currency", "page_id": "main", "type": "currency", "label": "Amount" },
+      { "id": "date", "page_id": "main", "type": "date", "label": "Date" },
+      { "id": "time", "page_id": "main", "type": "time", "label": "Time" },
+      { "id": "boolean", "page_id": "main", "type": "boolean", "label": "Yes or no", "required": true },
+      { "id": "terms", "page_id": "main", "type": "terms_conditions", "label": "Terms", "required": true },
+      { "id": "dropdown", "page_id": "main", "type": "dropdown", "label": "Dropdown", "options": ["a", "b"], "default_value": "a" },
+      { "id": "select", "page_id": "main", "type": "select", "label": "Select", "options": [{ "value": "a", "label": "A" }] },
+      { "id": "radio", "page_id": "main", "type": "radio", "label": "Radio", "options": ["a"] },
+      { "id": "checkbox", "page_id": "main", "type": "checkbox", "label": "Checkbox", "options": ["a", "b"], "max_selections": 2, "default_value": ["a"] },
+      { "id": "list", "page_id": "main", "type": "list", "label": "List" }
+    ],
+    "visibility_rules": [
+      { "id": "low-score", "logic": "AND", "rule_type": "visibility", "conditions": [{ "field_id": "rating", "operator": "less_than_or_equal", "value": 2 }], "actions": [{ "action_type": "visibility", "field_states": { "improve": { "visible": true } } }] }
+    ]
+  },
+  "validAnswers": {
+    "rating": { "score": 4 }, "smileys": { "score": 5 }, "numbers": { "score": 3 },
+    "descriptive": { "score": 4 }, "slider": { "score": 4 }, "nps": { "na": true },
+    "text": "Synthetic feedback", "textarea": "Retained locally while its page is hidden; omitted on acceptance.",
+    "email": "delegate@example.invalid", "url": "https://example.invalid", "tel": "123456789",
+    "number": "3", "percentage": "75.5", "currency": "5.25", "date": "2026-12-06", "time": "15:45",
+    "boolean": false, "terms": true, "dropdown": "a", "select": "a", "radio": "a", "checkbox": ["a", "b"], "list": ["One", "Two"]
+  },
+  "rejectedConfigurations": [
+    { "name": "Internal email side effect", "formPatch": { "send_submission_email": true }, "code": "INTERNAL_CONFIGURATION_UNSUPPORTED" },
+    { "name": "Profile prefill", "formPatch": { "prefill_source": "member" }, "code": "PREFILL_UNSUPPORTED" },
+    { "name": "Dynamic options", "fieldPatch": { "options_source": "members" }, "code": "FIELD_CONFIGURATION_UNSUPPORTED" },
+    { "name": "Readonly question", "fieldPatch": { "read_only": true }, "code": "FIELD_CONFIGURATION_UNSUPPORTED" },
+    { "name": "Generic upload", "fieldPatch": { "type": "file" }, "code": "CONTROL_UNSUPPORTED" },
+    { "name": "Signature", "fieldPatch": { "type": "signature" }, "code": "CONTROL_UNSUPPORTED" },
+    { "name": "Rich instructions", "fieldPatch": { "type": "instructions", "content": "<p>Rich content</p>" }, "code": "CONTROL_UNSUPPORTED" },
+    { "name": "Nested controls", "fieldPatch": { "children": [{ "id": "child", "type": "text" }] }, "code": "FIELD_CONFIGURATION_UNSUPPORTED" }
+  ],
+  "responseExamples": [
+    { "httpStatus": 200, "body": { "outcome": "accepted", "code": "ACCEPTED", "replayed": false, "expiresOn": "2027-01-05" } },
+    { "httpStatus": 200, "body": { "outcome": "confirmed_duplicate", "code": "DUPLICATE_SURVEY_RESPONSE", "replayed": false, "expiresOn": "2027-01-05" } },
+    { "httpStatus": 409, "body": { "outcome": "not_accepted", "code": "STALE_SNAPSHOT", "error": "Survey response was not accepted.", "replayed": false, "expiresOn": "2027-01-05" } },
+    { "httpStatus": 400, "body": { "outcome": "not_accepted", "code": "VALIDATION_FAILED", "error": "Survey response was not accepted.", "fieldErrors": [{ "questionId": "text", "code": "REQUIRED", "message": "Please answer this question." }], "details": ["Please answer this question."], "replayed": false, "expiresOn": "2027-01-05" } },
+    { "httpStatus": 200, "body": { "outcome": "unresolved", "code": "ATTEMPT_UNKNOWN" } },
+    { "httpStatus": 409, "body": { "outcome": "unresolved", "code": "ATTEMPT_PAYLOAD_CONFLICT" } }
+  ]
+}

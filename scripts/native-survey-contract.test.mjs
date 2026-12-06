@@ -114,8 +114,9 @@ test('documented required-field and score error examples match existing helpers'
   assert.deepEqual(missing, expected.body.errors);
   const invalid = scoreSubmission(form, { ...submission.submission_data, q_stars: { score: 6 } });
   assert.deepEqual(invalid.errors, responses.cases.find(example => example.name === 'score-validation').body.details);
-  // These are intentionally recorded gaps, not claims of common validation.
-  assert.equal(isFieldValueFilled({ type: 'boolean', required: true }, false), false);
+  // The v2 shared contract resolves the former false/whitespace discrepancy.
+  assert.equal(isFieldValueFilled({ type: 'boolean', required: true }, false), true);
+  assert.equal(isFieldValueFilled({ type: 'text', required: true }, '   '), false);
   assert.deepEqual(enhancedRequiredAnswerErrors([{ id: 'flag', type: 'boolean', required: true }], { flag: false }), []);
 });
 

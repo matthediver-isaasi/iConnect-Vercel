@@ -82,6 +82,7 @@
     }
   },
   "crons": [
+    { "path": "/api/cron/native-survey-receipts", "schedule": "17 3 * * *" },
     { "path": "/api/cron/event-announcements", "schedule": "* * * * *" },
     { "path": "/api/cron/event-funnel-recovery", "schedule": "* * * * *" },
     { "path": "/api/cron/event-funnel-reversals", "schedule": "* * * * *" },

@@ -1,0 +1,135 @@
+# Mobile handoff: completed shared native session survey contract
+
+The owner chose to complete the shared contract before shipping native survey
+controls. **Do not implement from the historical v1 portable-type list alone.**
+There is no silent WebView fallback or permission to omit unsupported questions.
+
+## Rollout gate
+
+This implementation is in the main-app source. **It has not been deployed or
+installed on DEST by this change.** A genuinely new migration,
+`supabase/migrations/202712270001_native_survey_contract.sql`, requires separate
+owner approval. Do not replay `202712260001_session_surveys.sql`; it is already
+installed. A matching backend/web deployment is required after installation.
+
+The native responder can only open when the existing authenticated assignment
+GET returns all of:
+
+```json
+{
+  "native_contract": {
+    "contractVersion": "native-session-surveys/2.0.0",
+    "profileVersion": "static-session-feedback/1.0.0",
+    "rulesVersion": "survey-rules/1.0.0",
+    "compatible": true,
+    "unsupported": [],
+    "attemptsAvailable": true,
+    "publishedSnapshot": { "id": "REDACTED_SNAPSHOT_UUID", "hash": "REDACTED_64_HEX_HASH" },
+    "recoveryPath": "/api/mobile/survey-attempt",
+    "receiptDays": 30
+  }
+}
+```
+
+The metadata is additive to the existing `form`, `assignment`, `event`, `session`
+and `session_feedback` response. This is not `data.sessionSurveysV1`.
+Unrecognised versions, incompatible questionnaires and unavailable attempts
+mean unavailable native answering—not a reduced questionnaire.
+
+## Requests
+
+All requests use the existing trusted authenticated API client, same tenant and
+account. If needed use `?tenant=<slug>`. Never forward credentials to content
+URLs, redirect targets or uploads.
+
+1. `GET /api/public/survey-assignment/<assignment-token>`
+2. `POST /api/public/form-submission`:
+
+```json
+{
+  "native_contract": "native-session-surveys/2.0.0",
+  "form_id": "REDACTED_FORM_UUID",
+  "assignment_token": "REDACTED_ASSIGNMENT_TOKEN",
+  "expected_snapshot": { "id": "REDACTED_SNAPSHOT_UUID", "hash": "REDACTED_64_HEX_HASH" },
+  "idempotency_key": "REDACTED_FRESH_UUID_V4",
+  "submission_data": { "rating": { "score": 4 }, "again": false, "comment": "Synthetic feedback" }
+}
+```
+
+3. Recovery: `POST /api/mobile/survey-attempt` with exactly the same
+`native_contract`, `assignment_token`, `expected_snapshot`, `idempotency_key`.
+**Omit both `submission_data` and `form_id` from recovery.** Do not put attempt
+keys in query strings. Recovery contains no answer payload.
+
+No body assertions for attendee, member, email, session, booking, organization,
+source, copies, analytics, prefill or processing are accepted.
+
+## Shared implementation
+
+Source: `shared/nativeSurveyContract.js`; its only dependency is
+`shared/surveyCompletionPolicy.js`. It uses JSON-compatible data and has no
+Node/provider imports. Main-app web validation, defaults and visibility use the
+same implementation for assessed compatible assignments.
+
+- `assessNativeSurvey` is **server-only in authority**: mobile trusts the
+  server assessment, not a local type check. Mobile does not receive internal
+  configuration and cannot reproduce the full server assessment.
+- `nativeDefaults(snapshot)` initialises a new fill once. Never reapply after
+  clearing, restoration or metadata refresh.
+- `nativeSurveyState(snapshot, values)` provides visible page IDs and hidden IDs.
+- `validateNativeSurvey(snapshot, values, {pageId})` validates Next for that page.
+- `validateNativeSurvey(snapshot, values)` validates the entire questionnaire at
+  Submit and returns the canonical accepted answer map.
+- `nativeSessionBoundary(session_feedback)` requires literal `canAnswer: true`
+  and `canSubmit: true`; missing metadata fails closed. Read-only browsing stays
+  available before the session ends; rules can never override the global gate.
+
+The native implementation must use/port this **entire exact version**, including
+the per-type validators and unsupported configurations. The full portable
+specification and edge cases are in `guides/native-session-surveys-v2.md`.
+The profile has 18 control types and all six rating styles, but is deliberately
+not a promise that every existing web questionnaire is compatible. Rich content,
+dynamic/profile-dependent options, nested controls, per-question disabled or
+readonly states, transforms, conditional option/submit actions, files/signatures
+and processing side effects are explicitly rejected.
+
+## Retry UX
+
+Generate a cryptographically unpredictable UUID v4 for each new fill attempt.
+Freeze the complete request and preserve its key, snapshot and exact answers
+before sending. **Retry only that identical request.** Array order, strings and
+answer types matter; object property order does not.
+
+- `accepted`: this attempt committed; show the authored safe confirmation.
+- `confirmed_duplicate`: this respondent already completed this assignment;
+  show already completed, not “your edited answers were saved”.
+- `not_accepted`: this attempt did not commit. The receipt is terminal; after
+  correcting/refetching use a new attempt, not an edited same-key retry.
+- `unresolved`: do not show success or create another key. Recover or retry the
+  exact frozen request for unknown/transient outcomes. Expired/conflicting
+  attempts need explicit reconciliation, not automatic resubmission.
+
+An accepted replay is recoverable even after publication, cancellation, window
+closure or attendance changes, while the account is still authenticated and the
+assignment remains available. No response/answer IDs are returned, even for
+identified responses. HTTP 200 alone is not acceptance.
+
+Handle `409 STALE_SNAPSHOT` by keeping a copy locally, refetching and asking the
+delegate to review the new questionnaire. Never transplant answers into a new
+snapshot without review. Stable errors are
+`fieldErrors: [{questionId, code, message}]`; map only real question IDs, not
+label text. Replies to recovery carry only coarse outcome/code/expiry metadata.
+
+## Fixtures and verification
+
+- `mobile/contracts/native-session-surveys-v2/fixtures.json` includes all
+  supported control types/styles, invalid internal dependencies and safe HTTP
+  response examples. All data is synthetic.
+- `node scripts/run-regression-suite.mjs native-session-surveys`
+- Positive acceptance uses disposable PostgreSQL, the actual source publisher,
+  actual session assignment/acceptance functions, an authenticated-handler
+  boundary with injected synthetic identity, and two sessions reusing one form.
+  It is **not** a hosted or native-device acceptance claim.
+
+Do not change Expo configuration, push, signing or start a native build for this
+backend handoff.

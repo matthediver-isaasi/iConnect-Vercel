@@ -52,6 +52,9 @@ export const isFieldValueFilled = (field, value) => {
     return n >= min && n <= max;
   }
 
+  // An explicit "No" is an answered boolean; terms still need consent.
+  if (field.type === 'boolean') return typeof value === 'boolean';
+  if (field.type === 'terms_conditions') return value === true;
   if (!value) return false;
 
   if (field.type === 'countries') {
@@ -75,7 +78,7 @@ export const isFieldValueFilled = (field, value) => {
   }
 
   if (typeof value === 'string') {
-    return value.length > 0;
+    return value.trim().length > 0;
   }
 
   if (typeof value === 'boolean') {

@@ -1,3 +1,10 @@
+# Historical audit — superseded
+
+The implementation described in `guides/native-session-surveys-v2.md` now adds
+the shared native contract in source, pending its separately approved new
+migration and deployment. This v1 audit records the earlier API gaps; it is not
+the current implementation or a native readiness signal.
+
 # Native Session Survey Responder Contract
 
 **Author:** Replit Agent  

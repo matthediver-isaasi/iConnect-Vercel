@@ -8,6 +8,8 @@ description: Durable decisions for event-assigned surveys — exclusive assignme
 ## Native mobile questionnaire direction
 The owner requested native iOS/Android survey controls to replace the embedded
 web questionnaire as the intended mobile experience.
+The owner subsequently chose to complete the shared contract first, rather than
+release a limited responder based only on portable field encodings.
 
 **Why:** The mobile handoff explicitly asks for native rendering while retaining
 the website's published schema, eligibility, privacy and response behaviour.
@@ -17,6 +19,9 @@ availability as native-renderer parity. Identify unsupported questions and
 web-only dependencies explicitly; do not silently skip controls or fall back
 to an embedded questionnaire without approval. Backend/shared work must not
 change Expo configuration, push setup, signing or start a native build.
+Assess complete configuration and dependencies, not just control types; retain
+server-owned session eligibility, immutable published-schema acceptance and
+privacy-safe retry recovery before enabling a native responder.
 
 ## Mobile session feedback intent
 The owner wants an event survey assignment to support a multi-select of related

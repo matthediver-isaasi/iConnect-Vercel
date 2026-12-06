@@ -1,3 +1,4 @@
+import { nativeSurveyMetadata } from '../../_lib/nativeSurvey.js';
 import { surveyLifecycleState, surveyUnavailable } from '../../_lib/surveyLifecycleState.js';
 import { createClient } from '@supabase/supabase-js';
 import { resolveTenantFromRequest } from '../../_lib/tenantResolver.js';
@@ -114,7 +115,7 @@ export default async function handler(req, res, dependencies = {}) {
 
     const windowState = assignmentWindowState(assignment);
     const sessionContext = assignment.session_id
-      ? await sessionSurveyContext(supabase, req, assignment)
+      ? await (dependencies.sessionSurveyContext || sessionSurveyContext)(supabase, req, assignment)
       : null;
 
     // Resolve live event context (title may have changed since the snapshot;
@@ -199,7 +200,7 @@ export default async function handler(req, res, dependencies = {}) {
     // submission endpoint validates/scores against.
     const { data: snapshot } = await supabase
       .from('survey_version')
-      .select('fields, pages, visibility_rules, survey_settings, version_number')
+      .select('id, fields, pages, visibility_rules, survey_settings, version_number')
       .eq('form_id', form.id)
       .eq('tenant_id', tenant.id)
       .eq('version_number', currentVersion)
@@ -217,6 +218,9 @@ export default async function handler(req, res, dependencies = {}) {
         respondent_sign_in_required: true,
       });
     }
+    // Assess internal live configuration before projecting/overwriting it.
+    const nativeContract = hasTenantSession && !invited
+      ? await nativeSurveyMetadata(supabase, form, snapshot, assignment) : null;
     form.fields = snapshot.fields || [];
     form.pages = snapshot.pages || [];
     form.visibility_rules = snapshot.visibility_rules || [];
@@ -243,6 +247,7 @@ export default async function handler(req, res, dependencies = {}) {
     return res.status(200).json({
       ...baseResponse,
       form: publicForm,
+      ...(nativeContract && { native_contract: nativeContract }),
       ...(invited && { invitation_prefill: await resolveInvitationPrefill({
         db: supabase, tenantId: tenant.id, invited, fields: publicForm.fields,
         settings: snapshot.survey_settings, sessionMember, confirm,
