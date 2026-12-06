@@ -21,6 +21,24 @@ protection and completion to the selected session as well as its assignment.
 Preserve existing event-wide survey semantics, anonymity and response history;
 do not retroactively attribute older event-wide responses to sessions.
 
+## Session feedback timing and attendance
+Session-linked surveys must be viewable before the session finishes, but no
+answer entry or submission is allowed until it has ended. Survey assignment
+setup must separately offer whether verified session attendance is required
+for submission.
+
+**Why:** The owner approved the session-feedback design and added these two
+requirements. Some tenants scan only event arrival, so session check-in cannot
+be mandatory for every tenant.
+
+**How to apply:** Separate permission to view from permission to answer/submit.
+Use server-authoritative session end timing and recheck at submission, alongside
+existing publication, response windows and duplicate protection. Default the
+new attendance restriction off to preserve existing behaviour; when explicitly
+enabled, require canonical attendance for that exact session, not event arrival
+alone. Do not infer attendance from ticket ownership or mobile UI state.
+Keep attendance eligibility separate from anonymous answer reporting.
+
 ## Administrator preview identity
 Survey preview authority must come from the verified administrator context for
 the survey's tenant, independently of whether that administrator has a member record.
