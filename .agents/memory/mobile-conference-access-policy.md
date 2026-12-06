@@ -3,6 +3,20 @@ name: Mobile delegate and desk access boundaries
 description: Product scope for shared delegate login and staff-only check-in functionality.
 ---
 
+## Delegate badge presentation
+
+The delegate ticket page must show the complete authored event badge when
+available, not a separately designed native approximation. An ordinary QR
+ticket remains a clearly labelled fallback, never evidence of a printed badge.
+Native integration belongs to the existing separate delegate mobile project;
+the retained staff-only checkout is not authority to build a replacement screen.
+
+**Why:** The owner explicitly required full event branding/static artwork and
+existing admission identity without granting delegates desk or print authority.
+
+**How to apply:** Keep badge rendering optional to tickets/agenda and preserve
+separate approval for live configuration, deployment and native/device work.
+
 The mobile app is intended to serve both event staff and ordinary delegates.
 Lacking Check-In Desk access must not prevent an otherwise eligible delegate
 from authenticating or accessing the Conference destination.

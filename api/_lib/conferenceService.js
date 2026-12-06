@@ -58,7 +58,7 @@ export async function conferenceOwnBookings(db, viewer, type, { eventId, booking
   }, { bookingSnapshot: true }));
   return rows.filter(b => b.tenant_id === viewer.tenantId && normalizeEmail(b.attendee_email) === viewer.email);
 }
-async function eventsFor(db, viewer, type, bookings, now) {
+export async function eventsFor(db, viewer, type, bookings, now) {
   const table = type === 'simple' ? 'event' : 'complex_event';
   const rows = await conferenceStage(`${type}-events`, () => batches(bookings.map(b => b.event_id),
     ids => db.from(table).select(`${EVENT_COLUMNS}${type === 'simple' ? ',is_complex' : ''}`)
@@ -93,7 +93,7 @@ function qrTicket(b, event, session, token, now) {
   };
 }
 
-async function loadComplex(db, viewer, bookings) {
+export async function loadComplex(db, viewer, bookings) {
   if (!bookings.length) return { sessions: {}, programmes: {} };
   return conferenceStage('complex-programme', async () => {
     try {
@@ -254,7 +254,7 @@ export async function conferenceHome(db, viewer, now) {
     title: event.title, location: event.location, timing: event.timing, basis: 'event_registration',
   }));
   return {
-    conferenceV1: true, bookingQrV1, serverTime: now.toISOString(), refreshAfterSeconds: 30,
+    conferenceV1: true, bookingQrV1, delegateBadgePreviewV1: true, serverTime: now.toISOString(), refreshAfterSeconds: 30,
     viewer: { firstName: viewer.firstName, lastName: viewer.lastName },
     todayTickets: tickets.filter(t => t.qr.status !== 'not_available' && conferenceIsToday(t.timing, now)).sort(conferenceOrder),
     registrations: { upcoming: ordered.filter(c => c.event.timing.state !== 'past'),
@@ -292,7 +292,7 @@ export async function conferenceAgenda(db, viewer, type, eventId, now, { logFail
   }); }
   catch { /* Capability false explicitly marks unavailable discovery. */ }
   return {
-    conferenceV1: true, bookingQrV1, serverTime: now.toISOString(),
+    conferenceV1: true, bookingQrV1, delegateBadgePreviewV1: true, serverTime: now.toISOString(),
     event: { ...event.summary, speakerIds: profiles.eventSpeakerIds },
     tracks, entries: entries.map(entry => ({ ...entry, isAllTracks: entry.isAllTracks === true,
       speakerIds: profiles.entrySpeakerIds.get(entry.id) || [],

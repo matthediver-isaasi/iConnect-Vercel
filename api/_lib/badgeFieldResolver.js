@@ -145,7 +145,7 @@ async function resolveMembershipType(db, tenantId, member, loadMembership) {
  * @param {{ db, tenantId, kind: 'simple'|'complex', bookingId, fields: string[], req?, loadMembership? }} input
  * @returns {{ values: object, notes: string[], attendee: object }}
  */
-export async function resolveBadgeFieldsForAttendee({ db, tenantId, kind, bookingId, fields, req, loadMembership }) {
+export async function resolveBadgeFieldsForAttendee({ db, tenantId, kind, bookingId, fields, req, loadMembership, admissionQr }) {
   if (!['simple', 'complex'].includes(kind) || !UUID.test(String(bookingId || ''))) throw new BadgeResolutionError('Choose an attendee', 400);
   const needs = new Set((fields || []).filter(key => BADGE_FIELD_KEYS.has(key)));
   const table = kind === 'simple' ? 'booking' : 'complex_event_booking';
@@ -183,6 +183,14 @@ export async function resolveBadgeFieldsForAttendee({ db, tenantId, kind, bookin
     event_name: () => text(event.title),
     event_date: () => formatBadgeEventDate(event.start_date, event.end_date, event.timezone),
     qr_code: async () => {
+      // Conference supplies only its server-verified persisted booking identity.
+      // Staff callers retain their existing URL/placeholder preview semantics.
+      if (admissionQr !== undefined) {
+        if (typeof admissionQr !== 'string' || !admissionQr || admissionQr === PREVIEW_PLACEHOLDER_TOKEN) {
+          throw new BadgeResolutionError('Prepared admission identity required', 409);
+        }
+        return admissionQr;
+      }
       let token = kind === 'simple' ? booking.check_in_token : null;
       if (kind === 'complex') {
         const unified = await bookingQrReady(db);

@@ -21,6 +21,7 @@
 11. [Data flow](#data-flow)
 12. [External integration](#external-integration)
 13. [Verification and troubleshooting](#verification-and-troubleshooting)
+14. [Delegate rendered badge preview](#delegate-rendered-badge-preview)
 
 ---
 
@@ -415,3 +416,42 @@ the same request before offering a fresh print.
 ### A manual badge has no attendee QR
 This is intentional. A manual badge is not admission. Register the person through
 the normal authorised booking process if they need admission.
+
+---
+
+## Delegate rendered badge preview
+
+Conference delegates use a separate read-only action, not staff badge management
+or `/api/admin/event-checkin`. The implementation-ready contract is
+[mobile/DELEGATE-BADGE-PREVIEW.md](../mobile/DELEGATE-BADGE-PREVIEW.md);
+verification and rollout evidence is in
+[docs/delegate-badge-preview-verification.md](../docs/delegate-badge-preview-verification.md).
+
+`api/_lib/delegateBadgePreview.js` reuses `buildAttendeePayload`, the shared
+required-field resolver and authoritative renderer. Only the event's enabled
+default template and current published version apply. Archived/unpublished/
+missing templates return not-configured; station-only configuration is never
+selected. Shared conditions choose visible elements; an admission image requires
+one visible `qr_code` QR. A server-only resolver argument injects the existing
+persisted Conference booking identity without changing staff URL/placeholder
+semantics. `target:preview` includes preprinted layers at authored proportions.
+
+The GET derives event/tenant/attendee from the authenticated owned confirmed
+booking, requires booking-QR-v1, and never invokes preparation. It rechecks
+session/access, booking/event/allocation/QR and template/details after rendering,
+then rechecks authority immediately before disclosure. Changed snapshots fail
+closed. The least-authority database adapter rejects mutations, operational
+tables and all RPCs except existing readiness and training-speaker reads.
+
+A terminable renderer worker has a five-second deadline, a 128 MiB JavaScript
+heap limit, no inherited environment/credentials and per-process concurrency of
+one. PNG delivery is private/no-store, at most 2 MiB decoded and 3.2 million
+pixels with a 60-second lifetime. Asset metadata is bounded before fetching
+embedded bytes; the shared builder verifies asset hashes and the delegate path
+also checks image dimensions. No image storage, print receipts or jobs exist in
+this flow. Rendering failure leaves normal tickets/agenda independent.
+
+**Schema:** no extension or migration is required. Existing settings, published
+templates, versions and assets are reused. No printing behavior or retained
+print-job snapshot/reprint semantics change. The current event image must not
+be represented as an earlier physically printed badge.

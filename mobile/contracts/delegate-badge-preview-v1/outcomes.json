@@ -1,0 +1,18 @@
+[
+  {"httpStatus":200,"body":{"data":{"delegateBadgePreviewV1":true,"eventType":"simple","eventId":"10000000-0000-4000-8000-000000000001","bookingId":"20000000-0000-4000-8000-000000000001","status":"not_configured","code":"BADGE_NOT_CONFIGURED"}}},
+  {"httpStatus":200,"body":{"data":{"delegateBadgePreviewV1":true,"eventType":"simple","eventId":"10000000-0000-4000-8000-000000000001","bookingId":"20000000-0000-4000-8000-000000000001","status":"disabled","code":"BADGE_DISABLED"}}},
+  {"httpStatus":200,"body":{"data":{"delegateBadgePreviewV1":true,"eventType":"simple","eventId":"10000000-0000-4000-8000-000000000001","bookingId":"20000000-0000-4000-8000-000000000001","status":"ambiguous","code":"BADGE_AMBIGUOUS"}}},
+  {"httpStatus":200,"body":{"data":{"delegateBadgePreviewV1":true,"eventType":"simple","eventId":"10000000-0000-4000-8000-000000000001","bookingId":"20000000-0000-4000-8000-000000000001","status":"preparation_required","code":"BADGE_PREPARATION_REQUIRED"}}},
+  {"httpStatus":200,"body":{"data":{"delegateBadgePreviewV1":true,"eventType":"complex","eventId":"10000000-0000-4000-8000-000000000002","bookingId":"20000000-0000-4000-8000-000000000002","status":"unsupported","code":"BADGE_QR_UNSUPPORTED"}}},
+  {"httpStatus":503,"body":{"data":{"delegateBadgePreviewV1":true,"eventType":"simple","eventId":"10000000-0000-4000-8000-000000000001","bookingId":"20000000-0000-4000-8000-000000000001","status":"unavailable","code":"BADGE_RENDERER_UNAVAILABLE"}}},
+  {"httpStatus":503,"body":{"data":{"delegateBadgePreviewV1":true,"eventType":"simple","eventId":"10000000-0000-4000-8000-000000000001","bookingId":"20000000-0000-4000-8000-000000000001","status":"unavailable","code":"BADGE_TEMPLATE_INVALID"}}},
+  {"httpStatus":503,"body":{"data":{"delegateBadgePreviewV1":true,"eventType":"simple","eventId":"10000000-0000-4000-8000-000000000001","bookingId":"20000000-0000-4000-8000-000000000001","status":"unavailable","code":"BADGE_LIMIT_EXCEEDED"}}},
+  {"httpStatus":503,"body":{"data":{"delegateBadgePreviewV1":true,"eventType":"simple","eventId":"10000000-0000-4000-8000-000000000001","bookingId":"20000000-0000-4000-8000-000000000001","status":"unavailable","code":"BADGE_RENDER_TIMEOUT"}}},
+  {"httpStatus":400,"body":{"error":"Valid event type and identifier required","code":"CONFERENCE_INVALID_REQUEST"}},
+  {"httpStatus":401,"body":{"error":"Authentication required","code":"AUTHENTICATION_REQUIRED"}},
+  {"httpStatus":403,"body":{"error":"Conference access denied","code":"CONFERENCE_ACCESS_FORBIDDEN"}},
+  {"httpStatus":404,"body":{"error":"Registration or event not found","code":"CONFERENCE_NOT_FOUND"}},
+  {"httpStatus":409,"body":{"error":"Ticket is not eligible for an admission QR","code":"CONFERENCE_TICKET_INELIGIBLE"}},
+  {"httpStatus":409,"body":{"error":"Badge preview changed. Please retry.","code":"BADGE_PREVIEW_CHANGED"}},
+  {"httpStatus":503,"body":{"error":"Conference information could not be verified. Please retry.","code":"CONFERENCE_UNAVAILABLE"}}
+]

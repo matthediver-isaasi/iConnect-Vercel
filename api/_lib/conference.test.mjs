@@ -11,6 +11,10 @@ import {
 const out = await build({
   entryPoints: [new URL('../mobile/conference/index.js', import.meta.url).pathname], bundle: true, write: false, platform: 'node', format: 'esm',
   plugins: [{ name: 'delegate-isolation', setup(p) {
+     // Home/agenda must not load the optional badge graph. The actual badge
+     // action and renderer are exercised in delegateBadgePreview.test.mjs.
+     p.onResolve({ filter: /\/delegateBadgePreview\.js$/ },
+       () => ({ path: new URL('./delegateBadgePreview.js', import.meta.url).href, external: true }));
     p.onResolve({ filter: /\/(database|session|checkinService)\.js$/ },
       a => ({ path: a.path.match(/([^/]+)\.js$/)[1], namespace: 'isolated' }));
     p.onLoad({ filter: /.*/, namespace: 'isolated' }, a => ({ loader: 'js', contents: {

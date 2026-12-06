@@ -31,6 +31,36 @@ async function handleRequest(req, res, deps) {
           req,
         }));
       }
+      else if (action === 'badge-preview') {
+        const query = req.query || {};
+        if (Object.keys(query).some(key => !['action', 'eventType', 'bookingId'].includes(key)) ||
+            Object.values(query).some(value => typeof value !== 'string')) {
+          return res.status(400).json({ error: 'Invalid badge request', code: 'CONFERENCE_INVALID_REQUEST' });
+        }
+        // Optional badge dependencies never participate in normal discovery.
+        let badgeModule;
+        try { badgeModule = await import('../../_lib/delegateBadgePreview.js'); }
+        catch {
+          return res.status(503).json({ error: 'Badge preview is temporarily unavailable.', code: 'BADGE_RENDERER_UNAVAILABLE' });
+        }
+        const { delegateBadgePreview, DELEGATE_BADGE_LIMITS } = badgeModule;
+        let timer;
+        const controller = new AbortController();
+        try {
+          data = await Promise.race([
+            delegateBadgePreview({ db, viewer, type: query.eventType, bookingId: query.bookingId, now,
+              render: deps.renderDelegateBadge, signal: controller.signal,
+              revalidateViewer: () => conferenceViewer(req, { ...deps, db }) }),
+            new Promise((_, reject) => {
+              timer = setTimeout(() => {
+                controller.abort();
+                reject(Object.assign(new Error('Conference deadline'), { status: 503, code: 'CONFERENCE_UNAVAILABLE' }));
+              }, Math.min(deps.badgeDeadlineMs || DELEGATE_BADGE_LIMITS.requestMs, DELEGATE_BADGE_LIMITS.requestMs));
+            }),
+          ]);
+        } finally { clearTimeout(timer); }
+        return res.status(data.status === 'unavailable' ? 503 : 200).json({ data });
+      }
     } else if (req.body?.action === 'prepare-ticket') {
       data = await conferenceStage('prepare-ticket', () => conferencePrepare(db, viewer, req.body.eventType, req.body.bookingId, now, {
         ensureSimple: deps.ensureSimple || ensureBookingToken,

@@ -1,5 +1,11 @@
 # Mobile handoff: attendee corrections and standalone badges
 
+## Delegate access is separate
+
+This document describes **staff-only badge management**. Delegates must instead
+use the [Conference rendered badge contract](DELEGATE-BADGE-PREVIEW.md), which
+requires neither badge-management nor Check-In Desk/printing permissions.
+
 **Contract version:** `attendeeBadgesV1`  
 **Host:** the app's configured backend, currently `https://dev.iconn.app`. Use
 the relative endpoint `/api/admin/event-checkin` for every request below.

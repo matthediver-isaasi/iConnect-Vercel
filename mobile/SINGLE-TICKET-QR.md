@@ -1,5 +1,12 @@
 # Mobile handoff: one QR per attendee ticket
 
+## Full rendered badge presentation
+
+The optional [delegate badge preview contract](DELEGATE-BADGE-PREVIEW.md)
+renders the existing booking-QR-v1 identity within the published event badge.
+It never prepares a QR. Keep this document's explicit preparation and allocation
+rules, and retain the existing QR ticket as the clearly labelled fallback.
+
 **Status: backend/web source implemented; DEST migration installed and verified
 on 6 December 2026. Matching application deployment and native rollout remain
 outstanding; this installation did not deploy either app.**

@@ -40,7 +40,7 @@ export function conferenceFixture() {
   }];
   const f = { tables, calls: [], prepared: [], diagnostics: [], fail: null, missingSnapshot: false };
   f.db = { from(table) {
-    let columns = '*', page, single = false;
+    let columns = '*', page, single = false, limit;
     const filters = [], orders = [];
     const q = {
       select(value) { columns = value; return q; },
@@ -59,6 +59,7 @@ export function conferenceFixture() {
       },
       order(key, options) { orders.push([key, options?.ascending !== false]); return q; },
       range(start, end) { page = [start, end]; return q; },
+      limit(value) { limit = value; return q; },
       maybeSingle() { single = true; return q; },
       then(resolve, reject) {
         f.calls.push({ table, columns, page });
@@ -78,6 +79,7 @@ export function conferenceFixture() {
             } return 0;
           });
         if (page) data = data.slice(page[0], page[1] + 1);
+        if (limit !== undefined) data = data.slice(0, limit);
         if (columns !== '*') data = data.map(row => Object.fromEntries(columns.split(',')
           .map(c => c.trim()).filter(c => c in row).map(c => [c, row[c]])));
         return Promise.resolve({ data: single ? data[0] || null : data, error: null }).then(resolve, reject);

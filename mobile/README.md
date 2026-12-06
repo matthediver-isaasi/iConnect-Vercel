@@ -1,5 +1,11 @@
 # iConnect Check-In
 
+## Delegate rendered badge handoff
+
+See [DELEGATE-BADGE-PREVIEW.md](DELEGATE-BADGE-PREVIEW.md) for the read-only
+Conference capability, request/status types and synthetic PNG fixtures.
+No replacement delegate UI, native dependency or native build was added here.
+
 Existing standalone Expo / React Native staff check-in app, isolated from the
 Vercel website. Online only; no offline queue. Its existing login, organisation
 selection, event/session selection, QR scanner, attendee details, mark/undo and

@@ -1,5 +1,10 @@
 # Mobile agent brief: delegate welcome, tickets and agenda
 
+**Rendered badge extension:** [DELEGATE-BADGE-PREVIEW.md](DELEGATE-BADGE-PREVIEW.md)
+defines `delegateBadgePreviewV1`, the read-only `badge-preview` action, complete
+PNG envelopes, synthetic fixtures, lifecycle/fallback rules and rollout evidence.
+Integrate only in the existing separate delegate mobile project.
+
 **Single-ticket QR extension:** see `SINGLE-TICKET-QR.md`. When
 `bookingQrV1 === true`, use `bookingTickets` from agenda/preparation and the
 booking-level home carousel. The session-code instructions below describe the
