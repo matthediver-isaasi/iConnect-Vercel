@@ -1,0 +1,70 @@
+{
+  "access": {
+    "allowed": true, "restricted": false, "access_policy_required": false,
+    "requires_authentication": false, "code": "UNRESTRICTED"
+  },
+  "access_policy_required": false,
+  "assignment": {
+    "token": "REDACTED_ASSIGNMENT_TOKEN",
+    "access_mode": "authenticated", "opens_at": null, "closes_at": null, "window_state": "open"
+  },
+  "event": {
+    "type": "complex_event", "id": "11111111-1111-4111-8111-111111111111",
+    "title": "Example conference", "start_date": "2099-01-01T09:00:00Z"
+  },
+  "session_feedback": {
+    "assignmentId": "22222222-2222-4222-8222-222222222222",
+    "sessionId": "33333333-3333-4333-8333-333333333333",
+    "canView": true, "canAnswer": true, "canSubmit": true, "reason": null,
+    "sessionEndsAt": "2099-01-01T12:00:00.000Z", "attendanceRequired": false, "message": null
+  },
+  "session": {
+    "id": "33333333-3333-4333-8333-333333333333", "title": "Example session"
+  },
+  "form": {
+    "id": "44444444-4444-4444-8444-444444444444",
+    "name": "Synthetic control questionnaire", "slug": "synthetic-control-questionnaire",
+    "description": "Documentation-only fixture. These assignments do not exist on Preview.",
+    "is_active": true, "layout_type": "standard", "form_width": "narrow",
+    "submit_button_text": "Send feedback", "success_message": "Thank you for your feedback.",
+    "redirect_url": null, "blank_layout": false, "updated_at": "2098-12-01T00:00:00Z",
+    "form_type": "survey",
+    "survey_settings": {
+      "response_identity": "identified", "one_submission_per_respondent": true,
+      "status": "published", "current_version": 1, "anonymity_threshold": 3
+    },
+    "pages": [
+      { "id": "p_scores", "title": "Session ratings" },
+      { "id": "p_controls", "title": "Control examples" }
+    ],
+    "visibility_rules": [],
+    "fields": [
+      { "id": "q_intro", "type": "instructions", "page_id": "p_scores", "label": "Instructions", "content": "<p>Use these synthetic examples to test <strong>native controls</strong>.</p>" },
+      { "id": "q_stars", "type": "score", "page_id": "p_scores", "label": "Overall quality", "required": true, "score_style": "stars", "score_min": 1, "score_max": 5, "weight": 2, "allow_na": false, "show_question_number": true, "reporting_category": "Quality" },
+      { "id": "q_smileys", "type": "score", "page_id": "p_scores", "label": "Experience", "score_style": "smileys", "score_min": 1, "score_max": 5 },
+      { "id": "q_numbers", "type": "score", "page_id": "p_scores", "label": "Usefulness", "score_style": "numbers", "score_min": 1, "score_max": 5 },
+      { "id": "q_descriptive", "type": "score", "page_id": "p_scores", "label": "Relevance", "score_style": "descriptive", "score_min": 1, "score_max": 5, "allow_na": true, "na_label": "Not applicable", "score_labels": { "low": "Low", "high": "High", "values": { "1": "Very low", "3": "Moderate", "5": "Very high" } } },
+      { "id": "q_slider", "type": "score", "page_id": "p_scores", "label": "Confidence", "score_style": "slider", "score_min": 1, "score_max": 5, "reverse_scoring": false },
+      { "id": "q_nps", "type": "score", "page_id": "p_scores", "label": "Recommendation", "score_style": "nps" },
+      { "id": "q_text", "type": "text", "page_id": "p_controls", "label": "Short comment", "placeholder": "Optional", "default_value": "Example" },
+      { "id": "q_textarea", "type": "textarea", "page_id": "p_controls", "label": "Long comment", "description": "Plain-text help", "max_characters": 100, "limit_type": "words" },
+      { "id": "q_email", "type": "email", "page_id": "p_controls", "label": "Example email" },
+      { "id": "q_url", "type": "url", "page_id": "p_controls", "label": "Example URL" },
+      { "id": "q_tel", "type": "tel", "page_id": "p_controls", "label": "Digits-only phone control" },
+      { "id": "q_number", "type": "number", "page_id": "p_controls", "label": "Digits-only number control" },
+      { "id": "q_percentage", "type": "percentage", "page_id": "p_controls", "label": "Percentage" },
+      { "id": "q_currency", "type": "currency", "page_id": "p_controls", "label": "Amount", "currency_symbol": "£" },
+      { "id": "q_date", "type": "date", "page_id": "p_controls", "label": "Date" },
+      { "id": "q_time", "type": "time", "page_id": "p_controls", "label": "Time" },
+      { "id": "q_boolean", "type": "boolean", "page_id": "p_controls", "label": "Optional yes/no", "default_value": false },
+      { "id": "q_terms", "type": "terms_conditions", "page_id": "p_controls", "label": "Terms", "required": true, "terms_url": "https://example.invalid/terms", "terms_link_text": "Read the terms" },
+      { "id": "q_dropdown", "type": "dropdown", "page_id": "p_controls", "label": "Single choice", "options": ["Choice A", "Choice B"] },
+      { "id": "q_select", "type": "select", "page_id": "p_controls", "label": "Alias choice", "options": [{ "value": "choice_a", "label": "Choice A" }, { "id": "choice_b", "name": "Choice B" }] },
+      { "id": "q_radio", "type": "radio", "page_id": "p_controls", "label": "Radio choice", "options": ["Choice A", "Choice B"] },
+      { "id": "q_checkbox", "type": "checkbox", "page_id": "p_controls", "label": "Multiple choices", "options": ["Choice A", "Choice B", "Choice C"], "min_selections": 1, "max_selections": 2 },
+      { "id": "q_list", "type": "list", "page_id": "p_controls", "label": "List of suggestions" },
+      { "id": "q_image_buttons", "type": "image_buttons", "page_id": "p_controls", "label": "Illustrated choice", "image_options": [{ "value": "choice_a", "label": "Choice A", "image_url": "https://assets.example.invalid/choice-a.png" }, { "value": "choice_b", "label": "Choice B" }] },
+      { "id": "q_image", "type": "image", "page_id": "p_controls", "image_url": "https://assets.example.invalid/illustration.png", "image_alt": "Synthetic illustration", "image_fit": "contain", "image_max_height": 200 }
+    ]
+  }
+}

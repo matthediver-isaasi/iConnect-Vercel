@@ -2357,3 +2357,17 @@ mtime_ms = 1796570483605
 storage_uri = "gcs://replit-rams-assets-picard/rams/assets/repl:51721687-13aa-4a89-b774-fd4b2602af8d/6b0dc410-0590-4407-8eda-9e089932e2c2/6455aa6a-26da-4288-9646-55f9e0fc47ae"
 storage_version_token = "1796570493778605"
 content_type = "text/markdown"
+
+[[outputs]]
+id = "Te0qUFm-Ls51sSyzKL9w0"
+uri = "file://generated-artifacts/native-session-surveys-handoff-v1.zip"
+type = "unspecified"
+title = "Native survey handoff v1"
+description = "Versioned API audit, native-agent instructions, question-type checklist and synthetic schema/submission/error fixtures. Documents current limitations and the recorded DEST/Preview rollout."
+logical_id = "b15e0650-3600-400b-b841-83a3cda50692"
+content_hash = "sha256:3e5c7bbb0f91dbaa199d42ec4d652e8390750a8dd930f22abf28ee5e03465dd5"
+size = 37283
+mtime_ms = 1796579977557
+storage_uri = "gcs://replit-rams-assets-picard/rams/assets/repl:51721687-13aa-4a89-b774-fd4b2602af8d/b15e0650-3600-400b-b841-83a3cda50692/8b29f7e1-9334-483c-a964-ddb542349a41"
+storage_version_token = "1796580014734305"
+content_type = "application/octet-stream"

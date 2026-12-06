@@ -1,5 +1,11 @@
 # Mobile handoff: session feedback
 
+**Native-first follow-on:** the owner now requests native questionnaire
+controls. Read `mobile/NATIVE-SESSION-SURVEYS.md` and
+`guides/native-session-surveys-v1.md` for the existing API contract, synthetic
+fixtures and compatibility gaps. The WebView transport below remains an
+implemented option, not a silent fallback or proof of full native parity.
+
 **Implemented in source, 6 December 2026. Migration installed on DEST;
 matching Preview agenda readiness verified with authenticated read-only API
 checks. Positive questionnaire/native acceptance remains separate.**

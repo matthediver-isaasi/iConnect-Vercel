@@ -1,0 +1,31 @@
+{
+  "form_id": "44444444-4444-4444-8444-444444444444",
+  "assignment_token": "REDACTED_ASSIGNMENT_TOKEN",
+  "idempotency_key": "55555555-5555-4555-8555-555555555555",
+  "submission_data": {
+    "q_stars": { "score": 4 },
+    "q_smileys": { "score": 4 },
+    "q_numbers": { "score": 4 },
+    "q_descriptive": { "na": true },
+    "q_slider": { "score": 4 },
+    "q_nps": { "score": 8 },
+    "q_text": "Example",
+    "q_textarea": "Synthetic feedback only.",
+    "q_email": "redacted@example.invalid",
+    "q_url": "https://example.invalid",
+    "q_tel": "0000000000",
+    "q_number": "12",
+    "q_percentage": "12.5",
+    "q_currency": "12.50",
+    "q_date": "2099-01-01",
+    "q_time": "12:30",
+    "q_boolean": false,
+    "q_terms": true,
+    "q_dropdown": "Choice A",
+    "q_select": "choice_b",
+    "q_radio": "Choice B",
+    "q_checkbox": ["Choice A", "Choice C"],
+    "q_list": ["Example suggestion"],
+    "q_image_buttons": "choice_a"
+  }
+}

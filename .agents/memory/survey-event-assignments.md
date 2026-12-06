@@ -5,6 +5,19 @@ description: Durable decisions for event-assigned surveys — exclusive assignme
 
 # Survey event assignments — durable decisions
 
+## Native mobile questionnaire direction
+The owner requested native iOS/Android survey controls to replace the embedded
+web questionnaire as the intended mobile experience.
+
+**Why:** The mobile handoff explicitly asks for native rendering while retaining
+the website's published schema, eligibility, privacy and response behaviour.
+
+**How to apply:** Do not treat the existing WebView bridge or session-feedback
+availability as native-renderer parity. Identify unsupported questions and
+web-only dependencies explicitly; do not silently skip controls or fall back
+to an embedded questionnaire without approval. Backend/shared work must not
+change Expo configuration, push setup, signing or start a native build.
+
 ## Mobile session feedback intent
 The owner wants an event survey assignment to support a multi-select of related
 complex-event sessions, with a feedback icon on the corresponding mobile agenda

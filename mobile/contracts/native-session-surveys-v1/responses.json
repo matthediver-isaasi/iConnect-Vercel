@@ -1,0 +1,24 @@
+{
+  "note": "Synthetic HTTP response fixtures. Shape depends on acceptance path; messages are not identifiers.",
+  "cases": [
+    { "name": "ordinary-created", "status": 201, "body": { "success": true, "id": "88888888-8888-4888-8888-888888888888", "message": "Form submitted successfully", "created_member_id": null, "created_organization_id": null } },
+    { "name": "ordinary-same-key-replay", "status": 200, "body": { "success": true, "id": "88888888-8888-4888-8888-888888888888", "message": "Form submitted successfully", "created_member_id": null, "created_organization_id": null, "duplicate": true } },
+    { "name": "anonymous-accepted", "status": 200, "body": { "success": true, "accepted": true, "completion_recorded": true, "replayed": false } },
+    { "name": "anonymous-same-key-replay", "status": 200, "body": { "success": true, "accepted": true, "completion_recorded": true, "replayed": true } },
+    { "name": "score-validation", "status": 400, "body": { "error": "Survey answers failed validation", "details": ["\"Overall quality\" must be between 1 and 5"] } },
+    { "name": "anonymous-required-validation", "status": 400, "body": { "error": "Complete the required survey questions.", "errors": [{ "field_id": "q_reason", "message": "What could improve? is required." }] } },
+    { "name": "submit-rule-disabled", "status": 400, "body": { "error": "This form cannot be submitted with the current answers.", "code": "SUBMIT_DISABLED_BY_RULE" } },
+    { "name": "ordinary-duplicate-precheck", "status": 409, "body": { "error": "You have already responded to this survey.", "duplicate": true } },
+    { "name": "ordinary-duplicate-race", "status": 409, "body": { "error": "A response has already been recorded for this respondent", "code": "DUPLICATE_SURVEY_RESPONSE" } },
+    { "name": "anonymous-duplicate", "status": 409, "body": { "error": "This survey has already been completed.", "code": "DUPLICATE_SURVEY_RESPONSE" } },
+    { "name": "changed-idempotent-answers", "status": 409, "body": { "error": "This idempotency key was already used for different answers.", "code": "IDEMPOTENCY_KEY_REUSED" } },
+    { "name": "changed-privacy-policy", "status": 409, "body": { "error": "The published survey privacy policy changed. Reload the survey before submitting.", "code": "SURVEY_POLICY_CHANGED" } },
+    { "name": "session-not-ended", "status": 403, "body": { "error": "Feedback opens after this session finishes.", "code": "SESSION_NOT_ENDED" } },
+    { "name": "session-checkin-missing", "status": 403, "body": { "error": "A recorded check-in for this session is required to submit feedback.", "code": "SESSION_ATTENDANCE_REQUIRED" } },
+    { "name": "session-state-race", "status": 409, "body": { "error": "Session feedback eligibility changed. Refresh the survey before submitting.", "code": "SESSION_SURVEY_STATE_CHANGED" } },
+    { "name": "assignment-closed", "status": 403, "body": { "error": "This survey is no longer accepting responses.", "code": "ASSIGNMENT_CLOSED" } },
+    { "name": "assignment-auth-required", "status": 403, "body": { "error": "This survey requires authentication", "code": "ASSIGNMENT_AUTH_REQUIRED" } },
+    { "name": "assignment-not-found", "status": 404, "body": { "error": "Survey not found" } },
+    { "name": "anonymous-save-failure", "status": 500, "body": { "error": "Failed to save survey response. Please try again.", "code": "SURVEY_SUBMISSION_FAILED" } }
+  ]
+}

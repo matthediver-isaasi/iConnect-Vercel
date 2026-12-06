@@ -1,0 +1,33 @@
+{
+  "documentVersion": "native-session-surveys/1.0.0",
+  "wireCapability": "No native-renderer capability exists. sessionSurveysV1 is session-feedback availability only.",
+  "meaning": "portable describes documented primitive encoding, not implemented native UI or universal questionnaire compatibility",
+  "portable": [
+    "score", "text", "textarea", "email", "url", "tel", "number",
+    "percentage", "currency", "date", "time", "boolean", "terms_conditions",
+    "dropdown", "select", "radio", "checkbox", "list", "image_buttons",
+    "instructions", "image"
+  ],
+  "scoreStyles": ["stars", "smileys", "numbers", "descriptive", "slider", "nps"],
+  "blockedPendingDependencyOrSharedRuleContract": [
+    "address_lookup", "user_name", "user_email", "user_organization", "user_job_title",
+    "file", "signature", "organisation_dropdown", "organisation_group_dropdown",
+    "relationship_dropdown", "category_multiselect", "category_dropdown", "custom_field",
+    "communication_preferences", "country", "countries", "contact", "grouped_question",
+    "repeatable_rows", "repeatable_row", "repeatable_grid", "sales_bundle", "sales_cart",
+    "sales_cart_view", "membership_payment", "payment"
+  ],
+  "notCanonicalNativeTypes": [
+    "matrix", "calculated", "hidden", "section_header", "heading", "paragraph", "divider", "spacer", "html"
+  ],
+  "wholeQuestionnaireChecksRequired": [
+    "all types and score styles implemented",
+    "all field IDs unique and page references resolvable",
+    "all visibility, disable, submit-control and value-setting rules understood",
+    "no unresolved dynamic options, prefill, not-listed or record dependencies",
+    "all validation and defaults implemented",
+    "HTML and image/link content can be safely represented",
+    "no unsupported nested or repeatable structures",
+    "current server eligibility permits the requested action"
+  ]
+}
