@@ -4,6 +4,31 @@ Date: 2026-12-06.
 
 ## Follow-up: member identity reconciliation
 
+### Authoritative linkage audit
+
+A subsequent read-only audit of the previously identified BNMS delegate account
+on verified DEST confirmed one unified identity, one active same-tenant
+membership, one explicit membership-to-member link and one matching direct
+member identity link. The linked record's login flags permitted access and it
+had a role. No email-only member match was used: email was only a locator for
+the previously identified unified identity; authority came from stored links.
+No identity/member IDs, emails, bearer/session values or assignment tokens are
+retained in this report.
+
+The actual `messagingLinkedMember` helper resolved that member against current
+DEST data with its real portal/organisation/lifecycle checks. The subsequent
+member-mode Conference role check also passed. The audit's supplied identity
+metadata was injected; it did not replay a bearer, issue a login or prove a
+successful hosted authenticated assignment request. Its HTTP client allowed
+only GET/HEAD requests to the pinned destination origin; no live data changed.
+
+At that audit, `dev.iconn.app` still resolved to READY revision `ae94bae40`,
+before the reconciliation source revision `b40ac53fa`. The source correction
+uses the verified linked member consistently for assignment loading, native
+submission, initial receipt lookup and recovery. Unlinked tenant-user survey
+completion remains unsupported and requires an explicitly coordinated identity
+and contract decision, not merely exposure of a native manifest.
+
 The v2 Preview rollout was independently verified as READY at `dev.iconn.app`,
 deployment `dpl_DA1KqjYyBqNDhut8e3PtXKxASgvu`, revision
 `ae94bae401a5bbef724bba27706e10bb4c15d864`. The recovery route returned 405 on
