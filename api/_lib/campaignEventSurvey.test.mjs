@@ -42,6 +42,17 @@ function fixture() {
   return { db, rows, campaign };
 }
 
+test('session feedback assignments never replace event-wide email survey selection', async () => {
+  const f = fixture();
+  f.rows.event_survey_assignment.push({ ...f.rows.event_survey_assignment[0],
+    id: 'session-assignment', session_id: 'session', token: 'session-only-token' });
+  const selected = await resolveCampaignEventSurveySelection(f.db, f.campaign, 't');
+  assert.equal(selected.assignmentId, 'a1');
+  await assert.rejects(resolveCampaignEventSurveySelection(f.db, {
+    ...f.campaign, event_survey_context: { ...f.campaign.event_survey_context, assignment_id: 'session-assignment' },
+  }, 't'), /no matching survey/);
+});
+
 test('one reusable template resolves two events without changing access policy or minting tokens', async () => {
   const { db, rows, campaign } = fixture();
   const before = JSON.stringify(rows);
@@ -140,7 +151,8 @@ test('actual per-recipient survey send rejects recipients without confirmed atte
   const source = (await readFile(new URL('./campaignService.js', import.meta.url), 'utf8'))
     .replace(/import\s+[\s\S]*?\s+from\s+['"][^'"]+['"];?/g, '')
     .replace('const supabase = preparationDatabase(rawSupabase);', '')
-    .replace(/export (async )?function /g, '$1function ');
+    .replace(/export (async )?function /g, '$1function ')
+    .replace(/\bexport (?=(?:const|let|class)\b)/g, '');
   const { sendToRecipient } = vm.runInNewContext(`${source}\n;({sendToRecipient})`, {
     process: { env: {} }, crypto, Buffer,
     supabase: f.db, resolveCampaignEventSurvey, replaceEventSurvey, resolveCampaignEventSponsors, replaceEventSponsors, resolveCampaignAttendeeContent,

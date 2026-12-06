@@ -102,7 +102,7 @@ async function loadContext(tenantId, formId) {
       .order('version_number', { ascending: true }),
     supabase
       .from('event_survey_assignment')
-      .select('id, event_type, event_id, complex_event_id, event_title, event_start_date, status, response_count, survey_version_number')
+      .select('*')
       .eq('tenant_id', tenantId)
       .eq('form_id', formId)
       .order('event_start_date', { ascending: false, nullsFirst: false }),
@@ -110,7 +110,12 @@ async function loadContext(tenantId, formId) {
   if (vErr) throw new Error(vErr.message);
   if (aErr) throw new Error(aErr.message);
 
-  return { form, versions: versions || [], assignments: assignments || [] };
+  // SELECT * keeps legacy schemas readable before the additive migration.
+  // Only the explicit public report projection below is returned to clients.
+  return { form, versions: versions || [], assignments: (assignments || []).map(a => ({
+    ...a, event_title: a.session_id
+      ? `${a.event_title || 'Event'} — ${a.session_title || 'Session'}` : a.event_title,
+  })) };
 }
 
 // Build per-question metadata across the version snapshots actually in play.
@@ -580,6 +585,7 @@ export default async function handler(req, res) {
           assignments: ctx.assignments.map((a) => ({
             id: a.id, eventTitle: a.event_title, eventDate: a.event_start_date,
             eventType: a.event_type, status: a.status, responseCount: a.response_count,
+            sessionId: a.session_id || null, sessionTitle: a.session_title || null,
           })),
           categories: [...categories].sort(),
           anonymity: anonymityInfo(ctx.form),

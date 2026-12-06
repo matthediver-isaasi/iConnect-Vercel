@@ -26,6 +26,7 @@ import { assignmentSubmissionRejection, respondentKeyInput, requiresAssignmentLi
 import { hasPriorSurveyParticipation } from '../_lib/registrantSurveyEmail.js';
 import { resolveCertificateSurveyGrant, resolveCertificateSurveyGrantState, certificateSurveyTokenHash } from '../_lib/certificateSurveyGrants.js';
 import { acceptAnonymousSurveyCompletion } from '../_lib/anonymousSurveyCompletion.js';
+import { sessionSurveyContext, sessionFeedbackMessage } from '../_lib/sessionSurveys.js';
 import { isSurveyInvitationConflict, surveySubmissionDiagnostic } from '../_lib/surveySubmissionErrors.js';
 import { resolveSubmitControl } from '../_lib/formSubmitControl.js';
 import { rulesUseLmicOperators } from '../_lib/formLmicConditions.js';
@@ -455,6 +456,7 @@ export default async function handler(req, res, dependencies = {}) {
     // mode. The client sends only the opaque token — event id, assignment id
     // and version are all stamped server-side from the resolved row.
     let surveyAssignment = null;
+    let sessionFeedbackContext = null;
     if (assignment_token) {
       if (form.form_type !== 'survey') {
         return res.status(400).json({ error: 'Assignment links are only valid for surveys' });
@@ -474,6 +476,21 @@ export default async function handler(req, res, dependencies = {}) {
         return res.status(rejection.status).json({ error: rejection.error, code: rejection.code });
       }
       surveyAssignment = assignmentRow;
+      if (assignmentRow.session_id) {
+        // Invitations retain their original event-wide semantics. A session
+        // link requires a current authenticated delegate and canonical scope.
+        if (certificateInvitation) return res.status(403).json({ error: 'Open this session survey from your signed-in agenda.' });
+        try {
+          sessionFeedbackContext = await sessionSurveyContext(supabase, req, assignmentRow);
+        } catch (error) {
+          return res.status([401, 403, 404].includes(error.status) ? error.status : 503).json({
+            error: error.message, code: error.code || 'SESSION_SURVEY_UNAVAILABLE',
+          });
+        }
+        if (!sessionFeedbackContext.state.canSubmit) return res.status(403).json({
+          error: sessionFeedbackMessage(sessionFeedbackContext.state), code: sessionFeedbackContext.state.reason,
+        });
+      }
     } else if (form.form_type === 'survey') {
       // Direct-access policy (Task #3331): once a survey has any ACTIVE event
       // assignment, responses are accepted ONLY through an assignment link —
@@ -1003,7 +1020,7 @@ export default async function handler(req, res, dependencies = {}) {
     const usesSubmissionEmailLifecycle = !surveyIsAnonymous && !isSurvey;
     let surveyRespondentKey = null;
     if (isSurvey && !enhancedAnonymousCompletion && !existingIdempotentSubmission) {
-      const respondentIdentity = certificateInvitation?.grant.recipient_email || sessionMemberEmail || canonicalSubmitterEmail || null;
+      const respondentIdentity = sessionFeedbackContext?.viewer.email || certificateInvitation?.grant.recipient_email || sessionMemberEmail || canonicalSubmitterEmail || null;
       const wantsDedupe = !!certificateInvitation || surveyIdentityMode === 'anonymous_dedupe' ||
         (snapshotSettings.one_submission_per_respondent === true && surveyIdentityMode !== 'anonymous');
       // Fail CLOSED: dedupe-enabled surveys REQUIRE a canonical respondent
@@ -1646,6 +1663,7 @@ export default async function handler(req, res, dependencies = {}) {
           db: supabase, tenantId: tenantData.id, formId: form.id,
           versionId: surveyVersion.id, assignmentId: surveyAssignment?.id || null,
           memberId: certificateInvitation ? null : sessionMemberId,
+          sessionBookingId: sessionFeedbackContext?.booking.id || null,
           invitationToken: certificateInvitation ? certificate_survey_grant : null,
           idempotencyKey: idemKey, submission: anonymousRecord,
           answers: surveyScoring.answers.map(answer => ({ ...answer,
@@ -1657,6 +1675,10 @@ export default async function handler(req, res, dependencies = {}) {
           completion_recorded: !!(sessionMemberId || certificateInvitation),
           replayed: outcome.replayed === true });
       } catch (error) {
+        if (sessionFeedbackContext && ['PT409', '23514'].includes(error.code)) {
+          return res.status(409).json({ error: 'Session feedback eligibility changed. Refresh the survey before submitting.',
+            code: 'SESSION_SURVEY_STATE_CHANGED' });
+        }
         if (error.code === '23505') {
           return res.status(409).json({ error: 'This survey has already been completed.', code: 'DUPLICATE_SURVEY_RESPONSE' });
         }
@@ -1682,10 +1704,12 @@ export default async function handler(req, res, dependencies = {}) {
         survey_version_id: surveyVersion.id
       }));
       const { data: rpcRows, error: rpcError } = await supabase
-        .rpc(certificateInvitation ? 'create_certificate_survey_submission' : 'create_survey_submission', {
+        .rpc(sessionFeedbackContext ? 'create_session_survey_submission'
+          : certificateInvitation ? 'create_certificate_survey_submission' : 'create_survey_submission', {
           p_submission: finalSubmissionRecord,
           p_answers: answersPayload,
           ...(certificateInvitation && { p_token_hash: certificateSurveyTokenHash(certificate_survey_grant) }),
+          ...(sessionFeedbackContext && { p_booking: sessionFeedbackContext.booking.id }),
         });
       submission = Array.isArray(rpcRows) ? rpcRows[0] : rpcRows;
       insertError = rpcError;
@@ -1713,6 +1737,10 @@ export default async function handler(req, res, dependencies = {}) {
         tenantId: tenantData.id, formId: form.id,
         assignmentId: surveyAssignment?.id || null,
       });
+    }
+    if (sessionFeedbackContext && insertError && ['PT409', '23514'].includes(insertError.code)) {
+      return res.status(409).json({ error: 'Session feedback eligibility changed. Refresh the survey before submitting.',
+        code: 'SESSION_SURVEY_STATE_CHANGED' });
     }
     if (certificateInvitation && isSurveyInvitationConflict(insertError)) {
       return res.status(409).json({ error: 'This invitation is no longer available or has already been answered' });

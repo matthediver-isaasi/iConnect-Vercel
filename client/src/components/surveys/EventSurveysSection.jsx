@@ -83,12 +83,27 @@ export default function EventSurveysSection({ eventId, eventType = "event" }) {
   const [assignOpensAt, setAssignOpensAt] = useState("");
   const [assignClosesAt, setAssignClosesAt] = useState("");
   const [assignAccessMode, setAssignAccessMode] = useState("public");
+  const [assignScope, setAssignScope] = useState("event");
+  const [assignSessionIds, setAssignSessionIds] = useState([]);
+  const [requireAttendance, setRequireAttendance] = useState(false);
+  const sessionOptions = useQuery({
+    queryKey: ["survey-session-options", eventId],
+    enabled: isComplex && !!eventId && assignOpen,
+    queryFn: async () => {
+      const response = await fetch(`/api/surveys/event-assignments?action=session-options&event_id=${encodeURIComponent(eventId)}`, { credentials: "include" });
+      if (!response.ok) throw new Error("Sessions could not be loaded");
+      return response.json();
+    },
+  });
 
   const resetAssignForm = () => {
     setAssignFormId("");
     setAssignOpensAt("");
     setAssignClosesAt("");
     setAssignAccessMode("public");
+    setAssignScope("event");
+    setAssignSessionIds([]);
+    setRequireAttendance(false);
   };
 
   const invalidate = () =>
@@ -101,6 +116,8 @@ export default function EventSurveysSection({ eventId, eventType = "event" }) {
         event_type: eventType,
         event_id: eventId,
         access_mode: assignAccessMode,
+        ...(assignScope === "sessions" && { session_ids: assignSessionIds,
+          require_session_attendance: requireAttendance }),
       };
       if (assignOpensAt) body.opens_at = new Date(assignOpensAt).toISOString();
       if (assignClosesAt) body.closes_at = new Date(assignClosesAt).toISOString();
@@ -214,6 +231,12 @@ export default function EventSurveysSection({ eventId, eventType = "event" }) {
                       <SurveyAvailabilityBadge assignment={row} form={form} />
                     </div>
                     <div className="text-sm text-slate-500">{openWindow}</div>
+                    {row.session_id && (
+                      <div className="text-sm text-slate-700" data-testid={`survey-session-${row.id}`}>
+                        Session: {row.session_title || "Assigned session"} · Feedback after session end
+                        {row.require_session_attendance ? " · Session check-in required" : " · No session scan required"}
+                      </div>
+                    )}
                     <div className="text-sm text-slate-500">
                       Access: {row.access_mode === "authenticated" ? "Members only" : "Public"}
                       {" · "}
@@ -356,6 +379,40 @@ export default function EventSurveysSection({ eventId, eventType = "event" }) {
               </Select>
             </div>
 
+            {isComplex && (
+              <div className="space-y-3">
+                <Label htmlFor="assign-survey-scope">Survey scope</Label>
+                <select id="assign-survey-scope" className="w-full rounded-md border p-2 text-sm"
+                  value={assignScope} onChange={e => setAssignScope(e.target.value)}>
+                  <option value="event">Whole event</option>
+                  <option value="sessions" disabled={sessionOptions.data?.sessionSurveysV1 !== true}>Selected sessions</option>
+                </select>
+                {sessionOptions.isError && <p role="alert" className="text-sm text-red-600">Could not load session options. <button type="button" className="underline" onClick={() => sessionOptions.refetch()}>Retry</button></p>}
+                {sessionOptions.data?.sessionSurveysV1 === false && <p className="text-xs text-slate-500">Session feedback requires the backend migration.</p>}
+                {assignScope === "sessions" && (
+                  <>
+                    <fieldset className="max-h-52 overflow-y-auto rounded-md border p-3 space-y-2">
+                      <legend className="px-1 text-sm font-medium">Sessions</legend>
+                      {(sessionOptions.data?.sessions || []).map(session => (
+                        <label key={session.id} className="flex items-start gap-2 text-sm">
+                          <input type="checkbox" checked={assignSessionIds.includes(session.id)}
+                            onChange={e => setAssignSessionIds(ids => e.target.checked ? [...ids, session.id] : ids.filter(id => id !== session.id))} />
+                          <span>{session.title || "Untitled session"}
+                            {session.start_time && <span className="block text-xs text-slate-500">{formatDate(session.start_time)}</span>}
+                          </span>
+                        </label>
+                      ))}
+                      {!sessionOptions.data?.sessions?.length && <p className="text-sm text-slate-500">No sessions available.</p>}
+                    </fieldset>
+                    <label className="flex gap-2 text-sm">
+                      <input type="checkbox" checked={requireAttendance} onChange={e => setRequireAttendance(e.target.checked)} />
+                      Require session check-in to submit feedback
+                    </label>
+                    <p className="text-xs text-slate-500">Delegates can view the questions before the session ends, but cannot answer or submit until afterwards. Event arrival alone does not count as session attendance. A separate assignment is created for each selected session.</p>
+                  </>
+                )}
+              </div>
+            )}
             <div className="grid grid-cols-2 gap-4">
               <div className="space-y-2">
                 <Label htmlFor="assign-opens-at">Opens at (optional)</Label>
@@ -381,7 +438,8 @@ export default function EventSurveysSection({ eventId, eventType = "event" }) {
 
             <div className="space-y-2">
               <Label htmlFor="assign-access-mode">Access</Label>
-              <Select value={assignAccessMode} onValueChange={setAssignAccessMode}>
+              <Select value={assignScope === "sessions" ? "authenticated" : assignAccessMode}
+                disabled={assignScope === "sessions"} onValueChange={setAssignAccessMode}>
                 <SelectTrigger id="assign-access-mode" data-testid="select-access-mode">
                   <SelectValue />
                 </SelectTrigger>
@@ -391,6 +449,7 @@ export default function EventSurveysSection({ eventId, eventType = "event" }) {
                 </SelectContent>
               </Select>
               <SurveySignInRequiredNotice formId={assignFormId} accessMode={assignAccessMode} />
+              {assignScope === "sessions" && <p className="text-xs text-slate-500">Session feedback requires a signed-in delegate with a ticket covering that session.</p>}
             </div>
           </div>
 
@@ -406,7 +465,8 @@ export default function EventSurveysSection({ eventId, eventType = "event" }) {
             <Button
               type="button"
               onClick={() => assignMutation.mutate()}
-              disabled={!assignFormId || assignMutation.isPending}
+              disabled={!assignFormId || assignMutation.isPending || (assignScope === "sessions" &&
+                (!assignSessionIds.length || sessionOptions.data?.sessionSurveysV1 !== true))}
               data-testid="button-confirm-assign"
             >
               {assignMutation.isPending ? (

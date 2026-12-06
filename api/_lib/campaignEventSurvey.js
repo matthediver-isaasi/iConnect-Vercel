@@ -60,7 +60,8 @@ export async function resolveCampaignEventSurveySelection(db, campaign, tenantId
     .eq(context.event_type === 'event' ? 'event_id' : 'complex_event_id', context.event_id);
   if (context.assignment_id) query = query.eq('id', context.assignment_id);
   else query = query.eq('status', 'active');
-  const { data: assignments, error } = await query;
+  const { data: assignmentRows, error } = await query;
+  const assignments = assignmentRows?.filter(a => !a.session_id);
   if (error) reject('could not validate assignments. Please retry.');
   if (!assignments?.length) reject('no matching survey assignment is available.');
   if (assignments.length !== 1) reject('this event has multiple surveys. Select a survey in this campaign.');

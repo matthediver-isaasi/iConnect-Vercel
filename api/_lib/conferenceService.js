@@ -3,6 +3,7 @@ import { normalizeEmail } from './viewerBookingMatch.js';
 import { ownAttendeeQuery, conferenceError, conferenceUnavailable } from './conferenceAccess.js';
 import { conferenceStage } from './conferenceDiagnostics.js';
 import { conferenceSpeakers } from './conferenceSpeakers.js';
+import { conferenceSessionSurveys } from './sessionSurveys.js';
 import { bookingQrReady, ensureComplexBookingToken } from './bookingQr.js';
 import {
   conferenceTiming, conferenceTimezone, conferenceIsToday, conferenceOrder, conferenceNext, conferenceUpNext,
@@ -264,31 +265,41 @@ export async function conferenceHome(db, viewer, now) {
   };
 }
 
-export async function conferenceAgenda(db, viewer, type, eventId, now, { logFailure } = {}) {
+export async function conferenceAgenda(db, viewer, type, eventId, now, { logFailure, req } = {}) {
   const bookingQrV1 = await bookingQrReady(db);
   conferenceScope(type, eventId);
   const bookings = (await conferenceOwnBookings(db, viewer, type, { eventId })).filter(eligible);
   if (!bookings.length) throw missing();
   const events = await eventsFor(db, viewer, type, bookings, now), event = events.get(eventId);
   if (!event) throw missing();
-  let entries, tracks = [], tickets;
+  let entries, tracks = [], tickets, allocation = null;
   if (type === 'simple') {
     entries = await simpleEntries(db, viewer, event, now);
     tickets = bookings.map(b => qrTicket(b, event, null, b.check_in_token, now));
   } else {
     const scope = await loadComplex(db, viewer, bookings);
+    allocation = scope;
     const allTrackIds = await agendaEventTrackIds(db, viewer, eventId);
     ({ entries, tracks } = scopedEntries(bookings, scope, event, now, allTrackIds));
     tickets = complexTickets(bookings, events, scope, await tokenMap(db, viewer, bookings), now);
   }
   const profiles = await conferenceSpeakers(db, viewer, { type, eventId, entries }, { readRows: conferenceRows, logFailure });
+  // Feedback is optional. An unavailable survey projection must never blank
+  // tickets/the agenda or masquerade as a successful empty feedback list.
+  let feedback = { sessionSurveysV1: false, bySession: new Map() };
+  try { feedback = await conferenceSessionSurveys(db, viewer, {
+    type, eventId, entries, req, now, bookings, allocation,
+  }); }
+  catch { /* Capability false explicitly marks unavailable discovery. */ }
   return {
     conferenceV1: true, bookingQrV1, serverTime: now.toISOString(),
     event: { ...event.summary, speakerIds: profiles.eventSpeakerIds },
     tracks, entries: entries.map(entry => ({ ...entry, isAllTracks: entry.isAllTracks === true,
-      speakerIds: profiles.entrySpeakerIds.get(entry.id) || [] })),
+      speakerIds: profiles.entrySpeakerIds.get(entry.id) || [],
+      surveys: feedback.bySession.get(entry.id) || [] })),
     tickets, bookingTickets: bookingQrV1 ? await bookingTickets(db, viewer, bookings, events, type, now) : [],
     speakerProfilesV1: profiles.speakerProfilesV1, speakers: profiles.speakers,
+    sessionSurveysV1: feedback.sessionSurveysV1,
   };
 }
 

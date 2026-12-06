@@ -28,6 +28,7 @@ async function handleRequest(req, res, deps) {
       else if (action === 'agenda') {
         data = await conferenceStage('agenda', () => conferenceAgenda(db, viewer, req.query.eventType, req.query.eventId, now, {
           logFailure: deps.logConferenceFailure,
+          req,
         }));
       }
     } else if (req.body?.action === 'prepare-ticket') {

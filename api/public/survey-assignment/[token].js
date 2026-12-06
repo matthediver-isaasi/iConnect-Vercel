@@ -11,6 +11,7 @@ import { getPublicFormWidth } from '../../../shared/formWidth.js';
 import { resolveCertificateSurveyGrantState } from '../../_lib/certificateSurveyGrants.js';
 import { resolveInvitationPrefill } from '../../_lib/surveyInvitationEnrichment.js';
 import { requiresVerifiedRespondentIdentity } from '../../../shared/surveyCompletionPolicy.js';
+import { sessionSurveyContext, sessionFeedbackMessage } from '../../_lib/sessionSurveys.js';
 
 /**
  * Task #3331: serve a survey via its event-assignment token.
@@ -19,9 +20,9 @@ import { requiresVerifiedRespondentIdentity } from '../../../shared/surveyComple
  *
  * The server resolves EVERYTHING from the assignment: tenant match, survey
  * form, the CURRENT published version snapshot, the event and the access
- * mode. Clients never supply an event id. Outside the open/close window the
- * endpoint returns the window state (with event context) but no form config,
- * so a closed survey can render a friendly message without being fillable.
+ * mode. Clients never supply an event id. Event-wide assignments return no
+ * questions outside their window. Session assignments may expose a published,
+ * authenticated read-only questionnaire before answering is permitted.
  */
 const PUBLIC_FORM_FIELDS = [
   'id', 'name', 'slug', 'description', 'fields', 'is_active',
@@ -112,6 +113,9 @@ export default async function handler(req, res, dependencies = {}) {
     if (!access.allowed) return sendFormAccessDenied(res, access);
 
     const windowState = assignmentWindowState(assignment);
+    const sessionContext = assignment.session_id
+      ? await sessionSurveyContext(supabase, req, assignment)
+      : null;
 
     // Resolve live event context (title may have changed since the snapshot;
     // prefer live, fall back to the snapshot so deleted events still label).
@@ -150,9 +154,13 @@ export default async function handler(req, res, dependencies = {}) {
         window_state: windowState,
       },
       event: eventInfo,
+      ...(sessionContext && {
+        session_feedback: { ...sessionContext.state, message: sessionFeedbackMessage(sessionContext.state) },
+        session: { id: sessionContext.session.id, title: sessionContext.session.title },
+      }),
     };
 
-    if (windowState !== 'open') {
+    if (windowState !== 'open' && (!sessionContext || windowState === 'archived')) {
       return res.status(200).json({
         ...baseResponse,
         closed_message: assignmentClosedMessage(windowState),
@@ -242,6 +250,8 @@ export default async function handler(req, res, dependencies = {}) {
     });
   } catch (err) {
     console.error('[Survey Assignment API] Failed to load survey');
-    return res.status(err.status === 403 ? 403 : 500).json({ error: err.status === 403 ? err.message : 'Failed to load survey' });
+    const status = [401, 403, 404, 503].includes(err.status) ? err.status : 500;
+    return res.status(status).json({ error: status === 500 ? 'Failed to load survey' : err.message,
+      ...(err.code && { code: err.code }) });
   }
 }

@@ -21,6 +21,17 @@ protection and completion to the selected session as well as its assignment.
 Preserve existing event-wide survey semantics, anonymity and response history;
 do not retroactively attribute older event-wide responses to sessions.
 
+Use independent assignment contexts for selected sessions rather than adding
+session identity to every legacy completion/invitation mechanism.
+
+**Why:** Existing deduplication, anonymous completion and reporting already
+isolate assignment contexts. Reusing that boundary avoids retroactive identity
+or attribution changes; session links must not enter event-wide certificate
+and campaign invitation selection accidentally.
+
+**How to apply:** Preserve session-labelled independent response scopes and
+explicitly exclude session feedback from parent-event invitation discovery.
+
 ## Session feedback timing and attendance
 Session-linked surveys must be viewable before the session finishes, but no
 answer entry or submission is allowed until it has ended. Survey assignment

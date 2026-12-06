@@ -35,6 +35,9 @@ export async function loadRegistrantSurveyEvent(db, tenantId, eventId, source) {
   const surveys = [];
   if (assignments.length >= 1000) throw new Error('Survey assignments could not be fully verified.');
   for (const assignment of assignments) {
+    // Session feedback is authenticated agenda-only, not a parent-event
+    // invitation or certificate entitlement.
+    if (assignment.session_id) continue;
     const form = checked(await db.from('form').select('*').eq('tenant_id', tenantId).eq('id', assignment.form_id).maybeSingle());
     const version = Number(form?.survey_settings?.current_version);
     const published = Number.isInteger(version) && version > 0

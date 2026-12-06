@@ -1,6 +1,7 @@
 import { supabase } from '../_lib/database.js';
 import { getTenantContext, hasAdminAccess } from '../_lib/tenantContext.js';
 import { generateAssignmentToken } from '../_lib/surveyAssignment.js';
+import { sessionSurveysReady } from '../_lib/sessionSurveys.js';
 
 /**
  * Task #3331: admin management of event survey assignments.
@@ -19,7 +20,8 @@ import { generateAssignmentToken } from '../_lib/surveyAssignment.js';
  * DELETE { id }
  */
 export default async function handler(req, res) {
-  if (!['POST', 'PATCH', 'DELETE'].includes(req.method)) {
+  res.setHeader('Cache-Control', 'private, no-store');
+  if (!['GET', 'POST', 'PATCH', 'DELETE'].includes(req.method)) {
     return res.status(405).json({ error: 'Method not allowed' });
   }
   if (!supabase) {
@@ -37,6 +39,28 @@ export default async function handler(req, res) {
       return res.status(403).json({ error: 'Admin access required' });
     }
     const tenantId = tenantCtx.tenantId;
+    if (req.method === 'GET') {
+      if (req.query?.action !== 'session-options' ||
+          !/^[0-9a-f-]{36}$/i.test(req.query?.event_id || '')) {
+        return res.status(400).json({ error: 'Valid event required' });
+      }
+      const { data: event, error: eventError } = await supabase.from('complex_event').select('id')
+        .eq('tenant_id', tenantId).eq('id', req.query.event_id).maybeSingle();
+      if (eventError) return res.status(503).json({ error: 'Event could not be verified' });
+      if (!event) return res.status(404).json({ error: 'Event not found' });
+      const ready = await sessionSurveysReady(supabase);
+      if (!ready) return res.json({ sessionSurveysV1: false, sessions: [] });
+      const sessions = [];
+      for (let offset = 0; offset < 10000; offset += 500) {
+        const { data, error } = await supabase.from('complex_event_session')
+          .select('id,title,start_time,end_time').eq('tenant_id', tenantId)
+          .eq('complex_event_id', event.id).order('start_time').order('id').range(offset, offset + 499);
+        if (error || !Array.isArray(data)) return res.status(503).json({ error: 'Sessions could not be loaded' });
+        sessions.push(...data);
+        if (data.length < 500) return res.json({ sessionSurveysV1: true, sessions });
+      }
+      return res.status(503).json({ error: 'Session list is too large to load safely' });
+    }
     if (req.method !== 'POST') {
       return res.status(409).json({ error: 'Use survey lifecycle management to review the impact before changing or removing an assignment.' });
     }
@@ -77,11 +101,26 @@ function parseWindow(value, label) {
 
 async function createAssignment(req, res, tenantId, actor) {
   const { form_id, event_type, event_id, opens_at, closes_at, access_mode } = req.body || {};
+  const sessionIds = req.body?.session_ids;
+  const attendance = req.body?.require_session_attendance ?? false;
+  const sessionMode = sessionIds !== undefined;
+  if (sessionMode && (event_type !== 'complex_event' || !Array.isArray(sessionIds) ||
+      sessionIds.length < 1 || sessionIds.length > 200 || sessionIds.some(id =>
+        typeof id !== 'string' || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)) ||
+      typeof attendance !== 'boolean')) {
+    return res.status(400).json({ error: 'Select valid sessions for this complex event' });
+  }
+  if (!sessionMode && attendance !== false) {
+    return res.status(400).json({ error: 'Session attendance requires selected sessions' });
+  }
+  if (sessionMode && !await sessionSurveysReady(supabase)) {
+    return res.status(503).json({ error: 'Session surveys require the session-survey migration', code: 'SESSION_SURVEYS_UNAVAILABLE' });
+  }
   if (!form_id || !event_id) {
     return res.status(400).json({ error: 'form_id and event_id are required' });
   }
   const type = event_type === 'complex_event' ? 'complex_event' : 'event';
-  const mode = access_mode === 'authenticated' ? 'authenticated' : 'public';
+  const mode = sessionMode || access_mode === 'authenticated' ? 'authenticated' : 'public';
 
   const opens = parseWindow(opens_at, 'opens_at');
   const closes = parseWindow(closes_at, 'closes_at');
@@ -141,7 +180,7 @@ async function createAssignment(req, res, tenantId, actor) {
     .eq(type === 'complex_event' ? 'complex_event_id' : 'event_id', event_id)
     .limit(1);
   const { data: dup } = await dupQuery;
-  if (dup && dup.length > 0) {
+  if (!sessionMode && dup && dup.length > 0) {
     return res.status(409).json({ error: 'This survey is already assigned to that event' });
   }
 
@@ -165,6 +204,25 @@ async function createAssignment(req, res, tenantId, actor) {
     }
   }
 
+  const template = {
+    tenant_id: tenantId, form_id, survey_version_id: versionId,
+    survey_version_number: versionNumber, event_type: type,
+    event_id: type === 'event' ? event_id : null,
+    complex_event_id: type === 'complex_event' ? event_id : null,
+    event_title: eventTitle, event_start_date: eventStart,
+    opens_at: opens.value, closes_at: closes.value, status: 'active',
+    access_mode: mode, created_by: actor,
+  };
+  if (sessionMode) {
+    const { data, error } = await supabase.rpc('session_survey_assign', {
+      p_template: template, p_sessions: [...new Set(sessionIds)], p_attendance: attendance,
+    });
+    if (error) return res.status(error.code === '23505' ? 409 : 400).json({
+      error: error.code === '23505' ? 'This survey is already assigned to a selected session'
+        : 'The selected sessions could not be assigned. Check they belong to this event.',
+    });
+    return res.status(200).json({ assignments: data });
+  }
   const { data: created, error: insertErr } = await supabase
     .from('event_survey_assignment')
     .insert({

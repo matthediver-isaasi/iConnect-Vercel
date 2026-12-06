@@ -92,6 +92,7 @@ export async function prepareCertificateSurveyLinks({
   // in the recipient message or entitlement snapshot.
   const omitted = [];
   for (const assignment of assignments || []) {
+    if (assignment.session_id) continue;
     if (assignmentId && assignment.id !== assignmentId) continue;
     const form = checked(await db.from('form').select('id,name,description,form_type,is_active,survey_settings,deactivate_at,deactivate_timezone')
       .eq('id', assignment.form_id).eq('tenant_id', tenant.id).maybeSingle());

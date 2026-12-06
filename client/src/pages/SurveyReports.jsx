@@ -346,7 +346,7 @@ export default function SurveyReports() {
               </Select>
             </div>
             <div>
-              <Label className="text-xs">Event</Label>
+              <Label className="text-xs">Event or session</Label>
               <Select
                 value={assignmentIds.length === 1 ? assignmentIds[0] : assignmentIds.length === 0 ? "all" : "multi"}
                 onValueChange={(v) => setAssignmentIds(v === "all" ? [] : [v])}
@@ -354,7 +354,7 @@ export default function SurveyReports() {
               >
                 <SelectTrigger data-testid="select-event"><SelectValue /></SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="all">All events</SelectItem>
+                  <SelectItem value="all">All events / sessions</SelectItem>
                   {(detail?.assignments || []).map((a) => (
                     <SelectItem key={a.id} value={a.id}>
                       {a.eventTitle || "(untitled event)"}{a.eventDate ? ` — ${fmtDate(a.eventDate)}` : ""}
@@ -484,8 +484,8 @@ export default function SurveyReports() {
                 help="Unweighted overall score: the simple average of all normalised answers included in the overall." />
               <SummaryCard title="Total raw score" value={num(report.summary.totalRawScore)} testId="card-raw-total"
                 help="Sum of all raw score values as answered, before normalisation or weighting." />
-              <SummaryCard title="Events included" value={report.summary.eventsIncluded} testId="card-events"
-                help="Distinct event assignments represented in the filtered responses." />
+              <SummaryCard title="Assignments included" value={report.summary.eventsIncluded} testId="card-events"
+                help="Distinct event or session survey assignments represented in the filtered responses." />
               <SummaryCard
                 title="Avg responses / event"
                 value={num(report.summary.avgResponsesPerEvent)}

@@ -1,5 +1,6 @@
 import { applySurveyPresentation, surveySuccessMessage, surveyIntroText, showSurveyProgress, surveyProgress } from '@/lib/surveyPresentation';
 import { publicSurveyUnavailableMessage } from '@/lib/surveyLifecycle';
+import { SessionSurveyNotice, SessionSurveyAnswerBoundary } from '@/components/surveys/SessionSurveyState';
 import { evaluateScoreCondition } from '@/lib/surveyConditions';
 import FormConsentNotice from '@/components/forms/FormConsentNotice';
 import { useFormConsentSettings } from '@/lib/useFormConsentSettings';
@@ -407,6 +408,18 @@ function StandardFormViewPage({ slug: slugProp = null, assignmentToken = null })
     && loadedForm?.survey_settings?.current_version === rawForm?.survey_settings?.current_version
     ? loadedForm?.__assignment || rawForm?.__assignment || null
     : rawForm?.__assignment || null;
+  const sessionFeedback = assignmentMeta?.session_feedback;
+  const sessionReadOnly = !!sessionFeedback && sessionFeedback.canAnswer !== true;
+  useEffect(() => {
+    if (!assignmentToken || !sessionFeedback || submitted) return;
+    // Refresh authoritative timing/attendance without replacing answers.
+    const timer = setInterval(() => {
+      if (document.visibilityState === "visible") queryClient.invalidateQueries({
+        queryKey: ["public-survey-assignment", assignmentToken],
+      });
+    }, 30000);
+    return () => clearInterval(timer);
+  }, [assignmentToken, !!sessionFeedback, submitted, queryClient]);
   const accessPayload = rawForm || (formError?.errorData?.access
     ? { __access: formError.errorData.access }
     : null);
@@ -1537,6 +1550,7 @@ function StandardFormViewPage({ slug: slugProp = null, assignmentToken = null })
 
   const submitFormMutation = useMutation({
     mutationFn: async (submissionData) => {
+      if (sessionReadOnly) throw new Error(sessionFeedback?.message || "This survey is not open for responses.");
       if (prefillLockRef.current) throw new Error('Please wait for your form data before submitting.');
       // Use the shared authenticated public client. Besides preserving session
       // cookies for current-set authorization, it resolves custom-domain
@@ -3202,6 +3216,10 @@ function StandardFormViewPage({ slug: slugProp = null, assignmentToken = null })
   };
 
   const handleSubmit = async () => {
+    if (sessionReadOnly) {
+      toast.error(sessionFeedback?.message || "This survey is not open for responses.");
+      return;
+    }
     const payload = await buildSubmissionPayload();
     if (payload && !prefillLockRef.current) submitFormMutation.mutate(payload);
   };
@@ -3270,6 +3288,7 @@ function StandardFormViewPage({ slug: slugProp = null, assignmentToken = null })
               <FormCartCount form={form} values={formValues} navigation={{ fields: filterVisibleFields(form.fields), pages: (form.pages || []).filter(p => !hiddenPageIds.has(p.id)), layout: form.layout_type, setPage: setCurrentPageIndex, setStep: setCurrentStep }} />
             </div>
             {form.description && <CardDescription className="whitespace-pre-line">{form.description}</CardDescription>}
+            <SessionSurveyNotice feedback={sessionFeedback} sessionTitle={assignmentMeta?.session?.title} />
             <MemberChangeFormLink formId={form.id} disabled={!!urlPrefillMemberId || !!previewOrigin} />
             <div className="mt-3">
               <DepartmentCurrentSetNotice
@@ -3323,7 +3342,7 @@ function StandardFormViewPage({ slug: slugProp = null, assignmentToken = null })
               />
             ))}
             {currentField && (
-              <FormRenderer
+              <SessionSurveyAnswerBoundary readOnly={sessionReadOnly}><FormRenderer
                 groupInitialSelectionReady={groupInitialSelectionReady}
                 membershipPaymentMemberId={applicantContinuationToken ? null : prefillMemberId}
                 key={currentStep}
@@ -3338,7 +3357,7 @@ function StandardFormViewPage({ slug: slugProp = null, assignmentToken = null })
                 memberInfo={memberData}
                 organizationInfo={effectiveOrganizationInfo}
                 selectedOrgGuestAccess={selectedOrgGuestAccess}
-                disabled={disabledFieldIds.has(currentField.id)}
+                disabled={sessionReadOnly || disabledFieldIds.has(currentField.id)}
                 onValidityChange={handleValidityChange}
                 onRelationshipEmptyStateChange={handleRelationshipEmptyStateChange}
                 onRecordSelectionOptionsChange={handleRecordSelectionOptionsChange}
@@ -3360,7 +3379,7 @@ function StandardFormViewPage({ slug: slugProp = null, assignmentToken = null })
                 hiddenFieldIds={effectiveHiddenFieldIds}
                 membershipFeeQuote={membershipFeeQuote}
                 suppressPaymentSummary={isLastStep && currentField.id === visiblePaymentField?.id}
-              />
+              /></SessionSurveyAnswerBoundary>
             )}
           </CardContent>
           <div className="p-6 pt-0 flex flex-col gap-2">
@@ -3425,7 +3444,7 @@ function StandardFormViewPage({ slug: slugProp = null, assignmentToken = null })
               </div>
             )}
             {/* Task #944: Submitter "email me a copy" block (card_swipe layout) */}
-            {form?.allow_submitter_email_copy && isLastStep && (
+            {form?.allow_submitter_email_copy && isLastStep && !sessionReadOnly && (
               <div className="p-3 border border-slate-200 rounded-md bg-slate-50 space-y-2" data-testid="block-submitter-copy">
                 <label htmlFor="submitter-copy-email" className="block text-sm font-medium text-slate-700">Get a copy of your submission</label>
                 <input
@@ -3462,7 +3481,7 @@ function StandardFormViewPage({ slug: slugProp = null, assignmentToken = null })
                   buildPayload={buildSubmissionPayload}
                   idempotencyKey={getIdempotencyKey()}
                   onNewAttempt={rotateIdempotencyKey}
-                  disabled={!canProceed || submitControl.disabled || !!departmentCurrentSetBlocked || !!applicantContinuationError || (applicantVerificationActive && applicantVerification.isPending)}
+                  disabled={sessionReadOnly || !canProceed || submitControl.disabled || !!departmentCurrentSetBlocked || !!applicantContinuationError || (applicantVerificationActive && applicantVerification.isPending)}
                   disabledMessage={departmentCurrentSetBlocked || submitControl.message}
                   busy={submitFormMutation.isPending}
                   onPaid={() => { rotateIdempotencyKey(); setSubmitted(true); }}
@@ -3526,7 +3545,7 @@ function StandardFormViewPage({ slug: slugProp = null, assignmentToken = null })
                   !visiblePaymentField ? (
                   <Button
                     onClick={handleSubmit}
-                    disabled={membershipAwaitingPayment || !canProceed || submitControl.disabled || !!departmentCurrentSetBlocked || !!applicantContinuationError || (applicantVerificationActive && applicantVerification.isPending) || submitFormMutation.isPending}
+                    disabled={sessionReadOnly || membershipAwaitingPayment || !canProceed || submitControl.disabled || !!departmentCurrentSetBlocked || !!applicantContinuationError || (applicantVerificationActive && applicantVerification.isPending) || submitFormMutation.isPending}
                     className={hasMembershipPayment ? "bg-black text-white hover:bg-black/90" : "bg-blue-600 hover:bg-blue-700"}
                     data-testid="button-submit-form"
                   >
@@ -3541,10 +3560,10 @@ function StandardFormViewPage({ slug: slugProp = null, assignmentToken = null })
                   </Button>
                   ) : null
                 ) : (
-                  !(currentField?.type === 'image_buttons' && currentField?.auto_advance !== false && currentField?.hide_next_button === true && !disabledFieldIds.has(currentField?.id)) && (
+                  (sessionReadOnly || !(currentField?.type === 'image_buttons' && currentField?.auto_advance !== false && currentField?.hide_next_button === true && !disabledFieldIds.has(currentField?.id))) && (
                     <Button
                       onClick={() => setCurrentStep(currentStep + 1)}
-                      disabled={!canProceed || (departmentCurrentSet.active && !departmentCurrentSet.departmentId)}
+                      disabled={!sessionReadOnly && (!canProceed || (departmentCurrentSet.active && !departmentCurrentSet.departmentId))}
                     >
                       Next
                       <ChevronRight className="w-4 h-4 ml-2" />
@@ -3609,6 +3628,7 @@ function StandardFormViewPage({ slug: slugProp = null, assignmentToken = null })
               <FormCartCount form={form} values={formValues} navigation={{ fields: filterVisibleFields(form.fields), pages: visiblePages, layout: form.layout_type, setPage: setCurrentPageIndex, setStep: setCurrentStep }} />
             </div>
             {form.description && <CardDescription className="whitespace-pre-line">{form.description}</CardDescription>}
+            <SessionSurveyNotice feedback={sessionFeedback} sessionTitle={assignmentMeta?.session?.title} />
             <MemberChangeFormLink formId={form.id} disabled={!!urlPrefillMemberId || !!previewOrigin} />
             <div className="mt-3">
               <DepartmentCurrentSetNotice
@@ -3714,7 +3734,7 @@ function StandardFormViewPage({ slug: slugProp = null, assignmentToken = null })
               );
 
               const renderField = (field) => (
-                <FormRenderer
+                <SessionSurveyAnswerBoundary key={field.id} readOnly={sessionReadOnly}><FormRenderer
                   departmentPlacement={{ form, hiddenIds: hiddenFieldIds, firstPage: currentPageIndex === 0, state: departmentCurrentSet, blockedReason: departmentCurrentSetBlocked }}
                   groupInitialSelectionReady={groupInitialSelectionReady}
                   membershipPaymentMemberId={applicantContinuationToken ? null : prefillMemberId}
@@ -3730,7 +3750,7 @@ function StandardFormViewPage({ slug: slugProp = null, assignmentToken = null })
                   memberInfo={memberData}
                   organizationInfo={effectiveOrganizationInfo}
                   selectedOrgGuestAccess={selectedOrgGuestAccess}
-                  disabled={disabledFieldIds.has(field.id)}
+                  disabled={sessionReadOnly || disabledFieldIds.has(field.id)}
                   onValidityChange={handleValidityChange}
                   onRelationshipEmptyStateChange={handleRelationshipEmptyStateChange}
                   onRecordSelectionOptionsChange={handleRecordSelectionOptionsChange}
@@ -3751,7 +3771,7 @@ function StandardFormViewPage({ slug: slugProp = null, assignmentToken = null })
                   hiddenFieldIds={effectiveHiddenFieldIds}
                   membershipFeeQuote={membershipFeeQuote}
                   suppressPaymentSummary={(isLastPage || !hasPages) && field.id === visiblePaymentField?.id}
-                />
+                /></SessionSurveyAnswerBoundary>
               );
 
               if (isBadgePage) {
@@ -3944,7 +3964,7 @@ function StandardFormViewPage({ slug: slugProp = null, assignmentToken = null })
             )}
 
             {/* Task #944: Submitter "email me a copy" block (standard layout, last page only) */}
-            {form?.allow_submitter_email_copy && (!hasPages || isLastPage) && (
+            {form?.allow_submitter_email_copy && (!hasPages || isLastPage) && !sessionReadOnly && (
               <div className="mb-4 p-3 border border-slate-200 rounded-md bg-slate-50 space-y-2" data-testid="block-submitter-copy">
                 <label htmlFor="submitter-copy-email" className="block text-sm font-medium text-slate-700">Get a copy of your submission</label>
                 <input
@@ -3983,7 +4003,7 @@ function StandardFormViewPage({ slug: slugProp = null, assignmentToken = null })
                     buildPayload={buildSubmissionPayload}
                     idempotencyKey={getIdempotencyKey()}
                     onNewAttempt={rotateIdempotencyKey}
-                  disabled={submitControl.disabled || !!departmentCurrentSetBlocked || !!applicantContinuationError || (applicantVerificationActive && applicantVerification.isPending)}
+                  disabled={sessionReadOnly || submitControl.disabled || !!departmentCurrentSetBlocked || !!applicantContinuationError || (applicantVerificationActive && applicantVerification.isPending)}
                     disabledMessage={departmentCurrentSetBlocked || submitControl.message}
                     busy={submitFormMutation.isPending}
                     onPaid={() => { rotateIdempotencyKey(); setSubmitted(true); }}
@@ -4066,9 +4086,9 @@ function StandardFormViewPage({ slug: slugProp = null, assignmentToken = null })
                 {(!hasPages || isLastPage) && <span ref={setMembershipBackTarget} data-testid="membership-back-action-slot" />}
                 {(!hasPages || isLastPage) && <span ref={setMembershipActionTarget} data-testid="membership-primary-action-slot" />}
                 {hasPages && !isLastPage ? (
-                  !(displayFields.some(f => f.type === 'image_buttons' && f.auto_advance !== false && f.hide_next_button === true && !disabledFieldIds.has(f.id))) ? (
+                  sessionReadOnly || !(displayFields.some(f => f.type === 'image_buttons' && f.auto_advance !== false && f.hide_next_button === true && !disabledFieldIds.has(f.id))) ? (
                     <Button
-                      onClick={goToNextPage}
+                      onClick={sessionReadOnly ? () => setCurrentPageIndex(currentPageIndex + 1) : goToNextPage}
                       className="bg-blue-600 hover:bg-blue-700"
                     >
                       Next
@@ -4078,7 +4098,7 @@ function StandardFormViewPage({ slug: slugProp = null, assignmentToken = null })
                 ) : !visiblePaymentField && membershipActions.size === 0 ? (
                   <Button
                     onClick={handleSubmit}
-                    disabled={membershipAwaitingPayment || submitControl.disabled || !!departmentCurrentSetBlocked || !!applicantContinuationError || (applicantVerificationActive && applicantVerification.isPending) || submitFormMutation.isPending}
+                    disabled={sessionReadOnly || membershipAwaitingPayment || submitControl.disabled || !!departmentCurrentSetBlocked || !!applicantContinuationError || (applicantVerificationActive && applicantVerification.isPending) || submitFormMutation.isPending}
                     className={hasMembershipPayment ? "bg-black text-white hover:bg-black/90" : "bg-blue-600 hover:bg-blue-700"}
                     data-testid="button-submit-form"
                   >

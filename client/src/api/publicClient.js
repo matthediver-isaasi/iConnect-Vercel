@@ -2,6 +2,7 @@ import { withEventConsentNonce } from '@/lib/eventConsentRequest.mjs';
 import { adminFetch } from '@/lib/adminFetch';
 import { notifyBundleUnavailable } from '@/lib/formBundles';
 import { notifyCartUnavailable } from '@/lib/formCart';
+import { mobileSurveyRequest } from '@/lib/mobileSurveyBridge';
 /**
  * Public Client for Multi-Tenant SaaS
  * 
@@ -273,6 +274,8 @@ class PublicClient {
   
   // Helper to make tenant-aware requests
   _fetch(url, options = {}) {
+    const bridged = mobileSurveyRequest(url, options);
+    if (bridged) return bridged;
     return publicFetch(url, options, this.tenantSlug);
   }
   
