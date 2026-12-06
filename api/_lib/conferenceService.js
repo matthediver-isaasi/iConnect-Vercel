@@ -3,6 +3,7 @@ import { normalizeEmail } from './viewerBookingMatch.js';
 import { ownAttendeeQuery, conferenceError, conferenceUnavailable } from './conferenceAccess.js';
 import { conferenceStage } from './conferenceDiagnostics.js';
 import { conferenceSpeakers } from './conferenceSpeakers.js';
+import { bookingQrReady, ensureComplexBookingToken } from './bookingQr.js';
 import {
   conferenceTiming, conferenceTimezone, conferenceIsToday, conferenceOrder, conferenceNext,
 } from './conferenceTiming.js';
@@ -119,6 +120,14 @@ function complexTickets(bookings, eventMap, scope, tokens, now) {
       qrTicket(b, event, s, tokens.get(`${b.event_id}:${b.id}:${s.id}`), now));
   });
 }
+async function bookingTickets(db, viewer, bookings, events, type, now) {
+  if (type === 'simple') return bookings.map(b => qrTicket(b, events.get(b.event_id), null, b.check_in_token, now));
+  const rows = await batches(bookings.map(b => b.id), ids => db.from('complex_event_booking_checkin')
+    .select('id,booking_id,tenant_id,complex_event_id,token')
+    .eq('tenant_id', viewer.tenantId).in('booking_id', ids));
+  const tokens = new Map(rows.map(r => [`${r.complex_event_id}:${r.booking_id}`, r.token]));
+  return bookings.map(b => qrTicket(b, events.get(b.event_id), null, tokens.get(`${b.event_id}:${b.id}`), now));
+}
 async function simpleEntries(db, viewer, event, now) {
   const rows = await conferenceStage('simple-agenda', () => conferenceRows(() => db.from('event_agenda_item')
     .select('id,event_id,tenant_id,start_date,start_time,end_date,end_time,description,item_type,location')
@@ -166,6 +175,7 @@ function nextFromEntries(event, entries, basis) {
 }
 
 export async function conferenceHome(db, viewer, now) {
+  const bookingQrV1 = await bookingQrReady(db);
   const [simple, complex] = await Promise.all([
     conferenceOwnBookings(db, viewer, 'simple'), conferenceOwnBookings(db, viewer, 'complex'),
   ]);
@@ -194,10 +204,14 @@ export async function conferenceHome(db, viewer, now) {
     (ce.get(b.event_id).summary.timing.state !== 'past' || conferenceIsToday(ce.get(b.event_id).summary.timing, now)));
   const scope = await loadComplex(db, viewer, activeComplex);
   const tokens = await tokenMap(db, viewer, activeComplex);
-  const tickets = [
+  const legacyTickets = [
     ...simple.filter(b => eligible(b) && se.has(b.event_id)).map(b => qrTicket(b, se.get(b.event_id), null, b.check_in_token, now)),
     ...complexTickets(activeComplex, ce, scope, tokens, now),
   ];
+  const tickets = bookingQrV1 ? [
+    ...await bookingTickets(db, viewer, simple.filter(b => eligible(b) && se.has(b.event_id)), se, 'simple', now),
+    ...await bookingTickets(db, viewer, activeComplex, ce, 'complex', now),
+  ] : legacyTickets;
   for (const [id, event] of se) {
     if (event.summary.timing.state !== 'past' && simple.some(b => b.event_id === id && eligible(b))) {
       candidates.push(...nextFromEntries(event.summary, await simpleEntries(db, viewer, event, now), 'event_registration'));
@@ -212,7 +226,7 @@ export async function conferenceHome(db, viewer, now) {
   const ordered = cards.sort((a, b) => conferenceOrder(
     { key: a.key, timing: a.event.timing }, { key: b.key, timing: b.event.timing }));
   return {
-    conferenceV1: true, serverTime: now.toISOString(), refreshAfterSeconds: 30,
+    conferenceV1: true, bookingQrV1, serverTime: now.toISOString(), refreshAfterSeconds: 30,
     viewer: { firstName: viewer.firstName, lastName: viewer.lastName },
     todayTickets: tickets.filter(t => t.qr.status !== 'not_available' && conferenceIsToday(t.timing, now)).sort(conferenceOrder),
     registrations: { upcoming: ordered.filter(c => c.event.timing.state !== 'past'),
@@ -222,6 +236,7 @@ export async function conferenceHome(db, viewer, now) {
 }
 
 export async function conferenceAgenda(db, viewer, type, eventId, now, { logFailure } = {}) {
+  const bookingQrV1 = await bookingQrReady(db);
   conferenceScope(type, eventId);
   const bookings = (await conferenceOwnBookings(db, viewer, type, { eventId })).filter(eligible);
   if (!bookings.length) throw missing();
@@ -238,14 +253,16 @@ export async function conferenceAgenda(db, viewer, type, eventId, now, { logFail
   }
   const profiles = await conferenceSpeakers(db, viewer, { type, eventId, entries }, { readRows: conferenceRows, logFailure });
   return {
-    conferenceV1: true, serverTime: now.toISOString(),
+    conferenceV1: true, bookingQrV1, serverTime: now.toISOString(),
     event: { ...event.summary, speakerIds: profiles.eventSpeakerIds },
     tracks, entries: entries.map(entry => ({ ...entry, speakerIds: profiles.entrySpeakerIds.get(entry.id) || [] })),
-    tickets, speakerProfilesV1: profiles.speakerProfilesV1, speakers: profiles.speakers,
+    tickets, bookingTickets: bookingQrV1 ? await bookingTickets(db, viewer, bookings, events, type, now) : [],
+    speakerProfilesV1: profiles.speakerProfilesV1, speakers: profiles.speakers,
   };
 }
 
 export async function conferencePrepare(db, viewer, type, bookingId, now, { ensureSimple, ensureComplex }) {
+  const bookingQrV1 = await bookingQrReady(db);
   conferenceScope(type, bookingId);
   const bookings = await conferenceOwnBookings(db, viewer, type, { bookingId }), b = bookings[0];
   if (!b) throw missing();
@@ -262,6 +279,7 @@ export async function conferencePrepare(db, viewer, type, bookingId, now, { ensu
     // Verify current scope before any missing-identity preparation.
     await loadComplex(db, viewer, [b]);
     prepared = await ensureComplex(b, viewer.tenantId, { db, strict: true });
+    if (bookingQrV1) await ensureComplexBookingToken(b.id, viewer.tenantId, { db });
   }
   // A concurrently cancelled/transferred/re-scoped ticket cannot disclose its
   // prepared identity to the old viewer.
@@ -281,5 +299,6 @@ export async function conferencePrepare(db, viewer, type, bookingId, now, { ensu
     tickets = complexTickets([current], currentEvents, scope, tokens, now);
     if (tickets.some(t => t.qr.status !== 'ready')) throw conferenceUnavailable();
   }
-  return { conferenceV1: true, serverTime: now.toISOString(), tickets };
+  return { conferenceV1: true, bookingQrV1, serverTime: now.toISOString(), tickets,
+    bookingTickets: bookingQrV1 ? await bookingTickets(db, viewer, [current], currentEvents, type, now) : [] };
 }

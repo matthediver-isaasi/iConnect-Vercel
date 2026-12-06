@@ -326,3 +326,21 @@ test('event date formatting', () => {
   assert.equal(formatBadgeEventDate('2027-12-31', '2028-01-01'), '31 December 2027 – 1 January 2028');
   assert.equal(formatBadgeEventDate('2027-06-30T23:30:00Z', null, 'Europe/London'), '1 July 2027');
 });
+
+test('a complex badge uses its one booking QR, never an arbitrary session QR', async () => {
+  const token = 'a'.repeat(48);
+  const booking = '00000000-0000-4000-8000-000000000401';
+  const event = '00000000-0000-4000-8000-000000000402';
+  const db = fakeDb({
+    complex_event_booking: [{ id: booking, tenant_id: TENANT_A, event_id: event, status: 'confirmed' }],
+    complex_event: [{ id: event, tenant_id: TENANT_A, title: 'Conference' }],
+    complex_event_booking_checkin: [{ id: 'arrival', tenant_id: TENANT_A, booking_id: booking, token }],
+    complex_event_session_checkin: [{ id: 'session', tenant_id: TENANT_A, booking_id: booking, token: 'legacy-session-token' }],
+  });
+  db.rpc = async () => ({ data: true, error: null });
+  const resolved = await resolveBadgeFieldsForAttendee({ db, tenantId: TENANT_A, kind: 'complex',
+    bookingId: booking, fields: ['qr_code'], req: { headers: { host: 'tenant.example.invalid' } } });
+  assert.ok(resolved.values.qr_code.endsWith(`token=${token}`));
+  assert.doesNotMatch(resolved.values.qr_code, /legacy-session-token/);
+  assert.deepEqual(db.writes, []);
+});

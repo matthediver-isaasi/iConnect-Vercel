@@ -562,6 +562,61 @@ test('QR preparation is attendee-owned, idempotent and never invoked by GET', as
   assert.equal(f.tables.booking[0].status, 'confirmed');
 });
 
+function bookingQrFixture() {
+  const f = conferenceFixture();
+  const token = 'a'.repeat(48);
+  f.tables.complex_event_booking_checkin = [];
+  f.db.rpc = async (name, args) => {
+    if (name === 'complex_booking_qr_ready') return { data: true, error: null };
+    assert.equal(name, 'complex_booking_qr_prepare');
+    assert.deepEqual(args, { p_tenant: 'programme-tenant', p_booking: complexBookingId });
+    if (!f.tables.complex_event_booking_checkin.length) f.tables.complex_event_booking_checkin.push({
+      id: 'arrival-row', booking_id: complexBookingId, complex_event_id: complexId, tenant_id: 'programme-tenant', token,
+    });
+    return { data: token, error: null };
+  };
+  return { f, token };
+}
+
+test('single-ticket capability adds one booking QR without confusing legacy session codes', async () => {
+  const { f, token } = bookingQrFixture();
+  const query = { action: 'agenda', eventType: 'complex', eventId: complexId };
+  const before = (await request(f, query)).body.data;
+  assert.equal(before.bookingQrV1, true);
+  assert.equal(before.bookingTickets.length, 1);
+  assert.equal(before.bookingTickets[0].sessionId, null);
+  assert.deepEqual(before.bookingTickets[0].qr, { status: 'not_prepared', payload: null });
+  assert.ok(before.tickets.every(t => t.sessionId !== null));
+  assert.equal(f.tables.complex_event_booking_checkin.length, 0, 'GET must not issue a token');
+  const prepared = await request(f, {}, { action: 'prepare-ticket', eventType: 'complex', bookingId: complexBookingId });
+  assert.equal(prepared.statusCode, 200);
+  assert.deepEqual(prepared.body.data.bookingTickets[0].qr, { status: 'ready', payload: token });
+  assert.equal(prepared.body.data.bookingTickets[0].sessionId, null);
+  assert.deepEqual((await request(f, query)).body.data.bookingTickets, prepared.body.data.bookingTickets);
+  const home = (await request(f)).body.data;
+  const own = home.todayTickets.filter(t => t.bookingId === complexBookingId);
+  assert.equal(own.length, 1);
+  assert.equal(own[0].sessionId, null);
+  assert.equal(own[0].qr.payload, token);
+  const simple = (await request(f, { action: 'agenda', eventType: 'simple', eventId: simpleId })).body.data;
+  assert.deepEqual(simple.bookingTickets, simple.tickets);
+  f.tables.complex_event[0].qr_on_confirmation = false;
+  const hidden = (await request(f, query)).body.data;
+  assert.equal(hidden.bookingTickets[0].qr.status, 'not_available');
+  assert.equal(hidden.bookingTickets[0].qr.payload, null);
+});
+
+test('booking QR capability fails closed on outage and withdraws cleanly before migration installation', async () => {
+  const { f } = bookingQrFixture();
+  f.db.rpc = async () => ({ data: null, error: { code: 'PGRST202' } });
+  const old = await request(f, { action: 'agenda', eventType: 'complex', eventId: complexId });
+  assert.equal(old.statusCode, 200);
+  assert.equal(old.body.data.bookingQrV1, false);
+  assert.deepEqual(old.body.data.bookingTickets, []);
+  f.db.rpc = async () => ({ data: null, error: { code: '57014' } });
+  assert.equal((await request(f)).statusCode, 503);
+});
+
 test('complex QR preparation uses existing identities and rejects missing/changed ownership before disclosure', async () => {
   const f = conferenceFixture();
   const body = { action: 'prepare-ticket', eventType: 'complex', bookingId: complexBookingId };

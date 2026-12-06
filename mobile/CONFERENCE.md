@@ -1,5 +1,10 @@
 # Mobile agent brief: delegate welcome, tickets and agenda
 
+**Single-ticket QR extension:** see `SINGLE-TICKET-QR.md`. When
+`bookingQrV1 === true`, use `bookingTickets` from agenda/preparation and the
+booking-level home carousel. The session-code instructions below describe the
+retained legacy collection, not the new delegate badge selection rule.
+
 **Contract: 5 December 2026. Speaker-profile extension implemented; deployment
 and signed-in verification of this extension are separate.**
 Implement in the separate active mobile project, not the retained mobile source

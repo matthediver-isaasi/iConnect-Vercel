@@ -38,6 +38,7 @@ import { addBookingIdToFormLinks, loadBookingFormLinkContext } from './eventEmai
 import { resolveCampaignAttendeeContent } from './campaignAttendeeContent.js';
 import { prepareCampaignSurveyDelivery, finishCampaignSurveyDelivery } from './campaignSurveyDelivery.js';
 import { buildQrImageUrl, ensureBookingToken, ensureComplexSessionTokens } from './checkinService.js';
+import { bookingQrReady, ensureComplexBookingToken } from './bookingQr.js';
 import { sanitizeSlotHtml, htmlSlotToPlainText } from './slotHtmlSanitizer.js';
 import { getPublicBaseUrl } from './publicBaseUrl.js';
 import { resolveCampaignEventSurvey, replaceEventSurvey } from './campaignEventSurvey.js';
@@ -3594,6 +3595,10 @@ async function resolveEventQrImageUrl(recipient, campaign, tenantId, requestHost
     const { data: cbookings } = await q;
     for (const cb of cbookings || []) {
       if (signal?.aborted) return null;
+      if (await bookingQrReady(db)) {
+        const token = await ensureComplexBookingToken(cb.id, tenantId, { db });
+        return buildQrImageUrl(token, req);
+      }
       const sessions = await ensureComplexSessionTokens(cb, tenantId);
       if (sessions && sessions.length > 0 && sessions[0].token) {
         return buildQrImageUrl(sessions[0].token, req);

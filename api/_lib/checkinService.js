@@ -3,6 +3,7 @@ import { supabase } from './database.js';
 import { coerceBooleanPreferenceValue } from './booleanCoercion.js';
 import { loadFunnelSessionScope } from './eventFunnelSessionScope.js';
 import { loadTicketSessionScope } from './complexTicketScope.js';
+import { bookingQrReady, complexBookingIdentity, complexBookingResolution, scanSpeakerMap } from './bookingQr.js';
 const defaultCheckinDatabase = supabase;
 
 // A partial or failed list is not evidence that a confirmed attendee has no
@@ -24,10 +25,13 @@ async function readCompleteCheckinRows(query) {
 /**
  * Event QR check-in service.
  *
- * Two token families:
+ * Token families:
  *  - SIMPLE events: one token per booking, stored on `booking.check_in_token`.
- *  - COMPLEX events: one token per (booking, session) the attendee is
- *    registered for, stored in `complex_event_session_checkin.token`.
+ *  - COMPLEX booking QR v1: one per attendee ticket in
+ *    `complex_event_booking_checkin.token`; explicit staff context chooses
+ *    general arrival or session attendance.
+ *  - LEGACY COMPLEX: one per (booking, session), retained in
+ *    `complex_event_session_checkin.token` for existing printed/email codes.
  *
  * Online events / online sessions never get a token (the feature is gated on
  * in-person delivery), so a token simply not existing is the natural guard.
@@ -402,6 +406,26 @@ export async function resolveCheckinToken(token) {
     };
   }
 
+  // New identity is the attendee ticket, independent of the scanning context.
+  // Legacy session codes below remain valid and never change meaning.
+  if (await bookingQrReady(supabase)) {
+    const identity = await complexBookingIdentity(supabase, token);
+    if (identity) {
+      const resolved = await complexBookingResolution(supabase, identity);
+      if (resolved) {
+        resolved.flags = await resolveCheckinFlags({ tenantId: resolved.tenantId,
+          eventId: resolved.event.id, attendeeEmail: resolved.attendee.email });
+        const photos = await getMemberPhotosByEmails([resolved.attendee.email], resolved.tenantId);
+        resolved.attendee.profile_photo_url = photos.get((resolved.attendee.email || '').trim().toLowerCase()) || null;
+        const speakers = await scanSpeakerMap(supabase, resolved.tenantId, resolved.event.id, null, getSpeakersByIds);
+        const email = (resolved.attendee.email || '').trim().toLowerCase();
+        resolved.attendee.isSpeaker = speakers.has(email);
+        resolved.attendee.speakerName = speakers.get(email) || null;
+      }
+      return resolved;
+    }
+  }
+
   // Complex per-session check-in
   const { data: ci } = await supabase
     .from('complex_event_session_checkin')
@@ -512,6 +536,7 @@ export async function resolveCheckinToken(token) {
 export async function markCheckin(token, actorLabel) {
   const resolved = await resolveCheckinToken(token);
   if (!resolved) return { ok: false, reason: 'not_found' };
+  if (resolved.qrIdentity === 'booking') throw Object.assign(new Error('Explicit scan context required'), { status: 400 });
   if (resolved.isOnline) return { ok: false, reason: 'online_event', resolved };
   if (resolved.alreadyCheckedIn) {
     return { ok: true, alreadyCheckedIn: true, resolved };
@@ -559,6 +584,7 @@ export async function markCheckin(token, actorLabel) {
 export async function undoCheckin(token, { reason = null, actorLabel = null } = {}) {
   const resolved = await resolveCheckinToken(token);
   if (!resolved) return { ok: false, reason: 'not_found' };
+  if (resolved.qrIdentity === 'booking') throw Object.assign(new Error('Explicit scan context required'), { status: 400 });
 
   const reversal = {
     checked_in_at: null,

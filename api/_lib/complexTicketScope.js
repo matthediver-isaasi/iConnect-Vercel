@@ -97,9 +97,9 @@ const SCOPE_SESSION_COLUMNS = 'id,title,start_time,end_time,location,is_online,c
  * strict check-in). Non-strict: legacy best effort (null ticket class = all).
  */
 export async function loadTicketSessionScope({
-  db, tenantId = null, eventId, ticketClassId = null, timezone = null, strict = false,
+  db, tenantId = null, eventId, ticketClassId = null, timezone = null, strict = false, allowTicketless = false,
 }) {
-  if (strict && (!db || !tenantId || !eventId || !ticketClassId)) scopeFail();
+  if (strict && (!db || !tenantId || !eventId || (!ticketClassId && !allowTicketless))) scopeFail();
   if (!db || !eventId) return [];
   let ticket = null;
   if (ticketClassId) {

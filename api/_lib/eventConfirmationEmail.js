@@ -5,6 +5,7 @@ import { sendTrackedEventEmail } from './eventEmailDelivery.js';
 import { buildInboxDelivery } from './transactionalInbox.js';
 import { buildIcs, buildEventUid, buildSessionUid } from './icsBuilder.js';
 import { buildQrImageUrl, ensureBookingToken, ensureComplexSessionTokens } from './checkinService.js';
+import { bookingQrReady, ensureComplexBookingToken } from './bookingQr.js';
 import { fetchTrainingAgendaData, applyAgendaPlaceholders } from './trainingAgenda.js';
 import { resolveEventEmailSurvey } from './campaignEventSurvey.js';
 import { trainingReminderTargets, trainingReminderEvent } from './trainingReminderTargets.js';
@@ -240,11 +241,20 @@ function escapeQrText(str) {
 
 // Build entrance-QR HTML appended to in-person booking confirmations.
 // Returns '' when no in-person token applies (e.g. online sessions only).
-async function buildConfirmationQrHtml(event, booking, eventId, options = {}) {
+export async function buildConfirmationQrHtml(event, booking, eventId, options = {}) {
   if (options.strict && !booking?.id) throw new Error('Entrance registration is unavailable');
   if (!booking?.id) return '';
 
   if (event.is_complex) {
+    const db = options.db || supabase;
+    if (await bookingQrReady(db)) {
+      const token = await ensureComplexBookingToken(booking.id, event.tenant_id, { db });
+      return `<div style="font-family:Arial,sans-serif;margin-top:24px;">
+        <h3 style="font-size:16px;text-align:center;">Your entrance QR code</h3>
+        <p style="font-size:13px;text-align:center;">Keep this code for conference arrival and session check-in.</p>
+        ${renderQrCard(buildQrImageUrl(token), 'One ticket code for your conference badge')}
+      </div>`;
+    }
     const complexBooking = {
       id: booking.id,
       event_id: eventId,

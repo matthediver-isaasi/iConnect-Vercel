@@ -75,6 +75,12 @@ export default function EventCheckInDashboard() {
   const [events, setEvents] = useState([]);
   const [selectedEventId, setSelectedEventId] = useState("");
   const [selectedEventType, setSelectedEventType] = useState("simple");
+  const [scanOptions, setScanOptions] = useState(null);
+  const [scanOptionsStatus, setScanOptionsStatus] = useState("idle");
+  const [scanOptionsAttempt, setScanOptionsAttempt] = useState(0);
+  const [scanMode, setScanMode] = useState("arrival");
+  const [scanSessionId, setScanSessionId] = useState("");
+  const scanOptionsSeq = useRef(0);
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(false);
   const [search, setSearch] = useState("");
@@ -97,7 +103,7 @@ export default function EventCheckInDashboard() {
   const [badgeEditTarget, setBadgeEditTarget] = useState(null);
   const capabilitySeq = useRef(0);
   const dashboardRequestSeq = useRef(0);
-  const dashboardScope = `${selectedEventType}:${selectedEventId}:${trackFilter}:${sessionFilter}`;
+  const dashboardScope = `${tenantId || ""}:${selectedEventType}:${selectedEventId}:${scanMode}:${scanSessionId}:${trackFilter}:${sessionFilter}`;
   const dashboardScopeRef = useRef(dashboardScope);
   dashboardScopeRef.current = dashboardScope;
   useEffect(() => () => { dashboardRequestSeq.current += 1; }, []);
@@ -121,6 +127,45 @@ export default function EventCheckInDashboard() {
     });
     return () => { capabilitySeq.current += 1; };
   }, [selectedEventId, selectedEventType, badgeCapabilityAttempt]);
+
+  useEffect(() => {
+    const seq = ++scanOptionsSeq.current;
+    setScanOptions(null);
+    setScanMode("arrival");
+    setScanSessionId("");
+    if (!selectedEventId) {
+      setScanOptionsStatus("idle");
+      return () => { scanOptionsSeq.current += 1; };
+    }
+    setScanOptionsStatus("loading");
+    setData(null);
+    const params = new URLSearchParams({
+      action: "scan-options",
+      eventId: selectedEventId,
+      eventType: selectedEventType,
+    });
+    apiRequest("GET", `/api/admin/event-checkin?${params.toString()}`).then((response) => {
+      if (seq === scanOptionsSeq.current
+        && response.data?.bookingQrV1 === true
+        && response.data?.event?.id === selectedEventId
+        && response.data?.event?.type === selectedEventType) {
+        setScanOptions({ ...response.data, _tenantId: tenantId || null });
+        setScanOptionsStatus("ready");
+      } else if (seq === scanOptionsSeq.current && response.data?.bookingQrV1 === false) {
+        setScanOptions(null);
+        setScanOptionsStatus("legacy");
+      } else if (seq === scanOptionsSeq.current) {
+        setScanOptionsStatus("error");
+      }
+    }).catch(() => {
+      // Older servers intentionally keep the established check-in flow.
+      if (seq === scanOptionsSeq.current) {
+        setScanOptions(null);
+        setScanOptionsStatus("error");
+      }
+    });
+    return () => { scanOptionsSeq.current += 1; };
+  }, [selectedEventId, selectedEventType, tenantId, scanOptionsAttempt]);
 
   useEffect(() => {
     setQrTarget(null);
@@ -150,7 +195,7 @@ export default function EventCheckInDashboard() {
   }, [accessChecked, loadEvents]);
 
   const loadDashboard = useCallback(async ({ background = true, quiet = false } = {}) => {
-    if (!selectedEventId) return;
+    if (!selectedEventId || !["ready", "legacy"].includes(scanOptionsStatus)) return;
     const seq = ++dashboardRequestSeq.current;
     const scope = dashboardScope;
     if (!background) setLoading(true);
@@ -159,8 +204,12 @@ export default function EventCheckInDashboard() {
         eventId: selectedEventId,
         eventType: selectedEventType,
       });
+      if (scanOptionsStatus === "ready") {
+        params.set("scanMode", scanMode);
+        if (scanMode === "session" && scanSessionId) params.set("sessionId", scanSessionId);
+      }
       if (trackFilter !== "all") params.set("trackId", trackFilter);
-      if (sessionFilter !== "all") params.set("sessionId", sessionFilter);
+      if (scanOptionsStatus !== "ready" && sessionFilter !== "all") params.set("sessionId", sessionFilter);
       const res = await apiRequest("GET", `/api/admin/event-checkin?${params.toString()}`);
       if (seq === dashboardRequestSeq.current && scope === dashboardScopeRef.current) setData(res.data);
     } catch (err) {
@@ -170,17 +219,29 @@ export default function EventCheckInDashboard() {
     } finally {
       if (seq === dashboardRequestSeq.current && scope === dashboardScopeRef.current) setLoading(false);
     }
-  }, [selectedEventId, selectedEventType, trackFilter, sessionFilter, dashboardScope, toast]);
+  }, [selectedEventId, selectedEventType, trackFilter, sessionFilter, scanOptionsStatus, scanMode, scanSessionId, dashboardScope, toast]);
 
   useEffect(() => {
-    if (selectedEventId) loadDashboard({ background: false });
+    if (selectedEventId && ["ready", "legacy"].includes(scanOptionsStatus)
+      && (scanOptionsStatus !== "ready" || scanMode !== "session" || scanSessionId)) {
+      loadDashboard({ background: false });
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selectedEventId, selectedEventType, trackFilter, sessionFilter]);
+  }, [selectedEventId, selectedEventType, trackFilter, sessionFilter, scanOptionsStatus, scanMode, scanSessionId, tenantId]);
+
+  useEffect(() => {
+    if (!selectedEventId || scanOptionsStatus !== "ready" || scanMode !== "arrival") return undefined;
+    const poll = () => {
+      if (document.visibilityState === "visible") loadDashboard({ quiet: true });
+    };
+    const timer = setInterval(poll, 5000);
+    return () => clearInterval(timer);
+  }, [selectedEventId, scanOptionsStatus, scanMode, loadDashboard]);
 
   // Reset to the first page whenever the view or search changes.
   useEffect(() => {
     setPage(1);
-  }, [search, statusFilter, trackFilter, sessionFilter, ticketTypeFilter, buddyFilter, badgeFilter, speakerFilter, selectedEventId]);
+  }, [search, statusFilter, trackFilter, sessionFilter, scanMode, scanSessionId, ticketTypeFilter, buddyFilter, badgeFilter, speakerFilter, selectedEventId]);
 
   // Keep the page in range if the list shrinks (e.g. after a deregister or a
   // realtime update reduces how many rows match the current filters).
@@ -289,6 +350,12 @@ export default function EventCheckInDashboard() {
     const ev = events.find((e) => e.id === value);
     setSelectedEventId(value);
     setSelectedEventType(ev?.type || "simple");
+    setDeregisterTarget(null);
+    setReprintTarget(null);
+    setScanOptions(null);
+    setScanOptionsStatus("loading");
+    setScanMode("arrival");
+    setScanSessionId("");
     setTrackFilter("all");
     setSessionFilter("all");
     setTicketTypeFilter([]);
@@ -302,10 +369,20 @@ export default function EventCheckInDashboard() {
   };
 
   const handleMark = async (token) => {
+    if (!["ready", "legacy"].includes(scanOptionsStatus)) return;
+    if (scanOptionsStatus === "ready" && scanMode === "session" && !scanSessionId) return;
+    const actionScope = dashboardScope;
     setBusyToken(token);
     try {
-      await apiRequest("POST", "/api/admin/event-checkin", { action: "mark", token });
-      await loadDashboard();
+      const body = { action: "mark", token };
+      if (scanOptionsStatus === "ready") {
+        body.eventId = selectedEventId;
+        body.eventType = selectedEventType;
+        body.scanMode = scanMode;
+        if (scanMode === "session") body.sessionId = scanSessionId;
+      }
+      await apiRequest("POST", "/api/admin/event-checkin", body);
+      if (actionScope === dashboardScopeRef.current) await loadDashboard();
     } catch (err) {
       toast({ title: "Check-in failed", description: err.message, variant: "destructive" });
     } finally {
@@ -331,12 +408,21 @@ export default function EventCheckInDashboard() {
       toast({ title: "A reason is required", description: "Please enter why you are deregistering this attendee.", variant: "destructive" });
       return;
     }
+    if (!["ready", "legacy"].includes(scanOptionsStatus)) return;
+    const actionScope = dashboardScope;
     setBusyToken(token);
     try {
-      await apiRequest("POST", "/api/admin/event-checkin", { action: "undo", token, reason });
+      const body = { action: "undo", token, reason };
+      if (scanOptionsStatus === "ready") {
+        body.eventId = selectedEventId;
+        body.eventType = selectedEventType;
+        body.scanMode = scanMode;
+        if (scanMode === "session") body.sessionId = scanSessionId;
+      }
+      await apiRequest("POST", "/api/admin/event-checkin", body);
       toast({ title: "Attendee deregistered", description: "Their check-in has been undone." });
       closeDeregister();
-      await loadDashboard();
+      if (actionScope === dashboardScopeRef.current) await loadDashboard();
     } catch (err) {
       toast({ title: "Deregister failed", description: err.message, variant: "destructive" });
     } finally {
@@ -435,6 +521,7 @@ export default function EventCheckInDashboard() {
             onClick={() => {
               dashboardRequestSeq.current += 1;
               setSelectedEventId("");
+              setScanOptionsStatus("idle");
               setData(null);
               setDeregisterTarget(null);
               setReprintTarget(null);
@@ -448,6 +535,68 @@ export default function EventCheckInDashboard() {
           </h2>
         </div>
       )}
+      {selectedEventId && scanOptionsStatus === "loading" && (
+        <div className="rounded-md border px-4 py-3 text-sm text-muted-foreground" role="status">
+          Checking attendance options for this event…
+        </div>
+      )}
+      {selectedEventId && scanOptionsStatus === "error" && (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-950 dark:border-amber-800 dark:bg-amber-950/30 dark:text-amber-100" role="alert" data-testid="scan-options-error">
+          <span>Attendance context could not be verified. Check-in and attendance changes are disabled until retry succeeds.</span>
+          <Button size="sm" variant="outline" onClick={() => setScanOptionsAttempt((attempt) => attempt + 1)} data-testid="button-retry-scan-options">
+            Retry
+          </Button>
+        </div>
+      )}
+      {selectedEventId && scanOptions?.bookingQrV1 === true && (
+        <Card data-testid="card-scan-context">
+          <CardContent className="flex flex-wrap items-end gap-3 pt-5">
+            <div className="min-w-[210px] space-y-1">
+              <Label htmlFor="scan-mode">Attendance context</Label>
+              <Select value={scanMode} onValueChange={(value) => {
+                setScanMode(value);
+                setDeregisterTarget(null);
+                setData(null);
+                setScanSessionId("");
+              }}>
+                <SelectTrigger id="scan-mode" data-testid="select-scan-mode">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="arrival">General arrival</SelectItem>
+                  {scanOptions.modes?.includes("session") && <SelectItem value="session">Session check-in</SelectItem>}
+                </SelectContent>
+              </Select>
+            </div>
+            {scanMode === "session" && (
+              <div className="min-w-[240px] space-y-1">
+                <Label htmlFor="scan-session">Session</Label>
+                <Select value={scanSessionId} onValueChange={(value) => {
+                  setScanSessionId(value);
+                  setDeregisterTarget(null);
+                  setData(null);
+                }}>
+                  <SelectTrigger id="scan-session" data-testid="select-scan-session">
+                    <SelectValue placeholder="Choose a session" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {(scanOptions.sessions || []).map((session) => (
+                      <SelectItem key={session.id} value={session.id}>{session.title}</SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+            )}
+            <p className="pb-2 text-sm text-muted-foreground" role="status">
+              {scanMode === "session"
+                ? (scanOptions.sessions || []).find((session) => session.id === scanSessionId)?.title
+                  ? `Attendance and counts for ${(scanOptions.sessions || []).find((session) => session.id === scanSessionId).title}`
+                  : "Choose a session before checking anyone in."
+                : "Attendance and counts reflect general event arrival."}
+            </p>
+          </CardContent>
+        </Card>
+      )}
       {data && <Card>
         <CardContent className="space-y-4 pt-6">
           {data && (
@@ -455,7 +604,7 @@ export default function EventCheckInDashboard() {
               <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
                 <div className="rounded-md border bg-green-50 px-3 py-2 dark:bg-green-950/30 dark:border-green-900" data-testid="stat-attended">
                   <div className="flex items-center gap-1.5 text-xs font-medium text-green-700 dark:text-green-300">
-                    <CheckCircle2 className="h-3.5 w-3.5" /> Checked in
+                    <CheckCircle2 className="h-3.5 w-3.5" /> {scanMode === "session" ? "Checked into session" : "Checked in"}
                   </div>
                   <div className="mt-0.5 text-2xl font-semibold tabular-nums text-green-700 dark:text-green-200">
                     {filteredAttendedCount}
@@ -471,7 +620,7 @@ export default function EventCheckInDashboard() {
                 </div>
                 <div className="col-span-2 rounded-md border px-3 py-2 sm:col-span-1" data-testid="stat-remaining">
                   <div className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
-                    <Circle className="h-3.5 w-3.5" /> Yet to arrive
+                    <Circle className="h-3.5 w-3.5" /> {scanMode === "session" ? "Remaining in session" : "Yet to arrive"}
                   </div>
                   <div className="mt-0.5 text-2xl font-semibold tabular-nums">
                     {filteredRemaining}
@@ -486,7 +635,7 @@ export default function EventCheckInDashboard() {
                 />
                 <p className="text-xs text-muted-foreground">
                   {filteredTotalCount
-                    ? `${Math.round(filteredPct)}% of registrants checked in`
+                    ? `${Math.round(filteredPct)}% of registrants ${scanMode === "session" ? "checked into this session" : "checked in"}`
                     : "No registrants yet"}
                 </p>
               </div>
@@ -554,7 +703,7 @@ export default function EventCheckInDashboard() {
                 </Select>
               )}
 
-              {selectedEventType === "complex" && data?.sessions?.length > 0 && (
+              {scanOptionsStatus !== "ready" && selectedEventType === "complex" && data?.sessions?.length > 0 && (
                 <Select value={sessionFilter} onValueChange={setSessionFilter}>
                   <SelectTrigger className="w-[200px]" data-testid="select-session">
                     <SelectValue placeholder="All sessions" />
@@ -787,7 +936,7 @@ export default function EventCheckInDashboard() {
                           <Button
                             size="sm"
                             onClick={() => handleMark(a.token)}
-                            disabled={(!!busyToken && busyToken === a.token) || !a.token}
+                            disabled={(!!busyToken && busyToken === a.token) || !a.token || !["ready", "legacy"].includes(scanOptionsStatus)}
                             data-testid={`button-checkin-${a.token}`}
                           >
                             {!!busyToken && busyToken === a.token ? <Loader2 className="h-4 w-4 animate-spin" /> : <CheckCircle2 className="h-4 w-4" />}
@@ -908,7 +1057,7 @@ export default function EventCheckInDashboard() {
             </Button>
             <Button
               onClick={handleDeregister}
-              disabled={!deregisterReason.trim() || busyToken === deregisterTarget?.token}
+              disabled={!deregisterReason.trim() || busyToken === deregisterTarget?.token || !["ready", "legacy"].includes(scanOptionsStatus)}
               data-testid="button-deregister-confirm"
             >
               {busyToken === deregisterTarget?.token ? (

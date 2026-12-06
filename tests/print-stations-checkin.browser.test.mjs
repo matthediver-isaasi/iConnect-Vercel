@@ -117,6 +117,7 @@ async function mount(t, viewport, url, state, context) {
       return route.fulfill({ json: { data: [{ id: EVENT, title: 'Annual Conference', type: 'simple', start_date: '2026-11-30T09:00:00Z' }] } });
     }
     if (u.pathname === '/api/admin/event-checkin') {
+      if (action === 'scan-options') return route.fulfill({ json: { data: { bookingQrV1: false } } });
       if (action === 'print-stations') return route.fulfill({ json: { data: { badgePrinting: state.settings, stations: state.stations } } });
       if (action === 'print-station-qr') {
         const found = state.stations.find(s => `ps_${s.id.slice(0, 8)}` === u.searchParams.get('code'));
@@ -124,7 +125,7 @@ async function mount(t, viewport, url, state, context) {
           ? route.fulfill({ json: { data: { station: found, eventId: EVENT, eventType: 'simple', eventTitle: 'Annual Conference' } } })
           : route.fulfill({ status: 404, json: { error: 'Print Station not found' } });
       }
-      if (action === 'print-job') return route.fulfill({ json: { data: { ...job(state.jobStatus.shift() || 'PRINTED'), stationId: state.lastStation, stationName: state.stations.find(s => s.id === state.lastStation)?.name } } });
+      if (action === 'print-job') return route.fulfill({ json: { data: { ...job(state.jobStatus.shift() || 'PRINTED'), id: u.searchParams.get('jobId') || 'job-1', stationId: state.lastStation, stationName: state.stations.find(s => s.id === state.lastStation)?.name } } });
       if (action === 'print-badge') { state.lastStation = body.printStationId; return route.fulfill({ status: 201, json: { data: job('QUEUED') } }); }
       if (action === 'print-retry' || action === 'print-reprint') {
         state.lastStation = body.printStationId || state.lastStation;

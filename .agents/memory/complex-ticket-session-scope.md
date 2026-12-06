@@ -28,7 +28,8 @@ The owner wants one QR per attendee ticket for complex events, like standard
 events. Staff choose either general arrival or the session being scanned.
 The same printed badge must remain usable throughout the conference; general
 arrival must work without a session for tenants that do not track sessions.
-This is requested product direction, not evidence of implemented support.
+The owner approved implementation of this product direction. It is not evidence
+of database installation, hosted deployment or native rollout.
 
 **Why:** A single badge printed at first arrival should support repeat scans
 across conference sessions without requiring different delegate QR codes.
@@ -37,3 +38,13 @@ across conference sessions without requiring different delegate QR codes.
 distinct arrival and per-session attendance records. Preserve current
 track/day eligibility checks and historical attendance when planning the
 transition from existing session-bound codes.
+
+A successful session scan also establishes general arrival if absent. Arrival
+never implies session attendance, and undo changes only its selected context.
+
+**Why:** The owner accepted this recommendation so a person demonstrably
+attending a session is not reported as never having arrived.
+
+**How to apply:** Commit session attendance and inferred arrival atomically;
+preserve original arrival time/actor on repeat scans and do not backfill an
+invented historical arrival from old session records.

@@ -11,6 +11,7 @@ import {
 } from './printStations.js';
 import { staffRealtimeSession } from './printStaffRealtime.js';
 import { previewBadgeForResolved, printPreviewedBadge } from './badgePrintPreview.js';
+import { bookingQrReady, ensureComplexBookingToken } from './bookingQr.js';
 
 export const CHECKIN_PRINT_GET_ACTIONS = new Set(['print-stations', 'print-station-qr', 'print-job', 'print-realtime-token']);
 export const CHECKIN_PRINT_POST_ACTIONS = new Set(['print-retry', 'print-reprint', 'print-badge', 'print-cancel', 'print-preview']);
@@ -103,6 +104,9 @@ export function createCheckinPrint(dependencies = {}) {
         if (!stationId) throw new PrintError(400, 'Choose a Print Station');
         const resolved = await resolveToken(token);
         if (!resolved || resolved.tenantId !== context.tenantId) throw new PrintError(404, 'Invalid check-in token');
+        if (resolved.type === 'complex' && await bookingQrReady(db())) {
+          await ensureComplexBookingToken(resolved.booking?.id, context.tenantId, { db: db() });
+        }
         const options = { db: db(), context, resolved, attendeeToken: token, printStationId: stationId, actor, req, resolveAttendee,
           env: dependencies.env || process.env, now: now(), render: dependencies.renderBadge };
         if (action === 'print-preview') {

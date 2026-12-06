@@ -19,6 +19,8 @@ import { checkinAnalytics, isAnalyticsRequest, setAnalyticsHeaders } from '../..
 import { createCheckinBadges } from '../../_lib/checkinBadges.js';
 import { listCheckinEvents } from '../../_lib/checkinEventList.js';
 import { requireMobileCheckinDesk, mobileAccessHeaders } from '../../_lib/mobileAccess.js';
+import { createTicketScanning } from '../../_lib/checkinScan.js';
+import { parseScanContext } from '../../_lib/bookingQr.js';
 
 /** Best-effort: badge status must never break the attendance dashboard. */
 async function badgeJobsFor(context, eventType, bookingIds) {
@@ -64,6 +66,9 @@ function sanitizeResolved(resolved) {
   if (!resolved) return null;
   return {
     type: resolved.type,
+    bookingId: resolved.booking?.id || null,
+    qrIdentity: resolved.qrIdentity || (resolved.type === 'complex' ? 'legacy_session' : 'booking'),
+    scanContext: resolved.scanContext || null,
     token: resolved.token,
     attendee: resolved.attendee,
     event: resolved.event
@@ -97,6 +102,13 @@ function sanitizeResolved(resolved) {
   };
 }
 
+const ticketScanning = createTicketScanning({
+  db: supabase, resolveToken: resolveCheckinToken, present: sanitizeResolved, actor: getActorLabel,
+  flags: buildEventCheckinFlagMap, photos: getMemberPhotosByEmails,
+  speakers: getSpeakersByIds,
+  jobs: (context, ids) => badgeJobsFor(context, 'complex', ids), print: checkinPrint,
+});
+
 /** Assert a resolved token belongs to the caller's tenant. */
 function tokenInTenant(resolved, context) {
   return resolved && resolved.tenantId && resolved.tenantId === context.tenantId;
@@ -126,6 +138,7 @@ export default async function handler(req, res) {
       if (CHECKIN_PRINT_GET_ACTIONS.has(action)) {
         return await checkinPrint.handleGet(action, req, res, context);
       }
+      if (await ticketScanning(req, res, context)) return;
 
       const token = (req.query.token || '').toString().trim();
       if (token) {
@@ -156,6 +169,7 @@ export default async function handler(req, res) {
       if (CHECKIN_PRINT_POST_ACTIONS.has(action)) {
         return await checkinPrint.handlePost(action, body, req, res, context);
       }
+      if (await ticketScanning(req, res, context)) return;
       const token = (body.token || '').toString().trim();
       if (!token) return res.status(400).json({ error: 'Missing token' });
 
@@ -173,7 +187,7 @@ export default async function handler(req, res) {
           reason,
           actorLabel: getActorLabel(context),
         });
-        return res.status(200).json({ data: sanitizeResolved(result.resolved) });
+        return res.status(200).json({ data: sanitizeResolved({ ...result.resolved, scanContext: parseScanContext(body) }) });
       }
 
       // default: mark / manual_mark
@@ -191,7 +205,7 @@ export default async function handler(req, res) {
         return res.status(404).json({ error: 'Invalid check-in token' });
       }
       const response = {
-        data: sanitizeResolved(result.resolved),
+        data: sanitizeResolved({ ...result.resolved, scanContext: parseScanContext(body) }),
         alreadyCheckedIn: result.alreadyCheckedIn,
       };
       // Printing is attempted only when the device selected a station, after
@@ -207,6 +221,9 @@ export default async function handler(req, res) {
 
     res.status(405).json({ error: 'Method not allowed' });
   } catch (err) {
+    if ([400, 404, 409, 503].includes(err?.status)) {
+      return res.status(err.status).json({ error: err.message, code: err.code || 'CHECKIN_UNAVAILABLE' });
+    }
     console.error('[event-checkin] Error:', err.message);
     if (err?.code === 'SESSION_UNAVAILABLE') {
       return res.status(503).json({ error: 'Session verification unavailable. Please retry.', code: 'MOBILE_ACCESS_UNAVAILABLE' });

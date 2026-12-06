@@ -1,6 +1,7 @@
 import { useEffect, useState, useCallback, useRef } from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Badge } from "@/components/ui/badge";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { useToast } from "@/components/ui/use-toast";
@@ -60,6 +61,11 @@ export default function EventCheckIn() {
   const [state, setState] = useState("loading"); // loading | ok | idle | unauthenticated | denied | notfound | error
   const [resolved, setResolved] = useState(null);
   const [marking, setMarking] = useState(false);
+  const [scanOptions, setScanOptions] = useState(null);
+  const [scanOptionsStatus, setScanOptionsStatus] = useState("loading");
+  const [scanOptionsAttempt, setScanOptionsAttempt] = useState(0);
+  const [scanMode, setScanMode] = useState(null);
+  const [scanSessionId, setScanSessionId] = useState("");
 
   // Event whose Print Stations this device uses: from the attendee code, a
   // scanned desk QR, or the last event this device checked people in for.
@@ -72,6 +78,11 @@ export default function EventCheckIn() {
   const [pickerOpen, setPickerOpen] = useState(false);
   const [reprintOpen, setReprintOpen] = useState(false);
   const pendingStationCode = useRef(null);
+  const resolveSeq = useRef(0);
+  const scanOptionsSeq = useRef(0);
+  const initializedScanContext = useRef(null);
+  const eventCtxRef = useRef(eventCtx);
+  eventCtxRef.current = eventCtx;
 
   const jobRef = useRef(null);
   jobRef.current = job;
@@ -87,6 +98,11 @@ export default function EventCheckIn() {
     tenantId, eventType: eventCtx?.eventType, eventId: eventCtx?.eventId, onJobSignal: refreshJobFromSignal,
   });
   const { config, station, selectStation } = printing;
+  const scanContextAvailable = scanOptionsStatus === "ready"
+    && scanOptions?.bookingQrV1 === true
+    && scanOptions._tenantId === (tenantId || null)
+    && scanOptions.event?.id === eventCtx?.eventId
+    && scanOptions.event?.type === eventCtx?.eventType;
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
@@ -97,23 +113,112 @@ export default function EventCheckIn() {
     if (!tok && !code) setState("idle");
   }, []);
 
-  const loadToken = useCallback(async (tok) => {
+  const loadToken = useCallback(async (tok, context = null) => {
+    const seq = ++resolveSeq.current;
     setState("loading");
     try {
-      const res = await apiRequest("GET", `/api/admin/event-checkin?token=${encodeURIComponent(tok)}`);
+      const params = new URLSearchParams({ token: tok });
+      if (context) {
+        params.set("eventId", context.eventId);
+        params.set("eventType", context.eventType);
+        params.set("scanMode", context.scanMode);
+        if (context.scanMode === "session") params.set("sessionId", context.sessionId);
+      }
+      const res = await apiRequest("GET", `/api/admin/event-checkin?${params.toString()}`);
+      if (seq !== resolveSeq.current) return;
       setResolved(res.data);
       setJob(normalizePrintJob(res.data?.print?.latestJob));
-      if (res.data?.event?.id) {
+      if (res.data?.event?.id && !eventCtxRef.current) {
         setEventCtx({ eventId: res.data.event.id, eventType: res.data.type === "complex" ? "complex" : "simple", title: res.data.event.title });
+      }
+      if (context) {
+        setScanMode(context.scanMode);
+        setScanSessionId(context.sessionId || "");
       }
       setState("ok");
     } catch (err) {
+      if (seq !== resolveSeq.current) return;
       if (err.status === 401) setState("unauthenticated");
       else if (err.status === 403) setState("denied");
       else if (err.status === 404) setState("notfound");
       else setState("error");
     }
   }, []);
+
+  useEffect(() => {
+    setScanOptions(null);
+    setScanOptionsStatus("loading");
+    setScanMode(null);
+    setScanSessionId("");
+  }, [tenantId]);
+
+  useEffect(() => {
+    const seq = ++scanOptionsSeq.current;
+    if (!token || !resolved) {
+      setScanOptionsStatus("idle");
+      return () => { scanOptionsSeq.current += 1; };
+    }
+    if (!eventCtx) {
+      setScanOptionsStatus("error");
+      return () => { scanOptionsSeq.current += 1; };
+    }
+    setScanOptionsStatus("loading");
+    const params = new URLSearchParams({
+      action: "scan-options",
+      eventType: eventCtx.eventType,
+      eventId: eventCtx.eventId,
+    });
+    apiRequest("GET", `/api/admin/event-checkin?${params.toString()}`).then((response) => {
+      if (seq === scanOptionsSeq.current
+        && response.data?.bookingQrV1 === true
+        && response.data?.event?.id === eventCtx.eventId
+        && response.data?.event?.type === eventCtx.eventType) {
+        setScanOptions({ ...response.data, _tenantId: tenantId || null });
+        setScanOptionsStatus("ready");
+        const contextKey = `${tenantId || "tenant"}:${eventCtx.eventType}:${eventCtx.eventId}:${token}`;
+        if (initializedScanContext.current !== contextKey) {
+          initializedScanContext.current = contextKey;
+          if (resolved.session?.id) {
+            setScanMode("session");
+            setScanSessionId(resolved.session.id);
+            try {
+              sessionStorage.setItem(`event-scan-context:${tenantId || "tenant"}:${eventCtx.eventType}:${eventCtx.eventId}`, JSON.stringify({ mode: "session", sessionId: resolved.session.id }));
+            } catch { /* Session context remains in memory if browser storage is unavailable. */ }
+          } else {
+            let saved = null;
+            try {
+              saved = JSON.parse(sessionStorage.getItem(`event-scan-context:${tenantId || "tenant"}:${eventCtx.eventType}:${eventCtx.eventId}`) || "null");
+            } catch { /* Keep the safe arrival default when storage is unavailable. */ }
+            if (saved?.mode === "session") {
+              setScanMode("session");
+              setScanSessionId(saved.sessionId || "");
+              if (saved.sessionId && response.data.sessions?.some((session) => session.id === saved.sessionId)) {
+                loadToken(token, { ...eventCtx, scanMode: "session", sessionId: saved.sessionId });
+              }
+            } else {
+              setScanMode("arrival");
+              setScanSessionId("");
+              if (resolved.scanContext?.mode !== "arrival") {
+                loadToken(token, { ...eventCtx, scanMode: "arrival" });
+              }
+            }
+          }
+        }
+      } else if (seq === scanOptionsSeq.current && response.data?.bookingQrV1 === false) {
+        setScanOptions(null);
+        setScanOptionsStatus("legacy");
+      } else if (seq === scanOptionsSeq.current) {
+        setScanOptions(null);
+        setScanOptionsStatus("error");
+      }
+    }).catch(() => {
+      if (seq === scanOptionsSeq.current) {
+        setScanOptions(null);
+        setScanOptionsStatus("error");
+      }
+    });
+    return () => { scanOptionsSeq.current += 1; };
+  }, [token, resolved, eventCtx, tenantId, loadToken, scanOptionsAttempt]);
 
   // Desk QR (?station=<code>): selects that station for this device. The
   // lookup runs with the staff session, so signed-out or unauthorised users
@@ -197,15 +302,29 @@ export default function EventCheckIn() {
     return () => { cancelled = true; clearTimeout(timer); };
   }, [job, printing.live]);
 
-  const gate = checkinGate({ state: printing.state === "idle" ? "ready" : printing.state, config, station });
+  const gate = scanContextAvailable && scanMode === "session" && scanSessionId
+    ? "ok"
+    : checkinGate({ state: printing.state === "idle" ? "ready" : printing.state, config, station });
 
   const handleMark = async () => {
     if (gate !== "ok") return;
+    if (!["ready", "legacy"].includes(scanOptionsStatus)) return;
+    if (scanOptionsStatus === "ready" && !scanContextAvailable) return;
+    if (scanContextAvailable && scanMode === "session" && !scanSessionId) return;
+    if (state !== "ok") return;
+    const requestResolveSeq = resolveSeq.current;
     setMarking(true);
     try {
       const body = { action: "mark", token };
+      if (scanOptionsStatus === "ready") {
+        body.eventId = eventCtx.eventId;
+        body.eventType = eventCtx.eventType;
+        body.scanMode = scanMode || "arrival";
+        if (body.scanMode === "session") body.sessionId = scanSessionId;
+      }
       if (config?.settings.enabled && station) body.printStationId = station.id;
       const res = await apiRequest("POST", "/api/admin/event-checkin", body);
+      if (requestResolveSeq !== resolveSeq.current) return;
       setResolved(res.data);
       setJustMarked(!res.alreadyCheckedIn);
       const print = normalizeCheckinPrint(res.print);
@@ -274,6 +393,20 @@ export default function EventCheckIn() {
 
         {state !== "unauthenticated" && state !== "denied" && stationPanel}
 
+        {token && resolved && scanOptionsStatus === "loading" && (
+          <div className="rounded-md border px-4 py-3 text-sm text-muted-foreground" role="status" data-testid="scan-options-loading">
+            Verifying attendance context…
+          </div>
+        )}
+        {token && resolved && scanOptionsStatus === "error" && (
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-950 dark:border-amber-800 dark:bg-amber-950/30 dark:text-amber-100" role="alert" data-testid="scan-options-error">
+            <span>Attendance context could not be verified. Marking attendance is disabled until retry succeeds.</span>
+            <Button size="sm" variant="outline" onClick={() => setScanOptionsAttempt((attempt) => attempt + 1)} data-testid="button-retry-scan-options">
+              Retry
+            </Button>
+          </div>
+        )}
+
         {state === "idle" && (
           <Card data-testid="card-idle">
             <CardContent className="py-8 text-center space-y-2">
@@ -337,7 +470,18 @@ export default function EventCheckIn() {
             <CardContent className="py-8 text-center space-y-3">
               <XCircle className="h-8 w-8 mx-auto text-destructive" />
               <p className="text-sm text-muted-foreground">Something went wrong loading this code.</p>
-              <Button variant="outline" onClick={() => token && loadToken(token)} data-testid="button-retry">Retry</Button>
+              <Button
+                variant="outline"
+                onClick={() => token && loadToken(token, scanContextAvailable ? {
+                  ...eventCtx,
+                  scanMode: scanMode || "arrival",
+                  sessionId: scanMode === "session" ? scanSessionId : undefined,
+                } : null)}
+                disabled={scanContextAvailable && scanMode === "session" && !scanSessionId}
+                data-testid="button-retry"
+              >
+                Retry
+              </Button>
             </CardContent>
           </Card>
         )}
@@ -486,6 +630,70 @@ export default function EventCheckIn() {
               </CardTitle>
             </CardHeader>
             <CardContent className="space-y-4">
+              {scanContextAvailable && (
+                <div className="rounded-md border bg-muted/30 p-3 space-y-3" data-testid="card-scan-context">
+                  <div>
+                    <div className="text-sm font-medium">Attendance context</div>
+                    <p className="text-xs text-muted-foreground">
+                      Choose exactly what this scan records. This selection stays active for the desk.
+                    </p>
+                  </div>
+                  <div className="grid gap-3 sm:grid-cols-2">
+                    <Select
+                      value={scanMode || "arrival"}
+                      onValueChange={(value) => {
+                        const key = `event-scan-context:${tenantId || "tenant"}:${eventCtx.eventType}:${eventCtx.eventId}`;
+                        if (value === "arrival") {
+                          setScanMode("arrival");
+                          setScanSessionId("");
+                          try { sessionStorage.setItem(key, JSON.stringify({ mode: "arrival", sessionId: null })); } catch { /* Optional persistence. */ }
+                          loadToken(token, { ...eventCtx, scanMode: "arrival" });
+                        } else {
+                          resolveSeq.current += 1;
+                          setScanMode("session");
+                          setScanSessionId("");
+                          try { sessionStorage.setItem(key, JSON.stringify({ mode: "session", sessionId: null })); } catch { /* Optional persistence. */ }
+                        }
+                      }}
+                    >
+                      <SelectTrigger aria-label="Attendance context" data-testid="select-scan-mode">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="arrival">General arrival</SelectItem>
+                        {scanOptions.modes?.includes("session") && <SelectItem value="session">Session check-in</SelectItem>}
+                      </SelectContent>
+                    </Select>
+                    {scanMode === "session" && (
+                      <Select
+                        value={scanSessionId}
+                        onValueChange={(sessionId) => {
+                          setScanSessionId(sessionId);
+                          try {
+                            sessionStorage.setItem(`event-scan-context:${tenantId || "tenant"}:${eventCtx.eventType}:${eventCtx.eventId}`, JSON.stringify({ mode: "session", sessionId }));
+                          } catch { /* Optional persistence. */ }
+                          loadToken(token, { ...eventCtx, scanMode: "session", sessionId });
+                        }}
+                      >
+                        <SelectTrigger aria-label="Session" data-testid="select-scan-session">
+                          <SelectValue placeholder="Choose a session" />
+                        </SelectTrigger>
+                        <SelectContent>
+                          {resolved.session?.id && !scanOptions.sessions?.some((session) => session.id === resolved.session.id) && (
+                            <SelectItem value={resolved.session.id}>{resolved.session.title} (original ticket context)</SelectItem>
+                          )}
+                          {(scanOptions.sessions || []).map((session) => (
+                            <SelectItem key={session.id} value={session.id}>{session.title}</SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                    )}
+                  </div>
+                  {scanMode === "session" && !scanSessionId && (
+                    <p className="text-sm text-muted-foreground" role="status">Choose a session before marking attendance.</p>
+                  )}
+                </div>
+              )}
               <div className="space-y-2 text-sm">
                 {resolved.attendee?.email && (
                   <div className="text-muted-foreground" data-testid="text-attendee-email">{resolved.attendee.email}</div>
@@ -553,11 +761,19 @@ export default function EventCheckIn() {
                       <Button size="sm" variant="outline" className="bg-background" onClick={() => printing.reload()} data-testid="button-reload-print-settings">Try again</Button>
                     </div>
                   )}
-                  <Button className="w-full" size="lg" onClick={handleMark} disabled={marking || gate !== "ok"} data-testid="button-mark-attended">
+                  <Button
+                    className="w-full"
+                    size="lg"
+                    onClick={handleMark}
+                    disabled={marking || state !== "ok" || gate !== "ok" || !["ready", "legacy"].includes(scanOptionsStatus)
+                      || (scanOptionsStatus === "ready" && !scanContextAvailable)
+                      || (scanContextAvailable && scanMode === "session" && !scanSessionId)}
+                    data-testid="button-mark-attended"
+                  >
                     {marking || gate === "loading" ? <Loader2 className="h-4 w-4 animate-spin" /> : <CheckCircle2 className="h-4 w-4" />}
                     Mark attended
                   </Button>
-                  {config?.settings.enabled && station && config.settings.trigger === "automatic" && (
+                  {config?.settings.enabled && station && config.settings.trigger === "automatic" && (!scanContextAvailable || scanMode !== "session") && (
                     <p className="text-center text-xs text-muted-foreground" data-testid="text-auto-print-hint">
                       <Printer className="inline h-3 w-3 mr-1" />Badge prints automatically at {station.name}.
                     </p>

@@ -1,3 +1,4 @@
+import { bookingQrReady } from './bookingQr.js';
 // Server-side badge field resolution for a real attendee. Reads only what the
 // template needs (requiredBadgeFields) and always scopes reads to the tenant.
 // Preview never creates check-in tokens: a missing token yields a clearly
@@ -184,8 +185,9 @@ export async function resolveBadgeFieldsForAttendee({ db, tenantId, kind, bookin
     qr_code: async () => {
       let token = kind === 'simple' ? booking.check_in_token : null;
       if (kind === 'complex') {
-        const rows = await one(db.from('complex_event_session_checkin').select('token')
-          .eq('tenant_id', tenantId).eq('booking_id', booking.id).order('id').limit(1), 'check-in tokens');
+        const unified = await bookingQrReady(db);
+        const rows = await one(db.from(unified ? 'complex_event_booking_checkin' : 'complex_event_session_checkin').select('token')
+          .eq('tenant_id', tenantId).eq('booking_id', booking.id).order(unified ? 'booking_id' : 'id').limit(1), 'check-in tokens');
         token = rows?.[0]?.token || null;
       }
       if (!token) {

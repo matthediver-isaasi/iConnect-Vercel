@@ -95,6 +95,9 @@ test("dashboard QR displays each existing token without marking attendance", asy
           if (url.searchParams.get("action") === "badge-capabilities") return route.fulfill({
             json: { data: { attendeeBadgesV1: true, canManage: true } },
           });
+          if (url.searchParams.get("action") === "scan-options") return route.fulfill({
+            json: { data: { bookingQrV1: false } },
+          });
           const complex = url.searchParams.get("eventType") === "complex";
           const person = { bookingId: "fixture-booking", first_name: "Sam", last_name: "Fixture", email: "sam@example.invalid", booking_reference: "TEST-123", badge: false };
           const response = { json: { data: { attendees: complex ? [

@@ -2301,3 +2301,17 @@ mtime_ms = 1796507404607
 storage_uri = "gcs://replit-rams-assets-picard/rams/assets/repl:51721687-13aa-4a89-b774-fd4b2602af8d/521905a8-0623-4ec7-891a-923541e5b173/f7bdc9af-f787-4e0c-ba32-48d82a449da4"
 storage_version_token = "1796507561971032"
 content_type = "text/markdown"
+
+[[outputs]]
+id = "LFoKCwmwKXqhVJK1rPqDI"
+uri = "file://mobile/SINGLE-TICKET-QR.md"
+type = "text"
+title = "Mobile agent: completed single-ticket QR handoff"
+description = "Final API fields, arrival/session scan requests, capability gating, badge behaviour and acceptance checks. Awaiting database installation and backend deployment."
+logical_id = "2d16fc62-0eb6-4db7-a286-819389645922"
+content_hash = "sha256:4026ed02e3b1b40348594c6486c0716b358dd867a927e6b38279f07d97a62af5"
+size = 6722
+mtime_ms = 1796551356081
+storage_uri = "gcs://replit-rams-assets-picard/rams/assets/repl:51721687-13aa-4a89-b774-fd4b2602af8d/2d16fc62-0eb6-4db7-a286-819389645922/06796541-6868-428f-9909-b572d5c4efbd"
+storage_version_token = "1796551545857833"
+content_type = "text/markdown"
