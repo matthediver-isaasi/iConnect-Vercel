@@ -1740,6 +1740,7 @@ useEffect(() => {
   adminPages.push("ComplimentaryMembershipReport");
   adminPages.push("BadgeTemplates");
   adminPages.push("PrintStations");
+  adminPages.push("EventAnnouncements");
   const bareLayoutPages = [];
 
   // Note: hasAdminNavAccess() removed - admin navigation visibility is now determined
@@ -1870,6 +1871,7 @@ useEffect(() => {
     'ComplimentaryMembershipReport': 'page_admin_ComplimentaryMembershipReport',
     'BadgeTemplates': 'events.badge-templates',
     'PrintStations': 'events.print-stations',
+    'EventAnnouncements': 'events.announcements',
     'EventBudgetReport': 'page_admin_EventBudgetReport',
     'SurveyReports': 'page_admin_SurveyReports',
     'OrganisationEngagementReport': 'reports.org-engagement',

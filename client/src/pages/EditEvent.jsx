@@ -12,6 +12,7 @@ import { deriveTrainingAgendaBounds } from "@shared/trainingAgendaBounds.js";
 import PublicTicketMemberDiagnostics from "@/components/events/PublicTicketMemberDiagnostics";
 import { ticketMemberPolicy, updateTicketMemberField, validateTicketMemberPolicies } from "@/utils/publicTicketMembers";
 import { useState, useEffect, useMemo, useRef } from "react";
+import EventAnnouncementsLink from "@/components/events/EventAnnouncementsLink";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -2294,6 +2295,7 @@ export default function EditEvent() {
               )}
             </div>
           </div>
+          {eventId && <EventAnnouncementsLink eventType="simple" eventId={eventId} />}
           {eventId && (
             <Button
               type="button"

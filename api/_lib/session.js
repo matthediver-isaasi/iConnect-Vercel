@@ -159,7 +159,7 @@ async function readSession(req) {
   if (signedSessionId) {
     sessionId = unsignSessionId(signedSessionId);
     if (!sessionId) {
-      console.log('[Session] Invalid session signature for:', signedSessionId.substring(0, 20));
+      console.log('[Session] Invalid session signature');
       return null;
     }
   } else {
@@ -175,7 +175,7 @@ async function readSession(req) {
     return null;
   }
   
-  console.log('[Session] getSession: Looking up session:', sessionId.substring(0, 8), viaBearer ? '(bearer)' : '(cookie)');
+  console.log('[Session] getSession: Looking up session', viaBearer ? '(bearer)' : '(cookie)');
   
   try {
     const { data, error } = await supabase
@@ -314,7 +314,7 @@ export async function createSession(res, sessionData, options = {}) {
         throw replaceError;
       }
     }
-    console.log('[Session] createSession: Session inserted into database:', sessionId.substring(0, 8));
+    console.log('[Session] createSession: Session inserted into database');
     
     // Sign the cookie value like Express does
     const signedId = signSessionId(sessionId);
@@ -412,7 +412,7 @@ export async function createBearerSession(sessionData, options = {}) {
       return null;
     }
 
-    console.log('[Session] createBearerSession: Bearer token issued:', token.substring(0, 8), 'userType:', fencedSessionData?.userType);
+    console.log('[Session] createBearerSession: Bearer session issued; userType:', fencedSessionData?.userType);
     return { token, expiresAt: expire.toISOString() };
   } catch (err) {
     console.error('[Session] createBearerSession error:', err);
@@ -449,7 +449,7 @@ export async function revokeBearerSession(req) {
     }
 
     await supabase.from('session').delete().eq('sid', token);
-    console.log('[Session] revokeBearerSession: Bearer token revoked:', token.substring(0, 8));
+    console.log('[Session] revokeBearerSession: Bearer session revoked');
     return true;
   } catch (err) {
     console.error('[Session] revokeBearerSession error:', err);
@@ -464,7 +464,7 @@ export async function updateSession(sessionId, sessionData) {
   }
 
   console.log('[Session] updateSession called:', {
-    sessionId: sessionId.substring(0, 8),
+    hasSession: Boolean(sessionId),
     userType: sessionData?.userType,
     memberId: sessionData?.memberId,
     preservedTenantUserId: sessionData?.preservedTenantUserId,
@@ -538,7 +538,7 @@ export async function updateSession(sessionId, sessionData) {
     sessObject.cookie.expires = expire.toISOString();
     
     console.log('[Session] updateSession: Writing to DB:', {
-      sessionId: sessionId.substring(0, 8),
+      hasSession: Boolean(sessionId),
       newUserType: sessObject.userType,
       newMemberId: sessObject.memberId,
       newPreservedTenantUserId: sessObject.preservedTenantUserId
@@ -580,7 +580,7 @@ export async function updateSession(sessionId, sessionData) {
     const updateSuccessful = userTypePersisted && preservedIdPersisted;
     
     console.log('[Session] updateSession: Verification read:', {
-      sessionId: sessionId.substring(0, 8),
+      hasSession: Boolean(sessionId),
       verifiedUserType: verifiedSess?.userType,
       expectedUserType: fencedSessionData?.userType,
       verifiedPreservedTenantUserId: verifiedSess?.preservedTenantUserId,
@@ -836,7 +836,7 @@ async function readSessionMember(req, existingSession) {
   
   console.log('[Session] getSessionMember called, session data:', JSON.stringify({
     hasSession: !!session,
-    sessionId: session?.id?.substring(0, 8),
+    hasSessionId: Boolean(session?.id),
     userType: session?.data?.userType,
     memberId: session?.data?.memberId,
     preservedTenantUserId: session?.data?.preservedTenantUserId,
@@ -927,7 +927,7 @@ async function readSessionTenantUser(req, existingSession) {
   
   console.log('[Session] getSessionTenantUser called, session data:', JSON.stringify({
     hasSession: !!session,
-    sessionId: session?.id?.substring(0, 8),
+    hasSessionId: Boolean(session?.id),
     userType: session?.data?.userType,
     tenantUserId: session?.data?.tenantUserId,
     preservedTenantUserId: session?.data?.preservedTenantUserId,
@@ -1202,7 +1202,7 @@ export async function invalidateMemberSessions(memberId) {
       
       console.log('[Session] Sample of all sessions in table:', 
         allSessions?.map(s => ({
-          sid: s.sid?.substring(0, 8) + '...',
+          hasSessionId: Boolean(s.sid),
           memberId: (typeof s.sess === 'string' ? JSON.parse(s.sess) : s.sess)?.memberId
         }))
       );

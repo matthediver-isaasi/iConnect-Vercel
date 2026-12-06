@@ -18,6 +18,7 @@ import { ticketMemberPolicy, updateTicketMemberField, validateTicketMemberPolici
 import { useState, useEffect, useMemo, useRef, useCallback } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useLocation } from "react-router-dom";
+import EventAnnouncementsLink from "@/components/events/EventAnnouncementsLink";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -2669,6 +2670,7 @@ export default function CreateComplexEvent() {
             </h1>
           </div>
           <div className="flex flex-wrap gap-2">
+            {isEditMode && <EventAnnouncementsLink eventType="complex" eventId={editId} />}
             {(saving || checkingClashes) && (
               <span role="status" aria-live="polite" className="self-center text-sm text-slate-600" data-testid="save-progress">
                 {checkingClashes ? "Checking for clashes…" : saveProgress}

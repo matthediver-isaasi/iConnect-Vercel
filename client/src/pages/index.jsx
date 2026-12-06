@@ -361,6 +361,7 @@ const CanvasLinksManager = lazy(() => import("./CanvasLinksManager"));
 import EventCheckIn from "./EventCheckIn";
 import EventCheckInDashboard from "./EventCheckInDashboard";
 import EventsMessaging from "./EventsMessaging";
+import EventAnnouncements from "./EventAnnouncements";
 
 const EventRegistrationReport = lazy(() => import("./EventRegistrationReport"));
 const PublicInvoicePoReport = lazy(() => import("./PublicInvoicePoReport"));
@@ -887,6 +888,7 @@ const PAGES = {
     EventCheckIn: EventCheckIn,
     EventCheckInDashboard: EventCheckInDashboard,
     EventsMessaging: EventsMessaging,
+    EventAnnouncements: EventAnnouncements,
     SalesDashboard: Sales,
     SalesPipeline: Sales,
     SalesOpportunities: Sales,
@@ -1492,6 +1494,7 @@ function PagesContent() {
                 <Route path="/EventCheckIn" element={<EventCheckIn />} />
                 <Route path="/EventCheckInDashboard" element={<EventCheckInDashboard />} />
                 <Route path="/EventsMessaging" element={<EventsMessaging />} />
+                <Route path="/EventAnnouncements" element={<EventAnnouncements />} />
                 
                 <Route path="/CreateComplexEvent" element={<CreateComplexEvent />} />
                 <Route path="/PublicComplexEvents" element={<PublicComplexEvents />} />

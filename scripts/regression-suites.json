@@ -1,4 +1,5 @@
 {
+  "event-announcements": "node --test api/_lib/eventAnnouncements.test.mjs supabase/migrations/202712250001_event_announcements.test.mjs scripts/migrationConflictCodes.test.mjs",
   "single-ticket-qr": "node --test api/_lib/bookingQr.test.mjs api/_lib/bookingQrOutput.test.mjs api/_lib/conference.test.mjs shared/complexTicketSessionScope.test.mjs api/_lib/checkinPrintDispatch.test.mjs api/_lib/badgeTemplatesApi.test.mjs api/_lib/checkinAnalytics.test.mjs api/_lib/eventFunnelCheckins.test.mjs supabase/migrations/202712220001_complex_booking_qr.test.mjs scripts/migrationConflictCodes.test.mjs",
   "funnel-booking-progress": "node --test client/src/lib/eventFunnelBookingProgress.test.mjs client/src/lib/eventFunnelInvoiceProgress.test.mjs",
   "event-messaging": "node --test api/_lib/eventMessaging.test.mjs api/_lib/eventMessagingAvatars.test.mjs api/_lib/mobileAccess.test.mjs supabase/migrations/202712210001_event_messaging.test.mjs supabase/migrations/202712220002_event_messaging_saved_answers.test.mjs supabase/migrations/202712230001_event_messaging_end_chat.test.mjs scripts/migrationConflictCodes.test.mjs",

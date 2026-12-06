@@ -2343,3 +2343,17 @@ mtime_ms = 1796563147215
 storage_uri = "gcs://replit-rams-assets-picard/rams/assets/repl:51721687-13aa-4a89-b774-fd4b2602af8d/16ccb63f-1591-4300-9ef3-dbbbfe1820ec/fce4fb98-5db4-4576-bc5e-28716a42ab97"
 storage_version_token = "1796563217219029"
 content_type = "text/markdown"
+
+[[outputs]]
+id = "pMUs4C8I--K5d2n5y3igR"
+uri = "file://mobile/EVENT-ANNOUNCEMENTS.md"
+type = "text"
+title = "Mobile event-announcement handoff"
+description = "Exact API, capability gates, consent and push-tap contract for the separate mobile app. Source is locally tested; deployment, migration and push activation remain pending."
+logical_id = "6b0dc410-0590-4407-8eda-9e089932e2c2"
+content_hash = "sha256:1b766afe108a7f58ba26228126e22c6440d18112fb215a7c607c51a3fdf28970"
+size = 7285
+mtime_ms = 1796570483605
+storage_uri = "gcs://replit-rams-assets-picard/rams/assets/repl:51721687-13aa-4a89-b774-fd4b2602af8d/6b0dc410-0590-4407-8eda-9e089932e2c2/6455aa6a-26da-4288-9646-55f9e0fc47ae"
+storage_version_token = "1796570493778605"
+content_type = "text/markdown"

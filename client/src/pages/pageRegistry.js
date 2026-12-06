@@ -23,6 +23,7 @@ export const PAGE_NAMES = [
   "MyTickets",
   "EventSettings",
   "EventsMessaging",
+  "EventAnnouncements",
   "Bookings",
   "TourManagement",
   "History",

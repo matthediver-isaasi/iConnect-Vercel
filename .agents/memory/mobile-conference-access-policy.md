@@ -74,3 +74,25 @@ every staff account.
 **How to apply:** Resolve only verified current identity/member relationships,
 retain member access restrictions and event-attendee ownership, and keep staff
 and delegate permissions independent.
+
+## Event announcements and push
+
+Announcements are a separate, manual parent-event channel, not private-chat
+broadcasts or marketing. Sending requires an explicit grant; ordinary team,
+administrator or Check-In status must not imply broadcast authority. Audiences
+follow confirmed attendee ownership, not purchaser identity, with historical
+announcements available to newly eligible delegates.
+
+Push is optional, explicitly opted in for the current account/tenant/session,
+and must carry only a generic signal, never private event or message content.
+The existing native Expo project is authoritative. Do not replace it or
+interpret a public project ID as a sender credential.
+
+**Why:** The owner's announcement brief requires an independent inbox-only
+rollout and separately approved push/native activation.
+
+**How to apply:** Require literal scoped capability flags, durable consent,
+revocation and worker readiness before enabling registration. Keep migrations,
+credentials, deployments, real sends and native builds separately approved.
+Provider acceptance is not delivery/read; uncertain Expo submissions must not
+be blindly resent because Expo offers no publication idempotency key.
