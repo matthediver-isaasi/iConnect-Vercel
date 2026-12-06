@@ -53,7 +53,7 @@ BEGIN
     RAISE EXCEPTION 'Ticket QR is unavailable' USING ERRCODE='PT409';
   END IF;
   INSERT INTO public.complex_event_booking_checkin(booking_id,tenant_id,complex_event_id,token)
-    VALUES(b.id,p_tenant,b.event_id,encode(public.gen_random_bytes(24),'hex'))
+    VALUES(b.id,p_tenant,b.event_id,encode(extensions.gen_random_bytes(24),'hex'))
     ON CONFLICT(booking_id) DO NOTHING;
   SELECT token INTO STRICT v_token FROM public.complex_event_booking_checkin
     WHERE booking_id=b.id AND tenant_id=p_tenant AND complex_event_id=b.event_id;
@@ -108,8 +108,11 @@ BEGIN
       RAISE EXCEPTION 'In-person session not found' USING ERRCODE='P0002';
     END IF;
     IF b.ticket_class_id IS NOT NULL AND p_operation='mark' THEN
+      IF b.ticket_class_id::text !~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' THEN
+        RAISE EXCEPTION 'Ticket class unavailable' USING ERRCODE='PT409';
+      END IF;
       SELECT * INTO t FROM public.complex_event_ticket_class
-        WHERE id=b.ticket_class_id AND tenant_id=p_tenant AND complex_event_id=p_event FOR SHARE;
+        WHERE id=b.ticket_class_id::uuid AND tenant_id=p_tenant AND complex_event_id=p_event FOR SHARE;
       IF NOT FOUND THEN RAISE EXCEPTION 'Ticket class unavailable' USING ERRCODE='PT409'; END IF;
       SELECT coalesce(array_agg(DISTINCT id),ARRAY[]::text[]) INTO v_links FROM (
         SELECT s.complex_event_track_id::text id WHERE s.complex_event_track_id IS NOT NULL
@@ -137,7 +140,7 @@ BEGIN
   -- Preserve issued codes if QR-on-confirmation is subsequently disabled.
   -- This toggle controls display/preparation, not the validity of printed badges.
   INSERT INTO public.complex_event_booking_checkin(booking_id,tenant_id,complex_event_id,token)
-    VALUES(b.id,p_tenant,p_event,encode(public.gen_random_bytes(24),'hex'))
+    VALUES(b.id,p_tenant,p_event,encode(extensions.gen_random_bytes(24),'hex'))
     ON CONFLICT(booking_id) DO NOTHING;
   SELECT * INTO STRICT a FROM public.complex_event_booking_checkin WHERE booking_id=b.id;
   IF p_mode='arrival' THEN
@@ -154,7 +157,7 @@ BEGIN
     v_already:=c.checked_in_at IS NOT NULL;
     IF p_operation='mark' THEN
       INSERT INTO public.complex_event_session_checkin(tenant_id,complex_event_id,booking_id,session_id,token,checked_in_at,checked_in_by)
-        VALUES(p_tenant,p_event,b.id,p_session,encode(public.gen_random_bytes(24),'hex'),v_now,p_actor)
+        VALUES(p_tenant,p_event,b.id,p_session,encode(extensions.gen_random_bytes(24),'hex'),v_now,p_actor)
         ON CONFLICT(booking_id,session_id) DO UPDATE
           SET checked_in_at=EXCLUDED.checked_in_at,checked_in_by=EXCLUDED.checked_in_by
           WHERE complex_event_session_checkin.checked_in_at IS NULL;

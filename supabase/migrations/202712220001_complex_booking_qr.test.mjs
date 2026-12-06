@@ -22,12 +22,14 @@ test('PostgreSQL: immutable booking QR, atomic arrival/session attendance, scope
     run('initdb', ['-D', h.data, '-A', 'trust', '-U', 'postgres']);
     run('pg_ctl', ['-D', h.data, '-l', path.join(h.root, 'postgres.log'),
       '-o', `-F -k ${h.socket} -c listen_addresses= -p ${h.port}`, '-w', 'start']); started = true;
-    sql(`CREATE EXTENSION pgcrypto;
+    sql(`CREATE SCHEMA extensions; CREATE EXTENSION pgcrypto WITH SCHEMA extensions;
       CREATE ROLE anon; CREATE ROLE authenticated; CREATE ROLE service_role BYPASSRLS;
+      ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT ALL ON TABLES TO anon,authenticated,service_role;
+      ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT EXECUTE ON FUNCTIONS TO anon,authenticated,service_role;
       CREATE TABLE complex_event(id uuid PRIMARY KEY,tenant_id uuid,is_online boolean,qr_on_confirmation boolean,timezone text);
       CREATE TABLE complex_event_ticket_class(id uuid PRIMARY KEY,tenant_id uuid,complex_event_id uuid,
         all_tracks boolean,linked_track_ids jsonb,all_days boolean,valid_days jsonb);
-      CREATE TABLE complex_event_booking(id uuid PRIMARY KEY,tenant_id uuid,event_id uuid,ticket_class_id uuid,status text);
+      CREATE TABLE complex_event_booking(id uuid PRIMARY KEY,tenant_id uuid,event_id uuid,ticket_class_id text,status text);
       CREATE TABLE complex_event_session(id uuid PRIMARY KEY,tenant_id uuid,complex_event_id uuid,complex_event_track_id uuid,
         is_online boolean,start_time timestamptz);
       CREATE TABLE complex_event_session_track(complex_event_session_id uuid,complex_event_track_id uuid);
@@ -124,6 +126,10 @@ test('PostgreSQL: immutable booking QR, atomic arrival/session attendance, scope
       }
     }
     const beforeCancelled = await snapshot();
+    await c.query(`UPDATE complex_event_booking SET ticket_class_id='legacy-invalid-reference'`);
+    await assert.rejects(mutate({ token, session: id(6) }), /Ticket class unavailable/);
+    assert.deepEqual(await snapshot(), beforeCancelled);
+    await c.query(`UPDATE complex_event_booking SET ticket_class_id=$1`, [id(4)]);
     await c.query(`UPDATE complex_event_booking SET status='cancelled'`);
     await assert.rejects(mutate({ token }), /not found/);
     await assert.rejects(prepare(), /not found/);

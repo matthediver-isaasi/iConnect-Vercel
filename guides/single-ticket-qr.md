@@ -32,12 +32,41 @@ establishes arrival if absent, atomically with that session mark. Arrival
 does not mark any sessions. Undo affects only its selected context. Previously
 issued session codes and historical attendance are retained.
 
-**Installation status:** the source migration and application are implemented
-and tested locally; DEST installation, application deployment, signed-in hosted
-verification and native rollout are separate, not implied by local tests.
+**Installation status:** owner-approved and installed on verified DEST
+(`lvmzliemqnieeoruhkik`, `iconn-multi-tenant`) on 6 December 2026, after a
+successful rollback-only rehearsal. Managed version `20261206101028`,
+name `complex_booking_qr`. SOURCE was not changed. Matching application
+deployment, signed-in hosted verification and native rollout remain separate
+and were not performed by this installation. **Do not replay this migration.**
 
 Reviewed migration SHA-256:
-`06e8b743f776a65eeb6e5b3829ffad84760ce68fae51f6a81dbc659146181e6d`.
+`da4f1b83ecad77c0187ee5636b732d0d5a80029ac43f3e30ad9a45e6014aa468`.
+
+The DEST preflight corrected two fixture assumptions before installation:
+pgcrypto is in `extensions`, and booking `ticket_class_id` is text while class
+`id` is UUID. The migration explicitly qualifies the generator and validates
+then casts the parameter, without changing stored column types. The disposable
+test now models both conditions and the hosted default grants; malformed
+legacy class references are denied without writing attendance.
+
+Installation and post-commit checks verified:
+
+- Empty private booking-identity table with RLS and four valid indexes.
+- Enabled immutable identity guard; three service-only SECURITY DEFINER RPCs
+  with pinned search paths; the guard cannot be called by application roles.
+- Actual `service_role` readiness true, SELECT allowed and every direct table
+  mutation privilege denied. Browser roles have neither table nor RPC access.
+- Transactional before/after hashes preserved all 77 bookings, all 603 legacy
+  session-code/attendance rows, and existing parent trigger definitions.
+- No attendee, arrival, session attendance, print job or provider action was
+  created. Random QR identities remain lazily prepared by the normal app flow.
+
+The provider advisor reports the intentional RLS-with-no-client-policy
+informational notice for the new service-only table. Broader existing database
+security findings on unrelated objects were not remediated by this migration;
+this is not a full security clearance. For example, the existing
+`system_settings` RLS warning is covered by the provider's
+[RLS remediation guidance](https://supabase.com/docs/guides/database/database-linter?lint=0007_policy_exists_rls_disabled).
 
 ## Architecture
 
@@ -257,9 +286,10 @@ Staff chooses Session → scans same ticket → validate tracks AND day
 
 ## Rollout and verification
 
-1. Review and explicitly approve the new migration for verified DEST.
-2. Rehearse it transactionally on that target, verify prerequisites/grants and
-   preserve customer rows; install only this migration, not historical chains.
+1. Completed: owner approval for the new migration on verified DEST.
+2. Completed: rollback-only rehearsal and guarded installation, prerequisite/
+   grant verification and customer-row preservation. Do not replay this
+   migration or historical chains.
 3. Deploy the matching backend/web release through the normal reviewed workflow.
 4. Verify signed-in capability, own-ticket preparation, context scans, print
    preview and undo in the hosted environment with an approved test attendee.

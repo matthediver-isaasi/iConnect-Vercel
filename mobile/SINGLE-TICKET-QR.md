@@ -1,6 +1,8 @@
 # Mobile handoff: one QR per attendee ticket
 
-**Status: implementation in progress; not deployed and migration not installed.**
+**Status: backend/web source implemented; DEST migration installed and verified
+on 6 December 2026. Matching application deployment and native rollout remain
+outstanding; this installation did not deploy either app.**
 Do not enable this flow until the relevant server returns literal `bookingQrV1: true`.
 Native builds and publishing remain the responsibility of the separate mobile project.
 
