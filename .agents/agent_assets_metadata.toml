@@ -2413,3 +2413,17 @@ mtime_ms = 1796582728648
 storage_uri = "gcs://replit-rams-assets-picard/rams/assets/repl:51721687-13aa-4a89-b774-fd4b2602af8d/7dd880a6-481e-4df1-9363-18e3fb94ea2f/040ed0b4-6d0e-45ab-a61c-9f9de9071d65"
 storage_version_token = "1796582747097095"
 content_type = "application/octet-stream"
+
+[[outputs]]
+id = "1D7cQoQJrZ5qqywt8poMp"
+uri = "file://generated-artifacts/mobile-announcements-handoff.zip"
+type = "unspecified"
+title = "Mobile announcements handoff ZIP"
+description = "The three requested files with original paths preserved: mobile/EVENT-ANNOUNCEMENTS.md, shared/announcementInbox.js and shared/announcementInbox.test.mjs. Archive contents verified against source; all 19 portable tests passed."
+logical_id = "43a45b9c-4732-4380-948f-090d87d76923"
+content_hash = "sha256:05a99e39f7af2caf609d97e8cdf3d5f871a405588b44d27c3f484a474e965e92"
+size = 10295
+mtime_ms = 1796598338309
+storage_uri = "gcs://replit-rams-assets-picard/rams/assets/repl:51721687-13aa-4a89-b774-fd4b2602af8d/43a45b9c-4732-4380-948f-090d87d76923/0048eb15-dc04-4c71-b0f3-e70bbd1b0193"
+storage_version_token = "1796598347126519"
+content_type = "application/octet-stream"
