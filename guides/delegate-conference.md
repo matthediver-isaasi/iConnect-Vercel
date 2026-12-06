@@ -142,6 +142,56 @@ deduplicate by session ID while retaining only legitimately visible tracks.
 Track order follows existing `display_order`. No independent session reservation
 is inferred from coverage or from previously created session-check-in rows.
 
+#### “All tracks” session label
+
+Every agenda entry now includes **`isAllTracks: boolean`**. It is a display
+hint, not admission authority. **`mobile/CONFERENCE-ALL-TRACKS.md`** is the
+native handoff; no migration or additional event setting is required.
+
+For a complex agenda, `agendaEventTrackIds` loads the complete authored parent
+event track IDs, scoped to the current tenant and event, using `conferenceRows`
+for stable complete pagination. It selects only `id,tenant_id,complex_event_id`;
+hidden track names/IDs and a full track count are not added to the DTO.
+`scopedEntries` uses each entitled session's canonical `track_ids` from
+`resolveBookingSessions` **before** display projection/merging:
+
+```text
+isAllTracks =
+  authored event track count > 1
+  AND (
+    canonical session track assignments are empty
+    OR every authored event track ID is assigned to the session
+  )
+```
+
+Empty assignments already mean a common session under the existing shared
+ticket rule. Unused authored tracks still count. Identical track names do not
+merge IDs. Zero/one-track and simple events always return false, including the
+simple event's synthetic fallback entry. A ticket's own `all_tracks` purchase
+flag does not make a partially assigned session an all-track session.
+
+Canonical assignments must all exist in the complete event track set; an
+inconsistent reference or failed/truncated metadata read returns the existing
+503 retry flow, never a fabricated empty/all-track classification. Lookups
+remain read-only, private and uncached. Existing day/track entitlement,
+visible `tracks`/`trackIds`, deduplication, QR/session associations and speakers
+are unchanged.
+
+```text
+Authenticated agenda request
+  → verify owned confirmed registrations and parent event
+    → resolve existing canonical and ticket-projected session assignments
+      → read all parent-event track IDs privately
+        → classify each eligible session against that full set
+          → return scoped entries with isAllTracks
+            → mobile replaces individual pills only when literal true
+```
+
+The native client must not compare `entry.trackIds` with `data.tracks` to infer
+the label: both are scoped to the delegate and can hide other event tracks.
+If the field is missing on an older deployment, keep individual pills.
+Local ticket filters must not recompute the server's classification.
+
 ### QR identity
 
 `DelegateTicket` includes event/session identity, event title, attendee name,

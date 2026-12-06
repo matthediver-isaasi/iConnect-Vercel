@@ -111,6 +111,7 @@ type RegistrationCard = {
 type AgendaEntry = {
   id: string; title: string; description: string | null;
   location: string | null; timing: Timing; trackIds: string[];
+  isAllTracks?: boolean; // New backend always sends a boolean; older backends omit it.
 };
 type NextItem = {
   eventId: string; eventType: "simple" | "complex"; sessionId: string | null;
@@ -160,6 +161,10 @@ for the same event; individual QR identities are never merged.
   status rather than exposing another purchaser's or cancelled ticket's agenda.
 
 ## Agenda and QR preparation
+
+For the authoritative **`entries[].isAllTracks`** field and single-pill native
+rendering rule, see [`CONFERENCE-ALL-TRACKS.md`](CONFERENCE-ALL-TRACKS.md).
+Do not infer “All tracks” by comparing the delegate-visible track arrays.
 
 ```ts
 type ConferenceAgenda = {

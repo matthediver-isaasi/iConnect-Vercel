@@ -349,6 +349,142 @@ test('shared-session tracks are projected per ticket before day-limited programm
   assert.ok(!res.body.data.tracks.some(t => t.id === 'b'));
 });
 
+function linkSessionToEveryTrack(f, sessionId = 'shared') {
+  f.tables.complex_event_session_track = f.tables.complex_event_session_track
+    .filter(row => row.complex_event_session_id !== sessionId);
+  for (const track of f.tables.complex_event_track.filter(t => t.complex_event_id === complexId)) {
+    f.tables.complex_event_session_track.push({
+      tenant_id: f.member.tenant_id, complex_event_session_id: sessionId, complex_event_track_id: track.id,
+    });
+  }
+}
+
+test('agenda All tracks is authoritative across the full event, not the delegate-visible track list', async () => {
+  const f = conferenceFixture();
+  const baseline = await speakerAgenda(f, 'complex');
+  assert.equal(baseline.statusCode, 200);
+  assert.deepEqual(baseline.body.data.tracks.map(t => t.id), ['a']);
+  const entry = id => baseline.body.data.entries.find(e => e.id === id);
+  assert.equal(entry('a-tue').isAllTracks, false, 'one purchased/visible track is not all event tracks');
+  assert.equal(entry('shared').isAllTracks, false, 'some, but not every event track');
+  assert.equal(entry('general').isAllTracks, true, 'trackless common sessions already apply across all tracks');
+  assert.ok(baseline.body.data.entries.every(e => typeof e.isAllTracks === 'boolean'));
+  linkSessionToEveryTrack(f);
+  const full = await speakerAgenda(f, 'complex');
+  assert.equal(full.statusCode, 200);
+  assert.equal(full.body.data.entries.find(e => e.id === 'shared').isAllTracks, true);
+  assert.deepEqual(full.body.data.entries.find(e => e.id === 'shared').trackIds, ['a']);
+  assert.deepEqual(full.body.data.tracks, baseline.body.data.tracks);
+  assert.deepEqual(full.body.data.entries.map(e => e.id), baseline.body.data.entries.map(e => e.id));
+  assert.deepEqual(full.body.data.tickets, baseline.body.data.tickets, 'QR and booking/session associations are unchanged');
+  assert.doesNotMatch(JSON.stringify(full.body), /Unpurchased track|Unpurchased session|Other Research ticket/);
+  const projections = f.calls.filter(c => c.table === 'complex_event_track' && c.columns === 'id,tenant_id,complex_event_id');
+  assert.ok(projections.length > 0, 'full event metadata is read without track names');
+});
+
+test('an all-tracks ticket does not make a partial session All tracks', async () => {
+  const f = conferenceFixture();
+  f.tables.complex_event_booking[0].ticket_class_id = 'all-tue';
+  const before = await speakerAgenda(f, 'complex');
+  assert.equal(before.statusCode, 200);
+  assert.equal(before.body.data.tracks.length, 4);
+  assert.equal(before.body.data.entries.find(e => e.id === 'shared').isAllTracks, false);
+  linkSessionToEveryTrack(f);
+  const after = await speakerAgenda(f, 'complex');
+  const shared = after.body.data.entries.find(e => e.id === 'shared');
+  assert.equal(shared.isAllTracks, true);
+  assert.equal(new Set(shared.trackIds).size, 4);
+});
+
+test('unused authored tracks count, but foreign tenant/event tracks do not', async () => {
+  const f = conferenceFixture();
+  linkSessionToEveryTrack(f);
+  f.tables.complex_event_track.push(
+    { id: 'foreign-tenant', tenant_id: 'other-tenant', complex_event_id: complexId, name: 'NEVER-DISCLOSE-FOREIGN' },
+    { id: 'foreign-event', tenant_id: f.member.tenant_id, complex_event_id: 'other-event', name: 'NEVER-DISCLOSE-OTHER-EVENT' },
+  );
+  const scoped = await speakerAgenda(f, 'complex');
+  assert.equal(scoped.statusCode, 200);
+  assert.equal(scoped.body.data.entries.find(e => e.id === 'shared').isAllTracks, true);
+  f.tables.complex_event_track.push({
+    id: 'unused', tenant_id: f.member.tenant_id, complex_event_id: complexId, name: 'NEVER-DISCLOSE-UNUSED',
+  });
+  const unused = await speakerAgenda(f, 'complex');
+  assert.equal(unused.body.data.entries.find(e => e.id === 'shared').isAllTracks, false);
+  assert.equal(unused.body.data.entries.find(e => e.id === 'general').isAllTracks, true);
+  assert.doesNotMatch(JSON.stringify(unused.body), /NEVER-DISCLOSE/);
+});
+
+test('shared All tracks sessions remain deduplicated across day-restricted bookings', async () => {
+  const f = conferenceFixture();
+  linkSessionToEveryTrack(f);
+  f.tables.complex_event_ticket_class.find(t => t.id === 'b').all_days = false;
+  f.tables.complex_event_ticket_class.find(t => t.id === 'b').valid_days = ['2026-05-11'];
+  f.tables.complex_event_booking.push({ ...f.tables.complex_event_booking[0], id: otherBookingId, ticket_class_id: 'b' });
+  const res = await speakerAgenda(f, 'complex');
+  assert.equal(res.statusCode, 200);
+  const sessions = res.body.data.entries.filter(e => e.id === 'shared');
+  assert.equal(sessions.length, 1);
+  assert.equal(sessions[0].isAllTracks, true);
+  assert.deepEqual(sessions[0].trackIds, ['a'], 'label must not widen day/track eligibility');
+});
+
+test('simple, zero-track and single-track events always return isAllTracks false', async () => {
+  const simple = conferenceFixture();
+  for (const fallback of [false, true]) {
+    if (fallback) simple.tables.event_agenda_item = [];
+    const res = await speakerAgenda(simple);
+    assert.equal(res.statusCode, 200);
+    assert.ok(res.body.data.entries.length > 0);
+    assert.ok(res.body.data.entries.every(e => e.isAllTracks === false));
+  }
+  for (const count of [0, 1]) {
+    const f = conferenceFixture();
+    f.tables.complex_event_session = f.tables.complex_event_session.filter(s => s.id === 'general');
+    f.tables.complex_event_session_track = [];
+    f.tables.complex_event_track = f.tables.complex_event_track.slice(0, count);
+    const res = await speakerAgenda(f, 'complex');
+    assert.equal(res.statusCode, 200);
+    assert.ok(res.body.data.entries.length > 0);
+    assert.ok(res.body.data.entries.every(e => e.isAllTracks === false));
+  }
+});
+
+test('All tracks metadata uses complete pages, including unused tracks after the first page', async () => {
+  const f = conferenceFixture();
+  linkSessionToEveryTrack(f);
+  // The session covers exactly the first 500 tracks. Only the second page
+  // reveals the missing assignment, so truncation would incorrectly say true.
+  for (let i = 0; i < 497; i++) {
+    const id = `unused-${i.toString().padStart(3, '0')}`;
+    f.tables.complex_event_track.push({
+      id, tenant_id: f.member.tenant_id, complex_event_id: complexId, name: 'PRIVATE-UNUSED-TRACK',
+    });
+    if (i < 496) f.tables.complex_event_session_track.push({
+      tenant_id: f.member.tenant_id, complex_event_session_id: 'shared', complex_event_track_id: id,
+    });
+  }
+  const res = await speakerAgenda(f, 'complex');
+  assert.equal(res.statusCode, 200);
+  assert.equal(res.body.data.entries.find(e => e.id === 'shared').isAllTracks, false);
+  const calls = f.calls.filter(c => c.table === 'complex_event_track' && c.columns === 'id,tenant_id,complex_event_id');
+  assert.deepEqual(calls.map(c => c.page), [[0, 499], [500, 999]]);
+  assert.doesNotMatch(JSON.stringify(res.body), /PRIVATE-UNUSED-TRACK/);
+});
+
+test('failed full-track lookup does not invent an All tracks classification', async () => {
+  const f = conferenceFixture();
+  // A trackless programme skips the resolver's referenced-track query. This
+  // fails specifically the new full-universe lookup, not a previous query.
+  f.tables.complex_event_session = f.tables.complex_event_session.filter(s => s.id === 'general');
+  f.tables.complex_event_session_track = [];
+  f.fail = 'complex_event_track';
+  const res = await speakerAgenda(f, 'complex');
+  assert.equal(res.statusCode, 503);
+  assert.equal(res.body.data, undefined);
+  assert.deepEqual(f.prepared, [], 'read failure must not prepare QR tokens or write bookings');
+});
+
 test('pending, cancelled and online registrations never disclose QR tokens or gain an agenda', async () => {
   for (const status of ['pending', 'cancelled']) {
     const f = conferenceFixture(); f.tables.booking[0].status = status;

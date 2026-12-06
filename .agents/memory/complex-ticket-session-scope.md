@@ -22,6 +22,19 @@ can also expose columns on days that ticket does not cover.
 first, then merge those projections for a combined booking programme. Preserve
 canonical assignments separately; never use joined labels as track identity.
 
+## Shared-session display policy
+
+The owner wants one “All tracks” pill instead of a stack of individual pills
+for sessions spanning the conference. This must mean the full event, not just
+the subset of tracks visible to a particular ticket holder.
+
+**Why:** A restricted delegate may see only one track; labelling every visible
+session “All tracks” would misrepresent the event's programme.
+
+**How to apply:** Keep the display label separate from entitlement. Common
+trackless sessions follow the existing shared-session rule; zero/one-track
+events retain ordinary labels rather than using a vacuous “all” classification.
+
 ## Requested single-badge admission model
 
 The owner wants one QR per attendee ticket for complex events, like standard

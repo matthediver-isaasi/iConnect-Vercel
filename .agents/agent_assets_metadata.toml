@@ -2329,3 +2329,17 @@ mtime_ms = 1796562658196
 storage_uri = "gcs://replit-rams-assets-picard/rams/assets/repl:51721687-13aa-4a89-b774-fd4b2602af8d/2fcfcf84-f28a-4e04-9e2a-d5f6705caa25/83b735d7-e1dc-498e-914d-476a122fa645"
 storage_version_token = "1796562668251626"
 content_type = "text/markdown"
+
+[[outputs]]
+id = "vkaJwZ1VcZmhEWkjyOcGa"
+uri = "file://mobile/CONFERENCE-ALL-TRACKS.md"
+type = "text"
+title = "Mobile handoff: All tracks agenda pill"
+description = "Exact agenda response field, single-pill rendering rule, restricted-ticket edge cases, rollout notes and native acceptance checks."
+logical_id = "16ccb63f-1591-4300-9ef3-dbbbfe1820ec"
+content_hash = "sha256:67b2ccbf0f1b3eb42755f3c96947834b4e0624ab109fdc92453b4941269eb064"
+size = 5782
+mtime_ms = 1796563147215
+storage_uri = "gcs://replit-rams-assets-picard/rams/assets/repl:51721687-13aa-4a89-b774-fd4b2602af8d/16ccb63f-1591-4300-9ef3-dbbbfe1820ec/fce4fb98-5db4-4576-bc5e-28716a42ab97"
+storage_version_token = "1796563217219029"
+content_type = "text/markdown"

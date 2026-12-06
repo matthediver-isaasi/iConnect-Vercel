@@ -146,7 +146,17 @@ async function simpleEntries(db, viewer, event, now) {
       event.summary.timing.timezone, now, { session: true }),
   })).sort(conferenceOrder);
 }
-function scopedEntries(bookings, scope, event, now) {
+async function agendaEventTrackIds(db, viewer, eventId) {
+  // The delegate-visible track list is intentionally incomplete. Read the full
+  // authored event track universe privately; never expose hidden names or ids.
+  const rows = await conferenceRows(() => db.from('complex_event_track')
+    .select('id,tenant_id,complex_event_id').eq('tenant_id', viewer.tenantId).eq('complex_event_id', eventId));
+  if (rows.some(row => row.tenant_id !== viewer.tenantId || row.complex_event_id !== eventId)) {
+    throw conferenceUnavailable('invalid-rows');
+  }
+  return new Set(rows.map(row => row.id));
+}
+function scopedEntries(bookings, scope, event, now, allTrackIds = null) {
   const entries = new Map(), tracks = new Map();
   for (const b of bookings) {
     for (const t of scope.programmes[b.id]?.tracks || []) {
@@ -155,9 +165,21 @@ function scopedEntries(bookings, scope, event, now) {
     for (const s of scope.sessions[b.id] || []) {
       const prior = entries.get(s.id);
       const ids = [...new Set([...(prior?.trackIds || []), ...(s.display_track_ids || [])])];
+      let isAllTracks = false;
+      if (allTrackIds) {
+        const assigned = s.track_ids;
+        if (!Array.isArray(assigned) || assigned.some(id => !allTrackIds.has(id))) {
+          throw conferenceUnavailable('invalid-rows');
+        }
+        // A trackless session is common to every ticket under the existing
+        // entitlement rule. Zero/one-track events keep their ordinary labels.
+        isAllTracks = allTrackIds.size > 1 &&
+          (assigned.length === 0 || [...allTrackIds].every(id => assigned.includes(id)));
+      }
       entries.set(s.id, {
         id: s.id, title: s.title || 'Session', description: null,
         location: s.location || event.summary.location, trackIds: ids,
+        ...(allTrackIds ? { isAllTracks } : {}),
         timing: conferenceTiming(s.start_time, s.end_time, event.summary.timing.timezone, now,
           { durationMinutes: s.duration_minutes, session: true }),
       });
@@ -248,14 +270,16 @@ export async function conferenceAgenda(db, viewer, type, eventId, now, { logFail
     tickets = bookings.map(b => qrTicket(b, event, null, b.check_in_token, now));
   } else {
     const scope = await loadComplex(db, viewer, bookings);
-    ({ entries, tracks } = scopedEntries(bookings, scope, event, now));
+    const allTrackIds = await agendaEventTrackIds(db, viewer, eventId);
+    ({ entries, tracks } = scopedEntries(bookings, scope, event, now, allTrackIds));
     tickets = complexTickets(bookings, events, scope, await tokenMap(db, viewer, bookings), now);
   }
   const profiles = await conferenceSpeakers(db, viewer, { type, eventId, entries }, { readRows: conferenceRows, logFailure });
   return {
     conferenceV1: true, bookingQrV1, serverTime: now.toISOString(),
     event: { ...event.summary, speakerIds: profiles.eventSpeakerIds },
-    tracks, entries: entries.map(entry => ({ ...entry, speakerIds: profiles.entrySpeakerIds.get(entry.id) || [] })),
+    tracks, entries: entries.map(entry => ({ ...entry, isAllTracks: entry.isAllTracks === true,
+      speakerIds: profiles.entrySpeakerIds.get(entry.id) || [] })),
     tickets, bookingTickets: bookingQrV1 ? await bookingTickets(db, viewer, bookings, events, type, now) : [],
     speakerProfilesV1: profiles.speakerProfilesV1, speakers: profiles.speakers,
   };
