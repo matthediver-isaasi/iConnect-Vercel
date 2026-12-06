@@ -240,10 +240,16 @@ use a session-isolated WebView and keep bearer tokens out of JavaScript and URLs
 
 ## Rollout and verification
 
-The migration is **not applied to DEST** by source implementation. It requires
-separate owner approval and actual-target preflight/rehearsal. Deploy matching
-backend/web source and the independent native change before claiming hosted
-acceptance. Do not replay historical migrations or change SOURCE.
+The migration was owner-approved, rollback-rehearsed and installed on shared
+DEST on 6 December 2026 as managed migration `20261206171840`
+(`session_surveys`). Existing assignments and responses were preserved.
+**Do not replay it or historical migrations, and do not change SOURCE.**
+See [installation evidence](../docs/session-surveys-dest-rollout.md) for the
+source hash, permissions, readiness and completed authenticated Preview API
+checks. Matching Preview source was verified READY; its authenticated agenda
+returned the capability and 37 allocated entries with empty survey actions.
+No assignments or responses were created, so successful questionnaire/native
+acceptance remains separate.
 
 Run `node scripts/run-regression-suite.mjs session-surveys`. It uses the isolated
 test boundary and a disposable local PostgreSQL cluster, never customer data.

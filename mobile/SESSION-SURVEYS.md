@@ -1,9 +1,11 @@
 # Mobile handoff: session feedback
 
-**Implemented in source, 6 December 2026. Not deployed or migrated on DEST.**
+**Implemented in source, 6 December 2026. Migration installed on DEST;
+matching Preview agenda readiness verified with authenticated read-only API
+checks. Positive questionnaire/native acceptance remains separate.**
 Do not enable this UI unless `data.sessionSurveysV1 === true` on the
-authenticated agenda response. The migration and matching backend/web source
-must be deployed separately before hosted acceptance testing.
+authenticated agenda response. The matching backend/web source and independent
+native change must be verified separately before claiming hosted acceptance.
 
 ## Agenda
 
@@ -134,10 +136,13 @@ to submit feedback** (off by default). Session feedback requires authenticated
 delegates; the access selector reflects that automatically. Assignment cards
 and reports identify the individual session.
 
-Migration awaiting separate owner approval:
-`supabase/migrations/202712260001_session_surveys.sql`.
+Owner-approved migration installed on shared DEST on 6 December 2026:
+`supabase/migrations/202712260001_session_surveys.sql`, managed version
+`20261206171840` (`session_surveys`). **Do not replay.**
 Do not run it from the mobile project, enable flags manually, or treat this
-handoff as evidence it is installed on shared DEST or deployed to dev.iconn.app.
+handoff as evidence of authenticated acceptance on dev.iconn.app.
+See `docs/session-surveys-dest-rollout.md` for installation evidence, completed
+read-only Preview API checks and their positive-questionnaire/native limits.
 
 The browser refreshes feedback metadata every 30 seconds while visible.
 Submission always rechecks the current server-side state atomically. If
