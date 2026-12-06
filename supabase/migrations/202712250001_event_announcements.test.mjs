@@ -36,7 +36,7 @@ test('announcement PostgreSQL: ownership, atomic publication, revisions, outbox 
       CREATE TABLE complex_event_booking(LIKE booking INCLUDING ALL);
       CREATE TABLE session(sid text PRIMARY KEY,sess json NOT NULL,expire timestamptz NOT NULL);
       CREATE TABLE role(id uuid PRIMARY KEY DEFAULT gen_random_uuid(),tenant_id uuid,name text,excluded_features text[]);
-      CREATE TABLE role_access_item(id uuid PRIMARY KEY DEFAULT gen_random_uuid(),item_key text UNIQUE,item_type text,
+      CREATE TABLE role_access_item(id uuid PRIMARY KEY DEFAULT gen_random_uuid(),item_key text,item_type text,
         parent_id uuid,label text,display_order integer,is_active boolean);
       INSERT INTO role_access_item(item_key,item_type,is_active) VALUES('events','module',true);
       GRANT USAGE ON SCHEMA public,auth TO anon,authenticated,service_role;

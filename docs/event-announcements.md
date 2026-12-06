@@ -1,9 +1,48 @@
 # Event announcements and optional Expo push
 
-Source implementation only. The new migration is
-`supabase/migrations/202712250001_event_announcements.sql`; it is **not installed**
-on a hosted database by this work. No live sends, credential changes, deployment
-or native builds are authorized or performed. Private event chat is unchanged.
+The migration `supabase/migrations/202712250001_event_announcements.sql` was
+owner-approved, rollback-rehearsed and installed on verified DEST
+(`lvmzliemqnieeoruhkik`, `iconn-multi-tenant`) on 2026-12-06 as managed version
+`20261206153023` (`event_announcements`). **Do not replay.**
+Preview and Production share this database under the existing approved setup;
+the Preview branch is not an isolated database.
+
+Matching API/web deployment is separate and has not been verified here. No live
+sends, credential changes or native builds were performed. Push remains disabled,
+and no role was granted announcement-sending permission. Private event chat is
+unchanged.
+
+## Database installation evidence
+
+Reviewed source SHA-256:
+`c3199d0926977efa038e0c86d111d91f6cf17f5a3f37202a5370fc4e98197dec`.
+The rollback rehearsal caught a live-schema difference: `role_access_item.item_key`
+has no unique constraint. Registration now serializes on that table, validates the
+Events parent and any existing leaf, and does not assume a new uniqueness rule.
+The disposable PostgreSQL fixture also omits that constraint.
+
+The corrected migration passed the 19-check suite and a full rollback rehearsal
+against DEST. An independent read confirmed no objects, history entry or permission
+changes survived rehearsal. Installation used a transaction-scoped advisory lock,
+short lock timeout, no-replay guards and preservation assertions.
+
+Verified after commit:
+- Five empty RLS tables; no direct table or column access for `anon`,
+  `authenticated` or `service_role`.
+- Ten source-matching function-body hashes and pinned search paths; only the two
+  application/worker RPCs are executable by `service_role`.
+- Twelve valid indexes, six validated foreign keys and three enabled triggers.
+- One correctly parented permission leaf; all 50 existing roles remain excluded.
+- Actual service-role readiness returned `ready: true`, `pushWorkerReady: false`
+  inside the installation transaction. Worker, device and delivery tables remain
+  empty after commit.
+- Existing function definitions/metadata, triggers, table access, permission rows
+  and session row fingerprints were preserved. Existing role values changed only
+  by appending the new exclusion; their existing cache-invalidation triggers were
+  left enabled.
+
+No customer announcements, device registrations, provider requests or sender
+grants were created. SOURCE was untouched.
 
 ## Web and authorization
 
@@ -65,10 +104,11 @@ deliveries without revoking a newer replacement binding.
 
 ## Controlled rollout
 
-1. Review this migration and rehearse it on the approved development database.
-   Do not run the entire historical migrations directory.
-2. With separate approval, install the new migration and deploy matching API/web.
-   Grant only chosen sender roles access. Verify authenticated tenant/attendee
+1. The approved DEST migration is installed. Do not replay it or run the entire
+   historical migrations directory. Preview and Production share DEST; do not
+   treat a Preview deployment as authorization for customer test writes or sends.
+2. Deploy matching API/web. Grant only explicitly chosen sender roles access
+   with owner approval. Verify authenticated tenant/attendee
    boundaries and preview/publication/retry/read behavior.
 3. Inbox-only rollout is supported: leave push disabled. No provider credentials
    are needed for the mobile inbox or web publication.
@@ -109,8 +149,9 @@ mobile, staff and worker requests with private/no-store responses. The signed-in
 hosted UI was **not** verified: the preview retains its existing default-tenant
 “Tenant not found” configuration. Browser checks used intercepted local fixtures,
 not customer sessions or hosted writes. Provider sends/receipts were mocked;
-physical iOS/Android acceptance remains outstanding. No hosted migration or
-deployment ran.
+physical iOS/Android acceptance remains outstanding. The hosted migration is
+installed as recorded above; this work did not deploy the application or verify
+the user's concurrent Preview deployment.
 
 Provider contract reference:
 https://docs.expo.dev/push-notifications/sending-notifications/

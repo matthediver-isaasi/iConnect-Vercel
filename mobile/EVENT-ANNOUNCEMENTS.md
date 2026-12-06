@@ -2,9 +2,14 @@
 
 ## Rollout status
 
-Backend/web source is implemented and locally tested against this contract. **Not deployed or
-enabled by this handoff. No migration, credentials, native build or real push has
-been applied.** Mobile work can proceed behind the capability gates below.
+Backend/web source is implemented and locally tested against this contract.
+**The migration is installed on shared DEST** (2026-12-06, managed version
+`20261206153023`). Preview and Production share that database; Preview is not
+database-isolated. The matching API deployment has not been verified here.
+Push remains disabled; no credentials, native build or real push were changed,
+and sending remains denied until specific roles are explicitly granted access.
+Mobile work can proceed behind the capability gates below; installing the schema
+does not establish that a given API origin already serves the new contract.
 The native app remains a separate project. Use its existing selected API origin
 and opaque bearer session; do not create a new Expo project or replace login.
 

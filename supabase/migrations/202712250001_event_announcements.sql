@@ -411,9 +411,22 @@ CREATE TRIGGER event_announcement_session_revoked AFTER DELETE OR UPDATE ON publ
 FOR EACH ROW EXECUTE FUNCTION public.event_announcement_session_revoked();
 
 -- Explicit sender permission, denied initially even for administrator roles.
-INSERT INTO public.role_access_item(item_type,item_key,label,parent_id,display_order,is_active)
-SELECT 'page','events.announcements','Event Announcements',id,99,true FROM public.role_access_item WHERE item_key='events'
-ON CONFLICT(item_key) DO NOTHING;
+-- Live installations need not have a unique constraint on item_key.
+LOCK TABLE public.role_access_item IN SHARE ROW EXCLUSIVE MODE;
+DO $permission$
+DECLARE parent uuid;
+BEGIN
+  SELECT id INTO STRICT parent FROM public.role_access_item
+    WHERE item_key='events' AND item_type='module' AND is_active;
+  IF NOT EXISTS(SELECT 1 FROM public.role_access_item WHERE item_key='events.announcements') THEN
+    INSERT INTO public.role_access_item(item_type,item_key,label,parent_id,display_order,is_active)
+    VALUES('page','events.announcements','Event Announcements',parent,99,true);
+  ELSIF (SELECT count(*) FROM public.role_access_item WHERE item_key='events.announcements')<>1
+    OR NOT EXISTS(SELECT 1 FROM public.role_access_item WHERE item_key='events.announcements'
+      AND item_type='page' AND parent_id=parent AND is_active) THEN
+    RAISE EXCEPTION 'Invalid existing announcement permission';
+  END IF;
+END $permission$;
 UPDATE public.role SET excluded_features=array_append(coalesce(excluded_features,ARRAY[]::text[]),'events.announcements')
 WHERE NOT ('events.announcements'=ANY(coalesce(excluded_features,ARRAY[]::text[])));
 CREATE FUNCTION public.event_announcement_new_role() RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog,public AS $$
