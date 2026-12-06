@@ -88,6 +88,18 @@ and retry recovery. Distinguish an unavailable identity lookup from a confirmed
 guest, and do not claim hosted signed-in success based on unauthenticated probes
 or synthetic authentication tests.
 
+Native questionnaire compatibility tests must include sanitised, full persisted
+builder configurations, not only hand-minimal supported questionnaires.
+
+**Why:** An eligible two-question survey was rejected after authentication was
+fixed because dormant builder defaults were mistaken for active dependencies.
+Passing minimal synthetic manifests did not expose the live configuration gap.
+
+**How to apply:** Distinguish verified inactive defaults from configured actions;
+retain strict rejection of active or unknown dependencies. Test the shared
+client/server assessor and authenticated assignment path against realistic
+persisted shapes rather than bypassing compatibility checks to render a form.
+
 ## Event announcements and push
 
 The owner has deferred deciding whether to use push notifications and switched

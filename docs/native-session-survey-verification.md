@@ -2,6 +2,41 @@
 
 Date: 2026-12-06.
 
+## Follow-up: persisted-default compatibility
+
+The reported authenticated mobile request at `2026-12-06T20:41:31.625Z`
+returned HTTP 200, object-valued top-level native contract, a form and
+`session_feedback.canView:true`, with no authentication requested. The screenshot
+does not show the compatibility/version/readiness fields.
+
+The dev alias was independently verified READY at `a57e97ac7`. Read-only DEST
+inspection of the named BNMS test survey found a published snapshot, two
+questions (score and textarea) and native attempt readiness true. Running the
+deployed-source assessor over the actual internal form and published snapshot
+returned false with 14 unsupported code/path pairs. These included explicitly
+empty modern processing configurations, dormant contract settings, no-source
+prefill, stock scoring defaults on textarea and column index zero. No customer
+form, assignment, published version, response or session was modified.
+
+The source correction narrowly recognises those known dormant values; configured
+dependencies and unknown populated settings still fail closed. A mutable
+submission counter is omitted from the snapshot guard while processing settings
+remain guarded. The existing installed SQL checks the transmitted guard keys, so
+no migration change or replay is needed. Synthetic persisted-default fixtures
+exercise both the portable assessor and authenticated assignment handler.
+
+These findings are not a successful hosted authenticated request against the new
+compatibility correction; it still needs deployment. Native clients using a
+copied shared assessor must refresh that implementation, not bypass the gates.
+
+Final validation: the corrected assessor run read-only against that same current
+DEST survey and published snapshot returned `compatible:true`, `unsupported:[]`.
+The native suite passed 102 checks and session-survey suite passed 266, including
+authenticated assignment handling, atomic PostgreSQL acceptance/recovery, active
+dependency denials and mutable-counter snapshot stability. No live response was
+submitted. The synthetic fixture preserves dormant smiley-style scoring settings
+on the textarea, as the builder can retain these after a field-type change.
+
 ## Follow-up: member identity reconciliation
 
 ### Authoritative linkage audit

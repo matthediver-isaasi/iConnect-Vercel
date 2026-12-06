@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
 import { build } from 'esbuild';
 import { conferenceFixture, complexId } from '../../tests/fixtures/conference.mjs';
 
@@ -15,6 +16,7 @@ const out = await build({
   } }],
 });
 const { default: handler } = await import(`data:text/javascript;base64,${Buffer.from(out.outputFiles[0].text).toString('base64')}`);
+const persistedDefaults = JSON.parse(await readFile(new URL('../../mobile/contracts/native-session-surveys-v2/persisted-defaults.json', import.meta.url)));
 function fixture() {
   const f = conferenceFixture();
   f.tables.event_survey_assignment = [{
@@ -98,6 +100,19 @@ test('failed lookup is a retryable 503, never require_authentication with a cont
   assert.equal(res.body.form, undefined);
   assert.equal(res.body.session_feedback, undefined);
   assert.equal(JSON.stringify(res.body).includes('private provider detail'), false);
+});
+test('authenticated assignment exposes a compatible manifest for persisted builder defaults', async () => {
+  const f = fixture();
+  Object.assign(f.tables.form[0], { ...persistedDefaults.internalForm, id: f.tables.form[0].id });
+  Object.assign(f.tables.survey_version[0], persistedDefaults.published);
+  f.db.rpc = async () => ({ data: true, error: null });
+  const res = await request(f);
+  assert.equal(res.statusCode, 200);
+  assert.equal(res.body.require_authentication, undefined);
+  assert.equal(res.body.native_contract.compatible, true);
+  assert.deepEqual(res.body.native_contract.unsupported, []);
+  assert.equal(res.body.native_contract.attemptsAvailable, true);
+  assert.equal(res.body.form.fields.length, 2);
 });
 test('staff-only identity cannot use attendee canView as member survey authority', async () => {
   const f = fixture();

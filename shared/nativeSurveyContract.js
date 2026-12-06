@@ -30,6 +30,35 @@ const missing = value => value === undefined || value === null || value === ''
   || typeof value === 'string' && !value.trim() || Array.isArray(value) && !value.length;
 const scalar = value => plain(value) && typeof value.score === 'number' ? value.score : value;
 const cloneJSON = value => JSON.parse(JSON.stringify(value));
+const emptyPipelines = value => Array.isArray(value) ? value.length === 0
+  : plain(value) && Object.keys(value).every(k => ['members', 'organisations'].includes(k))
+    && ['members', 'organisations'].every(k => Array.isArray(value[k]) && value[k].length === 0);
+const contractDefaults = {
+  timeout_days: 30, organization_id: null, reminders: [], require_signature: true, signers: [],
+  timeout_email_template_id: null, source_dd_form_id: null, applicant_name_field: null,
+  applicant_email_field: null, alternative_signer_form_id: null,
+};
+const dormantScoreDefaults = {
+  score_style: 'stars', score_min: 1, score_max: 5, weight: 1,
+  allow_na: false, reverse_scoring: false, include_in_overall: true,
+};
+function dormantFormValue(form, key, value) {
+  if (key === 'submission_count') return Number.isInteger(value) && value >= 0;
+  if (key === 'entity_pipelines') return emptyPipelines(value);
+  if (['application_level', 'create_entity_type'].includes(key))
+    return emptyPipelines(form.entity_pipelines) && ['member', 'organization', 'both'].includes(value);
+  if (['member_entity_action', 'organization_entity_action'].includes(key)) return value === 'none';
+  if (key === 'structured_actions') return plain(value) && value.version === 1
+    && Array.isArray(value.actions) && value.actions.length === 0
+    && Object.keys(value).every(k => ['version', 'actions'].includes(k));
+  if (key === 'contract_settings') return form.is_contract !== true && plain(value)
+    && Object.entries(value).every(([k, v]) => Object.hasOwn(contractDefaults, k)
+      && (Array.isArray(contractDefaults[k]) ? Array.isArray(v) && !v.length : v === contractDefaults[k]));
+  if (key === 'deactivate_timezone' && !populated(form.deactivate_at) && typeof value === 'string') {
+    try { new Intl.DateTimeFormat('en', { timeZone: value }); return true; } catch { return false; }
+  }
+  return false;
+}
 export function surveyValueFilled(field, value) {
   if (field.type === 'terms_conditions') return value === true;
   if (field.type === 'boolean') return typeof value === 'boolean';
@@ -49,18 +78,22 @@ export function assessNativeSurvey(form, snapshot, { sessionAssignment = true } 
   if (!['standard', undefined, null, ''].includes(form?.layout_type)) reject('LAYOUT_UNSUPPORTED', 'layout_type');
   if (form?.allow_save_continue_later !== false) reject('REMOTE_DRAFTS_UNSUPPORTED', 'allow_save_continue_later');
   if (populated(form?.prefill_source) && form.prefill_source !== 'none') reject('PREFILL_UNSUPPORTED', 'prefill_source');
-  // Migrated legacy entity_action is dormant only when an explicit pipeline exists.
+  // Modern, explicitly empty pipelines override legacy entity-action defaults.
   if (['create', 'update', 'upsert'].includes(form?.entity_action)
-    && !(Array.isArray(form?.entity_pipelines) && form.entity_pipelines.length === 0))
+    && !emptyPipelines(form?.entity_pipelines))
     reject('PROCESSING_UNSUPPORTED', 'entity_action');
   if (populated(form?.entity_action) && !['none', 'create', 'update', 'upsert'].includes(form.entity_action))
     reject('PROCESSING_UNSUPPORTED', 'entity_action');
   if (populated(form?.redirect_url)) reject('REDIRECT_UNSUPPORTED', 'redirect_url');
   for (const [key, value] of Object.entries(form || {}))
-    if (!formMetadata.has(key) && populated(value)) reject('INTERNAL_CONFIGURATION_UNSUPPORTED', key);
+    if (!formMetadata.has(key) && populated(value) && !dormantFormValue(form, key, value))
+      reject('INTERNAL_CONFIGURATION_UNSUPPORTED', key);
   const settings = snapshot?.survey_settings || {};
   for (const [key, value] of Object.entries(settings))
-    if (!settingsKeys.has(key) && populated(value)) reject('SURVEY_CONFIGURATION_UNSUPPORTED', `survey_settings.${key}`);
+    if (!settingsKeys.has(key) && populated(value)
+      && !(key === 'invitation_prefill_config' && plain(value) && value.source === 'none'
+        && Object.keys(value).length === 1))
+      reject('SURVEY_CONFIGURATION_UNSUPPORTED', `survey_settings.${key}`);
   const identity = settings.response_identity || 'identified';
   for (const key of ['one_submission_per_respondent', 'show_progress', 'show_intro'])
     if (settings[key] != null && typeof settings[key] !== 'boolean')
@@ -105,7 +138,8 @@ export function assessNativeSurvey(form, snapshot, { sessionAssignment = true } 
       reject('FIELD_CONFIGURATION_UNSUPPORTED', path);
     if (f.width != null && !['', 'full', '100%', 100].includes(f.width)) reject('FIELD_LAYOUT_UNSUPPORTED', `${path}.width`);
     for (const [key, value] of Object.entries(f || {}))
-      if (!fieldKeys.has(key) && populated(value)) reject('FIELD_CONFIGURATION_UNSUPPORTED', `${path}.${key}`);
+      if (!fieldKeys.has(key) && populated(value) && !(key === 'column_index' && value === 0))
+        reject('FIELD_CONFIGURATION_UNSUPPORTED', `${path}.${key}`);
     if (f?.page_id && !pageIds.has(f.page_id)) reject('UNKNOWN_PAGE', `${path}.page_id`);
     if (identity !== 'identified' && ['email', 'tel'].includes(f?.type))
       reject('ANONYMOUS_IDENTITY_CONTROL', path);
@@ -124,7 +158,10 @@ export function assessNativeSurvey(form, snapshot, { sessionAssignment = true } 
     if (!choices.includes(f.type) && populated(f.options)) reject('OPTIONS_UNSUPPORTED', `${path}.options`);
     if (f.type !== 'score' && ['score_style', 'score_min', 'score_max', 'score_labels', 'allow_na',
       'na_label', 'weight', 'reverse_scoring', 'include_in_overall', 'reporting_name', 'reporting_category',
-      'show_question_number'].some(key => populated(f[key]))) reject('SCORE_CONFIGURATION_UNSUPPORTED', path);
+      'show_question_number'].some(key => populated(f[key])
+        && !(Object.hasOwn(dormantScoreDefaults, key) && f[key] === dormantScoreDefaults[key])
+        && !(key === 'score_style' && ['stars', 'smileys', 'numbers', 'descriptive', 'slider', 'nps'].includes(f[key]))))
+      reject('SCORE_CONFIGURATION_UNSUPPORTED', path);
     if (f?.type === 'score') {
       const min = f.score_style === 'nps' ? 0 : f.score_min ?? 1, max = f.score_style === 'nps' ? 10 : f.score_max ?? 5;
       if (!['stars', 'smileys', 'numbers', 'descriptive', 'slider', 'nps'].includes(f.score_style || 'stars')

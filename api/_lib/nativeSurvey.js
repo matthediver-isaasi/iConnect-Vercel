@@ -19,7 +19,8 @@ const hash = value => createHash('sha256').update(value).digest('hex');
 // Draft edits/presentation/audit timestamps don't change the published contract.
 // All remaining internal columns are both assessed and checked again under lock.
 const unguarded = new Set(['fields', 'pages', 'visibility_rules', 'name', 'description',
-  'slug', 'created_at', 'created_date', 'updated_at', 'updated_date', 'created_by', 'survey_audit_log']);
+  'slug', 'created_at', 'created_date', 'updated_at', 'updated_date', 'created_by', 'survey_audit_log',
+  'submission_count']);
 export const nativeSurveyGuard = form => Object.fromEntries(Object.entries(form).filter(([k]) => !unguarded.has(k)));
 export function nativeSnapshot(form, snapshot) {
   const published = Object.fromEntries(['id', 'fields', 'pages', 'visibility_rules', 'survey_settings', 'version_number']

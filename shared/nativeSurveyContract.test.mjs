@@ -7,6 +7,37 @@ import { isFieldValueFilled } from '../client/src/lib/formFieldPrefill.js';
 import { enhancedRequiredAnswerErrors } from '../api/_lib/surveyCompletionBoundary.js';
 const fixture = JSON.parse(await readFile(new URL('../mobile/contracts/native-session-surveys-v2/fixtures.json', import.meta.url)));
 const copy = value => structuredClone(value);
+const persisted = JSON.parse(await readFile(new URL('../mobile/contracts/native-session-surveys-v2/persisted-defaults.json', import.meta.url)));
+test('realistic persisted builder defaults remain a compatible two-question survey', () => {
+  assert.deepEqual(assessNativeSurvey(persisted.internalForm, persisted.published).unsupported, []);
+  assert.deepEqual(validateNativeSurvey(persisted.published, persisted.validAnswers).fieldErrors, []);
+});
+test('dormant defaults do not admit active processing, contracts, prefill or multi-column controls', () => {
+  for (const patch of [
+    { entity_pipelines: { members: [{ id: 'configured' }], organisations: [] } },
+    { entity_pipelines: { members: [], organisations: [], future: true } },
+    { entity_pipelines: null },
+    { member_entity_action: 'update' },
+    { structured_actions: { version: 1, actions: [{ type: 'configured' }] } },
+    { structured_actions: { version: 2, actions: [] } },
+    { contract_settings: { ...persisted.internalForm.contract_settings, signers: [{ id: 'configured' }] } },
+    { contract_settings: { ...persisted.internalForm.contract_settings, future: true } },
+    { is_contract: true },
+    { submission_count: -1 },
+    { submission_count: '0' },
+    { deactivate_timezone: 'not-a-timezone' },
+    { future_configuration: true },
+  ]) assert.equal(assessNativeSurvey({ ...persisted.internalForm, ...patch }, persisted.published).compatible, false, JSON.stringify(patch));
+  for (const patch of [{ column_index: 1 }, { column_index: '0' }, { score_min: 0 }, { weight: 2 },
+    { score_style: 'unknown-future-style' }]) {
+    const snapshot = copy(persisted.published);
+    Object.assign(snapshot.fields[1], patch);
+    assert.equal(assessNativeSurvey(persisted.internalForm, snapshot).compatible, false, JSON.stringify(patch));
+  }
+  const snapshot = copy(persisted.published);
+  snapshot.survey_settings.invitation_prefill_config = { source: 'member' };
+  assert.equal(assessNativeSurvey(persisted.internalForm, snapshot).compatible, false);
+});
 test('complete supported questionnaire, not just recognised type names, passes the versioned profile', () => {
   assert.equal(assessNativeSurvey(fixture.internalForm, fixture.published).compatible, true);
   assert.deepEqual([...new Set(fixture.published.fields.map(f => f.type))].sort(), [...NATIVE_TYPES].sort());

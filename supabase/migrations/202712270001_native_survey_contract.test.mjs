@@ -158,6 +158,16 @@ test('real published questionnaire and two genuine session assignments: atomic a
     const getSession = async () => ({ data: { tenantId: tenant.id, memberId: member.id, authMethod: 'bearer' } });
     const deps = { db: apiDB, tenant, getSession, getSessionMember: async () => member, sessionSurveyContext: context,
       resolveFormAccess: async () => ({ allowed: true }), respondentSecret: 'isolated-test-only-not-a-credential' };
+    await t.test('submission counters do not invalidate a published snapshot, but processing changes do', () => {
+      const form = { id: formId, submission_count: 0, structured_actions: { version: 1, actions: [] } };
+      const snapshot = { id: id(98), fields, pages: [], visibility_rules: [], survey_settings: {} };
+      const before = modules.native.nativeSnapshot(form, snapshot);
+      assert.deepEqual(modules.native.nativeSnapshot({ ...form, submission_count: 1 }, snapshot), before);
+      assert.notEqual(modules.native.nativeSnapshot({
+        ...form, structured_actions: { version: 1, actions: [{ type: 'configured' }] },
+      }, snapshot).hash, before.hash);
+      assert.equal(Object.hasOwn(modules.native.nativeSurveyGuard(form), 'submission_count'), false);
+    });
     async function questionnaire(a) {
       const res = response();
       await modules.assignment.default({ method: 'GET', query: { token: a.token }, headers: {} }, res, {

@@ -1,6 +1,41 @@
 # Mobile handoff: completed shared native session survey contract
 
-## Authentication correction awaiting deployment
+## Persisted-default compatibility correction
+
+The 2026-12-06 screenshot at 20:41:31 UTC shows the assignment now returns its
+form and top-level native manifest without an authentication request. Preview
+revision `a57e97ac7` was verified READY. The remaining backend failure was
+`compatible:false`: strict assessment mistook dormant Form Builder defaults for
+active dependencies.
+
+The source correction recognises only explicitly empty modern entity pipelines,
+empty v1 structured actions, exact dormant contract defaults, no-source invitation
+prefill, single-column index zero and stock scoring defaults on non-score fields.
+Active actions, configured signers/prefill, unknown settings and unsupported
+layouts remain rejected. Submission counters no longer invalidate the immutable
+questionnaire guard; active configuration changes still do.
+
+**Mobile agent:** refresh the shared `shared/nativeSurveyContract.js` used by the
+native client rather than weakening or bypassing its compatibility assessment.
+The dependency `shared/surveyCompletionPolicy.js` is unchanged. Add the synthetic
+`mobile/contracts/native-session-surveys-v2/persisted-defaults.json` fixture to
+client parity tests. It must assess compatible with no unsupported reasons.
+Non-empty pipelines/actions, configured signers, `column_index:1` and non-default
+scoring settings on the text question must remain unsupported.
+
+Contract/profile/rules versions, request shape, identity and session timing/
+attendance checks are unchanged. Require literal `compatible:true`,
+`attemptsAvailable:true`, recognised exact versions and a valid published
+snapshot. Display the existing read-only session state before session end.
+For safe DEV diagnostics include these versions, compatibility/readiness,
+snapshot presence and unsupported **code/path** pairs, not tokens or answers.
+
+This compatibility correction still needs a matching backend Preview deployment
+and updated shared client code wherever a copied validator is used. The previous
+authentication correction alone does not contain it. No database migration is
+needed or authorised by this correction.
+
+## Authentication correction
 
 The initial v2 Preview deployment (`ae94bae40`) can return
 `require_authentication:true` even after session feedback context loads. The
