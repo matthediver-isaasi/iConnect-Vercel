@@ -2315,3 +2315,17 @@ mtime_ms = 1796551356081
 storage_uri = "gcs://replit-rams-assets-picard/rams/assets/repl:51721687-13aa-4a89-b774-fd4b2602af8d/2d16fc62-0eb6-4db7-a286-819389645922/06796541-6868-428f-9909-b572d5c4efbd"
 storage_version_token = "1796551545857833"
 content_type = "text/markdown"
+
+[[outputs]]
+id = "8C171Dh_zmkfMbS8qeLok"
+uri = "file://mobile/EVENT-MESSAGING-AVATARS.md"
+type = "text"
+title = "Mobile handoff: event chat avatars"
+description = "Additive API fields, identity rules, image fallback behaviour and native acceptance checklist. No database migration required."
+logical_id = "2fcfcf84-f28a-4e04-9e2a-d5f6705caa25"
+content_hash = "sha256:5a0141753c04cb3d0e452df925458709fb59ba3ab297ca5317d48e5858306a45"
+size = 6091
+mtime_ms = 1796562658196
+storage_uri = "gcs://replit-rams-assets-picard/rams/assets/repl:51721687-13aa-4a89-b774-fd4b2602af8d/2fcfcf84-f28a-4e04-9e2a-d5f6705caa25/83b735d7-e1dc-498e-914d-476a122fa645"
+storage_version_token = "1796562668251626"
+content_type = "text/markdown"

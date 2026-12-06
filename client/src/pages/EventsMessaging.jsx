@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { AlertCircle, ArrowLeft, Check, CircleHelp, Inbox, MessageCircle, RefreshCw } from "lucide-react";
+import { AlertCircle, ArrowLeft, BookOpenText, Check, CircleHelp, Inbox, MessageCircle, RefreshCw } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import EventCheckInEventPicker from "@/components/events/EventCheckInEventPicker";
@@ -7,6 +7,7 @@ import { eventMessagingApi } from "@/lib/eventMessaging";
 import useEventMessagingRealtime from "@/hooks/useEventMessagingRealtime";
 import ThreadList from "@/components/event-messaging/ThreadList";
 import ConversationPane from "@/components/event-messaging/ConversationPane";
+import SavedAnswersPanel from "@/components/event-messaging/SavedAnswersPanel";
 
 function apiStatus(error) {
   return Number(error?.status || error?.statusCode || error?.response?.status || 0);
@@ -59,6 +60,7 @@ export default function EventsMessaging() {
   const [sendBusy, setSendBusy] = useState(false);
   const [sendScrollKey, setSendScrollKey] = useState(0);
   const [mobileConversation, setMobileConversation] = useState(false);
+  const [savedAnswersOpen, setSavedAnswersOpen] = useState(false);
   const [readerAtBottom, setReaderAtBottom] = useState(true);
   const [foregroundRevision, setForegroundRevision] = useState(0);
   const threadSeq = useRef(0);
@@ -285,6 +287,7 @@ export default function EventsMessaging() {
     setMessages([]);
     setDraft("");
     setMobileConversation(false);
+    setSavedAnswersOpen(false);
     loadSummary(selectedEvent);
     loadThreadPage({ replace: true, searchTerm: "" });
   // Event selection intentionally resets the inbox and then performs initial loads.
@@ -436,7 +439,7 @@ export default function EventsMessaging() {
       <main className="mx-auto flex h-[calc(100dvh-5rem)] min-h-[32rem] w-full max-w-[1500px] flex-col px-3 py-4 sm:px-5 md:px-8 md:py-7">
         <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-3">
-            <Button type="button" variant="ghost" size="sm" onClick={() => { setSelectedEvent(null); setActiveThread(null); setMessages([]); setDraft(""); }}><ArrowLeft className="mr-2 h-4 w-4" />Back to Event List</Button>
+            <Button type="button" variant="ghost" size="sm" onClick={() => { setSelectedEvent(null); setActiveThread(null); setMessages([]); setDraft(""); setSavedAnswersOpen(false); }}><ArrowLeft className="mr-2 h-4 w-4" />Back to Event List</Button>
             <span className="hidden h-6 w-px bg-border sm:block" />
             <div className="hidden sm:block"><h1 className="text-lg font-semibold">{selectedEvent.title || selectedEvent.name || "Event conversations"}</h1><p className="text-xs text-muted-foreground">Delegate support inbox</p></div>
           </div>
@@ -445,6 +448,10 @@ export default function EventsMessaging() {
               <span className={`h-1.5 w-1.5 rounded-full ${connectionState === "live" ? "bg-emerald-600" : "bg-amber-500"}`} />
               {connectionState === "live" ? "Live updates" : connectionState === "stopped" ? "Access ended" : "Reconnecting"}
             </span>
+            <Button type="button" variant="outline" size="sm" className="xl:hidden" aria-expanded={savedAnswersOpen}
+              aria-haspopup="dialog" onClick={() => setSavedAnswersOpen(value => !value)}>
+              <BookOpenText className="mr-2 h-3.5 w-3.5" />Answers
+            </Button>
             <Button type="button" variant="outline" size="sm" onClick={reconcile} disabled={threadLoading}><RefreshCw className={`mr-2 h-3.5 w-3.5 ${threadLoading ? "animate-spin" : ""}`} />Refresh</Button>
           </div>
         </div>
@@ -455,12 +462,13 @@ export default function EventsMessaging() {
         {summaryError && <div className="mb-3"><Callout title="Counts are temporarily unavailable" detail={summaryError} action="Retry" onAction={() => loadSummary(selectedEvent)} /></div>}
         {threadError && <div className="mb-3"><Callout title="Inbox could not be refreshed" detail={threadError} action="Retry" onAction={() => loadThreadPage({ replace: true })} /></div>}
         {messageError && !sendIntent && <div className="mb-3"><Callout title="Conversation could not be synchronized" detail={messageError} action="Retry" onAction={() => activeThread ? loadMessages(activeThread) : reconcile()} /></div>}
-        <section className="flex min-h-0 flex-1 overflow-hidden rounded-xl border border-border bg-card shadow-sm">
-          <div className={`flex min-h-0 w-full flex-col md:w-auto ${mobileConversation ? "hidden md:flex" : "flex"}`}>
+        <section className="relative flex min-h-0 min-w-0 flex-1 overflow-hidden rounded-xl border border-border bg-card shadow-sm">
+          <div className={`flex min-h-0 min-w-0 w-full flex-col md:w-auto md:shrink-0 ${mobileConversation ? "hidden md:flex" : "flex"}`}>
             <ThreadList threads={liveThreads} activeId={activeThread?.id} onSelect={chooseThread} search={search}
               onSearch={setSearch} loading={threadLoading} hasMore={!!threadCursor} locked={false}
               onLoadMore={() => loadThreadPage({ cursor: threadCursor, replace: false })} />
           </div>
+          <div className={`flex min-h-0 min-w-0 flex-1 flex-col ${mobileConversation ? "flex" : "hidden md:flex"}`}>
         <ConversationPane thread={activeThread} messages={visibleMessages} loading={messagesLoading} historyBusy={historyLoading}
             hasHistory={!!messageCursor} onLoadHistory={() => {
               if (!messageCursor || !activeThread) return;
@@ -476,6 +484,10 @@ export default function EventsMessaging() {
             onRetry={retrySend} onBack={() => setMobileConversation(false)} narrow={mobileConversation}
              onAtBottom={setReaderAtBottom}
             connectionState={connectionState} sendScrollKey={sendScrollKey} />
+          </div>
+          <SavedAnswersPanel key={`${selectedEvent.type || selectedEvent.eventType || "simple"}:${selectedEvent.id}`} scope={{ eventId: selectedEvent.id, eventType: selectedEvent.type || selectedEvent.eventType || "simple" }}
+            activeThread={activeThread} draft={draft} onDraft={changeDraft} canInsert={!!activeThread && !sendBusy && !sendIntent}
+            open={savedAnswersOpen} onOpenChange={setSavedAnswersOpen} />
         </section>
       </main>
     );

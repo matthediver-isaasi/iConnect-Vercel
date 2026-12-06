@@ -29,6 +29,7 @@ description: Index of event timing, booking lifecycle, attendance rewards and re
 - [Survey invitations](event-survey-invitation-policy.md) — attendance gates individual invitations; untracked events require warning and acknowledgement.
 - [Sponsor categories](event-sponsor-policy.md) — levels belong to event assignments; optional organisation links preserve independent sponsor presentation.
 - [Booking-form links](event-email-form-booking-links.md) — booking_id auto-appended only on tenant hosts; the ID is a prefill bearer key.
+- [Saved-answer attribution](event-chat-answer-policy.md) — library creator attribution must never replace the actual responding staff identity.
 
 **Why:** Specialized event constraints remain discoverable without crowding the always-loaded memory index.
 

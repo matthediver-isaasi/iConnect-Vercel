@@ -41,28 +41,34 @@ test('staff inbox: live updates preserve drafts/focus, safe retry, scope races, 
     } }],
   });
   const EVENT = '81000000-0000-4000-8000-000000000001';
+  const EVENT2 = '81000000-0000-4000-8000-000000000002';
   const A = '82000000-0000-4000-8000-000000000001', B = '82000000-0000-4000-8000-000000000002';
   const model = {
     enabled: true, canStaff: true, reads: [], readThrough: {}, sendRequests: [], sent: new Map(),
     failNextSend: false, holdCatchup: false, releaseCatchup: null, catchupHeld: null,
+    answers: { [EVENT]: [{ id: 'answer-directions', text: 'The registration desk is beside the main entrance.', createdBy: { name: 'Riley Chen' }, createdAt: new Date().toISOString() }], [EVENT2]: [] },
+    answerRequests: [], failNextAnswerSave: false, failSavedAnswerList: false,
     messages: { [A]: [], [B]: [] }, eventRequests: 0, threadIds: [A, B],
     names: { [A]: 'Ada Delegate', [B]: 'Ben Delegate' },
   };
   function append(thread, text, role = 'delegate', clientMessageId = randomUUID()) {
     const rows = model.messages[thread];
     const m = { id: randomUUID(), threadId: thread, sequence: rows.length + 1, text, clientMessageId,
-      sender: { id: role === 'staff' ? 'tenant_user:fixture-staff' : `member:${thread}`,
-        name: role === 'staff' ? 'Sam Responder' : thread === A ? 'Ada Delegate' : 'Ben Delegate', role },
+       sender: { id: role === 'staff' ? 'tenant_user:fixture-staff' : `member:${thread}`,
+         name: role === 'staff' ? 'Sam Responder' : thread === A ? 'Ada Delegate' : 'Ben Delegate', role,
+         ...(role === 'staff' ? { avatarUrl: '/__avatar/broken.png' } : thread === A ? { avatarUrl: '/__avatar/actual.png' } : {}) },
       createdAt: new Date().toISOString() };
     rows.push(m);
     return m;
   }
   append(A, 'Where can I find the registration desk?');
+  append(B, 'Can I collect my badge before lunch?');
   append(B, 'Your accessible entrance is ready.', 'staff');
   const thread = id => {
     const rows = model.messages[id], last = rows.at(-1);
     return { id, eventId: EVENT, eventType: 'simple',
-      member: { id, name: model.names[id] || 'Synthetic Delegate' },
+       member: { id, name: model.names[id] || 'Synthetic Delegate',
+         ...(id === A ? { avatarUrl: '/__avatar/actual.png' } : id === B ? { avatarUrl: '/__avatar/broken.png' } : {}) },
       lastSequence: last?.sequence || 0, lastMessageAt: last?.createdAt || null, lastMessage: last,
       needsReply: last?.sender.role === 'delegate', unread: (model.readThrough[id] || 0) < (last?.sequence || 0) };
   };
@@ -78,6 +84,8 @@ test('staff inbox: live updates preserve drafts/focus, safe retry, scope races, 
     await page.route('**/*', async route => {
       const req = route.request(), url = new URL(req.url());
       if (req.isNavigationRequest()) return route.fulfill({ contentType: 'text/html', body: `<!doctype html><html><head><style>${css}</style></head><body class="bg-background text-foreground"><div id="root"></div></body></html>` });
+      if (url.pathname === '/__avatar/actual.png') return route.fulfill({ contentType: 'image/png', body: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/XioAAAAASUVORK5CYII=', 'base64') });
+      if (url.pathname === '/__avatar/broken.png') return route.fulfill({ status: 404, contentType: 'text/plain', body: 'synthetic missing avatar' });
       if (url.pathname !== '/api/event-messaging') return route.abort();
       const input = req.method() === 'POST' ? req.postDataJSON() : Object.fromEntries(url.searchParams);
       let data;
@@ -86,8 +94,30 @@ test('staff inbox: live updates preserve drafts/focus, safe retry, scope races, 
         case 'events': {
           model.eventRequests++;
           const date = new Date().toISOString().slice(0, 10);
-          data = [{ id: EVENT, type: 'simple', title: 'Synthetic Support Conference', start_date: `${date}T09:00:00Z`, end_date: `${date}T23:59:00Z`, location: 'Registration Hall' }];
+          data = [
+            { id: EVENT, type: 'simple', title: 'Synthetic Support Conference', start_date: `${date}T09:00:00Z`, end_date: `${date}T23:59:00Z`, location: 'Registration Hall' },
+            { id: EVENT2, type: 'simple', title: 'Second Support Conference', start_date: `${date}T09:00:00Z`, end_date: `${date}T23:59:00Z`, location: 'North Hall' },
+          ];
           break;
+        }
+        case 'saved-answers': {
+          if (model.failSavedAnswerList) return route.fulfill({ status: 503, contentType: 'application/json', body: JSON.stringify({ error: 'Saved answers migration unavailable' }) });
+          data = { answers: model.answers[input.eventId] || [] }; break;
+        }
+        case 'save-answer': {
+          assert.equal(input.view, 'staff');
+          assert.equal(input.eventType, 'simple');
+          model.answerRequests.push(input);
+          let answer = (model.answers[input.eventId] || []).find(item => item.id === input.clientAnswerId);
+          if (!answer) {
+            answer = { id: input.clientAnswerId, text: input.text, createdBy: { name: 'Sam Responder' }, createdAt: new Date().toISOString() };
+            model.answers[input.eventId] = [...(model.answers[input.eventId] || []), answer];
+          }
+          if (model.failNextAnswerSave) {
+            model.failNextAnswerSave = false;
+            return route.fulfill({ status: 503, contentType: 'application/json', body: JSON.stringify({ error: 'Synthetic answer acknowledgement loss' }) });
+          }
+          data = { answer, replayed: false }; break;
         }
         case 'summary': data = summary(); break;
         case 'threads': {
@@ -147,8 +177,19 @@ test('staff inbox: live updates preserve drafts/focus, safe retry, scope races, 
     await page.getByTestId(`button-today-event-${EVENT}`).click();
     await expect(page.getByRole('button', { name: /Back to Event List/ })).toBeVisible();
     await expect(page.getByTestId('event-picker')).toHaveCount(0);
+    const answerPanel = page.getByRole('complementary', { name: 'Saved answers' });
+    await expect(answerPanel.getByText('The registration desk is beside the main entrance.', { exact: true })).toBeVisible();
+    await expect(answerPanel.getByText('Riley Chen')).toBeVisible();
+    await expect(answerPanel.getByRole('button', { name: 'Insert', exact: true }).first()).toBeDisabled();
     await page.getByRole('button', { name: /Ada Delegate/ }).click();
     await expect(page.getByText('Where can I find the registration desk?', { exact: true }).last()).toBeVisible();
+    const attendeeRow = page.locator('[data-message-side="attendee"]').filter({ hasText: 'Where can I find the registration desk?' });
+    await expect(attendeeRow.getByTestId('event-message-avatar').locator('img')).toBeVisible();
+    await expect.poll(() => attendeeRow.getByTestId('event-message-avatar').locator('img').evaluate(img => img.naturalWidth)).toBe(1);
+    const attendeeAvatarBox = await attendeeRow.getByTestId('event-message-avatar').boundingBox();
+    const attendeeBubbleBox = await attendeeRow.getByTestId('event-message-bubble').boundingBox();
+    assert.ok(attendeeAvatarBox.x < attendeeBubbleBox.x, 'attendee avatar stays left of its bubble');
+    await expect(attendeeRow.getByTestId('event-message-avatar').locator('img')).toHaveAttribute('referrerpolicy', 'no-referrer');
     await expect.poll(() => model.readThrough[A]).toBe(1);
     assert.equal(summary().unansweredCount, 1, 'reading is not a reply');
     const reply = page.getByRole('textbox', { name: 'Reply to delegate' });
@@ -165,6 +206,19 @@ test('staff inbox: live updates preserve drafts/focus, safe retry, scope races, 
     await expect(reply).toHaveValue('  Draft kept during live updates  ');
     await expect.poll(() => model.readThrough[A]).toBe(2);
 
+    // Shared answer retry reuses its id, insertion only edits the draft, and sending remains staff-attributed.
+    model.failNextAnswerSave = true;
+    await answerPanel.getByLabel('Add an answer').fill('For step-free access, use the west entrance.');
+    await answerPanel.getByRole('button', { name: 'Save answer' }).click();
+    await expect(answerPanel.getByRole('alert')).toContainText('preserved');
+    const failedSaveId = model.answerRequests.at(-1).clientAnswerId;
+    await answerPanel.getByRole('button', { name: 'Save answer' }).click();
+    await expect(answerPanel.getByText('For step-free access, use the west entrance.', { exact: true })).toBeVisible();
+    assert.equal(model.answerRequests.at(-1).clientAnswerId, failedSaveId, 'answer save retry reuses its id');
+    await answerPanel.locator('article').filter({ hasText: 'For step-free access, use the west entrance.' }).getByRole('button', { name: 'Insert', exact: true }).click();
+    await expect(reply).toHaveValue('  Draft kept during live updates  \nFor step-free access, use the west entrance.');
+    const staffReply = 'Draft kept during live updates  \nFor step-free access, use the west entrance.';
+
     // A persisted send with a lost acknowledgement must reuse its UUID on retry.
     model.failNextSend = true;
     await page.getByRole('button', { name: 'Send reply', exact: true }).click();
@@ -177,8 +231,16 @@ test('staff inbox: live updates preserve drafts/focus, safe retry, scope races, 
     await expect(reply).toHaveValue('');
     assert.equal(model.sendRequests.length, 2);
     assert.equal(model.sendRequests[0].clientMessageId, model.sendRequests[1].clientMessageId);
-    assert.equal(model.messages[A].filter(m => m.text === 'Draft kept during live updates').length, 1);
+    assert.equal(model.messages[A].filter(m => m.text === staffReply).length, 1);
+    assert.equal(model.messages[A].find(m => m.text === staffReply)?.sender.role, 'staff');
+    assert.equal(model.messages[A].find(m => m.text === staffReply)?.sender.name, 'Sam Responder');
     await expect(page.locator('[data-event-message-scroll]').getByText('Sam Responder', { exact: true })).toBeVisible();
+    const staffRow = page.locator('[data-message-side="staff"]').filter({ hasText: staffReply });
+    await expect(staffRow.getByTestId('event-message-avatar')).toContainText('SR');
+    const staffAvatarBox = await staffRow.getByTestId('event-message-avatar').boundingBox();
+    const staffBubbleBox = await staffRow.getByTestId('event-message-bubble').boundingBox();
+    assert.ok(staffAvatarBox.x > staffBubbleBox.x, 'staff avatar stays right of its bubble');
+    await expect(staffRow.getByTestId('event-message-avatar').locator('img')).toHaveCount(0);
 
     // A late catch-up for another thread must never merge into the active one.
     await search.fill('');
@@ -194,6 +256,11 @@ test('staff inbox: live updates preserve drafts/focus, safe retry, scope races, 
     await held;
     await page.getByRole('button', { name: /Ben Delegate/ }).click();
     await expect(page.locator('[data-event-message-scroll]').getByText('Your accessible entrance is ready.', { exact: true })).toBeVisible();
+    const missingAvatarRow = page.locator('[data-message-side="attendee"]').filter({ hasText: 'Can I collect my badge before lunch?' });
+    await expect(missingAvatarRow.getByTestId('event-message-avatar')).toContainText('BD');
+    await expect(missingAvatarRow.getByTestId('event-message-avatar').locator('img')).toHaveCount(0);
+    await expect(page.locator('[data-message-side="staff"]').getByTestId('event-message-avatar')).toContainText('SR');
+    await expect(page.locator('header').getByTestId('event-message-avatar')).toContainText('BD');
     model.releaseCatchup();
     await page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))));
     await expect(page.locator('[data-event-message-scroll]').getByText(lateText, { exact: true })).toHaveCount(0);
@@ -203,15 +270,33 @@ test('staff inbox: live updates preserve drafts/focus, safe retry, scope races, 
     await page.screenshot({ path: 'generated-artifacts/event-messaging-desktop.png' });
     await page.setViewportSize({ width: 390, height: 844 });
     await expect(reply).toBeVisible();
+    await page.getByRole('button', { name: 'Answers', exact: true }).click();
+    await expect(page.getByRole('dialog', { name: 'Saved answers' })).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('dialog', { name: 'Saved answers' })).toHaveCount(0);
+    await expect(reply).toBeVisible();
     await page.getByRole('button', { name: 'Back to conversations', exact: true }).click();
     await expect(page.getByRole('button', { name: /Ada Delegate/ })).toBeVisible();
     await page.getByRole('button', { name: /Ada Delegate/ }).click();
     await expect(reply).toBeVisible();
+    const mobileAttendee = page.locator('[data-message-side="attendee"]').filter({ hasText: 'Where can I find the registration desk?' });
+    const mobileAttendeeAvatar = await mobileAttendee.getByTestId('event-message-avatar').boundingBox();
+    const mobileAttendeeBubble = await mobileAttendee.getByTestId('event-message-bubble').boundingBox();
+    assert.ok(mobileAttendeeAvatar.x < mobileAttendeeBubble.x, 'attendee avatar remains left of bubble on mobile');
+    const mobileStaff = page.locator('[data-message-side="staff"]').filter({ hasText: staffReply });
+    const mobileStaffAvatar = await mobileStaff.getByTestId('event-message-avatar').boundingBox();
+    const mobileStaffBubble = await mobileStaff.getByTestId('event-message-bubble').boundingBox();
+    assert.ok(mobileStaffAvatar.x > mobileStaffBubble.x, 'staff avatar remains right of bubble on mobile');
     await page.screenshot({ path: 'generated-artifacts/event-messaging-narrow.png' });
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
 
     for (let i = 0; i < 65; i++) append(A, `Transcript row ${i}`, 'staff');
+    await page.locator('[data-event-message-scroll]').evaluate(node => { node.scrollTop = node.scrollHeight; node.dispatchEvent(new Event('scroll')); });
     await page.evaluate(() => window.__emit());
+    await page.getByRole('button', { name: 'Refresh', exact: true }).click();
+    const latestButton = page.getByRole('button', { name: 'Latest messages', exact: true });
+    if (await latestButton.isVisible()) await latestButton.click();
+    await page.locator('[data-event-message-scroll]').evaluate(node => { node.scrollTop = node.scrollHeight; node.dispatchEvent(new Event('scroll')); });
     await expect.poll(() => model.readThrough[A]).toBe(model.messages[A].length);
     await page.locator('[data-event-message-scroll]').evaluate(node => { node.scrollTop = 0; node.dispatchEvent(new Event('scroll')); });
     await expect(page.getByRole('button', { name: 'Latest messages', exact: true })).toBeVisible();
@@ -226,7 +311,7 @@ test('staff inbox: live updates preserve drafts/focus, safe retry, scope races, 
     await page.evaluate(() => window.__emit());
     await expect(page.locator('[data-event-message-scroll]').getByText('<img src=x onerror="window.__unsafe=true">', { exact: true })).toBeAttached();
     assert.equal(await page.evaluate(() => window.__unsafe), undefined);
-    assert.equal(await page.locator('[data-event-message-scroll] img').count(), 0);
+    assert.equal(await page.locator('[data-event-message-scroll] img').count(), await page.locator('[data-event-message-scroll] [data-testid="event-message-avatar"] img').count());
     const long = append(A, 'A'.repeat(1500));
     await page.evaluate(() => window.__emit());
     await expect(page.locator('[data-event-message-scroll]').getByText(long.text, { exact: true })).toBeAttached();
@@ -258,6 +343,20 @@ test('staff inbox: live updates preserve drafts/focus, safe retry, scope races, 
     await page.getByRole('button', { name: /Back to Event List/ }).click();
     await expect(page.getByTestId('event-picker')).toBeVisible();
     await expect(page.getByRole('textbox', { name: 'Reply to delegate' })).toHaveCount(0);
+    model.failSavedAnswerList = true;
+    await page.getByTestId(`button-today-event-${EVENT2}`).click();
+    await expect(page.getByRole('heading', { name: 'Second Support Conference' })).toBeVisible();
+    await expect(page.getByText('Saved answers unavailable', { exact: true })).toBeVisible();
+    await expect(page.getByRole('button', { name: /Ada Delegate/ })).toBeVisible();
+    model.failSavedAnswerList = false;
+    await page.getByRole('button', { name: 'Retry', exact: true }).click();
+    await expect(page.getByText('No saved answers yet', { exact: true })).toBeVisible();
+    await page.getByRole('button', { name: /Back to Event List/ }).click();
+    await page.getByTestId(`button-today-event-${EVENT}`).click();
+    await mount();
+    await page.getByTestId(`button-today-event-${EVENT}`).click();
+    await expect(page.getByRole('complementary', { name: 'Saved answers' }).getByText('For step-free access, use the west entrance.', { exact: true })).toBeVisible();
+    await page.getByRole('button', { name: /Back to Event List/ }).click();
 
     model.enabled = false;
     await mount();

@@ -21,6 +21,8 @@
 11. [External integrations](#external-integrations)
 12. [Configuration reference](#configuration-reference)
 13. [Troubleshooting and verification](#troubleshooting-and-verification)
+14. [Shared saved answers](#shared-saved-answers)
+15. [Chat avatars](#chat-avatars)
 
 ---
 
@@ -56,6 +58,11 @@ version.
 | `api/_lib/eventMessagingApi.js` | Authenticated GET/POST action dispatch and token issuance |
 | `api/_lib/eventMessagingAuth.js` | Fresh staff/delegate identity and event eligibility |
 | `api/_lib/eventMessagingStore.js` | Service RPC adapter, errors, scoped opaque cursors, complete event list |
+| `api/_lib/eventMessagingAnswers.js` | Staff-only saved-answer validation, identity and migration-absence handling |
+| `api/_lib/eventMessagingAvatars.js` | Optional batched tenant-scoped sender/member photo enrichment |
+| `client/src/components/event-messaging/SenderAvatar.jsx` | Fixed-size decorative images with initials and load-error fallback |
+| `client/src/components/event-messaging/SavedAnswersPanel.jsx` | Event-shared answers, creator labels, safe insertion and retryable creation |
+| `supabase/migrations/202712220002_event_messaging_saved_answers.sql` | Private event-scoped saved answers and service-only list/create RPC |
 | `api/_lib/conferenceAccess.js`, `api/_lib/conferenceService.js` | Existing My Tickets gate and strict own-attendee booking reads |
 | `api/_lib/mobileAccess.js` | Existing registered Check-In Desk permission for non-team staff |
 | `api/_lib/tenantContext.js`, `api/_lib/session.js` | Existing cookie/bearer session and validated tenant/team/member context |
@@ -532,3 +539,208 @@ Fixture screenshots go to ignored `generated-artifacts/`.
 **Verification boundary:** local API/SQL/fixture passes do not establish an
 installed DEST migration, a successful production build, a live authenticated
 tenant UI or a hosted realtime subscription. Those are separate rollout checks.
+
+---
+
+## Shared saved answers
+
+**Rollout status:** owner-approved and installed on verified DEST
+(`lvmzliemqnieeoruhkik`, `iconn-multi-tenant`) on 6 December 2026 as managed
+version **`20261206130553`**, name `event_messaging_saved_answers`, after a
+rollback-only rehearsal. Source `202712220002_event_messaging_saved_answers.sql`
+has SHA-256 `eea60d6a14b64e6df33b6473a46fbe2dc10a8ad3205867684b56e242d4c05601`.
+**Do not replay this migration or the original messaging schema.**
+Deploy the matching application separately. Missing saved-answer schema returns
+`503 EVENT_MESSAGING_ANSWERS_NOT_READY`; ordinary chat remains available.
+
+Installation verified the empty private RLS table, two valid indexes, three
+validated cascade foreign keys, two generated parent identity columns, no
+direct table/column access for anon/authenticated/service_role and a pinned-path
+service-only SECURITY DEFINER RPC (body MD5
+`32774d1bd7d968b2560fcc68b3a8e21e`). A fresh actual service-role call returned
+`{"answers":[]}`. Within the installation transaction, full-row fingerprints
+confirmed existing threads, messages, read states and signals were unchanged;
+existing messaging RPC definitions/owners/ACLs and non-internal parent trigger
+definitions were also preserved. Initial counts were one thread, five messages,
+two read states and ten signals. No customer answers/messages, application
+deployment, SOURCE writes or native build ran.
+
+The database advisor reports the expected informational
+[RLS enabled without policies](https://supabase.com/docs/guides/database/database-linter?lint=0008_rls_enabled_no_policy)
+notice for this intentionally RPC-only table. Broader existing database RLS
+advisories were not changed; this installation is not a whole-database security
+clearance. Signed-in hosted UI verification remains separate.
+
+### User behaviour and identity
+
+Saved answers are shared by authorised staff for one tenant, event type and
+event. They do not cross event or tenant boundaries. The left conversation list
+retains its existing width; on wide screens a narrower chat leaves room for the
+right-hand answer library. Below 1280px the **Answers** control opens a
+keyboard-accessible drawer instead.
+
+Each answer displays its server-verified creator name. Inserting an answer
+appends it to the current draft, adding a newline where necessary. It never
+sends automatically, never discards draft text and refuses insertion beyond
+the 4,000-character composer limit. Staff can revise the text before sending.
+Insertion is disabled without a conversation or while a send is unresolved.
+The normal `send` action continues to record the **responding staff member**;
+saved-answer authorship is not message-sender authority.
+
+### API entry points and data flow
+
+Both actions use `/api/event-messaging`, `view: "staff"`, `eventType` and
+`eventId`. The existing session, tenant, staff and event checks run first.
+
+| Method | Action | Additional input | Result inside `data` |
+|---|---|---|---|
+| GET | `saved-answers` | None | `{answers: SavedAnswer[]}` |
+| POST | `save-answer` | `text`, UUID `clientAnswerId` | `{answer: SavedAnswer, replayed: boolean}` |
+
+```ts
+type SavedAnswer = {
+  id: string;
+  text: string;
+  createdBy: { name: string };
+  createdAt: string;
+};
+```
+
+The server ignores any asserted author and takes the staff key/name from the
+fresh authenticated identity. Save retries reuse the same client UUID for the
+same event and text. The database returns the existing answer only when scope,
+creator key and content match; mismatches return 409 without disclosing the
+existing answer. Name changes do not rewrite the original creator snapshot.
+
+```text
+Add an answer
+  → authenticate staff and event
+    → validate 1–4,000 characters
+      → service-only saved-answers RPC
+        → lock event, validate idempotency and 200-answer bound
+          → insert creator snapshot or return matching prior save
+
+Insert saved answer
+  → append to editable draft
+    → staff chooses Send
+      → unchanged messaging_send records actual responder
+```
+
+### Private storage and safeguards
+
+`event_messaging_saved_answer` stores immutable application-level answers:
+
+| Column | Type | Meaning |
+|---|---|---|
+| `id` | UUID | Client save-intent ID; primary key |
+| `tenant_id` | UUID | Tenant scope; cascade on tenant removal |
+| `event_type`, `event_id` | text, UUID | Simple/complex event scope |
+| `simple_event_id`, `complex_event_id` | generated UUID | Appropriate parent foreign key; cascade on event removal |
+| `body` | text | Required answer, at most 4,000 characters |
+| `creator_key`, `creator_name` | text | Server-owned identity and display-name snapshot |
+| `created_at` | timestamptz | Database creation time |
+
+RLS is enabled. PUBLIC, anon, authenticated and service_role have no direct
+table access, even under broad hosted default grants. Only service_role may
+execute `event_messaging_saved_answers`; it pins its search path and validates
+scope before listing/creating. The event row lock serializes concurrent
+creation and deletion. The library has a hard limit of 200 answers per event,
+enforced atomically; matching retries still work at the limit. No edit/delete
+UI or API is introduced.
+
+The panel refreshes every 30 seconds while visible and on focus/foreground
+return, with manual refresh. Existing chat realtime is unchanged: saved answers
+are not published to the delegate signal channel. Failed saving preserves the
+text and retry identity. Auth failures clear displayed answers. Event changes
+and unmounts fence stale responses; no shared cross-viewer browser cache is used.
+
+### Troubleshooting and verification
+
+- **Saved answers unavailable but chat works:** check the new migration is
+  installed on the backend's actual database and deploy the matching API.
+- **Save reports a limit:** the event already has 200 answers; do not silently
+  drop library entries or fabricate a successful save.
+- **An answer cannot be inserted:** choose a conversation, resolve any pending
+  send, or shorten the reply draft.
+
+The named `event-messaging` suite includes API and disposable-PostgreSQL
+saved-answer checks. `scripts/event-messaging.browser.test.mjs` exercises the
+real components with intercepted HTTP, including insertion, creator labels,
+responder attribution, retry identity, reload persistence and mobile drawer.
+These checks are not signed-in hosted UI or live database installation evidence.
+
+---
+
+## Chat avatars
+
+**Status:** implemented in source; matching backend/web deployment and native
+rollout remain separate. **No migration is required.** Existing DEST columns
+were verified: `member.profile_photo_url`, `tenant_identity.avatar_url`,
+`tenant_user.identity_id` and active tenant membership links. The native contract
+and acceptance checklist are in **`mobile/EVENT-MESSAGING-AVATARS.md`**.
+
+### API enrichment
+
+After normal identity, event and conversation authorisation, messages, thread
+lists, own-thread and send responses pass through `enrichMessagingAvatars`.
+This adds nullable `sender.avatarUrl` to every returned message, including thread
+previews and immediate/replayed sends, and nullable `member.avatarUrl` to thread
+objects. Existing ids, stored sender display names, text, cursors, sequences and
+send idempotency remain unchanged.
+
+`data.messageAvatarsV1` reports whether the optional lookup completed. It is not
+a capabilities flag or a permission. True with a null URL means no usable
+verified photo was found. False means profile lookup failed or timed out; the
+already-authorised messages or successful send still return normally. Empty
+message/thread lists and `thread:null` remain valid.
+
+### Source resolution and privacy
+
+```text
+Authorised RPC result
+  → collect member ids and tenant_user actor ids
+    → member actors: current member photo in the same tenant
+    → team actors: scoped active legacy team link, or unified identity id
+      → verify active membership in this tenant
+        → current unified identity avatar
+          → if absent, one explicitly linked member's scoped photo
+  → add display-only nullable URLs to authorised response
+```
+
+There is no matching by email, sender name, purchaser or organisation. An
+inactive legacy team account cannot fall through to a different unified
+identity with the same id. Multiple distinct member links do not nominate a
+fallback photo. Global identity rows are read only after active tenant
+membership is established. No profile lookup bypasses chat authorisation or
+grants new staff/delegate access.
+
+Queries select only the required ids, scope/link columns and photo fields.
+Lookups batch up to 100 ids, page completely in stable order with a hard bound
+and share results only within that response. There is no global profile cache.
+Historical messages use the **current** photo, not an immutable photo snapshot.
+
+Profile lookup has a two-second timeout and abort signal. On any source failure,
+all avatar fields for that response become null and one generic non-PII warning
+is emitted; message data is retained. The service does not download remote
+images, mint storage links or create a new image endpoint. Only safe root-relative
+paths or HTTP(S) URLs without credentials, controls or backslashes are returned.
+Existing private-file policies remain unchanged.
+
+### Web rendering
+
+`SenderAvatar` reserves a circular 32px area beside each message. Attendee
+avatars stay on the left and staff avatars on the right; thread list and
+conversation header also use the thread member photo. Missing/failed images
+show initials without layout changes. The image has an empty alt and hidden
+decorative wrapper because the person's name is already shown, and uses
+`referrerPolicy="no-referrer"`. A changed URL resets the image failure state.
+Pending sends without a server avatar show initials until confirmed.
+
+### Verification
+
+The named messaging suite includes dedicated source-resolution and API tests
+for both actor types, legacy/unified links, foreign/inactive/ambiguous links,
+malformed URLs, unavailable providers, timeouts and successful sends during
+optional failures. The intercepted browser test checks image loading, missing
+and broken-photo fallback, both bubble positions and narrow-screen overflow.
+These tests do not establish authenticated hosted or native device behaviour.

@@ -3,6 +3,7 @@ import { ArrowLeft, ArrowDown, Send, MessageSquareText } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import MessageBubble from "./MessageBubble";
+import SenderAvatar from "./SenderAvatar";
 
 export default function ConversationPane({
   thread, messages, loading, historyBusy, hasHistory, onLoadHistory, draft, onDraft,
@@ -58,10 +59,11 @@ export default function ConversationPane({
     </section>
   );
   return (
-    <section className={`relative flex min-h-0 flex-1 flex-col bg-background ${narrow ? "" : "hidden md:flex"}`}>
+    <section className={`relative flex min-h-0 min-w-0 flex-1 flex-col bg-background ${narrow ? "" : "hidden md:flex"}`}>
       <header className="flex items-center gap-3 border-b border-border px-4 py-3 md:px-6">
         {narrow && <Button type="button" size="icon" variant="ghost" className="md:hidden" onClick={onBack} aria-label="Back to conversations"><ArrowLeft className="h-4 w-4" /></Button>}
-        <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-primary/10 font-semibold text-primary">{(thread.member?.name || "D").trim().slice(0, 1).toLocaleUpperCase()}</span>
+        <SenderAvatar name={thread.member?.name || "Delegate"} avatarUrl={thread.member?.avatarUrl}
+          className="h-10 w-10 bg-primary/10 text-primary" fallbackClassName="bg-primary/10 text-primary" />
         <span className="min-w-0 flex-1">
           <span className="block truncate text-sm font-semibold">{thread.member?.name || "Delegate"}</span>
           <span className="block truncate text-xs text-muted-foreground">{thread.member?.email || "Registered attendee"}</span>
@@ -75,7 +77,7 @@ export default function ConversationPane({
         className="min-h-0 flex-1 overflow-y-auto scroll-auto px-4 py-5 md:px-7">
         {hasHistory && <div className="mb-5 text-center"><Button variant="ghost" size="sm" disabled={historyBusy} onClick={onLoadHistory}>{historyBusy ? "Loading earlier messages…" : "Load earlier messages"}</Button></div>}
         {loading && !messages.length ? <div className="space-y-4 py-6">{[0,1,2].map(i => <div key={i} className={`h-16 w-2/3 animate-pulse rounded-xl bg-muted ${i % 2 ? "ml-auto" : ""}`} />)}</div>
-          : messages.length ? <div className="space-y-4">{messages.map(message => <MessageBubble key={message.id} message={message} pending={message.pending} failed={message.failed} onRetry={onRetry} />)}</div>
+          : messages.length ? <div className="min-w-0 space-y-4">{messages.map(message => <MessageBubble key={message.id} message={message} pending={message.pending} failed={message.failed} onRetry={onRetry} />)}</div>
             : <div className="grid h-full place-items-center text-center"><div><MessageSquareText className="mx-auto h-8 w-8 text-muted-foreground/50" /><p className="mt-3 text-sm font-medium">No messages in this conversation</p></div></div>}
         <div ref={bottomRef} />
       </div>

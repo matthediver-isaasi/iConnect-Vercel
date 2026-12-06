@@ -59,6 +59,10 @@ Do not POST merely because Help was opened. `own-thread` initially returns null.
 
 ## Types
 
+For the additive avatar fields and native rendering checklist, see
+[`EVENT-MESSAGING-AVATARS.md`](EVENT-MESSAGING-AVATARS.md).
+No avatar migration is needed; the matching backend must be deployed separately.
+
 ```ts
 type Message = {
   id: string;
@@ -70,6 +74,7 @@ type Message = {
     id: string; // Stable opaque actor key; never a bearer/session token.
     role: "delegate" | "staff";
     name: string;
+    avatarUrl?: string | null;
   };
   createdAt: string; // UTC ISO timestamp.
 };
@@ -77,7 +82,7 @@ type Thread = {
   id: string;
   eventId: string;
   eventType: "simple" | "complex";
-  member: {id: string; name: string};
+  member: {id: string; name: string; avatarUrl?: string | null};
   lastSequence: number;
   lastMessageAt: string | null;
   lastMessage: Message | null;

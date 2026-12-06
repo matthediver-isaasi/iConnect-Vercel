@@ -48,6 +48,12 @@ function fixture(staff = false) {
       : !f.ready ? { data: null, error: { code: 'PGRST202' } }
       : { data: { eventMessagingV1: true, realtimeV1: f.live }, error: null };
     if (f.rpcError) return { data: null, error: f.rpcError };
+    if (name === 'event_messaging_saved_answers') {
+      if (f.answerError) return { data: null, error: f.answerError };
+      const answer = { id: args.p_id || INTENT, text: args.p_text || 'At reception.',
+        createdBy: { name: args.p_name }, createdAt: '2026-12-06T12:00:00Z' };
+      return { data: args.p_action === 'list' ? { answers: [answer] } : { answer, replayed: false }, error: null };
+    }
     if (name === 'event_messaging_send') return { data: {
       threadId: THREAD, replayed: false, message: {
         id: INTENT, threadId: THREAD, sequence: 1, text: args.p_text,
@@ -79,6 +85,84 @@ async function request(f, action, values = {}, method = 'GET') {
     query: method === 'GET' ? input : {}, body: method === 'POST' ? input : undefined }, res, f.deps);
   return res;
 }
+
+test('saved answers are staff-only, event scoped and use server creator identity', async () => {
+  const delegate = fixture();
+  for (const [action, method] of [['saved-answers', 'GET'], ['save-answer', 'POST']]) {
+    assert.equal((await request(delegate, action, { text: 'Hello', clientAnswerId: INTENT }, method)).statusCode, 403);
+  }
+  assert.equal(delegate.rpcCalls.some(c => c.name === 'event_messaging_saved_answers'), false);
+  const f = fixture(true);
+  const list = await request(f, 'saved-answers');
+  assert.equal(list.statusCode, 200);
+  assert.equal(list.body.data.answers[0].createdBy.name, 'Sam Responder');
+  const saved = await request(f, 'save-answer', {
+    clientAnswerId: INTENT, text: '  At reception.  ', creator: 'Forged', senderName: 'Other staff',
+  }, 'POST');
+  assert.equal(saved.statusCode, 200);
+  const args = f.rpcCalls.at(-1).args;
+  assert.equal(args.p_text, 'At reception.');
+  assert.equal(args.p_actor, `tenant_user:${STAFF}`);
+  assert.equal(args.p_name, 'Sam Responder');
+  assert.equal(args.p_tenant, T);
+  assert.equal(args.p_event, simpleId);
+  assert.equal(args.p_action, 'create');
+  assert.equal(f.rpcCalls.some(c => c.name === 'event_messaging_send'), false, 'saving cannot send a message');
+  const send = await request(f, 'send', { threadId: THREAD, text: saved.body.data.answer.text,
+    clientMessageId: INTENT, senderName: 'Answer Author' }, 'POST');
+  assert.equal(send.body.data.message.sender.name, 'Sam Responder', 'sending uses actual responding staff');
+  const complex = await request(f, 'saved-answers', { eventType: 'complex', eventId: complexId });
+  assert.equal(complex.statusCode, 200);
+  assert.equal(f.rpcCalls.at(-1).args.p_event_type, 'complex');
+  assert.equal((await request(f, 'saved-answers', { eventId: '70000000-0000-4000-8000-000000000099' })).statusCode, 404);
+  assert.equal((await request(f, 'save-answer', { text: 'x', clientAnswerId: INTENT }, 'GET')).statusCode, 400);
+  assert.equal((await request(f, 'saved-answers', {}, 'POST')).statusCode, 400);
+});
+
+test('saved answer validation and schema/provider failures do not disable ordinary chat', async () => {
+  const f = fixture(true);
+  for (const values of [
+    { text: '', clientAnswerId: INTENT }, { text: ' \n ', clientAnswerId: INTENT },
+    { text: 'x'.repeat(4001), clientAnswerId: INTENT }, { text: 'Fine', clientAnswerId: 'bad' },
+    { text: {}, clientAnswerId: INTENT },
+  ]) assert.equal((await request(f, 'save-answer', values, 'POST')).statusCode, 400);
+  for (const [code, status] of [['PGRST202',503], ['42883',503], ['ECONNRESET',503], ['PT409',409],
+    ['PT429',429], ['P0002',404], ['42501',403], ['22023',400]]) {
+    f.answerError = { code, message: 'private-provider-detail' };
+    const response = await request(f, 'saved-answers');
+    assert.equal(response.statusCode, status);
+    assert.doesNotMatch(JSON.stringify(response.body), /private-provider-detail/);
+    if (['PGRST202','42883'].includes(code)) assert.equal(response.body.code, 'EVENT_MESSAGING_ANSWERS_NOT_READY');
+  }
+  assert.equal((await request(f, 'summary')).statusCode, 200);
+  assert.equal((await request(f, 'capabilities')).body.data.eventMessagingV1, true);
+});
+
+test('authenticated message APIs add current avatars without accepting client photo/author assertions', async () => {
+  const f = fixture();
+  f.tables.member = [{ id: MEMBER, tenant_id: T, profile_photo_url: '/photos/delegate.png' }];
+  const body = { text: 'Help please', clientMessageId: INTENT, avatarUrl: 'https://forged.invalid/photo.png' };
+  const sent = await request(f, 'send', body, 'POST');
+  assert.equal(sent.statusCode, 200);
+  assert.equal(sent.body.data.messageAvatarsV1, true);
+  assert.equal(sent.body.data.message.sender.avatarUrl, '/photos/delegate.png');
+  assert.equal(f.rpcCalls.find(c => c.name === 'event_messaging_send').args.p_avatar_url, undefined);
+  f.fetchResult = { thread: { id: THREAD, member: { id: MEMBER, name: 'Ada' } }, messages: [sent.body.data.message] };
+  f.tables.member[0].profile_photo_url = '/photos/current.png';
+  const history = await request(f, 'messages', { threadId: THREAD });
+  assert.equal(history.body.data.messages[0].sender.avatarUrl, '/photos/current.png', 'history uses fresh profile, not stored/client URL');
+  assert.equal(history.body.data.thread.member.avatarUrl, '/photos/current.png');
+  const staff = fixture(true);
+  staff.tables.tenant_membership = [{ id: 'active-link', tenant_id: T, identity_id: STAFF, status: 'active' }];
+  staff.tables.tenant_identity = [{ id: STAFF, avatar_url: '/photos/staff.png' }];
+  const reply = await request(staff, 'send', { ...body, threadId: THREAD }, 'POST');
+  assert.equal(reply.body.data.message.sender.avatarUrl, '/photos/staff.png');
+  staff.fail = 'tenant_identity';
+  const fallback = await request(staff, 'send', { ...body, threadId: THREAD }, 'POST');
+  assert.equal(fallback.statusCode, 200, 'optional profile failure cannot turn an accepted send into an error');
+  assert.equal(fallback.body.data.messageAvatarsV1, false);
+  assert.equal(fallback.body.data.message.sender.avatarUrl, null);
+});
 
 test('capabilities require authentication and a verified matching tenant; schema absence is not an empty inbox', async () => {
   const f = fixture();
@@ -153,7 +237,7 @@ test('all verified tenant team users can reply with a server-attributed name; fr
   assert.equal((await request(f, 'capabilities')).body.data.canStaff, true);
   const reply = await request(f, 'send', { threadId: THREAD, text: 'Use the west entrance', clientMessageId: INTENT, senderName: 'Another responder' }, 'POST');
   assert.equal(reply.statusCode, 200);
-  assert.deepEqual(reply.body.data.message.sender, { id: `tenant_user:${STAFF}`, role: 'staff', name: 'Sam Responder' });
+  assert.deepEqual(reply.body.data.message.sender, { id: `tenant_user:${STAFF}`, role: 'staff', name: 'Sam Responder', avatarUrl: null });
   assert.equal(f.rpcCalls.at(-1).args.p_member, null);
   f.user = null;
   assert.equal((await request(f, 'summary', { view: 'staff' })).statusCode, 403);
@@ -233,7 +317,7 @@ test('linked delegate access is freshly fenced without revoking independent team
 
 test('delegate thread reads always pass the current member fence; GET never creates or marks read', async () => {
   const f = fixture();
-  assert.deepEqual((await request(f, 'own-thread')).body.data, { thread: null });
+  assert.deepEqual((await request(f, 'own-thread')).body.data, { thread: null, messageAvatarsV1: true });
   await request(f, 'messages', { threadId: THREAD, memberId: STAFF, afterSequence: '0' });
   const reads = f.rpcCalls.filter(r => r.name === 'event_messaging_fetch');
   assert.ok(reads.every(r => r.args.p_member === MEMBER));

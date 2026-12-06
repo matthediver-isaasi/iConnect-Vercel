@@ -2,6 +2,7 @@ import { useMemo } from "react";
 import { Search, MessageCircle, ArrowUpRight, Circle } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
+import SenderAvatar from "./SenderAvatar";
 
 function relativeTime(value) {
   if (!value) return "No messages yet";
@@ -41,9 +42,9 @@ export default function ThreadList({ threads, activeId, onSelect, search, onSear
               } ${thread.unread ? "border-l-[3px] border-l-primary bg-primary/[0.045]" : "border-l-[3px] border-l-transparent"}`}
               aria-current={activeId === thread.id ? "true" : undefined}>
               <div className="flex items-start gap-3">
-                <span className={`grid h-10 w-10 shrink-0 place-items-center rounded-full text-sm font-semibold ${thread.unread ? "bg-primary/15 text-primary" : "bg-muted text-muted-foreground"}`}>
-                  {(thread.member?.name || "D").trim().slice(0, 1).toLocaleUpperCase()}
-                </span>
+                <SenderAvatar name={thread.member?.name || "Delegate"} avatarUrl={thread.member?.avatarUrl}
+                  className={`h-10 w-10 text-sm ${thread.unread ? "bg-primary/15 text-primary" : "bg-muted text-muted-foreground"}`}
+                  fallbackClassName={thread.unread ? "bg-primary/15 text-primary" : "bg-muted text-muted-foreground"} />
                 <span className="min-w-0 flex-1">
                   <span className="flex items-center justify-between gap-2">
                     <span className={`truncate text-sm ${thread.unread ? "font-bold" : "font-semibold"}`}>{thread.member?.name || "Delegate"}</span>

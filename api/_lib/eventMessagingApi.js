@@ -5,8 +5,10 @@ import {
   listMessagingEvents, MESSAGE_UUID,
 } from './eventMessagingStore.js';
 import { realtimeConfig, signHs256Jwt } from './printHubProtocol.js';
+import { eventMessagingAnswers } from './eventMessagingAnswers.js';
+import { enrichMessagingAvatars } from './eventMessagingAvatars.js';
 
-const GET_ACTIONS = new Set(['capabilities', 'events', 'summary', 'threads', 'own-thread', 'messages', 'realtime-token']);
+const GET_ACTIONS = new Set(['capabilities', 'events', 'summary', 'threads', 'own-thread', 'messages', 'realtime-token', 'saved-answers']);
 export function createEventMessagingHandler(defaults) {
   return async function handler(req, res, injected = {}) {
     const deps = { ...defaults, ...injected };
@@ -23,7 +25,7 @@ export function createEventMessagingHandler(defaults) {
       }
       const input = req.method === 'GET' ? req.query || {} : req.body;
       const action = input.action;
-      if (typeof action !== 'string' || (req.method === 'GET' ? !GET_ACTIONS.has(action) : !['send', 'read'].includes(action))) {
+      if (typeof action !== 'string' || (req.method === 'GET' ? !GET_ACTIONS.has(action) : !['send', 'read', 'save-answer'].includes(action))) {
         throw messagingError(400, 'Unknown messaging action');
       }
       const identity = await messagingIdentity(req, deps);
@@ -44,7 +46,13 @@ export function createEventMessagingHandler(defaults) {
         return res.status(200).json({ data: await listMessagingEvents(deps.db, identity.tenantId) });
       }
       const scope = messagingScope(input);
+      if (['saved-answers', 'save-answer'].includes(action) && view !== 'staff') {
+        throw messagingError(403, 'Staff access required', 'EVENT_MESSAGING_FORBIDDEN');
+      }
       await messagingEvent(deps.db, identity, scope, view, deps);
+      if (['saved-answers', 'save-answer'].includes(action)) {
+        return res.status(200).json({ data: await eventMessagingAnswers(deps.db, identity, scope, input) });
+      }
       if ((['summary', 'threads'].includes(action) && view !== 'staff') || (action === 'own-thread' && view !== 'delegate')) {
         throw messagingError(403, 'This messaging action is not permitted', 'EVENT_MESSAGING_FORBIDDEN');
       }
@@ -98,6 +106,7 @@ export function createEventMessagingHandler(defaults) {
         });
         data = encodeMessagingCursor(data, action, scope, threadId);
       }
+      data = await enrichMessagingAvatars(deps.db, identity.tenantId, data, { log: deps.log || console.error });
       return res.status(200).json({ data });
     } catch (error) {
       const status = [400, 401, 403, 404, 405, 409, 415, 429].includes(error.status) ? error.status : 503;
@@ -105,7 +114,7 @@ export function createEventMessagingHandler(defaults) {
       // or provider messages. Correlated frontend retries preserve the draft.
       if (status === 503) (deps.log || console.error)('[EventMessaging] unavailable');
       return res.status(status).json({
-        error: status === 503 && error.code !== 'EVENT_MESSAGING_NOT_READY' && error.code !== 'REALTIME_UNAVAILABLE'
+        error: status === 503 && !['EVENT_MESSAGING_NOT_READY', 'REALTIME_UNAVAILABLE', 'EVENT_MESSAGING_ANSWERS_NOT_READY'].includes(error.code)
           ? messagingUnavailable().message : error.message,
         code: typeof error.code === 'string' && /^(?:EVENT_MESSAGING_[A-Z_]+|REALTIME_UNAVAILABLE|AUTHENTICATION_REQUIRED)$/.test(error.code)
           ? error.code : 'EVENT_MESSAGING_ERROR',
