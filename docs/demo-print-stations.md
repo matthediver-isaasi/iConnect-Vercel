@@ -83,7 +83,11 @@ Migration `supabase/migrations/202712240001_demo_print_stations.sql`:
 
 Before installation, creating a Demo station fails safely with HTTP 503 `DEMO_STATIONS_NOT_READY`. Normal station creation is unaffected. A missing published template returns `NO_TEMPLATE`; enabling event printing alone does not publish a template.
 
-**Rollout:** migration is prepared and tested locally, **not installed on DEST or SOURCE**. Installation needs explicit owner approval, then the matching web/backend release. No deployment, real check-in or print request was performed for this change.
+**Rollout:** owner-approved and installed on verified DEST (`lvmzliemqnieeoruhkik`, `iconn-multi-tenant`) on 2026-12-06 as managed migration `20261206145023` (`demo_print_stations`). Source SHA-256: `48b9c47b2ad9158bc510e0ee1e16e91aaeb13ecacd9a8f81719d0941a97e6a8c`. **Do not replay. SOURCE was untouched.** The matching web/backend release is still required; no deployment, real check-in or print request was performed.
+
+The actual-target rollback rehearsal passed, and a subsequent independent query confirmed both functions and migration history were still absent before installation. The guarded install used a transaction, an advisory lock, a 3-second lock timeout and a 30-second statement timeout. In-transaction fingerprints verified that all existing station/job rows, existing print-function definitions/owners/grants and pre-existing station/job triggers were unchanged.
+
+Post-install verification confirmed both enabled safety triggers, SECURITY DEFINER functions with the pinned `pg_catalog, public` path, no direct execution of the trigger helper by application roles, and service-only readiness returning literal `true` as `service_role`. Function-body MD5s: guard `01feb66baf50026638ab9e4ce2bdea39`, readiness `2183d981a469970265c5829622a40f71`. Existing row counts remained one station and one print job; no Demo station was created as part of installation.
 
 ## Verification
 
