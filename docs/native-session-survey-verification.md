@@ -2,6 +2,59 @@
 
 Date: 2026-12-06.
 
+## Follow-up: member identity reconciliation
+
+The v2 Preview rollout was independently verified as READY at `dev.iconn.app`,
+deployment `dpl_DA1KqjYyBqNDhut8e3PtXKxASgvu`, revision
+`ae94bae401a5bbef724bba27706e10bb4c15d864`. The recovery route returned 405 on
+GET and 401 for an unauthenticated tenant-scoped POST. Those checks did not
+verify a successful authenticated hosted questionnaire.
+
+Reported assignment requests at 2026-12-06 19:55:19.695 UTC and 20:00:31.780 UTC
+returned `require_authentication` despite `session_feedback.canView:true`.
+The log investigation could not correlate those individual requests: no
+request-ID strings were supplied, historical Vercel log access has the recorded
+403 restriction, and filtered Better Stack source discovery did not locate this
+Preview source. The incident cause is therefore **not independently established**.
+`canView` is an active-assignment state following attendee allocation checks,
+not proof of a member principal. The source supported both missing member
+provenance and a swallowed lookup failure followed by an independent later
+identity read.
+
+The source correction resolves member identity once for questionnaire/native
+authorisation, permits only the existing explicitly linked and gated
+staff/member identity path, and propagates lookup failures as retryable 503.
+It reuses that identity in form policy and allocation checks and binds native
+acceptance/recovery to the same member. Staff-only access is not sufficient.
+Safe diagnostics record stage, outcome and a provenance boolean (plus a
+validated incoming Vercel request ID when available), never bearer, assignment,
+email or member identifiers.
+
+The corrected source is not deployed by these tests. Positive local assignment
+GET handler checks use synthetic authenticated member and linked team/member
+fixtures. They must not be reported as verification of the real mobile login
+against the corrected hosted revision. No migration, real login issuance,
+customer survey response or deployment is performed.
+
+Final correction checks:
+
+| Check | Result |
+|---|---|
+| Native contract/acceptance suite, including authenticated assignment GET tests | 98 passed |
+| Existing session-survey suite | 265 passed |
+| Actual session-helper continuity plus invitation-enrichment checks | 11 passed |
+| Syntax and diff whitespace checks | Passed |
+| Application restart | Clean; serving on port 5000 |
+| Local screenshot | Existing default-tenant `Tenant not found` state; signed-in UI not verified |
+
+An additional legacy `formAccessPolicyWiring.test.mjs` source-text assertion run
+has seven failures. Running those assertions against committed HEAD source,
+without this correction, reproduced the same seven failures; they are separate
+from the passing behavioural survey suites. The existing session-helper
+10 ms deadline assertion was also timing-sensitive under parallel full-suite
+load; it passed separately and was not added to the native suite. No isolation
+guard was relaxed to obtain the results above.
+
 ## Source candidate
 
 - Contract: `native-session-surveys/2.0.0`.

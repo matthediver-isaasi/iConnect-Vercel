@@ -75,6 +75,19 @@ every staff account.
 retain member access restrictions and event-attendee ownership, and keep staff
 and delegate permissions independent.
 
+Survey answering must retain member-only identity even when Conference access
+also permits a team account. An explicitly linked and currently eligible member
+may be used; team status and client-supplied email/IDs never establish it.
+
+**Why:** The owner explicitly required survey identity reconciliation without
+granting member survey authority to staff-only accounts. A feedback `canView`
+flag is not evidence that a member identity was authenticated.
+
+**How to apply:** Preserve this boundary across questionnaire reads, submission
+and retry recovery. Distinguish an unavailable identity lookup from a confirmed
+guest, and do not claim hosted signed-in success based on unauthenticated probes
+or synthetic authentication tests.
+
 ## Event announcements and push
 
 The owner has deferred deciding whether to use push notifications and switched

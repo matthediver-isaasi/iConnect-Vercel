@@ -155,12 +155,13 @@ test('real published questionnaire and two genuine session assignments: atomic a
     const apiDB = adapter(db);
     const context = async (_db, _req, a) => ({ booking: { id: booking }, session: { id: a.session_id, title: 'Synthetic session' },
       state: { canView: true, canAnswer: true, canSubmit: true } });
-    const deps = { db: apiDB, tenant, getSessionMember: async () => member, sessionSurveyContext: context,
+    const getSession = async () => ({ data: { tenantId: tenant.id, memberId: member.id, authMethod: 'bearer' } });
+    const deps = { db: apiDB, tenant, getSession, getSessionMember: async () => member, sessionSurveyContext: context,
       resolveFormAccess: async () => ({ allowed: true }), respondentSecret: 'isolated-test-only-not-a-credential' };
     async function questionnaire(a) {
       const res = response();
       await modules.assignment.default({ method: 'GET', query: { token: a.token }, headers: {} }, res, {
-        supabase: apiDB, resolveTenant: async () => tenant, getSessionMember: async () => member,
+        supabase: apiDB, resolveTenant: async () => tenant, getSession, getSessionMember: async () => member,
         sessionSurveyContext: context,
       });
       assert.equal(res.statusCode, 200, JSON.stringify(res.body));
@@ -189,6 +190,25 @@ test('real published questionnaire and two genuine session assignments: atomic a
       assert.equal((await db.query('SELECT count(*) FROM form_submission')).rows[0].count, '2');
       assert.equal((await db.query('SELECT count(*) FROM survey_answer')).rows[0].count, '2');
       assert.equal((await recover(first)).body.outcome, 'accepted');
+    });
+    await t.test('linked team/member principal binds native retries and recovery to the same verified member', async () => {
+      const linked = {
+        getSession: async () => ({ data: { tenantId: tenant.id, userType: 'tenant_user', authMethod: 'bearer' } }),
+        getSessionMember: async () => null,
+        getSessionTenantUser: async () => ({ _sessionTenantId: tenant.id }),
+        readLinkedMember: async () => member,
+      };
+      assert.equal((await submit(first, linked)).body.outcome, 'accepted');
+      assert.equal((await recover(first, linked)).body.outcome, 'accepted');
+      const denied = await recover(first, { ...linked, readLinkedMember: async () => null });
+      assert.equal(denied.statusCode, 403);
+      assert.equal(denied.body.code, 'MEMBER_IDENTITY_REQUIRED');
+      const outage = await recover(first, {
+        getSessionMember: async () => { throw new Error('Private fixture failure'); },
+      });
+      assert.equal(outage.statusCode, 503);
+      assert.equal(outage.body.code, 'SURVEY_IDENTITY_UNAVAILABLE');
+      assert.equal(JSON.stringify(outage.body).includes('Private fixture failure'), false);
     });
     await t.test('retries are immutable and cannot be reused across assignment, tenant, principal or snapshot', async () => {
       assert.equal((await submit({ ...first, submission_data: { ...first.submission_data, comment: 'changed' } })).body.code, 'ATTEMPT_PAYLOAD_CONFLICT');
@@ -291,7 +311,7 @@ test('real published questionnaire and two genuine session assignments: atomic a
       } finally { await db.query('ROLLBACK'); await other.end(); }
     });
     await t.test('authentication, forbidden data, wrong method and lost transport fail without inventing acceptance', async () => {
-      await assert.rejects(submit(first, { getSessionMember: async () => null }), { status: 401 });
+      await assert.rejects(submit(first, { getSession: async () => null }), { status: 401 });
       await assert.rejects(submit({ ...first, member_id: member.id }), { status: 400 });
       const res = response();
       await modules.recovery.default({ method: 'GET', headers: {} }, res, deps);

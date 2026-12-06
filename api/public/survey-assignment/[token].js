@@ -1,8 +1,8 @@
 import { nativeSurveyMetadata } from '../../_lib/nativeSurvey.js';
+import { resolveSurveyIdentity } from '../../_lib/surveyIdentity.js';
 import { surveyLifecycleState, surveyUnavailable } from '../../_lib/surveyLifecycleState.js';
 import { createClient } from '@supabase/supabase-js';
 import { resolveTenantFromRequest } from '../../_lib/tenantResolver.js';
-import { getSession, getSessionMember } from '../../_lib/session.js';
 import { assignmentWindowState, assignmentClosedMessage } from '../../_lib/surveyAssignment.js';
 import { rulesUseLmicOperators } from '../../_lib/formLmicConditions.js';
 import { loadTenantLmicCodes } from '../../_lib/tenantLmicCodes.js';
@@ -77,8 +77,9 @@ export default async function handler(req, res, dependencies = {}) {
       ? await resolveCertificateSurveyGrantState(supabase, tenant.id, assignment, grantToken)
       : null;
     if (grantToken && !invitationState) return res.status(403).json({ error: 'Survey invitation unavailable' });
-    const sessionMember = await (dependencies.getSessionMember || getSessionMember)(req).catch(() => null);
-    const existingSession = invitationState ? await (dependencies.getSession || getSession)(req) : null;
+    const surveyIdentity = await resolveSurveyIdentity(req, { ...dependencies, db: supabase });
+    const sessionMember = surveyIdentity.member;
+    const existingSession = surveyIdentity.session;
     if (confirm && (!sessionMember || invitationState?.status !== 'active')) {
       return res.status(403).json({ error: 'Matching authenticated attendee and active invitation required' });
     }
@@ -110,12 +111,23 @@ export default async function handler(req, res, dependencies = {}) {
     const access = invited ? { allowed: true, restricted: false, code: 'CERTIFICATE_INVITATION' }
       : await resolveFormAccess({
         supabase, req, tenantId: tenant.id, policy: form.access_policy,
+        session: existingSession, member: sessionMember,
       });
     if (!access.allowed) return sendFormAccessDenied(res, access);
 
+    const hasTenantSession = !!sessionMember &&
+      (sessionMember.tenant_id || sessionMember.organization?.tenant_id) === tenant.id;
+    if (assignment.session_id && !hasTenantSession && !invited) {
+      return res.status(200).json({
+        require_authentication: true,
+        code: existingSession ? 'MEMBER_IDENTITY_REQUIRED' : 'AUTHENTICATION_REQUIRED',
+      });
+    }
     const windowState = assignmentWindowState(assignment);
     const sessionContext = assignment.session_id
-      ? await (dependencies.sessionSurveyContext || sessionSurveyContext)(supabase, req, assignment)
+      ? await (dependencies.sessionSurveyContext || sessionSurveyContext)(supabase, req, assignment, {
+        identity: surveyIdentity,
+      })
       : null;
 
     // Resolve live event context (title may have changed since the snapshot;
@@ -170,13 +182,6 @@ export default async function handler(req, res, dependencies = {}) {
 
     // Authenticated-only assignments require a valid SAME-TENANT member
     // session before the form config is released.
-    let hasTenantSession = false;
-    try {
-      const memberTenantId = sessionMember?.tenant_id || sessionMember?.organization?.tenant_id || null;
-      hasTenantSession = !!sessionMember && memberTenantId === tenant.id;
-    } catch {
-      hasTenantSession = false;
-    }
     if (assignment.access_mode === 'authenticated' && !hasTenantSession && !invited) {
       return res.status(200).json({
         ...baseResponse,

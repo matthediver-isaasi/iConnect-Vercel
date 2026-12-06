@@ -33,13 +33,14 @@ function fixture() {
   }];
   return f;
 }
-async function request(f) {
+async function request(f, deps = {}, incoming = { method: 'GET', headers: {}, query: { token: 'fixture-token' } }) {
   globalThis.__sessionSurveyFixture = f;
   const res = { headers: {}, statusCode: 200, setHeader(k,v) { this.headers[k]=v; },
     status(n) { this.statusCode=n; return this; }, json(body) { this.body=body; return this; } };
   try {
-    await handler({ method: 'GET', headers: {}, query: { token: 'fixture-token' } }, res, {
+    await handler(incoming, res, {
       supabase: f.db, resolveTenant: async () => ({ id: 'programme-tenant' }),
+      ...deps,
     });
     return res;
   } finally { delete globalThis.__sessionSurveyFixture; }
@@ -55,6 +56,141 @@ test('authenticated session survey GET returns questions read-only before end, i
   assert.equal(res.body.session_feedback.reason,'SESSION_NOT_ENDED');
   assert.equal(res.body.session.id,'a-tue');
   assert.match(res.headers['Cache-Control'],/private.*no-store/);
+});
+test('one authenticated member lookup supplies both the questionnaire and eligibility checks', async () => {
+  const f = fixture();
+  f.tables.form[0].layout_type = 'standard';
+  f.tables.form[0].allow_save_continue_later = false;
+  f.tables.form[0].entity_pipelines = [];
+  f.db.rpc = async () => ({ data: true, error: null });
+  let sessions = 0, members = 0;
+  const res = await request(f, {
+    getSession: async () => { sessions++; return f.session; },
+    getSessionMember: async (_req, session) => {
+      members++;
+      assert.equal(session, f.session);
+      if (members > 1) throw new Error('Repeated identity lookup');
+      return f.member;
+    },
+  });
+  assert.equal(res.statusCode, 200);
+  assert.equal(res.body.require_authentication, undefined);
+  assert.ok(res.body.form);
+  assert.equal(res.body.session_feedback.canView, true);
+  assert.equal(res.body.native_contract.contractVersion, 'native-session-surveys/2.0.0');
+  assert.equal(res.body.native_contract.profileVersion, 'static-session-feedback/1.0.0');
+  assert.equal(res.body.native_contract.rulesVersion, 'survey-rules/1.0.0');
+  assert.equal(res.body.native_contract.compatible, true);
+  assert.equal(res.body.native_contract.attemptsAvailable, true);
+  assert.equal(res.body.native_contract.publishedSnapshot.id, 'version');
+  assert.match(res.body.native_contract.publishedSnapshot.hash, /^[a-f0-9]{64}$/);
+  assert.equal(sessions, 1);
+  assert.equal(members, 1);
+});
+test('failed lookup is a retryable 503, never require_authentication with a contradictory canView', async () => {
+  const f = fixture();
+  const res = await request(f, {
+    getSessionMember: async () => { throw Object.assign(new Error('private provider detail'), { status: 503 }); },
+  });
+  assert.equal(res.statusCode, 503);
+  assert.equal(res.body.code, 'SURVEY_IDENTITY_UNAVAILABLE');
+  assert.equal(res.body.require_authentication, undefined);
+  assert.equal(res.body.form, undefined);
+  assert.equal(res.body.session_feedback, undefined);
+  assert.equal(JSON.stringify(res.body).includes('private provider detail'), false);
+});
+test('staff-only identity cannot use attendee canView as member survey authority', async () => {
+  const f = fixture();
+  const res = await request(f, {
+    getSessionMember: async () => null,
+    getSessionTenantUser: async () => ({ tenant_id: 'programme-tenant' }),
+    readLinkedMember: async () => null,
+  });
+  assert.equal(res.statusCode, 200);
+  assert.equal(res.body.require_authentication, true);
+  assert.equal(res.body.code, 'MEMBER_IDENTITY_REQUIRED');
+  assert.equal(res.body.session_feedback, undefined);
+  assert.equal(res.body.form, undefined);
+  assert.equal(res.body.native_contract, undefined);
+});
+function linkedFixture() {
+  const f = fixture();
+  f.member.id = '00000000-0000-4000-8000-000000000001';
+  const identityId = '00000000-0000-4000-8000-000000000002';
+  f.member.identity_id = identityId;
+  f.session.data.userType = 'tenant_user';
+  f.tables.member = [f.member];
+  f.tables.tenant_membership = [{
+    id: 'link', member_id: f.member.id, identity_id: identityId,
+    tenant_id: f.member.tenant_id, status: 'active',
+  }];
+  f.tables.form[0].layout_type = 'standard';
+  f.tables.form[0].allow_save_continue_later = false;
+  f.tables.form[0].entity_pipelines = [];
+  f.db.rpc = async () => ({ data: true, error: null });
+  const deps = {
+    getSessionMember: async () => null,
+    getSessionTenantUser: async () => ({
+      _sessionTenantId: f.member.tenant_id, _sessionIdentityId: identityId,
+    }),
+    readPortalGate: async () => ({ blocked: false }),
+    readOrganisationAccess: async () => ({ blocked: false }),
+  };
+  return { f, deps };
+}
+test('team/delegate login with a unique active database link receives the native questionnaire', async () => {
+  const { f, deps } = linkedFixture();
+  const res = await request(f, deps);
+  assert.equal(res.statusCode, 200);
+  assert.equal(res.body.require_authentication, undefined);
+  assert.equal(res.body.native_contract.compatible, true);
+  assert.equal(res.body.native_contract.attemptsAvailable, true);
+  assert.equal(res.body.session_feedback.canView, true);
+  assert.ok(res.body.form);
+  assert.equal(f.session.data.memberId, undefined, 'team session must not be promoted or rewritten');
+});
+test('linked identity gates, ambiguity and role/allocation restrictions are never bypassed', async () => {
+  for (const mutate of [
+    f => { f.tables.tenant_membership[0].status = 'inactive'; },
+    f => { f.tables.tenant_membership.push({ ...f.tables.tenant_membership[0],
+      id: 'second', member_id: '00000000-0000-4000-8000-000000000003' }); },
+    f => { f.member.identity_id = '00000000-0000-4000-8000-000000000003'; },
+    f => { f.member.login_enabled = false; },
+    f => { f.member.membership_paused = true; },
+    f => { f.member.membership_cancelled = true; },
+    f => { f.member.lifecycle_state = 'archived'; },
+  ]) {
+    const { f, deps } = linkedFixture();
+    mutate(f);
+    const res = await request(f, deps);
+    assert.equal(res.statusCode, 200);
+    assert.equal(res.body.code, 'MEMBER_IDENTITY_REQUIRED');
+    assert.equal(res.body.native_contract, undefined);
+  }
+  for (const gate of ['readPortalGate', 'readOrganisationAccess']) {
+    const { f, deps } = linkedFixture();
+    deps[gate] = async () => ({ blocked: true });
+    assert.equal((await request(f, deps)).body.code, 'MEMBER_IDENTITY_REQUIRED');
+  }
+  for (const [mutate, status] of [
+    [f => { f.tables.role[0].excluded_features.push('events.my-tickets'); }, 403],
+    [f => { f.tables.complex_event_booking[0].status = 'cancelled'; }, 404],
+    [f => { f.tables.event_survey_assignment[0].session_id = 'hidden'; }, 404],
+  ]) {
+    const { f, deps } = linkedFixture();
+    mutate(f);
+    const res = await request(f, deps);
+    assert.equal(res.statusCode, status);
+    assert.equal(res.body.form, undefined);
+  }
+});
+test('linked member discovery failure returns unavailable, not a public or staff fallback', async () => {
+  const { f, deps } = linkedFixture();
+  f.fail = 'tenant_membership';
+  const res = await request(f, deps);
+  assert.equal(res.statusCode, 503);
+  assert.equal(res.body.code, 'SURVEY_IDENTITY_UNAVAILABLE');
+  assert.equal(res.body.form, undefined);
 });
 test('exact attendance and current allocation control public session survey state, not client claims', async () => {
   const f = fixture();

@@ -96,6 +96,24 @@ assignment or attempt credentials are included in these examples.
 
 ### Questionnaire
 
+Identity is resolved once per authorisation pass by
+`api/_lib/surveyIdentity.js`, then reused by questionnaire access, session
+allocation and native submission/recovery. Ordinary member sessions retain
+their existing lifecycle/session fences. A verified team session without member
+provenance may use only a unique active `tenant_membership.member_id` link for
+its server-verified identity and tenant, with the existing linked-member
+portal/organisation/lifecycle gates and Conference role checks. Team status,
+client email/member IDs and attendee ownership alone cannot create a survey
+member identity. The team session is never promoted or rewritten.
+
+Identity-provider/read failures propagate as
+`503 SURVEY_IDENTITY_UNAVAILABLE`, not a successful guest response. A logged-in
+session without an eligible member receives `MEMBER_IDENTITY_REQUIRED`
+(assignment GET: `200 require_authentication:true`; native acceptance/recovery:
+403). Session assignments do not return contradictory `canView` feedback or a
+questionnaire on that path. The native contract/profile/rules versions remain
+unchanged.
+
 `GET /api/public/survey-assignment/<assignment-token>`
 
 The old unwrapped response still contains `form`, `assignment`, `event` and,

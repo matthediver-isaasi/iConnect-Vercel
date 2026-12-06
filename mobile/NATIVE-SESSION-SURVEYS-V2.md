@@ -1,5 +1,37 @@
 # Mobile handoff: completed shared native session survey contract
 
+## Authentication correction awaiting deployment
+
+The initial v2 Preview deployment (`ae94bae40`) can return
+`require_authentication:true` even after session feedback context loads. The
+source correction resolves one server-side survey identity per authorisation
+pass and reuses it for questionnaire access, allocation, native acceptance and
+receipt recovery. A team session may use a uniquely linked, active same-tenant
+member after member login/portal/organisation gates and Conference role checks.
+Team membership or attendee-email ownership alone does not establish a member.
+No identity is inferred from client email/IDs and no team session is rewritten.
+
+No request or contract version changes are needed in mobile.
+
+- `503 SURVEY_IDENTITY_UNAVAILABLE`: identity lookup failed. Retain entered
+  answers, offer retry and do not treat the user as signed out or a guest.
+- Assignment `200 require_authentication:true` with
+  `code:"MEMBER_IDENTITY_REQUIRED"`: a login exists but no eligible linked member
+  was verified. No questionnaire, native manifest or `session_feedback.canView`
+  is returned on that path.
+- Native submission/recovery returns `403 MEMBER_IDENTITY_REQUIRED` for the same
+  condition. A genuine absent login remains `401 AUTHENTICATION_REQUIRED`.
+- Do not use `session_feedback.canView` alone as identity/native readiness.
+  Keep the existing explicit contract/version/compatibility/snapshot gates.
+
+After the correction is deployed, repeat the existing authenticated assignment
+GET using the app's existing login. Require HTTP 200 with top-level `form`,
+`assignment`, `session_feedback` and object-valued `native_contract`, and no
+`require_authentication`. Do not send bearer or assignment tokens to chat.
+Successful isolated authenticated GETs are covered; a successful GET with the
+reported real mobile login against the corrected hosted revision remains
+unverified until that rollout and repeat request.
+
 The owner chose to complete the shared contract before shipping native survey
 controls. **Do not implement from the historical v1 portable-type list alone.**
 There is no silent WebView fallback or permission to omit unsupported questions.

@@ -50,8 +50,19 @@ async function rows(build) {
 
 // Resolve ownership and allocation independently of supplied session/booking IDs.
 // Session assignments carry their own immutable session association.
-export async function sessionSurveyContext(db, req, assignment, { now = new Date(), viewer: knownViewer } = {}) {
-  const viewer = knownViewer || await conferenceViewer(req, { db });
+export async function sessionSurveyContext(db, req, assignment, {
+  now = new Date(), viewer: knownViewer, identity,
+} = {}) {
+  if (identity && (!identity.session || !identity.member)) {
+    throw conferenceError(403, 'A verified member profile is required', 'MEMBER_IDENTITY_REQUIRED');
+  }
+  const viewer = knownViewer || await conferenceViewer(req, { db,
+    ...(identity && {
+      readSession: async () => identity.session,
+      readMember: async () => identity.member,
+      readUser: async () => null,
+    }),
+  });
   const missing = () => conferenceError(404, 'Session survey not found', 'SESSION_SURVEY_NOT_FOUND');
   if (viewer.tenantId !== assignment.tenant_id || !assignment.session_id ||
       assignment.event_type !== 'complex_event') throw missing();

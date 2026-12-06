@@ -432,7 +432,7 @@ test('completed bearer returns already-received page even after survey form is d
   assert.doesNotMatch(JSON.stringify(completed.body), /guest@example|private-response-id|entitlement-1/);
   const wrongSession = await invoke(async () => ({
     tenant_id: tenant.id, email: 'wrong@example.org',
-  }), async () => ({ id: 'session' }));
+  }), async () => ({ id: 'session', data: { tenantId: tenant.id, memberId: 'wrong-member' } }));
   assert.equal(wrongSession.status, 403);
 });
 
@@ -516,7 +516,8 @@ test('anonymous once-only public assignment asks signed-out visitors to sign in 
     await surveyAssignmentHandler({ method: 'GET', query: { token: assignment.token },
       headers: grant ? { 'x-certificate-survey-grant': grant } : {} }, res, {
       supabase: db, resolveTenant: async () => tenant,
-      getSessionMember: async () => member, getSession: async () => (member ? { member_id: member.id } : null),
+      getSessionMember: async () => member, getSession: async () => (member
+        ? { data: { tenantId: tenant.id, memberId: member.id } } : null),
     });
     return output;
   };
@@ -530,7 +531,8 @@ test('anonymous once-only public assignment asks signed-out visitors to sign in 
     assert.equal(signedOut.body.require_authentication, undefined);
 
     const otherTenant = await invoke(db, { member: { id: 'm-2', tenant_id: 'tenant-2', email: 'x@example.org' } });
-    assert.equal(otherTenant.body.respondent_sign_in_required, true);
+    assert.equal(otherTenant.status, 403);
+    assert.equal(otherTenant.body.form, undefined);
 
     const signedIn = await invoke(db, { member: { id: 'm-1', tenant_id: tenant.id, email: 'member@example.org' } });
     assert.equal(signedIn.status, 200);

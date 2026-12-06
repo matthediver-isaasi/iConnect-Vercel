@@ -1,7 +1,7 @@
 import { createHash, createHmac } from 'node:crypto';
 import { NATIVE_SURVEY_CONTRACT, NATIVE_SURVEY_PROFILE, NATIVE_SURVEY_RULES,
   assessNativeSurvey, validateNativeSurvey } from '../../shared/nativeSurveyContract.js';
-import { getSessionMember } from './session.js';
+import { resolveSurveyIdentity } from './surveyIdentity.js';
 import { sessionSurveyContext } from './sessionSurveys.js';
 import { resolveFormAccess } from './formAccessPolicy.js';
 import { scoreSubmission } from './surveyScoring.js';
@@ -44,8 +44,9 @@ async function one(db, table, filters) {
   return data;
 }
 export async function nativeSurveyPrincipal(req, tenant, deps = {}) {
-  const member = await (deps.getSessionMember || getSessionMember)(req);
-  if (!member?.id) throw error(401, 'AUTHENTICATION_REQUIRED', 'Sign in to continue.');
+  const { member, session } = deps.surveyIdentity || await resolveSurveyIdentity(req, deps);
+  if (!member?.id) throw error(session ? 403 : 401,
+    session ? 'MEMBER_IDENTITY_REQUIRED' : 'AUTHENTICATION_REQUIRED', 'A verified member profile is required.');
   if ((member.tenant_id || member.organization?.tenant_id) !== tenant.id)
     throw error(403, 'SURVEY_ACCESS_DENIED', 'Survey access denied.');
   return member;
@@ -76,7 +77,8 @@ export function nativeAttemptHTTP(result) {
 // Called only for the explicitly negotiated new contract. It never runs legacy
 // form pipelines, email, payment, draft or CRM processing.
 export async function submitNativeSurvey(req, res, { db, tenant, ...deps }) {
-  const body = req.body || {}, member = await nativeSurveyPrincipal(req, tenant, deps);
+  const surveyIdentity = await resolveSurveyIdentity(req, { ...deps, db });
+  const body = req.body || {}, member = await nativeSurveyPrincipal(req, tenant, { surveyIdentity });
   const allowed = ['native_contract', 'form_id', 'assignment_token', 'expected_snapshot', 'idempotency_key', 'submission_data'];
   if (Object.keys(body).some(key => !allowed.includes(key)))
     throw error(400, 'NATIVE_REQUEST_KEYS_INVALID', 'Unexpected survey request data.');
@@ -101,11 +103,12 @@ export async function submitNativeSurvey(req, res, { db, tenant, ...deps }) {
   let context, validation, scoring;
   if (!rejection) {
     const access = await (deps.resolveFormAccess || resolveFormAccess)({
-      supabase: db, req, tenantId: tenant.id, policy: form.access_policy });
+      supabase: db, req, tenantId: tenant.id, policy: form.access_policy,
+      session: surveyIdentity.session, member });
     if (!access.allowed) rejection = 'SURVEY_ACCESS_DENIED';
   }
   if (!rejection) {
-    try { context = await (deps.sessionSurveyContext || sessionSurveyContext)(db, req, assignment);
+    try { context = await (deps.sessionSurveyContext || sessionSurveyContext)(db, req, assignment, { identity: surveyIdentity });
       if (!context.state.canSubmit) rejection = context.state.reason || 'SESSION_SURVEY_UNAVAILABLE'; }
     catch (e) {
       if (![401, 403, 404].includes(e.status)) throw e;

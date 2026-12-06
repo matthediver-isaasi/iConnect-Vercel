@@ -171,7 +171,7 @@ test('real assignment endpoint POST requires explicit matching session; GET uses
       json(value) { result.body = value; return res; } };
     await handler({ method, query: { token: 'link' }, body, headers: { 'x-certificate-survey-grant': grant } }, res,
       { supabase: f.args.db, resolveTenant: async () => ({ id: 'tenant' }), getSessionMember: async () => member,
-        getSession: async () => member ? {} : null });
+        getSession: async () => member ? { data: { tenantId: 'tenant', memberId: member.id } } : null });
     return result;
   };
   assert.equal((await invoke('POST', null)).status, 403);

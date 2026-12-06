@@ -11,7 +11,7 @@ export default async function handler(req, res, deps = {}) {
     const tenant = deps.tenant || await resolveTenantFromRequest(req);
     if (!tenant) return res.status(404).json({ error: 'Tenant not found.' });
     const db = deps.db || createClient(process.env.SUPABASE_URL, process.env.SUPABASE_SERVICE_KEY);
-    const member = await nativeSurveyPrincipal(req, tenant, deps);
+    const member = await nativeSurveyPrincipal(req, tenant, { ...deps, db });
     const body = req.body || {};
     if (Object.keys(body).some(k => !['native_contract', 'assignment_token', 'expected_snapshot', 'idempotency_key'].includes(k)))
       return res.status(400).json({ error: 'Unexpected recovery data.', code: 'NATIVE_REQUEST_KEYS_INVALID' });
