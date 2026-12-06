@@ -163,6 +163,74 @@ test('all verified tenant team users can reply with a server-attributed name; fr
   assert.equal((await request(memberDesk, 'summary', { view: 'staff' })).statusCode, 403);
 });
 
+function dualAccessFixture() {
+  const f = fixture();
+  f.tables.member = [{ ...f.member, identity_id: STAFF, login_enabled: true }];
+  f.tables.tenant_membership = [{
+    id: INTENT, identity_id: STAFF, tenant_id: T, member_id: MEMBER, status: 'active',
+  }];
+  f.member = null;
+  f.user = { id: STAFF, _sessionIdentityId: STAFF, _sessionTenantId: T, first_name: 'Sam', last_name: 'Responder' };
+  f.context = { isAuthenticated: true, tenantId: T, tenantUserId: STAFF, memberId: null };
+  f.deps.readPortalGate = async () => ({ blocked: f.portalBlocked === true });
+  f.deps.readOrganisationAccess = async () => ({ blocked: f.organisationBlocked === true });
+  return f;
+}
+
+test('staff with an active explicit member link retain both identities without changing the session', async () => {
+  const f = dualAccessFixture();
+  const originalSession = structuredClone(f.session);
+  assert.deepEqual((await request(f, 'capabilities')).body.data,
+    { eventMessagingV1: true, canStaff: true, canDelegate: true });
+  const sent = await request(f, 'send', {
+    view: 'delegate', text: 'Where is my session?', clientMessageId: INTENT,
+  }, 'POST');
+  assert.equal(sent.statusCode, 200);
+  const args = f.rpcCalls.find(r => r.name === 'event_messaging_send').args;
+  assert.equal(args.p_member, MEMBER);
+  assert.equal(args.p_actor, `member:${MEMBER}`);
+  assert.equal(args.p_sender_role, 'delegate');
+  assert.deepEqual(f.session, originalSession);
+  assert.equal((await request(f, 'summary', { view: 'staff' })).statusCode, 200);
+  f.tables.complex_event_booking.forEach(b => { b.status = 'cancelled'; });
+  assert.equal((await request(f, 'own-thread', {
+    view: 'delegate', eventType: 'complex', eventId: complexId,
+  })).statusCode, 403);
+});
+
+test('linked delegate access is freshly fenced without revoking independent team access', async () => {
+  for (const change of [
+    f => { f.tables.tenant_membership[0].status = 'inactive'; },
+    f => { f.tables.tenant_membership[0].identity_id = MEMBER; },
+    f => { f.tables.tenant_membership[0].tenant_id = STAFF; },
+    f => { f.tables.tenant_membership[0].member_id = null; },
+    f => { f.tables.member[0].tenant_id = STAFF; },
+    f => { f.tables.member[0].identity_id = MEMBER; },
+    f => { f.tables.member[0].login_enabled = false; },
+    f => { f.tables.member[0].membership_paused = true; },
+    f => { f.tables.member[0].membership_cancelled = true; },
+    f => { f.tables.member[0].lifecycle_state = 'archived'; },
+    f => { f.tables.member[0].email = 'deleted_example@deleted.local'; },
+    f => { f.tables.role[0].excluded_features.push('events.my-tickets'); },
+    f => { f.portalBlocked = true; },
+    f => { f.organisationBlocked = true; },
+    f => { f.tables.tenant_membership.push({
+      ...f.tables.tenant_membership[0], id: THREAD, member_id: THREAD,
+    }); },
+  ]) {
+    const f = dualAccessFixture();
+    assert.equal((await request(f, 'capabilities')).body.data.canDelegate, true);
+    change(f);
+    assert.deepEqual((await request(f, 'capabilities')).body.data,
+      { eventMessagingV1: true, canStaff: true, canDelegate: false });
+    assert.equal((await request(f, 'own-thread', { view: 'delegate' })).statusCode, 403);
+  }
+  const f = dualAccessFixture(); f.fail = 'tenant_membership';
+  assert.equal((await request(f, 'capabilities')).statusCode, 503);
+  const plainStaff = fixture(true);
+  assert.equal((await request(plainStaff, 'capabilities')).body.data.canDelegate, false);
+});
+
 test('delegate thread reads always pass the current member fence; GET never creates or marks read', async () => {
   const f = fixture();
   assert.deepEqual((await request(f, 'own-thread')).body.data, { thread: null });

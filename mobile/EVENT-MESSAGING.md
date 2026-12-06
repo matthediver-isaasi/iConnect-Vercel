@@ -31,6 +31,15 @@ Delegates: an authenticated member profile, Conference/My Tickets access and
 their own confirmed attendee registration in the event. Purchaser-only access
 is insufficient. Eligibility is rechecked on every request and token renewal.
 
+Dual staff/delegate accounts may return both flags true. For staff-only session
+shapes, the server resolves an explicit active `tenant_membership.member_id`
+link from the freshly verified staff identity in the current tenant. It still
+checks member login/lifecycle, portal/organisation access and My Tickets access.
+It does not match arbitrary emails, create members or grant every staff account
+delegate access. Each delegate event action still requires an own confirmed
+attendee booking. Refresh capabilities after deploying the backend correction;
+the mobile client must not override a false flag.
+
 ## Actions
 
 | Method | Action | View | Additional input | `data` |

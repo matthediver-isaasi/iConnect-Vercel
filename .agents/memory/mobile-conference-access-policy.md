@@ -62,3 +62,15 @@ separate native implementation, while retaining one thread per member.
 **How to apply:** Give the native agent an early shared contract. Treat messaging
 authority independently from permission to scan/admit attendees, and do not let
 ordinary delegates read other members' conversations.
+
+Dual staff/delegate accounts must retain both messaging modes when they have
+an eligible linked member identity and their own confirmed event registration.
+Staff status alone must never establish delegate eligibility.
+
+**Why:** The owner explicitly confirmed the app must support people who are
+both staff and delegates, without automatically granting delegate access to
+every staff account.
+
+**How to apply:** Resolve only verified current identity/member relationships,
+retain member access restrictions and event-attendee ownership, and keep staff
+and delegate permissions independent.

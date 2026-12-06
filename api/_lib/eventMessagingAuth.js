@@ -3,6 +3,7 @@ import { getTenantContext } from './tenantContext.js';
 import { loadMobileAccess } from './mobileAccess.js';
 import { conferenceViewer } from './conferenceAccess.js';
 import { conferenceOwnBookings } from './conferenceService.js';
+import { messagingLinkedMember } from './eventMessagingLinkedMember.js';
 import { messagingError, messagingUnavailable, MESSAGE_UUID } from './eventMessagingStore.js';
 
 const label = (identity, fallback) => {
@@ -20,7 +21,7 @@ export async function messagingIdentity(req, deps) {
   }
   const readMember = deps.readMember || getSessionMember;
   const readUser = deps.readUser || getSessionTenantUser;
-  const member = await readMember(req, session);
+  let member = await readMember(req, session);
   const user = context.tenantUserId ? await readUser(req, session) : null;
   let canStaff = false;
   if (context.tenantUserId) {
@@ -37,8 +38,16 @@ export async function messagingIdentity(req, deps) {
     });
     canStaff = access?.permissions?.mobileCheckInDesk === true;
   }
+  let linkedMemberId = null;
+  if (!member && !context.memberId && canStaff && user) {
+    member = await messagingLinkedMember({
+      db: deps.db, user, tenantId: context.tenantId,
+      readPortalGate: deps.readPortalGate, readOrganisationAccess: deps.readOrganisationAccess,
+    });
+    linkedMemberId = member?.id || null;
+  }
   let viewer = null;
-  if (member && member.id === context.memberId &&
+  if (member && member.id === (context.memberId || linkedMemberId) &&
       (member.tenant_id || member.organization?.tenant_id) === context.tenantId && MESSAGE_UUID.test(member.id)) {
     try {
       viewer = await (deps.readConferenceViewer || conferenceViewer)(req, {

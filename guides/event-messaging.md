@@ -101,6 +101,15 @@ grant ordinary delegates administrative access. The new web page uses these
 server capabilities; it does not silently borrow or broaden admission rights
 on other pages.
 
+**Dual staff/delegate sessions:** mobile admin login intentionally issues a team
+session without `memberId`. Messaging resolves the current verified staff
+identity through an active, tenant-scoped `tenant_membership.member_id` link.
+One distinct linked member is required; ambiguous, absent or revoked links do
+not confer delegate access. Reads fail explicitly on provider errors. The
+member must retain login/lifecycle, portal/organisation and My Tickets access.
+No session, permission or customer record is rewritten, and staff access remains
+independent when only the member's access is revoked.
+
 **Delegate view:** a current member profile must belong to the session tenant,
 have existing Conference/My Tickets access, and have at least one confirmed
 registration whose **attendee email** belongs to the viewer. Being the purchaser
