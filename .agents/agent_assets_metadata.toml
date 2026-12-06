@@ -2427,3 +2427,17 @@ mtime_ms = 1796598338309
 storage_uri = "gcs://replit-rams-assets-picard/rams/assets/repl:51721687-13aa-4a89-b774-fd4b2602af8d/43a45b9c-4732-4380-948f-090d87d76923/0048eb15-dc04-4c71-b0f3-e70bbd1b0193"
 storage_version_token = "1796598347126519"
 content_type = "application/octet-stream"
+
+[[outputs]]
+id = "xAucdWaL7E2P7QLJG3Jme"
+uri = "file://generated-artifacts/delegate-badge-preview-handoff.zip"
+type = "unspecified"
+title = "Delegate badge preview mobile handoff"
+description = "Exact API/lifecycle contract, TypeScript types, synthetic simple/complex PNGs and matching responses, error fixtures and verification evidence. Original paths preserved; contains no real attendee payloads or credentials."
+logical_id = "8503f9a6-88be-43b2-98ae-3cb3be1bc444"
+content_hash = "sha256:df41f0a5bd5663a2f3b7006cbcda377a532fd90aa14ebd815b94f41ea1f10009"
+size = 81179
+mtime_ms = 1796599119450
+storage_uri = "gcs://replit-rams-assets-picard/rams/assets/repl:51721687-13aa-4a89-b774-fd4b2602af8d/8503f9a6-88be-43b2-98ae-3cb3be1bc444/6f7b6f5b-2b55-4ff1-b8e6-3cd1e5ffdb6a"
+storage_version_token = "1796599128176757"
+content_type = "application/octet-stream"
