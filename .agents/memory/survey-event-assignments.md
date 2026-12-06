@@ -5,6 +5,19 @@ description: Durable decisions for event-assigned surveys — exclusive assignme
 
 # Survey event assignments — durable decisions
 
+## Mobile session feedback intent
+The owner wants an event survey assignment to support a multi-select of related
+complex-event sessions, with a feedback icon on the corresponding mobile agenda
+cards that opens the survey for completion.
+
+**Why:** The owner requested session-relevant feedback from within the agenda,
+reusing the existing surveys rather than building a separate rating system.
+
+**How to apply:** Preserve existing event-wide surveys and response history.
+Distinguish displaying one shared survey on several cards from collecting a
+separate response for each session; do not infer that response-scope decision
+from the multi-select alone.
+
 ## Administrator preview identity
 Survey preview authority must come from the verified administrator context for
 the survey's tenant, independently of whether that administrator has a member record.
