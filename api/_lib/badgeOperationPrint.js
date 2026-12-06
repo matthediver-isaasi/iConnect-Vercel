@@ -2,7 +2,7 @@ import { createHash, createHmac, timingSafeEqual } from 'node:crypto';
 import { renderBadge } from '../../shared/badgeRenderer/index.js';
 import {
   PrintError, assertStationForEvent, badgeJobKey, buildAttendeePayload, findJobByKey,
-  loadJob, loadSettings, loadStationRow, presentJobWithStation, printDbError, stationTemplateId,
+  loadJob, loadSettings, loadStationRow, presentJobWithStation, printDbError, stationTemplateId, isDemoStation, assertPhysicalStation,
 } from './printStations.js';
 
 export const canonical = value => JSON.stringify(sort(value));
@@ -73,6 +73,7 @@ export async function previewOperationBadge(options) {
   if (error) throw printDbError(error);
   return {
     previewKey: `${encoded}.${sign(encoded, env)}`, expiresAt: new Date(now + TTL).toISOString(),
+    isDemo: isDemoStation(candidate.station), canPrint: !isDemoStation(candidate.station),
     badge: { imageDataUrl: dataUrl(image), printerOutputImageDataUrl: printer ? dataUrl(printer) : null,
       widthMm: image.width_mm, heightMm: image.height_mm, outputMode },
     existingJob: jobs?.[0] ? await presentJobWithStation(options.db, options.context.tenantId,
@@ -96,6 +97,7 @@ export async function enqueueOperationBadge(options) {
   if (retained) return { ...retained, job: await presentJobWithStation(db, context.tenantId,
     await loadJob(db, context.tenantId, retained.job.id)) };
   const candidate = await badgeCandidate(options);
+  assertPhysicalStation(candidate.station);
   if (!options.afterSave) {
     const env = options.env || process.env;
     const key = String(body.previewKey || '');

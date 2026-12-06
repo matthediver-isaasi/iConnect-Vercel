@@ -19,6 +19,7 @@ import PrintQueue from "@/components/print-stations/PrintQueue";
 import PrintReport from "@/components/print-stations/PrintReport";
 import JobDetailDialog from "@/components/print-stations/JobDetailDialog";
 import HubsPanel from "@/components/print-stations/HubsPanel";
+import DemoBadgePreviewDialog from "@/components/print-stations/DemoBadgePreviewDialog";
 
 const CAPABILITY = "events.print-stations";
 // Live print updates drive refreshes; polling is the fallback (slow while live).
@@ -49,12 +50,13 @@ function PrintStationsAdmin() {
   const eventType = searchParams.get("eventType") === "complex" ? "complex" : "simple";
   const tab = searchParams.get("tab") || "stations";
 
-  const [editor, setEditor] = useState(null); // { station } | null
+  const [editor, setEditor] = useState(null); // { station, initialIsDemo } | null
   const [pairOpen, setPairOpen] = useState(false);
   const [qrStation, setQrStation] = useState(null);
   const [openJobId, setOpenJobId] = useState(null);
   const [queueStationId, setQueueStationId] = useState(null);
   const [busy, setBusy] = useState({});
+  const [previewStation, setPreviewStation] = useState(null);
 
   const { live } = usePrintRealtime({
     source: "admin",
@@ -139,6 +141,8 @@ function PrintStationsAdmin() {
     }
   });
 
+  const previewBadge = (station) => setPreviewStation(station);
+
   const notInstalled = [events.error, stations.error, hubs.error].some((e) => e?.code === "NOT_INSTALLED");
   const stationList = stations.data || [];
   const problems = stationList.filter(stationBlocked).length;
@@ -156,6 +160,7 @@ function PrintStationsAdmin() {
         <div className="flex flex-wrap gap-2">
           <Button variant="outline" onClick={() => setPairOpen(true)} data-testid="button-pair-hub"><Link2 className="h-4 w-4" /> Add Print Hub</Button>
           <Button onClick={() => setEditor({ station: null })} disabled={!eventId} data-testid="button-add-station"><Plus className="h-4 w-4" /> Add station</Button>
+          <Button variant="secondary" onClick={() => setEditor({ station: null, initialIsDemo: true })} disabled={!eventId} data-testid="button-add-demo-station"><Plus className="h-4 w-4" /> Add demo station</Button>
         </div>
       </div>
 
@@ -197,7 +202,7 @@ function PrintStationsAdmin() {
 
       {!notInstalled && eventId && (
         <Tabs value={tab} onValueChange={(v) => setParam({ tab: v === "stations" ? null : v })}>
-          <TabsList>
+          <TabsList className="flex h-auto w-fit max-w-full flex-wrap justify-start">
             <TabsTrigger value="stations" data-testid="tab-stations">Stations{problems ? ` (${problems} need attention)` : ""}</TabsTrigger>
             <TabsTrigger value="queue" data-testid="tab-queue">Queue</TabsTrigger>
             <TabsTrigger value="report" data-testid="tab-report">Report</TabsTrigger>
@@ -222,6 +227,7 @@ function PrintStationsAdmin() {
                   onEdit={() => setEditor({ station })}
                   onToggle={() => toggle(station)}
                   onTestPrint={() => testPrint(station)}
+                  onPreviewBadge={() => previewBadge(station)}
                   onQueue={() => { setQueueStationId(station.id); setParam({ tab: "queue" }); }}
                   onQr={() => setQrStation(station)}
                 />
@@ -251,6 +257,7 @@ function PrintStationsAdmin() {
         open={!!editor}
         onOpenChange={(o) => !o && setEditor(null)}
         station={editor?.station || null}
+        initialIsDemo={editor?.initialIsDemo || false}
         eventType={eventType}
         eventId={eventId}
         hubs={hubs.data || []}
@@ -262,6 +269,7 @@ function PrintStationsAdmin() {
         onPaired={(hub) => { toast({ title: "Print Hub paired", description: `${hub.name || hub.hubCode} can now be assigned to a station.` }); refresh(); }} />
       <DeskQrDialog station={qrStation} open={!!qrStation} onOpenChange={(o) => !o && setQrStation(null)} />
       <JobDetailDialog jobId={openJobId} onOpenChange={() => setOpenJobId(null)} stations={stationList} live={live} />
+      <DemoBadgePreviewDialog station={previewStation} open={!!previewStation} onOpenChange={(open) => !open && setPreviewStation(null)} />
     </div>
   );
 }

@@ -583,7 +583,8 @@ export function ManualBadgeManager({ eventId, eventType, stations = [], defaultS
             {preview.badge.printerOutputImageDataUrl && <div className="rounded-md border bg-muted/30 p-3"><p className="mb-2 text-xs font-medium uppercase tracking-wide text-muted-foreground">Printer output</p><img src={preview.badge.printerOutputImageDataUrl} alt={`Printer output preview for ${badgeName}`} className="mx-auto max-h-80 max-w-full object-contain" /></div>}
           </div>
           <p className="text-xs text-muted-foreground">{preview.badge.widthMm} × {preview.badge.heightMm} mm · Expires {new Date(preview.expiresAt).toLocaleTimeString()}</p>
-          <DialogFooter><Button variant="outline" onClick={back}>Back</Button><Button data-testid="button-confirm-manual-print" disabled={busy} onClick={() => print()}><Printer className="h-4 w-4" />Confirm and print</Button></DialogFooter>
+          {preview.isDemo && <p role="status" className="text-sm font-medium">Demo — nothing will print.</p>}
+          <DialogFooter><Button variant="outline" onClick={back}>Back</Button><Button data-testid="button-confirm-manual-print" disabled={busy || preview.isDemo === true || preview.canPrint === false} onClick={() => print()}><Printer className="h-4 w-4" />Confirm and print</Button></DialogFooter>
         </div>}
         {pending && <div className="flex flex-wrap items-center gap-2 rounded-md border border-amber-300 bg-amber-50 p-3 text-sm text-amber-950">
           <span className="flex-1">A previous request may have completed. Recover it before starting another badge change or print.</span>

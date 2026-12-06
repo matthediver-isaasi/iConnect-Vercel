@@ -10,6 +10,8 @@ import { execFileSync } from 'node:child_process';
 import path from 'node:path';
 import postcss from 'postcss';
 import tailwindcss from 'tailwindcss';
+import loadTailwindConfig from 'tailwindcss/loadConfig.js';
+import { renderBadge, buildRenderPayload, defaultBadgeDefinition, badgeSampleValues } from '../shared/badgeRenderer/index.js';
 
 const origin = 'http://print-stations.example.test';
 const EVENT = '11111111-1111-4111-8111-111111111111';
@@ -19,8 +21,16 @@ const VIEWPORTS = { phone: { width: 390, height: 844 }, tablet: { width: 820, he
 let browser;
 let script;
 let css;
+let demoImageDataUrl;
 
 before(async () => {
+  const image = await renderBadge(buildRenderPayload({
+    template: { id: 'fixture-template', version: 1, name: 'Demo badge' },
+    definition: defaultBadgeDefinition(), values: badgeSampleValues({
+      attendee_number: 'DEMO', qr_code: 'DEMO ONLY - NOT A CHECK-IN CODE',
+    }), assets: {},
+  }), { format: 'png', target: 'preview', dpi: 150 });
+  demoImageDataUrl = `data:image/png;base64,${Buffer.from(image.body).toString('base64')}`;
   const mocks = {
     useMemberAccess: `export const useMemberAccess = () => ({
       authResolved: true, isRoleLoading: false, isAccessReady: true, isFeatureExcluded: () => false,
@@ -58,8 +68,9 @@ before(async () => {
   });
   script = result.outputFiles[0].text;
   css = (await postcss([tailwindcss({
+    ...loadTailwindConfig(path.resolve('tailwind.config.ts')),
     content: ['client/src/pages/{EventCheckIn,PrintStations}.jsx', 'client/src/components/print-stations/*.jsx', 'client/src/components/ui/*.jsx'],
-  })]).process('@tailwind base; @tailwind components; @tailwind utilities;', { from: undefined })).css;
+  })]).process('@tailwind base; @tailwind components; @tailwind utilities; :root { --background: 0 0% 100%; --foreground: 222 47% 11%; --muted: 210 40% 96%; --muted-foreground: 215 16% 47%; --border: 214 32% 91%; --input: 214 32% 91%; --card: 0 0% 100%; --card-foreground: 222 47% 11%; --popover: 0 0% 100%; --popover-foreground: 222 47% 11%; --primary: 222 47% 11%; --primary-foreground: 0 0% 100%; --secondary: 210 40% 96%; --secondary-foreground: 222 47% 11%; }', { from: undefined })).css;
   browser = await chromium.launch({
     executablePath: execFileSync('which', ['chromium'], { encoding: 'utf8' }).trim(),
     headless: true, args: ['--no-sandbox', '--disable-dev-shm-usage'],
@@ -151,7 +162,19 @@ async function mount(t, viewport, url, state, context) {
         return route.fulfill({ json: { data: { stations: [
           { ...state.stations[0], printHubId: 'h1', hub: { id: 'h1', name: 'Desk A laptop', hubCode: 'HUB-A' }, badgeTemplateId: null, qrCode: 'ps_22222222', printedCount: 12, failedCount: 0, lastPrintedAt: '2026-11-30T09:55:00Z' },
           { ...state.stations[1], printHubId: 'h2', hub: { id: 'h2', name: 'Desk B laptop', hubCode: 'HUB-B' }, badgeTemplateId: null, qrCode: 'ps_33333333', queueCount: 4, printedCount: 3, failedCount: 2, lastPrintedAt: '2026-11-30T09:10:00Z' },
+          ...(state.demoStation ? [state.demoStation] : []),
         ] } } });
+      }
+      if (action === 'station-save') {
+        state.demoStation = { ...station('demo-desk', body.name || 'Client demo', 'offline'),
+          id: 'demo-desk', isDemo: true, badgeTemplateId: null, printHubId: null, qrCode: 'ps_demoonly' };
+        return route.fulfill({ json: { data: { station: state.demoStation } } });
+      }
+      if (action === 'demo-preview') {
+        if (state.failPreview) return route.fulfill({ status: 422, json: { error: 'Publish a badge template before previewing' } });
+        return route.fulfill({ json: { data: { isDemo: true, station: { id: 'demo-desk', name: 'Client demo' },
+          badge: { imageDataUrl: demoImageDataUrl,
+            widthMm: 90, heightMm: 55 }, message: 'Demo only — nothing will print.' } } });
       }
       if (action === 'events') {
         return route.fulfill({ json: { data: { events: [
@@ -258,6 +281,43 @@ test('manual trigger shows Print Badge instead of printing automatically', async
   const print = calls.find(c => c.body?.action === 'print-badge');
   assert.deepEqual(print.body, { action: 'print-badge', attendeeToken: 'tok', printStationId: DESK_A });
 });
+
+for (const [label, viewport] of Object.entries(VIEWPORTS)) {
+  test(`${label}: create a Demo station, preview without hardware and show a recoverable preview error`, async t => {
+    const state = fixture();
+    const { page, calls } = await mount(t, viewport, `/PrintStations?eventType=simple&eventId=${EVENT}`, state);
+    await page.getByTestId('button-add-demo-station').click();
+    const editor = page.getByTestId('dialog-station-editor');
+    assert.equal(await editor.getByTestId('select-station-hub').count(), 0);
+    await page.getByTestId('input-station-name').fill('Client demo');
+    await page.getByTestId('button-save-station').click();
+    await editor.waitFor({ state: 'hidden' });
+    assert.equal(calls.find(c => c.query.action === 'station-save')?.body.isDemo, true);
+    const card = page.getByTestId('card-station-demo-desk');
+    await card.waitFor();
+    assert.match(await card.innerText(), /Demo/);
+    assert.equal(await card.getByText('Printed', { exact: true }).count(), 0);
+    assert.equal(await card.getByTestId('button-test-print-demo-desk').count(), 0);
+    await card.getByRole('button', { name: 'Preview badge' }).click();
+    await page.getByTestId('image-demo-badge-preview').waitFor();
+    await page.getByTestId('dialog-demo-badge-preview').evaluate(el =>
+      Promise.all(el.getAnimations({ subtree: true }).map(a => a.finished.catch(() => {}))));
+    assert.match(await page.getByTestId('dialog-demo-badge-preview').innerText(), /nothing will print/);
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false,
+      JSON.stringify(await page.evaluate(() => [...document.querySelectorAll('*')].filter(el =>
+        el.getBoundingClientRect().right > innerWidth + 1).map(el => ({ tag: el.tagName, className: el.className })).slice(0, 8))));
+    await page.screenshot({ path: `generated-artifacts/demo-station-${label}.png`, fullPage: true });
+    await page.keyboard.press('Escape');
+    await card.getByRole('button', { name: 'Edit', exact: true }).click();
+    assert.equal(await page.getByTestId('select-station-hub').count(), 0);
+    assert.equal(await page.getByTestId('checkbox-station-demo').count(), 0);
+    await page.keyboard.press('Escape');
+    state.failPreview = true;
+    await card.getByRole('button', { name: 'Preview badge' }).click();
+    await page.getByRole('alert').getByText('Publish a badge template before previewing').waitFor();
+    assert.ok(!calls.some(c => ['test-print', 'station-assign-hub', 'print-badge'].includes(c.query.action || c.body?.action)));
+  });
+}
 
 test('admin Print Stations page makes offline hubs and failures prominent on a tablet', async t => {
   const { page } = await mount(t, VIEWPORTS.tablet, `/PrintStations?eventType=simple&eventId=${EVENT}`, fixture());

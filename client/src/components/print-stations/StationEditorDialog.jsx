@@ -11,7 +11,7 @@ import { hubStatusLabel, printStationsAdminApi } from "@/lib/printStations";
 const selectClass = "h-10 w-full rounded-md border border-input bg-background px-3 text-sm";
 
 /** Create or edit a station, including its hub and badge template. */
-export default function StationEditorDialog({ open, onOpenChange, station, eventType, eventId, hubs = [], templates, onSaved, onDeleted }) {
+export default function StationEditorDialog({ open, onOpenChange, station, initialIsDemo = false, eventType, eventId, hubs = [], templates, onSaved, onDeleted }) {
   const [form, setForm] = useState({});
   const [busy, setBusy] = useState(null);
   const [error, setError] = useState(null);
@@ -25,11 +25,13 @@ export default function StationEditorDialog({ open, onOpenChange, station, event
       enabled: station ? station.enabled : true,
       hubId: station?.printHubId || "",
       templateId: station?.badgeTemplateId || "",
+      isDemo: station ? station.isDemo === true : initialIsDemo,
     });
-  }, [open, station]);
+  }, [open, station, initialIsDemo]);
 
   const set = (key, value) => setForm((f) => ({ ...f, [key]: value }));
   // A hub serves one station at a time; choosing a hub in use moves it here.
+  const isDemo = station ? station.isDemo === true : form.isDemo === true;
   const hubOptions = hubs.filter((h) => h.credentialActive !== false || h.id === station?.printHubId);
 
   const save = async () => {
@@ -39,9 +41,10 @@ export default function StationEditorDialog({ open, onOpenChange, station, event
       const { station: saved } = await printStationsAdminApi.post("station-save", {
         id: station?.id, eventType, eventId, name: form.name.trim(), description: form.description.trim() || null,
         enabled: form.enabled, badgeTemplateId: form.templateId || null,
+        ...(!station ? { isDemo } : {}),
       });
       let result = saved;
-      if ((form.hubId || null) !== (station?.printHubId || null)) {
+      if (!isDemo && (form.hubId || null) !== (station?.printHubId || null)) {
         result = (await printStationsAdminApi.post("station-assign-hub", { stationId: saved.id, hubId: form.hubId || null })).station;
       }
       onSaved?.(result);
@@ -74,10 +77,34 @@ export default function StationEditorDialog({ open, onOpenChange, station, event
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-lg" data-testid="dialog-station-editor">
         <DialogHeader>
-          <DialogTitle>{station ? `Edit ${station.name}` : "Add Print Station"}</DialogTitle>
-          <DialogDescription>A station is a desk or zone with one badge printer.</DialogDescription>
+          <DialogTitle>{station ? `Edit ${station.name}` : isDemo ? "Add demo station" : "Add Print Station"}</DialogTitle>
+          <DialogDescription>{isDemo ? "Preview a badge layout with fictional attendee details. Demo stations never send anything to a printer." : "A station is a desk or zone with one badge printer."}</DialogDescription>
         </DialogHeader>
         <div className="space-y-3">
+          {!station && (
+            <div className="flex items-start gap-3 rounded-md border p-3">
+              <input
+                id="station-is-demo"
+                type="checkbox"
+                className="mt-1 h-4 w-4 accent-primary"
+                checked={!!form.isDemo}
+                onChange={(e) => {
+                  set("isDemo", e.target.checked);
+                  if (e.target.checked) set("hubId", "");
+                }}
+                data-testid="checkbox-station-demo"
+              />
+              <div>
+                <Label htmlFor="station-is-demo">Demo station — preview only</Label>
+                <p className="text-xs text-muted-foreground">No hardware, queue, or printing. This station mode cannot be changed after creation.</p>
+              </div>
+            </div>
+          )}
+          {station?.isDemo && (
+            <div className="rounded-md border border-amber-300 bg-amber-50 p-3 text-sm text-amber-950 dark:border-amber-800 dark:bg-amber-950/30 dark:text-amber-100">
+              Demo station · preview only. Station mode is fixed; nothing is sent to a printer.
+            </div>
+          )}
           <div className="space-y-1.5">
             <Label htmlFor="station-name">Name</Label>
             <Input id="station-name" value={form.name || ""} maxLength={120} onChange={(e) => set("name", e.target.value)} placeholder="e.g. Registration Desk A" data-testid="input-station-name" />
@@ -86,7 +113,7 @@ export default function StationEditorDialog({ open, onOpenChange, station, event
             <Label htmlFor="station-description">Description (optional)</Label>
             <Textarea id="station-description" rows={2} maxLength={1000} value={form.description || ""} onChange={(e) => set("description", e.target.value)} data-testid="input-station-description" />
           </div>
-          <div className="space-y-1.5">
+          {!isDemo && <div className="space-y-1.5">
             <Label htmlFor="station-hub">Print Hub</Label>
             <select id="station-hub" className={selectClass} value={form.hubId || ""} onChange={(e) => set("hubId", e.target.value)} data-testid="select-station-hub">
               <option value="">No hub assigned</option>
@@ -95,7 +122,7 @@ export default function StationEditorDialog({ open, onOpenChange, station, event
               ))}
             </select>
             {hubs.length === 0 && <p className="text-xs text-muted-foreground">Pair a Print Hub first, then assign it here.</p>}
-          </div>
+          </div>}
           <div className="space-y-1.5">
             <Label htmlFor="station-template">Badge template</Label>
             <select id="station-template" className={selectClass} value={form.templateId || ""} onChange={(e) => set("templateId", e.target.value)} data-testid="select-station-template">

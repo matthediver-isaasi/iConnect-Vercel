@@ -14,7 +14,7 @@ const { __setRoleAccessOverlayForTests } = await import('./roleVisibility.js');
 __setRoleAccessOverlayForTests([]);
 const { createPrintHubHandler } = await import('./printHubApi.js');
 const { createPrintStationsAdminHandler } = await import('./printStationsAdminApi.js');
-const { HUB_DEGRADED_SECONDS, HUB_ONLINE_SECONDS, deriveHubStatus, printAfterCheckin } = await import('./printStations.js');
+const { HUB_DEGRADED_SECONDS, HUB_ONLINE_SECONDS, deriveHubStatus, printAfterCheckin, presentStationAdmin, presentStationForCheckin } = await import('./printStations.js');
 const { createCheckinPrint } = await import('./checkinPrint.js');
 const { renderBadge, defaultBadgeDefinition } = await import('../../shared/badgeRenderer/index.js');
 
@@ -119,6 +119,91 @@ function previewFixture({ eventType = 'simple', outputMode = 'full_badge', rende
   };
   return { state, db, print, invoke };
 }
+
+test('Demo stations expose truthful mode, preview attendees and never enqueue on any check-in path', async () => {
+  const f = previewFixture();
+  f.state.station.printer_config = { is_demo: true };
+  assert.equal(presentStationAdmin(f.state.station).isDemo, true);
+  assert.equal(presentStationForCheckin(f.state.station).isDemo, true);
+  assert.equal(presentStationAdmin({ ...f.state.station, printer_config: { is_demo: 'true' } }).isDemo, false);
+  const preview = await f.invoke('print-preview');
+  assert.equal(preview.statusCode, 200);
+  assert.equal(preview.body.data.isDemo, true);
+  assert.equal(preview.body.data.canPrint, false);
+  assert.equal(preview.body.data.station.isDemo, true);
+  for (const extra of [{}, { previewKey: preview.body.data.previewKey }]) {
+    const printed = await f.invoke('print-badge', extra);
+    assert.equal(printed.statusCode, 409, JSON.stringify(printed.body));
+    assert.equal(printed.body.code, 'DEMO_STATION');
+  }
+  for (const deferBadgePrint of [false, true]) {
+    const result = await printAfterCheckin({ db: f.db, context: { tenantId: TENANT }, resolved: f.state.resolved,
+      printStationId: STATION, deferBadgePrint, actor: 'test' });
+    assert.equal(result.outcome, 'demo');
+    assert.equal(result.job, null);
+  }
+  assert.ok(!f.db.calls.some(c => c[1] === 'print_job_create'));
+});
+
+test('Demo station creation is migration-gated, immutable, tenant scoped, and preserves mode on edits', async () => {
+  const station = { id: STATION, event_type: 'simple', event_id: EVENT, enabled: true,
+    name: 'Demo', printer_config: { is_demo: true }, badge_template_id: TEMPLATE };
+  let ready = false;
+  const db = fakeDb({
+    tables: { role: { data: { excluded_features: [] } } },
+    rpc: {
+      print_demo_stations_ready: () => ready ? { data: true } : { error: { code: 'PGRST202' } },
+      print_station_save: args => ({ data: [{ ...station, printer_config: args.p_printer_config }] }),
+      print_station_overview: () => ({ data: [station] }),
+    },
+  });
+  const post = async body => {
+    const res = response();
+    await createPrintStationsAdminHandler({ db, getContext: async () => ({ isAuthenticated: true, tenantId: TENANT, roleId: 'r1' }) })(
+      { method: 'POST', query: { action: 'station-save' }, body }, res);
+    return res;
+  };
+  const draft = { eventType: 'simple', eventId: EVENT, name: 'Demo', isDemo: true, tenantId: OTHER_TENANT };
+  assert.equal((await post(draft)).body.code, 'DEMO_STATIONS_NOT_READY');
+  assert.ok(!db.calls.some(c => c[1] === 'print_station_save'));
+  ready = true;
+  const created = await post(draft);
+  assert.equal(created.statusCode, 200);
+  assert.equal(created.body.data.station.isDemo, true);
+  assert.equal(db.calls.find(c => c[1] === 'print_station_save')[2].p_tenant, TENANT);
+  assert.equal((await post({ id: STATION, isDemo: false })).statusCode, 409);
+  assert.equal((await post({ ...draft, printerConfig: { is_demo: true } })).statusCode, 400);
+  assert.equal((await post({ id: STATION, enabled: false })).statusCode, 200);
+  assert.equal(db.calls.filter(c => c[1] === 'print_station_save').at(-1)[2].p_printer_config.is_demo, true);
+});
+
+test('Demo sample previews use published templates with no hub or print job and reject hardware assignment', async () => {
+  const f = previewFixture();
+  f.state.station.printer_config = { is_demo: true };
+  const db = { ...f.db, from: table => table === 'role'
+    ? fakeDb({ tables: { role: { data: { excluded_features: [] } } } }).from('role') : f.db.from(table) };
+  const post = async (action, body) => {
+    const res = response();
+    await createPrintStationsAdminHandler({ db, getContext: async () => ({ isAuthenticated: true, tenantId: TENANT, roleId: 'r1' }) })(
+      { method: 'POST', query: { action }, body }, res);
+    return res;
+  };
+  const preview = await post('demo-preview', { stationId: STATION });
+  assert.equal(preview.statusCode, 200, JSON.stringify(preview.body));
+  assert.equal(preview.body.data.isDemo, true);
+  assert.match(preview.body.data.badge.imageDataUrl, /^data:image\/png;base64,iVBOR/);
+  assert.match(preview.body.data.message, /nothing will print/);
+  assert.equal((await post('station-assign-hub', { stationId: STATION, hubId: HUB })).body.code, 'DEMO_STATION');
+  assert.equal((await post('test-print', { stationId: STATION })).body.code, 'DEMO_STATION');
+  assert.ok(!f.db.calls.some(c => ['print_job_create', 'print_station_assign_hub'].includes(c[1])));
+  f.state.station.enabled = false;
+  assert.equal((await post('demo-preview', { stationId: STATION })).statusCode, 409);
+  f.state.station.enabled = true;
+  f.state.version = null;
+  assert.equal((await post('demo-preview', { stationId: STATION })).body.code, 'NO_TEMPLATE');
+  f.state.station.printer_config = {};
+  assert.equal((await post('demo-preview', { stationId: STATION })).statusCode, 409);
+});
 
 test('badge preview advertises capability, is read-only and renders the exact snapshot subsequently queued', async () => {
   const { state, db, print, invoke } = previewFixture({ render: renderBadge });
@@ -481,7 +566,9 @@ test('check-in hook reports print problems without throwing (station offline, da
 
 test('check-in hook respects settings, badge flag, manual trigger and missing tables', async () => {
   const quiet = { error() {} };
-  const run = (tables, resolved = resolvedSimple, station = STATION) => printAfterCheckin({ db: fakeDb({ tables, rpc: {} }), context, resolved, printStationId: station, actor: 'x', log: quiet });
+  const run = (tables, resolved = resolvedSimple, station = STATION) => printAfterCheckin({ db: fakeDb({ tables,
+    rpc: { print_station_overview: () => ({ data: [{ id: STATION, enabled: true, event_type: 'simple', event_id: EVENT }] }) } }),
+    context, resolved, printStationId: station, actor: 'x', log: quiet });
   assert.equal((await run({ event_badge_print_settings: { data: null, error: { code: '42P01' } } })).outcome, 'disabled');
   assert.equal((await run({ event_badge_print_settings: settingsRow({ enabled: false }) })).outcome, 'disabled');
   assert.equal((await run({ event_badge_print_settings: settingsRow() }, { ...resolvedSimple, attendee: { badge: false } })).outcome, 'not_eligible');
@@ -581,6 +668,7 @@ test('admin hub management: rename, unpair and revoke are tenant-scoped; revoked
       print_hub_rename: () => ({ data: [{ id: HUB }], error: null }),
       print_hub_unpair: () => ({ data: [{ id: HUB }], error: null }),
       print_hub_revoke_credentials: () => ({ data: 1, error: null }),
+      print_station_overview: () => ({ data: [{ id: STATION, enabled: true, event_type: 'simple', event_id: EVENT }] }),
       print_station_assign_hub: () => ({ data: [{ id: STATION }], error: null }),
     },
     tables: { ...baseTables, print_hub_credential: { data: [], error: null } },

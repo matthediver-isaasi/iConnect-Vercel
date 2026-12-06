@@ -11,6 +11,8 @@ import {
   retryJob, testPrint, withHubCredentials,
 } from './printStations.js';
 import { staffRealtimeSession } from './printStaffRealtime.js';
+import { badgeSampleValues, buildRenderPayload, renderBadge } from '../../shared/badgeRenderer/index.js';
+import { isDemoStation, loadStationRow, loadTemplateForPrint, stationTemplateId } from './printStations.js';
 
 async function loadStationsAdmin(db, tenantId, scope) {
   return withHubCredentials(db, tenantId, await loadStations(db, tenantId, scope));
@@ -153,13 +155,28 @@ async function saveStation(db, context, body) {
     [current] = await loadStations(db, context.tenantId, { stationId: id });
     if (!current) throw new PrintError(404, 'Print Station not found');
   }
+  if (body?.isDemo != null && typeof body.isDemo !== 'boolean') throw new PrintError(400, 'isDemo must be a boolean');
+  const demo = id ? isDemoStation(current) : body?.isDemo === true;
+  if (id && Object.hasOwn(body || {}, 'isDemo') && body.isDemo !== demo) {
+    throw new PrintError(409, 'Station mode cannot change; create a separate station');
+  }
+  if (printerConfig && Object.hasOwn(printerConfig, 'is_demo')) {
+    throw new PrintError(400, 'Use isDemo when creating a Demo station, not printerConfig.is_demo');
+  }
+  if (demo && !id) {
+    const { data, error } = await db.rpc('print_demo_stations_ready');
+    if (error && !['42883', 'PGRST202'].includes(error.code)) throw printDbError(error, 'Could not check Demo station availability');
+    if (error || data !== true) throw new PrintError(503,
+      'Demo stations need the approved database migration installed first.', 'DEMO_STATIONS_NOT_READY');
+  }
+  const config = demo ? { ...(printerConfig || current?.printer_config || {}), is_demo: true } : printerConfig;
   const scope = id ? { eventType: current.event_type, eventId: current.event_id } : eventScope(body);
   const templateId = body && 'badgeTemplateId' in body ? uuidOrNull(body.badgeTemplateId, 'badgeTemplateId') : current?.badge_template_id || null;
   const description = body && 'description' in body ? (body.description ? String(body.description).slice(0, 1000) : null) : current?.description ?? null;
   const saved = await rpc(db, 'print_station_save', {
     p_tenant: context.tenantId, p_station: id, p_event_type: scope.eventType, p_event: scope.eventId, p_name: name,
     p_description: description, p_enabled: typeof body?.enabled === 'boolean' ? body.enabled : null,
-    p_printer_config: printerConfig, p_template: templateId, p_qr_code: newQrCode(), p_actor: actorLabel(context),
+    p_printer_config: config, p_template: templateId, p_qr_code: newQrCode(), p_actor: actorLabel(context),
   }, 'Could not save the Print Station');
   const [row] = await loadStationsAdmin(db, context.tenantId, { stationId: saved.id });
   return presentStationAdmin(row);
@@ -266,12 +283,31 @@ async function handlePost(db, context, action, body, req) {
     return { data: { revoked: data } };
   }
   if (action === 'station-save') return { data: { station: await saveStation(db, context, body) } };
+  if (action === 'demo-preview') {
+    const station = await loadStationRow(db, tenantId, uuidOrNull(body?.stationId, 'stationId'));
+    if (!isDemoStation(station)) throw new PrintError(409, 'Choose a Demo station for this preview');
+    if (!station.enabled) throw new PrintError(409, 'This Print Station is disabled');
+    const settings = await loadSettings(db, tenantId, station.event_type, station.event_id);
+    const loaded = await loadTemplateForPrint(db, tenantId, stationTemplateId(station, settings));
+    const payload = buildRenderPayload({
+      template: { id: loaded.template.id, name: loaded.template.name, version: loaded.version },
+      definition: loaded.definition, assets: loaded.assets,
+      values: badgeSampleValues({ attendee_number: 'DEMO', qr_code: 'DEMO ONLY - NOT A CHECK-IN CODE' }),
+    });
+    const image = await renderBadge(payload, { format: 'png', target: 'preview', dpi: 150 });
+    return { data: { isDemo: true, station: { id: station.id, name: station.name },
+      badge: { imageDataUrl: `data:image/png;base64,${Buffer.from(image.body).toString('base64')}`,
+        widthMm: image.width_mm, heightMm: image.height_mm },
+      message: 'Demo only — nothing will print.' } };
+  }
   if (action === 'station-delete') {
     await rpc(db, 'print_station_delete', { p_tenant: tenantId, p_station: uuidOrNull(body?.stationId, 'stationId'), p_actor: actor }, 'Could not delete the Print Station');
     return { data: { deleted: true } };
   }
   if (action === 'station-assign-hub') {
     const hubId = uuidOrNull(body?.hubId, 'hubId');
+    const station = await loadStationRow(db, tenantId, uuidOrNull(body?.stationId, 'stationId'));
+    if (hubId && isDemoStation(station)) throw new PrintError(409, 'Demo stations cannot have hardware assigned', 'DEMO_STATION');
     if (hubId) {
       // A hub whose access was revoked cannot print, so it must be re-paired before use.
       const { data: credentials, error } = await db.from('print_hub_credential').select('hub_id')

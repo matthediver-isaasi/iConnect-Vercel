@@ -9,6 +9,7 @@ import { createLocalPostgresHarness } from '../../scripts/test-support/local-pos
 const templates = readFileSync(new URL('./202712010001_badge_templates.sql', import.meta.url), 'utf8');
 const migration = readFileSync(new URL('./202712020001_print_stations.sql', import.meta.url), 'utf8');
 const assignHubGuard = readFileSync(new URL('./202712020002_print_station_assign_hub_active_credential.sql', import.meta.url), 'utf8');
+const demoMigration = readFileSync(new URL('./202712240001_demo_print_stations.sql', import.meta.url), 'utf8');
 const T1 = '10000000-0000-4000-8000-000000000001';
 const T2 = '10000000-0000-4000-8000-000000000002';
 const E1 = '20000000-0000-4000-8000-000000000001';
@@ -51,6 +52,7 @@ test('print station migration: pairing, credentials, idempotent jobs, forward-on
     await db.query(migration); // re-runnable
     await db.query(assignHubGuard);
     await db.query(assignHubGuard); // re-runnable
+    await db.query(demoMigration);
     assert.equal((await db.query("SELECT has_function_privilege('authenticated', 'print_station_assign_hub(uuid,uuid,uuid,text)', 'EXECUTE') ok")).rows[0].ok, false);
 
     const roles = Object.fromEntries((await db.query('SELECT name, excluded_features FROM role')).rows.map(r => [r.name, r.excluded_features]));
@@ -100,6 +102,24 @@ test('print station migration: pairing, credentials, idempotent jobs, forward-on
     const create = (client, key, station = st.id, extraArgs = [null, null, null]) => svc(client,
       `SELECT * FROM print_job_create($1, $2, 'booking', gen_random_uuid(), 'Jane', 'badge', 1, $3, 1, NULL, NULL, $4, 'member:a', $5, $6, $7)`,
       [T1, station, payload, key, ...extraArgs]).then(r => r.rows[0]);
+    // Demo stations are real event-scoped desks but never hardware/job destinations.
+    assert.equal((await one('SELECT print_demo_stations_ready() ready')).ready, true);
+    assert.equal((await db.query("SELECT has_function_privilege('authenticated','print_demo_stations_ready()','EXECUTE') ok")).rows[0].ok, false);
+    const demo = await one(`SELECT * FROM print_station_save($1,NULL,'simple',$2,'Demo',NULL,true,
+      '{"is_demo":true}',NULL,'democode','member:a')`, [T1, E1]);
+    const updateConfig = config => one(`SELECT * FROM print_station_save($1,$2,'simple',$3,NULL,NULL,true,
+      $4,NULL,'ignored','member:a')`, [T1, demo.id, E1, config]);
+    await assert.rejects(updateConfig({ is_demo: false }), { code: 'PT409' });
+    await assert.rejects(updateConfig({}), { code: 'PT409' });
+    await assert.rejects(updateConfig({ is_demo: 'true' }), { code: '22023' });
+    await updateConfig({ is_demo: true, note: 'still demo' });
+    await assert.rejects(one("SELECT * FROM print_station_assign_hub($1,$2,$3,'member:a')",
+      [T1, demo.id, hub.id]), { code: 'PT409' });
+    await assert.rejects(create(db, `demo:${T1}:first`, demo.id), { code: 'PT409' });
+    assert.equal((await db.query('SELECT count(*)::int n FROM print_job WHERE print_station_id=$1', [demo.id])).rows[0].n, 0);
+    // Ordinary desks cannot be relabelled after they have queued/printed history.
+    await assert.rejects(one(`SELECT * FROM print_station_save($1,$2,'simple',$3,NULL,NULL,true,
+      '{"is_demo":true}',NULL,'ignored','member:a')`, [T1, st.id, E1]), { code: 'PT409' });
     const offline = await create(db, `badge:${T1}:booking:offline`);
     assert.equal(offline.created, true);
     assert.equal(offline.job.status, 'QUEUED');
@@ -108,6 +128,13 @@ test('print station migration: pairing, credentials, idempotent jobs, forward-on
     assert.equal(again.created, false);
     assert.equal(again.job.id, offline.job.id);
     await assert.rejects(create(db, 'badge:no-tenant-key'), { code: '22023' });
+    // Direct writes/re-parenting cannot bypass the public RPC safety either.
+    await assert.rejects(db.query('UPDATE print_station SET print_hub_id=$1 WHERE id=$2',
+      [hub.id, demo.id]), { code: 'PT409' });
+    await assert.rejects(db.query('UPDATE print_job SET print_station_id=$1 WHERE id=$2',
+      [demo.id, offline.job.id]), { code: 'PT409' });
+    assert.equal((await db.query('SELECT count(*)::int n FROM print_job WHERE print_station_id=$1', [demo.id])).rows[0].n, 0);
+    await one("SELECT * FROM print_station_delete($1,$2,'member:a')", [T1, demo.id]);
 
     // Assign the hub: waiting jobs follow it and signals are emitted.
     await one("SELECT * FROM print_station_assign_hub($1, $2, $3, 'member:a')", [T1, st.id, hub.id]);

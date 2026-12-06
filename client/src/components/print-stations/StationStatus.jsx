@@ -40,6 +40,7 @@ export function PrinterStatusBadge({ station, testId }) {
 
 /** Compact one-line station status for the check-in screen. */
 export function StationStatusLine({ station, testIdPrefix = "station" }) {
+  if (station?.isDemo) return <Badge variant="outline" data-testid={`${testIdPrefix}-demo`}>Demo — nothing will print</Badge>;
   const tone = stationTone(station);
   return (
     <div className="flex flex-wrap items-center gap-1.5" data-testid={`${testIdPrefix}-status`} data-tone={tone}>

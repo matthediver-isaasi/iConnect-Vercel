@@ -14,6 +14,11 @@ export const HUB_ONLINE_SECONDS = 45;
 export const HUB_DEGRADED_SECONDS = 180;
 export const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export const STATION_QR = /^[A-Za-z0-9_-]{4,128}$/;
+export const isDemoStation = row => row?.printer_config?.is_demo === true;
+export function assertPhysicalStation(row) {
+  if (isDemoStation(row)) throw new PrintError(409,
+    'Demo only — nothing will print. Use the badge preview.', 'DEMO_STATION');
+}
 export const ACTIVE_STATUSES = ['CREATED', 'QUEUED', 'DISPATCHED', 'RECEIVED_BY_HUB', 'PRINTING', 'RETRY_WAITING'];
 export const JOB_COLUMNS = 'id, job_number, tenant_id, event_type, event_id, attendee_kind, attendee_id, display_name, print_station_id, '
   + 'print_hub_id, badge_template_id, badge_template_version, job_type, status, copies, render_version, created_at, queued_at, '
@@ -116,6 +121,7 @@ export async function withHubCredentials(db, tenantId, rows) {
 export function presentStationAdmin(row, now = Date.now()) {
   return {
     id: row.id, eventType: row.event_type, eventId: row.event_id, name: row.name, description: row.description || null,
+    isDemo: isDemoStation(row),
     enabled: !!row.enabled, printHubId: row.print_hub_id || null, printerConfig: row.printer_config || {},
     badgeTemplateId: row.badge_template_id || null, templateName: row.template_name || null,
     templateVersion: row.template_version ?? null, qrCode: row.qr_code,
@@ -139,6 +145,7 @@ export function presentStationForCheckin(row, now = Date.now()) {
   const full = presentStationAdmin(row, now);
   return {
     id: full.id, name: full.name, description: full.description, enabled: full.enabled, hubStatus: full.hubStatus,
+    isDemo: full.isDemo,
     hubLastSeenAt: full.hubLastSeenAt, printerStatus: full.printerStatus, printerStatusLabel: full.printerStatusLabel,
     queueCount: full.queueCount, templateName: full.templateName,
     // false when the assigned hub's access was revoked (badges sent here cannot print); null when unchecked.
@@ -320,6 +327,7 @@ export function assertStationForEvent(station, eventType, eventId) {
 export async function createFirstBadgeJob({ db, tenantId, eventType, eventId, bookingId, stationId, settings, actor, req, resolveAttendee }) {
   const station = await loadStationRow(db, tenantId, stationId);
   assertStationForEvent(station, eventType, eventId);
+  assertPhysicalStation(station);
   const attendeeKind = attendeeKindFor(eventType);
   const key = badgeJobKey(tenantId, attendeeKind, bookingId);
   const existing = await findJobByKey(db, key);
@@ -330,6 +338,7 @@ export async function createFirstBadgeJob({ db, tenantId, eventType, eventId, bo
 
 /** Queue the exact validated snapshot; never resolve or rebuild it here. */
 export async function enqueueFirstBadgeSnapshot({ db, tenantId, eventType, bookingId, station, settings, actor, built }) {
+  assertPhysicalStation(station);
   const attendeeKind = attendeeKindFor(eventType);
   const key = badgeJobKey(tenantId, attendeeKind, bookingId);
   const result = await createJobRpc(db, {
@@ -366,6 +375,10 @@ export async function printAfterCheckin({ db, context, resolved, printStationId,
         message: settings.requireStation ? 'Choose a Print Station to print this badge.' : undefined };
     }
     if (!UUID.test(String(printStationId))) return { outcome: 'error', job: null, message: 'Print Station not found.' };
+    const station = await loadStationRow(db, context.tenantId, printStationId);
+    assertStationForEvent(station, attendee.eventType, attendee.eventId);
+    if (isDemoStation(station)) return { outcome: 'demo', isDemo: true, job: null,
+      message: 'Demo only — nothing will print. Use the badge preview.' };
     if (deferBadgePrint === true || settings.trigger === 'manual') {
       const latest = await latestAttendeeJob(db, context.tenantId, attendee.eventType, attendee.bookingId);
       return { outcome: 'manual', job: latest ? await presentJobWithStation(db, context.tenantId, latest) : null };
@@ -432,6 +445,7 @@ export async function reprintJob({ db, tenantId, jobId, mode, reason, printStati
   if (!settings.allowReprints) throw new PrintError(409, 'Reprints are turned off for this event.');
   const station = await loadStationRow(db, tenantId, printStationId || root.print_station_id);
   assertStationForEvent(station, root.event_type, root.event_id);
+  assertPhysicalStation(station);
 
   const { count, error: countError } = await db.from('print_job').select('id', { count: 'exact', head: true })
     .eq('tenant_id', tenantId).eq('original_job_id', root.id).eq('is_reprint', true).is('retry_of_job_id', null);
@@ -457,6 +471,7 @@ export async function reprintJob({ db, tenantId, jobId, mode, reason, printStati
 /** Test print with fictional sample data only (never attendee data). */
 export async function testPrint({ db, tenantId, stationId, templateId, requestId, actor }) {
   const station = await loadStationRow(db, tenantId, stationId);
+  assertPhysicalStation(station);
   if (!station.enabled) throw new PrintError(409, 'This Print Station is disabled.');
   const settings = await loadSettings(db, tenantId, station.event_type, station.event_id);
   const chosen = templateId && UUID.test(String(templateId)) ? templateId : stationTemplateId(station, settings);

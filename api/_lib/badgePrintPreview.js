@@ -4,7 +4,7 @@ import { createHash, createHmac, timingSafeEqual } from 'node:crypto';
 import { renderBadge } from '../../shared/badgeRenderer/index.js';
 import {
   PrintError, assertStationForEvent, badgeJobKey, buildAttendeePayload, enqueueFirstBadgeSnapshot,
-  findJobByKey, latestAttendeeJob, loadJob, loadSettings, loadStationRow, presentJobWithStation, stationTemplateId,
+  findJobByKey, isDemoStation, assertPhysicalStation, latestAttendeeJob, loadJob, loadSettings, loadStationRow, presentJobWithStation, stationTemplateId,
 } from './printStations.js';
 
 const TTL_MS = 5 * 60 * 1000;
@@ -61,7 +61,7 @@ async function candidateFor({ db, context, resolved, printStationId, req, resolv
   const station = await loadStationRow(db, tenantId, printStationId);
   assertStationForEvent(station, eventType, eventId);
   const kind = eventType === 'complex' ? 'complex_event_booking' : 'booking';
-  const first = await findJobByKey(db, badgeJobKey(tenantId, kind, bookingId));
+  const first = isDemoStation(station) ? null : await findJobByKey(db, badgeJobKey(tenantId, kind, bookingId));
   // An existing first print owns the snapshot. Do not imply a fresh first print
   // can be created after cancellation/failure: use the explicit retry/reprint UI.
   const latest = first ? (await latestAttendeeJob(db, tenantId, eventType, bookingId) || first) : null;
@@ -88,11 +88,12 @@ export async function previewBadgeForResolved(options) {
   return {
     ...receipt(candidate, context.tenantId, attendeeToken, env, now),
     attendeeName: built.displayName || resolvedName(options.resolved),
-    station: { id: station.id, name: station.name },
+    station: { id: station.id, name: station.name, isDemo: isDemoStation(station) },
+    isDemo: isDemoStation(station),
     badge: { imageDataUrl: dataUrl(image), printerOutputImageDataUrl: printerImage ? dataUrl(printerImage) : null,
       widthMm: image.width_mm, heightMm: image.height_mm, outputMode },
     existingJob: job ? await presentJobWithStation(db, context.tenantId, job) : null,
-    canPrint: !candidate.first,
+    canPrint: !isDemoStation(station) && !candidate.first,
   };
 }
 const resolvedName = resolved => resolved?.attendee?.name || '';
@@ -107,6 +108,7 @@ export async function printPreviewedBadge(options) {
     throw error;
   }
   if (claims.digest !== digest(candidate, context.tenantId, attendeeToken)) throw stale();
+  assertPhysicalStation(candidate.station);
   if (candidate.first) {
     const existing = await presentJobWithStation(db, context.tenantId, candidate.job);
     return { job: candidate.job, created: false, stationName: existing.stationName };

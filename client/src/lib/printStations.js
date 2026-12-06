@@ -164,6 +164,7 @@ export function normalizeStation(raw) {
     name: str(raw.name) || 'Print Station',
     description: str(raw.description),
     enabled: raw.enabled !== false,
+    isDemo: raw.isDemo === true,
     hubStatus: normalizeHubStatus(raw.hubStatus),
     hubLastSeenAt: str(raw.hubLastSeenAt),
     printerStatus: str(raw.printerStatus),
@@ -208,7 +209,7 @@ export function normalizePrintJob(raw) {
   };
 }
 
-const OUTCOMES = ['job_created', 'existing_job', 'disabled', 'no_station', 'not_eligible', 'manual', 'error'];
+const OUTCOMES = ['job_created', 'existing_job', 'disabled', 'no_station', 'not_eligible', 'manual', 'demo', 'error'];
 
 export function normalizeCheckinPrint(raw) {
   if (!isObj(raw)) return null;
@@ -255,6 +256,7 @@ export function printerLabel(station) {
 
 /** 'ok' | 'warning' | 'danger' — drives how prominently a station is shown. */
 export function stationTone(station) {
+  if (station?.isDemo) return 'ok';
   if (!station) return 'warning';
   if (stationHubRevoked(station) || station.hubStatus === 'offline') return 'danger';
   if (station.hubStatus === 'degraded' || station.hubStatus === 'unknown') return 'warning';
@@ -290,6 +292,9 @@ function view(tone, title, extra = {}) {
 export function describeBadge({ settings, print, job, station, checkedIn }) {
   if (!settings || !settings.enabled) return null;
   if (print?.outcome === 'disabled') return null;
+  if (station?.isDemo || print?.outcome === 'demo') return view('info', 'Demo — nothing will print', {
+    detail: 'Preview-only station. No print job is created.', canChooseStation: true,
+  });
   const reprint = settings.allowReprints;
   const stationName = job?.stationName || station?.name || null;
   const at = stationName ? ` — ${stationName}` : '';
