@@ -19,6 +19,20 @@ Use the separate mobile-only project for iOS builds; this project remains the ma
 
 **How to apply:** Implement website requests here without changing the mobile release unless explicitly requested. Mobile testing helpers on the website must use existing attendee/session tokens and must not record attendance merely by displaying a QR code.
 
+## Native build ownership
+
+The owner's current native workflow is development and iOS/Android previews in
+Replit, with iOS builds published through Launch and installed through TestFlight.
+Do not assume that the owner directly manages an Expo/EAS project or can obtain
+its identity from Expo Go. Changing build ownership requires explicit approval.
+
+**Why:** The owner repeatedly clarified this workflow while generic Expo project
+instructions failed to establish the existing build's identity and push credentials.
+
+**How to apply:** Distinguish preview, build ownership and TestFlight distribution.
+Verify the actual Launch project and credential access before enabling Expo push;
+do not invent a UUID or silently create/relink an EAS project.
+
 ## Mobile backend release target
 
 The separate mobile app targets `https://dev.iconn.app`, the Vercel preview
