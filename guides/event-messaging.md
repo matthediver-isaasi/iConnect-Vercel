@@ -174,9 +174,22 @@ while the reader is scrolled into older history.
 
 ## Configuration and rollout
 
-**Current status:** source implementation and new migration are ready for review.
-The new migration has **not** been installed on DEST and this work has **not**
-been deployed. There are no customer-data imports, backfills or provider sends.
+**Current status (2026-12-06):** the owner-approved migration was installed once
+on verified DEST `lvmzliemqnieeoruhkik` (`iconn-multi-tenant`) as managed version
+`20261206025138`, name `event_messaging`. The exact source SHA-256 is
+`6cc56879059dc50558812e2dcae7027479a9b06806fed6cd0c90822266e4e863`.
+Do not replay it or the historical migration directory.
+
+A rollback-only rehearsal passed before installation. Post-commit verification
+confirmed all four RLS tables, the four service-only RPC grants, five enabled
+triggers, valid indexes, signal publication and no signal-role membership for
+PostgREST's `authenticator`. Actual `service_role` readiness returned
+`eventMessagingV1:true` and `realtimeV1:true`. Existing parent trigger definitions
+were preserved. All four new tables remained empty; no customer-data imports,
+backfills, messages or provider sends occurred.
+
+Matching application deployment and authenticated two-client/socket checks
+remain separate and were not performed by this installation.
 
 ### Uninstalled schema
 

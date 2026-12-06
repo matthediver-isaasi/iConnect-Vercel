@@ -1,7 +1,9 @@
 # Event messaging: shared web and mobile contract
 
-**Status: backend, web inbox and migration implemented and locally tested.
-The migration is NOT installed on DEST and this work has NOT been deployed.
+**Status: backend and web inbox implemented and locally tested.
+The migration was installed and verified on DEST on 2026-12-06
+(managed version `20261206025138`, `event_messaging`).
+Matching backend/web deployment and authenticated live verification remain separate.
 Require literal
 `eventMessagingV1 === true` from capabilities.**
 
