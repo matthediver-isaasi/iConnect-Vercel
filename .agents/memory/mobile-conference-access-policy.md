@@ -102,9 +102,9 @@ persisted shapes rather than bypassing compatibility checks to render a form.
 
 ## Event announcements and push
 
-The owner has deferred deciding whether to use push notifications and switched
-the current priority to showing existing event documents on the mobile agenda.
-Do not resume push setup without a new request.
+The owner has deferred deciding whether to use push notifications. Showing
+announcement inbox content in the native app does not authorise resuming push
+setup, requesting Expo credentials or changing native build ownership.
 
 Announcements are a separate, manual parent-event channel, not private-chat
 broadcasts or marketing. Sending requires an explicit grant; ordinary team,
