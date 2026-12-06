@@ -21,3 +21,19 @@ can also expose columns on days that ticket does not cover.
 **How to apply:** project each covered session's display assignments per ticket
 first, then merge those projections for a combined booking programme. Preserve
 canonical assignments separately; never use joined labels as track identity.
+
+## Requested single-badge admission model
+
+The owner wants one QR per attendee ticket for complex events, like standard
+events. Staff choose either general arrival or the session being scanned.
+The same printed badge must remain usable throughout the conference; general
+arrival must work without a session for tenants that do not track sessions.
+This is requested product direction, not evidence of implemented support.
+
+**Why:** A single badge printed at first arrival should support repeat scans
+across conference sessions without requiring different delegate QR codes.
+
+**How to apply:** Separate ticket identity from scanning context and maintain
+distinct arrival and per-session attendance records. Preserve current
+track/day eligibility checks and historical attendance when planning the
+transition from existing session-bound codes.
