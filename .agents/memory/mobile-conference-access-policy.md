@@ -77,22 +77,29 @@ and delegate permissions independent.
 
 ## Event announcements and push
 
+The owner has deferred deciding whether to use push notifications and switched
+the current priority to showing existing event documents on the mobile agenda.
+Do not resume push setup without a new request.
+
 Announcements are a separate, manual parent-event channel, not private-chat
 broadcasts or marketing. Sending requires an explicit grant; ordinary team,
 administrator or Check-In status must not imply broadcast authority. Audiences
 follow confirmed attendee ownership, not purchaser identity, with historical
 announcements available to newly eligible delegates.
 
-Push is optional, explicitly opted in for the current account/tenant/session,
-and must carry only a generic signal, never private event or message content.
-The existing native Expo project is authoritative. Do not replace it or
-interpret a public project ID as a sender credential.
+The owner clarified that announcement alerts must not arrive when the app is
+closed. Use foreground-only in-app alerts as the conservative delivery default:
+only while the app is visible and active, not backgrounded, locked or terminated.
+Keep announcements available in the authenticated inbox independently of alerts.
 
-**Why:** The owner's announcement brief requires an independent inbox-only
-rollout and separately approved push/native activation.
+**Why:** On 2026-12-06 the owner explicitly said, "I don't want pushes to arrive
+when the user has the app closed." The Expo project-ID investigation must not
+drive a native build/account migration for an unwanted background-alert feature.
 
-**How to apply:** Require literal scoped capability flags, durable consent,
-revocation and worker readiness before enabling registration. Keep migrations,
-credentials, deployments, real sends and native builds separately approved.
-Provider acceptance is not delivery/read; uncertain Expo submissions must not
-be blindly resent because Expo offers no publication idempotency key.
+**How to apply:** Prefer authenticated foreground realtime signals or polling
+with app-lifecycle cleanup and an inbox refresh on resume. Do not expose private
+announcement tables directly. Keep the existing optional Expo sender disabled;
+do not request push credentials or change build ownership for foreground alerts.
+Any later remote-push activation needs a new explicit owner decision, existing
+project verification, scoped opt-in/revocation and successful worker readiness.
+Keep migrations, deployments, real sends and native builds separately approved.

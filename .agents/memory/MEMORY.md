@@ -196,4 +196,4 @@
 - [Custom Object cascade archive](custom-object-cascade-archive.md) — confirmed preview+token only; current-set lock before definition locks; core blockers anonymous to non-admins.
 - [Attendee badge editing](attendee-badge-editing-policy.md) — organisation corrections are badge-text-only; other permitted fields sync CRM; manual badges never imply registration.
 - [Check-in event selection](checkin-event-selection-policy.md) — web/mobile share today-first search; past events hidden by default with an explicit show toggle.
-- [Mobile conference policies](mobile-conference-access-policy.md) — delegate/Desk boundaries, dual-access chat and explicit-grant announcements with separately approved push.
+- [Mobile conference policies](mobile-conference-access-policy.md) — delegate/Desk boundaries, dual-access chat and foreground-only announcement alerts; no alerts while closed.
