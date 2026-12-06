@@ -40,9 +40,12 @@ legacy request/response envelopes. New stronger attempt semantics require an
 explicit versioned request. The profile is not universal survey support and
 is not evidence that any particular mobile build implements its controls.
 
-**Deployment:** source implementation only. No new migration was installed and
-no Preview/Production application was deployed in this change. The old session
-survey migration is already installed on DEST; do not replay it.
+**Deployment:** the owner-approved migration was rollback-rehearsed and installed
+on shared DEST on 2026-12-06, as managed `20261206184025`
+(`native_survey_contract`). SQL service-role readiness and permission checks
+passed, preserving existing data. Do not replay it or the old session-survey
+migration. No matching Preview/Production application deployment or hosted/native
+positive acceptance is claimed.
 
 ---
 
@@ -59,7 +62,7 @@ survey migration is already installed on DEST; do not replay it.
 | `api/public/form-submission.js` | Existing POST; opt-in native path plus compatible web validation |
 | `api/mobile/survey-attempt.js` | New authenticated POST recovery |
 | `api/cron/native-survey-receipts.js` | Fail-closed scheduled expiry/scrubbing |
-| `supabase/migrations/202712270001_native_survey_contract.sql` | New private receipts and atomic RPCs; unapplied |
+| `supabase/migrations/202712270001_native_survey_contract.sql` | Private receipts and atomic RPCs; installed on DEST, do not replay |
 | `client/src/pages/FormView.jsx` | Compatible assigned web surveys share defaults, visibility and validation |
 | `client/src/lib/formFieldPrefill.js` | Required false/whitespace/consent decisions shared by web surfaces |
 | `mobile/NATIVE-SESSION-SURVEYS-V2.md` | Copy-ready native-agent handoff |
@@ -617,11 +620,13 @@ Submission connection is lost
 No new external integration or credentials are required. No Expo configuration
 is part of this backend contract.
 
-**New migration proposal:** `202712270001_native_survey_contract.sql` creates one
+**Installed migration:** `202712270001_native_survey_contract.sql` creates one
 private table, its expiry index and four service-only RPCs. It checks existing
 session-survey prerequisites rather than replaying them. It has no customer
 data backfill, historical snapshot edit, response edit, invitation or send.
-Install only after separate owner approval and normal DEST preflight/rehearsal.
+Owner approval, DEST preflight, rollback rehearsal and installation completed on
+2026-12-06. Managed version `20261206184025`; do not replay. The guarded offline
+payload builder is `scripts/native-survey-contract-release.mjs`.
 
 Deploy matching backend/web after installation (or deploy fail-closed while
 attempts remain unavailable). The new cron must also be deployed/monitored.
@@ -631,8 +636,8 @@ No newly deployed Vercel revision or hosted positive acceptance is claimed.
 
 ## Verification
 
-Recorded result: **85 native-contract checks and 259 existing session-survey
-checks passed, with no failures or skips.** Evidence and the proposed migration
+Recorded result: **88 native-contract/rollout checks and 259 existing session-survey
+checks passed, with no failures or skips.** Evidence and the installed migration
 checksum are in `docs/native-session-survey-verification.md`. The running app
 served after restart, but the preview's existing default-tenant configuration
 shows Tenant not found; signed-in web UI was not verified.

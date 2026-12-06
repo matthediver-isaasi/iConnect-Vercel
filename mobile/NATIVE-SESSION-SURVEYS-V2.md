@@ -6,11 +6,13 @@ There is no silent WebView fallback or permission to omit unsupported questions.
 
 ## Rollout gate
 
-This implementation is in the main-app source. **It has not been deployed or
-installed on DEST by this change.** A genuinely new migration,
-`supabase/migrations/202712270001_native_survey_contract.sql`, requires separate
-owner approval. Do not replay `202712260001_session_surveys.sql`; it is already
-installed. A matching backend/web deployment is required after installation.
+This implementation is in the main-app source. **The owner-approved database
+migration was installed on shared DEST on 2026-12-06**, as managed migration
+`20261206184025` (`native_survey_contract`). SQL service-role readiness and
+privacy/permission checks passed; no customer responses or assignments changed.
+Do not replay this migration or `202712260001_session_surveys.sql`.
+**A matching backend/web deployment is still required.** No new hosted/native
+positive acceptance or application deployment is claimed here.
 
 The native responder can only open when the existing authenticated assignment
 GET returns all of:

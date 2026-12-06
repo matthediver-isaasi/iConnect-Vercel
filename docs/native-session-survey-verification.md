@@ -1,4 +1,4 @@
-# Native session survey contract: verification and proposed rollout
+# Native session survey contract: verification and DEST installation
 
 Date: 2026-12-06.
 
@@ -9,14 +9,16 @@ Date: 2026-12-06.
 - Shared rules: `survey-rules/1.0.0`.
 - New migration: `supabase/migrations/202712270001_native_survey_contract.sql`.
 - SHA-256: `d38e357e9b7c5adedee0a77bdc97a2bede59c44bdc6305ef75a7aea16b0439d4`.
-- **Not installed on DEST; separate owner approval required.**
+- Owner approved and installed on shared DEST `lvmzliemqnieeoruhkik`
+  (`iconn-multi-tenant`), managed `20261206184025` (`native_survey_contract`).
+- **Do not replay.**
 - Existing session-survey migration is already installed. Do not replay it.
 
 ## Checks performed
 
 | Check | Result |
 |---|---|
-| Named native contract suite | 85 passed, 0 failed/skipped |
+| Named native contract and rollout suite | 88 passed, 0 failed/skipped |
 | Existing session-survey regression suite | 259 passed, 0 failed/skipped |
 | API syntax, FormView JSX parse, whitespace/diff checks | Passed |
 | Application workflow | Restarted; serving on port 5000 |
@@ -53,23 +55,71 @@ One private RLS table and expiry index, with four service-only RPCs:
 - `native_survey_expire()`
 
 No historical table/response rewrite, customer backfill, assignment creation,
-invitation, email, push or payment. No SOURCE/DEST migration or customer write was
-performed. No Expo, signing or native build change occurred.
+invitation, email, push or payment. Only this newly approved migration was
+installed on DEST. SOURCE was untouched, and no customer response/assignment
+write, Expo, signing or native build change occurred.
 
 Receipts retain private context/MAC for 30 UTC calendar days, then become
 unlinkable key tombstones. Context scrubbing runs on expired access and through
 the new daily 03:17 UTC cron after deployment. Physical idle cleanup depends on
 a successful scheduled pass; failures return explicit errors.
 
-## Proposed installation and acceptance
+## Hosted database verification
 
-1. Obtain separate owner approval for this new migration.
-2. Reconfirm the intended DEST identity, installed prerequisite definitions and
-   candidate checksum; perform a rollback-only rehearsal before commit.
-3. Verify RLS, direct column/table denial, pinned SECURITY DEFINER paths,
-   service-only execution and readiness. Confirm customer data stayed unchanged.
+The offline-only builder `scripts/native-survey-contract-release.mjs` pins the
+DEST reference, reviewed source SHA-256 and eight prerequisite definition hashes.
+It rejects an existing new object/history entry instead of replaying anything.
+It verifies the exact transmitted source hash, four new function bodies/security,
+all application-role table/column denials and existing-row/function preservation.
+Its three safety tests are included in the named native suite.
+
+The rehearsal reached `NATIVE_SURVEY_REHEARSAL_OK` and intentionally raised to
+roll back all DDL. An independent query confirmed no new table, function or
+migration-history entry remained before installation.
+
+The commit passed the same guards. Inside short, non-waiting shared table locks,
+all original row fingerprints/counts matched before and after for six tables:
+
+| Table | Preserved rows |
+|---|---:|
+| `form` | 155 |
+| `event_survey_assignment` | 15 |
+| `form_submission` | 4,212 |
+| `survey_version` | 20 |
+| `survey_answer` | 1,742 |
+| `survey_completion` | 33 |
+
+Eight existing acceptance, authorization, readiness, publication and immutability
+function definitions/owners/grants/settings retained identical fingerprints.
+The old session-survey history entry remained `20261206171840`.
+
+Post-install inspection confirmed an empty private RLS receipt table, no RLS
+policies, both valid indexes, no direct table/column access for `anon`,
+`authenticated` or `service_role`, and four service-only SECURITY DEFINER
+functions with pinned `pg_catalog, public` paths and no PUBLIC execution:
+
+| Function | Body MD5 |
+|---|---|
+| `native_survey_attempt` | `1911ae556f1914203926e734871f08f6` |
+| `native_survey_expire` | `496437ccee5b7b4a3d21a6d803a3e607` |
+| `native_survey_ready` | `f7754db18b4915afa6efd55215665840` |
+| `native_survey_receipt` | `3de1f62a950270f41313e69606f853ba` |
+
+Actual SQL execution under `service_role` returned both native/session readiness
+literal `true`. An unknown-key read returned `unresolved / ATTEMPT_UNKNOWN` and
+created no receipt. Real role-switch probes confirmed browser execution denial
+and direct receipt-table read denial for all three application roles.
+These are SQL database probes, not HTTP or native acceptance.
+
+## Installation and remaining acceptance
+
+1. Completed: obtained separate owner approval for this new migration.
+2. Completed: verified DEST identity, prerequisites and checksum, rehearsed with
+   rollback, then installed the guarded candidate.
+3. Completed: verified RLS, direct access denials, pinned paths, service-only
+   execution/readiness and existing-data preservation.
 4. Deploy matching backend/web and the scheduled scrub endpoint. Before that,
-   `attemptsAvailable` remains false on the old backend/schema.
+   clients must not assume `attemptsAvailable` until the matching API returns it.
 5. With explicit fixture/account approval, verify an actually assigned published
    questionnaire across two sessions on the intended hosted tenant. Verify
    read-only before end, timing/attendance, ordinary and anonymous submission,
