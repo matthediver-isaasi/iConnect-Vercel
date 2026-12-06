@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { ArrowLeft, ArrowDown, Send, MessageSquareText } from "lucide-react";
+import { ArrowLeft, ArrowDown, Send, MessageSquareText, CheckCircle2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import MessageBubble from "./MessageBubble";
@@ -8,6 +8,7 @@ import SenderAvatar from "./SenderAvatar";
 export default function ConversationPane({
   thread, messages, loading, historyBusy, hasHistory, onLoadHistory, draft, onDraft,
   onSend, sendBusy, pending, sendError, onRetry, onBack, narrow, connectionState, sendScrollKey, onAtBottom,
+  canEndChat, endChatBusy, endChatError, onEndChat, readThroughSequence = 0,
 }) {
   const scrollRef = useRef(null);
   const bottomRef = useRef(null);
@@ -51,6 +52,17 @@ export default function ConversationPane({
     if (pending) return onRetry();
     onSend();
   };
+  const latestConfirmed = [...messages].reverse().find(message => !message.pending && !message.failed);
+  const isLatestDelegate = !!latestConfirmed
+    && Number(latestConfirmed.sequence) > 0
+    && Number(latestConfirmed.sequence) === Number(thread?.lastSequence)
+    && latestConfirmed.sender?.role === "delegate";
+  const ended = !!thread?.resolution
+    && Number(thread.resolution.throughSequence) === Number(thread.lastSequence);
+  const closureReady = canEndChat && isLatestDelegate
+    && Number(readThroughSequence) >= Number(thread?.lastSequence)
+    && !loading && !historyBusy && !pending && !sendBusy;
+  const composerBusy = sendBusy || endChatBusy;
   if (!thread) return (
     <section className="hidden min-h-[16rem] flex-1 flex-col items-center justify-center bg-background px-6 text-center md:flex">
       <span className="grid h-14 w-14 place-items-center rounded-2xl bg-primary/10 text-primary"><MessageSquareText className="h-6 w-6" /></span>
@@ -86,19 +98,33 @@ export default function ConversationPane({
         <ArrowDown className="mr-2 h-3.5 w-3.5" />Latest messages
       </Button>}
       {sendError && <div role="alert" className="mx-4 mb-2 rounded-md border border-destructive/30 bg-destructive/5 px-3 py-2 text-xs text-destructive md:mx-6">{sendError}. Your message is preserved; retry the same message below.</div>}
+      {endChatError && <div role="alert" className="mx-4 mb-2 rounded-md border border-destructive/30 bg-destructive/5 px-3 py-2 text-xs text-destructive md:mx-6">{endChatError}</div>}
       <form onSubmit={submit} className="border-t border-border bg-card/70 px-4 py-3 md:px-6">
-        <div className="flex items-end gap-2 rounded-xl border border-border bg-background p-2 focus-within:ring-2 focus-within:ring-primary/30">
+        <div className="flex flex-col gap-2 rounded-xl border border-border bg-background p-2 focus-within:ring-2 focus-within:ring-primary/30 sm:flex-row sm:items-end">
           <Textarea ref={textRef} value={draft} onChange={e => onDraft(e.target.value)} maxLength={4000} rows={1}
             onKeyDown={e => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); e.currentTarget.form?.requestSubmit(); } }}
-            placeholder="Write a reply…" aria-label="Reply to delegate" className="max-h-36 min-h-[42px] resize-y border-0 px-2 py-2 shadow-none focus-visible:ring-0" disabled={!!pending || sendBusy} />
-          <div className="flex items-center gap-2 pb-1">
+            placeholder="Write a reply…" aria-label="Reply to delegate" className="max-h-36 min-h-[42px] min-w-0 flex-1 resize-y border-0 px-2 py-2 shadow-none focus-visible:ring-0" disabled={!!pending || composerBusy} />
+          <div className="flex items-center justify-between gap-2 sm:justify-end">
             <span className="hidden text-[10px] tabular-nums text-muted-foreground sm:inline">{draft.length}/4000</span>
-            <Button type="submit" size="icon" className="h-9 w-9 rounded-lg" disabled={sendBusy || (!pending && !draft.trim())} aria-label={pending ? "Retry sending message" : "Send reply"}>
-              {sendBusy ? <span className="h-4 w-4 animate-pulse rounded-full border-2 border-current border-t-transparent" /> : pending ? <ArrowDown className="h-4 w-4" /> : <Send className="h-4 w-4" />}
-            </Button>
+            <div className="flex items-center gap-2">
+              {canEndChat && <Button type="button" variant={ended ? "secondary" : "outline"} size="sm"
+                className="h-9 shrink-0 rounded-lg px-3" disabled={ended || !closureReady || composerBusy}
+                onClick={onEndChat} title="Ends Needs reply without sending your draft">
+                {endChatBusy ? <span className="mr-2 h-3.5 w-3.5 animate-pulse rounded-full border-2 border-current border-t-transparent" />
+                  : ended ? <CheckCircle2 className="mr-2 h-3.5 w-3.5" /> : null}
+                {endChatBusy ? "Ending…" : ended ? "Ended" : "End chat"}
+              </Button>}
+              <Button type="submit" size="icon" className="h-9 w-9 shrink-0 rounded-lg"
+                disabled={composerBusy || (!pending && !draft.trim())} aria-label={pending ? "Retry sending message" : "Send reply"}>
+                {sendBusy ? <span className="h-4 w-4 animate-pulse rounded-full border-2 border-current border-t-transparent" /> : pending ? <ArrowDown className="h-4 w-4" /> : <Send className="h-4 w-4" />}
+              </Button>
+            </div>
           </div>
         </div>
-        <p className="mt-1.5 pl-2 text-[10px] text-muted-foreground">Enter to send · Shift + Enter for a new line</p>
+        <p className="mt-1.5 pl-2 text-[10px] text-muted-foreground">
+          {ended ? <><span>{thread.resolution?.endedBy?.name ? `Chat ended by ${thread.resolution.endedBy.name}` : "Chat ended"}</span> · A new delegate message reopens Needs reply</>
+            : <>Enter to send · Shift + Enter for a new line{canEndChat ? " · End chat closes Needs reply without sending your draft" : ""}</>}
+        </p>
       </form>
     </section>
   );

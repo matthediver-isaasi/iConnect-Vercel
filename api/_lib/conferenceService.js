@@ -5,7 +5,7 @@ import { conferenceStage } from './conferenceDiagnostics.js';
 import { conferenceSpeakers } from './conferenceSpeakers.js';
 import { bookingQrReady, ensureComplexBookingToken } from './bookingQr.js';
 import {
-  conferenceTiming, conferenceTimezone, conferenceIsToday, conferenceOrder, conferenceNext,
+  conferenceTiming, conferenceTimezone, conferenceIsToday, conferenceOrder, conferenceNext, conferenceUpNext,
 } from './conferenceTiming.js';
 
 const BOOKING_COLUMNS = 'id,tenant_id,event_id,attendee_email,attendee_first_name,attendee_last_name,status,booking_reference,ticket_class_name';
@@ -247,13 +247,20 @@ export async function conferenceHome(db, viewer, now) {
   }
   const ordered = cards.sort((a, b) => conferenceOrder(
     { key: a.key, timing: a.event.timing }, { key: b.key, timing: b.event.timing }));
+  const next = conferenceNext(candidates);
+  const eventCandidates = cards.filter(card => card.canOpenAgenda).map(({ event }) => ({
+    eventId: event.id, eventType: event.type, sessionId: null,
+    title: event.title, location: event.location, timing: event.timing, basis: 'event_registration',
+  }));
   return {
     conferenceV1: true, bookingQrV1, serverTime: now.toISOString(), refreshAfterSeconds: 30,
     viewer: { firstName: viewer.firstName, lastName: viewer.lastName },
     todayTickets: tickets.filter(t => t.qr.status !== 'not_available' && conferenceIsToday(t.timing, now)).sort(conferenceOrder),
     registrations: { upcoming: ordered.filter(c => c.event.timing.state !== 'past'),
       past: ordered.filter(c => c.event.timing.state === 'past'), unavailable },
-    next: conferenceNext(candidates),
+    next,
+    upNextV1: true,
+    upNext: conferenceUpNext([...eventCandidates, ...candidates], next),
   };
 }
 

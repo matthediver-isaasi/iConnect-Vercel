@@ -22,6 +22,7 @@ export const eventMessagingApi = {
   savedAnswers: scope => get("saved-answers", scope),
   saveAnswer: values => post("save-answer", values),
   send: values => post("send", values),
+  endChat: values => post("end-chat", values),
   read: values => post("read", values),
   realtimeToken: scope => get("realtime-token", scope),
 };

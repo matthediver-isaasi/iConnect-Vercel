@@ -23,6 +23,7 @@
 13. [Troubleshooting and verification](#troubleshooting-and-verification)
 14. [Shared saved answers](#shared-saved-answers)
 15. [Chat avatars](#chat-avatars)
+16. [End chat without replying](#end-chat-without-replying)
 
 ---
 
@@ -37,7 +38,8 @@ The web staff inbox is **`/EventsMessaging`**, with the same Today / Show All /
 Show Past / search event-picker UX as Check-In Dashboard, followed by a separate
 chat view. Any currently verified tenant team user, or member with authorised
 Check-In Desk access, can reply. Each reply records that person's server-verified
-name. **Unanswered** means the latest message was from the delegate; **unread**
+name. **Unanswered** means the latest message was from the delegate and that
+exact message turn has not been manually ended; **unread**
 is a separate per-staff-person read position.
 
 The separate native project owns the Check-In Desk messaging card and agenda
@@ -161,13 +163,15 @@ never as HTML.
 
 ```text
 needsReply = last_sender_role == "delegate"
+             AND no resolution receipt exists for this thread's last_sequence
 unread(actor) = last_sequence > saved_read_sequence(actor)
 readThrough = max(previous_read_sequence, supplied_through_sequence)
 ```
 
 Reading does not answer a chat. Another staff member reading does not clear
-your unread state. A staff reply clears `needsReply`; the next delegate message
-sets it again. A supplied future read position is rejected. Opening Help or
+your unread state. A staff reply or explicit End chat clears `needsReply`; the
+next delegate message sets it again. End chat does not change read positions.
+A supplied future read position is rejected. Opening Help or
 performing a GET never marks messages read.
 
 Only acknowledge messages actually received and visible in a foreground
@@ -362,6 +366,7 @@ proof the server did not receive it.
 |---|---|---|
 | Send message | POST `send` | Persist once or replay original result |
 | Mark read | POST `read` | Advance only this actor's received/visible position |
+| End chat | POST `end-chat` | Resolve the exact observed latest delegate turn without sending |
 
 There is no shared React Query message cache: page-owned state reconciles via
 `summary`, loaded `threads` pages and `messages?afterSequence=...`. Draft state is
@@ -420,7 +425,7 @@ Immutable messages; unique sequence and per-actor client UUID per thread.
 | `tenant_id` | uuid | Tenant scope, cascade deletion |
 | `event_type`, `event_id` | text, uuid | Parent event scope |
 | `thread_id`, `member_id` | uuid | Own-thread visibility fence |
-| `kind` | text | `message` / `read` / `removed` |
+| `kind` | text | `message` / `read` / `removed` / `resolved` after the End chat migration |
 | `created_at` | timestamptz | Retention index |
 
 Signals have no names, email addresses or message bodies. A small fraction of
@@ -744,3 +749,165 @@ malformed URLs, unavailable providers, timeouts and successful sends during
 optional failures. The intercepted browser test checks image loading, missing
 and broken-photo fallback, both bubble positions and narrow-screen overflow.
 These tests do not establish authenticated hosted or native device behaviour.
+
+---
+
+## End chat without replying
+
+**Status:** implemented in source; migration
+**`supabase/migrations/202712230001_event_messaging_end_chat.sql`** was
+owner-approved, rollback-rehearsed and **installed on verified DEST**
+(`lvmzliemqnieeoruhkik`, `iconn-multi-tenant`) on **2026-12-06** as managed
+version **`20261206134010`**, name **`event_messaging_end_chat`**.
+Reviewed source SHA-256:
+`b246e2437b7a5b28a8710fbd1cd9e1f49d8366a67214ae41fa5455f40e1a6362`.
+**Do not replay the migration.**
+
+The guarded installation preserved fingerprints of existing threads, messages,
+read markers, signals and saved answers, plus existing function OIDs,
+ownership, grants, security settings and unrelated bodies. Post-commit checks
+confirmed the receipt table is empty, RLS enabled with no direct application-role
+table/column access, two valid indexes, two validated cascade foreign keys,
+an enabled immutable trigger and no receipt-table realtime publication.
+The new RPC is service-role-only, SECURITY DEFINER, with pinned
+`search_path=pg_catalog,public`; its body MD5 is
+`c9323afea82fa081ce11fdbdf5be5a51`. Actual service-role execution returned
+`endChatV1: true` from readiness. The PostgREST schema reload was notified.
+
+No existing chats were closed and no messages, emails, read markers or customer
+data were changed. SOURCE was untouched. **Matching backend and web deployment
+is still required**; no application deployment or native build was performed.
+The 40-check messaging suite and desktop/narrow-screen isolated browser flow
+passed before installation. Signed-in hosted behaviour remains unverified.
+
+### UI and meaning
+
+Staff see **End chat** to the right of the composer when the authenticated
+capabilities response has literal **`endChatV1: true`**. A missing/false flag
+keeps the action hidden but leaves ordinary chat fully operational.
+
+The button resolves the current latest delegate turn, not the whole permanent
+member/event thread. It sends no message, retains an unsent draft and keeps the
+conversation/history visible. A successful action shows **Ended** and the
+server-attributed staff name. Either side can still send normally. Any new
+delegate message makes the thread need a reply again, in the same thread.
+
+The action is disabled while messages/history load, a send is unconfirmed,
+another action is busy, or the latest confirmed loaded delegate message does
+not match the thread's latest sequence. The web also waits for its own visible
+read-through marker. Sending and ending are separate controls; keyboard Enter
+continues to send a drafted reply, never close a chat.
+
+### HTTP and state flow
+
+```http
+POST /api/event-messaging
+Content-Type: application/json
+```
+
+```json
+{
+  "action": "end-chat",
+  "view": "staff",
+  "eventType": "simple",
+  "eventId": "<parent-event-uuid>",
+  "threadId": "<thread-uuid>",
+  "throughSequence": 12
+}
+```
+
+The API uses fresh staff identity and tenant/event authorisation, ignores
+client-supplied author names/ids and requires a positive integer sequence.
+Delegates cannot invoke the action by switching `view`. Response:
+
+```ts
+type EndChatResponse = {
+  data: {
+    ended: true;
+    replayed: boolean;
+    thread: Thread; // needsReply=false with resolution populated.
+  };
+};
+type Resolution = {
+  throughSequence: number;
+  endedAt: string;
+  endedBy: { id: string; name: string };
+};
+// Added to Thread: resolution?: Resolution | null.
+```
+
+Thread reads/listings and delegate own-thread reads include `resolution` only
+when a receipt matches the current `lastSequence`; a new message returns null.
+`needsReply` and `summary.unansweredCount` are authoritative server values.
+`unread`/`unreadCount` remain independent. Existing mobile summary consumers
+therefore receive corrected counts after backend/schema rollout without
+reinterpreting message sender roles locally.
+
+```text
+Staff clicks End chat for displayed sequence N
+  → reauthenticate staff and verify event
+    → lock the same thread row as send
+      → require latest sequence = N and latest sender = delegate
+        → insert immutable resolution receipt, or replay existing receipt
+          → emit ids-only resolved signal
+            → return thread and refresh authoritative list/counts
+```
+
+If a new message wins the lock, the old closure returns HTTP **409** /
+**`EVENT_MESSAGING_CHAT_CHANGED`**. The web refreshes and asks staff to review,
+never automatically retries against a newer sequence. If closing wins first,
+the later delegate send increments the sequence and naturally reopens Needs
+reply. Repeated clicks for the same unchanged turn return the original receipt,
+including the original closer's identity; they cannot change attribution.
+
+### Storage, migration and safeguards
+
+**`event_message_resolution`** is a new private, RLS-enabled table with no direct
+anon/authenticated/service-role read or write grants:
+
+| Column | Type | Meaning |
+|---|---|---|
+| `id` | uuid | Receipt identity |
+| `thread_id` | uuid | Parent thread, cascade on parent deletion |
+| `through_sequence` | integer | Exact resolved delegate message; positive |
+| `ended_by` | text | Server-verified typed staff actor key |
+| `ended_by_name` | text | Staff display-name snapshot |
+| `ended_at` | timestamptz | Server timestamp |
+
+Unique `(thread_id,through_sequence)` prevents duplicate resolution. A composite
+foreign key references the real message sequence. An immutability trigger blocks
+updates/deletes except existing parent-thread disposal cascades; earlier
+resolutions remain as audit evidence after a chat reopens.
+
+Only the service-only SECURITY DEFINER
+`event_messaging_end_chat(uuid,text,uuid,uuid,text,text,integer)` may create
+receipts after API authorisation. It pins its search path and takes `FOR UPDATE`
+on the thread, matching the send lock. The migration also updates thread JSON,
+unanswered-summary calculation, readiness and the signal-kind constraint.
+Targeted function-definition patches abort if expected prerequisite fragments
+have changed, preserving unrelated installed logic, function OIDs, owners,
+ACLs and settings. There is no backfill and no blind replay mode.
+
+The new `resolved` wake-up contains identifiers only. Subscribers should
+reconcile on any scoped signal rather than filter to just `message`/`read`.
+There is no close-message, transcript edit, latest-message timestamp change,
+sequence increment or automatic read acknowledgement.
+
+### Verification and troubleshooting
+
+- API checks cover staff-only access, actual staff attribution, event/tenant
+  scopes, positive sequence validation, feature gating, stale conflicts and
+  preserved ordinary send/read behaviour.
+- Isolated PostgreSQL checks cover installation rollback on prerequisite drift,
+  retained history/read states, counter parity, receipt immutability and ACLs,
+  idempotent competing staff, both orderings of send/close races and deletion
+  cascades.
+- The intercepted browser test covers draft retention, no synthetic message,
+  failed/stale actions, reopening through live reconciliation, ended attribution,
+  narrow layout and old backends.
+- **Button absent:** install the separately approved migration and deploy the
+  matching backend/web source; confirm `endChatV1` is literal true.
+- **Button disabled:** allow the latest messages/read acknowledgement to finish,
+  resolve pending sends and review the latest delegate turn.
+- **New-message conflict:** review the refreshed conversation before deliberately
+  clicking again; do not substitute the newest sequence automatically.

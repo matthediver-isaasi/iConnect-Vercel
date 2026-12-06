@@ -82,3 +82,31 @@ export function conferenceNext(candidates) {
     x.eventType === next.eventType && x.sessionId !== next.sessionId &&
     x.timing.startsAt === next.timing.startsAt).length };
 }
+
+function upNextIdentity(item) {
+  return item.sessionId === null
+    ? `event:${item.eventType}:${item.eventId}`
+    : `session:${item.eventType}:${item.eventId}:${item.sessionId}`;
+}
+
+/** Presentation only: candidates must already have passed server eligibility. */
+export function conferenceUpNext(candidates, legacyNext) {
+  const unique = new Map();
+  for (const item of candidates) {
+    if (!['live', 'upcoming'].includes(item.timing.state) ||
+        !(item.timing.startsAt || item.timing.startsOn)) continue;
+    const id = upNextIdentity(item);
+    if (unique.has(id)) continue;
+    const { eventId, eventType, sessionId, title, location, timing, basis } = item;
+    unique.set(id, { id, eventId, eventType, sessionId, title, location, timing, basis });
+  }
+  const items = [...unique.values()].sort((a, b) =>
+    (a.timing.state === 'live' ? 0 : 1) - (b.timing.state === 'live' ? 0 : 1) || conferenceOrder(a, b));
+  // Parent events/date-only items must not change the legacy next selection.
+  // If legacy next is null, the new banner can still browse a registered event.
+  const initialItemId = legacyNext ? upNextIdentity(legacyNext) : items[0]?.id || null;
+  if (initialItemId && !unique.has(initialItemId)) {
+    throw new Error('Conference next item missing from browsing feed');
+  }
+  return { version: 1, complete: true, nextCursor: null, initialItemId, items };
+}

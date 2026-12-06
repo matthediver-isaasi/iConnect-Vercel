@@ -65,9 +65,9 @@ names so older servers reject them instead of checking someone in.
 **How to apply:** any new POST action on that endpoint; contract in
 `mobile/PRINT-STATIONS.md`.
 
-**Complex (multi-session) events** use per-session check-in tokens; a scanned
-token resolves its session automatically. The live counter still needs the
-`sessionId` passed explicitly to scope "X of Y arrived" to that session.
+For the owner-approved single-badge model and explicit arrival/session scan
+context, follow [Complex ticket session scope](complex-ticket-session-scope.md).
+Legacy session-code behaviour must not redefine the current native contract.
 
 Org switching post-login in v1 = sign out and back in (the cookie-based
 tenant-switch flow is not used by mobile).

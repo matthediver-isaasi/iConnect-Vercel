@@ -27,7 +27,7 @@ export async function messagingReady(db) {
   const { data, error } = await db.rpc('event_messaging_ready', {});
   if (error && ['42883', 'PGRST202'].includes(error.code)) return { ready: false, realtime: false };
   if (error || data?.eventMessagingV1 !== true) throw messagingUnavailable();
-  return { ready: true, realtime: data.realtimeV1 === true };
+  return { ready: true, realtime: data.realtimeV1 === true, endChat: data.endChatV1 === true };
 }
 
 export function messagingScope(input) {

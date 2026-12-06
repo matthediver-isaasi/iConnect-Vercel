@@ -46,7 +46,7 @@ function fixture(staff = false) {
     if (name === 'event_messaging_ready') return f.readyError
       ? { data: null, error: f.readyError }
       : !f.ready ? { data: null, error: { code: 'PGRST202' } }
-      : { data: { eventMessagingV1: true, realtimeV1: f.live }, error: null };
+      : { data: { eventMessagingV1: true, realtimeV1: f.live, endChatV1: f.endChat === true }, error: null };
     if (f.rpcError) return { data: null, error: f.rpcError };
     if (name === 'event_messaging_saved_answers') {
       if (f.answerError) return { data: null, error: f.answerError };
@@ -62,6 +62,12 @@ function fixture(staff = false) {
       },
     }, error: null };
     if (name === 'event_messaging_mark_read') return { data: { readThrough: args.p_through }, error: null };
+    if (name === 'event_messaging_end_chat') return { data: {
+      ended: true, replayed: false, thread: { id: args.p_thread, eventId: args.p_event, eventType: args.p_event_type,
+        member: { id: MEMBER, name: 'Ada' }, lastSequence: args.p_through, needsReply: false,
+        resolution: { throughSequence: args.p_through, endedAt: '2026-12-06T12:00:00Z',
+          endedBy: { id: args.p_actor, name: args.p_name } } },
+    }, error: null };
     return { data: f.fetchResult || ({
       summary: { unansweredCount: 2, unreadCount: 1 },
       threads: { threads: [], nextCursor: null, summary: { unansweredCount: 2, unreadCount: 1 } },
@@ -119,6 +125,60 @@ test('saved answers are staff-only, event scoped and use server creator identity
   assert.equal((await request(f, 'saved-answers', {}, 'POST')).statusCode, 400);
 });
 
+test('End chat is staff-only, event-scoped, migration-gated and server-attributed without sending', async () => {
+  const f = fixture(true);
+  assert.equal((await request(f, 'capabilities')).body.data.endChatV1, false);
+  const disabled = await request(f, 'end-chat', { threadId: THREAD, throughSequence: 2 }, 'POST');
+  assert.equal(disabled.statusCode, 503);
+  assert.equal(disabled.body.code, 'EVENT_MESSAGING_END_CHAT_NOT_READY');
+  assert.equal(f.rpcCalls.some(c => c.name === 'event_messaging_end_chat'), false);
+  assert.equal((await request(f, 'summary')).statusCode, 200);
+  f.endChat = true;
+  assert.equal((await request(f, 'capabilities')).body.data.endChatV1, true);
+  const ended = await request(f, 'end-chat', { threadId: THREAD, throughSequence: 2,
+    actor: 'forged', staffName: 'Another responder', name: 'Forged', senderName: 'Forged' }, 'POST');
+  assert.equal(ended.statusCode, 200);
+  assert.equal(ended.body.data.ended, true);
+  assert.equal(ended.body.data.thread.needsReply, false);
+  assert.deepEqual(ended.body.data.thread.resolution.endedBy, { id: `tenant_user:${STAFF}`, name: 'Sam Responder' });
+  assert.deepEqual(f.rpcCalls.find(c => c.name === 'event_messaging_end_chat').args, {
+    p_tenant: T, p_event_type: 'simple', p_event: simpleId, p_thread: THREAD,
+    p_actor: `tenant_user:${STAFF}`, p_name: 'Sam Responder', p_through: 2,
+  });
+  assert.equal(f.rpcCalls.some(c => ['event_messaging_send', 'event_messaging_mark_read'].includes(c.name)), false);
+  assert.equal((await request(f, 'end-chat', { threadId: THREAD, throughSequence: 2,
+    eventType: 'complex', eventId: complexId }, 'POST')).statusCode, 200);
+  assert.equal((await request(f, 'end-chat', { threadId: THREAD, throughSequence: 2, eventId: INTENT }, 'POST')).statusCode, 404);
+  const delegate = fixture(); delegate.endChat = true;
+  assert.equal((await request(delegate, 'end-chat', { threadId: THREAD, throughSequence: 2 }, 'POST')).statusCode, 403);
+  assert.equal((await request(delegate, 'end-chat', { view: 'staff', threadId: THREAD, throughSequence: 2 }, 'POST')).statusCode, 403);
+  assert.equal(delegate.rpcCalls.some(c => c.name === 'event_messaging_end_chat'), false);
+});
+
+test('End chat validates observed sequence, handles stale conflicts and preserves existing chat on failure', async () => {
+  const f = fixture(true); f.endChat = true;
+  for (const values of [
+    { throughSequence: 1 }, { threadId: 'bad', throughSequence: 1 }, { threadId: THREAD },
+    ...[0,-1,1.5,'bad',2147483648,{},null].map(throughSequence => ({ threadId: THREAD, throughSequence })),
+  ]) assert.equal((await request(f, 'end-chat', values, 'POST')).statusCode, 400);
+  assert.equal((await request(f, 'end-chat', { threadId: THREAD, throughSequence: 1 }, 'GET')).statusCode, 400);
+  assert.equal(f.rpcCalls.some(c => c.name === 'event_messaging_end_chat'), false);
+  for (const [code,status] of [['PT409',409],['P0002',404],['42501',403],['22023',400],['ECONNRESET',503],['PGRST202',503]]) {
+    f.rpcError = { code, message: 'private-provider-detail' };
+    const response = await request(f, 'end-chat', { threadId: THREAD, throughSequence: 1 }, 'POST');
+    assert.equal(response.statusCode, status, code);
+    assert.doesNotMatch(JSON.stringify(response.body), /private-provider-detail/);
+    if (code === 'PT409') assert.equal(response.body.code, 'EVENT_MESSAGING_CHAT_CHANGED');
+  }
+  f.rpcError = null;
+  assert.equal((await request(f, 'summary')).statusCode, 200);
+  assert.equal((await request(f, 'send', { threadId: THREAD, text: 'Still available', clientMessageId: INTENT }, 'POST')).statusCode, 200);
+  f.context = { isAuthenticated: false };
+  assert.equal((await request(f, 'end-chat', { threadId: THREAD, throughSequence: 1 }, 'POST')).statusCode, 403);
+  f.session = null;
+  assert.equal((await request(f, 'end-chat', { threadId: THREAD, throughSequence: 1 }, 'POST')).statusCode, 401);
+});
+
 test('saved answer validation and schema/provider failures do not disable ordinary chat', async () => {
   const f = fixture(true);
   for (const values of [
@@ -166,7 +226,7 @@ test('authenticated message APIs add current avatars without accepting client ph
 
 test('capabilities require authentication and a verified matching tenant; schema absence is not an empty inbox', async () => {
   const f = fixture();
-  assert.deepEqual((await request(f, 'capabilities')).body.data, { eventMessagingV1: true, canStaff: false, canDelegate: true });
+  assert.deepEqual((await request(f, 'capabilities')).body.data, { eventMessagingV1: true, canStaff: false, canDelegate: true, endChatV1: false });
   f.ready = false;
   assert.equal((await request(f, 'capabilities')).body.data.eventMessagingV1, false);
   assert.equal((await request(f, 'own-thread')).statusCode, 503);
@@ -265,7 +325,7 @@ test('staff with an active explicit member link retain both identities without c
   const f = dualAccessFixture();
   const originalSession = structuredClone(f.session);
   assert.deepEqual((await request(f, 'capabilities')).body.data,
-    { eventMessagingV1: true, canStaff: true, canDelegate: true });
+    { eventMessagingV1: true, canStaff: true, canDelegate: true, endChatV1: false });
   const sent = await request(f, 'send', {
     view: 'delegate', text: 'Where is my session?', clientMessageId: INTENT,
   }, 'POST');
@@ -306,7 +366,7 @@ test('linked delegate access is freshly fenced without revoking independent team
     assert.equal((await request(f, 'capabilities')).body.data.canDelegate, true);
     change(f);
     assert.deepEqual((await request(f, 'capabilities')).body.data,
-      { eventMessagingV1: true, canStaff: true, canDelegate: false });
+      { eventMessagingV1: true, canStaff: true, canDelegate: false, endChatV1: false });
     assert.equal((await request(f, 'own-thread', { view: 'delegate' })).statusCode, 403);
   }
   const f = dualAccessFixture(); f.fail = 'tenant_membership';

@@ -194,6 +194,13 @@ Render descriptions as safe text, not arbitrary WebView HTML.
 
 ## Sticky next-item bar
 
+For the complete authoritative browsing extension, see
+[`CONFERENCE-UP-NEXT.md`](CONFERENCE-UP-NEXT.md). New home responses add
+`upNextV1: true` and `upNext: { version: 1, complete: true, nextCursor: null,
+initialItemId: string | null, items: UpNextItem[] }`. Existing `next` remains
+unchanged. The initial selection is explicit and need not be the first list
+item. Do not reconstruct eligibility from registration cards or track names.
+
 Keep a single shared home query/store across every delegate screen. The
 unobtrusive top bar reads `home.next`; null hides it. Pressing it opens the event
 agenda and focuses `sessionId` when supplied. It must not overlap navigation or

@@ -87,10 +87,15 @@ type Thread = {
   lastMessageAt: string | null;
   lastMessage: Message | null;
   needsReply: boolean;
+  resolution?: {
+    throughSequence: number;
+    endedAt: string;
+    endedBy: { id: string; name: string };
+  } | null;
   unread: boolean; // For this signed-in staff/delegate identity, not global.
 };
 type Summary = {
-  unansweredCount: number; // Threads whose latest message is from the delegate.
+  unansweredCount: number; // Latest delegate turn has neither a staff reply nor manual resolution.
   unreadCount: number; // Threads unread by this staff identity.
 };
 ```
@@ -145,6 +150,15 @@ use `client.realtime.setAuth(accessToken)` and the returned subscription. Do not
 replace the app's main Supabase/auth session. Renew through the authenticated API
 at `refreshAfterSeconds`; discard tokens on logout, tenant/event/view change or
 access denial. A token can read only ids-only wake-ups, never chat bodies.
+
+After the separate End chat migration/backend rollout, wake-ups may also have
+`kind: "resolved"`. Reconcile on every scoped signal, not only message/read
+signals, so a web staff closure updates mobile counts immediately. Always use
+the server's `needsReply` and `summary.unansweredCount`; a delegate can be the
+last sender even after staff deliberately ended that turn without replying.
+New delegate messages reopen Needs reply automatically. The optional
+`thread.resolution` describes only the current resolved turn; a new message
+returns null. No native End chat control is required by this web change.
 
 On every signal, refetch the thread list/summary and catch up the open thread
 through the HTTPS API. Reconcile immediately on SUBSCRIBED/reconnect and on

@@ -25,7 +25,7 @@ export function createEventMessagingHandler(defaults) {
       }
       const input = req.method === 'GET' ? req.query || {} : req.body;
       const action = input.action;
-      if (typeof action !== 'string' || (req.method === 'GET' ? !GET_ACTIONS.has(action) : !['send', 'read', 'save-answer'].includes(action))) {
+      if (typeof action !== 'string' || (req.method === 'GET' ? !GET_ACTIONS.has(action) : !['send', 'read', 'save-answer', 'end-chat'].includes(action))) {
         throw messagingError(400, 'Unknown messaging action');
       }
       const identity = await messagingIdentity(req, deps);
@@ -33,6 +33,7 @@ export function createEventMessagingHandler(defaults) {
       if (action === 'capabilities') {
         return res.status(200).json({ data: {
           eventMessagingV1: ready.ready, canStaff: identity.canStaff, canDelegate: identity.canDelegate,
+          endChatV1: ready.endChat === true,
         } });
       }
       if (!ready.ready) throw messagingError(503, 'Event messaging is not installed yet', 'EVENT_MESSAGING_NOT_READY');
@@ -46,7 +47,7 @@ export function createEventMessagingHandler(defaults) {
         return res.status(200).json({ data: await listMessagingEvents(deps.db, identity.tenantId) });
       }
       const scope = messagingScope(input);
-      if (['saved-answers', 'save-answer'].includes(action) && view !== 'staff') {
+      if (['saved-answers', 'save-answer', 'end-chat'].includes(action) && view !== 'staff') {
         throw messagingError(403, 'Staff access required', 'EVENT_MESSAGING_FORBIDDEN');
       }
       await messagingEvent(deps.db, identity, scope, view, deps);
@@ -75,7 +76,7 @@ export function createEventMessagingHandler(defaults) {
           subscription: { schema: 'public', table: 'event_messaging_signal', event: 'INSERT', filter: `event_id=eq.${scope.eventId}` },
         } });
       }
-      const threadId = messageThreadId(input.threadId, ['messages', 'read'].includes(action) || (action === 'send' && view === 'staff'));
+      const threadId = messageThreadId(input.threadId, ['messages', 'read', 'end-chat'].includes(action) || (action === 'send' && view === 'staff'));
       let data;
       if (action === 'send') {
         if (typeof input.text !== 'string' || !input.text.trim() || input.text.trim().length > 4000 ||
@@ -87,6 +88,20 @@ export function createEventMessagingHandler(defaults) {
           p_sender_name: view === 'staff' ? identity.staffName : identity.memberName,
           p_member_name: identity.memberName, p_text: input.text.trim(), p_client_message_id: input.clientMessageId,
         });
+      } else if (action === 'end-chat') {
+        if (!ready.endChat) throw messagingError(503, 'End chat is not installed yet', 'EVENT_MESSAGING_END_CHAT_NOT_READY');
+        const through = messageSequence(input.throughSequence);
+        if (through === null || through < 1) throw messagingError(400, 'A positive throughSequence is required');
+        try {
+          data = await messagingRpc(deps.db, 'event_messaging_end_chat', {
+            ...base, p_thread: threadId, p_name: identity.staffName, p_through: through,
+          });
+        } catch (error) {
+          if (error.code === 'EVENT_MESSAGING_MESSAGE_CONFLICT') {
+            throw messagingError(409, 'New messages have arrived. Review the latest messages before ending this chat.', 'EVENT_MESSAGING_CHAT_CHANGED');
+          }
+          throw error;
+        }
       } else if (action === 'read') {
         const through = messageSequence(input.throughSequence);
         if (through === null) throw messagingError(400, 'throughSequence is required');
@@ -114,7 +129,7 @@ export function createEventMessagingHandler(defaults) {
       // or provider messages. Correlated frontend retries preserve the draft.
       if (status === 503) (deps.log || console.error)('[EventMessaging] unavailable');
       return res.status(status).json({
-        error: status === 503 && !['EVENT_MESSAGING_NOT_READY', 'REALTIME_UNAVAILABLE', 'EVENT_MESSAGING_ANSWERS_NOT_READY'].includes(error.code)
+        error: status === 503 && !['EVENT_MESSAGING_NOT_READY', 'REALTIME_UNAVAILABLE', 'EVENT_MESSAGING_ANSWERS_NOT_READY', 'EVENT_MESSAGING_END_CHAT_NOT_READY'].includes(error.code)
           ? messagingUnavailable().message : error.message,
         code: typeof error.code === 'string' && /^(?:EVENT_MESSAGING_[A-Z_]+|REALTIME_UNAVAILABLE|AUTHENTICATION_REQUIRED)$/.test(error.code)
           ? error.code : 'EVENT_MESSAGING_ERROR',

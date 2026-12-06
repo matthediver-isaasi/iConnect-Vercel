@@ -44,7 +44,8 @@ test('staff inbox: live updates preserve drafts/focus, safe retry, scope races, 
   const EVENT2 = '81000000-0000-4000-8000-000000000002';
   const A = '82000000-0000-4000-8000-000000000001', B = '82000000-0000-4000-8000-000000000002';
   const model = {
-    enabled: true, canStaff: true, reads: [], readThrough: {}, sendRequests: [], sent: new Map(),
+    enabled: true, endChatV1: true, canStaff: true, reads: [], readThrough: {}, sendRequests: [], sent: new Map(),
+    endRequests: [], ended: new Map(), endKeys: new Map(), failNextEnd: false, staleNextEnd: false,
     failNextSend: false, holdCatchup: false, releaseCatchup: null, catchupHeld: null,
     answers: { [EVENT]: [{ id: 'answer-directions', text: 'The registration desk is beside the main entrance.', createdBy: { name: 'Riley Chen' }, createdAt: new Date().toISOString() }], [EVENT2]: [] },
     answerRequests: [], failNextAnswerSave: false, failSavedAnswerList: false,
@@ -66,11 +67,14 @@ test('staff inbox: live updates preserve drafts/focus, safe retry, scope races, 
   append(B, 'Your accessible entrance is ready.', 'staff');
   const thread = id => {
     const rows = model.messages[id], last = rows.at(-1);
+    const resolution = model.ended.get(id) || null;
     return { id, eventId: EVENT, eventType: 'simple',
        member: { id, name: model.names[id] || 'Synthetic Delegate',
          ...(id === A ? { avatarUrl: '/__avatar/actual.png' } : id === B ? { avatarUrl: '/__avatar/broken.png' } : {}) },
       lastSequence: last?.sequence || 0, lastMessageAt: last?.createdAt || null, lastMessage: last,
-      needsReply: last?.sender.role === 'delegate', unread: (model.readThrough[id] || 0) < (last?.sequence || 0) };
+       needsReply: last?.sender.role === 'delegate' && (!resolution || resolution.throughSequence < last.sequence),
+       resolution: resolution && resolution.throughSequence >= (last?.sequence || 0) ? resolution : null,
+       unread: (model.readThrough[id] || 0) < (last?.sequence || 0) };
   };
   const summary = () => ({ unansweredCount: model.threadIds.filter(id => thread(id).needsReply).length,
     unreadCount: model.threadIds.filter(id => thread(id).unread).length });
@@ -90,7 +94,7 @@ test('staff inbox: live updates preserve drafts/focus, safe retry, scope races, 
       const input = req.method() === 'POST' ? req.postDataJSON() : Object.fromEntries(url.searchParams);
       let data;
       switch (input.action) {
-        case 'capabilities': data = { eventMessagingV1: model.enabled, canStaff: model.canStaff, canDelegate: true }; break;
+         case 'capabilities': data = { eventMessagingV1: model.enabled, endChatV1: model.endChatV1, canStaff: model.canStaff, canDelegate: true }; break;
         case 'events': {
           model.eventRequests++;
           const date = new Date().toISOString().slice(0, 10);
@@ -159,6 +163,33 @@ test('staff inbox: live updates preserve drafts/focus, safe retry, scope races, 
             return route.fulfill({ status: 503, contentType: 'application/json', body: JSON.stringify({ error: 'Synthetic acknowledgement loss' }) });
           }
           data = { message: m, threadId: input.threadId, replayed: true }; break;
+        }
+        case 'end-chat': {
+          assert.equal(input.view, 'staff');
+          model.endRequests.push(input);
+          const current = thread(input.threadId);
+          if (model.staleNextEnd) {
+            model.staleNextEnd = false;
+            append(input.threadId, 'A newer delegate message arrived during closure.', 'delegate');
+            return route.fulfill({ status: 409, contentType: 'application/json', body: JSON.stringify({ error: 'Chat changed', code: 'EVENT_MESSAGING_CHAT_CHANGED' }) });
+          }
+          if (model.failNextEnd) {
+            model.failNextEnd = false;
+            return route.fulfill({ status: 503, contentType: 'application/json', body: JSON.stringify({ error: 'Synthetic closure failure' }) });
+          }
+          if (Number(input.throughSequence) !== Number(current.lastSequence) || current.lastMessage?.sender.role !== 'delegate') {
+            return route.fulfill({ status: 409, contentType: 'application/json', body: JSON.stringify({ error: 'Chat changed', code: 'EVENT_MESSAGING_CHAT_CHANGED' }) });
+          }
+          const key = `${input.threadId}:${input.throughSequence}`;
+          let resolution = model.endKeys.get(key);
+          const replayed = !!resolution;
+          if (!resolution) {
+            resolution = { throughSequence: input.throughSequence, endedAt: new Date().toISOString(), endedBy: { id: 'tenant_user:fixture-staff', name: 'Sam Responder' } };
+            model.endKeys.set(key, resolution);
+            model.ended.set(input.threadId, resolution);
+          }
+          data = { thread: { ...thread(input.threadId), needsReply: false, resolution }, ended: true, replayed };
+          break;
         }
         case 'realtime-token':
           data = { supabaseUrl: 'https://socket.example.invalid', apiKey: 'synthetic-public',
@@ -242,6 +273,47 @@ test('staff inbox: live updates preserve drafts/focus, safe retry, scope races, 
     assert.ok(staffAvatarBox.x > staffBubbleBox.x, 'staff avatar stays right of its bubble');
     await expect(staffRow.getByTestId('event-message-avatar').locator('img')).toHaveCount(0);
 
+    // End chat is metadata-only: it closes Needs reply, keeps the draft, and never creates a staff message.
+    const closeQuestion = append(A, 'Please confirm my registration details.');
+    await page.evaluate(() => window.__emit());
+    await expect(page.locator('[data-event-message-scroll]').getByText(closeQuestion.text, { exact: true })).toBeVisible();
+    await expect.poll(() => model.readThrough[A]).toBe(closeQuestion.sequence);
+    await reply.fill('Keep this unsent note exactly as written.');
+    const sentBeforeClosure = model.messages[A].length;
+    model.failNextEnd = true;
+    await page.getByRole('button', { name: 'End chat', exact: true }).click();
+    await expect(page.getByRole('alert')).toContainText('Your draft is preserved');
+    await expect(reply).toHaveValue('Keep this unsent note exactly as written.');
+    assert.equal(summary().unansweredCount, 1, 'failed closure leaves Needs reply unchanged');
+    assert.equal(model.messages[A].length, sentBeforeClosure, 'closure never creates a chat message');
+
+    // A stale sequence is a review-and-retry conflict, never an automatic close of the unseen message.
+    model.staleNextEnd = true;
+    await page.getByRole('button', { name: 'End chat', exact: true }).click();
+    await expect(page.getByRole('alert')).toContainText('A new message arrived');
+    const racedMessage = model.messages[A].at(-1);
+    await expect(page.locator('[data-event-message-scroll]').getByText(racedMessage.text, { exact: true })).toBeVisible();
+    assert.equal(summary().unansweredCount, 1);
+    assert.equal(model.ended.has(A), false, 'stale closure did not end the newer delegate message');
+    await expect.poll(() => model.readThrough[A]).toBe(racedMessage.sequence);
+    await page.getByRole('button', { name: 'End chat', exact: true }).click();
+    await expect(page.getByRole('button', { name: 'Ended', exact: true })).toBeVisible();
+    await expect(page.getByText('Chat ended by Sam Responder', { exact: true })).toBeVisible();
+    await expect(reply).toHaveValue('Keep this unsent note exactly as written.');
+    assert.equal(summary().unansweredCount, 0, 'successful closure is reflected in authoritative needs-reply count');
+    assert.equal(model.messages[A].length, sentBeforeClosure + 1, 'only the racing delegate message was appended after the baseline');
+    assert.equal(model.ended.get(A).endedBy.name, 'Sam Responder');
+    await page.screenshot({ path: 'generated-artifacts/event-messaging-ended.png' });
+
+    const reopened = append(A, 'One more question reopens this conversation.');
+    await page.evaluate(() => window.__emit());
+    await expect(page.locator('[data-event-message-scroll]').getByText(reopened.text, { exact: true })).toBeVisible();
+    await expect.poll(() => summary().unansweredCount).toBe(1);
+    await page.locator('[data-event-message-scroll]').evaluate(node => { node.scrollTop = node.scrollHeight; node.dispatchEvent(new Event('scroll')); });
+    await expect.poll(() => model.readThrough[A]).toBe(reopened.sequence);
+    await expect(page.getByRole('button', { name: 'End chat', exact: true })).toBeEnabled();
+    assert.equal(thread(A).resolution, null, 'new delegate activity clears the prior resolution');
+
     // A late catch-up for another thread must never merge into the active one.
     await search.fill('');
     await expect(page.getByRole('button', { name: /Ben Delegate/ })).toBeVisible();
@@ -270,6 +342,10 @@ test('staff inbox: live updates preserve drafts/focus, safe retry, scope races, 
     await page.screenshot({ path: 'generated-artifacts/event-messaging-desktop.png' });
     await page.setViewportSize({ width: 390, height: 844 });
     await expect(reply).toBeVisible();
+    const mobileEndChat = page.getByRole('button', { name: 'End chat', exact: true });
+    await expect(mobileEndChat).toBeVisible();
+    assert.ok((await mobileEndChat.boundingBox()).x >= 0, 'End chat remains usable at narrow width');
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
     await page.getByRole('button', { name: 'Answers', exact: true }).click();
     await expect(page.getByRole('dialog', { name: 'Saved answers' })).toBeVisible();
     await page.keyboard.press('Escape');
@@ -357,6 +433,20 @@ test('staff inbox: live updates preserve drafts/focus, safe retry, scope races, 
     await page.getByTestId(`button-today-event-${EVENT}`).click();
     await expect(page.getByRole('complementary', { name: 'Saved answers' }).getByText('For step-free access, use the west entrance.', { exact: true })).toBeVisible();
     await page.getByRole('button', { name: /Back to Event List/ }).click();
+
+    model.endChatV1 = false;
+    await mount();
+    await page.getByTestId(`button-today-event-${EVENT}`).click();
+    await page.getByRole('button', { name: /Ada Delegate/ }).click();
+    const legacyReply = page.getByRole('textbox', { name: 'Reply to delegate' });
+    await expect(legacyReply).toBeVisible();
+    await expect(page.getByRole('button', { name: 'End chat', exact: true })).toHaveCount(0);
+    const legacySentBefore = model.sendRequests.length;
+    await legacyReply.fill('Legacy capability still supports replies.');
+    await page.getByRole('button', { name: 'Send reply', exact: true }).click();
+    await expect(legacyReply).toHaveValue('');
+    assert.equal(model.sendRequests.length, legacySentBefore + 1);
+    model.endChatV1 = true;
 
     model.enabled = false;
     await mount();

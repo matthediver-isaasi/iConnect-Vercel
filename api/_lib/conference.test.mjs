@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { build } from 'esbuild';
 import { conferenceFixture, simpleId, complexId, bookingId, complexBookingId, otherBookingId, now } from '../../tests/fixtures/conference.mjs';
-import { conferenceTiming, conferenceInstant, conferenceIsToday, conferenceNext } from './conferenceTiming.js';
+import { conferenceTiming, conferenceInstant, conferenceIsToday, conferenceNext, conferenceUpNext } from './conferenceTiming.js';
 import { createClient } from '@supabase/supabase-js';
 import {
   conferenceDatabase, conferenceRequest, conferenceStage, logConferenceFailure,
@@ -307,7 +307,10 @@ test('missing and foreign roles/session tenancy deny; validated tenant users sti
   f.user = { ...f.member, _sessionTenantId: f.member.tenant_id }; f.member = null; f.tables.role = [];
   assert.equal((await request(f)).statusCode, 200);
   f.user.email = 'admin-not-attending@example.invalid';
-  assert.deepEqual((await request(f)).body.data.registrations.upcoming, []);
+  const notAttending = (await request(f)).body.data;
+  assert.deepEqual(notAttending.registrations.upcoming, []);
+  assert.deepEqual(notAttending.upNext.items, []);
+  assert.equal(notAttending.upNext.initialItemId, null);
 });
 
 test('literal wildcard and punctuation addresses never match another attendee', async () => {
@@ -833,4 +836,163 @@ test('next item is deterministic, counts simultaneous entitled alternatives, hid
   assert.equal(conferenceNext(candidates).sessionId, 'a');
   assert.equal(conferenceNext(candidates.map(c => ({ ...c, timing: { ...c.timing, state: 'past' } }))), null);
   assert.equal(conferenceNext([{ ...candidates[0], timing: conferenceTiming('2026-05-12', null, 'UTC', n) }]), null);
+});
+
+test('home exposes a complete authoritative browsing feed while preserving the exact legacy next item', async () => {
+  const f = conferenceFixture();
+  const res = await request(f, { action: 'home' });
+  assert.equal(res.statusCode, 200);
+  const { next, upNextV1, upNext } = res.body.data;
+  assert.equal(upNextV1, true);
+  assert.equal(upNext.version, 1);
+  assert.equal(upNext.complete, true);
+  assert.equal(upNext.nextCursor, null);
+  assert.deepEqual(next, {
+    eventId: complexId, eventType: 'complex', sessionId: 'a-tue', title: 'Tuesday Research',
+    location: 'Forum hall', timing: conferenceTiming('2026-05-12T09:00:00Z', '2026-05-12T10:00:00Z',
+      'Europe/London', new Date(now), { session: true }), basis: 'ticket_entitlement', alternativeCount: 0,
+  });
+  assert.equal(upNext.initialItemId, `session:complex:${complexId}:a-tue`);
+  const selected = upNext.items.find(i => i.id === upNext.initialItemId);
+  const { alternativeCount, ...legacyItem } = next;
+  const { id, ...browsingItem } = selected;
+  assert.deepEqual(browsingItem, legacyItem);
+  assert.notEqual(upNext.items[0].id, upNext.initialItemId, 'mobile must follow the explicit selection, not assume index zero');
+  assert.equal(upNext.items.length, 7);
+  assert.deepEqual(upNext.items.map(i => i.id), [
+    `event:complex:${complexId}`, `event:simple:${simpleId}`,
+    `session:complex:${complexId}:a-tue`, `session:simple:${simpleId}:simple-line`,
+    `session:complex:${complexId}:shared`, `session:complex:${complexId}:junction`,
+    `session:complex:${complexId}:general`,
+  ]);
+  assert.ok(upNext.items.every(i => ['live', 'upcoming'].includes(i.timing.state)));
+  assert.deepEqual(Object.keys(selected).sort(),
+    ['id', 'eventId', 'eventType', 'sessionId', 'title', 'location', 'timing', 'basis'].sort());
+  assert.ok(upNext.items.filter(i => i.sessionId === null).every(i => i.basis === 'event_registration'));
+  assert.equal(upNext.items.find(i => i.sessionId === 'simple-line').basis, 'event_registration');
+  assert.doesNotMatch(JSON.stringify(upNext), /token|bookingReference|attendee|Unpurchased|Other Research|Monday Research|Unscheduled/);
+  assert.deepEqual(f.prepared, []);
+  assert.match(res.headers['Cache-Control'], /private.*no-store/);
+});
+
+test('browsing eligibility ignores purchaser/tenant assertions, cancelled allocations and unpurchased tracks', async () => {
+  const f = conferenceFixture();
+  const own = f.tables.complex_event_booking[0];
+  f.tables.complex_event_booking.push(
+    { ...own, id: 'purchaser-only', ticket_class_id: 'all', member_id: f.member.id, attendee_email: 'other@example.invalid' },
+    { ...own, id: 'foreign', ticket_class_id: 'all', tenant_id: 'other-tenant' },
+    { ...own, id: 'cancelled', ticket_class_id: 'all', status: 'cancelled' });
+  let res = await request(f, { action: 'home', email: 'other@example.invalid', memberId: 'someone-else', trackId: 'hidden' });
+  assert.equal(res.statusCode, 200);
+  assert.ok(res.body.data.upNext.items.some(i => i.sessionId === 'a-tue'));
+  assert.ok(!res.body.data.upNext.items.some(i => ['hidden', 'b-tue', 'a-mon', 'duplicate'].includes(i.sessionId)));
+  f.tables.booking[0].status = 'cancelled';
+  own.status = 'cancelled';
+  res = await request(f);
+  assert.equal(res.statusCode, 200);
+  assert.deepEqual(res.body.data.upNext, { version: 1, complete: true, nextCursor: null, initialItemId: null, items: [] });
+  assert.equal(res.body.data.next, null);
+  f.tables.role[0].excluded_features = ['events.my-tickets'];
+  assert.equal((await request(f)).statusCode, 403);
+  f.tables.role[0].excluded_features = [];
+  f.session = null;
+  assert.equal((await request(f)).statusCode, 401);
+});
+
+test('multiple eligible tickets produce one stable shared session and one parent event', async () => {
+  const f = conferenceFixture();
+  f.tables.complex_event_booking.push({ ...f.tables.complex_event_booking[0], id: otherBookingId, ticket_class_id: 'b' });
+  const first = (await request(f)).body.data.upNext;
+  assert.equal(first.items.filter(i => i.sessionId === 'shared').length, 1);
+  assert.equal(first.items.filter(i => i.eventId === complexId && i.sessionId === null).length, 1);
+  assert.ok(first.items.some(i => i.sessionId === 'b-tue'));
+  const shared = first.items.find(i => i.sessionId === 'shared');
+  f.tables.complex_event_booking.shift();
+  const second = (await request(f)).body.data.upNext;
+  assert.deepEqual(second.items.find(i => i.sessionId === 'shared'), shared);
+  assert.equal(new Set(first.items.map(i => i.id)).size, first.items.length);
+});
+
+test('browsing does not require QR preparation and includes online/QR-disabled eligible programme items', async () => {
+  const f = conferenceFixture();
+  const baseline = (await request(f)).body.data.upNext;
+  f.tables.booking[0].check_in_token = null;
+  f.tables.complex_event_session_checkin = [];
+  for (const event of [...f.tables.event, ...f.tables.complex_event]) {
+    event.is_online = true; event.qr_on_confirmation = false;
+  }
+  const data = (await request(f)).body.data;
+  assert.deepEqual(data.upNext, baseline);
+  assert.deepEqual(data.todayTickets, []);
+  assert.deepEqual(f.prepared, []);
+});
+
+test('parent events remain browsable after the final session and date-only events have an explicit fallback selection', async () => {
+  const f = conferenceFixture();
+  f.tables.complex_event_booking = [];
+  f.deps.now = () => '2026-05-12T10:00:00Z';
+  let data = (await request(f)).body.data;
+  assert.equal(data.next, null, 'the legacy contract does not gain a parent event candidate');
+  assert.deepEqual(data.upNext.items.map(i => i.sessionId), [null]);
+  assert.equal(data.upNext.initialItemId, `event:simple:${simpleId}`);
+  f.tables.event[0].start_date = '2026-05-12';
+  f.tables.event[0].end_date = '2026-05-13';
+  f.tables.event_agenda_item = [];
+  data = (await request(f)).body.data;
+  assert.equal(data.next, null, 'date-only timing never gains an invented clock');
+  assert.equal(data.upNext.items.length, 1, 'synthetic fallback and parent event are the same item');
+  assert.equal(data.upNext.items[0].timing.startsAt, null);
+  assert.equal(data.upNext.items[0].timing.state, 'live');
+  f.deps.now = () => '2026-05-14T10:00:00Z';
+  data = (await request(f)).body.data;
+  assert.deepEqual(data.upNext.items, []);
+  assert.equal(data.upNext.initialItemId, null);
+});
+
+test('the browsing feed includes later internal pages without truncation and fails closed if a later page fails', async () => {
+  const f = conferenceFixture();
+  f.tables.complex_event_booking = [];
+  const row = f.tables.event_agenda_item[0];
+  f.tables.event_agenda_item = Array.from({ length: 505 }, (_, n) => ({
+    ...row, id: `line-${String(n).padStart(4, '0')}`, start_time: '12:00:00', end_time: '12:30:00',
+  }));
+  let res = await request(f);
+  assert.equal(res.statusCode, 200);
+  assert.equal(res.body.data.upNext.items.length, 506);
+  assert.equal(res.body.data.upNext.complete, true);
+  assert.ok(res.body.data.upNext.items.some(i => i.sessionId === 'line-0504'));
+  assert.ok(f.calls.some(c => c.table === 'event_agenda_item' && c.page?.[0] === 500));
+  const from = f.db.from.bind(f.db);
+  f.db.from = table => {
+    const q = from(table), range = q.range;
+    q.range = (start, end) => {
+      if (table === 'event_agenda_item' && start === 500) f.fail = table;
+      return range(start, end);
+    };
+    return q;
+  };
+  res = await request(f);
+  assert.equal(res.statusCode, 503);
+  assert.equal(res.body.code, 'CONFERENCE_UNAVAILABLE');
+  assert.equal(res.body.data, undefined, 'do not advertise a partial/empty authoritative feed');
+});
+
+test('browsing has deterministic state/time/id ordering without inventing date-only instants', () => {
+  const n = new Date(now);
+  const event = { eventId: simpleId, eventType: 'simple', sessionId: null, title: 'Event',
+    location: null, basis: 'event_registration', timing: conferenceTiming('2026-05-12', '2026-05-13', 'Europe/London', n) };
+  const future = { ...event, sessionId: 'future', basis: 'event_registration',
+    timing: conferenceTiming('2026-05-14', null, 'Europe/London', n, { session: true }) };
+  const sameTime = ['z', 'a'].map(sessionId => ({ ...event, sessionId,
+    timing: conferenceTiming('2026-05-12T10:00:00Z', '2026-05-12T11:00:00Z', 'Europe/London', n, { session: true }) }));
+  const candidates = [future, ...sameTime, event, event,
+    { ...event, sessionId: 'past', timing: { ...event.timing, state: 'past' } },
+    { ...event, sessionId: 'unknown', timing: conferenceTiming(null, null, 'Europe/London', n) }];
+  const feed = conferenceUpNext(candidates, null);
+  assert.deepEqual(feed, conferenceUpNext([...candidates].reverse(), null));
+  assert.deepEqual(feed.items.map(i => i.sessionId), [null, 'a', 'z', 'future']);
+  assert.equal(feed.initialItemId, `event:simple:${simpleId}`);
+  assert.equal(feed.items.at(-1).timing.startsAt, null);
+  assert.equal(feed.items.at(-1).timing.startsOn, '2026-05-14');
+  assert.throws(() => conferenceUpNext([], event), /missing from browsing feed/);
 });

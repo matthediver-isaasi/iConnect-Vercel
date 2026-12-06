@@ -36,6 +36,7 @@ function Callout({ title, detail, action, onAction, tone = "error" }) {
 
 export default function EventsMessaging() {
   const [capability, setCapability] = useState("loading");
+  const [endChatV1, setEndChatV1] = useState(false);
   const [capabilityError, setCapabilityError] = useState("");
   const [events, setEvents] = useState([]);
   const [eventsState, setEventsState] = useState("idle");
@@ -58,6 +59,9 @@ export default function EventsMessaging() {
   const [drafts, setDrafts] = useState({});
   const [sendIntents, setSendIntents] = useState({});
   const [sendBusy, setSendBusy] = useState(false);
+  const [endChatBusy, setEndChatBusy] = useState(false);
+  const [endChatError, setEndChatError] = useState("");
+  const [readThroughByThread, setReadThroughByThread] = useState({});
   const [sendScrollKey, setSendScrollKey] = useState(0);
   const [mobileConversation, setMobileConversation] = useState(false);
   const [savedAnswersOpen, setSavedAnswersOpen] = useState(false);
@@ -92,6 +96,7 @@ export default function EventsMessaging() {
     setCapabilityError("");
     try {
       const result = await eventMessagingApi.capabilities();
+      setEndChatV1(result?.endChatV1 === true);
       if (result?.eventMessagingV1 !== true) {
         setCapability("unavailable");
       } else if (result?.canStaff !== true) {
@@ -328,6 +333,7 @@ export default function EventsMessaging() {
           ? { ...item, unread: Number(item.lastSequence) > result.readThrough } : item));
         setActiveThread(current => current?.id === thread.id
           ? { ...current, unread: Number(current.lastSequence) > result.readThrough } : current);
+        setReadThroughByThread(current => ({ ...current, [thread.id]: Math.max(Number(current[thread.id]) || 0, Number(result.readThrough) || 0) }));
         loadSummary(selectedEvent);
       } catch (error) {
         if (activeThreadRef.current?.id !== thread.id) return;
@@ -348,7 +354,7 @@ export default function EventsMessaging() {
     if (activeThread) setDrafts(current => ({ ...current, [activeThread.id]: text }));
   };
   const sendMessage = async () => {
-    if (!activeThread || sendBusy) return;
+    if (!activeThread || sendBusy || endChatBusy) return;
     let intent = sendIntent;
     if (!intent) {
       const text = draft.trim();
@@ -388,18 +394,60 @@ export default function EventsMessaging() {
     }
   };
   const retrySend = () => {
-    if (!sendIntent || sendBusy) return;
+    if (!sendIntent || sendBusy || endChatBusy) return;
     setSendIntent({ ...sendIntent, error: "" });
     sendMessage();
   };
   const chooseThread = thread => {
     setMobileConversation(true);
     if (activeThread?.id !== thread.id) {
+      setEndChatError("");
       messageSeq.current += 1;
       setMessages([]);
       setMessageCursor(null);
       setDraft(drafts[thread.id] || "");
       setActiveThread(thread);
+    }
+  };
+  const endChat = async () => {
+    const thread = activeThread;
+    const event = selectedEvent;
+    if (!thread || !event || endChatBusy || sendBusy || sendIntent || !endChatV1) return;
+    const latestConfirmed = [...messages].reverse().find(message => !message.pending && !message.failed);
+    const throughSequence = Number(latestConfirmed?.sequence);
+    if (!throughSequence || throughSequence !== Number(thread.lastSequence)
+      || latestConfirmed?.sender?.role !== "delegate"
+      || Number(readThroughByThread[thread.id] || 0) < throughSequence
+      || messagesLoading || historyLoading) return;
+    const scope = eventKey(event);
+    setEndChatBusy(true);
+    setEndChatError("");
+    try {
+      const result = await eventMessagingApi.endChat({
+        eventId: event.id,
+        eventType: event.type || event.eventType || "simple",
+        threadId: thread.id,
+        throughSequence,
+      });
+      if (scopeRef.current !== scope || activeThreadRef.current?.id !== thread.id) return;
+      if (result?.ended !== true || !result.thread?.resolution || result.thread.needsReply !== false) {
+        throw new Error("The chat could not be confirmed as ended. Review the latest conversation and try again.");
+      }
+      setActiveThread(current => current?.id === thread.id ? { ...current, ...result.thread } : current);
+      setThreads(current => current.map(item => item.id === thread.id ? { ...item, ...result.thread } : item));
+      await refreshRef.current?.();
+    } catch (error) {
+      if (scopeRef.current !== scope || activeThreadRef.current?.id !== thread.id) return;
+      const code = error?.code || error?.data?.code || error?.response?.data?.code || error?.body?.code || error?.body?.error?.code;
+      if (code === "EVENT_MESSAGING_CHAT_CHANGED") {
+        setEndChatError("A new message arrived before this chat could be ended. The latest conversation is being refreshed—review it before trying again.");
+        await refreshRef.current?.();
+      } else {
+        setEndChatError(`${error?.message || "Chat could not be ended."} Your draft is preserved; review the conversation and try again.`);
+      }
+      if ([401, 403].includes(apiStatus(error))) setCapability("denied");
+    } finally {
+      setEndChatBusy(false);
     }
   };
   const visibleMessages = useMemo(() => {
@@ -483,6 +531,8 @@ export default function EventsMessaging() {
             pending={sendIntent} sendError={sendIntent?.error || ""}
             onRetry={retrySend} onBack={() => setMobileConversation(false)} narrow={mobileConversation}
              onAtBottom={setReaderAtBottom}
+             canEndChat={endChatV1} endChatBusy={endChatBusy} endChatError={endChatError}
+             onEndChat={endChat} readThroughSequence={readThroughByThread[activeThread?.id] || 0}
             connectionState={connectionState} sendScrollKey={sendScrollKey} />
           </div>
           <SavedAnswersPanel key={`${selectedEvent.type || selectedEvent.eventType || "simple"}:${selectedEvent.id}`} scope={{ eventId: selectedEvent.id, eventType: selectedEvent.type || selectedEvent.eventType || "simple" }}

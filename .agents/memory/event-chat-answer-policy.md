@@ -23,3 +23,14 @@ evidence. Photo-source failures must not encourage duplicate message retries.
 
 **How to apply:** Keep sender identity/name evidence independent from mutable
 photo presentation; use initials when a photo cannot be safely resolved.
+
+Staff must be able to end the latest delegate turn without sending a reply.
+This resolves Needs reply, not unread status, and must not remove history or
+prevent a delegate asking another question in the same thread.
+
+**Why:** The owner identified unanswered counts becoming incorrect when the
+delegate's last message needs no response.
+
+**How to apply:** Keep explicit resolution separate from messages and read
+receipts. Bind it to the exact observed message sequence so a concurrent new
+delegate message cannot be silently marked handled.
