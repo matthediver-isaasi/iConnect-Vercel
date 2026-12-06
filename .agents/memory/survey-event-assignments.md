@@ -9,14 +9,17 @@ description: Durable decisions for event-assigned surveys — exclusive assignme
 The owner wants an event survey assignment to support a multi-select of related
 complex-event sessions, with a feedback icon on the corresponding mobile agenda
 cards that opens the survey for completion.
+The owner explicitly selected separate responses per session: reusing one
+questionnaire across sessions must not make an answer for one session count as
+completion for another.
 
 **Why:** The owner requested session-relevant feedback from within the agenda,
 reusing the existing surveys rather than building a separate rating system.
 
-**How to apply:** Preserve existing event-wide surveys and response history.
-Distinguish displaying one shared survey on several cards from collecting a
-separate response for each session; do not infer that response-scope decision
-from the multi-select alone.
+**How to apply:** Scope session feedback attribution, duplicate-response
+protection and completion to the selected session as well as its assignment.
+Preserve existing event-wide survey semantics, anonymity and response history;
+do not retroactively attribute older event-wide responses to sessions.
 
 ## Administrator preview identity
 Survey preview authority must come from the verified administrator context for
