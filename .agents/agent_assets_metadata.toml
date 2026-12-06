@@ -2399,3 +2399,17 @@ mtime_ms = 1796582595323
 storage_uri = "gcs://replit-rams-assets-picard/rams/assets/repl:51721687-13aa-4a89-b774-fd4b2602af8d/d0c4d964-3efb-42ab-b16d-486f4e1fecce/6d88e18c-8511-4863-beee-29d66b8ff20d"
 storage_version_token = "1796582613102136"
 content_type = "application/octet-stream"
+
+[[outputs]]
+id = "ALVzAr_ULxXNTlAVxQCfE"
+uri = "file://generated-artifacts/native-survey-contract-source-v2.zip"
+type = "unspecified"
+title = "Native survey contract — actual source files and tests"
+description = "Contains all four requested files, both direct shared-contract test files and their helper dependencies, unchanged from the repository. Includes package.json and SHA256SUMS. All 24 tests passed from a fresh extraction."
+logical_id = "7dd880a6-481e-4df1-9363-18e3fb94ea2f"
+content_hash = "sha256:814f88b78f42f7d0b8c36940336a8e0c1420b03d2419b5c1ebcb5e4831db90fd"
+size = 71254
+mtime_ms = 1796582728648
+storage_uri = "gcs://replit-rams-assets-picard/rams/assets/repl:51721687-13aa-4a89-b774-fd4b2602af8d/7dd880a6-481e-4df1-9363-18e3fb94ea2f/040ed0b4-6d0e-45ab-a61c-9f9de9071d65"
+storage_version_token = "1796582747097095"
+content_type = "application/octet-stream"
