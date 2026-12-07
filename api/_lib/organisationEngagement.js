@@ -16,7 +16,10 @@ export function engagementCategory(rows, metrics, message) {
 
 export async function loadEngagementMembers(db, tenantId, organizationId) {
   const rows = await engagementRows(() => db.from('member')
-    .select('id,first_name,last_name,email,organization_id,login_enabled,last_activity')
+    // Lifecycle flags are optional across retained schemas. Select the record
+    // internally so present flags are honored without naming missing columns.
+    // The endpoint projects only permitted names/counts; never returns this row.
+    .select('*')
     .eq('tenant_id', tenantId).eq('organization_id', organizationId));
   return rows.filter(engagementEligible);
 }

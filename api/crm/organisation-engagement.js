@@ -2,6 +2,7 @@ import { supabase } from '../_lib/database.js';
 import { sortEngagementMembers, orderEngagementCategory } from '../_lib/organisationEngagementOrdering.js';
 import { getTenantContext, hasAdminAccess } from '../_lib/tenantContext.js';
 import { requireCrmListAccess } from '../_lib/crmListAccess.js';
+import { loadOrganisationCommunications } from '../_lib/organisationCommunications.js';
 import {
   engagementRows, engagementError, loadOrganisationEngagementSettings,
   saveOrganisationEngagementSettings, organisationEngagementPeriod,
@@ -53,6 +54,7 @@ export function createOrganisationEngagementHandler(deps = {}) {
         return res.json({ settings, classifications, classificationsState, canManage: true });
       }
       if (req.method !== 'GET') throw engagementError('Method not allowed', 405);
+      if (query.view !== undefined && !['timestamps', 'communications'].includes(query.view)) throw engagementError('Invalid engagement view', 400);
       if (query.includeDisabled !== undefined && !['true', 'false'].includes(query.includeDisabled)) throw engagementError('Invalid disabled-member filter', 400);
       const settings = await loadOrganisationEngagementSettings(db, context.tenantId);
       const period = organisationEngagementPeriod(query, settings, deps.now?.() || new Date());
@@ -63,6 +65,16 @@ export function createOrganisationEngagementHandler(deps = {}) {
       const allMembers = await loadEngagementMembers(db, context.tenantId, organizationId);
       const members = allMembers.filter(m => query.includeDisabled === 'true' || engagementEnabled(m));
       if (query.memberId && (!uuid(query.memberId) || !members.some(m => m.id === query.memberId))) throw engagementError('Member not found in the selected organisation and filter', 404);
+      if (query.view === 'communications') {
+        const communicationsPage = engagementPage(query.communicationsPage);
+        const communications = await loadOrganisationCommunications({
+          db, context, access, organizationId, includeDisabled: query.includeDisabled === 'true',
+          memberId: query.memberId, period, page: communicationsPage, now: deps.now?.() || new Date(),
+        });
+        // This independent read intentionally ignores the event-registration
+        // Members-list filter and never recomputes the other source categories.
+        return res.json({ communications });
+      }
       if (query.view === 'timestamps') {
         let logins;
         try { logins = await loadEngagementLogins(db, context.tenantId, members, period); }

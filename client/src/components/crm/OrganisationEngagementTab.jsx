@@ -6,6 +6,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { EngagementMemberHeading, EngagementGroupSections } from "./OrganisationEngagementTables";
+import OrganisationCommunicationsSection from "./OrganisationCommunicationsSection";
 
 const CATEGORY_META = [
   ["events", "Events"], ["groups", "Groups"], ["contributions", "Contributions"],
@@ -384,6 +385,17 @@ export function OrganisationEngagementPanel({ organizationId, tenantId, viewerId
         <p className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm leading-6 text-amber-950"><strong>Contribution coverage:</strong> contributions based on job profiles are not supported by this view and are not included in totals. Downloads are not recorded here.</p>
       </div>}
     </>}
+    {!customInvalid && <OrganisationCommunicationsSection
+      key={JSON.stringify([tenantId, viewerId, organizationId, includeDisabled, period, period === "custom" ? customDates.startDate : "", period === "custom" ? customDates.endDate : "", memberId])}
+      organizationId={organizationId}
+      tenantId={tenantId}
+      viewerId={viewerId}
+      includeDisabled={includeDisabled}
+      period={period}
+      startDate={customDates.startDate}
+      endDate={customDates.endDate}
+      memberId={memberId}
+    />}
   </section>;
 }
 

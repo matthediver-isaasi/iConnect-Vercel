@@ -6,8 +6,9 @@ This is an existing-data-first tab inside the CRM organisation record, not a new
 application or a replacement for the standalone Organisation Engagement Report.
 It neither changes that report's permissions/cohort settings nor treats its
 `member.last_activity` field as login history. No telemetry, backfill, background
-job, provider operation, migration or live tenant configuration change is part
-of this release.
+job, provider operation, live migration installation or live tenant configuration
+change is part of this release. The EMS extension prepares a separately approved
+indexed read function; it is not installed by this work.
 
 ## Access and scope
 
@@ -36,6 +37,116 @@ inferred from booking organisations, purchaser links or email-domain similarity.
 Disabling an account never deletes its stored evidence.
 
 ## Source contracts
+
+### EMS communications: recipient evidence, not campaign counters
+
+The independent `view=communications` endpoint requires the same CRM/admin
+authority plus canonical `communication.management` access, including parent,
+overlay, legacy and per-member exclusions. The permission check precedes the
+read RPC. It returns only communication name/subject, dates and counts; no
+recipient addresses or identity maps. Campaign-detail links are deliberately
+omitted (the editor is a separate permission). Restricted/missing/failed EMS
+does not affect the other categories.
+
+**Evidence inspected:** the accepted-send writers in `campaignBulkDrain.js`
+and `campaignService.js` persist recipient `sent_at`, provider message ID and
+`sent` status after acceptance; `api/webhooks/mailgun.js` retains recipient-bound
+`email_event` and recipient open/unsubscribe timestamps; `mailgunEventSync.js`
+also retains provider-open timestamps/counts. `api/email-campaigns/unsubscribe.js`
+retains the unsubscribe timestamp on the exact campaign recipient, including
+one-click submissions. Inbox-only publication is separate from email acceptance.
+No sending, tracking, webhook or consent writer is changed.
+
+- **Count grain:** one existing `email_campaign_recipient.id` per accepted
+  delivery, not member count or `email_campaign` global counters. Acceptance
+  evidence is a recipient send timestamp, nonblank provider message ID,
+  retained sent/delivered/opened/clicked/bounced/complained status, or
+  tenant/campaign/recipient-bound accepted or subsequent provider delivery/open/
+  click/bounce/complaint evidence. A later status does not erase positive
+  acceptance. Pending/processing without evidence, failed-before-send,
+  cancellation and consent exclusions without acceptance, and inbox-only rows
+  do not count. Accepted means submitted/accepted, **not confirmed delivery**.
+- **Opened:** a boolean per accepted recipient from retained `opened_at`,
+  positive `open_count`/opened status when no date exists, or an exact
+  recipient-bound opened event. Repeated webhooks/pixel opens never multiply
+  the unique count. Clicks alone are not opens. Tracked signals can be automated
+  or privacy-proxied and are not proof of human reading.
+- **Opt-outs:** a boolean per accepted recipient from `unsubscribed_at` or
+  exact tenant/campaign/recipient-bound `unsubscribed` events. Timestamped
+  evidence predating its send is excluded. Complaints, bounces, present-day
+  preferences and unsubscribed status alone are not opt-outs. The
+  `email_unsubscribe` table is a mutable current-preference upsert keyed by
+  address/type/category, not an immutable consent-event ledger: its campaign
+  attribution can be replaced while its original timestamp remains. It is
+  deliberately not read to infer historical opt-outs. Missing attribution is
+  not invented, and retained figures are **not a complete consent history**.
+- **Identity:** explicit recipient member IDs take precedence, including a
+  conflicting ID outside the selected organisation. Only rows with no member
+  ID may fall back to trim/lower normalized email, and only when exactly one
+  member identity exists in that tenant (ambiguity checks include disabled,
+  deleted and non-selected people). No domain matching. Tenant-owned campaigns
+  and current direct affiliation are mandatory. Deleted/anonymised records are
+  excluded via retained flags when present and the existing deleted-address
+  marker. Include-disabled and member focus affect all communications counts.
+  Event-registration filtering remains **Members-list-only**.
+- **Send cohorts:** a reliable send date is recipient `sent_at`, otherwise the
+  earliest exact recipient-bound `accepted` event timestamp. Campaign creation,
+  campaign-wide start and open dates are never substituted. Rows lacking either
+  date remain in all-time totals/history with a disclosed undated count, outside
+  dated summaries and comparisons. The history date is the latest selected
+  recipient send in that campaign/cohort. Mixed dated/undated coverage is
+  disclosed globally. Opens and attributable opt-outs recorded to the request's
+  as-of time belong to the original send cohort even if they happened after
+  the selected period; older cohorts have had longer to accumulate signals.
+- **Comparisons:** selected date ranges use the complete inclusive UTC-day
+  period versus the immediately preceding equal-length range. All-time totals
+  remain all-time; only their separately labelled comparison uses the last 90
+  **complete** UTC days, ending yesterday, versus the preceding 90 days.
+  Each metric shows current, prior and signed absolute change. Percentage
+  change is `(current-prior)/prior*100`, rounded to one decimal, only when that
+  metric's baseline is nonzero. A zero-send baseline says “No previous sends”;
+  unavailable evidence has no numeric totals or comparison.
+
+**Bounded read / release gate:** prepared migration
+`supabase/migrations/20261207120000_organisation_communications_read.sql`
+adds only three supporting indexes and a stable, invoker-rights JSON read
+function. It accepts explicit tenant/organisation/member/disabled/date scope;
+it rechecks eligible membership inside SQL, aggregates inside PostgreSQL in
+one snapshot and returns at most 50 campaign rows, exact campaign total and
+full-result summary/comparison cohorts. Ordering is latest selected send
+descending, null last, then campaign UUID ascending, including equal dates.
+There is no duplicate tracking ledger or application-side recipient-history
+materialization. Browser history paging calls this endpoint only; it never
+recomputes the other dashboard sources.
+
+Execution is revoked from PUBLIC/anon/authenticated and granted only to
+service_role; the API is responsible for the intersected administrator/CRM/EMS
+authorization before using that trusted role. Existing source SELECT privileges
+are required. The function itself does not confer or widen table privileges.
+Its three indexes target normalized member identity, legacy recipient identity
+and tenant/campaign/recipient event lookup; existing recipient member/campaign
+indexes are reused. Index creation may lock tables, so inspect size and plan
+an approved maintenance/concurrent-index strategy before live installation.
+Do not add this migration to routine merge setup or install it on a live
+tenant without separate approval. Missing function/table/column errors return
+`not_recorded` with this setup explanation, not successful zeros; other failures
+return `error` and support retry.
+
+**Verification boundary:** `organisationCommunications.postgres.test.mjs`
+executes the real migration/read function twice in disposable PostgreSQL,
+tests service/browser grants, more than 1,000 recipients, 104 campaigns,
+deterministic ties, full totals, UTC boundaries and evidence/identity exclusions.
+`api/crm/organisation-communications.test.mjs` checks request scope, canonical
+permission gates, independent failures and comparison windows. The extended
+mounted Playwright fixtures cover real components/API with a synthetic RPC
+boundary for pagination, filter changes, stale responses, unavailable/retry
+states, narrow layouts and accessibility. Fixture verification is not a
+signed-in hosted check or live tenant/provider evidence verification.
+
+```sh
+node scripts/run-isolated-tests.mjs --allow-local-postgres node --test api/_lib/organisationCommunications.postgres.test.mjs api/crm/organisation-communications.test.mjs
+PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH="$(which chromium)" npx playwright test --config=tests/organisation-engagement-dashboard.config.mjs
+```
 
 ### Date filtering and members without event registrations
 

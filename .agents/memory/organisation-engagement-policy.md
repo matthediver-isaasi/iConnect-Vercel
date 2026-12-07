@@ -28,3 +28,17 @@ than adding download tracking.
 **How to apply:** Keep future dashboard changes within these evidence limits.
 Do not reintroduce a login card or imply that a view proves a download or every
 repeat visit. This decision does not authorize new tracking or backfills.
+
+EMS communications reporting remains existing-evidence-only. Recorded
+campaign-linked opt-outs are not a complete consent history, and current
+unsubscribe preferences must not be treated as an immutable event ledger.
+Essential read-function/index preparation may be committed, but live
+installation, tenant changes, backfills and provider operations need separate
+approval.
+
+**Why:** The approved communications scope excludes sending/consent changes and
+invented attribution; mutable preference upserts can lose earlier campaign
+attribution without preserving its original chronology.
+
+**How to apply:** Disclose coverage rather than repairing or inferring it. Keep
+rollout approval separate from implementation and local fixture verification.
