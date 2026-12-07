@@ -7,7 +7,7 @@ const { default: handler } = await import('./index.js');
 const tenant = '11111111-1111-4111-8111-111111111111';
 const actor = '22222222-2222-4222-8222-222222222222';
 const award = '33333333-3333-4333-8333-333333333333';
-function fixture({ exclusions = [], context = {}, rpcError = null } = {}) {
+function fixture({ exclusions = [], context = {}, rpcError = null, rows = [] } = {}) {
   const calls = [];
   const db = {
     from(table) {
@@ -16,7 +16,7 @@ function fixture({ exclusions = [], context = {}, rpcError = null } = {}) {
         eq(...args) { calls.push(['eq', table, ...args]); return q; },
         order() { return q; },
         maybeSingle() { return Promise.resolve({ data: { excluded_features: exclusions } }); },
-        range(...args) { calls.push(['range', ...args]); return Promise.resolve({ data: [], count: 0 }); },
+        range(...args) { calls.push(['range', ...args]); return Promise.resolve({ data: rows, count: rows.length }); },
       };
       return q;
     },
@@ -37,6 +37,20 @@ test('list is tenant-scoped, paginated and independent of client tenant input', 
   assert.equal(res.statusCode, 200);
   assert.ok(f.calls.some(c => c[0] === 'eq' && c[1] === 'awards_competition' && c[2] === 'tenant_id' && c[3] === tenant));
   assert.ok(f.calls.some(c => c[0] === 'range' && c[1] === 50 && c[2] === 99));
+});
+test('saved form slug is available outside draft and only from a same-tenant active binding', async () => {
+  const binding = { form_id: actor, active: true, form: { slug: 'application', tenant_id: tenant } };
+  const rows = [
+    { id: award, tenant_id: tenant, state: 'open', form_bindings: [{ ...binding, active: false, form: { slug: 'old', tenant_id: tenant } }, binding] },
+    { id: actor, tenant_id: tenant, state: 'archived', form_bindings: [{ ...binding, form: { slug: 'foreign', tenant_id: 'other' } }] },
+    { id: tenant, tenant_id: tenant, state: 'draft', form_bindings: [] },
+  ];
+  const res = await fixture({ rows }).run();
+  assert.equal(res.statusCode, 200);
+  assert.equal(res.body.awards[0].form_slug, 'application');
+  assert.equal(res.body.awards[1].form_slug, null);
+  assert.equal(res.body.awards[2].form_slug, null);
+  assert.equal('form_bindings' in res.body.awards[0], false);
 });
 test('authentication, stale tenants and granular exclusions fail closed', async () => {
   for (const [options, status] of [

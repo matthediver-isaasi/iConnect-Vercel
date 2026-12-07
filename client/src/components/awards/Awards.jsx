@@ -167,7 +167,13 @@ function AwardsWorkspace({ tenant, canEdit, canAssign, canReviewApplications, ca
     tenant.assertCurrent();
     pending.current = true; setBusy(true);
     try {
-      const result = await awardCommand(name, award, payload);
+      const response = await awardCommand(name, award, payload);
+      // SQL commands return binding IDs but not the directory's derived slug.
+      // Preserve it for the same saved binding; a rebind uses its selected form.
+      const result = { ...response, form_slug: response.form_id
+        ? (response.form_id === award?.form_id ? award.form_slug : null)
+          || formsQuery.data?.find(form => form.id === response.form_id)?.slug || null
+        : null };
       tenant.assertCurrent();
       queryClient.setQueriesData({ queryKey: ['awards-configuration', tenant.scopeKey] }, old => old ? {
         ...old, awards: old.awards.map(item => item.id === result.id ? result : item),

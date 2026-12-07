@@ -27,6 +27,17 @@ original retention brief, not the protections against unauthorised disposal.
 validation. Keep opening validation consistent with the period-only setup.
 Neither a retention period nor archiving authorises automatic deletion.
 
+The saved competition application link must remain discoverable and copyable
+after form binding, including after setup is locked.
+
+**Why:** The owner used an ordinary form link and received a normal submission
+instead of a competition application. Binding a reusable form does not itself
+establish an individual submission’s intended competition.
+
+**How to apply:** Expose the saved, competition-scoped link rather than asking
+administrators to construct query parameters. Unsaved form choices must not
+replace the shared application destination.
+
 Review files require retained immutable bytes and assignment-authorised proxy downloads, not ordinary tenant file links.
 
 **Why:** Tenant membership and possession of a storage URL do not prove a current judging assignment. Source uploads may also disappear or change after submission.

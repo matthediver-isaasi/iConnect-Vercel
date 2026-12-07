@@ -10,6 +10,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, Di
 import TimezoneSelect from '@/components/TimezoneSelect';
 import { TimezoneAwareDateTimeInput } from '@/components/events/TimezoneAwareDateTimeInput';
 import { isProgrammeArchived } from './useAwardProgrammes';
+import AwardApplicationLink from './AwardApplicationLink';
 
 const TARGETS = {
   draft: ['open', 'Open applications', 'Opening locks configuration. The server verifies the form, application window and retention policy.'],
@@ -188,10 +189,11 @@ export default function AwardEditor({ award, creating, canEdit, busy, onCommand,
       </form>
       {!creating && <section className="awards-section">
         <h3 className="flex items-center gap-2"><FileText className="h-4 w-4" />Application form</h3>
-        <p className="awards-help mb-4">Bind an existing form while this competition is in draft. Shared forms will require an explicit award application link.</p>
+        <p className="awards-help mb-4">Bind an existing form while this competition is in draft. Use the competition application link below when sharing the form.</p>
         <p role="status" className="text-sm text-emerald-800 mb-4">{award.form_id
           ? `Saved application form: ${forms.find(form => form.id === award.form_id)?.name || 'Form selected'}`
           : 'No application form selected.'}</p>
+        <AwardApplicationLink award={award} forms={forms} />
         <p className="awards-help mb-4">Saved judge-visible fields: {savedReviewCount}. Only explicitly selected fields are included in the immutable review-field capture.</p>
         {!locked && <>
           {formsQuery.isLoading ? <Skeleton className="h-10 w-full" /> : formsQuery.isError ?

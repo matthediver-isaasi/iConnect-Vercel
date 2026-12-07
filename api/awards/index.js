@@ -38,12 +38,14 @@ export default async function handler(req, res, dependencies = {}) {
     if (req.method === 'GET') {
       const page = Number(req.query?.page || 1);
       if (!Number.isSafeInteger(page) || page < 1 || page > 100000) return res.status(400).json({ error: 'Invalid page' });
-      const { data, error, count } = await database.from('awards_competition').select('*,form_bindings:awards_form_binding(form_id,active,review_field_ids)', { count: 'exact' })
+      const { data, error, count } = await database.from('awards_competition').select('*,form_bindings:awards_form_binding(form_id,active,review_field_ids,form:form(slug,tenant_id))', { count: 'exact' })
         .eq('tenant_id', context.tenantId).order('created_at', { ascending: false }).order('id')
         .range((page - 1) * 50, page * 50 - 1);
       if (error) throw error;
       return res.json({ awards: data.map(({ form_bindings, ...award }) => ({
         ...award, form_id: form_bindings?.find(binding => binding.active)?.form_id || null,
+        form_slug: form_bindings?.find(binding => binding.active)?.form?.tenant_id === award.tenant_id
+          ? form_bindings.find(binding => binding.active).form.slug || null : null,
         review_field_ids: form_bindings?.find(binding => binding.active)?.review_field_ids || [],
       })), total: count, page, pageSize: 50 });
     }

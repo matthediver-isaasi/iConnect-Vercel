@@ -13,14 +13,15 @@ before(async () => {
       import React,{useState} from 'react';
       import {createRoot} from 'react-dom/client';
       import AwardEditor from './client/src/components/awards/AwardEditor.jsx';
-      const initial={id:'award',version:1,name:'Research Excellence',state:'draft',timezone:'UTC',cycle:'2027',
-        opens_at:'2027-01-01T09:00:00Z',closes_at:'2027-02-01T17:00:00Z',form_id:'form',
+      const initial={id:'award',version:1,name:'Research Excellence',state:location.search.includes('open')?'open':'draft',timezone:'UTC',cycle:'2027',
+        opens_at:'2027-01-01T09:00:00Z',closes_at:'2027-02-01T17:00:00Z',form_id:location.search.includes('unbound')?null:'form',
+        form_slug:location.search.includes('open')?'research-application':null,
         retention_policy:location.search.includes('newpolicy')?{}:{retention_days:365,disposal_authority:'Privacy administrator',legal_hold_policy:'Suspend disposal while held'}};
       function Fixture() {
         const [award,setAward]=useState(initial),[dirty,setDirty]=useState(false);
         return <main style={{maxWidth:900,margin:'auto',padding:16}}>
           <AwardEditor award={award} creating={false} canEdit={!location.search.includes('readonly')} busy={false}
-            onDirtyChange={setDirty} formsQuery={{data:[{id:'form',name:'Research application'},{id:'second',name:'Alternative application'}]}}
+            onDirtyChange={setDirty} formsQuery={{data:location.search.includes('open')?[]:[{id:'form',name:'Research application',slug:'research-application'},{id:'second',name:'Alternative application',slug:'alternative-application'}]}}
             onCommand={async(command,previous,payload)=>{
               if(location.search.includes('conflict')) throw new Error('Award changed; reload before continuing');
               window.commands=[...(window.commands||[]),{command,version:previous.version,payload}];
@@ -53,6 +54,7 @@ for (const width of [1280,390]) test(`configuration saves, binding survives stat
   try {
     await page.goto(origin);
     await page.getByText('Saved application form: Research application',{exact:true}).waitFor();
+    assert.equal(await page.getByLabel('Competition application link',{exact:true}).inputValue(),`${origin}/FormView?slug=research-application&award_id=award`);
     assert.equal(await page.getByLabel('Permitted disposal authority',{exact:true}).count(),0);
     assert.equal(await page.getByLabel('Legal-hold policy',{exact:true}).count(),0);
     await page.locator('#award-name').fill('Updated research award');
@@ -63,10 +65,56 @@ for (const width of [1280,390]) test(`configuration saves, binding survives stat
       {retention_days:365,disposal_authority:'Privacy administrator',legal_hold_policy:'Suspend disposal while held'});
     page.on('dialog',dialog=>dialog.accept());
     await page.locator('#award-form').selectOption('second');
+    assert.equal(await page.getByLabel('Competition application link',{exact:true}).inputValue(),`${origin}/FormView?slug=research-application&award_id=award`);
     await page.getByRole('button',{name:'Bind selected form'}).click();
     await page.getByText('Saved application form: Alternative application',{exact:true}).waitFor();
+    assert.equal(await page.getByLabel('Competition application link',{exact:true}).inputValue(),`${origin}/FormView?slug=alternative-application&award_id=award`);
     assert.equal((await page.evaluate(()=>window.commands))[1].version,2);
   }finally{await page.close();}
+});
+test('first successful binding exposes the link, while a failed binding does not replace it',async()=>{
+  const page=await browser.newPage();
+  page.setDefaultTimeout(5000);
+  page.on('dialog',dialog=>dialog.accept());
+  try {
+    await page.goto(`${origin}?unbound`);
+    assert.equal(await page.getByLabel('Competition application link',{exact:true}).count(),0);
+    await page.locator('#award-form').selectOption('second');
+    assert.equal(await page.getByLabel('Competition application link',{exact:true}).count(),0);
+    await page.getByRole('button',{name:'Bind selected form'}).click();
+    await page.getByText('Saved application form: Alternative application',{exact:true}).waitFor();
+    assert.equal(await page.getByLabel('Competition application link',{exact:true}).inputValue(),`${origin}/FormView?slug=alternative-application&award_id=award`);
+    await page.goto(`${origin}?conflict`);
+    await page.locator('#award-form').selectOption('second');
+    await page.getByRole('button',{name:'Bind selected form'}).click();
+    await page.getByRole('alert').filter({hasText:'Award changed; reload before continuing'}).waitFor();
+    assert.equal(await page.getByLabel('Competition application link',{exact:true}).inputValue(),`${origin}/FormView?slug=research-application&award_id=award`);
+  }finally{await page.close();}
+});
+test('application link remains copyable after reopening a locked competition and supports manual copying',async()=>{
+  const page=await browser.newPage();
+  page.setDefaultTimeout(5000);
+  try {
+    await page.addInitScript(() => {
+      Object.defineProperty(navigator,'clipboard',{configurable:true,value:{writeText:async text=>{window.copiedLink=text;}}});
+    });
+    await page.goto(`${origin}?open&readonly`);
+    const link=page.getByLabel('Competition application link',{exact:true});
+    assert.equal(await link.inputValue(),`${origin}/FormView?slug=research-application&award_id=award`);
+    assert.equal(await link.isEnabled(),true);
+    await page.getByRole('button',{name:'Copy application link',exact:true}).click();
+    await page.getByText('Application link copied.',{exact:true}).waitFor();
+    assert.equal(await page.evaluate(()=>window.copiedLink),await link.inputValue());
+    await page.reload();
+    await link.waitFor();
+    assert.equal(await link.inputValue(),`${origin}/FormView?slug=research-application&award_id=award`);
+    await page.evaluate(()=>{navigator.clipboard.writeText=async()=>{throw new Error('denied');};});
+    await page.getByRole('button',{name:'Copy application link',exact:true}).click();
+    await page.getByText('Could not copy automatically. Select the link above and copy it manually.',{exact:true}).waitFor();
+    assert.equal(await link.inputValue(),`${origin}/FormView?slug=research-application&award_id=award`);
+    await page.goto(`${origin}?unbound`);
+    assert.equal(await page.getByLabel('Competition application link',{exact:true}).count(),0);
+  } finally {await page.close();}
 });
 test('retention days save without hidden policy placeholders and invalid days are rejected',async()=>{
   const page=await browser.newPage();
