@@ -195,3 +195,4 @@
 - [Custom Object cascade archive](custom-object-cascade-archive.md) — confirmed preview+token only; current-set lock before definition locks; core blockers anonymous to non-admins.
 - [Attendee badge editing](attendee-badge-editing-policy.md) — organisation corrections are badge-text-only; other permitted fields sync CRM; manual badges never imply registration.
 - [Mobile conference policies](mobile-conference-access-policy.md) — delegate/Desk boundaries, dual-access chat and foreground-only announcement alerts; no alerts while closed.
+- [Manual meetings](manual-meeting-policy.md) — staff CRM only; recorder, attendees and Projects access remain independent, including masqueraded recording.

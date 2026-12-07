@@ -25,6 +25,7 @@ import { projectTaskRequest, refreshSalesProjects } from "./useSalesProjectTasks
 import { TaskError } from "./SalesProjectTaskStates";
 import { useProjectCardCompletion } from "@/components/projects/useProjectCardCompletion";
 import { mergeDiscussionDetails } from "@/components/projects/discussionFormat.mjs";
+import { Link } from "react-router-dom";
 
 const LABEL_COLORS = ["#ef4444", "#f97316", "#f59e0b", "#eab308", "#84cc16", "#22c55e", "#14b8a6", "#06b6d4", "#3b82f6", "#6366f1", "#8b5cf6", "#a855f7", "#ec4899", "#f43f5e", "#78716c"];
 const editableValues = (card) => ({
@@ -248,6 +249,10 @@ export default function CardDetailModal({
   if (!card) return null;
   const cardDetails = details.data;
   const liveCard = { ...card, ...cardDetails?.card };
+  const meetingSource = liveCard.settings?.crm_meeting_source;
+  const sourceIdPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+  const meetingSourceUrl = sourceIdPattern.test(meetingSource?.member_id || "") && sourceIdPattern.test(meetingSource?.meeting_id || "")
+    ? `/members/${meetingSource.member_id}?tab=communications&meeting=${meetingSource.meeting_id}` : null;
   const appliedLabels = liveCard.project_card_label || [];
   const assignees = liveCard.project_card_assignee || [];
   const mentionOptions = taskMentionOptions(members, assignees);
@@ -329,6 +334,7 @@ export default function CardDetailModal({
           </DialogHeader>
           {details.error && <div className="mt-4"><TaskError error={details.error} onRetry={() => details.refetch()} /></div>}
           <div className="mt-6 space-y-6">
+            {meetingSourceUrl && <p className="text-sm"><Link className="underline underline-offset-2" to={meetingSourceUrl}>Open source meeting in CRM</Link><span className="ml-2 text-muted-foreground">CRM access required</span></p>}
             <div className="grid gap-4 sm:grid-cols-2">
               <div className="space-y-2"><Label>List / task status</Label><Select disabled={!canEdit || saving} value={editedCard.list_id || liveCard.list_id} onValueChange={(value) => editField("list_id", value)}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent>{lists.map((list) => <SelectItem key={list.id} value={list.id}>{list.name}</SelectItem>)}</SelectContent></Select></div>
               <div className="space-y-2"><Label>Priority</Label><Select disabled={!canEdit || saving} value={editedCard.priority || "none"} onValueChange={(value) => editField("priority", value)}><SelectTrigger data-testid="select-priority"><SelectValue /></SelectTrigger><SelectContent>{["none", "low", "medium", "high", "urgent"].map((priority) => <SelectItem key={priority} value={priority}>{priority}</SelectItem>)}</SelectContent></Select></div>

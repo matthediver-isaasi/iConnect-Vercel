@@ -5,6 +5,7 @@ import { useState, useEffect, useMemo } from "react";
 import { supabase } from "@/api/supabaseClient";
 import { Loader2, ArrowLeft, User, Pencil, Save, X, Building2, Mail, Smartphone, PhoneCall, Briefcase, Shield, CalendarDays, LogIn, Users, Globe, ClipboardList, FolderTree, Trophy, Award, StickyNote, Plus, Search, MessageSquare, Trash2, ChevronLeft, ChevronRight, Key, Copy, Check, UserCheck, LayoutGrid, ChevronDown, ChevronUp, ExternalLink, AlertTriangle, Wallet, Settings2, Tag, Lock, ClipboardCheck, Eye, GitMerge } from "lucide-react";
 import MemberEmails from "@/components/MemberEmails";
+import MemberMeetings from "@/components/meetings/MemberMeetings";
 import { MemberDocumentUpload, MemberNoteDocuments } from "@/components/MemberNoteDocuments";
 import MemberActivityTimeline from "@/components/MemberActivityTimeline";
 import MemberMembershipTab from "@/components/MemberMembershipTab";
@@ -2774,11 +2775,19 @@ export default function MemberDetail() {
         {/* Communications Tab */}
         <TabsContent value="communications" className="space-y-6">
           {member.id && (
-            <MemberEmails 
-              memberId={member.id}
-              memberEmail={member.email}
-              memberName={`${member.first_name || ''} ${member.last_name || ''}`.trim() || member.email}
-            />
+            <>
+              <MemberEmails
+                memberId={member.id}
+                memberEmail={member.email}
+                memberName={`${member.first_name || ''} ${member.last_name || ''}`.trim() || member.email}
+              />
+              <MemberMeetings
+                key={`${member.tenant_id || ''}:${member.id}`}
+                memberId={member.id}
+                tenantId={member.tenant_id}
+                memberName={`${member.first_name || ''} ${member.last_name || ''}`.trim() || member.email}
+              />
+            </>
           )}
         </TabsContent>
 

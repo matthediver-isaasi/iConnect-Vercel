@@ -335,6 +335,7 @@ change the job's response or retry behaviour.
 Preferred communication style: Simple, everyday language.
 
 ## Pointers
+-   **Manual CRM meetings:** `docs/member-meetings-rollout.md`; install only the separately approved `202712280001_member_meetings.sql`, never replay history. Staff CRM only; recorder is not an automatic attendee; Projects conversion never shares private notes or grants attendee board access. Isolated checks: `npm run test:member-meetings` and `npm run test:member-meetings:browser`.
 - **Catalogue identifier visibility and duplication:** DEST migration status and isolated/live verification boundaries are in `docs/sales-catalogue-visibility-rollout.md`. Settings changes share one scoped discovery/version; preserve installed settings RPC fields during merges.
 -   **React:** `https://react.dev/` · **Tailwind:** `https://tailwindcss.com/docs` · **Drizzle:** `https://orm.drizzle.team/docs/overview`
 -   **Vercel Functions:** `https://vercel.com/docs/functions/overview` · **Supabase:** `https://supabase.com/docs`
