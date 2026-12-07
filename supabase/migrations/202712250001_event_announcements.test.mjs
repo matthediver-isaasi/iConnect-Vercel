@@ -6,6 +6,7 @@ import { spawnSync } from 'node:child_process';
 import path from 'node:path';
 import pg from 'pg';
 import { createLocalPostgresHarness } from '../../scripts/test-support/local-postgres-harness.mjs';
+import { createAnnouncementsHandler } from '../../api/_lib/eventAnnouncementsApi.js';
 
 const T = '10000000-0000-4000-8000-000000000001', T2 = '10000000-0000-4000-8000-000000000002';
 const E = '20000000-0000-4000-8000-000000000001', E2 = '20000000-0000-4000-8000-000000000002';
@@ -76,6 +77,50 @@ test('announcement PostgreSQL: ownership, atomic publication, revisions, outbox 
     await db.query("INSERT INTO role(tenant_id,name,excluded_features) VALUES($1,'New role','{}')", [T]);
     assert.equal((await db.query("SELECT count(*)::int n FROM role WHERE excluded_features @> ARRAY['events.announcements']")).rows[0].n, 2);
     assert.deepEqual(await call('device', { installationId: installation }), { pushEnabled: false });
+    // Real API -> disposable SQL resolver -> publication -> own inbox/read,
+    // before any device exists. Nothing reaches a hosted database or provider.
+    await db.query(`INSERT INTO complex_event_booking(tenant_id,event_id,status,attendee_email) VALUES
+      ($1,$2,'confirmed',' Delegate@Example.invalid '),
+      ($1,$2,'confirmed',''),($1,$2,'confirmed',NULL),
+      ($1,$2,'pending','pending@example.invalid'),($1,$2,'cancelled','cancelled@example.invalid'),
+      ($3,$2,'confirmed','foreign@example.invalid')`, [T, E, T2]);
+    await db.query('INSERT INTO complex_event VALUES($1,$2,$3)', [E2, T, 'Empty complex fixture']);
+    const actor = { scope: { tenantId: T, userId: M }, memberId: M, email: 'delegate@example.invalid',
+      viewer: {}, sessionHash: digest(sid), canSend: true };
+    const adapter = { rpc: async (_name, args) => {
+      const result = await db.query('SELECT event_announcement_store($1,$2,$3,$4,$5,$6,$7) result',
+        [args.p_action, args.p_tenant, args.p_user, args.p_member, args.p_email, args.p_session_hash, args.p_data]);
+      return { data: result.rows[0].result, error: null };
+    } };
+    const request = async (mobile, method, input, identity = actor) => {
+      const res = { setHeader() {}, status(code) { this.code = code; return this; }, json(value) { this.body = value; } };
+      await createAnnouncementsHandler({ mobile, db: adapter, identity: async () => identity,
+        env: { SESSION_SECRET: 'synthetic-isolated-signing-key' } })({
+        method, headers: { 'content-type': 'application/json' }, ...(method === 'GET' ? { query: input } : { body: input }),
+      }, res);
+      assert.equal(res.code, 200);
+      return res.body.data;
+    };
+    for (const eventType of ['simple', 'complex']) {
+      const draft = { ...publication(), eventType };
+      const preview = await request(false, 'POST', { action: 'preview', ...draft });
+      assert.equal(preview.eligibleDelegates, 1, 'confirmed normalized attendee only; no devices, duplicates, blank, cancelled, pending or foreign rows');
+      assert.equal(preview.optedInDevices, 0);
+      const sent = await request(false, 'POST', { action: 'publish', ...draft, previewKey: preview.previewKey });
+      assert.equal(sent.counts.eligibleDelegates, 1);
+      assert.equal(sent.counts.queued, 0);
+      const own = await request(true, 'GET', { action: 'list' });
+      assert.equal(own.items[0].id, sent.announcementId);
+      assert.equal(own.unreadCount, 1);
+      assert.equal((await request(true, 'GET', { action: 'list' },
+        { ...actor, email: 'purchaser-only@example.invalid' })).items.length, 0);
+      await request(true, 'POST', { action: 'read', announcementId: sent.announcementId });
+      assert.equal((await request(true, 'GET', { action: 'list' })).unreadCount, 0);
+      await db.query('DELETE FROM event_announcement WHERE id=$1', [sent.announcementId]);
+    }
+    const empty = await request(false, 'POST', { action: 'preview', ...publication(), eventType: 'complex', eventId: E2 });
+    assert.equal(empty.eligibleDelegates, 0);
+    assert.equal(empty.optedInDevices, 0);
     assert.deepEqual(await register(1), { pushEnabled: true });
     assert.deepEqual(await register(1), { pushEnabled: true });
     await assert.rejects(register(1, { expoPushToken: 'ExpoPushToken[another-synthetic-token]' }), { code: 'PT409' });

@@ -118,6 +118,38 @@ test('device ownership derives from session; disabled push never registers a dev
   assert.equal((await api('unregister-device', { method: 'POST', fields })).statusCode, 200, 'disable remains possible when push flag is off');
   assert.equal((await api('register-device', { method: 'POST', fields, variables: enabledEnv, actor: { ...identity, session: { data: {} } } })).statusCode, 403);
 });
+
+test('inbox-only previews preserve populated and true-zero audiences; malformed counts fail closed', async () => {
+  for (const eventType of ['simple', 'complex']) {
+    const fields = { eventType, eventId: E, title: 'Inbox notice', body: 'Main entrance.', publicationId: randomUUID() };
+    for (const eligibleDelegates of [0, 12]) {
+      const rpc = a => a === 'ready' ? { ready: true, pushWorkerReady: false } : a === 'preview'
+        ? { eligibleDelegates, optedInDevices: 0, fingerprint: 'confirmed-identities' }
+        : a === 'replay' ? null : { announcementId: A, counts: { eligibleDelegates, optedInDevices: 0, queued: 0 } };
+      const preview = await api('preview', { mobile: false, method: 'POST', fields, rpc });
+      assert.equal(preview.statusCode, 200);
+      assert.equal(preview.body.data.eligibleDelegates, eligibleDelegates);
+      assert.equal(preview.calls.at(-1).p_data.applicationId, '');
+      const sent = await api('publish', { mobile: false, method: 'POST', fields: { ...fields, previewKey: preview.body.data.previewKey }, rpc });
+      assert.equal(sent.statusCode, 200);
+      assert.equal(sent.body.data.counts.queued, 0);
+      const denied = await api('publish', { mobile: false, method: 'POST', fields: { ...fields, previewKey: preview.body.data.previewKey },
+        actor: { ...identity, canSend: false }, rpc });
+      assert.equal(denied.statusCode, 403);
+      assert.equal(denied.calls.some(c => c.p_action === 'publish' || c.p_action === 'replay'), false);
+    }
+    for (const audience of [null, {}, { eligibleDelegates: -1, optedInDevices: 0, fingerprint: 'x' },
+      { eligibleDelegates: '12', optedInDevices: 0, fingerprint: 'x' },
+      { eligibleDelegates: 12, optedInDevices: -1, fingerprint: 'x' },
+      { eligibleDelegates: 12, optedInDevices: 1, fingerprint: 'x' },
+      { eligibleDelegates: 12, optedInDevices: 0, fingerprint: '' }]) {
+      const result = await api('preview', { mobile: false, method: 'POST', fields,
+        rpc: a => a === 'ready' ? { ready: true } : audience });
+      assert.equal(result.statusCode, 503);
+      assert.equal(result.body.data, undefined);
+    }
+  }
+});
 test('ordinary team/Desk status does not confer sender permission', async () => {
   const db = { from: () => { throw new Error('team without a role must not discover a grant by default'); } };
   const result = await announcementIdentity({}, { db,

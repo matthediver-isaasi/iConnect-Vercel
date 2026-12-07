@@ -69,6 +69,8 @@ export default function EventAnnouncements() {
   const [body, setBody] = useState("");
   const [preview, setPreview] = useState(null);
   const [previewLoading, setPreviewLoading] = useState(false);
+  const [previewError, setPreviewError] = useState("");
+  const [previewExpired, setPreviewExpired] = useState(false);
   const [publishBusy, setPublishBusy] = useState(false);
   const [attempt, setAttempt] = useState(null);
   const [pageError, setPageError] = useState("");
@@ -85,6 +87,7 @@ export default function EventAnnouncements() {
   attemptRef.current = attempt;
   const publishLock = useRef(false);
   const publicationIdRef = useRef("");
+  const previewGeneration = useRef(0);
 
   const get = useCallback(async (action, values = {}) => {
     const params = new URLSearchParams({ action });
@@ -196,13 +199,23 @@ export default function EventAnnouncements() {
 
   const contentValid = title.trim().length >= 1 && title.trim().length <= 160 && body.trim().length >= 1 && body.trim().length <= 4000;
   const currentSignature = `${ScopeKey(selectedEvent)}\n${title.trim()}\n${body.trim()}`;
-  const previewIsCurrent = preview?.signature === currentSignature;
+  const previewIsCurrent = preview?.signature === currentSignature && !previewExpired;
   const counts = previewIsCurrent ? preview : null;
+  useEffect(() => {
+    if (!preview) return undefined;
+    const timer = window.setTimeout(() => {
+      setPreviewExpired(true);
+      setConfirmReady(false);
+    }, Math.max(0, Date.parse(preview.expiresAt) - Date.now()));
+    return () => window.clearTimeout(timer);
+  }, [preview]);
   const setCopy = (nextTitle, nextBody) => {
     if (attempt) return;
     setTitle(nextTitle);
     setBody(nextBody);
     setPreview(null);
+    previewGeneration.current++;
+    setPreviewError("");
     publicationIdRef.current = "";
     setConfirmReady(false);
     setPageError("");
@@ -211,8 +224,13 @@ export default function EventAnnouncements() {
   const requestPreview = async (requestedPublicationId) => {
     if (!selectedEvent || !contentValid || previewLoading || attempt) return;
     setPreviewLoading(true);
+    setPreview(null);
+    setConfirmReady(false);
+    setPreviewError("");
     setPageError("");
     const signature = currentSignature;
+    const generation = ++previewGeneration.current;
+    const requestedScope = ScopeKey(selectedEvent);
     try {
       const publicationId = requestedPublicationId || publicationIdRef.current || createPublicationId();
       publicationIdRef.current = publicationId;
@@ -224,18 +242,28 @@ export default function EventAnnouncements() {
         body: body.trim(),
         publicationId,
       });
-      if (!result?.previewKey) throw new Error("The preview response was incomplete. Nothing has been sent.");
-      if (scopeRef.current !== ScopeKey(selectedEvent)) return;
+      if (scopeRef.current !== requestedScope || generation !== previewGeneration.current) return;
+      if (typeof result?.previewKey !== "string" || !result.previewKey ||
+          !Number.isSafeInteger(result.eligibleDelegates) || result.eligibleDelegates < 0 ||
+          !Number.isSafeInteger(result.optedInDevices) || result.optedInDevices < 0 ||
+          !Number.isFinite(Date.parse(result.expiresAt)) || Date.parse(result.expiresAt) <= Date.now()) {
+        throw new Error("The audience preview response was incomplete or expired.");
+      }
+      setPreviewExpired(false);
       setPreview({ ...result, publicationId, signature });
       setConfirmReady(false);
     } catch (error) {
-      setPageError(`${error?.message || "The audience preview could not be created."} Nothing has been sent.`);
+      if (scopeRef.current !== requestedScope || generation !== previewGeneration.current) return;
+      setPreviewError(`${error?.message || "The audience preview could not be created."} Nothing has been sent.`);
+      if ([401, 403].includes(statusOf(error))) setCapability("denied");
     } finally {
-      setPreviewLoading(false);
+      if (generation === previewGeneration.current) setPreviewLoading(false);
     }
   };
 
   const publish = async (existingAttempt = null) => {
+    if (!existingAttempt && (!previewIsCurrent || !confirmReady || !contentValid ||
+        Date.parse(preview.expiresAt) <= Date.now() || previewLoading)) return;
     const active = existingAttempt || {
       eventType: selectedEvent.type,
       eventId: selectedEvent.id,
@@ -271,7 +299,9 @@ export default function EventAnnouncements() {
       setConfirmReady(false);
       setPageError("");
       await loadHistory();
-      setPageError("Published to eligible event inboxes; opted-in device notifications queued. Provider acceptance, delivery and read status are separate.");
+      setPageError(Number(result.counts?.queued) > 0
+        ? "Published to eligible event inboxes; opted-in device notifications queued. Provider acceptance, delivery and read status are separate."
+        : "Published to eligible event inboxes. No push notifications were queued. Delegates can see announcements in the app; in-app alerts appear only while it is open and active.");
     } catch (error) {
       const code = error?.code || error?.body?.code || error?.response?.data?.code;
       const message = error?.message || "The publish request did not complete.";
@@ -297,6 +327,9 @@ export default function EventAnnouncements() {
   const selectEvent = event => {
     if (attemptRef.current) return;
     setSelectedEvent(event);
+    previewGeneration.current++;
+    setPreviewLoading(false);
+    setPreviewError("");
     setPreview(null);
     publicationIdRef.current = "";
     setConfirmReady(false);
@@ -328,7 +361,7 @@ export default function EventAnnouncements() {
           <div>
             <p className="text-xs font-semibold uppercase tracking-[0.16em] text-muted-foreground">Event operations</p>
             <h1 className="mt-1 text-2xl font-semibold tracking-tight sm:text-3xl">Announcements</h1>
-            <p className="mt-1 max-w-2xl text-sm text-muted-foreground">Publish to eligible delegates’ app inboxes, with optional alerts to opted-in devices. Review the audience and message before every send.</p>
+            <p className="mt-1 max-w-2xl text-sm text-muted-foreground">Publish to eligible delegates’ app inboxes. In-app alerts appear while the app is open and active. Review the audience and message before every send.</p>
           </div>
         </div>
         <Button type="button" variant="outline" size="sm" onClick={() => { loadEvents(); loadHistory(); }} disabled={eventsLoading || historyState === "loading"}>
@@ -343,14 +376,14 @@ export default function EventAnnouncements() {
         </div>
         <div className="rounded-xl border border-primary/25 bg-primary/[0.045] p-4">
           <div className="flex items-center gap-2 text-sm font-semibold text-primary"><span className="grid h-8 w-8 place-items-center rounded-lg bg-primary/10"><Smartphone className="h-4 w-4" /></span>Event announcement</div>
-          <p className="mt-2 text-sm text-muted-foreground">An event-wide app announcement for eligible delegates. Only opted-in devices receive a push alert. Publication cannot be undone.</p>
+          <p className="mt-2 text-sm text-muted-foreground">An event-wide inbox announcement for eligible delegates. In-app alerts do not require push notifications. Publication cannot be undone.</p>
         </div>
       </section>
 
       {capabilities?.pushRegistrationV1 === false && (
         <div role="status" className="mb-6 flex items-start gap-3 rounded-lg border border-border bg-muted/45 p-4">
           <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground" />
-          <p className="text-sm"><strong>Inbox-only mode.</strong> Push registration is not enabled, so no push-device audience is available for announcements.</p>
+          <p className="text-sm"><strong>Inbox-only mode.</strong> You can publish without push configuration. Delegate eligibility is independent of registered devices. No background push notifications will be sent.</p>
         </div>
       )}
 
@@ -368,7 +401,7 @@ export default function EventAnnouncements() {
                 <select id="announcement-event" value={selectedEvent ? `${selectedEvent.type}:${selectedEvent.id}` : ""} onChange={e => {
                   const event = events.find(row => `${row.type}:${row.id}` === e.target.value);
                   if (event) selectEvent(event);
-                }} disabled={!!attempt || previewLoading || !events.length}
+                }} disabled={!!attempt || !events.length}
                   className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-60">
                   <option value="" disabled>{events.length ? "Choose an event" : "No events available"}</option>
                   {events.map(event => <option key={`${event.type}:${event.id}`} value={`${event.type}:${event.id}`}>{event.title || "Untitled event"} · {event.type === "complex" ? "Complex" : "Simple"}</option>)}
@@ -391,6 +424,8 @@ export default function EventAnnouncements() {
                 <div className="flex items-start gap-2"><AlertCircle className={`mt-0.5 h-4 w-4 shrink-0 ${attempt ? "text-destructive" : "text-emerald-700"}`} /><p>{pageError}</p></div>
               </div>
             )}
+            {previewError && <ErrorNotice onRetry={() => requestPreview()}>{previewError}</ErrorNotice>}
+            {previewExpired && preview && <p role="status" className="text-sm text-muted-foreground">The audience preview expired. Preview again before sending.</p>}
             {attempt ? (
               <div className="rounded-lg border border-amber-600/25 bg-amber-500/[0.06] p-4">
                 <p className="text-sm font-semibold">Resolve this send attempt</p>
@@ -403,22 +438,22 @@ export default function EventAnnouncements() {
                   <div className="rounded-lg border border-primary/20 bg-primary/[0.035] p-4" aria-live="polite">
                     <div className="flex items-center gap-2 text-sm font-semibold"><Check className="h-4 w-4 text-primary" />Audience preview</div>
                     <div className="mt-3 grid grid-cols-2 gap-2">
-                      <Count label="Eligible delegates" value={counts.eligibleDelegates} note="People eligible for this event" />
-                      <Count label="Opted-in devices" value={counts.optedInDevices} note="Push endpoints with opt-in" />
+                      <Count label="Eligible delegates" value={counts.eligibleDelegates} note="Distinct attendee emails on confirmed bookings for this event" />
+                      <Count label="Opted-in devices" value={counts.optedInDevices} note="Optional push endpoints; not required for inbox access" />
                     </div>
+                    {counts.eligibleDelegates === 0 && <p className="mt-3 text-sm">No eligible delegates were found for this event. Only confirmed bookings with a non-blank attendee email count; purchasers, pending or cancelled bookings and other events are not included. Registered devices do not affect this count.</p>}
                     {counts.expiresAt && <p className="mt-2 flex items-center gap-1.5 text-xs text-muted-foreground"><Clock3 className="h-3.5 w-3.5" />Preview expires {new Date(counts.expiresAt).toLocaleString()}</p>}
                     <label className="mt-4 flex cursor-pointer items-start gap-2 text-sm">
                       <input type="checkbox" className="mt-0.5 h-4 w-4 accent-primary" checked={confirmReady} onChange={e => setConfirmReady(e.target.checked)} />
                       <span>I reviewed the event, message, and audience. I understand this is a broadcast and cannot be recalled.</span>
                     </label>
                     <div className="mt-4 flex flex-wrap gap-2">
-                      <Button type="button" onClick={() => publish()} disabled={!confirmReady || !previewIsCurrent || publishBusy || capabilities?.pushRegistrationV1 === false}>
+                      <Button type="button" onClick={() => publish()} disabled={!confirmReady || !previewIsCurrent || previewLoading || publishBusy || capabilities?.canSend !== true || capabilities?.eventAnnouncementsV1 !== true}>
                         <Send className="mr-2 h-4 w-4" />Send announcement
                       </Button>
                       <Button type="button" variant="outline" onClick={() => requestPreview(preview.publicationId)} disabled={previewLoading || publishBusy}><RefreshCw className={`mr-2 h-4 w-4 ${previewLoading ? "animate-spin" : ""}`} />Refresh preview</Button>
                       <Button type="button" variant="ghost" onClick={() => { setPreview(null); setConfirmReady(false); }} disabled={previewLoading}>Discard preview</Button>
                     </div>
-                    {capabilities?.pushRegistrationV1 === false && <p className="mt-2 text-xs text-muted-foreground">Sending is disabled while push registration is not available.</p>}
                   </div>
                 ) : (
                   <Button type="button" onClick={() => requestPreview()} disabled={!selectedEvent || !contentValid || previewLoading || capabilities?.canSend !== true || capabilities?.eventAnnouncementsV1 !== true}>

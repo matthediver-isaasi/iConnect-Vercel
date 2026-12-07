@@ -1,5 +1,68 @@
 # Event announcements and optional Expo push
 
+## Audience preview investigation and inbox-only correction
+
+Read-only DEST checks on 2026-12-07 identified the exact
+**BNMS Annual Spring Meeting 2027** complex parent:
+`ba772caf-b747-49ce-9f72-730a8ac23cc6`, tenant
+`ff2df806-b321-4254-b651-3af11fccf1db`.
+The composer event list uses `complex_event.id` unchanged as `eventId`, with
+`eventType: "complex"`; it does not map track names to the parent.
+
+Evidence at the time of inspection (no attendee details retrieved):
+
+| Parent/event | Confirmed | Other bookings | Eligible identities |
+| --- | ---: | ---: | ---: |
+| Exact complex parent above | 0 | 0 | 0 |
+| Similarly named complex “track” and “tracks” parents | 0 | 0 | 0 |
+| Separate simple “DEFUNCT” event | 3 | 1 cancelled | Not this audience |
+
+The grouped complex-booking query checked status, nonblank attendee-email
+presence and distinct normalized emails under the tenant/parent join. An
+additional event-ID-only query found no complex bookings under another tenant,
+and no simple bookings stored against the exact complex parent's ID. The
+installed `event_announcement_audience` returned `eligibleDelegates: 0` and
+`optedInDevices: 0` with an empty application ID. Installed function-body MD5s
+matched the retained migration source: emails
+`44721d55189e91bb9d0022459e8f321e`, audience
+`6e65b1e67e8bfbbf87b2d07c889813ed`.
+This establishes a genuinely empty audience in the inspected database, not a
+push-dependent counting defect. No resolver change or new migration is needed.
+Do not include bookings from the defunct simple event to inflate this count.
+
+No authenticated hosted sender session was available. The user's actual
+selected URL, session tenant, authenticated preview request/response and deployed
+web/API revision were **not** independently captured. The exact title identifies
+the database parent, not proof of the browser's selection. A hosted mismatch
+after rollout requires checking those four values before changing eligibility.
+
+The web composer now permits inbox-only publication independently of
+`pushRegistrationV1`. Schema readiness, explicit sending authority, valid draft,
+current five-minute preview, audience fingerprint and deliberate acknowledgement
+remain mandatory. Zero audiences explain the confirmed-attendee rule; unavailable
+or malformed results show a retryable error, not successful zero counts. Event
+switches retire pending previews, including switching away and back to the same
+parent. Refreshing invalidates the old preview and acknowledgement; expired
+previews cannot send. Success text reports no queued push when none were queued.
+
+Verification for this correction uses the actual component with intercepted
+API fixtures and the actual API handlers against disposable PostgreSQL. It covers
+simple/complex confirmed attendees without devices, normalized-email duplicates,
+blank emails, pending/cancelled and foreign-tenant exclusion, true zero, malformed
+results, request races, expiry and revoked sender permission. The isolated
+preview → publish → own inbox → read flow creates no provider deliveries.
+No hosted sends, role grants, booking writes, migration installation, deployment
+or native-project changes were performed.
+
+Correction checks passed: **40** named `event-announcements` checks and **10**
+actual-component browser checks, including the 390px layout. `git diff --check`
+also passed. The application workflow restarted and serves port 5000, but the
+unauthenticated full-app screenshot encountered a `Maximum call stack size
+exceeded` development overlay with no useful stack. The isolated composer
+rendered correctly with no browser errors. Full-app/signed-in visual verification
+is therefore still limited; the passing fixture is not a claim that the hosted
+application was verified.
+
 ## Foreground-only mobile delivery
 
 The current native implementation scope excludes push, background fetch and

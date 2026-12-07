@@ -64,7 +64,7 @@ function fixture(overrides = {}) {
       { id: EVENT_B, title: "Research Assembly", type: "complex", start_date: "2099-06-02T10:00:00Z", location: "Auckland" },
     ],
     items: [],
-    preview: { previewKey: "preview-key-fixture", eligibleDelegates: 42, optedInDevices: 31, expiresAt: "2099-05-18T08:30:00Z" },
+    preview: { previewKey: "preview-key-fixture", eligibleDelegates: 42, optedInDevices: 31, expiresAt: new Date(Date.now() + 300000).toISOString() },
     publishFailuresRemaining: 0,
     publishStatus: 201,
     ...overrides,
@@ -99,6 +99,8 @@ async function mount(t, state, url = `/EventAnnouncements?eventType=simple&event
       if (action === "history") return route.fulfill({ json: { data: { items: state.items } } });
     }
     if (request.method() === "POST" && action === "preview") {
+      if (state.previewHandler) return state.previewHandler(route, body);
+      if (state.previewStatus) return route.fulfill({ status: state.previewStatus, json: { error: "Audience temporarily unavailable" } });
       return route.fulfill({ json: { data: state.preview } });
     }
     if (request.method() === "POST" && action === "publish") {
@@ -114,7 +116,9 @@ async function mount(t, state, url = `/EventAnnouncements?eventType=simple&event
         title: body.title,
         body: body.body,
         publishedAt: "2099-05-18T08:00:00Z",
-        counts: { eligibleDelegates: 42, optedInDevices: 31, queued: 31, accepted: 29, failed: 2, cancelled: 1, read: 4, unknown: 0 },
+        counts: state.capabilities.pushRegistrationV1
+          ? { eligibleDelegates: 42, optedInDevices: 31, queued: 31, accepted: 29, failed: 2, cancelled: 1, read: 4, unknown: 0 }
+          : { eligibleDelegates: state.preview.eligibleDelegates, optedInDevices: 0, queued: 0, accepted: 0, failed: 0, read: 0, unknown: 0 },
       }];
       return route.fulfill({ status: 201, json: { data: { announcementId: "announcement-fixture", counts: state.items[0].counts, replayed: false } } });
     }
@@ -208,4 +212,102 @@ test("unsupported event announcement capability gate", async t => {
   await page.getByRole("alert").getByText(/Event announcements are not enabled/).waitFor();
   assert.equal(calls.some(call => call.action === "events"), false);
   assert.equal(await page.getByRole("button", { name: "Send announcement" }).count(), 0);
+});
+
+async function compose(page) {
+  await page.getByLabel("Title", { exact: true }).fill("Room update");
+  await page.getByLabel("Message", { exact: true }).fill("Please use the main entrance.");
+}
+
+test("simple and complex confirmed audiences can publish inbox-only without device configuration", async t => {
+  for (const [type, id] of [["simple", EVENT_A], ["complex", EVENT_B]]) {
+    const state = fixture({ capabilities: { canSend: true, eventAnnouncementsV1: true, pushRegistrationV1: false },
+      preview: { ...fixture().preview, previewKey: "inbox-only", eligibleDelegates: 12, optedInDevices: 0 } });
+    const { page, calls } = await mount(t, state, `/EventAnnouncements?eventType=${type}&eventId=${id}`);
+    await compose(page);
+    await page.getByRole("button", { name: "Preview audience" }).click();
+    await page.getByText("12", { exact: true }).waitFor();
+    assert.equal(await page.getByRole("button", { name: "Send announcement" }).isDisabled(), true);
+    await page.getByLabel(/I reviewed the event/).check();
+    await page.getByRole("button", { name: "Send announcement" }).click();
+    await page.getByText(/Published to eligible event inboxes. No push notifications were queued/).waitFor();
+    assert.equal(calls.find(c => c.action === "preview").body.eventId, id);
+    assert.equal(calls.find(c => c.action === "publish").body.eventType, type);
+    assert.equal(await page.getByText(/device notifications queued/).count(), 0);
+  }
+});
+
+test("true zero explains confirmed attendee ownership without substituting registrants or devices", async t => {
+  const state = fixture({ preview: { ...fixture().preview, previewKey: "empty", eligibleDelegates: 0, optedInDevices: 0 } });
+  const { page } = await mount(t, state);
+  await compose(page);
+  await page.getByRole("button", { name: "Preview audience" }).click();
+  await page.getByText(/No eligible delegates were found/).waitFor();
+  assert.match(await page.getByText("Eligible delegates", { exact: true }).locator("..").innerText(), /^0\n/);
+  assert.match(await page.getByText("Opted-in devices", { exact: true }).locator("..").innerText(), /^0\n/);
+});
+
+test("malformed and unavailable previews fail visibly and can be retried without a successful zero", async t => {
+  const state = fixture();
+  const { page, calls } = await mount(t, state);
+  await compose(page);
+  for (const preview of [
+    { previewKey: "bad" },
+    { ...fixture().preview, eligibleDelegates: -1 },
+    { ...fixture().preview, optedInDevices: "0" },
+    { ...fixture().preview, expiresAt: "invalid" },
+    { ...fixture().preview, expiresAt: "2000-01-01" },
+  ]) {
+    state.preview = preview;
+    await page.getByRole("button", { name: "Preview audience" }).click();
+    await page.getByRole("alert").getByText(/incomplete or expired/).waitFor();
+    assert.equal(await page.getByText("Audience preview", { exact: true }).count(), 0);
+    assert.equal(await page.getByRole("button", { name: "Send announcement" }).count(), 0);
+  }
+  state.previewStatus = 503;
+  await page.getByRole("button", { name: "Retry", exact: true }).click();
+  await page.getByRole("alert").getByText(/Audience temporarily unavailable/).waitFor();
+  state.previewStatus = 0; state.preview = fixture().preview;
+  await page.getByRole("button", { name: "Retry", exact: true }).click();
+  await page.getByText("Audience preview", { exact: true }).waitFor();
+  assert.equal(calls.some(c => c.action === "publish"), false);
+});
+
+test("a delayed preview cannot restore counts after switching events, even back to the same event", async t => {
+  let release, started;
+  const pending = new Promise(resolve => { started = resolve; });
+  const state = fixture({ previewHandler: async route => {
+    started();
+    await new Promise(resolve => { release = resolve; });
+    await route.fulfill({ json: { data: fixture().preview } });
+  } });
+  const { page } = await mount(t, state);
+  await compose(page);
+  await page.getByRole("button", { name: "Preview audience" }).click();
+  await pending;
+  await page.getByLabel("Event", { exact: true }).selectOption(`complex:${EVENT_B}`);
+  await page.getByLabel("Event", { exact: true }).selectOption(`simple:${EVENT_A}`);
+  release();
+  await page.getByRole("button", { name: "Preview audience" }).waitFor();
+  await page.waitForTimeout(150);
+  assert.equal(await page.getByText("Audience preview", { exact: true }).count(), 0);
+  assert.equal(await page.getByText("42", { exact: true }).count(), 0);
+});
+
+test("expiry removes send authority and permission revocation denies publication", async t => {
+  const state = fixture();
+  const { page, calls } = await mount(t, state);
+  await compose(page);
+  state.preview.expiresAt = new Date(Date.now() + 2000).toISOString();
+  await page.getByRole("button", { name: "Preview audience" }).click();
+  await page.getByLabel(/I reviewed the event/).check();
+  await page.getByText(/The audience preview expired/).waitFor();
+  assert.equal(await page.getByRole("button", { name: "Send announcement" }).count(), 0);
+  state.preview.expiresAt = fixture().preview.expiresAt;
+  await page.getByRole("button", { name: "Preview audience" }).click();
+  await page.getByLabel(/I reviewed the event/).check();
+  state.publishStatus = 403;
+  await page.getByRole("button", { name: "Send announcement" }).click();
+  await page.getByRole("alert").getByText(/Dedicated event-announcement sending permission/).waitFor();
+  assert.equal(calls.filter(c => c.action === "publish").length, 1);
 });

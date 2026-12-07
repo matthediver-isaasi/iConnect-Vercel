@@ -8,6 +8,13 @@ fetch or OS/local notifications for this task.** No new database migration is
 required. The native app is a separate project: this repository supplies the
 backend contract and a portable controller, not a completed native screen.
 
+Web senders can publish inbox-only with `pushRegistrationV1: false`; this flag
+does not change confirmed-attendee eligibility or inbox list/detail/read access.
+The web preview counts distinct normalized attendee emails on confirmed bookings,
+not app installations, purchasers or all registrants. No registered device or
+push setup is needed. This correction changes no native contract or build scope:
+alerts remain foreground-only and no OS/background notifications are authorised.
+
 Copy **`shared/announcementInbox.js`** and its tests
 **`shared/announcementInbox.test.mjs`** into the mobile project. The ES module
 has no Node, Expo, React or Supabase dependencies. Its injected request adapter

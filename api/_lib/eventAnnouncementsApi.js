@@ -61,7 +61,9 @@ export function createAnnouncementsHandler({ mobile = false, ...defaults } = {})
         }
         const audience = await announcementRpc(deps.db, 'preview', identity, payload);
         if (!audience || !Number.isSafeInteger(audience.eligibleDelegates) || !Number.isSafeInteger(audience.optedInDevices) ||
-            typeof audience.fingerprint !== 'string') throw unavailable();
+            audience.eligibleDelegates < 0 || audience.optedInDevices < 0 ||
+            typeof audience.fingerprint !== 'string' || !audience.fingerprint.trim() ||
+            (!pushReady && audience.optedInDevices !== 0)) throw unavailable();
         const expires = now + 300000;
         return respond({ eligibleDelegates: audience.eligibleDelegates, optedInDevices: audience.optedInDevices,
           expiresAt: new Date(expires).toISOString(),
