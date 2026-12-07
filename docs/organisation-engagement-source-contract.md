@@ -132,6 +132,15 @@ tenant without separate approval. Missing function/table/column errors return
 `not_recorded` with this setup explanation, not successful zeros; other failures
 return `error` and support retry.
 
+**DEST installation:** owner-approved installation completed on 2026-12-07
+with Manual Member Meetings as managed migration `20261207184928`
+(`member_meetings_and_organisation_communications`). All three reporting
+indexes are valid and ready; the read function matches source and is executable
+only by the service role among application roles. No tracking or customer data
+was backfilled. Do not replay the source migration or install it through merge
+setup. Matching application deployment and authenticated tenant acceptance
+remain separate. See [installation evidence](crm-meetings-communications-dest-installation.md).
+
 **Verification boundary:** `organisationCommunications.postgres.test.mjs`
 executes the real migration/read function twice in disposable PostgreSQL,
 tests service/browser grants, more than 1,000 recipients, 104 campaigns,

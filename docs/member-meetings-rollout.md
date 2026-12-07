@@ -6,17 +6,21 @@ This change extends the existing staff CRM member Communications tab for every
 tenant. It does not introduce member self-service, calendar invitations, event
 registrations, provider calls, reminders or automatic email.
 
-**The new migration has not been applied to a hosted database.** Preview and
-Production may share the same destination database; a preview is not isolation.
+**Installed on shared DEST on 2026-12-07 with explicit owner approval**, together
+with Organisation EMS Communications, as managed migration
+`20261207184928` (`member_meetings_and_organisation_communications`).
+See [installation evidence](crm-meetings-communications-dest-installation.md).
+Do not replay this migration. Preview and Production share the destination;
+a preview is not isolation.
 Do not run a historical migration chain, `db:push`, or broad migration replay.
 
-After separate approval, review and install **only**
-`supabase/migrations/202712280001_member_meetings.sql` against the verified target.
+The installed source is
+`supabase/migrations/202712280001_member_meetings.sql`.
 It requires the existing `tenant`, `member` and Projects tables, including card
 activity, and is compatible with the installed creator-Owner board trigger.
 No existing meeting fixtures or customer records need to be written.
 
-Deploy the matching API and frontend together after installation. No new secrets,
+Deploy the matching API and frontend together. No new secrets,
 provider integrations, scheduled jobs or feature grants are required. Until the
 migration exists, meeting reads/saves fail explicitly with a storage-not-ready
 message rather than falsely showing an empty successful history. Emails remain
