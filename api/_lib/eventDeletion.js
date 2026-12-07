@@ -5,7 +5,13 @@
 // Flow per task-700:
 //   1. Mark the event row status='cancelling' so concurrent /api/functions/createBooking
 //      and /api/public/complex-event-booking can hard-fail before charging anyone.
-//   2. Loop every active booking through cancelBookingForEventDeletion:
+//      Registrations bought through an Event Funnel shared checkout are split
+//      out first (Task #6252): each checkout is cancelled as one
+//      allocation-aware operation (eventDeletionSharedCheckout.js), so only
+//      this event's registrations are reversed. Callers must pass `authority`
+//      (request context) because that approval needs an administrator with
+//      cancellation permission; a caller without it is refused up front.
+//   2. Loop every other active booking through cancelBookingForEventDeletion:
 //        refund + credit-note + voucher / training-fund / discount reinstatement
 //        + Zoom unregister + cancellation email (reason='event_deleted').
 //      Each booking gets an auto-approved booking_cancellation_request audit row.
@@ -25,6 +31,17 @@ import {
   CANCELLATION_REASON_EVENT_DELETED,
 } from './bookingCancellation.js';
 import { BOOKING_SOURCE_REGULAR, BOOKING_SOURCE_COMPLEX, normalizeComplexBooking } from './bookingLookup.js';
+import {
+  classifySharedCheckoutBookings,
+  checkSharedCheckoutAuthority,
+  cancelSharedCheckoutRegistrations,
+} from './eventDeletionSharedCheckout.js';
+
+const DETACH_CHUNK = 200;
+
+function emptyResult(extra) {
+  return { totalBookings: 0, succeeded: 0, alreadyCancelled: 0, requiresManualAction: [], failed: [], sharedCheckouts: [], ...extra };
+}
 
 /**
  * @param {object} args
@@ -34,7 +51,9 @@ import { BOOKING_SOURCE_REGULAR, BOOKING_SOURCE_COMPLEX, normalizeComplexBooking
  * @param {string} [args.organiserMessage]
  * @param {string} [args.adminLabel]   used as reviewed_by on the audit row
  * @param {boolean} [args.suppressEmails]
- * @returns {Promise<{success:boolean, status:'deleted'|'partial'|'not_found', event?:object, totalBookings:number, succeeded:number, alreadyCancelled:number, requiresManualAction:Array, failed:Array, cleanupSummary?:object, error?:string}>}
+ * @param {{ctx:object, req:object, hasAdminAccess:Function, hasFeatureAccess:Function}} [args.authority]
+ *   request context for shared-checkout (Event Funnel) cancellation approval.
+ * @returns {Promise<{success:boolean, status:'deleted'|'partial'|'blocked'|'not_found', httpStatus?:number, event?:object, totalBookings:number, succeeded:number, alreadyCancelled:number, requiresManualAction:Array, failed:Array, sharedCheckouts:Array, cleanupSummary?:object, error?:string}>}
  */
 export async function deleteEventWithCancellations({
   eventId,
@@ -43,9 +62,10 @@ export async function deleteEventWithCancellations({
   organiserMessage = null,
   adminLabel = 'Admin',
   suppressEmails = false,
+  authority = null,
 }) {
   if (!eventId || !tenantId) {
-    return { success: false, status: 'not_found', error: 'eventId and tenantId required', totalBookings: 0, succeeded: 0, alreadyCancelled: 0, requiresManualAction: [], failed: [] };
+    return emptyResult({ success: false, status: 'not_found', error: 'eventId and tenantId required' });
   }
 
   const isComplex = eventTable === 'complex_event';
@@ -60,10 +80,50 @@ export async function deleteEventWithCancellations({
     .eq('tenant_id', tenantId)
     .maybeSingle();
   if (evErr || !event) {
-    return { success: false, status: 'not_found', error: 'Event not found', totalBookings: 0, succeeded: 0, alreadyCancelled: 0, requiresManualAction: [], failed: [] };
+    return emptyResult({ success: false, status: 'not_found', error: 'Event not found' });
   }
 
-  // 2. Flip event into 'cancelling' state immediately so creators are blocked.
+  // Fetch every booking (active OR already cancelled — we still need to
+  // report on cancelled ones so the caller knows they're handled) and split
+  // them by shared-checkout ownership.
+  const loadBookings = async () => {
+    const { data: bookingRows, error: bkErr } = await supabase
+      .from(bookingTable)
+      .select('*')
+      .eq('event_id', eventId)
+      .eq('tenant_id', tenantId);
+    if (bkErr) return { error: 'Failed to fetch bookings: ' + bkErr.message };
+    const bookings = (bookingRows || []).map(b => isComplex ? normalizeComplexBooking(b) : b);
+    const ownership = bookings.length
+      ? await classifySharedCheckoutBookings({ db: supabase, tenantId, source, bookingIds: bookings.map(b => b.id) })
+      : { status: 'ok', orderByBookingId: new Map() };
+    if (ownership.status === 'unavailable') return { error: ownership.error, bookings };
+    const orderByBookingId = ownership.status === 'ok' ? ownership.orderByBookingId : new Map();
+    return { bookings, orderByBookingId };
+  };
+
+  // 2. Pre-flight before anything is locked or cancelled: shared-checkout
+  //    registrations can only be cancelled by an administrator with
+  //    cancellation authority (Group Admins cannot), so refuse up front rather
+  //    than leaving a half-cancelled event.
+  {
+    const pre = await loadBookings();
+    if (pre.error) {
+      return emptyResult({ success: false, status: 'partial', event, error: pre.error });
+    }
+    const activeShared = pre.bookings.filter(b => b.status !== 'cancelled' && pre.orderByBookingId.has(b.id));
+    if (activeShared.length > 0) {
+      const denied = await checkSharedCheckoutAuthority(authority);
+      if (denied) {
+        return emptyResult({
+          success: false, status: 'blocked', httpStatus: denied.httpStatus, event,
+          totalBookings: pre.bookings.length, sharedCheckoutBookings: activeShared.length, error: denied.error,
+        });
+      }
+    }
+  }
+
+  // 3. Flip event into 'cancelling' state immediately so creators are blocked.
   if (event.status !== 'cancelling') {
     const { error: lockErr } = await supabase
       .from(eventTable)
@@ -71,30 +131,68 @@ export async function deleteEventWithCancellations({
       .eq('id', eventId)
       .eq('tenant_id', tenantId);
     if (lockErr) {
-      return { success: false, status: 'partial', error: 'Failed to lock event: ' + lockErr.message, totalBookings: 0, succeeded: 0, alreadyCancelled: 0, requiresManualAction: [], failed: [] };
+      return emptyResult({ success: false, status: 'partial', error: 'Failed to lock event: ' + lockErr.message });
     }
   }
 
-  // 3. Fetch every booking (active OR already cancelled — we still need to
-  //    report on cancelled ones so the caller knows they're handled).
-  const { data: bookingRows, error: bkErr } = await supabase
-    .from(bookingTable)
-    .select('*')
-    .eq('event_id', eventId)
-    .eq('tenant_id', tenantId);
-  if (bkErr) {
-    return { success: false, status: 'partial', error: 'Failed to fetch bookings: ' + bkErr.message, totalBookings: 0, succeeded: 0, alreadyCancelled: 0, requiresManualAction: [], failed: [] };
+  // 4. Re-read under the lock so a booking created between pre-flight and lock
+  //    is still cancelled.
+  const loaded = await loadBookings();
+  if (loaded.error) {
+    return emptyResult({ success: false, status: 'partial', event, error: loaded.error });
   }
+  const { bookings, orderByBookingId } = loaded;
 
-  const bookings = (bookingRows || []).map(b => isComplex ? normalizeComplexBooking(b) : b);
-
-  // 4. Per-booking cancellation pipeline.
   const succeeded = [];
   const alreadyCancelled = [];
   const requiresManualAction = [];
   const failed = [];
 
+  // 5. Shared-checkout registrations: one allocation-aware operation per
+  //    checkout. Already-cancelled ones need no reversal from us.
+  const sharedEntries = [];
   for (const booking of bookings) {
+    if (!orderByBookingId.has(booking.id)) continue;
+    if (booking.status === 'cancelled') {
+      alreadyCancelled.push({
+        bookingId: booking.id,
+        bookingReference: booking.booking_reference || null,
+        attendeeEmail: booking.attendee_email || null,
+        sharedCheckout: { orderId: orderByBookingId.get(booking.id) },
+      });
+    } else {
+      sharedEntries.push({ booking, orderId: orderByBookingId.get(booking.id) });
+    }
+  }
+  let sharedCheckouts = [];
+  if (sharedEntries.length > 0) {
+    sharedCheckouts = await cancelSharedCheckoutRegistrations({
+      db: supabase,
+      tenantId,
+      eventId,
+      source,
+      entries: sharedEntries,
+      authority,
+      reviewerName: adminLabel,
+      suppressEmails,
+    });
+    for (const outcome of sharedCheckouts) {
+      for (const summary of outcome.bookings) {
+        if (outcome.status === 'cancelled') {
+          succeeded.push({
+            ...summary,
+            sharedCheckout: { orderId: outcome.orderId, operationId: outcome.operationId, refunds: outcome.refunds, recovery: outcome.recovery },
+          });
+        } else {
+          failed.push({ ...summary, sharedCheckout: { orderId: outcome.orderId }, error: outcome.error || 'Shared-checkout cancellation failed' });
+        }
+      }
+    }
+  }
+
+  // 6. Per-booking cancellation pipeline for ordinary (non-funnel) bookings.
+  for (const booking of bookings) {
+    if (orderByBookingId.has(booking.id)) continue;
     try {
       const result = await cancelBookingForEventDeletion({
         booking,
@@ -176,53 +274,108 @@ export async function deleteEventWithCancellations({
     }
   }
 
-  // 5. If any booking failed, leave the event in 'cancelling' so the admin can
+  const counts = {
+    totalBookings: bookings.length,
+    succeeded: succeeded.length,
+    alreadyCancelled: alreadyCancelled.length,
+    requiresManualAction,
+    sharedCheckouts,
+  };
+
+  // 7. If any booking failed, leave the event in 'cancelling' so the admin can
   //    resolve and re-run. Manual-action bookings DO NOT block deletion — the
   //    Stripe/Xero step will be retried by ops, the booking is already
-  //    cancelled and the attendee was emailed.
+  //    cancelled and the attendee was emailed. An accepted shared-checkout
+  //    operation counts as cancelled even while its refunds are still queued:
+  //    the reversal ledger and worker own completion from here.
   if (failed.length > 0) {
     return {
       success: false,
       status: 'partial',
       event,
-      totalBookings: bookings.length,
-      succeeded: succeeded.length,
-      alreadyCancelled: alreadyCancelled.length,
-      requiresManualAction,
+      ...counts,
       failed,
       error: `${failed.length} booking(s) failed to cancel — event left in 'cancelling' state. Resolve and re-run.`,
     };
   }
 
-  // 6. Cleanup orphan rows.
+  // 8. Cleanup orphan rows.
   const cleanupSummary = await cleanupEventOrphans({ eventId, tenantId, isComplex });
 
-  // 6.5 Task #3344: snapshot the event title onto every remaining booking row
+  // 8.5 Task #3344: snapshot the event title onto every remaining booking row
   // (so history/reports stay readable after the event is gone) and detach the
-  // bookings by clearing event_id. Deliberately NOT tenant-filtered — stray
-  // rows with a NULL/other tenant_id would otherwise still block the FK
-  // (booking_event_id_fkey). The FK is also ON DELETE SET NULL as a guard,
+  // bookings by clearing event_id. The FK is ON DELETE SET NULL as a guard,
   // but detaching here keeps the snapshot+detach atomic per row.
+  //
+  // Ordinary bookings and shared-checkout registrations are detached in
+  // separate statements: the shared-checkout financial guard only allows a
+  // cancelled registration to be detached while its event is 'cancelling',
+  // and one rejected row must not stop the snapshot of every other booking.
+  const detach = async (ids) => {
+    for (let start = 0; start < ids.length; start += DETACH_CHUNK) {
+      const chunk = ids.slice(start, start + DETACH_CHUNK);
+      let { error } = await supabase
+        .from(bookingTable)
+        .update({ event_name: event.title, event_id: null })
+        .eq('event_id', eventId)
+        .in('id', chunk);
+      if (error && error.code === '42703') {
+        // Stale environment without the event_name column — still detach.
+        ({ error } = await supabase
+          .from(bookingTable)
+          .update({ event_id: null })
+          .eq('event_id', eventId)
+          .in('id', chunk));
+      }
+      if (error) return error;
+    }
+    return null;
+  };
   {
-    let { error: detachErr } = await supabase
+    const ordinaryIds = bookings.filter(b => !orderByBookingId.has(b.id)).map(b => b.id);
+    const sharedIds = bookings.filter(b => orderByBookingId.has(b.id)).map(b => b.id);
+    const ordinaryErr = await detach(ordinaryIds);
+    if (ordinaryErr) {
+      // Non-blocking: the FK is ON DELETE SET NULL, so the delete below can
+      // still proceed; log so the missing snapshot is visible.
+      console.error('[EventDeletion] Booking snapshot/detach failed:', ordinaryErr.message);
+    }
+    const sharedErr = await detach(sharedIds);
+    if (sharedErr) {
+      console.error('[EventDeletion] Shared-checkout registration detach failed:', sharedErr.code, sharedErr.message);
+      // The event delete would hit the same guard through ON DELETE SET NULL.
+      // Refunds are already accepted, so stop here; a re-run is idempotent.
+      return {
+        success: false,
+        status: 'partial',
+        event,
+        ...counts,
+        failed: [{
+          bookingId: null,
+          error: sharedErr.code === 'PT409'
+            ? 'Shared-checkout registrations are cancelled and their refunds are queued, but the event could not be removed yet because a required database update (shared-checkout event deletion) has not been applied. Re-run delete once it has been applied.'
+            : 'Shared-checkout registrations are cancelled, but they could not be detached from the event: ' + sharedErr.message,
+        }],
+        cleanupSummary,
+        error: 'Event row delete blocked after cancellations completed',
+      };
+    }
+    // Stray rows with a NULL/other tenant_id would otherwise still block the
+    // FK (booking_event_id_fkey) — deliberately NOT tenant-filtered.
+    let { error: sweepErr } = await supabase
       .from(bookingTable)
       .update({ event_name: event.title, event_id: null })
       .eq('event_id', eventId);
-    if (detachErr && detachErr.code === '42703') {
-      // Stale environment without the event_name column — still detach.
-      ({ error: detachErr } = await supabase
+    if (sweepErr && sweepErr.code === '42703') {
+      ({ error: sweepErr } = await supabase
         .from(bookingTable)
         .update({ event_id: null })
         .eq('event_id', eventId));
     }
-    if (detachErr) {
-      // Non-blocking: the FK is ON DELETE SET NULL, so the delete below can
-      // still proceed; log so the missing snapshot is visible.
-      console.error('[EventDeletion] Booking snapshot/detach failed:', detachErr.message);
-    }
+    if (sweepErr) console.error('[EventDeletion] Booking snapshot/detach sweep failed:', sweepErr.message);
   }
 
-  // 7. Hard-delete the event row.
+  // 9. Hard-delete the event row.
   const { error: delErr } = await supabase
     .from(eventTable)
     .delete()
@@ -233,10 +386,7 @@ export async function deleteEventWithCancellations({
       success: false,
       status: 'partial',
       event,
-      totalBookings: bookings.length,
-      succeeded: succeeded.length,
-      alreadyCancelled: alreadyCancelled.length,
-      requiresManualAction,
+      ...counts,
       failed: [{ bookingId: null, error: 'All bookings cancelled but event row delete failed: ' + delErr.message }],
       cleanupSummary,
       error: 'Event row delete failed after cancellations completed',
@@ -259,10 +409,7 @@ export async function deleteEventWithCancellations({
     success: true,
     status: 'deleted',
     event,
-    totalBookings: bookings.length,
-    succeeded: succeeded.length,
-    alreadyCancelled: alreadyCancelled.length,
-    requiresManualAction,
+    ...counts,
     failed: [],
     cleanupSummary,
   };
@@ -295,8 +442,29 @@ export async function previewEventDeletion({ eventId, tenantId, eventTable }) {
     .eq('tenant_id', tenantId);
 
   const all = bookings || [];
-  const active = all.filter(b => b.status !== 'cancelled');
+  const allActive = all.filter(b => b.status !== 'cancelled');
   const alreadyCancelled = all.filter(b => b.status === 'cancelled');
+
+  // Registrations from an Event Funnel shared checkout are refunded through
+  // that checkout (allocation-aware reversal), not the per-booking Stripe /
+  // Xero path, so report them separately.
+  const ownership = allActive.length
+    ? await classifySharedCheckoutBookings({ db: supabase, tenantId, source: bookingTable, bookingIds: allActive.map(b => b.id) })
+    : { status: 'ok', orderByBookingId: new Map() };
+  const orderByBookingId = ownership.status === 'ok' ? ownership.orderByBookingId : new Map();
+  const sharedActive = allActive.filter(b => orderByBookingId.has(b.id));
+  const active = allActive.filter(b => !orderByBookingId.has(b.id));
+  const sharedCheckout = {
+    status: ownership.status === 'unavailable' ? 'unavailable' : 'ok',
+    message: ownership.status === 'unavailable' ? ownership.error : null,
+    bookingCount: sharedActive.length,
+    checkoutCount: new Set(sharedActive.map(b => orderByBookingId.get(b.id))).size,
+    bookings: sharedActive.map(b => ({
+      bookingId: b.id,
+      attendeeEmail: b.attendee_email || null,
+      orderId: orderByBookingId.get(b.id),
+    })),
+  };
 
   let totalRefundable = 0;
   let totalCreditNote = 0;
@@ -395,7 +563,7 @@ export async function previewEventDeletion({ eventId, tenantId, eventTable }) {
     found: true,
     event: { id: event.id, title: event.title, status: event.status },
     totalBookings: all.length,
-    activeBookings: active.length,
+    activeBookings: allActive.length,
     alreadyCancelledBookings: alreadyCancelled.length,
     stripeRefundCount,
     xeroCreditNoteCount,
@@ -412,6 +580,7 @@ export async function previewEventDeletion({ eventId, tenantId, eventTable }) {
       complexChildren,
     },
     integrations: { stripeConfigured, xeroConfigured },
+    sharedCheckout,
   };
 }
 

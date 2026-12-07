@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo, useCallback } from "react";
+import { SharedCheckoutPreviewNotice, SharedCheckoutOutcomeList, sharedCheckoutToastSuffix } from '@/components/events/EventDeletionSharedCheckout';
 import { hasUnlimitedEventCapacity } from "@shared/simpleEventCapacity.js";
 import { filterListedEvents, isPrivateEvent } from "@shared/eventListing.js";
 import { useTicketViewerKey } from "@/hooks/useTicketViewerKey";
@@ -463,6 +464,7 @@ export default function EventsPage({
         ? 'Complex event deleted successfully'
         : `Complex event deleted — ${succeeded}/${total} bookings cancelled`;
       if (manual > 0) msg += ` (${manual} need manual refund/credit-note follow-up)`;
+      msg += sharedCheckoutToastSuffix(data);
       toast.success(msg);
       queryClient.invalidateQueries({ queryKey: ['complex-events-for-listing'] });
       queryClient.invalidateQueries({ queryKey: ['member-group-events'] });
@@ -2717,6 +2719,7 @@ export default function EventsPage({
                 {complexDeletePreview.cleanup?.complexChildren && (
                   <p className="text-slate-600">Will also delete {complexDeletePreview.cleanup.complexChildren.tracks} track(s), {complexDeletePreview.cleanup.complexChildren.sessions} session(s), {complexDeletePreview.cleanup.complexChildren.ticketClasses} ticket class(es).</p>
                 )}
+                <SharedCheckoutPreviewNotice sharedCheckout={complexDeletePreview.sharedCheckout} testIdPrefix="complex-delete" />
                 {complexDeletePreview.requiresManualActionCount > 0 && (
                   <p className="text-warning">⚠ {complexDeletePreview.requiresManualActionCount} booking(s) will need manual refund/credit-note follow-up.</p>
                 )}
@@ -2763,10 +2766,11 @@ export default function EventsPage({
                 <p className="font-semibold text-red-700">{complexDeleteResultSummary.failed.length} booking(s) failed:</p>
                 <ul className="list-disc pl-4 text-red-700 max-h-32 overflow-auto">
                   {complexDeleteResultSummary.failed.slice(0, 10).map((f, i) => (
-                    <li key={i}>{f.bookingReference || f.bookingId}: {f.error}</li>
+                    <li key={i}>{f.bookingReference || f.attendeeEmail || f.bookingId || 'Event'}: {f.error}</li>
                   ))}
                 </ul>
                 <p className="text-red-700">Event left in 'cancelling' state. Resolve and re-run delete.</p>
+                <SharedCheckoutOutcomeList sharedCheckouts={complexDeleteResultSummary.sharedCheckouts} testIdPrefix="complex-delete" />
               </div>
             )}
           </div>

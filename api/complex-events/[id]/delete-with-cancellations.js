@@ -3,7 +3,7 @@
 // See api/_lib/eventDeletion.js for full behaviour notes (task-700).
 
 import { supabase } from '../../_lib/database.js';
-import { getTenantContext, hasAdminAccess } from '../../_lib/tenantContext.js';
+import { getTenantContext, hasAdminAccess, hasFeatureAccess } from '../../_lib/tenantContext.js';
 import { deleteEventWithCancellations } from '../../_lib/eventDeletion.js';
 import { authorizeGroupAdminEventDelete } from '../../_lib/groupAdminEventWrite.js';
 
@@ -50,9 +50,12 @@ export default async function handler(req, res) {
     organiserMessage: organiser_message || null,
     adminLabel,
     suppressEmails: suppress_emails === true,
+    // Shared-checkout (Event Funnel) registrations are cancelled through the
+    // allocation-aware approval, which re-checks this request context.
+    authority: { ctx, req, hasAdminAccess, hasFeatureAccess },
   });
 
   if (result.status === 'not_found') return res.status(404).json(result);
   if (result.status === 'deleted') return res.json(result);
-  return res.status(409).json(result);
+  return res.status(result.httpStatus || 409).json(result);
 }

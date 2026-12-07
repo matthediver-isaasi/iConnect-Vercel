@@ -14,3 +14,4 @@ description: Pointers to event funnel purchase policy, release gating and event_
 - [Checkout payment options](event-funnel-payment-options.md) — per-checkout invoice-to/card-invoice-to customer kinds; omitted = all, empty = method off; server-enforced.
 - [Complex multi-ticket policy](event-funnel-duplicate-attendee.md) — distinct day/track tickets may share an attendee; preserve booking identity and separate live recovery approval.
 - [Step and checkout loading](event-funnel-loading-policy.md) — reveal complete steps once; dim during booking, never while waiting on invoices.
+- [Event deletion with shared checkouts](event-funnel-event-deletion.md) — one allocation-aware op per checkout, pending reusable requests, guard-allowed detach, admins only.

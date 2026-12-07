@@ -20,6 +20,7 @@ export const FUNNEL_FOLLOW_UP_RELEASES = Object.freeze({
   'membership-email-ledger': ['202712090001_event_funnel_membership_email_ledger.sql'],
   'membership-revocation': ['202712100001_event_funnel_membership_revocation.sql'],
   'order-review-holds': ['202712180002_event_funnel_order_review_holds.sql'],
+  'event-deletion-detach': ['202712280001_event_funnel_event_deletion_detach.sql'],
 });
 
 // Exact reviewed SQL for each follow-up file. A changed source must be
@@ -41,6 +42,7 @@ export const FUNNEL_FOLLOW_UP_SHA256 = Object.freeze({
   '202712090001_event_funnel_membership_email_ledger.sql': 'd95f49ff19897b7057a2420c142455bc9e7809e8d6f8fbe2e1041fc7188c8ad2',
   '202712100001_event_funnel_membership_revocation.sql': '652ac281b51dad99e6a476c973049974ba399a495d562813fe0ccbcfc45a3650',
   '202712180002_event_funnel_order_review_holds.sql': 'a0ad83511727902b2ef4035d7aae166a15c190fd6ce439efbec88840817a1252',
+  '202712280001_event_funnel_event_deletion_detach.sql': 'abe81f8be3f67b883b69d89c4bd7d99bf2f217ebcad4038d002a54fc8a4e329b',
 });
 
 export async function inspectManifest(directory = new URL('../supabase/migrations/', import.meta.url), release = 'base') {

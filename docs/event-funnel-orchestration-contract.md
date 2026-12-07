@@ -520,6 +520,22 @@ effects, and database guards protect linked booking financial fields/deletion.
 Those guards reject unsupported cancellation; they are not the finished
 allocation-aware cancellation feature. Activation remains disabled.
 
+Event deletion (`api/_lib/eventDeletion.js`, simple and complex events) splits
+the event's bookings by shared-checkout ownership before the legacy loop
+(`api/_lib/eventDeletionSharedCheckout.js`). Each checkout is cancelled as one
+allocation-aware operation with default (full) amounts, using pending request
+rows tagged `event_deleted:<eventId>` that are reused on re-run, so the
+deterministic operation ID prevents duplicate refunds. Only the deleted event's
+registrations are selected; sibling registrations (including other events') are
+untouched. Approval requires a tenant administrator with cancellation
+authority; Group Admins are refused before the event is locked. Ownership that
+cannot be checked fails closed. Migration
+`202712280001_event_funnel_event_deletion_detach.sql` lets the financial guard
+clear `event_id` only on cancelled funnel registrations whose event is
+`cancelling` or already removed; `event_funnel_order_booking.event_id` keeps the
+original event for the reversal worker. Without that migration deletion stops
+after cancellation with a clear re-run message.
+
 `eventFunnelReversalAllocation.js` now provides the private arithmetic boundary
 for that replacement: it validates the complete immutable order/booking
 allocations, selects only explicitly requested registrations, and deducts

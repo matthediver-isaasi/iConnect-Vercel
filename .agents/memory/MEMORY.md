@@ -159,12 +159,11 @@
 - [Shared article preview boundary](article-preview-boundary.md) — password access is server-verified and uncached; shared atomic rate counters use a separate namespace.
 - [Project list reorder locking](project-list-reorder-locking.md) — complete-set validation must serialize with legacy create/archive/delete writers, not just other reorders.
 - [Project description images](project-description-images.md) — retain plain-text compatibility; image references resolve only within the task and removal does not delete shared attachments.
-- [Xero tracking whitespace](xero-tracking-whitespace.md) / [invoice semantics](xero-optional-credited-amount.md) — trimmed tracking and optional AmountCredited; keep provider evidence.
+- [Xero tracking](xero-tracking-whitespace.md) / [invoice semantics](xero-optional-credited-amount.md) / [QuickBooks tax](quickbooks-tax-evidence.md) — trimmed tracking, optional AmountCredited; keep issued tax evidence.
 - [Live query contract decisions](live-query-contract-policy.md) — ID resource routes and Teams meeting fields do not authorize new slug or parent-meeting schema.
 - [Simple-event total policy](simple-event-total-capacity-policy.md) — mutable historical counters do not establish intended maxima; require explicit confirmation before live conversion.
 - [GFI Heads briefing](gfi-heads-briefing-policy.md) / [count authority](subscriber-count-authority.md) — one-time approved corrections only; counts stay consent-based, not role-based.
-- [Event funnel topics](event-funnel-index.md) — purchase/release policy, staged checkouts, step loading and booking feedback, event_email.
-- [QuickBooks tax evidence](quickbooks-tax-evidence.md) — returned percentages may not explain overridden tax; preserve issued amounts and original rate references.
+- [Event funnel topics](event-funnel-index.md) — purchase/release policy, staged checkouts, step loading and booking feedback, event_email, event deletion.
 - [Proposal default VAT](proposal-default-vat-policy.md) — sales default also applies to new free-text lines; preserve explicit selections and saved tax snapshots.
 - [PostgreSQL test adapters](postgres-test-adapters.md) — preserve JSON result types and service-role RLS visibility; fixture mismatches can disguise successful writes or existing rows.
 - [Unified identity comparison types](unified-identity-comparison-types.md) — identity keys can be varchar while Sales principals are UUID; match live types in trigger tests.
@@ -181,7 +180,7 @@
 - [Member DD self-cancellation](member-dd-self-cancellation-policy.md) — >= instalment threshold across lineage, paid-period end, fallback role not login block, no withdrawal.
 - [Members can register others](event-register-others-policy.md) — per-event self-only booking for members; default allowed; reject via compensation path after card payment.
 - [role table optional columns](role-optional-columns.md) — live role has no requires_organization; never select it by name, missing means not required.
-- [Check-in iOS release](checkin-ios-release-authority.md) / [Expo subproject](mobile-expo-subproject.md) — unlisted-only; separate mobile-only project; pnpm in mobile/, no `token` in non-mark POSTs.
+- [Check-in iOS](checkin-ios-release-authority.md) / [Expo](mobile-expo-subproject.md) / [event selection](checkin-event-selection-policy.md) — unlisted-only; mobile-only pnpm project; today-first search.
 - [Badge renderer rasterising](badge-renderer-rasterising.md) — mm SVGs get density twice in libvips; PNG text uses bundled outlines, never system fonts.
 - [Complex ticket session scope](complex-ticket-session-scope.md) — one shared tracks-AND-days rule; admission uses current coverage, public matches by track ID.
 - [Print Hub service](print-hub-service.md) / [protocol](print-station-protocol.md) — renderer drift and isolated socket tests; realtime is wake-up only.
@@ -195,5 +194,4 @@
 - [Organisation engagement policy](organisation-engagement-policy.md) — existing-data-first scope; unknown history stays unknown and the standalone report remains independent.
 - [Custom Object cascade archive](custom-object-cascade-archive.md) — confirmed preview+token only; current-set lock before definition locks; core blockers anonymous to non-admins.
 - [Attendee badge editing](attendee-badge-editing-policy.md) — organisation corrections are badge-text-only; other permitted fields sync CRM; manual badges never imply registration.
-- [Check-in event selection](checkin-event-selection-policy.md) — web/mobile share today-first search; past events hidden by default with an explicit show toggle.
 - [Mobile conference policies](mobile-conference-access-policy.md) — delegate/Desk boundaries, dual-access chat and foreground-only announcement alerts; no alerts while closed.

@@ -1,4 +1,5 @@
 // v2.1.0 - Added non-member guest booking support
+import { SharedCheckoutPreviewNotice, SharedCheckoutOutcomeList, sharedCheckoutToastSuffix } from '@/components/events/EventDeletionSharedCheckout';
 import { useState, useMemo, useEffect, Fragment } from "react";
 import { resolveEventCtaLabel } from "@/lib/eventCtaLabel";
 import EventWaitingListModal from './EventWaitingListModal';
@@ -518,6 +519,7 @@ export default function EventCard({ event, organizationInfo, isFeatureExcluded, 
         ? 'Event deleted successfully'
         : `Event deleted — ${succeeded}/${total} bookings cancelled`;
       if (manual > 0) msg += ` (${manual} need manual refund/credit-note follow-up)`;
+      msg += sharedCheckoutToastSuffix(data);
       toast.success(msg);
       queryClient.invalidateQueries({ queryKey: ['events'] });
       queryClient.invalidateQueries({ queryKey: ['complex-events-for-listing'] });
@@ -1309,6 +1311,7 @@ export default function EventCard({ event, organizationInfo, isFeatureExcluded, 
                   {(deletePreview.totalTrainingFundReinstatement > 0 || deletePreview.totalVoucherReinstatement > 0) && (
                     <p>Training fund: £{Number(deletePreview.totalTrainingFundReinstatement || 0).toFixed(2)} · Vouchers: £{Number(deletePreview.totalVoucherReinstatement || 0).toFixed(2)} reinstated</p>
                   )}
+                  <SharedCheckoutPreviewNotice sharedCheckout={deletePreview.sharedCheckout} testIdPrefix="delete" />
                   {deletePreview.requiresManualActionCount > 0 && (
                     <p className="text-warning">⚠ {deletePreview.requiresManualActionCount} booking(s) will need manual refund/credit-note follow-up.</p>
                   )}
@@ -1355,10 +1358,11 @@ export default function EventCard({ event, organizationInfo, isFeatureExcluded, 
                   <p className="font-semibold text-red-700">{deleteResultSummary.failed.length} booking(s) failed:</p>
                   <ul className="list-disc pl-4 text-red-700 max-h-32 overflow-auto">
                     {deleteResultSummary.failed.slice(0, 10).map((f, i) => (
-                      <li key={i}>{f.bookingReference || f.bookingId}: {f.error}</li>
+                      <li key={i}>{f.bookingReference || f.attendeeEmail || f.bookingId || 'Event'}: {f.error}</li>
                     ))}
                   </ul>
                   <p className="text-red-700">Event left in 'cancelling' state. Resolve and re-run delete.</p>
+                  <SharedCheckoutOutcomeList sharedCheckouts={deleteResultSummary.sharedCheckouts} testIdPrefix="delete" />
                 </div>
               )}
             </div>
