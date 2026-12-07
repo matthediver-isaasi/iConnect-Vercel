@@ -871,7 +871,9 @@ test('endpoint loads invoice country only for XLSX and never discloses it in JSO
   assert.doesNotMatch(JSON.stringify(failed.body), /PRIVATE_|invoice_country/);
 });
 
-const orgCountryField = { ...countryField, id: 'org-country', entity_scope: 'organization', name: 'country' };
+// CRM's saved organisation Country definition, verified read-only on BNMS.
+// Keep this independent of NMC_COUNTRY_SOURCES so a wrong lookup cannot pass.
+const orgCountryField = { ...countryField, id: 'org-country', entity_scope: 'organization', name: 'org_country' };
 const groupCountryField = { ...countryField, id: 'group-country', entity_scope: 'organization_group', name: 'group_country' };
 const relatedValue = (scope, owner, value, id = `${scope}-${owner}`) => ({
   id, tenant_id, [`${scope}_id`]: owner,
@@ -912,6 +914,56 @@ function inspectCountryDatabase(tables, { cap = 7, transform = r => r, queries =
 const filterValue = (q, key) => q.filters.find(([k]) => k === key)?.[1];
 const loadFallback = db => loadNmcReport(db, '2026-10-07', { includeExport: true });
 const countryCells = report => report.rows.filter(r => r.sheet === 'Online-only').map(r => r.cells[17]);
+
+test('CRM org_country with no parent group reaches the endpoint workbook; blank precedence stays export-only', async () => {
+  const tables = fallbackTables();
+  const blanks = [undefined, null, '', ' \t\n '];
+  const cases = [
+    // Reported shape: no member invoice value, linked organisation with a saved
+    // org_country, no direct or parent group. Synthetic identity only.
+    ...blanks.map(own => ({ own, org: 'Philippines', group: undefined, expected: 'Philippines' })),
+    { own: '  Exact member  ', org: 'Conflicting organisation', group: 'Conflicting group', expected: '  Exact member  ' },
+    ...blanks.flatMap(org => [
+      { own: null, org, group: '  Exact group  ', expected: '  Exact group  ' },
+      ...blanks.map(group => ({ own: ' \t', org, group, expected: '' })),
+    ]),
+  ];
+  tables.member = cases.map((_, i) => ({ ...member, id: `crm-${i}`,
+    email: `crm-${i}@example.invalid`, last_name: `Recipient ${String(i).padStart(2, '0')}`,
+    organization_id: `org-${i}`, organization_group_id: null }));
+  tables.member.push({ ...member, id: 'printed' }, { ...member, id: 'staff', organization_id: 'bnms-primary' });
+  tables.member_membership_history = tables.member.map(m => ({ ...term, id: `h-${m.id}`, member_id: m.id }));
+  tables.member_preference_value = tables.member.map(m => pref('member_class', m.id === 'printed' ? 'Full with NMC' : 'Full', m.id));
+  tables.organization = [...fixture().organizations,
+    ...cases.map((item, i) => ({ id: `org-${i}`, tenant_id, name: `Organisation ${i}`,
+      organization_group_id: item.group === undefined ? null : `group-${i}` }))];
+  tables.organization_group = cases.flatMap((item, i) => item.group === undefined ? [] : [{ id: `group-${i}`, tenant_id }]);
+  tables.organization_preference_value = [];
+  tables.organization_group_preference_value = [];
+  cases.forEach((item, i) => {
+    if (item.own !== undefined) tables.member_preference_value.push(pref(countryField.id, item.own, `crm-${i}`));
+    if (item.org !== undefined) tables.organization_preference_value.push(relatedValue('organization', `org-${i}`, item.org));
+    if (item.group !== undefined) tables.organization_group_preference_value.push(relatedValue('organization_group', `group-${i}`, item.group));
+  });
+  const handler = db => createNmcReportHandler({ db, getTenantContext: async () => ctx,
+    hasAdminAccess: async () => true, hasFeatureAccess: async () => true,
+    now: () => new Date('2026-10-07T12:00:00Z') });
+  const preview = response(), baseline = response(), excel = response();
+  await handler(fakeDatabase(tables))({ method: 'GET' }, preview);
+  await handler(fakeDatabase({ ...tables, preference_field: tables.preference_field.filter(f => ![countryField, orgCountryField, groupCountryField].includes(f)) }))({ method: 'GET' }, baseline);
+  assert.deepEqual(preview.body, baseline.body, 'country data must not change preview or staff exclusions');
+  assert.equal(preview.body.total, cases.length + 1);
+  await handler(fakeDatabase(tables, { cap: 2 }))({ method: 'GET', query: { format: 'xlsx' } }, excel);
+  assert.equal(excel.statusCode, 200);
+  const workbook = XLSX.read(excel.body, { type: 'buffer', cellNF: true });
+  cases.forEach((item, i) => {
+    const cell = workbook.Sheets['Online-only'][`G${i + 2}`];
+    assert.equal(cell.v, item.expected, `CRM case ${i}`);
+    assert.equal(cell.t, 's'); assert.equal(cell.z, '@');
+  });
+  const before = XLSX.read(nmcMembershipWorkbook(await loadNmcReport(fakeDatabase(tables), '2026-10-07')), { type: 'buffer', cellNF: true });
+  for (const name of [NMC_SHEETS[0], 'Class counts']) assert.deepEqual(workbook.Sheets[name], before.Sheets[name]);
+});
 
 test('fallback precedence preserves selected text and all non-country report/workbook content', async () => {
   const tables = fallbackTables();
@@ -1050,7 +1102,7 @@ test('all required country reads fail closed while JSON and higher-priority coun
     const tables = fallbackTables(), queries = [];
     if (scope === 'member') tables.member_preference_value.push(pref(countryField.id, 'Selected member country'));
     const result = await loadFallback(inspectCountryDatabase(tables, { queries, transform: (r, q) => {
-      const lower = scope === 'member' ? ['country', 'group_country'] : ['group_country'];
+      const lower = scope === 'member' ? ['org_country', 'group_country'] : ['group_country'];
       if ((q.table === 'preference_field' && lower.includes(filterValue(q, 'name')))
         || q.table === 'organization_group_preference_value') throw new Error('Lower-priority data must not be read');
       return r;

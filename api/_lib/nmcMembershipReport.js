@@ -20,7 +20,7 @@ export const NMC_ONLINE_HEADERS = [...NMC_HEADERS, 'Invoice country'];
 const text = value => value == null ? '' : String(value);
 export const NMC_COUNTRY_SOURCES = {
   member: { name: NMC_INVOICE_COUNTRY_FIELD, owner: 'member_id' },
-  organization: { name: 'country', owner: 'organization_id' },
+  organization: { name: 'org_country', owner: 'organization_id' },
   organization_group: { name: 'group_country', owner: 'organization_group_id' },
 };
 export const nmcNonblankCountry = value => text(value).trim() ? text(value) : '';
