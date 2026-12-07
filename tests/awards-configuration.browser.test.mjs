@@ -15,7 +15,7 @@ before(async () => {
       import AwardEditor from './client/src/components/awards/AwardEditor.jsx';
       const initial={id:'award',version:1,name:'Research Excellence',state:'draft',timezone:'UTC',cycle:'2027',
         opens_at:'2027-01-01T09:00:00Z',closes_at:'2027-02-01T17:00:00Z',form_id:'form',
-        retention_policy:{retention_days:365,disposal_authority:'Privacy administrator',legal_hold_policy:'Suspend disposal while held'}};
+        retention_policy:location.search.includes('newpolicy')?{}:{retention_days:365,disposal_authority:'Privacy administrator',legal_hold_policy:'Suspend disposal while held'}};
       function Fixture() {
         const [award,setAward]=useState(initial),[dirty,setDirty]=useState(false);
         return <main style={{maxWidth:900,margin:'auto',padding:16}}>
@@ -53,16 +53,34 @@ for (const width of [1280,390]) test(`configuration saves, binding survives stat
   try {
     await page.goto(origin);
     await page.getByText('Saved application form: Research application',{exact:true}).waitFor();
+    assert.equal(await page.getByLabel('Permitted disposal authority',{exact:true}).count(),0);
+    assert.equal(await page.getByLabel('Legal-hold policy',{exact:true}).count(),0);
     await page.locator('#award-name').fill('Updated research award');
     await page.getByRole('button',{name:'Save configuration',exact:true}).click();
     await page.getByText('Configuration saved.',{exact:true}).waitFor();
     assert.equal((await page.evaluate(()=>window.commands))[0].version,1);
+    assert.deepEqual((await page.evaluate(()=>window.commands))[0].payload.retention_policy,
+      {retention_days:365,disposal_authority:'Privacy administrator',legal_hold_policy:'Suspend disposal while held'});
     page.on('dialog',dialog=>dialog.accept());
     await page.locator('#award-form').selectOption('second');
     await page.getByRole('button',{name:'Bind selected form'}).click();
     await page.getByText('Saved application form: Alternative application',{exact:true}).waitFor();
     assert.equal((await page.evaluate(()=>window.commands))[1].version,2);
   }finally{await page.close();}
+});
+test('retention days save without hidden policy placeholders and invalid days are rejected',async()=>{
+  const page=await browser.newPage();
+  page.setDefaultTimeout(5000);
+  try {
+    await page.goto(`${origin}?newpolicy`);
+    await page.getByLabel('Retention period (days)',{exact:true}).fill('365');
+    await page.getByRole('button',{name:'Save configuration',exact:true}).click();
+    await page.getByText('Configuration saved.',{exact:true}).waitFor();
+    assert.deepEqual((await page.evaluate(()=>window.commands))[0].payload.retention_policy,{retention_days:365});
+    await page.getByLabel('Retention period (days)',{exact:true}).fill('1.5');
+    await page.getByRole('button',{name:'Save configuration',exact:true}).click();
+    assert.equal((await page.evaluate(()=>window.commands)).length,1);
+  } finally { await page.close(); }
 });
 test('read-only and stale-version error preserve configuration',async()=>{
   const page=await browser.newPage();

@@ -9,6 +9,7 @@ import {createHash} from 'node:crypto';
 import {startAwardsPostgrest} from '../../scripts/test-support/awards-postgrest.mjs';
 import {runRepair,signature} from '../../scripts/repair-judging-panel-dashboard.mjs';
 const panelRepair = await readFile(new URL('202712200001_assessment_panel_dashboard_alias.sql', import.meta.url), 'utf8');
+const retentionPeriodOnly = await readFile(new URL('202712290001_awards_retention_period_only.sql', import.meta.url), 'utf8');
 const id = n => `00000000-0000-0000-0000-${String(n).padStart(12, '0')}`;
 const migrations = await Promise.all([
   '202701220001_awards_assessment_foundation.sql',
@@ -177,6 +178,28 @@ test('isolated awards foundation: tenant ownership, grants, immutability and tra
   a = await command('configure',a.id,2,{opens_at:'2026-01-01T00:00:00Z',closes_at:'2099-01-01T00:00:00Z'});
   await assert.rejects(command('transition',a.id,3,{state:'open',reason:'Ready'}),/retention/);
   a = await command('configure',a.id,3,{retention_policy:{retention_days:365,disposal_authority:'Tenant privacy administrator',legal_hold_policy:'Pause disposal during legal holds'}});
+  await db.query('RESET ROLE');
+  const retentionBaseline = (await db.query(`SELECT oid,proacl::text,proowner,prosecdef,proconfig,
+    pg_get_functiondef(oid) AS definition FROM pg_proc WHERE oid='awards_configure(uuid,text,uuid,text,uuid,bigint,jsonb)'::regprocedure`)).rows[0];
+  const retainedPolicy = (await db.query('SELECT retention_policy FROM awards_competition WHERE id=$1',[a.id])).rows[0];
+  await db.query(retentionPeriodOnly);
+  await db.query(retentionPeriodOnly); // Safe no-op when already installed.
+  const retentionPatched = (await db.query(`SELECT oid,proacl::text,proowner,prosecdef,proconfig,
+    pg_get_functiondef(oid) AS definition FROM pg_proc WHERE oid='awards_configure(uuid,text,uuid,text,uuid,bigint,jsonb)'::regprocedure`)).rows[0];
+  assert.deepEqual({...retentionPatched,definition:null},{...retentionBaseline,definition:null});
+  assert.deepEqual((await db.query('SELECT retention_policy FROM awards_competition WHERE id=$1',[a.id])).rows[0],retainedPolicy);
+  assert.doesNotMatch(retentionPatched.definition,/disposal_authority|legal_hold_policy/);
+  await db.query(`SET ROLE service_role`);
+  // New competitions can now open with days alone, without policy placeholders.
+  let periodOnly = await command('create',null,null,{name:'Period-only retention'});
+  periodOnly = await command('bind_form',periodOnly.id,periodOnly.version,{form_id:id(40)});
+  periodOnly = await command('configure',periodOnly.id,periodOnly.version,{
+    opens_at:'2026-01-01T00:00:00Z',closes_at:'2099-01-01T00:00:00Z',retention_policy:{retention_days:0}});
+  await assert.rejects(command('transition',periodOnly.id,periodOnly.version,{state:'open',reason:'Check invalid days'}),/Positive retention/);
+  periodOnly = await command('configure',periodOnly.id,periodOnly.version,{retention_policy:{retention_days:365}});
+  periodOnly = await command('transition',periodOnly.id,periodOnly.version,{state:'open',reason:'Period approved'});
+  assert.equal(periodOnly.state,'open');
+  assert.deepEqual(periodOnly.retention_policy,{retention_days:365});
   a = await command('transition',a.id,4,{state:'open',reason:'Approved launch'});
   assert.equal(a.state,'open'); assert.equal(a.version,5);
   await assert.rejects(command('configure',a.id,5,{name:'Change'}),/locked/);

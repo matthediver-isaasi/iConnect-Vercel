@@ -15,6 +15,18 @@ The owner approved the complete proposed contract in `docs/awards-judging-integr
 
 **How to apply:** Keep mandatory moderation, multiple rounds and event integration within the initial release. Blind judging hides peer assessments, not applicant identities automatically. Optional scoring policy must be selected explicitly; no missing answer becomes zero. Keep approval, publication and delivery as separate authorities. Tenant retention rules must be specified before live intake. Preserve existing engagement awards.
 
+The competition setup must not ask for or require the text-only **Permitted
+disposal authority** or **Legal-hold policy** fields. Retain the retention-period
+setting and preserve legacy policy text rather than clearing it on ordinary saves.
+
+**Why:** The owner explicitly removed these two fields because they do not
+enforce operational behaviour. This supersedes their mandatory entry in the
+original retention brief, not the protections against unauthorised disposal.
+
+**How to apply:** Do not invent placeholder policy statements to satisfy old
+validation. Keep opening validation consistent with the period-only setup.
+Neither a retention period nor archiving authorises automatic deletion.
+
 Review files require retained immutable bytes and assignment-authorised proxy downloads, not ordinary tenant file links.
 
 **Why:** Tenant membership and possession of a storage URL do not prove a current judging assignment. Source uploads may also disappear or change after submission.

@@ -30,9 +30,8 @@ function editable(award) {
     timezone: award?.timezone || 'UTC', opens_at: award?.opens_at || '', closes_at: award?.closes_at || '',
     eligibility_information: award?.eligibility_information || '', amendments_enabled: Boolean(award?.amendments_enabled),
     retention_policy: {
+      ...award?.retention_policy,
       retention_days: award?.retention_policy?.retention_days ?? '',
-      disposal_authority: award?.retention_policy?.disposal_authority || '',
-      legal_hold_policy: award?.retention_policy?.legal_hold_policy || '',
     },
   };
 }
@@ -98,13 +97,13 @@ export default function AwardEditor({ award, creating, canEdit, busy, onCommand,
         setError('The closing deadline must be after the opening time.'); return;
       }
       const days = draft.retention_policy.retention_days;
-      const hasPolicy = days !== '' || draft.retention_policy.disposal_authority.trim() || draft.retention_policy.legal_hold_policy.trim();
-      if (hasPolicy && (!Number.isSafeInteger(Number(days)) || Number(days) <= 0
-        || !draft.retention_policy.disposal_authority.trim() || !draft.retention_policy.legal_hold_policy.trim())) {
-        setError('Complete all retention fields, including a positive whole number of days.'); return;
+      const hasDays = days !== '';
+      if (hasDays && (!Number.isSafeInteger(Number(days)) || Number(days) <= 0)) {
+        setError('Enter a positive whole number of retention days.'); return;
       }
+      const { retention_days: _days, ...savedPolicy } = draft.retention_policy;
       payload = { ...draft, ...payload, opens_at: draft.opens_at || null, closes_at: draft.closes_at || null,
-        retention_policy: hasPolicy ? { ...draft.retention_policy, retention_days: Number(days) } : {} };
+        retention_policy: { ...savedPolicy, ...(hasDays ? { retention_days: Number(days) } : {}) } };
     }
     const result = await execute(creating ? 'create' : 'configure', payload, creating ? 'Draft created.' : 'Configuration saved.');
     if (result && mounted.current) {
@@ -176,8 +175,7 @@ export default function AwardEditor({ award, creating, canEdit, busy, onCommand,
               <h3>Evidence retention</h3><p className="awards-help mb-5">Required before opening. Archiving retains evidence; it does not authorise deletion.</p>
               <div className="space-y-4">
                 <div className="awards-field"><Label htmlFor="award-retention-days">Retention period (days)</Label><Input id="award-retention-days" type="number" min="1" step="1" value={draft.retention_policy.retention_days} onChange={e => retention('retention_days', e.target.value)} /></div>
-                <div className="awards-field"><Label htmlFor="award-disposal">Permitted disposal authority</Label><Textarea id="award-disposal" value={draft.retention_policy.disposal_authority} onChange={e => retention('disposal_authority', e.target.value)} /></div>
-                <div className="awards-field"><Label htmlFor="award-hold">Legal-hold policy</Label><Textarea id="award-hold" value={draft.retention_policy.legal_hold_policy} onChange={e => retention('legal_hold_policy', e.target.value)} /></div>
+                <p className="awards-help">Records the retention period. Expiry does not automatically delete evidence.</p>
               </div>
             </section>
           </>}
