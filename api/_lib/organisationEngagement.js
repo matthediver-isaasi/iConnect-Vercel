@@ -123,6 +123,8 @@ export async function loadEngagementEvents(db, tenantId, members, period) {
     metric('Distinct registering members', unique(rows.flatMap(r => r.memberIds)).length),
     metric('Distinct attending members', unique(rows.filter(r => r.attendance === 'attended').flatMap(r => r.memberIds)).length),
     metric('Attendance unconfirmed', rows.filter(r => r.attendance === 'unconfirmed').length),
+    { ...metric('Members with no registrations', members.length - unique(rows.flatMap(r => r.memberIds)).length),
+      memberFilter: 'none' },
   ], 'One registration / attendance per confirmed booking, including simple and complex events. Period uses event start date (UTC). Attendees are matched by unique exact tenant member email, not purchaser member_id; ambiguous or unmatched identities are excluded. Pending attendance is not absence.');
 }
 
@@ -275,8 +277,17 @@ export async function loadEngagementResources(db, tenantId, members, period) {
       identities.get(key).add(member.id);
     }
   }
-  const views = (await engagementRows(() => db.from('resource_view')
-    .select('id,resource_id,user_identifier,is_member,viewed_at').eq('tenant_id', tenantId).eq('is_member', true)))
+  const views = (await engagementRows(() => {
+    let query = db.from('resource_view')
+      .select('id,resource_id,user_identifier,is_member,viewed_at').eq('tenant_id', tenantId).eq('is_member', true);
+    // Bound the source read as well as the identity/detail projection below.
+    // The exclusive next-midnight bound includes the entire final UTC day.
+    if (period.start) {
+      const endExclusive = new Date(+new Date(`${period.end}T00:00:00Z`) + 86400000).toISOString();
+      query = query.gte('viewed_at', `${period.start}T00:00:00Z`).lt('viewed_at', endExclusive);
+    }
+    return query;
+  }))
     .flatMap(view => {
       const candidates = [...(identities.get(norm(view.user_identifier)) || [])];
       return candidates.length === 1 && selected.has(candidates[0]) && inEngagementPeriod(view.viewed_at, period)

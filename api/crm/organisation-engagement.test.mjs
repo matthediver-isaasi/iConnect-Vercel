@@ -19,13 +19,113 @@ async function request(db, query = {}, options = {}) {
   const res = { statusCode: 200, headers: {}, setHeader(k, v) { this.headers[k] = v; },
     status(n) { this.statusCode = n; return this; }, json(data) { this.body = data; return this; } };
   await createOrganisationEngagementHandler({ db, getTenantContext: async () => options.context || context,
-    hasAdminAccess: async () => options.admin !== false })({
+    hasAdminAccess: async () => options.admin !== false, now: () => new Date('2026-12-07T12:00:00Z') })({
     method: options.method || 'GET', query: { organizationId: org, ...query }, body: options.body,
     headers: options.headers || {},
   }, res);
   return res;
 }
 const members = db => db.tables.member.filter(m => m.tenant_id === tenant && m.organization_id === org && engagementEligible(m));
+test('all dated cards, member focus and resource detail pages respect academic-year UTC boundaries', async () => {
+  const db = engagementFixture();
+  db.tables.system_settings.push({ id: eid(900), tenant_id: tenant, setting_key: ORGANISATION_ENGAGEMENT_KEY,
+    setting_value: JSON.stringify({ version: 1, revision: 'academic-fixture', academicStart: '09-01', copClassificationIds: [] }) });
+  db.tables.speaker.push({ id: eid(901), tenant_id: tenant, member_id: eid(20) });
+  db.tables.resource.push({ id: eid(902), tenant_id: tenant, title: 'Year-specific resource' });
+  // Previous start, previous end, current start, current end, next start.
+  const dates = ['2025-09-01T00:00:00Z', '2026-08-31T23:59:59.999Z', '2026-09-01T00:00:00Z',
+    '2027-08-31T23:59:59.999Z', '2027-09-01T00:00:00Z'];
+  dates.forEach((date, i) => {
+    db.tables.event.push({ id: eid(1000 + i), tenant_id: tenant, title: `Simple ${i}`, start_date: date,
+      status: 'published', speaker_ids: [eid(901)] });
+    db.tables.booking.push({ id: eid(1100 + i), tenant_id: tenant, event_id: eid(1000 + i),
+      attendee_email: 'member20@example.test', status: 'confirmed', created_at: '2020-01-01' });
+    db.tables.complex_event.push({ id: eid(1200 + i), tenant_id: tenant, title: `Complex ${i}`, start_date: date, status: 'published' });
+    db.tables.complex_event_booking.push({ id: eid(1300 + i), tenant_id: tenant, event_id: eid(1200 + i),
+      attendee_email: 'member20@example.test', status: 'confirmed', created_at: '2020-01-01' });
+    db.tables.complex_event_session.push({ id: eid(1400 + i), tenant_id: tenant, complex_event_id: eid(1200 + i), speaker_ids: [eid(901)] });
+    db.tables.blog_post.push({ id: eid(1500 + i), tenant_id: tenant, title: `Article ${i}`, author_id: eid(20),
+      status: 'published', published_date: date });
+    db.tables.speaker_award_history.push({ id: eid(1600 + i), tenant_id: tenant, member_id: eid(20),
+      event_id: eid(1000 + i), event_type: 'event', status: 'awarded', awarded_at: date });
+    for (const [kind, index] of [['offline', 0], ['engagement', 1], ['organisation', 2]]) {
+      db.tables[`${kind}_award`].push({ id: eid(4000 + index * 10 + i), tenant_id: tenant, name: `${kind} ${i}` });
+      db.tables[`${kind}_award_assignment`].push({ id: eid(5000 + index * 10 + i), tenant_id: tenant,
+        [`${kind}_award_id`]: eid(4000 + index * 10 + i), assigned_date: date,
+        ...(kind === 'organisation' ? { organization_id: org } : { member_id: eid(20) }) });
+    }
+    // More than a page per period: page 2 must not fall back to all-time rows.
+    for (let j = 0; j < 55; j++) db.tables.resource_view.push({ id: eid(2000 + i * 100 + j), tenant_id: tenant,
+      resource_id: eid(902), user_identifier: 'member20@example.test', is_member: true, viewed_at: date });
+  });
+  const snapshot = JSON.stringify(db.tables);
+  for (const [period, start, end, datesInRange] of [
+    ['current', '2026-09-01', '2027-08-31', dates.slice(2, 4)],
+    ['previous', '2025-09-01', '2026-08-31', dates.slice(0, 2)],
+  ]) {
+    for (const memberId of [undefined, eid(20)]) {
+      const res = await request(db, { period, ...(memberId ? { memberId } : {}), category: 'resources', detailPage: '2' });
+      assert.equal(res.statusCode, 200);
+      assert.equal(res.body.period.start, start);
+      assert.equal(res.body.period.end, end);
+      for (const [key, total] of [['events', 4], ['speaking', 4], ['contributions', 2], ['recognition', memberId ? 6 : 8], ['resources', 110]]) {
+        const category = res.body.categories[key];
+        assert.equal(category.total, total, `${period}/${memberId}/${key}`);
+        assert.ok(category.rows.every(row => datesInRange.includes(row.date)), `${key} includes only dates in year`);
+        if (!memberId && key === 'resources') assert.deepEqual(category.metrics.map(metric => metric.value), [110, 1, 1]);
+      }
+      assert.equal(res.body.categories.resources.rows.length, 50);
+      assert.equal(res.body.members.rows[0].registrations, 4);
+    }
+  }
+  assert.ok(db.calls.some(call => call.table === 'resource_view' && call.filters.some(f => f[0] === 'gte' && f[2] === '2026-09-01T00:00:00Z')));
+  assert.ok(db.calls.some(call => call.table === 'resource_view' && call.filters.some(f => f[0] === 'lt' && f[2] === '2027-09-01T00:00:00.000Z')));
+  assert.equal(JSON.stringify(db.tables), snapshot, 'report reads never modify evidence');
+});
+
+test('no-registration count and member filter use the complete selected cohort and selected event period', async () => {
+  const db = engagementFixture();
+  db.tables.member.push(db.member(25));
+  db.tables.booking.push(
+    { id: eid(801), tenant_id: tenant, event_id: eid(50), attendee_email: 'member20@example.test', status: 'confirmed' },
+    { id: eid(802), tenant_id: tenant, event_id: eid(50), attendee_email: 'member25@example.test', status: 'cancelled' },
+    { id: eid(803), tenant_id: tenant, event_id: eid(50), attendee_email: 'external@example.test', member_id: eid(25), status: 'confirmed' },
+  );
+  const summary = (await request(db)).body;
+  assert.equal(summary.categories.events.metrics.at(-1).value, 1);
+  const filtered = await request(db, { eventRegistration: 'none' });
+  assert.deepEqual(filtered.body.members.rows.map(m => m.id), [eid(25)]);
+  assert.equal(filtered.body.categories.events.total, 1, 'member-list filter preserves organisation category totals');
+  assert.deepEqual(filtered.body.categories.events.rows[0].memberNames, ['Member 20 Fixture']);
+  assert.equal((await request(db, { eventRegistration: 'none', includeDisabled: 'true' })).body.members.total, 2);
+  const outside = await request(db, { eventRegistration: 'none', period: 'custom', startDate: '2027-01-01', endDate: '2027-12-31' });
+  assert.equal(outside.body.members.total, 2);
+  assert.equal(outside.body.categories.events.metrics.at(-1).value, 2);
+  assert.equal((await request(db, { eventRegistration: 'none', memberId: eid(20) })).statusCode, 404);
+  assert.equal((await request(db, { eventRegistration: 'bad' })).statusCode, 400);
+  db.fail.booking = 'XX000';
+  assert.equal((await request(db, { eventRegistration: 'none' })).statusCode, 503);
+  assert.equal((await request(db)).body.categories.events.metrics.length, 0, 'unknown source never becomes a zero-registration count');
+});
+
+test('no-registration filtering occurs before sorting and pagination and groups remain current snapshots', async () => {
+  const db = engagementFixture();
+  db.tables.member.push(...Array.from({ length: 61 }, (_, i) => db.member(3000 + i)));
+  const result = await request(db, { eventRegistration: 'none', page: '2', sortBy: 'name', sortDirection: 'desc' });
+  assert.equal(result.body.members.total, 62);
+  assert.equal(result.body.members.rows.length, 12);
+  assert.equal(result.body.categories.events.metrics.at(-1).value, 62);
+  const restricted = engagementFixture();
+  restricted.tables.role[0].excluded_features = ['events.event-report'];
+  assert.equal((await request(restricted, { eventRegistration: 'none' })).statusCode, 503);
+  db.tables.member_group.push({ id: eid(410), tenant_id: tenant, classification_id: eid(40), name: 'Snapshot CoP' });
+  db.tables.member_group_assignment.push({ id: eid(411), tenant_id: tenant, member_id: eid(20), group_id: eid(410) });
+  db.tables.system_settings.push({ id: eid(900), tenant_id: tenant, setting_key: ORGANISATION_ENGAGEMENT_KEY,
+    setting_value: JSON.stringify({ version: 1, revision: 'snapshot', academicStart: '09-01', copClassificationIds: [eid(40)] }) });
+  const current = await request(db, { period: 'current' });
+  assert.equal(current.body.categories.groups.total, 1);
+  assert.match(current.body.categories.groups.message, /Current snapshot/);
+});
 function populateEvents(db) {
   db.tables.booking.push(
     { id: eid(100), tenant_id: tenant, event_id: eid(50), attendee_email: 'MEMBER20@example.test', member_id: eid(21), status: 'confirmed', checked_in_at: '2026-05-10T12:00:00Z' },

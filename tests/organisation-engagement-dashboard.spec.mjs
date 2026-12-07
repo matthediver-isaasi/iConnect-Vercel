@@ -99,7 +99,8 @@ async function mount(page, options = {}) {
   db.tables.blog_post = [{ id: eid(301), tenant_id: eid(1), title: 'Published fixture article', slug: 'published-fixture-article', author_id: eid(20), status: 'published', published_date: '2026-05-01' }];
   if (options.prepare) options.prepare(db);
   page.on('pageerror', error => errors.push(error.message));
-  const handler = createOrganisationEngagementHandler({ db, getTenantContext: async () => engagementContext, hasAdminAccess: async () => true });
+  const handler = createOrganisationEngagementHandler({ db, getTenantContext: async () => engagementContext, hasAdminAccess: async () => true,
+    now: () => new Date('2026-12-07T12:00:00Z') });
   await page.route('**/*', async route => {
     const req = route.request(), url = new URL(req.url());
     if (req.url() === `${origin}/`) return route.fulfill({ contentType: 'text/html', body: '<!doctype html><html lang="en"><head><title>CRM engagement fixture</title><link rel="stylesheet" href="/fixture.css"><style>body{padding:16px;font-family:Arial,sans-serif}</style></head><body><div id="root"></div><script src="/fixture.js"></script></body></html>' });
@@ -220,6 +221,61 @@ test('Resources shows recorded views and member focus without inventing download
   await expect(page.getByRole('heading', { name: 'Member activity detail', exact: true })).toBeVisible();
   await expect(category(page, 'Resources').getByRole('link', { name: /A recorded resource/ })).toBeVisible();
   expect(calls.at(-1).query.memberId).toBe(eid(20));
+  expect(errors).toEqual([]);
+});
+
+test('academic-year resources retain the period on detail pagination, member focus and year changes', async ({ page }) => {
+  const { calls, errors } = await mount(page, { prepare(db) {
+    db.tables.system_settings.push({ id: eid(600), tenant_id: eid(1), setting_key: 'crm_organisation_engagement',
+      setting_value: JSON.stringify({ version: 1, revision: 'years', academicStart: '09-01', copClassificationIds: [] }) });
+    for (const [year, date] of [['Previous', '2026-05-03T12:00:00Z'], ['Current', '2026-10-03T12:00:00Z']]) {
+      const offset = year === 'Current' ? 100 : 0;
+      db.tables.resource.push({ id: eid(500 + offset), tenant_id: eid(1), title: `${year} year resource` });
+      for (let i = 0; i < 55; i++) db.tables.resource_view.push({ id: eid(1000 + offset + i),
+        tenant_id: eid(1), resource_id: eid(500 + offset), user_identifier: 'member20@example.test',
+        is_member: true, viewed_at: date });
+    }
+  } });
+  await page.getByLabel('Date range').selectOption('current');
+  const resources = category(page, 'Resources');
+  await expect(resources.getByRole('link', { name: /Current year resource/ })).toHaveCount(50);
+  await expect(resources.getByRole('link', { name: /Previous year resource/ })).toHaveCount(0);
+  await expect(resources.getByText('Selected period: 2026-09-01 – 2027-08-31 (UTC)')).toBeVisible();
+  await resources.getByRole('button', { name: 'Next page' }).click();
+  await expect(resources.getByRole('link', { name: /Current year resource/ })).toHaveCount(5);
+  await page.getByLabel('Date range').selectOption('previous');
+  await expect(resources.getByRole('link', { name: /Previous year resource/ })).toHaveCount(50);
+  await expect(resources.getByRole('link', { name: /Current year resource/ })).toHaveCount(0);
+  await page.getByRole('button', { name: 'View activity', exact: true }).click();
+  await expect(category(page, 'Resources').getByRole('link', { name: /Previous year resource/ })).toHaveCount(50);
+  expect(calls.some(c => c.query.period === 'current' && c.query.category === 'resources' && c.query.detailPage === '2')).toBe(true);
+  expect(errors).toEqual([]);
+});
+
+test('the sixth Events statistic filters the Members list, supports clearing and respects date and account filters', async ({ page }) => {
+  const { calls, errors } = await mount(page, { prepare(db) { db.tables.member.push(db.member(25)); } });
+  const stat = () => category(page, 'Events').getByRole('button', { name: /Members with no registrations/ });
+  await expect(stat()).toContainText('1');
+  await stat().click();
+  const members = page.getByRole('region', { name: 'Engagement members' });
+  await expect(members.locator('tbody tr')).toHaveCount(1);
+  await expect(members).toContainText('Member 25 Fixture');
+  await expect(members).not.toContainText('Member 20 Fixture');
+  await expect(stat()).toHaveAttribute('aria-pressed', 'true');
+  await page.getByRole('button', { name: 'Clear registration filter' }).click();
+  await expect(members.locator('tbody tr')).toHaveCount(2);
+  await page.getByLabel('Include disabled accounts').check();
+  await expect(stat()).toContainText('2');
+  await stat().click();
+  await expect(members.locator('tbody tr')).toHaveCount(2);
+  await page.getByLabel('Date range').selectOption('custom');
+  await page.getByLabel('Start (UTC)').fill('2027-01-01');
+  await page.getByLabel('End (UTC)').fill('2027-12-31');
+  await expect(stat()).toContainText('3');
+  await expect(stat()).toHaveAttribute('aria-pressed', 'false');
+  await stat().click();
+  await expect(members.locator('tbody tr')).toHaveCount(3);
+  expect(calls.some(c => c.query.eventRegistration === 'none' && c.query.includeDisabled === 'true' && c.query.period === 'custom')).toBe(true);
   expect(errors).toEqual([]);
 });
 

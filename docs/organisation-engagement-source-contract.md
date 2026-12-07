@@ -37,6 +37,37 @@ Disabling an account never deletes its stored evidence.
 
 ## Source contracts
 
+### Date filtering and members without event registrations
+
+Resources are bounded by the selected UTC date range in the database query
+(`viewed_at >= start midnight` and `< midnight after end`) and checked again
+before details and counts are produced. Academic-year boundaries apply to
+Events, Contributions, Speaking, Recognition and Resources, including member
+focus and subsequent detail pages. Dated cards display the resolved UTC period.
+Accounts, latest platform activity and Groups remain explicitly labelled
+current snapshots; the standalone engagement report is unchanged.
+
+The sixth Events statistic, **Members with no registrations**, counts selected,
+currently linked members without a confirmed, attributable simple or complex
+event registration in the selected event-start-date period. Cancelled bookings
+do not count as registrations. This means no matching retained registration,
+not proof of never participating historically. Disabled accounts follow the
+existing include-disabled option.
+
+Clicking it toggles `eventRegistration=none` on
+`GET /api/crm/organisation-engagement` (default `all`). The Members list is
+filtered before server-side sorting and pagination; participation cards retain
+organisation totals, as stated in the filter banner. Clearing the filter
+restores the list. A date/account change clears the filter and member focus.
+Unknown filter values return 400; unavailable/restricted event evidence cannot
+be treated as an empty registration set and returns 503 for this filter.
+
+Regression coverage includes current/previous academic-year boundaries for
+simple/complex events, published articles, speaking, all retained award types,
+and recorded resource views; resource page 2 and member focus; pre-pagination
+member filtering; disabled accounts; and source-access failures. Browser
+fixtures use synthetic evidence and are not signed-in hosted verification.
+
 | Category | Identity and count unit | Date / filtering | Coverage and limits |
 | --- | --- | --- | --- |
 | Accounts | Unique eligible member ID; enabled is `login_enabled !== false`, not paid/current membership | Current snapshot; date filter does not apply | Include-disabled changes registered/enabled/disabled denominators and all member-derived sources consistently |

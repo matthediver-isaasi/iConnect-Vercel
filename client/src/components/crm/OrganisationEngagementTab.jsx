@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Activity, AlertCircle, CalendarDays, ChevronLeft, ChevronRight, CircleHelp, Download, RefreshCw, Settings2, Users } from "lucide-react";
 import { adminFetch } from "@/lib/adminFetch";
@@ -23,6 +23,7 @@ function buildParams(filters, extra = {}) {
     page: String(filters.page),
     sortBy: filters.memberSort.by,
     sortDirection: filters.memberSort.direction,
+    eventRegistration: filters.eventRegistration || "all",
     ...extra,
   });
   if (filters.period === "custom") {
@@ -109,13 +110,14 @@ function MetricCards({ membership, period }) {
   </div>;
 }
 
-function CategorySection({ category, title, payload, loading, error, retry, page, onPage, selectedMember }) {
+function CategorySection({ category, title, payload, loading, error, retry, page, onPage, selectedMember, period, eventRegistration, onRegistrationFilter }) {
   const state = payload?.state;
   const rows = payload?.rows || [];
   return <Card className="overflow-hidden border-slate-200/80 shadow-sm">
     <CardHeader className="flex flex-row items-start justify-between gap-4 space-y-0 bg-[#f5f7f6] px-5 py-4">
       <div>
         <CardTitle role="heading" aria-level={3} className="text-base font-semibold text-slate-900">{title}</CardTitle>
+        {category !== "groups" && period?.start && <p className="mt-1 text-xs font-semibold text-teal-800">Selected period: {period.label} (UTC)</p>}
         {payload?.message && <p className="mt-1 max-w-3xl text-sm leading-5 text-slate-600">{payload.message}</p>}
       </div>
       {state && <Badge variant="outline" className={`shrink-0 capitalize ${state === "available" ? "border-teal-300 bg-teal-50 text-teal-800" : "border-slate-300 bg-white text-slate-600"}`}>{state.replaceAll("_", " ")}</Badge>}
@@ -128,10 +130,19 @@ function CategorySection({ category, title, payload, loading, error, retry, page
         </div> :
         <CardContent className="p-0">
           {!!payload.metrics?.length && <dl className="grid gap-px border-b border-slate-200 bg-slate-200 sm:grid-cols-2 lg:grid-cols-3">
-            {payload.metrics.map((metric, index) => <div key={`${metric.label}-${index}`} className="bg-white px-5 py-4">
-              <dt className="text-xs font-medium uppercase tracking-wide text-slate-500">{metric.label}</dt>
-              <dd className="mt-1 font-mono text-xl font-semibold text-slate-900">{metric.value == null ? "Not recorded" : metric.value}</dd>
-            </div>)}
+            {payload.metrics.map((metric, index) => metric.memberFilter === "none" && onRegistrationFilter ?
+              <div key={`${metric.label}-${index}`} className="bg-white">
+                <dt className="sr-only">{metric.label}</dt>
+                <dd><button type="button" aria-pressed={eventRegistration === "none"} onClick={onRegistrationFilter}
+                  className={`h-full w-full px-5 py-4 text-left hover:bg-teal-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-teal-800 ${eventRegistration === "none" ? "bg-teal-50 ring-2 ring-inset ring-teal-700" : ""}`}>
+                  <span className="block text-xs font-medium uppercase tracking-wide text-teal-800">{metric.label}</span>
+                  <span className="mt-1 block font-mono text-xl font-semibold text-slate-900">{metric.value}</span>
+                  <span className="mt-1 block text-xs text-teal-800">Filter Members list</span>
+                </button></dd>
+              </div> : <div key={`${metric.label}-${index}`} className="bg-white px-5 py-4">
+                <dt className="text-xs font-medium uppercase tracking-wide text-slate-500">{metric.label}</dt>
+                <dd className="mt-1 font-mono text-xl font-semibold text-slate-900">{metric.value == null ? "Not recorded" : metric.value}</dd>
+              </div>)}
           </dl>}
           {category === "groups" ? <EngagementGroupSections groups={rows} /> : <div className="overflow-x-auto" tabIndex={0} role="region" aria-label={`${title} records`}>
             <table className="w-full min-w-[620px] text-left text-sm">
@@ -245,6 +256,8 @@ export function OrganisationEngagementPanel({ organizationId, tenantId, viewerId
   const [includeDisabled, setIncludeDisabled] = useState(false);
   const [page, setPage] = useState(1);
   const [memberId, setMemberId] = useState("");
+  const [eventRegistration, setEventRegistration] = useState("all");
+  const membersPanel = useRef(null);
   const [showSettings, setShowSettings] = useState(false);
   const [categoryPages, setCategoryPages] = useState({});
   const [memberSort, setMemberSort] = useState({ by: "name", direction: "asc" });
@@ -253,9 +266,9 @@ export function OrganisationEngagementPanel({ organizationId, tenantId, viewerId
     setCategoryPages({});
     setMemberSort(old => ({ by, direction: old.by === by && old.direction === "asc" ? "desc" : "asc" }));
   };
-  const filters = useMemo(() => ({ organizationId, tenantId, viewerId, includeDisabled, period, ...customDates, page, memberId, memberSort }), [organizationId, tenantId, viewerId, includeDisabled, period, customDates, page, memberId, memberSort]);
+  const filters = useMemo(() => ({ organizationId, tenantId, viewerId, includeDisabled, period, ...customDates, page, memberId, memberSort, eventRegistration }), [organizationId, tenantId, viewerId, includeDisabled, period, customDates, page, memberId, memberSort, eventRegistration]);
   const customInvalid = period === "custom" && (!customDates.startDate || !customDates.endDate || customDates.startDate > customDates.endDate);
-  const queryKey = ["organisation-engagement", tenantId, viewerId, organizationId, includeDisabled, period, customDates.startDate, customDates.endDate, page, memberId, memberSort.by, memberSort.direction];
+  const queryKey = ["organisation-engagement", tenantId, viewerId, organizationId, includeDisabled, period, customDates.startDate, customDates.endDate, page, memberId, memberSort.by, memberSort.direction, eventRegistration];
   const query = useQuery({
     queryKey,
     enabled: !!organizationId && !customInvalid,
@@ -264,6 +277,7 @@ export function OrganisationEngagementPanel({ organizationId, tenantId, viewerId
   const resetFilters = (patch) => {
     setPage(1);
     setMemberId("");
+    setEventRegistration("all");
     setCategoryPages({});
     patch();
   };
@@ -271,6 +285,13 @@ export function OrganisationEngagementPanel({ organizationId, tenantId, viewerId
   const memberRows = data?.members?.rows || [];
   const selectedMember = data?.selectedMember || memberRows.find((member) => String(member.id) === String(memberId));
   const categories = data?.categories || {};
+  const toggleRegistrationFilter = () => {
+    setPage(1);
+    setMemberId("");
+    setCategoryPages({});
+    setEventRegistration(old => old === "none" ? "all" : "none");
+    membersPanel.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+  };
 
   return <section className="space-y-6" aria-label="Organisation engagement">
     <div className="relative overflow-hidden rounded-2xl border border-[#c8d7d1] bg-[linear-gradient(115deg,#e9f2ee_0%,#f8f5eb_58%,#f7f6f1_100%)] px-5 py-6 sm:px-7">
@@ -291,7 +312,7 @@ export function OrganisationEngagementPanel({ organizationId, tenantId, viewerId
         </div>
       </div>
     </div>
-    {showSettings && <AcademicSettings organizationId={organizationId} tenantId={tenantId} viewerId={viewerId} onSaved={() => { setPeriod("all"); setMemberId(""); setCategoryPages({}); query.refetch(); }} />}
+    {showSettings && <AcademicSettings organizationId={organizationId} tenantId={tenantId} viewerId={viewerId} onSaved={() => resetFilters(() => setPeriod("all"))} />}
     <Card className="border-slate-200/80 shadow-sm">
       <CardContent className="grid gap-4 p-4 sm:grid-cols-2 xl:grid-cols-3 xl:items-end">
         <div className="space-y-1.5">
@@ -308,7 +329,7 @@ export function OrganisationEngagementPanel({ organizationId, tenantId, viewerId
         <label className="flex min-h-10 cursor-pointer items-center gap-2 text-sm text-slate-700">
           <input type="checkbox" checked={includeDisabled} onChange={(event) => resetFilters(() => setIncludeDisabled(event.target.checked))} className="h-4 w-4 accent-teal-800" /> Include disabled accounts
         </label>
-        <p className="text-xs leading-5 text-slate-500 sm:col-span-2 xl:col-span-3">Date filters use UTC boundaries. Membership and group totals are current snapshots, independent of this date range.</p>
+        <p className="text-xs leading-5 text-slate-500 sm:col-span-2 xl:col-span-3">Date filters use UTC boundaries for all dated activity. Membership and group totals, and last platform activity, remain current snapshots independent of this date range.</p>
       </CardContent>
     </Card>
     {customInvalid && <p role="alert" className="text-sm text-rose-800">Choose a start and end date, with the start on or before the end.</p>}
@@ -321,12 +342,16 @@ export function OrganisationEngagementPanel({ organizationId, tenantId, viewerId
         <p className="text-sm text-teal-950">Member activity focus: <strong>{selectedMember.name}</strong></p>
         <Button variant="outline" size="sm" onClick={() => resetFilters(() => setMemberId(""))}>Clear member focus</Button>
       </div>}
-      <Card className="overflow-hidden border-slate-200/80 shadow-sm">
+      <Card ref={membersPanel} className="scroll-mt-4 overflow-hidden border-slate-200/80 shadow-sm">
         <CardHeader className="flex flex-col gap-3 bg-[#f5f7f6] px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
           <div><CardTitle role="heading" aria-level={3} className="flex items-center gap-2 text-base"><Users className="h-4 w-4 text-teal-800" />Members</CardTitle><p className="mt-1 text-sm text-slate-600">Server-paginated list of members currently linked to this organisation.</p></div>
           <span className="text-sm font-medium text-slate-600">{data.members?.total ?? "—"} currently linked</span>
         </CardHeader>
         <CardContent className="p-0">
+          {eventRegistration === "none" && <div role="status" className="flex flex-wrap items-center justify-between gap-3 border-b border-teal-200 bg-teal-50 px-5 py-3 text-sm text-teal-950">
+            <span>Members with no confirmed event registrations · {data.period?.label}. Participation cards retain organisation totals.</span>
+            <Button variant="outline" size="sm" onClick={toggleRegistrationFilter}>Clear registration filter</Button>
+          </div>}
           <div className="overflow-x-auto" tabIndex={0} role="region" aria-label="Engagement members"><table className="w-full min-w-[760px] text-left text-sm">
             <thead className="bg-slate-50 text-xs uppercase tracking-wide text-slate-500"><tr>
               {[["name", "Member"], ["enabled", "Account"], ["lastActivity", "Last platform activity"], ["registrations", "Registrations"], ["attendances", "Attendances"]].map(([field, label]) =>
@@ -348,13 +373,13 @@ export function OrganisationEngagementPanel({ organizationId, tenantId, viewerId
           <Pagination page={data.members?.page || page} pageSize={data.members?.pageSize || 50} total={data.members?.total || 0} onChange={(next) => setPage(next)} />
         </CardContent>
       </Card>
-      {selectedMember && <MemberDetailCategories filters={filters} categories={categories} tenantId={tenantId} categoryPages={categoryPages} setCategoryPages={setCategoryPages} selectedMember={selectedMember} retry={() => query.refetch()} />}
+      {selectedMember && <MemberDetailCategories filters={filters} categories={categories} period={data.period} tenantId={tenantId} categoryPages={categoryPages} setCategoryPages={setCategoryPages} selectedMember={selectedMember} retry={() => query.refetch()} />}
       {!selectedMember && <div className="space-y-4">
         <div className="flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between">
           <div><h3 className="text-lg font-semibold tracking-tight text-slate-900">Recorded participation</h3><p className="text-sm text-slate-600">Each source reports its own coverage and record state.</p></div>
         </div>
         <div className="grid gap-4 xl:grid-cols-2">
-          {CATEGORY_META.map(([key, title]) => <CategoryDetail key={key} category={key} title={title} initialPayload={categories[key]} filters={filters} tenantId={tenantId} page={categoryPages[key] || 1} retry={() => query.refetch()} onPage={(next) => setCategoryPages((old) => ({ ...old, [key]: next }))} />)}
+          {CATEGORY_META.map(([key, title]) => <CategoryDetail key={key} category={key} title={title} initialPayload={categories[key]} filters={filters} period={data.period} eventRegistration={eventRegistration} onRegistrationFilter={toggleRegistrationFilter} tenantId={tenantId} page={categoryPages[key] || 1} retry={() => query.refetch()} onPage={(next) => setCategoryPages((old) => ({ ...old, [key]: next }))} />)}
         </div>
         <p className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm leading-6 text-amber-950"><strong>Contribution coverage:</strong> contributions based on job profiles are not supported by this view and are not included in totals. Downloads are not recorded here.</p>
       </div>}
@@ -362,23 +387,23 @@ export function OrganisationEngagementPanel({ organizationId, tenantId, viewerId
   </section>;
 }
 
-function CategoryDetail({ category, title, initialPayload, filters, tenantId, page, onPage, retry }) {
+function CategoryDetail({ category, title, initialPayload, filters, tenantId, page, onPage, retry, period, eventRegistration, onRegistrationFilter }) {
   const shouldFetch = page > 1;
   const params = buildParams(filters, { category, detailPage: String(page) });
   const query = useQuery({
-    queryKey: ["organisation-engagement-category", tenantId, filters.viewerId, filters.organizationId, filters.includeDisabled, filters.period, filters.startDate, filters.endDate, filters.memberId, filters.memberSort.by, filters.memberSort.direction, category, page],
+    queryKey: ["organisation-engagement-category", tenantId, filters.viewerId, filters.organizationId, filters.includeDisabled, filters.period, filters.startDate, filters.endDate, filters.memberId, filters.memberSort.by, filters.memberSort.direction, filters.eventRegistration, category, page],
     enabled: shouldFetch,
     queryFn: () => getJson(`/api/crm/organisation-engagement?${params}`, tenantId),
   });
   const fetched = query.data?.categories?.[category] || query.data?.[category] || (query.data?.state ? query.data : null);
-  return <CategorySection category={category} title={title} payload={shouldFetch ? fetched : initialPayload} loading={shouldFetch && query.isFetching} error={shouldFetch ? query.error : null} retry={shouldFetch ? () => query.refetch() : retry} page={page} onPage={onPage} selectedMember={filters.memberId} />;
+  return <CategorySection category={category} title={title} payload={shouldFetch ? fetched : initialPayload} loading={shouldFetch && query.isFetching} error={shouldFetch ? query.error : null} retry={shouldFetch ? () => query.refetch() : retry} page={page} onPage={onPage} selectedMember={filters.memberId} period={period} eventRegistration={eventRegistration} onRegistrationFilter={onRegistrationFilter} />;
 }
 
-function MemberDetailCategories({ filters, categories, tenantId, categoryPages, setCategoryPages, selectedMember, retry }) {
+function MemberDetailCategories({ filters, categories, period, tenantId, categoryPages, setCategoryPages, selectedMember, retry }) {
   return <div className="space-y-4">
     <div><h3 className="text-lg font-semibold tracking-tight text-slate-900">Member activity detail</h3><p className="text-sm text-slate-600">Evidence linked to {selectedMember.name} within this organisation. Clear the focus to return to the organisation-wide view.</p></div>
     <div className="grid gap-4 xl:grid-cols-2">
-      {CATEGORY_META.map(([key, title]) => <CategoryDetail key={key} category={key} title={title} initialPayload={categories[key]} filters={filters} tenantId={tenantId} page={categoryPages[key] || 1} retry={retry} onPage={(next) => setCategoryPages((old) => ({ ...old, [key]: next }))} />)}
+      {CATEGORY_META.map(([key, title]) => <CategoryDetail key={key} category={key} title={title} initialPayload={categories[key]} filters={filters} period={period} tenantId={tenantId} page={categoryPages[key] || 1} retry={retry} onPage={(next) => setCategoryPages((old) => ({ ...old, [key]: next }))} />)}
     </div>
     <p className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm leading-6 text-amber-950"><strong>Coverage note:</strong> Job-profile contributions and downloads are not recorded in this view.</p>
   </div>;

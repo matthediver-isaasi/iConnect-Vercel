@@ -55,7 +55,10 @@ export function createOrganisationEngagementHandler(deps = {}) {
       if (req.method !== 'GET') throw engagementError('Method not allowed', 405);
       if (query.includeDisabled !== undefined && !['true', 'false'].includes(query.includeDisabled)) throw engagementError('Invalid disabled-member filter', 400);
       const settings = await loadOrganisationEngagementSettings(db, context.tenantId);
-      const period = organisationEngagementPeriod(query, settings);
+      const period = organisationEngagementPeriod(query, settings, deps.now?.() || new Date());
+      if (query.eventRegistration !== undefined && !['all', 'none'].includes(query.eventRegistration)) {
+        throw engagementError('Invalid event-registration filter', 400);
+      }
       const page = engagementPage(query.page), detailPage = engagementPage(query.detailPage);
       const allMembers = await loadEngagementMembers(db, context.tenantId, organizationId);
       const members = allMembers.filter(m => query.includeDisabled === 'true' || engagementEnabled(m));
@@ -71,18 +74,26 @@ export function createOrganisationEngagementHandler(deps = {}) {
           rows: members.map(m => ({ id: m.id, timestamp: hasLogins ? logins.latestByMember?.[m.id] || null : m.last_activity || null })) });
       }
       const categories = await loadOrganisationEngagementCategories({ db, context, members, settings, period, organizationId, access });
+      const eventEvidenceAvailable = ['available', 'empty'].includes(categories.events.state);
+      if (query.eventRegistration === 'none' && !eventEvidenceAvailable) {
+        throw engagementError('Event registrations are unavailable; members without registrations cannot be determined.', 503);
+      }
       const registrations = new Map(), attendances = new Map();
       for (const row of categories.events.rows) for (const id of row.memberIds) {
         registrations.set(id, (registrations.get(id) || 0) + 1);
         if (row.attendance === 'attended') attendances.set(id, (attendances.get(id) || 0) + 1);
       }
-      const memberRows = sortEngagementMembers(members.map(m => ({
+      const filteredMembers = query.eventRegistration === 'none' ? members.filter(m => !registrations.has(m.id)) : members;
+      if (query.memberId && !filteredMembers.some(m => m.id === query.memberId)) {
+        throw engagementError('Member does not match the event-registration filter', 404);
+      }
+      const memberRows = sortEngagementMembers(filteredMembers.map(m => ({
         id: m.id, name: [m.first_name, m.last_name].filter(Boolean).join(' ') || 'Unnamed member',
         enabled: engagementEnabled(m), lastActivity: m.last_activity || null,
         registrations: ['available', 'empty'].includes(categories.events.state) ? registrations.get(m.id) || 0 : null,
         attendances: ['available', 'empty'].includes(categories.events.state) ? attendances.get(m.id) || 0 : null,
       })), query.sortBy, query.sortDirection);
-      const names = new Map(memberRows.map(m => [m.id, m.name]));
+      const names = new Map(members.map(m => [m.id, [m.first_name, m.last_name].filter(Boolean).join(' ') || 'Unnamed member']));
       const knownCategories = Object.keys(categories);
       if (query.category && !knownCategories.includes(query.category)) throw engagementError('Invalid engagement category', 400);
       for (const [key, category] of Object.entries(categories)) {
@@ -101,6 +112,7 @@ export function createOrganisationEngagementHandler(deps = {}) {
       }
       return res.json({
         organization, period, settings, canManage: true,
+        eventRegistration: query.eventRegistration || 'all',
         membership: { registered: members.length, enabled: members.filter(engagementEnabled).length,
           disabled: members.filter(m => !engagementEnabled(m)).length, selected: members.length },
         members: paginateEngagement(memberRows, page), categories,

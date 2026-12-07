@@ -38,6 +38,8 @@ export function engagementFixture() {
       eq(key, value) { call.filters.push(['eq', key, value]); return query; },
       in(key, value) { call.filters.push(['in', key, value]); return query; },
       order(key) { call.orders.push(key); return query; },
+      gte(key, value) { call.filters.push(['gte', key, value]); return query; },
+      lt(key, value) { call.filters.push(['lt', key, value]); return query; },
       range(a, b) { from = a; to = b; call.range = [a, b]; return query; },
       limit(n) { to = n - 1; return query; },
       insert(value) { action = 'insert'; payload = value; return query; },
@@ -51,7 +53,14 @@ export function engagementFixture() {
           if (table === 'complex_event' && columns?.some(column => column !== '*' && !complexEventColumns.has(column))) {
             return { data: null, error: { code: '42703', message: 'Selected column is not defined in ComplexEvent schema' } };
           }
-          let data = tables[table].filter(row => call.filters.every(([op, key, value]) => op === 'eq' ? row[key] === value : value.includes(row[key])));
+          let data = tables[table].filter(row => call.filters.every(([op, key, value]) => {
+            if (op === 'eq') return row[key] === value;
+            if (op === 'gte' || op === 'lt') {
+              if (row[key] == null) return false;
+              return op === 'gte' ? +new Date(row[key]) >= +new Date(value) : +new Date(row[key]) < +new Date(value);
+            }
+            return value.includes(row[key]);
+          }));
           for (const key of [...call.orders].reverse()) data = [...data].sort((a, b) => String(a[key]).localeCompare(String(b[key])));
           data = data.slice(from, Math.min(to + 1, from + db.cap));
           if (action === 'insert') {
