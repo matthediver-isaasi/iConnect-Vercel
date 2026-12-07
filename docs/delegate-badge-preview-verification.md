@@ -1,8 +1,154 @@
 # Delegate rendered badge preview: verification and rollout
 
-**Date:** 6 December 2026  
+**Updated:** 7 December 2026
+
 **Scope:** backend source, deterministic synthetic checks and exact separate-mobile
 handoff. No deployment, native integration/build or live operational test writes.
+
+## HTTP 400 investigation: 7 December 2026
+
+### Incident evidence and its limits
+
+Reported request (bodyless, existing bearer session, no `eventId`):
+
+```http
+GET /api/mobile/conference?action=badge-preview&eventType=complex&bookingId=<selected booking UUID>
+Authorization: Bearer <existing opaque session>
+```
+
+- Reported incident: **2026-12-07T08:48:27.476Z**.
+- Reported Vercel request ID:
+  `arn1::iad1::wpt28-1796633306949-dcbb56fc1bc0`.
+- At **2026-12-07T09:01:58.671Z**, read-only Vercel API resolution of both
+  `dev.iconn.app` and the previously identified deployment returned HTTP 200:
+  **READY `dpl_3XUqSAf7RgDzD9XD3RG5rLVYbtmV`**,
+  project `prj_iPFlb9rOOVNVtbobMRR1vyV934lf`,
+  branch `mobapp`, commit `7e8cfafe738eb8af1cb21247fc4aa43226ff0bf6`.
+  This supersedes the **current-alias** observation in the historical 6 December
+  section below, not that section's account of what was observed then.
+- Public Git source retrieved at that exact commit matches the workspace
+  byte-for-byte for the endpoint handler, badge preview service, Conference
+  service and `vercel.json`. The action has its own dispatch/allowlist, forwards
+  `bookingId`, and validates `conferenceScope(eventType, bookingId)`. Agenda
+  independently validates `conferenceScope(eventType, eventId)`.
+- **The incident runtime deployment and rejecting branch are not independently
+  request-correlated.** Current alias metadata plus source is not a historical
+  request trace. The supplied deployment is the incident candidate, not proof
+  of which runtime code handled this request.
+- Historical Observability access was already known to return 403 despite
+  working metadata access. No unchanged denied queries were repeated; no live
+  stream was substituted. The connected Better Stack source was previously
+  found not to expose this Vercel telemetry.
+- A redacted matching dashboard entry was requested. It was not available
+  during this investigation. The **actual server response error text/envelope,
+  internal query shape, Conference request ID and rejecting branch remain
+  unavailable**. The mobile `response-json` stage does not establish a JSON
+  parsing failure; `CONFERENCE_INVALID_REQUEST` is its HTTP 400 classification.
+
+The current source has these distinct 400 branches; none is established as
+the incident branch:
+
+| Server error text | Branch |
+|---|---|
+| `Invalid badge request` | Badge allowlist rejects extra keys or non-string/repeated query values |
+| `Valid event type and identifier required` | Badge scope rejects missing/invalid type or booking UUID; agenda uses the same message for its separate event scope |
+| `Unknown conference action` | Action dispatch did not produce a recognized result |
+
+To close correlation, obtain the matching dashboard request entry with timestamp,
+hostname, method/path, deployment ID/source, HTTP status, redacted server
+`error`/`code`, and `X-Conference-Request-Id` if captured. Include a validation
+branch only if the log actually records it. Redact authorization/cookies,
+attendee/booking identifiers, query values, images and admission codes. Do not
+enable body/header dumps to obtain evidence.
+
+### New isolated HTTP evidence
+
+`api/_lib/delegateBadgeHttp.test.mjs` feeds **raw HTTP/1.1 GET bytes** through
+Node's real HTTP parser over an in-memory duplex, Express URL/query parsing,
+the exported existing `adaptRequest`, and the actual Conference endpoint.
+It does not listen on a port, contact a provider or relax the isolation guard.
+`getBearerToken`, `getSession`, durable member revocation fences,
+`getSessionMember`, role authorization and final session revalidation run for
+real. No `readSession`, `readMember`, `readUser` or resolved viewer is injected.
+Only the database provider is replaced with synthetic rows, and operational
+preparation helpers are forbidden. Rendering uses the shared real PNG renderer
+in-process, as in the existing badge suite.
+
+This proves the **repository's development HTTP adapter** with production auth
+and handler logic. It is not Vercel's hosted query adapter, an authenticated
+hosted request, or evidence about the native application.
+
+Both simple and complex exact requests return the existing `200 data.status=ready`
+envelope without `eventId`. Coverage also includes:
+
+- missing, empty, malformed and repeated scope fields; repeated action, unknown
+  actions and undocumented assertions;
+- agenda's separate required `eventId`, including duplicate rejection;
+- preparation-required and not-configured 200 states, and renderer-unavailable
+  503, rather than relabeling them invalid requests;
+- absent/unknown/expired/revoked bearer sessions and non-bearer session rows;
+- foreign tenant/registration, purchaser-only, cancelled/transferred,
+  role-excluded and online registrations;
+- real session expiry/deletion/generation revocation during rendering, with no
+  image disclosed after revalidation fails;
+- private/no-store headers and unchanged operational fixture tables.
+
+All provider mutation methods are absent except **synthetic session cleanup**
+for the existing auth expiry/revocation behavior. That cleanup is recorded
+separately; simulated concurrent auth changes are not preview operations.
+No QR issuance/preparation, print, attendance, booking, payment, configuration
+or external write is permitted. This is not a claim that auth never deletes
+an expired session.
+
+**Result:** credential-free named suite, **135 passed, 0 failed, 0 skipped**:
+
+```sh
+env -i PATH="$PATH" node scripts/run-regression-suite.mjs delegate-badge-preview
+```
+
+No rejection was reproduced for a valid request, so **no speculative validation
+or dispatch repair was made**. The only runtime-file change exports the existing
+development adapter function for this regression; behavior and mobile contract
+are unchanged. Shared synthetic badge fixtures were extracted for both test
+layers. The earlier 128-test result below remains historical.
+
+### Hosted verification remains separate and unperformed
+
+No approved existing delegate session/registration was supplied for this work.
+No session impersonation, session-table search, live record creation, QR
+preparation, development deployment or production release was attempted.
+**Authenticated hosted preview and native/device behavior are not verified.**
+No runtime branch can be blamed on the basis of these synthetic results.
+
+The local workflow was restarted successfully after the adapter export. An
+unauthenticated local API capture returned `401 AUTHENTICATION_REQUIRED`.
+That is only local startup/auth-boundary evidence, not hosted acceptance.
+
+An authorized owner can run the following procedure in their existing approved
+delegate harness without passing any credential to chat:
+
+1. Re-resolve `dev.iconn.app` and record its deployment ID and source commit
+   immediately before the request. Do not deploy to make it match this work;
+   any development release needs separate explicit approval and target checks.
+2. Choose an existing owned confirmed complex registration, keeping its actual
+   UUID private. Send exactly the GET shown above using the harness's existing
+   bearer and tenant-routing **headers**, with no body, `eventId`, extra query
+   parameters or redirects. Compare an existing simple registration using
+   `eventType=simple` and its own booking ID.
+3. Record only UTC start/end, host, verified deployment/source, event type,
+   HTTP status, safe server error/code or data status/code,
+   `X-Vercel-Id`, `X-Conference-Request-Id`, Cache-Control and Vary.
+   Do not log the request Authorization, booking UUID, full response or image.
+4. For ready, validate the existing envelope/binding and decode/scan in memory
+   offline as described below, then discard image/QR buffers immediately.
+   For missing readiness/configuration/preparation, record that exact outcome
+   and stop; never prepare/configure/create solely to produce a ready case.
+5. Re-resolve the alias afterward to detect movement. Compare the safe request
+   IDs with a dashboard entry. If it moved, report the runtime revision as
+   unconfirmed unless the dashboard identifies it.
+6. Do not manufacture denied live cases by cancelling, transferring or revoking
+   a registration. Use synthetic denial/race evidence above. If no approved
+   existing session/case is available, retain the explicit hosted-verification gap.
 
 ## Schema determination
 

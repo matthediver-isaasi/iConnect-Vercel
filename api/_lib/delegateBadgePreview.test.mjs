@@ -6,8 +6,9 @@ import sharp from 'sharp';
 import jsQR from 'jsqr';
 import { createHash } from 'node:crypto';
 import { createClient } from '@supabase/supabase-js';
-import { conferenceFixture, simpleId, complexId, bookingId, complexBookingId, otherBookingId } from '../../tests/fixtures/conference.mjs';
-import { defaultBadgeDefinition, renderBadge } from '../../shared/badgeRenderer/index.js';
+import { simpleId, complexId, bookingId, complexBookingId, otherBookingId } from '../../tests/fixtures/conference.mjs';
+import { renderBadge } from '../../shared/badgeRenderer/index.js';
+import { delegateBadgeFixture as fixture, templateId } from '../../tests/fixtures/delegateBadge.mjs';
 
 const directory = await mkdtemp(new URL('../../tests/.delegate-badge-', import.meta.url));
 after(() => rm(directory, { recursive: true, force: true }));
@@ -34,44 +35,6 @@ const output = await build({
 const bundle = `${directory}/bundle.mjs`;
 await writeFile(bundle, output.outputFiles[0].text);
 const { default: handler, badgeReadOnlyDatabase } = await import(bundle);
-const templateId = '30000000-0000-4000-8000-000000000001';
-function fixture(type = 'simple') {
-  const f = conferenceFixture();
-  // The guarded suite exercises the real shared renderer in-process. Worker
-  // termination is separately tested without DB/session modules or credentials.
-  f.deps.renderDelegateBadge = async payload => (await renderBadge(payload, { format: 'png', target: 'preview', dpi: 150 })).body;
-  f.type = type; f.id = type === 'simple' ? bookingId : complexBookingId;
-  f.eventId = type === 'simple' ? simpleId : complexId;
-  f.rpcCalls = [];
-  f.db.rpc = async name => {
-    f.rpcCalls.push(name);
-    assert.equal(name, 'complex_booking_qr_ready', 'No preparation/attendance/print/email/payment RPC permitted');
-    return { data: f.ready !== false, error: null };
-  };
-  f.tables.complex_event_booking_checkin = [{
-    tenant_id: f.member.tenant_id, booking_id: complexBookingId, complex_event_id: complexId,
-    token: 'synthetic-complex-booking-qr-v1',
-  }];
-  for (const table of ['booking', 'complex_event_booking']) Object.assign(f.tables[table][0], {
-    attendee_first_name: 'Ada', attendee_last_name: 'Delegate',
-    attendee_job_title: 'Clinical Scientist',
-    guest_organisation_name: 'Synthetic Research Institute',
-    attendee_organization: 'Synthetic Research Institute',
-  });
-  f.tables.event_badge_print_settings = [{
-    tenant_id: f.member.tenant_id, event_type: type, event_id: f.eventId,
-    enabled: true, default_template_id: templateId, updated_at: '2026-05-12T08:00:00Z',
-  }];
-  const definition = defaultBadgeDefinition();
-  definition.print_profile = { ...definition.print_profile, output_mode: 'variable_only' };
-  definition.elements.unshift({
-    id: 'preprinted-brand', type: 'rect', x_mm: 0, y_mm: 0, width_mm: 86, height_mm: 20,
-    fill: '#2244cc', print_layer: 'preprinted',
-  });
-  f.tables.badge_template = [{ id: templateId, tenant_id: f.member.tenant_id, name: 'Synthetic badge', current_version: 1 }];
-  f.tables.badge_template_version = [{ template_id: templateId, tenant_id: f.member.tenant_id, version: 1, definition }];
-  return f;
-}
 async function request(f, extra = {}, method = 'GET') {
   const res = { statusCode: 200, headers: {}, setHeader(k, v) { this.headers[k] = v; },
     status(code) { this.statusCode = code; return this; }, json(value) { this.body = value; return this; } };

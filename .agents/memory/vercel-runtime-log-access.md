@@ -37,3 +37,15 @@ Metadata access did not identify the caller's tenant or logged exception.
 organisation and exception as unconfirmed. Distinguish independently reproduced
 code/schema defects from request-correlated evidence; ask for a redacted matching
 server entry rather than substituting live streams or another environment.
+
+A mobile response-stage label is not a server validation branch or evidence of
+JSON decoding failure. Alias metadata and exact-commit source matching also do
+not establish which branch rejected a historical request.
+
+**Why:** A reported badge-preview 400 had several possible server branches with
+the same classification, while exact synthetic bearer HTTP requests succeeded.
+Adding agenda parameters would have changed a correct, strict booking contract.
+
+**How to apply:** Request the redacted matching server envelope and request
+correlation. Preserve the existing mobile contract unless a defect is actually
+reproduced; keep isolated HTTP/auth evidence separate from hosted acceptance.

@@ -20,6 +20,15 @@ eventId, station, session, QR, member, tenant and email assertions are rejected.
 The server derives the event from the owned booking. No desk grant is required.
 Ordinary home/agenda requests do not read badge configuration or load rendering.
 
+For complex registrations use the same bodyless GET with `eventType=complex`
+and the selected **booking UUID**. Do not add agenda's `eventId`.
+An HTTP 400 classified as `CONFERENCE_INVALID_REQUEST` (including at a mobile
+`response-json` stage) does not identify a JSON decoding failure or a specific
+server branch. Capture the safe error envelope and request IDs, not bearer,
+booking, image or QR content. See the 7 December investigation in the
+[verification record](../docs/delegate-badge-preview-verification.md) for
+isolated HTTP evidence and the still-separate hosted correlation gap.
+
 All responses have `Cache-Control: private, no-store, must-revalidate` and
 `Vary: Cookie, Authorization, Host`. Do not log response images or admission QR.
 

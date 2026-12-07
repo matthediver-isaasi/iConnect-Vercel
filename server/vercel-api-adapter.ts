@@ -131,7 +131,7 @@ export async function findHandler(urlPath: string): Promise<{ handler: any; para
 /**
  * Adapt Express req to Vercel-style req
  */
-function adaptRequest(req: Request, params: Record<string, string>) {
+export function adaptRequest(req: Request, params: Record<string, string>) {
   // Vercel uses req.query for both URL params and dynamic route segments
   // Explicitly preserve headers since object spread doesn't copy getters properly
   return {
