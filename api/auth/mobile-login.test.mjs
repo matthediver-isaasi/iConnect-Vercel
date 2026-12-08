@@ -13,7 +13,7 @@ function createMockDb(seed) {
   };
 
   const applyFilters = (rows, filters) =>
-    rows.filter(row => filters.every(([col, val]) => row[col] === val));
+    rows.filter(row => filters.every((fn) => fn(row)));
 
   return {
     tables,
@@ -22,7 +22,21 @@ function createMockDb(seed) {
       let updatePatch = null;
       const query = {
         select() { return query; },
-        eq(col, val) { filters.push([col, val]); return query; },
+        eq(col, val) { filters.push((row) => row[col] === val); return query; },
+        in(col, vals) { filters.push((row) => Array.isArray(vals) && vals.includes(row[col])); return query; },
+        not(col, op, val) {
+          if (op === 'is' && val === null) {
+            filters.push((row) => row[col] !== null && row[col] !== undefined);
+          }
+          return query;
+        },
+        filter(col, op, val) {
+          if (op === 'imatch') {
+            const rx = new RegExp(val, 'i');
+            filters.push((row) => typeof row[col] === 'string' && rx.test(row[col]));
+          }
+          return query;
+        },
         order() { return query; },
         update(patch) { updatePatch = patch; return query; },
         async single() {
@@ -219,4 +233,82 @@ test('locked per-tenant credentials are rejected and cannot be bypassed by omitt
   await handler({ method: 'POST', headers: {}, body: { email: 'member@example.test', password: 'gfi-secret' } }, res);
   assert.equal(res.statusCode, 401);
   assert.match(res.body.error, /locked/i);
+});
+
+test('mobile login skips a soft-deleted member linked by stale tenant_membership.member_id and resolves the active member', async () => {
+  const seed = baseSeed({
+    identityHash: null,
+    creds: [
+      { id: 'c-gfi', identity_id: 'id-1', tenant_id: 't-gfi', password_hash: gfiHash, failed_attempts: 0, locked_until: null },
+    ],
+  });
+  seed.tenant_membership[0].member_id = 'm-gfi-deleted';
+  seed.member = [
+    {
+      id: 'm-gfi-deleted',
+      tenant_id: 't-gfi',
+      identity_id: 'id-1',
+      email: 'deleted_m-gfi-deleted@deleted.local',
+      first_name: 'Deleted',
+      last_name: 'Member',
+      login_enabled: false,
+    },
+    {
+      id: 'm-gfi-active',
+      tenant_id: 't-gfi',
+      identity_id: 'id-1',
+      email: 'member@example.test',
+      first_name: 'Sam',
+      last_name: 'Active',
+      login_enabled: true,
+    },
+  ];
+  const db = createMockDb(seed);
+  const handler = makeHandler(db);
+
+  const res = createResponse();
+  await handler({ method: 'POST', headers: {}, body: { email: 'member@example.test', password: 'gfi-secret', tenantId: 't-gfi' } }, res);
+  assert.equal(res.statusCode, 200);
+  assert.equal(res.body.success, true);
+  assert.equal(res.body.user.id, 'm-gfi-active');
+  assert.equal(res.body.token, 'tok-t-gfi');
+});
+
+test('mobile login still blocks an active member whose login_enabled is false and returns 404 when only a soft-deleted member exists', async () => {
+  const disabledSeed = baseSeed({
+    identityHash: null,
+    creds: [
+      { id: 'c-gfi', identity_id: 'id-1', tenant_id: 't-gfi', password_hash: gfiHash, failed_attempts: 0, locked_until: null },
+    ],
+  });
+  disabledSeed.member[0].login_enabled = false;
+  const disabledRes = createResponse();
+  await makeHandler(createMockDb(disabledSeed))(
+    { method: 'POST', headers: {}, body: { email: 'member@example.test', password: 'gfi-secret', tenantId: 't-gfi' } },
+    disabledRes,
+  );
+  assert.equal(disabledRes.statusCode, 403);
+  assert.equal(disabledRes.body.error, 'Login is disabled for this account.');
+
+  const deletedOnlySeed = baseSeed({
+    identityHash: null,
+    creds: [
+      { id: 'c-gfi', identity_id: 'id-1', tenant_id: 't-gfi', password_hash: gfiHash, failed_attempts: 0, locked_until: null },
+    ],
+  });
+  deletedOnlySeed.member[0] = {
+    id: 'm-gfi',
+    tenant_id: 't-gfi',
+    identity_id: 'id-1',
+    email: 'deleted_m-gfi@deleted.local',
+    first_name: 'Deleted',
+    last_name: 'Member',
+    login_enabled: false,
+  };
+  const deletedOnlyRes = createResponse();
+  await makeHandler(createMockDb(deletedOnlySeed))(
+    { method: 'POST', headers: {}, body: { email: 'member@example.test', password: 'gfi-secret', tenantId: 't-gfi' } },
+    deletedOnlyRes,
+  );
+  assert.equal(deletedOnlyRes.statusCode, 404);
 });

@@ -5,6 +5,7 @@ import {
   evaluateMemberPortalLoginGate as defaultEvaluateMemberPortalLoginGate,
   evaluateMemberOrganisationLoginAccess as defaultEvaluateMemberOrganisationLoginAccess,
 } from '../_lib/organisationLoginGate.js';
+import { resolveMemberForTenantLogin as defaultResolveMemberForTenantLogin } from '../_lib/memberLoginResolver.js';
 
 /**
  * Token-based login for native/mobile clients (e.g. the Event Check-in app).
@@ -26,6 +27,7 @@ export function createMobileLoginHandler(deps = {}) {
   const createBearerSession = deps.createBearerSession ?? defaultCreateBearerSession;
   const evaluateMemberPortalLoginGate = deps.evaluateMemberPortalLoginGate ?? defaultEvaluateMemberPortalLoginGate;
   const evaluateMemberOrganisationLoginAccess = deps.evaluateMemberOrganisationLoginAccess ?? defaultEvaluateMemberOrganisationLoginAccess;
+  const resolveMemberForTenantLogin = deps.resolveMemberForTenantLogin ?? defaultResolveMemberForTenantLogin;
 
   return async function handler(req, res) {
     res.setHeader('Access-Control-Allow-Origin', req.headers.origin || '*');
@@ -330,25 +332,15 @@ export function createMobileLoginHandler(deps = {}) {
         userType: 'tenant_user'
       };
     } else {
-      // Member-level staff: resolve the member record for this tenant.
-      let member = null;
-      if (selectedMembership.member_id) {
-        const { data } = await db
-          .from('member')
-          .select('*')
-          .eq('id', selectedMembership.member_id)
-          .single();
-        member = data;
-      }
-      if (!member) {
-        const { data } = await db
-          .from('member')
-          .select('*')
-          .eq('identity_id', identity.id)
-          .eq('tenant_id', tenantId)
-          .single();
-        member = data;
-      }
+      // Member-level staff: resolve the active member record for this tenant,
+      // skipping soft-deleted/anonymized rows (matches web login in api/auth/login.js).
+      const resolved = await resolveMemberForTenantLogin({
+        supabase: db,
+        identityId: identity.id,
+        email: normalizedEmail,
+        tenantId,
+      });
+      const member = resolved?.member || null;
 
       if (!member) {
         return res.status(404).json({ success: false, error: 'Member record not found for this organisation.' });
