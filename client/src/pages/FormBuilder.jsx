@@ -11276,36 +11276,51 @@ function FormBuilderEditor() {
     }
   });
 
-  // Fetch events for the "related to an event" form setting. We pull all
-  // events ordered by start date and filter to upcoming ones in the dropdown
-  // (keeping any already-linked past event visible so editing round-trips).
+  // Fetch both simple and complex events for the "related to an event" form
+  // setting. We pull all events ordered by start date and filter to upcoming /
+  // active ones in the dropdown (keeping any already-linked past event visible
+  // so editing round-trips).
   const { data: allEvents = [] } = useQuery({
-    queryKey: ['/api/entities/Event', 'all-for-form-event-link'],
+    queryKey: ['/api/entities/Event', '/api/entities/ComplexEvent', 'all-for-form-event-link'],
     queryFn: async () => {
-      try {
-        const events = await base44.entities.Event.list({ sort: { start_date: 'asc' } });
-        return events || [];
-      } catch {
-        return [];
+      const [simpleEvents, complexEvents] = await Promise.all([
+        base44.entities.Event.list({ sort: { start_date: 'asc' } }).catch(() => []),
+        base44.entities.ComplexEvent.list({ sort: { start_date: 'asc' } }).catch(() => []),
+      ]);
+      const seen = new Set();
+      const combined = [];
+      for (const ev of [...(simpleEvents || []), ...(complexEvents || [])]) {
+        if (!ev || !ev.id || seen.has(ev.id)) continue;
+        seen.add(ev.id);
+        combined.push(ev);
       }
+      return combined;
     }
   });
 
   // Events for the linked-event dropdown, alphabetical by title. Survey forms
   // include past events (surveys usually follow an event that already ran);
-  // standard forms keep the upcoming-only filter. Any event already linked to
-  // this form is always included even if it is now in the past, so editing an
-  // existing form restores its selection cleanly.
+  // standard forms keep the upcoming/active-only filter. Any event already
+  // linked to this form is always included even if it is now in the past, so
+  // editing an existing form restores its selection cleanly.
   const isSurveyForm = formData.form_type === 'survey';
   const eventOptions = useMemo(() => {
     const now = Date.now();
     const selectedId = formData.related_event_id || null;
+    const parseCutoff = (raw) => {
+      if (!raw) return NaN;
+      const str = String(raw).trim();
+      if (/^\d{4}-\d{2}-\d{2}$/.test(str)) {
+        return new Date(`${str}T23:59:59.999Z`).getTime();
+      }
+      return new Date(str).getTime();
+    };
     const list = (allEvents || []).filter(ev => {
       if (!ev || !ev.id) return false;
       if (isSurveyForm) return true;
       if (selectedId && ev.id === selectedId) return true;
-      const start = ev.start_date ? new Date(ev.start_date).getTime() : NaN;
-      return Number.isFinite(start) ? start >= now : false;
+      const cutoff = parseCutoff(ev.end_date || ev.start_date);
+      return Number.isFinite(cutoff) ? cutoff >= now : false;
     });
     return list.sort((a, b) =>
       String(a.title || '').localeCompare(String(b.title || ''), undefined, { sensitivity: 'base' })
