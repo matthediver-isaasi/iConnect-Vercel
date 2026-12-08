@@ -225,6 +225,18 @@ export async function linkFormInvoiceSource({ db, row }) {
   if (organizationId && source.organization_id && source.organization_id !== organizationId) {
     fail('Submission organisation differs from the invoice customer.', 'FORM_INVOICE_ORGANIZATION_CONFLICT');
   }
+  const existingInvoice = source.payment_meta?.invoice_result;
+  if (existingInvoice) {
+    if (existingInvoice.id !== row.invoice_result.id) {
+      const conflict = new Error('Submission is already linked to a different invoice.');
+      conflict.code = 'FORM_INVOICE_LINK_CONFLICT';
+      conflict.permanent = true;
+      throw conflict;
+    }
+    if (isDeepStrictEqual(existingInvoice, row.invoice_result) && (!organizationId || source.organization_id === organizationId)) {
+      return { linked: true };
+    }
+  }
   const linkOrganization = organizationId && !source.organization_id;
   if (linkOrganization) {
     const organization = await db.from('organization').select('id')

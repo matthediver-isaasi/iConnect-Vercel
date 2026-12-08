@@ -139,3 +139,49 @@ test('cart accounting stays frozen on every line and TBC reference has no recove
     assert.equal(result.payment, null);
   }
 });
+
+test('invoice linkage is idempotent when invoice_result already matches and rejects conflicts', async () => {
+  const snapshot = { linkage: { formId: 'form' } };
+  const authority = { version: 1, provider: 'xero', companyId: 'company', connectionId: 'connection', amount: 120, currency: 'GBP', snapshot };
+  const makeDb = existingInvoiceResult => {
+    let updated = false;
+    const source = {
+      id: 'submission', form_id: 'form', payment_provider: 'invoice', payment_amount: 120, payment_currency: 'GBP',
+      payment_meta: { invoice_order: authority, invoice_result: existingInvoiceResult },
+    };
+    const db = {
+      wasUpdated: () => updated,
+      from() {
+        const q = {
+          select() { return q; },
+          update() { updated = true; return q; },
+          eq() { return q; },
+          is() { return q; },
+          async maybeSingle() { return { data: source, error: null }; },
+        };
+        return q;
+      },
+    };
+    return db;
+  };
+
+  const sameDb = makeDb({ id: 'inv-1', invoiceNumber: 'INV-9794' });
+  const sameResult = await linkFormInvoiceSource({
+    db: sameDb,
+    row: { tenant_id: 'tenant', source_id: 'submission', provider: 'xero', company_id: 'company',
+      connection_id: 'connection', snapshot, invoice_result: { id: 'inv-1', invoiceNumber: 'INV-9794' } },
+  });
+  assert.deepEqual(sameResult, { linked: true });
+  assert.equal(sameDb.wasUpdated(), false);
+
+  const conflictDb = makeDb({ id: 'inv-other', invoiceNumber: 'INV-9999' });
+  await assert.rejects(
+    () => linkFormInvoiceSource({
+      db: conflictDb,
+      row: { tenant_id: 'tenant', source_id: 'submission', provider: 'xero', company_id: 'company',
+        connection_id: 'connection', snapshot, invoice_result: { id: 'inv-1', invoiceNumber: 'INV-9794' } },
+    }),
+    err => err.code === 'FORM_INVOICE_LINK_CONFLICT' && err.permanent === true,
+  );
+  assert.equal(conflictDb.wasUpdated(), false);
+});

@@ -133,12 +133,16 @@ async function advance({ db, row, adapters, deadlineAt }) {
     return finish(error?.permanent || !retryable ? 'review' : unknown ? 'unknown' : 'retry',
       'ACCOUNTING_BINDING_OR_ADAPTER_UNAVAILABLE', Math.max(60, cooldown), cooldown);
   };
+  const providerStagesComplete = row.preparation_status !== 'pending'
+    && row.invoice_status === 'done'
+    && (row.payment_status === 'done' || row.payment_status === 'skipped');
   let adapter;
   try {
     adapter = await adapters(structuredClone(row), { beforeRequest, deadlineAt });
-    if (!adapter?.assertBinding || !adapter?.linkSource || (row.operation !== 'payment' && !adapter?.createInvoice)
+    if ((!providerStagesComplete && !adapter?.assertBinding) || !adapter?.linkSource
+      || (row.operation !== 'payment' && !adapter?.createInvoice)
       || (row.snapshot.payment && !adapter.createPayment)) throw new Error('Missing adapter');
-    await adapter.assertBinding(structuredClone(row));
+    if (!providerStagesComplete) await adapter.assertBinding(structuredClone(row));
   } catch (error) {
     return bindingFailure(error);
   }
@@ -196,9 +200,13 @@ async function advance({ db, row, adapters, deadlineAt }) {
       + (stage === 'payment' && row.source_type === 'gocardless_payment' ? PAYMENT_PREFLIGHT_RESERVE_MS : 0)) {
       return budgetExhausted();
     }
-    // Each individual write rechecks binding. No mutable snapshot reaches the adapter.
-    try { await adapter.assertBinding(structuredClone(row)); } catch (error) {
-      return bindingFailure(error);
+    // Each individual provider write rechecks binding. Local link-back only
+    // persists already-completed provider evidence and checks local source
+    // authority inside linkSource's beforeRequest fence.
+    if (stage !== 'link') {
+      try { await adapter.assertBinding(structuredClone(row)); } catch (error) {
+        return bindingFailure(error);
+      }
     }
     await checkpoint(stage, 'writing');
     let result;
@@ -224,7 +232,7 @@ async function advance({ db, row, adapters, deadlineAt }) {
         ? accountingRetryAfterSeconds(error.retryAfter) : 0;
       const delay = Math.max(cooldown, Math.min(3600, 30 * 2 ** Math.min(row.attempts, 7)));
       return finish(error.permanent ? 'review' : safe ? 'retry' : 'unknown',
-        stage === 'link' && /^ACCOUNTING_NOTIFICATION_[A-Z_]+$/.test(error.code || '')
+        stage === 'link' && /^(?:ACCOUNTING_NOTIFICATION|FORM_INVOICE)_[A-Z_]+$/.test(error.code || '')
           ? error.code : safe ? 'ACCOUNTING_STAGE_NOT_COMPLETED' : /^ACCOUNTING_QUEUE_[A-Z_]+$/.test(error.code || '')
             ? `ACCOUNTING_WRITE_OUTCOME_UNKNOWN:${error.code}` : 'ACCOUNTING_WRITE_OUTCOME_UNKNOWN', delay, cooldown);
     }

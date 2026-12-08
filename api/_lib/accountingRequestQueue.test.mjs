@@ -372,3 +372,40 @@ test('batch still claims while exactly the write-start minimum remains', () => w
   assert.equal(results.length, 2);
   assert.equal(f.calls.filter(([name]) => name.endsWith('_claim')).length, 2);
 }));
+
+test('link-only retry completes without external binding check when invoice is already done', async () => {
+  const f = fixture({
+    preparation_status: 'done',
+    invoice_status: 'done',
+    invoice_result: { id: 'inv-1', invoiceNumber: 'INV-100' },
+    payment_status: 'skipped',
+    link_status: 'pending',
+  });
+  let bindingChecked = false;
+  f.adapter.assertBinding = async () => { bindingChecked = true; throw new Error('provider disconnected'); };
+  f.adapter.linkSource = async () => { f.writes.push('link'); return { linked: true }; };
+  const result = await f.run();
+  assert.equal(result.state, 'complete');
+  assert.equal(bindingChecked, false);
+  assert.deepEqual(f.writes, ['link']);
+});
+
+test('link stage preserves safe FORM_INVOICE error codes in last_error', async () => {
+  const f = fixture({
+    preparation_status: 'done',
+    invoice_status: 'done',
+    invoice_result: { id: 'inv-1' },
+    payment_status: 'skipped',
+    link_status: 'pending',
+  });
+  f.adapter.linkSource = async () => {
+    const err = new Error('Conflict');
+    err.code = 'FORM_INVOICE_LINK_CONFLICT';
+    err.permanent = true;
+    throw err;
+  };
+  const result = await f.run();
+  assert.equal(result.state, 'review');
+  const finishCall = f.calls.find(([name]) => name.endsWith('_finish'));
+  assert.equal(finishCall?.[1]?.p_error, 'FORM_INVOICE_LINK_CONFLICT');
+});
