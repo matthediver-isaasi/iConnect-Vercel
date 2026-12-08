@@ -11,6 +11,7 @@ import OrganisationCommunicationsSection from "./OrganisationCommunicationsSecti
 const CATEGORY_META = [
   ["events", "Events"], ["groups", "Groups"], ["contributions", "Contributions"],
   ["speaking", "Speaking"], ["recognition", "Recognition"], ["resources", "Resources"],
+  ["meetings", "Meetings"],
 ];
 const PERIODS = [
   ["all", "All time"], ["current", "Current academic year"], ["previous", "Previous academic year"], ["custom", "Custom dates"],
@@ -114,7 +115,8 @@ function MetricCards({ membership, period }) {
 function CategorySection({ category, title, payload, loading, error, retry, page, onPage, selectedMember, period, eventRegistration, onRegistrationFilter }) {
   const state = payload?.state;
   const rows = payload?.rows || [];
-  return <Card className="overflow-hidden border-slate-200/80 shadow-sm">
+  const isMeetings = category === "meetings";
+  return <Card className={`overflow-hidden border-slate-200/80 shadow-sm${isMeetings ? " xl:col-span-2" : ""}`}>
     <CardHeader className="flex flex-row items-start justify-between gap-4 space-y-0 bg-[#f5f7f6] px-5 py-4">
       <div>
         <CardTitle role="heading" aria-level={3} className="text-base font-semibold text-slate-900">{title}</CardTitle>
@@ -148,7 +150,10 @@ function CategorySection({ category, title, payload, loading, error, retry, page
           {category === "groups" ? <EngagementGroupSections groups={rows} /> : <div className="overflow-x-auto" tabIndex={0} role="region" aria-label={`${title} records`}>
             <table className="w-full min-w-[620px] text-left text-sm">
               <thead className="bg-slate-50 text-xs uppercase tracking-wide text-slate-500"><tr>
-                <th className="px-5 py-3 font-semibold">Record</th><th className="px-5 py-3 font-semibold">Date</th><th className="px-5 py-3 font-semibold">Members</th><th className="px-5 py-3 font-semibold">Details</th>
+                <th className="px-5 py-3 font-semibold">{isMeetings ? "Meeting" : "Record"}</th>
+                <th className="px-5 py-3 font-semibold">{isMeetings ? "Meeting date" : "Date"}</th>
+                <th className="px-5 py-3 font-semibold">{isMeetings ? "Participants" : "Members"}</th>
+                <th className="px-5 py-3 font-semibold">Details</th>
               </tr></thead>
               <tbody className="divide-y divide-slate-100">
                 {rows.map((row) => <tr key={row.id} className="align-top hover:bg-[#f8faf9]">

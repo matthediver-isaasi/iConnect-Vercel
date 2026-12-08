@@ -419,3 +419,79 @@ test('ordered source reader goes beyond 1,000 records and rejects duplicate or e
   db.tables.blog_post.push({ ...db.tables.blog_post[0] });
   await assert.rejects(engagementRows(build), /changed while loading/);
 });
+
+test('meetings count distinct CRM meetings, list sorted participants and dates, respect period/disabled/focus, and never expose notes', async () => {
+  const db = engagementFixture();
+  db.tables.member.push(db.member(25, { first_name: 'Alice', last_name: 'Able' }));
+  db.tables.crm_member_meeting.push(
+    { id: eid(6001), tenant_id: tenant, occurred_at: '2026-05-15T10:30:00Z', format: 'in_person', location: 'London HQ', notes: 'Private CRM note 1', created_by_name: 'Staff One' },
+    { id: eid(6002), tenant_id: tenant, occurred_at: '2026-06-20T14:00:00Z', format: 'online', location: 'Zoom', notes: 'Private CRM note 2', created_by_name: 'Staff Two' },
+    { id: eid(6003), tenant_id: tenant, occurred_at: '2026-05-10T09:00:00Z', format: 'online', location: null, notes: 'Disabled-only meeting', created_by_name: 'Staff One' },
+    { id: eid(6004), tenant_id: eid(99), occurred_at: '2026-05-16T09:00:00Z', format: 'online', location: 'Foreign', notes: 'Foreign note', created_by_name: 'Foreign Staff' },
+  );
+  db.tables.crm_member_meeting_attendee.push(
+    // Two enabled org members + one disabled org member + one other-org member in the same meeting
+    { tenant_id: tenant, meeting_id: eid(6001), member_id: eid(20), name: 'Member 20 Fixture' },
+    { tenant_id: tenant, meeting_id: eid(6001), member_id: eid(25), name: 'Alice Able' },
+    { tenant_id: tenant, meeting_id: eid(6001), member_id: eid(21), name: 'Member 21 Fixture' },
+    { tenant_id: tenant, meeting_id: eid(6001), member_id: eid(23), name: 'Member 23 Fixture' },
+    // Second meeting in June with one enabled member
+    { tenant_id: tenant, meeting_id: eid(6002), member_id: eid(20), name: 'Member 20 Fixture' },
+    // Third meeting only with disabled org member
+    { tenant_id: tenant, meeting_id: eid(6003), member_id: eid(21), name: 'Member 21 Fixture' },
+    // Foreign tenant meeting
+    { tenant_id: eid(99), meeting_id: eid(6004), member_id: eid(24), name: 'Member 24 Fixture' },
+  );
+
+  // All time, enabled only: 2 meetings (6002 newest, then 6001), 2 distinct participants
+  const allRes = await request(db);
+  assert.equal(allRes.statusCode, 200);
+  const meetings = allRes.body.categories.meetings;
+  assert.equal(meetings.state, 'available');
+  assert.equal(meetings.total, 2);
+  assert.deepEqual(meetings.metrics, [
+    { label: 'Recorded meetings', value: 2 },
+    { label: 'Distinct participants', value: 2 },
+  ]);
+  assert.deepEqual(meetings.rows.map(r => r.id), [eid(6002), eid(6001)]);
+  assert.equal(meetings.rows[0].title, 'Online meeting');
+  assert.equal(meetings.rows[0].date, '2026-06-20T14:00:00Z');
+  assert.deepEqual(meetings.rows[0].memberNames, ['Member 20 Fixture']);
+  assert.equal(meetings.rows[1].title, 'In-person meeting');
+  assert.deepEqual(meetings.rows[1].memberNames, ['Alice Able', 'Member 20 Fixture']);
+  assert.match(meetings.rows[1].detail, /London HQ/);
+  assert.match(meetings.rows[1].detail, /Recorded by Staff One/);
+  assert.equal(JSON.stringify(allRes.body).includes('Private CRM note'), false);
+  assert.equal(JSON.stringify(allRes.body).includes('Foreign Staff'), false);
+  assert.equal(JSON.stringify(allRes.body).includes('Member 23 Fixture'), false);
+
+  // Include disabled adds meeting 6003 and adds Member 21 to meeting 6001
+  const withDisabled = (await request(db, { includeDisabled: 'true' })).body.categories.meetings;
+  assert.equal(withDisabled.total, 3);
+  assert.deepEqual(withDisabled.metrics, [
+    { label: 'Recorded meetings', value: 3 },
+    { label: 'Distinct participants', value: 3 },
+  ]);
+  assert.deepEqual(withDisabled.rows.find(r => r.id === eid(6001)).memberNames, ['Alice Able', 'Member 20 Fixture', 'Member 21 Fixture']);
+
+  // Custom date range filters by occurred_at UTC
+  const mayOnly = (await request(db, { period: 'custom', startDate: '2026-05-01', endDate: '2026-05-31' })).body.categories.meetings;
+  assert.equal(mayOnly.total, 1);
+  assert.equal(mayOnly.rows[0].id, eid(6001));
+
+  // Member focus filters meetings and deep-links to focused member
+  const focused = (await request(db, { memberId: eid(25) })).body.categories.meetings;
+  assert.equal(focused.total, 1);
+  assert.equal(focused.rows[0].id, eid(6001));
+  assert.equal(focused.rows[0].href, `/members/${eid(25)}?tab=communications&meeting=${eid(6001)}`);
+
+  // Missing table returns not_recorded; query error returns error without zeroing
+  const missingDb = engagementFixture();
+  missingDb.fail.crm_member_meeting_attendee = '42P01';
+  assert.equal((await request(missingDb)).body.categories.meetings.state, 'not_recorded');
+  const errDb = engagementFixture();
+  errDb.fail.crm_member_meeting_attendee = 'XX000';
+  const errCat = (await request(errDb)).body.categories.meetings;
+  assert.equal(errCat.state, 'error');
+  assert.equal(errCat.metrics.length, 0);
+});

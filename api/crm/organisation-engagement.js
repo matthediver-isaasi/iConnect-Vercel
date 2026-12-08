@@ -112,7 +112,13 @@ export function createOrganisationEngagementHandler(deps = {}) {
         const rows = query.memberId ? category.rows.filter(r => r.memberIds.includes(query.memberId)) : category.rows;
         // Do not leak unrequested identities through internal lookup maps.
         delete category.latestByMember;
-        const namedRows = rows.map(row => ({ ...row, memberNames: row.memberIds.map(id => names.get(id) || 'Member') }));
+        const namedRows = rows.map(row => ({
+          ...row,
+          memberNames: row.memberIds.map(id => names.get(id) || 'Member'),
+          ...(query.memberId && key === 'meetings'
+            ? { href: `/members/${encodeURIComponent(query.memberId)}?tab=communications&meeting=${encodeURIComponent(row.id)}` }
+            : {}),
+        }));
         const paginated = paginateEngagement(orderEngagementCategory(key, namedRows), query.category === key ? detailPage : 1);
         Object.assign(category, paginated);
         if (query.memberId) {

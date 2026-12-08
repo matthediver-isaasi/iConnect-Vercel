@@ -25,6 +25,16 @@ export function orderEngagementCategory(category, rows) {
     const date = value => value && Number.isFinite(+new Date(value)) ? +new Date(value) : -Infinity;
     return [...rows].sort((a, b) => (date(b.date) - date(a.date)) || compareText(a.title, b.title) || compareText(a.id, b.id));
   }
+  if (category === 'meetings') {
+    const date = value => value && Number.isFinite(+new Date(value)) ? +new Date(value) : -Infinity;
+    return [...rows]
+      .map(row => {
+        const pairs = (row.memberIds || []).map((id, index) => ({ id, name: row.memberNames?.[index] || 'Member' }))
+          .sort((a, b) => compareText(a.name, b.name) || compareText(a.id, b.id));
+        return { ...row, memberIds: pairs.map(p => p.id), memberNames: pairs.map(p => p.name) };
+      })
+      .sort((a, b) => (date(b.date) - date(a.date)) || compareText(a.id, b.id));
+  }
   if (category !== 'groups') return rows;
   const groups = new Map();
   for (const row of rows) {

@@ -311,6 +311,65 @@ export async function loadEngagementResources(db, tenantId, members, period) {
   ], 'Recorded resource views, not downloads. The source retains one view per resource and recorded user identifier, not every repeat visit. Dates use the retained viewed_at timestamp. Only unambiguously identified, currently linked members and tenant-owned resources are included.');
 }
 
+export async function loadEngagementMeetings(db, tenantId, members, period) {
+  const selected = new Set(members.map(member => member.id));
+  let attendees;
+  try {
+    attendees = await engagementBatches(members.map(member => member.id), ids => db.from('crm_member_meeting_attendee')
+      .select('meeting_id,member_id').eq('tenant_id', tenantId).in('member_id', ids), ['meeting_id', 'member_id']);
+  } catch (error) {
+    if (['42P01', 'PGRST205'].includes(error.code)) {
+      return unavailable('not_recorded', 'CRM meeting records are not installed.');
+    }
+    throw error;
+  }
+  const attendeesByMeeting = new Map();
+  for (const row of attendees) {
+    if (!selected.has(row.member_id)) continue;
+    if (!attendeesByMeeting.has(row.meeting_id)) attendeesByMeeting.set(row.meeting_id, []);
+    attendeesByMeeting.get(row.meeting_id).push(row.member_id);
+  }
+  let meetings;
+  try {
+    meetings = await engagementBatches([...attendeesByMeeting.keys()], ids => {
+      let query = db.from('crm_member_meeting')
+        .select('id,occurred_at,format,location,created_by_name')
+        .eq('tenant_id', tenantId).in('id', ids);
+      if (period.start) {
+        const endExclusive = new Date(+new Date(`${period.end}T00:00:00Z`) + 86400000).toISOString();
+        query = query.gte('occurred_at', `${period.start}T00:00:00Z`).lt('occurred_at', endExclusive);
+      }
+      return query;
+    });
+  } catch (error) {
+    if (['42P01', 'PGRST205'].includes(error.code)) {
+      return unavailable('not_recorded', 'CRM meeting records are not installed.');
+    }
+    throw error;
+  }
+  const rows = meetings
+    .filter(meeting => inEngagementPeriod(meeting.occurred_at, period))
+    .flatMap(meeting => {
+      const memberIds = unique(attendeesByMeeting.get(meeting.id) || []);
+      if (!memberIds.length) return [];
+      const detailParts = [];
+      if (meeting.location) detailParts.push(meeting.location);
+      if (meeting.created_by_name) detailParts.push(`Recorded by ${meeting.created_by_name}`);
+      return [{
+        id: meeting.id,
+        title: meeting.format === 'in_person' ? 'In-person meeting' : 'Online meeting',
+        date: meeting.occurred_at,
+        memberIds,
+        detail: detailParts.join(' · ') || 'CRM meeting record',
+        href: `/members/${encodeURIComponent(memberIds[0])}?tab=communications&meeting=${encodeURIComponent(meeting.id)}`,
+      }];
+    });
+  return engagementCategory(rows, [
+    metric('Recorded meetings', rows.length),
+    metric('Distinct participants', unique(rows.flatMap(row => row.memberIds)).length),
+  ], 'Manual CRM meetings involving at least one selected, currently linked member. Period uses meeting date (UTC). Participants shown are selected members from this organisation.');
+}
+
 export async function loadOrganisationEngagementCategories({ db, context, members, settings, period, organizationId, access = requireCrmListAccess }) {
   const tenantId = context.tenantId;
   const run = async (features, load) => {
@@ -322,15 +381,16 @@ export async function loadOrganisationEngagementCategories({ db, context, member
         error.status === 403 ? 'Your permissions do not allow this engagement source.' : 'This category failed to load. Retry; no zero or partial total has been substituted.');
     }
   };
-  const [events, groups, contributions, speaking, recognition, resources] = await Promise.all([
+  const [events, groups, contributions, speaking, recognition, resources, meetings] = await Promise.all([
     run(['events.event-report', 'events.event-details'], () => loadEngagementEvents(db, tenantId, members, period)),
     run(['membership.member-groups'], () => loadEngagementGroups(db, tenantId, members, settings)),
     run(['content.articles'], () => loadEngagementContributions(db, tenantId, members, period)),
     run(['events.speakers', 'events.event-details'], () => loadEngagementSpeaking(db, tenantId, members, period)),
     run(['events.speakers', 'membership.awards'], () => loadEngagementRecognition(db, tenantId, members, period, organizationId)),
     run(['content.resources'], () => loadEngagementResources(db, tenantId, members, period)),
+    run(['crm.members'], () => loadEngagementMeetings(db, tenantId, members, period)),
   ]);
-  return { events, groups, contributions, speaking, recognition, resources };
+  return { events, groups, contributions, speaking, recognition, resources, meetings };
 }
 
 export function paginateEngagement(rows, page = 1, pageSize = 50) {
