@@ -14,6 +14,7 @@ import {
   Search, Download, Building2, Users, Activity,
   ChevronLeft, ChevronRight, Trophy, TrendingUp,
   TrendingDown, Minus, ChevronDown, ChevronUp,
+  ArrowUpDown, ArrowUp, ArrowDown,
 } from "lucide-react";
 import {
   format, parseISO, formatDistanceToNow,
@@ -100,6 +101,8 @@ export default function OrganisationEngagementReport() {
   const [customStart, setCustomStart] = useState('');
   const [customEnd, setCustomEnd] = useState('');
   const [searchQuery, setSearchQuery] = useState("");
+  const [sortBy, setSortBy] = useState('rank');
+  const [sortDirection, setSortDirection] = useState('desc');
   const [expandedOrg, setExpandedOrg] = useState(null);
   const [tab, setTab] = useState('report');
   const [savedNotice, setSavedNotice] = useState('');
@@ -185,16 +188,49 @@ export default function OrganisationEngagementReport() {
   const period = reportData?.period || reportData?.week || {};
 
   const filteredOrgs = useMemo(() => {
-    if (!searchQuery) return organizations;
-    const q = searchQuery.toLowerCase();
-    return organizations.filter(org =>
-      org.organizationName.toLowerCase().includes(q) ||
-      org.members.some(m =>
-        m.name.toLowerCase().includes(q) ||
-        (m.email || '').toLowerCase().includes(q)
-      )
-    );
-  }, [organizations, searchQuery]);
+    const base = !searchQuery
+      ? organizations
+      : organizations.filter(org => {
+          const q = searchQuery.toLowerCase();
+          return org.organizationName.toLowerCase().includes(q) ||
+            org.members.some(m =>
+              m.name.toLowerCase().includes(q) ||
+              (m.email || '').toLowerCase().includes(q)
+            );
+        });
+    if (sortBy !== 'lastMeeting') return base;
+    return [...base].sort((a, b) => {
+      const aTs = a.lastMeetingDate ? Date.parse(a.lastMeetingDate) : NaN;
+      const bTs = b.lastMeetingDate ? Date.parse(b.lastMeetingDate) : NaN;
+      const aValid = Number.isFinite(aTs);
+      const bValid = Number.isFinite(bTs);
+      if (!aValid && !bValid) return (a.rank || 0) - (b.rank || 0);
+      if (!aValid) return 1;
+      if (!bValid) return -1;
+      if (aTs !== bTs) return sortDirection === 'asc' ? aTs - bTs : bTs - aTs;
+      return (a.rank || 0) - (b.rank || 0);
+    });
+  }, [organizations, searchQuery, sortBy, sortDirection]);
+
+  const toggleLastMeetingSort = () => {
+    if (sortBy !== 'lastMeeting') {
+      setSortBy('lastMeeting');
+      setSortDirection('desc');
+    } else {
+      setSortDirection(prev => (prev === 'desc' ? 'asc' : 'desc'));
+    }
+  };
+
+  const formatMeetingDate = (value) => {
+    if (!value) return 'None';
+    try {
+      const parsed = parseISO(value);
+      if (Number.isNaN(parsed.getTime())) return 'None';
+      return format(parsed, 'dd MMM yyyy');
+    } catch {
+      return 'None';
+    }
+  };
 
   const handlePresetChange = (value) => {
     setPreset(value);
@@ -235,6 +271,7 @@ export default function OrganisationEngagementReport() {
       'Engagement Rate %',
       'Trend',
       'Trend Change',
+      'Last Meeting Date',
       'Member Name',
       'Member Email',
       'Last Activity',
@@ -255,6 +292,7 @@ export default function OrganisationEngagementReport() {
           isFirst ? org.engagementRate : '',
           isFirst ? org.trend : '',
           isFirst ? (org.trendDiff > 0 ? `+${org.trendDiff}` : org.trendDiff) : '',
+          isFirst ? (org.lastMeetingDate ? format(parseISO(org.lastMeetingDate), 'yyyy-MM-dd') : 'None') : '',
           m.name,
           m.email || '',
           m.lastActivity ? format(parseISO(m.lastActivity), 'yyyy-MM-dd HH:mm') : 'Never',
@@ -506,6 +544,37 @@ export default function OrganisationEngagementReport() {
                 </div>
               ) : (
                 <div className="space-y-2">
+                  <div className="flex items-center gap-3 px-4 py-2 text-xs font-medium text-muted-foreground border-b">
+                    <button
+                      type="button"
+                      onClick={() => setSortBy('rank')}
+                      className={`w-8 text-center hover:text-foreground transition-colors ${sortBy === 'rank' ? 'text-foreground font-semibold' : ''}`}
+                      data-testid="button-sort-rank"
+                    >
+                      #
+                    </button>
+                    <div className="flex-1 min-w-0">Organisation</div>
+                    <div className="flex items-center gap-4 shrink-0">
+                      <button
+                        type="button"
+                        onClick={toggleLastMeetingSort}
+                        aria-label={`Sort by last meeting date ${sortBy === 'lastMeeting' && sortDirection === 'desc' ? 'ascending' : 'descending'}`}
+                        className={`flex items-center justify-center gap-1 w-28 hover:text-foreground transition-colors ${sortBy === 'lastMeeting' ? 'text-foreground font-semibold' : ''}`}
+                        data-testid="button-sort-last-meeting"
+                      >
+                        <span>Last Meeting</span>
+                        {sortBy === 'lastMeeting'
+                          ? (sortDirection === 'asc'
+                              ? <ArrowUp className="w-3.5 h-3.5 shrink-0" />
+                              : <ArrowDown className="w-3.5 h-3.5 shrink-0" />)
+                          : <ArrowUpDown className="w-3.5 h-3.5 shrink-0 opacity-60" />}
+                      </button>
+                      <div className="text-center hidden sm:block w-16">Members</div>
+                      <div className="text-center hidden md:block w-12">Rate</div>
+                      <div className="text-center hidden md:block w-16">Trend</div>
+                      <div className="w-4" aria-hidden="true" />
+                    </div>
+                  </div>
                   {filteredOrgs.map((org) => {
                     const isExpanded = expandedOrg === org.organizationId;
                     const activeInPeriod = org.members.filter(m => m.isActiveThisPeriod ?? m.isActiveThisWeek);
@@ -532,12 +601,19 @@ export default function OrganisationEngagementReport() {
                           </div>
 
                           <div className="flex items-center gap-4 shrink-0">
-                            <div className="text-center hidden sm:block">
+                            <div className="text-center w-28" data-testid={`text-last-meeting-${org.organizationId}`}>
+                              <p className="text-xs text-muted-foreground sm:hidden">Last Meeting</p>
+                              <p className={`text-sm ${org.lastMeetingDate ? 'font-medium' : 'text-muted-foreground'}`}>
+                                {formatMeetingDate(org.lastMeetingDate)}
+                              </p>
+                            </div>
+
+                            <div className="text-center hidden sm:block w-16">
                               <p className="text-xs text-muted-foreground">Members</p>
                               <p className="text-sm font-medium">{org.activeMembers}/{org.totalMembers}</p>
                             </div>
 
-                            <div className="text-center hidden md:block">
+                            <div className="text-center hidden md:block w-12">
                               <p className="text-xs text-muted-foreground">Rate</p>
                               <p className="text-sm font-medium">{org.engagementRate}%</p>
                             </div>

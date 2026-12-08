@@ -19,6 +19,8 @@ function fixture() {
       { id: '2', organization_id: 'two', field_id: 'field', value: { value: ['B'] } },
     ],
     role: [{ id: 'role', tenant_id: 'a', excluded_features: [] }],
+    crm_member_meeting: [],
+    crm_member_meeting_attendee: [],
   };
   const db = {
     fail: null, tables,

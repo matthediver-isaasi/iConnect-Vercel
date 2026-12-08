@@ -184,10 +184,12 @@ export function createEngagementReportHandler(deps = {}) {
 
     const orgMap = new Map();
     const cohort = await engagementCohort(db, tenantId, Object.keys(organizations), appliedFilter);
+    const memberToOrg = new Map();
 
     for (const member of (members || [])) {
       const orgId = member.organization_id;
       if (!orgId || !cohort.has(orgId)) continue;
+      memberToOrg.set(member.id, orgId);
 
       if (!orgMap.has(orgId)) {
         orgMap.set(orgId, {
@@ -196,6 +198,7 @@ export function createEngagementReportHandler(deps = {}) {
           totalMembers: 0,
           activeMembers: 0,
           prevActiveMembers: 0,
+          lastMeetingDate: null,
           members: [],
         });
       }
@@ -224,6 +227,70 @@ export function createEngagementReportHandler(deps = {}) {
         isActiveThisPeriod,
         loginEnabled: member.login_enabled !== false,
       });
+    }
+
+    if (memberToOrg.size > 0) {
+      const meetingDateById = new Map();
+      let meetingsUnavailable = false;
+      let meetingFrom = 0;
+      const meetingBatchSize = 1000;
+      while (true) {
+        const { data: meetingBatch, error: meetingsError } = await db
+          .from('crm_member_meeting')
+          .select('id, occurred_at')
+          .eq('tenant_id', tenantId)
+          .order('id')
+          .range(meetingFrom, meetingFrom + meetingBatchSize - 1);
+
+        if (meetingsError) {
+          if (['42P01', 'PGRST205'].includes(meetingsError.code)) {
+            meetingsUnavailable = true;
+            break;
+          }
+          console.error('[Engagement Report] Error fetching meetings:', meetingsError);
+          meetingsUnavailable = true;
+          break;
+        }
+        const batch = meetingBatch || [];
+        for (const row of batch) {
+          if (row.id && row.occurred_at) meetingDateById.set(row.id, row.occurred_at);
+        }
+        if (batch.length < meetingBatchSize) break;
+        meetingFrom += meetingBatchSize;
+      }
+
+      if (!meetingsUnavailable && meetingDateById.size > 0) {
+        let attendeeFrom = 0;
+        while (true) {
+          const { data: attendeeBatch, error: attendeesError } = await db
+            .from('crm_member_meeting_attendee')
+            .select('meeting_id, member_id')
+            .eq('tenant_id', tenantId)
+            .order('meeting_id')
+            .order('member_id')
+            .range(attendeeFrom, attendeeFrom + meetingBatchSize - 1);
+
+          if (attendeesError) {
+            console.error('[Engagement Report] Error fetching meeting attendees:', attendeesError);
+            break;
+          }
+          const batch = attendeeBatch || [];
+          for (const row of batch) {
+            const orgId = memberToOrg.get(row.member_id);
+            const occurredAt = meetingDateById.get(row.meeting_id);
+            if (!orgId || !occurredAt) continue;
+            const orgData = orgMap.get(orgId);
+            if (!orgData) continue;
+            const currentTs = orgData.lastMeetingDate ? Date.parse(orgData.lastMeetingDate) : -Infinity;
+            const nextTs = Date.parse(occurredAt);
+            if (Number.isFinite(nextTs) && nextTs > currentTs) {
+              orgData.lastMeetingDate = occurredAt;
+            }
+          }
+          if (batch.length < meetingBatchSize) break;
+          attendeeFrom += meetingBatchSize;
+        }
+      }
     }
 
     const orgList = Array.from(orgMap.values()).map(org => {

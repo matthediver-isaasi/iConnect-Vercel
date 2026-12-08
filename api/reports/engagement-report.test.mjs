@@ -210,3 +210,76 @@ test('the API authorizes before report reads and tenant-scopes organisation read
   assert.ok(organizationRead.filters.some(filter =>
     filter[0] === 'eq' && filter[1] === 'tenant_id' && filter[2] === 'tenant-a'));
 });
+
+test('the API computes tenant-scoped lastMeetingDate per organisation and tolerates missing meeting tables', async () => {
+  const makeDb = ({ meetingsError = null } = {}) => {
+    const rows = {
+      role: [{ excluded_features: [] }],
+      member: [
+        { id: 'm1', first_name: 'Alex', last_name: 'Able', email: 'a@example.test', organization_id: 'org-a', last_activity: null, login_enabled: true, profile_photo_url: null },
+        { id: 'm2', first_name: 'Beth', last_name: 'Baker', email: 'b@example.test', organization_id: 'org-a', last_activity: null, login_enabled: true, profile_photo_url: null },
+        { id: 'm3', first_name: 'Carl', last_name: 'Clark', email: 'c@example.test', organization_id: 'org-b', last_activity: null, login_enabled: true, profile_photo_url: null },
+      ],
+      organization: [
+        { id: 'org-a', name: 'Org A', tenant_id: 'tenant-a' },
+        { id: 'org-b', name: 'Org B', tenant_id: 'tenant-a' },
+      ],
+      crm_member_meeting: [
+        { id: 'mtg-1', tenant_id: 'tenant-a', occurred_at: '2026-04-10T10:00:00Z' },
+        { id: 'mtg-2', tenant_id: 'tenant-a', occurred_at: '2026-06-15T14:30:00Z' },
+        { id: 'mtg-foreign', tenant_id: 'tenant-b', occurred_at: '2026-12-01T09:00:00Z' },
+      ],
+      crm_member_meeting_attendee: [
+        { tenant_id: 'tenant-a', meeting_id: 'mtg-1', member_id: 'm1' },
+        { tenant_id: 'tenant-a', meeting_id: 'mtg-2', member_id: 'm2' },
+        { tenant_id: 'tenant-b', meeting_id: 'mtg-foreign', member_id: 'm3' },
+      ],
+    };
+    return {
+      from(table) {
+        const filters = [];
+        const filterRows = () => {
+          let data = rows[table] || [];
+          for (const [op, col, val] of filters) {
+            if (op === 'eq') data = data.filter(r => r[col] === val);
+            if (op === 'in') data = data.filter(r => val.includes(r[col]));
+          }
+          return data;
+        };
+        const query = {
+          select() { return query; },
+          eq(c, v) { filters.push(['eq', c, v]); return query; },
+          not() { return query; },
+          in(c, v) { filters.push(['in', c, v]); return query; },
+          order() { return query; },
+          limit() { return query; },
+          async maybeSingle() { return { data: table === 'role' ? rows.role[0] : null, error: null }; },
+          async range() {
+            if (table === 'crm_member_meeting' && meetingsError) return { data: null, error: meetingsError };
+            return { data: table === 'member' ? rows.member : filterRows(), error: null };
+          },
+          then(resolve, reject) {
+            return Promise.resolve({ data: filterRows(), error: null }).then(resolve, reject);
+          },
+        };
+        return query;
+      },
+    };
+  };
+
+  const res = response();
+  await createEngagementReportHandler({ db: makeDb(), getTenantContext: async () => memberContext })({ method: 'GET', query: {} }, res);
+  assert.equal(res.statusCode, 200);
+  const orgA = res.body.organizations.find(o => o.organizationId === 'org-a');
+  const orgB = res.body.organizations.find(o => o.organizationId === 'org-b');
+  assert.equal(orgA.lastMeetingDate, '2026-06-15T14:30:00Z');
+  assert.equal(orgB.lastMeetingDate, null);
+
+  const missingRes = response();
+  await createEngagementReportHandler({
+    db: makeDb({ meetingsError: { code: '42P01', message: 'relation does not exist' } }),
+    getTenantContext: async () => memberContext,
+  })({ method: 'GET', query: {} }, missingRes);
+  assert.equal(missingRes.statusCode, 200);
+  assert.equal(missingRes.body.organizations.find(o => o.organizationId === 'org-a').lastMeetingDate, null);
+});
