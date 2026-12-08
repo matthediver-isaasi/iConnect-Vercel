@@ -3,6 +3,7 @@ import { getSessionMember } from '../_lib/session.js';
 import { resolveBookingSessions } from '../_lib/complexTicketScope.js';
 
 export default async function handler(req, res) {
+  res.setHeader('Cache-Control', 'private, no-store');
   res.setHeader('Access-Control-Allow-Credentials', 'true');
   res.setHeader('Access-Control-Allow-Origin', req.headers.origin || '*');
   res.setHeader('Access-Control-Allow-Methods', 'GET, OPTIONS');
@@ -86,7 +87,7 @@ export default async function handler(req, res) {
       complexEventIds.length > 0
         ? supabase
             .from('complex_event')
-            .select('id, title, slug, description, summary, image_url, start_date, end_date, location, status, program_tag')
+            .select('id, title, slug, description, summary, image_url, start_date, end_date, location, status, program_tag, timezone')
             .in('id', complexEventIds)
             .eq('tenant_id', tenantId)
         : Promise.resolve({ data: [], error: null }),
@@ -109,13 +110,17 @@ export default async function handler(req, res) {
       return acc;
     }, {});
 
-    // Sessions for complex events (mirrors /api/complex-event-bookings logic)
+    // Sessions & scoped programme metadata for complex events (mirrors /api/complex-event-bookings)
     // Shared ticket entitlement rule (tracks + valid days).
     let complexSessionsByBooking = {};
+    let complexProgrammesByBooking = {};
     try {
-      complexSessionsByBooking = await resolveBookingSessions(supabase, tenantId, complexBookings);
+      const result = await resolveBookingSessions(supabase, tenantId, complexBookings, { programme: true });
+      complexSessionsByBooking = result.sessions;
+      complexProgrammesByBooking = result.programmes;
     } catch (sessionsError) {
       console.error('[MyTickets] Error resolving ticket sessions:', sessionsError?.message || sessionsError);
+      complexProgrammesByBooking = Object.fromEntries(complexBookings.map(b => [b.id, { status: 'error' }]));
     }
 
     return res.json({
@@ -125,6 +130,7 @@ export default async function handler(req, res) {
       complexBookings,
       complexEvents,
       complexSessions: complexSessionsByBooking,
+      complexProgrammes: complexProgrammesByBooking,
     });
   } catch (err) {
     console.error('[MyTickets] Error:', err);

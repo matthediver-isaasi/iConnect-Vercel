@@ -26,6 +26,8 @@ import TourButton from "../components/tour/TourButton";
 import { getFocalPointStyle } from "@/components/FocalPointPicker";
 import { useMemberAccess } from "@/hooks/useMemberAccess";
 import TransferTicketDialog from "@/components/TransferTicketDialog";
+import BookingProgramme from "@/components/booking/BookingProgramme";
+import BookingReference from "@/components/booking/BookingReference";
 
 const ZOHO_PUBLIC_BACKSTAGE_SUBDOMAIN = "agcasevents";
 
@@ -59,7 +61,13 @@ export default function MyTicketsPage({ hasBanner }) {
     }
   }, [shouldShowTours, hasSeenTour, memberInfo]);
 
-  const { data: myTicketsData, isLoading: loadingMyTickets } = useQuery({
+  const {
+    data: myTicketsData,
+    isLoading: loadingMyTickets,
+    isFetching: fetchingMyTickets,
+    isError: myTicketsError,
+    refetch: refetchMyTickets,
+  } = useQuery({
     queryKey: ['my-attended-tickets', memberInfo?.id],
     queryFn: async () => {
       const response = await fetch('/api/my-tickets', {
@@ -73,6 +81,7 @@ export default function MyTicketsPage({ hasBanner }) {
           complexBookings: [],
           complexEvents: {},
           complexSessions: {},
+          complexProgrammes: {},
         };
       }
       return response.json();
@@ -87,6 +96,7 @@ export default function MyTicketsPage({ hasBanner }) {
   const members = myTicketsData?.members || [];
   const complexEventsMap = myTicketsData?.complexEvents || {};
   const complexSessionsMap = myTicketsData?.complexSessions || {};
+  const complexProgrammesMap = myTicketsData?.complexProgrammes || {};
   const complexBookingsList = myTicketsData?.complexBookings || [];
 
   const myTickets = React.useMemo(() => {
@@ -109,11 +119,12 @@ export default function MyTicketsPage({ hasBanner }) {
         event_name: ce?.title || 'Complex Event',
         _complexEvent: ce || null,
         _sessions: complexSessionsMap[b.id] || [],
+        _programme: complexProgrammesMap[b.id] || null,
       };
     });
 
     return [...regular, ...complex];
-  }, [regularTickets, complexBookingsList, complexEventsMap, complexSessionsMap]);
+  }, [regularTickets, complexBookingsList, complexEventsMap, complexSessionsMap, complexProgrammesMap]);
 
   const { data: cancellationRequests = [] } = useQuery({
     queryKey: ['my-cancellation-requests'],
@@ -673,28 +684,6 @@ export default function MyTicketsPage({ hasBanner }) {
                           </div>
                         )}
 
-                        {event._isComplex && event._sessions && event._sessions.length > 0 && (
-                          <div className="mt-3 p-3 bg-purple-50 border border-purple-200 rounded-lg">
-                            <h5 className="text-xs font-semibold text-purple-700 mb-2">Session Schedule</h5>
-                            <div className="space-y-1.5">
-                              {event._sessions.map((session, sIdx) => (
-                                <div key={sIdx} className="flex items-start gap-2 text-xs text-purple-800">
-                                  <Clock className="w-3 h-3 mt-0.5 text-purple-400 shrink-0" />
-                                  <div>
-                                    <span className="font-medium">{session.title || `Session ${sIdx + 1}`}</span>
-                                    {session.start_time && (
-                                      <span className="text-purple-600 ml-1">
-                                        {format(new Date(session.start_time), "MMM d, h:mm a")}
-                                        {session.end_time && ` - ${format(new Date(session.end_time), "h:mm a")}`}
-                                      </span>
-                                    )}
-                                  </div>
-                                </div>
-                              ))}
-                            </div>
-                          </div>
-                        )}
-
                         {ticket.ticket_class && (
                           <div className={`flex items-center gap-2 text-sm ${isCancelled ? 'text-slate-400' : 'text-slate-600'}`}>
                             <Ticket className="w-4 h-4 text-slate-400" />
@@ -715,10 +704,7 @@ export default function MyTicketsPage({ hasBanner }) {
                         )}
 
                         {ticket.booking_reference && (
-                          <div className="flex items-center gap-2 text-xs text-slate-500">
-                            <span className="text-slate-600">Booking Ref:</span>
-                            <span className="font-semibold text-slate-900">{ticket.booking_reference}</span>
-                          </div>
+                          <BookingReference value={ticket.booking_reference} />
                         )}
 
                         {!isCancelled && !hasPendingRequest && startDate && (
@@ -804,6 +790,18 @@ export default function MyTicketsPage({ hasBanner }) {
                         )}
                       </div>
                     </div>
+
+                    {event._isComplex && (
+                      <div className="mt-6">
+                        <BookingProgramme
+                          bookings={[ticket]}
+                          event={event}
+                          loading={fetchingMyTickets && !myTicketsData}
+                          failed={myTicketsError}
+                          onRetry={() => refetchMyTickets()}
+                        />
+                      </div>
+                    )}
 
                     {ticket.status === 'pending' && !isCancelled && (
                       <div className="flex items-start gap-2 p-3 bg-warning/10 border border-warning/30 rounded-lg mt-4">
