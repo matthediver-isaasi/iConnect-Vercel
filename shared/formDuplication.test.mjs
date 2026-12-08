@@ -33,3 +33,38 @@ test('unsafe public member configuration copies as an editable draft without byp
     form: { ...copy, is_active: true }, previousForm: copy,
   }).ok, false, 'activating an unsafe copied contract must still be rejected');
 });
+
+test('duplicating an active published survey resets survey lifecycle and version to an unpublished draft', () => {
+  const original = {
+    id: 'survey-1',
+    name: 'Away day survey',
+    slug: 'away-day-survey',
+    form_type: 'survey',
+    is_active: true,
+    require_authentication: true,
+    survey_settings: {
+      status: 'published',
+      lifecycle_state: 'active',
+      current_version: 2,
+      has_unpublished_changes: true,
+      published_at: '2026-12-01T10:00:00Z',
+      response_identity: 'identified',
+      anonymity_threshold: 3,
+      one_submission_per_respondent: true,
+      survey_audit_log: [{ action: 'publish' }],
+    },
+  };
+  const copy = createFormCopy(original, 456);
+  assert.equal(copy.is_active, false);
+  assert.equal(copy.survey_settings.lifecycle_state, 'draft');
+  assert.equal(copy.survey_settings.status, 'draft');
+  assert.equal(copy.survey_settings.current_version, 0);
+  assert.equal(copy.survey_settings.has_unpublished_changes, false);
+  assert.equal(copy.survey_settings.published_at, undefined);
+  assert.deepEqual(copy.survey_settings.survey_audit_log, []);
+  assert.equal(copy.survey_settings.response_identity, 'identified');
+  assert.equal(copy.survey_settings.anonymity_threshold, 3);
+  assert.equal(copy.survey_settings.one_submission_per_respondent, true);
+  assert.equal(original.survey_settings.lifecycle_state, 'active');
+  assert.equal(original.survey_settings.current_version, 2);
+});
