@@ -287,6 +287,7 @@ export default async function handler(req, res) {
     let landingPage = normalizeInternalReturnTo(returnTo, null)
       || await resolveMemberLanding(supabase, member, sessionTenantId);
     if (tenantSlug && tenantSlug.toLowerCase() === 'gsf') landingPage = '/memberdemo';
+    else if (tenantSlug && tenantSlug.toLowerCase() === 'aesp') landingPage = '/aespmemberdemo';
     const cookieDomain = isProduction ? '.iconn.app' : undefined;
     
     const createdSession = await createSession(res, {

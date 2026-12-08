@@ -457,6 +457,8 @@ import ExternalWriters from "./ExternalWriters";
 import MemberDemo from "./MemberDemo";
 
 import BnmsMemberDemo from "./BnmsMemberDemo";
+
+import AespMemberDemo from "./AespMemberDemo";
 import PublicSalesQuote from "./PublicSalesQuote";
 import PublicSalesTicketRegistration from "./PublicSalesTicketRegistration";
 
@@ -875,6 +877,8 @@ const PAGES = {
 
     BnmsMemberDemo: BnmsMemberDemo,
 
+    AespMemberDemo: AespMemberDemo,
+
     PhotoGalleries: PhotoGalleries,
     
     Forum: Forum,
@@ -1130,6 +1134,8 @@ function PagesContent() {
                 <Route path="/MemberDemo" element={<MemberDemo />} />
                 
                 <Route path="/BnmsMemberDemo" element={<BnmsMemberDemo />} />
+                
+                <Route path="/AespMemberDemo" element={<AespMemberDemo />} />
                 
                 <Route path="/UnpackedInternationalEmployability" element={<UnpackedInternationalEmployability />} />
                 

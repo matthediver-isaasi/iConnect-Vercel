@@ -175,6 +175,8 @@ export default function LoginForm({ className, completionMode = 'redirect', onAu
     const slug = getTenantSlugFromLocation();
     if (slug && slug.toLowerCase() === 'gsf') {
       landingPage = 'MemberDemo';
+    } else if (slug && slug.toLowerCase() === 'aesp') {
+      landingPage = 'AespMemberDemo';
     }
     redirectingRef.current = true;
     window.location.href = normalizeMemberLanding(landingPage);

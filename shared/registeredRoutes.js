@@ -6,7 +6,7 @@ import { BUILTIN_MEMBER_ALIASES } from './memberAliases.js';
 // Never include the DynamicPage or catch-all patterns here: they require data.
 const extra = `
 / /ResetPassword /reset-password /auth/login /auth/reset-password
-/MemberDemo /BnmsMemberDemo /galleries /GalleryDirectory /RoleAccessConfigManagement
+/MemberDemo /BnmsMemberDemo /AespMemberDemo /galleries /GalleryDirectory /RoleAccessConfigManagement
 /VoucherManagement /MonthlyFinanceReport /MembershipPaymentReport /StripePayoutReport /MembershipChange /DirectDebitAdmin
 /TrainingFundManagement /MyBookings /CancellationRequests /booking-agents /SurveyReports
 /CanvasPageEditor /PopupManagement /CanvasPopupEditor /MicrositeManagement /about-me /Preferences /BadgeManagement
