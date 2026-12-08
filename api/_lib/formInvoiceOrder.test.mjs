@@ -1,6 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { invoiceBillingDetails, invoiceLines, prepareFormInvoiceSource, linkFormInvoiceSource } from './formInvoiceOrder.js';
+import {
+  invoiceBillingDetails,
+  invoiceLines,
+  prepareFormInvoiceSource,
+  linkFormInvoiceSource,
+  enqueueStripeFormInvoice,
+} from './formInvoiceOrder.js';
 
 test('invoice linkage serializes its JSON compare-and-swap filter', async () => {
   const snapshot = { linkage: { formId: 'form' } };
@@ -184,4 +190,165 @@ test('invoice linkage is idempotent when invoice_result already matches and reje
     err => err.code === 'FORM_INVOICE_LINK_CONFLICT' && err.permanent === true,
   );
   assert.equal(conflictDb.wasUpdated(), false);
+});
+
+test('Stripe form invoice preparation builds both invoice and Xero payment envelopes', async () => {
+  const lines = [{ description: 'Bronze Sponsor - Stand 32', quantity: 1, netMinor: 262300, taxMinor: 52460,
+    grossMinor: 314760, taxCode: 'OUTPUT2', accountCode: '220', projectCode: 'S2027' }];
+  const row = {
+    tenant_id: 'tenant', source_type: 'form_invoice_order', source_id: 'sub-stripe',
+    provider: 'xero', company_id: 'company',
+    snapshot: {
+      version: 1, preparation: true,
+      linkage: { formId: 'form', paymentProvider: 'stripe', paymentReference: 'pi_test_123' },
+      lines,
+      invoice: {
+        args: { appTenantId: 'tenant', currency: 'GBP', reference: 'pi_test_123' },
+        totalMinor: 314760, settings: {},
+        recoveryUrl: 'https://example.org/portal', dueDate: '2026-12-05', invoiceDate: '2026-12-05',
+      },
+      payment: {
+        bankSetting: { key: 'xero_stripe_bank_account_code', value: '600' },
+        collection: { amountMinor: 314760, currency: 'GBP', date: '2026-12-05', reference: 'pi_test_123' },
+      },
+    },
+  };
+  const prepared = await prepareFormInvoiceSource({ row, transport: {} }, {
+    prepare: async args => ({
+      companyId: 'company', contactId: 'contact-1',
+      payload: { Type: 'ACCREC', Reference: args.reference, CurrencyCode: 'GBP',
+        Contact: { ContactID: 'contact-1' }, LineItems: [{ UnitAmount: 2623 }] },
+    }),
+    resolveStripeBankAccountId: async () => 'bank-acct-600',
+  });
+  assert.equal(prepared.invoice.envelope.payload.Status, 'AUTHORISED');
+  assert.equal(prepared.invoice.envelope.expected.totalMinor, 314760);
+  assert.equal(prepared.payment.envelope.kind, 'payment');
+  assert.equal(prepared.payment.envelope.payload.Invoice.InvoiceID, '$invoice');
+  assert.equal(prepared.payment.envelope.payload.Account.AccountID, 'bank-acct-600');
+  assert.equal(prepared.payment.envelope.payload.Amount, 3147.6);
+  assert.equal(prepared.payment.envelope.expected.invoiceId, '$invoice');
+  assert.equal(prepared.payment.envelope.expected.accountId, 'bank-acct-600');
+});
+
+test('Stripe form invoice linkage verifies payment_recorded and stores invoice_result + invoice_order', async () => {
+  const snapshot = {
+    linkage: { formId: 'form', paymentProvider: 'stripe', paymentReference: 'pi_test_123' },
+    payment: { collection: { amountMinor: 314760, currency: 'GBP', date: '2026-12-05', reference: 'pi_test_123' } },
+  };
+  const source = {
+    id: 'sub-stripe', form_id: 'form', organization_id: null,
+    payment_provider: 'stripe', payment_status: 'paid', payment_reference: 'pi_test_123',
+    payment_amount: 3147.6, payment_currency: 'GBP',
+    payment_meta: { stripe_feature: 'forms' },
+  };
+  let written;
+  const db = {
+    from() {
+      const q = {
+        select() { return q; },
+        update(v) { written = v; return q; },
+        eq() { return q; },
+        is() { return q; },
+        async maybeSingle() { return { data: written ? { id: source.id } : source, error: null }; },
+      };
+      return q;
+    },
+  };
+  await assert.rejects(
+    () => linkFormInvoiceSource({
+      db,
+      row: {
+        tenant_id: 'tenant', source_id: source.id, provider: 'xero', company_id: 'company', connection_id: 'conn',
+        snapshot, invoice_result: { id: 'inv-1', invoiceNumber: 'INV-9801' },
+        payment_status: 'pending', payment_result: null,
+      },
+    }),
+    err => err.code === 'FORM_INVOICE_PAYMENT_NOT_VERIFIED',
+  );
+  const res = await linkFormInvoiceSource({
+    db,
+    row: {
+      tenant_id: 'tenant', source_id: source.id, provider: 'xero', company_id: 'company', connection_id: 'conn',
+      snapshot, invoice_result: { id: 'inv-1', invoiceNumber: 'INV-9801' },
+      payment_status: 'done', payment_result: { id: 'pay-1', payment_recorded: true },
+    },
+  });
+  assert.deepEqual(res, { linked: true });
+  assert.equal(written.payment_meta.invoice_result.id, 'inv-1');
+  assert.equal(written.payment_meta.invoice_result.payment_recorded, true);
+  assert.equal(written.payment_meta.invoice_result.payment_id, 'pay-1');
+  assert.equal(written.payment_meta.invoice_order.companyId, 'company');
+  assert.equal(written.payment_meta.invoice_order.connectionId, 'conn');
+  assert.equal(written.payment_meta.stripe_feature, 'forms');
+});
+
+test('enqueueStripeFormInvoice freezes cart lines, nominal/project codes, and Stripe bank clearing account', async () => {
+  let submitted;
+  const db = {
+    from(table) {
+      const q = {
+        select() { return q; },
+        eq() { return q; },
+        in() {
+          if (table === 'system_settings') {
+            return Promise.resolve({
+              data: [
+                { setting_key: 'xero_invoice_enabled', setting_value: 'true' },
+                { setting_key: 'xero_sales_account_code', setting_value: '210' },
+                { setting_key: 'xero_stripe_bank_account_code', setting_value: '600' },
+              ],
+              error: null,
+            });
+          }
+          return q;
+        },
+        async maybeSingle() {
+          if (table === 'sales_settings') return { data: { default_product_tax_code: { id: 'OUTPUT2' } }, error: null };
+          return { data: null, error: null };
+        },
+      };
+      return q;
+    },
+  };
+  const submission = {
+    id: 'sub-stripe', tenant_id: 'tenant', form_id: 'form',
+    created_date: '2026-12-05T15:25:56.454Z',
+    payment_provider: 'stripe', payment_status: 'paid',
+    payment_amount: 3147.6, payment_currency: 'GBP', payment_reference: 'pi_test_123',
+    payment_meta: { price_field_id: 'cart-field', stripe_feature: 'forms' },
+    submission_data: {
+      __cart_receipt: {
+        version: 1, currency: 'GBP', netMinor: 262300, taxMinor: 52460, grossMinor: 314760,
+        lines: [{ id: 'b1', kind: 'bundle', name: 'Bronze Sponsor - Stand 32', quantity: 1,
+          netMinor: 262300, taxMinor: 52460, grossMinor: 314760, taxRateBps: 2000 }],
+      },
+    },
+  };
+  const form = {
+    id: 'form', name: 'Spring Meeting Exhibitor Booking',
+    fields: [
+      { id: 'cart-field', type: 'sales_cart', nominal_code: '220', project_code: 'S2027' },
+      { id: 'pay-field', type: 'payment', price_field_id: 'cart-field', payment_providers: ['stripe', 'invoice'] },
+    ],
+  };
+  const outcome = await enqueueStripeFormInvoice({ db, submission, form }, {
+    accountingQueueEnabled: () => true,
+    resumeAccountingSource: async () => null,
+    getActiveAccountingProvider: async () => 'xero',
+    resolveAccountingQueueBinding: async () => ({ connectionId: 'conn-1', companyId: 'comp-1' }),
+    resolveBilling: async () => ({ billing: { name: 'IsoStock Ltd', email: 'sales@isostock.com', address: null }, organizationCustomer: null }),
+    listCatalogueTaxOptions: async () => ({ items: [{ id: 'OUTPUT2', rateBps: 2000 }] }),
+    freezeMembershipPreparation: async ({ args, totalMinor }) => ({ args, totalMinor }),
+    submitUnpreparedAccountingRequest: async payload => { submitted = payload; return { accounting_state: 'complete' }; },
+  });
+  assert.equal(outcome.status, 'complete');
+  assert.equal(submitted.sourceType, 'form_invoice_order');
+  assert.equal(submitted.sourceId, 'sub-stripe');
+  assert.equal(submitted.snapshot.lines[0].accountCode, '220');
+  assert.equal(submitted.snapshot.lines[0].projectCode, 'S2027');
+  assert.equal(submitted.snapshot.payment.bankSetting.value, '600');
+  assert.equal(submitted.snapshot.payment.collection.amountMinor, 314760);
+  assert.equal(submitted.snapshot.payment.collection.reference, 'pi_test_123');
+  assert.equal(submitted.snapshot.linkage.paymentProvider, 'stripe');
 });

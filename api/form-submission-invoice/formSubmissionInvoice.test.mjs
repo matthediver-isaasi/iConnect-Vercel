@@ -111,7 +111,8 @@ for (const [name, options, status] of [
   ['provider failure', { providerError: true }, 502],
   ['HTML returned as PDF', { pdf: Buffer.from('<html>Failure</html>') }, 502],
   ['empty response', { pdf: Buffer.alloc(0) }, 502],
-  ['non-invoice payment', { submission: { ...submission, payment_provider: 'stripe' } }, 404],
+  ['non-invoice payment', { submission: { ...submission, payment_provider: 'gocardless' } }, 404],
+  ['stripe payment without invoice metadata', { submission: { ...submission, payment_provider: 'stripe', payment_meta: { stripe_feature: 'forms' } } }, 404],
 ]) test(`fails safely: ${name}`, async () => {
   const f = fixture(options);
   await f.run();
@@ -140,4 +141,19 @@ test('presentation requires linkage but preserves a number-only historical displ
   const result = formSubmissionInvoice({ ...submission, payment_meta: { invoice_result: { invoice_number: 'INV-1' } } });
   assert.equal(result.number, 'INV-1');
   assert.equal(result.linked, false);
+});
+test('serves PDF for stripe-paid form submission with persisted invoice linkage', async () => {
+  const stripeSub = {
+    ...submission,
+    payment_provider: 'stripe',
+    payment_meta: {
+      invoice_order: { version: 1, provider: 'xero', companyId: 'company', connectionId: 'connection' },
+      invoice_result: { id: 'invoice', invoiceNumber: 'INV-9801', provider: 'xero', payment_recorded: true },
+    },
+  };
+  const f = fixture({ submission: stripeSub });
+  await f.run();
+  assert.equal(f.res.statusCode, 200);
+  assert.deepEqual(f.res.body, pdf);
+  assert.equal(f.res.headers['Content-Disposition'], 'attachment; filename="invoice-INV-9801.pdf"');
 });

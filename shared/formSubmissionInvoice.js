@@ -3,8 +3,11 @@ const text = value => typeof value === 'string' && value.trim() ? value.trim() :
 // Only persisted linkage is authority. A display number or today's active
 // accounting provider cannot identify an historical invoice.
 export function formSubmissionInvoice(submission) {
-  if (submission?.payment_provider !== 'invoice') return null;
-  const meta = submission.payment_meta || {};
+  const provider = submission?.payment_provider;
+  const meta = submission?.payment_meta || {};
+  if (provider !== 'invoice' && !(provider === 'stripe' && (meta.invoice_result || meta.invoice_order))) {
+    return null;
+  }
   const result = meta.invoice_result || {};
   const ids = [result.id, result.invoiceId, result.invoice_id, result.accounting_invoice_id, result.xero_invoice_id]
     .map(text).filter(Boolean);

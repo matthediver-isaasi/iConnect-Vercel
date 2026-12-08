@@ -17,6 +17,7 @@
  */
 import { sendSubmissionEmailsGuarded } from './formSubmissionEmails.js';
 import { finalizeFormMembership } from './formMembershipFinalize.js';
+import { enqueueStripeFormInvoice } from './formInvoiceOrder.js';
 import { membershipIsBlocked, missingMembershipEntityOutcome } from './formMembershipIntegrity.js';
 import { mergeFormMembershipProgress } from './formStripeInvoiceSettlement.js';
 import { runFormEntityPipelines } from './formEntityPipelines.js';
@@ -467,6 +468,37 @@ export async function finalizeFormSubmission({
   } else if (meta.membership?.quote) {
     membershipSucceeded = false;
     membershipSkippedForBudget = true;
+  }
+
+  // Non-membership Stripe form payments: enqueue a durable accounting queue
+  // request to create the Xero invoice, record the Stripe payment against it,
+  // and link invoice_result back onto the submission.
+  if (!meta.membership?.quote
+    && submission.payment_provider === 'stripe'
+    && submission.payment_status === 'paid'
+    && !meta.invoice_result?.id
+    && canStartStage()) {
+    const stripeInvoiceStartedAt = Date.now();
+    try {
+      const invoiceOutcome = await enqueueStripeFormInvoice({
+        db: supabase,
+        submission: {
+          ...submission,
+          created_member_id: pipelineCreatedMemberId || submission.created_member_id || null,
+          organization_id: pipelineCreatedOrgId || submission.organization_id || null,
+        },
+        form,
+      });
+      logCompletionTiming(
+        submission,
+        'stripe_form_invoice',
+        stripeInvoiceStartedAt,
+        invoiceOutcome?.status || 'ok',
+      );
+    } catch (err) {
+      console.error('[formPaymentFinalize] Stripe form invoicing failed for', submission.id, err?.message);
+      logCompletionTiming(submission, 'stripe_form_invoice', stripeInvoiceStartedAt, 'error');
+    }
   }
 
   // The prospective-payment marker limits this to new paid submissions. DD
