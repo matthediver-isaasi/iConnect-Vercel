@@ -2,7 +2,10 @@ import {grantedBenefitsForBooking,loadFunnelOrderBenefits,renderGrantedBenefitsH
 const restorePayload=value=>JSON.parse(JSON.stringify(value),(key,item)=>
   item?.type==='Buffer'&&Array.isArray(item.data)?Buffer.from(item.data):item);
 
-export async function deliverFunnelConfirmations({db,job,deadlineAt=Date.now()+15000,
+export const CONFIRMATION_SEND_GUARD_MS = 8000;
+export const CONFIRMATION_STAGE_BUDGET_MS = 25000;
+
+export async function deliverFunnelConfirmations({db,job,deadlineAt=Date.now()+CONFIRMATION_STAGE_BUDGET_MS,
   render,send,now=()=>Date.now()}) {
   const operation=async(action,item=null,payload=null)=>{
     const result=await db.rpc('event_funnel_confirmation_operation',{p_tenant:job.tenant_id,
@@ -17,14 +20,14 @@ export async function deliverFunnelConfirmations({db,job,deadlineAt=Date.now()+1
   // use it: a stored envelope is always resent unchanged.
   const benefits=initial.jobs.length?await loadFunnelOrderBenefits(db,job.tenant_id,job.order_id):[];
   for(const item of initial.jobs) {
-    if(deadlineAt-now()<8000) break;
+    if(deadlineAt-now()<CONFIRMATION_SEND_GUARD_MS) break;
     if(!item.receipt_token)throw new Error('Confirmation receipt schema is not ready');
     const benefitHtml=renderGrantedBenefitsHtml(grantedBenefitsForBooking(benefits,item.booking_id??item.booking?.id));
     const renderConfirmation=render||(await import('./eventConfirmationEmail.js')).sendConfirmationEmailsFromTemplate;
     await renderConfirmation(item.event_id,item.booking,null,null,null,job.tenant_id,{
       emailConfigs:[item.template],deadlineAt,requireCheckin:true,audienceHandledByJournal:true,
       send:async payload=>{
-        if(deadlineAt-now()<8000) return {success:false,notSubmitted:true};
+        if(deadlineAt-now()<CONFIRMATION_SEND_GUARD_MS) return {success:false,notSubmitted:true};
         // The original envelope survives known-not-submitted retries; a
         // writing marker never expires into permission to send again.
         const envelope=benefitHtml?{...payload,html:`${payload.html||''}${benefitHtml}`}:payload;
@@ -34,7 +37,7 @@ export async function deliverFunnelConfirmations({db,job,deadlineAt=Date.now()+1
         if(claimed.status!=='send') return {success:false,error:'Confirmation requires review'};
         let result;
         try {
-          if(deadlineAt-now()<8000) result={success:false,notSubmitted:true};
+          if(deadlineAt-now()<CONFIRMATION_SEND_GUARD_MS) result={success:false,notSubmitted:true};
           else {
             const sender=send||(await import('./emailService.js')).sendEmail;
             const envelope={...restorePayload(claimed.payload),deadlineAt,

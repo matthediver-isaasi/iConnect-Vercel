@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {deliverFunnelConfirmations} from './eventFunnelConfirmations.js';
+import {CONFIRMATION_SEND_GUARD_MS,CONFIRMATION_STAGE_BUDGET_MS,deliverFunnelConfirmations} from './eventFunnelConfirmations.js';
 const job={tenant_id:'tenant',order_id:'order',lease_token:'lease'};
 const entitlementTable=(benefits,reads=[])=>table=>{
   assert.equal(table,'event_funnel_membership_entitlement');
@@ -85,4 +85,20 @@ test('confirmation without benefits is unchanged and a benefit read failure send
   const g=fixture(new Error('down'));
   await assert.rejects(deliverFunnelConfirmations({...g,job,send:async()=>assert.fail('sent')}));
   assert.deepEqual(g.calls,['read']);
+});
+test('confirmation stage budget leaves ample headroom above the send guard for complex events',async()=>{
+  assert.ok(CONFIRMATION_STAGE_BUDGET_MS<=45000);
+  assert.ok(CONFIRMATION_STAGE_BUDGET_MS-CONFIRMATION_SEND_GUARD_MS>=10000);
+  const f=fixture();
+  let clock=100000,sent=0;
+  const deadlineAt=clock+CONFIRMATION_STAGE_BUDGET_MS;
+  const render=async(event,booking,attendee,url,pricing,tenant,options)=>{
+    // Simulate a multi-session complex event taking 3s to render before send
+    clock+=3000;
+    return [await options.send({tenantId:tenant,to:booking.attendee_email,html:'complex-64-sessions',attachments:[]})];
+  };
+  const outcome=await deliverFunnelConfirmations({...f,job,deadlineAt,now:()=>clock,render,
+    send:async()=>{sent++;return {success:true,messageId:'complex-msg'};}});
+  assert.equal(outcome.status,'delivered');
+  assert.equal(sent,1);
 });
