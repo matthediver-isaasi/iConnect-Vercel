@@ -16,6 +16,7 @@ export default function DashboardPage() {
   const inboxUnreadCount = useInboxUnreadCount({ enabled: inboxEnabled });
   const { branding } = useTenantBranding();
   const tenantName = branding?.name;
+  const isAesp = branding?.slug === "aesp";
 
   if (!memberInfo || !organizationInfo) {
     return (
@@ -73,12 +74,19 @@ export default function DashboardPage() {
     "Manage your bookings and track attendance"
   ];
 
-  const colorClasses = {
-    blue: { bg: "from-blue-600 to-indigo-600", icon: "bg-blue-100 text-blue-600", border: "border-blue-200" },
-    green: { bg: "from-green-600 to-emerald-600", icon: "bg-green-100 text-green-600", border: "border-green-200" },
-    purple: { bg: "from-purple-600 to-pink-600", icon: "bg-purple-100 text-purple-600", border: "border-purple-200" },
-    indigo: { bg: "from-indigo-600 to-blue-600", icon: "bg-indigo-100 text-indigo-600", border: "border-indigo-200" }
-  };
+  const colorClasses = isAesp
+    ? {
+        blue: { bg: "from-[#174A3A] to-[#0F3328]", icon: "bg-[#E8EFE9] text-[#174A3A]", border: "border-[#CFE0D4]" },
+        green: { bg: "from-[#24634F] to-[#174A3A]", icon: "bg-[#E8EFE9] text-[#24634F]", border: "border-[#CFE0D4]" },
+        purple: { bg: "from-[#B38223] to-[#8F6518]", icon: "bg-[#FBF3E0] text-[#9A6E1C]", border: "border-[#EAD9AE]" },
+        indigo: { bg: "from-[#1E5946] to-[#11382C]", icon: "bg-[#E8EFE9] text-[#11382C]", border: "border-[#CFE0D4]" }
+      }
+    : {
+        blue: { bg: "from-blue-600 to-indigo-600", icon: "bg-blue-100 text-blue-600", border: "border-blue-200" },
+        green: { bg: "from-green-600 to-emerald-600", icon: "bg-green-100 text-green-600", border: "border-green-200" },
+        purple: { bg: "from-purple-600 to-pink-600", icon: "bg-purple-100 text-purple-600", border: "border-purple-200" },
+        indigo: { bg: "from-indigo-600 to-blue-600", icon: "bg-indigo-100 text-indigo-600", border: "border-indigo-200" }
+      };
 
   return (
     <div className="min-h-screen">
@@ -86,24 +94,45 @@ export default function DashboardPage() {
       <DashboardWidgetBuilder />
 
       {/* Hero Section */}
-      <div className="bg-gradient-to-r from-blue-600 to-indigo-600 text-white py-16 px-4 md:px-8">
+      <div
+        className={
+          isAesp
+            ? "text-white py-16 px-4 md:px-8"
+            : "bg-gradient-to-r from-blue-600 to-indigo-600 text-white py-16 px-4 md:px-8"
+        }
+        style={isAesp ? { background: "linear-gradient(135deg, #174A3A 0%, #0F3328 100%)" } : undefined}
+      >
         <div className="max-w-7xl mx-auto">
           <div className="max-w-3xl">
             <h1 className="text-4xl md:text-5xl font-bold mb-4">
               Welcome back, {memberInfo.first_name}!
             </h1>
-            <p className="text-xl text-blue-100 mb-8">
+            <p className={`text-xl mb-8 ${isAesp ? "text-[#D5E3D9]" : "text-blue-100"}`}>
               Your professional development journey starts here. Book training events, manage your tickets, and stay connected with {tenantName ? `the ${tenantName} community` : 'our community'}.
             </p>
             <div className="flex flex-wrap gap-4">
               <Link to={createPageUrl('Events')}>
-                <Button size="lg" className="bg-white text-blue-600 hover:bg-blue-50">
+                <Button
+                  size="lg"
+                  className={
+                    isAesp
+                      ? "bg-white text-[#174A3A] hover:bg-[#F5F6F2] font-semibold"
+                      : "bg-white text-blue-600 hover:bg-blue-50"
+                  }
+                >
                   Browse Events
                   <ArrowRight className="w-5 h-5 ml-2" />
                 </Button>
               </Link>
               <Link to={createPageUrl('MyBookings')}>
-                <Button size="lg" className="bg-white text-blue-600 hover:bg-blue-50">
+                <Button
+                  size="lg"
+                  className={
+                    isAesp
+                      ? "bg-[#D5A642] text-[#11382C] hover:bg-[#C69632] font-semibold"
+                      : "bg-white text-blue-600 hover:bg-blue-50"
+                  }
+                >
                   My Bookings
                 </Button>
               </Link>
@@ -115,43 +144,43 @@ export default function DashboardPage() {
       {/* Quick Stats */}
       <div className="max-w-7xl mx-auto px-4 md:px-8 -mt-8 mb-12">
         <div className="grid md:grid-cols-3 gap-6">
-          <Card className="border-slate-200 shadow-lg">
+          <Card className={`${isAesp ? "border-[#CFE0D4]" : "border-slate-200"} shadow-lg`}>
             <CardContent className="p-6">
               <div className="flex items-center justify-between">
                 <div>
                   <p className="text-sm text-slate-600 mb-1">Organisation</p>
-                  <p className="text-xl font-bold text-slate-900">{organizationInfo.name}</p>
+                  <p className={`text-xl font-bold ${isAesp ? "text-[#11382C]" : "text-slate-900"}`}>{organizationInfo.name}</p>
                 </div>
-                <div className="p-3 bg-blue-100 rounded-lg">
-                  <Calendar className="w-6 h-6 text-blue-600" />
+                <div className={`p-3 rounded-lg ${isAesp ? "bg-[#E8EFE9]" : "bg-blue-100"}`}>
+                  <Calendar className={`w-6 h-6 ${isAesp ? "text-[#174A3A]" : "text-blue-600"}`} />
                 </div>
               </div>
             </CardContent>
           </Card>
 
-          <Card className="border-slate-200 shadow-lg">
+          <Card className={`${isAesp ? "border-[#CFE0D4]" : "border-slate-200"} shadow-lg`}>
             <CardContent className="p-6">
               <div className="flex items-center justify-between">
                 <div>
                   <p className="text-sm text-slate-600 mb-1">Training Fund</p>
-                  <p className="text-xl font-bold text-green-600">£{(organizationInfo.training_fund_balance || 0).toFixed(2)}</p>
+                  <p className={`text-xl font-bold ${isAesp ? "text-[#24634F]" : "text-green-600"}`}>£{(organizationInfo.training_fund_balance || 0).toFixed(2)}</p>
                 </div>
-                <div className="p-3 bg-green-100 rounded-lg">
-                  <Wallet className="w-6 h-6 text-green-600" />
+                <div className={`p-3 rounded-lg ${isAesp ? "bg-[#E8EFE9]" : "bg-green-100"}`}>
+                  <Wallet className={`w-6 h-6 ${isAesp ? "text-[#24634F]" : "text-green-600"}`} />
                 </div>
               </div>
             </CardContent>
           </Card>
 
-          <Card className="border-slate-200 shadow-lg">
+          <Card className={`${isAesp ? "border-[#EAD9AE]" : "border-slate-200"} shadow-lg`}>
             <CardContent className="p-6">
               <div className="flex items-center justify-between">
                 <div>
                   <p className="text-sm text-slate-600 mb-1">Program Tickets</p>
-                  <p className="text-xl font-bold text-purple-600">{totalProgramTickets}</p>
+                  <p className={`text-xl font-bold ${isAesp ? "text-[#9A6E1C]" : "text-purple-600"}`}>{totalProgramTickets}</p>
                 </div>
-                <div className="p-3 bg-purple-100 rounded-lg">
-                  <Ticket className="w-6 h-6 text-purple-600" />
+                <div className={`p-3 rounded-lg ${isAesp ? "bg-[#FBF3E0]" : "bg-purple-100"}`}>
+                  <Ticket className={`w-6 h-6 ${isAesp ? "text-[#9A6E1C]" : "text-purple-600"}`} />
                 </div>
               </div>
             </CardContent>
@@ -163,10 +192,10 @@ export default function DashboardPage() {
       {inboxEnabled && inboxUnreadCount > 0 && (
         <div className="max-w-7xl mx-auto px-4 md:px-8 -mt-4 mb-12">
           <Link to={createPageUrl("Inbox")} data-testid="link-inbox-indicator">
-            <Card className="border-slate-200 shadow-sm hover-elevate active-elevate-2">
+            <Card className={`${isAesp ? "border-[#CFE0D4]" : "border-slate-200"} shadow-sm hover-elevate active-elevate-2`}>
               <CardContent className="p-4 flex items-center gap-4">
-                <div className="p-3 bg-blue-100 rounded-lg">
-                  <Mail className="w-5 h-5 text-blue-600" />
+                <div className={`p-3 rounded-lg ${isAesp ? "bg-[#E8EFE9]" : "bg-blue-100"}`}>
+                  <Mail className={`w-5 h-5 ${isAesp ? "text-[#174A3A]" : "text-blue-600"}`} />
                 </div>
                 <div className="flex-1 min-w-0">
                   <p className="font-semibold text-slate-900" data-testid="text-inbox-indicator">
@@ -183,9 +212,9 @@ export default function DashboardPage() {
 
       {/* How It Works */}
       <div className="max-w-7xl mx-auto px-4 md:px-8 mb-12">
-        <Card className="border-slate-200 shadow-sm">
-          <CardHeader className="border-b border-slate-200">
-            <CardTitle className="text-2xl">How to Use This Portal</CardTitle>
+        <Card className={`${isAesp ? "border-[#CFE0D4]" : "border-slate-200"} shadow-sm`}>
+          <CardHeader className={`border-b ${isAesp ? "border-[#CFE0D4]" : "border-slate-200"}`}>
+            <CardTitle className={`text-2xl ${isAesp ? "text-[#11382C]" : ""}`}>How to Use This Portal</CardTitle>
             <CardDescription className="text-base mt-2">
               Follow these simple steps to make the most of your {tenantName ? `${tenantName} membership` : 'membership'}
             </CardDescription>
@@ -194,7 +223,7 @@ export default function DashboardPage() {
             <div className="grid md:grid-cols-2 lg:grid-cols-4 gap-4">
               {steps.map((step, index) => (
                 <div key={index} className="flex items-start gap-3">
-                  <div className="flex-shrink-0 w-8 h-8 bg-blue-600 text-white rounded-full flex items-center justify-center font-bold">
+                  <div className={`flex-shrink-0 w-8 h-8 ${isAesp ? "bg-[#174A3A]" : "bg-blue-600"} text-white rounded-full flex items-center justify-center font-bold`}>
                     {index + 1}
                   </div>
                   <p className="text-slate-700 pt-1">{step}</p>
@@ -207,7 +236,7 @@ export default function DashboardPage() {
 
       {/* Features Grid */}
       <div className="max-w-7xl mx-auto px-4 md:px-8 pb-12">
-        <h2 className="text-3xl font-bold text-slate-900 mb-8">Portal Features</h2>
+        <h2 className={`text-3xl font-bold mb-8 ${isAesp ? "text-[#11382C]" : "text-slate-900"}`}>Portal Features</h2>
         <div className="grid md:grid-cols-2 gap-6">
           {features.map((feature, index) => {
             const Icon = feature.icon;
@@ -221,14 +250,14 @@ export default function DashboardPage() {
                       <Icon className="w-6 h-6" />
                     </div>
                   </div>
-                  <CardTitle className="text-xl mb-2">{feature.title}</CardTitle>
+                  <CardTitle className={`text-xl mb-2 ${isAesp ? "text-[#11382C]" : ""}`}>{feature.title}</CardTitle>
                   <CardDescription className="text-base text-slate-600">
                     {feature.description}
                   </CardDescription>
                 </CardHeader>
                 <CardContent>
                   <Link to={feature.link}>
-                    <Button className={`w-full bg-gradient-to-r ${colors.bg} hover:opacity-90`}>
+                    <Button className={`w-full bg-gradient-to-r ${colors.bg} hover:opacity-90 text-white`}>
                       {feature.linkText}
                       <ArrowRight className="w-4 h-4 ml-2" />
                     </Button>
@@ -242,9 +271,9 @@ export default function DashboardPage() {
 
       {/* Support Section */}
       <div className="max-w-7xl mx-auto px-4 md:px-8 pb-16">
-        <Card className="border-slate-200 shadow-sm bg-gradient-to-r from-slate-50 to-blue-50">
+        <Card className={`shadow-sm ${isAesp ? "border-[#CFE0D4] bg-gradient-to-r from-[#F5F6F2] to-[#E8EFE9]" : "border-slate-200 bg-gradient-to-r from-slate-50 to-blue-50"}`}>
           <CardContent className="p-8 text-center">
-            <h3 className="text-2xl font-bold text-slate-900 mb-3">Need Help?</h3>
+            <h3 className={`text-2xl font-bold mb-3 ${isAesp ? "text-[#11382C]" : "text-slate-900"}`}>Need Help?</h3>
             <p className="text-slate-600 mb-6 max-w-2xl mx-auto">
               If you have any questions about using the portal, booking events, or managing your account, 
               please don't hesitate to contact your {tenantName ? `${tenantName} membership` : 'membership'} administrator.
