@@ -28,35 +28,38 @@ import { createPageUrl } from "@/utils";
 const SAMPLE_EVENTS = [
   {
     id: "e1",
-    title: "AESP Annual Conference 2026: Delivering Credible Net Zero",
-    date: "15 Oct 2026",
+    title: "AESP Annual Conference 2027: Delivering Credible Net Zero",
+    date: "14–15 Apr 2027",
     location: "ICC Birmingham, UK",
     type: "Conference",
     typeBg: "#dcfce7",
     typeColor: "#166534",
-    spotsLeft: 42,
+    spotsLeft: 350,
+    href: "/ComplexEventDetail?id=1d9f6d8f-5bf3-4bb2-b8d4-9cf487ace85d",
     image: "https://images.unsplash.com/photo-1540575467063-178a50c2df87?w=600&q=80",
   },
   {
     id: "e2",
     title: "Biodiversity Net Gain Masterclass: Metric & Habitat Delivery",
-    date: "28 Oct 2026",
+    date: "29 Apr 2027",
     location: "Online",
     type: "Masterclass",
     typeBg: "#fef3c7",
     typeColor: "#92400e",
-    spotsLeft: 64,
+    spotsLeft: 80,
+    href: "/EventDetails?id=985187c8-73e1-405e-b2ff-6edb2d5cb988",
     image: "https://images.unsplash.com/photo-1441974231531-c6227db76b6e?w=600&q=80",
   },
   {
     id: "e3",
     title: "Scope 3 Emissions: Getting Started & Supplier Engagement",
-    date: "12 Nov 2026",
+    date: "13 May 2027",
     location: "London & Hybrid",
     type: "Workshop",
     typeBg: "#e0f2fe",
     typeColor: "#075985",
-    spotsLeft: 26,
+    spotsLeft: 45,
+    href: "/EventDetails?id=522fad75-1c16-4782-975e-136d62f4445d",
     image: "https://images.unsplash.com/photo-1497366216548-37526070297c?w=600&q=80",
   },
 ];
@@ -386,7 +389,7 @@ export default function AespMemberDemo() {
                   <div className="mt-auto pt-2">
                     <TenantCtaButton
                       as="link"
-                      to={createPageUrl("Events")}
+                      to={event.href || createPageUrl("Events")}
                       className="w-full"
                       fallbackVariant="default"
                       data-testid={`button-event-register-${event.id}`}
