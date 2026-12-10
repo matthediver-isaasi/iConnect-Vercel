@@ -12,7 +12,7 @@ function database(rows, fail = false) {
       order(key) { call.order = key; return q; },
       range(start, end) { call.start = start; call.end = end; return q; },
       then(resolve) { return Promise.resolve({
-        data: (rows[table] || []).filter(row => call.ids.includes(row.card_id)).slice(call.start, call.end + 1),
+        data: (rows[table] || []).filter(row => call.ids.includes(row[call.key])).slice(call.start, call.end + 1),
         error: fail ? { code: 'load_failed' } : null,
       }).then(resolve); },
     };
@@ -51,11 +51,32 @@ test('large boards use bounded ID batches and failures never yield a partial suc
   const db=database({});
   const result=await buildProjectBoardSearchIndex(db,cards);
   assert.equal(result.documents.length,201);
-  assert.deepEqual(db.calls.map(c=>c.ids.length),[100,100,100,100,1,1]);
+  assert.deepEqual(db.calls.map(c=>c.ids.length),[100,100,100,100,100,100,1,1,1]);
   await assert.rejects(buildProjectBoardSearchIndex(database({},true),cards));
   const empty=database({});
   assert.deepEqual(await buildProjectBoardSearchIndex(empty,[]),{documents:[]});
   assert.equal(empty.calls.length,0);
+});
+test('search indexes checklist names and checklist item text across pages', async () => {
+  const rows = {
+    project_card_checklist: [
+      { id: 'cl-1', card_id: 'c', name: 'Launch Readiness' },
+      { id: 'cl-other', card_id: 'foreign', name: 'Secret checklist' },
+    ],
+    project_checklist_item: [
+      ...Array.from({ length: 500 }, (_, i) => ({ id: `it-${i}`, checklist_id: 'cl-1', text: `Routine step ${i}` })),
+      { id: 'it-501', checklist_id: 'cl-1', text: 'Verify SSL certificate renewal' },
+      { id: 'it-foreign', checklist_id: 'cl-other', text: 'Hidden foreign item' },
+    ],
+  };
+  const db = database(rows);
+  const result = await buildProjectBoardSearchIndex(db, [{ id: 'c', title: 'Deploy', description: '' }]);
+  const text = result.documents[0].text;
+  assert.ok(text.includes('Launch Readiness'));
+  assert.ok(text.includes('Verify SSL certificate renewal'));
+  assert.ok(!text.includes('Secret checklist'));
+  assert.ok(!text.includes('Hidden foreign item'));
+  assert.deepEqual(db.calls.filter(c => c.table === 'project_checklist_item').map(c => [c.start, c.end]), [[0, 499], [500, 999]]);
 });
 test('discussion search uses readable reply projections and reflects edits and deletion', async () => {
   const rows = { project_card_comment: [

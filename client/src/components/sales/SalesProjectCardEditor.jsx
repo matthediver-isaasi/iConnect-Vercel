@@ -73,7 +73,7 @@ export default function SalesProjectCardEditor({ boardId, cardId, open, onOpenCh
   </DialogContent></Dialog>;
   return <CardDetailModal card={card} open={open} onOpenChange={onOpenChange} boardId={boardId}
     labels={board.data?.labels} members={board.data?.members} lists={board.data?.lists}
-    canEdit={board.canEdit && !readOnly} canManage={board.canManage && !readOnly} canManageLabels={board.canManageLabels && !readOnly} canAssign={board.canAssign && !readOnly}
+    canEdit={board.canEdit && !readOnly} canManage={board.canManage && !readOnly} canManageLabels={board.canManageLabels && !readOnly} canAssign={board.canAssign && !readOnly} canCreateCards={board.canCreate && !readOnly}
     onUpdate={update.mutateAsync} onDelete={() => remove.mutateAsync()}
   />;
 }

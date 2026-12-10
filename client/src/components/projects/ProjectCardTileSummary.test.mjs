@@ -108,3 +108,30 @@ test("optional editor controls expose complete, reopen and busy states; display 
     assert.equal(render({ title:'Task', is_complete }).querySelector('button'), null);
   }
 });
+
+test("checklist progress badge shows completed/total, highlights green when all items are complete, and hides when empty", () => {
+  const partial = render({ title: "Subtasks", checklist_summary: { completed: 2, total: 5 } });
+  const partialBadge = partial.querySelector('[data-testid="tile-checklist-badge"]');
+  assert.ok(partialBadge);
+  assert.equal(partialBadge.textContent, "2/5");
+  assert.equal(partialBadge.getAttribute("aria-label"), "2 of 5 checklist items complete");
+  assert.equal(partialBadge.classList.contains("bg-[#5a7f23]"), false);
+
+  const complete = render({ title: "Done subtasks", checklist_summary: { completed: 5, total: 5 } });
+  const completeBadge = complete.querySelector('[data-testid="tile-checklist-badge"]');
+  assert.ok(completeBadge);
+  assert.equal(completeBadge.textContent, "5/5");
+  assert.ok(completeBadge.classList.contains("bg-[#5a7f23]"));
+  assert.ok(completeBadge.classList.contains("text-white"));
+
+  const empty = render({ title: "No subtasks", checklist_summary: { completed: 0, total: 0 } });
+  assert.equal(empty.querySelector('[data-testid="tile-checklist-badge"]'), null);
+
+  const derived = render({
+    title: "Derived",
+    project_card_checklist: [
+      { id: "c1", project_checklist_item: [{ id: "i1", is_complete: true }, { id: "i2", is_complete: false }] },
+    ],
+  });
+  assert.equal(derived.querySelector('[data-testid="tile-checklist-badge"]').textContent, "1/2");
+});

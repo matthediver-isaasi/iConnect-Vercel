@@ -19,7 +19,7 @@ mod.filename = `${process.cwd()}/board-summary-test.cjs`;
 mod.paths = Module._nodeModulePaths(process.cwd());
 mod._compile(output.outputFiles[0].text, mod.filename);
 
-async function request({ failTable, member = true, searchIndex = false, cardCount = 1 } = {}) {
+async function request({ failTable, member = true, searchIndex = false, cardCount = 1, checklists = [], checklistItems = [] } = {}) {
   const calls = [];
   db = { from(table) {
     const call = { table, filters: [], order: [] }; calls.push(call);
@@ -36,6 +36,8 @@ async function request({ failTable, member = true, searchIndex = false, cardCoun
           : table === 'project_board' ? { id: 'board', tenant_id: 'tenant' }
           : table === 'project_card' ? Array.from({length:cardCount},(_,i)=>({ id: i ? `card-${i}` : 'card', project_card_comment: [{ count: 1205 }] })).slice(start,end+1)
           : table === 'project_card_attachment' ? Array.from({ length: 501 }, (_, n) => ({ id: `file-${n}`, card_id: 'card' })).slice(start, end + 1)
+          : table === 'project_card_checklist' ? checklists.slice(start, end + 1)
+          : table === 'project_checklist_item' ? checklistItems.slice(start, end + 1)
           : [];
         return Promise.resolve({ data: rows, error: table === failTable ? { code: 'FAILED' } : null }).then(resolve);
       },
@@ -80,12 +82,31 @@ test('search index is membership-gated, paginates board cards and avoids attachm
   assert.equal(failed.res.statusCode,500);
 });
 test('count-loading failures do not silently present empty cards or zero attachments', async () => {
-  for (const failTable of ['project_card', 'project_card_attachment']) {
+  for (const failTable of ['project_card', 'project_card_attachment', 'project_card_checklist']) {
     const { res } = await request({ failTable });
     assert.equal(res.statusCode, 500);
     assert.ok(res.body.error);
   }
+  const { res: itemFail } = await request({
+    failTable: 'project_checklist_item',
+    checklists: [{ id: 'cl-1', card_id: 'card' }],
+  });
+  assert.equal(itemFail.statusCode, 500);
   const { res, calls } = await request({ member: false });
   assert.equal(res.statusCode, 403);
   assert.ok(!calls.some(c => c.table === 'project_card'));
+});
+
+test('board attaches paginated checklist progress counts without truncating large boards', async () => {
+  const checklists = [{ id: 'cl-1', card_id: 'card' }];
+  const checklistItems = Array.from({ length: 505 }, (_, i) => ({
+    id: `it-${i}`,
+    checklist_id: 'cl-1',
+    is_complete: i < 300,
+  }));
+  const { res, calls } = await request({ checklists, checklistItems });
+  assert.equal(res.statusCode, 200);
+  assert.deepEqual(res.body.cards[0].checklist_summary, { completed: 300, total: 505 });
+  const itemPages = calls.filter(c => c.table === 'project_checklist_item');
+  assert.deepEqual(itemPages.map(c => c.range), [[0, 499], [500, 999]]);
 });

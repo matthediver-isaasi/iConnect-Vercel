@@ -803,6 +803,7 @@ export default function ProjectBoardPage() {
         canManage={canManage}
         canAssign={canAssign}
         canManageLabels={canManageLabels}
+        canCreateCards={canEdit && !isFeatureExcluded('projects.board-view.create-cards')}
         onUpdate={async (data) => await updateCardMutation.mutateAsync({ cardId: selectedCard.id, data })}
         onDelete={() => deleteCardMutation.mutateAsync(selectedCard.id)}
         getLabelById={getLabelById}

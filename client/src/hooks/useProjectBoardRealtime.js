@@ -117,7 +117,16 @@ export function useProjectBoardRealtime(boardId) {
           schema: 'public',
           table: 'project_card_checklist'
         },
-        handleChange
+        (payload) => {
+          console.log('[useProjectBoardRealtime] Checklist change detected:', payload.eventType);
+          queryClient.invalidateQueries({ queryKey: ['project-board', boardIdRef.current] });
+          const cardId = payload.new?.card_id || payload.old?.card_id;
+          if (cardId) {
+            queryClient.invalidateQueries({ queryKey: ['card-detail', cardId], exact: true });
+          } else {
+            queryClient.invalidateQueries({ queryKey: ['card-detail'] });
+          }
+        }
       )
       .on(
         'postgres_changes',
@@ -126,7 +135,30 @@ export function useProjectBoardRealtime(boardId) {
           schema: 'public',
           table: 'project_checklist_item'
         },
-        handleChange
+        (payload) => {
+          console.log('[useProjectBoardRealtime] Checklist item change detected:', payload.eventType);
+          queryClient.invalidateQueries({ queryKey: ['project-board', boardIdRef.current] });
+          const checklistId = payload.new?.checklist_id || payload.old?.checklist_id;
+          if (checklistId) {
+            let matched = false;
+            queryClient.invalidateQueries({
+              predicate: (query) => {
+                if (query.queryKey[0] !== 'card-detail') return false;
+                const checklists = query.state.data?.card?.project_card_checklist;
+                if (Array.isArray(checklists) && checklists.some((c) => c.id === checklistId)) {
+                  matched = true;
+                  return true;
+                }
+                return false;
+              },
+            });
+            if (!matched) {
+              queryClient.invalidateQueries({ queryKey: ['card-detail'] });
+            }
+          } else {
+            queryClient.invalidateQueries({ queryKey: ['card-detail'] });
+          }
+        }
       )
       .on(
         'postgres_changes',

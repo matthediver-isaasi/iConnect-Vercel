@@ -2,6 +2,7 @@ import { supabase } from '../../_lib/database.js';
 import { getSession } from '../../_lib/session.js';
 import { guardSalesLinkedProject } from '../../_lib/salesLinkedProjectGuard.js';
 import { buildProjectBoardSearchIndex } from '../../_lib/projectBoardSearch.js';
+import { loadBoardChecklistSummaries } from '../../_lib/projectChecklists.js';
 
 async function getBoardMembership(boardId, identityId) {
   const { data } = await supabase
@@ -94,9 +95,10 @@ export default async function handler(req, res) {
         if (!page || page.length < 500) break;
       }
 
-      // Fetch attachments separately and merge with cards
+      // Fetch attachments and checklist summaries separately and merge with cards
       const cardIds = cards?.map(c => c.id) || [];
       let attachmentsByCard = {};
+      let checklistSummariesByCard = {};
       if (cardIds.length > 0 && req.query.searchIndex !== 'true') {
         for (let offset = 0; offset < cardIds.length; offset += 100) {
           for (let start = 0; ; start += 500) {
@@ -117,11 +119,18 @@ export default async function handler(req, res) {
             if (!attachments || attachments.length < 500) break;
           }
         }
+        try {
+          checklistSummariesByCard = await loadBoardChecklistSummaries(supabase, cardIds);
+        } catch (checklistError) {
+          console.error('[Board] Checklist summary query error:', checklistError?.code || checklistError?.message);
+          return res.status(500).json({ error: 'Failed to load card checklists' });
+        }
       }
 
       const cardsWithAttachments = (cards || []).map(card => ({
         ...card,
-        project_card_attachment: attachmentsByCard[card.id] || []
+        project_card_attachment: attachmentsByCard[card.id] || [],
+        checklist_summary: checklistSummariesByCard[card.id] || { completed: 0, total: 0 },
       }));
 
       const { data: labels } = await supabase

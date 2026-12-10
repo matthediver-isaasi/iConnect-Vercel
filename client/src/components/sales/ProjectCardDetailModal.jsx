@@ -8,6 +8,7 @@ import { toast } from "sonner";
 import { apiRequest } from "@/lib/queryClient";
 import { publishProjectCardAssignee } from "@/lib/projectBoardCache";
 import { CardAttachments, CardCoverSection } from "@/components/projects/CardAttachments";
+import CardChecklists from "@/components/projects/CardChecklists";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -52,6 +53,15 @@ function activityText(activity, lists, getMemberById) {
     attachment_added: `added attachment${data.fileName ? `: ${data.fileName}` : ""}`,
     attachment_deleted: `removed attachment${data.fileName ? `: ${data.fileName}` : ""}`,
     commented: "added a comment",
+    checklist_added: `added checklist${data.checklist_name ? ` "${data.checklist_name}"` : ""}`,
+    checklist_renamed: `renamed checklist${data.checklist_name ? ` to "${data.checklist_name}"` : ""}`,
+    checklist_deleted: `deleted checklist${data.checklist_name ? ` "${data.checklist_name}"` : ""}`,
+    checklist_item_added: `added "${data.item_text || "an item"}"${data.checklist_name ? ` to ${data.checklist_name}` : ""}`,
+    checklist_item_updated: `updated "${data.item_text || "a checklist item"}"`,
+    checklist_item_completed: `completed "${data.item_text || "a checklist item"}"`,
+    checklist_item_reopened: `marked "${data.item_text || "a checklist item"}" incomplete`,
+    checklist_item_deleted: `removed "${data.item_text || "a checklist item"}"`,
+    checklist_item_converted: `converted "${data.item_text || "a checklist item"}" to a card`,
   };
   return actions[activity.action_type] || "updated this card";
 }
@@ -59,7 +69,7 @@ function activityText(activity, lists, getMemberById) {
 // Shared by Projects and Sales. Keep drafts independent of board/detail refreshes.
 export default function CardDetailModal({
   card, open, onOpenChange, boardId, labels = [], members = [], lists = [],
-  canEdit, canManage, canAssign = canEdit, canManageLabels = canManage, onUpdate, onDelete,
+  canEdit, canManage, canAssign = canEdit, canManageLabels = canManage, canCreateCards = canEdit, onUpdate, onDelete,
   getLabelById = (id) => labels.find((label) => label.id === id),
   getMemberById = (id) => members.find((member) => member.identity_id === id),
 }) {
@@ -405,6 +415,17 @@ export default function CardDetailModal({
                 value={canEdit ? editedCard.description : liveCard.description} onChange={value => editField("description", value)}
                 attachments={cardDetails?.attachments || liveCard.project_card_attachment || []} canEdit={canEdit} disabled={saving} />
             </div>
+            <CardChecklists
+              cardId={card.id}
+              boardId={liveCard.board_id || boardId}
+              checklists={liveCard.project_card_checklist || []}
+              members={members}
+              getMemberById={getMemberById}
+              canEdit={canEdit}
+              canAssign={canAssign}
+              canCreateCards={canCreateCards}
+              refresh={refresh}
+            />
             <CardAttachments cardId={card.id} attachments={cardDetails?.attachments || []} coverImage={liveCard.cover_image} canEdit={canEdit} onCoverChange={updateCover} />
           </div>
         </section>

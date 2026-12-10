@@ -1,6 +1,27 @@
-import { AlignLeft, Bell, Check, Clock, MessageSquare, Paperclip } from "lucide-react";
+import { AlignLeft, Bell, Check, CheckSquare, Clock, MessageSquare, Paperclip } from "lucide-react";
 import { format } from "date-fns";
 import { isCardOverdue, readCalendarDate } from "./projectCalendarDates";
+
+function readChecklistSummary(card) {
+  if (card.checklist_summary && typeof card.checklist_summary.total === "number") {
+    return {
+      completed: Number(card.checklist_summary.completed) || 0,
+      total: Number(card.checklist_summary.total) || 0,
+    };
+  }
+  if (Array.isArray(card.project_card_checklist) && card.project_card_checklist.length > 0) {
+    let completed = 0;
+    let total = 0;
+    for (const checklist of card.project_card_checklist) {
+      for (const item of checklist.project_checklist_item || []) {
+        total += 1;
+        if (item.is_complete) completed += 1;
+      }
+    }
+    return { completed, total };
+  }
+  return { completed: 0, total: 0 };
+}
 
 /** Display-only unless the board supplies a completion action. */
 export default function ProjectCardTileSummary({ card, children, hasUnreadMention = false, compact = false, onToggleComplete, completionPending = false }) {
@@ -15,8 +36,11 @@ export default function ProjectCardTileSummary({ card, children, hasUnreadMentio
   ].filter(Boolean).join(". ");
   const commentCount = Number(card.project_card_comment?.[0]?.count) || 0;
   const attachmentCount = card.project_card_attachment?.length || 0;
+  const checklist = readChecklistSummary(card);
+  const checklistComplete = checklist.total > 0 && checklist.completed === checklist.total;
+  const checklistLabel = `${checklist.completed} of ${checklist.total} checklist items complete`;
   const hasDescription = Boolean(card.description?.trim());
-  const hasMetadata = dateRange || hasUnreadMention || hasDescription || commentCount > 0 || attachmentCount > 0 || children;
+  const hasMetadata = dateRange || hasUnreadMention || hasDescription || commentCount > 0 || attachmentCount > 0 || checklist.total > 0 || children;
 
   return <>
     <p className="flex min-w-0 items-start gap-2 text-sm font-medium">
@@ -55,6 +79,9 @@ export default function ProjectCardTileSummary({ card, children, hasUnreadMentio
       </span>}
       {attachmentCount > 0 && <span role="img" aria-label={`${attachmentCount} ${attachmentCount === 1 ? "attachment" : "attachments"}`} title={`${attachmentCount} ${attachmentCount === 1 ? "attachment" : "attachments"}`} className="inline-flex items-center gap-1">
         <Paperclip aria-hidden="true" className="h-3.5 w-3.5 shrink-0" /><span>{attachmentCount}</span>
+      </span>}
+      {checklist.total > 0 && <span role="img" aria-label={checklistLabel} title={checklistLabel} data-testid="tile-checklist-badge" className={`inline-flex items-center gap-1 ${checklistComplete ? "rounded bg-[#5a7f23] px-1.5 py-0.5 font-medium text-white" : ""}`}>
+        <CheckSquare aria-hidden="true" className="h-3.5 w-3.5 shrink-0" /><span>{checklist.completed}/{checklist.total}</span>
       </span>}
       {children}
     </div>}

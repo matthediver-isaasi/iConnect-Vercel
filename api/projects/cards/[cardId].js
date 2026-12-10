@@ -2,6 +2,7 @@ import { supabase } from '../../_lib/database.js';
 import { getSession } from '../../_lib/session.js';
 import { guardSalesLinkedProject } from '../../_lib/salesLinkedProjectGuard.js';
 import { readProjectDiscussion } from '../../_lib/projectDiscussion.js';
+import { computeChecklistSummary, sortChecklists } from '../../_lib/projectChecklists.js';
 
 async function getBoardMembershipForCard(cardId, identityId) {
   const { data: card } = await supabase
@@ -63,8 +64,8 @@ export default async function handler(req, res) {
           project_card_label(label_id),
           project_card_assignee(identity_id),
           project_card_checklist(
-            id, name, position,
-            project_checklist_item(id, text, is_complete, position, due_date, assignee_id)
+            id, card_id, name, position, created_at,
+            project_checklist_item(id, checklist_id, text, is_complete, completed_at, completed_by, position, due_date, assignee_id, created_at)
           )
         `)
         .eq('id', cardId)
@@ -73,6 +74,13 @@ export default async function handler(req, res) {
       if (error || !card) {
         return res.status(404).json({ error: 'Card not found' });
       }
+
+      const orderedChecklists = sortChecklists(card.project_card_checklist || []);
+      const orderedCard = {
+        ...card,
+        project_card_checklist: orderedChecklists,
+        checklist_summary: computeChecklistSummary(orderedChecklists),
+      };
 
       const discussion = await readProjectDiscussion(supabase, cardId, session.identityId);
 
@@ -90,7 +98,7 @@ export default async function handler(req, res) {
         .limit(50);
 
       return res.json({
-        card,
+        card: orderedCard,
         ...discussion,
         attachments: attachments || [],
         activity: activity || []
