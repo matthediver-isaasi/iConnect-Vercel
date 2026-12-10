@@ -38,6 +38,10 @@ import {
 } from '../_lib/gocardlessDirectDebit.js';
 import { sendDdLifecycleEmail } from '../_lib/gocardlessDdEmails.js';
 import { markRenewalConfirmed } from '../_lib/gocardlessDdRenewals.js';
+import { getSessionMember } from '../_lib/session.js';
+import { getTenantContext } from '../_lib/tenantContext.js';
+import { recoverInitialCheckout } from '../_lib/formInitialCheckoutRecovery.js';
+import { RenewalSwitchError } from '../_lib/renewalPaymentSwitch.js';
 import { STATUS } from '../_lib/gocardlessState.js';
 import { authorizeMemberAccess } from './payment-plan.js';
 import { hasFormPersonalPaymentOwner } from '../_lib/formPersonalPaymentAuthority.js';
@@ -154,9 +158,6 @@ export function selectLatestDirectDebitAgreement(agreements = []) {
 }
 
 async function handleCancelUnfinishedSetup(req, res, resolvedTenantId) {
-  const { getSessionMember, getTenantContext } = await import('../_lib/tenantContext.js');
-  const { recoverInitialCheckout } = await import('../_lib/formInitialCheckoutRecovery.js');
-  const { RenewalSwitchError } = await import('../_lib/renewalPaymentSwitch.js');
   const [member, context] = await Promise.all([getSessionMember(req), getTenantContext(req)]);
   if (!member?.id) return res.status(401).json({ error: 'Member authentication required' });
   const tenantId = member.tenant_id || member.organization?.tenant_id;
