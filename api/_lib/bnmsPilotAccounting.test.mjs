@@ -5,7 +5,7 @@ import {
 } from './xero.js';
 import { betaAccountingMapping, BNMS_BETA_REVENUE, resolveBetaAccountingContext, BNMS_BETA_BATCH } from './bnmsBetaAccounting.js';
 import {
-  alphaAccountingMapping, resolveAlphaAccountingContext, assertBnmsAlphaAccountingContext,
+  alphaAccountingMapping, findAlphaAdoption, resolveAlphaAccountingContext, assertBnmsAlphaAccountingContext,
   BNMS_ALPHA_MANIFEST, BNMS_ALPHA_PROCESSING_NOT_BEFORE,
 } from './bnmsAlphaAccounting.js';
 
@@ -468,4 +468,56 @@ test('retry refuses wrong existing invoice currency before authorisation', async
   const { args, deps, calls } = fixture({ invoice: { Status: 'DRAFT', CurrencyCode: 'USD' } });
   await assert.rejects(applyStripePaymentToXeroInvoice(args, deps), /currency or revenue/);
   assert.equal(calls.filter(c => c.method !== 'GET').length, 0);
+});
+
+test('findAlphaAdoption returns null for a new successor agreement after verified grace exit or restart supersession', async () => {
+  const makeDb = (priorHistory) => ({
+    from(table) {
+      const filters = {};
+      const q = {
+        select: () => q,
+        eq(col, val) { filters[col] = val; return q; },
+        async maybeSingle() {
+          if (table === 'bnms_dd_alpha_adoption') {
+            return {
+              data: {
+                id: 'adopt-1', tenant_id: tenant, member_id: 'member-1',
+                agreement_id: 'old-agr', history_id: 'old-hist',
+                mandate_id: 'MD-OLD', customer_id: 'CU-OLD',
+                manifest_sha256: BNMS_ALPHA_MANIFEST,
+              },
+              error: null,
+            };
+          }
+          if (table === 'member_membership_history') {
+            return { data: priorHistory, error: null };
+          }
+          return { data: null, error: null };
+        },
+      };
+      return q;
+    },
+  });
+  const successorAgreement = {
+    id: 'new-agr', tenant_id: tenant, member_id: 'member-1',
+    gocardless_mandate_id: 'MD-NEW', gocardless_customer_id: 'CU-NEW',
+    metadata: {},
+  };
+  const graceExited = {
+    id: 'old-hist', tenant_id: tenant, member_id: 'member-1',
+    billing_agreement_id: 'old-agr', payment_grace_exit_id: 'exit-1', restart_supersession_id: null,
+  };
+  assert.equal(await findAlphaAdoption(successorAgreement, makeDb(graceExited)), null);
+
+  const superseded = {
+    id: 'old-hist', tenant_id: tenant, member_id: 'member-1',
+    billing_agreement_id: 'old-agr', payment_grace_exit_id: null, restart_supersession_id: 'sup-1',
+  };
+  assert.equal(await findAlphaAdoption(successorAgreement, makeDb(superseded)), null);
+
+  const unexited = {
+    id: 'old-hist', tenant_id: tenant, member_id: 'member-1',
+    billing_agreement_id: 'old-agr', payment_grace_exit_id: null, restart_supersession_id: null,
+  };
+  await assert.rejects(findAlphaAdoption(successorAgreement, makeDb(unexited)), /Alpha adoption ownership\/manifest mismatch/);
 });

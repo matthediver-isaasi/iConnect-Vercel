@@ -45,6 +45,24 @@ export async function findAlphaAdoption(agreement, db) {
     }
     return null;
   }
+  if (data.agreement_id !== agreement.id
+    && !agreement.metadata?.bnms_alpha_held && !agreement.metadata?.bnms_alpha_adoption) {
+    // A former Alpha member whose adopted term exited via verified payment-grace
+    // exit or cancelled-DD restart supersession uses the standard billing path
+    // for their successor agreement.
+    const { data: priorHistory, error: priorError } = await db.from('member_membership_history')
+      .select('id, tenant_id, member_id, billing_agreement_id, payment_grace_exit_id, restart_supersession_id')
+      .eq('tenant_id', agreement.tenant_id)
+      .eq('member_id', agreement.member_id)
+      .eq('id', data.history_id)
+      .maybeSingle();
+    if (priorError) throw new Error(`Load alpha adoption history: ${priorError.message}`);
+    if (priorHistory
+      && priorHistory.billing_agreement_id === data.agreement_id
+      && (priorHistory.payment_grace_exit_id || priorHistory.restart_supersession_id)) {
+      return null;
+    }
+  }
   if (data.manifest_sha256 !== BNMS_ALPHA_MANIFEST || data.tenant_id !== agreement.tenant_id
     || data.member_id !== agreement.member_id || data.agreement_id !== agreement.id
     || data.mandate_id !== agreement.gocardless_mandate_id
