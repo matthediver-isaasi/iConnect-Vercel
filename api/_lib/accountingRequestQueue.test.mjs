@@ -409,3 +409,68 @@ test('link stage preserves safe FORM_INVOICE error codes in last_error', async (
   const finishCall = f.calls.find(([name]) => name.endsWith('_finish'));
   assert.equal(finishCall?.[1]?.p_error, 'FORM_INVOICE_LINK_CONFLICT');
 });
+
+test('transient preparation timeouts and transport errors schedule retry with capped backoff', async () => {
+  const cases = [
+    { error: Object.assign(new Error('Form accounting provider transport timed out'), { code: 'ACCOUNTING_TRANSPORT_TIMEOUT' }),
+      attempts: 1, expectedDelay: 60, expectedReason: 'ACCOUNTING_PREPARATION_NOT_COMPLETED:ACCOUNTING_TRANSPORT_TIMEOUT' },
+    { error: Object.assign(new Error('Accounting provider request failed: TIMEOUT'), { code: 'TIMEOUT' }),
+      attempts: 3, expectedDelay: 240, expectedReason: 'ACCOUNTING_PREPARATION_NOT_COMPLETED:TIMEOUT' },
+    { error: Object.assign(new Error('Accounting provider request failed: TRANSPORT_FAILURE'), { code: 'TRANSPORT_FAILURE' }),
+      attempts: 9, expectedDelay: 3600, expectedReason: 'ACCOUNTING_PREPARATION_NOT_COMPLETED:TRANSPORT_FAILURE' },
+    { error: Object.assign(new Error('ACCOUNTING_QUEUE_PREPARATION_PROVIDER_FAILED'), { status: 503 }),
+      attempts: 2, expectedDelay: 120, expectedReason: 'ACCOUNTING_PREPARATION_NOT_COMPLETED:ACCOUNTING_QUEUE_PREPARATION_PROVIDER_FAILED' },
+  ];
+  for (const { error, attempts, expectedDelay, expectedReason } of cases) {
+    const f = fixture({ preparation_status: 'pending', snapshot: { ...snapshot, preparation: true }, attempts });
+    f.adapter.prepare = async () => { throw error; };
+    const result = await f.run();
+    assert.equal(result.state, 'retry');
+    assert.equal(result.preparation_status, 'pending');
+    assert.deepEqual(f.writes, []);
+    assert.equal(f.calls.some(([name]) => name.endsWith('_prepare')), false);
+    const finish = f.calls.at(-1)[1];
+    assert.equal(finish.p_state, 'retry');
+    assert.equal(finish.p_error, expectedReason);
+    assert.equal(finish.p_retry_seconds, expectedDelay);
+    assert.equal(finish.p_cooldown_seconds, 0);
+  }
+});
+
+test('permanent and unrecognized preparation errors still quarantine to review', async () => {
+  const cases = [
+    { error: Object.assign(new Error('XERO_CONTACT_IDENTITY_REVIEW_REQUIRED'), { code: 'XERO_CONTACT_IDENTITY_REVIEW_REQUIRED', permanent: true }),
+      expectedReason: 'ACCOUNTING_PREPARATION_NOT_COMPLETED:XERO_CONTACT_IDENTITY_REVIEW_REQUIRED' },
+    { error: Object.assign(new Error('QUOTE_ACCOUNTING_EXISTING_INVOICE_REQUIRES_REVIEW'), { code: 'QUOTE_ACCOUNTING_EXISTING_INVOICE_REQUIRES_REVIEW', permanent: true }),
+      expectedReason: 'ACCOUNTING_PREPARATION_NOT_COMPLETED:QUOTE_ACCOUNTING_EXISTING_INVOICE_REQUIRES_REVIEW' },
+    { error: Object.assign(new Error('MEMBERSHIP_ORGANIZATION_AUTHORITY_MISMATCH'), { code: 'MEMBERSHIP_ORGANIZATION_AUTHORITY_MISMATCH', permanent: true }),
+      expectedReason: 'ACCOUNTING_PREPARATION_NOT_COMPLETED:MEMBERSHIP_ORGANIZATION_AUTHORITY_MISMATCH' },
+    { error: Object.assign(new Error('ACCOUNTING_QUEUE_PREPARATION_PROVIDER_FAILED'), { status: 400 }),
+      expectedReason: 'ACCOUNTING_PREPARATION_NOT_COMPLETED:ACCOUNTING_QUEUE_PREPARATION_PROVIDER_FAILED' },
+    { error: new Error('Unexpected preparation validation failure'),
+      expectedReason: 'ACCOUNTING_PREPARATION_NOT_COMPLETED' },
+    { error: Object.assign(new Error('Permanent timeout override'), { code: 'TIMEOUT', permanent: true }),
+      expectedReason: 'ACCOUNTING_PREPARATION_NOT_COMPLETED:TIMEOUT' },
+  ];
+  for (const { error, expectedReason } of cases) {
+    const f = fixture({ preparation_status: 'pending', snapshot: { ...snapshot, preparation: true } });
+    f.adapter.prepare = async () => { throw error; };
+    const result = await f.run();
+    assert.equal(result.state, 'review');
+    assert.equal(result.preparation_status, 'pending');
+    assert.deepEqual(f.writes, []);
+    const finish = f.calls.at(-1)[1];
+    assert.equal(finish.p_state, 'review');
+    assert.equal(finish.p_error, expectedReason);
+  }
+});
+
+test('financial write timeouts still become unknown rather than retry', async () => {
+  for (const code of ['ACCOUNTING_TRANSPORT_TIMEOUT', 'TIMEOUT', 'TRANSPORT_FAILURE']) {
+    const f = fixture({ preparation_status: 'done' });
+    f.adapter.createInvoice = async () => { throw Object.assign(new Error(code), { code }); };
+    const result = await f.run();
+    assert.equal(result.state, 'unknown');
+    assert.equal(result.invoice_status, 'unknown');
+  }
+});

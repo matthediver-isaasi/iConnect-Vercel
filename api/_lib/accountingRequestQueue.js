@@ -1,4 +1,6 @@
 // No provider writes are permitted outside a persisted, fenced stage.
+import { isTemporaryAccountingFailure } from './accountingTemporaryFailure.js';
+
 export class AccountingRequestQueueError extends Error {
   constructor(code) {
     super(code); this.code = code;
@@ -161,8 +163,11 @@ async function advance({ db, row, adapters, deadlineAt }) {
       const code = error?.code || error?.message;
       const reason = /^[A-Z][A-Z0-9_]{2,100}$/.test(code || '')
         ? `ACCOUNTING_PREPARATION_NOT_COMPLETED:${code}` : 'ACCOUNTING_PREPARATION_NOT_COMPLETED';
-      return finish(error?.permanent || (!cooldown && error?.retry !== true) ? 'review' : 'retry',
-        reason, Math.max(60, cooldown), cooldown);
+      const transient = !error?.permanent && (cooldown !== 0 || error?.retry === true
+        || isTemporaryAccountingFailure(error)
+        || ['TIMEOUT', 'TRANSPORT_FAILURE'].includes(error?.code || error?.cause?.code));
+      const backoff = Math.min(3600, 30 * 2 ** Math.min(Number(row.attempts) || 0, 7));
+      return finish(transient ? 'retry' : 'review', reason, Math.max(60, cooldown, backoff), cooldown);
     }
     // Fenced, atomic handoff; failure leaves the original evidence intact.
     row = await rpc(db, 'prepare', {
