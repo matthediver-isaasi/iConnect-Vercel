@@ -103,6 +103,16 @@ export async function findHandler(urlPath: string): Promise<{ handler: any; para
     if (fs.existsSync(indexPath)) {
       possiblePaths.push({ filePath: indexPath, params: {} });
     }
+  } else if (segments[0] === "lms" && segments.length >= 2) {
+    possiblePaths.push({
+      filePath: path.join(API_DIR, "lms", "router.js"),
+      params: { __lmsPath: segments.slice(1).join("/") },
+    });
+  } else if (segments[0] === "videos") {
+    possiblePaths.push({
+      filePath: path.join(API_DIR, "videos", "router.js"),
+      params: segments.length >= 2 ? { __videoPath: segments.slice(1).join("/") } : {},
+    });
   } else {
     searchDir(API_DIR, 0, {});
   }

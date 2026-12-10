@@ -22,3 +22,12 @@ private/bnms-nmc-customer-import/
 
 # Raspberry Pi Print Hub: standalone service, never part of the web deploy.
 /print-hub/
+
+# Non-runtime directories & test files (keep in Git/local, omit from Vercel build container).
+/mobile/
+/docs/
+/guides/
+/tests/
+supabase/migrations/*.test.mjs
+client/**/*.test.*
+shared/**/*.test.*
