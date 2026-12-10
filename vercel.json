@@ -289,6 +289,10 @@
     {
       "path": "/api/cron/refresh-aesp-demo-jobs",
       "schedule": "23 3 * * *"
+    },
+    {
+      "path": "/api/cron/lms-drip-notifications",
+      "schedule": "*/15 * * * *"
     }
   ],
   "rewrites": [

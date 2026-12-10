@@ -892,13 +892,26 @@ export async function getCourseWithStructure(db, tenantId, courseId, { env = pro
 export async function saveCourseContentTree(db, tenantId, courseId, payload = {}, actor) {
   const { data: course, error: courseErr } = await db
     .from('lms_course')
-    .select('id, title, sequential_learning')
+    .select('id, title, status, sequential_learning')
     .eq('tenant_id', tenantId)
     .eq('id', courseId)
     .maybeSingle();
   if (courseErr) throw courseErr;
   if (!course) {
     return { ok: false, status: 404, error: 'Course not found' };
+  }
+
+  const learnerImpact = await getCourseEnrolmentCounts(db, tenantId, courseId);
+  if (course.status === 'published' && learnerImpact.active > 0 && !payload.confirmed) {
+    return {
+      ok: false,
+      status: 409,
+      code: 'CONFIRMATION_REQUIRED',
+      error: `This published course has ${learnerImpact.active} active learner(s)${
+        learnerImpact.completed > 0 ? ` and ${learnerImpact.completed} completed learner(s)` : ''
+      }. Changes will affect active learners' remaining requirements, while previously earned completions, certificates, and CPD awards remain preserved.`,
+      learnerImpact,
+    };
   }
 
   const settings = await getTenantLearningSettings(db, tenantId);

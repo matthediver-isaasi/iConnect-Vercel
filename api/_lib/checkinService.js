@@ -573,6 +573,28 @@ export async function markCheckin(token, actorLabel) {
   }
 
   const fresh = await resolveCheckinToken(token);
+  if (fresh?.tenantId && fresh?.event?.id) {
+    try {
+      const { syncLmsAttendanceForEvent } = await import('./lmsAttendanceSync.js');
+      await syncLmsAttendanceForEvent(supabase, {
+        tenantId: fresh.tenantId,
+        eventId: fresh.event.id,
+        eventKind: fresh.type === 'complex' ? 'complex_event' : 'event',
+        attendedBookings: [
+          {
+            bookingId: fresh.booking?.id || null,
+            bookingType: fresh.type === 'complex' ? 'complex_event_booking' : 'booking',
+            memberId: fresh.booking?.member_id || null,
+            email: fresh.attendee?.email || fresh.booking?.attendee_email || null,
+            source: 'qr_checkin',
+            attendedAt: fresh.checkedInAt || now,
+          },
+        ],
+      });
+    } catch (lmsErr) {
+      console.error('[CheckinService] Non-fatal LMS attendance sync error:', lmsErr?.message || lmsErr);
+    }
+  }
   return { ok: true, alreadyCheckedIn: false, resolved: fresh };
 }
 

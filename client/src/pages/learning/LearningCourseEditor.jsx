@@ -40,6 +40,7 @@ import CourseContentBuilder from '@/components/learning/CourseContentBuilder';
 import CoursePreviewModal from '@/components/learning/CoursePreviewModal';
 import ManualMarkingPanel from '@/components/learning/ManualMarkingPanel';
 import CourseAccessTab from '@/components/learning/CourseAccessTab';
+import CourseCompletionTab from '@/components/learning/CourseCompletionTab';
 import CourseLearnersTab from '@/components/learning/CourseLearnersTab';
 import { COURSE_STATUS_META, lmsApi } from '@/lib/lmsApi';
 
@@ -55,6 +56,7 @@ export default function LearningCourseEditor() {
   const [uploadingAvatar, setUploadingAvatar] = useState(false);
   const [newObjective, setNewObjective] = useState('');
   const [statusConfirm, setStatusConfirm] = useState(null);
+  const [contentSaveConfirm, setContentSaveConfirm] = useState(null);
 
   const [details, setDetails] = useState({
     title: '',
@@ -118,7 +120,7 @@ export default function LearningCourseEditor() {
     setDirty(true);
   };
 
-  const saveAll = async () => {
+  const saveAll = async ({ confirmed = false } = {}) => {
     if (!details.title.trim()) {
       throw new Error('Course title is required');
     }
@@ -138,19 +140,28 @@ export default function LearningCourseEditor() {
       tutor_avatar_url: details.tutor_avatar_url || null,
     });
 
-    const contentRes = await lmsApi.saveCourseContent(courseId, contentTree);
+    const contentRes = await lmsApi.saveCourseContent(courseId, {
+      ...contentTree,
+      confirmed,
+    });
     queryClient.setQueryData(['lms-course', courseId], contentRes);
     queryClient.invalidateQueries({ queryKey: ['lms-courses'] });
+    queryClient.invalidateQueries({ queryKey: ['lms-course-completion', courseId] });
     setDirty(false);
+    setContentSaveConfirm(null);
     return contentRes.course;
   };
 
   const saveMutation = useMutation({
-    mutationFn: saveAll,
+    mutationFn: (opts) => saveAll(opts),
     onSuccess: () => {
       toast.success('Course saved');
     },
     onError: (err) => {
+      if (err.code === 'CONFIRMATION_REQUIRED') {
+        setContentSaveConfirm({ message: err.message });
+        return;
+      }
       toast.error(err.message || 'Failed to save course');
     },
   });
@@ -336,7 +347,7 @@ export default function LearningCourseEditor() {
                     nextStatus: 'archived',
                     message:
                       (course.enrolment_counts?.total || 0) > 0
-                        ? `This course has ${course.enrolment_counts.total} enrolled learner(s). Archiving hides it from the catalogue while keeping learner history intact.`
+                        ? `This course has ${course.enrolment_counts.total} enrolled learner(s) (${course.enrolment_counts.active || 0} active, ${course.enrolment_counts.completed || 0} completed). Archiving hides it from the catalogue and stops new enrolments while preserving all previously earned completions, certificates, and CPD awards.`
                         : 'Archiving hides this course from the catalogue. You can restore it to Draft later.',
                   })
                 }
@@ -351,7 +362,29 @@ export default function LearningCourseEditor() {
       </div>
 
       {/* Five-Tab Course Editor Body */}
-      <div className="max-w-6xl mx-auto p-6">
+      <div className="max-w-6xl mx-auto p-6 space-y-5">
+        {course.status === 'published' && (course.enrolment_counts?.total || 0) > 0 && (
+          <div
+            className="rounded-lg border border-amber-200 bg-amber-50/80 px-4 py-3 flex items-start gap-3 text-sm text-amber-900"
+            data-testid="published-learners-warning"
+          >
+            <AlertTriangle className="w-4 h-4 text-amber-600 mt-0.5 shrink-0" />
+            <div>
+              <p className="font-medium">
+                Published course with {course.enrolment_counts.total} enrolled learner
+                {course.enrolment_counts.total === 1 ? '' : 's'}
+                {course.enrolment_counts.active > 0
+                  ? ` (${course.enrolment_counts.active} active)`
+                  : ''}
+              </p>
+              <p className="text-xs text-amber-800 mt-0.5">
+                Content edits affect active learners&apos; remaining requirements. Previously earned
+                completions, issued certificates, and CPD point awards are never invalidated.
+              </p>
+            </div>
+          </div>
+        )}
+
         <Tabs value={activeTab} onValueChange={setActiveTab} className="space-y-6">
           <TabsList className="grid w-full max-w-2xl grid-cols-5" data-testid="course-editor-tabs">
             <TabsTrigger value="details" data-testid="tab-details">Details</TabsTrigger>
@@ -676,20 +709,14 @@ export default function LearningCourseEditor() {
             <CourseAccessTab courseId={courseId} />
           </TabsContent>
 
-          {/* TAB 4: COMPLETION (placeholder for LMS Completion, CPD, Certificates & Drip task) */}
+          {/* TAB 4: COMPLETION */}
           <TabsContent value="completion">
-            <Card className="border-dashed" data-testid="tab-panel-completion">
-              <CardContent className="py-14 text-center space-y-2.5">
-                <Award className="w-8 h-8 text-slate-400 mx-auto" />
-                <h2 className="text-base font-semibold text-slate-900">
-                  Completion Criteria, CPD &amp; Certificates
-                </h2>
-                <p className="text-sm text-slate-600 max-w-lg mx-auto">
-                  Configure completion rules, automatic CPD point awards, certificate templates,
-                  and drip email notifications in the upcoming Completion &amp; Certificates module.
-                </p>
-              </CardContent>
-            </Card>
+            <CourseCompletionTab
+              courseId={courseId}
+              liveCourse={livePreviewCourse}
+              hasUnsavedContent={dirty}
+              onJumpToContent={() => setActiveTab('content')}
+            />
           </TabsContent>
 
           {/* TAB 5: LEARNERS & MANUAL MARKING */}
@@ -711,6 +738,32 @@ export default function LearningCourseEditor() {
         onOpenChange={setPreviewOpen}
         course={livePreviewCourse}
       />
+
+      {/* Published Course Active-Learner Save Confirmation */}
+      <AlertDialog
+        open={Boolean(contentSaveConfirm)}
+        onOpenChange={(open) => !open && setContentSaveConfirm(null)}
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle className="flex items-center gap-2">
+              <AlertTriangle className="w-5 h-5 text-amber-600" />
+              Confirm Changes to Published Course
+            </AlertDialogTitle>
+            <AlertDialogDescription>{contentSaveConfirm?.message}</AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogAction
+              onClick={() => saveMutation.mutate({ confirmed: true })}
+              className="bg-amber-600 hover:bg-amber-700"
+              data-testid="button-confirm-published-save"
+            >
+              Save Changes
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
 
       {/* Archive / Unpublish Confirmation */}
       <AlertDialog open={Boolean(statusConfirm)} onOpenChange={(open) => !open && setStatusConfirm(null)}>

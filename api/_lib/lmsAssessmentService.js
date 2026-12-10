@@ -922,6 +922,19 @@ export async function submitLearnerAssessment(
     }
   }
 
+  // Trigger automatic completion evaluation when an auto-graded assessment passes
+  let completionEvaluation = null;
+  if (createdAttempt.status === 'passed') {
+    try {
+      const { evaluateEnrolmentCompletion } = await import('./lmsCompletionService.js');
+      completionEvaluation = await evaluateEnrolmentCompletion(db, tenantId, enrolment.id, {
+        actor: actor || { actor_kind: 'member', actor_id: String(memberId), actor_name: 'Learner' },
+      });
+    } catch (compErr) {
+      console.error('[lmsAssessmentService] Non-fatal completion evaluation error:', compErr?.message || compErr);
+    }
+  }
+
   return {
     ok: true,
     status: 201,
@@ -938,6 +951,7 @@ export async function submitLearnerAssessment(
     },
     needs_manual_marking: graded.needs_manual_marking,
     attempts_remaining: maxAttempts === null ? null : Math.max(0, maxAttempts - nextAttemptNumber),
+    completion_evaluation: completionEvaluation,
   };
 }
 
@@ -1473,7 +1487,24 @@ export async function gradeManualAttempt(db, tenantId, attemptId, payload = {}, 
     },
   });
 
-  return getMarkingSubmissionDetail(db, tenantId, attemptId);
+  // Trigger automatic completion evaluation when manual marking approves a submission
+  let completionEvaluation = null;
+  if (decision === 'passed') {
+    try {
+      const { evaluateEnrolmentCompletion } = await import('./lmsCompletionService.js');
+      completionEvaluation = await evaluateEnrolmentCompletion(db, tenantId, attempt.enrolment_id, {
+        actor,
+      });
+    } catch (compErr) {
+      console.error('[lmsAssessmentService] Non-fatal completion evaluation error after marking:', compErr?.message || compErr);
+    }
+  }
+
+  const detail = await getMarkingSubmissionDetail(db, tenantId, attemptId);
+  if (detail.ok && completionEvaluation) {
+    return { ...detail, completion_evaluation: completionEvaluation };
+  }
+  return detail;
 }
 
 /**

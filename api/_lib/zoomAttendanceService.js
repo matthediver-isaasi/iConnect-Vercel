@@ -27,6 +27,7 @@ import {
   manualLinkIdempotencySuffix,
   recomputeAttendanceTargetFromStoredFacts,
 } from './attendanceManualLinks.js';
+import { syncLmsAttendanceForEvent } from './lmsAttendanceSync.js';
 
 async function fetchZoomParticipants(token, zoomId, zoomType) {
   const isWebinar = zoomType === 'webinar';
@@ -495,6 +496,27 @@ export async function syncAttendanceForMeeting({
 
   console.log(`[ZoomAttendance] Synced ${records.length} participants for Zoom ${zoomType} ${zoomMeetingId} (${matchedCount} matched, ${unmatchedCount} unmatched)`);
 
+  // Propagate confirmed Zoom attendance to any linked LMS course lessons (non-fatal)
+  const attendedOutcomes = (persisted?.outcomes || []).filter((o) => o.status === 'attended');
+  if (attendedOutcomes.length > 0) {
+    try {
+      await syncLmsAttendanceForEvent(supabase, {
+        tenantId,
+        eventId,
+        eventKind: isComplexEvent ? 'complex_event' : 'event',
+        attendedBookings: attendedOutcomes.map((o) => ({
+          bookingId: o.bookingId,
+          bookingType: o.bookingType,
+          memberId: o.memberId || null,
+          source: 'zoom',
+          attendedAt: now,
+        })),
+      });
+    } catch (lmsErr) {
+      console.error('[ZoomAttendance] Non-fatal LMS attendance sync error:', lmsErr?.message || lmsErr);
+    }
+  }
+
   return {
     success: true,
     participantCount: records.length,
@@ -709,7 +731,35 @@ async function loadSnapshotBookings(tenantId, eventId, isComplexEvent, sessionId
 
 /** Re-materialize one target from stored Zoom facts and current manual links. */
 export async function recomputeZoomAttendanceTarget(tenantId, attendanceTargetId) {
-  return recomputeAttendanceTargetFromStoredFacts(supabase, {
+  const result = await recomputeAttendanceTargetFromStoredFacts(supabase, {
     tenantId, attendanceTargetId, resolvePolicy: resolveAttendancePolicy, loadBookings: loadSnapshotBookings,
   });
+  const attendedOutcomes = (result?.outcomes || []).filter((o) => o.status === 'attended');
+  if (attendedOutcomes.length > 0) {
+    try {
+      const { data: targetRow } = await supabase
+        .from('attendance_target')
+        .select('event_id, target_type')
+        .eq('tenant_id', tenantId)
+        .eq('id', attendanceTargetId)
+        .maybeSingle();
+      if (targetRow?.event_id) {
+        await syncLmsAttendanceForEvent(supabase, {
+          tenantId,
+          eventId: targetRow.event_id,
+          eventKind: targetRow.target_type === 'complex_event_session' ? 'complex_event' : 'event',
+          attendedBookings: attendedOutcomes.map((o) => ({
+            bookingId: o.bookingId,
+            bookingType: o.bookingType,
+            memberId: o.memberId || null,
+            source: 'zoom',
+            attendedAt: new Date().toISOString(),
+          })),
+        });
+      }
+    } catch (lmsErr) {
+      console.error('[ZoomAttendance] Non-fatal LMS recompute sync error:', lmsErr?.message || lmsErr);
+    }
+  }
+  return result;
 }

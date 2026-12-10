@@ -181,6 +181,17 @@ export const lmsApi = {
     });
   },
 
+  getCourseCompletion(courseId) {
+    return apiJson(`/api/lms/courses/${encodeURIComponent(courseId)}/completion`);
+  },
+
+  saveCourseCompletion(courseId, payload) {
+    return apiJson(`/api/lms/courses/${encodeURIComponent(courseId)}/completion`, {
+      method: 'PUT',
+      body: JSON.stringify(payload),
+    });
+  },
+
   evaluateCourseEnrolment(courseId) {
     return apiJson(`/api/lms/courses/${encodeURIComponent(courseId)}/enrol`);
   },
