@@ -28,7 +28,8 @@ import { supabase } from '../_lib/database.js';
 import { scheduleComplexEventReminders } from '../_lib/complexEventReminders.js';
 import { scheduleTrainingEventReminderEmails } from '../_lib/scheduleReminders.js';
 import { scheduleEventFollowUps } from '../_lib/eventFollowUps.js';
-import { getZoomAccessTokenForTenant } from '../_lib/zoomClient.js';
+import { getZoomAccessTokenForTenant, registerZoomWebinarAttendee } from '../_lib/zoomClient.js';
+import { isWebinarsPlusWebinar } from '../_lib/zoomWebinarsPlus.js';
 import { getXeroCredentials } from '../_lib/xeroCredentials.js';
 import { getAccountingProvider, getAccountingProviderByName, buildInvoiceColumnUpdate } from '../_lib/accountingProvider.js';
 import { creditTrainingFundForPurchase } from '../_lib/trainingFundPurchase.js';
@@ -1669,12 +1670,12 @@ const functionHandlers = {
         // Use the database ID (webinar.id) for logging
         console.log(`[createBooking] registerWithZoom called for webinar db_id=${webinar.id}, zoom_id=${webinar.zoom_webinar_id}`);
         
-        if (!webinar.zoom_webinar_id) {
+        if (!webinar.zoom_webinar_id && !webinar.zoom_events_event_id) {
           console.log(`[createBooking] Webinar not synced with Zoom (no zoom_webinar_id)`);
           return { success: false, error: 'Webinar not synced with Zoom' };
         }
         
-        if (!webinar.registration_required) {
+        if (!isWebinarsPlusWebinar(webinar) && !webinar.registration_required) {
           console.log(`[createBooking] Registration not required for webinar ${webinar.zoom_webinar_id} - skipping`);
           return { success: true, skipped: true, reason: 'Registration not required' };
         }
@@ -1687,6 +1688,19 @@ const functionHandlers = {
         if (new Date(webinar.start_time) <= new Date()) {
           console.log(`[createBooking] Webinar has already started (${webinar.start_time})`);
           return { success: false, error: 'Webinar has already started' };
+        }
+
+        if (isWebinarsPlusWebinar(webinar)) {
+          const reg = await registerZoomWebinarAttendee(webinar.tenant_id, webinar, attendee);
+          if (!reg.success) {
+            return { success: false, error: reg.error || 'Zoom Webinars Plus registration failed' };
+          }
+          return {
+            success: true,
+            already_registered: Boolean(reg.already_registered),
+            registrant_id: reg.ticket_id || reg.registrant_id || null,
+            join_url: reg.join_url || null,
+          };
         }
         
         console.log(`[createBooking] Getting Zoom access token for tenant ${webinar.tenant_id}...`);
@@ -3459,13 +3473,14 @@ const functionHandlers = {
         console.log('[createOneOffEventBooking] Found webinar:', webinar.topic, 'zoom_id:', webinar.zoom_webinar_id);
         
         // Check if registration is required and webinar is valid for registration
-        if (webinar.zoom_webinar_id && webinar.registration_required && webinar.status === 'scheduled') {
+        const isWpWebinar = isWebinarsPlusWebinar(webinar);
+        if ((webinar.zoom_webinar_id || webinar.zoom_events_event_id) && (isWpWebinar || webinar.registration_required) && webinar.status === 'scheduled') {
           const webinarStartTime = new Date(webinar.start_time);
           if (webinarStartTime > new Date()) {
             console.log('[createOneOffEventBooking] Registering', bookingAttendees.length, 'attendees with Zoom');
             
             try {
-              const zoomToken = await getZoomAccessTokenForTenant(event.tenant_id);
+              const zoomToken = isWpWebinar ? null : await getZoomAccessTokenForTenant(event.tenant_id);
               
               // Register each attendee with Zoom
               for (let i = 0; i < bookingAttendees.length; i++) {
@@ -3473,6 +3488,39 @@ const functionHandlers = {
                 console.log(`[createOneOffEventBooking] Registering attendee ${i + 1}/${bookingAttendees.length}: ${attendee.email}`);
                 
                 try {
+                  if (isWpWebinar) {
+                    const reg = await registerZoomWebinarAttendee(event.tenant_id, webinar, {
+                      first_name: attendee.first_name || attendee.firstName || 'Guest',
+                      last_name: attendee.last_name || attendee.lastName || 'Attendee',
+                      email: attendee.email,
+                    });
+                    if (!reg.success) {
+                      zoomRegistrationResults.push({
+                        email: attendee.email,
+                        success: false,
+                        error: reg.error || 'Zoom Webinars Plus registration failed',
+                      });
+                    } else {
+                      const registrantId = reg.ticket_id || reg.registrant_id || null;
+                      zoomRegistrationResults.push({
+                        email: attendee.email,
+                        success: true,
+                        already_registered: Boolean(reg.already_registered),
+                        registrant_id: registrantId,
+                        join_url: reg.join_url || null,
+                      });
+                      if (registrantId) {
+                        const attendeeBookingRef = bookingAttendees.length > 1
+                          ? `${bookingReference}-${i + 1}`
+                          : bookingReference;
+                        await supabase
+                          .from('booking')
+                          .update({ zoom_registrant_id: registrantId })
+                          .eq('booking_reference', attendeeBookingRef);
+                      }
+                    }
+                    continue;
+                  }
                   const zoomResponse = await fetch(
                     `https://api.zoom.us/v2/webinars/${webinar.zoom_webinar_id}/registrants`,
                     {
@@ -6017,12 +6065,36 @@ const functionHandlers = {
       return { success: false, error: 'Zoom webinar not found' };
     }
 
-    if (!webinar.registration_required) {
+    if (!isWebinarsPlusWebinar(webinar) && !webinar.registration_required) {
       return { success: false, error: 'Webinar does not require registration' };
     }
 
-    if (!webinar.zoom_webinar_id) {
+    if (!webinar.zoom_webinar_id && !webinar.zoom_events_event_id) {
       return { success: false, error: 'Webinar not synced with Zoom' };
+    }
+
+    if (isWebinarsPlusWebinar(webinar)) {
+      const reg = await registerZoomWebinarAttendee(event.tenant_id, webinar, {
+        first_name: attendeeFirstName || 'Guest',
+        last_name: attendeeLastName || 'Attendee',
+        email: attendeeEmail,
+      });
+      if (!reg.success) {
+        return { success: false, error: reg.error || 'Failed to register with Zoom Webinars Plus' };
+      }
+      const registrantId = reg.ticket_id || reg.registrant_id || null;
+      if (bookingId && registrantId) {
+        await supabase
+          .from('booking')
+          .update({ zoom_registrant_id: registrantId })
+          .eq('id', bookingId);
+      }
+      return {
+        success: true,
+        registrant_id: registrantId,
+        join_url: reg.join_url || null,
+        already_registered: Boolean(reg.already_registered),
+      };
     }
 
     // Register the attendee to Zoom
@@ -6128,11 +6200,12 @@ const functionHandlers = {
       .eq('id', event.zoom_webinar_id)
       .single();
 
-    if (webinarError || !webinar || !webinar.registration_required || !webinar.zoom_webinar_id) {
+    const isWpBulk = isWebinarsPlusWebinar(webinar);
+    if (webinarError || !webinar || (!isWpBulk && !webinar.registration_required) || (!webinar.zoom_webinar_id && !webinar.zoom_events_event_id)) {
       return { success: true, message: 'Webinar does not require registration', registered: 0 };
     }
 
-    const token = await getZoomAccessTokenForTenant(event.tenant_id);
+    const token = isWpBulk ? null : await getZoomAccessTokenForTenant(event.tenant_id);
     const results = [];
 
     for (const booking of bookings) {
@@ -6141,6 +6214,26 @@ const functionHandlers = {
       }
 
       try {
+        if (isWpBulk) {
+          const reg = await registerZoomWebinarAttendee(event.tenant_id, webinar, {
+            first_name: booking.attendee_first_name || 'Guest',
+            last_name: booking.attendee_last_name || 'Attendee',
+            email: booking.attendee_email,
+          });
+          if (reg.success) {
+            const registrantId = reg.ticket_id || reg.registrant_id || null;
+            if (registrantId) {
+              await supabase
+                .from('booking')
+                .update({ zoom_registrant_id: registrantId })
+                .eq('id', booking.id);
+            }
+            results.push({ email: booking.attendee_email, success: true, registrant_id: registrantId, join_url: reg.join_url || null });
+          } else {
+            results.push({ email: booking.attendee_email, success: false, error: reg.error || 'Registration failed' });
+          }
+          continue;
+        }
         const zoomResponse = await fetch(
           `https://api.zoom.us/v2/webinars/${webinar.zoom_webinar_id}/registrants`,
           {

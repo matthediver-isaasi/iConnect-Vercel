@@ -1,5 +1,6 @@
 import { supabase } from '../_lib/database.js';
 import { getZoomAccessToken, getTenantIdFromSession } from '../_lib/zoomClient.js';
+import { isWebinarsPlusWebinar, readZoomWebinarsPlusRegistration } from '../_lib/zoomWebinarsPlus.js';
 
 export default async function handler(req, res) {
   res.setHeader('Access-Control-Allow-Origin', '*');
@@ -55,7 +56,7 @@ export default async function handler(req, res) {
 
     const { data: zoomRecord, error: zoomRecordError } = await supabase
       .from(tableName)
-      .select(`id, ${zoomIdColumn}, topic, start_time, duration_minutes, timezone`)
+      .select('*')
       .eq('id', zoomRecordId)
       .eq('tenant_id', tenantId)
       .single();
@@ -69,7 +70,8 @@ export default async function handler(req, res) {
       });
     }
 
-    const zoomApiId = zoomRecord[zoomIdColumn];
+    const isWp = isWebinar && isWebinarsPlusWebinar(zoomRecord);
+    const zoomApiId = isWp ? zoomRecord.zoom_events_event_id : zoomRecord[zoomIdColumn];
 
     if (!zoomApiId) {
       return res.json({
@@ -81,33 +83,56 @@ export default async function handler(req, res) {
     }
 
     const token = await getZoomAccessToken(req);
-    const endpoint = isWebinar 
-      ? `https://api.zoom.us/v2/webinars/${zoomApiId}`
-      : `https://api.zoom.us/v2/meetings/${zoomApiId}`;
+    let zoomStartTime, zoomDuration, zoomTimezone, zoomTopic;
 
-    const zoomResponse = await fetch(endpoint, {
-      headers: { 'Authorization': `Bearer ${token}` }
-    });
-
-    if (!zoomResponse.ok) {
-      if (zoomResponse.status === 404) {
-        return res.json({
-          isLinked: true,
-          inSync: false,
-          error: 'Meeting/webinar not found in Zoom (may have been deleted)',
-          zoomType: isWebinar ? 'webinar' : 'meeting'
-        });
+    if (isWp) {
+      let live;
+      try {
+        live = await readZoomWebinarsPlusRegistration(token, zoomApiId);
+      } catch (err) {
+        if (err.status === 404) {
+          return res.json({
+            isLinked: true,
+            inSync: false,
+            error: 'Webinars Plus event not found in Zoom (may have been deleted)',
+            zoomType: 'webinar'
+          });
+        }
+        return res.status(500).json({ error: err.message || 'Failed to fetch from Zoom Webinars Plus API' });
       }
-      const errorText = await zoomResponse.text();
-      console.error('[Zoom] API error:', errorText);
-      return res.status(500).json({ error: 'Failed to fetch from Zoom API' });
+      zoomStartTime = live.start_time;
+      zoomDuration = live.duration_minutes || zoomRecord.duration_minutes || 60;
+      zoomTimezone = live.timezone || zoomRecord.timezone;
+      zoomTopic = live.topic || zoomRecord.topic;
+    } else {
+      const endpoint = isWebinar 
+        ? `https://api.zoom.us/v2/webinars/${zoomApiId}`
+        : `https://api.zoom.us/v2/meetings/${zoomApiId}`;
+
+      const zoomResponse = await fetch(endpoint, {
+        headers: { 'Authorization': `Bearer ${token}` }
+      });
+
+      if (!zoomResponse.ok) {
+        if (zoomResponse.status === 404) {
+          return res.json({
+            isLinked: true,
+            inSync: false,
+            error: 'Meeting/webinar not found in Zoom (may have been deleted)',
+            zoomType: isWebinar ? 'webinar' : 'meeting'
+          });
+        }
+        const errorText = await zoomResponse.text();
+        console.error('[Zoom] API error:', errorText);
+        return res.status(500).json({ error: 'Failed to fetch from Zoom API' });
+      }
+
+      const zoomData = await zoomResponse.json();
+      zoomStartTime = zoomData.start_time;
+      zoomDuration = zoomData.duration;
+      zoomTimezone = zoomData.timezone;
+      zoomTopic = zoomData.topic;
     }
-
-    const zoomData = await zoomResponse.json();
-
-    const zoomStartTime = zoomData.start_time;
-    const zoomDuration = zoomData.duration;
-    const zoomTimezone = zoomData.timezone;
 
     // Parse Zoom start time as UTC timestamp (Zoom returns ISO 8601 format)
     const zoomStartMs = Date.parse(zoomStartTime);
@@ -131,7 +156,7 @@ export default async function handler(req, res) {
       isLinked: true,
       inSync,
       zoomType: isWebinar ? 'webinar' : 'meeting',
-      zoomTopic: zoomData.topic,
+      zoomTopic,
       zoomTimezone,
       event: {
         start_date: event.start_date,

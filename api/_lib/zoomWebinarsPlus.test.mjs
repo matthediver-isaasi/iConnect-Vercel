@@ -18,6 +18,7 @@ import {
 import { safeZoomAttendeeUrl } from './zoomRegistration.js';
 import { personalisedZoomUrl, createEventEmailZoomResolver } from './eventEmailZoomLinks.js';
 import { cancelZoomRegistrant } from './zoomClient.js';
+import { registerBookingAgendaZoom, cancelBookingAgendaZoom } from './bookingAgendaZoom.js';
 import webinarsIndexHandler from '../zoom/webinars/index.js';
 import webinarByIdHandler from '../zoom/webinars/[id]/index.js';
 import hubsHandler from '../zoom/hubs.js';
@@ -478,4 +479,95 @@ test('cancelZoomRegistrant routes Webinars Plus webinars to ticket deletion and 
   assert.equal(classicOk, true);
   assert.equal(classicCalls.length, 2);
   assert.equal(classicCalls[1], 'PUT https://api.zoom.us/v2/webinars/888777666/registrants/status');
+});
+
+test('bookingAgendaZoom registers and cancels Webinars Plus agenda targets via Zoom Events tickets', async () => {
+  const stored = [];
+  let cancelledEmail = null;
+  const mockDb = {
+    from(table) {
+      return {
+        select() { return this; },
+        eq() { return this; },
+        in() { return this; },
+        is() { return this; },
+        order() { return this; },
+        range() {
+          if (table === 'event_agenda_item') {
+            return Promise.resolve({ data: [{ id: 'ag_1', zoom_webinar_id: 'w_wp_1', zoom_meeting_id: null }], error: null });
+          }
+          if (table === 'booking') {
+            return Promise.resolve({ data: [], error: null });
+          }
+          return Promise.resolve({ data: [], error: null });
+        },
+        then(resolve) {
+          if (table === 'zoom_webinar') {
+            return Promise.resolve({
+              data: [{
+                id: 'w_wp_1',
+                webinar_mode: 'webinars_plus',
+                zoom_events_event_id: 'evt_wp_ag_1',
+                zoom_events_ticket_type_id: 'tt_ag_1',
+              }],
+              error: null,
+            }).then(resolve);
+          }
+          return Promise.resolve({ data: [], error: null }).then(resolve);
+        },
+        upsert(rows) {
+          stored.push(...rows);
+          return Promise.resolve({ error: null });
+        },
+        update() { return this; },
+      };
+    },
+  };
+
+  const ticketRecords = new Map();
+  const provider = {
+    readWebinarsPlus: async (_tok, id) => ({
+      registration_required: true,
+      type: 'webinars_plus',
+      numericId: id,
+    }),
+    listWebinarsPlus: async () => ticketRecords,
+    registerWebinarsPlus: async (_tok, eventId, ticketTypeId, attendee, records) => {
+      assert.equal(eventId, 'evt_wp_ag_1');
+      assert.equal(ticketTypeId, 'tt_ag_1');
+      const entry = { ticket_id: 'tkt_ag_1', email: attendee.email, status: 'approved', join_url: 'https://events.zoom.us/ejl/ag-1' };
+      records.set(attendee.email, entry);
+      return { success: true, outcome: 'new', ticket_id: 'tkt_ag_1', join_url: entry.join_url };
+    },
+    cancelWebinarsPlus: async (_tok, eventId, email) => {
+      assert.equal(eventId, 'evt_wp_ag_1');
+      cancelledEmail = email;
+      return true;
+    },
+  };
+
+  const event = { id: 'ev_1', tenant_id: 't_1' };
+  const booking = {
+    id: 'bk_1',
+    tenant_id: 't_1',
+    event_id: 'ev_1',
+    status: 'confirmed',
+    attendee_email: 'delegate@bnms.org.uk',
+    attendee_first_name: 'Jane',
+    attendee_last_name: 'Doe',
+  };
+
+  const regRes = await registerBookingAgendaZoom(mockDb, event, [booking], async () => 'tok', provider);
+  assert.equal(regRes.length, 1);
+  assert.equal(regRes[0].success, true);
+  assert.equal(regRes[0].registrantStored, true);
+  assert.equal(stored.length, 1);
+  assert.equal(stored[0].registrant_id, 'tkt_ag_1');
+  assert.equal(stored[0].zoom_provider_id, 'evt_wp_ag_1');
+
+  const cancelRes = await cancelBookingAgendaZoom(mockDb, event, [booking], async () => 'tok', provider);
+  assert.equal(cancelRes.length, 1);
+  assert.equal(cancelRes[0].success, true);
+  assert.equal(cancelRes[0].outcome, 'cancelled');
+  assert.equal(cancelledEmail, 'delegate@bnms.org.uk');
 });

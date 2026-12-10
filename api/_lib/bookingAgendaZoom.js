@@ -14,11 +14,25 @@
 //   booking_agenda_zoom_registration. Until that table is installed the Zoom
 //   registration still happens; only the stored ID is unavailable.
 import { readZoomRegistration, listZoomRegistrations, registerWithZoom, zoomRequest } from './zoomRegistration.js';
+import {
+  isWebinarsPlusWebinar,
+  readZoomWebinarsPlusRegistration,
+  listZoomWebinarsPlusTickets,
+  registerZoomWebinarsPlusAttendee,
+  cancelZoomWebinarsPlusAttendee,
+} from './zoomWebinarsPlus.js';
 
 export const AGENDA_ZOOM_TABLE = 'booking_agenda_zoom_registration';
 const RECONCILE = 'Agenda Zoom registration needs reconciliation';
 const defaultProvider = {
-  read: readZoomRegistration, list: listZoomRegistrations, register: registerWithZoom, request: zoomRequest,
+  read: readZoomRegistration,
+  list: listZoomRegistrations,
+  register: registerWithZoom,
+  request: zoomRequest,
+  readWebinarsPlus: readZoomWebinarsPlusRegistration,
+  listWebinarsPlus: listZoomWebinarsPlusTickets,
+  registerWebinarsPlus: registerZoomWebinarsPlusAttendee,
+  cancelWebinarsPlus: cancelZoomWebinarsPlusAttendee,
 };
 const emailOf = value => String(value || '').trim().toLowerCase();
 const missingTable = error => ['42P01', 'PGRST205'].includes(error?.code);
@@ -41,21 +55,44 @@ export async function loadAgendaZoomTargets(db, event) {
     : item.zoom_meeting_id ? { agendaItemId: item.id, kind: 'meetings', localId: item.zoom_meeting_id } : null)
     .filter(Boolean);
   if (!linked.length) return [];
-  const providerIds = {};
+  const resolvedTargets = {};
   for (const [kind, table, column] of [['webinars', 'zoom_webinar', 'zoom_webinar_id'], ['meetings', 'zoom_meeting', 'zoom_meeting_id']]) {
     const ids = [...new Set(linked.filter(row => row.kind === kind).map(row => row.localId))];
     if (!ids.length) continue;
-    const { data, error } = await db.from(table).select(`id, ${column}`)
+    const { data, error } = await db.from(table).select('*')
       .eq('tenant_id', event.tenant_id).in('id', ids);
     if (error || !Array.isArray(data)) throw new Error('Unable to resolve agenda Zoom links');
-    for (const row of data) if (row[column]) providerIds[`${kind}:${row.id}`] = String(row[column]);
+    for (const row of data) {
+      if (kind === 'webinars' && isWebinarsPlusWebinar(row) && row.zoom_events_event_id) {
+        resolvedTargets[`${kind}:${row.id}`] = {
+          providerId: String(row.zoom_events_event_id),
+          webinarsPlus: true,
+          ticketTypeId: row.zoom_events_ticket_type_id || null,
+        };
+      } else if (row[column]) {
+        resolvedTargets[`${kind}:${row.id}`] = {
+          providerId: String(row[column]),
+          webinarsPlus: false,
+          ticketTypeId: null,
+        };
+      }
+    }
   }
   const targets = new Map();
   for (const row of linked) {
-    const providerId = providerIds[`${row.kind}:${row.localId}`];
+    const resolved = resolvedTargets[`${row.kind}:${row.localId}`];
+    const providerId = resolved?.providerId || null;
     // An unresolvable link must surface for reconciliation, never be skipped.
     const key = providerId ? `${row.kind}:${providerId}` : `unresolved:${row.kind}:${row.localId}`;
-    if (!targets.has(key)) targets.set(key, { kind: row.kind, providerId: providerId || null, agendaItemIds: [] });
+    if (!targets.has(key)) {
+      targets.set(key, {
+        kind: row.kind,
+        providerId,
+        webinarsPlus: Boolean(resolved?.webinarsPlus),
+        ticketTypeId: resolved?.ticketTypeId || null,
+        agendaItemIds: [],
+      });
+    }
     targets.get(key).agendaItemIds.push(row.agendaItemId);
   }
   return [...targets.values()];
@@ -117,20 +154,32 @@ export async function registerBookingAgendaZoom(db, event, bookings, getToken, p
     let records;
     try {
       token ??= await getToken(event.tenant_id);
-      const live = await provider.read(token, target.kind, target.providerId);
+      const readWp = provider.readWebinarsPlus || readZoomWebinarsPlusRegistration;
+      const listWp = provider.listWebinarsPlus || listZoomWebinarsPlusTickets;
+      const live = target.webinarsPlus
+        ? await readWp(token, target.providerId)
+        : await provider.read(token, target.kind, target.providerId);
       if (!live.registration_required || hasEnded(live, now)) continue;
-      records = await provider.list(token, target.kind, target.providerId);
+      records = target.webinarsPlus
+        ? await listWp(token, target.providerId)
+        : await provider.list(token, target.kind, target.providerId);
     } catch { results.push(...failuresFor(eligible, target)); continue; }
     for (const booking of eligible) {
       const base = { email: booking.attendee_email, kind: target.kind, agendaItemIds: target.agendaItemIds };
       try {
         const email = emailOf(booking.attendee_email);
-        const result = await provider.register(token, target.kind, target.providerId, {
-          email, first_name: booking.attendee_first_name || 'Guest',
-          last_name: booking.attendee_last_name || 'Attendee',
-        }, records);
+        const regWp = provider.registerWebinarsPlus || registerZoomWebinarsPlusAttendee;
+        const result = target.webinarsPlus
+          ? await regWp(token, target.providerId, target.ticketTypeId || null, {
+              email, first_name: booking.attendee_first_name || 'Guest',
+              last_name: booking.attendee_last_name || 'Attendee',
+            }, records)
+          : await provider.register(token, target.kind, target.providerId, {
+              email, first_name: booking.attendee_first_name || 'Guest',
+              last_name: booking.attendee_last_name || 'Attendee',
+            }, records);
         const record = records.get(email);
-        const registrantId = result.registrant_id || record?.registrant_id || record?.id;
+        const registrantId = result.ticket_id || result.registrant_id || record?.ticket_id || record?.registrant_id || record?.id;
         let stored = false;
         if (result.success && registrantId) stored = await storeRegistrations(db, event, booking, target, registrantId, email);
         results.push({ ...base, ...result, registrantStored: stored });
@@ -174,9 +223,15 @@ export async function cancelBookingAgendaZoom(db, event, bookings, getToken, pro
     let records;
     try {
       token ??= await getToken(event.tenant_id);
-      const live = await provider.read(token, target.kind, target.providerId);
+      const readWp = provider.readWebinarsPlus || readZoomWebinarsPlusRegistration;
+      const listWp = provider.listWebinarsPlus || listZoomWebinarsPlusTickets;
+      const live = target.webinarsPlus
+        ? await readWp(token, target.providerId)
+        : await provider.read(token, target.kind, target.providerId);
       if (!live.registration_required) continue;
-      records = await provider.list(token, target.kind, target.providerId);
+      records = target.webinarsPlus
+        ? await listWp(token, target.providerId)
+        : await provider.list(token, target.kind, target.providerId);
     } catch { results.push(...failuresFor(eligible, target)); continue; }
     for (const booking of eligible) {
       const email = emailOf(booking.attendee_email);
@@ -190,9 +245,15 @@ export async function cancelBookingAgendaZoom(db, event, bookings, getToken, pro
         }
         const record = records.get(email);
         if (record && record.status !== 'denied') {
-          await provider.request(token, `${target.kind}/${encodeURIComponent(target.providerId)}/registrants/status`, {
-            method: 'PUT', body: JSON.stringify({ action: 'cancel', registrants: [{ id: record.id, email: record.email || email }] }),
-          });
+          if (target.webinarsPlus) {
+            const cancelWp = provider.cancelWebinarsPlus || cancelZoomWebinarsPlusAttendee;
+            const ok = await cancelWp(token, target.providerId, email);
+            if (!ok) throw new Error('Webinars Plus cancellation failed');
+          } else {
+            await provider.request(token, `${target.kind}/${encodeURIComponent(target.providerId)}/registrants/status`, {
+              method: 'PUT', body: JSON.stringify({ action: 'cancel', registrants: [{ id: record.id, email: record.email || email }] }),
+            });
+          }
           records.delete(email);
         }
         await markCancelled(db, event, booking.id, target);

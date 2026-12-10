@@ -3,6 +3,11 @@ import { createClient } from '@supabase/supabase-js';
 import { isResourceExcluded } from '../../../../_lib/roleVisibility.js';
 import { sendConfirmationEmailsFromTemplate, buildBookingPricingDetails } from '../../../../_lib/eventConfirmationEmail.js';
 import { getZoomAccessTokenForTenant } from '../../../../_lib/zoomClient.js';
+import {
+  isWebinarsPlusWebinar,
+  listZoomWebinarsPlusTickets,
+  personalisedZoomWebinarsPlusUrl,
+} from '../../../../_lib/zoomWebinarsPlus.js';
 import { isGroupAdminForEventRequest } from '../../../../_lib/groupAdminEventWrite.js';
 
 const supabaseUrl = process.env.SUPABASE_URL;
@@ -125,9 +130,17 @@ async function getPersonalizedZoomUrl(eventId, attendeeEmail, tenantId) {
     if (event.zoom_webinar_id) {
       const { data: webinar } = await supabase
         .from('zoom_webinar')
-        .select('zoom_webinar_id, registration_required')
+        .select('*')
         .eq('id', event.zoom_webinar_id)
         .maybeSingle();
+
+      if (isWebinarsPlusWebinar(webinar)) {
+        if (!webinar?.zoom_events_event_id) return null;
+        const accessToken = await getZoomAccessTokenForTenant(targetTenantId);
+        const tickets = await listZoomWebinarsPlusTickets(accessToken, webinar.zoom_events_event_id);
+        const match = tickets.get(String(attendeeEmail || '').trim().toLowerCase());
+        return personalisedZoomWebinarsPlusUrl(match?.join_url) || null;
+      }
 
       if (!webinar?.zoom_webinar_id || !webinar.registration_required) return null;
 
