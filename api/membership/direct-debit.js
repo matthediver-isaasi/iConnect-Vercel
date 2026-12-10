@@ -153,8 +153,42 @@ export function selectLatestDirectDebitAgreement(agreements = []) {
   )) || null;
 }
 
+async function handleCancelUnfinishedSetup(req, res, resolvedTenantId) {
+  const { getSessionMember, getTenantContext } = await import('../_lib/tenantContext.js');
+  const { recoverInitialCheckout } = await import('../_lib/formInitialCheckoutRecovery.js');
+  const { RenewalSwitchError } = await import('../_lib/renewalPaymentSwitch.js');
+  const [member, context] = await Promise.all([getSessionMember(req), getTenantContext(req)]);
+  if (!member?.id) return res.status(401).json({ error: 'Member authentication required' });
+  const tenantId = member.tenant_id || member.organization?.tenant_id;
+  if (context?.tenantMismatch || (tenantId && context?.tenantId && tenantId !== context.tenantId)) {
+    return res.status(409).json({ error: 'Tenant context mismatch' });
+  }
+  if (!tenantId || (resolvedTenantId && tenantId !== resolvedTenantId)) {
+    return res.status(403).json({ error: 'Member does not belong to this tenant' });
+  }
+  try {
+    const result = await recoverInitialCheckout({
+      db: supabase,
+      tenantId,
+      memberId: member.id,
+      gcForAgreement: async (agreement) => gocardlessForTenant(agreement.tenant_id, {
+        requiredEnvironment: agreement.environment,
+      }),
+    });
+    return res.status(200).json(result);
+  } catch (error) {
+    if (error instanceof RenewalSwitchError) {
+      return res.status(error.status || 409).json({ error: error.message, code: error.code });
+    }
+    throw error;
+  }
+}
+
 async function handlePost(req, res, resolvedTenantId) {
   const { action, memberId, fieldOverrides = {}, configId = null } = req.body || {};
+  if (action === 'cancel_unfinished_setup') {
+    return handleCancelUnfinishedSetup(req, res, resolvedTenantId);
+  }
   if (action !== 'start') return res.status(400).json({ error: 'Unknown action' });
   if (!memberId) return res.status(400).json({ error: 'memberId is required' });
   if (!fieldOverrides || typeof fieldOverrides !== 'object' || Array.isArray(fieldOverrides)) {

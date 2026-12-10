@@ -1224,3 +1224,45 @@ test('scheduled, cancelled and ineligible states never offer a working cancellat
   assert.doesNotMatch(render({ type: 'payment-details', result: { status: 'ready', isSample: true,
     data: { ...live, selfCancellation: { eligible: true, request: null } } } }), /member-dd-cancel-link/);
 });
+
+test('unfinished GoCardless setup renders Resume on GoCardless and Start again on payment details only', () => {
+  const unfinished = {
+    membership: { state: 'pending' },
+    payment: { state: 'pending', method: 'monthly_direct_debit' },
+    unfinishedSetup: {
+      available: true,
+      provider: 'gocardless',
+      resumeUrl: 'https://pay.gocardless.com/billing/static/flow?id=BRF01TEST',
+      canRestart: true,
+    },
+  };
+  const html = render({ type: 'payment-details', result: { status: 'ready', data: unfinished } });
+  assert.match(html, /Direct Debit set-up not finished/);
+  assert.match(html, /membership-unfinished-setup-resume/);
+  assert.match(html, /https:\/\/pay\.gocardless\.com\/billing\/static\/flow\?id=BRF01TEST/);
+  assert.match(html, /membership-unfinished-setup-restart/);
+  assert.match(html, /Start again/);
+
+  // Non-GoCardless URLs are stripped by normalization while Start again remains safe.
+  const spoofed = render({
+    type: 'payment-details',
+    result: {
+      status: 'ready',
+      data: { ...unfinished, unfinishedSetup: { ...unfinished.unfinishedSetup, resumeUrl: 'https://evil.example/phish' } },
+    },
+  });
+  assert.doesNotMatch(spoofed, /evil\.example/);
+  assert.doesNotMatch(spoofed, /membership-unfinished-setup-resume/);
+  assert.match(spoofed, /membership-unfinished-setup-restart/);
+
+  // Completed bank setup suppresses unfinished-setup actions.
+  const completed = render({
+    type: 'payment-details',
+    result: { status: 'ready', data: { ...unfinished, payment: { state: 'bank_setup_pending', method: 'monthly_direct_debit' } } },
+  });
+  assert.doesNotMatch(completed, /membership-unfinished-setup-actions/);
+
+  // Membership summary card never renders the payment-details unfinished actions.
+  const summaryHtml = render({ result: { status: 'ready', data: unfinished } });
+  assert.doesNotMatch(summaryHtml, /membership-unfinished-setup-actions/);
+});

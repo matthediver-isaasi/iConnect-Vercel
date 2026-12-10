@@ -1,5 +1,6 @@
-import { useId, useState } from 'react';
-import { ArrowRight, CreditCard, Loader2, TriangleAlert } from 'lucide-react';
+import { useContext, useId, useState } from 'react';
+import { QueryClientContext } from '@tanstack/react-query';
+import { ArrowRight, CreditCard, ExternalLink, Loader2, RotateCcw, TriangleAlert } from 'lucide-react';
 import { useTenantBranding } from '@/contexts/TenantBrandingContext';
 import {
   buildTenantButtonInlineStyle, composeButtonLabelStyle, resolveTenantButtonStyle,
@@ -82,6 +83,83 @@ export function MembershipRenewalButton({
   </a>;
 }
 
+function UnfinishedDirectDebitSetupActions({ resumeUrl, canRestart, asEditor = false }) {
+  const queryClient = useContext(QueryClientContext);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+
+  async function handleRestart() {
+    if (asEditor || busy) return;
+    setBusy(true);
+    setError('');
+    try {
+      const response = await fetch('/api/membership/direct-debit', {
+        method: 'POST',
+        credentials: 'include',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'cancel_unfinished_setup' }),
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        setError(data?.error || 'We could not cancel your unfinished Direct Debit setup. Please try again.');
+        return;
+      }
+      if (queryClient) {
+        await queryClient.invalidateQueries({ queryKey: ['canvas-membership-summary'] });
+      }
+    } catch {
+      setError('We could not reach the server to check your unfinished setup. Please try again.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div style={{ marginTop: 20, display: 'flex', flexDirection: 'column', gap: 12 }} data-testid="membership-unfinished-setup-actions">
+      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 12, alignItems: 'center' }}>
+        {resumeUrl && (
+          <a
+            href={asEditor ? undefined : resumeUrl}
+            onClick={asEditor ? event => event.preventDefault() : undefined}
+            data-testid="membership-unfinished-setup-resume"
+            style={{
+              display: 'inline-flex', alignItems: 'center', gap: 8,
+              padding: '10px 18px', borderRadius: 8, fontWeight: 600, fontSize: 14,
+              background: 'var(--cb-color-primary, #365787)', color: '#ffffff', textDecoration: 'none',
+              cursor: asEditor ? 'default' : 'pointer',
+            }}
+          >
+            Resume on GoCardless
+            <ExternalLink size={16} aria-hidden="true" />
+          </a>
+        )}
+        {canRestart && (
+          <button
+            type="button"
+            disabled={busy}
+            onClick={handleRestart}
+            data-testid="membership-unfinished-setup-restart"
+            style={{
+              display: 'inline-flex', alignItems: 'center', gap: 8,
+              padding: '10px 18px', borderRadius: 8, fontWeight: 600, fontSize: 14,
+              background: 'transparent', color: '#374151', border: '1px solid #d1d5db',
+              cursor: asEditor || busy ? 'default' : 'pointer', opacity: busy ? 0.7 : 1,
+            }}
+          >
+            {busy ? <Loader2 size={16} aria-hidden="true" className="animate-spin motion-reduce:animate-none" /> : <RotateCcw size={16} aria-hidden="true" />}
+            {busy ? 'Checking and cancelling…' : 'Start again'}
+          </button>
+        )}
+      </div>
+      {error && (
+        <p role="alert" data-testid="membership-unfinished-setup-error" style={{ margin: 0, fontSize: 14, color: '#b42318' }}>
+          {error}
+        </p>
+      )}
+    </div>
+  );
+}
+
 // Separate view makes the state contract testable without authentication/network.
 export function MembershipDataView({
   block, type = 'membership-summary', breakpoint, asEditor = false,
@@ -114,8 +192,12 @@ export function MembershipDataView({
   const recoveryHref = safeMembershipLink(summary.paymentRecovery.entryHref);
   const showPaymentRecovery = paymentCard && ready && !showRenewal && !bankSetupPending
     && summary.paymentRecovery.available && !!recoveryHref;
+  const showUnfinishedSetup = paymentCard && ready && !showRenewal && !bankSetupPending && !showPaymentRecovery
+    && summary.unfinishedSetup.available;
   const copy = showPaymentRecovery ? { ...content.states[state], heading: 'Your renewal payment is unfinished',
     supporting: 'Return to the renewal form to review your existing checkout and continue payment. Your membership has not yet been renewed.' }
+    : showUnfinishedSetup ? { ...content.states[state], heading: 'Direct Debit set-up not finished',
+    supporting: 'Your Direct Debit mandate has not been completed yet. You can resume on GoCardless, or start again to cancel this unfinished attempt and choose a payment method.' }
     : showSetupRecovery ? { ...content.states[state], heading: 'Membership checkout unfinished',
     supporting: summary.joining.needsReview
       ? 'Your earlier payment setup could not be verified. Contact the membership team to resolve it before making another payment.'
@@ -379,6 +461,10 @@ export function MembershipDataView({
           asEditor={asEditor} tenantStyles={tenantStyles} stylesResolved={stylesResolved}
           breakpoint={breakpoint || viewportBreakpoint} />
       </div>}
+      {showUnfinishedSetup && <UnfinishedDirectDebitSetupActions
+        resumeUrl={summary.unfinishedSetup.resumeUrl}
+        canRestart={summary.unfinishedSetup.canRestart}
+        asEditor={asEditor} />}
       {showRenewal && <div style={{ marginTop: 24 }}>
         {summary.renewal.journeyMode === 'questionnaire' && <p {...role('supporting')} style={{ marginBottom: 12 }}>
           Answer a few questions to find the right membership for your circumstances before renewing.

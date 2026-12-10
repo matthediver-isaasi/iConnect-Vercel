@@ -304,6 +304,14 @@ export function normalizeCanvasMembershipSummary(value) {
         && /^\/FormView\?slug=[^&\s]+$/.test(source.paymentRecovery.entryHref)
         ? source.paymentRecovery.entryHref : '',
     },
+    unfinishedSetup: {
+      available: source.unfinishedSetup?.available === true,
+      provider: source.unfinishedSetup?.provider === 'gocardless' ? 'gocardless' : '',
+      resumeUrl: typeof source.unfinishedSetup?.resumeUrl === 'string'
+        && /^https:\/\/pay(?:-sandbox)?\.gocardless\.com\//.test(source.unfinishedSetup.resumeUrl)
+        ? source.unfinishedSetup.resumeUrl : '',
+      canRestart: source.unfinishedSetup?.canRestart === true,
+    },
     renewal: { eligible: renewal.eligible === true,
       ...(['questionnaire','same_schedule'].includes(renewal.journeyMode) ? {
         journeyMode: renewal.journeyMode,

@@ -319,7 +319,7 @@ export async function matchingBillingEvidence(db, selected, tenantId, memberId) 
   const record = selected?.record;
   if (!record || record.membership_source !== 'personal' || !record.billing_agreement_id) return null;
   const { data: agreement, error } = await db.from('membership_billing_agreements')
-    .select('id, tenant_id, member_id, organization_id, provider, status, environment, gocardless_billing_request_id, gocardless_mandate_id, metadata, term_key, term_start_date, commitment_snapshot')
+    .select('id, tenant_id, member_id, organization_id, provider, status, environment, gocardless_billing_request_id, gocardless_mandate_id, gocardless_subscription_id, redirect_url, cancelled_for_switch_at, membership_successor_election_id, previous_term_id, metadata, term_key, term_start_date, commitment_snapshot')
     .eq('tenant_id', tenantId).eq('member_id', memberId)
     .eq('id', record.billing_agreement_id).maybeSingle();
   if (error) throw error;
@@ -609,6 +609,31 @@ export function createCanvasSummaryHandler(dependencies = {}) {
         selected, owner, today,
       });
       if (paymentRecovery.available) summary.paymentRecovery = paymentRecovery;
+      const agreement = billing?.agreement;
+      if (!plan && agreement && selected?.record?.membership_source === 'personal'
+          && selected.record.status === 'pending_payment_setup'
+          && selected.record.payment_status === 'unpaid'
+          && !owner.membership_paused
+          && summary.payment.state !== 'bank_setup_pending'
+          && !summary.paymentRecovery?.available
+          && agreement.provider === 'gocardless'
+          && agreement.status === 'payment_setup_required'
+          && !agreement.gocardless_mandate_id
+          && !agreement.gocardless_subscription_id
+          && !agreement.cancelled_for_switch_at
+          && !agreement.membership_successor_election_id
+          && !agreement.previous_term_id
+          && agreement.gocardless_billing_request_id) {
+        const resumeUrl = typeof agreement.redirect_url === 'string'
+          && /^https:\/\/pay(?:-sandbox)?\.gocardless\.com\//.test(agreement.redirect_url)
+          ? agreement.redirect_url : null;
+        summary.unfinishedSetup = {
+          available: true,
+          provider: 'gocardless',
+          resumeUrl,
+          canRestart: true,
+        };
+      }
       // Member self-cancellation: database evidence only, never a provider call.
       // Also checked with no current commitment so a recently completed
       // cancellation is still explained after the purchase is retired.
