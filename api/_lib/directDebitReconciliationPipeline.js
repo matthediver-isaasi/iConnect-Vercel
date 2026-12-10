@@ -12,6 +12,13 @@ const effect = (ctx, stage, type, description, payload, extra = {}) =>
 // Apply the same database predicates to global batches and tenant/plan previews.
 export function reconciliationSelection(db, stage, now) {
   switch (stage) {
+    case 'abandoned-payment-setup': return db.from('membership_billing_agreements').select('*')
+      .eq('status', 'payment_setup_required').eq('provider', 'gocardless').eq('needs_attention', false)
+      .is('organization_id', null).not('member_id', 'is', null)
+      .is('gocardless_mandate_id', null).is('gocardless_subscription_id', null)
+      .is('cancelled_for_switch_at', null).is('membership_successor_election_id', null)
+      .is('previous_term_id', null).not('gocardless_billing_request_id', 'is', null)
+      .lt('updated_at', cutoff(now, 1));
     case 'stale-agreements': return db.from('membership_billing_agreements').select('*')
       .in('status', ['mandate_pending', 'payment_setup_required']).eq('needs_attention', false)
       .not('gocardless_billing_request_id', 'is', null).lt('updated_at', cutoff(now, 3));
@@ -79,12 +86,64 @@ export async function reconcileAgreement(ctx, agreement) {
     return { repaired: 1 };
   }
   if (['cancelled', 'failed'].includes(br.status)) {
+    if (agreement.status === 'payment_setup_required') {
+      await update(ctx, stage, 'membership_billing_agreements', agreement, { needs_attention: true,
+        attention_reason: `Billing request ${agreement.gocardless_billing_request_id} is '${br.status}' and requires checkout cleanup`, updated_at: ctx.now.toISOString() });
+      return { flagged: 1 };
+    }
     const result = await transition(ctx, stage, 'billing_agreement', agreement, 'payment_setup_required', `reconciliation: billing request ${br.status}`);
     return result.applied ? { repaired: 1 } : { skipped: 1 };
   }
   await update(ctx, stage, 'membership_billing_agreements', agreement, { needs_attention: true,
     attention_reason: `Billing request ${agreement.gocardless_billing_request_id} still '${br.status}' after 3+ days`, updated_at: ctx.now.toISOString() });
   return { flagged: 1 };
+}
+
+export async function reconcileAbandonedPaymentSetup(ctx, agreement) {
+  const stage = 'abandoned-payment-setup';
+  if (agreement.status !== 'payment_setup_required'
+      || agreement.provider !== 'gocardless'
+      || !agreement.member_id
+      || agreement.organization_id
+      || agreement.gocardless_mandate_id
+      || agreement.gocardless_subscription_id
+      || agreement.cancelled_for_switch_at
+      || agreement.membership_successor_election_id
+      || agreement.previous_term_id
+      || !agreement.gocardless_billing_request_id) {
+    emit(ctx, stage, 'Agreement is not an abandoned standalone member GoCardless setup');
+    return { skipped: 1 };
+  }
+  if (new Date(agreement.updated_at) > new Date(cutoff(ctx.now, 1))) {
+    emit(ctx, stage, 'Payment setup required has not reached its 24-hour abandonment window');
+    return { skipped: 1 };
+  }
+  const gc = await ctx.getGc(agreement.tenant_id);
+  const br = await gc.getBillingRequest(agreement.gocardless_billing_request_id);
+  if (!br?.status) throw new Error('Provider billing request returned no status');
+  const mandateId = br.links?.mandate_request_mandate;
+  if (br.status === 'fulfilled' && mandateId) {
+    return reconcileAgreement(ctx, { ...agreement, updated_at: cutoff(ctx.now, 8) });
+  }
+  if (mandateId || br.links?.payment_request_payment || !['pending', 'ready_to_fulfil', 'cancelled'].includes(br.status)) {
+    emit(ctx, stage, `Billing request ${agreement.gocardless_billing_request_id} is '${br.status}' and cannot be auto-released`);
+    return { skipped: 1 };
+  }
+  const outcome = await effect(
+    ctx,
+    stage,
+    'reconciliation.release_abandoned_checkout',
+    `Cancel abandoned GoCardless billing request ${agreement.gocardless_billing_request_id} and release member checkout`,
+    {
+      tenantId: agreement.tenant_id,
+      memberId: agreement.member_id,
+      agreementId: agreement.id,
+      billingRequestId: agreement.gocardless_billing_request_id,
+      environment: agreement.environment,
+    },
+    { conditional: true },
+  );
+  return outcome?.released ? { repaired: 1 } : { skipped: 1 };
 }
 
 export async function reconcileMissingSubscription(ctx, plan) {
@@ -188,6 +247,8 @@ export async function reconcileAccounting(ctx, payment) {
 }
 
 export const reconciliationStages = [
+  { id: 'abandoned-payment-setup', run: reconcileAbandonedPaymentSetup, selectors: ['abandoned-payment-setup'], scope: 'agreement',
+    gate: 'Requires standalone member GoCardless payment_setup_required with no mandate, subscription, election, or previous term, a billing request, and updated_at older than 24 hours' },
   { id: 'stale-agreements', run: reconcileAgreement, selectors: ['stale-agreements'], scope: 'agreement',
     gate: 'Requires mandate_pending/payment_setup_required, needs_attention=false, a billing request, and updated_at older than three days (seven for payment setup)' },
   { id: 'missing-subscription', run: reconcileMissingSubscription, selectors: ['missing-subscription'], scope: 'plan',

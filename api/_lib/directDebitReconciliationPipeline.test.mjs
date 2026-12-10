@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import {
+  reconcileAbandonedPaymentSetup,
   reconcileAgreement, reconcileMissingSubscription, reconcileSubscription,
   reconcilePayment, reconcileAccounting, reconciliationSelection,
 } from './directDebitReconciliationPipeline.js';
@@ -78,7 +79,7 @@ test('dynamic plans and accounting without a linked agreement have explicit no-a
 });
 
 test('selection predicates are shared SQL builders, with exact distinct stale windows', () => {
-  for (const [stage, expected] of [['stale-agreements', 3], ['missing-subscription', 2], ['subscription-drift', 1],
+  for (const [stage, expected] of [['abandoned-payment-setup', 1], ['stale-agreements', 3], ['missing-subscription', 2], ['subscription-drift', 1],
     ['pending-payments', 10], ['confirmed-payments', 15 / 1440]]) {
     const calls = [];
     const q = new Proxy({}, { get: (_t, key) => (...args) => { calls.push([key, ...args]); return q; } });
@@ -86,6 +87,79 @@ test('selection predicates are shared SQL builders, with exact distinct stale wi
     assert.ok(calls.some(([key, field, value]) => key === 'lt' && field === 'updated_at'
       && value === new Date(now.getTime() - expected * 86400000).toISOString()));
   }
+});
+
+test('abandoned standalone GoCardless payment_setup_required releases after 24h without cancelling fulfilled mandates', async () => {
+  const abandoned = {
+    id: 'agr-abandoned',
+    tenant_id: 'tenant',
+    member_id: 'member-1',
+    organization_id: null,
+    provider: 'gocardless',
+    environment: 'live',
+    status: 'payment_setup_required',
+    gocardless_billing_request_id: 'BRQ-1',
+    gocardless_mandate_id: null,
+    gocardless_subscription_id: null,
+    cancelled_for_switch_at: null,
+    membership_successor_election_id: null,
+    previous_term_id: null,
+    updated_at: '2026-09-29T00:00:00Z',
+  };
+
+  // 1. Pending / ready_to_fulfil / cancelled at GoCardless with no mandate emits release effect (matching live & dry-run)
+  for (const brStatus of ['pending', 'ready_to_fulfil', 'cancelled']) {
+    const recorded = [];
+    const live = [];
+    const base = {
+      db: database(),
+      now,
+      getGc: async () => ({ getBillingRequest: async () => ({ id: 'BRQ-1', status: brStatus, links: {} }) }),
+    };
+    await assert.rejects(reconcileAbandonedPaymentSetup({ ...base, effects: recordingEffects(recorded) }, abandoned), isDryRunEffectBoundary);
+    const out = await reconcileAbandonedPaymentSetup({
+      ...base,
+      effects: { async perform(op) { live.push(op); return { released: true }; } },
+    }, abandoned);
+    assert.deepEqual(recorded[0], live[0]);
+    assert.equal(live[0].type, 'reconciliation.release_abandoned_checkout');
+    assert.equal(live[0].payload.memberId, 'member-1');
+    assert.equal(live[0].payload.billingRequestId, 'BRQ-1');
+    assert.deepEqual(out, { repaired: 1 });
+  }
+
+  // 2. Fulfilled at GoCardless with a mandate replays fulfillment instead of cancelling
+  const replayOps = [];
+  const fulfilledOut = await reconcileAbandonedPaymentSetup({
+    db: database(),
+    now,
+    getGc: async () => ({
+      getBillingRequest: async () => ({ id: 'BRQ-1', status: 'fulfilled', links: { mandate_request_mandate: 'MD-1', customer: 'CU-1' } }),
+      getMandate: async () => ({ id: 'MD-1', status: 'active' }),
+    }),
+    effects: { async perform(op) { replayOps.push(op); return { handled: true }; } },
+  }, abandoned);
+  assert.equal(replayOps.length, 1);
+  assert.equal(replayOps[0].type, 'reconciliation.replay');
+  assert.deepEqual(fulfilledOut, { repaired: 1 });
+
+  // 3. Under 24 hours old skips without contacting GoCardless
+  const freshOut = await reconcileAbandonedPaymentSetup({
+    db: database(),
+    now,
+    getGc: async () => assert.fail('Should not call GoCardless before 24h window'),
+    effects: { perform: () => assert.fail('Should not emit effect before 24h window') },
+  }, { ...abandoned, updated_at: '2026-09-30T12:00:00Z' });
+  assert.deepEqual(freshOut, { skipped: 1 });
+
+  // 4. Billing request with an attached payment link is never auto-cancelled
+  const paymentLinkedOut = await reconcileAbandonedPaymentSetup({
+    db: database(),
+    now,
+    getGc: async () => ({ getBillingRequest: async () => ({ id: 'BRQ-1', status: 'pending', links: { payment_request_payment: 'PM-1' } }) }),
+    effects: { perform: () => assert.fail('Must not cancel billing request with payment link') },
+  }, abandoned);
+  assert.deepEqual(paymentLinkedOut, { skipped: 1 });
 });
 
 test('shared module cannot import production clients; cron calls the same entries and selectors', async () => {

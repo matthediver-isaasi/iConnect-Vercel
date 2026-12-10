@@ -8,6 +8,7 @@ import { createHeartbeatReporter, HEARTBEAT_ENV_VARS } from '../_lib/heartbeat.j
 import { processGocardlessEvent } from '../_lib/gocardlessWebhookProcessor.js';
 import { reconcileDynamicCollections } from '../_lib/gocardlessDynamicCollections.js';
 import { reconcileDynamicTermCompletions } from '../_lib/gocardlessDynamicCompletion.js';
+import { recoverInitialCheckout } from '../_lib/formInitialCheckoutRecovery.js';
 import {
   reconciliationSelection, reconciliationStages, markReconciliationFresh,
 } from '../_lib/directDebitReconciliationPipeline.js';
@@ -36,6 +37,7 @@ async function gcFor(tenantId) {
 export function liveReconciliationEffects({
   db = supabase, getGc = gcFor, processEvent = processGocardlessEvent,
   transition = applyStatusTransition, postAccounting = postDdInstalmentToAccounting,
+  releaseAbandonedCheckout = recoverInitialCheckout,
 } = {}) {
   return {
     async perform(operation) {
@@ -52,6 +54,16 @@ export function liveReconciliationEffects({
         case 'reconciliation.replay': return processEvent(p.event, { db, gc: await getGc(p.tenantId) });
         case 'reconciliation.accounting': return postAccounting(
           { agreement: p.agreement, paymentRow: p.paymentRow }, { db, reclaimStale: p.reclaimStale });
+        case 'reconciliation.release_abandoned_checkout': return releaseAbandonedCheckout({
+          db,
+          tenantId: p.tenantId,
+          memberId: p.memberId,
+          gcForAgreement: async (agreement) => (
+            getGc === gcFor
+              ? gocardlessForTenant(agreement.tenant_id, { requiredEnvironment: agreement.environment })
+              : getGc(agreement.tenant_id, agreement.environment)
+          ),
+        });
         default: throw new Error(`Unsupported reconciliation effect ${operation.type}`);
       }
     },
