@@ -571,3 +571,92 @@ test('bookingAgendaZoom registers and cancels Webinars Plus agenda targets via Z
   assert.equal(cancelRes[0].outcome, 'cancelled');
   assert.equal(cancelledEmail, 'delegate@bnms.org.uk');
 });
+
+test('DELETE /api/zoom/webinars/[id] enforces admin access, cancels in Zoom, unlinks connected records, and marks cancelled', async () => {
+  const makeRes = () => ({
+    statusCode: 200,
+    headers: {},
+    body: null,
+    setHeader(k, v) { this.headers[k] = v; },
+    status(c) { this.statusCode = c; return this; },
+    json(b) { this.body = b; return this; },
+    end() { return this; },
+  });
+
+  // 1. Non-admin is rejected with 403 before any Zoom or DB call
+  const deniedRes = makeRes();
+  await webinarByIdHandler(
+    { method: 'DELETE', query: { id: 'wb_1' } },
+    deniedRes,
+    {
+      db: { from: () => assert.fail('Non-admin must not query DB') },
+      tenantFor: async () => 't_1',
+      contextFor: async () => ({ tenantId: 't_1' }),
+      hasAdmin: async () => false,
+      tokenFor: async () => assert.fail('Non-admin must not fetch Zoom token'),
+    },
+  );
+  assert.equal(deniedRes.statusCode, 403);
+
+  // 2. Admin deprovisions a Webinars Plus webinar: cancels in Zoom, unlinks event/session/schedule, marks cancelled
+  const updates = [];
+  const zoomCalls = [];
+  const mockDb = {
+    from(table) {
+      return {
+        select() {
+          return {
+            eq() { return this; },
+            single: async () => ({
+              data: { id: 'wb_1', tenant_id: 't_1', webinar_mode: 'webinars_plus', zoom_events_event_id: 'evt_wp_1', zoom_webinar_id: '999888' },
+              error: null,
+            }),
+          };
+        },
+        update(values) {
+          const filters = {};
+          const chain = {
+            eq(k, v) { filters[k] = v; return chain; },
+            then(resolve) {
+              updates.push({ table, values, filters });
+              return Promise.resolve({ error: null }).then(resolve);
+            },
+          };
+          return chain;
+        },
+      };
+    },
+  };
+
+  const okRes = makeRes();
+  await webinarByIdHandler(
+    { method: 'DELETE', query: { id: 'wb_1', deleteFromZoom: 'true' } },
+    okRes,
+    {
+      db: mockDb,
+      tenantFor: async () => 't_1',
+      contextFor: async () => ({ tenantId: 't_1' }),
+      hasAdmin: async () => true,
+      tokenFor: async () => 'tok',
+      fetchZoom: async (url, opts = {}) => {
+        zoomCalls.push(`${opts.method} ${url}`);
+        return jsonRes(null, 204);
+      },
+    },
+  );
+
+  assert.equal(okRes.statusCode, 200);
+  assert.deepEqual(okRes.body, { success: true, deprovisioned: true });
+  assert.equal(zoomCalls.length, 1);
+  assert.match(zoomCalls[0], /\/zoom_events\/events\/evt_wp_1\/event_actions$/);
+  assert.deepEqual(
+    updates.map(u => `${u.table}:${Object.keys(u.values).sort().join(',')}`),
+    [
+      'event:zoom_webinar_id',
+      'complex_event_session:zoom_webinar_id',
+      'event_schedule_day:zoom_webinar_id',
+      'zoom_webinar:status,updated_at',
+    ],
+  );
+  assert.equal(updates[3].values.status, 'cancelled');
+});

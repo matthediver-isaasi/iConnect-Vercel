@@ -158,6 +158,10 @@ export default async function handler(req, res) {
 
   if (req.method === 'DELETE') {
     try {
+      const context = await getTenantContext(req);
+      if (context?.tenantId !== tenantId || !(await hasAdminAccess(context))) {
+        return res.status(403).json({ error: 'Administrator access required' });
+      }
       const { deleteFromZoom = 'true' } = req.query;
       
       const { data: meeting, error: fetchError } = await supabase
@@ -190,6 +194,19 @@ export default async function handler(req, res) {
           return res.status(zoomResponse.status).json({ error: 'Failed to delete from Zoom' });
         }
       }
+
+      // Unlink deprovisioned meeting from any connected events, sessions, or schedule days in this tenant.
+      const unlinkTables = ['event', 'complex_event_session', 'event_schedule_day'];
+      for (const table of unlinkTables) {
+        const { error: unlinkError } = await supabase
+          .from(table)
+          .update({ zoom_meeting_id: null })
+          .eq('tenant_id', tenantId)
+          .eq('zoom_meeting_id', id);
+        if (unlinkError && !['42P01', '42703'].includes(unlinkError.code)) {
+          console.error(`[Zoom] Unlink ${table} meeting error:`, unlinkError);
+        }
+      }
       
       const { error: updateError } = await supabase
         .from('zoom_meeting')
@@ -202,7 +219,7 @@ export default async function handler(req, res) {
         return res.status(500).json({ error: 'Failed to cancel meeting' });
       }
       
-      return res.json({ success: true });
+      return res.json({ success: true, deprovisioned: true });
     } catch (error) {
       console.error('[Zoom] Delete meeting error:', error);
       return res.status(500).json({ error: error.message || 'Failed to delete meeting' });

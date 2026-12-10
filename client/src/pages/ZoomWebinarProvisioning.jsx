@@ -365,12 +365,12 @@ export default function ZoomWebinarProvisioning() {
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['/api/zoom/webinars'] });
-      toast.success('Webinar cancelled successfully');
+      toast.success('Webinar deprovisioned successfully');
       setShowDetailsDialog(false);
       setSelectedWebinar(null);
     },
     onError: (error) => {
-      toast.error('Failed to cancel webinar: ' + (error.message || 'Unknown error'));
+      toast.error('Failed to deprovision webinar: ' + (error.message || 'Unknown error'));
     }
   });
 
@@ -531,12 +531,12 @@ export default function ZoomWebinarProvisioning() {
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['/api/zoom/meetings'] });
-      toast.success('Meeting cancelled successfully');
+      toast.success('Meeting deprovisioned successfully');
       setShowMeetingDetailsDialog(false);
       setSelectedMeeting(null);
     },
     onError: (error) => {
-      toast.error('Failed to cancel meeting: ' + (error.message || 'Unknown error'));
+      toast.error('Failed to deprovision meeting: ' + (error.message || 'Unknown error'));
     }
   });
 
@@ -923,6 +923,33 @@ export default function ZoomWebinarProvisioning() {
     }
   };
 
+  const isPlusWebinar = (webinar) => Boolean(
+    webinar && (webinar.webinar_mode === 'webinars_plus' || webinar.zoom_events_event_id)
+  );
+
+  const webinarTypeBadge = (webinar) => {
+    if (isPlusWebinar(webinar)) {
+      return (
+        <Badge
+          variant="outline"
+          className="bg-indigo-50 text-indigo-700 border-indigo-200 text-xs"
+          data-testid={`badge-webinars-plus-${webinar.id}`}
+        >
+          Webinars Plus
+        </Badge>
+      );
+    }
+    return (
+      <Badge
+        variant="outline"
+        className="bg-slate-50 text-slate-700 border-slate-200 text-xs"
+        data-testid={`badge-webinar-standard-${webinar.id}`}
+      >
+        Standard
+      </Badge>
+    );
+  };
+
   const registrationBadge = (item) => {
     const required = registrationRequiredOf(item);
     if (required === null) return null;
@@ -1125,13 +1152,9 @@ export default function ZoomWebinarProvisioning() {
                         <Video className={`w-5 h-5 ${hasConflict ? 'text-warning' : 'text-blue-600'}`} />
                       </div>
                       <div>
-                        <div className="flex items-center gap-2">
+                        <div className="flex items-center gap-2 flex-wrap">
                           <p className="font-medium text-slate-900">{webinar.topic}</p>
-                          {(webinar.webinar_mode === 'webinars_plus' || webinar.zoom_events_event_id) && (
-                            <Badge variant="outline" className="bg-indigo-50 text-indigo-700 border-indigo-200 text-xs" data-testid={`badge-webinars-plus-${webinar.id}`}>
-                              Webinars Plus
-                            </Badge>
-                          )}
+                          {webinarTypeBadge(webinar)}
                           {hasConflict && (
                             <div className="group relative">
                               <AlertTriangle className="w-4 h-4 text-warning" />
@@ -1158,8 +1181,25 @@ export default function ZoomWebinarProvisioning() {
                         </Badge>
                       )}
                       {registrationBadge(webinar)}
-                      {registrationBadge(webinar)}
-                    {getStatusBadge(webinar.status)}
+                      {getStatusBadge(webinar.status)}
+                      {webinar.status !== 'cancelled' && (
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          className="text-red-600 border-red-200 hover:bg-red-50 hover:text-red-700"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setWebinarToDelete(webinar);
+                            setShowDeleteConfirm(true);
+                          }}
+                          disabled={deleteWebinarMutation.isPending}
+                          data-testid={`button-deprovision-webinar-${webinar.id}`}
+                        >
+                          <Trash2 className="w-3.5 h-3.5 mr-1.5" />
+                          Deprovision
+                        </Button>
+                      )}
                     </div>
                   </div>
                 );
@@ -1191,13 +1231,9 @@ export default function ZoomWebinarProvisioning() {
                       <Video className="w-5 h-5 text-slate-500" />
                     </div>
                     <div>
-                      <div className="flex items-center gap-2">
+                      <div className="flex items-center gap-2 flex-wrap">
                         <p className="font-medium text-slate-700">{webinar.topic}</p>
-                        {(webinar.webinar_mode === 'webinars_plus' || webinar.zoom_events_event_id) && (
-                          <Badge variant="outline" className="bg-indigo-50 text-indigo-700 border-indigo-200 text-xs">
-                            Webinars Plus
-                          </Badge>
-                        )}
+                        {webinarTypeBadge(webinar)}
                       </div>
                       <p className="text-sm text-slate-500">{formatWebinarDate(webinar.start_time, webinar.timezone)}</p>
                     </div>
@@ -1274,6 +1310,24 @@ export default function ZoomWebinarProvisioning() {
                         <span className="text-sm text-slate-500">{meeting.duration_minutes} min</span>
                         {registrationBadge(meeting)}
                         {getStatusBadge(meeting.status)}
+                        {meeting.status !== 'cancelled' && (
+                          <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            className="text-red-600 border-red-200 hover:bg-red-50 hover:text-red-700"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setMeetingToDelete(meeting);
+                              setShowMeetingDeleteConfirm(true);
+                            }}
+                            disabled={deleteMeetingMutation.isPending}
+                            data-testid={`button-deprovision-meeting-${meeting.id}`}
+                          >
+                            <Trash2 className="w-3.5 h-3.5 mr-1.5" />
+                            Deprovision
+                          </Button>
+                        )}
                       </div>
                     </div>
                   ))}
@@ -1716,15 +1770,11 @@ export default function ZoomWebinarProvisioning() {
               <TabsContent value="info" className="mt-4">
                 <div className="space-y-6">
                   <div>
-                    <div className="flex items-center gap-2">
+                    <div className="flex items-center gap-2 flex-wrap">
                       <h3 className="font-semibold text-lg text-slate-900" data-testid="text-webinar-topic">
                         {selectedWebinar.topic}
                       </h3>
-                      {(selectedWebinar.webinar_mode === 'webinars_plus' || selectedWebinar.zoom_events_event_id) && (
-                        <Badge variant="outline" className="bg-indigo-50 text-indigo-700 border-indigo-200 text-xs">
-                          Webinars Plus
-                        </Badge>
-                      )}
+                      {webinarTypeBadge(selectedWebinar)}
                     </div>
                     {selectedWebinar.agenda && (
                       <p className="text-slate-600 mt-1">{selectedWebinar.agenda}</p>
@@ -2125,7 +2175,7 @@ export default function ZoomWebinarProvisioning() {
                   ) : (
                     <Trash2 className="w-4 h-4 mr-2" />
                   )}
-                  Delete
+                  Deprovision
                 </Button>
                 <Button
                   variant="outline"
@@ -2325,18 +2375,21 @@ export default function ZoomWebinarProvisioning() {
           <AlertDialogHeader>
             <AlertDialogTitle className="flex items-center gap-2">
               <AlertTriangle className="w-5 h-5 text-red-500" />
-              Delete Webinar
+              Deprovision Webinar
             </AlertDialogTitle>
             <AlertDialogDescription className="space-y-2">
-              <p>Are you sure you want to delete this webinar?</p>
+              <p>Are you sure you want to deprovision this webinar?</p>
               {webinarToDelete && (
                 <div className="p-3 bg-slate-50 rounded-md mt-2">
-                  <p className="font-medium text-slate-900">{webinarToDelete.topic}</p>
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <p className="font-medium text-slate-900">{webinarToDelete.topic}</p>
+                    {webinarTypeBadge(webinarToDelete)}
+                  </div>
                   <p className="text-sm text-slate-500">{formatWebinarDate(webinarToDelete.start_time, webinarToDelete.timezone)}</p>
                 </div>
               )}
               <p className="text-sm text-red-600 mt-2">
-                This will permanently remove the webinar from Zoom and cannot be undone.
+                This will cancel/remove the webinar in Zoom, unlink it from any connected iConnect events or sessions, and mark it cancelled in iConnect. This cannot be undone.
               </p>
             </AlertDialogDescription>
           </AlertDialogHeader>
@@ -2362,7 +2415,7 @@ export default function ZoomWebinarProvisioning() {
               data-testid="button-confirm-delete"
             >
               <Trash2 className="w-4 h-4 mr-2" />
-              Delete Webinar
+              Deprovision Webinar
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
@@ -2626,7 +2679,7 @@ export default function ZoomWebinarProvisioning() {
                   data-testid="button-delete-meeting"
                 >
                   <Trash2 className="w-4 h-4 mr-2" />
-                  Delete
+                  Deprovision
                 </Button>
               </div>
             </div>
@@ -2791,10 +2844,10 @@ export default function ZoomWebinarProvisioning() {
           <AlertDialogHeader>
             <AlertDialogTitle className="flex items-center gap-2">
               <AlertTriangle className="w-5 h-5 text-red-500" />
-              Delete Meeting
+              Deprovision Meeting
             </AlertDialogTitle>
             <AlertDialogDescription className="space-y-2">
-              <p>Are you sure you want to delete this meeting?</p>
+              <p>Are you sure you want to deprovision this meeting?</p>
               {meetingToDelete && (
                 <div className="p-3 bg-slate-50 rounded-md mt-2">
                   <p className="font-medium text-slate-900">{meetingToDelete.topic}</p>
@@ -2802,7 +2855,7 @@ export default function ZoomWebinarProvisioning() {
                 </div>
               )}
               <p className="text-sm text-red-600 mt-2">
-                This will permanently remove the meeting from Zoom and cannot be undone.
+                This will remove the meeting from Zoom, unlink it from any connected iConnect events or sessions, and mark it cancelled in iConnect. This cannot be undone.
               </p>
             </AlertDialogDescription>
           </AlertDialogHeader>
@@ -2828,7 +2881,7 @@ export default function ZoomWebinarProvisioning() {
               data-testid="button-confirm-delete-meeting"
             >
               <Trash2 className="w-4 h-4 mr-2" />
-              Delete Meeting
+              Deprovision Meeting
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>

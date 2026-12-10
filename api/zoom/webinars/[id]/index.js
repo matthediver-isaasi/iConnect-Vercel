@@ -1,5 +1,6 @@
 import { supabase } from '../../../_lib/database.js';
 import { getZoomAccessToken, getTenantIdFromSession } from '../../../_lib/zoomClient.js';
+import { getTenantContext, hasAdminAccess } from '../../../_lib/tenantContext.js';
 import {
   isWebinarsPlusWebinar,
   updateZoomWebinarsPlusEvent,
@@ -17,6 +18,8 @@ function convertLocalTimeToUTC(localTimeStr, timezone) {
 export default async function handler(req, res, deps = {}) {
   const db = deps.db || supabase;
   const tenantFor = deps.tenantFor || getTenantIdFromSession;
+  const contextFor = deps.contextFor || getTenantContext;
+  const checkAdmin = deps.hasAdmin || hasAdminAccess;
   const tokenFor = deps.tokenFor || getZoomAccessToken;
   const fetchZoom = deps.fetchZoom || fetch;
   res.setHeader('Access-Control-Allow-Origin', '*');
@@ -161,6 +164,10 @@ export default async function handler(req, res, deps = {}) {
 
   if (req.method === 'DELETE') {
     try {
+      const context = await contextFor(req);
+      if (context?.tenantId !== tenantId || !(await checkAdmin(context))) {
+        return res.status(403).json({ error: 'Administrator access required' });
+      }
       const { deleteFromZoom = 'true' } = req.query;
       
       const { data: webinar, error: fetchError } = await db
@@ -197,6 +204,19 @@ export default async function handler(req, res, deps = {}) {
           }
         }
       }
+
+      // Unlink deprovisioned webinar from any connected events, sessions, or schedule days in this tenant.
+      const unlinkTables = ['event', 'complex_event_session', 'event_schedule_day'];
+      for (const table of unlinkTables) {
+        const { error: unlinkError } = await db
+          .from(table)
+          .update({ zoom_webinar_id: null })
+          .eq('tenant_id', tenantId)
+          .eq('zoom_webinar_id', id);
+        if (unlinkError && !['42P01', '42703'].includes(unlinkError.code)) {
+          console.error(`[Zoom] Unlink ${table} webinar error:`, unlinkError);
+        }
+      }
       
       const { error: updateError } = await db
         .from('zoom_webinar')
@@ -209,7 +229,7 @@ export default async function handler(req, res, deps = {}) {
         return res.status(500).json({ error: 'Failed to cancel webinar' });
       }
       
-      return res.json({ success: true });
+      return res.json({ success: true, deprovisioned: true });
     } catch (error) {
       console.error('[Zoom] Delete webinar error:', error);
       return res.status(500).json({ error: error.message || 'Failed to delete webinar' });
