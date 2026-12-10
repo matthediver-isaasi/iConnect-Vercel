@@ -30,6 +30,7 @@ const RESUME_THROTTLE_MS = 5000;
 export default function SecureVideoPlayer({
   videoAssetId = null,
   externalUrl = null,
+  preloadedPlayback = null,
   title = '',
   initialTimeSeconds = 0,
   autoPlay = false,
@@ -38,10 +39,11 @@ export default function SecureVideoPlayer({
   onResumePositionChange,
   onWatchedSegment,
   onEnded,
+  onRefreshToken,
   className = '',
 }) {
-  const [tokenData, setTokenData] = useState(null);
-  const [loading, setLoading] = useState(Boolean(videoAssetId));
+  const [tokenData, setTokenData] = useState(preloadedPlayback || null);
+  const [loading, setLoading] = useState(Boolean(videoAssetId && !preloadedPlayback));
   const [error, setError] = useState(null);
 
   const segmentStartRef = useRef(null);
@@ -100,14 +102,22 @@ export default function SecureVideoPlayer({
     setLoading(true);
     setError(null);
     try {
-      const res = await fetch(`/api/videos/${encodeURIComponent(videoAssetId)}/playback-token`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        credentials: 'include',
-      });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) {
-        throw new Error(data.error || 'Unable to authorise video playback');
+      let data;
+      if (typeof onRefreshToken === 'function') {
+        data = await onRefreshToken();
+      } else {
+        const res = await fetch(`/api/videos/${encodeURIComponent(videoAssetId)}/playback-token`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          credentials: 'include',
+        });
+        data = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          throw new Error(data.error || 'Unable to authorise video playback');
+        }
+      }
+      if (!data?.playbackId) {
+        throw new Error('Unable to authorise video playback');
       }
       setTokenData(data);
 
@@ -123,7 +133,7 @@ export default function SecureVideoPlayer({
     } finally {
       setLoading(false);
     }
-  }, [videoAssetId]);
+  }, [videoAssetId, onRefreshToken]);
 
   useEffect(() => {
     if (!videoAssetId) {
@@ -132,13 +142,25 @@ export default function SecureVideoPlayer({
       setError(null);
       return;
     }
-    fetchPlaybackToken();
+    if (preloadedPlayback?.playbackId) {
+      setTokenData(preloadedPlayback);
+      setLoading(false);
+      setError(null);
+      if (refreshTimerRef.current) clearTimeout(refreshTimerRef.current);
+      const ttlMs = (Number(preloadedPlayback.ttlSeconds) || 3600) * 1000;
+      const refreshInMs = Math.max(60_000, ttlMs - 120_000);
+      refreshTimerRef.current = setTimeout(() => {
+        fetchPlaybackToken();
+      }, refreshInMs);
+    } else {
+      fetchPlaybackToken();
+    }
     return () => {
       if (refreshTimerRef.current) clearTimeout(refreshTimerRef.current);
       flushWatchedSegment();
       flushUsage();
     };
-  }, [videoAssetId, fetchPlaybackToken, flushWatchedSegment, flushUsage]);
+  }, [videoAssetId, preloadedPlayback, fetchPlaybackToken, flushWatchedSegment, flushUsage]);
 
   const handleTimeUpdate = (evt) => {
     const media = evt?.target;

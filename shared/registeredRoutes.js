@@ -39,6 +39,8 @@ const extra = `
 /group-role-invite/:token /team-invite/:token /dd-setup/:token /dd-migrate/:token /book/:slug
 /membership/direct-debit/complete /membership/direct-debit/cancelled
 /membership/monthly-card/complete /membership/monthly-card/cancelled
+/learning /learning/overview /learning/courses /learning/courses/:courseId /learning/learners /learning/settings
+/courses /courses/:slugOrId /my-learning /my-learning/courses/:courseId /my-learning/courses/:courseId/lessons/:lessonId
 `.trim().split(/\s+/);
 
 export const REGISTERED_ROUTES = [

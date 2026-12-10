@@ -224,6 +224,49 @@ export default async function handler(req, res) {
       }
     }
 
+    // LMS private lesson files (pdfs, resources, audio) require admin/course-manager
+    // access OR an active non-expired enrolment in the course that owns the file.
+    if (
+      targetBucket === BUCKETS.PRIVATE &&
+      pathParts[1] === 'lms' &&
+      ['pdfs', 'resources', 'audio'].includes(pathParts[2])
+    ) {
+      try {
+        let canAccess = await hasAdminAccess(tenantContext);
+        if (!canAccess && tenantContext.roleId) {
+          const excluded = tenantContext.memberExcludedFeatures || [];
+          canAccess =
+            (await hasFeatureAccess(tenantContext.roleId, 'learning.courses', excluded)) ||
+            (await hasFeatureAccess(tenantContext.roleId, 'learning.courses.manage', excluded));
+        }
+        if (!canAccess && tenantContext.memberId) {
+          const courseIdFromPath = pathParts[3];
+          const uuidRegex = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+          if (courseIdFromPath && uuidRegex.test(courseIdFromPath)) {
+            const { data: enrolment } = await supabase
+              .from('lms_enrolment')
+              .select('id, status, expires_at')
+              .eq('tenant_id', userTenantId)
+              .eq('course_id', courseIdFromPath)
+              .eq('member_id', tenantContext.memberId)
+              .in('status', ['active', 'completed'])
+              .maybeSingle();
+            if (
+              enrolment &&
+              (!enrolment.expires_at || new Date(enrolment.expires_at).getTime() > Date.now())
+            ) {
+              canAccess = true;
+            }
+          }
+        }
+        if (!canAccess) {
+          return res.status(404).json({ error: 'File not found' });
+        }
+      } catch {
+        return res.status(404).json({ error: 'File not found' });
+      }
+    }
+
     console.log('[SecureUrl] Generating signed URL:', {
       tenantId: userTenantId,
       bucket: targetBucket,

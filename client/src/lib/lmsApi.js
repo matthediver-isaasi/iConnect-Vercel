@@ -2,6 +2,8 @@
  * Client API helpers and shared constants for the Learning Management System (LMS).
  */
 
+import { getTenantSlugFromLocation } from '@/api/publicClient';
+
 export const COURSE_STATUS_META = {
   draft: {
     label: 'Draft',
@@ -76,6 +78,21 @@ export function formatDurationMinutes(minutes) {
   const hrs = Math.floor(mins / 60);
   const rem = mins % 60;
   return rem > 0 ? `${hrs}h ${rem}m` : `${hrs}h`;
+}
+
+export function formatCoursePrice(amount, currency = 'GBP') {
+  const num = Number(amount);
+  if (!Number.isFinite(num) || num <= 0) return 'Free';
+  try {
+    return new Intl.NumberFormat(undefined, {
+      style: 'currency',
+      currency: String(currency || 'GBP').toUpperCase(),
+      minimumFractionDigits: num % 1 === 0 ? 0 : 2,
+      maximumFractionDigits: 2,
+    }).format(num);
+  } catch {
+    return `${String(currency || 'GBP').toUpperCase()} ${num.toFixed(2)}`;
+  }
 }
 
 export function formatAvailabilityLabel(item) {
@@ -305,6 +322,66 @@ export const lmsApi = {
     return apiJson(`/api/lms/marking/${encodeURIComponent(attemptId)}/download`, {
       method: 'POST',
       body: JSON.stringify({ storage_path: storagePath }),
+    });
+  },
+
+  // --- Learner Experience & Course Player APIs ---
+
+  listCatalogue(params = {}) {
+    const qs = new URLSearchParams();
+    const tenantSlug = getTenantSlugFromLocation();
+    if (tenantSlug) qs.set('tenant', tenantSlug);
+    if (params.search) qs.set('search', params.search);
+    if (params.category && params.category !== 'all') qs.set('category', params.category);
+    const suffix = qs.toString() ? `?${qs.toString()}` : '';
+    return apiJson(`/api/lms/catalogue${suffix}`);
+  },
+
+  getCatalogueCourse(slugOrId) {
+    const qs = new URLSearchParams();
+    const tenantSlug = getTenantSlugFromLocation();
+    if (tenantSlug) qs.set('tenant', tenantSlug);
+    const suffix = qs.toString() ? `?${qs.toString()}` : '';
+    return apiJson(`/api/lms/catalogue/${encodeURIComponent(slugOrId)}${suffix}`);
+  },
+
+  getMyLearning(params = {}) {
+    const qs = new URLSearchParams();
+    if (params.status && params.status !== 'all') qs.set('status', params.status);
+    if (params.search) qs.set('search', params.search);
+    const suffix = qs.toString() ? `?${qs.toString()}` : '';
+    return apiJson(`/api/lms/my-learning${suffix}`);
+  },
+
+  getCoursePlayer(courseId, { lessonId = null, preview = false } = {}) {
+    const qs = new URLSearchParams();
+    if (lessonId) qs.set('lessonId', lessonId);
+    if (preview) qs.set('preview', 'true');
+    const suffix = qs.toString() ? `?${qs.toString()}` : '';
+    return apiJson(`/api/lms/player/${encodeURIComponent(courseId)}${suffix}`);
+  },
+
+  getPlayerLesson(courseId, lessonId, { preview = false } = {}) {
+    const qs = preview ? '?preview=true' : '';
+    return apiJson(
+      `/api/lms/player/${encodeURIComponent(courseId)}/lessons/${encodeURIComponent(lessonId)}${qs}`
+    );
+  },
+
+  setLessonCompleted(courseId, lessonId, completed = true) {
+    return apiJson(
+      `/api/lms/player/${encodeURIComponent(courseId)}/lessons/${encodeURIComponent(lessonId)}`,
+      {
+        method: 'POST',
+        body: JSON.stringify({ completed }),
+      }
+    );
+  },
+
+  saveVideoProgress(courseId, payload) {
+    return apiJson(`/api/lms/player/${encodeURIComponent(courseId)}/video-progress`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
     });
   },
 

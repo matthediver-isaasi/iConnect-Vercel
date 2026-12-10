@@ -299,6 +299,10 @@ const LearningCourses = lazy(() => import("./learning/LearningCourses"));
 const LearningCourseEditor = lazy(() => import("./learning/LearningCourseEditor"));
 const LearningLearners = lazy(() => import("./learning/LearningLearners"));
 const LearningSettings = lazy(() => import("./learning/LearningSettings"));
+import CourseCatalogue from "./learning/CourseCatalogue";
+import CourseDetail from "./learning/CourseDetail";
+const MyLearning = lazy(() => import("./learning/MyLearning"));
+const CoursePlayer = lazy(() => import("./learning/CoursePlayer"));
 const BadgeTemplates = lazy(() => import("./BadgeTemplates"));
 const PrintStations = lazy(() => import("./PrintStations"));
 
@@ -827,6 +831,10 @@ const PAGES = {
     LearningCourseEditor: LearningCourseEditor,
     LearningLearners: LearningLearners,
     LearningSettings: LearningSettings,
+    CourseCatalogue: CourseCatalogue,
+    CourseDetail: CourseDetail,
+    MyLearning: MyLearning,
+    CoursePlayer: CoursePlayer,
     BadgeTemplates: BadgeTemplates,
     PrintStations: PrintStations,
     
@@ -941,6 +949,12 @@ function _getCurrentPage(url, quoteNaming) {
     if (urlParts[0]?.toLowerCase() === 'article-preview') return 'ArticlePreview';
     if (urlParts[0]?.toLowerCase() === 'shared-reports') return 'SharedCustomObjectReport';
     if (urlParts[0]?.toLowerCase() === 'internal-reports') return 'InternalReport';
+    if (urlParts[0]?.toLowerCase() === 'courses') {
+        return urlParts[1] ? 'CourseDetail' : 'CourseCatalogue';
+    }
+    if (urlParts[0]?.toLowerCase() === 'my-learning') {
+        return urlParts[1]?.toLowerCase() === 'courses' && urlParts[2] ? 'CoursePlayer' : 'MyLearning';
+    }
     if (urlParts[0]?.toLowerCase() === 'learning') {
         const learningSection = urlParts[1]?.toLowerCase() || 'overview';
         if (learningSection === 'courses' && urlParts[2]) return 'LearningCourseEditor';
@@ -1458,6 +1472,11 @@ function PagesContent() {
                 <Route path="/learning/courses/:courseId" element={<LearningCourseEditor />} />
                 <Route path="/learning/learners" element={<LearningLearners />} />
                 <Route path="/learning/settings" element={<LearningSettings />} />
+                <Route path="/courses" element={<CourseCatalogue />} />
+                <Route path="/courses/:slugOrId" element={<CourseDetail />} />
+                <Route path="/my-learning" element={<MyLearning />} />
+                <Route path="/my-learning/courses/:courseId" element={<CoursePlayer />} />
+                <Route path="/my-learning/courses/:courseId/lessons/:lessonId" element={<CoursePlayer />} />
                 <Route path="/BadgeTemplates" element={<BadgeTemplates />} />
                 <Route path="/BadgeTemplates/:templateId" element={<BadgeTemplates />} />
                 <Route path="/PrintStations" element={<PrintStations />} />

@@ -180,6 +180,18 @@ const navigationItems = [
     featureId: "cpd.member_cpd"
   },
   {
+    title: "Course Catalogue",
+    url: "/courses",
+    icon: GraduationCap,
+    featureId: "learning.catalogue"
+  },
+  {
+    title: "My Learning",
+    url: "/my-learning",
+    icon: BookOpen,
+    featureId: "learning.my-learning"
+  },
+  {
     title: "CPD Certificate Templates",
     url: createPageUrl("CPDCertificateTemplates"),
     icon: FileText,
@@ -1752,6 +1764,7 @@ useEffect(() => {
   hybridPages.push("SharedCustomObjectReport");
   hybridPages.push("EventReservation");
   hybridPages.push("MemberGroups", "MemberGroupDetail");
+  hybridPages.push("CourseCatalogue", "CourseDetail");
   
   const adminPages = ["AdminSetup", "RoleManagement", "RoleAccessConfigManagement", "MemberRoleAssignment", "TeamMemberManagement", "CustomObjectsAdmin", "DiscountCodeManagement", "EventSettings", "CancellationRequests", "TicketSalesAnalytics", "PendingPurchaseOrdersReport", "MonthlyFinanceReport", "MembershipPaymentReport", "EventRegistrationReport", "EventBudgetReport", "SurveyReports", "AIReports", "AccessibilityAudits", "MembershipTierManagement", "MembershipSettings", "ResourceSettings", "ResourceManagement", "TagManagement", "ResourceAuthorSettings", "TourManagement", "FileManagement", "JobPostingManagement", "JobBoardSettings", "IEditPageManagement", "IEditTemplateManagement", "PageBannerManagement", "NavigationManagement", "MemberHandleManagement", "ButtonElements", "ButtonStyleManagement", "AwardManagement", "WallOfFameManagement", "TeamInviteSettings", "FormManagement", "FormSubmissions", "FloaterManagement", "MemberDirectorySettings", "SupportManagement", "PageVisibilitySettings", "CreateComplexEvent", "PhotoGalleries", "EventCheckIn", "EventCheckInDashboard", "EventsMessaging", "CanvasLinksManager"];
 

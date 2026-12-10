@@ -318,7 +318,28 @@ export default function LearningCourseEditor() {
               data-testid="button-preview-course"
             >
               <Eye className="w-3.5 h-3.5 mr-1.5" />
-              Preview
+              Quick Preview
+            </Button>
+
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={async () => {
+                if (dirty) {
+                  try {
+                    await saveAll();
+                  } catch (err) {
+                    toast.error(err.message || 'Save course before launching Learner Preview');
+                    return;
+                  }
+                }
+                navigate(`/my-learning/courses/${encodeURIComponent(courseId)}?preview=true`);
+              }}
+              data-testid="button-learner-preview"
+            >
+              <Eye className="w-3.5 h-3.5 mr-1.5" />
+              Learner Preview
             </Button>
 
             {course.status !== 'published' ? (
