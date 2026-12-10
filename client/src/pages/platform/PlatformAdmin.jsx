@@ -4,7 +4,7 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { useToast } from '@/components/ui/use-toast';
-import { Loader2, LogOut, Shield, Settings, Users, Building2, Sliders, LifeBuoy, DatabaseBackup, FlaskConical } from 'lucide-react';
+import { Loader2, LogOut, Shield, Settings, Users, Building2, Sliders, LifeBuoy, DatabaseBackup, FlaskConical, Video } from 'lucide-react';
 import RoleTemplatesEditor from './RoleTemplatesEditor';
 import TenantManagement from './TenantManagement';
 import TenantProvisioning from './TenantProvisioning';
@@ -13,6 +13,7 @@ import HelpArticlesEditor from './HelpArticlesEditor';
 import HelpAiPersonaEditor from './HelpAiPersonaEditor';
 import BackupManagement from './BackupManagement';
 import DemoTenants from './DemoTenants';
+import VideoUsageManagement from './VideoUsageManagement';
 
 export default function PlatformAdmin() {
   const navigate = useNavigate();
@@ -111,6 +112,10 @@ export default function PlatformAdmin() {
               <DatabaseBackup className="w-4 h-4 mr-2" />
               Backups
             </TabsTrigger>
+            <TabsTrigger value="video-usage" data-testid="tab-video-usage">
+              <Video className="w-4 h-4 mr-2" />
+              Video Usage
+            </TabsTrigger>
             <TabsTrigger value="settings" data-testid="tab-settings">
               <Settings className="w-4 h-4 mr-2" />
               Provisioning
@@ -150,6 +155,10 @@ export default function PlatformAdmin() {
 
           <TabsContent value="backups">
             <BackupManagement />
+          </TabsContent>
+
+          <TabsContent value="video-usage">
+            <VideoUsageManagement />
           </TabsContent>
 
           <TabsContent value="settings">

@@ -7,6 +7,7 @@
     "node": "24.x"
   },
   "scripts": {
+    "test:mux-video": "node scripts/run-isolated-tests.mjs --allow-local-postgres node --test --test-concurrency=1 api/_lib/muxVideoService.test.mjs api/_lib/muxVideoService.postgres.test.mjs",
     "test:member-meetings": "node scripts/run-isolated-tests.mjs --allow-local-postgres node --test --test-concurrency=1 api/_lib/memberMeetings.test.mjs api/_lib/memberMeetings.postgres.test.mjs",
     "test:member-meetings:browser": "node --test tests/member-meetings.browser.test.mjs",
     "test:event-funnel-early-bird": "node scripts/run-isolated-tests.mjs node --test api/_lib/eventFunnelEarlyBird.test.mjs api/_lib/eventFunnelPublic.test.mjs api/_lib/eventFunnelCommercial.test.mjs api/_lib/eventFunnelCheckout.test.mjs && node scripts/run-isolated-tests.mjs node --import tsx --test client/src/hooks/useTicketReleaseClock.test.jsx && node --test tests/event-funnel-in-page.browser.test.mjs tests/event-funnel-addon-modal.browser.test.mjs tests/event-funnel-ticket-routing.browser.test.mjs",
@@ -94,6 +95,9 @@
     "@hello-pangea/dnd": "^18.0.1",
     "@hookform/resolvers": "^3.10.0",
     "@jridgewell/trace-mapping": "^0.3.25",
+    "@mux/mux-node": "^15.5.1",
+    "@mux/mux-player-react": "^3.14.1",
+    "@mux/upchunk": "^3.5.0",
     "@neondatabase/serverless": "^0.10.4",
     "@radix-ui/react-accordion": "^1.2.12",
     "@radix-ui/react-alert-dialog": "^1.1.7",
