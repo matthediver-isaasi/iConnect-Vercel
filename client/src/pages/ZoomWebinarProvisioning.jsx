@@ -86,7 +86,9 @@ export default function ZoomWebinarProvisioning() {
     timezone: "Europe/London",
     registration_required: true,
     host_id: "",
-    panelists: []
+    panelists: [],
+    webinar_mode: "standard",
+    hub_id: ""
   });
 
   // Meeting form data (meetings don't have panelists)
@@ -252,6 +254,25 @@ export default function ZoomWebinarProvisioning() {
     enabled: accessChecked && zoomStatus?.connected === true,
     staleTime: 60000
   });
+
+  const { data: zoomHubsData, isLoading: loadingHubs } = useQuery({
+    queryKey: ['/api/zoom/hubs'],
+    queryFn: async () => {
+      const response = await fetch('/api/zoom/hubs', { credentials: 'include' });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        return { supported: false, hubs: [], missing_scopes: [], message: data.error || 'Could not load Zoom Events hubs' };
+      }
+      return data;
+    },
+    enabled: accessChecked && zoomStatus?.connected === true,
+    staleTime: 60000,
+    retry: false,
+  });
+
+  const isWebinarsPlusMode = formData.webinar_mode === 'webinars_plus';
+  const webinarsPlusHubs = zoomHubsData?.hubs || [];
+  const webinarsPlusReady = zoomHubsData?.supported === true && webinarsPlusHubs.length > 0;
 
   // Query for webinar show join link settings
   const { data: joinLinkSettings, refetch: refetchJoinLinkSettings } = useQuery({
@@ -456,7 +477,9 @@ export default function ZoomWebinarProvisioning() {
       timezone: "Europe/London",
       registration_required: true,
       host_id: "",
-      panelists: []
+      panelists: [],
+      webinar_mode: "standard",
+      hub_id: ""
     });
     setNewPanelist({ name: "", email: "" });
     setConflicts([]);
@@ -761,12 +784,21 @@ export default function ZoomWebinarProvisioning() {
     }
     console.log('[CreateWebinar] Passed topic check');
     
-    if (!formData.host_id) {
+    if (formData.webinar_mode === 'webinars_plus') {
+      if (!webinarsPlusReady) {
+        toast.error(zoomHubsData?.message || 'Zoom Webinars Plus scopes and an active hub are required');
+        return;
+      }
+      if (!formData.hub_id) {
+        toast.error('Please select a Zoom Events Hub');
+        return;
+      }
+    } else if (!formData.host_id) {
       console.log('[CreateWebinar] Failed: no host selected');
       toast.error('Please select a host');
       return;
     }
-    console.log('[CreateWebinar] Passed host check');
+    console.log('[CreateWebinar] Passed host/hub check');
     
     if (!formData.start_date || !formData.start_time) {
       console.log('[CreateWebinar] Failed: no date/time');
@@ -799,9 +831,11 @@ export default function ZoomWebinarProvisioning() {
       start_time: `${formData.start_date}T${formData.start_time}:00`,
       duration_minutes: formData.duration_minutes,
       timezone: formData.timezone,
-      registration_required: formData.registration_required,
+      registration_required: formData.webinar_mode === 'webinars_plus' ? true : formData.registration_required,
       host_id: formData.host_id || undefined,
-      panelists: [...formData.panelists]
+      panelists: formData.webinar_mode === 'webinars_plus' ? [] : [...formData.panelists],
+      webinar_mode: formData.webinar_mode,
+      hub_id: formData.webinar_mode === 'webinars_plus' ? formData.hub_id : undefined,
     };
     
     console.log('[CreateWebinar] About to call mutation.mutate() with data:', JSON.stringify(submitData));
@@ -1093,6 +1127,11 @@ export default function ZoomWebinarProvisioning() {
                       <div>
                         <div className="flex items-center gap-2">
                           <p className="font-medium text-slate-900">{webinar.topic}</p>
+                          {(webinar.webinar_mode === 'webinars_plus' || webinar.zoom_events_event_id) && (
+                            <Badge variant="outline" className="bg-indigo-50 text-indigo-700 border-indigo-200 text-xs" data-testid={`badge-webinars-plus-${webinar.id}`}>
+                              Webinars Plus
+                            </Badge>
+                          )}
                           {hasConflict && (
                             <div className="group relative">
                               <AlertTriangle className="w-4 h-4 text-warning" />
@@ -1152,7 +1191,14 @@ export default function ZoomWebinarProvisioning() {
                       <Video className="w-5 h-5 text-slate-500" />
                     </div>
                     <div>
-                      <p className="font-medium text-slate-700">{webinar.topic}</p>
+                      <div className="flex items-center gap-2">
+                        <p className="font-medium text-slate-700">{webinar.topic}</p>
+                        {(webinar.webinar_mode === 'webinars_plus' || webinar.zoom_events_event_id) && (
+                          <Badge variant="outline" className="bg-indigo-50 text-indigo-700 border-indigo-200 text-xs">
+                            Webinars Plus
+                          </Badge>
+                        )}
+                      </div>
                       <p className="text-sm text-slate-500">{formatWebinarDate(webinar.start_time, webinar.timezone)}</p>
                     </div>
                   </div>
@@ -1317,6 +1363,66 @@ export default function ZoomWebinarProvisioning() {
 
           <div className="space-y-6 py-4">
             <div className="space-y-2">
+              <Label htmlFor="webinar_mode">Webinar Type</Label>
+              <Select
+                value={formData.webinar_mode}
+                onValueChange={(value) => setFormData(prev => ({
+                  ...prev,
+                  webinar_mode: value,
+                  registration_required: value === 'webinars_plus' ? true : prev.registration_required,
+                  hub_id: value === 'webinars_plus' && !prev.hub_id && webinarsPlusHubs[0]?.hub_id
+                    ? webinarsPlusHubs[0].hub_id
+                    : prev.hub_id,
+                }))}
+              >
+                <SelectTrigger data-testid="select-webinar-mode">
+                  <SelectValue placeholder="Select webinar type" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="standard">Standard Zoom Webinar</SelectItem>
+                  <SelectItem value="webinars_plus">Zoom Webinars Plus (Single-Session Hub Event)</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+
+            {isWebinarsPlusMode && (
+              <div className="space-y-2">
+                <Label htmlFor="hub_id">Zoom Events Hub *</Label>
+                {loadingHubs ? (
+                  <p className="text-sm text-slate-500">Checking Zoom Webinars Plus hubs...</p>
+                ) : webinarsPlusReady ? (
+                  <Select
+                    value={formData.hub_id || ""}
+                    onValueChange={(value) => setFormData(prev => ({ ...prev, hub_id: value }))}
+                  >
+                    <SelectTrigger data-testid="select-zoom-hub">
+                      <SelectValue placeholder="Select a Zoom Events Hub" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {webinarsPlusHubs.map(hub => (
+                        <SelectItem key={hub.hub_id} value={hub.hub_id}>
+                          {hub.name}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                ) : (
+                  <div className="p-3 bg-amber-50 border border-amber-200 rounded-md text-sm text-amber-900" data-testid="webinars-plus-scope-warning">
+                    <p className="font-medium">Zoom Webinars Plus is not ready on this Zoom connection</p>
+                    <p className="text-xs mt-1 text-amber-800">
+                      {zoomHubsData?.message || 'Enable the Zoom Events scopes on your Zoom Server-to-Server OAuth app and ensure at least one active Hub exists.'}
+                    </p>
+                    {zoomHubsData?.missing_scopes?.length > 0 && (
+                      <p className="text-[11px] font-mono mt-1.5 text-amber-800 break-all">
+                        Missing scopes: {zoomHubsData.missing_scopes.join(', ')}
+                      </p>
+                    )}
+                  </div>
+                )}
+              </div>
+            )}
+
+            <div className="space-y-2">
               <Label htmlFor="topic">Webinar Topic *</Label>
               <Input
                 id="topic"
@@ -1387,7 +1493,7 @@ export default function ZoomWebinarProvisioning() {
               </Select>
             </div>
 
-            <div className="grid grid-cols-2 gap-4">
+            <div className={isWebinarsPlusMode ? "grid grid-cols-1 gap-4" : "grid grid-cols-2 gap-4"}>
               {showCreateDialog && (
                 <WebinarDurationFields
                   id="duration"
@@ -1395,24 +1501,26 @@ export default function ZoomWebinarProvisioning() {
                   onChange={(duration_minutes) => setFormData(prev => ({ ...prev, duration_minutes }))}
                 />
               )}
-              <div className="space-y-2">
-                <Label htmlFor="host">Host</Label>
-                <Select
-                  value={formData.host_id || ""}
-                  onValueChange={(value) => setFormData(prev => ({ ...prev, host_id: value }))}
-                >
-                  <SelectTrigger data-testid="select-host">
-                    <SelectValue placeholder="Select a host" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {zoomUsers.map(user => (
-                      <SelectItem key={user.id} value={user.id}>
-                        {user.first_name} {user.last_name} ({user.email})
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
+              {!isWebinarsPlusMode && (
+                <div className="space-y-2">
+                  <Label htmlFor="host">Host</Label>
+                  <Select
+                    value={formData.host_id || ""}
+                    onValueChange={(value) => setFormData(prev => ({ ...prev, host_id: value }))}
+                  >
+                    <SelectTrigger data-testid="select-host">
+                      <SelectValue placeholder="Select a host" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {zoomUsers.map(user => (
+                        <SelectItem key={user.id} value={user.id}>
+                          {user.first_name} {user.last_name} ({user.email})
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+              )}
             </div>
 
             {conflicts.length > 0 && (
@@ -1457,16 +1565,22 @@ export default function ZoomWebinarProvisioning() {
             <div className="flex items-center justify-between p-4 bg-slate-50 rounded-lg">
               <div>
                 <Label htmlFor="registration" className="font-medium">Require Registration</Label>
-                <p className="text-sm text-slate-500">Attendees must register before joining</p>
+                <p className="text-sm text-slate-500">
+                  {isWebinarsPlusMode
+                    ? 'Always enabled for Zoom Webinars Plus ticket registration'
+                    : 'Attendees must register before joining'}
+                </p>
               </div>
               <Switch
                 id="registration"
-                checked={formData.registration_required}
+                checked={isWebinarsPlusMode ? true : formData.registration_required}
+                disabled={isWebinarsPlusMode}
                 onCheckedChange={(checked) => setFormData(prev => ({ ...prev, registration_required: checked }))}
                 data-testid="switch-registration"
               />
             </div>
 
+            {!isWebinarsPlusMode && (
             <div className="space-y-4">
               <div className="flex items-center justify-between">
                 <Label className="font-medium">Panelists</Label>
@@ -1523,6 +1637,7 @@ export default function ZoomWebinarProvisioning() {
                 </div>
               )}
             </div>
+            )}
           </div>
 
           <DialogFooter className="flex-col sm:flex-row gap-2">
@@ -1541,7 +1656,13 @@ export default function ZoomWebinarProvisioning() {
             </Button>
             <Button
               onClick={handleSubmit}
-              disabled={createWebinarMutation.isPending || !formData.topic || !formData.start_date || !formData.start_time}
+              disabled={
+                createWebinarMutation.isPending
+                || !formData.topic
+                || !formData.start_date
+                || !formData.start_time
+                || (isWebinarsPlusMode && (!webinarsPlusReady || !formData.hub_id))
+              }
               className={conflicts.length > 0 ? "bg-warning hover:bg-warning/90 text-warning-foreground" : "bg-warning hover:bg-warning/90 text-warning-foreground"}
               data-testid="button-submit-webinar"
             >
@@ -1595,9 +1716,16 @@ export default function ZoomWebinarProvisioning() {
               <TabsContent value="info" className="mt-4">
                 <div className="space-y-6">
                   <div>
-                    <h3 className="font-semibold text-lg text-slate-900" data-testid="text-webinar-topic">
-                      {selectedWebinar.topic}
-                    </h3>
+                    <div className="flex items-center gap-2">
+                      <h3 className="font-semibold text-lg text-slate-900" data-testid="text-webinar-topic">
+                        {selectedWebinar.topic}
+                      </h3>
+                      {(selectedWebinar.webinar_mode === 'webinars_plus' || selectedWebinar.zoom_events_event_id) && (
+                        <Badge variant="outline" className="bg-indigo-50 text-indigo-700 border-indigo-200 text-xs">
+                          Webinars Plus
+                        </Badge>
+                      )}
+                    </div>
                     {selectedWebinar.agenda && (
                       <p className="text-slate-600 mt-1">{selectedWebinar.agenda}</p>
                     )}

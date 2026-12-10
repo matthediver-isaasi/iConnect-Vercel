@@ -15,6 +15,11 @@ import { zoomAttendanceIntervalIdentities } from './zoomAttendanceIntervalIdenti
 import { agendaIdentityBookings } from './bookingAgendaZoom.js';
 import { resolveZoomApiId } from './zoomTargetResolution.js';
 import {
+  isWebinarsPlusWebinar,
+  fetchZoomWebinarsPlusAttendance,
+  listZoomWebinarsPlusTickets,
+} from './zoomWebinarsPlus.js';
+import {
   applyManualAttendanceLinks,
   countUnmatchedParticipants,
   findAttendanceTargetId,
@@ -210,6 +215,7 @@ export async function syncAttendanceForMeeting({
   isComplexEvent,
   agendaItemId = null,
   scheduledEndAt = null,
+  zoomEventsEventId = null,
 }) {
   if (!supabase || !tenantId || !zoomMeetingId) {
     throw new Error('Missing required parameters for attendance sync');
@@ -227,8 +233,16 @@ export async function syncAttendanceForMeeting({
   let registrants = [];
   try {
     const token = await getZoomAccessTokenForTenant(tenantId);
-    ({ participants, error: fetchError } = await fetchZoomParticipants(token, zoomMeetingId, zoomType));
-    if (!fetchError) registrants = await fetchZoomAttendanceRegistrants(token, zoomMeetingId, zoomType);
+    if (zoomEventsEventId) {
+      ({ participants, error: fetchError } = await fetchZoomWebinarsPlusAttendance(token, zoomEventsEventId));
+      if (!fetchError) {
+        const ticketMap = await listZoomWebinarsPlusTickets(token, zoomEventsEventId);
+        registrants = [...ticketMap.values()].map(t => ({ id: t.ticket_id, email: t.email }));
+      }
+    } else {
+      ({ participants, error: fetchError } = await fetchZoomParticipants(token, zoomMeetingId, zoomType));
+      if (!fetchError) registrants = await fetchZoomAttendanceRegistrants(token, zoomMeetingId, zoomType);
+    }
   } catch (providerError) {
     const errorMessage = providerError?.message || 'Zoom attendance provider request failed';
     await persistAttendanceSyncState(supabase, {
@@ -527,7 +541,23 @@ export async function syncAttendanceForEvent(tenantId, eventId) {
 
   if (!zoomRecordId) return syncAttendanceForEventAgendaItems(tenantId, eventId);
 
-  const zoomApiId = await resolveZoomApiId(supabase, tenantId, zoomRecordId, zoomType);
+  let zoomEventsEventId = null;
+  let zoomApiId = null;
+  if (isWebinar) {
+    const { data: webinarRow } = await supabase
+      .from('zoom_webinar')
+      .select('*')
+      .eq('id', zoomRecordId)
+      .eq('tenant_id', tenantId)
+      .maybeSingle();
+    if (isWebinarsPlusWebinar(webinarRow)) {
+      zoomEventsEventId = webinarRow.zoom_events_event_id;
+      zoomApiId = webinarRow.zoom_webinar_id || webinarRow.zoom_events_event_id;
+    }
+  }
+  if (!zoomApiId) {
+    zoomApiId = await resolveZoomApiId(supabase, tenantId, zoomRecordId, zoomType);
+  }
 
   const eventResult = await syncAttendanceForMeeting({
     tenantId,
@@ -537,6 +567,7 @@ export async function syncAttendanceForEvent(tenantId, eventId) {
     zoomType,
     isComplexEvent: false,
     scheduledEndAt: event.end_date || null,
+    zoomEventsEventId,
   });
   const agendaResult = await syncAttendanceForEventAgendaItems(tenantId, eventId, { allowEmpty: true });
   if (!agendaResult.sessionResults?.length) return eventResult;
@@ -559,7 +590,23 @@ export async function syncAttendanceForAgendaItem(tenantId, agendaItemId, { ende
   const localZoomId = agenda.zoom_webinar_id || agenda.zoom_meeting_id;
   if (!localZoomId) throw new Error('Agenda item is not linked to a Zoom meeting or webinar');
   const zoomType = isWebinar ? 'webinar' : 'meeting';
-  const zoomApiId = await resolveZoomApiId(supabase, tenantId, localZoomId, zoomType);
+  let zoomEventsEventId = null;
+  let zoomApiId = null;
+  if (isWebinar) {
+    const { data: webinarRow } = await supabase
+      .from('zoom_webinar')
+      .select('*')
+      .eq('id', localZoomId)
+      .eq('tenant_id', tenantId)
+      .maybeSingle();
+    if (isWebinarsPlusWebinar(webinarRow)) {
+      zoomEventsEventId = webinarRow.zoom_events_event_id;
+      zoomApiId = webinarRow.zoom_webinar_id || webinarRow.zoom_events_event_id;
+    }
+  }
+  if (!zoomApiId) {
+    zoomApiId = await resolveZoomApiId(supabase, tenantId, localZoomId, zoomType);
+  }
   const { data: event, error: eventError } = await supabase.from('event').select('timezone')
     .eq('tenant_id', tenantId).eq('id', agenda.event_id).single();
   if (eventError) throw new Error(`Failed to resolve agenda event timezone: ${eventError.message}`);
@@ -571,6 +618,7 @@ export async function syncAttendanceForAgendaItem(tenantId, agendaItemId, { ende
     tenantId, eventId: agenda.event_id, complexEventSessionId: null, agendaItemId: agenda.id,
     zoomMeetingId: zoomApiId, zoomType, isComplexEvent: false,
     scheduledEndAt,
+    zoomEventsEventId,
   });
 }
 

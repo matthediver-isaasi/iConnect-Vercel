@@ -2028,6 +2028,32 @@ export default function AdminIntegrations() {
                       )}
                     </div>
                   </div>
+                  {zoomTestResult.success && zoomTestResult.webinars_plus && (
+                    <div
+                      className={`mt-3 pt-3 border-t ${
+                        zoomTestResult.webinars_plus.supported
+                          ? 'border-green-500/20'
+                          : 'border-amber-500/30'
+                      }`}
+                      data-testid="zoom-webinars-plus-status"
+                    >
+                      <p className={`text-xs font-medium ${
+                        zoomTestResult.webinars_plus.supported ? 'text-green-300' : 'text-amber-300'
+                      }`}>
+                        {zoomTestResult.webinars_plus.supported
+                          ? `Zoom Webinars Plus: Ready (${zoomTestResult.webinars_plus.hubs_count} active hub${zoomTestResult.webinars_plus.hubs_count === 1 ? '' : 's'})`
+                          : 'Zoom Webinars Plus: Additional scopes required'}
+                      </p>
+                      <p className="text-xs text-slate-400 mt-0.5">
+                        {zoomTestResult.webinars_plus.message}
+                      </p>
+                      {!zoomTestResult.webinars_plus.supported && zoomTestResult.webinars_plus.missing_scopes?.length > 0 && (
+                        <p className="text-[11px] text-amber-200/80 mt-1 font-mono break-all">
+                          Required scopes: {zoomTestResult.webinars_plus.missing_scopes.join(', ')}
+                        </p>
+                      )}
+                    </div>
+                  )}
                 </div>
               )}
 

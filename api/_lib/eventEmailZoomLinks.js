@@ -1,8 +1,15 @@
 import { getZoomAccessTokenForTenant } from './zoomClient.js';
 import { readZoomRegistration, zoomRequest } from './zoomRegistration.js';
+import {
+  isWebinarsPlusWebinar,
+  listZoomWebinarsPlusTickets,
+  personalisedZoomWebinarsPlusUrl,
+} from './zoomWebinarsPlus.js';
 import { buildAgendaScheduleHtml } from './trainingAgenda.js';
 
 export function personalisedZoomUrl(value) {
+  const wp = personalisedZoomWebinarsPlusUrl(value);
+  if (wp) return wp;
   try {
     const url = new URL(value);
     if (url.protocol !== 'https:' || !/(^|\.)zoom\.(us|com)$/.test(url.hostname)
@@ -14,7 +21,13 @@ export function personalisedZoomUrl(value) {
 
 // Request-local cache only. Never cache a recipient's URL across deliveries.
 // These are strictly reads: previews and reminders cannot register attendees.
-export function createEventEmailZoomResolver(db, tenantId, email, { sample = false, getToken = getZoomAccessTokenForTenant, readSettings = readZoomRegistration, request = zoomRequest } = {}) {
+export function createEventEmailZoomResolver(db, tenantId, email, {
+  sample = false,
+  getToken = getZoomAccessTokenForTenant,
+  readSettings = readZoomRegistration,
+  request = zoomRequest,
+  listWebinarsPlusTickets = listZoomWebinarsPlusTickets,
+} = {}) {
   const cache = new Map();
   return async function resolve(target) {
     const webinar = Boolean(target?.zoom_webinar_id);
@@ -27,10 +40,19 @@ export function createEventEmailZoomResolver(db, tenantId, email, { sample = fal
     if (!cache.has(key)) cache.set(key, (async () => {
       const column = webinar ? 'zoom_webinar_id' : 'zoom_meeting_id';
       const { data, error } = await db.from(webinar ? 'zoom_webinar' : 'zoom_meeting')
-        .select(column).eq('tenant_id', tenantId).eq('id', localId).maybeSingle();
-      if (error || !data?.[column]) throw new Error('Unable to resolve the event Zoom meeting. Email was not sent.');
-      const id = data[column];
+        .select('*').eq('tenant_id', tenantId).eq('id', localId).maybeSingle();
+      if (error || (!data?.[column] && !data?.zoom_events_event_id)) throw new Error('Unable to resolve the event Zoom meeting. Email was not sent.');
       const token = await getToken(tenantId);
+      if (webinar && isWebinarsPlusWebinar(data)) {
+        const normalized = String(email || '').trim().toLowerCase();
+        if (!normalized) throw new Error('A confirmed attendee email is required for the personalised Zoom link.');
+        const tickets = await listWebinarsPlusTickets(token, data.zoom_events_event_id);
+        const match = tickets.get(normalized);
+        const url = match ? personalisedZoomUrl(match.join_url) : null;
+        if (!url) throw new Error('No unique approved personalised Zoom Webinars Plus link is available for this attendee. Check their Zoom Webinars Plus ticket, then retry. The general event link has not been used.');
+        return url;
+      }
+      const id = data[column];
       const settings = await readSettings(token, kind, id);
       if (!settings.registration_required) return settings.join_url || '';
       const normalized = String(email || '').trim().toLowerCase();

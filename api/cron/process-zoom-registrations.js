@@ -1,7 +1,10 @@
 import { supabase } from '../_lib/database.js';
 import { processZoomJob } from '../_lib/zoomRegistrationJobProcessor.js';
-import { zoomAuthority } from '../_lib/eventZoomRegistration.js';
-import { listZoomRegistrations, registerWithZoom } from '../_lib/zoomRegistration.js';
+import {
+  zoomAuthority,
+  listRegistrationsForAuthority,
+  registerAttendeeForAuthority,
+} from '../_lib/eventZoomRegistration.js';
 import { sendConfirmationEmailsFromTemplate } from '../_lib/eventConfirmationEmail.js';
 
 export default async function handler(req, res) {
@@ -39,17 +42,21 @@ export default async function handler(req, res) {
           return data;
         },
         async register(job, booking) {
-          const { data, error } = await supabase.from(job.target.kind === 'meetings' ? 'zoom_meeting' : 'zoom_webinar')
+          const isMeeting = job.target.kind === 'meetings';
+          const { data, error } = await supabase.from(isMeeting ? 'zoom_meeting' : 'zoom_webinar')
             .select('*').eq('id', job.target.localId).eq('tenant_id', job.tenant_id).single();
-          if (error || !data || String(data[job.target.kind === 'meetings' ? 'zoom_meeting_id' : 'zoom_webinar_id']) !== job.target.providerId) throw new Error('Zoom target is no longer available');
-          const authority = await zoomAuthority(job.tenant_id, data, job.target.kind);
+          const expectedProviderId = isMeeting
+            ? data?.zoom_meeting_id
+            : (job.target.kind === 'webinars_plus' ? data?.zoom_events_event_id : data?.zoom_webinar_id);
+          if (error || !data || String(expectedProviderId) !== job.target.providerId) throw new Error('Zoom target is no longer available');
+          const authority = await zoomAuthority(job.tenant_id, data, isMeeting ? 'meetings' : 'webinars');
           if (!authority.live.registration_required) throw new Error('Registration is now disabled in Zoom');
-          const records = await listZoomRegistrations(authority.token, authority.kind, authority.id);
+          const records = await listRegistrationsForAuthority(authority);
           // Listing a large Zoom target can outlive a lease. Fence again
           // immediately before a provider write, not just at the checkpoint.
           await io.save(job, { lease_until: new Date(Date.now() + 360000).toISOString() });
           if (!await io.targetMatches(job)) throw new Error('Zoom target changed before registration');
-          return registerWithZoom(authority.token, authority.kind, authority.id, {
+          return registerAttendeeForAuthority(authority, {
             email: booking.attendee_email, first_name: booking.attendee_first_name, last_name: booking.attendee_last_name,
           }, records);
         },

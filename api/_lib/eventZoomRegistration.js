@@ -1,6 +1,12 @@
 import { supabase } from './database.js';
 import { getZoomAccessTokenForTenant } from './zoomClient.js';
-import { readZoomRegistration, enableZoomRegistration, listZoomRegistrations } from './zoomRegistration.js';
+import { readZoomRegistration, enableZoomRegistration, listZoomRegistrations, registerWithZoom } from './zoomRegistration.js';
+import {
+  isWebinarsPlusWebinar,
+  readZoomWebinarsPlusRegistration,
+  listZoomWebinarsPlusTickets,
+  registerZoomWebinarsPlusAttendee,
+} from './zoomWebinarsPlus.js';
 
 export async function confirmedZoomBookings(eventId, tenantId) {
   const rows = [];
@@ -24,14 +30,43 @@ export async function confirmedZoomBookings(eventId, tenantId) {
 }
 
 export async function zoomAuthority(tenantId, record, kind, enable = false) {
-  const id = record[kind === 'meetings' ? 'zoom_meeting_id' : 'zoom_webinar_id'];
   const token = await getZoomAccessTokenForTenant(tenantId);
+  if (kind === 'webinars' && isWebinarsPlusWebinar(record)) {
+    const id = record.zoom_events_event_id;
+    const live = await readZoomWebinarsPlusRegistration(token, id);
+    return { token, id, kind: 'webinars_plus', ticketTypeId: record.zoom_events_ticket_type_id || null, live };
+  }
+  const id = record[kind === 'meetings' ? 'zoom_meeting_id' : 'zoom_webinar_id'];
   const live = enable ? await enableZoomRegistration(token, kind, id) : await readZoomRegistration(token, kind, id);
   return { token, id, kind, live };
 }
 
+export async function listRegistrationsForAuthority(authority) {
+  if (authority.kind === 'webinars_plus') {
+    return listZoomWebinarsPlusTickets(authority.token, authority.id);
+  }
+  return listZoomRegistrations(authority.token, authority.kind, authority.id);
+}
+
+export async function registerAttendeeForAuthority(authority, attendee, records) {
+  if (authority.kind === 'webinars_plus') {
+    return registerZoomWebinarsPlusAttendee(authority.token, authority.id, authority.ticketTypeId || null, attendee, records);
+  }
+  return registerWithZoom(authority.token, authority.kind, authority.id, attendee, records);
+}
+
 export async function zoomEvidence(tenantId, record, kind, bookings) {
-  const cached = { topic: record.topic, numericId: String(record[kind === 'meetings' ? 'zoom_meeting_id' : 'zoom_webinar_id']), start_time: record.start_time, timezone: record.timezone, registration_required: record.registration_required };
+  const cachedId = kind === 'meetings'
+    ? record.zoom_meeting_id
+    : (isWebinarsPlusWebinar(record) ? record.zoom_events_event_id : record.zoom_webinar_id);
+  const cached = {
+    topic: record.topic,
+    numericId: String(cachedId || ''),
+    start_time: record.start_time,
+    timezone: record.timezone,
+    registration_required: isWebinarsPlusWebinar(record) ? true : record.registration_required,
+    webinar_mode: isWebinarsPlusWebinar(record) ? 'webinars_plus' : 'standard',
+  };
   try {
     const authority = await zoomAuthority(tenantId, record, kind);
     if (authority.live.registration_required === false) {
@@ -40,7 +75,7 @@ export async function zoomEvidence(tenantId, record, kind, bookings) {
     let counts = null, registrationError = null;
     try {
       if (!Array.isArray(bookings)) return { cached, live: authority.live, counts: null };
-      const records = await listZoomRegistrations(authority.token, kind, authority.id);
+      const records = await listRegistrationsForAuthority(authority);
       counts = { approved: 0, pending: 0, denied: 0, missing: 0, missingEmail: 0 };
       for (const b of bookings) {
         const email = b.attendee_email?.trim().toLowerCase();

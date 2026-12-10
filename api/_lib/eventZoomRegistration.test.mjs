@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { isWebinarsPlusWebinar } from './zoomWebinarsPlus.js';
 
 const source = readFileSync(new URL('./eventZoomRegistration.js', import.meta.url), 'utf8')
   .replace(/import[\s\S]*?from\s+['"][^'"]+['"];?/g, '')
@@ -22,11 +23,12 @@ function helper({ failPage = -1, registrationRequired = true, liveError = false 
       },
     }; return q;
   }};
-  const fns = new Function('supabase', 'console', 'getZoomAccessTokenForTenant', 'readZoomRegistration', 'listZoomRegistrations',
+  const fns = new Function('supabase', 'console', 'getZoomAccessTokenForTenant', 'readZoomRegistration', 'listZoomRegistrations', 'isWebinarsPlusWebinar',
     source + '; return {confirmedZoomBookings, zoomEvidence};')(
       db, {error: (...args) => logs.push(args)}, async()=> 'token',
       async()=>{if(liveError)throw Error('Live unavailable');return {topic:'Live meeting',numericId:'123',registration_required:registrationRequired};},
-      async()=> { throw Error('Registrant lookup must not run without bookings'); });
+      async()=> { throw Error('Registrant lookup must not run without bookings'); },
+      isWebinarsPlusWebinar);
   return {...fns, calls, logs};
 }
 test('real projection preserves email fields, tenant/event/status scopes and stable multi-page reads', async()=>{

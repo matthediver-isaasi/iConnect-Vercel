@@ -1,5 +1,9 @@
+import { safeZoomWebinarsPlusUrl } from './zoomWebinarsPlus.js';
+
 // Provider authority for admin registration operations. Never return host URLs.
 export function safeZoomAttendeeUrl(value) {
+  const wp = safeZoomWebinarsPlusUrl(value);
+  if (wp) return wp;
   try {
     const u = new URL(value);
     if (u.protocol !== 'https:' || !/(^|\.)zoom\.(us|com)$/.test(u.hostname)) return null;

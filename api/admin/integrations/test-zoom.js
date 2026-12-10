@@ -1,6 +1,7 @@
 import { getSessionTenantUser } from '../../_lib/session.js';
 import { supabase } from '../../_lib/database.js';
 import { decryptCredentials } from '../integrations.js';
+import { probeZoomWebinarsPlusCapabilities } from '../../_lib/zoomWebinarsPlus.js';
 
 export default async function handler(req, res) {
   res.setHeader('Access-Control-Allow-Credentials', 'true');
@@ -97,13 +98,21 @@ export default async function handler(req, res) {
       console.log('[Zoom Test] Could not fetch user info (non-critical):', e.message);
     }
 
+    let webinars_plus = null;
+    try {
+      webinars_plus = await probeZoomWebinarsPlusCapabilities(tokenData.access_token);
+    } catch (e) {
+      console.log('[Zoom Test] Webinars Plus scope check failed (non-critical):', e.message);
+    }
+
     console.log('[Zoom Test] Success for tenant:', tenantId);
 
     res.json({ 
       success: true, 
       message: 'Zoom connection successful!',
       account_email: account_email || 'N/A',
-      account_type: account_type || 'Unknown'
+      account_type: account_type || 'Unknown',
+      webinars_plus
     });
   } catch (error) {
     console.error('[Zoom Test] Error:', error);

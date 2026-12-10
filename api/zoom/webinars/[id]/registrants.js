@@ -1,5 +1,10 @@
 import { supabase } from '../../../_lib/database.js';
 import { getZoomAccessToken, getTenantIdFromSession } from '../../../_lib/zoomClient.js';
+import {
+  isWebinarsPlusWebinar,
+  listZoomWebinarsPlusTickets,
+  registerZoomWebinarsPlusAttendee,
+} from '../../../_lib/zoomWebinarsPlus.js';
 
 export default async function handler(req, res) {
   res.setHeader('Access-Control-Allow-Origin', '*');
@@ -26,7 +31,7 @@ export default async function handler(req, res) {
     try {
       const { data: webinar, error: webinarError } = await supabase
         .from('zoom_webinar')
-        .select('zoom_webinar_id, registration_required')
+        .select('*')
         .eq('id', id)
         .eq('tenant_id', tenantId)
         .single();
@@ -36,6 +41,16 @@ export default async function handler(req, res) {
           return res.status(404).json({ error: 'Webinar not found' });
         }
         return res.status(500).json({ error: webinarError.message });
+      }
+      
+      if (isWebinarsPlusWebinar(webinar)) {
+        if (!webinar.zoom_events_event_id) {
+          return res.json({ registrants: [], total_records: 0 });
+        }
+        const accessToken = await getZoomAccessToken(req);
+        const ticketMap = await listZoomWebinarsPlusTickets(accessToken, webinar.zoom_events_event_id);
+        const registrants = [...ticketMap.values()];
+        return res.json({ registrants, total_records: registrants.length });
       }
       
       if (!webinar.registration_required || !webinar.zoom_webinar_id) {
@@ -83,7 +98,7 @@ export default async function handler(req, res) {
       
       const { data: webinar, error: fetchError } = await supabase
         .from('zoom_webinar')
-        .select('zoom_webinar_id, registration_required, status, start_time')
+        .select('*')
         .eq('id', id)
         .eq('tenant_id', tenantId)
         .single();
@@ -99,6 +114,34 @@ export default async function handler(req, res) {
       
       if (new Date(webinar.start_time) <= new Date()) {
         return res.status(400).json({ error: 'Can only add registrants to upcoming webinars' });
+      }
+
+      if (isWebinarsPlusWebinar(webinar)) {
+        if (!webinar.zoom_events_event_id) {
+          return res.status(400).json({ error: 'Webinars Plus event is not synced with Zoom' });
+        }
+        const token = await getZoomAccessToken(req);
+        const existingTickets = await listZoomWebinarsPlusTickets(token, webinar.zoom_events_event_id);
+        const reg = await registerZoomWebinarsPlusAttendee(
+          token,
+          webinar.zoom_events_event_id,
+          webinar.zoom_events_ticket_type_id || null,
+          { first_name, last_name, email },
+          existingTickets,
+        );
+        if (!reg.success) {
+          return res.status(400).json({ error: reg.error || 'Failed to register attendee in Zoom Webinars Plus' });
+        }
+        return res.json({
+          id: reg.ticket_id,
+          registrant_id: reg.ticket_id,
+          join_url: reg.join_url,
+          first_name,
+          last_name,
+          email,
+          status: 'approved',
+          already_registered: Boolean(reg.already_registered),
+        });
       }
       
       if (!webinar.registration_required) {

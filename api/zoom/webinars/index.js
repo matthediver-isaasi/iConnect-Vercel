@@ -1,5 +1,7 @@
 import { supabase } from '../../_lib/database.js';
 import { getZoomAccessToken, getTenantIdFromSession } from '../../_lib/zoomClient.js';
+import { getTenantContext, hasAdminAccess } from '../../_lib/tenantContext.js';
+import { createZoomWebinarsPlusEvent } from '../../_lib/zoomWebinarsPlus.js';
 import { fromZonedTime } from 'date-fns-tz';
 import { isValidWebinarDuration, WEBINAR_DURATION_ERROR } from '../../../shared/zoomWebinarDuration.js';
 
@@ -74,7 +76,9 @@ export default async function handler(req, res, deps = {}) {
         registration_required = false,
         host_id,
         panelists = [],
-        created_by_member_id
+        created_by_member_id,
+        webinar_mode = 'standard',
+        hub_id,
       } = req.body;
       
       if (!topic || !start_time) {
@@ -82,6 +86,71 @@ export default async function handler(req, res, deps = {}) {
       }
       if (!isValidWebinarDuration(duration_minutes)) {
         return res.status(400).json({ error: WEBINAR_DURATION_ERROR });
+      }
+      if (!['standard', 'webinars_plus'].includes(webinar_mode)) {
+        return res.status(400).json({ error: 'Invalid webinar_mode. Expected standard or webinars_plus.' });
+      }
+
+      if (webinar_mode === 'webinars_plus') {
+        const checkAdmin = deps.hasAdminAccess || hasAdminAccess;
+        const getCtx = deps.getTenantContext || getTenantContext;
+        if (!deps.skipAdminCheck) {
+          const ctx = await getCtx(req);
+          if (!ctx?.isAuthenticated || !await checkAdmin(ctx)) {
+            return res.status(403).json({ error: 'Admin access required to create Zoom Webinars Plus events' });
+          }
+        }
+        if (!hub_id) {
+          return res.status(400).json({ error: 'A Zoom Events Hub (hub_id) is required for Zoom Webinars Plus' });
+        }
+
+        const token = await tokenFor(req);
+        const utcStartTime = convertLocalTimeToUTC(start_time, timezone);
+        const wpEvent = await createZoomWebinarsPlusEvent(token, {
+          hubId: hub_id,
+          topic,
+          description: agenda || topic,
+          startTimeUtc: utcStartTime,
+          durationMinutes: duration_minutes,
+          timezone,
+        }, { fetchZoom });
+
+        const { data: webinar, error: dbError } = await db
+          .from('zoom_webinar')
+          .insert({
+            tenant_id: tenantId,
+            topic,
+            agenda,
+            start_time: utcStartTime,
+            duration_minutes,
+            timezone,
+            registration_required: true,
+            zoom_webinar_id: wpEvent.numericWebinarId || wpEvent.eventId,
+            zoom_host_id: host_id || null,
+            join_url: wpEvent.eventUrl,
+            registration_url: wpEvent.eventUrl,
+            status: 'scheduled',
+            created_by_member_id,
+            webinar_mode: 'webinars_plus',
+            zoom_events_event_id: wpEvent.eventId,
+            zoom_events_hub_id: wpEvent.hubId,
+            zoom_events_ticket_type_id: wpEvent.ticketTypeId,
+            zoom_events_status: wpEvent.status,
+          })
+          .select()
+          .single();
+
+        if (dbError) {
+          console.error('[Zoom] DB save error (Webinars Plus):', dbError);
+          if (dbError.code === '42703') {
+            return res.status(503).json({
+              error: 'Zoom Webinars Plus database columns are not installed yet. Apply the Zoom Webinars Plus migration before saving Webinars Plus events.',
+            });
+          }
+          return res.status(500).json({ error: 'Webinars Plus event created on Zoom but failed to save locally' });
+        }
+
+        return res.json({ success: true, webinar });
       }
       
       const token = await tokenFor(req);

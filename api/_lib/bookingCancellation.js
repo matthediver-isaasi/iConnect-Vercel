@@ -233,8 +233,8 @@ export async function cancelBooking({
             .single();
           if (ev) {
             const webinar = await resolveEventZoomWebinar(ev);
-            if (webinar?.zoom_webinar_id && booking.attendee_email) {
-              await cancelZoomRegistrant(tenantId, webinar.zoom_webinar_id, booking.attendee_email);
+            if ((webinar?.zoom_webinar_id || webinar?.zoom_events_event_id) && booking.attendee_email) {
+              await cancelZoomRegistrant(tenantId, webinar.zoom_webinar_id, booking.attendee_email, webinar);
             }
           }
         } catch (err) {

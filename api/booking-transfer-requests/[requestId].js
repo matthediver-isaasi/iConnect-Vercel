@@ -255,8 +255,8 @@ export default async function handler(req, res) {
       } else if (eventData) {
         try {
           const webinar = await resolveEventZoomWebinar(eventData);
-          if (webinar && webinar.zoom_webinar_id) {
-            await cancelZoomRegistrant(tenantId, webinar.zoom_webinar_id, originalAttendeeEmail).catch(err => {
+          if (webinar && (webinar.zoom_webinar_id || webinar.zoom_events_event_id)) {
+            await cancelZoomRegistrant(tenantId, webinar.zoom_webinar_id, originalAttendeeEmail, webinar).catch(err => {
               console.error(`[TransferRequest] Zoom cancel registrant error (non-blocking):`, err.message);
             });
 

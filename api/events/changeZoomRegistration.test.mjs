@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { validZoomConfirmationOperation } from '../_lib/zoomConfirmationDelivery.js';
+import { isWebinarsPlusWebinar } from '../_lib/zoomWebinarsPlus.js';
 const source = readFileSync(new URL('./[id]/change-zoom.js', import.meta.url),'utf8')
   .replace(/import[\s\S]*?from\s+['"][^'"]+['"];?/g,'').replace('export default async function handler','return async function handler');
 const helperSource = readFileSync(new URL('../_lib/eventZoomRegistration.js', import.meta.url),'utf8')
@@ -13,10 +14,10 @@ async function run({enabled=true,admin=true,lookupFailure=false,registerOutcome=
     for(const op of ['select','eq','single','maybeSingle','update','order','range']) chain[op]=(...args)=>{if(op==='update'){update=true;writes.push([table,args[0]]);}if(op==='eq')filters.push(args);return chain;};return chain;}};
   const realBookings = new Function('supabase', helperSource+'; return confirmedZoomBookings;')(db);
   let cancels=0,emails=0,authorities=0,registrations=0;
-  const realEvidence = new Function('getZoomAccessTokenForTenant','readZoomRegistration','listZoomRegistrations',
+  const realEvidence = new Function('getZoomAccessTokenForTenant','readZoomRegistration','listZoomRegistrations','isWebinarsPlusWebinar',
     helperSource+'; return zoomEvidence;')(
-      async()=> 't', async()=>({topic:'Live meeting',numericId:'123',registration_required:enabled}), async()=>new Map());
-  const handler = new Function('validZoomConfirmationOperation','deliverZoomConfirmation','supabase','getTenantContext','hasAdminAccess','cancelZoomRegistrant','cancelZoomMeetingRegistrant','confirmedZoomBookings','zoomAuthority','zoomEvidence','listZoomRegistrations','registerWithZoom','sendConfirmationEmailsFromTemplate',source)(
+      async()=> 't', async()=>({topic:'Live meeting',numericId:'123',registration_required:enabled}), async()=>new Map(), isWebinarsPlusWebinar);
+  const handler = new Function('validZoomConfirmationOperation','deliverZoomConfirmation','supabase','getTenantContext','hasAdminAccess','cancelZoomRegistrant','cancelZoomMeetingRegistrant','confirmedZoomBookings','zoomAuthority','zoomEvidence','listRegistrationsForAuthority','registerAttendeeForAuthority','sendConfirmationEmailsFromTemplate',source)(
     validZoomConfirmationOperation, async (_db, _identity, send) => send(),
     db,async()=>({isAuthenticated:true,tenantId:'tenant'}),async()=>admin,async()=>{cancels++;return false;},async()=>{cancels++;return false;},
     realBookings,

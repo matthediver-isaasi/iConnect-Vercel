@@ -386,11 +386,11 @@ async function processGroupCancellation(requests, tenantId, reversalOptions = {}
 
           if (eventForZoom) {
             const webinar = await resolveEventZoomWebinar(eventForZoom);
-            if (webinar && webinar.zoom_webinar_id) {
+            if (webinar && (webinar.zoom_webinar_id || webinar.zoom_events_event_id)) {
               for (const booking of newlyCancelledBookings) {
                 if (booking.attendee_email) {
                   try {
-                    await cancelZoomRegistrant(tenantId, webinar.zoom_webinar_id, booking.attendee_email);
+                    await cancelZoomRegistrant(tenantId, webinar.zoom_webinar_id, booking.attendee_email, webinar);
                     console.log(`[GroupApproval] Zoom registrant cancelled for ${booking.attendee_email}`);
                   } catch (zoomErr) {
                     console.error(`[GroupApproval] Zoom cancellation error for ${booking.attendee_email} (non-blocking):`, zoomErr.message);

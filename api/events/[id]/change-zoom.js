@@ -4,8 +4,13 @@ import {
   cancelZoomRegistrant,
   cancelZoomMeetingRegistrant,
 } from '../../_lib/zoomClient.js';
-import { confirmedZoomBookings, zoomAuthority, zoomEvidence } from '../../_lib/eventZoomRegistration.js';
-import { listZoomRegistrations, registerWithZoom } from '../../_lib/zoomRegistration.js';
+import {
+  confirmedZoomBookings,
+  zoomAuthority,
+  zoomEvidence,
+  listRegistrationsForAuthority,
+  registerAttendeeForAuthority,
+} from '../../_lib/eventZoomRegistration.js';
 import { sendConfirmationEmailsFromTemplate } from '../../_lib/eventConfirmationEmail.js';
 import { enqueueZoomJob, latestZoomJob } from '../../_lib/zoomRegistrationJobs.js';
 import { syncAttachedWebinarSpeakers } from '../../_lib/zoomSpeakerSyncService.js';
@@ -14,10 +19,9 @@ import { deliverZoomConfirmation, validZoomConfirmationOperation } from '../../_
 
 async function loadZoomRecord(table, pkId, tenantId) {
   if (!pkId) return null;
-  const idCol = table === 'zoom_webinar' ? 'zoom_webinar_id' : 'zoom_meeting_id';
   const { data, error } = await supabase
     .from(table)
-    .select(`id, ${idCol}, registration_required, tenant_id, topic, start_time, duration_minutes, timezone`)
+    .select('*')
     .eq('id', pkId).eq('tenant_id', tenantId).maybeSingle();
   if (error) {
     // Surface DB errors (e.g. missing column) as a real error instead of
@@ -131,7 +135,7 @@ export default async function handler(req, res) {
         return res.status(409).json({ code: 'REGISTRATION_DISABLED', error: 'Registration is disabled in Zoom. Confirm enabling registration or attach without registering attendees.' });
       }
       if (!background && (registerNew || (resendConfirmations && authority.live.registration_required))) {
-        registrants = await listZoomRegistrations(authority.token, authority.kind, authority.id);
+        registrants = await listRegistrationsForAuthority(authority);
       }
       const { error } = await supabase.from(newMeeting ? 'zoom_meeting' : 'zoom_webinar')
         .update({ registration_required: authority.live.registration_required }).eq('id', (newMeeting || newWebinar).id).eq('tenant_id', tenantId);
@@ -201,8 +205,8 @@ export default async function handler(req, res) {
 
       if (cancelOld && !sameTarget) {
         try {
-          if (priorWebinar?.zoom_webinar_id) {
-            if (!await cancelZoomRegistrant(tenantId, priorWebinar.zoom_webinar_id, b.attendee_email)) throw new Error('Zoom cancellation failed');
+          if (priorWebinar?.zoom_webinar_id || priorWebinar?.zoom_events_event_id) {
+            if (!await cancelZoomRegistrant(tenantId, priorWebinar.zoom_webinar_id, b.attendee_email, priorWebinar)) throw new Error('Zoom cancellation failed');
             summary.cancelled += 1;
           } else if (priorMeeting?.zoom_meeting_id) {
             if (!await cancelZoomMeetingRegistrant(tenantId, priorMeeting.zoom_meeting_id, b.attendee_email)) throw new Error('Zoom cancellation failed');
@@ -217,7 +221,7 @@ export default async function handler(req, res) {
       if (registerNew) {
         try {
           if (authority) {
-            const r = await registerWithZoom(authority.token, authority.kind, authority.id, attendee, registrants);
+            const r = await registerAttendeeForAuthority(authority, attendee, registrants);
             const key = r.outcome === 'new' ? 'registered' : r.outcome === 'missing_email' ? 'missingEmail' : r.outcome;
             summary[key in summary ? key : 'failed']++;
             personalizedJoinUrl = r.join_url || null;

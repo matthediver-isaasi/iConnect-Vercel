@@ -2,6 +2,12 @@ import { supabase } from './database.js';
 import { getSessionMember, getSessionTenantUser } from './session.js';
 import crypto from 'crypto';
 import { readZoomRegistration, listZoomRegistrations, registerWithZoom } from './zoomRegistration.js';
+import {
+  isWebinarsPlusWebinar,
+  listZoomWebinarsPlusTickets,
+  registerZoomWebinarsPlusAttendee,
+  cancelZoomWebinarsPlusAttendee,
+} from './zoomWebinarsPlus.js';
 
 const ENCRYPTION_KEY = process.env.INTEGRATION_ENCRYPTION_KEY || process.env.SESSION_SECRET;
 
@@ -201,17 +207,22 @@ export async function deleteZoomMeeting(tenantId, meetingId) {
   }
 }
 
-export async function cancelZoomRegistrant(tenantId, zoomWebinarId, email) {
-  if (!zoomWebinarId || !email) return false;
+export async function cancelZoomRegistrant(tenantId, zoomWebinarId, email, webinar = null, deps = {}) {
+  if ((!zoomWebinarId && !webinar?.zoom_events_event_id) || !email) return false;
+  const tokenFor = deps.getZoomAccessTokenForTenant || getZoomAccessTokenForTenant;
+  const fetchZoom = deps.fetchZoom || fetch;
   try {
-    const token = await getZoomAccessTokenForTenant(tenantId);
+    const token = await tokenFor(tenantId);
+    if (isWebinarsPlusWebinar(webinar)) {
+      return cancelZoomWebinarsPlusAttendee(token, webinar.zoom_events_event_id, email, { fetchZoom });
+    }
     const normalizedEmail = email.toLowerCase();
 
     let registrant = null;
     let nextPageToken = '';
     do {
       const url = `https://api.zoom.us/v2/webinars/${zoomWebinarId}/registrants?page_size=300${nextPageToken ? `&next_page_token=${nextPageToken}` : ''}`;
-      const listRes = await fetch(url, {
+      const listRes = await fetchZoom(url, {
         headers: { 'Authorization': `Bearer ${token}` }
       });
 
@@ -232,7 +243,7 @@ export async function cancelZoomRegistrant(tenantId, zoomWebinarId, email) {
       return true;
     }
 
-    const response = await fetch(
+    const response = await fetchZoom(
       `https://api.zoom.us/v2/webinars/${zoomWebinarId}/registrants/status`,
       {
         method: 'PUT',
@@ -261,6 +272,23 @@ export async function cancelZoomRegistrant(tenantId, zoomWebinarId, email) {
 }
 
 export async function registerZoomWebinarAttendee(tenantId, webinar, attendee) {
+  if (isWebinarsPlusWebinar(webinar)) {
+    try {
+      if (!webinar?.zoom_events_event_id) return { success: false, outcome: 'failed', error: 'Webinars Plus event not synced with Zoom' };
+      if (!attendee?.email?.trim()) return { success: false, outcome: 'missing_email', error: 'Missing attendee email' };
+      const token = await getZoomAccessTokenForTenant(tenantId);
+      const records = await listZoomWebinarsPlusTickets(token, webinar.zoom_events_event_id);
+      return await registerZoomWebinarsPlusAttendee(
+        token,
+        webinar.zoom_events_event_id,
+        webinar.zoom_events_ticket_type_id || null,
+        attendee,
+        records,
+      );
+    } catch (err) {
+      return { success: false, outcome: 'failed', error: err.message };
+    }
+  }
   return registerVerifiedAttendee(tenantId, 'webinars', webinar.zoom_webinar_id, attendee);
 }
 

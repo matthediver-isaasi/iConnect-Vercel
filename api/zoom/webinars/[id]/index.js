@@ -1,5 +1,10 @@
 import { supabase } from '../../../_lib/database.js';
 import { getZoomAccessToken, getTenantIdFromSession } from '../../../_lib/zoomClient.js';
+import {
+  isWebinarsPlusWebinar,
+  updateZoomWebinarsPlusEvent,
+  cancelOrDeleteZoomWebinarsPlusEvent,
+} from '../../../_lib/zoomWebinarsPlus.js';
 import { fromZonedTime } from 'date-fns-tz';
 import { isValidWebinarDuration, WEBINAR_DURATION_ERROR } from '../../../../shared/zoomWebinarDuration.js';
 
@@ -73,7 +78,7 @@ export default async function handler(req, res, deps = {}) {
       
       const { data: existing, error: fetchError } = await db
         .from('zoom_webinar')
-        .select('zoom_webinar_id, timezone')
+        .select('*')
         .eq('id', id)
         .eq('tenant_id', tenantId)
         .single();
@@ -85,29 +90,44 @@ export default async function handler(req, res, deps = {}) {
       if (updates.topic || updates.start_time || updates.duration_minutes || updates.agenda || updates.timezone) {
         const token = await tokenFor(req);
         
-        const zoomUpdates = {};
-        if (updates.topic) zoomUpdates.topic = updates.topic;
-        if (updates.start_time) zoomUpdates.start_time = updates.start_time;
-        if (updates.duration_minutes) zoomUpdates.duration = updates.duration_minutes;
-        if (updates.agenda) zoomUpdates.agenda = updates.agenda;
-        if (updates.timezone) zoomUpdates.timezone = updates.timezone;
-        
-        const zoomResponse = await fetchZoom(
-          `https://api.zoom.us/v2/webinars/${existing.zoom_webinar_id}`,
-          {
-            method: 'PATCH',
-            headers: {
-              'Authorization': `Bearer ${token}`,
-              'Content-Type': 'application/json'
-            },
-            body: JSON.stringify(zoomUpdates)
+        if (isWebinarsPlusWebinar(existing)) {
+          const effectiveTz = updates.timezone || existing.timezone || 'Europe/London';
+          const effectiveStartUtc = updates.start_time
+            ? convertLocalTimeToUTC(updates.start_time, effectiveTz)
+            : existing.start_time;
+          const effectiveDuration = updates.duration_minutes || existing.duration_minutes || 60;
+          await updateZoomWebinarsPlusEvent(token, existing.zoom_events_event_id, {
+            topic: updates.topic,
+            description: updates.agenda,
+            startTimeUtc: effectiveStartUtc,
+            durationMinutes: effectiveDuration,
+            timezone: effectiveTz,
+          }, { fetchZoom });
+        } else {
+          const zoomUpdates = {};
+          if (updates.topic) zoomUpdates.topic = updates.topic;
+          if (updates.start_time) zoomUpdates.start_time = updates.start_time;
+          if (updates.duration_minutes) zoomUpdates.duration = updates.duration_minutes;
+          if (updates.agenda) zoomUpdates.agenda = updates.agenda;
+          if (updates.timezone) zoomUpdates.timezone = updates.timezone;
+          
+          const zoomResponse = await fetchZoom(
+            `https://api.zoom.us/v2/webinars/${existing.zoom_webinar_id}`,
+            {
+              method: 'PATCH',
+              headers: {
+                'Authorization': `Bearer ${token}`,
+                'Content-Type': 'application/json'
+              },
+              body: JSON.stringify(zoomUpdates)
+            }
+          );
+          
+          if (!zoomResponse.ok && zoomResponse.status !== 204) {
+            const errorText = await zoomResponse.text();
+            console.error('[Zoom] Update webinar error:', errorText);
+            return res.status(zoomResponse.status).json({ error: 'Failed to update Zoom webinar' });
           }
-        );
-        
-        if (!zoomResponse.ok && zoomResponse.status !== 204) {
-          const errorText = await zoomResponse.text();
-          console.error('[Zoom] Update webinar error:', errorText);
-          return res.status(zoomResponse.status).json({ error: 'Failed to update Zoom webinar' });
         }
       }
       
@@ -145,7 +165,7 @@ export default async function handler(req, res, deps = {}) {
       
       const { data: webinar, error: fetchError } = await db
         .from('zoom_webinar')
-        .select('zoom_webinar_id')
+        .select('*')
         .eq('id', id)
         .eq('tenant_id', tenantId)
         .single();
@@ -154,23 +174,27 @@ export default async function handler(req, res, deps = {}) {
         return res.status(404).json({ error: 'Webinar not found' });
       }
       
-      if (deleteFromZoom === 'true' && webinar.zoom_webinar_id) {
+      if (deleteFromZoom === 'true' && (webinar.zoom_events_event_id || webinar.zoom_webinar_id)) {
         const token = await tokenFor(req);
         
-        const zoomResponse = await fetchZoom(
-          `https://api.zoom.us/v2/webinars/${webinar.zoom_webinar_id}`,
-          {
-            method: 'DELETE',
-            headers: {
-              'Authorization': `Bearer ${token}`
+        if (isWebinarsPlusWebinar(webinar)) {
+          await cancelOrDeleteZoomWebinarsPlusEvent(token, webinar.zoom_events_event_id, {}, { fetchZoom });
+        } else {
+          const zoomResponse = await fetchZoom(
+            `https://api.zoom.us/v2/webinars/${webinar.zoom_webinar_id}`,
+            {
+              method: 'DELETE',
+              headers: {
+                'Authorization': `Bearer ${token}`
+              }
             }
+          );
+          
+          if (!zoomResponse.ok && zoomResponse.status !== 204 && zoomResponse.status !== 404) {
+            const errorText = await zoomResponse.text();
+            console.error('[Zoom] Delete webinar error:', errorText);
+            return res.status(zoomResponse.status).json({ error: 'Failed to delete from Zoom' });
           }
-        );
-        
-        if (!zoomResponse.ok && zoomResponse.status !== 204 && zoomResponse.status !== 404) {
-          const errorText = await zoomResponse.text();
-          console.error('[Zoom] Delete webinar error:', errorText);
-          return res.status(zoomResponse.status).json({ error: 'Failed to delete from Zoom' });
         }
       }
       
