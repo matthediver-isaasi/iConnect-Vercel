@@ -294,6 +294,11 @@ import InstalledFonts from "./InstalledFonts";
 
 const PortalMenuManagement = lazy(() => import("./PortalMenuManagement"));
 const CPDCertificateTemplates = lazy(() => import("./CPDCertificateTemplates"));
+const LearningOverview = lazy(() => import("./learning/LearningOverview"));
+const LearningCourses = lazy(() => import("./learning/LearningCourses"));
+const LearningCourseEditor = lazy(() => import("./learning/LearningCourseEditor"));
+const LearningLearners = lazy(() => import("./learning/LearningLearners"));
+const LearningSettings = lazy(() => import("./learning/LearningSettings"));
 const BadgeTemplates = lazy(() => import("./BadgeTemplates"));
 const PrintStations = lazy(() => import("./PrintStations"));
 
@@ -817,6 +822,11 @@ const PAGES = {
     
     PortalMenuManagement: PortalMenuManagement,
     CPDCertificateTemplates: CPDCertificateTemplates,
+    LearningOverview: LearningOverview,
+    LearningCourses: LearningCourses,
+    LearningCourseEditor: LearningCourseEditor,
+    LearningLearners: LearningLearners,
+    LearningSettings: LearningSettings,
     BadgeTemplates: BadgeTemplates,
     PrintStations: PrintStations,
     
@@ -931,6 +941,14 @@ function _getCurrentPage(url, quoteNaming) {
     if (urlParts[0]?.toLowerCase() === 'article-preview') return 'ArticlePreview';
     if (urlParts[0]?.toLowerCase() === 'shared-reports') return 'SharedCustomObjectReport';
     if (urlParts[0]?.toLowerCase() === 'internal-reports') return 'InternalReport';
+    if (urlParts[0]?.toLowerCase() === 'learning') {
+        const learningSection = urlParts[1]?.toLowerCase() || 'overview';
+        if (learningSection === 'courses' && urlParts[2]) return 'LearningCourseEditor';
+        if (learningSection === 'courses') return 'LearningCourses';
+        if (learningSection === 'learners') return 'LearningLearners';
+        if (learningSection === 'settings') return 'LearningSettings';
+        return 'LearningOverview';
+    }
     if (urlParts[0]?.toLowerCase() === 'sales') {
         const salesPage = urlParts[1]?.toLowerCase() || 'dashboard';
         const salesPages = {
@@ -1434,6 +1452,12 @@ function PagesContent() {
                 <Route path="/PortalMenuManagement" element={<PortalMenuManagement />} />
                 <Route path="/CPDCertificateTemplates" element={<CPDCertificateTemplates />} />
                 <Route path="/CPDCertificateTemplates/:templateId" element={<CPDCertificateTemplates />} />
+                <Route path="/learning" element={<Navigate to="/learning/overview" replace />} />
+                <Route path="/learning/overview" element={<LearningOverview />} />
+                <Route path="/learning/courses" element={<LearningCourses />} />
+                <Route path="/learning/courses/:courseId" element={<LearningCourseEditor />} />
+                <Route path="/learning/learners" element={<LearningLearners />} />
+                <Route path="/learning/settings" element={<LearningSettings />} />
                 <Route path="/BadgeTemplates" element={<BadgeTemplates />} />
                 <Route path="/BadgeTemplates/:templateId" element={<BadgeTemplates />} />
                 <Route path="/PrintStations" element={<PrintStations />} />

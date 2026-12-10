@@ -679,6 +679,48 @@ export const ROLE_ACCESS_MAP: Module[] = [
     ]
   },
   {
+    id: "learning",
+    label: "Learning",
+    icon: "GraduationCap",
+    pages: [
+      {
+        id: "learning.overview",
+        label: "Learning Overview"
+      },
+      {
+        id: "learning.courses",
+        label: "Courses",
+        features: [
+          { id: "learning.courses.manage", label: "Create, Edit & Publish Courses" },
+          { id: "learning.courses.archive", label: "Archive & Delete Courses" }
+        ]
+      },
+      {
+        id: "learning.learners",
+        label: "Learners"
+      },
+      {
+        id: "learning.assessments",
+        label: "Assessment Marking",
+        features: [
+          { id: "learning.assessments.mark", label: "Mark Learner Assessments & Assignments" }
+        ]
+      },
+      {
+        id: "learning.settings",
+        label: "Learning Settings"
+      },
+      {
+        id: "learning.catalogue",
+        label: "Course Catalogue (Member Access)"
+      },
+      {
+        id: "learning.my-learning",
+        label: "My Learning (Member Access)"
+      }
+    ]
+  },
+  {
     id: "cpd",
     label: "CPD",
     icon: "Award",

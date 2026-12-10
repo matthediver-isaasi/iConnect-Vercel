@@ -7,6 +7,7 @@
     "node": "24.x"
   },
   "scripts": {
+    "test:lms-core": "node scripts/run-isolated-tests.mjs --allow-local-postgres node --test --test-concurrency=1 api/_lib/lmsService.test.mjs api/_lib/lmsCore.postgres.test.mjs && node --test --import tsx client/src/lib/roleAccessMap.test.ts",
     "test:mux-video": "node scripts/run-isolated-tests.mjs --allow-local-postgres node --test --test-concurrency=1 api/_lib/muxVideoService.test.mjs api/_lib/muxVideoService.postgres.test.mjs",
     "test:member-meetings": "node scripts/run-isolated-tests.mjs --allow-local-postgres node --test --test-concurrency=1 api/_lib/memberMeetings.test.mjs api/_lib/memberMeetings.postgres.test.mjs",
     "test:member-meetings:browser": "node --test tests/member-meetings.browser.test.mjs",

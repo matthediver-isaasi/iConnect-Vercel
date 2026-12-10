@@ -115,7 +115,7 @@ async function parseMultipartForm(req) {
  * Determine which bucket to use based on upload type
  */
 function getBucketForType(uploadType) {
-  const privateTypes = ['form-submission', 'attachment', 'document', 'private'];
+  const privateTypes = ['form-submission', 'attachment', 'document', 'private', 'lms-pdf', 'lms-resource', 'lms-audio'];
   if (privateTypes.includes(uploadType)) {
     return BUCKETS.PRIVATE;
   }
@@ -189,6 +189,16 @@ function buildStoragePath(tenantId, uploadType, entityId, fileName) {
       return `${tenantId}/forum/${entityId || 'general'}/${uniqueId}-${sanitizedName}`;
     case 'gallery-photo':
       return `${tenantId}/galleries/${entityId || 'general'}/${uniqueId}-${sanitizedName}`;
+    case 'lms-banner':
+      return `${tenantId}/lms/banners/${entityId || 'general'}/${uniqueId}-${sanitizedName}`;
+    case 'lms-image':
+      return `${tenantId}/lms/images/${entityId || 'general'}/${uniqueId}-${sanitizedName}`;
+    case 'lms-pdf':
+      return `${tenantId}/lms/pdfs/${entityId || 'general'}/${uniqueId}-${sanitizedName}`;
+    case 'lms-resource':
+      return `${tenantId}/lms/resources/${entityId || 'general'}/${uniqueId}-${sanitizedName}`;
+    case 'lms-audio':
+      return `${tenantId}/lms/audio/${entityId || 'general'}/${uniqueId}-${sanitizedName}`;
     default:
       return `${tenantId}/uploads/${uniqueId}-${sanitizedName}`;
   }
