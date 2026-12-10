@@ -63,7 +63,7 @@ function sanitizeFileName(name) {
  * Determine which bucket to use based on upload type
  */
 function getBucketForType(uploadType) {
-  const privateTypes = ['form-submission', 'attachment', 'document', 'opportunity-document', 'awards-certificate-template', 'private'];
+  const privateTypes = ['form-submission', 'attachment', 'document', 'opportunity-document', 'awards-certificate-template', 'lms-submission', 'private'];
   if (privateTypes.includes(uploadType)) {
     return BUCKETS.PRIVATE;
   }
@@ -71,12 +71,12 @@ function getBucketForType(uploadType) {
 }
 
 /**
- * Opportunity documents can contain commercially sensitive material. Unlike
- * other upload types, callers must never be able to opt these into a public
- * bucket with `isPrivate: false`.
+ * Opportunity documents and LMS learner submissions can contain sensitive
+ * material. Unlike other upload types, callers must never be able to opt these
+ * into a public bucket with `isPrivate: false`.
  */
 export function shouldUsePrivateUpload(uploadType, isPrivate) {
-  if (['opportunity-document','awards-certificate-template'].includes(uploadType)) return true;
+  if (['opportunity-document', 'awards-certificate-template', 'lms-submission'].includes(uploadType)) return true;
   return isPrivate === false ? false : (isPrivate || getBucketForType(uploadType || 'upload') === BUCKETS.PRIVATE);
 }
 
@@ -150,6 +150,8 @@ function buildStoragePath(tenantId, uploadType, entityId, fileName) {
       return `${tenantId}/forum/${entityId || 'general'}/${uniqueId}-${sanitizedName}`;
     case 'gallery-photo':
       return `${tenantId}/galleries/${entityId || 'general'}/${uniqueId}-${sanitizedName}`;
+    case 'lms-submission':
+      return `${tenantId}/lms-submissions/${entityId || 'general'}/${uniqueId}-${sanitizedName}`;
     default:
       return `${tenantId}/uploads/${uniqueId}-${sanitizedName}`;
   }

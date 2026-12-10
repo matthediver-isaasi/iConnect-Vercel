@@ -115,7 +115,7 @@ async function parseMultipartForm(req) {
  * Determine which bucket to use based on upload type
  */
 function getBucketForType(uploadType) {
-  const privateTypes = ['form-submission', 'attachment', 'document', 'private', 'lms-pdf', 'lms-resource', 'lms-audio'];
+  const privateTypes = ['form-submission', 'attachment', 'document', 'private', 'lms-pdf', 'lms-resource', 'lms-audio', 'lms-submission'];
   if (privateTypes.includes(uploadType)) {
     return BUCKETS.PRIVATE;
   }
@@ -199,6 +199,8 @@ function buildStoragePath(tenantId, uploadType, entityId, fileName) {
       return `${tenantId}/lms/resources/${entityId || 'general'}/${uniqueId}-${sanitizedName}`;
     case 'lms-audio':
       return `${tenantId}/lms/audio/${entityId || 'general'}/${uniqueId}-${sanitizedName}`;
+    case 'lms-submission':
+      return `${tenantId}/lms-submissions/${entityId || 'general'}/${uniqueId}-${sanitizedName}`;
     default:
       return `${tenantId}/uploads/${uniqueId}-${sanitizedName}`;
   }

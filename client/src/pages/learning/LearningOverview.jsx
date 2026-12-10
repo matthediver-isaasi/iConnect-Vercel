@@ -4,6 +4,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { GraduationCap, BookOpen, Users, Settings, ArrowRight, BarChart3 } from 'lucide-react';
+import ManualMarkingPanel from '@/components/learning/ManualMarkingPanel';
 
 export default function LearningOverview() {
   return (
@@ -88,6 +89,12 @@ export default function LearningOverview() {
         </Card>
       </div>
 
+      <ManualMarkingPanel
+        title="Pending Assessment Marking Queue"
+        description="Written quiz answers and protected assignment file submissions awaiting review across all courses."
+        compact
+      />
+
       <Card className="border-dashed border-slate-300 bg-slate-50/40">
         <CardContent className="py-10 text-center space-y-2">
           <BarChart3 className="w-8 h-8 text-slate-400 mx-auto" />
@@ -95,8 +102,8 @@ export default function LearningOverview() {
             Learning Analytics &amp; Activity Dashboard
           </h2>
           <p className="text-sm text-slate-600 max-w-lg mx-auto">
-            Enrolment trends, completion summaries, pending manual assessments, and recent learner
-            activity will appear here once learner enrolment and reporting modules are enabled.
+            Enrolment trends, completion summaries, and recent learner activity will appear here
+            once learner enrolment and reporting modules are enabled.
           </p>
         </CardContent>
       </Card>

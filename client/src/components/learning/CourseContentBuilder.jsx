@@ -57,9 +57,12 @@ import {
   Loader2,
   CheckCircle2,
   Search,
+  ClipboardCheck,
+  FileUp,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import SimpleRichTextEditor from '@/components/SimpleRichTextEditor';
+import AssessmentBlockEditor, { createDefaultAssessment } from '@/components/learning/AssessmentBlockEditor';
 import VideoUploader from '@/components/video/VideoUploader';
 import SecureVideoPlayer from '@/components/video/SecureVideoPlayer';
 import { parseExternalVideoUrl, formatVideoDuration } from '@/lib/videoUtils';
@@ -79,6 +82,8 @@ const BLOCK_ICON_MAP = {
   resource: Download,
   external_link: ExternalLink,
   event_webinar: Calendar,
+  quiz: ClipboardCheck,
+  assignment: FileUp,
 };
 
 function makeLocalId(prefix) {
@@ -1009,6 +1014,10 @@ function SortableBlockCard({ block, courseId, defaultVideoThreshold, onChange, o
         {block.block_type === 'event_webinar' && (
           <EventWebinarBlockEditor block={block} onChange={onChange} />
         )}
+
+        {(block.block_type === 'quiz' || block.block_type === 'assignment') && (
+          <AssessmentBlockEditor block={block} onChange={onChange} />
+        )}
       </div>
     </div>
   );
@@ -1188,12 +1197,16 @@ export default function CourseContentBuilder({
               ? { url: '', file_name: '', description: '', allow_download: true }
               : {};
 
+    const isAssessmentBlock = blockType === 'quiz' || blockType === 'assignment';
+    const initialAssessment = isAssessmentBlock ? createDefaultAssessment(blockType) : null;
+
     const newBlock = {
       id: makeLocalId('blk'),
       block_type: blockType,
-      title: '',
-      content: defaultContent,
+      title: initialAssessment ? initialAssessment.title : '',
+      content: isAssessmentBlock ? { assessment_type: blockType } : defaultContent,
       video_asset_id: null,
+      ...(initialAssessment ? { assessment: initialAssessment } : {}),
     };
 
     handleUpdateLesson(lesson.id, {

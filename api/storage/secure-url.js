@@ -10,10 +10,9 @@
  */
 
 import { supabase } from '../_lib/database.js';
-import { getTenantContext } from '../_lib/tenantContext.js';
+import { getTenantContext, hasAdminAccess, hasFeatureAccess } from '../_lib/tenantContext.js';
 import { loadOpportunityAccess } from '../_lib/opportunityService.js';
 import { evaluateGalleryAccessPolicy } from '../_lib/galleryAccessPolicy.js';
-import { hasFeatureAccess } from '../_lib/tenantContext.js';
 
 const BUCKETS = {
   PUBLIC: 'public-assets',
@@ -166,6 +165,58 @@ export default async function handler(req, res) {
           .eq('tenant_id', userTenantId).eq('opportunity_id', opportunityId)
           .eq('bucket', targetBucket).eq('storage_path', storagePath).maybeSingle();
         if (!access.permissions.canView || !document) {
+          return res.status(404).json({ error: 'File not found' });
+        }
+      } catch {
+        return res.status(404).json({ error: 'File not found' });
+      }
+    }
+
+    // LMS assessment/assignment submissions are restricted to admins,
+    // staff with `learning.assessments.mark`, or the learner who submitted the file.
+    if (targetBucket === BUCKETS.PRIVATE && pathParts[1] === 'lms-submissions') {
+      try {
+        let canAccess = await hasAdminAccess(tenantContext);
+        if (!canAccess && tenantContext.roleId) {
+          canAccess = await hasFeatureAccess(
+            tenantContext.roleId,
+            'learning.assessments.mark',
+            tenantContext.memberExcludedFeatures || []
+          );
+        }
+        if (!canAccess && tenantContext.memberId) {
+          const { data: ownSubs } = await supabase
+            .from('lms_assignment_submission')
+            .select('attachments')
+            .eq('tenant_id', userTenantId)
+            .eq('member_id', tenantContext.memberId);
+          for (const sub of ownSubs || []) {
+            const list = Array.isArray(sub.attachments) ? sub.attachments : [];
+            if (list.some((att) => att?.storage_path === storagePath)) {
+              canAccess = true;
+              break;
+            }
+          }
+          if (!canAccess) {
+            const { data: ownAttempts } = await supabase
+              .from('lms_assessment_attempt')
+              .select('answers')
+              .eq('tenant_id', userTenantId)
+              .eq('member_id', tenantContext.memberId);
+            for (const att of ownAttempts || []) {
+              const vals = att.answers && typeof att.answers === 'object' ? Object.values(att.answers) : [];
+              for (const val of vals) {
+                const files = Array.isArray(val) ? val : (val && typeof val === 'object' && Array.isArray(val.files) ? val.files : [val]);
+                if (files.some((f) => f?.storage_path === storagePath)) {
+                  canAccess = true;
+                  break;
+                }
+              }
+              if (canAccess) break;
+            }
+          }
+        }
+        if (!canAccess) {
           return res.status(404).json({ error: 'File not found' });
         }
       } catch {

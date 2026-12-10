@@ -45,6 +45,8 @@ test('LMS core schema enforces RLS, strict tenant composite FKs, optional module
     sql(readFileSync('supabase/migrations/202712310002_platform_mux_video_service.sql', 'utf8'));
     // Apply LMS core schema migration
     sql(readFileSync('supabase/migrations/202801020001_lms_core_schema.sql', 'utf8'));
+    // Apply LMS assessments & manual marking extension migration
+    sql(readFileSync('supabase/migrations/202801030001_lms_assessments_blocks.sql', 'utf8'));
 
     await t.test('anon and authenticated roles have zero direct access to LMS tables', () => {
       const tables = [
@@ -150,6 +152,46 @@ test('LMS core schema enforces RLS, strict tenant composite FKs, optional module
         RETURNING default_video_watch_threshold_percent;
       `);
       assert.equal(defaultPct, '90');
+    });
+
+    await t.test('inline quiz/assignment blocks enforce tenant-scoped assessment FK and resubmission status', () => {
+      service(`
+        INSERT INTO public.lms_course (id, tenant_id, title, slug)
+        VALUES (${id(30)}, ${id(2)}, 'Tenant B Course', 'tenant-b-course');
+        INSERT INTO public.lms_assessment (id, tenant_id, course_id, title, assessment_type)
+        VALUES (${id(31)}, ${id(2)}, ${id(30)}, 'Tenant B Quiz', 'quiz');
+        INSERT INTO public.lms_assessment (id, tenant_id, course_id, lesson_id, title, assessment_type)
+        VALUES (${id(32)}, ${id(1)}, ${id(10)}, ${id(12)}, 'Tenant A Quiz', 'quiz');
+      `);
+
+      // Tenant A block cannot link to Tenant B's assessment
+      assert.throws(
+        () =>
+          service(`
+            INSERT INTO public.lms_lesson_block (id, tenant_id, course_id, lesson_id, block_type, assessment_id)
+            VALUES (${id(33)}, ${id(1)}, ${id(10)}, ${id(12)}, 'quiz', ${id(31)});
+          `),
+        /violates foreign key constraint/
+      );
+
+      // Same-tenant quiz block succeeds
+      service(`
+        INSERT INTO public.lms_lesson_block (id, tenant_id, course_id, lesson_id, block_type, assessment_id)
+        VALUES (${id(34)}, ${id(1)}, ${id(10)}, ${id(12)}, 'quiz', ${id(32)});
+      `);
+
+      // Attempt supports resubmission_requested status + question_marks + question_order
+      service(`
+        INSERT INTO public.lms_enrolment (id, tenant_id, course_id, member_id, status)
+        VALUES (${id(35)}, ${id(1)}, ${id(10)}, ${id(36)}, 'active');
+        INSERT INTO public.lms_assessment_attempt (
+          id, tenant_id, enrolment_id, assessment_id, member_id, attempt_number, status, question_marks, question_order
+        )
+        VALUES (
+          ${id(37)}, ${id(1)}, ${id(35)}, ${id(32)}, ${id(36)}, 1, 'resubmission_requested',
+          '{"q1":{"score":5}}'::jsonb, '["q1"]'::jsonb
+        );
+      `);
     });
   } finally {
     if (started) {

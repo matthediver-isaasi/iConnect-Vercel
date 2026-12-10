@@ -14,6 +14,7 @@ import {
   hasAdminAccess as defaultHasAdminAccess,
   hasFeatureAccess as defaultHasFeatureAccess,
 } from './tenantContext.js';
+import { normalizeInlineAssessmentInput } from './lmsAssessmentService.js';
 
 async function serializeVideoAssetSafe(row, options) {
   try {
@@ -50,6 +51,8 @@ export const VALID_BLOCK_TYPES = Object.freeze([
   'resource',
   'external_link',
   'event_webinar',
+  'quiz',
+  'assignment',
 ]);
 export const VALID_CATALOGUE_VISIBILITIES = Object.freeze(['members_only', 'public', 'private']);
 
@@ -581,6 +584,33 @@ export function normalizeLessonBlockInput(block, sortOrder, defaultVideoThreshol
     rawContent.event_title = String(rawContent.event_title || '').trim();
     rawContent.event_start_date = rawContent.event_start_date || null;
     rawContent.notes = String(rawContent.notes || '').trim();
+  } else if (blockType === 'quiz' || blockType === 'assignment') {
+    const rawAssessment = block?.assessment || rawContent.assessment || {
+      id: block?.assessment_id || rawContent.assessment_id || null,
+      title: title || (blockType === 'assignment' ? 'Untitled Assignment' : 'Untitled Quiz'),
+      assessment_type: blockType,
+      questions: [],
+    };
+    const normalizedAssessment = normalizeInlineAssessmentInput(rawAssessment, {
+      blockType,
+      blockTitle: title,
+      sortOrder,
+    });
+    if (normalizedAssessment.error) {
+      return { error: normalizedAssessment.error };
+    }
+    return {
+      id: isUuid(block?.id) ? block.id : null,
+      block_type: blockType,
+      title: title || normalizedAssessment.title,
+      sort_order: sortOrder,
+      content: {
+        assessment_type: normalizedAssessment.assessment_type,
+      },
+      video_asset_id: null,
+      assessment_id: normalizedAssessment.id,
+      assessment: normalizedAssessment,
+    };
   }
 
   return {
@@ -590,6 +620,8 @@ export function normalizeLessonBlockInput(block, sortOrder, defaultVideoThreshol
     sort_order: sortOrder,
     content: rawContent,
     video_asset_id: videoAssetId,
+    assessment_id: null,
+    assessment: null,
   };
 }
 
@@ -706,6 +738,7 @@ export async function getCourseWithStructure(db, tenantId, courseId, { env = pro
     { data: modules, error: modErr },
     { data: lessons, error: lesErr },
     { data: blocks, error: blkErr },
+    { data: assessments, error: assessErr },
     enrolmentCounts,
     { data: auditLogs },
   ] = await Promise.all([
@@ -730,6 +763,13 @@ export async function getCourseWithStructure(db, tenantId, courseId, { env = pro
       .eq('course_id', courseId)
       .order('sort_order', { ascending: true })
       .order('created_at', { ascending: true }),
+    db
+      .from('lms_assessment')
+      .select('*')
+      .eq('tenant_id', tenantId)
+      .eq('course_id', courseId)
+      .order('sort_order', { ascending: true })
+      .order('created_at', { ascending: true }),
     getCourseEnrolmentCounts(db, tenantId, courseId),
     db
       .from('lms_audit_log')
@@ -744,6 +784,7 @@ export async function getCourseWithStructure(db, tenantId, courseId, { env = pro
   if (modErr) throw modErr;
   if (lesErr) throw lesErr;
   if (blkErr) throw blkErr;
+  if (assessErr) throw assessErr;
 
   // Hydrate referenced Mux video assets so the editor and preview can render metadata
   const videoAssetIds = [...new Set((blocks || []).map((b) => b.video_asset_id).filter(Boolean))];
@@ -759,11 +800,45 @@ export async function getCourseWithStructure(db, tenantId, courseId, { env = pro
     }
   }
 
+  // Hydrate inline assessments and their questions
+  const assessmentIds = (assessments || []).map((a) => a.id);
+  const questionsByAssessment = new Map();
+  if (assessmentIds.length > 0) {
+    const { data: qRows, error: qErr } = await db
+      .from('lms_assessment_question')
+      .select('*')
+      .eq('tenant_id', tenantId)
+      .in('assessment_id', assessmentIds)
+      .order('sort_order', { ascending: true })
+      .order('created_at', { ascending: true });
+    if (qErr) throw qErr;
+    for (const q of qRows || []) {
+      if (!questionsByAssessment.has(q.assessment_id)) {
+        questionsByAssessment.set(q.assessment_id, []);
+      }
+      questionsByAssessment.get(q.assessment_id).push({
+        ...q,
+        points: Number(q.points ?? 1),
+      });
+    }
+  }
+
+  const assessmentsById = {};
+  for (const a of assessments || []) {
+    assessmentsById[a.id] = {
+      ...a,
+      passing_score_percent: a.passing_score_percent != null ? Number(a.passing_score_percent) : null,
+      max_attempts: a.max_attempts != null ? Number(a.max_attempts) : null,
+      questions: questionsByAssessment.get(a.id) || [],
+    };
+  }
+
   const blocksByLesson = new Map();
   for (const blk of blocks || []) {
     const hydrated = {
       ...blk,
       video_asset: blk.video_asset_id ? videoAssetsById[blk.video_asset_id] || null : null,
+      assessment: blk.assessment_id ? assessmentsById[blk.assessment_id] || null : null,
     };
     if (!blocksByLesson.has(blk.lesson_id)) blocksByLesson.set(blk.lesson_id, []);
     blocksByLesson.get(blk.lesson_id).push(hydrated);
@@ -830,18 +905,41 @@ export async function saveCourseContentTree(db, tenantId, courseId, payload = {}
     { data: existingModules },
     { data: existingLessons },
     { data: existingBlocks },
+    { data: existingAssessments },
   ] = await Promise.all([
     db.from('lms_course_module').select('id').eq('tenant_id', tenantId).eq('course_id', courseId),
     db.from('lms_lesson').select('id').eq('tenant_id', tenantId).eq('course_id', courseId),
     db.from('lms_lesson_block').select('id').eq('tenant_id', tenantId).eq('course_id', courseId),
+    db.from('lms_assessment').select('id').eq('tenant_id', tenantId).eq('course_id', courseId),
   ]);
+
+  const existingAssessmentIds = (existingAssessments || []).map((a) => a.id);
+  const { data: existingQuestions } =
+    existingAssessmentIds.length > 0
+      ? await db
+          .from('lms_assessment_question')
+          .select('id, assessment_id')
+          .eq('tenant_id', tenantId)
+          .in('assessment_id', existingAssessmentIds)
+      : { data: [] };
 
   const ownedModuleIds = new Set((existingModules || []).map((m) => m.id));
   const ownedLessonIds = new Set((existingLessons || []).map((l) => l.id));
   const ownedBlockIds = new Set((existingBlocks || []).map((b) => b.id));
+  const ownedAssessmentIds = new Set(existingAssessmentIds);
+  const ownedQuestionIdsByAssessment = new Map();
+  for (const q of existingQuestions || []) {
+    if (!ownedQuestionIdsByAssessment.has(q.assessment_id)) {
+      ownedQuestionIdsByAssessment.set(q.assessment_id, new Set());
+    }
+    ownedQuestionIdsByAssessment.get(q.assessment_id).add(q.id);
+  }
+
   const claimedModuleIds = new Set();
   const claimedLessonIds = new Set();
   const claimedBlockIds = new Set();
+  const claimedAssessmentIds = new Set();
+  const claimedQuestionIds = new Set();
 
   const resolveOwnedId = (candidateId, ownedSet, claimedSet) => {
     if (isUuid(candidateId) && ownedSet.has(candidateId) && !claimedSet.has(candidateId)) {
@@ -856,10 +954,69 @@ export async function saveCourseContentTree(db, tenantId, courseId, payload = {}
     ? payload.standalone_lessons
     : [];
 
-  // Validate all modules, lessons, and blocks upfront before mutating
+  // Validate all modules, lessons, blocks, and inline assessments upfront before mutating
   const normalizedModules = [];
   const normalizedLessons = [];
   const normalizedBlocks = [];
+  const normalizedAssessments = [];
+  const normalizedQuestions = [];
+
+  const registerBlockAndInlineAssessment = (blk, { lessonId, moduleId, lessonTitle, sortOrder }) => {
+    let assessmentId = null;
+    if ((blk.block_type === 'quiz' || blk.block_type === 'assignment') && blk.assessment) {
+      assessmentId = resolveOwnedId(blk.assessment.id, ownedAssessmentIds, claimedAssessmentIds);
+      const ownedQSet = ownedQuestionIdsByAssessment.get(assessmentId) || new Set();
+      normalizedAssessments.push({
+        id: assessmentId,
+        tenant_id: tenantId,
+        course_id: courseId,
+        module_id: moduleId,
+        lesson_id: lessonId,
+        title: blk.assessment.title,
+        description: blk.assessment.description || '',
+        assessment_type: blk.assessment.assessment_type,
+        passing_score_percent: blk.assessment.passing_score_percent,
+        max_attempts: blk.assessment.max_attempts,
+        is_required: blk.assessment.is_required !== false,
+        randomize_questions: Boolean(blk.assessment.randomize_questions),
+        show_correct_answers: Boolean(blk.assessment.show_correct_answers),
+        sort_order: sortOrder,
+        settings: blk.assessment.settings || {},
+      });
+
+      for (let qIdx = 0; qIdx < (blk.assessment.questions || []).length; qIdx++) {
+        const q = blk.assessment.questions[qIdx];
+        const qId = resolveOwnedId(q.id, ownedQSet, claimedQuestionIds);
+        normalizedQuestions.push({
+          id: qId,
+          tenant_id: tenantId,
+          assessment_id: assessmentId,
+          question_type: q.question_type,
+          prompt: q.prompt,
+          options: q.options,
+          correct_answer: q.correct_answer,
+          points: q.points,
+          explanation: q.explanation || '',
+          sort_order: qIdx,
+          is_required: q.is_required !== false,
+        });
+      }
+    }
+
+    normalizedBlocks.push({
+      id: resolveOwnedId(blk.id, ownedBlockIds, claimedBlockIds),
+      tenant_id: tenantId,
+      course_id: courseId,
+      lesson_id: lessonId,
+      lesson_title: lessonTitle,
+      block_type: blk.block_type,
+      title: blk.title,
+      sort_order: sortOrder,
+      content: blk.content,
+      video_asset_id: blk.video_asset_id,
+      assessment_id: assessmentId,
+    });
+  };
 
   for (let mIdx = 0; mIdx < incomingModules.length; mIdx++) {
     const rawMod = incomingModules[mIdx];
@@ -924,17 +1081,11 @@ export async function saveCourseContentTree(db, tenantId, courseId, payload = {}
         if (blk.error) {
           return { ok: false, status: 400, error: `Lesson "${lTitle}": ${blk.error}` };
         }
-        normalizedBlocks.push({
-          id: resolveOwnedId(blk.id, ownedBlockIds, claimedBlockIds),
-          tenant_id: tenantId,
-          course_id: courseId,
-          lesson_id: lessonId,
-          lesson_title: lTitle,
-          block_type: blk.block_type,
-          title: blk.title,
-          sort_order: bIdx,
-          content: blk.content,
-          video_asset_id: blk.video_asset_id,
+        registerBlockAndInlineAssessment(blk, {
+          lessonId,
+          moduleId: modId,
+          lessonTitle: lTitle,
+          sortOrder: bIdx,
         });
       }
     }
@@ -981,17 +1132,11 @@ export async function saveCourseContentTree(db, tenantId, courseId, payload = {}
       if (blk.error) {
         return { ok: false, status: 400, error: `Lesson "${lTitle}": ${blk.error}` };
       }
-      normalizedBlocks.push({
-        id: resolveOwnedId(blk.id, ownedBlockIds, claimedBlockIds),
-        tenant_id: tenantId,
-        course_id: courseId,
-        lesson_id: lessonId,
-        lesson_title: lTitle,
-        block_type: blk.block_type,
-        title: blk.title,
-        sort_order: bIdx,
-        content: blk.content,
-        video_asset_id: blk.video_asset_id,
+      registerBlockAndInlineAssessment(blk, {
+        lessonId,
+        moduleId: null,
+        lessonTitle: lTitle,
+        sortOrder: bIdx,
       });
     }
   }
@@ -1027,6 +1172,43 @@ export async function saveCourseContentTree(db, tenantId, courseId, payload = {}
     if (lesUpsertErr) throw lesUpsertErr;
   }
 
+  // Upsert inline assessments BEFORE blocks (blocks reference assessment_id)
+  if (normalizedAssessments.length > 0) {
+    const { error: assessUpsertErr } = await db
+      .from('lms_assessment')
+      .upsert(
+        normalizedAssessments.map((a) => ({ ...a, updated_at: nowIso })),
+        { onConflict: 'id' }
+      );
+    if (assessUpsertErr) throw assessUpsertErr;
+  }
+
+  // Upsert assessment questions
+  if (normalizedQuestions.length > 0) {
+    const { error: qUpsertErr } = await db
+      .from('lms_assessment_question')
+      .upsert(
+        normalizedQuestions.map((q) => ({ ...q, updated_at: nowIso })),
+        { onConflict: 'id' }
+      );
+    if (qUpsertErr) throw qUpsertErr;
+  }
+
+  // Delete removed questions on kept assessments
+  const keptQuestionIds = new Set(normalizedQuestions.map((q) => q.id));
+  const keptAssessmentIds = new Set(normalizedAssessments.map((a) => a.id));
+  const removedQuestionIds = (existingQuestions || [])
+    .filter((q) => keptAssessmentIds.has(q.assessment_id) && !keptQuestionIds.has(q.id))
+    .map((q) => q.id);
+  if (removedQuestionIds.length > 0) {
+    const { error: delQErr } = await db
+      .from('lms_assessment_question')
+      .delete()
+      .eq('tenant_id', tenantId)
+      .in('id', removedQuestionIds);
+    if (delQErr) throw delQErr;
+  }
+
   // Upsert blocks (strip helper lesson_title field)
   if (normalizedBlocks.length > 0) {
     const blockRows = normalizedBlocks.map(({ lesson_title: _lt, ...rest }) => ({
@@ -1050,6 +1232,27 @@ export async function saveCourseContentTree(db, tenantId, courseId, payload = {}
       .eq('course_id', courseId)
       .in('id', removedBlockIds);
     if (delBlkErr) throw delBlkErr;
+  }
+
+  // Delete orphaned assessments that were removed from blocks ONLY if they have no learner attempts
+  const removedAssessmentIds = existingAssessmentIds.filter((id) => !keptAssessmentIds.has(id));
+  if (removedAssessmentIds.length > 0) {
+    const { data: attemptsForRemoved } = await db
+      .from('lms_assessment_attempt')
+      .select('assessment_id')
+      .eq('tenant_id', tenantId)
+      .in('assessment_id', removedAssessmentIds);
+    const protectedIds = new Set((attemptsForRemoved || []).map((r) => r.assessment_id));
+    const safeToDeleteAssessments = removedAssessmentIds.filter((id) => !protectedIds.has(id));
+    if (safeToDeleteAssessments.length > 0) {
+      const { error: delAssessErr } = await db
+        .from('lms_assessment')
+        .delete()
+        .eq('tenant_id', tenantId)
+        .eq('course_id', courseId)
+        .in('id', safeToDeleteAssessments);
+      if (delAssessErr) throw delAssessErr;
+    }
   }
 
   const keptLessonIds = new Set(normalizedLessons.map((l) => l.id));
@@ -1204,6 +1407,8 @@ export async function duplicateCourse(db, tenantId, sourceCourseId, actor) {
 
   const newLessonRows = [];
   const newBlockRows = [];
+  const newAssessmentRows = [];
+  const newQuestionRows = [];
   const blocksForRefs = [];
 
   for (const lesson of source.lessons || []) {
@@ -1228,6 +1433,54 @@ export async function duplicateCourse(db, tenantId, sourceCourseId, actor) {
 
     for (const blk of lesson.blocks || []) {
       const newBlockId = crypto.randomUUID();
+      let duplicatedAssessmentId = null;
+
+      if ((blk.block_type === 'quiz' || blk.block_type === 'assignment') && blk.assessment) {
+        duplicatedAssessmentId = crypto.randomUUID();
+        const srcAssess = blk.assessment;
+        newAssessmentRows.push({
+          id: duplicatedAssessmentId,
+          tenant_id: tenantId,
+          course_id: newCourse.id,
+          module_id: mappedModuleId,
+          lesson_id: newLessonId,
+          title: srcAssess.title,
+          description: srcAssess.description || '',
+          assessment_type: srcAssess.assessment_type || blk.block_type,
+          passing_score_percent: srcAssess.passing_score_percent ?? null,
+          max_attempts: srcAssess.max_attempts ?? null,
+          is_required: srcAssess.is_required !== false,
+          randomize_questions: Boolean(srcAssess.randomize_questions),
+          show_correct_answers: srcAssess.show_correct_answers !== false,
+          sort_order: srcAssess.sort_order ?? blk.sort_order ?? 0,
+          settings: srcAssess.settings && typeof srcAssess.settings === 'object' ? { ...srcAssess.settings } : {},
+          created_at: nowIso,
+          updated_at: nowIso,
+        });
+
+        for (const q of srcAssess.questions || []) {
+          newQuestionRows.push({
+            id: crypto.randomUUID(),
+            tenant_id: tenantId,
+            assessment_id: duplicatedAssessmentId,
+            question_type: q.question_type,
+            prompt: q.prompt,
+            options: Array.isArray(q.options)
+              ? q.options.map((o) => (typeof o === 'object' ? { ...o } : o))
+              : q.options && typeof q.options === 'object'
+                ? { ...q.options }
+                : [],
+            correct_answer: Array.isArray(q.correct_answer) ? [...q.correct_answer] : q.correct_answer,
+            points: q.points ?? 1,
+            explanation: q.explanation || '',
+            sort_order: q.sort_order ?? 0,
+            is_required: q.is_required !== false,
+            created_at: nowIso,
+            updated_at: nowIso,
+          });
+        }
+      }
+
       const row = {
         id: newBlockId,
         tenant_id: tenantId,
@@ -1239,6 +1492,7 @@ export async function duplicateCourse(db, tenantId, sourceCourseId, actor) {
         content: blk.content && typeof blk.content === 'object' ? { ...blk.content } : {},
         // Reuse existing Mux video asset without copying or re-encoding
         video_asset_id: blk.video_asset_id || null,
+        assessment_id: duplicatedAssessmentId,
         created_at: nowIso,
         updated_at: nowIso,
       };
@@ -1250,6 +1504,16 @@ export async function duplicateCourse(db, tenantId, sourceCourseId, actor) {
   if (newLessonRows.length > 0) {
     const { error: lesErr } = await db.from('lms_lesson').insert(newLessonRows);
     if (lesErr) throw lesErr;
+  }
+
+  if (newAssessmentRows.length > 0) {
+    const { error: assessErr } = await db.from('lms_assessment').insert(newAssessmentRows);
+    if (assessErr) throw assessErr;
+  }
+
+  if (newQuestionRows.length > 0) {
+    const { error: qErr } = await db.from('lms_assessment_question').insert(newQuestionRows);
+    if (qErr) throw qErr;
   }
 
   if (newBlockRows.length > 0) {

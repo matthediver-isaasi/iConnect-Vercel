@@ -38,6 +38,7 @@ import { toast } from 'sonner';
 import SimpleRichTextEditor from '@/components/SimpleRichTextEditor';
 import CourseContentBuilder from '@/components/learning/CourseContentBuilder';
 import CoursePreviewModal from '@/components/learning/CoursePreviewModal';
+import ManualMarkingPanel from '@/components/learning/ManualMarkingPanel';
 import { COURSE_STATUS_META, lmsApi } from '@/lib/lmsApi';
 
 export default function LearningCourseEditor() {
@@ -700,17 +701,23 @@ export default function LearningCourseEditor() {
             </Card>
           </TabsContent>
 
-          {/* TAB 5: LEARNERS (placeholder for LMS Learners & Reporting task) */}
-          <TabsContent value="learners">
-            <Card className="border-dashed" data-testid="tab-panel-learners">
-              <CardContent className="py-14 text-center space-y-2.5">
-                <Users className="w-8 h-8 text-slate-400 mx-auto" />
-                <h2 className="text-base font-semibold text-slate-900">
+          {/* TAB 5: LEARNERS & MANUAL MARKING */}
+          <TabsContent value="learners" className="space-y-6" data-testid="tab-panel-learners">
+            <ManualMarkingPanel
+              courseId={courseId}
+              title="Course Assessment Marking Queue"
+              description="Review written answers and protected file submissions for this course, assign scores and feedback, and approve or request resubmission."
+            />
+
+            <Card className="border-dashed">
+              <CardContent className="py-10 text-center space-y-2">
+                <Users className="w-7 h-7 text-slate-400 mx-auto" />
+                <h2 className="text-sm font-semibold text-slate-900">
                   Enrolled Learners ({course.enrolment_counts?.total || 0})
                 </h2>
-                <p className="text-sm text-slate-600 max-w-lg mx-auto">
-                  View enrolled members, track lesson progress, manage manual enrolments, and
-                  review assessment submissions for this course in the upcoming Learners module.
+                <p className="text-xs text-slate-600 max-w-lg mx-auto">
+                  Full learner roster, individual lesson progress tracking, and manual enrolment
+                  controls will appear here in the upcoming Learners &amp; Reporting module.
                 </p>
               </CardContent>
             </Card>

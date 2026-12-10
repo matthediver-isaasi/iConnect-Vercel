@@ -23,9 +23,12 @@ import {
   User,
   Loader2,
   Eye,
+  ClipboardCheck,
+  FileUp,
 } from 'lucide-react';
 import SecureVideoPlayer from '@/components/video/SecureVideoPlayer';
 import {
+  ASSESSMENT_QUESTION_TYPES,
   COURSE_STATUS_META,
   formatAvailabilityLabel,
   formatDurationMinutes,
@@ -213,6 +216,90 @@ function PreviewBlock({ block }) {
           )}
           {content.notes && <p className="text-xs text-slate-600 mt-1">{content.notes}</p>}
         </div>
+      </div>
+    );
+  }
+
+  if (block.block_type === 'quiz' || block.block_type === 'assignment') {
+    const assessment = block.assessment || {};
+    const questions = Array.isArray(assessment.questions) ? assessment.questions : [];
+    const isAssignment = block.block_type === 'assignment';
+    const Icon = isAssignment ? FileUp : ClipboardCheck;
+    return (
+      <div className="rounded-lg border border-primary/20 bg-primary/5 p-4 space-y-3">
+        <div className="flex items-start justify-between gap-3">
+          <div className="flex items-start gap-2.5 min-w-0">
+            <div className="w-9 h-9 rounded-lg bg-primary/10 flex items-center justify-center shrink-0">
+              <Icon className="w-4 h-4 text-primary" />
+            </div>
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-1.5">
+                <Badge variant="outline" className="text-[11px] bg-white">
+                  {isAssignment ? 'Assignment' : 'Quiz / Assessment'}
+                </Badge>
+                {assessment.passing_score_percent != null && (
+                  <Badge variant="outline" className="text-[11px] bg-white">
+                    Pass: {assessment.passing_score_percent}%
+                  </Badge>
+                )}
+                <Badge variant="outline" className="text-[11px] bg-white">
+                  {assessment.max_attempts ? `Max ${assessment.max_attempts} attempts` : 'Unlimited attempts'}
+                </Badge>
+                {assessment.is_required !== false && (
+                  <Badge variant="outline" className="text-[11px] bg-blue-50 text-blue-700 border-blue-200">
+                    Mandatory
+                  </Badge>
+                )}
+              </div>
+              <p className="text-sm font-semibold text-slate-900 mt-1">
+                {assessment.title || block.title || (isAssignment ? 'Assignment' : 'Quiz')}
+              </p>
+            </div>
+          </div>
+        </div>
+
+        {isAssignment && (assessment.settings?.instructions || assessment.description) && (
+          <div
+            className="prose prose-sm max-w-none text-slate-700 bg-white rounded-md border p-3"
+            dangerouslySetInnerHTML={{
+              __html: DOMPurify.sanitize(assessment.settings?.instructions || assessment.description || ''),
+            }}
+          />
+        )}
+
+        {!isAssignment && assessment.description && (
+          <p className="text-xs text-slate-600">{assessment.description}</p>
+        )}
+
+        {questions.length > 0 && (
+          <div className="space-y-2">
+            {questions.map((q, idx) => {
+              const typeLabel =
+                ASSESSMENT_QUESTION_TYPES.find((t) => t.value === q.question_type)?.label ||
+                q.question_type;
+              return (
+                <div key={q.id || idx} className="rounded-md border bg-white p-3 space-y-1">
+                  <div className="flex items-center justify-between gap-2 text-xs">
+                    <span className="font-medium text-slate-900">
+                      {idx + 1}. {q.prompt || 'Untitled question'}
+                    </span>
+                    <span className="text-[11px] text-slate-500 shrink-0">
+                      {typeLabel} • {q.points ?? 1} pt{Number(q.points ?? 1) === 1 ? '' : 's'}
+                    </span>
+                  </div>
+                  {(q.question_type === 'multiple_choice' || q.question_type === 'multi_select') &&
+                    Array.isArray(q.options) && (
+                      <ul className="pl-4 list-disc text-xs text-slate-600 space-y-0.5 pt-1">
+                        {q.options.map((opt) => (
+                          <li key={opt.id}>{opt.label}</li>
+                        ))}
+                      </ul>
+                    )}
+                </div>
+              );
+            })}
+          </div>
+        )}
       </div>
     );
   }

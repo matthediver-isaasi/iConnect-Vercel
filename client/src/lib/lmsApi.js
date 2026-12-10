@@ -33,7 +33,41 @@ export const LESSON_BLOCK_TYPES = [
   { type: 'resource', label: 'Downloadable Resource', description: 'Worksheets, templates, or private files' },
   { type: 'external_link', label: 'External Link', description: 'Curated external article or reference URL' },
   { type: 'event_webinar', label: 'iConnect Event / Webinar', description: 'Link a live event or webinar from iConnect' },
+  { type: 'quiz', label: 'Quiz / Assessment', description: 'Auto-marked & written questions inline' },
+  { type: 'assignment', label: 'Assignment', description: 'Written response & protected file submission' },
 ];
+
+export const ASSESSMENT_QUESTION_TYPES = [
+  { value: 'multiple_choice', label: 'Single Choice', autoMarked: true },
+  { value: 'multi_select', label: 'Multiple Choice', autoMarked: true },
+  { value: 'true_false', label: 'True / False', autoMarked: true },
+  { value: 'short_text', label: 'Short Written Answer', autoMarked: false },
+  { value: 'long_text', label: 'Long Written Answer', autoMarked: false },
+  { value: 'file_upload', label: 'Protected File Submission', autoMarked: false },
+];
+
+export const MARKING_STATUS_META = {
+  pending_marking: {
+    label: 'Pending Marking',
+    badgeClass: 'bg-amber-50 text-amber-800 border-amber-200',
+  },
+  submitted: {
+    label: 'Pending Marking',
+    badgeClass: 'bg-amber-50 text-amber-800 border-amber-200',
+  },
+  resubmission_requested: {
+    label: 'Resubmission Requested',
+    badgeClass: 'bg-orange-50 text-orange-800 border-orange-200',
+  },
+  passed: {
+    label: 'Passed',
+    badgeClass: 'bg-emerald-50 text-emerald-700 border-emerald-200',
+  },
+  failed: {
+    label: 'Failed',
+    badgeClass: 'bg-red-50 text-red-700 border-red-200',
+  },
+};
 
 export function formatDurationMinutes(minutes) {
   const mins = Number(minutes);
@@ -156,6 +190,46 @@ export const lmsApi = {
     const qs = new URLSearchParams({ limit: '50' });
     if (search) qs.set('search', search);
     return apiJson(`/api/videos?${qs.toString()}`);
+  },
+
+  getAssessment(assessmentId, { preview = false } = {}) {
+    const qs = preview ? '?preview=true' : '';
+    return apiJson(`/api/lms/assessments/${encodeURIComponent(assessmentId)}${qs}`);
+  },
+
+  submitAssessmentAttempt(assessmentId, payload) {
+    return apiJson(`/api/lms/assessments/${encodeURIComponent(assessmentId)}/attempts`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  },
+
+  listMarkingQueue(params = {}) {
+    const qs = new URLSearchParams();
+    if (params.courseId) qs.set('courseId', params.courseId);
+    if (params.status) qs.set('status', params.status);
+    if (params.search) qs.set('search', params.search);
+    if (params.limit) qs.set('limit', String(params.limit));
+    const suffix = qs.toString() ? `?${qs.toString()}` : '';
+    return apiJson(`/api/lms/marking${suffix}`);
+  },
+
+  getMarkingSubmission(attemptId) {
+    return apiJson(`/api/lms/marking/${encodeURIComponent(attemptId)}`);
+  },
+
+  gradeMarkingSubmission(attemptId, payload) {
+    return apiJson(`/api/lms/marking/${encodeURIComponent(attemptId)}`, {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
+    });
+  },
+
+  getMarkingAttachmentDownloadUrl(attemptId, storagePath) {
+    return apiJson(`/api/lms/marking/${encodeURIComponent(attemptId)}/download`, {
+      method: 'POST',
+      body: JSON.stringify({ storage_path: storagePath }),
+    });
   },
 
   async uploadFile(file, uploadType, entityId = null) {
