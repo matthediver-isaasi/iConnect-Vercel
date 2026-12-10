@@ -26,6 +26,11 @@ import { buildOrganisationDirectoryMembersUrl, parseOrganisationViewMembersRoleI
 import { CustomFieldFileDisplay } from "@/components/CustomFieldFileUpload";
 import { DirectoryContactValue } from "@/components/directory/DirectoryContactValue";
 import OrganisationDirectoryCoreRow, { organisationDirectoryCoreValue } from "@/components/directory/OrganisationDirectoryCoreRow";
+import OrganisationPostalSummary, {
+  buildOrganisationPostalSummary,
+  ORGANISATION_POSTAL_ORDER_KEY,
+  placeOrganisationPostalSummary,
+} from "@/components/directory/OrganisationPostalSummary";
 import { ORG_PUBLICATION_FIELDS } from "../../../shared/organisationDirectoryCore.js";
 import { useDirectoryObjectSources } from "@/hooks/useDirectoryObjectSources";
 import { DirectoryObjectSourceField, DirectoryObjectSourcesStatus, getDirectoryObjectSourceGroupId } from "@/components/directory/DirectoryObjectSourceField";
@@ -1108,13 +1113,23 @@ export default function DynamicDirectoryView() {
                 // gates (showMembersOnCardBack, reverse-card roles, back
                 // flags) still control what renders.
                 const orderedOrgFields = getDirectoryOrderedFields(orgCustomFields, null);
-                const resolvedOrder = resolveBackFieldOrder({
+                const baseResolvedOrder = resolveBackFieldOrder({
                   directoryOrder: directory?.back_field_order,
                   tenantOrder: orgDisplaySettings?.backFieldOrder,
                   defaultOrder: ORG_BACK_DEFAULT_ORDER,
                   customFields: orderedOrgFields,
                   objectSources,
                 });
+                const postalSummary = buildOrganisationPostalSummary(
+                  orderedOrgFields,
+                  isLoadingOrgValues ? [] : selectedOrgValues,
+                  selectedCoreOrganization?.invoicing_address,
+                );
+                const resolvedOrder = placeOrganisationPostalSummary(
+                  baseResolvedOrder,
+                  objectSources,
+                  postalSummary,
+                );
                 const fieldById = new Map(orderedOrgFields.map(f => [String(f.id), f]));
 
                 const renderOrgCustomField = (field) => {
@@ -1254,6 +1269,12 @@ export default function DynamicDirectoryView() {
                     precedingObjectSourceGroup = null;
                     precedingObjectSourceKeys = [];
                     items.push({ kind: 'custom', field });
+                  } else if (key === ORGANISATION_POSTAL_ORDER_KEY) {
+                    precedingObjectSourceGroup = null;
+                    precedingObjectSourceKeys = [];
+                    items.push({ kind: 'block', node: (
+                      <OrganisationPostalSummary key={key} summary={postalSummary} />
+                    ) });
                   } else if (key.startsWith('object-field:')) {
                     const source = objectSources.find(item => item.key === key);
                     if (!source) continue;

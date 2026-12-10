@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import OrganisationPostalSummary, {
@@ -198,4 +199,78 @@ test("does not create a postal block from org_country or org_county alone withou
     ["hidden", "10 High Street"],
     ["other", "Should not infer from label"],
   )), null);
+});
+
+test("absorbs blank visible companion address fields when a postal block is built", () => {
+  const summary = buildOrganisationPostalSummary([
+    { id: "line1", name: "org_address_line_1", label: "Address Line 1", _visBack: true },
+    { id: "line2", name: "org_address_line_2", label: "Address Line 2", _visBack: true },
+    { id: "line3", name: "org_address_line_3", label: "Address Line 3", _visBack: true },
+    { id: "town", name: "org_town_city", label: "Town / City", _visBack: true },
+    { id: "postcode", name: "org_postcode", label: "Postcode", _visBack: true },
+    { id: "hidden_country", name: "org_country", label: "Country", _visBack: false },
+    { id: "label_only", name: "department_notes", label: "Address Line 1", _visBack: true },
+  ], values(
+    ["line1", "10 High Street"],
+    ["line2", ""],
+    ["town", "Leeds"],
+    ["postcode", "LS1 1AA"],
+    ["hidden_country", "United Kingdom"],
+    ["label_only", "Keep separate"],
+  ));
+  assert.deepEqual(summary, {
+    fieldIds: ["line1", "line2", "line3", "town", "postcode"],
+    lines: ["10 High Street", "Leeds", "LS1 1AA"],
+  });
+});
+
+test("places dynamic directory postal summary at the first address field without related sources", () => {
+  const fields = [
+    { id: "sector", name: "sector", label: "Sector", _visBack: true },
+    { id: "line1", name: "org_address_line_1", label: "Address Line 1", _visBack: true },
+    { id: "line2", name: "org_address_line_2", label: "Address Line 2", _visBack: true },
+    { id: "postcode", name: "org_postcode", label: "Postcode", _visBack: true },
+    { id: "website_note", name: "notes", label: "Notes", _visBack: true },
+  ];
+  const summary = buildOrganisationPostalSummary(fields, values(
+    ["sector", "Healthcare"],
+    ["line1", "Gawber Road"],
+    ["line2", ""],
+    ["postcode", "S75 2EP"],
+    ["notes", "Regional hub"],
+  ));
+  const placed = placeOrganisationPostalSummary([
+    "org_phone",
+    "custom:sector",
+    "custom:line1",
+    "custom:line2",
+    "custom:postcode",
+    "custom:website_note",
+    "org_members_list",
+  ], [], summary);
+  assert.deepEqual(placed, [
+    "org_phone",
+    "custom:sector",
+    ORGANISATION_POSTAL_ORDER_KEY,
+    "custom:website_note",
+    "org_members_list",
+  ]);
+});
+
+test("DynamicDirectoryView and DirectoryGuestDetailDialog wire OrganisationPostalSummary without exposing guest invoicing_address", () => {
+  const dynamicView = readFileSync(
+    new URL("../../pages/DynamicDirectoryView.jsx", import.meta.url),
+    "utf8",
+  );
+  const guestDialog = readFileSync(
+    new URL("./DirectoryGuestDetailDialog.jsx", import.meta.url),
+    "utf8",
+  );
+  for (const source of [dynamicView, guestDialog]) {
+    assert.match(source, /buildOrganisationPostalSummary/);
+    assert.match(source, /placeOrganisationPostalSummary/);
+    assert.match(source, /ORGANISATION_POSTAL_ORDER_KEY/);
+    assert.match(source, /<OrganisationPostalSummary\b/);
+  }
+  assert.doesNotMatch(guestDialog, /invoicing_address/);
 });

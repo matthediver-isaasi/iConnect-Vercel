@@ -6,6 +6,11 @@ import RoleBadge from "@/components/RoleBadge";
 import { CustomFieldFileDisplay } from "@/components/CustomFieldFileUpload";
 import { DirectoryContactValue } from "./DirectoryContactValue";
 import OrganisationDirectoryCoreRow, { organisationDirectoryCoreValue } from "./OrganisationDirectoryCoreRow";
+import OrganisationPostalSummary, {
+  buildOrganisationPostalSummary,
+  ORGANISATION_POSTAL_ORDER_KEY,
+  placeOrganisationPostalSummary,
+} from "./OrganisationPostalSummary";
 import { safeLogoSrc } from "@/lib/safeLogoSrc";
 import {
   getDirectoryOrderedFields, resolveBackFieldOrder, ORG_BACK_DEFAULT_ORDER,
@@ -57,12 +62,21 @@ export function DirectoryGuestDetailBody({
   const isOrganization = entityType === "organization";
   const orderedFields = getDirectoryOrderedFields(fields, isOrganization ? null : displaySettings);
   const fieldById = new Map(orderedFields.map(field => [String(field.id), field]));
-  const order = resolveBackFieldOrder({
+  const baseOrder = resolveBackFieldOrder({
     directoryOrder: directory?.back_field_order,
     tenantOrder: isOrganization ? displaySettings?.backFieldOrder : displaySettings?.back_field_order,
     defaultOrder: isOrganization ? ORG_BACK_DEFAULT_ORDER : MEMBER_BACK_DEFAULT_ORDER,
     customFields: orderedFields,
   });
+  const postalSummary = isOrganization
+    ? buildOrganisationPostalSummary(
+        orderedFields,
+        Object.entries(values || {}).map(([field_id, value]) => ({ field_id, value })),
+      )
+    : null;
+  const order = isOrganization
+    ? placeOrganisationPostalSummary(baseOrder, [], postalSummary)
+    : baseOrder;
   const sections = [];
   let customBatch = [];
   const flushCustom = () => {
@@ -94,6 +108,8 @@ export function DirectoryGuestDetailBody({
       if (organisationDirectoryCoreValue(record, key) !== null) {
         node = <OrganisationDirectoryCoreRow key={key} organization={record} fieldKey={key} />;
       }
+    } else if (isOrganization && key === ORGANISATION_POSTAL_ORDER_KEY) {
+      node = <OrganisationPostalSummary key={key} summary={postalSummary} />;
     } else if (!isOrganization && key === "show_organization" && organization && isVisibleOnBack(displaySettings, key)) {
       node = (
         <div key={key} className="bg-slate-50 rounded-lg p-4 border border-slate-200">

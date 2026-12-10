@@ -119,18 +119,19 @@ function structuredAddressComponents(value) {
  */
 export function buildOrganisationPostalSummary(fields, values, coreAddress) {
   const valueByFieldId = new Map(
-    (values || []).map(item => [String(item.field_id), item.value]),
+    (values || []).map(item => [String(item.field_id ?? item.preference_field_id), item.value]),
   );
-  const candidates = (fields || [])
+  const visibleAddressFields = (fields || [])
     .filter(field => field?._visBack !== false)
     .map(field => ({
       field,
       component: resolveAddressComponent(field),
       value: valueByFieldId.get(String(field.id)),
     }))
-    .filter(item => item.component && (
-      scalar(item.value) !== "" || parseObject(item.value)
-    ));
+    .filter(item => item.component);
+  const candidates = visibleAddressFields.filter(item => (
+    scalar(item.value) !== "" || parseObject(item.value)
+  ));
 
   const components = new Map(COMPONENT_ORDER.map(component => [component, []]));
   const coreComponents = structuredAddressComponents(coreAddress);
@@ -166,7 +167,7 @@ export function buildOrganisationPostalSummary(fields, values, coreAddress) {
     });
   if (!lines.length) return null;
   return {
-    fieldIds: candidates.map(item => String(item.field.id)),
+    fieldIds: visibleAddressFields.map(item => String(item.field.id)),
     lines,
   };
 }
