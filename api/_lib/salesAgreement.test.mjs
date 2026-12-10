@@ -34,10 +34,20 @@ test('opt-in legal rich text is sanitized before snapshot; empty editor stays le
 
 test('signature validation decodes PNG and rejects forged, oversized and unsupported data', async () => {
   assert.deepEqual(await validateAgreementSignature(signature), signature);
+  const uploadedSignature = { mode: 'uploaded', data: signature.data };
+  assert.deepEqual(await validateAgreementSignature(uploadedSignature), uploadedSignature);
+  const excessivePixels = await sharp({
+    create: { width: 2001, height: 2000, channels: 3, background: '#ffffff' },
+  }).png().toBuffer();
+  const base64WithoutPadding = png.toString('base64').replace(/=+$/, '');
+  const truncatedPng = png.subarray(0, png.length - 18);
   for (const value of [null, { ...signature, mode: 'other' }, { ...signature, typedName: '' },
     { ...signature, data: 'data:image/svg+xml;base64,AAAA' },
     { ...signature, data: `data:image/png;base64,${Buffer.concat([png.subarray(0, 24), Buffer.alloc(10)]).toString('base64')}` },
-    { ...signature, data: `data:image/png;base64,${'A'.repeat(700001)}` }]) {
+    { ...signature, data: `data:image/png;base64,${'A'.repeat(700001)}` },
+    { mode: 'uploaded', data: `data:image/png;base64,${excessivePixels.toString('base64')}` },
+    ...(base64WithoutPadding !== png.toString('base64') ? [{ mode: 'uploaded', data: `data:image/png;base64,${base64WithoutPadding}` }] : []),
+    { mode: 'uploaded', data: `data:image/png;base64,${truncatedPng.toString('base64')}` }]) {
     await assert.rejects(validateAgreementSignature(value), error => error.status === 400);
   }
 });
@@ -143,6 +153,106 @@ test('retention retries reuse immutable private artifact and downloads verify ha
   artifact = Buffer.from('tampered');
   await assert.rejects(downloadSalesAgreement(db, complete), /integrity/);
   await assert.rejects(downloadSalesAgreement(db, envelope), error => error.status === 409);
+});
+
+test('retrying finalization on a failed envelope with an uploaded signature builds and retains the PDF', async () => {
+  const uploadedPng = await sharp({ create: { width: 120, height: 40, channels: 4, background: '#183557' } }).png().toBuffer();
+  const uploadedData = `data:image/png;base64,${uploadedPng.toString('base64')}`;
+  const fullVersion = {
+    ...version,
+    currency: 'GBP',
+    subtotal: 1000,
+    tax_total: 200,
+    total: 1200,
+    line_items_snapshot: [{ description: 'Annual package', quantity: 1, unit_price: 1000, line_total: 1000 }],
+  };
+  const base = await prepareSalesAgreement(envelopeDb(null), {
+    ...input,
+    version: fullVersion,
+    body: { ...body, senderSignature: { mode: 'uploaded', data: uploadedData } },
+  });
+  const failedEnvelope = {
+    ...base,
+    id: 'envelope-uploaded',
+    finalization_status: 'failed',
+    finalization_error: 'PDF retention failed; retry finalization.',
+    customer: {
+      name: 'Buyer',
+      role: 'Director',
+      organization: 'Buyer Ltd',
+      email: 'buyer@example.org',
+      signature: { mode: 'uploaded', data: uploadedData },
+      signedAt: '2026-08-11T12:45:00Z',
+    },
+  };
+  let artifact; let update;
+  const storage = {
+    download: async () => artifact ? { data: new Blob([artifact]) } : { error: { message: 'not found' } },
+    upload: async (_path, pdf) => { artifact = Buffer.from(pdf); return {}; },
+  };
+  const db = {
+    storage: { from: () => storage },
+    from(table) {
+      if (table === 'sales_agreement_envelope') {
+        return {
+          update(value) { update = value; return this; },
+          eq() { return this; },
+          select() { return this; },
+          single: async () => ({ data: { ...failedEnvelope, ...update }, error: null }),
+        };
+      }
+      return { select() { return this; }, eq() { return this; }, maybeSingle: async () => ({ data: null, error: null }) };
+    },
+  };
+  const completed = await finalizeSalesAgreement(db, failedEnvelope);
+  assert.equal(completed.finalization_status, 'complete');
+  assert.equal(completed.finalization_error, null);
+  assert.equal(agreementDto(completed).downloadAvailable, true);
+  assert.ok(artifact && artifact.subarray(0, 4).toString() === '%PDF');
+  assert.ok((await downloadSalesAgreement(db, completed)).equals(artifact));
+});
+
+test('finalization failures log context and error server-side without signature bytes or raw user-facing errors', async () => {
+  const base = await prepareSalesAgreement(envelopeDb(null), input);
+  const uploadedData = `data:image/png;base64,${png.toString('base64')}`;
+  const envelope = {
+    ...base,
+    id: 'envelope-fail',
+    customer: { name: 'Buyer', signature: { mode: 'uploaded', data: uploadedData }, signedAt: '2026-08-11T12:45:00Z' },
+  };
+  let storedUpdate;
+  const logged = [];
+  const db = {
+    storage: { from: () => ({ download: async () => ({ error: { message: 'not found' } }) }) },
+    from() {
+      return {
+        select() { return this; },
+        eq() { return this; },
+        neq() { return this; },
+        maybeSingle: async () => ({ data: envelope, error: null }),
+        update(value) { storedUpdate = value; return this; },
+        then(resolve) { resolve({ data: null, error: null }); },
+      };
+    },
+  };
+  const result = await finalizeSalesAgreement(db, envelope, {
+    buildPdf: async () => { throw new Error('Simulated PDF failure'); },
+    logError: (...args) => logged.push(args),
+  });
+  assert.equal(result.finalization_status, 'failed');
+  assert.equal(storedUpdate.finalization_status, 'failed');
+  assert.equal(storedUpdate.finalization_error, 'PDF retention failed; retry finalization.');
+  assert.equal(logged.length, 1);
+  const [message, meta] = logged[0];
+  assert.match(message, /PDF finalization failed/);
+  assert.equal(meta.envelopeId, 'envelope-fail');
+  assert.equal(meta.tenantId, 'tenant');
+  assert.equal(meta.quoteId, 'quote');
+  assert.equal(meta.quoteVersionId, 'version');
+  assert.equal(meta.senderSignatureMode, 'typed');
+  assert.equal(meta.customerSignatureMode, 'uploaded');
+  assert.equal(meta.error.message, 'Simulated PDF failure');
+  assert.equal(JSON.stringify(logged).includes('data:image/png;base64,'), false);
 });
 
 test('completion delivers retained PDF to both frozen parties and reports independent failures', async () => {

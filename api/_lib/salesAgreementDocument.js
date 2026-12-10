@@ -259,7 +259,9 @@ export function renderSalesAgreementLegal(doc, legalHtml) {
 async function prepareSignature(person, label) {
   const signature = person?.signature;
   if (!signature || (!signature.mode && !signature.data && !signature.typedName)) return { signed: false };
-  if (!['drawn', 'typed'].includes(signature.mode)) throw new Error(`${label} signature mode must be drawn or typed.`);
+  if (!['drawn', 'typed', 'uploaded'].includes(signature.mode)) {
+    throw new Error(`${label} signature mode must be drawn, typed, or uploaded.`);
+  }
   const typedName = typeof signature.typedName === 'string' ? signature.typedName.trim() : '';
   let image;
   if (signature.data != null && signature.data !== '') {

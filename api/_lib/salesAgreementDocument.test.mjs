@@ -156,11 +156,40 @@ test('renders both signed identities, typed name, safe drawn PNG, timestamps and
   'Expected the drawn signature to be embedded as a PDF image');
 });
 
+test('renders uploaded PNG signatures for both sender and customer', async () => {
+  const senderPng = await sharp({ create: { width: 120, height: 36, channels: 4, background: '#183557' } }).png().toBuffer();
+  const customerPng = await sharp({ create: { width: 140, height: 40, channels: 4, background: '#264653' } }).png().toBuffer();
+  const input = fixture({
+    sender: { name: 'Sender Person', role: 'Director', organization: 'Supplier Organization',
+      email: 'sender@example.org', signature: { mode: 'uploaded', data: `data:image/png;base64,${senderPng.toString('base64')}` },
+      signedAt: '2026-08-10T11:30:00Z' },
+    customer: { name: 'Customer Person', role: 'Purchasing Lead', organization: 'Customer Organization',
+      email: 'customer@example.org', signature: { mode: 'uploaded', data: `data:image/png;base64,${customerPng.toString('base64')}` },
+      signedAt: '2026-08-11T12:45:00Z' },
+  });
+  const buffer = await buildSalesAgreementPdf(input);
+  const pages = await extract(buffer);
+  const text = compact(pages.map(page => page.text).join(' '));
+  for (const value of ['Sender signature', 'Sender Person', 'Customer signature', 'Customer Person',
+    '2026-08-10T11:30:00.000Z', '2026-08-11T12:45:00.000Z', input.documentHash]) {
+    assert.ok(text.includes(value), value);
+  }
+  assert.equal((text.match(/Status: Signed/g) || []).length, 2);
+  assert.ok(!text.includes('Pending signature'));
+  assert.ok(!text.includes('Typed signature:'));
+  const document = await PDFDocument.load(buffer);
+  const xObjectCount = document.getPages().slice(1).reduce((total, page) =>
+    total + (page.node.Resources()?.lookupMaybe(PDFName.of('XObject'), PDFDict)?.keys().length || 0), 0);
+  assert.ok(xObjectCount >= 2, 'Expected both uploaded signatures to be embedded as PDF images');
+});
+
 test('a timestamp alone, an empty signature or an undated signature never claims signing', async () => {
   for (const sender of [
     { name: 'Not signed', signedAt: '2026-08-10T11:30:00Z' },
     { name: 'Not signed', signature: {}, signedAt: '2026-08-10T11:30:00Z' },
     { name: 'Not signed', signature: { mode: 'drawn', data: '' }, signedAt: '2026-08-10T11:30:00Z' },
+    { name: 'Not signed', signature: { mode: 'uploaded', data: '' }, signedAt: '2026-08-10T11:30:00Z' },
+    { name: 'Not signed', signature: { mode: 'uploaded' }, signedAt: '2026-08-10T11:30:00Z' },
     { name: 'Not signed', signature: { mode: 'typed', typedName: 'Not signed' } },
   ]) {
     const text = (await extract(await buildSalesAgreementPdf(fixture({ sender })))).map(page => page.text).join(' ');
@@ -210,10 +239,12 @@ test('rejects remote, non-PNG, malformed, corrupt and oversized signature images
   const excessivePixels = await sharp({
     create: { width: 2001, height: 2000, channels: 3, background: '#ffffff' },
   }).png().toBuffer();
-  await assert.rejects(buildSalesAgreementPdf(fixture({
-    customer: { signature: { mode: 'drawn', data: `data:image/png;base64,${excessivePixels.toString('base64')}` },
-      signedAt: '2026-08-01T00:00:00Z' },
-  })), /Customer signature.*oversized PNG/);
+  for (const mode of ['drawn', 'uploaded']) {
+    await assert.rejects(buildSalesAgreementPdf(fixture({
+      customer: { signature: { mode, data: `data:image/png;base64,${excessivePixels.toString('base64')}` },
+        signedAt: '2026-08-01T00:00:00Z' },
+    })), /Customer signature.*oversized PNG/);
+  }
 });
 
 test('ignores active HTML and remote images but retains safe visible link text', async () => {

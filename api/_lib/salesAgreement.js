@@ -13,18 +13,25 @@ export async function validateAgreementSignature(value) {
     || !/^data:image\/png;base64,[A-Za-z0-9+/]+={0,2}$/.test(value.data)) {
     throw new SalesHttpError(400, 'A PNG signature (maximum 500 KB) is required');
   }
-  const png = Buffer.from(value.data.split(',')[1], 'base64');
+  const base64 = value.data.slice('data:image/png;base64,'.length);
+  const png = Buffer.from(base64, 'base64');
+  const width = png.length >= 24 ? png.readUInt32BE(16) : 0;
+  const height = png.length >= 24 ? png.readUInt32BE(20) : 0;
   if (png.length > 500000 || png.length < 24 || png.subarray(0, 8).toString('hex') !== '89504e470d0a1a0a'
+    || png.toString('base64') !== base64
     || png.toString('ascii', 12, 16) !== 'IHDR'
-    || !png.readUInt32BE(16) || !png.readUInt32BE(20)
-    || png.readUInt32BE(16) > 4096 || png.readUInt32BE(20) > 4096) {
+    || !width || !height || width > 4096 || height > 4096 || width * height > 4000000) {
     throw new SalesHttpError(400, 'Invalid PNG signature image');
   }
   if (value.mode === 'typed' && (typeof value.typedName !== 'string' || !value.typedName.trim() || value.typedName.length > 200)) {
     throw new SalesHttpError(400, 'Typed signature name is required');
   }
-  try { await sharp(png, { limitInputPixels: 16777216 }).resize(1, 1).png().toBuffer(); }
-  catch { throw new SalesHttpError(400, 'Signature PNG could not be decoded'); }
+  try {
+    const options = { limitInputPixels: 4000000, failOn: 'warning' };
+    const metadata = await sharp(png, options).metadata();
+    if (metadata.format !== 'png' || (metadata.pages || 1) !== 1) throw new Error('Not a single PNG');
+    await sharp(png, options).resize(1, 1).png().toBuffer();
+  } catch { throw new SalesHttpError(400, 'Signature PNG could not be decoded'); }
   return { mode: value.mode, data: value.data, ...(value.mode === 'typed' ? { typedName: value.typedName.trim() } : {}) };
 }
 function text(value, label) {
@@ -155,7 +162,18 @@ export async function finalizeSalesAgreement(db, envelope, dependencies = {}) {
     return checked(await db.from('sales_agreement_envelope').update({ finalization_status: 'complete',
       final_pdf_path: path, final_pdf_hash: pdfHash, finalized_at: new Date().toISOString(), finalization_error: null })
       .eq('id', envelope.id).select('*').single());
-  } catch {
+  } catch (error) {
+    (dependencies.logError || console.error)('[sales-agreement] PDF finalization failed', {
+      envelopeId: envelope.id,
+      tenantId: envelope.tenant_id,
+      quoteId: envelope.quote_id,
+      quoteVersionId: envelope.quote_version_id,
+      senderSignatureMode: envelope.sender?.signature?.mode || null,
+      customerSignatureMode: envelope.customer?.signature?.mode || null,
+      error: error instanceof Error
+        ? { name: error.name, message: error.message, ...(error.code ? { code: error.code } : {}) }
+        : { message: String(error?.message || error), ...(error?.statusCode || error?.code ? { code: error.statusCode || error.code } : {}) },
+    });
     const current = await getSalesAgreement(db, envelope.quote_version_id);
     if (current?.finalization_status === 'complete') return current;
     checked(await db.from('sales_agreement_envelope').update({ finalization_status: 'failed',
