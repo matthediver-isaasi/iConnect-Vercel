@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { execFileSync } from 'node:child_process';
 import pg from 'pg';
+import { createLocalPostgresHarness } from '../../scripts/test-support/local-postgres-harness.mjs';
 
 test('payment-grace evidence is disabled, immutable, scoped and never rewrites financial history', { timeout: 60000 }, async () => {
   const dir = await mkdtemp(join(tmpdir(), 'payment-grace-pg-'));
@@ -228,5 +229,230 @@ test('payment-grace evidence is disabled, immutable, scoped and never rewrites f
     await db?.end();
     if(running) execFileSync('pg_ctl',['-D',join(dir,'data'),'-m','immediate','-w','stop'],{stdio:'pipe'});
     await rm(dir,{recursive:true,force:true});
+  }
+});
+
+test('grace-exited history allows a new overlapping billing agreement while unexited history still blocks', { timeout: 60000 }, async () => {
+  const harness = await createLocalPostgresHarness('payment-grace-overlap-');
+  let db;
+  let running = false;
+  const id = n => `10000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
+  const [
+    tenant, exitedMember, exitedHistory, priorAgreement, priorPlan, config,
+    fallbackRole, oldRole, unexitedMember, unexitedHistory, unexitedAgreement,
+    newExitedAgreement, newUnexitedAgreement,
+  ] = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13].map(id);
+  try {
+    execFileSync('initdb', ['-D', harness.data, '-A', 'trust', '-U', 'runner', '--no-locale'], { stdio: 'pipe' });
+    execFileSync('pg_ctl', [
+      '-D', harness.data, '-l', join(harness.root, 'log'),
+      '-o', `-k ${harness.socket} -p ${harness.port} -h ''`, '-w', 'start',
+    ], { stdio: 'pipe' });
+    running = true;
+    db = new pg.Client({ host: harness.socket, port: harness.port, user: 'runner', database: 'postgres' });
+    await db.connect();
+
+    await db.query(`
+      CREATE ROLE anon;
+      CREATE ROLE authenticated;
+      CREATE ROLE service_role BYPASSRLS;
+      CREATE EXTENSION btree_gist;
+      CREATE TABLE tenant(id uuid PRIMARY KEY);
+      CREATE TABLE role(id uuid PRIMARY KEY, tenant_id uuid, name text DEFAULT 'Fixture role', is_tenant_admin boolean);
+      CREATE TABLE member(id uuid PRIMARY KEY, tenant_id uuid, role_id uuid, login_enabled boolean, organization_id uuid);
+      CREATE TABLE membership_tier_config(id uuid PRIMARY KEY, tenant_id uuid, start_mode text, renewal_fallback_role_id uuid);
+      CREATE TABLE membership_payment_quote(id uuid PRIMARY KEY, tenant_id uuid, member_id uuid, organization_id uuid, term_key text, quote jsonb);
+      CREATE TABLE membership_billing_agreements(
+        id uuid PRIMARY KEY, tenant_id uuid, member_id uuid, organization_id uuid,
+        agreement_type text, status text, provider text, environment text,
+        gocardless_mandate_id text, cancelled_for_switch_at timestamptz, metadata jsonb,
+        term_start_date date, term_end_date date, membership_renewal_date date,
+        term_duration_months integer, term_anchor_date date, term_key text,
+        previous_term_id uuid, commitment_snapshot jsonb
+      );
+      CREATE TABLE membership_payment_plans(
+        id uuid PRIMARY KEY, tenant_id uuid, member_id uuid, organization_id uuid,
+        billing_agreement_id uuid, provider text, environment text, gocardless_mandate_id text,
+        status text, grace_expires_at timestamptz, last_payment_status text,
+        last_payment_id text, auto_retry_claim_token text
+      );
+      CREATE TABLE member_membership_history(
+        id uuid PRIMARY KEY, tenant_id uuid, member_id uuid, billing_agreement_id uuid,
+        config_id uuid, status text, payment_status text, term_start_date date,
+        term_end_date date, membership_renewal_date date, term_key text,
+        cancelled_for_switch_at timestamptz
+      );
+      CREATE TABLE membership_arrears_role_action(
+        id uuid PRIMARY KEY DEFAULT gen_random_uuid(), tenant_id uuid, plan_id uuid,
+        member_id uuid, config_id uuid, previous_role_id uuid, assigned_role_id uuid,
+        applied_at timestamptz DEFAULT now(), restored_at timestamptz,
+        restoration_status text, created_at timestamptz DEFAULT now(), updated_at timestamptz DEFAULT now()
+      );
+      CREATE TABLE gocardless_mandates(tenant_id uuid, environment text, gocardless_mandate_id text, status text);
+      CREATE TABLE gocardless_payments(tenant_id uuid, plan_id uuid, environment text, gocardless_mandate_id text, gocardless_payment_id text, status text);
+      CREATE TABLE membership_successor_election(tenant_id uuid, member_id uuid, status text);
+      ALTER TABLE member_membership_history ADD CONSTRAINT member_membership_history_rolling_no_overlap
+        EXCLUDE USING gist (tenant_id WITH =, member_id WITH =, daterange(term_start_date, membership_renewal_date, '[)') WITH &&)
+        WHERE (term_key IS NOT NULL AND status IS DISTINCT FROM 'replaced' AND status IS DISTINCT FROM 'cancelled_by_request');
+    `);
+
+    await db.query(await readFile(new URL('../../supabase/migrations/202701250001_payment_grace_exit_storage.sql', import.meta.url), 'utf8'));
+    await db.query(await readFile(new URL('../../supabase/migrations/20260920_recurring_arrears_fallback_role.sql', import.meta.url), 'utf8'));
+    await db.query(await readFile(new URL('../../supabase/migrations/202612310056_retired_membership_arrears_roles.sql', import.meta.url), 'utf8'));
+    await db.query(await readFile(new URL('../../supabase/migrations/202701250002_payment_grace_exit_authority.sql', import.meta.url), 'utf8'));
+
+    // Install the real enforce_rolling_membership_commitment() with the prior
+    // restart-supersession anchor, matching pre-202702100001 production state.
+    await db.query(`
+      CREATE OR REPLACE FUNCTION public.membership_restart_superseded_history(p_history_id uuid)
+      RETURNS boolean LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public, pg_temp AS $$
+        SELECT false;
+      $$;
+    `);
+    const rollingSql = await readFile(new URL('../../supabase/migrations/20260920_rolling_membership_commitments.sql', import.meta.url), 'utf8');
+    const fnStart = rollingSql.indexOf('CREATE OR REPLACE FUNCTION rolling_commitment_fields(');
+    const triggerStart = rollingSql.indexOf('CREATE OR REPLACE FUNCTION enforce_rolling_membership_commitment()');
+    const fnEnd = rollingSql.indexOf('\nDO $$', triggerStart);
+    assert.ok(fnStart >= 0 && triggerStart > fnStart && fnEnd > triggerStart, 'expected rolling commitment functions in migration');
+    await db.query(rollingSql.slice(fnStart, fnEnd));
+    await db.query(`
+      DO $$
+      DECLARE source text; anchor text := 'AND billing_agreement_id IS DISTINCT FROM $3';
+      BEGIN
+        source := pg_get_functiondef('public.enforce_rolling_membership_commitment()'::regprocedure);
+        IF position(anchor IN source) = 0 THEN
+          RAISE EXCEPTION 'Expected base anchor missing in test setup';
+        END IF;
+        EXECUTE replace(source, anchor, anchor || ' AND NOT public.membership_restart_superseded_history(id)');
+      END $$;
+      CREATE TRIGGER rolling_commitment_guard
+        BEFORE INSERT OR UPDATE ON membership_billing_agreements
+        FOR EACH ROW EXECUTE FUNCTION enforce_rolling_membership_commitment();
+    `);
+
+    await db.query('INSERT INTO tenant VALUES ($1)', [tenant]);
+    await db.query('INSERT INTO role(id, tenant_id, is_tenant_admin) VALUES ($1, $3, false), ($2, $3, false)', [fallbackRole, oldRole, tenant]);
+    await db.query('INSERT INTO member(id, tenant_id, role_id, login_enabled) VALUES ($1, $3, $4, true), ($2, $3, $4, true)', [exitedMember, unexitedMember, tenant, oldRole]);
+    await db.query("INSERT INTO membership_tier_config VALUES ($1, $2, 'immediate', $3)", [config, tenant, fallbackRole]);
+
+    const commitmentSnapshot = {
+      version: 1,
+      start_mode: 'immediate',
+      config_id: config,
+      billing_period: 'annual',
+      payment_method: 'direct_debit',
+      payment_frequency: 'monthly',
+      config: {
+        id: config,
+        start_mode: 'immediate',
+        structure_scope_type: 'member',
+        billing_period: 'annual',
+      },
+      amounts: {
+        annual_cost: 120,
+        final_cost: 120,
+        vat_amount: 0,
+        total_with_vat: 120,
+        currency: 'GBP',
+      },
+    };
+
+    // Member 1: prior rolling term exited via apply_membership_payment_grace_exit.
+    await db.query(`INSERT INTO membership_billing_agreements
+      (id, tenant_id, member_id, organization_id, agreement_type, status, provider, environment, gocardless_mandate_id, metadata,
+       term_start_date, term_end_date, membership_renewal_date, term_duration_months, term_anchor_date, term_key, commitment_snapshot)
+      VALUES ($1, $2, $3, null, 'member', 'payment_plan_cancelled', 'gocardless', 'live', 'MD-EXITED', $4,
+       '2025-12-01', '2026-11-30', '2026-12-01', 12, '2025-12-01', 'rolling:2025-12-01', $5)`,
+    [priorAgreement, tenant, exitedMember, JSON.stringify({ dd: { config_id: config } }), commitmentSnapshot]);
+    await db.query(`INSERT INTO membership_payment_plans VALUES
+      ($1, $2, $3, null, $4, 'gocardless', 'live', 'MD-EXITED', 'payment_plan_cancelled', '2026-01-01', 'failed', 'PM-EXITED', null)`,
+    [priorPlan, tenant, exitedMember, priorAgreement]);
+    await db.query(`INSERT INTO member_membership_history
+      (id, tenant_id, member_id, billing_agreement_id, config_id, status, payment_status, term_start_date, term_end_date, membership_renewal_date, term_key)
+      VALUES ($1, $2, $3, $4, $5, 'pending_payment_setup', 'unpaid', '2025-12-01', '2026-11-30', '2026-12-01', 'rolling:2025-12-01')`,
+    [exitedHistory, tenant, exitedMember, priorAgreement, config]);
+    await db.query("INSERT INTO gocardless_mandates VALUES ($1, 'live', 'MD-EXITED', 'cancelled')", [tenant]);
+    await db.query("INSERT INTO gocardless_payments VALUES ($1, $2, 'live', 'MD-EXITED', 'PM-EXITED', 'failed')", [tenant, priorPlan]);
+    await db.query("INSERT INTO membership_payment_grace_exit_release VALUES ($1, true, 'isolated fixture', now())", [tenant]);
+    await db.query("INSERT INTO membership_payment_grace_exit_approval VALUES ($1, $2, $3, $4, 'fixture approval')", [tenant, priorPlan, exitedHistory, oldRole]);
+    const exitId = (await db.query('SELECT apply_membership_payment_grace_exit($1, $2) AS id', [tenant, priorPlan])).rows[0].id;
+    assert.ok(exitId, 'payment-grace exit should bind to the prior history row');
+
+    // Member 2: overlapping rolling term WITHOUT a payment-grace exit.
+    await db.query(`INSERT INTO membership_billing_agreements
+      (id, tenant_id, member_id, organization_id, agreement_type, status, provider, environment, gocardless_mandate_id, metadata,
+       term_start_date, term_end_date, membership_renewal_date, term_duration_months, term_anchor_date, term_key, commitment_snapshot)
+      VALUES ($1, $2, $3, null, 'member', 'payment_plan_cancelled', 'gocardless', 'live', 'MD-OTHER', $4,
+       '2025-12-01', '2026-11-30', '2026-12-01', 12, '2025-12-01', 'rolling:2025-12-01', $5)`,
+    [unexitedAgreement, tenant, unexitedMember, JSON.stringify({ dd: { config_id: config } }), commitmentSnapshot]);
+    await db.query(`INSERT INTO member_membership_history
+      (id, tenant_id, member_id, billing_agreement_id, config_id, status, payment_status, term_start_date, term_end_date, membership_renewal_date, term_key)
+      VALUES ($1, $2, $3, $4, $5, 'active', 'paid', '2025-12-01', '2026-11-30', '2026-12-01', 'rolling:2025-12-01')`,
+    [unexitedHistory, tenant, unexitedMember, unexitedAgreement, config]);
+    const insertOverlappingAgreement = (agreementId, memberId, mandateId) => db.query(`
+      INSERT INTO membership_billing_agreements (
+        id, tenant_id, member_id, organization_id, agreement_type, status, provider, environment,
+        gocardless_mandate_id, metadata, term_start_date, term_end_date, membership_renewal_date,
+        term_duration_months, term_anchor_date, term_key, commitment_snapshot
+      ) VALUES (
+        $1, $2, $3, null, 'member', 'mandate_pending', 'gocardless', 'live',
+        $4, $5, '2026-06-01', '2027-05-31', '2027-06-01',
+        12, '2026-06-01', 'rolling:2026-06-01', $6
+      ) RETURNING id`,
+    [agreementId, tenant, memberId, mandateId, JSON.stringify({ dd: { config_id: config } }), commitmentSnapshot]);
+
+    // Pre-migration baseline: grace-exited member is blocked by the unpatched trigger.
+    await assert.rejects(
+      insertOverlappingAgreement(newExitedAgreement, exitedMember, 'MD-NEW-1'),
+      /An overlapping membership commitment already exists/,
+      'unpatched trigger blocks overlapping agreement for a grace-exited member',
+    );
+
+    // Apply the overlap-compatibility migration (and verify it is idempotent).
+    const compatSql = await readFile(
+      new URL('../../supabase/migrations/202702100001_grace_exit_agreement_overlap_compatibility.sql', import.meta.url),
+      'utf8',
+    );
+    await db.query(compatSql);
+    await db.query(compatSql);
+
+    assert.equal(
+      (await db.query('SELECT public.membership_payment_grace_exited_history($1) AS exited', [exitedHistory])).rows[0].exited,
+      true,
+    );
+    assert.equal(
+      (await db.query('SELECT public.membership_payment_grace_exited_history($1) AS exited', [unexitedHistory])).rows[0].exited,
+      false,
+    );
+    assert.deepEqual(
+      (await db.query(`SELECT
+        has_function_privilege('anon', 'public.membership_payment_grace_exited_history(uuid)', 'EXECUTE') AS anon_exec,
+        has_function_privilege('authenticated', 'public.membership_payment_grace_exited_history(uuid)', 'EXECUTE') AS auth_exec,
+        has_function_privilege('service_role', 'public.membership_payment_grace_exited_history(uuid)', 'EXECUTE') AS service_exec`)).rows[0],
+      { anon_exec: false, auth_exec: true, service_exec: true },
+    );
+
+    // Grant table privileges so the trigger runs under service_role as in production API writes.
+    await db.query(`
+      GRANT SELECT, INSERT ON membership_billing_agreements TO service_role;
+      GRANT SELECT ON membership_tier_config, member, membership_payment_quote, member_membership_history TO service_role;
+      SET ROLE service_role;
+    `);
+    try {
+      const inserted = await insertOverlappingAgreement(newExitedAgreement, exitedMember, 'MD-NEW-1');
+      assert.equal(inserted.rows[0].id, newExitedAgreement, 'grace-exited member can insert a new overlapping billing agreement');
+
+      await assert.rejects(
+        insertOverlappingAgreement(newUnexitedAgreement, unexitedMember, 'MD-NEW-2'),
+        /An overlapping membership commitment already exists/,
+        'unexited overlapping history row is still rejected',
+      );
+    } finally {
+      await db.query('RESET ROLE');
+    }
+  } finally {
+    await db?.end();
+    if (running) execFileSync('pg_ctl', ['-D', harness.data, '-m', 'immediate', '-w', 'stop'], { stdio: 'pipe' });
+    await harness.cleanup();
   }
 });
