@@ -3,7 +3,7 @@ import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { base44 } from "@/api/base44Client";
 import { useState, useEffect, useMemo } from "react";
 import { supabase } from "@/api/supabaseClient";
-import { Loader2, ArrowLeft, User, Pencil, Save, X, Building2, Mail, Smartphone, PhoneCall, Briefcase, Shield, CalendarDays, LogIn, Users, Globe, ClipboardList, FolderTree, Trophy, Award, StickyNote, Plus, Search, MessageSquare, Trash2, ChevronLeft, ChevronRight, Key, Copy, Check, UserCheck, LayoutGrid, ChevronDown, ChevronUp, ExternalLink, AlertTriangle, Wallet, Settings2, Tag, Lock, ClipboardCheck, Eye, GitMerge } from "lucide-react";
+import { Loader2, ArrowLeft, User, Pencil, Save, X, Building2, Mail, Smartphone, PhoneCall, Briefcase, Shield, CalendarDays, LogIn, Users, Globe, ClipboardList, FolderTree, Trophy, Award, StickyNote, Plus, Search, MessageSquare, Trash2, ChevronLeft, ChevronRight, Key, Copy, Check, UserCheck, LayoutGrid, ChevronDown, ChevronUp, ExternalLink, AlertTriangle, Wallet, Settings2, Tag, Lock, ClipboardCheck, Eye, GitMerge, GraduationCap } from "lucide-react";
 import MemberEmails from "@/components/MemberEmails";
 import MemberMeetings from "@/components/meetings/MemberMeetings";
 import { MemberDocumentUpload, MemberNoteDocuments } from "@/components/MemberNoteDocuments";
@@ -11,6 +11,7 @@ import MemberActivityTimeline from "@/components/MemberActivityTimeline";
 import MemberMembershipTab from "@/components/MemberMembershipTab";
 import MemberBadgesTab from "@/components/MemberBadgesTab";
 import MemberRecordCpdContent from "@/components/MemberRecordCpdContent";
+import MemberLearningTab from "@/components/MemberLearningTab";
 import CrmTagInput from "@/components/crm/CrmTagInput";
 import { Checkbox } from "@/components/ui/checkbox";
 import { format } from "date-fns";
@@ -1732,6 +1733,10 @@ export default function MemberDetail() {
             <Trophy className="w-4 h-4" />
             {balancesPreference.cpdTabLabel}
           </TabsTrigger>
+          <TabsTrigger value="learning" className="gap-1" data-testid="tab-member-learning">
+            <GraduationCap className="w-4 h-4" />
+            Learning
+          </TabsTrigger>
           <TabsTrigger value="categories" className="gap-1" data-testid="tab-member-categories">
             <FolderTree className="w-4 h-4" />
             Categories
@@ -2241,6 +2246,14 @@ export default function MemberDetail() {
             preferences={balancesPreference}
             enabled={isAccessReady && activeTab === 'cpd-points'}
             canCorrect={isAccessReady && isFeatureExcluded && !isFeatureExcluded('cpd.points-corrections')}
+          />
+        </TabsContent>
+
+        <TabsContent value="learning" className="space-y-6">
+          <MemberLearningTab
+            memberId={id}
+            enabled={isAccessReady && activeTab === 'learning'}
+            canMark={isAccessReady && (isAdmin || (isFeatureExcluded && !isFeatureExcluded('learning.assessments.mark')))}
           />
         </TabsContent>
 

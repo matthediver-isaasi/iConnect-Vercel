@@ -3,7 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { base44 } from "@/api/base44Client";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
-import { ClipboardList, Calendar, UserCheck, UserPlus, UserMinus } from "lucide-react";
+import { ClipboardList, Calendar, UserCheck, UserPlus, UserMinus, GraduationCap, Award, ClipboardCheck, FileText } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { format } from "date-fns";
 import { useDateFormat } from "@/hooks/useDateFormat";
@@ -51,6 +51,7 @@ function MemberActivityTimelineContent({
   emptyTestId = "text-no-activity",
   tenantId,
   request = fetch,
+  learningRequest = fetch,
 }) {
   const { formatDate } = useDateFormat();
   const [page, setPage] = useState(0);
@@ -231,6 +232,25 @@ function MemberActivityTimelineContent({
     }
   });
 
+  const { data: learningActivity = [] } = useQuery({
+    queryKey: ['member-detail-learning-activity', id, tenantId],
+    enabled: queriesEnabled,
+    queryFn: async () => {
+      try {
+        const headers = tenantId ? { 'X-Tenant-Id': tenantId } : undefined;
+        const response = await learningRequest(`/api/members/${encodeURIComponent(id)}/learning`, {
+          credentials: 'include',
+          ...(headers ? { headers } : {}),
+        });
+        if (!response?.ok) return [];
+        const payload = await response.json();
+        return Array.isArray(payload?.activity) ? payload.activity : [];
+      } catch {
+        return [];
+      }
+    }
+  });
+
   const unifiedBookings = useMemo(() => {
     const buildAttendeeName = (b) => {
       const first = (b?.attendee_first_name || '').trim();
@@ -324,11 +344,28 @@ function MemberActivityTimelineContent({
         };
       });
 
+    const learningItems = (learningActivity || []).map(ev => ({
+      key: ev.id,
+      id: ev.id,
+      source: ev.source,
+      title: ev.title || 'Course',
+      courseTitle: ev.course_title || null,
+      date: ev.date || null,
+      status: ev.status || null,
+      progressPercent: ev.progress_percent ?? null,
+      cpdPointsAwarded: ev.cpd_points_awarded ?? null,
+      certificateStatus: ev.certificate_status || null,
+      certificateNumber: ev.certificate_number || null,
+      certificateDownloadUrl: ev.certificate_download_url || null,
+      attemptNumber: ev.attempt_number ?? null,
+      scorePercent: ev.score_percent ?? null,
+    }));
+
     return mergeHistoricalInvoiceActivity(
-      [...simpleItems, ...complexItems, ...groupItems, ...simpleCheckinItems, ...complexCheckinItems],
+      [...simpleItems, ...complexItems, ...groupItems, ...simpleCheckinItems, ...complexCheckinItems, ...learningItems],
       invoices.data?.records || [],
     );
-  }, [memberBookings, complexBookings, events, complexEvents, id, memberEmailLower, groupActivityEvents, complexCheckins, checkinSessions, invoices.data]);
+  }, [memberBookings, complexBookings, events, complexEvents, id, memberEmailLower, groupActivityEvents, complexCheckins, checkinSessions, learningActivity, invoices.data]);
 
   const anyBookingsLoading = bookingsLoading || complexBookingsLoading || groupActivityLoading || complexCheckinsLoading
     || eventsLoading || complexEventsLoading || sessionsLoading || invoices.isLoading;
@@ -403,6 +440,75 @@ function MemberActivityTimelineContent({
                         data-testid={`badge-group-activity-action-${item.id}`}
                       >
                         {isJoined ? 'Joined' : 'Left'}
+                      </Badge>
+                    </div>
+                  </div>
+                );
+              }
+              if (item.source === 'lms_enrolment' || item.source === 'lms_completion' || item.source === 'lms_assessment') {
+                const isCompletion = item.source === 'lms_completion';
+                const isAssessment = item.source === 'lms_assessment';
+                return (
+                  <div
+                    key={item.key}
+                    className="flex items-start justify-between gap-3 p-3 bg-slate-50 rounded-lg"
+                    data-testid={`row-${item.id}`}
+                  >
+                    <div className="flex items-start gap-3 min-w-0 flex-1">
+                      <div className={`w-10 h-10 rounded-lg flex items-center justify-center shrink-0 ${
+                        isCompletion ? 'bg-emerald-100' : isAssessment ? 'bg-amber-100' : 'bg-indigo-100'
+                      }`}>
+                        {isCompletion
+                          ? <Award className="w-5 h-5 text-emerald-600" />
+                          : isAssessment
+                            ? <ClipboardCheck className="w-5 h-5 text-amber-600" />
+                            : <GraduationCap className="w-5 h-5 text-indigo-600" />}
+                      </div>
+                      <div className="min-w-0 flex-1 space-y-0.5">
+                        <p className="font-medium text-sm">
+                          {isCompletion ? (
+                            <>Completed course <span className="font-semibold">{item.title}</span></>
+                          ) : isAssessment ? (
+                            <>
+                              Assessment <span className="font-semibold">{item.title}</span>
+                              {item.courseTitle ? ` · ${item.courseTitle}` : ''}
+                            </>
+                          ) : (
+                            <>Enrolled in course <span className="font-semibold">{item.title}</span></>
+                          )}
+                        </p>
+                        <div className="flex flex-wrap gap-x-3 gap-y-0.5 text-xs text-slate-500">
+                          <span>{displayDate(item.date)}</span>
+                          {!isCompletion && !isAssessment && item.progressPercent != null && (
+                            <span>Progress: {item.progressPercent}%</span>
+                          )}
+                          {isCompletion && item.cpdPointsAwarded > 0 && (
+                            <span>{item.cpdPointsAwarded} CPD pts</span>
+                          )}
+                          {isAssessment && item.scorePercent != null && (
+                            <span>Score: {item.scorePercent}%</span>
+                          )}
+                          {isCompletion && item.certificateDownloadUrl && (
+                            <a
+                              href={item.certificateDownloadUrl}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="inline-flex items-center gap-1 text-blue-600 hover:underline"
+                            >
+                              <FileText className="w-3 h-3" />
+                              Certificate
+                            </a>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+                    <div className="shrink-0">
+                      <Badge variant="outline" className="capitalize">
+                        {isCompletion
+                          ? 'Completed'
+                          : isAssessment
+                            ? String(item.status || 'submitted').replace(/_/g, ' ')
+                            : 'Enrolled'}
                       </Badge>
                     </div>
                   </div>

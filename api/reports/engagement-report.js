@@ -200,6 +200,8 @@ export function createEngagementReportHandler(deps = {}) {
           activeMembers: 0,
           prevActiveMembers: 0,
           lastMeetingDate: null,
+          learningEnrolments: 0,
+          learningCompletions: 0,
           members: [],
         });
       }
@@ -227,6 +229,8 @@ export function createEngagementReportHandler(deps = {}) {
         isActiveThisWeek: isActiveThisPeriod,
         isActiveThisPeriod,
         loginEnabled: member.login_enabled !== false,
+        learningEnrolments: 0,
+        learningCompletions: 0,
       });
     }
 
@@ -296,6 +300,85 @@ export function createEngagementReportHandler(deps = {}) {
       }
     }
 
+    // Load LMS learning enrolments and completions for the selected period
+    let learningAvailable = true;
+    if (memberToOrg.size > 0) {
+      const memberLookup = new Map();
+      for (const orgData of orgMap.values()) {
+        for (const m of orgData.members) {
+          memberLookup.set(m.id, { orgData, memberData: m });
+        }
+      }
+
+      const lmsBatchSize = 1000;
+      let enrolFrom = 0;
+      while (true) {
+        const { data: enrolBatch, error: enrolError } = await db
+          .from('lms_enrolment')
+          .select('id, member_id, status, enrolled_at')
+          .eq('tenant_id', tenantId)
+          .order('id')
+          .range(enrolFrom, enrolFrom + lmsBatchSize - 1);
+
+        if (enrolError) {
+          if (['42P01', 'PGRST205'].includes(enrolError.code)) {
+            learningAvailable = false;
+            break;
+          }
+          console.error('[Engagement Report] Error fetching LMS enrolments:', enrolError);
+          learningAvailable = false;
+          break;
+        }
+        const batch = enrolBatch || [];
+        for (const row of batch) {
+          if (row.status === 'cancelled' || row.status === 'pending_payment') continue;
+          const entry = memberLookup.get(row.member_id);
+          if (!entry) continue;
+          const enrolledDt = row.enrolled_at ? new Date(row.enrolled_at) : null;
+          if (enrolledDt && !Number.isNaN(enrolledDt.getTime()) && enrolledDt >= periodStart && enrolledDt <= periodEnd) {
+            entry.orgData.learningEnrolments += 1;
+            entry.memberData.learningEnrolments += 1;
+          }
+        }
+        if (batch.length < lmsBatchSize) break;
+        enrolFrom += lmsBatchSize;
+      }
+
+      if (learningAvailable) {
+        let compFrom = 0;
+        while (true) {
+          const { data: compBatch, error: compError } = await db
+            .from('lms_course_completion')
+            .select('id, member_id, completed_at')
+            .eq('tenant_id', tenantId)
+            .order('id')
+            .range(compFrom, compFrom + lmsBatchSize - 1);
+
+          if (compError) {
+            if (['42P01', 'PGRST205'].includes(compError.code)) {
+              learningAvailable = false;
+              break;
+            }
+            console.error('[Engagement Report] Error fetching LMS completions:', compError);
+            learningAvailable = false;
+            break;
+          }
+          const batch = compBatch || [];
+          for (const row of batch) {
+            const entry = memberLookup.get(row.member_id);
+            if (!entry) continue;
+            const compDt = row.completed_at ? new Date(row.completed_at) : null;
+            if (compDt && !Number.isNaN(compDt.getTime()) && compDt >= periodStart && compDt <= periodEnd) {
+              entry.orgData.learningCompletions += 1;
+              entry.memberData.learningCompletions += 1;
+            }
+          }
+          if (batch.length < lmsBatchSize) break;
+          compFrom += lmsBatchSize;
+        }
+      }
+    }
+
     const orgList = Array.from(orgMap.values()).map(org => {
       const engagementRate = org.totalMembers > 0
         ? Math.round((org.activeMembers / org.totalMembers) * 100)
@@ -335,6 +418,12 @@ export function createEngagementReportHandler(deps = {}) {
     const totalOrgsWithActivity = orgList.filter(o => o.activeMembers > 0).length;
     const totalActiveMembers = orgList.reduce((sum, o) => sum + o.activeMembers, 0);
     const totalMembers = orgList.reduce((sum, o) => sum + o.totalMembers, 0);
+    const totalLearningEnrolments = learningAvailable
+      ? orgList.reduce((sum, o) => sum + (o.learningEnrolments || 0), 0)
+      : null;
+    const totalLearningCompletions = learningAvailable
+      ? orgList.reduce((sum, o) => sum + (o.learningCompletions || 0), 0)
+      : null;
     const overallEngagementRate = totalMembers > 0
       ? Math.round((totalActiveMembers / totalMembers) * 100)
       : 0;
@@ -358,6 +447,9 @@ export function createEngagementReportHandler(deps = {}) {
         totalMembers,
         overallEngagementRate,
         topOrganization: topOrg,
+        learningAvailable,
+        totalLearningEnrolments,
+        totalLearningCompletions,
       },
       period: {
         ...periodPayload,

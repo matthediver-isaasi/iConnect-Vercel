@@ -152,6 +152,10 @@ export default function ManualMarkingDrawer({ attemptId, open, onOpenChange, onM
     },
     onSuccess: (res, decision) => {
       queryClient.invalidateQueries({ queryKey: ['lms-marking-queue'] });
+      queryClient.invalidateQueries({ queryKey: ['lms-overview'] });
+      queryClient.invalidateQueries({ queryKey: ['lms-learners'] });
+      queryClient.invalidateQueries({ queryKey: ['lms-learner-detail'] });
+      queryClient.invalidateQueries({ queryKey: ['member-learning'] });
       queryClient.setQueryData(['lms-marking-detail', attemptId], res);
       const label =
         decision === 'passed'

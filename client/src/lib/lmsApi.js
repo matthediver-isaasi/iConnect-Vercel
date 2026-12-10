@@ -325,6 +325,10 @@ export const lmsApi = {
     });
   },
 
+  getOverview() {
+    return apiJson('/api/lms/overview');
+  },
+
   // --- Learner Experience & Course Player APIs ---
 
   listCatalogue(params = {}) {
@@ -366,6 +370,42 @@ export const lmsApi = {
     return apiJson(
       `/api/lms/player/${encodeURIComponent(courseId)}/lessons/${encodeURIComponent(lessonId)}${qs}`
     );
+  },
+
+  listLearners(params = {}) {
+    const qs = new URLSearchParams();
+    if (params.search) qs.set('search', params.search);
+    if (params.courseId && params.courseId !== 'all') qs.set('courseId', params.courseId);
+    if (params.organizationId && params.organizationId !== 'all') qs.set('organizationId', params.organizationId);
+    if (params.roleId && params.roleId !== 'all') qs.set('roleId', params.roleId);
+    if (params.status && params.status !== 'all') qs.set('status', params.status);
+    if (params.enrolledFrom) qs.set('enrolledFrom', params.enrolledFrom);
+    if (params.enrolledTo) qs.set('enrolledTo', params.enrolledTo);
+    if (params.page) qs.set('page', String(params.page));
+    if (params.pageSize) qs.set('pageSize', String(params.pageSize));
+    if (params.includeOptions) qs.set('includeOptions', 'true');
+    const suffix = qs.toString() ? `?${qs.toString()}` : '';
+    return apiJson(`/api/lms/learners${suffix}`);
+  },
+
+  getLearnersCsvUrl(params = {}) {
+    const qs = new URLSearchParams({ format: 'csv' });
+    if (params.search) qs.set('search', params.search);
+    if (params.courseId && params.courseId !== 'all') qs.set('courseId', params.courseId);
+    if (params.organizationId && params.organizationId !== 'all') qs.set('organizationId', params.organizationId);
+    if (params.roleId && params.roleId !== 'all') qs.set('roleId', params.roleId);
+    if (params.status && params.status !== 'all') qs.set('status', params.status);
+    if (params.enrolledFrom) qs.set('enrolledFrom', params.enrolledFrom);
+    if (params.enrolledTo) qs.set('enrolledTo', params.enrolledTo);
+    return `/api/lms/learners?${qs.toString()}`;
+  },
+
+  getLearnerDetail(enrolmentId) {
+    return apiJson(`/api/lms/learners/${encodeURIComponent(enrolmentId)}`);
+  },
+
+  getMemberLearning(memberId) {
+    return apiJson(`/api/members/${encodeURIComponent(memberId)}/learning`);
   },
 
   setLessonCompleted(courseId, lessonId, completed = true) {

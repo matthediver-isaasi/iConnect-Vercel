@@ -11,7 +11,7 @@ import OrganisationCommunicationsSection from "./OrganisationCommunicationsSecti
 const CATEGORY_META = [
   ["events", "Events"], ["groups", "Groups"], ["contributions", "Contributions"],
   ["speaking", "Speaking"], ["recognition", "Recognition"], ["resources", "Resources"],
-  ["meetings", "Meetings"],
+  ["learning", "Learning"], ["meetings", "Meetings"],
 ];
 const PERIODS = [
   ["all", "All time"], ["current", "Current academic year"], ["previous", "Previous academic year"], ["custom", "Custom dates"],

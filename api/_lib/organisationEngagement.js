@@ -380,6 +380,80 @@ export async function loadEngagementMeetings(db, tenantId, members, period, orga
   ], 'Manual CRM meetings involving at least one selected, currently linked member. Period uses meeting date (UTC). Participants shown are selected members from this organisation.');
 }
 
+export async function loadEngagementLearning(db, tenantId, members, period) {
+  const selected = new Set(members.map(member => member.id));
+  let enrolments;
+  let completions;
+  try {
+    [enrolments, completions] = await Promise.all([
+      engagementBatches(members.map(member => member.id), ids => db.from('lms_enrolment')
+        .select('id,course_id,member_id,status,progress_percent,enrolled_at,completed_at')
+        .eq('tenant_id', tenantId).in('member_id', ids)),
+      engagementBatches(members.map(member => member.id), ids => db.from('lms_course_completion')
+        .select('id,enrolment_id,course_id,member_id,completed_at,cpd_points_awarded,certificate_status')
+        .eq('tenant_id', tenantId).in('member_id', ids)),
+    ]);
+  } catch (error) {
+    if (['42P01', 'PGRST205'].includes(error.code)) {
+      return unavailable('not_recorded', 'Learning management records are not installed.');
+    }
+    throw error;
+  }
+
+  const countedEnrolments = enrolments.filter(
+    e => selected.has(e.member_id) && e.status !== 'cancelled' && e.status !== 'pending_payment'
+  );
+  const countedCompletions = completions.filter(c => selected.has(c.member_id));
+
+  const enrolmentsInPeriod = countedEnrolments.filter(e => inEngagementPeriod(e.enrolled_at, period));
+  const completionsInPeriod = countedCompletions.filter(c => inEngagementPeriod(c.completed_at, period));
+
+  const courseIds = unique([
+    ...enrolmentsInPeriod.map(e => e.course_id),
+    ...completionsInPeriod.map(c => c.course_id),
+  ]);
+  const courses = await engagementBatches(courseIds, ids => db.from('lms_course')
+    .select('id,title').eq('tenant_id', tenantId).in('id', ids));
+  const courseById = new Map(courses.map(c => [c.id, c]));
+
+  const rows = [];
+  for (const c of completionsInPeriod) {
+    const course = courseById.get(c.course_id);
+    if (!course) continue;
+    const cpdText = c.cpd_points_awarded > 0 ? ` · ${Number(c.cpd_points_awarded)} CPD pts` : '';
+    const certText = c.certificate_status === 'issued' ? ' · Certificate issued' : '';
+    rows.push({
+      id: `completion:${c.id}`,
+      title: course.title,
+      date: c.completed_at,
+      memberIds: [c.member_id],
+      kind: 'completion',
+      detail: `Course completed${cpdText}${certText}`,
+      href: `/learning/courses/${encodeURIComponent(c.course_id)}`,
+    });
+  }
+  for (const e of enrolmentsInPeriod) {
+    const course = courseById.get(e.course_id);
+    if (!course) continue;
+    const pct = e.status === 'completed' ? 100 : Math.round(Number(e.progress_percent || 0));
+    rows.push({
+      id: `enrolment:${e.id}`,
+      title: course.title,
+      date: e.enrolled_at,
+      memberIds: [e.member_id],
+      kind: 'enrolment',
+      detail: `Course enrolment · ${pct}% progress (${e.status})`,
+      href: `/learning/courses/${encodeURIComponent(e.course_id)}`,
+    });
+  }
+
+  return engagementCategory(rows, [
+    metric('Course enrolments', enrolmentsInPeriod.filter(e => courseById.has(e.course_id)).length),
+    metric('Course completions', completionsInPeriod.filter(c => courseById.has(c.course_id)).length),
+    metric('Distinct learners', unique(rows.flatMap(row => row.memberIds)).length),
+  ], 'Recorded LMS course enrolments and completions for currently linked members. Period uses enrolment date or completion date (UTC). Cancelled and pending-payment enrolments are excluded.');
+}
+
 export async function loadOrganisationEngagementCategories({ db, context, members, settings, period, organizationId, access = requireCrmListAccess }) {
   const tenantId = context.tenantId;
   const run = async (features, load) => {
@@ -391,16 +465,17 @@ export async function loadOrganisationEngagementCategories({ db, context, member
         error.status === 403 ? 'Your permissions do not allow this engagement source.' : 'This category failed to load. Retry; no zero or partial total has been substituted.');
     }
   };
-  const [events, groups, contributions, speaking, recognition, resources, meetings] = await Promise.all([
+  const [events, groups, contributions, speaking, recognition, resources, learning, meetings] = await Promise.all([
     run(['events.event-report', 'events.event-details'], () => loadEngagementEvents(db, tenantId, members, period)),
     run(['membership.member-groups'], () => loadEngagementGroups(db, tenantId, members, settings)),
     run(['content.articles'], () => loadEngagementContributions(db, tenantId, members, period)),
     run(['events.speakers', 'events.event-details'], () => loadEngagementSpeaking(db, tenantId, members, period)),
     run(['events.speakers', 'membership.awards'], () => loadEngagementRecognition(db, tenantId, members, period, organizationId)),
     run(['content.resources'], () => loadEngagementResources(db, tenantId, members, period)),
+    run(['learning.learners'], () => loadEngagementLearning(db, tenantId, members, period)),
     run(['crm.members'], () => loadEngagementMeetings(db, tenantId, members, period, organizationId)),
   ]);
-  return { events, groups, contributions, speaking, recognition, resources, meetings };
+  return { events, groups, contributions, speaking, recognition, resources, learning, meetings };
 }
 
 export function paginateEngagement(rows, page = 1, pageSize = 50) {

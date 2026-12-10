@@ -14,7 +14,7 @@ import {
   Search, Download, Building2, Users, Activity,
   ChevronLeft, ChevronRight, Trophy, TrendingUp,
   TrendingDown, Minus, ChevronDown, ChevronUp,
-  ArrowUpDown, ArrowUp, ArrowDown,
+  ArrowUpDown, ArrowUp, ArrowDown, GraduationCap,
 } from "lucide-react";
 import {
   format, parseISO, formatDistanceToNow,
@@ -272,10 +272,14 @@ export default function OrganisationEngagementReport() {
       'Trend',
       'Trend Change',
       'Last Meeting Date',
+      'Learning Enrolments (Period)',
+      'Learning Completions (Period)',
       'Member Name',
       'Member Email',
       'Last Activity',
-      'Active In Period'
+      'Active In Period',
+      'Member Learning Enrolments',
+      'Member Learning Completions'
     ];
 
     const rows = [];
@@ -293,10 +297,14 @@ export default function OrganisationEngagementReport() {
           isFirst ? org.trend : '',
           isFirst ? (org.trendDiff > 0 ? `+${org.trendDiff}` : org.trendDiff) : '',
           isFirst ? (org.lastMeetingDate ? format(parseISO(org.lastMeetingDate), 'yyyy-MM-dd') : 'None') : '',
+          isFirst ? (summary.learningAvailable === false ? 'Unavailable' : (org.learningEnrolments ?? 0)) : '',
+          isFirst ? (summary.learningAvailable === false ? 'Unavailable' : (org.learningCompletions ?? 0)) : '',
           m.name,
           m.email || '',
           m.lastActivity ? format(parseISO(m.lastActivity), 'yyyy-MM-dd HH:mm') : 'Never',
-          isActiveInPeriod ? 'Yes' : 'No'
+          isActiveInPeriod ? 'Yes' : 'No',
+          summary.learningAvailable === false ? 'Unavailable' : (m.learningEnrolments ?? 0),
+          summary.learningAvailable === false ? 'Unavailable' : (m.learningCompletions ?? 0)
         ]);
       }
     }
@@ -473,7 +481,7 @@ export default function OrganisationEngagementReport() {
 
       {!isLoading && !isFetching && !reportError && queryEnabled && (
         <>
-          <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+          <div className="grid grid-cols-2 md:grid-cols-5 gap-3">
             <Card>
               <CardContent className="pt-4 pb-4">
                 <div className="flex items-center gap-2 mb-1">
@@ -501,6 +509,22 @@ export default function OrganisationEngagementReport() {
                   <span className="text-xs text-muted-foreground">Engagement Rate</span>
                 </div>
                 <p className="text-xl font-bold" data-testid="text-engagement-rate">{summary.overallEngagementRate || 0}%</p>
+              </CardContent>
+            </Card>
+            <Card>
+              <CardContent className="pt-4 pb-4">
+                <div className="flex items-center gap-2 mb-1">
+                  <GraduationCap className="w-4 h-4 text-muted-foreground" />
+                  <span className="text-xs text-muted-foreground">Learning Activity</span>
+                </div>
+                <p className="text-xl font-bold" data-testid="text-learning-activity">
+                  {summary.learningAvailable === false ? '—' : (summary.totalLearningEnrolments || 0)}
+                </p>
+                <p className="text-xs text-muted-foreground mt-0.5">
+                  {summary.learningAvailable === false
+                    ? 'Not recorded'
+                    : `${summary.totalLearningCompletions || 0} completed`}
+                </p>
               </CardContent>
             </Card>
             <Card>
@@ -569,6 +593,7 @@ export default function OrganisationEngagementReport() {
                               : <ArrowDown className="w-3.5 h-3.5 shrink-0" />)
                           : <ArrowUpDown className="w-3.5 h-3.5 shrink-0 opacity-60" />}
                       </button>
+                      <div className="text-center hidden lg:block w-24">Learning</div>
                       <div className="text-center hidden sm:block w-16">Members</div>
                       <div className="text-center hidden md:block w-12">Rate</div>
                       <div className="text-center hidden md:block w-16">Trend</div>
@@ -605,6 +630,15 @@ export default function OrganisationEngagementReport() {
                               <p className="text-xs text-muted-foreground sm:hidden">Last Meeting</p>
                               <p className={`text-sm ${org.lastMeetingDate ? 'font-medium' : 'text-muted-foreground'}`}>
                                 {formatMeetingDate(org.lastMeetingDate)}
+                              </p>
+                            </div>
+
+                            <div className="text-center hidden lg:block w-24" data-testid={`text-learning-${org.organizationId}`}>
+                              <p className="text-xs text-muted-foreground">Learning</p>
+                              <p className="text-sm font-medium">
+                                {summary.learningAvailable === false
+                                  ? '—'
+                                  : `${org.learningEnrolments || 0} / ${org.learningCompletions || 0}`}
                               </p>
                             </div>
 
@@ -674,6 +708,11 @@ export default function OrganisationEngagementReport() {
                                       <div className="flex-1 min-w-0">
                                         <span className="text-sm font-medium">{m.name}</span>
                                         <span className="text-xs text-muted-foreground ml-2 hidden sm:inline">{m.email}</span>
+                                        {(m.learningEnrolments > 0 || m.learningCompletions > 0) && (
+                                          <Badge variant="outline" className="ml-2 text-[10px]">
+                                            {m.learningEnrolments || 0} enr · {m.learningCompletions || 0} comp
+                                          </Badge>
+                                        )}
                                       </div>
                                       <span className="text-xs text-muted-foreground shrink-0">
                                         {m.lastActivity ? formatDistanceToNow(parseISO(m.lastActivity), { addSuffix: true }) : 'Unknown'}
@@ -701,6 +740,11 @@ export default function OrganisationEngagementReport() {
                                       <div className="flex-1 min-w-0">
                                         <span className="text-sm">{m.name}</span>
                                         <span className="text-xs text-muted-foreground ml-2 hidden sm:inline">{m.email}</span>
+                                        {(m.learningEnrolments > 0 || m.learningCompletions > 0) && (
+                                          <Badge variant="outline" className="ml-2 text-[10px]">
+                                            {m.learningEnrolments || 0} enr · {m.learningCompletions || 0} comp
+                                          </Badge>
+                                        )}
                                       </div>
                                       <span className="text-xs text-muted-foreground shrink-0">
                                         {m.lastActivity ? formatDistanceToNow(parseISO(m.lastActivity), { addSuffix: true }) : 'Never'}

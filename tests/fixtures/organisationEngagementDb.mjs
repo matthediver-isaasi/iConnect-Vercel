@@ -31,6 +31,7 @@ export function engagementFixture() {
     offline_award: [], offline_award_assignment: [], engagement_award: [], engagement_award_assignment: [],
     organisation_award: [], organisation_award_assignment: [],
     crm_member_meeting: [], crm_member_meeting_attendee: [],
+    lms_course: [], lms_enrolment: [], lms_course_completion: [],
   };
   const calls = [];
   const db = { tables, calls, fail: {}, cap: 500, member, from(table) {

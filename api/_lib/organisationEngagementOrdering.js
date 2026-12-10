@@ -21,7 +21,7 @@ export function sortEngagementMembers(rows, sortBy = 'name', sortDirection = 'as
 }
 
 export function orderEngagementCategory(category, rows) {
-  if (category === 'events') {
+  if (category === 'events' || category === 'learning') {
     const date = value => value && Number.isFinite(+new Date(value)) ? +new Date(value) : -Infinity;
     return [...rows].sort((a, b) => (date(b.date) - date(a.date)) || compareText(a.title, b.title) || compareText(a.id, b.id));
   }

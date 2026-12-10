@@ -61,7 +61,8 @@ import {
   Check,
   Wallet,
   Tag,
-  ChevronsUpDown
+  ChevronsUpDown,
+  GraduationCap
 } from "lucide-react";
 import { format } from "date-fns";
 import {
@@ -93,6 +94,7 @@ import { useMemberAccess } from "@/hooks/useMemberAccess";
 import { useDateFormat } from "@/hooks/useDateFormat";
 import MemberEmails from "@/components/MemberEmails";
 import MemberActivityTimeline from "@/components/MemberActivityTimeline";
+import MemberLearningTab from "@/components/MemberLearningTab";
 import MemberMembershipTab from "@/components/MemberMembershipTab";
 import MemberMembershipOverview from "@/components/MemberMembershipOverview";
 import CrmTagInput from "@/components/crm/CrmTagInput";
@@ -1188,6 +1190,12 @@ export default function MemberDetailView({
               <ClipboardList className="w-4 h-4" />
               Activity
             </TabsTrigger>
+            {!isNew && member?.id && (
+              <TabsTrigger value="learning" className="gap-1" data-testid="tab-member-learning">
+                <GraduationCap className="w-4 h-4" />
+                Learning
+              </TabsTrigger>
+            )}
             <TabsTrigger value="roles" className="gap-1" data-testid="tab-member-roles">
               <Shield className="w-4 h-4" />
               Roles
@@ -1982,6 +1990,16 @@ export default function MemberDetailView({
               />
             )}
           </TabsContent>
+
+          {!isNew && member?.id && (
+            <TabsContent value="learning" className="space-y-6">
+              <MemberLearningTab
+                memberId={member.id}
+                enabled={activeTab === 'learning'}
+                canMark={isAdmin || (isFeatureExcluded && !isFeatureExcluded('learning.assessments.mark'))}
+              />
+            </TabsContent>
+          )}
 
           <TabsContent value="roles" className="space-y-6">
             <Card>
