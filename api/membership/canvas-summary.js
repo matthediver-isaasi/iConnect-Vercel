@@ -319,7 +319,7 @@ export async function matchingBillingEvidence(db, selected, tenantId, memberId) 
   const record = selected?.record;
   if (!record || record.membership_source !== 'personal' || !record.billing_agreement_id) return null;
   const { data: agreement, error } = await db.from('membership_billing_agreements')
-    .select('id, tenant_id, member_id, organization_id, provider, status, environment, gocardless_billing_request_id, gocardless_mandate_id, gocardless_subscription_id, redirect_url, cancelled_for_switch_at, membership_successor_election_id, previous_term_id, metadata, term_key, term_start_date, commitment_snapshot')
+    .select('id, tenant_id, member_id, organization_id, provider, status, environment, gocardless_billing_request_id, gocardless_mandate_id, redirect_url, cancelled_for_switch_at, membership_successor_election_id, previous_term_id, metadata, term_key, term_start_date, commitment_snapshot')
     .eq('tenant_id', tenantId).eq('member_id', memberId)
     .eq('id', record.billing_agreement_id).maybeSingle();
   if (error) throw error;
@@ -619,7 +619,6 @@ export function createCanvasSummaryHandler(dependencies = {}) {
           && agreement.provider === 'gocardless'
           && agreement.status === 'payment_setup_required'
           && !agreement.gocardless_mandate_id
-          && !agreement.gocardless_subscription_id
           && !agreement.cancelled_for_switch_at
           && !agreement.membership_successor_election_id
           && !agreement.previous_term_id

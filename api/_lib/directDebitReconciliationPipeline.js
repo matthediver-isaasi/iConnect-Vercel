@@ -15,7 +15,7 @@ export function reconciliationSelection(db, stage, now) {
     case 'abandoned-payment-setup': return db.from('membership_billing_agreements').select('*')
       .eq('status', 'payment_setup_required').eq('provider', 'gocardless').eq('needs_attention', false)
       .is('organization_id', null).not('member_id', 'is', null)
-      .is('gocardless_mandate_id', null).is('gocardless_subscription_id', null)
+      .is('gocardless_mandate_id', null)
       .is('cancelled_for_switch_at', null).is('membership_successor_election_id', null)
       .is('previous_term_id', null).not('gocardless_billing_request_id', 'is', null)
       .lt('updated_at', cutoff(now, 1));
@@ -106,7 +106,6 @@ export async function reconcileAbandonedPaymentSetup(ctx, agreement) {
       || !agreement.member_id
       || agreement.organization_id
       || agreement.gocardless_mandate_id
-      || agreement.gocardless_subscription_id
       || agreement.cancelled_for_switch_at
       || agreement.membership_successor_election_id
       || agreement.previous_term_id

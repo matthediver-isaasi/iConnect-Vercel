@@ -100,7 +100,6 @@ test('abandoned standalone GoCardless payment_setup_required releases after 24h 
     status: 'payment_setup_required',
     gocardless_billing_request_id: 'BRQ-1',
     gocardless_mandate_id: null,
-    gocardless_subscription_id: null,
     cancelled_for_switch_at: null,
     membership_successor_election_id: null,
     previous_term_id: null,
