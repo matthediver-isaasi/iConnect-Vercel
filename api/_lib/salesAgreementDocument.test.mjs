@@ -239,12 +239,30 @@ test('rejects remote, non-PNG, malformed, corrupt and oversized signature images
   const excessivePixels = await sharp({
     create: { width: 2001, height: 2000, channels: 3, background: '#ffffff' },
   }).png().toBuffer();
+  const excessiveWidth = await sharp({
+    create: { width: 4097, height: 10, channels: 3, background: '#ffffff' },
+  }).png().toBuffer();
   for (const mode of ['drawn', 'uploaded']) {
-    await assert.rejects(buildSalesAgreementPdf(fixture({
-      customer: { signature: { mode, data: `data:image/png;base64,${excessivePixels.toString('base64')}` },
-        signedAt: '2026-08-01T00:00:00Z' },
-    })), /Customer signature.*oversized PNG/);
+    for (const oversized of [excessivePixels, excessiveWidth]) {
+      await assert.rejects(buildSalesAgreementPdf(fixture({
+        customer: { signature: { mode, data: `data:image/png;base64,${oversized.toString('base64')}` },
+          signedAt: '2026-08-01T00:00:00Z' },
+      })), /Customer signature.*oversized PNG/);
+    }
   }
+  const validPng = await sharp({ create: { width: 20, height: 10, channels: 4, background: '#000' } }).png().toBuffer();
+  const base64WithoutPadding = validPng.toString('base64').replace(/=+$/, '');
+  if (base64WithoutPadding !== validPng.toString('base64')) {
+    await assert.rejects(buildSalesAgreementPdf(fixture({
+      customer: { signature: { mode: 'uploaded', data: `data:image/png;base64,${base64WithoutPadding}` },
+        signedAt: '2026-08-01T00:00:00Z' },
+    })), /Customer signature contains invalid PNG data/);
+  }
+  const truncatedPng = validPng.subarray(0, validPng.length - 18);
+  await assert.rejects(buildSalesAgreementPdf(fixture({
+    customer: { signature: { mode: 'uploaded', data: `data:image/png;base64,${truncatedPng.toString('base64')}` },
+      signedAt: '2026-08-01T00:00:00Z' },
+  })), /Customer signature.*oversized PNG/);
 });
 
 test('ignores active HTML and remote images but retains safe visible link text', async () => {

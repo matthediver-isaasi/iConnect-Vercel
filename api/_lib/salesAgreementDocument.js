@@ -1,9 +1,14 @@
 import { jsPDF } from 'jspdf';
 import { PDFDocument } from 'pdf-lib';
 import { parseFragment } from 'parse5';
-import sharp from 'sharp';
 import { buildSalesQuotePdf } from './salesQuotePdf.js';
 import { toWinAnsi } from './pdfWinAnsi.js';
+import {
+  AGREEMENT_SIGNATURE_LIMITS,
+  AgreementSignatureError,
+  decodeAgreementSignaturePng,
+  isAllowedAgreementSignatureMode,
+} from './salesAgreementSignature.js';
 
 const MARGIN = 18;
 const TOP = 22;
@@ -259,7 +264,7 @@ export function renderSalesAgreementLegal(doc, legalHtml) {
 async function prepareSignature(person, label) {
   const signature = person?.signature;
   if (!signature || (!signature.mode && !signature.data && !signature.typedName)) return { signed: false };
-  if (!['drawn', 'typed', 'uploaded'].includes(signature.mode)) {
+  if (!isAllowedAgreementSignatureMode(signature.mode)) {
     throw new Error(`${label} signature mode must be drawn, typed, or uploaded.`);
   }
   const typedName = typeof signature.typedName === 'string' ? signature.typedName.trim() : '';
@@ -267,24 +272,22 @@ async function prepareSignature(person, label) {
   if (signature.data != null && signature.data !== '') {
     // Reject external URLs, SVG, oversized payloads, malformed base64 and
     // decompression bombs before jsPDF sees any untrusted image bytes.
-    const data = signature.data;
-    if (typeof data !== 'string' || data.length > 2800000
-      || !/^data:image\/png;base64,[A-Za-z0-9+/]+={0,2}$/.test(data)) {
-      throw new Error(`${label} signature must be a PNG data URL smaller than 2 MB.`);
-    }
-    const bytes = Buffer.from(data.slice('data:image/png;base64,'.length), 'base64');
-    if (bytes.length > 2 * 1024 * 1024
-      || bytes.subarray(0, 8).toString('hex') !== '89504e470d0a1a0a'
-      || bytes.toString('base64') !== data.slice('data:image/png;base64,'.length)) {
-      throw new Error(`${label} signature contains invalid PNG data.`);
-    }
     try {
-      const options = { limitInputPixels: 4000000, failOn: 'warning' };
-      const metadata = await sharp(bytes, options).metadata();
-      if (metadata.format !== 'png' || (metadata.pages || 1) !== 1) throw new Error('Not a single PNG');
-      image = await sharp(bytes, options).resize({ width: 900, height: 300, fit: 'inside', withoutEnlargement: true }).png().toBuffer();
-    } catch {
-      throw new Error(`${label} signature contains invalid or oversized PNG image data.`);
+      image = await decodeAgreementSignaturePng(signature.data, {
+        ...AGREEMENT_SIGNATURE_LIMITS.pdf,
+        resize: { width: 900, height: 300, fit: 'inside', withoutEnlargement: true },
+      });
+    } catch (error) {
+      if (error instanceof AgreementSignatureError) {
+        if (error.code === 'INVALID_DATA_URL') {
+          throw new Error(`${label} signature must be a PNG data URL smaller than 2 MB.`);
+        }
+        if (error.code === 'INVALID_PNG') {
+          throw new Error(`${label} signature contains invalid PNG data.`);
+        }
+        throw new Error(`${label} signature contains invalid or oversized PNG image data.`);
+      }
+      throw error;
     }
   }
   if (!image && !(signature.mode === 'typed' && typedName)) return { signed: false };

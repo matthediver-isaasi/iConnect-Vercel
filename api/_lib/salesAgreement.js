@@ -1,37 +1,34 @@
 import crypto from 'node:crypto';
-import sharp from 'sharp';
 import { SalesHttpError } from './salesAccess.js';
 import { sendEmail } from './emailService.js';
 import { checkSalesAutomaticDelivery } from './salesCommunicationPolicy.js';
+import {
+  AGREEMENT_SIGNATURE_LIMITS,
+  AgreementSignatureError,
+  decodeAgreementSignaturePng,
+  isAllowedAgreementSignatureMode,
+} from './salesAgreementSignature.js';
 
 export const hasSalesAgreement = (version) => Boolean(version?.terms_snapshot?.legalHtml?.trim());
 const hash = value => crypto.createHash('sha256').update(value).digest('hex');
 const checked = result => { if (result.error) throw result.error; return result.data; };
 export async function validateAgreementSignature(value) {
-  if (!value || !['typed', 'drawn', 'uploaded'].includes(value.mode)
-    || typeof value.data !== 'string' || value.data.length > 700000
-    || !/^data:image\/png;base64,[A-Za-z0-9+/]+={0,2}$/.test(value.data)) {
+  if (!value || !isAllowedAgreementSignatureMode(value.mode)) {
     throw new SalesHttpError(400, 'A PNG signature (maximum 500 KB) is required');
   }
-  const base64 = value.data.slice('data:image/png;base64,'.length);
-  const png = Buffer.from(base64, 'base64');
-  const width = png.length >= 24 ? png.readUInt32BE(16) : 0;
-  const height = png.length >= 24 ? png.readUInt32BE(20) : 0;
-  if (png.length > 500000 || png.length < 24 || png.subarray(0, 8).toString('hex') !== '89504e470d0a1a0a'
-    || png.toString('base64') !== base64
-    || png.toString('ascii', 12, 16) !== 'IHDR'
-    || !width || !height || width > 4096 || height > 4096 || width * height > 4000000) {
-    throw new SalesHttpError(400, 'Invalid PNG signature image');
+  try {
+    await decodeAgreementSignaturePng(value.data, AGREEMENT_SIGNATURE_LIMITS.intake);
+  } catch (error) {
+    if (error instanceof AgreementSignatureError) {
+      if (error.code === 'INVALID_DATA_URL') throw new SalesHttpError(400, 'A PNG signature (maximum 500 KB) is required');
+      if (error.code === 'DECODE_FAILED') throw new SalesHttpError(400, 'Signature PNG could not be decoded');
+      throw new SalesHttpError(400, 'Invalid PNG signature image');
+    }
+    throw error;
   }
   if (value.mode === 'typed' && (typeof value.typedName !== 'string' || !value.typedName.trim() || value.typedName.length > 200)) {
     throw new SalesHttpError(400, 'Typed signature name is required');
   }
-  try {
-    const options = { limitInputPixels: 4000000, failOn: 'warning' };
-    const metadata = await sharp(png, options).metadata();
-    if (metadata.format !== 'png' || (metadata.pages || 1) !== 1) throw new Error('Not a single PNG');
-    await sharp(png, options).resize(1, 1).png().toBuffer();
-  } catch { throw new SalesHttpError(400, 'Signature PNG could not be decoded'); }
   return { mode: value.mode, data: value.data, ...(value.mode === 'typed' ? { typedName: value.typedName.trim() } : {}) };
 }
 function text(value, label) {

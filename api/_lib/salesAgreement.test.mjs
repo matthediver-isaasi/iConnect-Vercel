@@ -5,6 +5,7 @@ import crypto from 'node:crypto';
 import sharp from 'sharp';
 import { hasSalesAgreement, validateAgreementSignature, prepareSalesAgreement, agreementDto,
   agreementOtp, finalizeSalesAgreement, finalizeAndNotifySalesAgreement, downloadSalesAgreement } from './salesAgreement.js';
+import { AGREEMENT_SIGNATURE_MODES } from './salesAgreementSignature.js';
 import { sanitizeAgreementHtml } from './salesAgreementHtml.js';
 import { requestSalesAgreementSignature, signingRequestDto, validateSigningRequest } from './salesAgreementSigningRequests.js';
 import { createPublicSalesQuoteHandler, clearPublicSalesQuoteRateLimits } from '../public/sales-quote/[...path].js';
@@ -33,11 +34,17 @@ test('opt-in legal rich text is sanitized before snapshot; empty editor stays le
 });
 
 test('signature validation decodes PNG and rejects forged, oversized and unsupported data', async () => {
+  assert.deepEqual([...AGREEMENT_SIGNATURE_MODES].sort(), ['drawn', 'typed', 'uploaded']);
   assert.deepEqual(await validateAgreementSignature(signature), signature);
+  const drawnSignature = { mode: 'drawn', data: signature.data };
+  assert.deepEqual(await validateAgreementSignature(drawnSignature), drawnSignature);
   const uploadedSignature = { mode: 'uploaded', data: signature.data };
   assert.deepEqual(await validateAgreementSignature(uploadedSignature), uploadedSignature);
   const excessivePixels = await sharp({
     create: { width: 2001, height: 2000, channels: 3, background: '#ffffff' },
+  }).png().toBuffer();
+  const excessiveWidth = await sharp({
+    create: { width: 4097, height: 10, channels: 3, background: '#ffffff' },
   }).png().toBuffer();
   const base64WithoutPadding = png.toString('base64').replace(/=+$/, '');
   const truncatedPng = png.subarray(0, png.length - 18);
@@ -46,6 +53,7 @@ test('signature validation decodes PNG and rejects forged, oversized and unsuppo
     { ...signature, data: `data:image/png;base64,${Buffer.concat([png.subarray(0, 24), Buffer.alloc(10)]).toString('base64')}` },
     { ...signature, data: `data:image/png;base64,${'A'.repeat(700001)}` },
     { mode: 'uploaded', data: `data:image/png;base64,${excessivePixels.toString('base64')}` },
+    { mode: 'uploaded', data: `data:image/png;base64,${excessiveWidth.toString('base64')}` },
     ...(base64WithoutPadding !== png.toString('base64') ? [{ mode: 'uploaded', data: `data:image/png;base64,${base64WithoutPadding}` }] : []),
     { mode: 'uploaded', data: `data:image/png;base64,${truncatedPng.toString('base64')}` }]) {
     await assert.rejects(validateAgreementSignature(value), error => error.status === 400);
