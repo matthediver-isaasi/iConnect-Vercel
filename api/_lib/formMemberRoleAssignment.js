@@ -54,17 +54,19 @@ export const authorizeAnswerDrivenMemberRoleWrite = async ({
 
 const fallbackResult = (assignment) => {
   const fallback = assignment?.fallback || 'default';
+  const applyOnUpdate = assignment?.apply_on_update === true;
   if (fallback === 'none') {
-    return { configured: true, roleId: null, source: 'field-fallback-none' };
+    return { configured: true, roleId: null, source: 'field-fallback-none', applyOnUpdate };
   }
   if (fallback === 'fixed') {
     return {
       configured: true,
       roleId: assignment?.fallback_role_id || undefined,
       source: 'field-fallback-fixed',
+      applyOnUpdate,
     };
   }
-  return { configured: true, roleId: undefined, source: 'field-fallback-default' };
+  return { configured: true, roleId: undefined, source: 'field-fallback-default', applyOnUpdate };
 };
 
 /**
@@ -75,7 +77,7 @@ const fallbackResult = (assignment) => {
 export const resolveMemberRoleAssignment = ({ pipeline, answers = {} }) => {
   const assignment = pipeline?.role_assignment;
   if (!assignment || assignment.mode !== 'from_field') {
-    return { configured: false, roleId: undefined, source: 'fixed' };
+    return { configured: false, roleId: undefined, source: 'fixed', applyOnUpdate: false };
   }
 
   const sourceFieldId = typeof assignment.source_field_id === 'string'
@@ -113,10 +115,30 @@ export const resolveMemberRoleAssignment = ({ pipeline, answers = {} }) => {
       roleId: mappedRoleId === null || mappedRoleId === '__clear__' ? null : mappedRoleId,
       source: 'field-mapped',
       answer: answerKey,
+      applyOnUpdate: assignment.apply_on_update === true,
     };
   }
 
   return fallbackResult(assignment);
+};
+
+/**
+ * Resolve the effective role_id to write on an existing-member update.
+ * Legacy application scopes never mutate existing-member roles. Answer-driven
+ * assignments remain create-only unless applyOnUpdate is explicitly enabled,
+ * and default fallback (roleId === undefined) preserves the existing role.
+ */
+export const resolveMemberRoleIdForUpdate = ({
+  roleAssignment,
+  legacyApplicationScope = false,
+  fixedRoleId = undefined,
+  fallbackRoleId = undefined,
+}) => {
+  if (legacyApplicationScope) return undefined;
+  if (roleAssignment?.configured) {
+    return roleAssignment.applyOnUpdate ? roleAssignment.roleId : undefined;
+  }
+  return fixedRoleId !== undefined ? fixedRoleId : fallbackRoleId;
 };
 
 const fail = (error, details = undefined) => ({
@@ -171,6 +193,10 @@ export const validateFormMemberRoleAssignments = async ({
       return fail(`${label} has an invalid role assignment mode.`, { pipeline_index: index });
     }
     if (assignment.mode === 'fixed') continue;
+
+    if (assignment.apply_on_update !== undefined && typeof assignment.apply_on_update !== 'boolean') {
+      return fail(`${label} has an invalid existing-member role update setting.`, { pipeline_index: index });
+    }
 
     const sourceFieldId = typeof assignment.source_field_id === 'string'
       ? assignment.source_field_id.trim()

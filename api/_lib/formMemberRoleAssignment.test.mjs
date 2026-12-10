@@ -5,6 +5,7 @@ import {
   formRoleFieldOptions,
   isFormRoleMappingField,
   resolveMemberRoleAssignment,
+  resolveMemberRoleIdForUpdate,
   validateFormMemberRoleAssignments,
 } from './formMemberRoleAssignment.js';
 
@@ -56,11 +57,18 @@ test('only scalar dropdown/radio fields expose role mapping options', () => {
 test('resolves only persisted answer mappings and never treats an answer as a role id', () => {
   assert.deepEqual(
     resolveMemberRoleAssignment({ pipeline: pipeline(), answers: { 'membership-type': 'Student' } }),
-    { configured: true, roleId: 'role-student', source: 'field-mapped', answer: 'Student' },
+    { configured: true, roleId: 'role-student', source: 'field-mapped', answer: 'Student', applyOnUpdate: false },
   );
   assert.deepEqual(
     resolveMemberRoleAssignment({ pipeline: pipeline(), answers: { 'membership-type': 'attacker-role-id' } }),
-    { configured: true, roleId: undefined, source: 'field-fallback-default' },
+    { configured: true, roleId: undefined, source: 'field-fallback-default', applyOnUpdate: false },
+  );
+  assert.deepEqual(
+    resolveMemberRoleAssignment({
+      pipeline: pipeline({ apply_on_update: true }),
+      answers: { 'membership-type': 'Student' },
+    }),
+    { configured: true, roleId: 'role-student', source: 'field-mapped', answer: 'Student', applyOnUpdate: true },
   );
 });
 
@@ -70,15 +78,107 @@ test('supports explicit no-role and fixed-role fallbacks', () => {
       pipeline: pipeline({ fallback: 'none' }),
       answers: {},
     }),
-    { configured: true, roleId: null, source: 'field-fallback-none' },
+    { configured: true, roleId: null, source: 'field-fallback-none', applyOnUpdate: false },
   );
   assert.deepEqual(
     resolveMemberRoleAssignment({
-      pipeline: pipeline({ fallback: 'fixed', fallback_role_id: 'role-fallback' }),
+      pipeline: pipeline({ fallback: 'fixed', fallback_role_id: 'role-fallback', apply_on_update: true }),
       answers: {},
     }),
-    { configured: true, roleId: 'role-fallback', source: 'field-fallback-fixed' },
+    { configured: true, roleId: 'role-fallback', source: 'field-fallback-fixed', applyOnUpdate: true },
   );
+});
+
+test('resolveMemberRoleIdForUpdate keeps create-only default, applies opt-in updates, and respects legacy scope', () => {
+  const mappedOff = resolveMemberRoleAssignment({
+    pipeline: pipeline(),
+    answers: { 'membership-type': 'Student' },
+  });
+  assert.equal(resolveMemberRoleIdForUpdate({
+    roleAssignment: mappedOff,
+    fixedRoleId: 'legacy-fixed',
+    fallbackRoleId: 'conditional-role',
+  }), undefined);
+
+  const mappedOn = resolveMemberRoleAssignment({
+    pipeline: pipeline({ apply_on_update: true }),
+    answers: { 'membership-type': 'Student' },
+  });
+  assert.equal(resolveMemberRoleIdForUpdate({ roleAssignment: mappedOn }), 'role-student');
+  assert.equal(resolveMemberRoleIdForUpdate({ roleAssignment: mappedOn, legacyApplicationScope: true }), undefined);
+
+  const clearOn = resolveMemberRoleAssignment({
+    pipeline: pipeline({ apply_on_update: true, value_to_role_id: { Student: null } }),
+    answers: { 'membership-type': 'Student' },
+  });
+  assert.equal(resolveMemberRoleIdForUpdate({ roleAssignment: clearOn }), null);
+
+  const fixedFallbackOn = resolveMemberRoleAssignment({
+    pipeline: pipeline({ apply_on_update: true, fallback: 'fixed', fallback_role_id: 'role-fallback' }),
+    answers: {},
+  });
+  assert.equal(resolveMemberRoleIdForUpdate({ roleAssignment: fixedFallbackOn }), 'role-fallback');
+
+  const noneFallbackOn = resolveMemberRoleAssignment({
+    pipeline: pipeline({ apply_on_update: true, fallback: 'none' }),
+    answers: {},
+  });
+  assert.equal(resolveMemberRoleIdForUpdate({ roleAssignment: noneFallbackOn }), null);
+
+  const defaultFallbackOn = resolveMemberRoleAssignment({
+    pipeline: pipeline({ apply_on_update: true, fallback: 'default' }),
+    answers: {},
+  });
+  assert.equal(resolveMemberRoleIdForUpdate({
+    roleAssignment: defaultFallbackOn,
+    fixedRoleId: 'legacy-fixed',
+    fallbackRoleId: 'form-default-role',
+  }), undefined);
+
+  const fixedMode = resolveMemberRoleAssignment({
+    pipeline: { role_id: 'role-fixed', role_assignment: { mode: 'fixed' } },
+    answers: {},
+  });
+  assert.equal(resolveMemberRoleIdForUpdate({ roleAssignment: fixedMode, fixedRoleId: 'role-fixed' }), 'role-fixed');
+  assert.equal(resolveMemberRoleIdForUpdate({
+    roleAssignment: fixedMode,
+    fixedRoleId: 'role-fixed',
+    legacyApplicationScope: true,
+  }), undefined);
+});
+
+test('validates apply_on_update boolean type at form write boundary', async () => {
+  for (const validFlag of [undefined, false, true]) {
+    const result = await validateFormMemberRoleAssignments({
+      supabase: fakeSupabase(['role-student']),
+      tenantId: 'tenant-1',
+      fields: [{ id: 'membership-type', type: 'select', options: ['Student'] }],
+      entityPipelines: {
+        members: [pipeline({
+          value_to_role_id: { Student: 'role-student' },
+          ...(validFlag === undefined ? {} : { apply_on_update: validFlag }),
+        })],
+      },
+    });
+    assert.deepEqual(result, { ok: true });
+  }
+
+  for (const invalidFlag of ['true', 1, null, {}]) {
+    const result = await validateFormMemberRoleAssignments({
+      supabase: fakeSupabase(['role-student']),
+      tenantId: 'tenant-1',
+      fields: [{ id: 'membership-type', type: 'select', options: ['Student'] }],
+      entityPipelines: {
+        members: [pipeline({
+          value_to_role_id: { Student: 'role-student' },
+          apply_on_update: invalidFlag,
+        })],
+      },
+    });
+    assert.equal(result.ok, false);
+    assert.equal(result.code, 'INVALID_MEMBER_ROLE_ASSIGNMENT');
+    assert.match(result.error, /invalid existing-member role update setting/i);
+  }
 });
 
 test('rejects multi-value answers rather than selecting an arbitrary role', () => {

@@ -109,7 +109,8 @@ function organizationMappingAccess(form, mappings) {
 function memberMappingAccess(form, mappings, config = {}) {
   if (config?.role_id
     || typeof config?.login_enabled === 'boolean'
-    || config?.role_assignment?.mode === 'answer_mapping') {
+    || config?.role_assignment?.mode === 'answer_mapping'
+    || (config?.role_assignment?.mode === 'from_field' && config?.role_assignment?.apply_on_update === true)) {
     return FORM_RECORD_ACCESS.MAY_MUTATE_EXISTING;
   }
   if (!mappings.length) return FORM_RECORD_ACCESS.REFERENCE_ONLY;

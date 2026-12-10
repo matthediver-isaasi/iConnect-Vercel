@@ -56,7 +56,7 @@ import {
   resolveFormProcessingPrefillTargets,
 } from '../_lib/formProcessingPolicy.js';
 import { hasPersistedLegacyFormEntityActions, resolveFormEntityActions } from '../_lib/formEntityActionMode.js';
-import { resolveMemberRoleAssignment } from '../_lib/formMemberRoleAssignment.js';
+import { resolveMemberRoleAssignment, resolveMemberRoleIdForUpdate } from '../_lib/formMemberRoleAssignment.js';
 import { computeAuthoritativeHiddenFieldIds } from '../_lib/formFieldVisibility.js';
 import { effectiveRepeatableRowSubmissionData } from '../_lib/formRepeatableRowValidation.js';
 import {
@@ -3070,7 +3070,7 @@ export default async function handler(req, res, {
       return null;
     };
 
-    let primaryMemberRoleAssignment = { configured: false, roleId: undefined, source: 'fixed' };
+    let primaryMemberRoleAssignment = { configured: false, roleId: undefined, source: 'fixed', applyOnUpdate: false };
 
     // Process entity_pipelines primary entries if available (new unified system)
     // This supplements/overrides the field_mappings data
@@ -3113,11 +3113,12 @@ export default async function handler(req, res, {
         });
       }
       if (primaryMemberRoleAssignment.configured) {
-        // Answer-driven role assignment is create-only. Do not put it in
-        // memberData, because memberData is also used by the update branch.
+        // Keep answer-driven role assignment out of memberData so the update
+        // branch explicitly gates it on applyOnUpdate and legacyApplicationScope.
         console.log('[AppProcessor] Resolved primary answer-driven role:', {
           role_id: primaryMemberRoleAssignment.roleId,
           source: primaryMemberRoleAssignment.source,
+          apply_on_update: primaryMemberRoleAssignment.applyOnUpdate,
         });
       } else {
         // Fixed roles retain their established update/create behaviour.
@@ -3715,13 +3716,18 @@ export default async function handler(req, res, {
           if (memberData.landline) memberUpdateData.landline = memberData.landline;
           
           // Determine effective role_id from multiple sources
-          const effectiveRoleIdForUpdate = legacyApplicationScope || primaryMemberRoleAssignment.configured
-            ? undefined
-            : (memberData.role_id !== undefined ? memberData.role_id : role_id);
-          console.log('[AppProcessor] Role ID resolution (update):', { 
-            memberData_role_id: memberData.role_id, 
-            role_id_param: role_id, 
-            effectiveRoleIdForUpdate 
+          const effectiveRoleIdForUpdate = resolveMemberRoleIdForUpdate({
+            roleAssignment: primaryMemberRoleAssignment,
+            legacyApplicationScope,
+            fixedRoleId: memberData.role_id,
+            fallbackRoleId: role_id,
+          });
+          console.log('[AppProcessor] Role ID resolution (update):', {
+            memberData_role_id: memberData.role_id,
+            role_id_param: role_id,
+            answer_driven_configured: primaryMemberRoleAssignment.configured,
+            answer_driven_apply_on_update: primaryMemberRoleAssignment.applyOnUpdate,
+            effectiveRoleIdForUpdate,
           });
 
           // Cross-tenant guard: if a real role_id is about to be written to an
@@ -4658,11 +4664,13 @@ export default async function handler(req, res, {
           });
         }
         if (additionalMemberRoleAssignment.configured) {
-          // Answer-driven assignment is create-only, so existing members keep
-          // their role during additional-member update/upsert processing.
+          // Keep answer-driven assignment out of additionalMemberData here so
+          // the existing-member update branch explicitly gates it on
+          // applyOnUpdate and legacyApplicationScope.
           console.log('[AppProcessor] Resolved additional answer-driven role:', {
             role_id: additionalMemberRoleAssignment.roleId,
             source: additionalMemberRoleAssignment.source,
+            apply_on_update: additionalMemberRoleAssignment.applyOnUpdate,
           });
         } else {
           // Fixed role behaviour remains backwards-compatible.
@@ -4736,6 +4744,17 @@ export default async function handler(req, res, {
           const checkpointMemberId = persistedPipelineTargetId('member', memberConfig);
           if (String(checkpointMemberId || '') !== String(existingMemberId)) {
             await assertLegacyExistingRecordAuthorized('member', existingMemberId);
+          }
+          const additionalUpdateRoleId = resolveMemberRoleIdForUpdate({
+            roleAssignment: additionalMemberRoleAssignment,
+            legacyApplicationScope,
+            fixedRoleId: additionalMemberData.role_id,
+          });
+          if (additionalMemberRoleAssignment.configured && additionalUpdateRoleId !== undefined) {
+            additionalMemberData.role_id = additionalUpdateRoleId;
+            if (additionalUpdateRoleId === null) {
+              clearFields.push('role_id');
+            }
           }
           // Application record links never authorize existing account-security changes.
           if (legacyApplicationScope) {

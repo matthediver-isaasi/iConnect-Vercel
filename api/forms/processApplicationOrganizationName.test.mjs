@@ -191,23 +191,36 @@ function makeSupabase({
   provenanceRows = [],
   applicantContinuationGrant = null,
   roles = [],
+  extraMembers = [],
   rpcResult = { data: null, error: null },
 }) {
   const inserts = [];
   const updates = [];
   const deletes = [];
   let insertedOrganization = null;
+  const allMembers = [existingMember, submitterMember, ...extraMembers].filter(Boolean);
+  const findMember = (filters) => {
+    const id = filters.find(filter => filter[0] === 'eq' && filter[1] === 'id')?.[2];
+    const email = filters.find(filter => filter[0] === 'ilike' && filter[1] === 'email')?.[2];
+    const tenantId = filters.find(filter => filter[0] === 'eq' && filter[1] === 'tenant_id')?.[2];
+    return allMembers.find(candidate => (
+      (!tenantId || !candidate.tenant_id || candidate.tenant_id === tenantId)
+      && ((id && candidate.id === id)
+        || (email && candidate.email?.toLowerCase() === String(email).toLowerCase()))
+    )) || null;
+  };
 
   class Query {
     constructor(table) {
       this.table = table;
       this.selected = '';
+      this.selectOptions = null;
       this.filters = [];
       this.insertPayload = null;
       this.updatePayload = null;
       this.deleteRequested = false;
     }
-    select(columns = '*') { this.selected = columns; return this; }
+    select(columns = '*', options = null) { this.selected = columns; this.selectOptions = options; return this; }
     eq(column, value) { this.filters.push(['eq', column, value]); return this; }
     neq(column, value) { this.filters.push(['neq', column, value]); return this; }
     ilike(column, value) { this.filters.push(['ilike', column, value]); return this; }
@@ -294,14 +307,8 @@ function makeSupabase({
         return { data: completedStripeAddressMapping, error: null };
       }
       if (this.table === 'member') {
-        const id = this.filters.find(filter => filter[0] === 'eq' && filter[1] === 'id')?.[2];
-        const email = this.filters.find(filter => filter[0] === 'ilike' && filter[1] === 'email')?.[2];
-        const candidate = existingMember || submitterMember;
         return {
-          data: (id && candidate?.id === id)
-            || (email && candidate?.email?.toLowerCase() === String(email).toLowerCase())
-            ? candidate
-            : null,
+          data: findMember(this.filters),
           error: null,
         };
       }
@@ -355,16 +362,21 @@ function makeSupabase({
       if (this.table === 'organization' && insertedOrganization) {
         return { data: insertedOrganization, error: null };
       }
+      if (this.table === 'role') {
+        const id = this.filters.find(filter => filter[0] === 'eq' && filter[1] === 'id')?.[2];
+        const tenantId = this.filters.find(filter => filter[0] === 'eq' && filter[1] === 'tenant_id')?.[2];
+        return {
+          data: roles.find(role => role.id === id && (!tenantId || role.tenant_id === tenantId)) || null,
+          error: null,
+        };
+      }
       if (this.table === 'member' && this.insertPayload) {
         return { data: { id: 'created-member', ...this.insertPayload }, error: null };
       }
       if (this.table === 'member') {
-        const id = this.filters.find(filter => filter[0] === 'eq' && filter[1] === 'id')?.[2];
-        const email = this.filters.find(filter => filter[0] === 'ilike' && filter[1] === 'email')?.[2];
-        const candidate = existingMember || submitterMember;
-        if ((id && candidate?.id === id)
-            || (email && candidate?.email?.toLowerCase() === String(email).toLowerCase())) {
-          return { data: candidate, error: null };
+        const matched = findMember(this.filters);
+        if (matched) {
+          return { data: matched, error: null };
         }
       }
       return { data: null, error: null };
@@ -385,21 +397,32 @@ function makeSupabase({
           .flatMap(entry => Array.isArray(entry.payload) ? entry.payload : [entry.payload]);
       }
       if (this.table === 'member' && !this.updatePayload) {
-        const candidate = existingMember || submitterMember;
-        const id = this.filters.find(filter => filter[0] === 'eq' && filter[1] === 'id')?.[2];
-        const tenantId = this.filters.find(filter => filter[0] === 'eq' && filter[1] === 'tenant_id')?.[2];
-        if (candidate && id === candidate.id && (!tenantId || candidate.tenant_id === tenantId)) data = [candidate];
-        const email = this.filters.find(filter => filter[0] === 'ilike' && filter[1] === 'email')?.[2];
-        const organizationId = this.filters.find(
-          filter => filter[0] === 'eq' && filter[1] === 'organization_id',
-        )?.[2];
-        if (candidate && email
-          && candidate.email?.toLowerCase() === String(email).toLowerCase()) {
-          data = [candidate];
+        if (this.selectOptions?.count === 'exact') {
+          const matching = allMembers.filter(candidate => this.filters.every(([op, col, val]) => (
+            op !== 'eq' || candidate[col] === val
+          )));
+          return Promise.resolve({
+            data: this.selectOptions?.head ? null : matching,
+            count: matching.length,
+            error: null,
+          }).then(resolve, reject);
         }
-        if (candidate && organizationId && candidate.organization_id === organizationId) {
-          data = [candidate];
+        const matched = findMember(this.filters);
+        if (matched) {
+          data = [matched];
+        } else {
+          const candidate = existingMember || submitterMember;
+          const organizationId = this.filters.find(
+            filter => filter[0] === 'eq' && filter[1] === 'organization_id',
+          )?.[2];
+          if (candidate && organizationId && candidate.organization_id === organizationId) {
+            data = [candidate];
+          }
         }
+      }
+      if (this.table === 'member' && this.updatePayload) {
+        const matched = findMember(this.filters);
+        if (matched) data = [{ ...matched, ...this.updatePayload }];
       }
       if (this.table === 'organization' && !this.insertPayload) {
         const id = this.filters.find(filter => filter[0] === 'eq' && filter[1] === 'id')?.[2];
@@ -502,6 +525,7 @@ export async function invokeProcessor(payload, {
   provenanceRows = [],
   applicantContinuationGrant = null,
   roles = [],
+  extraMembers = [],
   rpcResult = { data: null, error: null },
   triggerWorkflows = async () => {},
   notifyGuestSignup = async () => {},
@@ -562,6 +586,7 @@ export async function invokeProcessor(payload, {
     provenanceRows,
     applicantContinuationGrant,
     roles,
+    extraMembers,
     rpcResult,
   });
   const ids = {

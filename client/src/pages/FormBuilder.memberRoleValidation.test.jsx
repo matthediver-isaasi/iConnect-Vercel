@@ -51,7 +51,7 @@ const { createRoot } = await import('react-dom/client');
 
 after(() => dom.window.close());
 
-async function renderEditor(member, fields = []) {
+async function renderEditor(member, fields = [], onChange = () => {}) {
   const container = document.createElement('div');
   document.body.appendChild(container);
   const root = createRoot(container);
@@ -60,7 +60,7 @@ async function renderEditor(member, fields = []) {
     fields,
     roles: [{ id: 'active-role', name: 'Active role' }],
     memberIndex: 0,
-    onChange: () => {},
+    onChange,
   })));
   return {
     container,
@@ -109,4 +109,58 @@ test('answer mapping and fallback pickers visibly retain unavailable current rol
     /Unavailable role \(retired-fallback-role\) — select a replacement/,
   );
   await view.cleanup();
+});
+
+test('answer-driven role editor exposes opt-in apply_on_update toggle, off by default, with matching copy', async () => {
+  const field = {
+    id: 'membership-type',
+    type: 'select',
+    label: 'Membership type',
+    options: ['Student'],
+  };
+  let lastChange = null;
+  const offView = await renderEditor({
+    role_assignment: {
+      mode: 'from_field',
+      source_field_id: field.id,
+      value_to_role_id: { Student: 'active-role' },
+      fallback: 'default',
+    },
+  }, [field], (next) => { lastChange = next; });
+
+  const toggle = offView.container.querySelector('[data-testid="switch-member-role-apply-on-update-0"]');
+  assert.ok(toggle, 'expected apply_on_update toggle');
+  assert.equal(toggle.getAttribute('aria-checked'), 'false');
+  assert.match(
+    offView.container.querySelector('[data-testid="member-role-assignment-help-0"]').textContent,
+    /applied only when a new member is created/,
+  );
+
+  await act(async () => {
+    toggle.click();
+  });
+  assert.equal(lastChange?.role_assignment?.apply_on_update, true);
+  await offView.cleanup();
+
+  const onView = await renderEditor({
+    role_assignment: {
+      mode: 'from_field',
+      source_field_id: field.id,
+      value_to_role_id: { Student: 'active-role' },
+      fallback: 'default',
+      apply_on_update: true,
+    },
+  }, [field]);
+
+  const onToggle = onView.container.querySelector('[data-testid="switch-member-role-apply-on-update-0"]');
+  assert.equal(onToggle.getAttribute('aria-checked'), 'true');
+  assert.match(
+    onView.container.querySelector('[data-testid="member-role-assignment-help-0"]').textContent,
+    /when creating a new member and when updating an existing member/,
+  );
+  assert.match(
+    onView.container.textContent,
+    /Also update role for existing members/,
+  );
+  await onView.cleanup();
 });

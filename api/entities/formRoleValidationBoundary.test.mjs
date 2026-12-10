@@ -22,44 +22,54 @@ async function loadHandler(entryPoint) {
 
   const dependencyFixture = (clause) => {
     const entries = clause.replace(/[{}]/g, '').split(',').map(value => value.trim()).filter(Boolean);
+    const seen = new Set();
     return entries.map((entry) => {
-      const [imported, local = imported] = entry.split(/\s+as\s+/);
+      const [imported] = entry.split(/\s+as\s+/);
+      if (seen.has(imported)) return '';
+      seen.add(imported);
       if (['StructuredActionContractError', 'FormRelationshipError', 'MemberDepartmentError'].includes(imported)) {
-        return `export class ${local} extends Error {}`;
+        return `export class ${imported} extends Error {}`;
       }
-      if (imported === 'PROTECTED_DEPARTMENT_TENANT_ID') return `export const ${local} = 'protected-tenant';`;
-      if (imported === 'PROTECTED_FORM_HELPER_MESSAGE') return `export const ${local} = 'Protected form';`;
-      if (imported === 'FORM_NOT_LISTED_LABELS_KEY') return `export const ${local} = '__labels';`;
+      if (imported === 'PROTECTED_DEPARTMENT_TENANT_ID') return `export const ${imported} = 'protected-tenant';`;
+      if (imported === 'PROTECTED_FORM_HELPER_MESSAGE') return `export const ${imported} = 'Protected form';`;
+      if (imported === 'FORM_NOT_LISTED_LABELS_KEY') return `export const ${imported} = '__labels';`;
       if (imported.startsWith('strip') || imported.startsWith('normalizeMemberOnly')) {
-        return `export const ${local} = (...args) => args.at(-1);`;
+        return `export const ${imported} = (...args) => args.at(-1);`;
       }
-      if (imported === 'constrainGenericCommitmentMutation') return `export const ${local} = (_table, query) => query;`;
-      if (imported === 'validateFormWidthPayload' || imported === 'validateEventDisplayModePayload') {
-        return `export const ${local} = () => null;`;
+      if (imported === 'constrainGenericCommitmentMutation') return `export const ${imported} = (_table, query) => query;`;
+      if (imported === 'validateFormWidthPayload'
+          || imported === 'validateEventDisplayModePayload'
+          || imported === 'validateCategoryEmailPolicy') {
+        return `export const ${imported} = () => null;`;
+      }
+      if (imported === 'gatePublicTicketMemberPolicy') {
+        return `export const ${imported} = async (_entity, body) => body;`;
       }
       if (imported === 'validateFormMutationAccessSave') {
-        return `export const ${local} = () => ({ ok: true });`;
+        return `export const ${imported} = () => ({ ok: true });`;
       }
       if (imported === 'validateSurveyCompletionUpdate') {
-        return `export const ${local} = async () => [];`;
+        return `export const ${imported} = async () => [];`;
       }
       if (imported === 'validateFormStripeAddressMappingConfig'
           || imported === 'validateFormRowSourceConfiguration'
           || imported === 'validateFormGroupInitialSelection') {
-        return `export const ${local} = async () => ({ ok: true });`;
+        return `export const ${imported} = async () => ({ ok: true });`;
       }
       if (imported === 'resolveTrustedSchemaCapabilities') {
-        return `export const ${local} = async () => ({});`;
+        return `export const ${imported} = async () => ({});`;
       }
       if (imported === 'authorizeGenericCommunicationPreferenceAccess') {
-        return `export const ${local} = async () => null;`;
+        return `export const ${imported} = async () => null;`;
       }
       if (imported === 'getSessionPlatformOwner' || imported === 'getSession') {
-        return `export const ${local} = async () => null;`;
+        return `export const ${imported} = async () => null;`;
       }
-      if (/^(is|has|reject|rulesUse)/.test(imported)) return `export const ${local} = () => false;`;
-      return `export const ${local} = async () => undefined;`;
-    }).join('\n');
+      if (/^(is|has|reject|rulesUse)/.test(imported) || imported === 'guardGenericSessionCategories') {
+        return `export const ${imported} = () => false;`;
+      }
+      return `export const ${imported} = async () => undefined;`;
+    }).filter(Boolean).join('\n');
   };
 
   const result = await build({
@@ -413,5 +423,63 @@ test('Form create/update role lookup failures fail closed without writes', async
     const { res } = await update({ entity_pipelines: destinationPipelines() }, db);
     assert.equal(res.statusCode, 500);
     assert.deepEqual(db.writes, []);
+  });
+});
+
+test('Form create and update accept boolean apply_on_update and reject non-boolean values', async (t) => {
+  await t.test('create accepts apply_on_update: true', async () => {
+    const db = database();
+    const { res } = await create({
+      tenant_id: TENANT_ID,
+      name: 'Existing member join',
+      fields: destinationFields(),
+      entity_pipelines: destinationPipelines({ apply_on_update: true }),
+    }, db);
+    assert.equal(res.statusCode, 201, JSON.stringify(res.body));
+    assert.equal(db.writes.length, 1);
+    assert.equal(db.writes[0].value.entity_pipelines.members[0].role_assignment.apply_on_update, true);
+  });
+
+  await t.test('create rejects non-boolean apply_on_update before insert', async () => {
+    const db = database();
+    const { res } = await create({
+      tenant_id: TENANT_ID,
+      name: 'Invalid flag',
+      fields: destinationFields(),
+      entity_pipelines: destinationPipelines({ apply_on_update: 'yes' }),
+    }, db);
+    assert.equal(res.statusCode, 422, JSON.stringify(res.body));
+    assert.equal(res.body.code, 'INVALID_MEMBER_ROLE_ASSIGNMENT');
+    assert.deepEqual(db.writes, []);
+  });
+
+  await t.test('update accepts apply_on_update: true and rejects non-boolean values', async () => {
+    const db = database({
+      forms: [{
+        id: 'destination-form',
+        tenant_id: TENANT_ID,
+        fields: destinationFields(),
+        entity_pipelines: destinationPipelines(),
+      }],
+    });
+    const okResult = await update({
+      entity_pipelines: destinationPipelines({ apply_on_update: true }),
+    }, db);
+    assert.equal(okResult.res.statusCode, 200, JSON.stringify(okResult.res.body));
+
+    const badDb = database({
+      forms: [{
+        id: 'destination-form',
+        tenant_id: TENANT_ID,
+        fields: destinationFields(),
+        entity_pipelines: destinationPipelines(),
+      }],
+    });
+    const badResult = await update({
+      entity_pipelines: destinationPipelines({ apply_on_update: 1 }),
+    }, badDb);
+    assert.equal(badResult.res.statusCode, 422, JSON.stringify(badResult.res.body));
+    assert.equal(badResult.res.body.code, 'INVALID_MEMBER_ROLE_ASSIGNMENT');
+    assert.deepEqual(badDb.writes, []);
   });
 });

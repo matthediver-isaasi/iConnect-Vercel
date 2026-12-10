@@ -142,29 +142,36 @@ test('legacy existing-record mutations are ownership-gated while organization re
   assert.match(src, /error instanceof StructuredActionAuthorizationError/);
 });
 
-test('answer-driven roles use authoritative answers and remain create-only', () => {
+test('answer-driven roles use authoritative answers, stay create-only by default, and gate opt-in updates before tenant/capacity checks', () => {
   // Mapping values are now projected to exclude row-hidden cells. Role rules
   // still evaluate the original authoritative answer universe.
   assert.match(src, /resolveMemberRoleAssignment\(\{\s*pipeline: primaryMemberPipeline,\s*(?:\/\/[^\n]*\n\s*)*answers: authoritativeAnswers,/);
   assert.match(src, /resolveMemberRoleAssignment\(\{\s*pipeline: memberConfig,\s*(?:\/\/[^\n]*\n\s*)*answers: authoritativeAnswers,/);
 
-  const primaryUpdateAt = idx('const effectiveRoleIdForUpdate =');
+  const primaryUpdateAt = idx('const effectiveRoleIdForUpdate = resolveMemberRoleIdForUpdate({');
+  const primaryTenantCheckAt = src.indexOf('validateRoleTenant(supabase, effectiveRoleIdForUpdate', primaryUpdateAt);
+  const primaryCapacityCheckAt = src.indexOf('checkRoleCapacity(supabase, roleToCheckCapacity', primaryUpdateAt);
   const primaryCreateAt = idx("roleSource = primaryMemberRoleAssignment.source;");
-  assert.ok(primaryUpdateAt < primaryCreateAt);
+  assert.ok(primaryUpdateAt < primaryTenantCheckAt && primaryTenantCheckAt < primaryCapacityCheckAt);
+  assert.ok(primaryCapacityCheckAt < primaryCreateAt);
   assert.match(
-    src.slice(primaryUpdateAt, primaryUpdateAt + 250),
-    /legacyApplicationScope \|\| primaryMemberRoleAssignment\.configured\s*\? undefined\s*: \(memberData\.role_id !== undefined/,
-    'answer-driven primary roles must not mutate an existing member',
+    src.slice(primaryUpdateAt, primaryUpdateAt + 260),
+    /roleAssignment:\s*primaryMemberRoleAssignment,[\s\S]*?legacyApplicationScope,/,
+    'primary update role resolution must gate answer-driven updates on applyOnUpdate and legacyApplicationScope',
   );
 
   const additionalResolutionAt = idx('const additionalMemberRoleAssignment = resolveMemberRoleAssignment');
+  const additionalUpdateRoleAt = src.indexOf('const additionalUpdateRoleId = resolveMemberRoleIdForUpdate({', additionalResolutionAt);
+  const additionalTenantCheckAt = src.indexOf('validateRoleTenant(supabase, additionalMemberData.role_id', additionalUpdateRoleAt);
+  const additionalCapacityCheckAt = src.indexOf('checkRoleCapacity(supabase, effectiveRoleToCheck', additionalUpdateRoleAt);
   const additionalCreateAt = idx('additionalRoleSource = additionalMemberRoleAssignment.source;');
-  assert.ok(additionalResolutionAt < additionalCreateAt);
-  const additionalUpdateWindow = src.slice(additionalResolutionAt, additionalCreateAt);
-  assert.doesNotMatch(
-    additionalUpdateWindow,
-    /additionalMemberData\.role_id = additionalMemberRoleAssignment\.roleId/,
-    'answer-driven additional roles must not enter existing-member update data',
+  assert.ok(additionalResolutionAt < additionalUpdateRoleAt);
+  assert.ok(additionalUpdateRoleAt < additionalTenantCheckAt && additionalTenantCheckAt < additionalCapacityCheckAt);
+  assert.ok(additionalCapacityCheckAt < additionalCreateAt);
+  assert.match(
+    src.slice(additionalUpdateRoleAt, additionalUpdateRoleAt + 350),
+    /roleAssignment:\s*additionalMemberRoleAssignment,[\s\S]*?legacyApplicationScope,/,
+    'additional update role resolution must gate answer-driven updates on applyOnUpdate and legacyApplicationScope',
   );
 });
 

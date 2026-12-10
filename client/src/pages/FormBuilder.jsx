@@ -588,6 +588,7 @@ const MEMBER_CORE_FIELDS = [
 export function MemberRoleAssignmentEditor({ member, fields, roles, onChange, memberIndex }) {
   const assignment = member.role_assignment;
   const mode = assignment?.mode === 'from_field' ? 'from_field' : 'fixed';
+  const applyOnUpdate = assignment?.apply_on_update === true;
   const eligibleFields = fields.filter(isFormRoleMappingField);
   const sourceField = eligibleFields.find(field => field.id === assignment?.source_field_id) || null;
   const sourceOptions = sourceField ? formRoleFieldOptions(sourceField) : [];
@@ -612,6 +613,7 @@ export function MemberRoleAssignmentEditor({ member, fields, roles, onChange, me
         value_to_role_id: valueMap,
         fallback: assignment?.fallback || 'default',
         fallback_role_id: assignment?.fallback_role_id || null,
+        apply_on_update: applyOnUpdate,
         ...updates,
       },
     });
@@ -638,6 +640,7 @@ export function MemberRoleAssignmentEditor({ member, fields, roles, onChange, me
                   value_to_role_id: {},
                   fallback: 'default',
                   fallback_role_id: null,
+                  apply_on_update: false,
                 },
               });
             }}
@@ -801,9 +804,32 @@ export function MemberRoleAssignmentEditor({ member, fields, roles, onChange, me
               </div>
             )}
           </div>
-          <p className="text-xs text-slate-500">
-            Submitted answers are matched to this saved table; the answer itself is never treated as a role ID.
-            Answer-driven roles are applied only when a new member is created.
+          <div className="flex items-start justify-between gap-3 border-t border-slate-100 pt-3">
+            <div className="space-y-0.5">
+              <Label
+                htmlFor={`member-role-apply-on-update-${memberIndex}`}
+                className="text-xs font-medium text-slate-900"
+              >
+                Also update role for existing members
+              </Label>
+              <p className="text-xs text-slate-500">
+                {applyOnUpdate
+                  ? 'When a submission matches an existing member, their role is updated from the mapped answer (blank or unmapped answers using default fallback keep their current role).'
+                  : 'Off by default. Existing members keep their current role when submitting this form.'}
+              </p>
+            </div>
+            <Switch
+              id={`member-role-apply-on-update-${memberIndex}`}
+              checked={applyOnUpdate}
+              onCheckedChange={(checked) => updateAssignment({ apply_on_update: Boolean(checked) })}
+              data-testid={`switch-member-role-apply-on-update-${memberIndex}`}
+            />
+          </div>
+          <p className="text-xs text-slate-500" data-testid={`member-role-assignment-help-${memberIndex}`}>
+            Submitted answers are matched to this saved table; the answer itself is never treated as a role ID.{' '}
+            {applyOnUpdate
+              ? 'Answer-driven roles are applied when creating a new member and when updating an existing member.'
+              : 'Answer-driven roles are applied only when a new member is created.'}
           </p>
         </>
       )}
