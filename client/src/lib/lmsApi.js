@@ -170,6 +170,71 @@ export const lmsApi = {
     });
   },
 
+  getCourseAccess(courseId) {
+    return apiJson(`/api/lms/courses/${encodeURIComponent(courseId)}/access`);
+  },
+
+  saveCourseAccess(courseId, payload) {
+    return apiJson(`/api/lms/courses/${encodeURIComponent(courseId)}/access`, {
+      method: 'PUT',
+      body: JSON.stringify(payload),
+    });
+  },
+
+  evaluateCourseEnrolment(courseId) {
+    return apiJson(`/api/lms/courses/${encodeURIComponent(courseId)}/enrol`);
+  },
+
+  selfEnrolInCourse(courseId) {
+    return apiJson(`/api/lms/courses/${encodeURIComponent(courseId)}/enrol`, {
+      method: 'POST',
+    });
+  },
+
+  initiateCourseCheckout(courseId) {
+    return apiJson(`/api/lms/courses/${encodeURIComponent(courseId)}/checkout`, {
+      method: 'POST',
+      body: JSON.stringify({ action: 'initiate' }),
+    });
+  },
+
+  confirmCourseCheckout(courseId, payload) {
+    return apiJson(`/api/lms/courses/${encodeURIComponent(courseId)}/checkout`, {
+      method: 'POST',
+      body: JSON.stringify({ action: 'confirm', ...payload }),
+    });
+  },
+
+  reconcileCourseInvoice(courseId, orderId) {
+    return apiJson(`/api/lms/courses/${encodeURIComponent(courseId)}/checkout`, {
+      method: 'POST',
+      body: JSON.stringify({ action: 'reconcile_invoice', order_id: orderId }),
+    });
+  },
+
+  listCourseEnrolments(courseId, params = {}) {
+    const qs = new URLSearchParams();
+    if (params.search) qs.set('search', params.search);
+    if (params.status && params.status !== 'all') qs.set('status', params.status);
+    if (params.includeOptions) qs.set('include_options', 'true');
+    const suffix = qs.toString() ? `?${qs.toString()}` : '';
+    return apiJson(`/api/lms/courses/${encodeURIComponent(courseId)}/enrolments${suffix}`);
+  },
+
+  adminEnrolLearners(courseId, payload) {
+    return apiJson(`/api/lms/courses/${encodeURIComponent(courseId)}/enrolments`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  },
+
+  updateCourseEnrolment(courseId, payload) {
+    return apiJson(`/api/lms/courses/${encodeURIComponent(courseId)}/enrolments`, {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
+    });
+  },
+
   getSettings() {
     return apiJson('/api/lms/settings');
   },

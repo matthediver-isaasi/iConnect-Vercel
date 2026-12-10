@@ -51,7 +51,7 @@ function decrypt(encryptedText) {
 const NON_SECRET_FIELDS = [
   'region', 'accounts_domain', 'campaigns_domain', 'stripe_mode_forms',
   'stripe_mode_events', 'stripe_mode_membership', 'stripe_mode_jobs',
-  'stripe_mode_fundraising', 'environment', 'country',
+  'stripe_mode_fundraising', 'stripe_mode_learning', 'environment', 'country',
   'auto_retry_enabled', 'auto_retry_interval_days', 'auto_retry_max_attempts',
 ];
 const STRIPE_WEBHOOK_SECRET_FIELDS = new Set([

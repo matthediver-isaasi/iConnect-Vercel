@@ -739,6 +739,7 @@ export async function getCourseWithStructure(db, tenantId, courseId, { env = pro
     { data: lessons, error: lesErr },
     { data: blocks, error: blkErr },
     { data: assessments, error: assessErr },
+    { data: prereqRows },
     enrolmentCounts,
     { data: auditLogs },
   ] = await Promise.all([
@@ -770,6 +771,11 @@ export async function getCourseWithStructure(db, tenantId, courseId, { env = pro
       .eq('course_id', courseId)
       .order('sort_order', { ascending: true })
       .order('created_at', { ascending: true }),
+    db
+      .from('lms_course_prerequisite')
+      .select('prerequisite_course_id')
+      .eq('tenant_id', tenantId)
+      .eq('course_id', courseId),
     getCourseEnrolmentCounts(db, tenantId, courseId),
     db
       .from('lms_audit_log')
@@ -868,6 +874,7 @@ export async function getCourseWithStructure(db, tenantId, courseId, { env = pro
   return {
     ...course,
     learning_objectives: Array.isArray(course.learning_objectives) ? course.learning_objectives : [],
+    prerequisite_course_ids: (prereqRows || []).map((r) => r.prerequisite_course_id).filter(Boolean),
     modules: hydratedModules,
     standalone_lessons: standaloneLessons,
     lessons: hydratedLessons,
@@ -1361,7 +1368,13 @@ export async function duplicateCourse(db, tenantId, sourceCourseId, actor) {
       visibility: source.visibility || 'members_only',
       enrolment_mode: source.enrolment_mode || 'open',
       price_amount: source.price_amount ?? null,
+      member_price_amount: source.member_price_amount ?? null,
+      non_member_price_amount: source.non_member_price_amount ?? null,
       currency: source.currency || 'GBP',
+      prerequisite_mode: source.prerequisite_mode || 'all',
+      access_duration_type: source.access_duration_type || 'permanent',
+      access_duration_days: source.access_duration_days ?? null,
+      access_expires_at: source.access_expires_at ?? null,
       access_rules: source.access_rules || {},
       completion_rules: source.completion_rules || {},
       cpd_points: source.cpd_points ?? null,
