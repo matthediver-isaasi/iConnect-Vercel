@@ -149,3 +149,53 @@ test("does not show a hidden or absent core address", () => {
   assert.equal(buildOrganisationPostalSummary([], [], null), null);
   assert.equal(buildOrganisationPostalSummary([], [], {}), null);
 });
+
+test("combines org_-prefixed organisation address fields in standard postal order", () => {
+  const summary = buildOrganisationPostalSummary([
+    { id: "country", name: "org_country", label: "Country", _visBack: true },
+    { id: "postcode", name: "org_postcode", label: "Postcode", _visBack: true },
+    { id: "county", name: "org_county", label: "County", _visBack: true },
+    { id: "town", name: "org_town_city", label: "Town / City", _visBack: true },
+    { id: "line3", name: "org_address_line_3", label: "Address Line 3", _visBack: true },
+    { id: "line2", name: "org_address_line_2", label: "Address Line 2", _visBack: true },
+    { id: "line1", name: "org_address_line_1", label: "Address Line 1", _visBack: true },
+    { id: "notes", name: "org_notes", label: "Address", _visBack: true },
+  ], values(
+    ["country", "United Kingdom"],
+    ["postcode", "NW1 2BU"],
+    ["county", "Greater London"],
+    ["town", "London"],
+    ["line3", "Bloomsbury"],
+    ["line2", "235 Euston Road"],
+    ["line1", "University College Hospital"],
+    ["notes", "Not an address field"],
+  ));
+  assert.deepEqual(summary, {
+    fieldIds: ["country", "postcode", "county", "town", "line3", "line2", "line1"],
+    lines: [
+      "University College Hospital",
+      "235 Euston Road",
+      "Bloomsbury",
+      "London",
+      "Greater London",
+      "NW1 2BU",
+      "United Kingdom",
+    ],
+  });
+});
+
+test("does not create a postal block from org_country or org_county alone without an anchor", () => {
+  assert.equal(buildOrganisationPostalSummary([
+    { id: "country", name: "org_country", label: "Country", _visBack: true },
+    { id: "county", name: "org_county", label: "County", _visBack: true },
+    { id: "town", name: "org_town_city", label: "Town / City", _visBack: true },
+    { id: "hidden", name: "org_address_line_1", label: "Address Line 1", _visBack: false },
+    { id: "other", name: "org_custom_notes", label: "Address Line 1", _visBack: true },
+  ], values(
+    ["country", "United Kingdom"],
+    ["county", "West Yorkshire"],
+    ["town", "Leeds"],
+    ["hidden", "10 High Street"],
+    ["other", "Should not infer from label"],
+  )), null);
+});

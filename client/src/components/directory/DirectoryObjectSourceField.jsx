@@ -281,9 +281,13 @@ export function DirectoryObjectSourceGroup({
     }
   }
   const records = [...recordMap.values()];
-  const isVisible = activeSnapshots.some(snapshot => (
-    snapshot.isPending || snapshot.isRevalidating || snapshot.isError
-    || snapshot.items.length > 0 || snapshot.hasNextPage
+  const isRevalidating = activeSnapshots.some(snapshot => (
+    snapshot.isRevalidating
+    && (snapshot.items.length > 0 || snapshot.hasNextPage || snapshot.isError)
+  ));
+  const isVisible = isRevalidating || activeSnapshots.some(snapshot => (
+    !snapshot.isPending && !snapshot.isRevalidating
+    && (snapshot.isError || snapshot.items.length > 0 || snapshot.hasNextPage)
   ));
 
   useEffect(() => {
@@ -293,9 +297,10 @@ export function DirectoryObjectSourceGroup({
 
   if (groupedSources.length === 0) return null;
   const contextSource = activeSnapshots[0]?.source || groupedSources[0];
+  const contextLabel = getDirectoryObjectSourceContext(contextSource);
 
   return (
-    <section className="space-y-2.5 py-2" data-testid={`directory-object-source-group-${sourceGroupId}`}>
+    <>
       {groupedSources.map(source => (
         <DirectoryObjectSourceGroupQuery
           key={source.key}
@@ -306,70 +311,73 @@ export function DirectoryObjectSourceGroup({
           onUpdate={updateSnapshot}
         />
       ))}
-      {isVisible && getDirectoryObjectSourceContext(contextSource) && (
-        <p className="text-xs font-semibold uppercase tracking-wide text-slate-500 break-words">
-          {getDirectoryObjectSourceContext(contextSource)}
-        </p>
-      )}
-      {records.map(record => (
-        <div
-          key={record.recordId}
-          className="rounded-md bg-slate-50 px-3 py-2.5 space-y-2"
-          data-testid={`directory-object-record-${record.recordId}`}
-        >
-          {record.label && (
+      {isVisible && (
+        <section className="space-y-2.5 py-2" data-testid={`directory-object-source-group-${sourceGroupId}`}>
+          {contextLabel && (
             <p className="text-xs font-semibold uppercase tracking-wide text-slate-500 break-words">
-              {record.label}
+              {contextLabel}
             </p>
           )}
-          {record.values.map(({ source, item }) => (
-            <FieldValueRow
-              key={source.key}
-              source={source}
-              item={item}
-              showRecordLabel={false}
-            />
+          {records.map(record => (
+            <div
+              key={record.recordId}
+              className="rounded-md bg-slate-50 px-3 py-2.5 space-y-2"
+              data-testid={`directory-object-record-${record.recordId}`}
+            >
+              {record.label && (
+                <p className="text-xs font-semibold uppercase tracking-wide text-slate-500 break-words">
+                  {record.label}
+                </p>
+              )}
+              {record.values.map(({ source, item }) => (
+                <FieldValueRow
+                  key={source.key}
+                  source={source}
+                  item={item}
+                  showRecordLabel={false}
+                />
+              ))}
+            </div>
           ))}
-        </div>
-      ))}
-      {groupedSources.map(source => {
-        const snapshot = snapshots[source.key];
-        if (!snapshot || snapshot.scope !== scope || snapshot.accessRevoked) return null;
-        const fieldLabel = snapshot.source?.field_label
-          || snapshot.source?.field?.label || snapshot.source?.label || "Field";
-        if (snapshot.isPending || snapshot.isRevalidating) {
-          return (
-            <div key={source.key} className="flex items-center gap-2 py-1 text-sm text-slate-500" role="status">
+          {isRevalidating && (
+            <div className="flex items-center gap-2 py-1 text-sm text-slate-500" role="status">
               <Loader2 className="w-4 h-4 animate-spin text-blue-600" />
-              Loading {fieldLabel}…
+              Loading…
             </div>
-          );
-        }
-        if (snapshot.isError) {
-          return (
-            <div key={source.key} className="flex items-center justify-between gap-3 text-sm text-red-700">
-              <span className="flex items-center gap-2">
-                <AlertCircle className="w-4 h-4" />{fieldLabel} unavailable
-              </span>
-              <Button size="sm" variant="outline" onClick={() => snapshot.refetch()}>Retry</Button>
-            </div>
-          );
-        }
-        if (!snapshot.hasNextPage) return null;
-        return (
-          <Button
-            key={source.key}
-            size="sm"
-            variant="outline"
-            disabled={snapshot.isFetchingNextPage}
-            onClick={() => snapshot.fetchNextPage()}
-          >
-            {snapshot.isFetchingNextPage && <Loader2 className="w-4 h-4 mr-2 animate-spin" />}
-            Load more {fieldLabel}
-          </Button>
-        );
-      })}
-    </section>
+          )}
+          {groupedSources.map(source => {
+            const snapshot = snapshots[source.key];
+            if (!snapshot || snapshot.scope !== scope || snapshot.accessRevoked) return null;
+            if (snapshot.isPending || snapshot.isRevalidating) return null;
+            const fieldLabel = snapshot.source?.field_label
+              || snapshot.source?.field?.label || snapshot.source?.label || "Field";
+            if (snapshot.isError) {
+              return (
+                <div key={source.key} className="flex items-center justify-between gap-3 text-sm text-red-700">
+                  <span className="flex items-center gap-2">
+                    <AlertCircle className="w-4 h-4" />{fieldLabel} unavailable
+                  </span>
+                  <Button size="sm" variant="outline" onClick={() => snapshot.refetch()}>Retry</Button>
+                </div>
+              );
+            }
+            if (!snapshot.hasNextPage) return null;
+            return (
+              <Button
+                key={source.key}
+                size="sm"
+                variant="outline"
+                disabled={snapshot.isFetchingNextPage}
+                onClick={() => snapshot.fetchNextPage()}
+              >
+                {snapshot.isFetchingNextPage && <Loader2 className="w-4 h-4 mr-2 animate-spin" />}
+                Load more {fieldLabel}
+              </Button>
+            );
+          })}
+        </section>
+      )}
+    </>
   );
 }
 
@@ -401,11 +409,13 @@ export function DirectoryObjectSourceField({
     ?? resolvedSource?.has_multiple_records,
   );
   const isRevalidating = query.isFetching && !query.isPending && !query.isFetchingNextPage;
+  const isRevalidatingActive = isRevalidating
+    && (items.length > 0 || query.hasNextPage || query.isError);
   const context = getDirectoryObjectSourceContext(resolvedSource);
   const accessRevoked = query.isError && [401, 403, 404].includes(query.error?.status);
-  const emptyTerminal = !query.isPending && !query.isError && !isRevalidating
+  const emptyTerminal = !query.isPending && !query.isError && !isRevalidatingActive
     && items.length === 0 && !query.hasNextPage;
-  const isVisible = !accessRevoked && !emptyTerminal;
+  const isVisible = !accessRevoked && !query.isPending && !emptyTerminal;
   const hasVisiblePredecessor = precedingContextSourceKeys.some(key => visibleSourceKeys[key]);
   const shouldShowContext = showContext ?? !hasVisiblePredecessor;
 
@@ -418,10 +428,9 @@ export function DirectoryObjectSourceField({
   // failures remain explicit and retryable rather than masquerading as empty.
   if (accessRevoked) return null;
 
-  // An empty terminal result is absent content, not a blank card-back section.
-  // An empty page with a cursor remains visible so every subsequent page is
-  // reachable without unbounded eager loading.
-  if (emptyTerminal) {
+  // Avoid flashing a heading and loading row before initial data or an error
+  // arrives, and omit empty terminal results as absent content.
+  if (query.isPending || emptyTerminal) {
     return null;
   }
 
@@ -432,10 +441,10 @@ export function DirectoryObjectSourceField({
           {context}
         </p>
       )}
-      {query.isPending || isRevalidating ? (
+      {isRevalidatingActive ? (
         <div className="flex items-center gap-2 py-1 text-sm text-slate-500" role="status">
           <Loader2 className="w-4 h-4 animate-spin text-blue-600" />
-          Loading field…
+          Loading…
         </div>
       ) : query.isError ? (
         <div className="flex items-center justify-between gap-3 text-sm text-red-700">

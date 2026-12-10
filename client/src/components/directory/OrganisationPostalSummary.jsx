@@ -52,6 +52,13 @@ function metadataName(field) {
   return String(field?.name || "").trim().toLowerCase().replace(/[\s-]+/g, "_");
 }
 
+function resolveAddressComponent(field) {
+  const name = metadataName(field);
+  if (!name) return undefined;
+  return NAME_ALIASES.get(name)
+    || (name.startsWith("org_") ? NAME_ALIASES.get(name.slice(4)) : undefined);
+}
+
 function scalar(value) {
   if (value === undefined || value === null) return "";
   if (typeof value === "string") return value.trim();
@@ -118,7 +125,7 @@ export function buildOrganisationPostalSummary(fields, values, coreAddress) {
     .filter(field => field?._visBack !== false)
     .map(field => ({
       field,
-      component: NAME_ALIASES.get(metadataName(field)),
+      component: resolveAddressComponent(field),
       value: valueByFieldId.get(String(field.id)),
     }))
     .filter(item => item.component && (

@@ -323,31 +323,113 @@ test("keeps loaded records visible when one source pagination fails", async () =
   await view.cleanup();
 });
 
-test("hides stale group values while a source is revalidating", async () => {
-  const office = groupedSource("Office");
+test("does not flash heading or field loading rows during initial pending load for empty group", async () => {
+  const email = groupedSource("Email", "email");
+  const phone = groupedSource("Phone");
+  const resolvers = [];
+  globalThis.fetch = async url => new Promise(resolve => {
+    const isEmail = decodeURIComponent(String(url)).includes(email.key);
+    resolvers.push(() => resolve(new Response(JSON.stringify({
+      source: isEmail ? email : phone,
+      items: [],
+      nextCursor: null,
+    }), { status: 200 })));
+  });
+  const view = await mount(
+    <DirectoryObjectSourceGroup sources={[email, phone]} organizationId="org-1" />,
+  );
+  assert.equal(view.container.textContent, "");
+  assert.equal(view.container.querySelectorAll("[role='status']").length, 0);
+  assert.equal(view.container.querySelectorAll("section").length, 0);
+  resolvers.forEach(release => release());
+  await settle();
+  assert.equal(view.container.textContent, "");
+  assert.equal(view.container.querySelectorAll("section").length, 0);
+  await view.cleanup();
+});
+
+test("displays populated group cleanly once loaded without flashing per-field loading rows", async () => {
+  const email = groupedSource("Email", "email");
+  const phone = groupedSource("Phone");
+  let releaseEmail;
+  let releasePhone;
+  globalThis.fetch = async url => {
+    const isEmail = decodeURIComponent(String(url)).includes(email.key);
+    return new Promise(resolve => {
+      const finish = () => resolve(new Response(JSON.stringify({
+        source: isEmail ? email : phone,
+        items: [{
+          record_id: "record-a",
+          label: "Main Department",
+          value: isEmail ? "dept@example.test" : "020 1234",
+        }],
+        nextCursor: null,
+      }), { status: 200 }));
+      if (isEmail) releaseEmail = finish;
+      else releasePhone = finish;
+    });
+  };
+  const view = await mount(
+    <DirectoryObjectSourceGroup sources={[email, phone]} organizationId="org-1" />,
+  );
+  assert.equal(view.container.textContent, "");
+  releaseEmail();
+  await settle();
+  assert.match(view.container.textContent, /People · Team members/);
+  assert.match(view.container.textContent, /dept@example\.test/);
+  assert.doesNotMatch(view.container.textContent, /Loading Phone/);
+  assert.equal(view.container.querySelectorAll("[role='status']").length, 0);
+  releasePhone();
+  await settle();
+  assert.match(view.container.textContent, /dept@example\.test/);
+  assert.match(view.container.textContent, /020 1234/);
+  await view.cleanup();
+});
+
+test("does not flash heading or loading row during initial pending load for single field", async () => {
+  let release;
+  globalThis.fetch = async () => new Promise(resolve => {
+    release = () => resolve(new Response(JSON.stringify({
+      source: source(),
+      items: [],
+      nextCursor: null,
+    }), { status: 200 }));
+  });
+  const view = await mount(
+    <DirectoryObjectSourceField source={source()} organizationId="org-1" />,
+  );
+  assert.equal(view.container.textContent, "");
+  assert.equal(view.container.querySelectorAll("[role='status']").length, 0);
+  release();
+  await settle();
+  assert.equal(view.container.textContent, "");
+  await view.cleanup();
+});
+
+test("hides stale single-field values while revalidating", async () => {
   let calls = 0;
   let releaseRevalidation;
   globalThis.fetch = async () => {
     calls += 1;
     if (calls === 1) {
       return new Response(JSON.stringify({
-        source: office,
-        items: [{ record_id: "record-a", label: "Aarhus", value: "Old address" }],
+        source: source(),
+        items: [{ record_id: "record-a", label: "Aarhus", value: "Old phone" }],
         nextCursor: null,
       }), { status: 200 });
     }
     return new Promise(resolve => {
       releaseRevalidation = () => resolve(new Response(JSON.stringify({
-        source: office,
-        items: [{ record_id: "record-a", label: "Aarhus", value: "New address" }],
+        source: source(),
+        items: [{ record_id: "record-a", label: "Aarhus", value: "New phone" }],
         nextCursor: null,
       }), { status: 200 }));
     });
   };
   const view = await mount(
-    <DirectoryObjectSourceGroup sources={[office]} organizationId="org-1" />,
+    <DirectoryObjectSourceField source={source()} organizationId="org-1" />,
   );
-  assert.match(view.container.textContent, /Old address/);
+  assert.match(view.container.textContent, /Old phone/);
   act(() => {
     void view.client.refetchQueries({
       queryKey: [
@@ -356,16 +438,80 @@ test("hides stale group values while a source is revalidating", async () => {
         "viewer-1",
         "main",
         "org-1",
-        office.key,
+        source().key,
+      ],
+    });
+  });
+  await settle();
+  assert.doesNotMatch(view.container.textContent, /Old phone/);
+  assert.equal(view.container.querySelectorAll("[role='status']").length, 1);
+  releaseRevalidation();
+  await settle();
+  assert.match(view.container.textContent, /New phone/);
+  await view.cleanup();
+});
+
+test("hides stale group values while sources are revalidating and shows one compact loading indicator", async () => {
+  const office = groupedSource("Office");
+  const phone = groupedSource("Phone");
+  const calls = { [office.key]: 0, [phone.key]: 0 };
+  const releaseRevalidation = [];
+  globalThis.fetch = async url => {
+    const isOffice = decodeURIComponent(String(url)).includes(office.key);
+    const current = isOffice ? office : phone;
+    calls[current.key] += 1;
+    if (calls[current.key] === 1) {
+      return new Response(JSON.stringify({
+        source: current,
+        items: [{
+          record_id: "record-a",
+          label: "Aarhus",
+          value: isOffice ? "Old address" : "020 0000",
+        }],
+        nextCursor: null,
+      }), { status: 200 });
+    }
+    return new Promise(resolve => {
+      releaseRevalidation.push(() => resolve(new Response(JSON.stringify({
+        source: current,
+        items: [{
+          record_id: "record-a",
+          label: "Aarhus",
+          value: isOffice ? "New address" : "020 9999",
+        }],
+        nextCursor: null,
+      }), { status: 200 })));
+    });
+  };
+  const view = await mount(
+    <DirectoryObjectSourceGroup sources={[office, phone]} organizationId="org-1" />,
+  );
+  assert.match(view.container.textContent, /Old address/);
+  assert.match(view.container.textContent, /020 0000/);
+  act(() => {
+    void view.client.refetchQueries({
+      queryKey: [
+        "directory-object-source-values",
+        "tenant-1",
+        "viewer-1",
+        "main",
+        "org-1",
       ],
     });
   });
   await settle();
   assert.doesNotMatch(view.container.textContent, /Old address/);
-  assert.match(view.container.textContent, /Loading Office/);
-  releaseRevalidation();
+  assert.doesNotMatch(view.container.textContent, /020 0000/);
+  assert.doesNotMatch(view.container.textContent, /Loading Office/);
+  assert.doesNotMatch(view.container.textContent, /Loading Phone/);
+  const statuses = view.container.querySelectorAll("[role='status']");
+  assert.equal(statuses.length, 1);
+  assert.match(statuses[0].textContent, /Loading…/);
+  releaseRevalidation.forEach(release => release());
   await settle();
   assert.match(view.container.textContent, /New address/);
+  assert.match(view.container.textContent, /020 9999/);
+  assert.equal(view.container.querySelectorAll("[role='status']").length, 0);
   await view.cleanup();
 });
 
