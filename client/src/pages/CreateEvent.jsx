@@ -78,6 +78,7 @@ import { formatEventDateTime } from "@/utils/timeFormat";
 import EventImageUpload from "@/components/events/EventImageUpload";
 import DeliveryModeCardSelector from "@/components/events/DeliveryModeCardSelector";
 import { SpeakerSelectionModal } from "@/components/SpeakerSelectionModal";
+import SpeakerZoomStatusIcon from "@/components/events/SpeakerZoomStatusIcon";
 import SpeakerAwardsSection, { configToFormState, formStateToConfig } from "@/components/events/SpeakerAwardsSection";
 import { reconcileSpeakerAwards } from "@/lib/speakerAwardLifecycle";
 import { useSpeakerModuleName } from "@/hooks/useSpeakerModuleName";
@@ -1889,6 +1890,7 @@ export default function CreateEvent() {
                 )}
                 <TrainingAgendaEditor
                   isTraining={isTraining}
+                  eventZoomWebinarId={isOnline && onlineProvider !== 'teams' && zoomType === 'webinar' && selectedWebinarId ? selectedWebinarId : null}
                   lines={agendaLines}
                   onChange={setAgendaLines}
                   agendaItemTypes={agendaItemTypes}
@@ -2123,6 +2125,13 @@ export default function CreateEvent() {
                                 <Mic className="h-3.5 w-3.5" />
                               )}
                               <span className="text-sm">{speaker.full_name}</span>
+                              {isOnline && onlineProvider !== 'teams' && zoomType === 'webinar' && selectedWebinarId && (
+                                <SpeakerZoomStatusIcon
+                                  speakerId={speaker.id}
+                                  speaker={speaker}
+                                  unsaved
+                                />
+                              )}
                               <button
                                 type="button"
                                 onClick={() => toggleSpeaker(speaker.id)}

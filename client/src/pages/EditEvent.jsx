@@ -87,6 +87,7 @@ import EventOptionListsEditor from "@/components/events/EventOptionListsEditor";
 import { isAttendeeOptionsCollectionEnabled } from "@/lib/attendeeOptionsSetting";
 import ChangeZoomDialog from "@/components/events/ChangeZoomDialog";
 import ZoomSpeakerSyncStatus, { synchroniseEventSpeakers } from "@/components/events/ZoomSpeakerSyncStatus";
+import SpeakerZoomStatusIcon from "@/components/events/SpeakerZoomStatusIcon";
 import ZoomRegistrationEvidence from "@/components/events/ZoomRegistrationEvidence";
 import { FocalPointPicker } from "@/components/FocalPointPicker";
 import { SpeakerSelectionModal } from "@/components/SpeakerSelectionModal";
@@ -239,6 +240,7 @@ export default function EditEvent() {
   
   // Zoom sync status
   const [zoomSyncStatus, setZoomSyncStatus] = useState(null);
+  const [speakerZoomStatusById, setSpeakerZoomStatusById] = useState({});
   const [checkingSyncStatus, setCheckingSyncStatus] = useState(false);
   const [syncingFromZoom, setSyncingFromZoom] = useState(false);
   
@@ -2654,6 +2656,8 @@ export default function EditEvent() {
                 <TrainingAgendaEditor
                   isTraining={isTraining}
                   eventId={eventId}
+                  eventZoomWebinarId={formData.zoom_webinar_id}
+                  eventSpeakerZoomStatusById={speakerZoomStatusById}
                   legacySpeakerIds={selectedSpeakers}
                   legacyAwardConfig={event?.speaker_award_config}
                   onResolveLegacySpeaker={id => setSelectedSpeakers(ids => ids.filter(sid => sid !== id))}
@@ -2922,6 +2926,14 @@ export default function EditEvent() {
                                 <Mic className="h-3.5 w-3.5" />
                               )}
                               <span className="text-sm">{speaker.full_name}</span>
+                              {formData.zoom_webinar_id && (
+                                <SpeakerZoomStatusIcon
+                                  speakerId={speaker.id}
+                                  speaker={speaker}
+                                  statusBySpeakerId={speakerZoomStatusById}
+                                  unsaved={!(event?.speaker_ids || []).includes(speaker.id)}
+                                />
+                              )}
                               <button
                                 type="button"
                                 onClick={() => toggleSpeaker(speaker.id)}
@@ -2974,6 +2986,13 @@ export default function EditEvent() {
                         >
                           <Mic className="h-3.5 w-3.5 text-warning" />
                           <span className="text-xs font-mono">{speakerId.slice(0, 8)}…</span>
+                          {formData.zoom_webinar_id && (
+                            <SpeakerZoomStatusIcon
+                              speakerId={speakerId}
+                              speaker={null}
+                              statusBySpeakerId={speakerZoomStatusById}
+                            />
+                          )}
                           <button
                             type="button"
                             onClick={() => toggleSpeaker(speakerId)}
@@ -4696,7 +4715,11 @@ export default function EditEvent() {
             </div>
 
             {(formData.zoom_meeting_id || formData.zoom_webinar_id) && <ZoomRegistrationEvidence evidence={zoomEvidenceQuery.data} loading={zoomEvidenceQuery.isFetching} error={zoomEvidenceQuery.error} />}
-            <ZoomSpeakerSyncStatus eventId={eventId} webinarId={formData.zoom_webinar_id} />
+            <ZoomSpeakerSyncStatus
+              eventId={eventId}
+              webinarId={formData.zoom_webinar_id}
+              onStatusChange={(data) => setSpeakerZoomStatusById(data?.speakersById || {})}
+            />
 
             {/* Zoom Sync Status (only meaningful when Zoom is attached) */}
             {(formData.zoom_meeting_id || formData.zoom_webinar_id) && (

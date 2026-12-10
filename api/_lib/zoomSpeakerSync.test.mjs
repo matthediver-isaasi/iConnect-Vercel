@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { reconcileZoomSpeakers, resolveCreatedZoomPanelist } from './zoomSpeakerSync.js';
+import { buildSpeakerSyncReport, reconcileZoomSpeakers, resolveCreatedZoomPanelist } from './zoomSpeakerSync.js';
 
 test('successful add acknowledgements without identities use a read-back, never another invitation',async()=>{
   const person={name:'Speaker',email:'speaker@example.test'};
@@ -75,4 +75,81 @@ test('shared desired identity is deduplicated and retained while any source sele
 test('name changes replace managed panelists, not manually created panelists',async()=>{
   const f=setup();await f.run();f.job.desired[0].name='New name';await f.run();
   assert.equal([...f.people.values()][0].name,'New name');assert.equal(f.calls.length,3);
+});
+test('reconciler persists structured summary counts and per-speaker outcomes',async()=>{
+  const f=setup();
+  f.people.set('manual',{id:'manual',name:'Matched Speaker',email:'matched@example.test'});
+  f.job.desired=[
+    {id:'s-add',found:true,name:'Added Speaker',email:'added@example.test'},
+    {id:'s-match',found:true,name:'Matched Speaker',email:'matched@example.test'},
+    {id:'s-no-email',found:true,name:'No Email',email:''},
+    {id:'s-bad-email',found:true,name:'Bad Email',email:'not-an-email'},
+    {id:'s-no-name',found:true,name:'   ',email:'noname@example.test'},
+    {id:'s-missing',found:false},
+  ];
+  await f.run();
+  assert.equal(f.job.status,'attention');
+  assert.equal(f.job.summary.total,6);
+  assert.equal(f.job.summary.registered,2);
+  assert.equal(f.job.summary.notRegistered,0);
+  assert.equal(f.job.summary.missingEmail,2);
+  assert.equal(f.job.summary.missingName,1);
+  assert.equal(f.job.summary.missingSpeaker,1);
+  assert.equal(f.job.summary.invalidSpeakers,4);
+  const byId=Object.fromEntries(f.job.summary.speakers.map(s=>[s.id,s]));
+  assert.equal(byId['s-add'].status,'added');
+  assert.equal(byId['s-add'].registered,true);
+  assert.equal(byId['s-match'].status,'matched');
+  assert.equal(byId['s-match'].registered,true);
+  assert.equal(byId['s-no-email'].status,'missing_email');
+  assert.equal(byId['s-bad-email'].status,'invalid_email');
+  assert.equal(byId['s-no-name'].status,'missing_name');
+  assert.equal(byId['s-missing'].status,'missing_speaker');
+});
+test('buildSpeakerSyncReport reconciles current saved speaker records, email changes, legacy mirrors, and shared webinars',()=>{
+  const job={
+    status:'attention',
+    managed:{
+      'legacy@example.test':{id:'p-legacy',name:'Legacy',owned:true},
+      'uncertain@example.test':{id:'p-unc',name:'Uncertain',owned:false,uncertain:true},
+    },
+    summary:{
+      speakers:[
+        {id:'sp-1',name:'Manual Match',email:'manual@example.test',status:'matched',registered:true},
+        {id:'sp-2',name:'Changed Email',email:'old@example.test',status:'added',registered:true},
+        {id:'sp-other-event',name:'Other Event Speaker',email:'other@example.test',status:'added',registered:true},
+      ],
+    },
+  };
+  const speakersById=new Map([
+    ['sp-1',{id:'sp-1',full_name:'Manual Match',email:'MANUAL@example.test'}],
+    ['sp-2',{id:'sp-2',full_name:'Changed Email',email:'new@example.test'}],
+    ['sp-3',{id:'sp-3',full_name:'Legacy Managed',email:'legacy@example.test'}],
+    ['sp-4',{id:'sp-4',full_name:'Mirrored Panelist',email:'mirrored@example.test'}],
+    ['sp-5',{id:'sp-5',full_name:'Uncertain Owner',email:'uncertain@example.test'}],
+    ['sp-6',{id:'sp-6',full_name:'Missing Email',email:''}],
+  ]);
+  const report=buildSpeakerSyncReport({
+    speakerIds:['sp-1','sp-2','sp-3','sp-4','sp-5','sp-6','sp-deleted'],
+    speakersById,
+    job,
+    panelistEmails:new Set(['mirrored@example.test']),
+  });
+  assert.deepEqual(report.counts,{
+    total:7,
+    registered:4,
+    notRegistered:1,
+    missingEmail:1,
+    missingName:0,
+    missingSpeaker:1,
+    uncertain:1,
+  });
+  assert.equal(report.speakersById['sp-1'].status,'registered');
+  assert.equal(report.speakersById['sp-2'].status,'not_registered');
+  assert.equal(report.speakersById['sp-3'].status,'registered');
+  assert.equal(report.speakersById['sp-4'].status,'registered');
+  assert.equal(report.speakersById['sp-5'].status,'uncertain');
+  assert.equal(report.speakersById['sp-6'].status,'missing_email');
+  assert.equal(report.speakersById['sp-deleted'].status,'missing_speaker');
+  assert.deepEqual(report.attentionSpeakers.map(s=>s.id),['sp-5','sp-6','sp-deleted']);
 });

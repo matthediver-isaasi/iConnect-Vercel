@@ -69,6 +69,8 @@ import EventAwardsAdmin from "@/components/awards/EventAwardsAdmin";
 import EventOptionListsEditor from "@/components/events/EventOptionListsEditor";
 import { isAttendeeOptionsCollectionEnabled } from "@/lib/attendeeOptionsSetting";
 import ZoomSessionConfig from "@/components/events/ZoomSessionConfig";
+import ZoomSpeakerSyncStatus from "@/components/events/ZoomSpeakerSyncStatus";
+import SpeakerZoomStatusIcon from "@/components/events/SpeakerZoomStatusIcon";
 import ChangeZoomDialog from "@/components/events/ChangeZoomDialog";
 import { persistSessionZoomLink } from "@/lib/sessionZoomLink";
 import { FocalPointPicker } from "@/components/FocalPointPicker";
@@ -800,6 +802,10 @@ export default function CreateComplexEvent() {
   });
   const [sessionDuration, setSessionDuration] = useState("custom");
   const [sessionSpeakerModalOpen, setSessionSpeakerModalOpen] = useState(false);
+  const [sessionSpeakerZoomStatusById, setSessionSpeakerZoomStatusById] = useState({});
+  useEffect(() => {
+    setSessionSpeakerZoomStatusById({});
+  }, [editingSession, sessionForm.zoom_webinar_id]);
 
   const [ticketClasses, setTicketClasses] = useState([]);
   // During edit, null distinguishes "rules not hydrated" from an intentionally
@@ -5284,6 +5290,15 @@ export default function CreateComplexEvent() {
                       </>
                     )}
                   </div>
+                  {isEditMode && editId && sessionForm.zoom_webinar_id && (
+                    <ZoomSpeakerSyncStatus
+                      eventId={editId}
+                      webinarId={sessionForm.zoom_webinar_id}
+                      sessionId={savedSessionId}
+                      compact
+                      onStatusChange={(data) => setSessionSpeakerZoomStatusById(data?.speakersById || {})}
+                    />
+                  )}
                 </div>
               );
             })()}
@@ -5352,7 +5367,16 @@ export default function CreateComplexEvent() {
               </div>
             )}
 
-            {!isGroupLimited && (
+            {!isGroupLimited && (() => {
+              const savedSession = sessions.find((s) => s._localId === editingSession);
+              const savedSessionId = savedSession?.id || null;
+              const effectiveSessionWebinarId = (sessionForm.online_provider || 'zoom') === 'zoom'
+                ? (sessionForm.zoom_webinar_id
+                  || (sessionForm.is_online && sessionForm.zoom_link_mode === 'link_existing' && sessionForm.zoom_type === 'webinar'
+                    ? sessionForm.link_existing_zoom_id
+                    : null))
+                : null;
+              return (
             <div className="space-y-2">
               <Label>{speakerModuleName.plural}</Label>
               {selectedSessionSpeakers.length > 0 && (
@@ -5365,6 +5389,14 @@ export default function CreateComplexEvent() {
                         <Mic className="w-3.5 h-3.5" />
                       )}
                       {speaker.full_name}
+                      {effectiveSessionWebinarId && (
+                        <SpeakerZoomStatusIcon
+                          speakerId={speaker.id}
+                          speaker={speaker}
+                          statusBySpeakerId={sessionSpeakerZoomStatusById}
+                          unsaved={!savedSessionId || !(savedSession?.speaker_ids || []).includes(speaker.id)}
+                        />
+                      )}
                       <button
                         onClick={() =>
                           setSessionForm((prev) => ({
@@ -5400,7 +5432,8 @@ export default function CreateComplexEvent() {
                 }
               />
             </div>
-            )}
+              );
+            })()}
 
             <div className="space-y-3">
               <Label>Session Image</Label>

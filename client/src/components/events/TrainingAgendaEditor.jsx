@@ -24,6 +24,8 @@ import EventSponsorSelector from "@/components/events/EventSponsorSelector";
 import AttendancePolicyEditor from "@/components/events/AttendancePolicyEditor";
 import TeamsMeetingConfig from "@/components/events/TeamsMeetingConfig";
 import ZoomSessionPicker from "@/components/events/ZoomSessionPicker";
+import ZoomSpeakerSyncStatus from "@/components/events/ZoomSpeakerSyncStatus";
+import SpeakerZoomStatusIcon from "@/components/events/SpeakerZoomStatusIcon";
 import { linkedZoomRegistrationRequired } from "@/lib/zoomRegistrationSetting";
 import {
   hasSupportedAttendanceTarget,
@@ -210,6 +212,8 @@ export default function TrainingAgendaEditor({
   timezone = 'UTC',
   isTraining = false,
   eventId,
+  eventZoomWebinarId = null,
+  eventSpeakerZoomStatusById = null,
   legacySpeakerIds = [],
   onResolveLegacySpeaker,
   legacyAwardConfig,
@@ -217,6 +221,7 @@ export default function TrainingAgendaEditor({
   const anyOnline = (lines || []).some((l) => agendaTypeBehaviour(l.item_type, agendaItemTypes) === 'zoom');
   // Which line's speaker-selection modal is open (null = none).
   const [speakerModalIndex, setSpeakerModalIndex] = useState(null);
+  const [agendaSpeakerStatusByLine, setAgendaSpeakerStatusByLine] = useState({});
 
   // Stable per-line keys for drag & drop (saved rows have an id; new rows get
   // a _key from emptyAgendaLine; older callers fall back to the index).
@@ -441,6 +446,7 @@ export default function TrainingAgendaEditor({
                   })}>Microsoft Teams</Button>
               </div>
               {(line.online_provider || 'zoom') === 'zoom' ? (
+              <>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div className="space-y-1">
                   <Label className="text-xs flex items-center gap-1">{behaviourIcon(behaviour)} Webinar</Label>
@@ -457,6 +463,23 @@ export default function TrainingAgendaEditor({
                     kind="meeting" testId={`select-agenda-meeting-${index}`} />
                 </div>
               </div>
+              {eventId && line.id && line.zoom_webinar_id && (
+                <div className="rounded-md border border-blue-200 bg-blue-50/70 p-2.5">
+                  <ZoomSpeakerSyncStatus
+                    eventId={eventId}
+                    webinarId={line.zoom_webinar_id}
+                    agendaItemId={line.id}
+                    compact
+                    onStatusChange={(data) => {
+                      setAgendaSpeakerStatusByLine((prev) => ({
+                        ...prev,
+                        [line.id]: data?.speakersById || {},
+                      }));
+                    }}
+                  />
+                </div>
+              )}
+              </>
               ) : (
                 <TeamsMeetingConfig
                   value={line}
@@ -511,6 +534,10 @@ export default function TrainingAgendaEditor({
               <div className="flex flex-wrap items-center gap-2">
                 {(line.speaker_ids || []).map((sid) => {
                   const sp = speakers.find((s) => s.id === sid);
+                  const effectiveWebinarId = line.zoom_webinar_id || eventZoomWebinarId || null;
+                  const lineStatusMap = line.zoom_webinar_id
+                    ? (line.id ? agendaSpeakerStatusByLine[line.id] : null)
+                    : eventSpeakerZoomStatusById;
                   return (
                     <span key={sid} className="inline-flex items-center gap-1.5 pl-1 pr-2 py-0.5 rounded-full bg-purple-50 border border-purple-200 text-xs text-purple-800"
                       data-testid={`chip-agenda-speaker-${index}-${sid}`}>
@@ -520,6 +547,14 @@ export default function TrainingAgendaEditor({
                         <Mic className="w-3 h-3 text-purple-500" />
                       )}
                       {sp?.full_name || 'Unknown speaker'}
+                      {effectiveWebinarId && (
+                        <SpeakerZoomStatusIcon
+                          speakerId={sid}
+                          speaker={sp || null}
+                          statusBySpeakerId={lineStatusMap}
+                          unsaved={!line.id}
+                        />
+                      )}
                       <button type="button" className="text-purple-400 hover:text-purple-700"
                         onClick={() => updateLine(index, { speaker_ids: (line.speaker_ids || []).filter((x) => x !== sid) })}
                         data-testid={`button-remove-agenda-speaker-${index}-${sid}`}>
