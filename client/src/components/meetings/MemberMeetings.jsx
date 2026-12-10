@@ -87,9 +87,14 @@ function MeetingComposer({ memberId, tenantId, memberName, onSaved }) {
     mutationFn: (payload) => request(endpoint, tenantId, { method: "POST", body: JSON.stringify(payload) }),
     onSuccess: async (result) => {
       const attendees = [...new Set([memberId, ...(result.attendeeIds || draft.attendees.map((a) => a.id))])];
-      await Promise.all(attendees.map((id) =>
-        queryClient.invalidateQueries({ queryKey: ["member-meetings", tenantId, id] })
-      ));
+      await Promise.all([
+        ...attendees.map((id) =>
+          queryClient.invalidateQueries({ queryKey: ["member-meetings", tenantId, id] })
+        ),
+        queryClient.invalidateQueries({ queryKey: ["organisation-engagement", tenantId] }),
+        queryClient.invalidateQueries({ queryKey: ["organisation-engagement-category", tenantId] }),
+        queryClient.invalidateQueries({ queryKey: ["engagement-report"] }),
+      ]);
       setDraft(initialDraft());
       setFrozenPayload(null);
       setSearch("");
@@ -298,6 +303,7 @@ export default function MemberMeetings({ memberId, tenantId, memberName }) {
     getNextPageParam: (lastPage) => lastPage.nextCursor || undefined,
   });
   const meetings = useMemo(() => query.data?.pages.flatMap((page) => page.meetings || []) || [], [query.data]);
+  const primaryOrganizationExcluded = Boolean(query.data?.pages?.[0]?.primaryOrganizationExcluded);
   useEffect(() => {
     if (selectedMeeting && query.isSuccess) document.getElementById(`meeting-${selectedMeeting}`)?.scrollIntoView({ block: "nearest" });
   }, [selectedMeeting, query.isSuccess]);
@@ -310,7 +316,17 @@ export default function MemberMeetings({ memberId, tenantId, memberName }) {
         {selectedMeeting && <div className="mb-4 flex items-center gap-3 text-sm"><span>Showing the linked meeting.</span><Button variant="link" size="sm" onClick={() => { const next = new URLSearchParams(searchParams); next.delete("meeting"); setSearchParams(next); }}>Show all meetings</Button></div>}
         {query.isLoading ? <div className="space-y-3" data-testid="meeting-history-loading"><div className="h-5 w-1/3 animate-pulse rounded bg-muted" /><div className="h-24 animate-pulse rounded bg-muted" /><div className="h-24 animate-pulse rounded bg-muted" /></div>
           : query.error ? <div className="flex flex-col items-center gap-3 py-8 text-center" data-testid="meeting-history-error"><AlertCircle className="h-8 w-8 text-muted-foreground" /><p className="font-medium">Unable to load meeting history</p><p className="text-sm text-muted-foreground">{query.error.message}</p><Button variant="outline" onClick={() => query.refetch()} data-testid="meeting-history-retry"><RefreshCw className="mr-2 h-4 w-4" />Try again</Button></div>
-          : meetings.length === 0 ? <div className="rounded-md border border-dashed py-10 text-center" data-testid="meeting-history-empty"><CalendarDays className="mx-auto mb-3 h-8 w-8 text-muted-foreground/60" /><p className="font-medium">No meetings recorded</p><p className="mt-1 text-sm text-muted-foreground">A useful record starts with the date, attendees and a clear note.</p></div>
+          : meetings.length === 0 ? (
+            primaryOrganizationExcluded ? (
+              <div className="rounded-md border border-dashed py-10 px-4 text-center" data-testid="meeting-history-primary-org-excluded">
+                <CalendarDays className="mx-auto mb-3 h-8 w-8 text-muted-foreground/60" />
+                <p className="font-medium">Meeting history is not shown for primary organisation members</p>
+                <p className="mt-1 text-sm text-muted-foreground">Meetings involving this person still list them as an attendee and appear on the records of participating members from other organisations.</p>
+              </div>
+            ) : (
+              <div className="rounded-md border border-dashed py-10 text-center" data-testid="meeting-history-empty"><CalendarDays className="mx-auto mb-3 h-8 w-8 text-muted-foreground/60" /><p className="font-medium">No meetings recorded</p><p className="mt-1 text-sm text-muted-foreground">A useful record starts with the date, attendees and a clear note.</p></div>
+            )
+          )
           : <div className="space-y-3" data-testid="meeting-history-list">{meetings.map((meeting) => <article key={meeting.id} id={`meeting-${meeting.id}`} className="rounded-md border p-4" data-testid={`meeting-item-${meeting.id}`}>
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div>

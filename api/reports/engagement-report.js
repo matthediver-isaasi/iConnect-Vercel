@@ -2,6 +2,7 @@ import { supabase } from '../_lib/database.js';
 import { getTenantContext, hasAdminAccess } from '../_lib/tenantContext.js';
 import { loadEngagementSettings, saveEngagementSettings, engagementCohort } from '../_lib/engagementReportSettings.js';
 import { isResourceExcluded } from '../_lib/roleVisibility.js';
+import { resolvePrimaryOrganizationId } from '../_lib/primaryOrganization.js';
 import {
   startOfWeek, endOfWeek, subWeeks,
   startOfDay, endOfDay,
@@ -230,6 +231,7 @@ export function createEngagementReportHandler(deps = {}) {
     }
 
     if (memberToOrg.size > 0) {
+      const primaryOrganizationId = await resolvePrimaryOrganizationId(db, tenantId);
       const meetingDateById = new Map();
       let meetingsUnavailable = false;
       let meetingFrom = 0;
@@ -277,8 +279,9 @@ export function createEngagementReportHandler(deps = {}) {
           const batch = attendeeBatch || [];
           for (const row of batch) {
             const orgId = memberToOrg.get(row.member_id);
+            if (!orgId || (primaryOrganizationId && orgId === primaryOrganizationId)) continue;
             const occurredAt = meetingDateById.get(row.meeting_id);
-            if (!orgId || !occurredAt) continue;
+            if (!occurredAt) continue;
             const orgData = orgMap.get(orgId);
             if (!orgData) continue;
             const currentTs = orgData.lastMeetingDate ? Date.parse(orgData.lastMeetingDate) : -Infinity;

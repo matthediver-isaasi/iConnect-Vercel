@@ -2,6 +2,7 @@ import { engagementRows, engagementBatches, inEngagementPeriod, engagementError 
 import { assessLifecycleLogins } from './memberLoginEvidence.js';
 import { attendanceOccurrence } from './memberLifecycleAttendance.js';
 import { requireCrmListAccess } from './crmListAccess.js';
+import { resolvePrimaryOrganizationId } from './primaryOrganization.js';
 
 export const engagementEnabled = member => member.login_enabled !== false;
 export const engagementEligible = member => !/^deleted_.*@deleted\.local$/i.test(member.email || '')
@@ -311,7 +312,16 @@ export async function loadEngagementResources(db, tenantId, members, period) {
   ], 'Recorded resource views, not downloads. The source retains one view per resource and recorded user identifier, not every repeat visit. Dates use the retained viewed_at timestamp. Only unambiguously identified, currently linked members and tenant-owned resources are included.');
 }
 
-export async function loadEngagementMeetings(db, tenantId, members, period) {
+export async function loadEngagementMeetings(db, tenantId, members, period, organizationId = null) {
+  if (organizationId) {
+    const primaryOrganizationId = await resolvePrimaryOrganizationId(db, tenantId);
+    if (primaryOrganizationId && organizationId === primaryOrganizationId) {
+      return engagementCategory([], [
+        metric('Recorded meetings', 0),
+        metric('Distinct participants', 0),
+      ], 'Manual CRM meetings are not attributed to the tenant’s primary organisation.');
+    }
+  }
   const selected = new Set(members.map(member => member.id));
   let attendees;
   try {
@@ -388,7 +398,7 @@ export async function loadOrganisationEngagementCategories({ db, context, member
     run(['events.speakers', 'events.event-details'], () => loadEngagementSpeaking(db, tenantId, members, period)),
     run(['events.speakers', 'membership.awards'], () => loadEngagementRecognition(db, tenantId, members, period, organizationId)),
     run(['content.resources'], () => loadEngagementResources(db, tenantId, members, period)),
-    run(['crm.members'], () => loadEngagementMeetings(db, tenantId, members, period)),
+    run(['crm.members'], () => loadEngagementMeetings(db, tenantId, members, period, organizationId)),
   ]);
   return { events, groups, contributions, speaking, recognition, resources, meetings };
 }

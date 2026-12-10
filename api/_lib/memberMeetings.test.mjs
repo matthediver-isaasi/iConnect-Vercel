@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 process.env.ROLE_ACCESS_OVERLAY_SKIP_PRIME = '1';
 const { validateMeeting, meetingRecorder, meetingProjectActor, meetingTaskLink, meetingHistoryLinks } = await import('./memberMeetings.js');
+const { resolvePrimaryOrganizationId } = await import('./primaryOrganization.js');
 const { createMemberMeetingsHandler } = await import('../crm/member-meetings.js');
 const { requireCrmListAccess } = await import('./crmListAccess.js');
 const { __setRoleAccessOverlayForTests } = await import('./roleVisibility.js');
@@ -219,4 +220,164 @@ test('actual session resolver accepts unified staff without legacy rows and deni
       assert.ok(!db.calls.some(c => c.table === 'tenant_user'));
     }
   }
+});
+
+test('resolvePrimaryOrganizationId uses is_primary, falls back to earliest-created on unset or 42703, and propagates DB errors', async () => {
+  function orgDb(orgs, { primaryError = null, earliestError = null } = {}) {
+    return {
+      from(table) {
+        const filters = [];
+        const orders = [];
+        const q = {
+          select() { return q; },
+          eq(k, v) { filters.push([k, v]); return q; },
+          order(k, opts) { orders.push([k, opts]); return q; },
+          limit() { return q; },
+          async maybeSingle() {
+            assert.equal(table, 'organization');
+            const checkingPrimary = filters.some(([k, v]) => k === 'is_primary' && v === true);
+            if (checkingPrimary && primaryError) return { data: null, error: primaryError };
+            if (!checkingPrimary && earliestError) return { data: null, error: earliestError };
+            let rows = orgs.filter(o => filters.every(([k, v]) => o[k] === v));
+            if (orders.length) {
+              const [col] = orders[0];
+              rows = [...rows].sort((a, b) => String(a[col] || '').localeCompare(String(b[col] || '')));
+            }
+            return { data: rows[0] || null, error: null };
+          },
+        };
+        return q;
+      },
+    };
+  }
+
+  // Explicit is_primary wins over an earlier-created non-primary organisation
+  const markedDb = orgDb([
+    { id: id(101), tenant_id: id(1), is_primary: false, created_at: '2020-01-01T00:00:00Z' },
+    { id: id(102), tenant_id: id(1), is_primary: true, created_at: '2021-01-01T00:00:00Z' },
+  ]);
+  assert.equal(await resolvePrimaryOrganizationId(markedDb, id(1)), id(102));
+
+  // Unset is_primary falls back to earliest-created organisation in the same tenant
+  const unsetDb = orgDb([
+    { id: id(100), tenant_id: id(99), is_primary: true, created_at: '2019-01-01T00:00:00Z' },
+    { id: id(102), tenant_id: id(1), created_at: '2022-01-01T00:00:00Z' },
+    { id: id(101), tenant_id: id(1), created_at: '2020-01-01T00:00:00Z' },
+  ]);
+  assert.equal(await resolvePrimaryOrganizationId(unsetDb, id(1)), id(101));
+
+  // Legacy schema missing is_primary (42703) falls back to earliest-created
+  const legacyDb = orgDb([
+    { id: id(102), tenant_id: id(1), created_at: '2022-01-01T00:00:00Z' },
+    { id: id(101), tenant_id: id(1), created_at: '2020-01-01T00:00:00Z' },
+  ], { primaryError: { code: '42703', message: 'column organization.is_primary does not exist' } });
+  assert.equal(await resolvePrimaryOrganizationId(legacyDb, id(1)), id(101));
+
+  // Empty tenant returns null
+  assert.equal(await resolvePrimaryOrganizationId(orgDb([]), id(1)), null);
+
+  // Real database errors propagate rather than falling back
+  await assert.rejects(
+    resolvePrimaryOrganizationId(orgDb([], { primaryError: { code: 'XX000', message: 'connection lost' } }), id(1)),
+    { code: 'XX000' },
+  );
+  await assert.rejects(
+    resolvePrimaryOrganizationId(orgDb([], { earliestError: { code: 'XX001', message: 'timeout' } }), id(1)),
+    { code: 'XX001' },
+  );
+});
+
+test('cross-org meeting visibility shows meetings on non-primary and no-org members while excluding primary-org member records', async () => {
+  const primaryOrg = id(100), orgA = id(101), orgB = id(102);
+  const memberPrimary = { id: id(3), tenant_id: id(1), first_name: 'Staff', last_name: 'Primary', email: 'staff@primary.invalid', organization_id: primaryOrg };
+  const memberOrgA = { id: id(4), tenant_id: id(1), first_name: 'Alice', last_name: 'OrgA', email: 'alice@orga.invalid', organization_id: orgA };
+  const memberOrgB = { id: id(5), tenant_id: id(1), first_name: 'Bob', last_name: 'OrgB', email: 'bob@orgb.invalid', organization_id: orgB };
+  const memberNoOrg = { id: id(6), tenant_id: id(1), first_name: 'Cara', last_name: 'Independent', email: 'cara@indie.invalid', organization_id: null };
+  const allMembers = [memberPrimary, memberOrgA, memberOrgB, memberNoOrg];
+  const fullMeeting = {
+    id: id(20),
+    occurred_at: '2026-05-15T10:00:00Z',
+    format: 'online',
+    notes: 'Cross-org sync',
+    attendees: [
+      { id: id(3), name: 'Staff Primary' },
+      { id: id(4), name: 'Alice OrgA' },
+      { id: id(5), name: 'Bob OrgB' },
+      { id: id(6), name: 'Cara Independent' },
+    ],
+    actions: [{ id: id(30), text: 'Send proposal', task_created: false }],
+  };
+
+  function makeCrossOrgDb(orgs, orgError = null) {
+    return database({
+      member: call => {
+        const targetId = call.filters.find(([k]) => k === 'id')?.[1];
+        return { data: allMembers.find(m => m.id === targetId) || null, error: null };
+      },
+      organization: call => {
+        const checkingPrimary = call.filters.some(([k, v]) => k === 'is_primary' && v === true);
+        if (checkingPrimary && orgError) return { data: null, error: orgError };
+        const matched = orgs.filter(o => call.filters.every(([k, v]) => o[k] === v));
+        return { data: matched[0] || null, error: null };
+      },
+      crm_member_meeting_action: { id: id(30), meeting_id: id(20) },
+      crm_member_meeting_attendee: { member_id: id(3) },
+    }, { meetings: [fullMeeting], nextCursor: null });
+  }
+
+  const orgs = [
+    { id: primaryOrg, tenant_id: id(1), is_primary: true, created_at: '2020-01-01T00:00:00Z' },
+    { id: orgA, tenant_id: id(1), is_primary: false, created_at: '2020-01-02T00:00:00Z' },
+    { id: orgB, tenant_id: id(1), is_primary: false, created_at: '2020-01-03T00:00:00Z' },
+  ];
+
+  // Every non-primary participant (both orgs + member without org) sees the meeting with full attendee list
+  for (const participantId of [id(4), id(5), id(6)]) {
+    const db = makeCrossOrgDb(orgs);
+    const { response } = await invoke({ method: 'GET', query: { memberId: participantId } }, { db });
+    assert.equal(response.statusCode, 200);
+    assert.equal(response.body.meetings.length, 1);
+    assert.deepEqual(response.body.meetings[0].attendees.map(a => a.id), [id(3), id(4), id(5), id(6)]);
+    assert.equal(response.body.primaryOrganizationExcluded, undefined);
+  }
+
+  // Primary-org member record returns empty list with explicit indicator and never calls list RPC
+  const primaryListDb = makeCrossOrgDb(orgs);
+  const primaryList = await invoke({ method: 'GET', query: { memberId: id(3) } }, { db: primaryListDb });
+  assert.equal(primaryList.response.statusCode, 200);
+  assert.deepEqual(primaryList.response.body, { meetings: [], nextCursor: null, primaryOrganizationExcluded: true });
+  assert.ok(!primaryListDb.calls.some(c => c.rpc));
+
+  // Single-meeting deep link on a primary-org member record is also excluded
+  const primaryDeepLinkDb = makeCrossOrgDb(orgs);
+  const primaryDeepLink = await invoke({ method: 'GET', query: { memberId: id(3), meetingId: id(20) } }, { db: primaryDeepLinkDb });
+  assert.equal(primaryDeepLink.response.statusCode, 200);
+  assert.deepEqual(primaryDeepLink.response.body, { meetings: [], nextCursor: null, primaryOrganizationExcluded: true });
+  assert.ok(!primaryDeepLinkDb.calls.some(c => c.rpc));
+
+  // Action-to-task conversion via a primary-org member record is rejected before conversion RPC
+  const primaryConvertDb = makeCrossOrgDb(orgs);
+  const primaryConvert = await invoke({
+    method: 'POST', query: { view: 'convert' },
+    body: { memberId: id(3), actionId: id(30), newBoardName: 'Board', newListName: 'List' },
+  }, { db: primaryConvertDb, projectActor: async () => ({ p_identity: id(9) }) });
+  assert.equal(primaryConvert.response.statusCode, 404);
+  assert.ok(!primaryConvertDb.calls.some(c => c.rpc));
+
+  // Legacy fallback (42703 missing is_primary) still excludes earliest-created primary org
+  const legacyDb = makeCrossOrgDb(
+    [
+      { id: primaryOrg, tenant_id: id(1), created_at: '2020-01-01T00:00:00Z' },
+      { id: orgA, tenant_id: id(1), created_at: '2020-01-02T00:00:00Z' },
+    ],
+    { code: '42703', message: 'column does not exist' },
+  );
+  const legacyRes = await invoke({ method: 'GET', query: { memberId: id(3) } }, { db: legacyDb });
+  assert.equal(legacyRes.response.statusCode, 200);
+  assert.deepEqual(legacyRes.response.body, { meetings: [], nextCursor: null, primaryOrganizationExcluded: true });
+
+  // Real DB error during primary-org check propagates as 500
+  const errorDb = makeCrossOrgDb(orgs, { code: 'XX000', message: 'db down' });
+  const errorRes = await invoke({ method: 'GET', query: { memberId: id(3) } }, { db: errorDb });
+  assert.equal(errorRes.response.statusCode, 500);
 });

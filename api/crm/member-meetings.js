@@ -2,7 +2,7 @@ import { supabase } from '../_lib/database.js';
 import { getTenantContext } from '../_lib/tenantContext.js';
 import { requireCrmListAccess } from '../_lib/crmListAccess.js';
 import { meetingId, meetingResult, meetingError, validateMeeting, meetingRecorder, requireMeetingMember,
-  meetingProjectActor, meetingHistoryLinks, convertMeetingAction } from '../_lib/memberMeetings.js';
+  isPrimaryOrganizationMember, meetingProjectActor, meetingHistoryLinks, convertMeetingAction } from '../_lib/memberMeetings.js';
 
 export function createMemberMeetingsHandler(deps = {}) {
   return async function handler(req, res) {
@@ -16,8 +16,11 @@ export function createMemberMeetingsHandler(deps = {}) {
       if (!req.headers?.['x-tenant-id'] || req.headers['x-tenant-id'] !== context.tenantId) throw meetingError(403, 'Tenant context does not match');
       const body = req.body || {}, query = req.query || {};
       const memberId = meetingId(req.method === 'GET' ? query.memberId : body.memberId);
-      await requireMeetingMember(db, context, memberId);
+      const member = await requireMeetingMember(db, context, memberId);
       if (req.method === 'POST' && query.view === 'convert') {
+        if (await isPrimaryOrganizationMember(db, context.tenantId, member)) {
+          throw meetingError(404, 'Meeting action not found');
+        }
         const result = await convertMeetingAction(db, context, req, res, { ...body, memberId }, deps);
         if (result) return res.status(200).json(result);
         return;
@@ -71,9 +74,13 @@ export function createMemberMeetingsHandler(deps = {}) {
           if (typeof cursor.at !== 'string' || !Number.isFinite(Date.parse(cursor.at))) throw new Error();
         } catch { throw meetingError(400, 'Invalid history cursor'); }
       }
+      const targetMeetingId = query.meetingId ? meetingId(query.meetingId, 'Meeting') : null;
+      if (await isPrimaryOrganizationMember(db, context.tenantId, member)) {
+        return res.json({ meetings: [], nextCursor: null, primaryOrganizationExcluded: true });
+      }
       const result = await meetingResult(db.rpc('list_crm_member_meetings', {
         p_tenant: context.tenantId, p_member: memberId, p_cursor: cursor,
-        p_meeting: query.meetingId ? meetingId(query.meetingId, 'Meeting') : null,
+        p_meeting: targetMeetingId,
       }));
       await meetingHistoryLinks(db, context, result.meetings, deps);
       return res.json({ ...result, nextCursor: result.nextCursor

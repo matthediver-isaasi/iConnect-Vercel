@@ -3,6 +3,7 @@ import { getSession, getSessionTenantUser } from './session.js';
 import { principalFromContext } from './opportunityRules.js';
 import { projectActor } from './salesProjects.js';
 import { guardSalesLinkedProject } from './salesLinkedProjectGuard.js';
+import { resolvePrimaryOrganizationId } from './primaryOrganization.js';
 
 export const meetingError = (status, message) => Object.assign(new Error(message), { status });
 const fail = (status, message) => { throw meetingError(status, message); };
@@ -75,9 +76,15 @@ export async function meetingRecorder(db, req, context, deps = {}) {
 }
 
 export async function requireMeetingMember(db, context, memberId) {
-  const member = await meetingResult(db.from('member').select('id,email')
+  const member = await meetingResult(db.from('member').select('id,email,organization_id')
     .eq('tenant_id', context.tenantId).eq('id', memberId).maybeSingle());
   if (!member || /^deleted_.+@deleted\.local$/i.test(member.email || '')) fail(404, 'Member not found');
+  return member;
+}
+export async function isPrimaryOrganizationMember(db, tenantId, member) {
+  if (!member?.organization_id) return false;
+  const primaryOrganizationId = await resolvePrimaryOrganizationId(db, tenantId);
+  return Boolean(primaryOrganizationId && member.organization_id === primaryOrganizationId);
 }
 export async function meetingProjectActor(db, context, deps = {}, createBoard = false) {
   // Same effective hierarchy/overlay as CRM; do not use the legacy projectFeature

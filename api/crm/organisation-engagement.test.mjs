@@ -495,3 +495,63 @@ test('meetings count distinct CRM meetings, list sorted participants and dates, 
   assert.equal(errCat.state, 'error');
   assert.equal(errCat.metrics.length, 0);
 });
+
+test('cross-org meetings attribute to every non-primary organisation and exclude the primary organisation', async () => {
+  const db = engagementFixture();
+  const primaryOrg = eid(9), secondOrg = eid(12);
+  db.tables.organization.push({ id: secondOrg, tenant_id: tenant, name: 'Second Fixture Org', is_primary: false, created_at: '2020-01-03T00:00:00Z' });
+  db.tables.member.push(
+    db.member(30, { organization_id: primaryOrg, first_name: 'Primary', last_name: 'Staff' }),
+    db.member(31, { organization_id: secondOrg, first_name: 'Second', last_name: 'Participant' }),
+  );
+  db.tables.crm_member_meeting.push({
+    id: eid(7001), tenant_id: tenant, occurred_at: '2026-06-10T11:00:00Z',
+    format: 'online', location: 'Teams', notes: 'Cross-org note', created_by_name: 'Staff Recorder',
+  });
+  db.tables.crm_member_meeting_attendee.push(
+    { tenant_id: tenant, meeting_id: eid(7001), member_id: eid(20), name: 'Member 20 Fixture' },
+    { tenant_id: tenant, meeting_id: eid(7001), member_id: eid(31), name: 'Second Participant' },
+    { tenant_id: tenant, meeting_id: eid(7001), member_id: eid(30), name: 'Primary Staff' },
+  );
+
+  // Originating non-primary org counts the meeting and deep-links to its participant
+  const orgOne = (await request(db, { organizationId: org })).body.categories.meetings;
+  assert.equal(orgOne.state, 'available');
+  assert.deepEqual(orgOne.metrics, [
+    { label: 'Recorded meetings', value: 1 },
+    { label: 'Distinct participants', value: 1 },
+  ]);
+  assert.equal(orgOne.rows[0].href, `/members/${eid(20)}?tab=communications&meeting=${eid(7001)}`);
+
+  // Second non-primary org also counts the meeting and deep-links to its own participating member
+  const orgTwo = (await request(db, { organizationId: secondOrg })).body.categories.meetings;
+  assert.equal(orgTwo.state, 'available');
+  assert.deepEqual(orgTwo.metrics, [
+    { label: 'Recorded meetings', value: 1 },
+    { label: 'Distinct participants', value: 1 },
+  ]);
+  assert.deepEqual(orgTwo.rows[0].memberNames, ['Second Participant']);
+  assert.equal(orgTwo.rows[0].href, `/members/${eid(31)}?tab=communications&meeting=${eid(7001)}`);
+
+  // Primary tenant organisation excludes manual CRM meetings (both summary and member focus)
+  const primaryRes = (await request(db, { organizationId: primaryOrg })).body.categories.meetings;
+  assert.equal(primaryRes.state, 'empty');
+  assert.equal(primaryRes.total, 0);
+  assert.deepEqual(primaryRes.metrics, [
+    { label: 'Recorded meetings', value: 0 },
+    { label: 'Distinct participants', value: 0 },
+  ]);
+  assert.equal(primaryRes.rows.length, 0);
+  const primaryFocus = (await request(db, { organizationId: primaryOrg, memberId: eid(30) })).body.categories.meetings;
+  assert.equal(primaryFocus.state, 'empty');
+  assert.equal(primaryFocus.total, 0);
+
+  // Fallback when is_primary is unset uses earliest-created organisation as primary
+  for (const row of db.tables.organization) delete row.is_primary;
+  const fallbackPrimary = (await request(db, { organizationId: primaryOrg })).body.categories.meetings;
+  assert.equal(fallbackPrimary.state, 'empty');
+  assert.equal(fallbackPrimary.total, 0);
+  const fallbackNonPrimary = (await request(db, { organizationId: secondOrg })).body.categories.meetings;
+  assert.equal(fallbackNonPrimary.state, 'available');
+  assert.equal(fallbackNonPrimary.total, 1);
+});

@@ -13,7 +13,11 @@ export function engagementFixture() {
     last_name: 'Fixture', email: `member${n}@example.test`, login_enabled: true, last_activity: '2026-05-01T12:00:00Z', ...extra });
   const tables = {
     role: [{ id: eid(3), tenant_id, excluded_features: [] }], role_access_item: [],
-    organization: [{ id: organization_id, tenant_id, name: 'Fixture Organisation' }, { id: eid(11), tenant_id: eid(99), name: 'Foreign organisation' }],
+    organization: [
+      { id: eid(9), tenant_id, name: 'Primary Tenant Organisation', is_primary: true, created_at: '2020-01-01T00:00:00Z' },
+      { id: organization_id, tenant_id, name: 'Fixture Organisation', is_primary: false, created_at: '2020-01-02T00:00:00Z' },
+      { id: eid(11), tenant_id: eid(99), name: 'Foreign organisation', is_primary: true, created_at: '2020-01-01T00:00:00Z' },
+    ],
     member: [member(20), member(21, { login_enabled: false }), member(22, { email: 'deleted_fixture@deleted.local' }),
       member(23, { organization_id: eid(12) }), member(24, { tenant_id: eid(99) })],
     system_settings: [], member_group_classification: [{ id: eid(40), tenant_id, name: 'Explicit CoP classification' }],
