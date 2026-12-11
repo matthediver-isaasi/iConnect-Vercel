@@ -27,10 +27,10 @@ function mockRes() {
   return res;
 }
 
-function makeQuery(rows, { error = null, single = false, onUpdate } = {}) {
+function makeQuery(rows, { error = null, single = false, onUpdate, onSelect } = {}) {
   const state = { filters: {}, updatePatch: null };
   const builder = {
-    select() { return builder; },
+    select(cols) { onSelect?.(cols); return builder; },
     eq(k, v) { state.filters[k] = v; return builder; },
     in(k, v) { state.filters[k] = v; return builder; },
     order() { return builder; },
@@ -304,7 +304,13 @@ test('event-speakers report lists speakers and degrades gracefully if delivery a
           is_training: false, speaker_ids: [SPEAKER_ID], speaker_award_config: { enabled: true },
         }]);
       }
-      if (table === 'complex_event') return makeQuery([]);
+      if (table === 'complex_event') {
+        return makeQuery([], {
+          onSelect(cols) {
+            assert.doesNotMatch(String(cols), /\bspeaker_ids\b/, 'complex_event has no speaker_ids column');
+          },
+        });
+      }
       if (table === 'event_agenda_item') return makeQuery([]);
       if (table === 'speaker_award_grant') return makeQuery([]);
       if (table === 'speaker_recognition') {

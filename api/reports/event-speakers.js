@@ -68,7 +68,7 @@ export function createEventSpeakersReportHandler(deps = {}) {
         ),
         readAllReportRows(
           db.from('complex_event')
-            .select('id, title, start_date, end_date, speaker_ids, speaker_award_config')
+            .select('id, title, start_date, end_date, speaker_award_config')
             .eq('tenant_id', tenantId)
             .order('start_date', { ascending: false })
             .order('id', { ascending: true })
@@ -203,11 +203,6 @@ export function createEventSpeakersReportHandler(deps = {}) {
             agendaItemId: ev.is_training ? a.id : null,
             speakerId: sid,
           });
-        }
-      }
-      for (const e of complexEvents) {
-        for (const sid of asArray(e.speaker_ids)) {
-          ensureEntry({ eventType: 'complex_event', eventId: e.id, agendaItemId: null, speakerId: sid });
         }
       }
       for (const s of sessionsRes.data || []) {
