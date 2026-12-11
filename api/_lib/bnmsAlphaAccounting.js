@@ -112,8 +112,28 @@ export async function resolveAlphaAccountingContext(agreement, db) {
     || e?.accounting?.revenueCode !== revenue) {
     throw new Error('Alpha release accounting ownership/mapping mismatch');
   }
+  let effectiveContactId = contactId;
+  let effectiveContactEmail = contactEmail;
+  const { data: contactOverride, error: overrideError } = await db
+    .from('bnms_dd_alpha_contact_override').select('*')
+    .eq('adoption_id', a.id).eq('tenant_id', agreement.tenant_id)
+    .eq('member_id', agreement.member_id).eq('plan_id', a.plan_id).maybeSingle();
+  if (overrideError && !['42P01', 'PGRST205'].includes(overrideError.code)) {
+    throw new Error(`Load immutable alpha contact override: ${overrideError.message}`);
+  }
+  if (contactOverride) {
+    const overrideEmail = contactOverride.contact_email?.trim().toLowerCase();
+    if (contactOverride.replaced_contact_id !== contactId
+      || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(contactOverride.contact_id || '')
+      || contactOverride.contact_id === contactId
+      || !overrideEmail) {
+      throw new Error('Alpha immutable Xero contact override mismatch');
+    }
+    effectiveContactId = contactOverride.contact_id;
+    effectiveContactEmail = overrideEmail;
+  }
   const context = Object.freeze({ memberId: agreement.member_id,
-    contactId, contactEmail,
+    contactId: effectiveContactId, contactEmail: effectiveContactEmail,
     planId: a.plan_id, agreementId: agreement.id,
     environment: agreement.environment, provider: agreement.provider,
     snapshot: Object.freeze(mapping) });

@@ -194,6 +194,36 @@ test('alpha contexts require immutable released ownership, economics and cannot 
   assert.equal((await resolveAlphaAccountingContext(changedClass.agreement, changedClass.db)).snapshot.revenue_account_code, '201');
 });
 
+test('alpha contact override replaces archived contact only when bound to immutable release contact', async () => {
+  const f = alphaFixture();
+  const replacementId = 'cd9b77a3-f9a6-4f83-8922-831a56b17cbb';
+  f.records.bnms_dd_alpha_contact_override = {
+    adoption_id: f.a.id,
+    tenant_id: tenant,
+    member_id: f.agreement.member_id,
+    plan_id: f.a.plan_id,
+    replaced_contact_id: 'contact',
+    contact_id: replacementId,
+    contact_email: 'owner@example.test',
+  };
+  const resolved = await resolveAlphaAccountingContext(f.agreement, f.db);
+  assert.equal(resolved.contactId, replacementId);
+  assert.equal(resolved.contactEmail, 'owner@example.test');
+  assert.equal(assertBnmsAlphaAccountingContext(tenant, resolved).revenue_account_code, '200');
+
+  for (const mutate of [
+    o => { o.replaced_contact_id = 'wrong-contact'; },
+    o => { o.contact_id = 'contact'; },
+    o => { o.contact_id = 'not-a-uuid'; },
+    o => { o.contact_email = '   '; },
+  ]) {
+    const bad = alphaFixture();
+    bad.records.bnms_dd_alpha_contact_override = { ...f.records.bnms_dd_alpha_contact_override };
+    mutate(bad.records.bnms_dd_alpha_contact_override);
+    await assert.rejects(resolveAlphaAccountingContext(bad.agreement, bad.db), /override mismatch/);
+  }
+});
+
 for (const fault of ['lost-invoice-response', 'lost-link-write']) {
   test(`alpha quarantines ${fault} indefinitely without a second invoice POST`, async () => {
     const f = alphaFixture();
