@@ -3,6 +3,7 @@ import { createClient } from '@supabase/supabase-js';
 import { isResourceExcluded } from '../../_lib/roleVisibility.js';
 import { anonymizeMember } from '../../_lib/memberAnonymize.js';
 import { checkMergeSourceDisposal, readMergeFinancialSummary } from '../../_lib/memberMergeFinancialSafety.js';
+import { preflightMemberMergeXeroInvoices, reassignMemberXeroInvoices } from '../../_lib/memberMergeXeroInvoices.js';
 import { isMemberSoftDeleted } from '../../_lib/memberLoginResolver.js';
 import { loadMemberCpdPointsHistory } from '../../_lib/eventCpdPointsService.js';
 
@@ -48,6 +49,9 @@ const REASSIGN_REFS = [
   { table: 'member_note', column: 'author_member_id' },
   { table: 'member_membership_history', column: 'member_id' },
   { table: 'member_membership_invoicing', column: 'member_id', uniqueCollisions: true },
+  { table: 'historical_member_invoice', column: 'member_id' },
+  { table: 'public_invoice_po_billing', column: 'member_id' },
+  { table: 'unified_booking_invoice', column: 'booker_member_id' },
   { table: 'membership_billing_agreements', column: 'member_id' },
   // Financial ownership moves with the person on a full merge (task spec:
   // "DD/billing rows and other member_id references"): recurring payment
@@ -102,6 +106,11 @@ export { REASSIGN_REFS };
  * Exported for tests.
  */
 export function buildAuditNotePayload({ targetId, adminId, adminName, sourceName, sourceEmail, sourceId, summary, outcomeLabel }) {
+  const xeroReassigned = summary.xeroInvoices?.reassigned?.length || 0;
+  const xeroAlready = summary.xeroInvoices?.alreadyOnTarget?.length || 0;
+  const xeroNote = (xeroReassigned > 0 || xeroAlready > 0)
+    ? ` Xero invoices: ${xeroReassigned} reassigned via API, ${xeroAlready} already on target contact (${summary.xeroInvoices?.targetContact?.name || 'verified'}).`
+    : '';
   return {
     target_member_id: targetId,
     author_member_id: adminId,
@@ -110,7 +119,8 @@ export function buildAuditNotePayload({ targetId, adminId, adminName, sourceName
       + `Fields copied: ${summary.copiedCoreFields.length ? summary.copiedCoreFields.join(', ') : 'none'}. `
       + `Custom fields copied: ${summary.copiedCustomFields.length}. `
       + `Engagement statistics ${summary.engagementCopied ? 'copied' : 'not copied'}. `
-      + `CPD history and certificates ${summary.cpdTransferred ? `transferred (${summary.cpdTransfer.historyCount} entries, ${summary.cpdTransfer.balance} points; transfer ${summary.cpdTransfer.mergeId})` : 'not transferred; ownership unchanged'}. `
+      + `CPD history and certificates ${summary.cpdTransferred ? `transferred (${summary.cpdTransfer.historyCount} entries, ${summary.cpdTransfer.balance} points; transfer ${summary.cpdTransfer.mergeId})` : 'not transferred; ownership unchanged'}.`
+      + `${xeroNote} `
       + `Source outcome: ${outcomeLabel}.`,
   };
 }
@@ -276,7 +286,12 @@ async function reassignRef({ table, column, memberAuthorsOnly, optionalTable, en
   return { table, column, ok: true, moved, droppedDuplicates: dropped };
 }
 
-export function createMemberMergeHandler({ db = supabase, session = getSessionMember } = {}) {
+export function createMemberMergeHandler({
+  db = supabase,
+  session = getSessionMember,
+  preflightXero = preflightMemberMergeXeroInvoices,
+  reassignXero = reassignMemberXeroInvoices,
+} = {}) {
   const supabase = db;
   return async function handler(req, res) {
   if (req.method !== 'POST') {
@@ -360,17 +375,21 @@ export function createMemberMergeHandler({ db = supabase, session = getSessionMe
       const disposalSafety = await checkMergeSourceDisposal(supabase, {
         source, target, tenantId: callerTenantId, directDebit: sourceFinancial.directDebit,
       });
-      const [sourcePrefs, targetPrefs, sourceEngagement, sourceCpd] = await Promise.all([
+      const [sourcePrefs, targetPrefs, sourceEngagement, sourceCpd, xeroPreflightRaw] = await Promise.all([
         supabase.from('member_preference_value').select('field_id, value').eq('member_id', sourceId),
         supabase.from('member_preference_value').select('field_id, value').eq('member_id', targetId),
         computeEngagementTotals(source, supabase),
         loadMemberCpdPointsHistory({ tenantId: callerTenantId, memberId: sourceId, pageSize: 1 }, { db: supabase }),
+        preflightXero({ db: supabase, tenantId: callerTenantId, source, target }),
       ]);
+      const xeroInvoices = xeroPreflightRaw ? { ...xeroPreflightRaw } : null;
+      if (xeroInvoices) delete xeroInvoices._credentials;
       return res.json({
         source,
         target,
         financialSummaries: { [sourceId]: sourceFinancial, [targetId]: targetFinancial },
         disposalSafety,
+        xeroInvoices,
         sourcePreferenceValues: sourcePrefs.data || [],
         targetPreferenceValues: targetPrefs.data || [],
         sourceEngagement,
@@ -394,6 +413,7 @@ export function createMemberMergeHandler({ db = supabase, session = getSessionMe
       sourceDisposal,
       adminMember,
       callerTenantId,
+      reassignXero,
     });
     return res.status(result.status).json(result.body);
   } catch (error) {
@@ -422,8 +442,9 @@ export async function performMerge({
   sourceDisposal = 'keep',
   adminMember,
   callerTenantId,
-  // Injectable for tests so unit runs never touch the real session store.
+  // Injectable for tests so unit runs never touch the real session store or Xero API.
   anonymize = anonymizeMember,
+  reassignXero = reassignMemberXeroInvoices,
 }) {
   const sourceId = source.id;
   const targetId = target.id;
@@ -452,6 +473,7 @@ export async function performMerge({
     engagementCopied: false,
     cpdTransferred: false,
     reassigned: [],
+    xeroInvoices: null,
     sourceOutcome: sourceDisposal,
   };
 
@@ -502,6 +524,26 @@ export async function performMerge({
       return { status: 500, body: { error: `Could not read source custom values: ${prefError.message}. Nothing was changed.` } };
     }
     sourceCustomValues = sv || [];
+  }
+
+  // 2b) Option A fail-closed Xero invoice check & reassignment before any local mutations.
+  if (sourceDisposal === 'reassign') {
+    const xeroResult = await reassignXero({ db, tenantId: callerTenantId, source, target });
+    if (!xeroResult.ok) {
+      return {
+        status: xeroResult.status || 409,
+        body: {
+          error: xeroResult.error || 'Xero invoice verification blocked this merge.',
+          xeroInvoices: xeroResult.preflight || null,
+          reassignedInvoices: xeroResult.reassignedInvoices || [],
+        },
+      };
+    }
+    summary.xeroInvoices = {
+      targetContact: xeroResult.targetContact || null,
+      reassigned: xeroResult.reassignedInvoices || [],
+      alreadyOnTarget: xeroResult.alreadyOnTargetInvoices || [],
+    };
   }
 
   // 3) Copy selected core fields onto the target. Email is deferred until

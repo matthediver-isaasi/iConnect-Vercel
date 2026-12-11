@@ -495,7 +495,7 @@ test('group limit refusal precedes every destructive merge reference and anonymi
     sourceDisposal: 'reassign', callerTenantId: 't1', adminMember: admin, anonymize: makeFakeAnonymize(db) });
   assert.equal(result.status,409);
   assert.equal(anonRan(db),false);
-  assert.ok(!db.ops.some(op=>op.startsWith('booking.')));
+  assert.ok(!db.ops.some(op=>op.startsWith('booking.update')));
 });
 
 test('target core-field update failure aborts BEFORE any source disposal', async () => {
@@ -507,7 +507,7 @@ test('target core-field update failure aborts BEFORE any source disposal', async
   assert.equal(result.status, 500);
   assert.match(result.body.error, /source record was not changed/i);
   // No history table was touched and the source member row was never updated.
-  assert.ok(!db.ops.some(op => op.startsWith('booking.')), 'no reassignment ran');
+  assert.ok(!db.ops.some(op => op.startsWith('booking.update')), 'no reassignment ran');
   assert.ok(!anonRan(db), 'anonymisation never started');
 });
 

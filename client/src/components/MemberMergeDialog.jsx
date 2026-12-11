@@ -116,6 +116,8 @@ export default function MemberMergeDialog({ open, onOpenChange, currentMember, c
   const previewReady = previewRequested && !previewLoading && !previewError
     && preview?.source?.id === sourceId && preview?.target?.id === targetId;
   const disposalBlocked = sourceDisposal !== "keep" && preview?.disposalSafety?.success !== true;
+  const xeroInfo = preview?.xeroInvoices || null;
+  const xeroBlocked = sourceDisposal === "reassign" && xeroInfo?.blocked === true;
 
   useEffect(() => {
     const directionKey = JSON.stringify([sourceId, targetId]);
@@ -144,6 +146,7 @@ export default function MemberMergeDialog({ open, onOpenChange, currentMember, c
     mutationFn: () => {
       if (!previewReady) throw new Error("Refresh the merge preview before continuing.");
       if (disposalBlocked) throw new Error(preview?.disposalSafety?.error || "Financial safety verification is incomplete.");
+      if (xeroBlocked) throw new Error(xeroInfo?.error || "Xero invoice verification blocked this merge.");
       return apiPost({
       action: "execute",
       sourceId,
@@ -160,6 +163,10 @@ export default function MemberMergeDialog({ open, onOpenChange, currentMember, c
       toast.success(result.summary?.cpdTransferred
         ? `CPD transferred: ${result.summary.cpdTransfer.historyCount} entries, ${result.summary.cpdTransfer.balance} points.`
         : "CPD was not transferred; ownership is unchanged.");
+      if (result.summary?.xeroInvoices?.reassigned?.length > 0) {
+        const count = result.summary.xeroInvoices.reassigned.length;
+        toast.success(`Reassigned ${count} Xero invoice${count === 1 ? "" : "s"} to ${result.summary.xeroInvoices.targetContact?.name || "target contact"}.`);
+      }
       (result.warnings || []).forEach((w) => toast.warning(w));
       queryClient.invalidateQueries({ queryKey: ["member"] });
       queryClient.invalidateQueries({ queryKey: ["members"] });
@@ -167,6 +174,7 @@ export default function MemberMergeDialog({ open, onOpenChange, currentMember, c
       queryClient.invalidateQueries({ queryKey: ["member-notes"] });
       queryClient.invalidateQueries({ queryKey: ["member-cpd-points"] });
       queryClient.invalidateQueries({ queryKey: ["member-cpd-certificates"] });
+      queryClient.invalidateQueries({ queryKey: ["member-activity-invoices"] });
       queryClient.invalidateQueries({ queryKey: ["member-merge-preview"], refetchType: "none" });
       onOpenChange(false);
       onMerged?.(result, { sourceId, targetId });
@@ -409,6 +417,16 @@ export default function MemberMergeDialog({ open, onOpenChange, currentMember, c
                 {sourceDisposal === "anonymise" && <Badge variant="secondary">Kept as anonymised deleted member</Badge>}
                 {sourceDisposal === "keep" && <Badge variant="outline">Left untouched</Badge>}
               </div>
+              {sourceDisposal === "reassign" && xeroInfo && (
+                <div data-testid="merge-xero-summary">
+                  <span className="text-slate-500">Xero invoices:</span>{" "}
+                  {xeroInfo.blocked
+                    ? <Badge variant="destructive">Blocked — update Xero before merging</Badge>
+                    : xeroInfo.invoiceCount === 0
+                      ? "none on source record"
+                      : `${xeroInfo.invoiceCount} verified for ${xeroInfo.targetContact?.name || "target contact"} (${xeroInfo.reassignable?.length || 0} will be reassigned via Xero API, ${xeroInfo.alreadyOnTarget?.length || 0} already assigned)`}
+                </div>
+              )}
             </div>
             <Alert variant="destructive">
               <AlertTriangle className="w-4 h-4" />
@@ -423,6 +441,34 @@ export default function MemberMergeDialog({ open, onOpenChange, currentMember, c
             <AlertDescription>
               {preview?.disposalSafety?.error || "Financial safety verification is incomplete. Refresh the preview before removing either record."}
               <Button variant="outline" onClick={() => retryPreview()}>Refresh verification</Button>
+            </AlertDescription>
+          </Alert>
+        )}
+
+        {step >= 3 && previewReady && xeroBlocked && (
+          <Alert variant="destructive" role="alert" className="mt-3" data-testid="merge-xero-blocker">
+            <AlertTriangle className="w-4 h-4" />
+            <AlertDescription className="space-y-2">
+              <div>{xeroInfo?.error || "Xero invoice verification blocked this merge."}</div>
+              {Array.isArray(xeroInfo?.blockingInvoices) && xeroInfo.blockingInvoices.length > 0 && (
+                <ul className="list-disc pl-4 text-xs space-y-0.5">
+                  {xeroInfo.blockingInvoices.slice(0, 8).map((inv) => (
+                    <li key={inv.invoiceId || inv.invoiceNumber}>
+                      <strong>{inv.invoiceNumber || inv.invoiceId}</strong> ({inv.status})
+                      {inv.currentContactName ? ` — currently under "${inv.currentContactName}"` : ""}
+                      {inv.reason ? `: ${inv.reason}` : ""}
+                    </li>
+                  ))}
+                  {xeroInfo.blockingInvoices.length > 8 && (
+                    <li>…and {xeroInfo.blockingInvoices.length - 8} more invoice(s)</li>
+                  )}
+                </ul>
+              )}
+              <div>
+                <Button variant="outline" size="sm" onClick={() => retryPreview()}>
+                  Refresh Xero verification
+                </Button>
+              </div>
             </AlertDescription>
           </Alert>
         )}
@@ -446,7 +492,7 @@ export default function MemberMergeDialog({ open, onOpenChange, currentMember, c
             <Button
               variant="destructive"
               onClick={() => mergeMutation.mutate()}
-              disabled={mergeMutation.isPending || !previewReady || disposalBlocked}
+              disabled={mergeMutation.isPending || !previewReady || disposalBlocked || xeroBlocked}
               data-testid="button-merge-confirm"
             >
               {mergeMutation.isPending ? <Loader2 className="w-4 h-4 mr-1 animate-spin" /> : <GitMerge className="w-4 h-4 mr-1" />}
