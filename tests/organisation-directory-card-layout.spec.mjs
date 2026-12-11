@@ -87,8 +87,10 @@ const DEPARTMENTS = [
 
 const ORG_FIELDS = [
   ["organisation-town", "Town / city", "town_city", 1],
-  ["organisation-region", "Region", "region", 2],
-  ["organisation-country", "Country", "country", 3],
+  ["organisation-county", "County", "county", 2],
+  ["organisation-region", "Region", "region", 3],
+  ["organisation-org-region", "Membership region", "org_region", 4],
+  ["organisation-country", "Country", "country", 5],
 ].map(([id, label, name, display_order]) => ({
   id,
   tenant_id: TENANT_ID,
@@ -107,7 +109,9 @@ const ORG_FIELDS = [
 }));
 const ORG_VALUES = [
   ["organisation-town", "Barnsley"],
+  ["organisation-county", "South Yorkshire"],
   ["organisation-region", "Yorkshire and the Humber"],
+  ["organisation-org-region", "Overseas"],
   ["organisation-country", "United Kingdom"],
 ].map(([field_id, value], index) => ({
   id: `task-4595-org-value-${index}`,
@@ -394,8 +398,14 @@ for (const viewport of [
     await expect(postal.getByText("Gawber Road", { exact: true })).toBeVisible();
     await expect(postal.getByText("S75 2EP", { exact: true })).toBeVisible();
     await expect(postal.getByText("Barnsley", { exact: true })).toBeVisible();
-    await expect(postal.getByText("Yorkshire and the Humber", { exact: true })).toBeVisible();
+    await expect(postal.getByText("South Yorkshire", { exact: true })).toBeVisible();
     await expect(postal.getByText("United Kingdom", { exact: true })).toBeVisible();
+    await expect(postal).not.toContainText("Yorkshire and the Humber");
+    await expect(postal).not.toContainText("Overseas");
+    await expect(dialog.getByText("Region", { exact: true })).toBeVisible();
+    await expect(dialog.getByText("Yorkshire and the Humber", { exact: true })).toBeVisible();
+    await expect(dialog.getByText("Membership region", { exact: true })).toBeVisible();
+    await expect(dialog.getByText("Overseas", { exact: true })).toBeVisible();
     await expect(dialog.getByText("Nuclear Medicine Stand Alone", { exact: true }))
       .toBeVisible();
     await expect(dialog.getByText("Radiopharmacy", { exact: true })).toBeVisible();

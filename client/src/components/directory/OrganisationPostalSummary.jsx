@@ -30,7 +30,6 @@ const NAME_ALIASES = new Map([
   ["city", "city"],
   ["county", "region"],
   ["address_county", "region"],
-  ["region", "region"],
   ["state", "region"],
   ["postcode", "postcode"],
   ["post_code", "postcode"],
@@ -115,7 +114,8 @@ function structuredAddressComponents(value) {
  * Build a postal block from the directory response's explicit authorised core
  * address plus organisation custom fields already authorised for this
  * directory. Stable field names, rather than editable labels, provide custom
- * field semantics. A custom region/country alone is not treated as an address.
+ * field semantics. A custom county/state/country alone is not treated as an
+ * address, and standalone region fields are excluded from postal addresses.
  */
 export function buildOrganisationPostalSummary(fields, values, coreAddress) {
   const valueByFieldId = new Map(

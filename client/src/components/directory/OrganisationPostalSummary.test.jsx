@@ -13,18 +13,18 @@ const values = (...entries) => entries.map(([field_id, value]) => ({ field_id, v
 
 test("uses stable visible organisation field metadata to build a postal block", () => {
   const summary = buildOrganisationPostalSummary([
-    { id: "region", name: "region", label: "Area", _visBack: true },
+    { id: "county", name: "county", label: "Area", _visBack: true },
     { id: "line", name: "address_line_1", label: "Office", _visBack: true },
     { id: "town", name: "post_town", label: "Place", _visBack: true },
     { id: "postcode", name: "postcode", label: "Code", _visBack: true },
   ], values(
-    ["region", "South Yorkshire"],
+    ["county", "South Yorkshire"],
     ["line", "Gawber Road"],
     ["town", "Barnsley"],
     ["postcode", "S75 2EP"],
   ));
   assert.deepEqual(summary, {
-    fieldIds: ["region", "line", "town", "postcode"],
+    fieldIds: ["county", "line", "town", "postcode"],
     lines: ["Gawber Road", "Barnsley", "South Yorkshire", "S75 2EP"],
   });
   const html = renderToStaticMarkup(<OrganisationPostalSummary summary={summary} />);
@@ -44,22 +44,25 @@ test("does not infer an address from editable labels, region alone, or hidden fi
   )), null);
 });
 
-test("formats an authorised structured address and ignores non-address fields", () => {
+test("formats an authorised structured address including internal region while excluding standalone region fields", () => {
   const summary = buildOrganisationPostalSummary([
     { id: "address", name: "postal_address", _visBack: true },
     { id: "region", name: "region", _visBack: true },
+    { id: "org_region", name: "org_region", _visBack: true },
     { id: "phone", name: "phone", _visBack: true },
   ], values(
     ["address", JSON.stringify({
       line_1: "10 High Street",
       post_town: "Leeds",
+      region: "West Yorkshire",
       postcode: "LS1 1AA",
       country: "United Kingdom",
     })],
-    ["region", "West Yorkshire"],
+    ["region", "Overseas"],
+    ["org_region", "Yorkshire and the Humber"],
     ["phone", "01234 567890"],
   ));
-  assert.deepEqual(summary.fieldIds, ["address", "region"]);
+  assert.deepEqual(summary.fieldIds, ["address"]);
   assert.deepEqual(summary.lines, [
     "10 High Street", "Leeds", "West Yorkshire", "LS1 1AA", "United Kingdom",
   ]);
@@ -118,11 +121,13 @@ test("merges structured and scalar address components in postal order without du
 test("uses the authorised core invoicing address with its real town_city shape", () => {
   const summary = buildOrganisationPostalSummary([
     { id: "town", name: "town_city", _visBack: true },
-    { id: "county", name: "region", _visBack: true },
+    { id: "county", name: "county", _visBack: true },
+    { id: "region", name: "region", _visBack: true },
     { id: "country", name: "country", _visBack: true },
   ], values(
     ["town", "Barnsley"],
     ["county", "South Yorkshire"],
+    ["region", "Yorkshire and the Humber"],
     ["country", "United Kingdom"],
   ), "Gawber Road\nS75 2EP");
   assert.deepEqual(summary, {
@@ -137,11 +142,54 @@ test("uses the authorised core invoicing address with its real town_city shape",
   });
   assert.deepEqual(placeOrganisationPostalSummary([
     "org_member_count",
+    "custom:town",
+    "custom:county",
+    "custom:region",
+    "custom:country",
     "object-field:department-name",
   ], [{ key: "object-field:department-name" }], summary), [
     "org_member_count",
+    "custom:region",
     ORGANISATION_POSTAL_ORDER_KEY,
     "object-field:department-name",
+  ]);
+});
+
+test("excludes standalone region and org_region fields while keeping state and org_state in postal block", () => {
+  const fields = [
+    { id: "line1", name: "address_line_1", label: "Address Line 1", _visBack: true },
+    { id: "city", name: "city", label: "City", _visBack: true },
+    { id: "state", name: "state", label: "State", _visBack: true },
+    { id: "org_state", name: "org_state", label: "Org State", _visBack: true },
+    { id: "region", name: "region", label: "Region", _visBack: true },
+    { id: "org_region", name: "org_region", label: "Membership Region", _visBack: true },
+    { id: "postcode", name: "zip_code", label: "ZIP", _visBack: true },
+  ];
+  const summary = buildOrganisationPostalSummary(fields, values(
+    ["line1", "100 Main Street"],
+    ["city", "Austin"],
+    ["state", "Texas"],
+    ["org_state", "Texas"],
+    ["region", "Overseas"],
+    ["org_region", "Yorkshire and the Humber"],
+    ["postcode", "78701"],
+  ));
+  assert.deepEqual(summary, {
+    fieldIds: ["line1", "city", "state", "org_state", "postcode"],
+    lines: ["100 Main Street", "Austin", "Texas", "78701"],
+  });
+  assert.deepEqual(placeOrganisationPostalSummary([
+    "custom:line1",
+    "custom:city",
+    "custom:state",
+    "custom:org_state",
+    "custom:region",
+    "custom:org_region",
+    "custom:postcode",
+  ], [], summary), [
+    ORGANISATION_POSTAL_ORDER_KEY,
+    "custom:region",
+    "custom:org_region",
   ]);
 });
 
