@@ -105,6 +105,19 @@ async function fixture({ width = 1280, role = '', state = 'draft', paginated = f
         award = { ...award, state: 'judging', version: award.version + 1 };
         return json({ award });
       }
+      if (url.pathname === '/api/awards/rounds') {
+        if (body.command === 'start') {
+          return json({
+            round: {
+              id: 'round-1', version: 2, name: 'Main judging round', state: 'judging',
+              required_judges: 2, require_all: false, visibility: 'blind', comments_visible: true,
+              moderation_required: true, self_approval: false,
+              moderation_proposers: ['chair'], moderation_approvers: ['approver'], moderation_discussion: ['chair', 'approver'],
+            },
+          });
+        }
+        return json({ round: { id: 'round-1', version: 2, name: body.payload?.name || 'Main judging round', state: 'draft' } });
+      }
       if (url.pathname === '/api/awards') {
         award = body.command === 'configure' ? { ...award, ...body.payload, version: award.version + 1 }
           : { ...initialAward(`${body.command}-award`), ...body.payload };
@@ -120,7 +133,35 @@ async function fixture({ width = 1280, role = '', state = 'draft', paginated = f
         return json({ ...pagination, total: rows.length, awards: rows.slice((pagination.page - 1) * 50, pagination.page * 50) });
       }
       case '/api/awards/programmes': return json({ ...pagination, programmes: [] });
-      case '/api/awards/rounds': return json({ ...pagination, rounds: [] });
+      case '/api/awards/rounds': {
+        if (url.searchParams.get('roundId')) {
+          return json({
+            round: {
+              id: 'round-1', version: 1, name: 'Main judging round', state: 'draft',
+              required_judges: 2, require_all: false, visibility: 'blind', comments_visible: true,
+              moderation_required: true, self_approval: false,
+              moderation_proposers: ['chair'], moderation_approvers: ['approver'], moderation_discussion: ['chair', 'approver'],
+            },
+            criteria: null,
+          });
+        }
+        return json({
+          ...pagination,
+          total: 1,
+          rounds: [{
+            id: 'round-1', version: 1, name: 'Main judging round', state: 'draft',
+            required_judges: 2, require_all: false, visibility: 'blind', comments_visible: true,
+            moderation_required: true, self_approval: false,
+            moderation_proposers: ['chair'], moderation_approvers: ['approver'], moderation_discussion: ['chair', 'approver'],
+          }],
+        });
+      }
+      case '/api/awards/templates': return json({ ...pagination, templates: [] });
+      case '/api/awards/appointments': return json({ ...pagination, appointments: [] });
+      case '/api/awards/assignments': return json({ ...pagination, assignments: [] });
+      case '/api/awards/assignment-controls': return json({ ...pagination, assignments: [] });
+      case '/api/awards/panel-conflicts': return json({ ...pagination, conflicts: [] });
+      case '/api/awards/snapshot-adoption': return json({ ...pagination, candidates: [] });
       case '/api/awards/applications': return json({ ...pagination, applications: [] });
       case '/api/awards/outcomes': return json({ ...pagination, outcomes: [], categories: [] });
       case '/api/awards/publications': return json({ ...pagination, publications: [] });
@@ -364,5 +405,41 @@ test('mobile section selector supports native keyboard selection without exposin
     await expect(page.locator('[data-award-section]:visible')).toHaveAttribute('data-award-section', 'applications');
     await expect(page.locator('#award-section-heading-applications')).toBeFocused();
     assert.deepEqual(f.writes, []);
+  } finally { await f.close(); }
+});
+
+test('judging tab collapses advanced panels, tracks 100% weight live, and starts judging with optional note', async () => {
+  const f = await fixture({ width: 1280 }), { page } = f;
+  try {
+    await choose(page, 'judging');
+    await page.getByRole('button', { name: /Main judging round/ }).click();
+    await expect(page.getByText('Scoring criteria', { exact: true })).toBeVisible();
+    for (const label of [
+      'Advanced: Reusable scoring templates',
+      'Advanced: Appointed panel role policy',
+      'Advanced: Post-start criteria revision',
+    ]) {
+      const open = await page.locator('summary').filter({ hasText: label }).evaluate(el => el.closest('details').open);
+      assert.equal(open, false);
+    }
+    await expect(page.getByLabel('Unanswered optional scored criteria')).toHaveCount(0);
+    await page.getByRole('button', { name: 'Add criterion', exact: true }).click();
+    await page.getByLabel('Title', { exact: true }).fill('Quality');
+    await page.getByLabel('Minimum', { exact: true }).fill('0');
+    await page.getByLabel('Maximum', { exact: true }).fill('10');
+    await page.getByLabel('Weight (%)', { exact: true }).fill('100');
+    await expect(page.getByText('Total weight: 100% / 100% ✓', { exact: true })).toBeVisible();
+    await expect(page.getByLabel('Unanswered optional scored criteria')).toHaveCount(0);
+    await page.getByLabel('Response required', { exact: true }).uncheck();
+    await expect(page.getByLabel('Unanswered optional scored criteria')).toBeVisible();
+    await page.getByLabel('Response required', { exact: true }).check();
+    await expect(page.getByLabel('Unanswered optional scored criteria')).toHaveCount(0);
+    await page.getByRole('button', { name: 'Save criteria', exact: true }).click();
+    await expect(page.getByText('Criteria saved.', { exact: true })).toBeVisible();
+    await page.getByRole('button', { name: 'Start judging', exact: true }).click();
+    await page.getByRole('dialog').getByRole('button', { name: 'Start judging', exact: true }).click();
+    await expect(page.getByText('Judging started. Round settings and criteria are now locked.', { exact: true })).toBeVisible();
+    const startWrite = f.writes.find(w => w.path === '/api/awards/rounds' && w.body.command === 'start');
+    assert.equal(startWrite.body.payload.reason, 'Judging started');
   } finally { await f.close(); }
 });

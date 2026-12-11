@@ -16,10 +16,10 @@ import './awards.css';
 
 const TYPES = [['numeric', 'Numeric score'], ['rating', 'Mapped rating'], ['yes_no', 'Yes / no'], ['pass_fail', 'Pass / fail'], ['text', 'Text response']];
 const scored = type => type === 'numeric' || type === 'rating';
-const emptyDefinition = () => ({ optionalPolicy: '', criteria: [] });
+const emptyDefinition = () => ({ optionalPolicy: 'incomplete', criteria: [] });
 const configOf = round => ({
   name: round.name || '', opens_at: round.opens_at || '', closes_at: round.closes_at || '',
-  required_judges: round.required_judges ?? '', require_all: Boolean(round.require_all),
+  required_judges: round.required_judges ?? 1, require_all: Boolean(round.require_all),
   visibility: round.visibility || 'blind', comments_visible: Boolean(round.comments_visible),
   moderation_required: Boolean(round.moderation_required), self_approval: Boolean(round.self_approval),
 });
@@ -183,9 +183,8 @@ function RoundWorkspace({ award, tenant, canEdit, canAssign, onDirtyChange, onBu
                 setCreating(false); setSelectedId(round.id); setEditorDirty(false); setError('');
               }}>
               <span className="flex justify-between items-start gap-3"><span className="text-sm font-medium break-words">{round.name}</span><span className="awards-status" data-state={round.state}>{round.state.replaceAll('_', ' ')}</span></span>
-              <span className="block awards-help mt-1">Version {round.version}</span>
             </button>)}
-          </div> : <div className="rounded-lg border bg-slate-50 p-6"><h3 className="font-medium text-sm">No rounds on this page</h3><p className="awards-help mt-1">{canEdit ? 'Create a draft round to define its assessment rules.' : 'Saved assessment rounds will appear here.'}</p></div>}
+          </div> : <div className="rounded-lg border bg-slate-50 p-6"><h3 className="font-medium text-sm">No rounds yet</h3><p className="awards-help mt-1">{canEdit ? 'Create a draft round to set up scoring criteria and judges.' : 'Saved assessment rounds will appear here.'}</p></div>}
       {roundsQuery.data && <div className="flex items-center justify-between gap-2">
         <Button size="sm" variant="outline" disabled={busy || page <= 1} onClick={() => { if (leave()) { setPage(page - 1); setSelectedId(''); setCreating(false); setEditorDirty(false); } }}>Previous</Button>
         <span className="text-xs text-slate-500">Page {page} of {pages} · {total} rounds</span>
@@ -202,7 +201,7 @@ function RoundWorkspace({ award, tenant, canEdit, canAssign, onDirtyChange, onBu
         <div className="flex justify-end gap-2"><Button type="button" variant="outline" disabled={busy} onClick={() => { if (leave()) { setCreating(false); setName(''); } }}>Cancel</Button>
           <Button type="submit" disabled={busy || !canEdit || !name.trim()}>{busy ? 'Saving…' : 'Create draft round'}</Button></div>
       </form> : selectedId ? <>
-        <div className="flex justify-end"><Button variant="outline" size="sm" disabled={busy} onClick={reloadDetail}>Reload round</Button></div>
+        <div className="flex justify-end"><Button variant="ghost" size="sm" disabled={busy} onClick={reloadDetail}>Reload round</Button></div>
         {detailQuery.isLoading ? <div aria-label="Loading round configuration" className="space-y-3"><Skeleton className="h-24 w-full" /><Skeleton className="h-48 w-full" /></div>
           : detailQuery.isError ? <div role="alert" className="text-sm text-red-700"><p>{detailQuery.error.message}</p><Button variant="outline" className="mt-3" onClick={reloadDetail}>Retry round</Button></div>
              : detailQuery.data && <RoundEditor key={`${selectedId}:${reload}`} initial={detailQuery.data} timezone={award.timezone} canEdit={canEdit}
@@ -302,8 +301,12 @@ function RoundEditor({ initial, timezone, canEdit, tenant, busy, reconciliationR
         if (config.opens_at && config.closes_at && new Date(config.closes_at) <= new Date(config.opens_at)) throw new Error('The round closing time must be after its opening time.');
         payload = { ...config, name: config.name.trim(), required_judges: judges, opens_at: config.opens_at || null, closes_at: config.closes_at || null };
       } else {
-        validateCriteria(definition);
-        payload = { definition, ...(templateId ? { template_version_id: templateId } : {}) };
+        const hasOptionalScored = definition.criteria.some(c => scored(c.type) && !c.required);
+        const effectiveDefinition = !hasOptionalScored && !definition.optionalPolicy
+          ? { ...definition, optionalPolicy: 'incomplete' }
+          : definition;
+        validateCriteria(effectiveDefinition);
+        payload = { definition: effectiveDefinition, ...(templateId ? { template_version_id: templateId } : {}) };
       }
       const result = await runCommand(kind, round, payload);
       if (!alive.current) return;
@@ -311,13 +314,14 @@ function RoundEditor({ initial, timezone, canEdit, tenant, busy, reconciliationR
       if (kind === 'configure') {
         const next = configOf(result); setConfig(next); setSavedConfig(JSON.stringify(next)); setDates({});
       } else {
-        setSavedDefinition(JSON.stringify(definition)); setSavedTemplateId(payload.template_version_id || null); setCriteriaRevision(null);
+        setDefinition(payload.definition);
+        setSavedDefinition(JSON.stringify(payload.definition)); setSavedTemplateId(payload.template_version_id || null); setCriteriaRevision(null);
       }
-      setNotice(kind === 'configure' ? 'Round settings saved.' : 'Criteria revision saved. Reload the round to retrieve its revision number.');
+      setNotice(kind === 'configure' ? 'Round settings saved.' : 'Criteria saved.');
     } catch (failure) { if (alive.current) setError(failure.message || 'Unable to save round configuration.'); }
   };
   return <div className="border-t pt-5">
-    <div className="flex justify-between gap-3 mb-4"><h3 className="font-semibold break-words">{round.name}</h3><span className="awards-help shrink-0">Version {round.version}</span></div>
+    <div className="flex justify-between gap-3 mb-4"><h3 className="font-semibold break-words">{round.name}</h3><span className="awards-status shrink-0" data-state={round.state}>{round.state.replaceAll('_', ' ')}</span></div>
     {locked && <p className="rounded-lg bg-slate-50 p-4 text-sm text-slate-600 mb-5">{canEdit ? 'This round is no longer in draft. Settings and criteria are read-only.' : 'Your role has read-only access to round configuration.'}</p>}
     <form onSubmit={event => save('configure', event)}>
       <fieldset disabled={locked || busy} className="space-y-5">
@@ -342,13 +346,20 @@ function RoundEditor({ initial, timezone, canEdit, tenant, busy, reconciliationR
       </fieldset>
       {!locked && <div className="flex justify-between items-center gap-3 mt-5"><span className="awards-help">{configDirty ? 'Unsaved round settings' : 'Saved round settings'}</span><Button type="submit" disabled={busy || !configDirty}><Save className="h-4 w-4 mr-2" />Save settings</Button></div>}
     </form>
-    {canEdit && <ScoringTemplateControls tenant={tenant} definition={definition} locked={locked} disabled={busy}
-      source={templateId ? source : null} sourceSaved={!!templateId && templateId === savedTemplateId && !criteriaDirty}
-      onApply={applyTemplate} onDirtyChange={setTemplateDirty} onBusyChange={onTemplateBusyChange} />}
+    {canEdit && <details className="my-5 rounded-lg border bg-slate-50/60" open={templateDirty || undefined}>
+      <summary className="cursor-pointer px-4 py-3 text-sm font-medium text-slate-700 hover:text-slate-900">
+        Advanced: Reusable scoring templates <span className="font-normal text-slate-500 ml-2">{templateDirty ? 'Unsaved template choices' : source ? 'Template linked' : 'Copy from or save to library'}</span>
+      </summary>
+      <div className="border-t bg-white rounded-b-lg">
+        <ScoringTemplateControls tenant={tenant} definition={definition} locked={locked} disabled={busy}
+          source={templateId ? source : null} sourceSaved={!!templateId && templateId === savedTemplateId && !criteriaDirty}
+          onApply={applyTemplate} onDirtyChange={setTemplateDirty} onBusyChange={onTemplateBusyChange} />
+      </div>
+    </details>}
     <form className="border-t mt-6 pt-6" onSubmit={event => save('criteria', event)}>
       <CriteriaDefinitionFields definition={definition} onChange={editDefinition} disabled={busy} readOnly={locked}
-        legend={`Assessment criteria${criteriaRevision ? ` · revision ${criteriaRevision}` : ''}`} />
-      {!locked && <div className="flex flex-wrap justify-between items-center gap-3 mt-5"><span className="awards-help">{criteriaDirty ? 'Unsaved criteria changes' : initial.criteria || criteriaRevision === null ? 'Saved criteria definition' : 'No saved criteria definition'}</span><Button type="submit" disabled={busy || !criteriaDirty}><Save className="h-4 w-4 mr-2" />Save criteria revision</Button></div>}
+        legend="Scoring criteria" />
+      {!locked && <div className="flex flex-wrap justify-between items-center gap-3 mt-5"><span className="awards-help">{criteriaDirty ? 'Unsaved criteria changes' : initial.criteria || criteriaRevision === null ? 'Criteria saved' : 'No criteria saved yet'}</span><Button type="submit" disabled={busy || !criteriaDirty}><Save className="h-4 w-4 mr-2" />Save criteria</Button></div>}
     </form>
     {initial.criteria?.id !== loadedCriteria.current && <div className="rounded-lg border p-4 mt-4 space-y-3"><p className="awards-help">A newer saved criteria revision is loaded. Your existing criteria/template draft was retained; it has not replaced that saved version. Round settings are unaffected.</p><Button type="button" variant="outline" disabled={busy || templateDirty} onClick={() => {
       if (window.confirm('Discard only this retained criteria draft and display the latest saved rubric? Round settings and template-save drafts are not changed.')) adoptLoadedCriteria();
@@ -359,14 +370,28 @@ function RoundEditor({ initial, timezone, canEdit, tenant, busy, reconciliationR
   </div>;
 }
 
-function CriteriaDefinitionFields({ definition, onChange, disabled, readOnly = false, idPrefix = 'round', legend = 'Assessment criteria' }) {
+function CriteriaDefinitionFields({ definition, onChange, disabled, readOnly = false, idPrefix = 'round', legend = 'Scoring criteria' }) {
+  const scoredCriteria = definition.criteria.filter(criterion => scored(criterion.type));
+  const hasOptionalScored = scoredCriteria.some(criterion => !criterion.required);
+  const totalWeight = scoredCriteria.reduce((sum, criterion) => {
+    const parsed = Number(criterion.weight);
+    return Number.isFinite(parsed) && criterion.weight !== '' ? sum + parsed : sum;
+  }, 0);
+  const roundedWeight = Math.round(totalWeight * 100) / 100;
+  const weightComplete = scoredCriteria.length > 0 && Math.abs(totalWeight - 100) < 1e-9;
+  const weightOver = totalWeight > 100 + 1e-9;
   return <fieldset disabled={disabled || readOnly} className="space-y-5">
-    <legend className="font-semibold mb-2">{legend}</legend>
-    <p className="awards-help">Each save retains a new criteria revision. Numeric and mapped ratings contribute to the score; their weights must total exactly 100%.</p>
-    <div className="awards-field"><Label htmlFor={`${idPrefix}-optional-policy`}>Unanswered optional scored criteria</Label><select id={`${idPrefix}-optional-policy`} className="awards-select" required value={definition.optionalPolicy || ''} onChange={event => onChange(old => ({ ...old, optionalPolicy: event.target.value }))}>
+    <div className="flex flex-wrap items-center justify-between gap-2">
+      <legend className="font-semibold">{legend}</legend>
+      {scoredCriteria.length > 0 && <span role="status" className={`inline-flex items-center rounded-full px-3 py-1 text-xs font-medium ${weightComplete ? 'bg-emerald-50 text-emerald-800 border border-emerald-200' : weightOver ? 'bg-red-50 text-red-800 border border-red-200' : 'bg-amber-50 text-amber-900 border border-amber-200'}`}>
+        Total weight: {roundedWeight}% / 100%{weightComplete ? ' ✓' : weightOver ? ` (${Math.round((totalWeight - 100) * 100) / 100}% over)` : ` (${Math.round((100 - totalWeight) * 100) / 100}% remaining)`}
+      </span>}
+    </div>
+    <p className="awards-help">Numeric and mapped rating criteria contribute to the final score and their weights must total 100%.</p>
+    {hasOptionalScored && <div className="awards-field"><Label htmlFor={`${idPrefix}-optional-policy`}>Unanswered optional scored criteria</Label><select id={`${idPrefix}-optional-policy`} className="awards-select" required value={definition.optionalPolicy || ''} onChange={event => onChange(old => ({ ...old, optionalPolicy: event.target.value }))}>
       <option value="" disabled>Select an explicit policy</option><option value="incomplete">Incomplete — no final ranking score</option><option value="renormalise">Renormalise — redistribute answered weights</option>
-    </select><p className="awards-help">An unanswered score is never treated as zero. No answered scored criteria means no score.</p></div>
-    {!definition.criteria.length && <div className="rounded-lg border border-dashed p-5"><p className="text-sm font-medium">No criteria defined</p><p className="awards-help mt-1">Add a scored criterion, then define its range and share of the final score.</p></div>}
+    </select><p className="awards-help">An unanswered optional score is never treated as zero.</p></div>}
+    {!definition.criteria.length && <div className="rounded-lg border border-dashed p-5"><p className="text-sm font-medium">No criteria defined yet</p><p className="awards-help mt-1">Add a scored criterion, then set its score range and weight toward 100%.</p></div>}
     {definition.criteria.map((criterion, index) => <CriterionEditor key={criterion.id} idPrefix={idPrefix} criterion={criterion} index={index} count={definition.criteria.length}
       onChange={values => onChange(old => ({ ...old, criteria: old.criteria.map((item, position) => position === index ? { ...item, ...values } : item) }))}
       onMove={direction => onChange(old => ({ ...old, criteria: move(old.criteria, index, direction) }))}

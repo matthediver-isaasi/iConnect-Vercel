@@ -129,14 +129,13 @@ export default function RoundLifecycleControls({
       if (alive.current) { setBusy(false); callbacks.current.onBusyChange(false); }
     }
   };
-  if (!canEdit) return null;
+  if (!canEdit || round.state === 'draft') return null;
   const serverDeadline = round.closes_at && Number.isFinite(Date.parse(round.closes_at))
     ? `${new Intl.DateTimeFormat('en-GB', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'UTC' }).format(new Date(round.closes_at))} UTC`
     : round.closes_at ? 'Deadline unavailable' : 'No deadline saved';
   return <section className="mt-6 space-y-4 border-t pt-5" aria-labelledby="round-lifecycle-title">
-    <div><h3 id="round-lifecycle-title" className="font-semibold">Round lifecycle & deadline</h3>
-      <p className="awards-help mt-2">Current server state: {round.state} · version {round.version} · deadline: {serverDeadline}.</p>
-      <p className="awards-help mt-2">Transitions use saved assessments and rules, never unsaved editor changes. Moving to moderation checks completed assessment counts. Closing also checks mandatory approved moderation. Reopening does not reopen submitted assessments or approve outcomes.</p>
+    <div><h3 id="round-lifecycle-title" className="font-semibold">Round stage & deadline</h3>
+      <p className="awards-help mt-1">Current stage: {round.state.replaceAll('_', ' ')} · Deadline: {serverDeadline}.</p>
     </div>
     {editorDirty && <p className="awards-help">Unsaved settings, criteria or reusable-template choices remain in this editor; a lifecycle action does not save or discard them.</p>}
     <div className="flex flex-wrap gap-2">{actionsFor(round.state).map(([state, label]) => <Button key={state} type="button" size="sm" variant="outline" disabled={disabled || busy || blocked} onClick={() => open(state)}>{label}…</Button>)}

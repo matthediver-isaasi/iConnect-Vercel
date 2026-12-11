@@ -50,10 +50,13 @@ export default async function handler(req, res, dependencies = {}) {
     if(command==='appoint'&&payload.external_email&&!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(payload.external_email)){
       return res.status(400).json({error:'A valid judge email is required'});
     }
+    const effectivePayload = command === 'start' && (typeof payload.reason !== 'string' || !payload.reason.trim())
+      ? { ...payload, reason: 'Judging started' }
+      : payload;
     const {data,error}=await database.rpc('assessment_configure_round',{
       p_tenant:context.tenantId,p_award:awardId,p_round:command==='create'?null:roundId,
       p_expected_version:command==='create'?null:version,p_actor_kind:context.memberId?'member':'tenant_user',
-      p_actor:context.memberId||context.tenantUserId,p_command:command,p_payload:payload,
+      p_actor:context.memberId||context.tenantUserId,p_command:command,p_payload:effectivePayload,
     });
     if(error)throw error;
     return res.json({round:data});

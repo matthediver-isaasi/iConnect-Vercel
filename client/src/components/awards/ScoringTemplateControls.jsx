@@ -129,10 +129,10 @@ export default function ScoringTemplateControls({
     if (pending.current || disabled || (dirty && !window.confirm('Discard unsaved template names and save choices? Your round criteria and its source association will not change.'))) return;
     setNewName(''); setVersionName(''); setSelected(null); setMode('new'); setNotice('');
   };
-  return <section className="my-6 space-y-4 rounded-lg border border-[#d3e3e4] bg-[#edf4f4]/40 p-4 sm:p-5" aria-labelledby="scoring-templates-title">
+  return <section className="space-y-4 p-4 sm:p-5" aria-labelledby="scoring-templates-title">
     <div className="flex flex-wrap items-start justify-between gap-3">
-      <div><h4 id="scoring-templates-title" className="text-sm font-semibold">Reusable scoring templates</h4><p className="awards-help mt-1">A separate library of immutable versions. Saving a template never saves round criteria; copying one only changes the local criteria draft.</p></div>
-      <Button type="button" variant="outline" size="sm" disabled={disabled || saving || refreshing || query.isFetching} onClick={refresh}>{refreshing || query.isFetching ? 'Loading all templates…' : 'Refresh template library'}</Button>
+      <div><h4 id="scoring-templates-title" className="text-sm font-semibold">Reusable scoring templates</h4><p className="awards-help mt-1">Copy a saved template into your criteria draft, or save your current criteria for future rounds.</p></div>
+      <Button type="button" variant="ghost" size="sm" disabled={disabled || saving || refreshing || query.isFetching} onClick={refresh}>{refreshing || query.isFetching ? 'Loading…' : 'Refresh'}</Button>
     </div>
     {query.isPending && <div role="status" aria-label="Loading complete scoring template library" className="space-y-2"><Skeleton className="h-10 w-full" /><Skeleton className="h-6 w-2/3" /></div>}
     {query.isError && <div role="alert" className="rounded-lg border border-destructive/30 p-3 text-sm">{query.error.message} No partial template list is offered. Use Refresh template library to retry.</div>}
@@ -144,12 +144,12 @@ export default function ScoringTemplateControls({
     {query.isSuccess && !templates.length && <div className="rounded-lg border border-dashed p-4"><p className="text-sm font-medium">No reusable templates yet</p><p className="awards-help mt-1">Complete the structured criteria below and save a named template to make it reusable.</p></div>}
     <fieldset disabled={disabled || saving || refreshing || !ready} className="space-y-4">
       <legend className="sr-only">Choose an existing scoring template</legend>
-      <div className="awards-field"><Label htmlFor="scoring-template-choice">Saved template — latest version per series</Label>
+      <div className="awards-field"><Label htmlFor="scoring-template-choice">Saved template</Label>
         <select id="scoring-template-choice" className="awards-select" value={selected?.id || ''} onChange={event => select(event.target.value)}>
-          <option value="">Choose a template explicitly</option>
-          {selected && !templates.some(item => item.id === selected.id) && <option value={selected.id}>{selected.name} · revision {selected.revision} (last selected; not the latest loaded version)</option>}
-          {templates.map(template => <option key={template.id} value={template.id}>{template.name} · revision {template.revision} · series {template.series_id.slice(0, 8)}</option>)}
-        </select><p className="awards-help">{query.isSuccess ? `${templates.length} latest versions loaded across every server page. ` : ''}Choosing or refreshing this list never applies criteria automatically.</p>
+          <option value="">Choose a template</option>
+          {selected && !templates.some(item => item.id === selected.id) && <option value={selected.id}>{selected.name} (v{selected.revision} — superseded)</option>}
+          {templates.map(template => <option key={template.id} value={template.id}>{template.name} (v{template.revision})</option>)}
+        </select><p className="awards-help">{query.isSuccess ? `${templates.length} ${templates.length === 1 ? 'template' : 'templates'} available. ` : ''}Selecting a template lets you inspect it before copying into your draft.</p>
       </div>
       {selected && <div className="space-y-3 rounded-lg border p-4">
         <p className="text-sm font-medium">{selected.name} · revision {selected.revision}</p>
