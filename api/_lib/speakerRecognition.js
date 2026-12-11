@@ -63,6 +63,37 @@ async function syncSpeakerRecognitionImpl(db, { tenantId, eventType, eventId }) 
   if (error) throw new Error(`Speaker recognition reconciliation failed: ${error.message}`);
 }
 
+async function isStorageObjectNotFound(storageError) {
+  if (!storageError) return false;
+  const directStatus = String(storageError.statusCode || storageError.status || '');
+  const directMessage = String(storageError.message || '');
+  if (directStatus === '404'
+    || storageError.error === 'not_found'
+    || storageError.code === 'NoSuchKey'
+    || (directStatus === '400' && /^(Object not found|The resource was not found)$/i.test(directMessage))) {
+    return true;
+  }
+  const response = storageError.originalError;
+  if (response && typeof response.clone === 'function') {
+    const httpStatus = Number(response.status);
+    if (httpStatus === 400 || httpStatus === 404) {
+      try {
+        const body = await response.clone().json();
+        const embeddedStatus = String(body?.statusCode || '');
+        const embeddedMessage = String(body?.message || '');
+        const exactNotFound = body?.code === 'NoSuchKey'
+          || (embeddedStatus === '404' && /^(Object not found|The resource was not found)$/i.test(embeddedMessage));
+        if (exactNotFound && (body?.error === 'not_found' || body?.code === 'NoSuchKey' || embeddedStatus === '404')) {
+          return true;
+        }
+      } catch {
+        // Non-JSON or unreadable response is never proof of object absence.
+      }
+    }
+  }
+  return false;
+}
+
 // Uploads are create-only at a deterministic key. A crash after upload recovers
 // the original bytes, never renders over or replaces an issued artifact.
 async function issueSpeakerCertificateImpl(db, row, { render = renderCpdCertificatePdf } = {}) {
@@ -77,10 +108,7 @@ async function issueSpeakerCertificateImpl(db, row, { render = renderCpdCertific
     } else {
       // Only a not-found can justify rendering. Transient/authorization storage
       // failures must not be silently treated as an absent immutable artifact.
-      const status = String(storageError?.statusCode || storageError?.status || '');
-      const notFound = status === '404' || storageError?.error === 'not_found'
-        || (status === '400' && /^(Object not found|The resource was not found)$/i.test(storageError.message || ''));
-      if (storageError && !notFound) {
+      if (storageError && !(await isStorageObjectNotFound(storageError))) {
         throw new Error('Could not check the private speaker certificate artifact');
       }
       const template = row.snapshot?.template;

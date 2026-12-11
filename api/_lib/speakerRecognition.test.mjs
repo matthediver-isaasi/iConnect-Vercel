@@ -128,3 +128,57 @@ test('storage permission errors cannot be treated as missing certificates', asyn
   assert.match(writes[0].error, /Could not check/);
   assert.equal(completions.length, 0);
 });
+
+test('StorageUnknownError wrapping HTTP 400 NoSuchKey Response is treated as absent and renders PDF, while bucket-not-found fails closed', async () => {
+  const f1 = await fixture();
+  const origFrom = f1.db.storage.from.bind(f1.db.storage);
+  f1.db.storage.from = (bucket) => {
+    const base = origFrom(bucket);
+    if (bucket !== 'speaker-certificates') return base;
+    return {
+      ...base,
+      async download(path) {
+        if (f1.artifacts.has(path)) return base.download(path);
+        return {
+          data: null,
+          error: {
+            __isStorageError: true,
+            name: 'StorageUnknownError',
+            message: '{}',
+            status: undefined,
+            statusCode: undefined,
+            originalError: new Response(JSON.stringify({
+              statusCode: '404',
+              error: 'not_found',
+              message: 'Object not found',
+              code: 'NoSuchKey',
+            }), { status: 400, headers: { 'Content-Type': 'application/json' } }),
+          },
+        };
+      },
+    };
+  };
+  assert.equal(await issueSpeakerCertificate(f1.db, f1.row), true);
+  assert.equal(f1.artifacts.has('tenant/recognition.pdf'), true);
+  assert.equal(f1.completions.length, 1);
+
+  const f2 = await fixture();
+  f2.db.storage.from = () => ({
+    download: async () => ({
+      data: null,
+      error: {
+        __isStorageError: true,
+        name: 'StorageUnknownError',
+        message: '{}',
+        originalError: new Response(JSON.stringify({
+          statusCode: '404',
+          error: 'not_found',
+          message: 'Bucket not found',
+        }), { status: 400, headers: { 'Content-Type': 'application/json' } }),
+      },
+    }),
+  });
+  assert.equal(await issueSpeakerCertificate(f2.db, f2.row), false);
+  assert.match(f2.writes[0].error, /Could not check/);
+  assert.equal(f2.completions.length, 0);
+});
