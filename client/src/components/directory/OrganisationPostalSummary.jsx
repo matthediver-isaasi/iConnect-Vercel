@@ -111,13 +111,14 @@ function structuredAddressComponents(value) {
 }
 
 /**
- * Build a postal block from the directory response's explicit authorised core
- * address plus organisation custom fields already authorised for this
- * directory. Stable field names, rather than editable labels, provide custom
- * field semantics. A custom county/state/country alone is not treated as an
- * address, and standalone region fields are excluded from postal addresses.
+ * Build a postal block from organisation custom address fields already
+ * authorised for this directory. Stable field names, rather than editable
+ * labels, provide custom field semantics. The deprecated single-line core
+ * invoicing_address is intentionally never rendered here. A custom
+ * county/state/country alone is not treated as an address, and standalone
+ * region fields are excluded from postal addresses.
  */
-export function buildOrganisationPostalSummary(fields, values, coreAddress) {
+export function buildOrganisationPostalSummary(fields, values) {
   const valueByFieldId = new Map(
     (values || []).map(item => [String(item.field_id ?? item.preference_field_id), item.value]),
   );
@@ -134,15 +135,7 @@ export function buildOrganisationPostalSummary(fields, values, coreAddress) {
   ));
 
   const components = new Map(COMPONENT_ORDER.map(component => [component, []]));
-  const coreComponents = structuredAddressComponents(coreAddress);
-  for (const component of COMPONENT_ORDER) {
-    const value = scalar(coreComponents[component]);
-    if (value) components.get(component).push(value);
-  }
-  const hasCoreAddress = COMPONENT_ORDER.some(component => (
-    scalar(coreComponents[component]) !== ""
-  ));
-  if (!hasCoreAddress && !candidates.some(item => ADDRESS_ANCHORS.has(item.component))) {
+  if (!candidates.some(item => ADDRESS_ANCHORS.has(item.component))) {
     return null;
   }
   for (const item of candidates) {

@@ -1123,7 +1123,6 @@ export default function DynamicDirectoryView() {
                 const postalSummary = buildOrganisationPostalSummary(
                   orderedOrgFields,
                   isLoadingOrgValues ? [] : selectedOrgValues,
-                  selectedCoreOrganization?.invoicing_address,
                 );
                 const resolvedOrder = placeOrganisationPostalSummary(
                   baseResolvedOrder,

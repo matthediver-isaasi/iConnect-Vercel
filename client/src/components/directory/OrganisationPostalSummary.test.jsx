@@ -118,41 +118,39 @@ test("merges structured and scalar address components in postal order without du
   ]);
 });
 
-test("uses the authorised core invoicing address with its real town_city shape", () => {
+test("ignores deprecated single-line core invoicing_address and builds postal block from standard address fields only", () => {
   const summary = buildOrganisationPostalSummary([
-    { id: "town", name: "town_city", _visBack: true },
-    { id: "county", name: "county", _visBack: true },
+    { id: "line1", name: "org_address_line_1", _visBack: true },
+    { id: "line2", name: "org_address_line_2", _visBack: true },
+    { id: "town", name: "org_town_city", _visBack: true },
+    { id: "county", name: "org_county", _visBack: true },
+    { id: "postcode", name: "org_postcode", _visBack: true },
+    { id: "country", name: "org_country", _visBack: true },
     { id: "region", name: "region", _visBack: true },
-    { id: "country", name: "country", _visBack: true },
   ], values(
-    ["town", "Barnsley"],
-    ["county", "South Yorkshire"],
-    ["region", "Yorkshire and the Humber"],
+    ["line1", "Wellhouse Lane"],
+    ["line2", "High Barnet"],
+    ["town", "Greater London"],
+    ["county", "Hertfordshire"],
+    ["postcode", "EN5 3DJ"],
     ["country", "United Kingdom"],
-  ), "Gawber Road\nS75 2EP");
+    ["region", "North Thames"],
+  ), "Wellhouse Lane, High Barnet, Greater London, Hertfordshire, EN5 3DJ, United Kingdom");
   assert.deepEqual(summary, {
-    fieldIds: ["town", "county", "country"],
+    fieldIds: ["line1", "line2", "town", "county", "postcode", "country"],
     lines: [
-      "Gawber Road",
-      "Barnsley",
-      "South Yorkshire",
-      "S75 2EP",
+      "Wellhouse Lane",
+      "High Barnet",
+      "Greater London",
+      "Hertfordshire",
+      "EN5 3DJ",
       "United Kingdom",
     ],
   });
-  assert.deepEqual(placeOrganisationPostalSummary([
-    "org_member_count",
-    "custom:town",
-    "custom:county",
-    "custom:region",
-    "custom:country",
-    "object-field:department-name",
-  ], [{ key: "object-field:department-name" }], summary), [
-    "org_member_count",
-    "custom:region",
-    ORGANISATION_POSTAL_ORDER_KEY,
-    "object-field:department-name",
-  ]);
+  assert.equal(
+    buildOrganisationPostalSummary([], [], "Wellhouse Lane, High Barnet, EN5 3DJ"),
+    null,
+  );
 });
 
 test("excludes standalone region and org_region fields while keeping state and org_state in postal block", () => {
@@ -305,7 +303,11 @@ test("places dynamic directory postal summary at the first address field without
   ]);
 });
 
-test("DynamicDirectoryView and DirectoryGuestDetailDialog wire OrganisationPostalSummary without exposing guest invoicing_address", () => {
+test("OrganisationDirectory, DynamicDirectoryView and DirectoryGuestDetailDialog wire OrganisationPostalSummary without exposing invoicing_address", () => {
+  const orgDirectory = readFileSync(
+    new URL("../../pages/OrganisationDirectory.jsx", import.meta.url),
+    "utf8",
+  );
   const dynamicView = readFileSync(
     new URL("../../pages/DynamicDirectoryView.jsx", import.meta.url),
     "utf8",
@@ -314,11 +316,11 @@ test("DynamicDirectoryView and DirectoryGuestDetailDialog wire OrganisationPosta
     new URL("./DirectoryGuestDetailDialog.jsx", import.meta.url),
     "utf8",
   );
-  for (const source of [dynamicView, guestDialog]) {
+  for (const source of [orgDirectory, dynamicView, guestDialog]) {
     assert.match(source, /buildOrganisationPostalSummary/);
     assert.match(source, /placeOrganisationPostalSummary/);
     assert.match(source, /ORGANISATION_POSTAL_ORDER_KEY/);
     assert.match(source, /<OrganisationPostalSummary\b/);
+    assert.doesNotMatch(source, /invoicing_address/);
   }
-  assert.doesNotMatch(guestDialog, /invoicing_address/);
 });

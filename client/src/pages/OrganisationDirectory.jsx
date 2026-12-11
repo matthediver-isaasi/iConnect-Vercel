@@ -853,7 +853,6 @@ function AuthenticatedOrganisationDirectory() {
               const postalSummary = buildOrganisationPostalSummary(
                 orderedOrgFields,
                 isLoadingOrgValues ? [] : selectedOrgValues,
-                selectedOrg?.invoicing_address,
               );
               const resolvedOrder = placeOrganisationPostalSummary(
                 baseResolvedOrder,
