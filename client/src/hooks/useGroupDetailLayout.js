@@ -15,6 +15,7 @@ const DEFAULT_LAYOUT = {
       columns: 1,
       fields: [
         { id: 'core:name', type: 'core', fieldKey: 'name', columnIndex: 0 },
+        { id: 'core:invoicing_email', type: 'core', fieldKey: 'invoicing_email', columnIndex: 0 },
         { id: 'core:description', type: 'core', fieldKey: 'description', columnIndex: 0 },
         { id: 'core:created_at', type: 'core', fieldKey: 'created_at', columnIndex: 0 }
       ]
@@ -46,6 +47,7 @@ function migrateLayoutWithColumnIndex(layout) {
 export const GROUP_CORE_FIELDS = [
   ...INVOICING_CORE_FIELDS,
   { id: 'core:name', fieldKey: 'name', label: 'Group Name', type: 'text' },
+  { id: 'core:invoicing_email', fieldKey: 'invoicing_email', label: 'Invoicing Email', type: 'email' },
   { id: 'core:description', fieldKey: 'description', label: 'Description', type: 'textarea' },
   { id: 'core:created_at', fieldKey: 'created_at', label: 'Created Date', type: 'date' }
 ];

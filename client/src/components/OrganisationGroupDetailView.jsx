@@ -16,7 +16,7 @@ import { Switch } from "@/components/ui/switch";
 import {
   Building2, Pencil, Trash2, ChevronLeft, ExternalLink, Loader2,
   Save, X, LayoutGrid, Settings2, Lock, ClipboardList, ChevronDown, ChevronUp,
-  Calendar, ExternalLink as ExternalLinkIcon
+  Calendar, ExternalLink as ExternalLinkIcon, Mail
 } from "lucide-react";
 import { toast } from "sonner";
 import { useRealtimeSubscription } from "@/hooks/useRealtimeSubscription";
@@ -56,7 +56,7 @@ function parseStoredValue(field, raw) {
 export default function OrganisationGroupDetailView({ group, orgs = EMPTY_ARR, onBack, onEdit, onDelete }) {
   const queryClient = useQueryClient();
   const [isEditing, setIsEditing] = useState(false);
-  const [formData, setFormData] = useState({ name: '', description: '' });
+  const [formData, setFormData] = useState({ name: '', description: '', invoicing_email: '' });
   const [customFieldValues, setCustomFieldValues] = useState({});
   const [showLayoutEditor, setShowLayoutEditor] = useState(false);
   const [showRulesEditor, setShowRulesEditor] = useState(false);
@@ -109,7 +109,8 @@ export default function OrganisationGroupDetailView({ group, orgs = EMPTY_ARR, o
     if (isEditing) return;
     setFormData({
       name: group?.name || '',
-      description: group?.description || ''
+      description: group?.description || '',
+      invoicing_email: group?.invoicing_email || ''
     });
     const valuesMap = {};
     groupValues.forEach(pv => {
@@ -147,7 +148,8 @@ export default function OrganisationGroupDetailView({ group, orgs = EMPTY_ARR, o
       await address.save();
       await base44.entities.OrganizationGroup.update(groupId, {
         name: formData.name.trim(),
-        description: formData.description?.trim() || null
+        description: formData.description?.trim() || null,
+        invoicing_email: formData.invoicing_email?.trim() || null
       });
       // Custom fields: diff against stored values, upsert only changes.
       for (const [fieldId, value] of Object.entries(customFieldValues)) {
@@ -174,7 +176,11 @@ export default function OrganisationGroupDetailView({ group, orgs = EMPTY_ARR, o
   const handleCancel = () => {
     address.reset();
     setIsEditing(false);
-    setFormData({ name: group?.name || '', description: group?.description || '' });
+    setFormData({
+      name: group?.name || '',
+      description: group?.description || '',
+      invoicing_email: group?.invoicing_email || ''
+    });
     const valuesMap = {};
     groupValues.forEach(pv => {
       const field = groupCustomFields.find(f => f.id === pv.field_id);
@@ -236,11 +242,17 @@ export default function OrganisationGroupDetailView({ group, orgs = EMPTY_ARR, o
       );
     }
 
+    const inputType = fieldKey === 'invoicing_email' ? 'email' : 'text';
+
     return (
       <div className="space-y-2">
-        <Label className="text-slate-500 flex items-center gap-1">{label}{lockBadge}</Label>
+        <Label className="text-slate-500 flex items-center gap-1">
+          {fieldKey === 'invoicing_email' && <Mail className="w-3 h-3" />}
+          {label}{lockBadge}
+        </Label>
         {isEditing ? (
           <Input
+            type={inputType}
             value={formData[fieldKey] || ''}
             maxLength={coreFieldDef.maxLength}
             onChange={(e) => setFormData(prev => ({ ...prev, [fieldKey]: e.target.value }))}

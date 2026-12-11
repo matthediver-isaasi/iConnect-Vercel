@@ -1,10 +1,24 @@
 import { startError } from './memberStartQuote.js';
+import { INVOICING_ADDRESS_FIELDS, INVOICING_ADDRESS_KEYS } from '../../shared/invoicingAddress.js';
 
 const text = value => typeof value === 'string' ? value.trim() : '';
 async function read(query) {
   const result = await query;
   if (result.error) throw startError('Invoice address choices could not be loaded. Please retry.', 503);
   return result.data;
+}
+async function readPrivateAddress(db, tenantId, ownerType, ownerId) {
+  const result = await db.from('invoicing_address_private')
+    .select(INVOICING_ADDRESS_KEYS.join(','))
+    .eq('tenant_id', tenantId)
+    .eq('owner_type', ownerType)
+    .eq('owner_id', ownerId)
+    .maybeSingle();
+  if (result.error) {
+    if (['42P01', 'PGRST205'].includes(result.error.code)) return null;
+    throw startError('Invoice address choices could not be loaded. Please retry.', 503);
+  }
+  return result.data || null;
 }
 export async function memberStartInvoiceParties(db, tenantId, memberId) {
   const member = await read(db.from('member').select('*').eq('tenant_id', tenantId).eq('id', memberId).single());
@@ -26,6 +40,13 @@ export async function memberStartInvoiceParties(db, tenantId, memberId) {
     if (definitions.length === 1000) throw startError('Too many invoice fields to load safely.');
     const fields = ['invoicing_address', 'address', 'invoicing_email', 'email'].filter(key => text(row[key]))
       .map(key => ({ key: `core:${key}`, label: key.replaceAll('_', ' '), value: text(row[key]) }));
+    const privateAddr = await readPrivateAddress(db, tenantId, type, row.id);
+    if (privateAddr) {
+      for (const field of INVOICING_ADDRESS_FIELDS) {
+        const value = text(privateAddr[field.key]);
+        if (value) fields.push({ key: `core:${field.key}`, label: field.label, value });
+      }
+    }
     if (type !== 'member' && text(member.email)) fields.push({
       key: 'member:email', label: "Member's email (billing contact)", value: text(member.email),
     });

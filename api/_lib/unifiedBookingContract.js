@@ -60,10 +60,12 @@ export async function unifiedBookingChoices(db, tenantId, memberId) {
     const result = await db.from('organization_group').select('*').eq('tenant_id', tenantId).eq('id', id).maybeSingle();
     if (result.error || !result.data) { incomplete = true; continue; }
     const group = result.data;
-    // Groups do not necessarily support private-address ownership in older
-    // installations. Never reinterpret an organisation's address as the group's.
+    // Read the group's own private structured address; never inherit an
+    // organisation's address or fall back to legacy free-text fields.
     choices.push({ kind: 'organization_group', id, name: group.name,
-      email: group.invoicing_email || null, invoicingAddress: resolveStoredInvoicingAddress(group, 'organization'), bindings: bindings(group) });
+      email: group.invoicing_email || null,
+      invoicingAddress: resolveStoredInvoicingAddress(await privateAddress('organization_group', group.id), 'organization_group'),
+      bindings: bindings(group) });
   }
   return { choices, personalAddress, incomplete };
 }

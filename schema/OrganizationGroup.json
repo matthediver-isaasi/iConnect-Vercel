@@ -13,6 +13,10 @@
       "logo_url": {
         "type": "string",
         "description": "URL to group logo image"
+      },
+      "invoicing_email": {
+        "type": ["string", "null"],
+        "description": "Billing / invoicing email address for this organisation group"
       }
     },
     "required": [

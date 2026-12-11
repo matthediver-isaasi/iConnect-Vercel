@@ -142,7 +142,7 @@ export default function OrganisationGroups() {
   const [dialogOpen, setDialogOpen] = useState(false);
   const [editingGroup, setEditingGroup] = useState(null);
   const [deleteTarget, setDeleteTarget] = useState(null);
-  const [form, setForm] = useState({ name: "", description: "" });
+  const [form, setForm] = useState({ name: "", description: "", invoicing_email: "" });
   const [isExporting, setIsExporting] = useState(false);
 
   // CRM shell state
@@ -403,6 +403,7 @@ export default function OrganisationGroups() {
 
   const invalidate = () => {
     queryClient.invalidateQueries({ queryKey: ["/api/entities/OrganizationGroup"] });
+    queryClient.invalidateQueries({ queryKey: ["org-group-direct"] });
     queryClient.invalidateQueries({ queryKey: ["organisation-groups-orgs"] });
     queryClient.invalidateQueries({ queryKey: ["organizations-crm-paginated"] });
     queryClient.invalidateQueries({ queryKey: ["org-groups-all-preference-values"] });
@@ -413,6 +414,7 @@ export default function OrganisationGroups() {
       const payload = {
         name: form.name.trim(),
         description: form.description.trim() || null,
+        invoicing_email: form.invoicing_email.trim() || null,
       };
       if (editingGroup) {
         return base44.entities.OrganizationGroup.update(editingGroup.id, payload);
@@ -443,12 +445,16 @@ export default function OrganisationGroups() {
 
   const openCreate = () => {
     setEditingGroup(null);
-    setForm({ name: "", description: "" });
+    setForm({ name: "", description: "", invoicing_email: "" });
     setDialogOpen(true);
   };
   const openEdit = (group) => {
     setEditingGroup(group);
-    setForm({ name: group.name || "", description: group.description || "" });
+    setForm({
+      name: group.name || "",
+      description: group.description || "",
+      invoicing_email: group.invoicing_email || "",
+    });
     setDialogOpen(true);
   };
 
@@ -1210,6 +1216,16 @@ export default function OrganisationGroups() {
                   onChange={(e) => setForm((p) => ({ ...p, description: e.target.value }))}
                   rows={3}
                   data-testid="textarea-group-description"
+                />
+              </div>
+              <div className="space-y-2">
+                <Label>Invoicing Email (optional)</Label>
+                <Input
+                  type="email"
+                  value={form.invoicing_email}
+                  onChange={(e) => setForm((p) => ({ ...p, invoicing_email: e.target.value }))}
+                  placeholder="e.g. accounts@example.org"
+                  data-testid="input-group-invoicing-email"
                 />
               </div>
             </div>

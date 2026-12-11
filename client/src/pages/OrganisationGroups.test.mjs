@@ -108,3 +108,16 @@ test("a later page failure rejects instead of displaying a silently truncated gr
   installFetch(t, Array.from({ length: 1001 }, (_, i) => ({ id: String(i) })), { failOffset: 1000 });
   await assert.rejects(query(), /Fixture page failed/);
 });
+
+test("Organisation Groups dialog, detail view, schema, and migration expose core invoicing_email", async () => {
+  assert.match(source, /invoicing_email:\s*form\.invoicing_email\.trim\(\)\s*\|\|\s*null/);
+  assert.match(source, /data-testid="input-group-invoicing-email"/);
+  assert.match(detailSource, /invoicing_email:\s*group\?\.invoicing_email\s*\|\|\s*''/);
+  assert.match(detailSource, /invoicing_email:\s*formData\.invoicing_email\?\.trim\(\)\s*\|\|\s*null/);
+  assert.match(detailSource, /fieldKey === 'invoicing_email' \? 'email' : 'text'/);
+
+  const schema = JSON.parse(await readFile(resolve("schema/OrganizationGroup.json"), "utf8"));
+  assert.ok(schema.properties?.invoicing_email, "OrganizationGroup schema must declare invoicing_email");
+  const migration = await readFile(resolve("supabase/migrations/202801050001_organization_group_invoicing_email.sql"), "utf8");
+  assert.match(migration, /ALTER TABLE public\.organization_group[\s\S]*ADD COLUMN IF NOT EXISTS invoicing_email text/i);
+});

@@ -84,6 +84,51 @@ test('member choices always contain self and deduplicate direct/organisation-lin
   assert.deepEqual(result.choices.map(c => c.kind), ['member', 'organization', 'organization_group']);
   assert.equal(result.choices[0].id, 'member');
 });
+test('organization_group choices read own invoicing_address_private and invoicing_email without inheriting org address', async () => {
+  const db = fixture();
+  const orgAddress = {
+    tenant_id: tenant, owner_type: 'organization', owner_id: 'org',
+    invoicing_address_line1: '99 Org Street', invoicing_city: 'Manchester',
+    invoicing_postal_code: 'M1 1AA', invoicing_country: 'United Kingdom',
+  };
+  const groupAddress = {
+    tenant_id: tenant, owner_type: 'organization_group', owner_id: 'group',
+    invoicing_address_line1: '10 Trust House', invoicing_address_line2: 'Finance Wing',
+    invoicing_city: 'Leeds', invoicing_region: 'West Yorkshire',
+    invoicing_postal_code: 'LS1 1AA', invoicing_country: 'United Kingdom',
+  };
+  // Group without its own private address must never inherit the linked org's address or legacy text.
+  db.rows.organization[0].invoicing_address = 'Legacy Org Address';
+  db.rows.organization_group[0].invoicing_address = 'Should Be Ignored On Group';
+  db.rows.invoicing_address_private.push(orgAddress);
+  let result = await unifiedBookingChoices(db, tenant, 'member');
+  let groupChoice = result.choices.find(c => c.kind === 'organization_group');
+  assert.equal(groupChoice.email, 'trust@example.invalid');
+  assert.equal(groupChoice.invoicingAddress, null);
+
+  // Once the group has its own private structured address, it is resolved and frozen.
+  db.rows.invoicing_address_private.push(groupAddress);
+  result = await unifiedBookingChoices(db, tenant, 'member');
+  groupChoice = result.choices.find(c => c.kind === 'organization_group');
+  assert.equal(groupChoice.email, 'trust@example.invalid');
+  assert.deepEqual(groupChoice.invoicingAddress, {
+    source: 'structured',
+    address: {
+      invoicing_address_line1: '10 Trust House',
+      invoicing_address_line2: 'Finance Wing',
+      invoicing_city: 'Leeds',
+      invoicing_region: 'West Yorkshire',
+      invoicing_postal_code: 'LS1 1AA',
+      invoicing_country: 'United Kingdom',
+    },
+  });
+
+  const contract = await prepareUnifiedBookingContract({
+    ...input(db), memberId: 'member', selection: { kind: 'organization_group', id: 'group' },
+  });
+  assert.equal(contract.snapshot.contact.email, 'trust@example.invalid');
+  assert.deepEqual(contract.snapshot.contact.invoicingAddress, groupChoice.invoicingAddress);
+});
 for (const kind of ['member', 'organization', 'organization_group']) {
   test(`server freezes selected ${kind} customer independently of individual email`, async () => {
     const db = fixture();

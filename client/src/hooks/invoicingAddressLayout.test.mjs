@@ -13,6 +13,15 @@ test("member, organisation and group layout pickers expose all billing core fiel
     }
   }
   assert.ok(CORE_FIELDS.find(field => field.fieldKey === "invoicing_address"));
+  assert.deepEqual(
+    GROUP_CORE_FIELDS.find(field => field.fieldKey === "invoicing_email"),
+    { id: "core:invoicing_email", fieldKey: "invoicing_email", label: "Invoicing Email", type: "email" },
+  );
+  const defaultGroupLayout = mergeGroup(null, []);
+  assert.ok(
+    defaultGroupLayout.cards.some(card => card.fields.some(f => f.id === "core:invoicing_email" && f.fieldKey === "invoicing_email")),
+    "default group layout includes core invoicing_email",
+  );
 });
 
 test("existing customised layouts are not repopulated with new billing fields", () => {
