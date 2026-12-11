@@ -14,6 +14,7 @@ Object.assign(globalThis, {
   HTMLInputElement: dom.window.HTMLInputElement, CustomEvent: dom.window.CustomEvent,
   NodeFilter: dom.window.NodeFilter, KeyboardEvent: dom.window.KeyboardEvent,
   Event: dom.window.Event, MouseEvent: dom.window.MouseEvent, MutationObserver: dom.window.MutationObserver,
+  requestAnimationFrame: (cb) => setTimeout(cb, 0), cancelAnimationFrame: clearTimeout,
   getComputedStyle: dom.window.getComputedStyle, IS_REACT_ACT_ENVIRONMENT: true,
 });
 Object.defineProperty(globalThis, "navigator", { value: dom.window.navigator, configurable: true, writable: true });
@@ -295,7 +296,7 @@ test("dirty title survives detail refresh; untouched dates refresh and cleared d
     assert.equal(app.container.querySelector('[data-testid="input-card-title"]').value, "My unsaved title");
     assert.equal(app.container.querySelector('[data-testid="input-start-date"]').value, "");
     assert.equal(app.container.querySelector('[data-testid="input-due-date"]').value, "2026-11-04");
-    assert.equal(app.container.querySelector('[data-testid="input-card-description"]').value, "Remote description");
+    assert.equal(app.container.querySelector('[data-testid="input-card-description"]').textContent, "Remote description");
     await type(app.container, '[data-testid="input-due-date"]', "");
     await click(app.container, '[data-testid="button-save-card"]');
     assert.deepEqual(app.updates, [{ title: "My unsaved title", start_date: null, due_date: null }]);
@@ -457,10 +458,14 @@ test("completion persists separately, preserves drafts and survives closing and 
     assert.equal(app.detail.card.is_complete, true);
     assert.equal(app.client.getQueryData(["project-board", "board-a"]).cards[0].is_complete, true);
     assert.equal(app.container.querySelector('[data-testid="input-card-title"]').value, "Unsaved title");
-    assert.equal(app.container.querySelector('[data-testid="input-card-description"]').value, "Unsaved description");
+    assert.equal(app.container.querySelector('[data-testid="input-card-description"]').textContent, "Unsaved description");
     assert.equal(app.container.querySelector('[data-testid="input-due-date"]').value, "2026-12-01");
     await click(app.container, '[data-testid="button-save-card"]');
-    assert.deepEqual(app.updates, [{ title: "Unsaved title", description: "Unsaved description", due_date: "2026-12-01" }]);
+    assert.equal(app.updates.length, 1);
+    assert.equal(app.updates[0].title, "Unsaved title");
+    assert.equal(app.updates[0].description, "Unsaved description");
+    assert.equal(app.updates[0].due_date, "2026-12-01");
+    assert.equal(app.updates[0].description_rich?.version, 1);
     app.props.open = false; await app.render();
     app.props.open = true; await app.render();
     const reopened = app.container.querySelector('[data-testid="button-toggle-card-complete"]');
@@ -543,7 +548,7 @@ test("completion neither moves an unsaved list nor commits other drafts; Cancel 
     app.props.open = true; await app.render();
     assert.equal(app.container.querySelector('select').value, "list-a");
     assert.equal(app.container.querySelector('[data-testid="input-card-title"]').value, fixtureCard.title);
-    assert.equal(app.container.querySelector('[data-testid="input-card-description"]').value, "");
+    assert.equal(app.container.querySelector('[data-testid="input-card-description"]').textContent, "");
     assert.equal(app.container.querySelector('[data-testid="input-start-date"]').value, fixtureCard.start_date);
     assert.equal(app.container.querySelector('[data-testid="button-toggle-card-complete"]').getAttribute("aria-checked"), "true");
   } finally { await app.close(); }
@@ -730,5 +735,65 @@ test("a revoked-access detail error denies discussion controls despite cached wr
     assert.equal(app.container.querySelector('[aria-label="Edit comment"]'), null);
     assert.equal(app.container.querySelector('button[aria-label="Add reaction"]'), null);
     assert.match(app.container.textContent, /Cached discussion/);
+  } finally { await app.close(); }
+});
+
+test("description input matches comments/activity rich formatting UX and renders saved images inline", async () => {
+  const imageId = "11111111-1111-4111-8111-111111111111";
+  const richDoc = {
+    version: 1,
+    doc: {
+      type: "doc",
+      content: [
+        { type: "heading", attrs: { level: 2 }, content: [{ type: "text", text: "Launch plan" }] },
+        {
+          type: "paragraph",
+          content: [
+            { type: "text", text: "See mockup: ", marks: [{ type: "bold" }] },
+            { type: "commentImage", attrs: { attachmentId: imageId } },
+          ],
+        },
+      ],
+    },
+  };
+  const app = await mount({
+    card: {
+      ...fixtureCard,
+      description: `Launch plan\nSee mockup: \n[project-image:${imageId}]`,
+      settings: { description_rich: richDoc },
+    },
+  }, {
+    respond: (url, options) => url === "/api/projects/cards/card-a" && (options.method || "GET") === "GET"
+      ? response({
+        card: {
+          ...fixtureCard,
+          description: `Launch plan\nSee mockup: \n[project-image:${imageId}]`,
+          settings: { description_rich: richDoc },
+        },
+        discussionVersion: 0,
+        discussionCanWrite: true,
+        comments: [],
+        activity: [],
+        attachments: [{ id: imageId, name: "mockup.png", file_type: "image/png", url: "https://storage.invalid/mockup.png" }],
+      }) : undefined,
+  });
+  try {
+    const descSection = app.container.querySelector('[data-testid="card-description-section"]');
+    assert.ok(descSection, "Expected description section");
+    assert.ok(descSection.querySelector('[aria-label="Description formatting"]'), "Expected rich formatting toolbar on description");
+    const editor = descSection.querySelector('[data-testid="input-card-description"]');
+    assert.equal(editor.getAttribute("contenteditable"), "true");
+    assert.ok(editor.querySelector("h2"), "Expected formatted heading in description editor");
+    assert.ok(editor.querySelector("strong"), "Expected formatted bold text in description editor");
+    const inlineImg = editor.querySelector('img[src="https://storage.invalid/mockup.png"]');
+    assert.ok(inlineImg, "Expected saved attachment image rendered inline inside description editor");
+
+    // Viewer mode renders formatted content and inline image read-only
+    app.props.canEdit = false;
+    await app.render();
+    assert.equal(app.container.querySelector('[data-testid="input-card-description"]'), null);
+    const readOnlySection = app.container.querySelector('[data-testid="card-description-section"]');
+    assert.ok(readOnlySection.querySelector("h2"), "Expected formatted heading in read-only description");
+    assert.ok(readOnlySection.querySelector('img[src="https://storage.invalid/mockup.png"]'), "Expected inline image in read-only description");
   } finally { await app.close(); }
 });

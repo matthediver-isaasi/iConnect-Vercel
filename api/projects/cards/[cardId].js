@@ -3,11 +3,23 @@ import { getSession } from '../../_lib/session.js';
 import { guardSalesLinkedProject } from '../../_lib/salesLinkedProjectGuard.js';
 import { readProjectDiscussion } from '../../_lib/projectDiscussion.js';
 import { computeChecklistSummary, sortChecklists } from '../../_lib/projectChecklists.js';
+import { discussionUuid, normalizeDiscussionContent } from '../../_lib/projectDiscussionContent.js';
+
+function collectRichImageIds(node, into = []) {
+  if (!node || typeof node !== 'object') return into;
+  if (node.type === 'commentImage' && typeof node.attrs?.attachmentId === 'string') {
+    into.push(node.attrs.attachmentId);
+  }
+  if (Array.isArray(node.content)) {
+    for (const child of node.content) collectRichImageIds(child, into);
+  }
+  return into;
+}
 
 async function getBoardMembershipForCard(cardId, identityId) {
   const { data: card } = await supabase
     .from('project_card')
-    .select('board_id, list_id, title')
+    .select('board_id, list_id, title, settings')
     .eq('id', cardId)
     .single();
 
@@ -111,7 +123,7 @@ export default async function handler(req, res) {
       }
 
       const {
-        title, description, list_id, position, cover_image, cover_color,
+        title, description, description_rich, list_id, position, cover_image, cover_color,
         due_date, due_reminder, start_date, is_complete, is_archived,
         priority, estimated_hours, actual_hours
       } = req.body;
@@ -124,6 +136,63 @@ export default async function handler(req, res) {
         activityData.title = title.trim();
       }
       if (description !== undefined) updateData.description = description?.trim() || null;
+      if (description_rich !== undefined) {
+        const existingSettings = (access.card.settings && typeof access.card.settings === 'object' && !Array.isArray(access.card.settings))
+          ? { ...access.card.settings }
+          : {};
+        if (description_rich === null) {
+          delete existingSettings.description_rich;
+          updateData.settings = existingSettings;
+        } else {
+          const rawImageIds = [...new Set(collectRichImageIds(description_rich?.doc))];
+          if (rawImageIds.length > 10 || rawImageIds.some((id) => !discussionUuid(id))) {
+            return res.status(400).json({ error: 'Invalid description images' });
+          }
+          if (rawImageIds.length > 0) {
+            const { data: cardAttachments, error: attError } = await supabase
+              .from('project_card_attachment')
+              .select('id')
+              .eq('card_id', cardId)
+              .in('id', rawImageIds);
+            if (attError) {
+              console.error('[Card] Attachment verification error:', attError);
+              return res.status(500).json({ error: 'Failed to verify description images' });
+            }
+            const validIds = new Set((cardAttachments || []).map((a) => String(a.id)));
+            if (rawImageIds.some((id) => !validIds.has(String(id)))) {
+              return res.status(400).json({ error: 'Description images must belong to this task' });
+            }
+          }
+          let normalized;
+          try {
+            normalized = normalizeDiscussionContent({
+              content: typeof description === 'string' ? description : '',
+              richContent: description_rich,
+              attachmentIds: rawImageIds,
+              allowEmpty: true,
+            });
+          } catch (err) {
+            return res.status(err.status || 400).json({ error: err.message || 'Invalid description content' });
+          }
+          if (normalized.richContent) {
+            existingSettings.description_rich = normalized.richContent;
+          } else {
+            delete existingSettings.description_rich;
+          }
+          updateData.settings = existingSettings;
+          if (description === undefined) {
+            const withTokens = [
+              normalized.content,
+              ...normalized.attachmentIds.map((id) => `[project-image:${id}]`),
+            ].filter(Boolean).join('\n');
+            updateData.description = withTokens.trim() || null;
+          }
+        }
+      } else if (description !== undefined && access.card.settings?.description_rich) {
+        const existingSettings = { ...access.card.settings };
+        delete existingSettings.description_rich;
+        updateData.settings = existingSettings;
+      }
       if (list_id !== undefined) {
         updateData.list_id = list_id;
         activityData.moved_to_list = list_id;

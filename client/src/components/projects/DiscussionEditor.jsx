@@ -29,12 +29,90 @@ const CommentImage = Node.create({
   atom: true,
   selectable: true,
   addAttributes() { return { attachmentId: { default: null } }; },
+  addOptions() {
+    return { resolveImageUrl: null, onRemoveImage: null, isDisabled: () => false, subscribers: null };
+  },
   parseHTML() { return [{ tag: "img[data-comment-attachment]" }]; },
   renderHTML({ HTMLAttributes }) {
     return ["span", mergeAttributes(HTMLAttributes, {
       "data-comment-attachment": HTMLAttributes.attachmentId || "",
       class: "discussion-image-token",
     }), "Attached image"];
+  },
+  addNodeView() {
+    return ({ node, editor, getPos }) => {
+      const dom = document.createElement("span");
+      dom.contentEditable = "false";
+      const renderDom = (currentNode) => {
+        const attachmentId = currentNode.attrs?.attachmentId || "";
+        const resolved = this.options.resolveImageUrl?.(attachmentId) || null;
+        const disabled = Boolean(this.options.isDisabled?.());
+        dom.innerHTML = "";
+        dom.setAttribute("data-comment-attachment", attachmentId);
+        const removeNode = () => {
+          this.options.onRemoveImage?.(attachmentId);
+          if (typeof getPos === "function") {
+            const pos = getPos();
+            if (typeof pos === "number") {
+              editor.chain().focus().deleteRange({ from: pos, to: pos + currentNode.nodeSize }).run();
+            }
+          }
+        };
+        if (!resolved?.url) {
+          dom.className = "discussion-image-token";
+          dom.append(document.createTextNode("Attached image"));
+          if (!disabled && this.options.onRemoveImage) {
+            const btn = document.createElement("button");
+            btn.type = "button";
+            btn.className = "ml-1 inline-flex items-center hover:text-foreground";
+            btn.setAttribute("aria-label", `Remove image ${attachmentId}`);
+            btn.textContent = "×";
+            btn.addEventListener("mousedown", (e) => e.preventDefault());
+            btn.addEventListener("click", removeNode);
+            dom.append(btn);
+          }
+          return;
+        }
+        dom.className = "discussion-inline-image";
+        const img = document.createElement("img");
+        img.src = resolved.url;
+        img.alt = resolved.alt || "Inline image";
+        dom.append(img);
+        if (resolved.stage && resolved.stage !== "Attached") {
+          const stage = document.createElement("span");
+          stage.className = "discussion-inline-image-stage";
+          stage.textContent = resolved.stage;
+          dom.append(stage);
+        }
+        if (!disabled) {
+          const btn = document.createElement("button");
+          btn.type = "button";
+          btn.className = "discussion-inline-image-remove";
+          btn.setAttribute("aria-label", `Remove image ${resolved.alt || attachmentId}`);
+          btn.textContent = "×";
+          btn.addEventListener("mousedown", (e) => e.preventDefault());
+          btn.addEventListener("click", removeNode);
+          dom.append(btn);
+        }
+      };
+      let activeNode = node;
+      const subscribers = this.options.subscribers;
+      const refresh = () => renderDom(activeNode);
+      renderDom(activeNode);
+      subscribers?.add(refresh);
+      return {
+        dom,
+        update(updatedNode) {
+          if (updatedNode.type.name !== "commentImage") return false;
+          activeNode = updatedNode;
+          renderDom(activeNode);
+          return true;
+        },
+        destroy() {
+          subscribers?.delete(refresh);
+        },
+      };
+    };
   },
 });
 
@@ -63,6 +141,9 @@ const formatOptions = [
 export default function DiscussionEditor({
   initialDoc, initialText = "", members = [], mentionOptions, disabled = false, onChange,
   onPasteImages, onChooseImage, editorRef, placeholder = "Write a comment…",
+  ariaLabel = "Write a comment", testId = "input-new-comment",
+  toolbarLabel = "Comment formatting", insertMenuLabel = "Insert into comment",
+  resolveImageUrl, onRemoveImage, proseClassName = "",
 }) {
   const [menu, setMenu] = useState(false);
   const [formatMenu, setFormatMenu] = useState(false);
@@ -106,15 +187,32 @@ export default function DiscussionEditor({
       storedMarks: state.storedMarks?.map((mark) => mark.toJSON()) ?? null,
     };
   };
+  const imageCallbacksRef = useRef({ resolveImageUrl, onRemoveImage, disabled });
+  imageCallbacksRef.current = { resolveImageUrl, onRemoveImage, disabled };
+  const imageSubscribers = useMemo(() => new Set(), []);
+  useEffect(() => {
+    for (const refresh of imageSubscribers) refresh();
+  }, [resolveImageUrl, disabled, imageSubscribers]);
+  const commentImageExtension = useMemo(() => CommentImage.configure({
+    resolveImageUrl: (id) => imageCallbacksRef.current.resolveImageUrl?.(id),
+    onRemoveImage: (id) => imageCallbacksRef.current.onRemoveImage?.(id),
+    isDisabled: () => imageCallbacksRef.current.disabled,
+    subscribers: imageSubscribers,
+  }), [imageSubscribers]);
   const editor = useEditor({
     extensions: [
       StarterKit.configure({ code: false, codeBlock: false, horizontalRule: false, link: false, underline: false }),
-      Underline, safeLink, Mention, CommentImage,
+      Underline, safeLink, Mention, commentImageExtension,
     ],
     content: initialDoc || (initialText ? { type: "doc", content: initialText.split("\n").map((text) => ({ type: "paragraph", content: text ? [{ type: "text", text }] : [] })) } : emptyDoc),
     editable: !disabled,
     editorProps: {
-      attributes: { "aria-label": "Write a comment", "data-testid": "input-new-comment", class: "discussion-prose" },
+      attributes: {
+        "aria-label": ariaLabel,
+        "data-testid": testId,
+        "data-placeholder": placeholder,
+        class: `discussion-prose${proseClassName ? ` ${proseClassName}` : ""}`,
+      },
       handlePaste: (_view, event) => onPasteImages?.(event) || false,
       // Mention selection must run before StarterKit's Enter/arrow keymaps.
       // A bubbling React handler is too late: Enter has already split the block.
@@ -303,7 +401,7 @@ export default function DiscussionEditor({
   const matches = memberOptions.filter((member) => `${member.label} ${member.email}`.toLowerCase().includes(mentionQuery.toLowerCase()));
   return <div className="discussion-editor" data-discussion-popup-open={Boolean(menu || formatMenu || listMenu || insertPanel || mentionTrigger)}
     onKeyDown={onComposerKeyDown}>
-    <div className="discussion-toolbar" aria-label="Comment formatting" onFocusCapture={stashSelection}>
+    <div className="discussion-toolbar" aria-label={toolbarLabel} onFocusCapture={stashSelection}>
       <label className="sr-only" htmlFor={`${menuId}-style`}>Text style</label>
       <select id={`${menuId}-style`} aria-label="Text style" disabled={disabled} value={editor?.isActive("heading") ? String(editor.getAttributes("heading").level) : "paragraph"} onMouseDown={stashSelection}
         onChange={(event) => {
@@ -347,7 +445,7 @@ export default function DiscussionEditor({
       {editor?.isActive("link") && <ToolbarButton label="Remove link" disabled={disabled} onMouseDown={stashSelection} onClick={() => { restore(); editor.chain().focus().extendMarkRange("link").unsetLink().run(); }}><Link2 /></ToolbarButton>}
       <div className="relative ml-auto">
         <Button type="button" size="sm" variant="ghost" disabled={disabled} aria-expanded={menu} aria-haspopup="dialog" aria-controls={menuId} onMouseDown={(event) => { event.preventDefault(); stashSelection(); }} onClick={() => { setMenu((value) => !value); setInsertPanel(""); setFormatMenu(false); setListMenu(false); }} className="h-8 gap-1.5"><Plus className="h-4 w-4" />Insert<ChevronDown className="h-3 w-3" /></Button>
-        {menu && <div id={menuId} className="discussion-insert-menu" role="dialog" aria-label="Insert into comment">
+        {menu && <div id={menuId} className="discussion-insert-menu" role="dialog" aria-label={insertMenuLabel}>
           <div className="relative"><Search className="absolute left-3 top-2.5 h-4 w-4 text-muted-foreground" /><input autoFocus aria-label="Search insert options" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search" onKeyDown={(event) => { if (event.key === "Escape") setMenu(false); if (event.key === "Enter" && filtered[0]) insert(filtered[0].name); }} /></div>
           {filtered.map(({ name, description, icon: Icon }) => <button type="button" key={name} onMouseDown={(event) => event.preventDefault()} onClick={() => insert(name)} className="discussion-insert-option"><span className="discussion-insert-icon"><Icon /></span><span><strong>{name}</strong><small>{description}</small></span></button>)}
           {!filtered.length && <p role="status" className="p-4 text-sm text-muted-foreground">No matching insert options.</p>}

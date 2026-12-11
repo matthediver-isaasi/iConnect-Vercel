@@ -31,6 +31,7 @@ import { Link } from "react-router-dom";
 const LABEL_COLORS = ["#ef4444", "#f97316", "#f59e0b", "#eab308", "#84cc16", "#22c55e", "#14b8a6", "#06b6d4", "#3b82f6", "#6366f1", "#8b5cf6", "#a855f7", "#ec4899", "#f43f5e", "#78716c"];
 const editableValues = (card) => ({
   title: card.title || "", description: card.description || "",
+  description_rich: card.settings?.description_rich || null,
   start_date: card.start_date?.split("T")[0] || "", due_date: card.due_date?.split("T")[0] || "",
   priority: card.priority || "none", is_complete: Boolean(card.is_complete), list_id: card.list_id,
 });
@@ -294,8 +295,17 @@ export default function CardDetailModal({
     try {
       const changes = Object.fromEntries([...dirtyFields.current].filter((key) => key !== "list_id" && key !== "is_complete")
         .map((key) => [key, ["start_date", "due_date"].includes(key) ? editedCard[key] || null : editedCard[key]]));
-      const description = await descriptionEditor.current?.prepare(editedCard.description || "");
-      if (description !== undefined && description !== (editedCard.description || "")) changes.description = description;
+      const descriptionDirty = dirtyFields.current.has("description") || dirtyFields.current.has("description_rich")
+        || descriptionEditor.current?.hasPendingImages?.();
+      if (descriptionDirty && descriptionEditor.current?.prepare) {
+        const prepared = await descriptionEditor.current.prepare(editedCard.description || "");
+        if (prepared && typeof prepared === "object") {
+          changes.description = prepared.description;
+          changes.description_rich = prepared.description_rich;
+        } else if (typeof prepared === "string") {
+          changes.description = prepared;
+        }
+      }
       if (Object.keys(changes).length) await onUpdate(changes);
       if (dirtyFields.current.has("list_id") && editedCard.list_id && editedCard.list_id !== liveCard.list_id) {
         await apiRequest("POST", `/api/projects/cards/${card.id}/move`, { list_id: editedCard.list_id, position: 0 });
@@ -410,10 +420,17 @@ export default function CardDetailModal({
                 {members.map((member) => <Button key={member.identity_id} variant="ghost" size="sm" className="h-auto w-full justify-start whitespace-normal" disabled={!cardDetails?.card || toggleAssignee.isPending} aria-pressed={assignees.some((item) => item.identity_id === member.identity_id)} onClick={() => assign({ id: member.identity_id, assigned: assignees.some((item) => item.identity_id === member.identity_id) })}>{personName(member)}{assignees.some((item) => item.identity_id === member.identity_id) && <Check className="ml-auto h-4 w-4" />}</Button>)}
               </div>}
             </div>
-            <div><Label htmlFor="card-description" className="text-sm font-semibold">Description</Label>
+            <div><Label className="text-sm font-semibold">Description</Label>
               <ProjectDescription key={`${card.id}-${open}`} ref={descriptionEditor} cardId={card.id}
-                value={canEdit ? editedCard.description : liveCard.description} onChange={value => editField("description", value)}
-                attachments={cardDetails?.attachments || liveCard.project_card_attachment || []} canEdit={canEdit} disabled={saving} />
+                value={canEdit ? editedCard.description : liveCard.description}
+                richValue={canEdit ? editedCard.description_rich : liveCard.settings?.description_rich}
+                onChange={(description, descriptionRich) => {
+                  dirtyFields.current.add("description");
+                  dirtyFields.current.add("description_rich");
+                  setEditedCard((draft) => ({ ...draft, description, description_rich: descriptionRich }));
+                }}
+                attachments={cardDetails?.attachments || liveCard.project_card_attachment || []}
+                members={members} mentionOptions={mentionOptions} canEdit={canEdit} disabled={saving} />
             </div>
             <CardChecklists
               cardId={card.id}

@@ -12,13 +12,13 @@ export function safeDiscussionLink(value) {
   } catch { return false; }
 }
 
-export function normalizeDiscussionContent({ content, richContent, attachmentIds = [], mentionIdentityIds = [] }) {
+export function normalizeDiscussionContent({ content, richContent, attachmentIds = [], mentionIdentityIds = [], allowEmpty = false }) {
   if (!Array.isArray(attachmentIds) || attachmentIds.length > 10 || attachmentIds.some(id => !discussionUuid(id))) fail('Invalid comment images');
   if (!Array.isArray(mentionIdentityIds) || mentionIdentityIds.length > 50 || mentionIdentityIds.some(id => !discussionUuid(id))) fail('Invalid mention recipients');
   const images = [...new Set(attachmentIds)];
   if (richContent == null) {
     if (typeof content !== 'string' || content.length > 20000 ||
-      (!content.replace(/[\s\u200b-\u200d\ufeff]/gu, '') && !images.length)) fail('Comment content is required');
+      (!allowEmpty && !content.replace(/[\s\u200b-\u200d\ufeff]/gu, '') && !images.length)) fail('Comment content is required');
     return { content: content.trim(), richContent: null, attachmentIds: images, mentionIdentityIds: [...new Set(mentionIdentityIds)] };
   }
   if (JSON.stringify(richContent).length > 100000 || richContent.version !== 1 || richContent.doc?.type !== 'doc') fail('Invalid rich comment document');
@@ -80,6 +80,10 @@ export function normalizeDiscussionContent({ content, richContent, attachmentIds
     : node.type === 'commentImage' ? ''
     : (node.content || []).map(text).join(['paragraph', 'heading'].includes(node.type) ? '' : '\n');
   const projection = text(doc).trim();
-  if (projection.length > 20000 || (!projection.replace(/[\s\u200b-\u200d\ufeff]/gu, '') && !images.length)) fail('Comment content is required');
+  const isEmpty = !projection.replace(/[\s\u200b-\u200d\ufeff]/gu, '') && !images.length;
+  if (projection.length > 20000 || (!allowEmpty && isEmpty)) fail('Comment content is required');
+  if (allowEmpty && isEmpty) {
+    return { content: '', richContent: null, attachmentIds: [], mentionIdentityIds: [] };
+  }
   return { content: projection, richContent: { version: 1, doc }, attachmentIds: images, mentionIdentityIds: [...recipients] };
 }
