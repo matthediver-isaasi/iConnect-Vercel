@@ -145,21 +145,20 @@ function ApplicationWorkspace({ award, tenant, canManageApplications, canModerat
               <div className="min-w-0"><h3 className="font-medium text-sm break-words">Application {application.reference || application.id}</h3>
                 <div className="flex flex-wrap gap-2 items-center mt-2"><span className="awards-status">{application.eligibility}</span>
                   {application.duplicate_flag && <span className="rounded border border-amber-200 bg-amber-50 px-2 py-1 text-xs text-amber-800">Duplicate flagged</span>}
-                  <span className="text-xs text-slate-500">Version {application.version}</span>
                 </div>
               </div>
               <div className="flex flex-wrap gap-2">{canManageApplications && <Button size="sm" variant="outline" disabled={allBusy} onClick={() => {
                 setSelected(application); setState(application.eligibility); setReason(''); setError(''); setNotice('');
               }}>Change state<span className="sr-only"> for application {application.reference || application.id}</span></Button>}
-                {canManageApplications && <Button type="button" size="sm" variant="outline" disabled={allBusy || !applicationsReady} aria-pressed={accessApplication?.id === application.id} onClick={() => {
-                  if (!leaveAccess()) return;
-                  setAccessApplication(old => old?.id === application.id ? null : { ...application });
-                  setAccessDirty(false);
-                }}>{accessApplication?.id === application.id ? 'Close applicant access' : 'External applicant access…'}<span className="sr-only"> for application {application.reference || application.id}</span></Button>}
                 {(canModerate || canApprove) && <Button size="sm" variant="outline" disabled={allBusy} onClick={() => {
                   if (moderationApplication?.id === application.id || !leaveModeration()) return;
                   setModerationApplication(application); setRoundId(''); setModerationDirty(false);
-                }}>Moderation<span className="sr-only"> for application {application.reference || application.id}</span></Button>}</div>
+                }}>Moderation<span className="sr-only"> for application {application.reference || application.id}</span></Button>}
+                {canManageApplications && <Button type="button" size="sm" variant="ghost" disabled={allBusy || !applicationsReady} aria-pressed={accessApplication?.id === application.id} onClick={() => {
+                  if (!leaveAccess()) return;
+                  setAccessApplication(old => old?.id === application.id ? null : { ...application });
+                  setAccessDirty(false);
+                }}>{accessApplication?.id === application.id ? 'Close applicant access' : 'External access'}<span className="sr-only"> for application {application.reference || application.id}</span></Button>}</div>
             </div>
             {application.eligibility_reason && <div className="mt-3 text-sm"><p className="text-xs font-medium text-slate-500 mb-1">Recorded reason</p><p className="whitespace-pre-wrap break-words">{application.eligibility_reason}</p></div>}
           </li>)}</ul> : <div className="rounded-lg border bg-slate-50 p-7"><h3 className="font-medium">No applications on this page</h3><p className="awards-help mt-1">Applications received for this competition will appear here.</p></div>}

@@ -443,3 +443,17 @@ test('judging tab collapses advanced panels, tracks 100% weight live, and starts
     assert.equal(startWrite.body.payload.reason, 'Judging started');
   } finally { await f.close(); }
 });
+
+test('progress header shows current stage, navigates to next section, and Decisions auto-selects single round', async () => {
+  const f = await fixture({ width: 1280, state: 'closed' }), { page } = f;
+  try {
+    const progress = page.getByLabel('Competition progress');
+    await expect(progress).toBeVisible();
+    await expect(progress.locator('[aria-current="step"]')).toHaveText('Closed');
+    await progress.getByRole('button', { name: 'Go to Judging', exact: true }).click();
+    await expect(page.locator('[data-award-section]:visible')).toHaveAttribute('data-award-section', 'judging');
+    await choose(page, 'decisions');
+    await expect(page.getByLabel('Assessment round', { exact: true })).toHaveValue('round-1');
+    await expect(page.getByRole('button', { name: 'Generate shortlist preview', exact: true })).toBeVisible();
+  } finally { await f.close(); }
+});

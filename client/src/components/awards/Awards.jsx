@@ -21,6 +21,7 @@ import DecisionWorkspace from './DecisionWorkspace';
 import ReportsAndHistory from './ReportsAndHistory';
 import WorkspaceSection, { WORKSPACE_SECTIONS } from './WorkspaceSection';
 import WorkspaceNavigation from './WorkspaceNavigation';
+import CompetitionProgressHeader from './CompetitionProgressHeader';
 import CertificateAdmin from './CertificateAdmin';
 import CommunicationsPanel from './CommunicationsPanel';
 import './awards.css';
@@ -236,12 +237,14 @@ function AwardsWorkspace({ tenant, canEdit, canAssign, canReviewApplications, ca
           {awardsQuery.data && <div className="p-4 flex justify-between gap-2 items-center"><Button size="icon" variant="outline" aria-label="Previous page" disabled={navigationBusy || page <= 1} onClick={() => changePage(page - 1)}><ChevronLeft className="w-4 h-4" /></Button><span className="text-xs text-slate-500">Page {page} of {pages}</span><Button size="icon" variant="outline" aria-label="Next page" disabled={navigationBusy || page >= pages} onClick={() => changePage(page + 1)}><ChevronRight className="w-4 h-4" /></Button></div>}
         </Card>
         <div className="min-w-0" data-award-competition-workspace>
-          {selection && !creating && <><div className="flex flex-wrap items-start justify-between gap-3 mb-4" role="group" aria-label="Selected competition" data-award-workspace-header>
+          {selection && !creating && <><div className="flex flex-wrap items-start justify-between gap-3 mb-3" role="group" aria-label="Selected competition" data-award-workspace-header>
             <h2 className="text-xl font-semibold break-words min-w-0">{selection.name}</h2><span className="awards-status" data-state={selection.state}>{selection.state.replaceAll('_', ' ')}</span>
-          </div><div className="flex flex-wrap justify-end gap-2 mb-2">{canEdit && <Button size="sm" variant="outline" disabled={navigationBusy} onClick={() => {
+          </div><div className="flex flex-wrap justify-end gap-2 mb-3">{canEdit && <Button size="sm" variant="outline" disabled={navigationBusy} onClick={() => {
             if (!confirmLeave()) return;
             setDuplicateSource(selection); setDuplicateName(''); setDuplicateError('');
           }}><Copy className="h-4 w-4 mr-2" />Duplicate configuration</Button>}<Button size="sm" variant="ghost" disabled={navigationBusy} onClick={reloadSelection}>Reload competition</Button></div>
+            <CompetitionProgressHeader award={selection} allowedSections={allowedSections} activeSection={activeSection} disabled={navigationBusy}
+              onNavigate={next => { if (!navigationBusy && !pending.current && allowedSections[next]) setSection(next); }} />
             <WorkspaceNavigation sections={sections} activeSection={activeSection} disabled={navigationBusy} retainedSections={retainedSections}
               onChange={next => { if (!navigationBusy && !pending.current && allowedSections[next]) setSection(next); }} />
             {retainedSections.some(id => id !== activeSection) && <p role="status" className="awards-help mt-2">Retained inputs or recovery details in: {sections.filter(item => item.id !== activeSection && retainedSections.includes(item.id)).map(item => item.label).join(', ')}.</p>}

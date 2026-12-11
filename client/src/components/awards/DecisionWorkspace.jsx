@@ -32,6 +32,11 @@ function Workspace({ award, tenant, canApprove, canPublish, canCommunicate, canE
   const callbacks = useRef({ onDirtyChange, onBusyChange });
   callbacks.current = { onDirtyChange, onBusyChange };
   const guard = usePopupUnsavedChanges({ dirty: dirty || busy });
+  useEffect(() => {
+    if (!roundId && !dirty && rounds.isSuccess && rounds.data?.length === 1) {
+      setRoundId(rounds.data[0].id);
+    }
+  }, [roundId, dirty, rounds.isSuccess, rounds.data]);
   useEffect(() => { callbacks.current.onDirtyChange?.(dirty); }, [dirty]);
   useEffect(() => { callbacks.current.onBusyChange?.(busy); }, [busy]);
   useEffect(() => () => { callbacks.current.onDirtyChange?.(false); callbacks.current.onBusyChange?.(false); }, []);
@@ -40,17 +45,16 @@ function Workspace({ award, tenant, canApprove, canPublish, canCommunicate, canE
   const round = rounds.data?.find(item => item.id === roundId);
   if (!tabs.length) return null;
   return <Card className="mt-6 min-w-0 shadow-sm">
-    <CardHeader className="border-b"><p className="awards-kicker mb-2">Reasoned decisions & release authority</p><CardTitle className="text-xl">Decisions workspace</CardTitle><p className="awards-help">Shortlist recommendations, confirmed selections, outcome approval, audience publication and recipient release are independent actions. There is no automatic hand-off.</p></CardHeader>
+    <CardHeader className="border-b"><p className="awards-kicker mb-2">Decisions & release</p><CardTitle className="text-xl">Decisions workspace</CardTitle><p className="awards-help">Shortlisting, outcome approval, audience publication, and recipient release are separate explicit steps.</p></CardHeader>
     <CardContent className="pt-5 space-y-5">
       {!['publication', 'shortlist-publication'].includes(activeTab) && <div className="rounded-lg border p-4 space-y-3">
-        <div className="flex flex-wrap items-center justify-between gap-3"><Label htmlFor="award-decision-round">Decision round (shortlist & outcome decisions)</Label><Button size="sm" variant="outline" disabled={busy || rounds.isFetching} onClick={() => {
+        <div className="flex flex-wrap items-center justify-between gap-3"><Label htmlFor="award-decision-round">Assessment round</Label><Button size="sm" variant="ghost" disabled={busy || rounds.isFetching} onClick={() => {
           if (!leave()) return;
           setRoundId(''); setContextRevision(value => value + 1); setDirty(false); rounds.refetch();
-        }}>Reload round choices</Button></div>
-        {rounds.isLoading ? <Skeleton className="h-10 w-full" /> : rounds.isError ? <p role="alert" className="text-sm text-red-800">{rounds.error.message} Retry using “Reload round choices”.</p>
-          : <select id="award-decision-round" className="awards-select" value={roundId} disabled={busy} onChange={event => { if (leave()) { setRoundId(event.target.value); setDirty(false); } }}><option value="">Choose a round</option>{roundId && !round && <option value={roundId} disabled>Selected round is no longer available ({roundId})</option>}{rounds.data?.map(item => <option key={item.id} value={item.id}>{item.name} · {item.state}</option>)}</select>}
-        {rounds.isSuccess && !rounds.data?.length && <p className="awards-help">No assessment rounds have been configured. Categories and existing publication records remain accessible below.</p>}
-        <p className="awards-help">Publication and recipient release use current approved outcomes across this award, not an inferred round selection.</p>
+        }}>Refresh rounds</Button></div>
+        {rounds.isLoading ? <Skeleton className="h-10 w-full" /> : rounds.isError ? <p role="alert" className="text-sm text-red-800">{rounds.error.message}</p>
+          : <select id="award-decision-round" className="awards-select" value={roundId} disabled={busy} onChange={event => { if (leave()) { setRoundId(event.target.value); setDirty(false); } }}><option value="">Choose a round</option>{roundId && !round && <option value={roundId} disabled>Previously selected round is unavailable</option>}{rounds.data?.map(item => <option key={item.id} value={item.id}>{item.name} · {item.state.replaceAll('_', ' ')}</option>)}</select>}
+        {rounds.isSuccess && !rounds.data?.length && <p className="awards-help">No assessment rounds have been configured yet. Categories and existing publications remain accessible below.</p>}
       </div>}
       <div className="flex flex-wrap gap-2 border-b pb-4" role="group" aria-label="Decision workspace sections">{tabs.map(([id, label]) => <Button key={id} variant={activeTab === id ? 'default' : 'outline'} size="sm" disabled={busy} aria-pressed={activeTab === id} onClick={() => { if (id !== activeTab && leave()) { setTab(id); setDirty(false); } }}>{label}</Button>)}</div>
       {activeTab === 'shortlist' && (round ? <ShortlistPanel key={`${award.id}:${roundId}:${contextRevision}`} awardId={award.id} roundId={roundId} rounds={rounds.data || []} roundsReady={rounds.isSuccess && !rounds.isFetching} canApprove={canApprove} tenant={tenant} onDirtyChange={setDirty} onBusyChange={setBusy} /> : <p className="awards-help rounded-lg border p-5">Select an available round to preview its current shortlist evidence.</p>)}

@@ -46,11 +46,11 @@ export default function CommunicationsPanel({ tenant, award, onDirtyChange, onBu
     audit();
   };
   return <Card className="mt-6 min-w-0 shadow-sm"><CardHeader className="border-b"><p className="awards-kicker">Communications</p><CardTitle className="text-xl">Authorised messages & delivery records</CardTitle></CardHeader><CardContent className="p-6 space-y-6">
-    <p className="awards-help">Choose from the existing tenant Email Templates. Configuration, recipient release, scheduling and confirmed delivery are separate. No message body editor or second template directory is introduced here.</p>
+    <p className="awards-help">Use your tenant Email Templates to configure automatic notifications or schedule authorised messages to applicants and judges.</p>
     {choicesQuery.isPending && <div role="status" aria-label="Loading complete message choices"><Skeleton className="h-12 mb-3" /><Skeleton className="h-28" /></div>}
-    {choicesQuery.isError && <div role="alert" className="space-y-3"><p className="text-sm text-red-700">{choicesQuery.error.message}</p><Button type="button" variant="outline" disabled={busy || choicesQuery.isFetching} onClick={() => choicesQuery.refetch()}>Retry complete message choices</Button></div>}
+    {choicesQuery.isError && <div role="alert" className="space-y-3"><p className="text-sm text-red-700">{choicesQuery.error.message}</p><Button type="button" variant="outline" disabled={busy || choicesQuery.isFetching} onClick={() => choicesQuery.refetch()}>Retry</Button></div>}
     {choicesQuery.data && <>
-      <div className="flex flex-wrap items-center gap-3"><p className="awards-help">{choicesQuery.data.templates.length} active email templates · {choicesQuery.data.applications.length} application references · {choicesQuery.data.appointments.length} appointments · {choicesQuery.data.certificates.length} certificate issues</p><Button type="button" size="sm" variant="outline" disabled={busy || choicesQuery.isFetching} onClick={() => choicesQuery.refetch()}>Reload choices (keep drafts)</Button></div>
+      <div className="flex flex-wrap items-center justify-between gap-3"><p className="awards-help">{choicesQuery.data.templates.length} email templates · {choicesQuery.data.applications.length} applications · {choicesQuery.data.appointments.length} judges · {choicesQuery.data.certificates.length} certificates</p><Button type="button" size="sm" variant="ghost" disabled={busy || choicesQuery.isFetching} onClick={() => choicesQuery.refetch()}>Refresh</Button></div>
       <CommunicationSettings tenant={tenant} awardId={award.id} choices={choicesQuery.data} ready={ready(choicesQuery)} disabled={scheduleBusy || deliveryBusy}
         reload={reloadSettings} onDirtyChange={setSettingsDirty} onBusyChange={setSettingsBusy} />
       {outcomesQuery.isPending && <div role="status" aria-label="Loading approved outcome choices"><Skeleton className="h-12" /></div>}

@@ -86,7 +86,7 @@ export default function OutcomePanel({ awardId, roundId, tenant, canApprove, can
   const clear = () => { setApplicationId(''); setCategoryId(''); setMethod('score'); setTarget(''); setReason(''); setOverride(false); };
   const pages = Math.max(1, Math.ceil(outcomes.length / 10));
   return <section className="space-y-5">
-    <div className="flex flex-wrap justify-between items-start gap-3"><div><h3 className="font-semibold">Outcome records</h3><p className="awards-help mt-2">Provisional, recommended and approved outcomes are separate decisions. Approval may require a different authorised actor. Nothing is published or released automatically.</p></div><Button size="sm" variant="outline" disabled={busy || categoryBusy} onClick={reload}>Reload full decision evidence</Button></div>
+    <div className="flex flex-wrap justify-between items-start gap-3"><div><h3 className="font-semibold">Outcome records</h3><p className="awards-help mt-1">Record provisional, recommended, and approved outcomes. Nothing is published or sent to recipients automatically.</p></div><Button size="sm" variant="ghost" disabled={busy || categoryBusy} onClick={reload}>Refresh</Button></div>
     {outcomesQuery.isLoading ? <Skeleton className="h-32 w-full" /> : outcomesQuery.isError ? <p role="alert" className="text-sm text-red-800">{outcomesQuery.error.message} Complete outcome history must load before commands are available.</p> : null}
     <OutcomeCategories awardId={awardId} tenant={tenant} categories={categories} outcomes={outcomes} ready={ready} canEdit={canEdit} disabled={busy}
       onSaved={async () => { const result = await outcomesQuery.refetch(); tenant.assertCurrent(); if (result.error) throw result.error; }} onDirtyChange={setCategoryDirty} onBusyChange={setCategoryBusy} />
@@ -132,10 +132,10 @@ export default function OutcomePanel({ awardId, roundId, tenant, canApprove, can
         </fieldset>
       </form>
     </>}
-    <section className="border-t pt-5"><h3 className="font-semibold mb-3">Immutable outcome history</h3>
-      {outcomes.length ? <ol className="space-y-3">{outcomes.slice((Math.min(page, pages) - 1) * 10, Math.min(page, pages) * 10).map(outcome => <li key={outcome.id}><details className="rounded-lg border p-4"><summary className="cursor-pointer text-sm font-medium break-words">{applicationRef(outcome.application_id)} · revision {outcome.revision} · {outcome.state}{latest.get(outcome.application_id)?.id === outcome.id ? ' · Current' : ''}</summary>
-        <p className="awards-help mt-3">{outcome.category_snapshot?.name || categories.find(category => category.id === outcome.category_id)?.name || outcome.category_id} · {outcome.selection_method} · {decisionScore(outcome.score_snapshot)}{outcome.is_override ? ' · Explicit override' : ''}</p><p className="text-sm whitespace-pre-wrap break-words mt-2">{outcome.reason}</p><p className="awards-help mt-2 break-all">Round: {outcome.round_id}</p>
-      </details></li>)}</ol> : <p className="awards-help">{ready ? 'No outcome revisions have been recorded.' : 'Outcome history is not yet completely loaded.'}</p>}
+    <section className="border-t pt-5"><h3 className="font-semibold mb-3">Outcome history</h3>
+      {outcomes.length ? <ol className="space-y-3">{outcomes.slice((Math.min(page, pages) - 1) * 10, Math.min(page, pages) * 10).map(outcome => <li key={outcome.id}><details className="rounded-lg border p-4"><summary className="cursor-pointer text-sm font-medium break-words">{applicationRef(outcome.application_id)} · {outcome.state}{latest.get(outcome.application_id)?.id === outcome.id ? ' · Current' : ''}</summary>
+        <p className="awards-help mt-3">{outcome.category_snapshot?.name || categories.find(category => category.id === outcome.category_id)?.name || outcome.category_id} · {outcome.selection_method} · {decisionScore(outcome.score_snapshot)}{outcome.is_override ? ' · Explicit override' : ''}</p><p className="text-sm whitespace-pre-wrap break-words mt-2">{outcome.reason}</p>
+      </details></li>)}</ol> : <p className="awards-help">{ready ? 'No outcome decisions recorded yet.' : 'Loading outcome history…'}</p>}
       {pages > 1 && <div className="flex justify-between items-center gap-2 mt-4"><Button variant="outline" size="sm" disabled={page <= 1} onClick={() => setPage(value => value - 1)}>Previous outcomes</Button><span className="awards-help">{Math.min(page, pages)} / {pages}</span><Button variant="outline" size="sm" disabled={page >= pages} onClick={() => setPage(value => value + 1)}>Next outcomes</Button></div>}
     </section>
     {blocked && <p role="alert" className="text-sm text-amber-800">Reload full decision evidence before another outcome command. Inputs are retained unless the server confirmed their save.</p>}
