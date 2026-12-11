@@ -706,3 +706,84 @@ test('missing gross or cost snapshots never fabricate canonical or legacy discou
   assert.equal(groups['complex-no-price'].attendees[0].total_cost, null);
   assert.equal(groups['complex-no-price'].groupPayment.totalAfterDiscount, null);
 });
+
+test('dedicated public PO report excludes fully cancelled standard and complex groups while keeping partially cancelled groups and leaving full report unchanged', async () => {
+  const poContext = email => ({ classification: 'public_non_member', details: { email } });
+  const fixtures = {
+    event: [{ id: 'simple', tenant_id: 'tenant', title: 'Simple Event', status: 'published' }],
+    complex_event: [{ id: 'complex', tenant_id: 'tenant', title: 'Complex Event', status: 'published' }],
+    booking: [
+      { id: 's-single-cancelled', event_id: 'simple', tenant_id: 'tenant', status: 'Cancelled',
+        booking_reference: 'S-C1', booking_group_reference: 'S-C1', payment_method: 'public_invoice_po',
+        attendee_email: 'cancelled-single@example.invalid', ticket_price: 50, total_cost: 50,
+        purchaser_context: poContext('cancelled-buyer@example.invalid') },
+      { id: 's-all-cancelled-1', event_id: 'simple', tenant_id: 'tenant', status: 'cancelled',
+        booking_reference: 'S-AC1', booking_group_reference: 'S-ALL-CANCELLED', payment_method: 'public_invoice_po',
+        attendee_email: 'ac1@example.invalid', ticket_price: 50, total_cost: 50,
+        purchaser_context: poContext('all-cancelled-buyer@example.invalid') },
+      { id: 's-all-cancelled-2', event_id: 'simple', tenant_id: 'tenant', status: 'CANCELLED',
+        booking_reference: 'S-AC2', booking_group_reference: 'S-ALL-CANCELLED', payment_method: 'public_invoice_po',
+        attendee_email: 'ac2@example.invalid', ticket_price: 50, total_cost: 50,
+        purchaser_context: poContext('all-cancelled-buyer@example.invalid') },
+      { id: 's-partial-active', event_id: 'simple', tenant_id: 'tenant', status: 'confirmed',
+        booking_reference: 'S-P1', booking_group_reference: 'S-PARTIAL', payment_method: 'public_invoice_po',
+        attendee_email: 'sp1@example.invalid', ticket_price: 50, total_cost: 50,
+        purchaser_context: poContext('partial-buyer@example.invalid') },
+      { id: 's-partial-cancelled', event_id: 'simple', tenant_id: 'tenant', status: 'cancelled',
+        booking_reference: 'S-P2', booking_group_reference: 'S-PARTIAL', payment_method: 'public_invoice_po',
+        attendee_email: 'sp2@example.invalid', ticket_price: 50, total_cost: 50,
+        purchaser_context: poContext('partial-buyer@example.invalid') },
+      { id: 's-active', event_id: 'simple', tenant_id: 'tenant', status: 'confirmed',
+        booking_reference: 'S-OK', booking_group_reference: 'S-OK', payment_method: 'public_invoice_po',
+        attendee_email: 'sok@example.invalid', ticket_price: 50, total_cost: 50,
+        purchaser_context: poContext('active-buyer@example.invalid') },
+    ],
+    complex_event_booking: [
+      { id: 'c-single-cancelled', event_id: 'complex', tenant_id: 'tenant', status: 'cancelled',
+        booking_reference: 'C-C1', booking_group_reference: 'C-C1', payment_method: 'public_invoice_po',
+        attendee_email: 'c-cancelled@example.invalid', ticket_price: 75, total_paid: 0,
+        purchaser_context: poContext('c-cancelled-buyer@example.invalid') },
+      { id: 'c-all-cancelled-1', event_id: 'complex', tenant_id: 'tenant', status: 'cancelled',
+        booking_reference: 'C-AC1', booking_group_reference: 'C-ALL-CANCELLED', payment_method: 'public_invoice_po',
+        attendee_email: 'cac1@example.invalid', ticket_price: 75, total_paid: 0,
+        purchaser_context: poContext('c-all-cancelled-buyer@example.invalid') },
+      { id: 'c-all-cancelled-2', event_id: 'complex', tenant_id: 'tenant', status: 'cancelled',
+        booking_reference: 'C-AC2', booking_group_reference: 'C-ALL-CANCELLED', payment_method: 'public_invoice_po',
+        attendee_email: 'cac2@example.invalid', ticket_price: 75, total_paid: 0,
+        purchaser_context: poContext('c-all-cancelled-buyer@example.invalid') },
+      { id: 'c-partial-active', event_id: 'complex', tenant_id: 'tenant', status: 'confirmed',
+        booking_reference: 'C-P1', booking_group_reference: 'C-PARTIAL', payment_method: 'public_invoice_po',
+        attendee_email: 'cp1@example.invalid', ticket_price: 75, total_paid: 0,
+        purchaser_context: poContext('c-partial-buyer@example.invalid') },
+      { id: 'c-partial-cancelled', event_id: 'complex', tenant_id: 'tenant', status: 'cancelled',
+        booking_reference: 'C-P2', booking_group_reference: 'C-PARTIAL', payment_method: 'public_invoice_po',
+        attendee_email: 'cp2@example.invalid', ticket_price: 75, total_paid: 0,
+        purchaser_context: poContext('c-partial-buyer@example.invalid') },
+    ],
+    form: [{ id: 'f-simple', tenant_id: 'tenant', name: 'Simple Form', is_event_related: true, related_event_id: 'simple', fields: [] }],
+    form_submission: [
+      { id: 'sub-cancelled', tenant_id: 'tenant', form_id: 'f-simple', submitted_by_email: 'cancelled-buyer@example.invalid', submission_data: {} },
+      { id: 'sub-partial', tenant_id: 'tenant', form_id: 'f-simple', submitted_by_email: 'partial-buyer@example.invalid', submission_data: {} },
+      { id: 'sub-active', tenant_id: 'tenant', form_id: 'f-simple', submitted_by_email: 'active-buyer@example.invalid', submission_data: {} },
+    ],
+  };
+
+  const poReport = await runRoute({ ...adminContext, roleId: 'role' }, false, true, { publicPoOnly: true, fixtures });
+  assert.equal(poReport.code, 200);
+  assert.deepEqual(poReport.body.bookingGroups.map(g => g.groupRef).sort(), ['C-PARTIAL', 'S-OK', 'S-PARTIAL']);
+  assert.equal(poReport.body.summary.totalGroups, 3);
+  assert.equal(poReport.body.summary.totalBookings, 5);
+  assert.deepEqual(poReport.body.formSubmissions.map(s => s.id).sort(), ['sub-active', 'sub-partial']);
+  const sPartial = poReport.body.bookingGroups.find(g => g.groupRef === 'S-PARTIAL');
+  assert.deepEqual(sPartial.attendees.map(a => a.status).sort(), ['cancelled', 'confirmed']);
+  const cPartial = poReport.body.bookingGroups.find(g => g.groupRef === 'C-PARTIAL');
+  assert.deepEqual(cPartial.attendees.map(a => a.status).sort(), ['cancelled', 'confirmed']);
+
+  const fullReport = await runRoute(adminContext, true, true, { fixtures, query: { generate: 'true' } });
+  assert.equal(fullReport.code, 200);
+  assert.deepEqual(fullReport.body.bookingGroups.map(g => g.groupRef).sort(), [
+    'C-ALL-CANCELLED', 'C-C1', 'C-PARTIAL', 'S-ALL-CANCELLED', 'S-C1', 'S-OK', 'S-PARTIAL',
+  ]);
+  assert.equal(fullReport.body.summary.totalGroups, 7);
+  assert.equal(fullReport.body.summary.totalBookings, 11);
+});

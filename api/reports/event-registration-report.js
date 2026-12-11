@@ -850,6 +850,10 @@ export default async function handler(req, res, publicPoOnly = false) {
       // Resolve identities against complete groups before any financial aggregation.
       // Literal in-memory matching never interpolates user text into PostgREST syntax.
       for (const [key, members] of groupMap) {
+        if (publicPoOnly && members.every(b => String(b.status || '').trim().toLowerCase() === 'cancelled')) {
+          groupMap.delete(key);
+          continue;
+        }
         if (!registrationGroupMatches({
           attendees: members,
           booker: groupBookerInfo.get(key),

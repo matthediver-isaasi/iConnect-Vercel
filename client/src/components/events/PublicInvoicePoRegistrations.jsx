@@ -34,19 +34,32 @@ function Details({ entries }) {
   </dl>;
 }
 
+function hasActiveAttendee(group) {
+  return Array.isArray(group?.attendees)
+    && group.attendees.some(attendee => String(attendee?.status || '').trim().toLowerCase() !== 'cancelled');
+}
+
 export default function PublicInvoicePoRegistrations({ groups = [], allGroups = groups, organizations = {}, renderFormAnswers = () => null, canCreateGuestMember = false, onCreateMember, canManageInvoice = true, tenantId, viewerId }) {
   const [page, setPage] = useState(1);
   const [selected, setSelected] = useState(null);
   const [billingOpen, setBillingOpen] = useState(false);
-  const matching = groups.filter(group => group.isPublicInvoicePo || group.isNonMemberBooking);
+  const matching = groups.filter(group => (group.isPublicInvoicePo || group.isNonMemberBooking) && hasActiveAttendee(group));
   const pages = Math.max(1, Math.ceil(matching.length / PAGE_SIZE));
   useEffect(() => { setPage(1); }, [groups]);
   useEffect(() => {
-    // Report refreshes after account creation must not close the billing panel.
-    setSelected(previous => previous ? allGroups.find(group => group.eventId === previous.eventId
-      && group.bookingSource === previous.bookingSource
-      && (previous.groupRef ? group.groupRef === previous.groupRef : group.attendees.some(attendee => attendee.id === previous.attendees[0]?.id))) || previous : null);
+    // Report refreshes after account creation must not close the billing panel,
+    // but a booking that refreshes to fully cancelled (or disappears) closes cleanly.
+    setSelected(previous => {
+      if (!previous) return null;
+      const refreshed = allGroups.find(group => group.eventId === previous.eventId
+        && group.bookingSource === previous.bookingSource
+        && (previous.groupRef ? group.groupRef === previous.groupRef : group.attendees.some(attendee => attendee.id === previous.attendees[0]?.id)));
+      return refreshed && hasActiveAttendee(refreshed) ? refreshed : null;
+    });
   }, [allGroups]);
+  useEffect(() => {
+    if (!selected) setBillingOpen(false);
+  }, [selected]);
   const openDetails = (group, invoice = false) => {
     // Filters may hide individual attendees. Both entry points use the complete booking.
     setSelected(allGroups.find(g => g.eventId === group.eventId && g.bookingSource === group.bookingSource

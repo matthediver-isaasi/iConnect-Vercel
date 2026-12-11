@@ -120,3 +120,51 @@ test("ordinary details is lazy and invoice permission hides both entry points", 
     } finally { await view.close(); }
   }
 });
+
+test("hides fully cancelled groups from list and count while retaining active and partially cancelled groups", async () => {
+  const host = document.createElement("div");
+  document.body.append(host);
+  const root = createRoot(host);
+  const makeGroup = (id, name, statuses, flags = { isPublicInvoicePo: true }) => ({
+    eventId: "event-a", eventTitle: "Annual Assembly", bookingSource: "booking",
+    ...flags, groupRef: `ref-${id}`, groupPayment: { purchaseOrderNumber: `PO-${id}` },
+    publicInvoicePurchaser: { first_name: name, last_name: "Buyer", email: `${id}@example.test` },
+    attendees: statuses.map((status, idx) => ({
+      id: `${id}-${idx}`, attendee_first_name: `${name}${idx + 1}`, attendee_email: `${id}-${idx}@example.test`, status,
+    })),
+  });
+  const activeSingle = makeGroup("active", "Active", ["confirmed"]);
+  const partialGroup = makeGroup("partial", "Partial", ["confirmed", "cancelled"]);
+  const cancelledSingle = makeGroup("single-cancelled", "GoneSingle", ["Cancelled"]);
+  const cancelledAll = makeGroup("all-cancelled", "GoneGroup", ["cancelled", "CANCELLED"], { isNonMemberBooking: true });
+  const allGroups = [activeSingle, partialGroup, cancelledSingle, cancelledAll];
+  try {
+    await act(async () => root.render(h(Registrations, { groups: allGroups, allGroups, tenantId: "tenant-a", viewerId: "viewer-a" })));
+    assert.ok(host.textContent.includes("Active Buyer"));
+    assert.ok(host.textContent.includes("Partial Buyer"));
+    assert.ok(!host.textContent.includes("GoneSingle Buyer"));
+    assert.ok(!host.textContent.includes("GoneGroup Buyer"));
+    assert.ok(host.textContent.includes("2 registrations · Page 1 of 1"));
+
+    await click([...host.querySelectorAll("button")].find(node => node.textContent.includes("Partial Buyer")));
+    const dialog = document.querySelector('[role="dialog"]');
+    assert.ok(dialog);
+    assert.ok(dialog.textContent.includes("Partial1"));
+    assert.ok(dialog.textContent.includes("Partial2"));
+    assert.ok(dialog.textContent.includes("confirmed"));
+    assert.ok(dialog.textContent.includes("cancelled"));
+
+    // Refreshing the open group to fully cancelled closes the dialog cleanly.
+    const refreshedGroups = [
+      activeSingle,
+      { ...partialGroup, attendees: partialGroup.attendees.map(a => ({ ...a, status: "cancelled" })) },
+    ];
+    await act(async () => root.render(h(Registrations, { groups: refreshedGroups, allGroups: refreshedGroups, tenantId: "tenant-a", viewerId: "viewer-a" })));
+    assert.equal(document.querySelector('[role="dialog"]'), null, "dialog closes when refreshed group becomes fully cancelled");
+    assert.ok(host.textContent.includes("1 registrations · Page 1 of 1"));
+    assert.ok(!host.textContent.includes("Partial Buyer"));
+  } finally {
+    await act(async () => root.unmount());
+    host.remove();
+  }
+});
