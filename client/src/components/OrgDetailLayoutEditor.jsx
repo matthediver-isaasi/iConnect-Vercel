@@ -24,6 +24,7 @@ import {
   DEFAULT_ORGANISATION_RELATIONSHIP_DISPLAY_MODE,
   normalizeOrganisationRelationshipDisplayMode,
 } from "@/hooks/useOrgDetailLayout";
+import { clampCardFieldsToColumns } from "@/lib/layoutColumns";
 import { toast } from "sonner";
 
 function generateId() {
@@ -61,7 +62,12 @@ export default function OrgDetailLayoutEditor({
 
   useEffect(() => {
     if (layout) {
-      setEditedLayout(JSON.parse(JSON.stringify(layout)));
+      const cloned = JSON.parse(JSON.stringify(layout));
+      setEditedLayout(
+        Array.isArray(cloned.cards)
+          ? { ...cloned, cards: cloned.cards.map(card => clampCardFieldsToColumns(card)) }
+          : cloned
+      );
     }
   }, [layout]);
 
@@ -231,9 +237,13 @@ export default function OrgDetailLayoutEditor({
   const updateCard = (cardId, updates) => {
     setEditedLayout({
       ...editedLayout,
-      cards: editedLayout.cards.map(c => 
-        c.id === cardId ? { ...c, ...updates } : c
-      )
+      cards: editedLayout.cards.map(c => {
+        if (c.id !== cardId) return c;
+        const nextCard = { ...c, ...updates };
+        return updates.columns !== undefined
+          ? clampCardFieldsToColumns(nextCard, updates.columns)
+          : nextCard;
+      })
     });
   };
 

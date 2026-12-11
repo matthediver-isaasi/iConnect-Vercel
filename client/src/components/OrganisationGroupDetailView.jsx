@@ -21,6 +21,7 @@ import {
 import { toast } from "sonner";
 import { useRealtimeSubscription } from "@/hooks/useRealtimeSubscription";
 import { useGroupDetailLayout, mergeGroupLayoutWithCustomFields, GROUP_CORE_FIELDS } from "@/hooks/useGroupDetailLayout";
+import { groupCardFieldsByColumn } from "@/lib/layoutColumns";
 import { useGroupFieldVisibilityRules, evaluateVisibilityRules } from "@/hooks/useGroupFieldVisibilityRules";
 import { useDateFormat } from "@/hooks/useDateFormat";
 import { COUNTRIES } from "@/data/countries";
@@ -500,10 +501,12 @@ export default function OrganisationGroupDetailView({ group, orgs = EMPTY_ARR, o
   };
 
   const renderLayoutCard = (card) => {
-    if (card.fields.length === 0) return null;
+    if (!Array.isArray(card.fields) || card.fields.length === 0) return null;
     if (hiddenCards.has(card.id)) return null;
 
-    const gridCols = card.columns === 1 ? 'grid-cols-1' : card.columns === 2 ? 'grid-cols-1 md:grid-cols-2' : 'grid-cols-1 md:grid-cols-3';
+    const columnBuckets = groupCardFieldsByColumn(card);
+    const columnCount = columnBuckets.length;
+    const gridCols = columnCount === 1 ? 'grid-cols-1' : columnCount === 2 ? 'grid-cols-1 md:grid-cols-2' : 'grid-cols-1 md:grid-cols-3';
     const isCardLocked = lockedCards.has(card.id);
     const isCollapsed = collapsedSections[card.id];
 
@@ -549,8 +552,16 @@ export default function OrganisationGroupDetailView({ group, orgs = EMPTY_ARR, o
         </CardHeader>
         {!isCollapsed && (
           <CardContent>
-            <div className={`grid ${gridCols} gap-4`}>
-              {card.fields.map(renderField)}
+            <div className={`grid ${gridCols} gap-4`} data-testid={`group-card-grid-${card.id}`}>
+              {columnBuckets.map((colFields, colIndex) => (
+                <div
+                  key={colIndex}
+                  className="space-y-4"
+                  data-testid={`group-card-${card.id}-col-${colIndex}`}
+                >
+                  {colFields.map(renderField)}
+                </div>
+              ))}
             </div>
           </CardContent>
         )}

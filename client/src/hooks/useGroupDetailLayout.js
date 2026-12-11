@@ -1,6 +1,19 @@
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { base44 } from "@/api/base44Client";
 import { INVOICING_CORE_FIELDS, DEFAULT_INVOICING_CARD } from "@/lib/invoicingAddressFields";
+import {
+  clampCardFieldsToColumns,
+  groupCardFieldsByColumn,
+  normalizeCardColumns,
+  resolveFieldColumnIndex,
+} from "@/lib/layoutColumns";
+
+export {
+  clampCardFieldsToColumns,
+  groupCardFieldsByColumn,
+  normalizeCardColumns,
+  resolveFieldColumnIndex,
+};
 
 // Task #3601: organisation-group record layout, mirroring useOrgDetailLayout
 // under its own SystemSettings key.
@@ -29,18 +42,12 @@ const DEFAULT_LAYOUT = {
   ]
 };
 
-function migrateLayoutWithColumnIndex(layout) {
-  if (!layout || !layout.cards) return DEFAULT_LAYOUT;
+export function migrateLayoutWithColumnIndex(layout) {
+  if (!layout || !Array.isArray(layout.cards)) return DEFAULT_LAYOUT;
 
   return {
     ...layout,
-    cards: layout.cards.map(card => ({
-      ...card,
-      fields: card.fields.map((field, idx) => ({
-        ...field,
-        columnIndex: field.columnIndex !== undefined ? field.columnIndex : (idx % card.columns)
-      }))
-    }))
+    cards: layout.cards.map(card => clampCardFieldsToColumns(card))
   };
 }
 
@@ -140,6 +147,7 @@ export function mergeGroupLayoutWithCustomFields(layout, customFields) {
 
   const cardIndex = updatedCards.findIndex(c => c.id === customCard.id);
   const existingFieldCount = customCard.fields.length;
+  const columnCount = normalizeCardColumns(customCard.columns);
   updatedCards[cardIndex] = {
     ...customCard,
     fields: [
@@ -148,7 +156,7 @@ export function mergeGroupLayoutWithCustomFields(layout, customFields) {
         id: `custom:${cf.id}`,
         type: 'custom',
         fieldId: cf.id,
-        columnIndex: (existingFieldCount + idx) % customCard.columns
+        columnIndex: (existingFieldCount + idx) % columnCount
       }))
     ]
   };

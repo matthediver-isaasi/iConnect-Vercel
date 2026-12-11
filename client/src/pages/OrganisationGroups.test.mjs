@@ -5,6 +5,13 @@ import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { build } from "esbuild";
 
+import {
+  clampCardFieldsToColumns,
+  groupCardFieldsByColumn,
+  normalizeCardColumns,
+  resolveFieldColumnIndex,
+} from "../lib/layoutColumns.js";
+
 // Exercise the page's actual query function with the real admin helper and SDK.
 // All HTTP is replaced locally: these tests never contact an application or DB.
 const source = await readFile(new URL("./OrganisationGroups.jsx", import.meta.url), "utf8");
@@ -120,4 +127,140 @@ test("Organisation Groups dialog, detail view, schema, and migration expose core
   assert.ok(schema.properties?.invoicing_email, "OrganizationGroup schema must declare invoicing_email");
   const migration = await readFile(resolve("supabase/migrations/202801050001_organization_group_invoicing_email.sql"), "utf8");
   assert.match(migration, /ALTER TABLE public\.organization_group[\s\S]*ADD COLUMN IF NOT EXISTS invoicing_email text/i);
+});
+
+test("groupCardFieldsByColumn places fields in exact columns and vertical order for 1, 2, and 3 columns", () => {
+  const oneCol = groupCardFieldsByColumn({
+    id: "card-1",
+    columns: 1,
+    fields: [
+      { id: "core:name", columnIndex: 0 },
+      { id: "core:description", columnIndex: 0 },
+    ],
+  });
+  assert.equal(oneCol.length, 1);
+  assert.deepEqual(oneCol[0].map(f => f.id), ["core:name", "core:description"]);
+
+  // Uneven 2-column card: 3 fields stacked in col 0, 1 field in col 1.
+  const twoColUneven = groupCardFieldsByColumn({
+    id: "card-2",
+    columns: 2,
+    fields: [
+      { id: "f1", columnIndex: 0 },
+      { id: "f2", columnIndex: 0 },
+      { id: "f3", columnIndex: 0 },
+      { id: "f4", columnIndex: 1 },
+    ],
+  });
+  assert.equal(twoColUneven.length, 2);
+  assert.deepEqual(twoColUneven[0].map(f => f.id), ["f1", "f2", "f3"]);
+  assert.deepEqual(twoColUneven[1].map(f => f.id), ["f4"]);
+
+  // 3-column card with an empty middle column preserves column 2 placement.
+  const threeColWithEmpty = groupCardFieldsByColumn({
+    id: "card-3",
+    columns: 3,
+    fields: [
+      { id: "left-1", columnIndex: 0 },
+      { id: "right-1", columnIndex: 2 },
+      { id: "left-2", columnIndex: 0 },
+      { id: "right-2", columnIndex: 2 },
+    ],
+  });
+  assert.equal(threeColWithEmpty.length, 3);
+  assert.deepEqual(threeColWithEmpty[0].map(f => f.id), ["left-1", "left-2"]);
+  assert.deepEqual(threeColWithEmpty[1].map(f => f.id), []);
+  assert.deepEqual(threeColWithEmpty[2].map(f => f.id), ["right-1", "right-2"]);
+});
+
+test("groupCardFieldsByColumn falls back to modulo distribution when columnIndex is missing", () => {
+  const buckets = groupCardFieldsByColumn({
+    id: "legacy-card",
+    columns: 3,
+    fields: [
+      { id: "a" },
+      { id: "b" },
+      { id: "c" },
+      { id: "d" },
+      { id: "e" },
+    ],
+  });
+  assert.deepEqual(buckets[0].map(f => f.id), ["a", "d"]);
+  assert.deepEqual(buckets[1].map(f => f.id), ["b", "e"]);
+  assert.deepEqual(buckets[2].map(f => f.id), ["c"]);
+});
+
+test("out-of-range columnIndex values clamp safely on render and when reducing card columns", () => {
+  assert.equal(normalizeCardColumns(undefined), 1);
+  assert.equal(normalizeCardColumns(0), 1);
+  assert.equal(normalizeCardColumns(-2), 1);
+  assert.equal(normalizeCardColumns("2"), 2);
+  assert.equal(normalizeCardColumns(5), 3);
+
+  assert.equal(resolveFieldColumnIndex({ columnIndex: 2 }, 0, 2), 1);
+  assert.equal(resolveFieldColumnIndex({ columnIndex: -1 }, 0, 2), 0);
+
+  const cardWithStrandedFields = {
+    id: "card-stranded",
+    title: "Details",
+    columns: 2,
+    fields: [
+      { id: "f0", columnIndex: 0 },
+      { id: "f1", columnIndex: 1 },
+      { id: "f2", columnIndex: 2 },
+      { id: "fneg", columnIndex: -1 },
+    ],
+  };
+
+  // Rendering a previously saved layout with out-of-range columnIndex keeps every field visible.
+  const buckets = groupCardFieldsByColumn(cardWithStrandedFields);
+  assert.equal(buckets.length, 2);
+  assert.deepEqual(buckets[0].map(f => f.id), ["f0", "fneg"]);
+  assert.deepEqual(buckets[1].map(f => f.id), ["f1", "f2"]);
+
+  // Reducing a 3-column card to 2 columns clamps column 2 fields into column 1.
+  const threeColCard = {
+    id: "card-shrink",
+    title: "Shrink",
+    columns: 3,
+    fields: [
+      { id: "a", columnIndex: 0 },
+      { id: "b", columnIndex: 1 },
+      { id: "c", columnIndex: 2 },
+    ],
+  };
+  const shrunkToTwo = clampCardFieldsToColumns(threeColCard, 2);
+  assert.equal(shrunkToTwo.columns, 2);
+  assert.deepEqual(shrunkToTwo.fields.map(f => [f.id, f.columnIndex]), [
+    ["a", 0],
+    ["b", 1],
+    ["c", 1],
+  ]);
+
+  const shrunkToOne = clampCardFieldsToColumns(shrunkToTwo, 1);
+  assert.equal(shrunkToOne.columns, 1);
+  assert.deepEqual(shrunkToOne.fields.map(f => [f.id, f.columnIndex]), [
+    ["a", 0],
+    ["b", 0],
+    ["c", 0],
+  ]);
+});
+
+test("OrganisationGroupDetailView, useGroupDetailLayout, and OrgDetailLayoutEditor wire column bucketing and clamping", async () => {
+  const hookSource = await readFile(new URL("../hooks/useGroupDetailLayout.js", import.meta.url), "utf8");
+  const editorSource = await readFile(new URL("../components/OrgDetailLayoutEditor.jsx", import.meta.url), "utf8");
+
+  // Group detail view renders per-column containers using groupCardFieldsByColumn while preserving hidden/locked checks.
+  assert.match(detailSource, /const columnBuckets = groupCardFieldsByColumn\(card\);/);
+  assert.match(detailSource, /columnBuckets\.map\(\(colFields, colIndex\) =>/);
+  assert.match(detailSource, /colFields\.map\(renderField\)/);
+  assert.match(detailSource, /if \(hiddenCards\.has\(card\.id\)\) return null;/);
+  assert.match(detailSource, /if \(hiddenFields\.has\(field\.id\)\) return null;/);
+  assert.match(detailSource, /const isFieldLocked = isCardLocked \|\| lockedFields\.has\(field\.id\);/);
+
+  // Hook clamps saved layouts on load.
+  assert.match(hookSource, /migrateLayoutWithColumnIndex[\s\S]*clampCardFieldsToColumns\(card\)/);
+
+  // Shared layout editor clamps field columnIndex when column count changes.
+  assert.match(editorSource, /updates\.columns !== undefined[\s\S]*clampCardFieldsToColumns\(nextCard, updates\.columns\)/);
 });
