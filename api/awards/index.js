@@ -56,6 +56,11 @@ export default async function handler(req, res, dependencies = {}) {
       || JSON.stringify(payload).length > 50000) {
       return res.status(400).json({ error: 'Invalid award command' });
     }
+    const effectivePayload = command === 'transition'
+      && typeof payload.state === 'string' && payload.state.trim()
+      && (typeof payload.reason !== 'string' || !payload.reason.trim())
+      ? { ...payload, reason: `Stage changed to ${payload.state.trim().replaceAll('_', ' ')}` }
+      : payload;
     const { data, error } = command === 'duplicate' ? await database.rpc('awards_duplicate', {
       p_tenant:context.tenantId,p_source:id,p_expected_version:version,
       p_actor_kind:context.memberId?'member':'tenant_user',p_actor:context.memberId||context.tenantUserId,p_name:payload.name,
@@ -64,7 +69,7 @@ export default async function handler(req, res, dependencies = {}) {
       p_actor_kind: context.memberId ? 'member' : 'tenant_user',
       p_actor: context.memberId || context.tenantUserId,
       p_command: command, p_id: command === 'create' ? null : id,
-      p_expected_version: command === 'create' ? null : version, p_payload: payload,
+      p_expected_version: command === 'create' ? null : version, p_payload: effectivePayload,
     });
     if (error) throw error;
     return res.status(command === 'create' ? 201 : 200).json({ award: data });

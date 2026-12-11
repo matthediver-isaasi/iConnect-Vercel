@@ -69,12 +69,11 @@ export default function ProgrammeManager({ tenant, canEdit, programmesQuery, onD
     } catch (failure) { if (alive.current) setError(failure.message || 'Unable to save programme.'); }
     finally { pending.current = false; if (alive.current) setBusy(false); }
   };
-  return <Card className="shadow-sm">
-    <CardContent className="p-0">
+  return <div className="rounded-lg border bg-white/70">
       <details className="group">
-        <summary className="cursor-pointer px-5 py-4 text-sm font-semibold">Programmes <span className="font-normal text-slate-500 ml-2">{programmesQuery.isSuccess ? `${programmes.length} total` : 'Manage competition groupings'}</span></summary>
-        <div className="px-5 pb-5 border-t pt-4 space-y-4">
-          <div className="flex flex-wrap justify-between items-start gap-3"><p className="awards-help max-w-xl">Group competitions by programme. Archiving a programme retains its competitions and can be reversed.</p><div className="flex flex-wrap gap-2"><Button size="sm" variant="outline" disabled={busy || programmesQuery.isFetching} onClick={() => programmesQuery.refetch()}>Refresh programmes</Button>{canEdit && <Button size="sm" variant="outline" disabled={busy || !programmesQuery.isSuccess} onClick={() => edit(null)}><Plus className="h-4 w-4 mr-2" />New programme</Button>}</div></div>
+        <summary className="cursor-pointer px-4 py-3 text-sm font-medium text-slate-700 hover:text-slate-900">Programmes <span className="font-normal text-slate-500 ml-2">{programmesQuery.isSuccess ? (programmes.length ? `${programmes.length} total` : 'Optional grouping') : 'Manage competition groupings'}</span></summary>
+        <div className="px-4 pb-4 border-t pt-4 space-y-4">
+          <div className="flex flex-wrap justify-between items-start gap-3"><p className="awards-help max-w-xl">Group related competitions under a programme. Competitions work fine without one.</p><div className="flex flex-wrap gap-2"><Button size="sm" variant="outline" disabled={busy || programmesQuery.isFetching} onClick={() => programmesQuery.refetch()}>Refresh</Button>{canEdit && <Button size="sm" variant="outline" disabled={busy || !programmesQuery.isSuccess} onClick={() => edit(null)}><Plus className="h-4 w-4 mr-2" />New programme</Button>}</div></div>
           {programmesQuery.isLoading ? <Skeleton className="h-16 w-full" /> : programmesQuery.isError ? <div role="alert" className="text-sm text-red-800">{programmesQuery.error.message}<Button size="sm" variant="outline" className="ml-3" onClick={() => programmesQuery.refetch()}>Retry full programme list</Button></div>
             : !programmes.length ? <p className="awards-help rounded-lg border p-4">No programmes have been created. Competitions can also remain ungrouped.</p>
               : <ul className="divide-y">{programmes.slice((currentPage - 1) * 5, currentPage * 5).map(programme => <li key={programme.id} className="py-3 first:pt-0 flex flex-wrap justify-between items-start gap-3">
@@ -114,6 +113,5 @@ export default function ProgrammeManager({ tenant, canEdit, programmesQuery, onD
           </form>
         </DialogContent>
       </Dialog>
-    </CardContent>
-  </Card>;
+  </div>;
 }

@@ -20,8 +20,11 @@ before(async () => {
       function Fixture() {
         const [award,setAward]=useState(initial),[dirty,setDirty]=useState(false);
         return <main style={{maxWidth:900,margin:'auto',padding:16}}>
-          <AwardEditor award={award} creating={false} canEdit={!location.search.includes('readonly')} busy={false}
-            onDirtyChange={setDirty} formsQuery={{data:location.search.includes('open')?[]:[{id:'form',name:'Research application',slug:'research-application'},{id:'second',name:'Alternative application',slug:'alternative-application'}]}}
+          <AwardEditor award={award} creating={location.search.includes('create')} canEdit={!location.search.includes('readonly')} busy={false}
+            onDirtyChange={setDirty} formsQuery={{data:location.search.includes('open')?[]:[
+              {id:'form',name:'Research application',slug:'research-application',fields:[{id:'f1',label:'Abstract',type:'textarea'},{id:'f2',label:'Institution',type:'text'}]},
+              {id:'second',name:'Alternative application',slug:'alternative-application',fields:[{id:'a1',label:'Summary',type:'textarea'},{id:'a2',label:'Category',type:'select'}]}
+            ]}}
             onCommand={async(command,previous,payload)=>{
               if(location.search.includes('conflict')) throw new Error('Award changed; reload before continuing');
               window.commands=[...(window.commands||[]),{command,version:previous.version,payload}];
@@ -144,5 +147,46 @@ test('read-only and stale-version error preserve configuration',async()=>{
     await page.getByRole('alert').filter({hasText:'Award changed; reload before continuing'}).waitFor();
     assert.equal(await page.locator('#award-name').inputValue(),'Unsaved change');
     assert.equal(await page.getByTestId('dirty').textContent(),'true');
+  }finally{await page.close();}
+});
+test('Select all / Clear all toggle judge-visible fields and routine open transition needs no mandatory reason',async()=>{
+  const page=await browser.newPage();
+  page.on('pageerror',error=>console.error(error.message));
+  page.setDefaultTimeout(5000);
+  page.on('dialog',dialog=>dialog.accept());
+  try{
+    await page.goto(origin);
+    await page.locator('#award-form').selectOption('second');
+    await page.getByRole('button',{name:'Select all',exact:true}).click();
+    await page.getByText('2 of 2 selected',{exact:true}).waitFor();
+    await page.getByRole('button',{name:'Clear all',exact:true}).click();
+    await page.getByText('0 of 2 selected',{exact:true}).waitFor();
+    await page.getByRole('button',{name:'Select all',exact:true}).click();
+    await page.getByRole('button',{name:'Bind selected form',exact:true}).click();
+    await page.getByText('Application form bound.',{exact:true}).waitFor();
+    const bindCmd=(await page.evaluate(()=>window.commands)).find(c=>c.command==='bind_form');
+    assert.deepEqual(bindCmd.payload.review_field_ids,['a1','a2']);
+
+    await page.getByRole('button',{name:'Open applications',exact:true}).click();
+    await page.getByRole('dialog').getByRole('button',{name:'Open applications',exact:true}).click();
+    await page.getByText('Competition stage updated.',{exact:true}).waitFor();
+    const transitionCmd=(await page.evaluate(()=>window.commands)).find(c=>c.command==='transition');
+    assert.equal(transitionCmd.payload.state,'open');
+    assert.equal(transitionCmd.payload.reason,'Stage changed to open');
+  }finally{await page.close();}
+});
+test('creating a competition exposes application window immediately and defaults retention to 365 days',async()=>{
+  const page=await browser.newPage();
+  page.on('pageerror',error=>console.error(error.message));
+  page.setDefaultTimeout(5000);
+  try{
+    await page.goto(`${origin}?create`);
+    await page.locator('#award-name').fill('Annual Innovation Award');
+    await page.getByRole('button',{name:'Create draft',exact:true}).click();
+    await page.getByText('Draft created.',{exact:true}).waitFor();
+    const cmd=(await page.evaluate(()=>window.commands))[0];
+    assert.equal(cmd.command,'create');
+    assert.equal(cmd.payload.name,'Annual Innovation Award');
+    assert.equal(cmd.payload.retention_policy.retention_days,365);
   }finally{await page.close();}
 });

@@ -87,3 +87,20 @@ test('stale versions return conflict; missing installation is explicit', async (
   assert.equal(missing.statusCode, 503);
   assert.match(missing.body.error, /not installed/);
 });
+test('routine transition supplies a default audit note when reason is omitted and preserves explicit notes', async () => {
+  const f1 = fixture();
+  const res1 = await f1.run({
+    ...post,
+    body: { command: 'transition', id: award, version: 2, payload: { state: 'open' } },
+  });
+  assert.equal(res1.statusCode, 200);
+  assert.equal(f1.calls.find(c => c[0] === 'rpc')[2].p_payload.reason, 'Stage changed to open');
+
+  const f2 = fixture();
+  const res2 = await f2.run({
+    ...post,
+    body: { command: 'transition', id: award, version: 2, payload: { state: 'open', reason: 'Board approved opening' } },
+  });
+  assert.equal(res2.statusCode, 200);
+  assert.equal(f2.calls.find(c => c[0] === 'rpc')[2].p_payload.reason, 'Board approved opening');
+});

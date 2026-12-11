@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { ChevronLeft, ChevronRight, Copy, Plus, ShieldCheck, Trophy } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Copy, Plus, Trophy } from 'lucide-react';
 import { base44 } from '@/api/base44Client';
 import { useMemberAccess } from '@/hooks/useMemberAccess';
 import { useFormAlertTenant } from '@/hooks/useFormAlerts';
@@ -167,7 +167,31 @@ function AwardsWorkspace({ tenant, canEdit, canAssign, canReviewApplications, ca
     tenant.assertCurrent();
     pending.current = true; setBusy(true);
     try {
-      const response = await awardCommand(name, award, payload);
+      let response;
+      if (name === 'create') {
+        const { opens_at, closes_at, eligibility_information, amendments_enabled, retention_policy, ...createPayload } = payload || {};
+        response = await awardCommand('create', null, createPayload);
+        const hasInitialSettings = Boolean(
+          opens_at || closes_at || eligibility_information || amendments_enabled
+          || retention_policy?.retention_days,
+        );
+        if (hasInitialSettings && response?.id && Number.isSafeInteger(response?.version)) {
+          try {
+            response = await awardCommand('configure', response, {
+              ...createPayload,
+              opens_at: opens_at || null,
+              closes_at: closes_at || null,
+              eligibility_information: eligibility_information || '',
+              amendments_enabled: Boolean(amendments_enabled),
+              retention_policy: retention_policy || {},
+            });
+          } catch {
+            // Keep the created draft selected; the admin can retry saving settings.
+          }
+        }
+      } else {
+        response = await awardCommand(name, award, payload);
+      }
       // SQL commands return binding IDs but not the directory's derived slug.
       // Preserve it for the same saved binding; a rebind uses its selected form.
       const result = { ...response, form_slug: response.form_id
@@ -195,12 +219,9 @@ function AwardsWorkspace({ tenant, canEdit, canAssign, canReviewApplications, ca
   return <div className="awards-workspace min-h-[100dvh] p-4 md:p-8">
     <div className="max-w-7xl mx-auto space-y-6">
       <header className="flex flex-wrap items-start justify-between gap-4">
-        <div><p className="awards-kicker mb-2">Awards administration</p><h1 className="text-3xl font-bold tracking-tight">Competitions</h1><p className="text-sm text-slate-600 mt-2 max-w-xl">Configure each award’s intake, application window and evidence retention.</p></div>
+        <div><p className="awards-kicker mb-2">Awards administration</p><h1 className="text-3xl font-bold tracking-tight">Competitions</h1><p className="text-sm text-slate-600 mt-1 max-w-xl">Create competitions, bind application forms, and manage judging and outcomes.</p></div>
         {canEdit && <Button disabled={navigationBusy} onClick={() => { if (creating || !confirmLeave()) return; setDirty(false); setSelection(null); setCreating(true); setReloadError(''); setSection('setup'); }}><Plus className="h-4 w-4 mr-2" />New competition</Button>}
       </header>
-      <div className="awards-intro px-5 py-4 flex items-start gap-3">
-        <ShieldCheck className="h-5 w-5 shrink-0 mt-0.5" /><div><h2 className="text-sm font-semibold">Separate competitions. Preserved evidence.</h2><p className="awards-help mt-1">Configure in draft, then explicitly open applications. These competitions are separate from member award badges.</p></div>
-      </div>
       <ProgrammeManager tenant={tenant} canEdit={canEdit} programmesQuery={programmesQuery} onDirtyChange={setProgrammeDirty} onBusyChange={setProgrammeBusy} />
       <div className="grid md:grid-cols-[minmax(240px,0.8fr)_minmax(0,1.8fr)] gap-6 items-start">
         <Card className="overflow-hidden shadow-sm">
@@ -220,12 +241,11 @@ function AwardsWorkspace({ tenant, canEdit, canAssign, canReviewApplications, ca
           </div><div className="flex flex-wrap justify-end gap-2 mb-2">{canEdit && <Button size="sm" variant="outline" disabled={navigationBusy} onClick={() => {
             if (!confirmLeave()) return;
             setDuplicateSource(selection); setDuplicateName(''); setDuplicateError('');
-          }}><Copy className="h-4 w-4 mr-2" />Duplicate configuration</Button>}<Button size="sm" variant="outline" disabled={navigationBusy} onClick={reloadSelection}>Reload competition</Button></div>
+          }}><Copy className="h-4 w-4 mr-2" />Duplicate configuration</Button>}<Button size="sm" variant="ghost" disabled={navigationBusy} onClick={reloadSelection}>Reload competition</Button></div>
             <WorkspaceNavigation sections={sections} activeSection={activeSection} disabled={navigationBusy} retainedSections={retainedSections}
               onChange={next => { if (!navigationBusy && !pending.current && allowedSections[next]) setSection(next); }} />
-            <p className="awards-help mt-3">Switching sections keeps local drafts and recovery details. It does not save or submit anything.</p>
             {retainedSections.some(id => id !== activeSection) && <p role="status" className="awards-help mt-2">Retained inputs or recovery details in: {sections.filter(item => item.id !== activeSection && retainedSections.includes(item.id)).map(item => item.label).join(', ')}.</p>}
-            {navigationBusy && <p role="status" className="awards-help mt-2">Wait for the current request and its reconciliation before switching sections or competitions.</p>}
+            {navigationBusy && <p role="status" className="awards-help mt-2">Saving your changes…</p>}
           </>}
           {reloadError && <p role="alert" className="text-sm text-red-700 mb-3">{reloadError}</p>}
           {creating || selection ? <WorkspaceSection id="setup" active={creating || activeSection === 'setup'}>
