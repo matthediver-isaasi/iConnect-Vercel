@@ -275,7 +275,7 @@ export default function MemberProfileModal({ memberId, open, onOpenChange, backF
                     <span>{member.job_title}</span>
                   </div>
                 )}
-                {(() => {
+                {isVisibleOnBack(displaySettings, 'show_role') && (() => {
                   const role = roles.find(r => r.id === member.role_id);
                   return role ? (
                     <Badge
@@ -480,50 +480,52 @@ export default function MemberProfileModal({ memberId, open, onOpenChange, backF
               });
             })()}
 
-            <div className="pt-4 border-t border-slate-200 space-y-3">
-              {member.email && (
-                <div className="flex items-center justify-between bg-slate-50 rounded-lg p-3 border border-slate-200">
-                  <div className="flex items-center gap-2 min-w-0 flex-1">
-                    <Mail className="w-4 h-4 text-slate-500 flex-shrink-0" />
-                    <span className="text-sm text-slate-700 truncate" data-testid="text-member-email">
-                      {member.email}
-                    </span>
+            {isVisibleOnBack(displaySettings, 'show_email') && (
+              <div className="pt-4 border-t border-slate-200 space-y-3">
+                {member.email && (
+                  <div className="flex items-center justify-between bg-slate-50 rounded-lg p-3 border border-slate-200">
+                    <div className="flex items-center gap-2 min-w-0 flex-1">
+                      <Mail className="w-4 h-4 text-slate-500 flex-shrink-0" />
+                      <span className="text-sm text-slate-700 truncate" data-testid="text-member-email">
+                        {member.email}
+                      </span>
+                    </div>
+                    <TooltipProvider delayDuration={100}>
+                      <Tooltip>
+                        <TooltipTrigger asChild>
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            className="h-8 w-8 flex-shrink-0"
+                            onClick={() => handleCopyEmail(member.email)}
+                            data-testid="button-copy-email"
+                          >
+                            {emailCopied ? (
+                              <Check className="w-4 h-4 text-green-600" />
+                            ) : (
+                              <Copy className="w-4 h-4 text-slate-500" />
+                            )}
+                          </Button>
+                        </TooltipTrigger>
+                        <TooltipContent>
+                          <p>{emailCopied ? "Copied!" : "Copy"}</p>
+                        </TooltipContent>
+                      </Tooltip>
+                    </TooltipProvider>
                   </div>
-                  <TooltipProvider delayDuration={100}>
-                    <Tooltip>
-                      <TooltipTrigger asChild>
-                        <Button
-                          variant="ghost"
-                          size="icon"
-                          className="h-8 w-8 flex-shrink-0"
-                          onClick={() => handleCopyEmail(member.email)}
-                          data-testid="button-copy-email"
-                        >
-                          {emailCopied ? (
-                            <Check className="w-4 h-4 text-green-600" />
-                          ) : (
-                            <Copy className="w-4 h-4 text-slate-500" />
-                          )}
-                        </Button>
-                      </TooltipTrigger>
-                      <TooltipContent>
-                        <p>{emailCopied ? "Copied!" : "Copy"}</p>
-                      </TooltipContent>
-                    </Tooltip>
-                  </TooltipProvider>
-                </div>
-              )}
+                )}
 
-              <Button
-                onClick={() => handleEmailMember(member.email)}
-                className="w-full bg-blue-600 hover:bg-blue-700"
-                size="lg"
-              >
-                <Mail className="w-5 h-5 mr-2" />
-                Send Email to {member.first_name}
-              </Button>
+                <Button
+                  onClick={() => handleEmailMember(member.email)}
+                  className="w-full bg-blue-600 hover:bg-blue-700"
+                  size="lg"
+                >
+                  <Mail className="w-5 h-5 mr-2" />
+                  Send Email to {member.first_name}
+                </Button>
 
-            </div>
+              </div>
+            )}
           </div>
         )}
       </DialogContent>
@@ -534,12 +536,14 @@ export default function MemberProfileModal({ memberId, open, onOpenChange, backF
 function defaultDisplaySettings() {
   return {
     show_profile_photo: true,
+    show_role: true,
     show_events: true,
     show_articles: true,
     show_organization: true,
     show_job_title: true,
     show_linkedin: true,
     show_awards: true,
-    show_bio_in_popup: true
+    show_bio_in_popup: true,
+    show_email: true,
   };
 }

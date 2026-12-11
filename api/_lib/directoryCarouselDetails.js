@@ -68,19 +68,25 @@ export async function loadCarouselDetails(db, tenantId, directory, recordId, mem
     if (result.error) throw new Error('Unable to read directory organization');
     organizationName = result.data?.[0]?.name || null;
   }
-  const roleResult = await db.from('role').select('id,name,badge_background_colour,badge_text_colour')
-    .eq('tenant_id', tenantId);
-  if (roleResult.error) throw new Error('Directory roles unavailable');
+  const showRole = visible('show_role');
+  let roles = [];
+  if (showRole) {
+    const roleResult = await db.from('role').select('id,name,badge_background_colour,badge_text_colour')
+      .eq('tenant_id', tenantId);
+    if (roleResult.error) throw new Error('Directory roles unavailable');
+    roles = roleResult.data || [];
+  }
   return {
     entityType: 'member',
     record: {
-      id: row.id, first_name: row.first_name, last_name: row.last_name, role_id: row.role_id,
+      id: row.id, first_name: row.first_name, last_name: row.last_name,
+      role_id: showRole ? row.role_id : null,
       profile_photo_url: visible('show_profile_photo') ? row.profile_photo_url : null,
       job_title: visible('show_job_title') ? row.job_title : null,
       linkedin_url: visible('show_linkedin') ? row.linkedin_url : null,
       organization_name: organizationName, customValues,
     },
     config: { directory: safeDirectory, displaySettings: settings,
-      directoryCustomFields: fields, roles: roleResult.data || [] },
+      directoryCustomFields: fields, roles },
   };
 }

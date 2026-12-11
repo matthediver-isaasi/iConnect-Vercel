@@ -19,6 +19,8 @@ import {
   fetchMemberFields,
   fetchOrgDisplaySettings,
   applyCoreFieldVisibility,
+  isMemberFieldVisibleOnFront,
+  isMemberFieldVisibleOnBack,
   isOrgCoreItemVisible,
   publicDirectoryBackOrder,
 } from '../_lib/directoryConfig.js';
@@ -1146,6 +1148,8 @@ async function renderMembers({ supabase, tenantId, directory, pageNum, pageSize,
   // Layer this directory's core-field visibility overrides over the global
   // settings so guest/embed cards resolve visibility exactly like the portal.
   const displaySettings = applyCoreFieldVisibility(globalDisplaySettings, directory.core_field_visibility);
+  const showRole = isMemberFieldVisibleOnFront(displaySettings, 'show_role')
+    || isMemberFieldVisibleOnBack(displaySettings, 'show_role');
 
   // Resolve organisation names for the page's members.
   const orgIds = [...new Set(pageMembers.map((m) => m.organization_id).filter(Boolean))];
@@ -1184,7 +1188,7 @@ async function renderMembers({ supabase, tenantId, directory, pageNum, pageSize,
     image_url: m.profile_photo_url || null,
     profile_photo_url: m.profile_photo_url || null,
     handle: m.handle || null,
-    role_id: m.role_id || null,
+    role_id: showRole ? (m.role_id || null) : null,
     linkedin_url: m.linkedin_url || null,
     organization_id: m.organization_id || null,
     organization_name: m.organization_id ? (orgNameById[m.organization_id] || null) : null,
@@ -1200,7 +1204,7 @@ async function renderMembers({ supabase, tenantId, directory, pageNum, pageSize,
     total: total || 0,
     page: pageNum,
     pageSize,
-    config: { displaySettings, roles, directoryCustomFields, visitorFilterFields, directory: buildPublicDirectoryPayload(directory) },
+    config: { displaySettings, roles: showRole ? roles : [], directoryCustomFields, visitorFilterFields, directory: buildPublicDirectoryPayload(directory) },
   });
 }
 

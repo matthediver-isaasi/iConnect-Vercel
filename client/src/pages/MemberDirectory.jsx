@@ -126,6 +126,7 @@ export default function MemberDirectoryPage() {
           console.error('Failed to parse member directory settings:', e);
           return {
             show_profile_photo: true,
+            show_role: true,
             show_events: true,
             show_articles: true,
             show_organization: true,
@@ -133,12 +134,14 @@ export default function MemberDirectoryPage() {
             show_linkedin: true,
             show_awards: true,
             show_bio_in_popup: true,
+            show_email: true,
           };
         }
       }
       
       return {
         show_profile_photo: true,
+        show_role: true,
         show_events: true,
         show_articles: true,
         show_organization: true,
@@ -146,6 +149,7 @@ export default function MemberDirectoryPage() {
         show_linkedin: true,
         show_awards: true,
         show_bio_in_popup: true,
+        show_email: true,
       };
     },
     staleTime: 0,
@@ -318,7 +322,7 @@ export default function MemberDirectoryPage() {
           const organization = organizations.find(o => o.id === member.organization_id);
           return (
             fullName.includes(searchLower) ||
-            member.email?.toLowerCase().includes(searchLower) ||
+            (isVisibleOnBack(displaySettings, 'show_email') && member.email?.toLowerCase().includes(searchLower)) ||
             ((isVisibleOnFront(displaySettings, 'show_job_title') || isVisibleOnBack(displaySettings, 'show_job_title')) && member.job_title?.toLowerCase().includes(searchLower)) ||
             ((isVisibleOnFront(displaySettings, 'show_organization') || isVisibleOnBack(displaySettings, 'show_organization')) && organization?.name?.toLowerCase().includes(searchLower))
           );
@@ -598,7 +602,7 @@ export default function MemberDirectoryPage() {
                             <CardTitle className="text-base mb-1">
                               {member.first_name} {member.last_name}
                             </CardTitle>
-                            {role && (
+                            {isVisibleOnFront(displaySettings, 'show_role') && role && (
                               <div className="flex items-center gap-1 mb-1">
                                 <RoleBadge role={role} />
                               </div>

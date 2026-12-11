@@ -331,3 +331,38 @@ test('visitor definition failures are errors rather than an unrestricted success
   } });
   assert.equal(res.statusCode, 500);
 });
+
+test('public member directory withholds role_id when show_role is disabled on both front and back', async () => {
+  const configureWithRole = (displayValue, coreOverride = null) => (seed) => {
+    seed.member[0].role_id = 'role-1';
+    seed.role = [{ id: 'role-1', tenant_id: 'tenant-1', name: 'Fellow', badge_background_colour: '#000', badge_text_colour: '#fff' }];
+    seed.system_settings = [
+      { tenant_id: 'tenant-1', setting_key: 'member_directory_display', setting_value: JSON.stringify(displayValue) },
+    ];
+    if (coreOverride) seed.dynamic_directory[0].core_field_visibility = coreOverride;
+  };
+
+  const hiddenBoth = await organizationRequest({}, {
+    member: true,
+    configure: configureWithRole({ show_role: { front: false, back: false } }),
+  });
+  assert.equal(hiddenBoth.res.statusCode, 200);
+  assert.equal(hiddenBoth.res.payload.records[0].role_id, null);
+  assert.deepEqual(hiddenBoth.res.payload.config.roles, []);
+
+  const backOnly = await organizationRequest({}, {
+    member: true,
+    configure: configureWithRole({ show_role: { front: false, back: true } }),
+  });
+  assert.equal(backOnly.res.statusCode, 200);
+  assert.equal(backOnly.res.payload.records[0].role_id, 'role-1');
+  assert.equal(backOnly.res.payload.config.roles.length, 1);
+
+  const overrideHidden = await organizationRequest({}, {
+    member: true,
+    configure: configureWithRole({ show_role: { front: true, back: true } }, { show_role: { front: false, back: false } }),
+  });
+  assert.equal(overrideHidden.res.statusCode, 200);
+  assert.equal(overrideHidden.res.payload.records[0].role_id, null);
+  assert.deepEqual(overrideHidden.res.payload.config.roles, []);
+});

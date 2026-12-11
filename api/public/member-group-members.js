@@ -291,6 +291,7 @@ async function handleMemberGroupMembers(req, res, dependencies = {}) {
       displaySettings,
       'show_organization',
     );
+    const showRole = isMemberFieldVisibleOnFront(displaySettings, 'show_role');
     const orgIds = showOrganization
       ? [...new Set(pageMembers.map((m) => m.organization_id).filter(Boolean))]
       : [];
@@ -314,7 +315,7 @@ async function handleMemberGroupMembers(req, res, dependencies = {}) {
       image_url: m.profile_photo_url || null,
       profile_photo_url: m.profile_photo_url || null,
       handle: m.handle || null,
-      role_id: m.role_id || null,
+      role_id: showRole ? (m.role_id || null) : null,
       linkedin_url: m.linkedin_url || null,
       organization_id: m.organization_id || null,
       organization_name: m.organization_id ? (orgNameById[m.organization_id] || null) : null,

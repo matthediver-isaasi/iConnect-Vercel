@@ -64,6 +64,7 @@ export default function MemberDirectorySettingsPage() {
 
       return {
         show_profile_photo: { front: true, back: true },
+        show_role: { front: true, back: true },
         show_events: { front: true, back: true },
         show_articles: { front: true, back: true },
         show_organization: { front: true, back: true },
@@ -71,6 +72,7 @@ export default function MemberDirectorySettingsPage() {
         show_linkedin: { front: true, back: true },
         show_awards: { front: true, back: true },
         show_bio_in_popup: { front: false, back: true },
+        show_email: { front: false, back: true },
         custom_fields: {},
         field_order: []
       };

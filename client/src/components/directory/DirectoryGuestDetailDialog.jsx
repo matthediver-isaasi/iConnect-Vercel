@@ -173,7 +173,7 @@ export default function DirectoryGuestDetailDialog({
                   {isVisibleOnBack(displaySettings, "show_job_title") && record.job_title && (
                     <div className="flex items-center gap-2 text-slate-600 mb-3"><Briefcase className="w-4 h-4" /><span>{record.job_title}</span></div>
                   )}
-                  {role && <RoleBadge role={role} />}
+                  {isVisibleOnBack(displaySettings, "show_role") && role && <RoleBadge role={role} />}
                 </div>
               </div>
             )}

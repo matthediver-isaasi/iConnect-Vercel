@@ -67,7 +67,7 @@ export function DirectoryMemberCard({
             <CardTitle className="text-base mb-1">
               {member.first_name} {member.last_name}
             </CardTitle>
-            {role && (
+            {isVisibleOnFront(displaySettings, 'show_role') && role && (
               <div className="flex items-center gap-1 mb-1">
                 <RoleBadge role={role} />
               </div>

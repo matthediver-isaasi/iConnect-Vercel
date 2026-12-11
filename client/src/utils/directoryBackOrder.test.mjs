@@ -21,6 +21,9 @@ import {
   ORG_BACK_DEFAULT_ORDER as SRV_ORG_DEFAULT,
   resolveBackFieldOrder as srvResolve,
   CORE_FIELD_KEYS as SRV_CORE_KEYS,
+  MEMBER_DISPLAY_DEFAULTS as SRV_MEMBER_DISPLAY_DEFAULTS,
+  isMemberFieldVisibleOnFront as srvIsVisibleOnFront,
+  isMemberFieldVisibleOnBack as srvIsVisibleOnBack,
   applyCoreFieldVisibility as srvApplyCoreVis,
   isOrgCoreItemVisible as srvIsOrgCoreItemVisible,
 } from '../../../api/_lib/directoryConfig.js';
@@ -63,8 +66,8 @@ test('tenant order respected, unknown keys dropped, missing keys appended', () =
     assert.ok(!out.includes('custom:gone'));
     // Missing cores follow default order; missing customs at slot position.
     assert.deepEqual(out.slice(3), [
-      'show_profile_photo', 'show_job_title', 'show_bio_in_popup',
-      'show_events', 'show_articles', 'custom:f1', 'custom:f3', 'show_linkedin',
+      'show_profile_photo', 'show_role', 'show_job_title', 'show_bio_in_popup',
+      'show_events', 'show_articles', 'custom:f1', 'custom:f3', 'show_linkedin', 'show_email',
     ]);
   }
 });
@@ -290,4 +293,46 @@ test('reorderBackFieldOrder moves entries and is bounds-safe', () => {
   assert.deepEqual(reorderBackFieldOrder(['a', 'b', 'c'], 0, 2), ['b', 'c', 'a']);
   assert.deepEqual(reorderBackFieldOrder(['a', 'b'], 5, 0), ['a', 'b']);
   assert.equal(reorderBackFieldOrder(null, 0, 1), null);
+});
+
+test('show_role and show_email are registered with expected defaults and parity', () => {
+  const roleField = CORE_FIELDS.find(f => f.key === 'show_role');
+  const emailField = CORE_FIELDS.find(f => f.key === 'show_email');
+  assert.ok(roleField);
+  assert.equal(roleField.label, 'Member Role');
+  assert.equal(roleField.backOnly, false);
+  assert.ok(emailField);
+  assert.equal(emailField.label, 'Email Address');
+  assert.equal(emailField.backOnly, true);
+
+  assert.equal(SRV_MEMBER_DISPLAY_DEFAULTS.show_role, true);
+  assert.equal(SRV_MEMBER_DISPLAY_DEFAULTS.show_email, true);
+  assert.ok(MEMBER_BACK_DEFAULT_ORDER.includes('show_role'));
+  assert.ok(MEMBER_BACK_DEFAULT_ORDER.includes('show_email'));
+
+  // Legacy saved settings without show_role or show_email default to visible.
+  const legacySettings = { show_job_title: { front: true, back: true } };
+  assert.equal(isVisibleOnFront(legacySettings, 'show_role'), true);
+  assert.equal(isVisibleOnBack(legacySettings, 'show_role'), true);
+  assert.equal(isVisibleOnBack(legacySettings, 'show_email'), true);
+  assert.equal(srvIsVisibleOnFront(legacySettings, 'show_role'), true);
+  assert.equal(srvIsVisibleOnBack(legacySettings, 'show_role'), true);
+  assert.equal(srvIsVisibleOnBack(legacySettings, 'show_email'), true);
+
+  // Per-directory overrides layer cleanly over tenant defaults for both keys.
+  const overrides = {
+    show_role: { front: false },
+    show_email: { back: false },
+  };
+  for (const apply of [applyCoreFieldVisibility, srvApplyCoreVis]) {
+    const merged = apply(legacySettings, overrides);
+    assert.deepEqual(merged.show_role, { front: false, back: true });
+    assert.deepEqual(merged.show_email, { front: true, back: false });
+    assert.equal(isVisibleOnFront(merged, 'show_role'), false);
+    assert.equal(isVisibleOnBack(merged, 'show_role'), true);
+    assert.equal(isVisibleOnBack(merged, 'show_email'), false);
+    assert.equal(srvIsVisibleOnFront(merged, 'show_role'), false);
+    assert.equal(srvIsVisibleOnBack(merged, 'show_role'), true);
+    assert.equal(srvIsVisibleOnBack(merged, 'show_email'), false);
+  }
 });

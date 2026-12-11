@@ -293,16 +293,16 @@ export default function DynamicDirectoryView() {
           return JSON.parse(setting.setting_value);
         } catch {
           return {
-            show_profile_photo: true, show_events: true, show_articles: true,
+            show_profile_photo: true, show_role: true, show_events: true, show_articles: true,
             show_organization: true, show_job_title: true, show_linkedin: true,
-            show_awards: true, show_bio_in_popup: true
+            show_awards: true, show_bio_in_popup: true, show_email: true
           };
         }
       }
       return {
-        show_profile_photo: true, show_events: true, show_articles: true,
+        show_profile_photo: true, show_role: true, show_events: true, show_articles: true,
         show_organization: true, show_job_title: true, show_linkedin: true,
-        show_awards: true, show_bio_in_popup: true
+        show_awards: true, show_bio_in_popup: true, show_email: true
       };
     },
     enabled: !!directory && directory.entity_type === 'member' && !isGuest,
@@ -1638,7 +1638,7 @@ export default function DynamicDirectoryView() {
                       <span>{viewingMember.job_title}</span>
                     </div>
                   )}
-                  {(() => {
+                  {isVisibleOnBack(memberDisplaySettings, 'show_role') && (() => {
                     const role = roles.find(r => r.id === viewingMember.role_id);
                     return role ? (
                       <RoleBadge role={role} />
@@ -1860,7 +1860,7 @@ export default function DynamicDirectoryView() {
               })()}
 
               {(() => {
-                if (isGuest) return null;
+                if (isGuest || !isVisibleOnBack(memberDisplaySettings, 'show_email')) return null;
                 const displayEmail = getDisplayEmail(viewingMember);
                 return (
                   <div className="pt-4 border-t border-slate-200 space-y-3">

@@ -2,6 +2,7 @@ import { ORG_PUBLICATION_FIELDS } from "../../../shared/organisationDirectoryCor
 
 const CORE_FIELDS = [
   { key: 'show_profile_photo', label: 'Profile Photos', description: 'Display member profile photos', backOnly: false },
+  { key: 'show_role', label: 'Member Role', description: "Display the member's role badge", backOnly: false },
   { key: 'show_organization', label: 'Organization', description: "Display the member's organization name", backOnly: false },
   { key: 'show_job_title', label: 'Job Title', description: "Display the member's job title", backOnly: false },
   { key: 'show_linkedin', label: 'LinkedIn Profile', description: 'Display LinkedIn profile link if available', backOnly: false },
@@ -9,6 +10,7 @@ const CORE_FIELDS = [
   { key: 'show_articles', label: 'Articles Published', description: 'Display count of published articles', backOnly: false },
   { key: 'show_awards', label: 'Awards', description: "Display member's earned awards", backOnly: false },
   { key: 'show_bio_in_popup', label: 'Biography', description: 'Display member biography in the detail view', backOnly: true },
+  { key: 'show_email', label: 'Email Address', description: "Display the member's email address and Send Email button in the detail view", backOnly: true },
 ];
 
 export { CORE_FIELDS };
@@ -228,6 +230,7 @@ export const CUSTOM_FIELDS_SLOT = '__custom_fields__';
 /** Member back default order — mirrors the historical hardcoded render. */
 export const MEMBER_BACK_DEFAULT_ORDER = [
   'show_profile_photo',
+  'show_role',
   'show_job_title',
   'show_organization',
   'show_bio_in_popup',
@@ -236,6 +239,7 @@ export const MEMBER_BACK_DEFAULT_ORDER = [
   CUSTOM_FIELDS_SLOT,
   'show_awards',
   'show_linkedin',
+  'show_email',
 ];
 
 /** Organisation reverse-card core elements (orderable body sections). */

@@ -1262,6 +1262,19 @@ test('primary member details retain member display controls and reject excluded 
   assert.equal(result.payload.detail.record.email, undefined);
   assert.equal(result.payload.detail.record.job_title, null);
   assert.equal(result.payload.detail.record.linkedin_url, null);
+  assert.equal(result.payload.detail.record.role_id, 'role-a');
+
+  // Withholding role_id when show_role is disabled for the detail view.
+  state.system_settings[1].setting_value = JSON.stringify({
+    show_job_title: { front: true, back: false },
+    show_linkedin: false,
+    show_role: { front: true, back: false },
+  });
+  const hiddenRole = await run();
+  assert.equal(hiddenRole.statusCode, 200);
+  assert.equal(hiddenRole.payload.detail.record.role_id, null);
+  assert.deepEqual(hiddenRole.payload.detail.config.roles, []);
+
   state.member[0].show_in_directory = false;
   assert.equal((await run()).statusCode, 404);
 });

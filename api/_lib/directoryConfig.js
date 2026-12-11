@@ -11,9 +11,9 @@
 import { ORG_PUBLICATION_FIELDS, ORG_CORE_PUBLICATION_SETTING, parseOrganisationCorePublication } from '../../shared/organisationDirectoryCore.js';
 
 export const MEMBER_DISPLAY_DEFAULTS = {
-  show_profile_photo: true, show_events: true, show_articles: true,
+  show_profile_photo: true, show_role: true, show_events: true, show_articles: true,
   show_organization: true, show_job_title: true, show_linkedin: true,
-  show_awards: true, show_bio_in_popup: true,
+  show_awards: true, show_bio_in_popup: true, show_email: true,
 };
 
 export function isMemberFieldVisibleOnFront(settings, key) {
@@ -26,6 +26,16 @@ export function isMemberFieldVisibleOnFront(settings, key) {
   return true;
 }
 
+export function isMemberFieldVisibleOnBack(settings, key) {
+  const value = settings?.[key];
+  if (value === undefined || value === null) return true;
+  if (typeof value === 'boolean') return value;
+  if (typeof value === 'object' && !Array.isArray(value)) {
+    return value.back !== false;
+  }
+  return true;
+}
+
 // --- per-directory core-field visibility (mirror client logic) --------------
 //
 // dynamic_directory.core_field_visibility is a JSONB map:
@@ -34,8 +44,8 @@ export function isMemberFieldVisibleOnFront(settings, key) {
 // client/src/utils/directorySettings.js — keep both in sync.
 
 export const CORE_FIELD_KEYS = [
-  'show_profile_photo', 'show_organization', 'show_job_title', 'show_linkedin',
-  'show_events', 'show_articles', 'show_awards', 'show_bio_in_popup',
+  'show_profile_photo', 'show_role', 'show_organization', 'show_job_title', 'show_linkedin',
+  'show_events', 'show_articles', 'show_awards', 'show_bio_in_popup', 'show_email',
 ];
 
 function normalizeVis(value) {
@@ -160,6 +170,7 @@ export const CUSTOM_FIELDS_SLOT = '__custom_fields__';
 
 export const MEMBER_BACK_DEFAULT_ORDER = [
   'show_profile_photo',
+  'show_role',
   'show_job_title',
   'show_organization',
   'show_bio_in_popup',
@@ -168,6 +179,7 @@ export const MEMBER_BACK_DEFAULT_ORDER = [
   CUSTOM_FIELDS_SLOT,
   'show_awards',
   'show_linkedin',
+  'show_email',
 ];
 
 export const ORG_BACK_DEFAULT_ORDER = [

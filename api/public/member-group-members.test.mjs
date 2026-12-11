@@ -649,3 +649,30 @@ test('handler fails explicitly when the joined count/page query fails', async ()
   assert.equal(res.statusCode, 500);
   assert.equal(res.body.error, 'Failed to fetch members');
 });
+
+test('handler withholds role_id when show_role is disabled for the front card', async () => {
+  const makeRequest = (displaySetting) => requestEndpoint({
+    query: { groupId: 'group-1' },
+    tables: baseTables({
+      member_group_assignment: [{
+        tenant_id: 'tenant-1',
+        group_id: 'group-1',
+        member_id: 'm1',
+        guest_id: null,
+        group_role: 'Chair',
+      }],
+      member: [{ id: 'm1', tenant_id: 'tenant-1', first_name: 'Ada', email: 'a@example.test', role_id: 'role-fellow' }],
+      system_settings: displaySetting
+        ? [{ tenant_id: 'tenant-1', setting_key: 'member_directory_display', setting_value: JSON.stringify(displaySetting) }]
+        : [],
+    }),
+  });
+
+  const hidden = await makeRequest({ show_role: { front: false, back: true } });
+  assert.equal(hidden.res.statusCode, 200);
+  assert.equal(hidden.res.body.records[0].role_id, null);
+
+  const visibleDefault = await makeRequest(null);
+  assert.equal(visibleDefault.res.statusCode, 200);
+  assert.equal(visibleDefault.res.body.records[0].role_id, 'role-fellow');
+});
