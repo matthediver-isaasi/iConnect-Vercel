@@ -75,6 +75,7 @@ compiled.filename = `${process.cwd()}/standard-country.cjs`;
 compiled.paths = Module._nodeModulePaths(process.cwd());
 compiled._compile(bundle.outputFiles[0].text, compiled.filename);
 const PaymentOptions = compiled.exports.default;
+const { buildUnifiedStripeBillingDetails } = compiled.exports;
 after(() => { delete globalThis.__standardCountry; dom.window.close(); });
 
 const address = {
@@ -270,4 +271,33 @@ test('country dropdown does not opt legacy bookings into unified billing', async
     assert.equal(f.host.querySelector('#unified-invoicing_country'), null);
     assert.equal(f.requests.length, 0);
   } finally { await f.close(); }
+});
+
+test('buildUnifiedStripeBillingDetails maps complete unified address to Stripe billing_details and returns null when incomplete', () => {
+  assert.deepEqual(
+    buildUnifiedStripeBillingDetails(
+      { address: { ...address, invoicing_address_line2: 'Floor 2', invoicing_region: 'West Yorkshire', invoicing_country: 'United Kingdom' } },
+      { first_name: 'Ada', last_name: 'Lovelace', email: 'ada@example.test' },
+    ),
+    {
+      name: 'Ada Lovelace',
+      email: 'ada@example.test',
+      address: {
+        line1: '12 Test Road',
+        line2: 'Floor 2',
+        city: 'Leeds',
+        state: 'West Yorkshire',
+        postal_code: 'LS1 1AA',
+        country: 'GB',
+      },
+    },
+  );
+  assert.equal(
+    buildUnifiedStripeBillingDetails({ address: { ...address, invoicing_country: '' } }, { first_name: 'Ada' }),
+    null,
+  );
+  assert.equal(
+    buildUnifiedStripeBillingDetails({ address: { ...address, invoicing_address_line1: '', invoicing_country: 'GB' } }, null),
+    null,
+  );
 });

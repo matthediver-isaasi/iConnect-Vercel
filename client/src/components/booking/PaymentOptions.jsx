@@ -7,6 +7,7 @@ import UnifiedBookingCustomer from "./UnifiedBookingCustomer";
 import { useUnifiedBookingCapability } from "@/hooks/useUnifiedBookingCapability";
 import { invoiceAddressDraft } from "@/lib/eventInvoiceAddress.mjs";
 import { bookingBillingAddress } from "@/lib/bookingBillingAddress.mjs";
+import { resolveCountryToIso2 } from "../../../../shared/countries.js";
 import PublicInvoicePoAddressFields from "./PublicInvoicePoAddressFields";
 import { normalizePublicInvoicePoAddress, publicInvoicePoAddressError } from "../../../../shared/publicInvoicePoAddress.js";
 import WaitingListCheckout from "./WaitingListCheckout";
@@ -360,12 +361,50 @@ function InlineDonationSection({ donationConfig, event, paymentEmail, bookingRef
   );
 }
 
+export function buildUnifiedStripeBillingDetails(selection, purchaser) {
+  const addr = selection?.address;
+  const line1 = String(addr?.invoicing_address_line1 || "").trim();
+  const line2 = String(addr?.invoicing_address_line2 || "").trim();
+  const city = String(addr?.invoicing_city || "").trim();
+  const state = String(addr?.invoicing_region || "").trim();
+  const postalCode = String(addr?.invoicing_postal_code || "").trim();
+  const country = resolveCountryToIso2(addr?.invoicing_country);
+  if (!line1 || !city || !postalCode || !country) return null;
+  const name = [purchaser?.first_name, purchaser?.last_name]
+    .map((v) => String(v || "").trim())
+    .filter(Boolean)
+    .join(" ");
+  const email = String(purchaser?.email || "").trim();
+  return {
+    ...(name ? { name } : {}),
+    ...(email ? { email } : {}),
+    address: {
+      line1,
+      ...(line2 ? { line2 } : {}),
+      city,
+      ...(state ? { state } : {}),
+      postal_code: postalCode,
+      country,
+    },
+  };
+}
+
 // Stripe Payment Form Component
-function StripePaymentForm({ clientSecret, onSuccess, onCancel, amount, returnUrl, bookingBlocked = false }) {
+function StripePaymentForm({
+  clientSecret,
+  onSuccess,
+  onCancel,
+  amount,
+  returnUrl,
+  bookingBlocked = false,
+  collectBillingAddress = true,
+  billingDetails = null,
+}) {
   const stripe = useStripe();
   const elements = useElements();
   const [processing, setProcessing] = useState(false);
   const [error, setError] = useState(null);
+  const passBillingDetails = !collectBillingAddress && Boolean(billingDetails?.address);
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -378,11 +417,13 @@ function StripePaymentForm({ clientSecret, onSuccess, onCancel, amount, returnUr
     setError(null);
 
     try {
+      const confirmParams = {
+        return_url: returnUrl || window.location.href,
+        ...(passBillingDetails ? { payment_method_data: { billing_details: billingDetails } } : {}),
+      };
       const { error: submitError } = await stripe.confirmPayment({
         elements,
-        confirmParams: {
-          return_url: returnUrl || window.location.href
-        },
+        confirmParams,
         redirect: 'if_required'
       });
 
@@ -399,6 +440,10 @@ function StripePaymentForm({ clientSecret, onSuccess, onCancel, amount, returnUr
     }
   };
 
+  const paymentElementOptions = collectBillingAddress || passBillingDetails
+    ? { layout: "tabs", fields: { billingDetails: { address: "never" } } }
+    : { layout: "tabs" };
+
   return (
     <form onSubmit={handleSubmit} className="space-y-4">
       <div className="p-4 bg-blue-50 border border-blue-200 rounded-lg">
@@ -408,8 +453,8 @@ function StripePaymentForm({ clientSecret, onSuccess, onCancel, amount, returnUr
       </div>
 
       <div>
-        <AddressElement options={{ mode: "billing" }} />
-        <PaymentElement options={{ layout: "tabs", fields: { billingDetails: { address: "never" } } }} />
+        {collectBillingAddress && <AddressElement options={{ mode: "billing" }} />}
+        <PaymentElement options={paymentElementOptions} />
       </div>
 
       {error && (
@@ -3091,6 +3136,8 @@ function NormalPaymentOptions({
                 <StripePaymentForm
                   clientSecret={stripeClientSecret}
                   bookingBlocked={!codeOfConduct.canProceed}
+                  collectBillingAddress={!unifiedBooking}
+                  billingDetails={unifiedBooking ? buildUnifiedStripeBillingDetails(unifiedInvoiceSelection, isGuestCheckout ? purchaserInfo : memberInfo) : null}
                   onSuccess={handleStripePaymentSuccess}
                   onCancel={() => {
                     setShowStripeModal(false);
