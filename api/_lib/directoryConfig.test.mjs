@@ -6,9 +6,35 @@ import {
   enrichField,
   sortFieldsForDirectory,
   publicDirectoryBackOrder,
+  resolveMemberOrganizationGroupId,
+  resolveMemberOrganizationGroupNames,
 } from './directoryConfig.js';
+import { resolveMemberOrganizationGroup } from '../../client/src/utils/directorySettings.js';
 
 const DIR = 'dir-1';
+
+test('effective Organisation Group resolver never falls back from a primary organisation', () => {
+  const member = { organization_id: 'org', organization_group_id: 'stale' };
+  assert.equal(resolveMemberOrganizationGroupId(member, null), null);
+  assert.equal(resolveMemberOrganizationGroupId(member, {}), null);
+  assert.equal(resolveMemberOrganizationGroupId(member, { organization_group_id: 'parent' }), 'parent');
+  assert.equal(resolveMemberOrganizationGroupId({ organization_group_id: 'direct' }), 'direct');
+  assert.equal(resolveMemberOrganizationGroupId(null), null);
+  assert.equal(resolveMemberOrganizationGroup(member, {}, [{ id: 'stale', name: 'Stale' }]), null);
+  assert.equal(resolveMemberOrganizationGroup({ organization_group_name: 'Projected' }).name, 'Projected');
+});
+
+test('group lookup failures are explicit and empty lookups do not query', async () => {
+  const db = { from() { throw new Error('unexpected query'); } };
+  assert.equal((await resolveMemberOrganizationGroupNames(db, 'tenant', [])).size, 0);
+  assert.equal((await resolveMemberOrganizationGroupNames(db, 'tenant', [{ id: 'm' }])).size, 0);
+  const failed = { from() { return {
+    select() { return this; }, eq() { return this; },
+    in() { return Promise.resolve({ data: null, error: { message: 'offline' } }); },
+  }; } };
+  await assert.rejects(resolveMemberOrganizationGroupNames(failed, 'tenant',
+    [{ id: 'm', organization_id: 'org' }]), /Unable to read directory/);
+});
 
 test('public directory orders omit Data Studio identities without changing legacy order', () => {
   const order = ['org_member_count', 'object-field:relationship:source:object:field', 'custom:field', 'org_members_list'];

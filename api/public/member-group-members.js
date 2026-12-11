@@ -3,6 +3,7 @@ import { resolveTenantFromRequest } from '../_lib/tenantResolver.js';
 import {
   fetchMemberDisplaySettings,
   isMemberFieldVisibleOnFront,
+  resolveMemberOrganizationGroupNames,
 } from '../_lib/directoryConfig.js';
 
 // Public, tenant-scoped member-group member endpoint (Task #3685).
@@ -27,11 +28,11 @@ import {
 // Directory-safe columns exposed on a member card. Kept in sync with the
 // member card fields returned by api/public/dynamic-directory.js.
 const MEMBER_CARD_SELECT =
-  'id, first_name, last_name, job_title, profile_photo_url, handle, role_id, linkedin_url, organization_id';
+  'id, first_name, last_name, job_title, profile_photo_url, handle, role_id, linkedin_url, organization_id, organization_group_id';
 const MEMBER_ASSIGNMENT_SELECT =
   `group_role, member:member!inner(${MEMBER_CARD_SELECT})`;
 const MEMBER_CARD_SELECT_WITHOUT_LINKEDIN =
-  'id, first_name, last_name, job_title, profile_photo_url, handle, role_id, organization_id';
+  'id, first_name, last_name, job_title, profile_photo_url, handle, role_id, organization_id, organization_group_id';
 const CANVAS_ROLE_HOLDER_PRESENTATION = 'canvas_role_holders';
 
 function normalizeGroupRole(value) {
@@ -283,6 +284,9 @@ async function handleMemberGroupMembers(req, res, dependencies = {}) {
 
     // Config needed to render cards identically to the portal / guest view.
     const displaySettings = await fetchMemberDisplaySettings(supabase, tenantId);
+    const showGroup = isMemberFieldVisibleOnFront(displaySettings, 'show_organization_group');
+    const groupNames = showGroup
+      ? await resolveMemberOrganizationGroupNames(supabase, tenantId, pageMembers) : new Map();
 
     // Resolve organisation names for this page's members. Canvas role-holder
     // requests apply display settings on the server so hidden fields never
@@ -320,12 +324,14 @@ async function handleMemberGroupMembers(req, res, dependencies = {}) {
       organization_id: m.organization_id || null,
       organization_name: m.organization_id ? (orgNameById[m.organization_id] || null) : null,
       group_role: m.group_role || null,
+      ...(groupNames.has(m.id) ? { organization_group_name: groupNames.get(m.id) } : {}),
     }));
   const responseRecords = (roleHolderPresentation || req.query.presentation === 'public_group')
       ? records.map((record) => ({
         id: record.id,
         name: record.name,
         group_role: record.group_role,
+        ...(record.organization_group_name ? { organization_group_name: record.organization_group_name } : {}),
         ...(isMemberFieldVisibleOnFront(displaySettings, 'show_profile_photo')
           && record.profile_photo_url
           ? { profile_photo_url: record.profile_photo_url }

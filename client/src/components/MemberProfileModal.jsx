@@ -7,11 +7,11 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/u
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import {
   User, Mail, FileText, Trophy, Calendar, Building2, Briefcase,
-  ChevronDown, ChevronUp, Linkedin, Copy, Check
+  ChevronDown, ChevronUp, Linkedin, Copy, Check, Layers
 } from "lucide-react";
 import { toast } from "sonner";
 import { useMemberAccess } from "@/hooks/useMemberAccess";
-import { isVisibleOnBack, isFieldVisibleOnBackFor, getDirectoryOrderedFields, enrichFieldForDirectory, isFieldInDirectory, hasDirectoryFieldValue, resolveBackFieldOrder, MEMBER_BACK_DEFAULT_ORDER, groupBackOrderItems, applyCoreFieldVisibility, resolveCustomFieldsLabel } from "@/utils/directorySettings";
+import { isVisibleOnBack, isFieldVisibleOnBackFor, getDirectoryOrderedFields, enrichFieldForDirectory, isFieldInDirectory, hasDirectoryFieldValue, resolveBackFieldOrder, MEMBER_BACK_DEFAULT_ORDER, groupBackOrderItems, applyCoreFieldVisibility, resolveCustomFieldsLabel, resolveMemberOrganizationGroup } from "@/utils/directorySettings";
 import { CustomFieldFileDisplay } from "@/components/CustomFieldFileUpload";
 import { DirectoryContactValue } from "@/components/directory/DirectoryContactValue";
 
@@ -80,6 +80,13 @@ export default function MemberProfileModal({ memberId, open, onOpenChange, backF
     queryKey: ['organizations'],
     enabled: open,
     queryFn: () => base44.entities.Organization.list(),
+    staleTime: 5 * 60 * 1000,
+  });
+
+  const { data: organizationGroups = [] } = useQuery({
+    queryKey: ['organization-groups'],
+    enabled: open,
+    queryFn: () => base44.entities.OrganizationGroup.listAll(),
     staleTime: 5 * 60 * 1000,
   });
 
@@ -347,6 +354,22 @@ export default function MemberProfileModal({ memberId, open, onOpenChange, backF
                       </div>
                     </div>
                   ) });
+                } else if (key === 'show_organization_group') {
+                  if (!isVisibleOnBack(displaySettings, 'show_organization_group')) continue;
+                  const organization = organizations.find(o => o.id === member.organization_id);
+                  const organizationGroup = resolveMemberOrganizationGroup(member, organization, organizationGroups);
+                  if (!organizationGroup?.name) continue;
+                  items.push({ kind: 'block', node: (
+                    <div key={key} className="bg-slate-50 rounded-lg p-4 border border-slate-200" data-testid="detail-member-org-group">
+                      <div className="flex items-center gap-2 text-slate-700">
+                        <Layers className="w-5 h-5 text-blue-600" />
+                        <div>
+                          <p className="text-xs font-medium text-slate-500">Organisation Group</p>
+                          <span className="font-semibold">{organizationGroup.name}</span>
+                        </div>
+                      </div>
+                    </div>
+                  ) });
                 } else if (key === 'show_bio_in_popup') {
                   if (!isVisibleOnBack(displaySettings, 'show_bio_in_popup') || !member.biography || !canViewMemberBiography) continue;
                   items.push({ kind: 'block', node: (
@@ -540,6 +563,7 @@ function defaultDisplaySettings() {
     show_events: true,
     show_articles: true,
     show_organization: true,
+    show_organization_group: false,
     show_job_title: true,
     show_linkedin: true,
     show_awards: true,

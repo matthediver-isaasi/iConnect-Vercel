@@ -1,9 +1,12 @@
 import { ORG_PUBLICATION_FIELDS } from "../../../shared/organisationDirectoryCore.js";
+import { resolveMemberOrganizationGroupId } from "../../../shared/memberDirectoryOrganizationGroup.js";
+export { resolveMemberOrganizationGroupId };
 
 const CORE_FIELDS = [
   { key: 'show_profile_photo', label: 'Profile Photos', description: 'Display member profile photos', backOnly: false },
   { key: 'show_role', label: 'Member Role', description: "Display the member's role badge", backOnly: false },
   { key: 'show_organization', label: 'Organization', description: "Display the member's organization name", backOnly: false },
+  { key: 'show_organization_group', label: 'Organisation Group', description: "Display the member's organisation group name", backOnly: false, defaultVisible: false },
   { key: 'show_job_title', label: 'Job Title', description: "Display the member's job title", backOnly: false },
   { key: 'show_linkedin', label: 'LinkedIn Profile', description: 'Display LinkedIn profile link if available', backOnly: false },
   { key: 'show_events', label: 'Events Attended', description: 'Display count of events attended', backOnly: false },
@@ -14,6 +17,41 @@ const CORE_FIELDS = [
 ];
 
 export { CORE_FIELDS };
+
+export function getCoreFieldDefaultVisible(key) {
+  const field = CORE_FIELDS.find(cf => cf.key === key);
+  return field ? field.defaultVisible !== false : true;
+}
+
+/**
+ * Resolve a member's effective Organisation Group ID following the established
+ * precedence: if the member belongs to an organisation, use that organisation's
+ * group (never fall back to a stale direct member group); otherwise use the
+ * member's directly assigned organisation_group_id.
+ */
+/**
+ * Resolve a member's effective Organisation Group object (`{ id, name }`).
+ * Supports pre-projected `member.organization_group_name` (public/embed records)
+ * as well as resolving from `organization` + `organizationGroups` in portal views.
+ */
+export function resolveMemberOrganizationGroup(member, organization = null, organizationGroups = []) {
+  if (!member) return null;
+  if (typeof member.organization_group_name === 'string' && member.organization_group_name.trim()) {
+    return {
+      id: resolveMemberOrganizationGroupId(member, organization) || member.organization_group_id || null,
+      name: member.organization_group_name.trim(),
+    };
+  }
+  const groupId = resolveMemberOrganizationGroupId(member, organization);
+  if (!groupId) return null;
+  if (organizationGroups instanceof Map) {
+    return organizationGroups.get(groupId) || null;
+  }
+  if (Array.isArray(organizationGroups)) {
+    return organizationGroups.find(g => g.id === groupId) || null;
+  }
+  return null;
+}
 
 // ---- Per-directory core-field visibility overrides --------------------------
 //
@@ -47,7 +85,7 @@ export function applyCoreFieldVisibility(settings, coreFieldVisibility) {
     const ov = overrides[cf.key];
     if (!ov || typeof ov !== 'object' || Array.isArray(ov)) continue;
     if (typeof ov.front !== 'boolean' && typeof ov.back !== 'boolean') continue;
-    const base = normalizeFieldVisibility(merged[cf.key]);
+    const base = normalizeFieldVisibility(merged[cf.key], cf.defaultVisible !== false);
     merged[cf.key] = {
       front: typeof ov.front === 'boolean' ? ov.front : base.front,
       back: typeof ov.back === 'boolean' ? ov.back : base.back,
@@ -68,25 +106,26 @@ export function isOrgCoreItemVisible(coreFieldVisibility, key, fallback = true) 
   return fallback !== false;
 }
 
-export function normalizeFieldVisibility(value) {
-  if (value === undefined || value === null) return { front: true, back: true };
+export function normalizeFieldVisibility(value, defaultVisible = true) {
+  const fallback = defaultVisible !== false;
+  if (value === undefined || value === null) return { front: fallback, back: fallback };
   if (typeof value === 'boolean') return { front: value, back: value };
-  if (typeof value === 'object' && value !== null) {
+  if (typeof value === 'object' && value !== null && !Array.isArray(value)) {
     return {
-      front: value.front !== false,
-      back: value.back !== false,
+      front: typeof value.front === 'boolean' ? value.front : fallback,
+      back: typeof value.back === 'boolean' ? value.back : fallback,
     };
   }
-  return { front: true, back: true };
+  return { front: fallback, back: fallback };
 }
 
 export function isVisibleOnFront(settings, key) {
-  const vis = normalizeFieldVisibility(settings?.[key]);
+  const vis = normalizeFieldVisibility(settings?.[key], getCoreFieldDefaultVisible(key));
   return vis.front;
 }
 
 export function isVisibleOnBack(settings, key) {
-  const vis = normalizeFieldVisibility(settings?.[key]);
+  const vis = normalizeFieldVisibility(settings?.[key], getCoreFieldDefaultVisible(key));
   return vis.back;
 }
 
@@ -233,6 +272,7 @@ export const MEMBER_BACK_DEFAULT_ORDER = [
   'show_role',
   'show_job_title',
   'show_organization',
+  'show_organization_group',
   'show_bio_in_popup',
   'show_events',
   'show_articles',

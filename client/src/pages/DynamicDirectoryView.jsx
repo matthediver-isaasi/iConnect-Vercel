@@ -1695,7 +1695,15 @@ export default function DynamicDirectoryView() {
                 // Build ordered items: { kind: 'block' | 'stat' | 'custom', node }
                 const items = [];
                 for (const key of resolvedOrder) {
-                  if (key === 'show_organization') {
+                  if (key === 'show_organization_group') {
+                    if (!isVisibleOnBack(memberDisplaySettings, key) || !viewingMember.organization_group_name) continue;
+                    items.push({ kind: 'block', node: (
+                      <div key={key} className="bg-slate-50 rounded-lg p-4 border border-slate-200" data-testid="detail-member-org-group">
+                        <p className="text-xs font-medium text-slate-500">Organisation Group</p>
+                        <p className="font-semibold text-slate-700">{viewingMember.organization_group_name}</p>
+                      </div>
+                    ) });
+                  } else if (key === 'show_organization') {
                     if (!isVisibleOnBack(memberDisplaySettings, 'show_organization')) continue;
                     const organization = allOrganizations.find(o => o.id === viewingMember.organization_id);
                     if (!organization) continue;

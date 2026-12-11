@@ -24,6 +24,7 @@ import BackFieldOrderList from "@/components/directory/BackFieldOrderList";
 import { useDirectoryObjectSources } from "@/hooks/useDirectoryObjectSources";
 import DirectoryObjectSourcesGuidance from "@/components/directory/DirectoryObjectSourcesGuidance";
 import { PUBLIC_CAROUSEL_PERMISSION_DESCRIPTION } from "@/components/directory/PublicCarouselPermission";
+import { isVisibleOnFront, isVisibleOnBack } from "@/utils/directorySettings";
 
 const ENTITY_TYPES = [
   { value: 'member', label: 'Member', icon: User },
@@ -273,6 +274,9 @@ export default function DynamicDirectoryManagementPage() {
       <div className="flex items-center gap-2" onClick={(e) => e.stopPropagation()}>
         {meta.sides.map(side => {
           const state = getCoreVisState(key, side);
+          const inheritedVisible = side === 'front'
+            ? isVisibleOnFront(tenantBackOrderDefaults?.memberSettings, key)
+            : isVisibleOnBack(tenantBackOrderDefaults?.memberSettings, key);
           return (
             <div key={side} className="flex items-center gap-1">
               <span className="text-[10px] uppercase tracking-wide text-slate-400">{sideLabel(side)}</span>
@@ -283,7 +287,7 @@ export default function DynamicDirectoryManagementPage() {
                 onChange={(e) => setCoreVisState(key, side, e.target.value)}
                 data-testid={`select-core-vis-${key}-${side}`}
               >
-                <option value="inherit">Inherit</option>
+                <option value="inherit">{entityType === 'member' ? `Inherit (${inheritedVisible ? 'shown' : 'hidden'})` : 'Inherit'}</option>
                 <option value="show">Show</option>
                 <option value="hide">Hide</option>
               </select>

@@ -9,31 +9,25 @@
  */
 
 import { ORG_PUBLICATION_FIELDS, ORG_CORE_PUBLICATION_SETTING, parseOrganisationCorePublication } from '../../shared/organisationDirectoryCore.js';
+import { resolveMemberOrganizationGroupId } from '../../shared/memberDirectoryOrganizationGroup.js';
+export { resolveMemberOrganizationGroupId };
 
 export const MEMBER_DISPLAY_DEFAULTS = {
   show_profile_photo: true, show_role: true, show_events: true, show_articles: true,
-  show_organization: true, show_job_title: true, show_linkedin: true,
+  show_organization: true, show_organization_group: false, show_job_title: true, show_linkedin: true,
   show_awards: true, show_bio_in_popup: true, show_email: true,
 };
 
+function getMemberFieldDefaultVisible(key) {
+  return MEMBER_DISPLAY_DEFAULTS[key] !== false;
+}
+
 export function isMemberFieldVisibleOnFront(settings, key) {
-  const value = settings?.[key];
-  if (value === undefined || value === null) return true;
-  if (typeof value === 'boolean') return value;
-  if (typeof value === 'object' && !Array.isArray(value)) {
-    return value.front !== false;
-  }
-  return true;
+  return normalizeVis(settings?.[key], getMemberFieldDefaultVisible(key)).front;
 }
 
 export function isMemberFieldVisibleOnBack(settings, key) {
-  const value = settings?.[key];
-  if (value === undefined || value === null) return true;
-  if (typeof value === 'boolean') return value;
-  if (typeof value === 'object' && !Array.isArray(value)) {
-    return value.back !== false;
-  }
-  return true;
+  return normalizeVis(settings?.[key], getMemberFieldDefaultVisible(key)).back;
 }
 
 // --- per-directory core-field visibility (mirror client logic) --------------
@@ -44,17 +38,21 @@ export function isMemberFieldVisibleOnBack(settings, key) {
 // client/src/utils/directorySettings.js — keep both in sync.
 
 export const CORE_FIELD_KEYS = [
-  'show_profile_photo', 'show_role', 'show_organization', 'show_job_title', 'show_linkedin',
+  'show_profile_photo', 'show_role', 'show_organization', 'show_organization_group', 'show_job_title', 'show_linkedin',
   'show_events', 'show_articles', 'show_awards', 'show_bio_in_popup', 'show_email',
 ];
 
-function normalizeVis(value) {
-  if (value === undefined || value === null) return { front: true, back: true };
+function normalizeVis(value, defaultVisible = true) {
+  const fallback = defaultVisible !== false;
+  if (value === undefined || value === null) return { front: fallback, back: fallback };
   if (typeof value === 'boolean') return { front: value, back: value };
-  if (typeof value === 'object' && value !== null) {
-    return { front: value.front !== false, back: value.back !== false };
+  if (typeof value === 'object' && value !== null && !Array.isArray(value)) {
+    return {
+      front: typeof value.front === 'boolean' ? value.front : fallback,
+      back: typeof value.back === 'boolean' ? value.back : fallback,
+    };
   }
-  return { front: true, back: true };
+  return { front: fallback, back: fallback };
 }
 
 export function parseCoreFieldVisibility(value) {
@@ -80,7 +78,7 @@ export function applyCoreFieldVisibility(settings, coreFieldVisibility) {
     const ov = overrides[key];
     if (!ov || typeof ov !== 'object' || Array.isArray(ov)) continue;
     if (typeof ov.front !== 'boolean' && typeof ov.back !== 'boolean') continue;
-    const base = normalizeVis(merged[key]);
+    const base = normalizeVis(merged[key], getMemberFieldDefaultVisible(key));
     merged[key] = {
       front: typeof ov.front === 'boolean' ? ov.front : base.front,
       back: typeof ov.back === 'boolean' ? ov.back : base.back,
@@ -173,6 +171,7 @@ export const MEMBER_BACK_DEFAULT_ORDER = [
   'show_role',
   'show_job_title',
   'show_organization',
+  'show_organization_group',
   'show_bio_in_popup',
   'show_events',
   'show_articles',
@@ -290,6 +289,83 @@ export async function fetchRoles(supabase, tenantId) {
   return roleRows || [];
 }
 
+/**
+ * Resolve a member's effective Organisation Group ID following the established
+ * precedence: if the member belongs to an organisation, use that organisation's
+ * group (never fall back to a stale direct member group); otherwise use the
+ * member's directly assigned organisation_group_id.
+ */
+/**
+ * Resolve effective Organisation Group names for a list of members.
+ * Callers may pass an existing `orgById` map (or object) of organization rows
+ * containing `organization_group_id`; if omitted, organizations referenced by
+ * the members are fetched automatically.
+ * Returns a Map<memberId, groupName>.
+ */
+export async function resolveMemberOrganizationGroupNames(supabase, tenantId, members, orgById = null) {
+  const result = new Map();
+  if (!Array.isArray(members) || members.length === 0) return result;
+  // Keep PostgREST IN clauses and result sets bounded, including carousel scans.
+  if (members.length > 100) {
+    for (let index = 0; index < members.length; index += 100) {
+      const batch = await resolveMemberOrganizationGroupNames(supabase, tenantId, members.slice(index, index + 100), orgById);
+      for (const [id, name] of batch) result.set(id, name);
+    }
+    return result;
+  }
+
+  let orgLookup = null;
+  if (orgById instanceof Map) {
+    orgLookup = orgById;
+  } else if (orgById && typeof orgById === 'object') {
+    orgLookup = new Map(Object.entries(orgById));
+  } else {
+    orgLookup = new Map();
+    const orgIds = [...new Set(members.map((m) => m.organization_id).filter(Boolean))];
+    if (orgIds.length > 0) {
+      const { data: orgRows, error } = await supabase
+        .from('organization')
+        .select('id, organization_group_id')
+        .eq('tenant_id', tenantId)
+        .in('id', orgIds);
+      if (error) throw new Error('Unable to read directory organisation groups');
+      for (const o of orgRows || []) orgLookup.set(o.id, o);
+    }
+  }
+
+  const groupIdByMemberId = new Map();
+  const groupIds = new Set();
+  for (const m of members) {
+    const org = m.organization_id ? orgLookup.get(m.organization_id) || null : null;
+    const groupId = resolveMemberOrganizationGroupId(m, org);
+    if (groupId) {
+      groupIdByMemberId.set(m.id, groupId);
+      groupIds.add(groupId);
+    }
+  }
+
+  if (groupIds.size === 0) return result;
+
+  const { data: groupRows, error } = await supabase
+    .from('organization_group')
+    .select('id, name')
+    .eq('tenant_id', tenantId)
+    .in('id', [...groupIds]);
+  if (error) throw new Error('Unable to read directory organisation groups');
+  const groupNameById = new Map();
+  for (const g of groupRows || []) {
+    if (g?.id && typeof g.name === 'string' && g.name.trim()) {
+      groupNameById.set(g.id, g.name.trim());
+    }
+  }
+
+  for (const [memberId, groupId] of groupIdByMemberId.entries()) {
+    const name = groupNameById.get(groupId);
+    if (name) result.set(memberId, name);
+  }
+  return result;
+}
+
 export function buildOrganisationMembersResponse({
   members = [],
   total = 0,
@@ -325,7 +401,7 @@ export async function fetchMemberDisplaySettings(supabase, tenantId) {
   if (raw) {
     try {
       const parsed = JSON.parse(raw);
-      if (parsed && typeof parsed === 'object') displaySettings = parsed;
+      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) displaySettings = { ...MEMBER_DISPLAY_DEFAULTS, ...parsed };
     } catch {}
   }
   return displaySettings;

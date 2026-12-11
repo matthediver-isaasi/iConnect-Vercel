@@ -1,12 +1,12 @@
 import { directoryEligibleIds, directoryMatchingCandidateIds, readDirectoryPages } from './directoryExpression.js';
-import { applyCoreFieldVisibility, isMemberFieldVisibleOnFront } from './directoryConfig.js';
+import { applyCoreFieldVisibility, isMemberFieldVisibleOnFront, resolveMemberOrganizationGroupNames } from './directoryConfig.js';
 import { isMemberPaused } from './memberPause.js';
 import { isDeletedRelationshipMember } from './customObjectMemberEligibility.js';
 import { loadOrganizationCarouselSnapshot } from './organizationCarouselSnapshot.js';
 import { loadCarouselDetails } from './directoryCarouselDetails.js';
 import { lifecycleVisibilityInstalled } from './memberLifecycleVisibility.js';
 
-const MEMBER_SELECT = 'id, first_name, last_name, profile_photo_url, job_title, role_id, email, membership_paused';
+const MEMBER_SELECT = 'id, first_name, last_name, profile_photo_url, job_title, role_id, email, membership_paused, organization_id, organization_group_id';
 
 // No contact fields, handles, preference values or arbitrary CRM columns leave
 // this path. Additional profile fields need their own publication decision.
@@ -18,6 +18,8 @@ export function projectCarouselMember(row, settings) {
     profile_photo_url: visible('show_profile_photo') ? row.profile_photo_url || null : null,
     job_title: visible('show_job_title') ? row.job_title || null : null,
     organization_name: null,
+    ...(visible('show_organization_group') && row.organization_group_name
+      ? { organization_group_name: row.organization_group_name } : {}),
     linkedin_url: null,
     bio: null,
   };
@@ -207,6 +209,10 @@ export async function renderSecureDirectoryCarousel({
     }
     const ids = candidateIds ?? await directoryEligibleIds(reader, tenantId, directory, rows.map(row => row.id));
     const eligible = ids === null ? null : new Set(ids);
+    if (directory.entity_type === 'member' && isMemberFieldVisibleOnFront(settings, 'show_organization_group')) {
+      const names = await resolveMemberOrganizationGroupNames(db, tenantId, rows);
+      rows = rows.map(row => ({ ...row, organization_group_name: names.get(row.id) }));
+    }
     const projectionSettings = directory.entity_type === 'organization'
       && organizationNameDisplay !== 'inherit'
       ? { ...settings, showTitle: organizationNameDisplay === 'show' }

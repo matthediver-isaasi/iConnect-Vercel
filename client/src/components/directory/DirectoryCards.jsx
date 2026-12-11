@@ -3,7 +3,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import RoleBadge from "@/components/RoleBadge";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
-import { Building2, User, Users, FileText, Calendar, Trophy, Linkedin, Pencil, Trash2, FolderTree } from "lucide-react";
+import { Building2, User, Users, FileText, Calendar, Trophy, Linkedin, Pencil, Trash2, FolderTree, Layers } from "lucide-react";
 import { safeLogoSrc } from "@/lib/safeLogoSrc";
 import { isVisibleOnFront, isFieldVisibleOnFrontFor, getDirectoryOrderedFields, hasDirectoryFieldValue } from "@/utils/directorySettings";
 import { normalizeMemberDepartments } from "@/lib/memberListColumnUtils.mjs";
@@ -25,6 +25,7 @@ export function DirectoryMemberCard({
   stats = {},
   role,
   organization,
+  organizationGroup,
   displaySettings,
   directoryCustomFields = [],
   memberValues = {},
@@ -33,6 +34,10 @@ export function DirectoryMemberCard({
   enableHover = true,
 }) {
   const departments = normalizeMemberDepartments(member);
+  const organizationGroupName = organizationGroup?.name
+    || (typeof member?.organization_group_name === 'string' && member.organization_group_name.trim()
+      ? member.organization_group_name.trim()
+      : null);
   return (
     <Card
       className={`border-slate-200${enableHover ? ' hover:shadow-lg transition-shadow' : ''}${onView ? ' cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring' : ''}`}
@@ -83,6 +88,12 @@ export function DirectoryMemberCard({
           <div className="flex items-start gap-2">
             <Building2 className="w-4 h-4 text-slate-400 mt-0.5 flex-shrink-0" />
             <span className="text-sm text-slate-700">{organization.name}</span>
+          </div>
+        )}
+        {isVisibleOnFront(displaySettings, 'show_organization_group') && organizationGroupName && (
+          <div className="flex items-start gap-2" data-testid={`card-member-org-group-${member.id}`}>
+            <Layers className="w-4 h-4 text-slate-400 mt-0.5 flex-shrink-0" />
+            <span className="text-sm text-slate-700">{organizationGroupName}</span>
           </div>
         )}
         {departments.length > 0 && (

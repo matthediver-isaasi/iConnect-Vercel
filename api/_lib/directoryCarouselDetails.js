@@ -3,6 +3,8 @@ import {
   fetchOrgDisplaySettings,
   isVisibleInDirectory, enrichField, sortFieldsForDirectory,
   publicDirectoryBackOrder,
+  isMemberFieldVisibleOnBack,
+  resolveMemberOrganizationGroupNames,
 } from './directoryConfig.js';
 import { readDirectoryPages, projectDirectoryInclusion } from './directoryExpression.js';
 import { projectOrganisationCoreValues } from '../../shared/organisationDirectoryCore.js';
@@ -15,7 +17,7 @@ export async function loadCarouselDetails(db, tenantId, directory, recordId, mem
   const table = organization ? 'organization' : 'member';
   const columns = organization
     ? 'id,name,logo_url,website_url,phone,description'
-    : 'id,first_name,last_name,profile_photo_url,job_title,role_id,linkedin_url,organization_id';
+    : 'id,first_name,last_name,profile_photo_url,job_title,role_id,linkedin_url,organization_id,organization_group_id';
   let query=db.from(table).select(columns).eq('tenant_id', tenantId).eq('id', recordId).limit(1);
   if(!organization)({query}=await operationalMemberQuery(db,query));
   const { data: rows, error } = await query;
@@ -57,10 +59,9 @@ export async function loadCarouselDetails(db, tenantId, directory, recordId, mem
       config: { directory: safeDirectory, displaySettings: settings, orgCustomFields: fields },
     };
   }
-  const visible = key => {
-    const value = settings[key];
-    return typeof value === 'object' && value !== null ? value.back !== false : value !== false;
-  };
+  const visible = key => isMemberFieldVisibleOnBack(settings, key);
+  const groupNames = visible('show_organization_group')
+    ? await resolveMemberOrganizationGroupNames(db, tenantId, [row]) : new Map();
   let organizationName = null;
   if (row.organization_id && visible('show_organization')) {
     const result = await db.from('organization').select('id,name').eq('tenant_id', tenantId)
@@ -85,6 +86,7 @@ export async function loadCarouselDetails(db, tenantId, directory, recordId, mem
       job_title: visible('show_job_title') ? row.job_title : null,
       linkedin_url: visible('show_linkedin') ? row.linkedin_url : null,
       organization_name: organizationName, customValues,
+      ...(groupNames.has(row.id) ? { organization_group_name: groupNames.get(row.id) } : {}),
     },
     config: { directory: safeDirectory, displaySettings: settings,
       directoryCustomFields: fields, roles },

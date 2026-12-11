@@ -13,11 +13,11 @@ import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/comp
 import MemberProfileModal from "@/components/MemberProfileModal";
 import MultiSelectFilter from "@/components/MultiSelectFilter";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Loader2, User, Mail, FileText, Trophy, Search, Users, Shield, Calendar, ChevronLeft, ChevronRight, Building2, Briefcase, Linkedin, ArrowUpDown } from "lucide-react";
+import { Loader2, User, Mail, FileText, Trophy, Search, Users, Shield, Calendar, ChevronLeft, ChevronRight, Building2, Briefcase, Linkedin, ArrowUpDown, Layers } from "lucide-react";
 import { useMemberAccess } from "@/hooks/useMemberAccess";
 import { useLayoutContext } from "@/contexts/LayoutContext";
 import { isDeletedMember } from "@/utils";
-import { isVisibleOnFront, isVisibleOnBack, enrichFieldForDirectory, isFieldInDirectory, getDirectoryFilterOptions, directoryFilterValueMatches } from "@/utils/directorySettings";
+import { isVisibleOnFront, isVisibleOnBack, enrichFieldForDirectory, isFieldInDirectory, getDirectoryFilterOptions, directoryFilterValueMatches, resolveMemberOrganizationGroup } from "@/utils/directorySettings";
 
 export default function MemberDirectoryPage() {
   const { memberInfo, isFeatureExcluded } = useMemberAccess();
@@ -80,6 +80,12 @@ export default function MemberDirectoryPage() {
     staleTime: 5 * 60 * 1000,
   });
 
+  const { data: organizationGroups = [] } = useQuery({
+    queryKey: ['organization-groups'],
+    queryFn: () => base44.entities.OrganizationGroup.listAll(),
+    staleTime: 5 * 60 * 1000,
+  });
+
   const { data: awards = [] } = useQuery({
     queryKey: ['awards'],
     queryFn: async () => {
@@ -130,6 +136,7 @@ export default function MemberDirectoryPage() {
             show_events: true,
             show_articles: true,
             show_organization: true,
+            show_organization_group: false,
             show_job_title: true,
             show_linkedin: true,
             show_awards: true,
@@ -145,6 +152,7 @@ export default function MemberDirectoryPage() {
         show_events: true,
         show_articles: true,
         show_organization: true,
+        show_organization_group: false,
         show_job_title: true,
         show_linkedin: true,
         show_awards: true,
@@ -320,11 +328,13 @@ export default function MemberDirectoryPage() {
         filtered = filtered.filter(member => {
           const fullName = `${member.first_name || ''} ${member.last_name || ''}`.toLowerCase();
           const organization = organizations.find(o => o.id === member.organization_id);
+          const organizationGroup = resolveMemberOrganizationGroup(member, organization, organizationGroups);
           return (
             fullName.includes(searchLower) ||
             (isVisibleOnBack(displaySettings, 'show_email') && member.email?.toLowerCase().includes(searchLower)) ||
             ((isVisibleOnFront(displaySettings, 'show_job_title') || isVisibleOnBack(displaySettings, 'show_job_title')) && member.job_title?.toLowerCase().includes(searchLower)) ||
-            ((isVisibleOnFront(displaySettings, 'show_organization') || isVisibleOnBack(displaySettings, 'show_organization')) && organization?.name?.toLowerCase().includes(searchLower))
+            ((isVisibleOnFront(displaySettings, 'show_organization') || isVisibleOnBack(displaySettings, 'show_organization')) && organization?.name?.toLowerCase().includes(searchLower)) ||
+            ((isVisibleOnFront(displaySettings, 'show_organization_group') || isVisibleOnBack(displaySettings, 'show_organization_group')) && organizationGroup?.name?.toLowerCase().includes(searchLower))
           );
         });
       }
@@ -379,7 +389,7 @@ export default function MemberDirectoryPage() {
     });
     
     return sorted;
-  }, [allMembers, searchQuery, showDisabled, sortBy, organizations, memberStats, displaySettings, selectedOrganization, customFieldFilters, memberPreferenceMap]);
+  }, [allMembers, searchQuery, showDisabled, sortBy, organizations, organizationGroups, memberStats, displaySettings, selectedOrganization, customFieldFilters, memberPreferenceMap]);
 
   const totalPages = Math.ceil(filteredAndSortedMembers.length / itemsPerPage);
   const paginatedMembers = useMemo(() => {
@@ -575,6 +585,7 @@ export default function MemberDirectoryPage() {
                   const stats = memberStats[member.id] || {};
                   const role = roles.find(r => r.id === member.role_id);
                   const organization = organizations.find(o => o.id === member.organization_id);
+                  const organizationGroup = resolveMemberOrganizationGroup(member, organization, organizationGroups);
                   
                   return (
                     <Card 
@@ -619,6 +630,13 @@ export default function MemberDirectoryPage() {
                           <div className="flex items-start gap-2">
                             <Building2 className="w-4 h-4 text-slate-400 mt-0.5 flex-shrink-0" />
                             <span className="text-sm text-slate-700">{organization.name}</span>
+                          </div>
+                        )}
+
+                        {isVisibleOnFront(displaySettings, 'show_organization_group') && organizationGroup?.name && (
+                          <div className="flex items-start gap-2" data-testid={`card-member-org-group-${member.id}`}>
+                            <Layers className="w-4 h-4 text-slate-400 mt-0.5 flex-shrink-0" />
+                            <span className="text-sm text-slate-700">{organizationGroup.name}</span>
                           </div>
                         )}
 

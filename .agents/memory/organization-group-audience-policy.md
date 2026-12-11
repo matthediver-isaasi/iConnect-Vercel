@@ -19,3 +19,17 @@ are a separate system.
 **How to apply:** Preserve these semantics across preview, counts and resumable
 preparation. Live BNMS configuration verification is read-only; never alter
 fields, assignments, lists or consent to test this feature.
+
+## Member directory publication
+
+Organisation Group is opt-in separately for member cards and member details.
+Existing tenant settings without a saved value must not start publishing it.
+The same primary-organisation precedence applies to directory presentation:
+an organisation with no group never authorizes showing a stale direct member group.
+
+**Why:** The owner explicitly required existing directories to remain unchanged
+and public/guest responses to withhold group data unless enabled.
+
+**How to apply:** Treat each surface's visibility as publication authority;
+card-only member-group lists use the card setting, while detail reads use the
+detail setting. Ordering and CRM assignment do not authorize publication.

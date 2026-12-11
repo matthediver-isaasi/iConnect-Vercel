@@ -66,7 +66,7 @@ test('tenant order respected, unknown keys dropped, missing keys appended', () =
     assert.ok(!out.includes('custom:gone'));
     // Missing cores follow default order; missing customs at slot position.
     assert.deepEqual(out.slice(3), [
-      'show_profile_photo', 'show_role', 'show_job_title', 'show_bio_in_popup',
+      'show_profile_photo', 'show_role', 'show_job_title', 'show_organization_group', 'show_bio_in_popup',
       'show_events', 'show_articles', 'custom:f1', 'custom:f3', 'show_linkedin', 'show_email',
     ]);
   }
@@ -222,6 +222,29 @@ test('groupBackOrderItems batches consecutive stats/customs and keeps blocks sta
 
 test('core visibility: client and server key lists stay in sync', () => {
   assert.deepEqual(CORE_FIELDS.map(f => f.key), SRV_CORE_KEYS);
+});
+
+test('Organisation Group defaults off on each missing side, including partial directory overrides', () => {
+  const key = 'show_organization_group';
+  assert.equal(CORE_FIELDS.find(field => field.key === key).label, 'Organisation Group');
+  assert.equal(SRV_MEMBER_DISPLAY_DEFAULTS[key], false);
+  assert.ok(MEMBER_BACK_DEFAULT_ORDER.includes(key));
+  for (const [front, back, apply] of [
+    [isVisibleOnFront, isVisibleOnBack, applyCoreFieldVisibility],
+    [srvIsVisibleOnFront, srvIsVisibleOnBack, srvApplyCoreVis],
+  ]) {
+    for (const value of [undefined, null, {}, [], 'true']) {
+      assert.equal(front({ [key]: value }, key), false);
+      assert.equal(back({ [key]: value }, key), false);
+    }
+    assert.equal(front({ [key]: true }, key), true);
+    assert.equal(back({ [key]: true }, key), true);
+    assert.deepEqual(apply({}, { [key]: { front: true } })[key], { front: true, back: false });
+    assert.deepEqual(apply({}, { [key]: { back: true } })[key], { front: false, back: true });
+    assert.deepEqual(apply({ [key]: { back: true } }, { [key]: { front: true } })[key], { front: true, back: true });
+    assert.deepEqual(apply({ [key]: true }, { [key]: { front: false, back: false } })[key], { front: false, back: false });
+    assert.equal(front({}, 'show_organization'), true);
+  }
 });
 
 test('applyCoreFieldVisibility: no overrides = untouched settings (both copies)', () => {

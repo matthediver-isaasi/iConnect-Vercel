@@ -44,6 +44,43 @@ test('public payload defaults: no override, members list shown', () => {
   assert.equal(buildPublicDirectoryPayload(null), null);
 });
 
+test('public member embeds publish only enabled effective Organisation Group names', async () => {
+  for (const visibility of [undefined, false, { front: true }, { back: true }]) {
+    const { res, db } = await organizationRequest({}, {
+      member: true, configure(seed) {
+        seed.system_settings.push({ tenant_id: 'tenant-1', setting_key: 'member_directory_display',
+          setting_value: JSON.stringify({ show_organization_group: visibility }) });
+        seed.organization[0].organization_group_id = 'parent';
+        seed.organization_group = [
+          { id: 'parent', tenant_id: 'tenant-1', name: 'Parent Group' },
+          { id: 'direct', tenant_id: 'tenant-1', name: 'Direct Group' },
+        ];
+        seed.member.forEach(m => { m.organization_group_id = 'direct'; });
+        seed.member[1].organization_id = null;
+        seed.member[2].organization_id = 'org-1'; // organisation has no group
+      },
+    });
+    assert.equal(res.statusCode, 200);
+    const records = res.payload.records;
+    if (visibility && typeof visibility === 'object') {
+      assert.equal(records[0].organization_group_name, 'Parent Group');
+      assert.equal(records[1].organization_group_name, 'Direct Group');
+      assert.equal('organization_group_name' in records[2], false);
+    } else {
+      assert.ok(records.every(m => !('organization_group_name' in m)));
+      assert.equal(db.calls.some(q => q.table === 'organization_group'), false);
+    }
+    assert.ok(records.every(m => !('organization_group_id' in m)));
+  }
+  const hiddenOverride = await organizationRequest({}, { member: true, configure(seed) {
+    seed.system_settings.push({ tenant_id: 'tenant-1', setting_key: 'member_directory_display',
+      setting_value: '{"show_organization_group":true}' });
+    seed.dynamic_directory[0].core_field_visibility = { show_organization_group: { front: false, back: false } };
+  } });
+  assert.equal(hiddenOverride.res.statusCode, 200);
+  assert.ok(hiddenOverride.res.payload.records.every(m => !('organization_group_name' in m)));
+});
+
 // Explicit schema contract: unlike permissive row mocks, reject unknown
 // organization columns even when no rows would match the query.
 function organizationDatabase({ onRead, member = false, configure } = {}) {

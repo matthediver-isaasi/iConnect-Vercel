@@ -4142,6 +4142,9 @@ function DirectoryCarouselCard({
         {showDescription && record.entity_type === 'member' && record.job_title ? (
           <div className="text-xs text-slate-500" style={descStyle}>{record.job_title}</div>
         ) : null}
+        {record.entity_type === 'member' && record.organization_group_name ? (
+          <div className="text-xs text-slate-500" style={descStyle}>{record.organization_group_name}</div>
+        ) : null}
         {showDescription && record.description ? (
           <div
             className="text-xs text-slate-500"

@@ -676,3 +676,40 @@ test('handler withholds role_id when show_role is disabled for the front card', 
   assert.equal(visibleDefault.res.statusCode, 200);
   assert.equal(visibleDefault.res.body.records[0].role_id, 'role-fellow');
 });
+
+test('member group cards use front-only Organisation Group permission and primary organisation precedence', async () => {
+  for (const visibility of [undefined, { back: true }, { front: true }]) {
+    const { res, supabase } = await requestEndpoint({
+      query: { groupId: 'group-1' },
+      tables: baseTables({
+        member_group_assignment: ['m1', 'm2', 'm3'].map(member_id => ({
+          tenant_id: 'tenant-1', group_id: 'group-1', member_id, guest_id: null, group_role: 'Chair',
+        })),
+        member: ['m1', 'm2', 'm3'].map((id, i) => ({
+          id, tenant_id: 'tenant-1', first_name: id, email: `${id}@example.invalid`,
+          organization_id: i === 1 ? null : `org-${i}`, organization_group_id: 'direct',
+        })),
+        organization: [
+          { id: 'org-0', tenant_id: 'tenant-1', name: 'Organisation', organization_group_id: 'parent' },
+          { id: 'org-2', tenant_id: 'tenant-1', name: 'No group' },
+        ],
+        organization_group: [
+          { id: 'parent', tenant_id: 'tenant-1', name: 'Parent Group' },
+          { id: 'direct', tenant_id: 'tenant-1', name: 'Direct Group' },
+        ],
+        system_settings: [{ tenant_id: 'tenant-1', setting_key: 'member_directory_display',
+          setting_value: JSON.stringify({ show_organization_group: visibility }) }],
+      }),
+    });
+    assert.equal(res.statusCode, 200);
+    if (visibility?.front) {
+      assert.equal(res.body.records[0].organization_group_name, 'Parent Group');
+      assert.equal(res.body.records[1].organization_group_name, 'Direct Group');
+      assert.equal('organization_group_name' in res.body.records[2], false);
+    } else {
+      assert.ok(res.body.records.every(m => !('organization_group_name' in m)));
+      assert.equal(supabase.trace.some(q => q.table === 'organization_group'), false);
+    }
+    assert.ok(res.body.records.every(m => !('organization_group_id' in m)));
+  }
+});

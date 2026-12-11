@@ -21,7 +21,7 @@ function migrateSettings(raw) {
 
   for (const cf of CORE_FIELDS) {
     const val = raw[cf.key];
-    const normalized = normalizeFieldVisibility(val);
+    const normalized = normalizeFieldVisibility(val, cf.defaultVisible !== false);
     if (cf.backOnly) {
       normalized.front = false;
     }
@@ -68,6 +68,7 @@ export default function MemberDirectorySettingsPage() {
         show_events: { front: true, back: true },
         show_articles: { front: true, back: true },
         show_organization: { front: true, back: true },
+        show_organization_group: { front: false, back: false },
         show_job_title: { front: true, back: true },
         show_linkedin: { front: true, back: true },
         show_awards: { front: true, back: true },
@@ -130,6 +131,13 @@ export default function MemberDirectorySettingsPage() {
         const existingSet = new Set(migrated.field_order);
         for (const cf of CORE_FIELDS) {
           if (!existingSet.has(cf.key)) {
+            if (cf.key === 'show_organization_group') {
+              const orgIdx = migrated.field_order.indexOf('show_organization');
+              if (orgIdx !== -1) {
+                migrated.field_order.splice(orgIdx + 1, 0, cf.key);
+                continue;
+              }
+            }
             migrated.field_order.push(cf.key);
           }
         }
@@ -332,7 +340,8 @@ export default function MemberDirectorySettingsPage() {
                       const description = coreField.description;
                       const isBackOnly = coreField?.backOnly;
 
-                      const vis = settings[fieldKey] || { front: true, back: true };
+                      const defaultVis = coreField.defaultVisible !== false;
+                      const vis = settings[fieldKey] || { front: defaultVis, back: defaultVis };
                       const frontChecked = isBackOnly ? false : vis.front !== false;
                       const backChecked = vis.back !== false;
 

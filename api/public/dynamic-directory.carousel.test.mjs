@@ -1180,6 +1180,41 @@ async function publicCarousel(state, query, hooks = {}, failures = {}) {
   return res;
 }
 
+test('member carousel list and details independently gate effective Organisation Group names', async () => {
+  const id = '33333333-3333-4333-8333-333333333333';
+  for (const visibility of [undefined, { front: true }, { back: true }, true]) {
+    const state = {
+      member: [{ id, tenant_id: TENANT_ID, first_name: 'Public', last_name: 'Member',
+        email: 'private@example.invalid', organization_id: 'org', organization_group_id: 'stale' }],
+      organization: [{ id: 'org', tenant_id: TENANT_ID, organization_group_id: 'parent' }],
+      organization_group: [
+        { id: 'parent', tenant_id: TENANT_ID, name: 'Effective Group' },
+        { id: 'stale', tenant_id: TENANT_ID, name: 'Stale Group' },
+      ],
+      system_settings: [
+        { tenant_id: TENANT_ID, setting_key: 'member_directory_public_carousel_enabled', setting_value: 'true' },
+        { tenant_id: TENANT_ID, setting_key: 'member_directory_display',
+          setting_value: JSON.stringify({ show_organization_group: visibility }) },
+      ],
+    };
+    for (const detail of [false, true]) {
+      const res = response();
+      await dynamicDirectoryHandler({ method: 'GET', query: { mode: 'carousel',
+        source: 'primary-member', ...(detail ? { detail_id: id } : {}) } }, res, {
+        supabase: database(state, {}, {}, Infinity, false),
+        resolveTenant: async () => ({ id: TENANT_ID }),
+        getTenantContext: async () => ({ tenantId: TENANT_ID, isAuthenticated: false }),
+      });
+      assert.equal(res.statusCode, 200, JSON.stringify(res.payload));
+      const record = detail ? res.payload.detail.record : res.payload.records[0];
+      const enabled = visibility === true || visibility?.[detail ? 'back' : 'front'] === true;
+      assert.equal(record.organization_group_name, enabled ? 'Effective Group' : undefined);
+      assert.equal('organization_group_id' in record, false);
+      assert.doesNotMatch(JSON.stringify(res.payload), /Stale Group/);
+    }
+  }
+});
+
 test('carousel details hydrate only the selected eligible organization with published custom fields', async () => {
   const id = '11111111-1111-4111-8111-111111111111';
   const state = {

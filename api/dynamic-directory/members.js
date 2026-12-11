@@ -7,6 +7,10 @@ import {
   fetchMemberDisplaySettings,
   fetchRoles,
   resolveOrgViewMembersRoleIds,
+  applyCoreFieldVisibility,
+  isMemberFieldVisibleOnFront,
+  isMemberFieldVisibleOnBack,
+  resolveMemberOrganizationGroupNames,
 } from '../_lib/directoryConfig.js';
 import { resolveDepartmentMemberIds, enrichMembersWithDepartments, listDepartmentOptions, MemberDepartmentError } from '../_lib/memberDepartments.js';
 
@@ -217,7 +221,7 @@ export default async function handler(req, res, dependencies = {}) {
 
     let dataQuery = supabase
       .from('member')
-      .select('id, first_name, last_name, email, job_title, organization_id, profile_photo_url, login_enabled, show_in_directory, role_id, handle, biography, mobile')
+      .select('id, first_name, last_name, email, job_title, organization_id, organization_group_id, profile_photo_url, login_enabled, show_in_directory, role_id, handle, biography, mobile')
       .eq('tenant_id', tenantId)
       .or('show_in_directory.is.null,show_in_directory.neq.false')
       .not('email', 'ilike', 'deleted_%@deleted.local');
@@ -262,12 +266,22 @@ export default async function handler(req, res, dependencies = {}) {
       return res.status(409).json({ error: 'Directory inclusion changed; retry' });
     }
 
+    const displaySettings = applyCoreFieldVisibility(await fetchMemberDisplaySettings(supabase, tenantId),
+      directory.entity_type === 'member' ? directory.core_field_visibility : null);
+    const showGroup = isMemberFieldVisibleOnFront(displaySettings, 'show_organization_group')
+      || isMemberFieldVisibleOnBack(displaySettings, 'show_organization_group');
+    const groupNames = showGroup
+      ? await resolveMemberOrganizationGroupNames(supabase, tenantId, members || []) : new Map();
+    const projectedMembers = (members || []).map(({ organization_group_id, ...member }) => ({
+      ...member,
+      ...(groupNames.has(member.id) ? { organization_group_name: groupNames.get(member.id) } : {}),
+    }));
     const response = {
       // Department membership is private organisation-directory metadata.
       // Public, unscoped member directories must not query or expose it.
       members: organizationId
-        ? await enrichMembersWithDepartments(supabase, tenantId, members || [])
-        : (members || []),
+        ? await enrichMembersWithDepartments(supabase, tenantId, projectedMembers)
+        : projectedMembers,
       total: totalCount || 0,
       page: pageNum,
       pageSize
@@ -278,7 +292,7 @@ export default async function handler(req, res, dependencies = {}) {
         organization: selectedOrganization,
         departments: await listDepartmentOptions(supabase, tenantId, [organizationId]),
         roles: await fetchRoles(supabase, tenantId),
-        displaySettings: await fetchMemberDisplaySettings(supabase, tenantId),
+        displaySettings,
       }));
     }
     return res.json(response);

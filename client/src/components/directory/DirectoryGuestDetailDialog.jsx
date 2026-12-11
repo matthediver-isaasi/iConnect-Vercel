@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Building2, User, Briefcase, ClipboardList, ChevronUp, ChevronDown, Loader2 } from "lucide-react";
+import { Building2, User, Briefcase, ClipboardList, ChevronUp, ChevronDown, Loader2, Layers } from "lucide-react";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import RoleBadge from "@/components/RoleBadge";
@@ -56,10 +56,14 @@ function CustomValue({ field, value, organization }) {
 // projected by the selected directory's public/config API.
 export function DirectoryGuestDetailBody({
   record, entityType, directory = {}, displaySettings = {}, fields = [], values = {},
-  organization, customFieldsLabel,
+  organization, organizationGroup, customFieldsLabel,
 }) {
   const [bioExpanded, setBioExpanded] = useState(false);
   const isOrganization = entityType === "organization";
+  const organizationGroupName = organizationGroup?.name
+    || (typeof record?.organization_group_name === "string" && record.organization_group_name.trim()
+      ? record.organization_group_name.trim()
+      : null);
   const orderedFields = getDirectoryOrderedFields(fields, isOrganization ? null : displaySettings);
   const fieldById = new Map(orderedFields.map(field => [String(field.id), field]));
   const baseOrder = resolveBackFieldOrder({
@@ -118,6 +122,18 @@ export function DirectoryGuestDetailBody({
           </div>
         </div>
       );
+    } else if (!isOrganization && key === "show_organization_group" && organizationGroupName && isVisibleOnBack(displaySettings, key)) {
+      node = (
+        <div key={key} className="bg-slate-50 rounded-lg p-4 border border-slate-200" data-testid="detail-member-org-group">
+          <div className="flex items-center gap-2 text-slate-700">
+            <Layers className="w-5 h-5 text-blue-600" />
+            <div>
+              <p className="text-xs font-medium text-slate-500">Organisation Group</p>
+              <span className="font-semibold">{organizationGroupName}</span>
+            </div>
+          </div>
+        </div>
+      );
     } else if (!isOrganization && key === "show_bio_in_popup" && record.biography && isVisibleOnBack(displaySettings, key)) {
       node = (
         <div key={key} className="bg-slate-50 rounded-lg p-4 border border-slate-200 space-y-2">
@@ -139,7 +155,7 @@ export function DirectoryGuestDetailBody({
 
 export default function DirectoryGuestDetailDialog({
   record, onClose, entityType, directory = {}, displaySettings = {}, fields = [],
-  values = {}, roles = [], organization, loading = false, error, onRetry,
+  values = {}, roles = [], organization, organizationGroup, loading = false, error, onRetry,
 }) {
   const isOrganization = entityType === "organization";
   const logo = safeLogoSrc(record?.logo_url);
@@ -188,7 +204,7 @@ export default function DirectoryGuestDetailDialog({
               </div>
             </div>
               : error ? <div role="alert" className="space-y-3"><p>Couldn't load directory details.</p><Button variant="outline" onClick={onRetry}>Retry</Button></div>
-              : <DirectoryGuestDetailBody key={record.id} {...{ record, entityType, directory, displaySettings, fields, values, organization, customFieldsLabel }} />}
+              : <DirectoryGuestDetailBody key={record.id} {...{ record, entityType, directory, displaySettings, fields, values, organization, organizationGroup, customFieldsLabel }} />}
           </div>
         )}
         {isOrganization && <DialogFooter><Button variant="outline" onClick={onClose}>Close</Button></DialogFooter>}

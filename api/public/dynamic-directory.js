@@ -23,6 +23,7 @@ import {
   isMemberFieldVisibleOnBack,
   isOrgCoreItemVisible,
   publicDirectoryBackOrder,
+  resolveMemberOrganizationGroupNames,
 } from '../_lib/directoryConfig.js';
 
 // Columns fetched for the public directory row. Must include
@@ -1126,7 +1127,7 @@ async function renderMembers({ supabase, tenantId, directory, pageNum, pageSize,
 
   const { count: total } = await baseFilter(supabase.from('member').select('id', { count: 'exact', head: true }));
 
-  let dataQ = baseFilter(supabase.from('member').select('id, first_name, last_name, job_title, profile_photo_url, handle, role_id, linkedin_url, organization_id'));
+  let dataQ = baseFilter(supabase.from('member').select('id, first_name, last_name, job_title, profile_photo_url, handle, role_id, linkedin_url, organization_id, organization_group_id'));
   if (sort === 'name-desc') {
     dataQ = dataQ.order('first_name', { ascending: false }).order('last_name', { ascending: false });
   } else {
@@ -1148,6 +1149,10 @@ async function renderMembers({ supabase, tenantId, directory, pageNum, pageSize,
   // Layer this directory's core-field visibility overrides over the global
   // settings so guest/embed cards resolve visibility exactly like the portal.
   const displaySettings = applyCoreFieldVisibility(globalDisplaySettings, directory.core_field_visibility);
+  const showGroup = isMemberFieldVisibleOnFront(displaySettings, 'show_organization_group')
+    || isMemberFieldVisibleOnBack(displaySettings, 'show_organization_group');
+  const groupNames = showGroup
+    ? await resolveMemberOrganizationGroupNames(supabase, tenantId, pageMembers) : new Map();
   const showRole = isMemberFieldVisibleOnFront(displaySettings, 'show_role')
     || isMemberFieldVisibleOnBack(displaySettings, 'show_role');
 
@@ -1192,6 +1197,7 @@ async function renderMembers({ supabase, tenantId, directory, pageNum, pageSize,
     linkedin_url: m.linkedin_url || null,
     organization_id: m.organization_id || null,
     organization_name: m.organization_id ? (orgNameById[m.organization_id] || null) : null,
+    ...(groupNames.has(m.id) ? { organization_group_name: groupNames.get(m.id) } : {}),
     customValues: valuesByMember[m.id] || {},
   }));
   if (!await revalidateDirectoryInclusion(supabase, tenantId, directory, pageMemberIds)) {
