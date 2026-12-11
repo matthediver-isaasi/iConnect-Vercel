@@ -221,7 +221,7 @@ async function installFixture(page) {
       return json(route, {
         directory: {
           id: "core-publication-directory", slug: "core-publication", name: "Core Publication Directory",
-          entity_type: "organization", is_active: true,
+          entity_type: state.directoryType, is_active: true,
           back_field_order: ["org_website", "org_phone", "org_description"],
         },
         organizations: [{ ...ORGANISATION, ...state.coreValues }],
@@ -362,14 +362,14 @@ for (const directory of [
   });
 }
 
-test("authenticated member directory retains its full entity config without fetching public config", async ({ page }) => {
+test("authenticated member directory checks server access config and retains its full entity config", async ({ page }) => {
   const state = await installFixture(page);
   state.directoryType = "member";
   await page.goto("/directory/core-publication");
   await expect(page.getByRole("heading", { name: "Core Publication Directory", exact: true })).toBeVisible();
   await expect.poll(() => state.requests.some(request => request.path === "/api/dynamic-directory/members")).toBe(true);
   expect(state.requests.some(request => request.path === "/api/entities/DynamicDirectory")).toBe(true);
-  expect(state.requests.some(request => request.path === "/api/dynamic-directory/config")).toBe(false);
+  expect(state.requests.some(request => request.path === "/api/dynamic-directory/config")).toBe(true);
 });
 
 async function settleDialogAnimation(dialog) {

@@ -5,10 +5,12 @@ import { buildSync } from 'esbuild';
 const root = new URL('../node_modules/@cookieyes/core/', import.meta.url);
 if (JSON.parse(fs.readFileSync(new URL('package.json', root))).version !== '0.12.0') throw new Error('Review CookieYes isolation patch for new core version');
 const path = new URL('dist/index.js', root);
-let code = fs.readFileSync(path, 'utf8');
+const cjsPath = new URL('dist/index.cjs', root);
+const viteCacheDir = new URL('../node_modules/.vite', import.meta.url);
+const originalCode = fs.readFileSync(path, 'utf8');
+let code = originalCode;
 if (code.includes('/* iconn-isolation-v1 */')) {
   code = code.replace('const cookieName=e.backend?.storageScope?t+"-"+e.backend.storageScope:t;', 'const cookieName=e.backend?.storageScope?"cookieyes-consent-"+e.backend.storageScope:"cookieyes-consent";');
-  fs.writeFileSync(path, code);
 }
 if (!code.includes('/* iconn-isolation-v1 */')) {
   function replace(old, next) {
@@ -46,15 +48,50 @@ if (!code.includes('/* iconn-isolation-v1 */')) {
   code = code.slice(0,ms) + manager + code.slice(me);
   replace('function Ce(){', 'function Ce(){me?.consentManager.dispose?.();');
   code = '/* iconn-isolation-v1 */\n' + code;
-  fs.writeFileSync(path, code);
   // CJS gets the same extension; relative requires continue using official files.
 }
 // Opaque-origin previews and browsers with blocked cookies remain usable in memory.
-code = code.replace('d(document.cookie,cookieName)', '(()=>{try{return d(document.cookie,cookieName)}catch{return null}})()');
-code = code.replace('document.cookie=`${name}=${n}; max-age=31536000; path=/; SameSite=Lax${location.protocol==="https:"?"; Secure":""}`',
-  '(()=>{try{document.cookie=`${name}=${n}; max-age=31536000; path=/; SameSite=Lax${location.protocol==="https:"?"; Secure":""}`}catch{}})()');
-code = code.replace('(document.cookie=`${name}=; max-age=0; path=/; SameSite=Lax`)',
-  '(()=>{try{document.cookie=`${name}=; max-age=0; path=/; SameSite=Lax`}catch{}})()');
-fs.writeFileSync(path, code);
-buildSync({entryPoints:[path.pathname],outfile:new URL('dist/index.cjs',root).pathname,bundle:true,format:'cjs',platform:'browser',target:'es2020'});
+// Idempotent: collapse any previously nested wrappers and wrap at most once.
+function ensureWrappedOnce(source, raw, prefix, suffix, legacyRaw = raw) {
+  const target = `${prefix}${raw}${suffix}`;
+  const doubleWrapped = `${prefix}${target}${suffix}`;
+  let out = source;
+  while (out.includes(doubleWrapped)) {
+    out = out.replaceAll(doubleWrapped, target);
+  }
+  if (!out.includes(target)) {
+    if (!out.includes(legacyRaw) || out.indexOf(legacyRaw) !== out.lastIndexOf(legacyRaw)) {
+      throw new Error(`CookieYes safe-wrapper drift: ${legacyRaw.slice(0, 65)}`);
+    }
+    out = out.replace(legacyRaw, target);
+  }
+  return out;
+}
+code = ensureWrappedOnce(
+  code,
+  'd(document.cookie,cookieName)',
+  '(()=>{try{return ',
+  '}catch{return null}})()',
+);
+code = ensureWrappedOnce(
+  code,
+  'document.cookie=`${name}=${n}; max-age=31536000; path=/; SameSite=Lax${location.protocol==="https:"?"; Secure":""}`',
+  '(()=>{try{',
+  '}catch{}})()',
+);
+code = ensureWrappedOnce(
+  code,
+  'document.cookie=`${name}=; max-age=0; path=/; SameSite=Lax`',
+  '(()=>{try{',
+  '}catch{}})()',
+  '(document.cookie=`${name}=; max-age=0; path=/; SameSite=Lax`)',
+);
+if (code !== originalCode || !fs.existsSync(cjsPath)) {
+  fs.writeFileSync(path, code);
+  buildSync({entryPoints:[path.pathname],outfile:cjsPath.pathname,bundle:true,format:'cjs',platform:'browser',target:'es2020'});
+  if (code !== originalCode) {
+    // Invalidate Vite's pre-bundled dep cache so dev mode picks up the patched SDK.
+    fs.rmSync(viteCacheDir, { recursive: true, force: true });
+  }
+}
 console.log('CookieYes core isolation patch ready');

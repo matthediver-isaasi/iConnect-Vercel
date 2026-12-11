@@ -1,5 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import { execFileSync } from 'node:child_process';
 import {JSDOM} from 'jsdom';
 import {CONSENT_CATEGORIES,validateConsentOverrides,effectiveConsentConfig} from '../shared/cookieConsent.js';
 const dom = new JSDOM('',{url:'https://tenant.example'});
@@ -61,4 +63,15 @@ test('settings default off and tenant cannot enable rollout',()=>{
   assert.throws(()=>validateConsentOverrides({privacyUrl:'javascript:alert(1)'}));
   assert.throws(()=>validateConsentOverrides({privacyUrl:'//evil.test'}));
   assert.throws(()=>validateConsentOverrides({retentionDays:0},true));
+});
+test('patch-cookieyes is idempotent across repeated runs and never nests try wrappers',()=>{
+  const patchedPath = new URL('../node_modules/@cookieyes/core/dist/index.js', import.meta.url);
+  execFileSync(process.execPath, ['scripts/patch-cookieyes.mjs'], { stdio: 'pipe' });
+  const afterFirst = fs.readFileSync(patchedPath, 'utf8');
+  execFileSync(process.execPath, ['scripts/patch-cookieyes.mjs'], { stdio: 'pipe' });
+  const afterSecond = fs.readFileSync(patchedPath, 'utf8');
+  assert.equal(afterSecond, afterFirst, 'repeated patch-cookieyes runs must be byte-identical');
+  assert.equal((afterSecond.match(/\(\(\)=>\{try\{return d\(document\.cookie,cookieName\)\}catch\{return null\}\}\)\(\)/g) || []).length, 1);
+  assert.equal(afterSecond.includes('(()=>{try{return (()=>{try{return '), false);
+  assert.equal(afterSecond.includes('(()=>{try{(()=>{try{'), false);
 });
