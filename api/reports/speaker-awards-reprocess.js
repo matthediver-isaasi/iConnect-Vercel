@@ -94,6 +94,18 @@ export function createSpeakerAwardsReprocessHandler(deps = {}) {
         await processEventAwards(db, { eventType, event, speakers });
       }
 
+      // Explicit admin reprocess: allow sync_speaker_recognition to pick up a
+      // certificate template configured after the initial event-start sweep.
+      // Existing issued speaker_recognition rows remain immutable via ON CONFLICT.
+      if (!(eventType === 'event' && event.is_training) && event.speaker_recognition_processed_at) {
+        const { error: resetError } = await db
+          .from(table)
+          .update({ speaker_recognition_processed_at: null })
+          .eq('id', eventId)
+          .eq('tenant_id', ctx.tenantId);
+        if (resetError) throw resetError;
+      }
+
       await syncRecognition(db, { tenantId: ctx.tenantId, eventType, eventId });
 
       // Issue any pending or errored speaker certificates for this event (or specific speaker) immediately.

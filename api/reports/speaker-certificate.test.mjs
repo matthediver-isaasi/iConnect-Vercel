@@ -60,6 +60,9 @@ function makeQuery(rows, { error = null, single = false, onUpdate, onSelect } = 
     },
     then(resolve, reject) {
       if (error) return Promise.resolve({ data: null, error }).then(resolve, reject);
+      if (state.updatePatch && onUpdate) {
+        return Promise.resolve({ data: onUpdate(state.updatePatch, state.filters), error: null }).then(resolve, reject);
+      }
       return Promise.resolve({ data: rows, error: null }).then(resolve, reject);
     },
   };
@@ -245,16 +248,33 @@ test('speaker certificate POST test-send uses isolated test purpose and prefixes
   assert.match(sentEmails[0].subject, /^\[TEST\] /);
 });
 
-test('speaker awards reprocess endpoint reconciles awards, issues pending certificates, and resends award emails', async () => {
+test('speaker awards reprocess endpoint reconciles awards, resets stale recognition marker, issues pending certificates, and resends award emails', async () => {
   let processed = false;
   let synced = false;
   let issuedCount = 0;
   let swept = false;
   let resentGrant = null;
+  const eventUpdates = [];
 
   const db = {
     from(table) {
-      if (table === 'event') return makeQuery([{ id: EVENT_ID, tenant_id: TENANT, is_training: false, speaker_ids: [SPEAKER_ID] }]);
+      if (table === 'event') {
+        return makeQuery(
+          [{
+            id: EVENT_ID,
+            tenant_id: TENANT,
+            is_training: false,
+            speaker_ids: [SPEAKER_ID],
+            speaker_recognition_processed_at: '2026-12-11T11:25:01Z',
+          }],
+          {
+            onUpdate(patch, filters) {
+              eventUpdates.push({ patch, filters });
+              return null;
+            },
+          },
+        );
+      }
       if (table === 'speaker') return makeQuery([{ id: SPEAKER_ID, full_name: 'Dr Speaker', email: 's@example.org', member_id: null }]);
       if (table === 'speaker_recognition') return makeQuery([{ id: REC_ID, status: 'active', certificate_status: 'pending' }]);
       return makeQuery([]);
@@ -268,7 +288,11 @@ test('speaker awards reprocess endpoint reconciles awards, issues pending certif
     featureAccess: async () => true,
     collectIds: async () => [SPEAKER_ID],
     processEventAwards: async () => { processed = true; },
-    syncRecognition: async () => { synced = true; },
+    syncRecognition: async () => {
+      assert.equal(eventUpdates.length, 1, 'speaker_recognition_processed_at should be cleared before syncRecognition');
+      assert.deepEqual(eventUpdates[0].patch, { speaker_recognition_processed_at: null });
+      synced = true;
+    },
     issueCertificate: async () => { issuedCount += 1; return true; },
     sweepNotifications: async () => { swept = true; },
     resendAwardEmail: async ({ grantId }) => { resentGrant = grantId; return { ok: true, status: 200, sent_to: ['member@example.org'] }; },
