@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   assertGoCardlessAccountingSource, findGoCardlessAccountingRequest,
+  goCardlessAccountingQueueEnabled,
   linkGoCardlessAccountingSource, prepareGoCardlessSourceRequest,
   queueGoCardlessAccountingPayment, resumeGoCardlessAccountingRequest,
   isExistingInvoicePaymentRecovery,
@@ -618,4 +619,37 @@ test('uncertain legacy writer receives durable review instead of a fresh financi
   assert.equal(f.durable.state, 'review');
   assert.equal(f.durable.snapshot.evidence.legacyWriteUncertain, true);
   assert.equal(f.requests.length, 0);
+});
+
+test('goCardlessAccountingQueueEnabled routes to queue whenever ACCOUNTING_REQUEST_QUEUE_ENABLED=true even without sources list', () => {
+  const prev = {
+    enabled: process.env.ACCOUNTING_REQUEST_QUEUE_ENABLED,
+    sources: process.env.ACCOUNTING_REQUEST_QUEUE_SOURCES,
+    disable: process.env.ACCOUNTING_REQUEST_QUEUE_DISABLE_GOCARDLESS,
+  };
+  try {
+    process.env.ACCOUNTING_REQUEST_QUEUE_ENABLED = 'true';
+    delete process.env.ACCOUNTING_REQUEST_QUEUE_SOURCES;
+    delete process.env.ACCOUNTING_REQUEST_QUEUE_DISABLE_GOCARDLESS;
+    assert.equal(goCardlessAccountingQueueEnabled(), true);
+
+    process.env.ACCOUNTING_REQUEST_QUEUE_SOURCES = 'member_membership_history';
+    assert.equal(goCardlessAccountingQueueEnabled(), true);
+
+    process.env.ACCOUNTING_REQUEST_QUEUE_DISABLE_GOCARDLESS = 'true';
+    assert.equal(goCardlessAccountingQueueEnabled(), false);
+
+    delete process.env.ACCOUNTING_REQUEST_QUEUE_DISABLE_GOCARDLESS;
+    process.env.ACCOUNTING_REQUEST_QUEUE_ENABLED = 'false';
+    assert.equal(goCardlessAccountingQueueEnabled(), false);
+  } finally {
+    for (const [key, value] of [
+      ['ACCOUNTING_REQUEST_QUEUE_ENABLED', prev.enabled],
+      ['ACCOUNTING_REQUEST_QUEUE_SOURCES', prev.sources],
+      ['ACCOUNTING_REQUEST_QUEUE_DISABLE_GOCARDLESS', prev.disable],
+    ]) {
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
+  }
 });
