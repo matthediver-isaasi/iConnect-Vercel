@@ -11,6 +11,7 @@ import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Label } from "@/components/ui/label";
+import { Switch } from "@/components/ui/switch";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Checkbox } from "@/components/ui/checkbox";
 import { ScrollArea } from "@/components/ui/scroll-area";
@@ -80,6 +81,7 @@ import {
 } from "@/lib/customFilterUtils";
 import FilterOperatorMenu from "@/components/FilterOperatorMenu";
 import { useSavedListViews } from "@/hooks/useSavedListViews";
+import { useCrmOpenInNewTab, navigateToCrmRecord } from "@/hooks/useCrmOpenInNewTab";
 import SavedViewSwitcher from "@/components/SavedViewSwitcher";
 import CrmAlphabetBar from "@/components/CrmAlphabetBar";
 import useCrmAlphabet from "@/hooks/useCrmAlphabet";
@@ -609,6 +611,12 @@ function OrganisationsListPageInner({ access }) {
     viewsFetching,
   } = useSavedListViews({
     page: 'organisations',
+    memberId: memberInfo?.id,
+    tenantId: memberInfo?.tenant_id,
+    enabled: accessChecked,
+  });
+
+  const { openInNewTab, setOpenInNewTab } = useCrmOpenInNewTab({
     memberId: memberInfo?.id,
     tenantId: memberInfo?.tenant_id,
     enabled: accessChecked,
@@ -1457,6 +1465,20 @@ function OrganisationsListPageInner({ access }) {
                 </Button>
               </div>
             </div>
+            <div className="flex items-center justify-between mb-3">
+              <Label
+                htmlFor="orgs-open-in-new-tab"
+                className="text-xs font-medium text-slate-600 cursor-pointer select-none"
+              >
+                Open in new tab
+              </Label>
+              <Switch
+                id="orgs-open-in-new-tab"
+                checked={openInNewTab}
+                onCheckedChange={setOpenInNewTab}
+                data-testid="switch-orgs-open-in-new-tab"
+              />
+            </div>
             <div className="mb-2">
               <SavedViewSwitcher
                 views={savedViews}
@@ -1935,7 +1957,7 @@ function OrganisationsListPageInner({ access }) {
                         key={org.id} 
                         {...alphabet.targetProps(org.id)}
                         className={`hover:bg-slate-50 cursor-pointer transition-colors data-[alphabet-highlighted=true]:bg-blue-50 data-[alphabet-highlighted=true]:ring-2 data-[alphabet-highlighted=true]:ring-inset data-[alphabet-highlighted=true]:ring-blue-400 ${selectedOrgs.includes(org.id) ? 'bg-blue-50' : ''}`}
-                        onClick={() => window.open(`/organisations/${org.id}`, '_blank', 'noopener,noreferrer')}
+                        onClick={(e) => navigateToCrmRecord(`/organisations/${org.id}`, { openInNewTab, event: e, navigate })}
                         data-testid={`row-org-${org.id}`}
                       >
                         <td className="w-12 px-4 py-3" onClick={(e) => e.stopPropagation()}>
@@ -2143,7 +2165,7 @@ function OrganisationsListPageInner({ access }) {
                     key={org.id} 
                     {...alphabet.targetProps(org.id)}
                     className="cursor-pointer hover:shadow-md transition-shadow hover-elevate data-[alphabet-highlighted=true]:ring-2 data-[alphabet-highlighted=true]:ring-blue-400"
-                    onClick={() => window.open(`/organisations/${org.id}`, '_blank', 'noopener,noreferrer')}
+                    onClick={(e) => navigateToCrmRecord(`/organisations/${org.id}`, { openInNewTab, event: e, navigate })}
                     data-testid={`card-org-${org.id}`}
                   >
                     <CardContent className="p-4">
