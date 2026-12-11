@@ -484,3 +484,74 @@ async function buildGrantContext(db, { event, grant, baseUrl }) {
 
   return { subject, recipients };
 }
+
+// Explicit staff-triggered resend of a granted speaker award email (badge and/or
+// voucher notification) from /eventregistrationreport. Preserves existing grant
+// notification timestamps and sends directly to the resolved recipients.
+export async function resendSpeakerAwardNotificationEmail({
+  db = defaultSupabase,
+  send = sendTenantEmail,
+  tenantId,
+  grantId,
+}) {
+  const { data: grant, error: grantError } = await db
+    .from('speaker_award_grant')
+    .select(GRANT_COLUMNS)
+    .eq('tenant_id', tenantId)
+    .eq('id', grantId)
+    .maybeSingle();
+  if (grantError) throw new Error(`speaker award grant lookup failed: ${grantError.message}`);
+  if (!grant) return { ok: false, status: 404, error: 'Speaker award grant not found' };
+  const hasIssuedReward = Boolean(grant.voucher_id || grant.member_badge_id);
+  if (!hasIssuedReward) {
+    return { ok: false, status: 409, error: 'No issued badge or voucher exists on this speaker award grant yet' };
+  }
+  const eventTable = grant.event_type === 'event' ? 'event' : 'complex_event';
+  const { data: event, error: eventError } = await db
+    .from(eventTable)
+    .select('id, tenant_id, title')
+    .eq('id', grant.event_id)
+    .eq('tenant_id', tenantId)
+    .maybeSingle();
+  if (eventError || !event) {
+    return { ok: false, status: 404, error: 'Event not found for speaker award grant' };
+  }
+  const { data: tenant, error: tenantError } = await db
+    .from('tenant')
+    .select('id, slug, domain')
+    .eq('id', tenantId)
+    .maybeSingle();
+  if (tenantError || !tenant) {
+    return { ok: false, status: 404, error: 'Tenant not found' };
+  }
+  const baseUrl = getTenantBaseUrl(tenant);
+  const { subject, recipients } = await buildNotifications(db, grant, event, baseUrl);
+  if (!recipients.length) {
+    return { ok: false, status: 409, error: 'No eligible email recipient found for this speaker award' };
+  }
+  const sentTo = [];
+  const errors = [];
+  for (const recipient of recipients) {
+    const result = await send({
+      tenantId,
+      to: recipient.email,
+      subject,
+      html: recipient.html,
+    });
+    if (result?.success) {
+      sentTo.push(recipient.email);
+    } else {
+      errors.push(`${recipient.email}: ${result?.error || 'send failed'}`);
+    }
+  }
+  if (!sentTo.length) {
+    return { ok: false, status: 502, error: errors.join('; ') || 'Email provider did not confirm acceptance' };
+  }
+  return {
+    ok: true,
+    status: 200,
+    subject,
+    sent_to: sentTo,
+    partial_errors: errors.length ? errors : undefined,
+  };
+}

@@ -48,6 +48,7 @@ import EventInvoiceStatus from "@/components/booking/EventInvoiceStatus";
 import ActivityInvoiceActions from "@/components/ActivityInvoiceActions";
 import { eventInvoiceAwaited, eventInvoiceId, eventInvoiceNeedsAttention, eventInvoiceNumber, eventInvoiceRefetchInterval, eventInvoiceRetryAt } from "../../../shared/eventInvoiceRecoveryPresentation.mjs";
 import AttendeeCpdCertificateDialog from "@/components/events/AttendeeCpdCertificateDialog";
+import EventSpeakersSection from "@/components/events/EventSpeakersSection";
 import CpdPointsReplayDialog from "@/components/events/CpdPointsReplayDialog";
 import { CPD_REPLAY_ENDPOINT, cpdEventChoices, cpdRegistrationIdentity, cpdRegistrationKey, readCpdReplayResponse } from "@/lib/cpdPointsReplay";
 import { formatRegistrationPricePaid } from "@/lib/eventRegistrationPricePaid";
@@ -2876,6 +2877,10 @@ export default function EventRegistrationReport() {
         entries={!reportError && !isFetching ? reportData?.waitingEntries || [] : []}
         generated={!!appliedFilters} isLoading={isFetching} error={reportError}
         onRetry={refetchReport}
+      />}
+      {accessChecked && <EventSpeakersSection
+        appliedFilters={appliedFilters}
+        generated={!!appliedFilters}
       />}
 
       {!reportGenerated && !isLoading && (
