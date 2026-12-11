@@ -96,7 +96,7 @@ export function createSalesQuotesHandler(dependencies = {}) {
         res.setHeader('Cache-Control', 'private, no-store');
         return res.status(200).json({
           ...await listQuotes(db, actor.tenantId, req.query || {}),
-          permissions: { canManage: await can(SALES_CAPABILITIES.MANAGE_QUOTES) },
+          permissions: { canManage: await can(SALES_CAPABILITIES.MANAGE_QUOTES), canViewInvoice: true },
         });
       }
       if (id && ((req.method === 'POST' && ['archive', 'restore'].includes(action))

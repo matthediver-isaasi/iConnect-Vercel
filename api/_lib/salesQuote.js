@@ -2,6 +2,7 @@ import {
   SALES_QUOTE_TRANSITIONS, calculateQuoteLine, calculateQuoteTotals,
 } from '../../shared/salesContracts.js';
 import { SalesHttpError } from './salesAccess.js';
+import { mapSalesInvoiceLink } from './salesAccounting.js';
 import { resolveSalesTaxCode } from './salesCatalogueTaxOptions.js';
 import { resolveCatalogueQuoteTax } from './salesQuoteCatalogueTax.js';
 import { quoteSalespersonSnapshot } from './quoteSalespeople.js';
@@ -459,8 +460,48 @@ export async function listQuotes(db, tenantId, filters = {}) {
     .filter((row) => !filters.status || row.currentVersion?.status === filters.status)
     .filter((row) => !filters.search || `${row.quote_number || ''} ${row.currentVersion?.customer_reference || ''} ${row.currentVersion?.organisation_snapshot?.name || ''}`.toLowerCase().includes(String(filters.search).toLowerCase()));
   const total = filtered.length;
-  const items = filtered.slice((page - 1) * pageSize, page * pageSize);
+  const pageItems = filtered.slice((page - 1) * pageSize, page * pageSize);
+  const items = await attachQuoteListInvoices(db, tenantId, pageItems);
   return { items, total, page, pageSize, totalPages: Math.max(1, Math.ceil(total / pageSize)) };
+}
+
+async function attachQuoteListInvoices(db, tenantId, items) {
+  const quoteIds = items.map((item) => item.id).filter(Boolean);
+  if (!quoteIds.length) return items;
+  const { data: sales, error: salesError } = await db
+    .from('sales_commercial_sale')
+    .select('id,quote_id,created_at')
+    .eq('tenant_id', tenantId)
+    .in('quote_id', quoteIds)
+    .order('created_at', { ascending: true });
+  if (salesError) throw salesError;
+  const saleIdByQuoteId = new Map();
+  for (const sale of sales || []) {
+    if (sale?.id && sale?.quote_id) saleIdByQuoteId.set(sale.quote_id, sale.id);
+  }
+  const saleIds = [...new Set(saleIdByQuoteId.values())];
+  const invoicesBySaleId = new Map();
+  if (saleIds.length) {
+    const { data: links, error: linkError } = await db
+      .from('sales_accounting_invoice_link')
+      .select('id,sale_id,quote_version_id,schedule_id,provider,provider_invoice_id,provider_invoice_number,provider_invoice_url,provider_status,provider_status_raw,provider_created_at,status_refreshed_at,created_at')
+      .eq('tenant_id', tenantId)
+      .in('sale_id', saleIds)
+      .order('created_at', { ascending: true });
+    if (linkError) throw linkError;
+    for (const link of links || []) {
+      if (!link?.id || !link?.sale_id || !link?.provider_invoice_id) continue;
+      const mapped = mapSalesInvoiceLink(link);
+      const list = invoicesBySaleId.get(link.sale_id) || [];
+      list.push(mapped);
+      invoicesBySaleId.set(link.sale_id, list);
+    }
+  }
+  return items.map((item) => {
+    const saleId = saleIdByQuoteId.get(item.id) || null;
+    const invoices = saleId ? (invoicesBySaleId.get(saleId) || []) : [];
+    return { ...item, saleId, invoices, invoice: invoices[0] || null };
+  });
 }
 
 export async function getQuote(db, tenantId, id) {

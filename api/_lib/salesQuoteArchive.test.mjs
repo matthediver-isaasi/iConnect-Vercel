@@ -88,3 +88,63 @@ test('proposal visibility is applied before paging and retains opportunity/statu
   assert.ok(conditions.some(c => c[0] === 'sales_quote' && c[1] === 'opportunity_id' && c[2] === 'opportunity'));
   assert.ok(conditions.every(c => c[1] !== 'tenant_id' || c[2] === 'tenant'));
 });
+
+test('listQuotes attaches linked sale and invoice metadata for proposals on the current page', async () => {
+  const roots = [
+    { id: 'quote-with-invoice', current_version: 2, archived_at: null },
+    { id: 'quote-without-invoice', current_version: 1, archived_at: null },
+  ];
+  const versions = [
+    { id: 'ver-2', quote_id: 'quote-with-invoice', version_number: 2, status: 'converted' },
+    { id: 'ver-1', quote_id: 'quote-without-invoice', version_number: 1, status: 'draft' },
+  ];
+  const sales = [
+    { id: 'sale-1', quote_id: 'quote-with-invoice', created_at: '2026-12-01T10:00:00Z' },
+  ];
+  const links = [
+    {
+      id: 'link-1',
+      sale_id: 'sale-1',
+      quote_version_id: 'ver-2',
+      schedule_id: null,
+      provider: 'xero',
+      provider_invoice_id: 'xero-inv-1',
+      provider_invoice_number: 'INV-2026-0042',
+      provider_invoice_url: 'https://go.xero.com/AccountsReceivable/Edit.aspx?InvoiceID=xero-inv-1',
+      provider_status: 'authorised',
+      provider_status_raw: 'AUTHORISED',
+      provider_created_at: '2026-12-01T10:05:00Z',
+      status_refreshed_at: '2026-12-01T10:05:00Z',
+      created_at: '2026-12-01T10:05:00Z',
+    },
+  ];
+  const tables = {
+    sales_quote: roots,
+    sales_quote_version: versions,
+    sales_commercial_sale: sales,
+    sales_accounting_invoice_link: links,
+  };
+  const db = {
+    from(table) {
+      return {
+        select() { return this; },
+        order() { return this; },
+        eq() { return this; },
+        in() { return this; },
+        then(resolve) { return Promise.resolve({ data: tables[table] || [], error: null }).then(resolve); },
+      };
+    },
+  };
+  const result = await listQuotes(db, 'tenant-1', {});
+  assert.equal(result.items.length, 2);
+  const withInv = result.items.find((r) => r.id === 'quote-with-invoice');
+  const withoutInv = result.items.find((r) => r.id === 'quote-without-invoice');
+  assert.equal(withInv.saleId, 'sale-1');
+  assert.equal(withInv.invoice?.invoiceNumber, 'INV-2026-0042');
+  assert.equal(withInv.invoices.length, 1);
+  assert.equal(withInv.invoices[0].id, 'link-1');
+  assert.equal(withInv.invoices[0].invoiceId, 'xero-inv-1');
+  assert.equal(withoutInv.saleId, null);
+  assert.equal(withoutInv.invoice, null);
+  assert.deepEqual(withoutInv.invoices, []);
+});

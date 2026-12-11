@@ -7,17 +7,17 @@ import { getActiveTenantId } from "@/api/base44Client";
 import { getViewerProtectedWorkGeneration, isViewerProtectedWorkPaused } from "@/lib/viewerProtectedWorkGate";
 import { useSalesSettingsScope } from "./useSalesSettings";
 
-export default function InvoiceDocumentActions({ saleId, invoice, canView, size }) {
+export default function InvoiceDocumentActions({ saleId, invoice, canView, size, compact = false }) {
   const scope = useSalesSettingsScope();
   const linked = normalizeInvoice(invoice);
   // `id` is the persisted Sales link; invoiceId is the provider document id.
   if (!canView || !scope.ready || !saleId || !invoice?.id || !invoice?.invoiceId
     || !linked || linked.pending || linked.failed) return null;
   return <ScopedDocumentActions key={`${scope.scopeKey}-${saleId}-${invoice.id}-${invoice.invoiceId}`}
-    saleId={saleId} invoice={invoice} scope={scope} size={size} />;
+    saleId={saleId} invoice={invoice} scope={scope} size={size} compact={compact} />;
 }
 
-function ScopedDocumentActions({ saleId, invoice, scope, size }) {
+function ScopedDocumentActions({ saleId, invoice, scope, size, compact }) {
   const [pending, setPending] = useState("");
   const [error, setError] = useState("");
   const [preview, setPreview] = useState(null);
@@ -85,6 +85,28 @@ function ScopedDocumentActions({ saleId, invoice, scope, size }) {
       if (current()) setPending("");
     }
   };
+  const invoiceLabel = invoice.invoiceNumber || invoice.invoiceId;
+  if (compact) {
+    return <div className="inline-flex flex-col items-start" onClick={event => event.stopPropagation()}>
+      <div className="inline-flex items-center gap-0.5">
+        <Button size="icon" variant="ghost" className="h-7 w-7 text-slate-600 hover:text-slate-900"
+          disabled={Boolean(pending)} title="View invoice" aria-label={`View invoice ${invoiceLabel}`}
+          onClick={() => run("preview")}>
+          {pending === "preview" ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Eye className="h-3.5 w-3.5" />}
+        </Button>
+        <Button size="icon" variant="ghost" className="h-7 w-7 text-slate-600 hover:text-slate-900"
+          disabled={Boolean(pending)} title="Download invoice" aria-label={`Download invoice ${invoiceLabel}`}
+          onClick={() => run("download")}>
+          {pending === "download" ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Download className="h-3.5 w-3.5" />}
+        </Button>
+      </div>
+      {pending && <span role="status" className="sr-only">Loading invoice PDF</span>}
+      {error && <p role="alert" className="mt-1 text-xs text-rose-800 whitespace-normal">{error}</p>}
+      <PdfPreviewModal open={Boolean(preview)} url={preview?.url} fileName={preview?.filename}
+        label={`Invoice ${invoiceLabel}`}
+        onOpenChange={open => { if (!open && preview) { revoke(preview.url); setPreview(null); } }} />
+    </div>;
+  }
   return <div className="flex flex-wrap items-center gap-2">
     <Button size={size} variant="outline" disabled={Boolean(pending)} onClick={() => run("preview")}>
       {pending === "preview" ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Eye className="mr-2 h-4 w-4" />}
@@ -97,7 +119,7 @@ function ScopedDocumentActions({ saleId, invoice, scope, size }) {
     {pending && <span role="status" className="sr-only">Loading invoice PDF</span>}
     {error && <p role="alert" className="w-full text-sm text-rose-800">{error}</p>}
     <PdfPreviewModal open={Boolean(preview)} url={preview?.url} fileName={preview?.filename}
-      label={`Invoice ${invoice.invoiceNumber || invoice.invoiceId}`}
+      label={`Invoice ${invoiceLabel}`}
       onOpenChange={open => { if (!open && preview) { revoke(preview.url); setPreview(null); } }} />
   </div>;
 }
