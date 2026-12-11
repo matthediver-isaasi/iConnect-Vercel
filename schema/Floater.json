@@ -81,7 +81,7 @@
       },
        "site_targets": {
          "type": "object",
-         "description": "Public-site targets: { main_site: boolean, microsite_ids: string[] }. Omit for legacy visibility on all public sites."
+         "description": "Public-site and CMS page targets: { main_site: boolean, microsite_ids: string[], cms_page_ids?: string[] }. Omit for legacy visibility on all public sites."
        },
       "position": {
         "type": "string",

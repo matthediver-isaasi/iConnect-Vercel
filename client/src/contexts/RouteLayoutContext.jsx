@@ -78,6 +78,7 @@ export function RouteLayoutProvider({ children, scope, shellScope = null, pageOw
     pageOwned,
     chromeReady: ready,
     publicChrome: ready && !blank ? (decision?.publicChrome || 'both') : 'none',
+    activeCmsPageId: ready ? (decision?.activeCmsPageId || null) : null,
     // Cold/foreign audiences use the public discovery shell. A previously
     // confirmed compatible portal keeps its DOM while chromeReady remains
     // false and the new page obtains its own decision.
@@ -98,8 +99,9 @@ export function usePageLayoutDecision(decision) {
   const publicChrome = decision?.publicChrome || 'both';
   const forcePublicLayout = !!decision?.forcePublicLayout;
   const forceBlankLayout = !!decision?.forceBlankLayout;
+  const activeCmsPageId = decision?.activeCmsPageId || null;
   useLayoutEffect(() => {
-    commit?.(ready ? { publicChrome, forcePublicLayout, forceBlankLayout } : null);
+    commit?.(ready ? { publicChrome, forcePublicLayout, forceBlankLayout, activeCmsPageId } : null);
     // No cleanup: a previous page must never reset the next page to "both".
-  }, [commit, ready, publicChrome, forcePublicLayout, forceBlankLayout]);
+  }, [commit, ready, publicChrome, forcePublicLayout, forceBlankLayout, activeCmsPageId]);
 }

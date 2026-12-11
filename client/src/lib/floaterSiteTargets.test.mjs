@@ -5,7 +5,9 @@ import {
   filterFloatersForPublicSite,
   isFloaterEligibleForViewer,
   isFloaterVisibleOnPublicSite,
+  normalizeFloaterSiteTargets,
   resolveDisplayedFloaters,
+  selectedFloaterCmsPageIds,
   selectedFloaterTargetIds,
   serializeFloaterSiteTargets,
 } from './floaterSiteTargets.js';
@@ -13,6 +15,8 @@ import {
 const MAIN = null;
 const MICROSITE_A = '7e5f30c1-6b0f-43ca-8f7d-2d39de25c001';
 const MICROSITE_B = '2b6f8f30-1fc5-4ebd-b151-1d6cf5c0e002';
+const PAGE_A = '9a1d5b4e-2f4b-4b78-8c2f-4e6f7a8b9c01';
+const PAGE_B = '4c8e2a1f-9d3c-4f21-a1e2-5b6c7d8e9f02';
 
 test('legacy floaters with no site targets remain visible everywhere', () => {
   assert.equal(isFloaterVisibleOnPublicSite({ site_targets: null }, MAIN), true);
@@ -158,4 +162,117 @@ test('public and portal rendering apply the same viewer targeting after site fil
     location: 'public',
     publicSiteContextReady: true,
   }), [authenticated]);
+});
+
+test('CMS page targets normalize, build, serialize, and extract selected IDs', () => {
+  assert.deepEqual(
+    normalizeFloaterSiteTargets({
+      main_site: false,
+      microsite_ids: [MICROSITE_A, MICROSITE_A, ''],
+      cms_page_ids: [PAGE_A, PAGE_A, '  ', 123, PAGE_B],
+    }),
+    {
+      main_site: false,
+      microsite_ids: [MICROSITE_A],
+      cms_page_ids: [PAGE_A, PAGE_B],
+    },
+  );
+
+  assert.deepEqual(
+    normalizeFloaterSiteTargets({ main_site: true, microsite_ids: [] }),
+    { main_site: true, microsite_ids: [], cms_page_ids: [] },
+  );
+
+  assert.deepEqual(
+    buildFloaterSiteTargets([], [PAGE_A, PAGE_A, PAGE_B]),
+    { main_site: false, microsite_ids: [], cms_page_ids: [PAGE_A, PAGE_B] },
+  );
+
+  assert.deepEqual(
+    buildFloaterSiteTargets(['main-site'], [PAGE_A]),
+    { main_site: true, microsite_ids: [], cms_page_ids: [PAGE_A] },
+  );
+
+  assert.equal(
+    serializeFloaterSiteTargets([], true, [PAGE_A]),
+    null,
+  );
+  assert.deepEqual(
+    serializeFloaterSiteTargets([], false, [PAGE_A]),
+    { main_site: false, microsite_ids: [], cms_page_ids: [PAGE_A] },
+  );
+
+  assert.deepEqual(selectedFloaterCmsPageIds(null), []);
+  assert.deepEqual(
+    selectedFloaterCmsPageIds({ main_site: false, microsite_ids: [], cms_page_ids: [PAGE_A, PAGE_B] }),
+    [PAGE_A, PAGE_B],
+  );
+});
+
+test('CMS-page-only floaters appear only on matching CMS pages', () => {
+  const floater = {
+    id: 'page-only',
+    site_targets: { main_site: false, microsite_ids: [], cms_page_ids: [PAGE_A] },
+  };
+
+  assert.equal(isFloaterVisibleOnPublicSite(floater, MAIN, PAGE_A), true);
+  assert.equal(isFloaterVisibleOnPublicSite(floater, MICROSITE_A, PAGE_A), true);
+  assert.equal(isFloaterVisibleOnPublicSite(floater, MAIN, PAGE_B), false);
+  assert.equal(isFloaterVisibleOnPublicSite(floater, MICROSITE_A, PAGE_B), false);
+  assert.equal(isFloaterVisibleOnPublicSite(floater, MAIN, null), false);
+  assert.equal(isFloaterVisibleOnPublicSite(floater, MICROSITE_A, null), false);
+});
+
+test('combined site and CMS page targets match when either the site or CMS page is targeted', () => {
+  const floater = {
+    id: 'site-and-page',
+    site_targets: { main_site: false, microsite_ids: [MICROSITE_A], cms_page_ids: [PAGE_A] },
+  };
+  const legacy = { id: 'legacy', site_targets: null };
+
+  assert.equal(isFloaterVisibleOnPublicSite(floater, MAIN, PAGE_A), true);
+  assert.equal(isFloaterVisibleOnPublicSite(floater, MAIN, PAGE_B), false);
+  assert.equal(isFloaterVisibleOnPublicSite(floater, MAIN, null), false);
+  assert.equal(isFloaterVisibleOnPublicSite(floater, MICROSITE_A, PAGE_B), true);
+  assert.equal(isFloaterVisibleOnPublicSite(floater, MICROSITE_A, null), true);
+  assert.equal(isFloaterVisibleOnPublicSite(floater, MICROSITE_B, PAGE_B), false);
+
+  assert.deepEqual(
+    resolveDisplayedFloaters({
+      floaters: [floater, legacy],
+      location: 'public',
+      activeMicrositeId: MAIN,
+      activeCmsPageId: PAGE_A,
+      publicSiteContextReady: true,
+      authResolved: true,
+      sessionValidated: false,
+    }),
+    [floater, legacy],
+  );
+
+  assert.deepEqual(
+    resolveDisplayedFloaters({
+      floaters: [floater, legacy],
+      location: 'public',
+      activeMicrositeId: MAIN,
+      activeCmsPageId: PAGE_B,
+      publicSiteContextReady: true,
+      authResolved: true,
+      sessionValidated: false,
+    }),
+    [legacy],
+  );
+
+  assert.deepEqual(
+    resolveDisplayedFloaters({
+      floaters: [floater, legacy],
+      location: 'portal',
+      activeMicrositeId: MAIN,
+      activeCmsPageId: PAGE_B,
+      publicSiteContextReady: false,
+      authResolved: true,
+      sessionValidated: true,
+    }),
+    [floater, legacy],
+  );
 });

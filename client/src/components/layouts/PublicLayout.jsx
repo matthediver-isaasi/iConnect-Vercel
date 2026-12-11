@@ -64,6 +64,7 @@ export default function PublicLayout({ children, currentPageName }) {
     publicChrome,
     chromeReady,
     forceBlankLayout,
+    activeCmsPageId,
     memberInfo,
     organizationInfo,
     authResolved,
@@ -998,6 +999,7 @@ export default function PublicLayout({ children, currentPageName }) {
           authResolved={authResolved}
           sessionValidated={sessionValidated}
           activeMicrositeId={activeMicrosite?.id || null}
+          activeCmsPageId={activeCmsPageId || null}
           publicSiteContextReady={micrositesLoaded}
         />}
       </div>

@@ -297,3 +297,47 @@ test('route and audience scopes isolate public, blank, portal, and microsite dec
     await act(async () => root.unmount());
   }
 });
+
+test('activeCmsPageId is exposed only for committed page-owned decisions and resets across routes', async () => {
+  let context;
+  function Page({ decision }) {
+    context = useContext(RouteLayoutContext);
+    usePageLayoutDecision(decision);
+    return <span />;
+  }
+  const container = document.createElement('div');
+  const root = createRoot(container);
+  async function render(scope, decision, { pageOwned = true, prerequisitesReady = true } = {}) {
+    await act(async () => root.render(
+      <RouteLayoutProvider scope={scope} pageOwned={pageOwned} prerequisitesReady={prerequisitesReady}>
+        <Page decision={decision} />
+      </RouteLayoutProvider>,
+    ));
+  }
+  try {
+    await render('tenant-a:guest:/page-a', null);
+    assert.equal(context.activeCmsPageId, null);
+
+    await render('tenant-a:guest:/page-a', {
+      publicChrome: 'both',
+      forcePublicLayout: true,
+      activeCmsPageId: 'cms-page-a',
+    });
+    assert.equal(context.activeCmsPageId, 'cms-page-a');
+
+    await render('tenant-a:guest:/page-a', {
+      publicChrome: 'both',
+      forcePublicLayout: true,
+      activeCmsPageId: 'cms-page-a',
+    }, { prerequisitesReady: false });
+    assert.equal(context.activeCmsPageId, null, 'unresolved prerequisites clear activeCmsPageId');
+
+    await render('tenant-a:guest:/page-b', null);
+    assert.equal(context.activeCmsPageId, null, 'route change clears prior activeCmsPageId');
+
+    await render('tenant-a:guest:/events', null, { pageOwned: false });
+    assert.equal(context.activeCmsPageId, null, 'static non-CMS route has no activeCmsPageId');
+  } finally {
+    await act(async () => root.unmount());
+  }
+});

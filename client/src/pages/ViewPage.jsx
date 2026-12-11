@@ -22,6 +22,7 @@ function pageLayoutDecision(page, isLoggedIn) {
       publicChrome: "none",
       forcePublicLayout: false,
       forceBlankLayout: true,
+      activeCmsPageId: page.id || null,
     };
   }
 
@@ -33,6 +34,7 @@ function pageLayoutDecision(page, isLoggedIn) {
     publicChrome: forcePublicLayout ? (page.public_chrome || "both") : "both",
     forcePublicLayout,
     forceBlankLayout: false,
+    activeCmsPageId: page.id || null,
   };
 }
 

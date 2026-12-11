@@ -1,5 +1,5 @@
 
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useMemo } from "react";
 import { showUploadErrorToast } from "@/lib/planQuotaError";
 import { base44 } from "@/api/base44Client";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
@@ -9,7 +9,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
-import { Loader2, Plus, Pencil, Trash2, Upload, MousePointer2, Eye, EyeOff, Link as LinkIcon, Webhook } from "lucide-react";
+import { Loader2, Plus, Pencil, Trash2, Upload, MousePointer2, Eye, EyeOff, Link as LinkIcon, Webhook, FileText, Search, X } from "lucide-react";
 import {
   Dialog,
   DialogContent,
@@ -43,6 +43,7 @@ import { createPageUrl } from "@/utils";
 import { publicClient } from "@/api/publicClient";
 import {
   normalizeFloaterSiteTargets,
+  selectedFloaterCmsPageIds,
   selectedFloaterTargetIds,
   serializeFloaterSiteTargets,
 } from "@/lib/floaterSiteTargets";
@@ -55,6 +56,7 @@ export default function FloaterManagementPage() {
   const [editingFloater, setEditingFloater] = useState(null);
   const [deletingFloater, setDeletingFloater] = useState(null);
   const [isUploadingImage, setIsUploadingImage] = useState(false);
+  const [cmsPageSearch, setCmsPageSearch] = useState("");
 
   const [formData, setFormData] = useState({
     name: "",
@@ -79,6 +81,7 @@ export default function FloaterManagementPage() {
     is_active: true,
     display_order: 0,
     selected_site_targets: [],
+    selected_cms_page_ids: [],
     preserve_legacy_site_targets: false
   });
 
@@ -119,11 +122,76 @@ export default function FloaterManagementPage() {
     staleTime: 5 * 60 * 1000,
   });
 
+  const { data: cmsPages = [], isLoading: cmsPagesLoading } = useQuery({
+    queryKey: ['floater-cms-pages'],
+    queryFn: async () => {
+      const pages = await base44.entities.IEditPage.listAll();
+      return Array.isArray(pages)
+        ? [...pages].sort((a, b) => (a.title || a.slug || '').localeCompare(b.title || b.slug || ''))
+        : [];
+    },
+    enabled: isAuthenticated,
+    staleTime: 60 * 1000,
+  });
+
+  const micrositesById = useMemo(() => {
+    const map = new Map();
+    for (const microsite of activeMicrosites) {
+      if (microsite?.id) map.set(microsite.id, microsite);
+    }
+    return map;
+  }, [activeMicrosites]);
+
+  const cmsPagesById = useMemo(() => {
+    const map = new Map();
+    for (const page of cmsPages) {
+      if (page?.id) map.set(page.id, page);
+    }
+    return map;
+  }, [cmsPages]);
+
+  const getCmsPageSiteLabel = (page) => {
+    if (!page?.microsite_id) return 'Main site';
+    return micrositesById.get(page.microsite_id)?.name || 'Microsite';
+  };
+
+  const getCmsPagePath = (page) => {
+    const slug = page?.slug || '';
+    if (!slug) return '';
+    const microsite = page?.microsite_id ? micrositesById.get(page.microsite_id) : null;
+    return microsite?.path_prefix ? `/${microsite.path_prefix}/${slug}` : `/${slug}`;
+  };
+
+  const getCmsPageStatusLabel = (status) => {
+    if (!status) return 'Draft';
+    return status.charAt(0).toUpperCase() + status.slice(1);
+  };
+
+  const filteredCmsPages = useMemo(() => {
+    const query = cmsPageSearch.trim().toLowerCase();
+    if (!query) return cmsPages;
+    return cmsPages.filter((page) => {
+      const title = (page.title || '').toLowerCase();
+      const slug = (page.slug || '').toLowerCase();
+      const siteLabel = getCmsPageSiteLabel(page).toLowerCase();
+      const status = (page.status || '').toLowerCase();
+      return title.includes(query)
+        || slug.includes(query)
+        || siteLabel.includes(query)
+        || status.includes(query);
+    });
+  }, [cmsPages, cmsPageSearch, micrositesById]);
+
+  const unavailableSelectedCmsPageIds = useMemo(() => {
+    if (cmsPagesLoading) return [];
+    return formData.selected_cms_page_ids.filter((id) => !cmsPagesById.has(id));
+  }, [cmsPagesLoading, formData.selected_cms_page_ids, cmsPagesById]);
+
   const allSiteTargetIds = () => ['main-site', ...activeMicrosites.map((microsite) => microsite.id)];
 
   const siteTargetLabel = (targetId) => {
     if (targetId === 'main-site') return 'Main site';
-    return activeMicrosites.find((microsite) => microsite.id === targetId)?.name || 'Unavailable microsite';
+    return micrositesById.get(targetId)?.name || 'Unavailable microsite';
   };
 
   const createFloaterMutation = useMutation({
@@ -180,6 +248,7 @@ export default function FloaterManagementPage() {
   }, [isFeatureExcluded, isAccessReady]);
 
   const handleOpenDialog = (floater = null) => {
+    setCmsPageSearch("");
     if (floater) {
       setEditingFloater(floater);
       setFormData({
@@ -205,6 +274,7 @@ export default function FloaterManagementPage() {
         is_active: floater.is_active ?? true,
         display_order: floater.display_order || 0,
         selected_site_targets: selectedFloaterTargetIds(floater.site_targets, activeMicrosites),
+        selected_cms_page_ids: selectedFloaterCmsPageIds(floater.site_targets),
         preserve_legacy_site_targets: !normalizeFloaterSiteTargets(floater.site_targets)
       });
     } else {
@@ -232,6 +302,7 @@ export default function FloaterManagementPage() {
         is_active: true,
         display_order: 0,
         selected_site_targets: allSiteTargetIds(),
+        selected_cms_page_ids: [],
         preserve_legacy_site_targets: false
       });
     }
@@ -241,6 +312,7 @@ export default function FloaterManagementPage() {
   const handleCloseDialog = () => {
     setDialogOpen(false);
     setEditingFloater(null);
+    setCmsPageSearch("");
     setFormData({
       name: "",
       description: "",
@@ -264,6 +336,7 @@ export default function FloaterManagementPage() {
       is_active: true,
       display_order: 0,
       selected_site_targets: [],
+      selected_cms_page_ids: [],
       preserve_legacy_site_targets: false
     });
   };
@@ -310,8 +383,8 @@ export default function FloaterManagementPage() {
       return;
     }
 
-    if (formData.selected_site_targets.length === 0) {
-      toast.error('Select at least one public site target');
+    if (formData.selected_site_targets.length === 0 && formData.selected_cms_page_ids.length === 0) {
+      toast.error('Select at least one public site or CMS page target');
       return;
     }
 
@@ -340,6 +413,7 @@ export default function FloaterManagementPage() {
       site_targets: serializeFloaterSiteTargets(
         formData.selected_site_targets,
         formData.preserve_legacy_site_targets,
+        formData.selected_cms_page_ids,
       )
     };
 
@@ -376,6 +450,28 @@ export default function FloaterManagementPage() {
       ...targets.microsite_ids,
     ];
     return selectedIds.map((targetId) => ({ id: targetId, label: siteTargetLabel(targetId) }));
+  };
+
+  const getCmsPageTargetBadges = (floater) => {
+    const targets = normalizeFloaterSiteTargets(floater.site_targets);
+    if (!targets || targets.cms_page_ids.length === 0) return [];
+    return targets.cms_page_ids.map((pageId) => {
+      const page = cmsPagesById.get(pageId);
+      if (!page) {
+        return {
+          id: pageId,
+          label: cmsPagesLoading ? 'Loading page…' : 'Unavailable page',
+          unavailable: !cmsPagesLoading,
+        };
+      }
+      const title = page.title || page.slug || 'Untitled page';
+      const siteLabel = getCmsPageSiteLabel(page);
+      return {
+        id: pageId,
+        label: page.microsite_id ? `${title} (${siteLabel})` : title,
+        unavailable: false,
+      };
+    });
   };
 
   if (!accessChecked || isLoading) {
@@ -472,6 +568,20 @@ export default function FloaterManagementPage() {
                            {getSiteTargetBadges(floater).map((target) => (
                               <Badge key={target.id} variant="outline" className="max-w-full whitespace-normal break-all bg-amber-50 text-amber-800 border-amber-200">
                                {target.label}
+                             </Badge>
+                           ))}
+                           {getCmsPageTargetBadges(floater).map((pageTarget) => (
+                              <Badge
+                                key={`cms-page-${pageTarget.id}`}
+                                variant="outline"
+                                className={
+                                  pageTarget.unavailable
+                                    ? "max-w-full whitespace-normal break-all gap-1 bg-slate-100 text-slate-600 border-slate-300"
+                                    : "max-w-full whitespace-normal break-all gap-1 bg-sky-50 text-sky-800 border-sky-200"
+                                }
+                              >
+                               <FileText className="w-3 h-3 shrink-0" />
+                               {pageTarget.label}
                              </Badge>
                            ))}
                         </div>
@@ -821,12 +931,15 @@ export default function FloaterManagementPage() {
               </div>
             </div>
 
-            <div className="space-y-2">
-              <Label>Public Site Targets *</Label>
-              <p className="text-xs text-slate-500">
-                Choose where this floater appears on public pages. Portal display remains controlled by Display Location.
-              </p>
+            <div className="space-y-3">
+              <div className="space-y-1">
+                <Label>Public Site &amp; Page Targets *</Label>
+                <p className="text-xs text-slate-500">
+                  Choose whole public sites, individual CMS pages, or both. Select at least one site or CMS page. Portal display remains controlled by Display Location.
+                </p>
+              </div>
               <div className="space-y-2 rounded-md border border-slate-200 p-3">
+                <p className="text-xs font-medium text-slate-700">Whole Sites</p>
                 {micrositesLoading ? (
                   <div className="flex items-center gap-2 text-sm text-slate-500">
                     <Loader2 className="w-4 h-4 animate-spin" />
@@ -859,6 +972,150 @@ export default function FloaterManagementPage() {
                       </div>
                     );
                   })
+                )}
+              </div>
+
+              <div className="space-y-2 rounded-md border border-slate-200 p-3">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <Label htmlFor="floater-cms-page-search" className="text-xs font-medium text-slate-700">
+                      Individual CMS Pages
+                    </Label>
+                    {formData.selected_cms_page_ids.length > 0 && (
+                      <Badge variant="secondary" className="text-xs">
+                        {formData.selected_cms_page_ids.length} selected
+                      </Badge>
+                    )}
+                  </div>
+                  {formData.selected_cms_page_ids.length > 0 && (
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      className="h-6 px-2 text-xs text-slate-500 hover:text-slate-900"
+                      onClick={() => {
+                        setFormData((current) => ({
+                          ...current,
+                          preserve_legacy_site_targets: false,
+                          selected_cms_page_ids: [],
+                        }));
+                      }}
+                    >
+                      <X className="w-3 h-3 mr-1" />
+                      Clear
+                    </Button>
+                  )}
+                </div>
+
+                <div className="relative">
+                  <Search className="w-4 h-4 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                  <Input
+                    id="floater-cms-page-search"
+                    data-testid="input-floater-cms-page-search"
+                    value={cmsPageSearch}
+                    onChange={(e) => setCmsPageSearch(e.target.value)}
+                    placeholder="Search CMS pages by title, slug, site, or status…"
+                    className="pl-8 h-8 text-sm"
+                  />
+                </div>
+
+                {cmsPagesLoading ? (
+                  <div className="flex items-center gap-2 text-sm text-slate-500 py-2">
+                    <Loader2 className="w-4 h-4 animate-spin" />
+                    Loading CMS pages…
+                  </div>
+                ) : (
+                  <div className="max-h-52 space-y-1.5 overflow-y-auto pr-1">
+                    {unavailableSelectedCmsPageIds.map((pageId) => (
+                      <div
+                        key={`unavailable-${pageId}`}
+                        className="flex items-start gap-2 rounded px-1.5 py-1 bg-slate-50"
+                      >
+                        <Checkbox
+                          id={`floater-cms-page-${pageId}`}
+                          checked={true}
+                          onCheckedChange={() => {
+                            setFormData((current) => ({
+                              ...current,
+                              preserve_legacy_site_targets: false,
+                              selected_cms_page_ids: current.selected_cms_page_ids.filter((id) => id !== pageId),
+                            }));
+                          }}
+                          className="mt-0.5"
+                        />
+                        <Label htmlFor={`floater-cms-page-${pageId}`} className="min-w-0 flex-1 font-normal cursor-pointer">
+                          <div className="flex items-center gap-1.5 flex-wrap">
+                            <span className="text-sm text-slate-600">Unavailable page</span>
+                            <Badge variant="outline" className="text-[10px] px-1.5 py-0 bg-slate-100 text-slate-600 border-slate-300">
+                              Deleted or missing
+                            </Badge>
+                          </div>
+                        </Label>
+                      </div>
+                    ))}
+
+                    {filteredCmsPages.length === 0 ? (
+                      <p className="text-xs text-slate-500 py-2">
+                        {cmsPages.length === 0
+                          ? 'No CMS pages found.'
+                          : 'No CMS pages match your search.'}
+                      </p>
+                    ) : (
+                      filteredCmsPages.map((page) => {
+                        const checked = formData.selected_cms_page_ids.includes(page.id);
+                        const pagePath = getCmsPagePath(page);
+                        const siteLabel = getCmsPageSiteLabel(page);
+                        const statusLabel = getCmsPageStatusLabel(page.status);
+                        return (
+                          <div
+                            key={page.id}
+                            className="flex items-start gap-2 rounded px-1.5 py-1 hover:bg-slate-50"
+                          >
+                            <Checkbox
+                              id={`floater-cms-page-${page.id}`}
+                              checked={checked}
+                              onCheckedChange={(nextChecked) => {
+                                setFormData((current) => ({
+                                  ...current,
+                                  preserve_legacy_site_targets: false,
+                                  selected_cms_page_ids: nextChecked
+                                    ? [...new Set([...current.selected_cms_page_ids, page.id])]
+                                    : current.selected_cms_page_ids.filter((id) => id !== page.id),
+                                }));
+                              }}
+                              className="mt-0.5"
+                            />
+                            <Label
+                              htmlFor={`floater-cms-page-${page.id}`}
+                              className="min-w-0 flex-1 font-normal cursor-pointer"
+                            >
+                              <div className="flex items-center gap-1.5 flex-wrap">
+                                <span className="text-sm text-slate-900">
+                                  {page.title || page.slug || 'Untitled page'}
+                                </span>
+                                <Badge variant="outline" className="text-[10px] px-1.5 py-0 bg-amber-50 text-amber-800 border-amber-200">
+                                  {siteLabel}
+                                </Badge>
+                                <Badge
+                                  variant="outline"
+                                  className={
+                                    page.status === 'published'
+                                      ? "text-[10px] px-1.5 py-0 bg-green-50 text-green-700 border-green-200"
+                                      : "text-[10px] px-1.5 py-0 bg-slate-100 text-slate-600 border-slate-200"
+                                  }
+                                >
+                                  {statusLabel}
+                                </Badge>
+                              </div>
+                              {pagePath && (
+                                <p className="text-xs text-slate-500 truncate">{pagePath}</p>
+                              )}
+                            </Label>
+                          </div>
+                        );
+                      })
+                    )}
+                  </div>
                 )}
               </div>
             </div>

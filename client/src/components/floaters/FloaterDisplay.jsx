@@ -22,6 +22,7 @@ export default function FloaterDisplay({
   memberInfo,
   organizationInfo,
   activeMicrositeId = null,
+  activeCmsPageId = null,
   publicSiteContextReady = true,
   authResolved = false,
   sessionValidated = false,
@@ -164,11 +165,12 @@ export default function FloaterDisplay({
     floaters,
     location,
     activeMicrositeId,
+    activeCmsPageId,
     publicSiteContextReady,
     isMobile,
     authResolved,
     sessionValidated,
-  }), [floaters, location, activeMicrositeId, publicSiteContextReady, isMobile, authResolved, sessionValidated]);
+  }), [floaters, location, activeMicrositeId, activeCmsPageId, publicSiteContextReady, isMobile, authResolved, sessionValidated]);
 
   // Fetch forms (was base44.entities.Form.list)
   // SECURITY: Filter by tenant_id for proper tenant isolation

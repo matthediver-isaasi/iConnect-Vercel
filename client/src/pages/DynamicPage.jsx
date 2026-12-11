@@ -678,6 +678,10 @@ export default function DynamicPage() {
     ? dynamicArticleRoute.component === 'PublicArticles' || !isLoggedIn
     : page ? (forcePublicPreview || isPublicPage || (isHybridPage && !isLoggedIn))
       : hasFormFallback ? !isLoggedIn : true;
+  const activeCmsPageId = !terminalError && !dynamicArticleRoute && !hasFormFallback
+    && page?.id && (isPublished || canPreviewDrafts) && (!isMemberPage || isLoggedIn)
+    ? page.id
+    : null;
   usePageLayoutDecision(decisionReady ? {
     forcePublicLayout: shouldForcePublic,
     forceBlankLayout: !!page?.hide_chrome || !!fallbackForm?.blank_layout,
@@ -685,6 +689,7 @@ export default function DynamicPage() {
     // not a default header/footer; forms/articles have an explicit policy.
     publicChrome: terminalError || fallbackForm?.__access ? 'none' : dynamicArticleRoute || hasFormFallback ? 'both'
       : page ? (page.public_chrome || 'both') : 'none',
+    activeCmsPageId,
   } : null);
 
   // Only a confirmed route miss can consume the server's final redirect decision.

@@ -8,6 +8,9 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 const source = readFileSync(path.join(here, 'FloaterDisplay.jsx'), 'utf8');
 const publicLayoutSource = readFileSync(path.join(here, '../layouts/PublicLayout.jsx'), 'utf8');
 const portalLayoutSource = readFileSync(path.join(here, '../../pages/Layout.jsx'), 'utf8');
+const dynamicPageSource = readFileSync(path.join(here, '../../pages/DynamicPage.jsx'), 'utf8');
+const homePageRedirectSource = readFileSync(path.join(here, '../../pages/HomePageRedirect.jsx'), 'utf8');
+const viewPageSource = readFileSync(path.join(here, '../../pages/ViewPage.jsx'), 'utf8');
 
 test('floater form submissions use the public client submission contract', () => {
   assert.match(source, /return publicClient\.submitForm\(\{/);
@@ -40,4 +43,14 @@ test('public routes validate the server session before resolving floater audienc
   assert.match(portalLayoutSource, /setAuthResolved\(false\);\s*setSessionValidated\(false\);/);
   assert.match(portalLayoutSource, /fetch\('\/api\/auth\/me'/);
   assert.match(portalLayoutSource, /visibility !== 'hybrid' && visibility !== 'public'/);
+});
+
+test('public layout and CMS page routes wire activeCmsPageId into FloaterDisplay', () => {
+  assert.match(source, /activeCmsPageId = null/);
+  assert.match(source, /resolveDisplayedFloaters\(\{[\s\S]*activeMicrositeId,[\s\S]*activeCmsPageId,/);
+  assert.match(publicLayoutSource, /activeCmsPageId,[\s\S]*useLayoutContext\(\)/);
+  assert.match(publicLayoutSource, /<FloaterDisplay[\s\S]*?activeCmsPageId=\{activeCmsPageId \|\| null\}/);
+  assert.match(dynamicPageSource, /usePageLayoutDecision\([\s\S]*?activeCmsPageId,/);
+  assert.match(homePageRedirectSource, /activeCmsPageId:\s*page\.id \|\| null/);
+  assert.match(viewPageSource, /activeCmsPageId:\s*page\.id \|\| null/);
 });
