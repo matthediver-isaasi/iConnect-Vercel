@@ -807,8 +807,8 @@ function AuthenticatedOrganisationDirectory() {
 
       {/* Organization Profile Modal */}
       <Dialog open={!!selectedOrg} onOpenChange={(open) => !open && setSelectedOrg(null)}>
-        <DialogContent className="sm:max-w-lg">
-          <DialogHeader>
+        <DialogContent className="sm:max-w-lg max-h-[90dvh] flex flex-col overflow-hidden">
+          <DialogHeader className="shrink-0 pr-6">
             <div className="flex items-center gap-4">
               {displaySettings?.showLogo && (
                 <div className="w-16 h-16 rounded-lg overflow-hidden bg-slate-100 flex items-center justify-center flex-shrink-0">
@@ -826,15 +826,18 @@ function AuthenticatedOrganisationDirectory() {
                   })()}
                 </div>
               )}
-              <div>
+              <div className="min-w-0">
                 {displaySettings?.showTitle !== false && (
-                  <DialogTitle className="text-xl">{selectedOrg?.name}</DialogTitle>
+                  <DialogTitle className="text-xl break-words">{selectedOrg?.name}</DialogTitle>
                 )}
               </div>
             </div>
           </DialogHeader>
           
-          <div className="space-y-4 py-4">
+          <div
+            className="space-y-4 py-4 flex-1 min-h-0 overflow-y-auto overscroll-contain -mx-6 px-6"
+            data-testid="organisation-profile-modal-body"
+          >
             <DirectoryObjectSourcesStatus query={objectSourceQuery} />
             {(() => {
               // Unified reverse-card ordering (tenant default → hardcoded
@@ -1069,7 +1072,7 @@ function AuthenticatedOrganisationDirectory() {
 
           </div>
 
-          <DialogFooter className="gap-2 sm:gap-2">
+          <DialogFooter className="shrink-0 gap-2 sm:gap-2">
             <Button variant="outline" onClick={() => setSelectedOrg(null)}>
               Close
             </Button>
