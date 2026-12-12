@@ -2477,6 +2477,12 @@ export async function pollZohoCrmReconciliation(tenantId, options = {}) {
   const source = options.source || 'poller';
   const summary = { tenant_id: tenantId, mappings: [] };
 
+  const connected = await (options.isConnected || isZohoCrmConnected)(tenantId);
+  if (!connected) {
+    summary.skipped = 'zoho_not_connected';
+    return summary;
+  }
+
   const { data: mappings, error } = await supabase
     .from('zoho_crm_sync_mapping')
     .select('*')
@@ -4640,6 +4646,12 @@ export async function pollLocalOutboundDrift(tenantId, options = {}) {
   const batchLimit = Math.max(1, Math.min(options.batchLimit || OUTBOUND_DRIFT_BATCH_LIMIT, OUTBOUND_DRIFT_BATCH_LIMIT));
   const tombstoneLimit = Math.max(1, Math.min(options.tombstoneLimit || OUTBOUND_TOMBSTONE_BATCH_LIMIT, OUTBOUND_TOMBSTONE_BATCH_LIMIT));
   const summary = { tenant_id: tenantId, entities: [], tombstones: null };
+
+  const connected = await (options.isConnected || isZohoCrmConnected)(tenantId);
+  if (!connected) {
+    summary.skipped = 'zoho_not_connected';
+    return summary;
+  }
 
   const { data: mappings, error: mapErr } = await supabase
     .from('zoho_crm_sync_mapping')
