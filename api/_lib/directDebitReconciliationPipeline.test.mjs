@@ -161,6 +161,41 @@ test('abandoned standalone GoCardless payment_setup_required releases after 24h 
   assert.deepEqual(paymentLinkedOut, { skipped: 1 });
 });
 
+test('accounting retry skips anonymised members without invoking accounting effects, while active members still retry', async () => {
+  const memberAgreement = { ...agreement, member_id: 'member-1' };
+  const stages = [];
+  const skippedOutcome = await reconcileAccounting({
+    now,
+    db: database({
+      membership_payment_plans: [plan],
+      membership_billing_agreements: [memberAgreement],
+      member: [{ id: 'member-1', tenant_id: 'tenant', first_name: 'Deleted', last_name: 'Member', email: 'deleted_member-1@deleted.local' }],
+    }),
+    trace: s => stages.push(s),
+    getGc: () => assert.fail('No provider read'),
+    effects: { perform: () => assert.fail('Anonymised member must not invoke accounting retry') },
+  }, { ...payment, status: 'paid_out', accounting_sync_status: 'failed' });
+  assert.deepEqual(skippedOutcome, { skipped: 1 });
+  assert.equal(stages.length, 1);
+  assert.equal(stages[0].status, 'skipped');
+  assert.match(stages[0].reason, /anonymised/i);
+
+  const ops = [];
+  const retriedOutcome = await reconcileAccounting({
+    now,
+    db: database({
+      membership_payment_plans: [plan],
+      membership_billing_agreements: [memberAgreement],
+      member: [{ id: 'member-1', tenant_id: 'tenant', first_name: 'Ada', last_name: 'Lovelace', email: 'ada@example.test' }],
+    }),
+    getGc: () => assert.fail('No provider read'),
+    effects: { async perform(op) { ops.push(op); return { status: 'posted' }; } },
+  }, { ...payment, status: 'paid_out', accounting_sync_status: 'failed' });
+  assert.deepEqual(retriedOutcome, { repaired: 1 });
+  assert.equal(ops.length, 1);
+  assert.equal(ops[0].type, 'reconciliation.accounting');
+});
+
 test('shared module cannot import production clients; cron calls the same entries and selectors', async () => {
   const source = await readFile(new URL('./directDebitReconciliationPipeline.js', import.meta.url), 'utf8');
   assert.deepEqual([...source.matchAll(/from ['"]([^'"]+)/g)].map(m => m[1]), ['./directDebitDryRunRuntime.js']);

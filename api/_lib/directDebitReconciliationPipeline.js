@@ -9,6 +9,13 @@ const emit = (ctx, stage, reason) => ctx.trace?.({ stage, status: 'skipped', rea
 const effect = (ctx, stage, type, description, payload, extra = {}) =>
   ctx.effects.perform({ stage, type, description, payload, ...extra });
 
+function isAnonymisedIdentity({ name, email }) {
+  const normalizedName = String(name || '').trim();
+  const normalizedEmail = String(email || '').trim();
+  return /^(deleted|anonymi[sz]ed)(?:\s+member)?$/i.test(normalizedName)
+    || /^deleted_.*@deleted\.local$/i.test(normalizedEmail);
+}
+
 // Apply the same database predicates to global batches and tenant/plan previews.
 export function reconciliationSelection(db, stage, now) {
   switch (stage) {
@@ -238,6 +245,21 @@ export async function reconcileAccounting(ctx, payment) {
   // include annual payment-only obligations without replaying historical
   // confirmations, collecting again, or re-running activation.
   if (!agreement || agreement.provider !== 'gocardless') { emit(ctx, stage, 'A linked GoCardless agreement is required'); return { skipped: 1 }; }
+  if (agreement.member_id || agreement.organization_id) {
+    const isMember = Boolean(agreement.member_id);
+    const table = isMember ? 'member' : 'organization';
+    const entityId = isMember ? agreement.member_id : agreement.organization_id;
+    const customer = checked(await ctx.db.from(table)
+      .select(isMember ? 'first_name, last_name, email' : 'name, invoicing_email')
+      .eq('id', entityId).eq('tenant_id', agreement.tenant_id).maybeSingle());
+    if (customer && isAnonymisedIdentity({
+      name: isMember ? [customer.first_name, customer.last_name].filter(Boolean).join(' ') : customer.name,
+      email: isMember ? customer.email : customer.invoicing_email,
+    })) {
+      emit(ctx, stage, 'Customer identity is anonymised; accounting write remains permanently blocked');
+      return { skipped: 1 };
+    }
+  }
   const outcome = await effect(ctx, stage, 'reconciliation.accounting',
     'Resume accounting-only instalment invoicing or annual invoice payment',
     { agreement, paymentRow: payment, reclaimStale: true },
