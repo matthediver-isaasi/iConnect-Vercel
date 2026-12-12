@@ -89,11 +89,11 @@ function standardTables(grantRow) {
     badge: { select: () => [{ id: 'b1', name: 'Speaker 2026' }] },
     member: {
       select: (filters) => {
-        if (filters.is_primary_contact) return [{ email: 'billing@org.example' }];
+        if ('is_primary_contact' in filters) throw new Error('column member.is_primary_contact does not exist');
         return [{ id: 'm1', email: 'ada@example.com', first_name: 'Ada' }];
       },
     },
-    organization: { select: () => [{ id: 'o1', name: 'Acme Ltd', invoicing_email: 'invoices@acme.example' }] },
+    organization: { select: () => [{ id: 'o1', name: 'Acme Ltd', invoicing_email: 'invoices@acme.example', email: null }] },
   };
 }
 
@@ -426,17 +426,34 @@ test('badge-only grant emails only the member, no voucher wording', async () => 
   assert.ok(row.notified_at && !row.org_notified_at);
 });
 
-test('billing contact falls back to primary contact when invoicing_email missing', async () => {
+test('billing contact falls back to organization email when invoicing_email is missing, never querying member.is_primary_contact', async () => {
   const sent = [];
   const row = baseGrant();
   const tables = standardTables(row);
-  tables.organization = { select: () => [{ id: 'o1', name: 'Acme Ltd', invoicing_email: null }] };
+  tables.organization = { select: () => [{ id: 'o1', name: 'Acme Ltd', invoicing_email: '', email: 'billing@org.example' }] };
   const db = makeFakeDb(tables);
-  await sendPendingSpeakerAwardNotifications({
+  const summary = await sendPendingSpeakerAwardNotifications({
     db, send: async (msg) => { sent.push(msg); return { success: true }; },
   });
+  assert.equal(summary.failed, 0);
   assert.equal(sent.length, 2);
   assert.equal(sent[1].to, 'billing@org.example');
+});
+
+test('blank invoicing_email and organization email still notifies the speaker without failing', async () => {
+  const sent = [];
+  const row = baseGrant();
+  const tables = standardTables(row);
+  tables.organization = { select: () => [{ id: 'o1', name: 'University of East Anglia', invoicing_email: '', email: null }] };
+  const db = makeFakeDb(tables);
+  const summary = await sendPendingSpeakerAwardNotifications({
+    db, send: async (msg) => { sent.push(msg); return { success: true }; },
+  });
+  assert.equal(summary.failed, 0);
+  assert.equal(summary.notified, 1);
+  assert.equal(sent.length, 1);
+  assert.equal(sent[0].to, 'ada@example.com');
+  assert.ok(row.member_notified_at && row.notified_at && !row.org_notified_at);
 });
 
 test('voucher lookup error fails the attempt and leaves grant retryable (never falsely notified)', async () => {

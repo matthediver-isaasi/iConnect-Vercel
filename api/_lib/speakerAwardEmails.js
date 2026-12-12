@@ -408,25 +408,13 @@ async function buildGrantContext(db, { event, grant, baseUrl }) {
   if (voucher && grant.organization_id) {
     const { data: org, error: orgErr } = await db
       .from('organization')
-      .select('id, name, invoicing_email')
+      .select('id, name, invoicing_email, email')
       .eq('id', grant.organization_id)
       .eq('tenant_id', grant.tenant_id)
       .maybeSingle();
     if (orgErr) throw new Error(`organization lookup failed: ${orgErr.message}`);
     organization = org || null;
-    billingEmail = organization?.invoicing_email || null;
-    if (!billingEmail) {
-      const { data: pc, error: pcErr } = await db
-        .from('member')
-        .select('email')
-        .eq('organization_id', grant.organization_id)
-        .eq('tenant_id', grant.tenant_id)
-        .eq('is_primary_contact', true)
-        .limit(1)
-        .maybeSingle();
-      if (pcErr) throw new Error(`primary contact lookup failed: ${pcErr.message}`);
-      billingEmail = pc?.email || null;
-    }
+    billingEmail = organization?.invoicing_email?.trim() || organization?.email?.trim() || null;
   }
 
   const speakerName = grant.speaker_name || member?.first_name || 'Speaker';
