@@ -2,7 +2,13 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { readFileSync } from 'node:fs';
 import { formatRegistrationPricePaid } from '../lib/eventRegistrationPricePaid.js';
-import { financialAmount, financialExport, financialCurrency, paymentMethodLabel } from '../lib/eventRegistrationFinancial.js';
+import {
+  buildFinancialTotalsRow, financialAmount, financialExport, financialCurrency, paymentMethodLabel,
+} from '../lib/eventRegistrationFinancial.js';
+import {
+  registrationTicketPriceExport, registrationDiscountExport,
+} from '../lib/eventRegistrationRecordedFinancial.js';
+import { formatRegistrationCreditsExport } from '../lib/eventRegistrationCredits.js';
 
 const source = readFileSync(new URL('./EventRegistrationReport.jsx', import.meta.url), 'utf8');
 
@@ -10,22 +16,19 @@ test('report omits the removed financial explanation', () => {
   assert.doesNotMatch(source, /text-price-paid-explanation|Price Paid is the net ticket price|Reloading reads local records only/);
 });
 
-test('price paid formatter distinguishes net, pending, and unavailable values', () => {
-  assert.equal(formatRegistrationPricePaid({ price_paid_status: 'net', price_paid: 12 }), '£12.00');
-  assert.equal(formatRegistrationPricePaid({ price_paid_status: 'net', price_paid: 12.345 }), '£12.35');
-  assert.equal(
-    formatRegistrationPricePaid({ price_paid_status: 'pending', price_paid: 19.5 }),
-    'Pending/unpaid — £19.50',
-  );
-  assert.equal(
-    formatRegistrationPricePaid({ price_paid_status: 'pending', price_paid: null }),
-    'Pending/unpaid',
-  );
-  assert.equal(
-    formatRegistrationPricePaid({ price_paid_status: 'unavailable', price_paid: null }),
-    'Unavailable',
-  );
-  assert.equal(formatRegistrationPricePaid({}), 'Unavailable');
+test('price paid formatter exports positive paid amounts as plain decimals and 0.00 otherwise', () => {
+  assert.equal(formatRegistrationPricePaid({ price_paid_status: 'net', price_paid: 12 }), '12.00');
+  assert.equal(formatRegistrationPricePaid({ price_paid_status: 'net', price_paid: 12.345 }), '12.35');
+  assert.equal(formatRegistrationPricePaid({ price_paid_status: 'net', price_paid: 0 }), '0.00');
+  assert.equal(formatRegistrationPricePaid({ price_paid_status: 'net', price_paid: -5 }), '0.00');
+  assert.equal(formatRegistrationPricePaid({ price_paid_status: 'net', price_paid: null }), '0.00');
+  assert.equal(formatRegistrationPricePaid({ price_paid_status: 'proposal_attributed', price_paid: 150 }), '150.00');
+  assert.equal(formatRegistrationPricePaid({ price_paid_status: 'proposal_attributed', price_paid: 0 }), '0.00');
+  assert.equal(formatRegistrationPricePaid({ price_paid_status: 'proposal_pending', price_paid: 150 }), '0.00');
+  assert.equal(formatRegistrationPricePaid({ price_paid_status: 'pending', price_paid: 19.5 }), '0.00');
+  assert.equal(formatRegistrationPricePaid({ price_paid_status: 'pending', price_paid: null }), '0.00');
+  assert.equal(formatRegistrationPricePaid({ price_paid_status: 'unavailable', price_paid: null }), '0.00');
+  assert.equal(formatRegistrationPricePaid({}), '0.00');
 });
 
 test('financial export columns use stable keys in accounting order', () => {
@@ -55,7 +58,7 @@ test('financial export columns use stable keys in accounting order', () => {
    assert.match(source, /summarizeRegistrationRevenue\(filteredGroups\)/);
    assert.doesNotMatch(source, /totalRevenue \+= cost - codeDiscount/);
   assert.equal(financialAmount(null), null);
-  assert.equal(financialExport(null), 'Unavailable');
+  assert.equal(financialExport(null), '0.00');
   assert.equal(financialCurrency(0), '£0.00');
 
   // Exercise the page's actual introduction effect. Existing deselections
@@ -98,7 +101,7 @@ test('financial export columns use stable keys in accounting order', () => {
   assert.equal(state.selected.has('std:pricePaid'), true);
 });
 
-test('table uses warning presentation while CSV retains textual pending status', () => {
+test('table uses warning presentation while CSV exports numeric Price Paid', () => {
   assert.equal((source.match(/<RegistrationPricePaid attendee=\{attendee\}/g) || []).length, 2);
   assert.match(source, /key: 'std:pricePaid'.*formatRegistrationPricePaid\(a\)/);
   assert.match(source, /aria-label=\{UNPAID_EXPLANATION\}/);
@@ -153,4 +156,107 @@ test('payment labels use explicit intent in both badge and CSV, not total cost',
 
 test('removed financial explanation is not retained elsewhere in the report', () => {
   assert.doesNotMatch(source, /net ticket price after discounts and credits|not a payment-provider settlement or refund ledger|Pending\/unpaid amounts have not been received/);
+});
+
+test('CSV export marks all eight monetary columns summable, deduplicates multi-attendee groups, and appends a Total row', () => {
+  const summableKeys = [
+    'std:ticketPrice',
+    'std:groupDiscount',
+    'std:groupTotal',
+    'std:voucher',
+    'std:trainingFund',
+    'std:pricePaid',
+    'std:credits',
+    'std:accountAmount',
+  ];
+  for (const key of summableKeys) {
+    assert.match(source, new RegExp(`key: '${key}'[\\s\\S]*?summable: true`), `${key} must be marked summable`);
+  }
+  assert.match(source, /const totalsRow = buildFinancialTotalsRow\(orderedColumns, rows\)/);
+  assert.match(source, /const csvRows = totalsRow \? \[headers, \.\.\.rows, totalsRow\] : \[headers, \.\.\.rows\]/);
+
+  // Simulate exporting a mixed set of registrations:
+  // 1) Multi-attendee paid group (2 attendees) with discount, voucher, training fund, confirmed credit, account amount
+  // 2) Sales opportunity group with proposal_pending (should export 0.00 across financial columns)
+  // 3) Sales opportunity group with proposal_attributed (paid) and unconfirmed/unavailable credit
+  // 4) Unpaid pending Invoice / PO group (Price Paid must export 0.00)
+  const columns = [
+    { key: 'std:event', label: 'Event', get: ({ group }) => group.eventTitle },
+    { key: 'std:name', label: 'Name', get: ({ a }) => a.name },
+    { key: 'std:ticketPrice', label: 'Ticket Price', get: ({ a }) => registrationTicketPriceExport(a), summable: true },
+    { key: 'std:groupDiscount', label: 'Discount', get: ({ gp, isFirstInGroup }) => (isFirstInGroup ? registrationDiscountExport(gp) : ''), summable: true },
+    { key: 'std:groupTotal', label: 'Total after Discount', get: ({ gp, isFirstInGroup }) => (isFirstInGroup ? financialExport(gp.totalAfterDiscount) : ''), summable: true },
+    { key: 'std:voucher', label: 'Voucher Amount', get: ({ gp, isFirstInGroup }) => (isFirstInGroup ? financialExport(gp.voucherAmount) : ''), summable: true },
+    { key: 'std:trainingFund', label: 'Training Fund', get: ({ gp, isFirstInGroup }) => (isFirstInGroup ? financialExport(gp.trainingFundAmount) : ''), summable: true },
+    { key: 'std:pricePaid', label: 'Price Paid', get: ({ a }) => formatRegistrationPricePaid(a), summable: true },
+    { key: 'std:credits', label: 'Credits', get: ({ group, isFirstInGroup }) => (isFirstInGroup ? formatRegistrationCreditsExport(group.credits) : ''), summable: true },
+    { key: 'std:accountAmount', label: 'Account Amount', get: ({ gp, isFirstInGroup }) => (isFirstInGroup ? financialExport(gp.accountAmount) : ''), summable: true },
+  ];
+
+  const groups = [
+    {
+      eventTitle: 'Annual Conf',
+      groupPayment: { discount: 20, totalAfterDiscount: 180, voucherAmount: 15, trainingFundAmount: 10, accountAmount: 5 },
+      credits: { status: 'confirmed', amount: 25.5, currency: 'GBP' },
+      attendees: [
+        { name: 'Alice', ticket_price: 100, price_paid_status: 'net', price_paid: 75 },
+        { name: 'Bob', ticket_price: 100, price_paid_status: 'net', price_paid: 75 },
+      ],
+    },
+    {
+      eventTitle: 'Annual Conf',
+      groupPayment: { discount: null, totalAfterDiscount: null, voucherAmount: null, trainingFundAmount: null, accountAmount: null },
+      credits: { status: 'confirmed', amount: 0, currency: 'GBP' },
+      attendees: [
+        { name: 'Pending Opp', ticket_price: 120, price_paid_status: 'proposal_pending', price_paid: 120 },
+      ],
+    },
+    {
+      eventTitle: 'Annual Conf',
+      groupPayment: { discount: 0, totalAfterDiscount: 120.25, voucherAmount: 0, trainingFundAmount: 0, accountAmount: 0 },
+      credits: { status: 'unavailable', amount: null, reasonCode: 'unresolved_record' },
+      attendees: [
+        { name: 'Attributed Opp', ticket_price: 120.25, price_paid_status: 'proposal_attributed', price_paid: 120.25 },
+      ],
+    },
+    {
+      eventTitle: 'Annual Conf',
+      groupPayment: { totalsStatus: 'unavailable_gross_snapshot', discount: null, codeDiscount: 5.5, totalAfterDiscount: 94.5, voucherAmount: 0, trainingFundAmount: 0, accountAmount: null },
+      credits: { status: 'unavailable', amount: null, reasonCode: 'amount_not_recorded' },
+      attendees: [
+        { name: 'Unpaid PO', payment_method: 'public_invoice_po', ticket_price_status: 'unavailable_gross_snapshot', ticket_price: null, raw_ticket_price: 100, price_paid_status: 'pending', price_paid: 94.5 },
+      ],
+    },
+  ];
+
+  const rows = [];
+  for (const group of groups) {
+    const gp = group.groupPayment || {};
+    group.attendees.forEach((a, idx) => {
+      const ctx = { group, a, gp, isFirstInGroup: idx === 0 };
+      rows.push(columns.map((c) => c.get(ctx)));
+    });
+  }
+
+  assert.deepEqual(rows, [
+    ['Annual Conf', 'Alice', '100.00', '-20.00', '180.00', '15.00', '10.00', '75.00', '25.50', '5.00'],
+    ['Annual Conf', 'Bob', '100.00', '', '', '', '', '75.00', '', ''],
+    ['Annual Conf', 'Pending Opp', '0.00', '0.00', '0.00', '0.00', '0.00', '0.00', '0.00', '0.00'],
+    ['Annual Conf', 'Attributed Opp', '120.25', '0.00', '120.25', '0.00', '0.00', '120.25', '0.00', '0.00'],
+    ['Annual Conf', 'Unpaid PO', '100.00', '-5.50', '94.50', '0.00', '0.00', '0.00', '0.00', '0.00'],
+  ]);
+
+  // Every non-blank cell in every summable column must be a plain two-decimal numeric string
+  for (const row of rows) {
+    columns.forEach((col, i) => {
+      if (col.summable && row[i] !== '') {
+        assert.match(row[i], /^-?\d+\.\d{2}$/, `${col.label} cell ${row[i]} must be plain two-decimal numeric`);
+      }
+    });
+  }
+
+  const totalsRow = buildFinancialTotalsRow(columns, rows);
+  assert.deepEqual(totalsRow, [
+    'Total', '', '420.25', '-25.50', '394.75', '15.00', '10.00', '270.25', '25.50', '5.00',
+  ]);
 });

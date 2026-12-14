@@ -12,19 +12,18 @@ const report = readFileSync(new URL('../pages/EventRegistrationReport.jsx', impo
 const evidence = { operation_key: 'one', provider_id: 'cn_1', provider: 'xero', leg: 'credit_note', amount_minor: 6000, currency: 'GBP', status: 'confirmed' };
 const group = credits => ({ credits, groupPayment: { totalAfterDiscount: 100 } });
 
-test('local zero uses plain money and explains the iConnect boundary in CSV', () => {
+test('local zero uses plain money on screen and exports 0.00 in CSV', () => {
   const credits = projectCredits([]);
   assert.equal(formatRegistrationCredits(credits), '£0.00');
   assert.equal(formatRegistrationCreditExplanation(credits), 'No credits recorded in iConnect.');
-  assert.match(formatRegistrationCreditsExport(credits), /^£0\.00 — No credits recorded in iConnect/);
-  assert.doesNotMatch(formatRegistrationCreditsExport(credits), /verified|checked|coverage/i);
+  assert.equal(formatRegistrationCreditsExport(credits), '0.00');
 });
 
 test('rows, filtered footer, revenue and CSV share local credit amounts', () => {
   const positive = projectCredits([evidence]);
   const groups = [group(positive), ...Array.from({ length: 63 }, () => group(projectCredits([])))];
   assert.equal(formatRegistrationCredits(positive), '£60.00');
-  assert.match(formatRegistrationCreditsExport(positive), /^£60\.00 — Credit note \(xero\) #cn_1: £60\.00$/);
+  assert.equal(formatRegistrationCreditsExport(positive), '60.00');
   assert.equal(formatRegistrationCreditSummary(summarizeRegistrationCredits(groups)), '£60.00');
   assert.equal(summarizeRegistrationRevenue(groups).totalRevenue, 6340);
   assert.equal(formatRegistrationCreditSummary(summarizeRegistrationCredits(groups.slice(1))), '£0.00');
@@ -35,31 +34,30 @@ test('pending and failed attempts remain separate from applied amounts', () => {
   for (const status of ['pending', 'failed']) {
     const credits = projectCredits([evidence, { ...evidence, provider_id: 'cn_2', operation_key: 'two', status }]);
     assert.equal(formatRegistrationCredits(credits), '£60.00');
-    assert.match(formatRegistrationCreditsExport(credits), /not counted as an applied credit/);
+    assert.equal(formatRegistrationCreditsExport(credits), '60.00');
     assert.equal(summarizeRegistrationRevenue([group(credits)]).totalRevenue, 40);
   }
 });
 
-test('legacy missing amounts and storage errors remain explicit across outputs', () => {
+test('legacy missing amounts and storage errors remain explicit on screen and export 0.00 in CSV', () => {
   for (const [credits, label] of [
     [projectCredits([], { historicalUnknown: true }), 'Amount not recorded'],
     [{ amount: null, status: 'unavailable', reasonCode: 'storage_failure' }, 'Storage unavailable'],
     [projectCredits([evidence], { partialScope: true }), 'Needs review — allocation or overlap unknown'],
   ]) {
     assert.equal(formatRegistrationCredits(credits), label);
-    assert.ok(formatRegistrationCreditsExport(credits).startsWith(label));
+    assert.equal(formatRegistrationCreditsExport(credits), '0.00');
     assert.ok(formatRegistrationCreditSummary(summarizeRegistrationCredits([group(credits)])).includes(label));
     assert.equal(summarizeRegistrationRevenue([group(credits)]).totalRevenue, null);
   }
 });
 
-test('unavailable instrument with a known amount stays unresolved in row, footer, revenue and CSV', () => {
+test('unavailable instrument with a known amount stays unresolved on screen and exports 0.00 in CSV', () => {
   const unresolved = { ...evidence, status: 'unavailable' };
   for (const rows of [[unresolved], [{ ...evidence, provider_id: 'cn_confirmed', operation_key: 'other' }, unresolved]]) {
     const credits = projectCredits(rows);
     assert.equal(formatRegistrationCredits(credits), 'Recorded credit status unresolved');
-    assert.match(formatRegistrationCreditsExport(credits), /outcome is unresolved/);
-    assert.doesNotMatch(formatRegistrationCreditsExport(credits), /No credits recorded|£0\.00/);
+    assert.equal(formatRegistrationCreditsExport(credits), '0.00');
     const summary = summarizeRegistrationCredits([group(credits)]);
     assert.deepEqual(summary.unknownByStatus, { 'Recorded credit status unresolved': 1 });
     assert.equal(summarizeRegistrationRevenue([group(credits)]).totalRevenue, null);

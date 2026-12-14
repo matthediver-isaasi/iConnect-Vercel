@@ -60,8 +60,9 @@ export function formatRegistrationCreditExplanation(credits) {
 }
 
 export function formatRegistrationCreditsExport(credits) {
-  return [formatRegistrationCredits(credits), formatRegistrationCreditBreakdown(credits),
-    formatRegistrationCreditExplanation(credits)].filter(Boolean).join(' — ');
+  if (!confirmedAmount(credits)) return '0.00';
+  const amount = Number(credits.amount);
+  return amount > 0 ? amount.toFixed(2) : '0.00';
 }
 
 export function summarizeRegistrationCredits(groups) {

@@ -29,18 +29,14 @@ export function registrationDiscountPresentation(payment) {
 }
 
 export function registrationTicketPriceExport(attendee) {
-  if (attendee?.price_paid_status === 'proposal_pending') return 'Pending allocation';
-  const { amount, recorded } = registrationTicketPricePresentation(attendee);
-  return recorded
-    ? `${financialExport(amount)} (recorded after offers; original list price unavailable)`
-    : financialExport(amount);
+  const { amount } = registrationTicketPricePresentation(attendee);
+  return financialExport(amount);
 }
 
 export function registrationDiscountExport(payment) {
-  const { amount, recorded } = registrationDiscountPresentation(payment);
-  if (amount === null) return 'Unavailable';
-  const value = financialExport(amount === 0 ? 0 : -Math.abs(amount));
-  return recorded ? `${value} (recorded code discount only; offer discount unknown)` : value;
+  const { amount } = registrationDiscountPresentation(payment);
+  if (amount === null || amount === 0) return '0.00';
+  return financialExport(-Math.abs(amount));
 }
 
 export function registrationPricePaidPresentation(attendee) {

@@ -13,35 +13,37 @@ const legacy = {
 };
 const payment = { totalsStatus: 'unavailable_gross_snapshot', discount: null, codeDiscount: 0 };
 
-test('legacy Invoice / PO exposes only recorded after-offer price without changing canonical data', () => {
+test('legacy Invoice / PO exposes recorded after-offer price on screen and plain numeric in CSV', () => {
   const original = structuredClone(legacy);
   assert.deepEqual(registrationTicketPricePresentation(legacy), { amount: 166.67, recorded: true });
-  assert.match(registrationTicketPriceExport(legacy), /166.67.*recorded after offers; original list price unavailable/);
+  assert.equal(registrationTicketPriceExport(legacy), '166.67');
   assert.deepEqual(legacy, original);
   for (const raw_ticket_price of [null, undefined, '', 'invalid', Infinity]) {
-    assert.equal(registrationTicketPriceExport({ ...legacy, raw_ticket_price }), 'Unavailable');
+    assert.equal(registrationTicketPriceExport({ ...legacy, raw_ticket_price }), '0.00');
   }
   assert.deepEqual(registrationTicketPricePresentation({ ...legacy, raw_ticket_price: 0 }), { amount: 0, recorded: true });
+  assert.equal(registrationTicketPriceExport({ ...legacy, raw_ticket_price: 0 }), '0.00');
 });
 
 test('recorded ticket fallback cannot leak into other payment methods or unavailable imports', () => {
   for (const payment_method of ['card', 'admin_import', undefined]) {
-    assert.equal(registrationTicketPriceExport({ ...legacy, payment_method }), 'Unavailable');
+    assert.equal(registrationTicketPriceExport({ ...legacy, payment_method }), '0.00');
   }
-  assert.equal(registrationTicketPriceExport({ ...legacy, ticket_price_status: 'unavailable_import_financials' }), 'Unavailable');
+  assert.equal(registrationTicketPriceExport({ ...legacy, ticket_price_status: 'unavailable_import_financials' }), '0.00');
   assert.equal(registrationTicketPriceExport({ ticket_price: 204.5 }), '204.50');
-  assert.equal(registrationTicketPriceExport({}), 'Unavailable');
+  assert.equal(registrationTicketPriceExport({}), '0.00');
 });
 
-test('known code discount including zero is partial, never an invented full discount', () => {
+test('known code discount stays partial on screen and exports plain numeric with negative sign in CSV', () => {
   assert.deepEqual(registrationDiscountPresentation(payment), { amount: 0, recorded: true, partial: true });
-  assert.match(registrationDiscountExport(payment), /^0.00.*recorded code discount only; offer discount unknown/);
-  assert.match(registrationDiscountExport({ ...payment, codeDiscount: 8.25 }), /^-8.25.*unknown/);
+  assert.equal(registrationDiscountExport(payment), '0.00');
+  assert.equal(registrationDiscountExport({ ...payment, codeDiscount: 8.25 }), '-8.25');
   for (const codeDiscount of [null, undefined, '', 'invalid', Infinity]) {
-    assert.equal(registrationDiscountExport({ ...payment, codeDiscount }), 'Unavailable');
+    assert.equal(registrationDiscountExport({ ...payment, codeDiscount }), '0.00');
   }
-  assert.equal(registrationDiscountExport({ ...payment, totalsStatus: 'unavailable_import_financials' }), 'Unavailable');
+  assert.equal(registrationDiscountExport({ ...payment, totalsStatus: 'unavailable_import_financials' }), '0.00');
   assert.deepEqual(registrationDiscountPresentation({ discount: 12.75, codeDiscount: 4 }), { amount: 12.75, recorded: false, partial: false });
+  assert.equal(registrationDiscountExport({ discount: 12.75, codeDiscount: 4 }), '-12.75');
   assert.equal(registrationDiscountExport({ discount: 0 }), '0.00');
 });
 

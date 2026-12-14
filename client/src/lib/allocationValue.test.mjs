@@ -17,18 +17,21 @@ test("allocation total converts exact decimal currency into safe whole minor uni
   assert.equal(allocationMoney(null, "GBP"), "Unavailable");
 });
 
-test("pending proposal prices never render or export zero, nor suggest an unpaid invoice", () => {
+test("pending proposal prices display Pending allocation on screen and export 0.00 in CSV", () => {
   for (const value of [0, null, 127.43]) {
     const attendee = { price_paid_status: "proposal_pending", price_paid: value, ticket_price: value };
     assert.deepEqual(registrationPricePaidPresentation(attendee), { label: "Pending allocation", pending: false });
     assert.equal(registrationTicketPricePresentation(attendee).amount, null);
-    assert.equal(registrationTicketPriceExport(attendee), "Pending allocation");
-    assert.equal(formatRegistrationPricePaid(attendee), "Pending allocation");
+    assert.equal(registrationTicketPriceExport(attendee), "0.00");
+    assert.equal(formatRegistrationPricePaid(attendee), "0.00");
   }
 });
 
-test("assigned proposal values display after allocation instead of Unavailable", () => {
+test("assigned proposal values display currency on screen and export plain numeric in CSV", () => {
   const attendee = { price_paid_status: "proposal_attributed", price_paid: 120, ticket_price: 120 };
   assert.equal(registrationPricePaidPresentation(attendee).label, "£120.00");
-  assert.equal(formatRegistrationPricePaid(attendee), "£120.00");
+  assert.equal(registrationTicketPriceExport(attendee), "120.00");
+  assert.equal(formatRegistrationPricePaid(attendee), "120.00");
+  assert.equal(formatRegistrationPricePaid({ price_paid_status: "proposal_attributed", price_paid: 0 }), "0.00");
+  assert.equal(formatRegistrationPricePaid({ price_paid_status: "proposal_attributed", price_paid: null }), "0.00");
 });

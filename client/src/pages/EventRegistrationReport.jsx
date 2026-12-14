@@ -52,7 +52,7 @@ import EventSpeakersSection from "@/components/events/EventSpeakersSection";
 import CpdPointsReplayDialog from "@/components/events/CpdPointsReplayDialog";
 import { CPD_REPLAY_ENDPOINT, cpdEventChoices, cpdRegistrationIdentity, cpdRegistrationKey, readCpdReplayResponse } from "@/lib/cpdPointsReplay";
 import { formatRegistrationPricePaid } from "@/lib/eventRegistrationPricePaid";
-import { financialAmount, financialCurrency, financialExport, paymentMethodLabel } from "@/lib/eventRegistrationFinancial";
+import { buildFinancialTotalsRow, financialAmount, financialCurrency, financialExport, paymentMethodLabel } from "@/lib/eventRegistrationFinancial";
 import {
   isGrossSnapshotUnavailable, registrationTicketPricePresentation, registrationDiscountPresentation,
   registrationTicketPriceExport, registrationDiscountExport, registrationPricePaidPresentation,
@@ -1321,18 +1321,18 @@ export default function EventRegistrationReport() {
     { key: 'std:ticketType', label: 'Ticket Type', get: ({ a }) => a.ticket_class_name || '' },
     { key: 'std:trackAccess', label: 'Track Access', get: ({ a }) => a.track_access || '' },
     { key: 'std:dayAccess', label: 'Valid Days', get: ({ a }) => a.day_access || '' },
-    { key: 'std:ticketPrice', label: 'Ticket Price', get: ({ a }) => registrationTicketPriceExport(a) },
+    { key: 'std:ticketPrice', label: 'Ticket Price', get: ({ a }) => registrationTicketPriceExport(a), summable: true },
     { key: 'std:groupDiscount', label: 'Discount', get: ({ gp, isFirstInGroup }) => {
       if (!isFirstInGroup) return '';
       return registrationDiscountExport(gp);
-    } },
-    { key: 'std:groupTotal', label: 'Total after Discount', get: ({ gp, isFirstInGroup }) => (isFirstInGroup ? financialExport(gp.totalAfterDiscount) : '') },
-    { key: 'std:voucher', label: 'Voucher Amount', get: ({ gp, isFirstInGroup }) => (isFirstInGroup ? financialExport(gp.voucherAmount) : '') },
-    { key: 'std:trainingFund', label: 'Training Fund', get: ({ gp, isFirstInGroup }) => (isFirstInGroup ? financialExport(gp.trainingFundAmount) : '') },
-    { key: 'std:pricePaid', label: 'Price Paid', get: ({ a }) => formatRegistrationPricePaid(a) },
-    { key: 'std:credits', label: 'Credits', get: ({ group, isFirstInGroup }) => (isFirstInGroup ? formatRegistrationCreditsExport(group.credits) : '') },
+    }, summable: true },
+    { key: 'std:groupTotal', label: 'Total after Discount', get: ({ gp, isFirstInGroup }) => (isFirstInGroup ? financialExport(gp.totalAfterDiscount) : ''), summable: true },
+    { key: 'std:voucher', label: 'Voucher Amount', get: ({ gp, isFirstInGroup }) => (isFirstInGroup ? financialExport(gp.voucherAmount) : ''), summable: true },
+    { key: 'std:trainingFund', label: 'Training Fund', get: ({ gp, isFirstInGroup }) => (isFirstInGroup ? financialExport(gp.trainingFundAmount) : ''), summable: true },
+    { key: 'std:pricePaid', label: 'Price Paid', get: ({ a }) => formatRegistrationPricePaid(a), summable: true },
+    { key: 'std:credits', label: 'Credits', get: ({ group, isFirstInGroup }) => (isFirstInGroup ? formatRegistrationCreditsExport(group.credits) : ''), summable: true },
     { key: 'std:discountCode', label: 'Discount Code', get: ({ gp, isFirstInGroup }) => (isFirstInGroup ? (gp.discountCode || '') : '') },
-    { key: 'std:accountAmount', label: 'Account Amount', get: ({ gp, isFirstInGroup }) => (isFirstInGroup ? financialExport(gp.accountAmount) : '') },
+    { key: 'std:accountAmount', label: 'Account Amount', get: ({ gp, isFirstInGroup }) => (isFirstInGroup ? financialExport(gp.accountAmount) : ''), summable: true },
     { key: 'std:paymentMethod', label: 'Payment Method', get: ({ gp, isFirstInGroup }) => (isFirstInGroup ? paymentMethodLabel(gp.paymentMethod) : '') },
     { key: 'std:poNumber', label: 'PO Number', get: ({ gp, isFirstInGroup }) => (isFirstInGroup ? (gp.purchaseOrderNumber || '') : '') },
     { key: 'std:poToFollow', label: 'PO To Follow', get: ({ gp, isFirstInGroup }) => (isFirstInGroup ? (gp.poToFollow ? 'Yes' : 'No') : '') },
@@ -1545,7 +1545,9 @@ export default function EventRegistrationReport() {
       });
     }
 
-    const csvContent = [headers, ...rows]
+    const totalsRow = buildFinancialTotalsRow(orderedColumns, rows);
+    const csvRows = totalsRow ? [headers, ...rows, totalsRow] : [headers, ...rows];
+    const csvContent = csvRows
       .map(row => row.map(cell => `"${String(cell).replace(/"/g, '""')}"`).join(','))
       .join('\n');
 
