@@ -132,6 +132,19 @@ function fixtureDatabase(initialCampaign, extraTables = {}) {
         filters.push((row) => choices.includes(row?.[key]));
         return query;
       },
+      filter(key, op, expected) {
+        if (op === 'imatch') {
+          const pattern = new RegExp(expected, 'i');
+          filters.push((row) => pattern.test(String(row?.[key] ?? '')));
+        }
+        return query;
+      },
+      or(expression) {
+        if (expression === 'sent_at.not.is.null,mailgun_message_id.not.is.null') {
+          filters.push((row) => row?.sent_at != null || row?.mailgun_message_id != null);
+        }
+        return query;
+      },
       not() { return query; },
       lte(key, value) {
         filters.push((row) => row?.[key] <= value);
@@ -278,6 +291,16 @@ function fixtureDatabase(initialCampaign, extraTables = {}) {
     if (name === 'campaign_preparation_begin') {
       Object.assign(state.campaign, { status: 'preparing', preparation_generation: args.p_generation });
       return { data: structuredClone(state.campaign), error: null };
+    }
+    if (name === 'campaign_recover_unsubmitted_claims') {
+      return { data: 0, error: null };
+    }
+    if (name === 'campaign_finalize_delivery') {
+      const pending = state.recipients.filter((row) => row.status === 'pending').length;
+      const processing = state.recipients.filter((row) => row.status === 'processing').length;
+      const complete = pending === 0 && processing === 0 && state.recipients.length > 0;
+      if (complete) state.campaign.status = 'sent';
+      return { data: { complete }, error: null };
     }
     return { data: null, error: null };
   };

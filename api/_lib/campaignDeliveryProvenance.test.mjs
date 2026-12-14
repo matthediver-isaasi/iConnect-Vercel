@@ -4,6 +4,9 @@ import { readFile } from 'node:fs/promises';
 import vm from 'node:vm';
 import crypto from 'node:crypto';
 import { persistCampaignDeliveryProvenance, verifyCampaignDeliveryProvenance } from './campaignDeliveryProvenance.js';
+import { transitionCampaignClaims } from './campaignClaimJournal.js';
+import { addBookingIdToFormLinks, loadBookingFormLinkContext } from './eventEmailFormLinks.js';
+import { currentCategoryEmailAllowed, hasCategoryEmailScope, CATEGORY_EMAIL_POLICY_EXCLUSION } from './campaignCategoryEmailPolicy.js';
 import { sendEmail, sendPreparedCampaignBatch, replacePlaceholders } from './emailService.js';
 import { finishPreparedCampaignBatch } from './campaignBulkDrain.js';
 
@@ -160,7 +163,7 @@ test('reconciliation refuses unknown provenance rather than inferring from campa
 const source = (await readFile(new URL('./campaignService.js', import.meta.url), 'utf8'))
   .replace(/import\s+[\s\S]*?\s+from\s+['"][^'"]+['"];?/g, '')
   .replace('const supabase = preparationDatabase(rawSupabase);', '')
-  .replace(/export (async )?function /g, '$1function ');
+  .replace(/^export ((?:async )?function|const) /gm, '$1 ');
 
 function recipientFixture({ alreadyAccepted = false } = {}) {
   const f = fixture();
@@ -170,6 +173,9 @@ function recipientFixture({ alreadyAccepted = false } = {}) {
     process: { env: {} }, Buffer, crypto, supabase: f.db,
     console: { log() {}, warn() {}, error() {} },
     persistCampaignDeliveryProvenance, verifyCampaignDeliveryProvenance, replacePlaceholders,
+    transitionCampaignClaims, addBookingIdToFormLinks, loadBookingFormLinkContext,
+    currentCategoryEmailAllowed, hasCategoryEmailScope, CATEGORY_EMAIL_POLICY_EXCLUSION,
+    campaignAddressConsent: async () => ({ global: new Set(), category: new Set(), lifecycle: new Set() }),
     prepareCampaignSurveyDelivery: async () => alreadyAccepted ? { alreadyAccepted: true } : null,
     finishCampaignSurveyDelivery: async () => {},
     resolveCampaignAttendeeContent: async (_db, content) => ({ html: content.html_content, subject: content.subject }),

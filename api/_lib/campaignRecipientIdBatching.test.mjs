@@ -14,33 +14,40 @@ const memberId = (index) => `10000000-0000-4000-8000-${String(index).padStart(12
 function startFakePostgrest() {
   const inFilterSizes = [];
   const server = http.createServer({ maxHeaderSize: 256 * 1024 }, (req, res) => {
-    const url = new URL(req.url, 'http://localhost');
-    const table = url.pathname.split('/').pop();
-    const offset = Number(url.searchParams.get('offset') || 0);
-    const idFilter = url.searchParams.get('id') || url.searchParams.get('member_id');
-    const ids = idFilter?.startsWith('in.(') ? idFilter.slice(4, -1).split(',') : null;
-    if (ids) inFilterSizes.push(ids.length);
+    const chunks = [];
+    req.on('data', (chunk) => chunks.push(chunk));
+    req.on('end', () => {
+      const url = new URL(req.url, 'http://localhost');
+      const table = url.pathname.split('/').pop();
+      const offset = Number(url.searchParams.get('offset') || 0);
+      const idFilter = url.searchParams.get('id') || url.searchParams.get('member_id');
+      const ids = idFilter?.startsWith('in.(') ? idFilter.slice(4, -1).split(',') : null;
+      if (ids) inFilterSizes.push(ids.length);
 
-    let rows = [];
-    if (table === 'member_communication_preference' && !ids && offset === 0) {
-      rows = Array.from({ length: SUBSCRIBERS }, (_, index) => ({
-        id: `20000000-0000-4000-8000-${String(index).padStart(12, '0')}`,
-        member_id: memberId(index), category_id: CATEGORY, is_subscribed: true,
-      }));
-    } else if (table === 'member_communication_preference' && ids) {
-      rows = ids.map((member_id) => ({ member_id }));
-    } else if (table === 'member' && ids) {
-      rows = ids.map((id) => ({
-        id, email: `${id.slice(-6)}@example.test`, first_name: 'A', last_name: 'B',
-        role_id: null, login_enabled: true, communications_opted_out_all: false,
-      }));
-    }
-    res.writeHead(200, {
-      'content-type': 'application/json',
-      'content-location': req.url,
-      'content-range': `0-${Math.max(rows.length - 1, 0)}/*`,
+      let rows = [];
+      if (table === 'campaign_category_email_eligibility') {
+        const body = JSON.parse(Buffer.concat(chunks).toString('utf8') || '{}');
+        rows = (body.p_recipients || []).map((_, index) => ({ ordinal: index + 1, allowed: true }));
+      } else if (table === 'member_communication_preference' && !ids && offset === 0) {
+        rows = Array.from({ length: SUBSCRIBERS }, (_, index) => ({
+          id: `20000000-0000-4000-8000-${String(index).padStart(12, '0')}`,
+          member_id: memberId(index), category_id: CATEGORY, is_subscribed: true,
+        }));
+      } else if (table === 'member_communication_preference' && ids) {
+        rows = ids.map((member_id) => ({ member_id }));
+      } else if (table === 'member' && ids) {
+        rows = ids.map((id) => ({
+          id, email: `${id.slice(-6)}@example.test`, first_name: 'A', last_name: 'B',
+          role_id: null, login_enabled: true, communications_opted_out_all: false,
+        }));
+      }
+      res.writeHead(200, {
+        'content-type': 'application/json',
+        'content-location': req.url,
+        'content-range': `0-${Math.max(rows.length - 1, 0)}/*`,
+      });
+      res.end(JSON.stringify(rows));
     });
-    res.end(JSON.stringify(rows));
   });
   return new Promise((resolve) => server.listen(0, '127.0.0.1', () => resolve({ server, inFilterSizes })));
 }

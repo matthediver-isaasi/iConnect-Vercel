@@ -9,13 +9,15 @@ import { campaignSendConcurrency } from './campaignDrain.js';
 import { transitionCampaignClaims, recoverUnsubmittedCampaignClaims } from './campaignClaimJournal.js';
 import { activeWaitingEmails } from './eventWaitingAudience.js';
 import { jobCategoryCampaignMembers } from './jobAlerts.js';
+import { addBookingIdToFormLinks, loadBookingFormLinkContext } from './eventEmailFormLinks.js';
+import { currentCategoryEmailAllowed, hasCategoryEmailScope, CATEGORY_EMAIL_POLICY_EXCLUSION } from './campaignCategoryEmailPolicy.js';
 
 // Execute the real recipient implementation with explicit in-memory boundaries.
 // The isolated runner additionally denies all network/DB/provider access.
 const source = (await readFile(new URL('./campaignService.js', import.meta.url), 'utf8'))
   .replace(/import\s+[\s\S]*?\s+from\s+['"][^'"]+['"];?/g, '')
   .replace('const supabase = preparationDatabase(rawSupabase);', '')
-  .replace(/export (async )?function /g, '$1function ');
+  .replace(/^export ((?:async )?function|const) /gm, '$1 ');
 
 function fixture({ providerResult = { success: true, messageId: '<accepted>' }, persistenceError = false, providerThrow = false, consentRevoked = false, groupRevoked = false } = {}) {
   const campaign = { id: 'campaign', status: 'sending', tenant_id: 'tenant',
@@ -53,6 +55,12 @@ function fixture({ providerResult = { success: true, messageId: '<accepted>' }, 
     transitionCampaignClaims,
     activeWaitingEmails,
     jobCategoryCampaignMembers,
+    addBookingIdToFormLinks,
+    loadBookingFormLinkContext,
+    currentCategoryEmailAllowed,
+    hasCategoryEmailScope,
+    CATEGORY_EMAIL_POLICY_EXCLUSION,
+    campaignAddressConsent: async () => ({ global: new Set(), category: new Set(), lifecycle: new Set() }),
     process: { env: {} }, crypto, Buffer, supabase: db,
     console: { log() {}, warn() {}, error(...args) { if (process.env.DEBUG_CAMPAIGN_TESTS) console.error(...args); } },
     campaignAddressSuppressed: async () => false,

@@ -8,6 +8,9 @@ import { resolveCampaignEventSurvey, replaceEventSurvey } from './campaignEventS
 import { resolveCampaignEventSponsors, replaceEventSponsors } from './eventEmailSponsors.js';
 import { isStandaloneCampaignPreferencePlaceholder } from './campaignEmailComposition.js';
 import { prepareCampaignSurveyDelivery, finishCampaignSurveyDelivery, replaceCampaignSurveyInvitation } from './campaignSurveyDelivery.js';
+import { transitionCampaignClaims } from './campaignClaimJournal.js';
+import { addBookingIdToFormLinks, loadBookingFormLinkContext } from './eventEmailFormLinks.js';
+import { currentCategoryEmailAllowed, hasCategoryEmailScope, CATEGORY_EMAIL_POLICY_EXCLUSION } from './campaignCategoryEmailPolicy.js';
 import surveyAssignmentHandler from '../public/survey-assignment/[token].js';
 import submissionHandler from '../public/form-submission.js';
 
@@ -15,6 +18,13 @@ import submissionHandler from '../public/form-submission.js';
 // provenance and reconciliation are exercised by campaignDeliveryProvenance tests.
 const recipientDeliveryMocks = {
   campaignAddressSuppressed: async () => false,
+  campaignAddressConsent: async () => ({ global: new Set(), category: new Set(), lifecycle: new Set() }),
+  transitionCampaignClaims,
+  addBookingIdToFormLinks,
+  loadBookingFormLinkContext,
+  currentCategoryEmailAllowed,
+  hasCategoryEmailScope,
+  CATEGORY_EMAIL_POLICY_EXCLUSION,
   persistCampaignDeliveryProvenance: async () => {},
   verifyCampaignDeliveryProvenance: async () => {},
 };
@@ -141,7 +151,7 @@ test('actual real and source-test send paths deliver identical populated attende
   const source = (await readFile(new URL('./campaignService.js', import.meta.url), 'utf8'))
     .replace(/import\s+[\s\S]*?\s+from\s+['"][^'"]+['"];?/g, '')
     .replace('const supabase = preparationDatabase(rawSupabase);', '')
-    .replace(/export (async )?function /g, '$1function ');
+    .replace(/^export ((?:async )?function|const) /gm, '$1 ');
   const { sendToRecipient } = vm.runInNewContext(`${source}\n;({sendToRecipient})`, {
     process: { env: {} }, crypto, Buffer, supabase: f.db, console,
     ...recipientDeliveryMocks,
@@ -201,7 +211,7 @@ test('actual send failures, uncertain acceptance and retries preserve the delive
   const source = (await readFile(new URL('./campaignService.js', import.meta.url), 'utf8'))
     .replace(/import\s+[\s\S]*?\s+from\s+['"][^'"]+['"];?/g, '')
     .replace('const supabase = preparationDatabase(rawSupabase);', '')
-    .replace(/export (async )?function /g, '$1function ');
+    .replace(/^export ((?:async )?function|const) /gm, '$1 ');
   for (const ambiguousEffect of [false, true]) {
     const f = fixture();
     let sends = 0;
@@ -255,7 +265,7 @@ test('real survey personalization aborts a slow read, releases pending and never
   const source = (await readFile(new URL('./campaignService.js', import.meta.url), 'utf8'))
     .replace(/import\s+[\s\S]*?\s+from\s+['"][^'"]+['"];?/g, '')
     .replace('const supabase = preparationDatabase(rawSupabase);', '')
-    .replace(/export (async )?function /g, '$1function ');
+    .replace(/^export ((?:async )?function|const) /gm, '$1 ');
   let sends = 0;
   const { sendToRecipient } = vm.runInNewContext(`${source}\n;({sendToRecipient})`, {
     process: { env: {} }, crypto, Buffer, supabase: f.db, console,

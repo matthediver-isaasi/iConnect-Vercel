@@ -106,6 +106,13 @@ function install(t, size) {
       eq(key, expected) { filters.push(row => row[key] === expected); return this; },
       is(key, expected) { filters.push(row => row[key] === expected); return this; },
       in(key, expected) { filters.push(row => expected.includes(row[key])); return this; },
+      filter(key, op, expected) {
+        if (op === 'imatch') {
+          const pattern = new RegExp(expected, 'i');
+          filters.push(row => pattern.test(String(row[key] ?? '')));
+        }
+        return this;
+      },
       or(expression) {
         assert.equal(expression, 'sent_at.not.is.null,mailgun_message_id.not.is.null');
         filters.push(row => row.sent_at != null || row.mailgun_message_id != null); return this;
@@ -116,14 +123,16 @@ function install(t, size) {
       async single() { const result = await this; return { ...result, data: result.data[0] || null }; },
       async maybeSingle() { const result = await this; return { ...result, data: result.data[0] || null }; },
       then(resolve) {
-        const source = table === 'email_campaign' ? [campaign] : table === 'email_address_bounce' ? [] : rows;
+        const source = table === 'email_campaign' ? [campaign]
+          : (table === 'email_address_bounce' || table === 'member') ? []
+          : rows;
         const matching = source.filter(row => filters.every(filter => filter(row))).slice(0, limit);
         if (action === 'update') matching.forEach(row => Object.assign(row, value));
         return resolve({ data: head ? null : structuredClone(matching),
           count: countRequested ? matching.length : null, error: null });
       },
     };
-    assert.ok(['email_campaign', 'email_campaign_recipient', 'email_address_bounce'].includes(table));
+    assert.ok(['email_campaign', 'email_campaign_recipient', 'email_address_bounce', 'member'].includes(table));
     return q;
   };
   t.after(() => { supabase.from = originalFrom; });

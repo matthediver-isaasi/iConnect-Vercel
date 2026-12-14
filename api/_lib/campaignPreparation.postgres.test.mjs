@@ -155,6 +155,10 @@ test('campaign preparation RPCs enforce lease fencing, atomic chunks, completion
         return {data,error:null};
       }
       if (name === 'campaign_preparation_attended_bookings') return {data:[],error:null};
+      if (name === 'member_lifecycle_closed_addresses') return {data:[],error:null};
+      if (name === 'campaign_category_email_eligibility') {
+        return {data:(parameters.p_recipients||[]).map((_,i)=>({ordinal:i+1,allowed:true})),error:null};
+      }
       assert.equal(name,'campaign_preparation_step');rpcCalls++;
       const statement=`SELECT ${name}(${Object.entries(parameters).map(([key,value])=>`${key}=>${literal(value)}`).join(',')})::text;`;
       const result=spawnSync(psql,args,{input:statement,encoding:'utf8',timeout:30000});
