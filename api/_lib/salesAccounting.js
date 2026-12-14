@@ -78,6 +78,7 @@ export function salesInvoicePermissions({ canManageAccounting, canView, saleId, 
   const canUseActiveProvider = Boolean(!schedules.length && canManageAccounting && saleId && activeProvider && activeProvider !== PROVIDER_NONE);
   return {
     canCreateInvoice: canUseActiveProvider && !invoice,
+    canLinkInvoice: canUseActiveProvider && !invoice,
     // Retrying is the same idempotent conversion command; it is only useful
     // while the active provider has no completed linkage.
     canRetryInvoice: schedules.length ? Boolean(canManageAccounting && saleId) : canUseActiveProvider && !invoice,
@@ -583,6 +584,250 @@ export async function createSalesInvoice(db, tenantId, actor, saleId, command = 
     // A durable request, including a completed invoice awaiting source linkage,
     // owns this claim now. Never mark it failed or fall back to the old writer.
     if (accountingAccepted || error.accountingAccepted || error.accountingSourceRetained) throw error;
+    await db.from('sales_accounting_invoice_attempt').update({
+      state: 'failed', error_code: error.code || 'ACCOUNTING_ERROR',
+      error_message: String(error.message || 'Accounting failure').slice(0, 2000),
+      completed_at: new Date().toISOString(),
+    }).eq('id', attempt.id).eq('tenant_id', tenantId);
+    throw externalError(error, provider.name);
+  }
+}
+
+const formatMinorAmount = (minor, currency) => {
+  if (!Number.isSafeInteger(minor)) return 'unavailable';
+  const code = currency ? `${currency} ` : '';
+  return `${code}${(minor / 100).toFixed(2)}`;
+};
+
+export async function linkSalesInvoice(db, tenantId, actor, saleId, command = {}, dependencies = {}) {
+  const invoiceNumber = String(command?.invoiceNumber || '').trim();
+  if (!invoiceNumber) throw new SalesHttpError(400, 'invoiceNumber is required');
+  const sale = await one(db.from('sales_commercial_sale').select('*').eq('tenant_id', tenantId).eq('id', saleId),
+    'Confirmed commercial sale not found');
+  const version = await one(db.from('sales_quote_version').select('*').eq('tenant_id', tenantId).eq('id', sale.quote_version_id),
+    'Accepted quote version not found');
+  if (version.billing_schedule) {
+    const error = new SalesHttpError(409, 'This sale uses scheduled group invoices; manual whole-sale invoice linking is not available for scheduled billing');
+    error.code = 'SALES_SCHEDULE_OWNS_INVOICING';
+    throw error;
+  }
+  if (!['accepted', 'converted'].includes(version.status)) {
+    throw new SalesHttpError(409, 'Sale source quote version is not accepted');
+  }
+  const sourceType = 'sales_commercial_sale';
+  const queue = dependencies.accountingQueue || { enabled: productAccountingQueueEnabled };
+  const queuedEnabled = typeof queue.enabled === 'function' ? queue.enabled(sourceType) : false;
+  const { data: queuedRequest, error: queueLookupError } = await db.from('accounting_request_queue')
+    .select('id,state,provider')
+    .eq('tenant_id', tenantId).eq('source_type', sourceType).eq('source_id', saleId)
+    .eq('operation', 'invoice').maybeSingle();
+  if (queueLookupError) {
+    const missingTable = queueLookupError.code === '42P01'
+      || (queueLookupError.code === 'PGRST205' && String(queueLookupError.message || '').includes('accounting_request_queue'));
+    if (!(!queuedEnabled && missingTable)) throw queueLookupError;
+  }
+  if (queuedRequest && !['failed', 'cancelled'].includes(String(queuedRequest.state || '').toLowerCase())) {
+    const pending = new SalesHttpError(409,
+      'An invoice creation request is already queued or in progress for this sale; wait for it to finish before manually linking an invoice');
+    pending.code = 'ACCOUNTING_REQUEST_PENDING';
+    pending.details = { requestId: queuedRequest.id, state: queuedRequest.state, saleId };
+    throw pending;
+  }
+  const getProvider = dependencies.getAccountingProvider || getAccountingProvider;
+  const provider = await getProvider(tenantId);
+  if (!provider || provider.name === PROVIDER_NONE) throw new SalesHttpError(409, 'No active accounting provider is configured');
+  const providerLabel = provider.name === 'quickbooks' ? 'QuickBooks' : 'Xero';
+  const found = await existingLink(db, tenantId, saleId, provider.name);
+  if (found) {
+    const already = new SalesHttpError(409, `An invoice is already linked to this sale in ${providerLabel}`);
+    already.code = 'ACCOUNTING_INVOICE_ALREADY_LINKED';
+    already.details = { provider: provider.name, invoiceId: found.provider_invoice_id };
+    throw already;
+  }
+  const { data: claimData, error: claimError } = await db.rpc('claim_sales_accounting_invoice_attempt', {
+    p_tenant_id: tenantId, p_sale_id: sale.id, p_provider: provider.name, p_actor_id: actor.actorId,
+  });
+  if (claimError) throw claimError;
+  const claim = Array.isArray(claimData) ? claimData[0] : claimData;
+  invoiceClaimOutcome(claim);
+  if (claim.state === 'linked') {
+    const already = new SalesHttpError(409, `An invoice is already linked to this sale in ${providerLabel}`);
+    already.code = 'ACCOUNTING_INVOICE_ALREADY_LINKED';
+    already.details = { provider: provider.name };
+    throw already;
+  }
+  const attempt = { id: claim.attemptId };
+  try {
+    let external;
+    try {
+      external = await provider.findSalesInvoiceByNumber(tenantId, invoiceNumber);
+    } catch (lookupError) {
+      if (lookupError?.code === 'ACCOUNTING_INVOICE_NOT_FOUND') {
+        const notFound = new SalesHttpError(404,
+          `Invoice "${invoiceNumber}" was not found in ${providerLabel}. Check the invoice number and try again.`);
+        notFound.code = 'ACCOUNTING_INVOICE_NOT_FOUND';
+        notFound.details = { provider: provider.name, invoiceNumber };
+        throw notFound;
+      }
+      if (lookupError?.code === 'ACCOUNTING_INVOICE_AMBIGUOUS') {
+        const ambiguous = new SalesHttpError(409,
+          `Multiple invoices matched "${invoiceNumber}" in ${providerLabel}. Resolve the duplicate invoice number in ${providerLabel} before linking.`);
+        ambiguous.code = 'ACCOUNTING_INVOICE_AMBIGUOUS';
+        ambiguous.details = { provider: provider.name, invoiceNumber, ...(lookupError.details || {}) };
+        throw ambiguous;
+      }
+      throw lookupError;
+    }
+    if (!external?.id) {
+      const notFound = new SalesHttpError(404,
+        `Invoice "${invoiceNumber}" was not found in ${providerLabel}. Check the invoice number and try again.`);
+      notFound.code = 'ACCOUNTING_INVOICE_NOT_FOUND';
+      notFound.details = { provider: provider.name, invoiceNumber };
+      throw notFound;
+    }
+    const resolvedNumber = external.number || invoiceNumber;
+    if (external.type && String(external.type).toUpperCase() !== 'ACCREC') {
+      const nonReceivable = new SalesHttpError(422,
+        `Invoice "${resolvedNumber}" in ${providerLabel} is not a receivable sales invoice (${external.type}) and cannot be linked.`);
+      nonReceivable.code = 'ACCOUNTING_INVOICE_NOT_RECEIVABLE';
+      nonReceivable.details = { provider: provider.name, invoiceNumber: resolvedNumber, type: external.type };
+      throw nonReceivable;
+    }
+    const normalizedStatus = normalizeSalesInvoiceStatus(external.status);
+    if (normalizedStatus === 'voided' || normalizedStatus === 'deleted') {
+      const invalidStatus = new SalesHttpError(422,
+        `Invoice "${resolvedNumber}" in ${providerLabel} is ${normalizedStatus} and cannot be linked.`);
+      invalidStatus.code = 'ACCOUNTING_INVOICE_VOIDED_OR_DELETED';
+      invalidStatus.details = { provider: provider.name, invoiceNumber: resolvedNumber, status: normalizedStatus };
+      throw invalidStatus;
+    }
+    const { data: existingDocLink, error: existingDocError } = await db.from('sales_accounting_invoice_link')
+      .select('id,sale_id').eq('tenant_id', tenantId).eq('provider', provider.name)
+      .eq('provider_invoice_id', String(external.id)).maybeSingle();
+    if (existingDocError) throw existingDocError;
+    if (existingDocLink) {
+      const conflict = new SalesHttpError(409,
+        `Invoice "${resolvedNumber}" is already linked to another commercial sale.`);
+      conflict.code = 'ACCOUNTING_INVOICE_LINK_CONFLICT';
+      conflict.details = { provider: provider.name, providerInvoiceId: String(external.id), invoiceNumber: resolvedNumber };
+      throw conflict;
+    }
+    const customer = customerFrom(version);
+    if (!customer.organisationId || !customer.name) {
+      throw new SalesHttpError(422, 'Accepted quote has no valid organisation snapshot');
+    }
+    const { data: mapping, error: mappingError } = await db.from('sales_accounting_customer_mapping')
+      .select('provider_customer_id,provider_customer_name,match_kind')
+      .eq('tenant_id', tenantId).eq('organisation_id', customer.organisationId)
+      .eq('provider', provider.name).maybeSingle();
+    if (mappingError) throw mappingError;
+    const mappedCustomerId = mapping?.match_kind !== 'creating' ? mapping?.provider_customer_id : null;
+    if (mappedCustomerId) {
+      if (String(external.customerId || '') !== String(mappedCustomerId)) {
+        const expectedAccount = mapping.provider_customer_name || customer.name;
+        const foundAccount = external.customerName || external.customerId || 'an unknown account';
+        const mismatch = new SalesHttpError(422,
+          `Invoice "${resolvedNumber}" belongs to "${foundAccount}" in ${providerLabel}, which does not match this proposal's organisation "${customer.name}" (expected mapped account "${expectedAccount}"). Update the invoice contact in ${providerLabel} and try again.`);
+        mismatch.code = 'ACCOUNTING_INVOICE_CUSTOMER_MISMATCH';
+        mismatch.details = {
+          provider: provider.name,
+          expectedOrganisationName: customer.name,
+          expectedCustomerId: String(mappedCustomerId),
+          expectedCustomerName: expectedAccount,
+          foundCustomerId: external.customerId || null,
+          foundCustomerName: external.customerName || null,
+        };
+        throw mismatch;
+      }
+    } else {
+      const expectedNorm = String(customer.name || '').trim().toLowerCase();
+      const foundNorm = String(external.customerName || '').trim().toLowerCase();
+      if (!foundNorm || foundNorm !== expectedNorm) {
+        const foundAccount = external.customerName || external.customerId || 'an unknown account';
+        const mismatch = new SalesHttpError(422,
+          `Invoice "${resolvedNumber}" belongs to "${foundAccount}" in ${providerLabel}, which does not match this proposal's organisation "${customer.name}". Update the invoice contact in ${providerLabel} and try again.`);
+        mismatch.code = 'ACCOUNTING_INVOICE_CUSTOMER_MISMATCH';
+        mismatch.details = {
+          provider: provider.name,
+          expectedOrganisationName: customer.name,
+          foundCustomerId: external.customerId || null,
+          foundCustomerName: external.customerName || null,
+        };
+        throw mismatch;
+      }
+    }
+    const expectedCurrency = String(version.currency || '').toUpperCase();
+    const foundCurrency = String(external.currency || '').toUpperCase();
+    if (!validateCurrency(expectedCurrency)) {
+      throw new SalesHttpError(422, 'Accepted quote currency is invalid');
+    }
+    if (!foundCurrency || foundCurrency !== expectedCurrency) {
+      const currencyMismatch = new SalesHttpError(422,
+        `Invoice "${resolvedNumber}" currency (${foundCurrency || 'unknown'}) does not match the accepted proposal currency (${expectedCurrency}). Update the invoice in ${providerLabel} and try again.`);
+      currencyMismatch.code = 'ACCOUNTING_INVOICE_CURRENCY_MISMATCH';
+      currencyMismatch.details = {
+        provider: provider.name,
+        expectedCurrency,
+        foundCurrency: foundCurrency || null,
+      };
+      throw currencyMismatch;
+    }
+    const expectedNet = Number(version.net_minor);
+    const expectedTax = Number(version.tax_minor);
+    const expectedGross = Number(version.gross_minor);
+    const foundNet = external.netMinor;
+    const foundTax = external.taxMinor;
+    const foundGross = external.grossMinor;
+    const amountMismatches = [];
+    if (!Number.isSafeInteger(foundNet) || foundNet !== expectedNet) {
+      amountMismatches.push(`subtotal expected ${formatMinorAmount(expectedNet, expectedCurrency)}, found ${formatMinorAmount(foundNet, expectedCurrency)}`);
+    }
+    if (!Number.isSafeInteger(foundTax) || foundTax !== expectedTax) {
+      amountMismatches.push(`tax expected ${formatMinorAmount(expectedTax, expectedCurrency)}, found ${formatMinorAmount(foundTax, expectedCurrency)}`);
+    }
+    if (!Number.isSafeInteger(foundGross) || foundGross !== expectedGross) {
+      amountMismatches.push(`total expected ${formatMinorAmount(expectedGross, expectedCurrency)}, found ${formatMinorAmount(foundGross, expectedCurrency)}`);
+    }
+    if (amountMismatches.length > 0) {
+      const amountMismatch = new SalesHttpError(422,
+        `Invoice "${resolvedNumber}" amounts do not match the accepted proposal (${amountMismatches.join('; ')}). Update the invoice in ${providerLabel} and try again.`);
+      amountMismatch.code = 'ACCOUNTING_INVOICE_AMOUNT_MISMATCH';
+      amountMismatch.details = {
+        provider: provider.name,
+        currency: expectedCurrency,
+        expected: { netMinor: expectedNet, taxMinor: expectedTax, grossMinor: expectedGross },
+        found: { netMinor: foundNet ?? null, taxMinor: foundTax ?? null, grossMinor: foundGross ?? null },
+      };
+      throw amountMismatch;
+    }
+    const linkRow = {
+      tenant_id: tenantId, sale_id: sale.id, quote_version_id: version.id, provider: provider.name,
+      provider_invoice_id: String(external.id), provider_invoice_number: resolvedNumber,
+      provider_invoice_url: external.url || null, provider_status: normalizedStatus,
+      provider_status_raw: external.status || null, provider_created_at: external.createdAt || null,
+      status_refreshed_at: new Date().toISOString(), created_by: actor.actorId,
+    };
+    const { data: link, error: linkError } = await db.from('sales_accounting_invoice_link').insert(linkRow).select('*').single();
+    if (linkError?.code === '23505') {
+      const alreadyLinked = await existingLink(db, tenantId, sale.id, provider.name);
+      if (alreadyLinked) {
+        const already = new SalesHttpError(409, `An invoice is already linked to this sale in ${providerLabel}`);
+        already.code = 'ACCOUNTING_INVOICE_ALREADY_LINKED';
+        already.details = { provider: provider.name, invoiceId: alreadyLinked.provider_invoice_id };
+        throw already;
+      }
+      const conflict = new SalesHttpError(409,
+        `Invoice "${resolvedNumber}" is already linked to another commercial sale.`);
+      conflict.code = 'ACCOUNTING_INVOICE_LINK_CONFLICT';
+      conflict.details = { provider: provider.name, providerInvoiceId: String(external.id), invoiceNumber: resolvedNumber };
+      throw conflict;
+    }
+    if (linkError) throw linkError;
+    await db.from('sales_accounting_invoice_attempt').update({
+      state: 'succeeded', link_id: link.id, completed_at: new Date().toISOString(),
+    }).eq('id', attempt.id).eq('tenant_id', tenantId);
+    return { invoice: mapSalesInvoiceLink(link), existing: false };
+  } catch (error) {
     await db.from('sales_accounting_invoice_attempt').update({
       state: 'failed', error_code: error.code || 'ACCOUNTING_ERROR',
       error_message: String(error.message || 'Accounting failure').slice(0, 2000),

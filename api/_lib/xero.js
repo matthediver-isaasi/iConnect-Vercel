@@ -526,6 +526,98 @@ export async function createXeroSalesInvoice(appTenantId, invoice, dependencies 
     status: verified.Status, createdAt: verified.DateString || null };
 }
 
+const parseOptionalXeroMinor = (value) => {
+  if (value == null || value === '') return null;
+  const amount = Number(value);
+  const scaled = amount * 100;
+  if (!Number.isFinite(amount) || !Number.isSafeInteger(Math.round(scaled))
+      || Math.abs(scaled - Math.round(scaled)) > 1e-7) {
+    return null;
+  }
+  return Math.round(scaled);
+};
+
+export async function findXeroSalesInvoiceByNumber(appTenantId, invoiceNumber, dependencies = {}) {
+  const trimmed = String(invoiceNumber || '').trim();
+  if (!trimmed) {
+    const err = new Error('Invoice number is required');
+    err.code = 'ACCOUNTING_INVOICE_NOT_FOUND';
+    throw err;
+  }
+  const tokenResolver = dependencies.getValidXeroAccessToken || getValidXeroAccessToken;
+  const fetchImpl = dependencies.fetch || fetch;
+  const { accessToken, tenantId } = await tokenResolver(appTenantId);
+  const headers = { Authorization: `Bearer ${accessToken}`, 'xero-tenant-id': tenantId, Accept: 'application/json' };
+  const escaped = trimmed.replace(/\\/g, '\\\\').replace(/"/g, '\\"');
+  const searchResponse = await fetchImpl(
+    `https://api.xero.com/api.xro/2.0/Invoices?where=${encodeURIComponent(`InvoiceNumber=="${escaped}"`)}`,
+    { headers },
+  );
+  const searchData = await safeXeroJson(searchResponse, 'sales-invoice-lookup');
+  const matches = Array.isArray(searchData?.Invoices) ? searchData.Invoices : [];
+  if (matches.length === 0) {
+    const err = new Error(`Invoice "${trimmed}" was not found in Xero`);
+    err.code = 'ACCOUNTING_INVOICE_NOT_FOUND';
+    err.details = { invoiceNumber: trimmed };
+    throw err;
+  }
+  const receivableMatches = matches.filter((item) => String(item?.Type || '').toUpperCase() === 'ACCREC');
+  const candidates = receivableMatches.length > 0 ? receivableMatches : matches;
+  if (candidates.length > 1) {
+    const err = new Error(`Multiple invoices matched "${trimmed}" in Xero`);
+    err.code = 'ACCOUNTING_INVOICE_AMBIGUOUS';
+    err.details = { invoiceNumber: trimmed, count: candidates.length };
+    throw err;
+  }
+  const matched = candidates[0];
+  if (!matched?.InvoiceID) {
+    const err = new Error(`Invoice "${trimmed}" was not found in Xero`);
+    err.code = 'ACCOUNTING_INVOICE_NOT_FOUND';
+    err.details = { invoiceNumber: trimmed };
+    throw err;
+  }
+  const verifyResponse = await fetchImpl(
+    `https://api.xero.com/api.xro/2.0/Invoices/${encodeURIComponent(matched.InvoiceID)}?unitdp=4`,
+    { headers },
+  );
+  const verifyData = await safeXeroJson(verifyResponse, 'sales-invoice-lookup-by-id');
+  const verified = verifyData?.Invoices?.[0];
+  if (!verified?.InvoiceID) {
+    const err = new Error(`Invoice "${trimmed}" was not found in Xero`);
+    err.code = 'ACCOUNTING_INVOICE_NOT_FOUND';
+    err.details = { invoiceNumber: trimmed };
+    throw err;
+  }
+  let url = null;
+  if (!['VOIDED', 'DELETED'].includes(String(verified.Status || '').toUpperCase())
+      && String(verified.Type || '').toUpperCase() === 'ACCREC') {
+    try {
+      const online = await fetchImpl(
+        `https://api.xero.com/api.xro/2.0/Invoices/${encodeURIComponent(verified.InvoiceID)}/OnlineInvoice`,
+        { headers },
+      );
+      const onlineData = await safeXeroJson(online, 'sales-invoice-url');
+      url = onlineData?.OnlineInvoices?.[0]?.OnlineInvoiceUrl || null;
+    } catch (error) {
+      console.warn(`[Xero] Sales invoice URL unavailable: ${error.message}`);
+    }
+  }
+  return {
+    id: String(verified.InvoiceID),
+    number: verified.InvoiceNumber || trimmed,
+    url,
+    status: verified.Status || 'UNKNOWN',
+    type: verified.Type || null,
+    customerId: verified.Contact?.ContactID ? String(verified.Contact.ContactID) : null,
+    customerName: verified.Contact?.Name || null,
+    currency: verified.CurrencyCode ? String(verified.CurrencyCode).toUpperCase() : null,
+    netMinor: parseOptionalXeroMinor(verified.SubTotal),
+    taxMinor: parseOptionalXeroMinor(verified.TotalTax ?? 0),
+    grossMinor: parseOptionalXeroMinor(verified.Total),
+    createdAt: verified.DateString || null,
+  };
+}
+
 function assertPilotInvoice(invoice, contactId, amount, invoiceId, settled = false, revenueCode = '200') {
   const expected = settlementMoney(amount, 'BNMS pilot canonical amount');
   if (!contactId || !invoice?.InvoiceID || (invoiceId && invoice.InvoiceID !== invoiceId)

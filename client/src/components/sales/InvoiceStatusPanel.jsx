@@ -1,9 +1,12 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
-import { ExternalLink, FileText, Loader2, RefreshCw } from "lucide-react";
+import { ExternalLink, FileText, Link2, Loader2, RefreshCw } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import { ambiguousCustomerCandidates, historicalInvoices, invoiceErrorText, invoicePermissions, invoiceReference, normalizeInvoice } from "@/lib/invoiceStatus";
 import { accountingErrorGuidance } from "@/lib/salesAccountingConfiguration";
 import InvoiceSchedulesPanel from "./InvoiceSchedulesPanel";
@@ -15,19 +18,31 @@ const detailText = (value) => {
   return value.name || value.displayName || value.display_name || "";
 };
 
-export default function InvoiceStatusPanel({ saleId, invoice, invoices, activeProvider, permissions, error, onCreate, onRetry, onRefresh, scheduledBilling = false, schedules }) {
+const providerDisplayName = (value) => {
+  const raw = detailText(value).trim();
+  if (!raw) return "your accounting provider";
+  if (raw.toLowerCase() === "xero") return "Xero";
+  if (raw.toLowerCase() === "quickbooks") return "QuickBooks";
+  return raw;
+};
+
+export default function InvoiceStatusPanel({ saleId, invoice, invoices, activeProvider, permissions, error, onCreate, onLink, onRetry, onRefresh, scheduledBilling = false, schedules }) {
   const access = invoicePermissions(permissions);
   const normalized = normalizeInvoice(invoice);
   const history = access.canViewInvoice ? historicalInvoices(invoices, invoice) : [];
   const [pendingAction, setPendingAction] = useState("");
   const [actionError, setActionError] = useState(null);
   const [providerCustomerId, setProviderCustomerId] = useState("");
+  const [linkDialogOpen, setLinkDialogOpen] = useState(false);
+  const [invoiceNumber, setInvoiceNumber] = useState("");
+  const [linkError, setLinkError] = useState(null);
   const visibleInvoice = access.canViewInvoice ? normalized : null;
   const canRetry = access.canRetryInvoice && Boolean(onRetry || onCreate);
   const canCreate = access.canCreateInvoice && !normalized && Boolean(onCreate);
+  const canLink = access.canLinkInvoice && !normalized && Boolean(onLink);
   const externalGuidance = accountingErrorGuidance(error) || accountingErrorGuidance({ payload: visibleInvoice?.raw });
   if (scheduledBilling || schedules?.length) return <InvoiceSchedulesPanel key={saleId || "missing-sale"} saleId={saleId} access={access} schedules={schedules} />;
-  if (!visibleInvoice && !history.length && !canCreate && !canRetry && !externalGuidance) return null;
+  if (!visibleInvoice && !history.length && !canCreate && !canRetry && !canLink && !externalGuidance) return null;
 
   const run = async (name, action, command = {}) => {
     setPendingAction(name);
@@ -40,13 +55,32 @@ export default function InvoiceStatusPanel({ saleId, invoice, invoices, activePr
       setPendingAction("");
     }
   };
+  const handleLinkSubmit = async (event) => {
+    event.preventDefault();
+    const trimmed = invoiceNumber.trim();
+    if (!trimmed || !onLink) return;
+    setPendingAction("link");
+    setLinkError(null);
+    setActionError(null);
+    try {
+      await onLink({ invoiceNumber: trimmed });
+      setLinkDialogOpen(false);
+      setInvoiceNumber("");
+      setLinkError(null);
+    } catch (err) {
+      setLinkError(err);
+    } finally {
+      setPendingAction("");
+    }
+  };
   const busy = Boolean(pendingAction);
   const effectiveError = actionError || (externalGuidance ? error : null);
   const status = visibleInvoice?.status || (effectiveError ? "error" : "not created");
   const candidates = ambiguousCustomerCandidates(effectiveError);
   const configurationGuidance = accountingErrorGuidance(effectiveError) || externalGuidance;
 
-  return <Card className="border-blue-100">
+  return <>
+  <Card className="border-blue-100">
     <CardHeader className="flex-row items-center justify-between gap-3">
       <div>
         <CardTitle className="flex items-center gap-2"><FileText className="h-5 w-5 text-blue-600" />Invoice</CardTitle>
@@ -76,6 +110,7 @@ export default function InvoiceStatusPanel({ saleId, invoice, invoices, activePr
       <div className="flex flex-wrap gap-2">
         {canCreate && <Button disabled={busy} onClick={() => run("create", onCreate)}>{pendingAction === "create" && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}Create invoice</Button>}
         {canRetry && (visibleInvoice?.failed || effectiveError || !normalized) && <Button disabled={busy} onClick={() => run("retry", onRetry || onCreate)}>{pendingAction === "retry" ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <RefreshCw className="mr-2 h-4 w-4" />}Retry invoice creation</Button>}
+        {canLink && <Button variant="outline" disabled={busy} onClick={() => { setLinkError(null); setLinkDialogOpen(true); }}><Link2 className="mr-2 h-4 w-4" />Manually link invoice</Button>}
         {visibleInvoice?.externalUrl && <Button variant="outline" asChild><a href={visibleInvoice.externalUrl} target="_blank" rel="noreferrer">View in {visibleInvoice.provider}<ExternalLink className="ml-2 h-4 w-4" /></a></Button>}
         <InvoiceDocumentActions saleId={saleId} invoice={visibleInvoice?.raw} canView={access.canViewInvoice} />
         {visibleInvoice && onRefresh && <Button variant="outline" disabled={busy || visibleInvoice.pending} onClick={() => run("refresh", onRefresh)}>{pendingAction === "refresh" ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <RefreshCw className="mr-2 h-4 w-4" />}Refresh status</Button>}
@@ -88,5 +123,34 @@ export default function InvoiceStatusPanel({ saleId, invoice, invoices, activePr
         </div>)}</div>
       </div>}
     </CardContent>
-  </Card>;
+  </Card>
+  <Dialog open={linkDialogOpen} onOpenChange={(open) => { if (!open && pendingAction !== "link") { setLinkDialogOpen(false); setLinkError(null); } }}>
+    <DialogContent className="max-w-md">
+      <DialogHeader>
+        <DialogTitle>Manually link invoice</DialogTitle>
+        <DialogDescription>
+          Enter the invoice number from {providerDisplayName(activeProvider)} to link an existing invoice to this proposal. The invoice must belong to this organisation and match the accepted proposal&apos;s currency and amounts.
+        </DialogDescription>
+      </DialogHeader>
+      <form onSubmit={handleLinkSubmit} className="space-y-4">
+        <div className="space-y-2">
+          <Label htmlFor="manual-link-invoice-number">Invoice number</Label>
+          <Input
+            id="manual-link-invoice-number"
+            placeholder="e.g. INV-1042"
+            value={invoiceNumber}
+            disabled={pendingAction === "link"}
+            autoFocus
+            onChange={(event) => setInvoiceNumber(event.target.value)}
+          />
+        </div>
+        {linkError && <div role="alert" className="rounded-lg border border-rose-200 bg-rose-50 p-3 text-sm text-rose-800">{invoiceErrorText(linkError)}</div>}
+        <DialogFooter>
+          <Button type="button" variant="outline" disabled={pendingAction === "link"} onClick={() => { setLinkDialogOpen(false); setLinkError(null); }}>Cancel</Button>
+          <Button type="submit" disabled={busy || !invoiceNumber.trim()}>{pendingAction === "link" && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}Link invoice</Button>
+        </DialogFooter>
+      </form>
+    </DialogContent>
+  </Dialog>
+  </>;
 }

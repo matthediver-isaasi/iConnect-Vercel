@@ -582,7 +582,11 @@ function OpportunityDetail() {
   const invoiceAction = async (actionName, command = {}) => {
     if (!invoiceQuoteId) return Promise.reject(new Error(`The accepted ${naming.singular} for this opportunity is unavailable.`));
     const result = await request(`/api/sales/quotes/${invoiceQuoteId}?action=${actionName}`, { method: "POST", body: JSON.stringify(command) });
-    await refresh();
+    await Promise.all([
+      refresh(),
+      qc.invalidateQueries({ queryKey: ["sales-quote", invoiceQuoteId] }),
+      qc.invalidateQueries({ queryKey: ["sales-quotes"] }),
+    ]);
     return result;
   };
   const update = useMutation({
@@ -626,7 +630,7 @@ function OpportunityDetail() {
     </div>
     {archived && <div role="status" className="rounded-lg border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900"><strong>Archived opportunity.</strong> This record is outside the active pipeline. Financial and project records remain available.</div>}
     {lifecycleError && !lifecycleDialog && <p role="alert" className="rounded-md border border-rose-200 bg-rose-50 p-3 text-sm text-rose-800">{lifecycleError}{(lifecycle.error?.status === 409 || lifecycle.error?.status === 412) && " The latest opportunity has been reloaded; review its current status and try again."}</p>}
-    {isConfirmed && <InvoiceStatusPanel saleId={normalizedDetail.saleId} scheduledBilling={normalizedDetail.scheduledBilling} schedules={normalizedDetail.schedules} invoice={normalizedDetail.invoice} invoices={normalizedDetail.invoices} activeProvider={normalizedDetail.activeProvider} permissions={capabilities} error={update.error} onCreate={(command) => invoiceAction("create-invoice", command)} onRetry={(command) => invoiceAction("create-invoice", command)} onRefresh={normalizedDetail.invoice ? () => invoiceAction("refresh-invoice-status") : undefined} />}
+    {isConfirmed && <InvoiceStatusPanel saleId={normalizedDetail.saleId} scheduledBilling={normalizedDetail.scheduledBilling} schedules={normalizedDetail.schedules} invoice={normalizedDetail.invoice} invoices={normalizedDetail.invoices} activeProvider={normalizedDetail.activeProvider} permissions={capabilities} error={update.error} onCreate={(command) => invoiceAction("create-invoice", command)} onLink={(command) => invoiceAction("link-invoice", command)} onRetry={(command) => invoiceAction("create-invoice", command)} onRefresh={normalizedDetail.invoice ? () => invoiceAction("refresh-invoice-status") : undefined} />}
     <Tabs value={searchParams.get("tab") || "overview"} onValueChange={(tab) => { const params = new URLSearchParams(searchParams); params.set("tab", tab); setSearchParams(params, { replace: true }); }}>
       <TabsList className="h-auto max-w-full flex-wrap justify-start">
         <TabsTrigger value="overview">Overview</TabsTrigger><TabsTrigger value="contacts">Contacts</TabsTrigger><TabsTrigger value="notes">Notes</TabsTrigger><TabsTrigger value="documents">Documents</TabsTrigger><TabsTrigger value="tasks">Tasks</TabsTrigger><TabsTrigger value="activity">Activity</TabsTrigger><TabsTrigger value="quotes">{naming.plural}</TabsTrigger><TabsTrigger value="allocations">Allocations</TabsTrigger>

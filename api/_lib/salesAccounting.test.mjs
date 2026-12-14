@@ -304,13 +304,16 @@ test('invoice DTO is normalized and provider switches retain history', () => {
   assert.equal(selectSalesInvoiceForProvider(links, 'none'), null);
   assert.deepEqual(salesInvoicePermissions({
     canManageAccounting: true, canView: true, saleId: 'sale', activeProvider: 'quickbooks', invoice: links[1],
-  }), { canCreateInvoice: false, canRetryInvoice: false, canViewInvoice: true });
+  }), { canCreateInvoice: false, canLinkInvoice: false, canRetryInvoice: false, canViewInvoice: true });
   assert.deepEqual(salesInvoicePermissions({
     canManageAccounting: true, canView: true, saleId: 'sale', activeProvider: 'quickbooks', invoice: null,
-  }), { canCreateInvoice: true, canRetryInvoice: true, canViewInvoice: true });
+  }), { canCreateInvoice: true, canLinkInvoice: true, canRetryInvoice: true, canViewInvoice: true });
   assert.equal(salesInvoicePermissions({
     canManageAccounting: true, canView: true, saleId: 'sale', activeProvider: 'none', invoice: null,
   }).canCreateInvoice, false);
+  assert.equal(salesInvoicePermissions({
+    canManageAccounting: true, canView: true, saleId: 'sale', activeProvider: 'none', invoice: null,
+  }).canLinkInvoice, false);
 });
 
 test('quote handler preserves ambiguous customer candidates', () => {

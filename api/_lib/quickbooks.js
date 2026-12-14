@@ -606,6 +606,88 @@ export async function createQuickBooksSalesInvoice(appTenantId, invoice, depende
     status: Number(verified.Balance) === 0 ? 'paid' : 'open', createdAt: verified.MetaData?.CreateTime || null };
 }
 
+const parseOptionalQboMinor = (value) => {
+  if (value == null || value === '') return null;
+  const amount = Number(value);
+  const scaled = amount * 100;
+  if (!Number.isFinite(amount) || !Number.isSafeInteger(Math.round(scaled))
+      || Math.abs(scaled - Math.round(scaled)) > 1e-7) {
+    return null;
+  }
+  return Math.round(scaled);
+};
+
+export async function findQuickBooksSalesInvoiceByNumber(appTenantId, invoiceNumber, dependencies = {}) {
+  const trimmed = String(invoiceNumber || '').trim();
+  if (!trimmed) {
+    const err = new Error('Invoice number is required');
+    err.code = 'ACCOUNTING_INVOICE_NOT_FOUND';
+    throw err;
+  }
+  const tokenResolver = dependencies.getValidQuickBooksAccessToken || getValidQuickBooksAccessToken;
+  const { accessToken, realmId, environment } = await tokenResolver(appTenantId);
+  const { apiBaseUrl } = getIntuitEndpoints(environment);
+  const transport = dependencies.fetch ? { fetch: dependencies.fetch } : null;
+  const escaped = trimmed.replace(/\\/g, '\\\\').replace(/'/g, "\\'");
+  const data = await qboQuery(accessToken, realmId, environment,
+    `SELECT * FROM Invoice WHERE DocNumber = '${escaped}'`, transport);
+  const matches = Array.isArray(data?.QueryResponse?.Invoice) ? data.QueryResponse.Invoice : [];
+  if (matches.length === 0) {
+    const err = new Error(`Invoice "${trimmed}" was not found in QuickBooks`);
+    err.code = 'ACCOUNTING_INVOICE_NOT_FOUND';
+    err.details = { invoiceNumber: trimmed };
+    throw err;
+  }
+  if (matches.length > 1) {
+    const err = new Error(`Multiple invoices matched "${trimmed}" in QuickBooks`);
+    err.code = 'ACCOUNTING_INVOICE_AMBIGUOUS';
+    err.details = { invoiceNumber: trimmed, count: matches.length };
+    throw err;
+  }
+  const matched = matches[0];
+  if (!matched?.Id) {
+    const err = new Error(`Invoice "${trimmed}" was not found in QuickBooks`);
+    err.code = 'ACCOUNTING_INVOICE_NOT_FOUND';
+    err.details = { invoiceNumber: trimmed };
+    throw err;
+  }
+  const readback = await qboFetch('sales-invoice-lookup-by-id', accessToken, 'GET',
+    `${companyBase(apiBaseUrl, realmId)}/invoice/${encodeURIComponent(matched.Id)}?include=invoiceLink&minorversion=${MINOR_VERSION}`,
+    null, transport);
+  const verified = readback?.Invoice;
+  if (!verified?.Id) {
+    const err = new Error(`Invoice "${trimmed}" was not found in QuickBooks`);
+    err.code = 'ACCOUNTING_INVOICE_NOT_FOUND';
+    err.details = { invoiceNumber: trimmed };
+    throw err;
+  }
+  const rawStatus = String(verified.status || '').toLowerCase();
+  const isDeleted = rawStatus === 'deleted';
+  const isVoided = verified.Voided === true
+    || rawStatus === 'voided'
+    || /^voided\b/i.test(String(verified.PrivateNote || '').trim());
+  const status = isDeleted ? 'deleted'
+    : isVoided ? 'voided'
+    : Number(verified.Balance) === 0 ? 'paid' : 'open';
+  const grossMinor = parseOptionalQboMinor(verified.TotalAmt);
+  const taxMinor = parseOptionalQboMinor(verified.TxnTaxDetail?.TotalTax ?? 0);
+  const netMinor = grossMinor != null && taxMinor != null ? grossMinor - taxMinor : null;
+  return {
+    id: String(verified.Id),
+    number: verified.DocNumber || trimmed,
+    url: verified.InvoiceLink || null,
+    status,
+    type: 'ACCREC',
+    customerId: verified.CustomerRef?.value ? String(verified.CustomerRef.value) : null,
+    customerName: verified.CustomerRef?.name || null,
+    currency: verified.CurrencyRef?.value ? String(verified.CurrencyRef.value).toUpperCase() : null,
+    netMinor,
+    taxMinor,
+    grossMinor,
+    createdAt: verified.MetaData?.CreateTime || verified.TxnDate || null,
+  };
+}
+
 // ---------------------------------------------------------------------------
 // Membership invoice
 // ---------------------------------------------------------------------------

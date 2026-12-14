@@ -17,6 +17,7 @@ export function invoicePermissions(permissions = {}) {
   const accountingFallback = explicit(["canManageAccounting", "can_manage_accounting"]) === true;
   return {
     canCreateInvoice: explicit(["canCreateInvoice", "can_create_invoice"]) ?? accountingFallback,
+    canLinkInvoice: explicit(["canLinkInvoice", "can_link_invoice"]) ?? accountingFallback,
     canRetryInvoice: explicit(["canRetryInvoice", "can_retry_invoice"]) ?? accountingFallback,
     canViewInvoice: explicit(["canViewInvoice", "can_view_invoice"]) ?? accountingFallback,
   };
@@ -62,7 +63,7 @@ export function invoiceErrorText(error) {
   if (typeof details === "string") return details;
   const validation = error?.payload?.validationErrors || error?.payload?.validation_errors
     || error?.payload?.errors || details?.validationErrors || details?.validation_errors
-    || details?.errors || details?.error || details;
+    || details?.errors || details?.error || (Array.isArray(details) ? details : null);
   if (Array.isArray(validation)) {
     const messages = validation.map((item) => typeof item === "string" ? item : item?.message || item?.msg).filter(Boolean);
     if (messages.length) return messages.join(" ");
@@ -71,7 +72,7 @@ export function invoiceErrorText(error) {
     const messages = Object.values(validation).flat().map((item) => typeof item === "string" ? item : item?.message || item?.msg).filter(Boolean);
     if (messages.length) return messages.join(" ");
   }
-  return details?.message || details?.errorMessage || error?.message || "The invoice action could not be completed.";
+  return details?.message || details?.errorMessage || error?.payload?.error || error?.message || "The invoice action could not be completed.";
 }
 
 export function ambiguousCustomerCandidates(error) {

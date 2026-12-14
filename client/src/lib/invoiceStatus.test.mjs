@@ -5,6 +5,7 @@ import { ambiguousCustomerCandidates, historicalInvoices, invoiceErrorText, invo
 test("invoice permissions default to explicit denial", () => {
   assert.deepEqual(invoicePermissions(), {
     canCreateInvoice: false,
+    canLinkInvoice: false,
     canRetryInvoice: false,
     canViewInvoice: false,
   });
@@ -26,10 +27,12 @@ test("normalizes provider-neutral invoice fields and number fallback", () => {
 test("uses explicit invoice permission aliases", () => {
   assert.deepEqual(invoicePermissions({
     can_create_invoice: true,
+    can_link_invoice: true,
     canRetryInvoice: true,
     canViewInvoice: true,
   }), {
     canCreateInvoice: true,
+    canLinkInvoice: true,
     canRetryInvoice: true,
     canViewInvoice: true,
   });
@@ -38,11 +41,13 @@ test("uses explicit invoice permission aliases", () => {
 test("accounting management is only a fallback and cannot override explicit denial", () => {
   assert.deepEqual(invoicePermissions({ canManageAccounting: true }), {
     canCreateInvoice: true,
+    canLinkInvoice: true,
     canRetryInvoice: true,
     canViewInvoice: true,
   });
-  assert.deepEqual(invoicePermissions({ canManageAccounting: true, canCreateInvoice: false }), {
+  assert.deepEqual(invoicePermissions({ canManageAccounting: true, canCreateInvoice: false, canLinkInvoice: false }), {
     canCreateInvoice: false,
+    canLinkInvoice: false,
     canRetryInvoice: true,
     canViewInvoice: true,
   });
@@ -68,6 +73,21 @@ test("reads validation errors from backend details", () => {
     message: "Request failed",
     payload: { details: { errors: [{ message: "Customer email is required" }] } },
   }), "Customer email is required");
+});
+
+test("preserves human-readable backend error message when structured metadata details are present", () => {
+  assert.equal(invoiceErrorText({
+    message: 'Invoice "INV-100" belongs to "Other Co" in Xero, which does not match this proposal\'s organisation "Acme Ltd".',
+    payload: {
+      error: 'Invoice "INV-100" belongs to "Other Co" in Xero, which does not match this proposal\'s organisation "Acme Ltd".',
+      code: "ACCOUNTING_INVOICE_CUSTOMER_MISMATCH",
+      details: {
+        provider: "xero",
+        expectedOrganisationName: "Acme Ltd",
+        foundCustomerName: "Other Co",
+      },
+    },
+  }), 'Invoice "INV-100" belongs to "Other Co" in Xero, which does not match this proposal\'s organisation "Acme Ltd".');
 });
 
 test("keeps historical invoices visible without treating them as the current invoice", () => {

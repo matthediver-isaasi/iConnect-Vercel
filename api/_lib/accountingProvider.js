@@ -336,6 +336,9 @@ function makeXeroProvider() {
     findSalesCustomers(appTenantId, customer) { return xero.findXeroSalesCustomers(appTenantId, customer); },
     createSalesCustomer(appTenantId, customer) { return xero.createXeroSalesCustomer(appTenantId, customer); },
     createSalesInvoice(appTenantId, invoice) { return xero.createXeroSalesInvoice(appTenantId, invoice); },
+    findSalesInvoiceByNumber(appTenantId, invoiceNumber, dependencies) {
+      return xero.findXeroSalesInvoiceByNumber(appTenantId, invoiceNumber, dependencies);
+    },
 
     async getRawAccessToken(appTenantId) {
       // Escape hatch for the few callers that talk to Xero's raw HTTP
@@ -467,6 +470,9 @@ function makeQuickBooksProvider() {
     findSalesCustomers(appTenantId, customer) { return qbo.findQuickBooksSalesCustomers(appTenantId, customer); },
     createSalesCustomer(appTenantId, customer) { return qbo.createQuickBooksSalesCustomer(appTenantId, customer); },
     createSalesInvoice(appTenantId, invoice) { return qbo.createQuickBooksSalesInvoice(appTenantId, invoice); },
+    findSalesInvoiceByNumber(appTenantId, invoiceNumber, dependencies) {
+      return qbo.findQuickBooksSalesInvoiceByNumber(appTenantId, invoiceNumber, dependencies);
+    },
 
     async getRawAccessToken(appTenantId) {
       const { accessToken, realmId, environment } = await qbo.getValidQuickBooksAccessToken(appTenantId);
@@ -604,6 +610,7 @@ function makeNoneProvider() {
     async findSalesCustomers()      { throw notConnected('findSalesCustomers'); },
     async createSalesCustomer()     { throw notConnected('createSalesCustomer'); },
     async createSalesInvoice()      { throw notConnected('createSalesInvoice'); },
+    async findSalesInvoiceByNumber(){ throw notConnected('findSalesInvoiceByNumber'); },
     async getRawAccessToken()          { throw notConnected('getRawAccessToken'); },
     async resolveOrCreateContact()     { throw notConnected('resolveOrCreateContact'); },
     async createMembershipInvoice()    { throw notConnected('createMembershipInvoice'); },

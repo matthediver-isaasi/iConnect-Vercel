@@ -103,6 +103,21 @@ export function validateSalesInvoiceCommand(value) {
   return { ok: errors.length === 0, errors };
 }
 
+export function validateSalesManualInvoiceLinkCommand(value) {
+  if (!isObject(value)) return { ok: false, errors: ['Body must be an object'] };
+  const allowed = new Set(['invoiceNumber']);
+  const errors = Object.keys(value).filter((key) => !allowed.has(key))
+    .map((key) => `Unknown invoice link field: ${key}`);
+  if (typeof value.invoiceNumber !== 'string') {
+    errors.push('invoiceNumber must be a string');
+  } else {
+    const trimmed = value.invoiceNumber.trim();
+    if (!trimmed) errors.push('invoiceNumber is required');
+    else if (trimmed.length > 255) errors.push('invoiceNumber must be 255 characters or fewer');
+  }
+  return { ok: errors.length === 0, errors };
+}
+
 export function validateSalesAccountingConfigurationPatch(value) {
   if (!isObject(value)) return { ok: false, errors: ['Body must be an object'] };
   const errors = Object.keys(value).filter((key) => !['mappings', 'quickbooksSalesItemId', 'defaultProductTaxCode'].includes(key))

@@ -2,11 +2,12 @@ import { supabase } from '../../_lib/database.js';
 import { getTenantContext } from '../../_lib/tenantContext.js';
 import {
   SALES_CAPABILITIES, validateSalesAccountingConfigurationPatch, validateSalesInvoiceCommand,
+  validateSalesManualInvoiceLinkCommand,
 } from '../../../shared/salesContracts.js';
 import { requireSalesContext, SalesHttpError } from '../../_lib/salesAccess.js';
 import {
   createSalesInvoice, getSalesAccountingConfiguration, getSalesInvoices,
-  refreshSalesInvoiceStatus, saveSalesAccountingConfiguration,
+  linkSalesInvoice, refreshSalesInvoiceStatus, saveSalesAccountingConfiguration,
 } from '../../_lib/salesAccounting.js';
 import { getSalesSchedules, dispatchSalesSchedule, deliverSalesSchedule } from '../../_lib/salesInvoiceSchedule.js';
 import { getSalesInvoiceDocument } from '../../_lib/salesInvoiceDocument.js';
@@ -126,6 +127,12 @@ export function createSalesAccountingHandler(dependencies = {}) {
         const validation = validateSalesInvoiceCommand(req.body || {});
         if (!validation.ok) return res.status(400).json({ error: 'Invalid sales invoice request', details: validation.errors });
         const result = await createSalesInvoice(db, actor.tenantId, actor, saleId, req.body || {}, dependencies);
+        return res.status(result.existing ? 200 : 201).json(result);
+      }
+      if (req.method === 'POST' && action === 'link-invoice') {
+        const validation = validateSalesManualInvoiceLinkCommand(req.body || {});
+        if (!validation.ok) return res.status(400).json({ error: 'Invalid manual invoice link request', details: validation.errors });
+        const result = await linkSalesInvoice(db, actor.tenantId, actor, saleId, req.body || {}, dependencies);
         return res.status(result.existing ? 200 : 201).json(result);
       }
       if (req.method === 'POST' && action === 'refresh' && provider) {

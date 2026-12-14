@@ -3,7 +3,7 @@ import { exhibitionError } from '../../_lib/salesExhibition.js';
 import { getTenantContext } from '../../_lib/tenantContext.js';
 import {
   SALES_CAPABILITIES, normaliseQuoteInput, validateQuoteDraft, validateQuoteTransition,
-  validateSalesInvoiceCommand,
+  validateSalesInvoiceCommand, validateSalesManualInvoiceLinkCommand,
 } from '../../../shared/salesContracts.js';
 import { requireSalesContext, SalesHttpError } from '../../_lib/salesAccess.js';
 import { quoteSalespersonOptions } from '../../_lib/quoteSalespeople.js';
@@ -20,7 +20,7 @@ import { canonicalQuoteBaseUrl, sendQuote, previewQuoteEmail, validateQuoteEmail
 import { hasActiveQuoteLink, scopeActiveQuoteLinks } from '../../_lib/salesQuoteActiveLink.js';
 import { getHistoricalInvoiceStages, recordHistoricalInvoice } from '../../_lib/salesHistoricalInvoices.js';
 import {
-  createSalesInvoice, getSalesInvoicePresentation, refreshSalesInvoiceStatus,
+  createSalesInvoice, getSalesInvoicePresentation, linkSalesInvoice, refreshSalesInvoiceStatus,
   salesInvoicePermissions,
 } from '../../_lib/salesAccounting.js';
 
@@ -59,7 +59,7 @@ export function createSalesQuotesHandler(dependencies = {}) {
       const actor = await requireSalesContext(context,
         read
           ? SALES_CAPABILITIES.VIEW
-          : ['create-invoice', 'refresh-invoice-status', 'historical-invoices'].includes(action)
+          : ['create-invoice', 'link-invoice', 'refresh-invoice-status', 'historical-invoices'].includes(action)
             ? SALES_CAPABILITIES.MANAGE_ACCOUNTING
           : action === 'confirm-sale'
             ? SALES_CAPABILITIES.MANAGE_ALLOCATIONS
@@ -281,7 +281,7 @@ export function createSalesQuotesHandler(dependencies = {}) {
         }
         return res.status(201).json(await confirmQuoteSale(db, actor.tenantId, actor, id, req.body));
       }
-      if (req.method === 'POST' && id && ['create-invoice', 'refresh-invoice-status'].includes(action)) {
+      if (req.method === 'POST' && id && ['create-invoice', 'link-invoice', 'refresh-invoice-status'].includes(action)) {
         const { data: sale, error } = await db.from('sales_commercial_sale').select('id')
           .eq('tenant_id', actor.tenantId).eq('quote_id', id).maybeSingle();
         if (error) throw error;
@@ -290,6 +290,12 @@ export function createSalesQuotesHandler(dependencies = {}) {
           const validation = validateSalesInvoiceCommand(req.body || {});
           if (!validation.ok) return res.status(400).json({ error: 'Invalid sales invoice request', details: validation.errors });
           const result = await createSalesInvoice(db, actor.tenantId, actor, sale.id, req.body || {}, dependencies);
+          return res.status(result.existing ? 200 : 201).json(result);
+        }
+        if (action === 'link-invoice') {
+          const validation = validateSalesManualInvoiceLinkCommand(req.body || {});
+          if (!validation.ok) return res.status(400).json({ error: 'Invalid manual invoice link request', details: validation.errors });
+          const result = await linkSalesInvoice(db, actor.tenantId, actor, sale.id, req.body || {}, dependencies);
           return res.status(result.existing ? 200 : 201).json(result);
         }
         // Refresh only the currently selected provider link. Historical links
