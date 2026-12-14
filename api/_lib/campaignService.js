@@ -18,6 +18,8 @@ import { sendEmail, replacePlaceholders, sendPreparedCampaignBatch } from './ema
 import { BULK_TRANSPORT, bulkCampaignCompatible, newCampaignTransport } from './campaignBulkTransport.js';
 import { finishPreparedCampaignBatch } from './campaignBulkDrain.js';
 import { transitionCampaignClaims, recoverUnsubmittedCampaignClaims, finalizeCampaignDelivery } from './campaignClaimJournal.js';
+import { recoverCampaignAcceptance, requeueVerifiedUnacceptedProcessing } from './campaignAcceptanceRecovery.js';
+import { fetchMailgunEvents } from './mailgunEventSync.js';
 import { persistCampaignDeliveryProvenance, verifyCampaignDeliveryProvenance } from './campaignDeliveryProvenance.js';
 import { bulkRecipientEligibility } from './campaignBulkEligibility.js';
 import {
@@ -3363,10 +3365,41 @@ export async function processSendingCampaigns(options = {}) {
       }
 
       if ((!pendingCount || pendingCount === 0) && processingCount > 0) {
-        // A crashed worker may have submitted to Mailgun before its DB update.
-        // Age of the campaign is not evidence of rejection: do not retry.
-        console.warn(`[Campaign Service] Campaign ${sc.id} has ${processingCount} processing recipients requiring reconciliation; not retrying them`);
-        results.push({ campaignId: sc.id, name: sc.name, status: 'processing', processing: processingCount });
+        // Check Mailgun for positive acceptance evidence and auto-requeue any
+        // >15m-old rows Mailgun confirmed were never accepted (capped at 1
+        // automatic retry via maxPriorClaims so it can never loop).
+        let recovered = 0;
+        let requeued = 0;
+        try {
+          const { data: tenantRow } = await supabase
+            .from('tenant')
+            .select('settings')
+            .eq('id', sc.tenant_id)
+            .maybeSingle();
+          const emailDomain = tenantRow?.settings?.email_domain?.domain || process.env.MAILGUN_DOMAIN;
+          if (emailDomain && campaignHasTime(deadline)) {
+            recovered = await recoverCampaignAcceptance(
+              supabase,
+              sc,
+              emailDomain,
+              fetchMailgunEvents,
+              Math.min(deadline, Date.now() + 25_000),
+            );
+            const autoRequeue = await requeueVerifiedUnacceptedProcessing(
+              supabase,
+              sc,
+              { maxPriorClaims: 1 },
+            );
+            requeued = autoRequeue.requeued || 0;
+            if (recovered > 0 || requeued > 0) {
+              console.log(`[Campaign Service] Auto-reconciled campaign ${sc.id}: ${recovered} confirmed in Mailgun, ${requeued} verified-unsent re-queued`);
+              await finalizeCampaignDelivery(supabase, sc.id, sc.tenant_id);
+            }
+          }
+        } catch (reconcileError) {
+          console.error(`[Campaign Service] Auto-reconcile failed for campaign ${sc.id}:`, reconcileError?.message || reconcileError);
+        }
+        results.push({ campaignId: sc.id, name: sc.name, status: 'processing', processing: processingCount, recovered, requeued });
         continue;
       }
 
