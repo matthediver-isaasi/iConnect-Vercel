@@ -93,6 +93,19 @@ test('stale warnings use explicit campaign-age evidence, never inherited complet
   }
 });
 
+test('fresh claims during a long active send stay Sending; stale claims trigger stale_claim alert', () => {
+  // Campaign started >30m ago, but all 40 processing rows have fresh claims (<10m)
+  assert.equal(
+    campaignReconciliationAlert(campaign, 40, now, { staleClaimCount: 0, oldestClaimedAt: '2026-10-19T09:44:00Z' }),
+    null,
+  );
+  // Stale claims (>10m) trigger an actionable stale_claim alert with exact stale count
+  const alert = campaignReconciliationAlert(campaign, 40, now, { staleClaimCount: 12, oldestClaimedAt: '2026-10-19T09:20:00Z' });
+  assert.equal(alert.basis, 'stale_claim');
+  assert.equal(alert.count, 12);
+  assert.match(alert.message, /Reconcile with Mailgun/);
+});
+
 test('hard-bounce suppression labels never claim recall or a new bounce', () => {
   assert.equal(campaignRecipientLabel(row('cancelled', { error_message: 'Hard-bounced address: campaign sends are paused' })), 'Skipped — hard-bounce suppression');
   assert.equal(campaignRecipientLabel(row('cancelled')), 'Skipped — not sent');

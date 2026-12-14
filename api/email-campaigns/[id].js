@@ -6,6 +6,9 @@ import { campaignLifecycle, campaignLifecycleError } from '../_lib/campaignLifec
 import { readCampaignTimings } from '../_lib/campaignTimings.js';
 import { validateCampaignInboxOption } from '../_lib/campaignInboxOption.js';
 import { getCampaign, updateCampaign, confirmCampaignCategoryReconfiguration, deleteCampaign, duplicateCampaign, cancelCampaign, pauseCampaign, resumeCampaign, getCampaignStats, getClickHeatmapData, getCampaignRecipients } from '../_lib/campaignService.js';
+import { recoverUnsubmittedCampaignClaims, finalizeCampaignDelivery } from '../_lib/campaignClaimJournal.js';
+import { recoverCampaignAcceptance, markVerifiedUnacceptedProcessingFailed } from '../_lib/campaignAcceptanceRecovery.js';
+import { fetchMailgunEvents } from '../_lib/mailgunEventSync.js';
 
 export default async function handler(req, res) {
   const tenantContext = await getTenantContext(req);
@@ -117,6 +120,62 @@ export default async function handler(req, res) {
       const result = await campaignLifecycle(supabase, id, tenantId, action);
       if (!result.success) return res.status(result.statusCode || 500).json(result);
       return res.json(result);
+    }
+
+    if (action === 'reconcile') {
+      try {
+        const started = Date.now();
+        const { data: campaign, error: campErr } = await supabase
+          .from('email_campaign')
+          .select('id, tenant_id, status, sent_at')
+          .eq('id', id)
+          .eq('tenant_id', tenantId)
+          .maybeSingle();
+        if (campErr) throw campErr;
+        if (!campaign) return res.status(404).json({ error: 'Campaign not found' });
+
+        const { data: tenant, error: tenantErr } = await supabase
+          .from('tenant')
+          .select('settings')
+          .eq('id', tenantId)
+          .maybeSingle();
+        if (tenantErr) throw tenantErr;
+        const emailDomain = tenant?.settings?.email_domain?.domain || process.env.MAILGUN_DOMAIN;
+        if (!emailDomain) return res.status(400).json({ error: 'No email domain configured for this tenant' });
+
+        const unsubmittedRecovered = await recoverUnsubmittedCampaignClaims(supabase, campaign.id);
+        const acceptance = await recoverCampaignAcceptance(
+          supabase,
+          campaign,
+          emailDomain,
+          fetchMailgunEvents,
+          started + 40_000,
+          { detailed: true },
+        );
+        const markedFailed = req.body?.markUnacceptedFailed === true
+          ? await markVerifiedUnacceptedProcessingFailed(supabase, campaign.id)
+          : 0;
+        await finalizeCampaignDelivery(supabase, campaign.id, tenantId);
+        const { count: remainingProcessing, error: remErr } = await supabase
+          .from('email_campaign_recipient')
+          .select('id', { count: 'exact', head: true })
+          .eq('campaign_id', campaign.id)
+          .eq('status', 'processing');
+        if (remErr) throw remErr;
+
+        return res.json({
+          success: true,
+          unsubmittedRecovered,
+          checked: acceptance.checked || 0,
+          mailgunConfirmed: acceptance.recovered || 0,
+          markedFailed,
+          remainingProcessing: remainingProcessing || 0,
+          batchIncomplete: Boolean(acceptance.batchIncomplete),
+        });
+      } catch (err) {
+        console.error('[api/email-campaigns] Reconcile error:', err);
+        return res.status(500).json({ error: err?.message || 'Reconciliation failed' });
+      }
     }
     if (action === 'duplicate') {
       const result = await duplicateCampaign(id, tenantId, tenantContext.memberId);

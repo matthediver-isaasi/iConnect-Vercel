@@ -25,10 +25,28 @@ export function campaignDisplayStatus(campaign) {
   return campaign.status;
 }
 
-// Legacy recipients have no claim timestamp. This is explicitly a campaign-age
-// warning, NOT a claim that every processing row has been idle for 30 minutes.
-export function campaignReconciliationAlert(campaign, processing, now = Date.now()) {
+export const STALE_CLAIM_THRESHOLD_MS = 10 * 60 * 1000;
+
+// When claim timestamps are available, base the alert on actual stale claims
+// (>10 minutes) rather than total campaign age so healthy long sends remain
+// "Sending". Falls back to the legacy campaign-age rule when no claim rows exist.
+export function campaignReconciliationAlert(campaign, processing, now = Date.now(), claimMeta = null) {
   if (!processing) return null;
+  if (claimMeta && typeof claimMeta.staleClaimCount === 'number') {
+    const stale = claimMeta.staleClaimCount;
+    const ended = ['sent', 'failed', 'cancelled', 'paused'].includes(campaign.status);
+    if (stale === 0 && !ended) return null;
+    const count = stale > 0 ? stale : processing;
+    const oldest = claimMeta.oldestClaimedAt ? new Date(claimMeta.oldestClaimedAt).toISOString() : null;
+    return {
+      count,
+      basis: 'stale_claim',
+      oldestClaimedAt: oldest,
+      message: oldest
+        ? `${count} recipient${count === 1 ? '' : 's'} stalled in processing (oldest claim ${oldest}). Use Reconcile with Mailgun to check provider delivery evidence.`
+        : `${count} recipient${count === 1 ? '' : 's'} await reconciliation. Use Reconcile with Mailgun to check provider delivery evidence.`,
+    };
+  }
   const start = Date.parse(campaign.sent_at);
   const created = Date.parse(campaign.created_at);
   const validStart = Number.isFinite(start) && (!Number.isFinite(created) || start >= created) && start <= now;

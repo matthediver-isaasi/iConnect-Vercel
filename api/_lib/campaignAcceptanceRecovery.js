@@ -54,3 +54,71 @@ export async function recoverCampaignAcceptance(db, campaign, domain, fetchEvent
 }
 
 const ACCEPTANCE_CONCURRENCY = 5;
+const UNACCEPTED_FAIL_MIN_AGE_MS = 15 * 60 * 1000;
+
+export async function markVerifiedUnacceptedProcessingFailed(db, campaignId, { minAgeMs = UNACCEPTED_FAIL_MIN_AGE_MS, now = Date.now() } = {}) {
+  const cutoffIso = new Date(now - minAgeMs).toISOString();
+  const { data: processingRows, error: procErr } = await db
+    .from('email_campaign_recipient')
+    .select('id')
+    .eq('campaign_id', campaignId)
+    .eq('status', 'processing')
+    .is('sent_at', null)
+    .is('mailgun_message_id', null)
+    .limit(500);
+  if (procErr) throw procErr;
+  const candidateIds = (processingRows || []).map(r => r.id);
+  if (!candidateIds.length) return 0;
+
+  // Only fail rows that were explicitly checked against Mailgun with no evidence
+  // and whose claim is older than minAgeMs (never touch active in-flight sends).
+  const [{ data: checks, error: checkErr }, { data: claims, error: claimErr }] = await Promise.all([
+    db.from('campaign_acceptance_check')
+      .select('recipient_id, checked_at, provider_evidence')
+      .in('recipient_id', candidateIds),
+    db.from('campaign_batch_claim')
+      .select('recipient_id, claimed_at')
+      .eq('campaign_id', campaignId)
+      .is('released_at', null)
+      .in('recipient_id', candidateIds),
+  ]);
+  if (checkErr) throw checkErr;
+  if (claimErr) throw claimErr;
+
+  const checkedNoEvidence = new Set(
+    (checks || []).filter(c => c.checked_at && !c.provider_evidence).map(c => c.recipient_id)
+  );
+  const freshClaimIds = new Set(
+    (claims || []).filter(c => c.claimed_at && c.claimed_at >= cutoffIso).map(c => c.recipient_id)
+  );
+  const toFail = candidateIds.filter(id => checkedNoEvidence.has(id) && !freshClaimIds.has(id));
+  if (!toFail.length) return 0;
+
+  let markedFailed = 0;
+  const nowIso = new Date(now).toISOString();
+  for (let i = 0; i < toFail.length; i += 100) {
+    const batch = toFail.slice(i, i + 100);
+    const { data: updated, error: updErr } = await db
+      .from('email_campaign_recipient')
+      .update({
+        status: 'failed',
+        error_message: 'Reconciled: no Mailgun acceptance event found',
+      })
+      .eq('campaign_id', campaignId)
+      .eq('status', 'processing')
+      .is('sent_at', null)
+      .is('mailgun_message_id', null)
+      .in('id', batch)
+      .select('id');
+    if (updErr) throw updErr;
+    markedFailed += updated?.length || 0;
+    const { error: relErr } = await db
+      .from('campaign_batch_claim')
+      .update({ released_at: nowIso })
+      .eq('campaign_id', campaignId)
+      .is('released_at', null)
+      .in('recipient_id', batch);
+    if (relErr) throw relErr;
+  }
+  return markedFailed;
+}

@@ -1,4 +1,38 @@
-import { campaignReconciliationAlert } from '../../shared/campaignDeliverySummary.js';
+import { campaignReconciliationAlert, STALE_CLAIM_THRESHOLD_MS } from '../../shared/campaignDeliverySummary.js';
+
+async function readStaleClaimMeta(db, campaignId, now) {
+  try {
+    const activeRes = await db
+      .from('campaign_batch_claim')
+      .select('*', { count: 'exact', head: true })
+      .eq('campaign_id', campaignId)
+      .is('released_at', null);
+    if (activeRes?.error || !activeRes?.count) return null;
+
+    const cutoffIso = new Date(now - STALE_CLAIM_THRESHOLD_MS).toISOString();
+    const [staleRes, oldestRes] = await Promise.all([
+      db.from('campaign_batch_claim')
+        .select('*', { count: 'exact', head: true })
+        .eq('campaign_id', campaignId)
+        .is('released_at', null)
+        .lt('claimed_at', cutoffIso),
+      db.from('campaign_batch_claim')
+        .select('claimed_at')
+        .eq('campaign_id', campaignId)
+        .is('released_at', null)
+        .order('claimed_at', { ascending: true })
+        .limit(1)
+        .maybeSingle(),
+    ]);
+    if (staleRes?.error) return null;
+    return {
+      staleClaimCount: staleRes.count || 0,
+      oldestClaimedAt: oldestRes?.data?.claimed_at || null,
+    };
+  } catch {
+    return null;
+  }
+}
 
 // Exact counts avoid the PostgREST row cap and never mutate delivery history.
 export async function readCampaignDeliverySummary(db, campaign, now = Date.now()) {
@@ -21,11 +55,12 @@ export async function readCampaignDeliverySummary(db, campaign, now = Date.now()
     .or('sent_at.not.is.null,mailgun_message_id.not.is.null'));
   const inboxOnly = campaign.deliver_to_inbox_when_opted_out === true
     ? await count(q => q.not('inbox_published_at', 'is', null)) : 0;
+  const claimMeta = processing > 0 ? await readStaleClaimMeta(db, campaign.id, now) : null;
   return {
     inboxOnly,
     sent: sent + unsubscribedAfterSend,
     excluded: cancelled + unsubscribedBeforeSend,
     failed, queued, processing, awaitingReconciliation: processing,
-    reconciliationAlert: campaignReconciliationAlert(campaign, processing, now),
+    reconciliationAlert: campaignReconciliationAlert(campaign, processing, now, claimMeta),
   };
 }

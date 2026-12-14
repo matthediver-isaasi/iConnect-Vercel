@@ -1,4 +1,6 @@
-import { Clock } from 'lucide-react';
+import { useState } from 'react';
+import { Clock, Loader2, RefreshCw } from 'lucide-react';
+import { useQueryClient } from '@tanstack/react-query';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from '@/components/ui/dialog';
 import CampaignDeliverySummary from './communications/CampaignDeliverySummary';
@@ -17,10 +19,42 @@ function TimestampRow({ label, value, missing, timeZone }) {
 
 export default function CampaignTimingDialog({ campaign, open, onOpenChange, onInspect }) {
   const { data, isPending, isFetching, error, refetch } = useCampaignTimings(campaign?.id, open);
+  const queryClient = useQueryClient();
+  const [reconciling, setReconciling] = useState(false);
+  const [reconcileResult, setReconcileResult] = useState(null);
+  const [reconcileError, setReconcileError] = useState(null);
   const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
   const current = { ...campaign, ...data?.campaign };
   const timings = data?.timings;
   const ongoing = ['preparing', 'sending', 'paused', 'scheduled', 'draft'].includes(current?.status);
+  const hasStalledProcessing = (current?.delivery_summary?.processing || 0) > 0
+    && (Boolean(current?.delivery_summary?.reconciliationAlert) || ['sent', 'failed', 'cancelled', 'paused'].includes(current?.status));
+
+  const runReconcile = async (markUnacceptedFailed = false) => {
+    if (!campaign?.id || reconciling) return;
+    setReconciling(true);
+    setReconcileError(null);
+    try {
+      const response = await fetch(`/api/email-campaigns/${campaign.id}`, {
+        method: 'POST',
+        credentials: 'include',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'reconcile', markUnacceptedFailed }),
+      });
+      const body = await response.json().catch(() => ({}));
+      if (!response.ok || body.success === false) {
+        throw new Error(body.error || `Reconciliation failed (${response.status})`);
+      }
+      setReconcileResult(body);
+      await refetch();
+      queryClient.invalidateQueries({ queryKey: ['email-campaigns'] });
+    } catch (err) {
+      setReconcileError(err?.message || 'Reconciliation failed');
+    } finally {
+      setReconciling(false);
+    }
+  };
+
   const inspect = () => {
     onOpenChange(false);
     onInspect(current);
@@ -37,6 +71,49 @@ export default function CampaignTimingDialog({ campaign, open, onOpenChange, onI
         <h3 className="mb-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">Status details</h3>
         <p className="mb-2 capitalize">{current?.status || 'Unknown status'}{current?.is_test_mode ? ' · Test campaign' : ''}</p>
         <CampaignDeliverySummary summary={current?.delivery_summary} onInspect={inspect} />
+        {hasStalledProcessing && (
+          <div className="mt-3 space-y-2 rounded-md border border-amber-200 bg-amber-50/70 p-3 text-xs" data-testid="campaign-reconcile-panel">
+            <div className="flex flex-wrap items-center gap-2">
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                className="h-7 bg-white text-xs"
+                disabled={reconciling}
+                onClick={() => runReconcile(false)}
+                data-testid="button-reconcile-mailgun"
+              >
+                {reconciling ? <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" /> : <RefreshCw className="mr-1.5 h-3.5 w-3.5" />}
+                Reconcile with Mailgun
+              </Button>
+              {reconcileResult && reconcileResult.remainingProcessing > 0 && !reconcileResult.batchIncomplete && (
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="destructive"
+                  className="h-7 text-xs"
+                  disabled={reconciling}
+                  onClick={() => runReconcile(true)}
+                  data-testid="button-mark-unaccepted-failed"
+                >
+                  Mark {reconcileResult.remainingProcessing} unaccepted as failed &amp; finalize
+                </Button>
+              )}
+            </div>
+            {reconcileError && (
+              <p role="alert" className="text-destructive" data-testid="text-reconcile-error">{reconcileError}</p>
+            )}
+            {reconcileResult && (
+              <p className="text-amber-950" data-testid="text-reconcile-summary">
+                Checked {reconcileResult.checked} recipient{reconcileResult.checked === 1 ? '' : 's'}: {reconcileResult.mailgunConfirmed} confirmed sent in Mailgun
+                {reconcileResult.unsubmittedRecovered > 0 ? `, ${reconcileResult.unsubmittedRecovered} unsubmitted re-queued` : ''}
+                {reconcileResult.markedFailed > 0 ? `, ${reconcileResult.markedFailed} marked failed` : ''}
+                {`, ${reconcileResult.remainingProcessing} still in processing`}
+                {reconcileResult.batchIncomplete ? ' (run again to check the next batch).' : '.'}
+              </p>
+            )}
+          </div>
+        )}
         {!current?.delivery_summary && ['sending', 'paused', 'sent', 'failed', 'cancelled'].includes(current?.status) && (
           <p className="text-xs text-muted-foreground">Delivery breakdown unavailable. Open statistics to refresh.</p>
         )}
