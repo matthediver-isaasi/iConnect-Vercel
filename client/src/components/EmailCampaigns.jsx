@@ -118,7 +118,7 @@ export default function EmailCampaigns() {
     retry: false
   });
   const lifecycleReady = lifecycle?.ready === true && !readinessError;
-  const { data: campaigns = [], isSuccess: campaignsLoaded, error: campaignsError } = useQuery({
+  const { data: campaignsData, isSuccess: campaignsLoaded, error: campaignsError } = useQuery({
     queryKey: ['email-campaigns', 'list', archiveView],
     queryFn: async () => {
       return readCampaignResponse(
@@ -139,6 +139,8 @@ export default function EmailCampaigns() {
       return false;
     }
   });
+  const campaigns = campaignsData || [];
+  const hasCampaignsSnapshot = Array.isArray(campaignsData);
 
   const { data: categories = [] } = useQuery({
     queryKey: ['communication-categories'],
@@ -202,13 +204,16 @@ export default function EmailCampaigns() {
     return map;
   }, [memberGroups]);
 
+  // Summary only aggregates status='sent' campaigns; polling it every 5s during
+  // an active send scans all historical recipients with no change. Refresh on
+  // stale/invalidation (e.g. when a send completes) instead.
   const { data: stats, error: summaryError, isLoading: summaryLoading } = useQuery({
     queryKey: ['email-campaigns', 'summary'],
     queryFn: async () => readCampaignResponse(
       await fetch('/api/email-campaigns?summary=true', { credentials: 'include' }),
       'Failed to fetch campaign totals'
     ),
-    refetchInterval: campaigns.some(c => ['sending', 'preparing', 'paused'].includes(c.status)) ? 5000 : false
+    staleTime: 60000,
   });
   const { data: removal, error: removalError, isFetching: removalLoading } = useQuery({
     queryKey: ['email-campaigns', 'removal', campaignToDelete?.id],
@@ -1238,7 +1243,12 @@ export default function EmailCampaigns() {
             <Input aria-label="Search campaigns" placeholder="Search campaigns" value={campaignSearch}
               onChange={event => { setCampaignSearch(event.target.value); setCurrentPage(1); }} className="max-w-xs" />
           </div>
-          {campaignsError ? <p role="alert">Campaign list unavailable: {campaignsError.message}</p> : !campaignsLoaded ? (
+          {campaignsError && hasCampaignsSnapshot && (
+            <div role="status" className="mb-3 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900" data-testid="campaign-refresh-warning">
+              Temporary refresh error ({campaignsError.message}) — showing the last loaded campaign list. Active sends continue in the background.
+            </div>
+          )}
+          {campaignsError && !hasCampaignsSnapshot ? <p role="alert">Campaign list unavailable: {campaignsError.message}</p> : !campaignsLoaded && !hasCampaignsSnapshot ? (
             <div role="status" aria-label="Loading campaigns" className="flex items-center justify-center py-12">
               <Loader2 className="w-6 h-6 animate-spin text-blue-600" />
             </div>

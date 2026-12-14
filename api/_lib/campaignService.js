@@ -253,6 +253,38 @@ async function enrichCampaignCounts(campaign) {
   }
 }
 
+const LIVE_LIST_ENRICH_RECENT_MS = 24 * 60 * 60 * 1000;
+const LIVE_LIST_ENRICH_CONCURRENCY = 5;
+
+function needsLiveListEnrichment(campaign) {
+  if (!campaign || !campaign.id) return false;
+  if (['sending', 'preparing', 'paused', 'failed', 'cancelled'].includes(campaign.status)) return true;
+  if (campaign.status !== 'sent') return false;
+  // Re-check sent campaigns that finished recently or have fewer sent than total_recipients
+  // (e.g. stuck with pending rows). Older completed sent campaigns already carry persisted counts.
+  const total = Number(campaign.total_recipients) || 0;
+  const sent = Number(campaign.sent_count) || 0;
+  if (total > 0 && sent < total) return true;
+  const completedMs = campaign.completed_at ? Date.parse(campaign.completed_at) : NaN;
+  if (!Number.isFinite(completedMs)) return true;
+  return (Date.now() - completedMs) < LIVE_LIST_ENRICH_RECENT_MS;
+}
+
+async function enrichCampaignsBounded(campaigns) {
+  const results = new Array(campaigns.length);
+  let nextIndex = 0;
+  const worker = async () => {
+    while (nextIndex < campaigns.length) {
+      const idx = nextIndex++;
+      const c = campaigns[idx];
+      results[idx] = needsLiveListEnrichment(c) ? await enrichCampaignCounts(c) : c;
+    }
+  };
+  const workers = Array.from({ length: Math.min(LIVE_LIST_ENRICH_CONCURRENCY, campaigns.length) }, worker);
+  await Promise.all(workers);
+  return results;
+}
+
 export async function getCampaigns(tenantId, options = {}) {
   if (!supabase || !tenantId) {
     return { success: false, error: 'Database not configured or missing tenant' };
@@ -266,7 +298,7 @@ export async function getCampaigns(tenantId, options = {}) {
     const data = await readCampaignList(supabase, tenantId, { ...options, archive });
 
     const campaigns = data || [];
-    const enriched = await Promise.all(campaigns.map(c => enrichCampaignCounts(c)));
+    const enriched = await enrichCampaignsBounded(campaigns);
     const withPreparation = await enrichCampaignPreparationList(supabase, tenantId, enriched);
 
     return { success: true, campaigns: withPreparation };
