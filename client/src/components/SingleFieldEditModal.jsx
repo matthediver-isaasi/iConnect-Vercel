@@ -130,6 +130,9 @@ export default function SingleFieldEditModal({
 }) {
   const [value, setValue] = useState(currentValue);
   const [notListedText, setNotListedText] = useState(currentNotListedText);
+  const [showOtherInput, setShowOtherInput] = useState(false);
+  const [otherValue, setOtherValue] = useState('');
+  const activeCheckboxOtherRef = useRef(null);
   const [uploadProgress, setUploadProgress] = useState(0);
   const [isUploading, setIsUploading] = useState(false);
   const [resolvedFileUrl, setResolvedFileUrl] = useState(null);
@@ -154,7 +157,40 @@ export default function SingleFieldEditModal({
     setValue(currentValue);
     setNotListedText(currentNotListedText);
     setResolvedFileUrl(null);
-  }, [currentValue, currentNotListedText, field?.id, open]);
+    const knownOptions = new Set(
+      (field?.options || []).map((option) => String(
+        option && typeof option === 'object' ? (option.value ?? option.id ?? '') : option,
+      )),
+    );
+    if (field?.allow_other && ['select', 'dropdown', 'radio'].includes(field?.type)) {
+      activeCheckboxOtherRef.current = null;
+      if (typeof currentValue === 'string' && currentValue !== '' && !knownOptions.has(currentValue)) {
+        setShowOtherInput(true);
+        setOtherValue(currentValue);
+      } else {
+        setShowOtherInput(false);
+        setOtherValue('');
+      }
+    } else if (field?.allow_other && field?.type === 'checkbox') {
+      const selected = Array.isArray(currentValue) ? currentValue : [];
+      const customVal = selected.find(
+        (v) => typeof v === 'string' && v.trim() !== '' && !knownOptions.has(v),
+      );
+      if (customVal !== undefined) {
+        activeCheckboxOtherRef.current = customVal;
+        setShowOtherInput(true);
+        setOtherValue(customVal);
+      } else {
+        activeCheckboxOtherRef.current = null;
+        setShowOtherInput(false);
+        setOtherValue('');
+      }
+    } else {
+      activeCheckboxOtherRef.current = null;
+      setShowOtherInput(false);
+      setOtherValue('');
+    }
+  }, [currentValue, currentNotListedText, field?.id, field?.type, field?.allow_other, open]);
 
   useEffect(() => {
     const resolveUrl = async () => {
@@ -329,54 +365,226 @@ export default function SingleFieldEditModal({
           />
         );
 
-      case 'select':
-        return (
-          <Select value={value || ''} onValueChange={setValue}>
-            <SelectTrigger data-testid="select-edit-field">
-              <SelectValue placeholder={field.placeholder || 'Select an option'} />
-            </SelectTrigger>
-            <SelectContent>
-              {(field.options || []).map((option, idx) => (
-                <SelectItem key={idx} value={option}>{option}</SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
+      case 'dropdown':
+      case 'select': {
+        const optionValue = (option) => String(
+          option && typeof option === 'object' ? (option.value ?? option.id ?? '') : option,
         );
-
-      case 'radio':
-        return (
-          <RadioGroup value={value || ''} onValueChange={setValue}>
-            {(field.options || []).map((option, idx) => (
-              <div key={idx} className="flex items-center space-x-2">
-                <RadioGroupItem value={option} id={`edit-${field.id}-${idx}`} />
-                <Label htmlFor={`edit-${field.id}-${idx}`} className="font-normal">{option}</Label>
-              </div>
-            ))}
-          </RadioGroup>
+        const optionLabel = (option) => (
+          option && typeof option === 'object' ? (option.label ?? option.name ?? option.value ?? option.id) : option
         );
-
-      case 'checkbox':
-        const checkboxValues = Array.isArray(value) ? value : [];
         return (
           <div className="space-y-2">
-            {(field.options || []).map((option, idx) => (
-              <div key={idx} className="flex items-center space-x-2">
-                <Checkbox
-                  id={`edit-${field.id}-${idx}`}
-                  checked={checkboxValues.includes(option)}
-                  onCheckedChange={(checked) => {
-                    if (checked) {
-                      setValue([...checkboxValues, option]);
-                    } else {
-                      setValue(checkboxValues.filter(v => v !== option));
-                    }
-                  }}
-                />
-                <Label htmlFor={`edit-${field.id}-${idx}`} className="font-normal">{option}</Label>
-              </div>
-            ))}
+            <Select
+              value={showOtherInput ? 'other' : (value || '')}
+              onValueChange={(val) => {
+                if (val === 'other') {
+                  setShowOtherInput(true);
+                  setValue('');
+                } else {
+                  setShowOtherInput(false);
+                  setOtherValue('');
+                  setValue(val);
+                }
+              }}
+            >
+              <SelectTrigger data-testid="select-edit-field">
+                <SelectValue placeholder={field.placeholder || 'Select an option'} />
+              </SelectTrigger>
+              <SelectContent>
+                {(field.options || []).map((option, idx) => (
+                  <SelectItem key={idx} value={optionValue(option)}>{optionLabel(option)}</SelectItem>
+                ))}
+                {field.allow_other && (
+                  <SelectItem value="other">Other</SelectItem>
+                )}
+              </SelectContent>
+            </Select>
+            {showOtherInput && (
+              <Input
+                type="text"
+                value={otherValue}
+                onChange={(e) => {
+                  setOtherValue(e.target.value);
+                  setValue(e.target.value);
+                }}
+                placeholder="Please specify..."
+                data-testid="input-edit-other"
+              />
+            )}
           </div>
         );
+      }
+
+      case 'radio': {
+        const optionValue = (option) => String(
+          option && typeof option === 'object' ? (option.value ?? option.id ?? '') : option,
+        );
+        const optionLabel = (option) => (
+          option && typeof option === 'object' ? (option.label ?? option.name ?? option.value ?? option.id) : option
+        );
+        return (
+          <div className="space-y-2">
+            <RadioGroup
+              value={showOtherInput ? 'other' : (value || '')}
+              onValueChange={(val) => {
+                if (val === 'other') {
+                  setShowOtherInput(true);
+                  setValue('');
+                } else {
+                  setShowOtherInput(false);
+                  setOtherValue('');
+                  setValue(val);
+                }
+              }}
+            >
+              {(field.options || []).map((option, idx) => (
+                <div key={idx} className="flex items-center space-x-2">
+                  <RadioGroupItem value={optionValue(option)} id={`edit-${field.id}-${idx}`} />
+                  <Label htmlFor={`edit-${field.id}-${idx}`} className="font-normal">{optionLabel(option)}</Label>
+                </div>
+              ))}
+              {field.allow_other && (
+                <div className="flex items-center space-x-2">
+                  <RadioGroupItem value="other" id={`edit-${field.id}-other`} />
+                  <Label htmlFor={`edit-${field.id}-other`} className="font-normal">Other</Label>
+                </div>
+              )}
+            </RadioGroup>
+            {showOtherInput && (
+              <Input
+                type="text"
+                value={otherValue}
+                onChange={(e) => {
+                  setOtherValue(e.target.value);
+                  setValue(e.target.value);
+                }}
+                placeholder="Please specify..."
+                data-testid="input-edit-other"
+              />
+            )}
+          </div>
+        );
+      }
+
+      case 'checkbox': {
+        const optionValue = (option) => String(
+          option && typeof option === 'object' ? (option.value ?? option.id ?? '') : option,
+        );
+        const optionLabel = (option) => (
+          option && typeof option === 'object' ? (option.label ?? option.name ?? option.value ?? option.id) : option
+        );
+        const checkboxValues = Array.isArray(value) ? value : [];
+        const knownOptions = new Set((field.options || []).map(optionValue));
+        const stripActiveOther = (arr) => {
+          const activeOther = activeCheckboxOtherRef.current;
+          if (activeOther !== null) {
+            const idx = arr.lastIndexOf(activeOther);
+            if (idx !== -1) {
+              return [...arr.slice(0, idx), ...arr.slice(idx + 1)];
+            }
+          }
+          return arr.filter(v => knownOptions.has(v));
+        };
+        const knownSelectedWithoutOther = stripActiveOther(checkboxValues);
+        const hasActiveOtherInArray = activeCheckboxOtherRef.current !== null
+          && checkboxValues.includes(activeCheckboxOtherRef.current);
+        const hasCustomValueInArray = hasActiveOtherInArray || checkboxValues.some(
+          (v) => typeof v === 'string' && v.trim() !== '' && !knownOptions.has(v),
+        );
+        const isOtherChecked = showOtherInput || hasCustomValueInArray;
+        const maxSelections = field.max_selections != null && field.max_selections > 0 ? field.max_selections : null;
+        const effectiveSelectionCount = checkboxValues.length + (isOtherChecked && !hasCustomValueInArray ? 1 : 0);
+        const isMaxReached = maxSelections != null && effectiveSelectionCount >= maxSelections;
+        return (
+          <div className="space-y-2">
+            {(field.options || []).map((option, idx) => {
+              const optVal = optionValue(option);
+              const isChecked = knownSelectedWithoutOther.includes(optVal);
+              const isOptionDisabled = isMaxReached && !isChecked;
+              return (
+                <div key={idx} className="flex items-center space-x-2">
+                  <Checkbox
+                    id={`edit-${field.id}-${idx}`}
+                    checked={isChecked}
+                    disabled={isOptionDisabled}
+                    onCheckedChange={(checked) => {
+                      if (isOptionDisabled) return;
+                      if (checked) {
+                        if (maxSelections != null && effectiveSelectionCount >= maxSelections) return;
+                        if (activeCheckboxOtherRef.current === optVal) {
+                          activeCheckboxOtherRef.current = null;
+                          setValue(checkboxValues);
+                        } else {
+                          setValue([...checkboxValues, optVal]);
+                        }
+                      } else {
+                        const nextKnown = knownSelectedWithoutOther.filter(v => v !== optVal);
+                        const activeOther = activeCheckboxOtherRef.current;
+                        setValue(activeOther !== null ? [...nextKnown, activeOther] : nextKnown);
+                      }
+                    }}
+                  />
+                  <Label htmlFor={`edit-${field.id}-${idx}`} className="font-normal">{optionLabel(option)}</Label>
+                </div>
+              );
+            })}
+            {field.allow_other && (
+              <div className="space-y-2">
+                <div className="flex items-center space-x-2">
+                  <Checkbox
+                    id={`edit-${field.id}-other`}
+                    checked={isOtherChecked}
+                    disabled={isMaxReached && !isOtherChecked}
+                    onCheckedChange={(checked) => {
+                      if (isMaxReached && !isOtherChecked) return;
+                      if (checked) {
+                        if (maxSelections != null && effectiveSelectionCount >= maxSelections) return;
+                        setShowOtherInput(true);
+                      } else {
+                        const next = stripActiveOther(checkboxValues);
+                        activeCheckboxOtherRef.current = null;
+                        setShowOtherInput(false);
+                        setOtherValue('');
+                        setValue(next);
+                      }
+                    }}
+                  />
+                  <Label htmlFor={`edit-${field.id}-other`} className="font-normal">Other</Label>
+                </div>
+                {isOtherChecked && (
+                  <Input
+                    type="text"
+                    value={otherValue}
+                    onChange={(e) => {
+                      const nextText = e.target.value;
+                      setOtherValue(nextText);
+                      const baseSelected = stripActiveOther(checkboxValues);
+                      if (nextText.trim() !== '') {
+                        if (maxSelections != null && baseSelected.length >= maxSelections && !baseSelected.includes(nextText)) {
+                          return;
+                        }
+                        if (baseSelected.includes(nextText)) {
+                          activeCheckboxOtherRef.current = null;
+                          setValue(baseSelected);
+                        } else {
+                          activeCheckboxOtherRef.current = nextText;
+                          setValue([...baseSelected, nextText]);
+                        }
+                      } else {
+                        activeCheckboxOtherRef.current = null;
+                        setValue(baseSelected);
+                      }
+                    }}
+                    placeholder="Please specify..."
+                    data-testid="input-edit-other"
+                  />
+                )}
+              </div>
+            )}
+          </div>
+        );
+      }
 
       case 'country':
         return (

@@ -245,16 +245,34 @@ export function intersectConditionalOptions(options, resolution, getValue = (opt
   });
 }
 
-export function removeInvalidConditionalValue(value, options, getValue) {
+export function removeInvalidConditionalValue(value, options, getValue, { allowOther = false, allOptions = null } = {}) {
   const allowed = new Set((options || []).flatMap((option) => (
     normalizeConditionalValue(getValue ? getValue(option) : option).map(comparable)
   )));
+  let disallowedKnown = null;
+  if (allowOther) {
+    disallowedKnown = new Set();
+    for (const option of (allOptions || [])) {
+      for (const item of normalizeConditionalValue(getValue ? getValue(option) : option)) {
+        const key = comparable(item);
+        if (!allowed.has(key)) disallowedKnown.add(key);
+      }
+    }
+  }
+  const isItemAllowed = (item) => {
+    const key = comparable(primitive(item));
+    if (allowed.has(key)) return true;
+    if (allowOther && typeof item === 'string' && item.trim() !== '' && !disallowedKnown.has(key)) {
+      return true;
+    }
+    return false;
+  };
   if (Array.isArray(value)) {
-    const next = value.filter((item) => allowed.has(comparable(primitive(item))));
+    const next = value.filter(isItemAllowed);
     return next.length === value.length ? value : next;
   }
   if (value == null || value === '') return value;
-  return allowed.has(comparable(primitive(value))) ? value : '';
+  return isItemAllowed(value) ? value : '';
 }
 
 export function applyOrganizationFilter(organizations, filter) {

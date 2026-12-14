@@ -57,7 +57,7 @@ function compatible(source, target, value) {
     ));
     if (typeof value !== 'string' && typeof value !== 'number') return false;
     return options.includes(String(value))
-      || (['select', 'dropdown'].includes(target.type) && target.allow_other === true && typeof value === 'string');
+      || (['select', 'radio', 'dropdown'].includes(target.type) && target.allow_other === true && typeof value === 'string');
   }
   return true;
 }

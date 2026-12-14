@@ -262,6 +262,31 @@ test('intersects base options and removes invalid scalar and array values', () =
   assert.deepEqual(removeInvalidConditionalValue(['a', 'b'], options), ['b']);
 });
 
+test('removeInvalidConditionalValue preserves custom Other answers when allowOther is enabled while pruning disallowed listed options', () => {
+  const allowed = ['Option A'];
+  const allOptions = ['Option A', 'Option B'];
+  assert.equal(
+    removeInvalidConditionalValue('My Custom Answer', allowed, undefined, { allowOther: true, allOptions }),
+    'My Custom Answer',
+  );
+  assert.equal(
+    removeInvalidConditionalValue('Option B', allowed, undefined, { allowOther: true, allOptions }),
+    '',
+  );
+  assert.deepEqual(
+    removeInvalidConditionalValue(['Option A', 'Option B', 'My Custom Answer'], allowed, undefined, { allowOther: true, allOptions }),
+    ['Option A', 'My Custom Answer'],
+  );
+  assert.equal(
+    removeInvalidConditionalValue('My Custom Answer', allowed, undefined, { allowOther: false, allOptions }),
+    '',
+  );
+  assert.deepEqual(
+    removeInvalidConditionalValue(['Option A', 'My Custom Answer'], allowed, undefined, { allowOther: false, allOptions }),
+    ['Option A'],
+  );
+});
+
 test('excludes selected target values while legacy rules remain include-only', () => {
   const excluded = resolveConditionalFilters({
     field: { conditional_filters: { version: 1, rules: [

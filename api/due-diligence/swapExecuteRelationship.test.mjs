@@ -186,10 +186,11 @@ test('relationship parent failures and conditional exclusions are field-specific
 });
 
 test('Other answers, normalized options and long-text aliases pass preparation and both endpoints', async () => {
-  for (const variant of ['other', 'option-id', 'numeric-option', 'long-text']) {
+  for (const variant of ['other', 'radio-other', 'option-id', 'numeric-option', 'long-text']) {
     const f = fixture();
     const field = { id: 'answer', label: 'Answer', type: 'select', options: ['Listed'], allow_other: true };
     let value = 'My free-text other answer';
+    if (variant === 'radio-other') { field.type = 'radio'; }
     if (variant === 'option-id') { field.options = [{ id: 'choice', label: 'Choice' }]; value = 'choice'; field.allow_other = false; }
     if (variant === 'numeric-option') { field.options = [42]; value = '42'; field.allow_other = false; }
     if (variant === 'long-text') field.type = 'textarea';

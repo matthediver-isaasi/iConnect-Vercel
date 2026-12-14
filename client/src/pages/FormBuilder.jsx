@@ -10892,12 +10892,13 @@ function FieldCard({
                       />
                       <Label htmlFor={`starts-hidden-${field.id}`} className="text-sm">Hidden on load</Label>
                     </div>
-                    {field.type === 'select' && (
+                    {['select', 'radio', 'checkbox'].includes(field.type) && (
                       <div className="flex items-center gap-2">
                         <Switch
                           id={`allow-other-${field.id}`}
                           checked={field.allow_other || false}
                           onCheckedChange={(checked) => updateField(originalIndex, { allow_other: checked })}
+                          data-testid={`switch-allow-other-${field.id}`}
                         />
                         <Label htmlFor={`allow-other-${field.id}`} className="text-sm">Allow "Other"</Label>
                       </div>

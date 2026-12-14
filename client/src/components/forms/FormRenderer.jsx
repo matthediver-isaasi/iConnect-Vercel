@@ -1503,6 +1503,8 @@ export default function FormRenderer({ field, value: suppliedValue, onChange, on
   const hasStoredNotListedText = allFormValues?.[FORM_NOT_LISTED_TEXT_KEY]?.[field.id] !== undefined;
   const [showOtherInput, setShowOtherInput] = useState(false);
   const [otherValue, setOtherValue] = useState('');
+  const lastTypedOtherValueRef = useRef(null);
+  const activeCheckboxOtherRef = useRef(null);
   // Keep search above the overlay so a keyboard-constrained dialog handoff
   // does not discard the respondent's query when its content remounts.
   const [relationshipSearch, setRelationshipSearch] = useState('');
@@ -2036,6 +2038,21 @@ export default function FormRenderer({ field, value: suppliedValue, onChange, on
   const staticOptionLabel = option => (
     option && typeof option === 'object' ? (option.label ?? option.name ?? option.value ?? option.id) : option
   );
+  const staticKnownOptionValues = useMemo(() => {
+    const set = new Set();
+    for (const option of (field.options || [])) {
+      if (typeof option === 'string' && option.trim() === '') continue;
+      set.add(staticOptionValue(option));
+    }
+    for (const option of staticOptions) {
+      set.add(staticOptionValue(option));
+    }
+    return set;
+  }, [field.options, staticOptions]);
+  const otherAllowedByConditional = Boolean(field.allow_other) && (
+    !conditionalResolution.configured
+    || intersectConditionalOptions(['Other'], conditionalResolution).length > 0
+  );
   const organisationOptions = useMemo(
     () => intersectConditionalOptions(
       prependFormNotListedOption(field, organisations, (id, name) => ({ id, name })),
@@ -2402,8 +2419,14 @@ export default function FormRenderer({ field, value: suppliedValue, onChange, on
     let options;
     let loading = false;
     let getValue;
-    if (['dropdown', 'select', 'radio', 'checkbox'].includes(field.type)) options = staticOptions;
-    else if (field.type === 'image_buttons') {
+    let pruneOptions;
+    if (['dropdown', 'select', 'radio', 'checkbox'].includes(field.type)) {
+      options = staticOptions;
+      getValue = staticOptionValue;
+      if (otherAllowedByConditional) {
+        pruneOptions = { allowOther: true, allOptions: field.options || [] };
+      }
+    } else if (field.type === 'image_buttons') {
       options = imageButtonOptions;
       getValue = option => option.value;
     } else if (field.type === 'organisation_dropdown') {
@@ -2442,10 +2465,10 @@ export default function FormRenderer({ field, value: suppliedValue, onChange, on
       return;
     }
     if (loading) return;
-    const next = removeInvalidConditionalValue(value, options, getValue);
+    const next = removeInvalidConditionalValue(value, options, getValue, pruneOptions);
     if (next !== value) onChange(next);
   }, [
-    field.type, value, staticOptions, imageButtonOptions, organisationOptions, orgsLoading,
+    field.type, field.options, value, staticOptions, otherAllowedByConditional, imageButtonOptions, organisationOptions, orgsLoading,
     organisationGroupOptions, organisationGroupsLoading, organisationGroupsLoaded, organisationGroupsError,
     isFieldDisabled, availabilityProbe,
     relationshipOptions, relationshipOptionsLoading, relationshipOptionsLoaded,
@@ -2483,16 +2506,57 @@ export default function FormRenderer({ field, value: suppliedValue, onChange, on
     // retried on that render even when it remains undefined across commits.
   }, [field.type, field.id, memberInfo?.id, memberInfo?.first_name, memberInfo?.last_name, memberInfo?.email, memberInfo?.job_title, organizationInfo?.name, value, onChange]);
 
-  // Check if current value is "Other" or a custom value when component mounts
+  // Re-hydrate "Other" UI state from initial, prefilled, or externally updated values
   useEffect(() => {
-    if (field.type === 'select' && field.allow_other && value) {
-      const isExistingOption = (field.options || []).includes(value);
-      if (!isExistingOption && value !== '') {
-        setShowOtherInput(true);
-        setOtherValue(value);
+    if (!field.allow_other || (conditionalResolution.configured && !otherAllowedByConditional)) {
+      lastTypedOtherValueRef.current = null;
+      activeCheckboxOtherRef.current = null;
+      if (showOtherInput) setShowOtherInput(false);
+      if (otherValue !== '') setOtherValue('');
+      return;
+    }
+    if (['dropdown', 'select', 'radio'].includes(field.type)) {
+      if (showOtherInput && lastTypedOtherValueRef.current !== null && value === lastTypedOtherValueRef.current) {
+        return;
+      }
+      if (typeof value === 'string' && value !== '') {
+        if (!staticKnownOptionValues.has(value)) {
+          lastTypedOtherValueRef.current = null;
+          if (!showOtherInput) setShowOtherInput(true);
+          if (otherValue !== value) setOtherValue(value);
+        } else {
+          lastTypedOtherValueRef.current = null;
+          if (showOtherInput) setShowOtherInput(false);
+          if (otherValue !== '') setOtherValue('');
+        }
+      } else if (!value && otherValue !== '') {
+        lastTypedOtherValueRef.current = null;
+        setOtherValue('');
+        setShowOtherInput(false);
+      }
+    } else if (field.type === 'checkbox') {
+      const selected = Array.isArray(value) ? value : [];
+      const activeOther = activeCheckboxOtherRef.current;
+      if (showOtherInput && activeOther !== null && selected.includes(activeOther)) {
+        return;
+      }
+      if (showOtherInput && activeOther === null && otherValue.trim() !== '' && selected.includes(otherValue)) {
+        return;
+      }
+      const customVal = selected.find(
+        v => typeof v === 'string' && v.trim() !== '' && !staticKnownOptionValues.has(v),
+      );
+      if (customVal !== undefined) {
+        activeCheckboxOtherRef.current = customVal;
+        if (!showOtherInput) setShowOtherInput(true);
+        if (otherValue !== customVal) setOtherValue(customVal);
+      } else if (otherValue.trim() !== '') {
+        activeCheckboxOtherRef.current = null;
+        setOtherValue('');
+        setShowOtherInput(false);
       }
     }
-  }, []);
+  }, [field.type, field.allow_other, value, staticKnownOptionValues, conditionalResolution.configured, otherAllowedByConditional]);
 
   useEffect(() => {
     if (field.type === 'custom_field' && customFieldDef?.field_type === 'boolean' && value === undefined) {
@@ -2931,7 +2995,7 @@ export default function FormRenderer({ field, value: suppliedValue, onChange, on
       case 'dropdown':
       case 'select': {
         const effectiveStaticOptions = staticOptions.filter(option => repeatableOptionIsAvailable(staticOptionValue(option)));
-        const otherChoiceAvailable = field.allow_other && repeatableOptionIsAvailable('other');
+        const otherChoiceAvailable = otherAllowedByConditional && repeatableOptionIsAvailable('other');
         const noRemainingStaticOptions = staticOptions.length > 0
           && effectiveStaticOptions.length === 0
           && !otherChoiceAvailable;
@@ -2942,9 +3006,11 @@ export default function FormRenderer({ field, value: suppliedValue, onChange, on
               onValueChange={(val) => {
                 if (isFieldDisabled) return;
                 if (val === 'other') {
+                  lastTypedOtherValueRef.current = '';
                   setShowOtherInput(true);
                   onChange('');
                 } else {
+                  lastTypedOtherValueRef.current = null;
                   setShowOtherInput(false);
                   setOtherValue('');
                   onChange(val);
@@ -2964,12 +3030,6 @@ export default function FormRenderer({ field, value: suppliedValue, onChange, on
                   </SelectItem>
                 ))}
                 {otherChoiceAvailable && (
-                  !conditionalResolution.configured
-                  || intersectConditionalOptions(
-                    ['Other'],
-                    conditionalResolution,
-                  ).length > 0
-                ) && (
                   <SelectItem value="other">Other</SelectItem>
                 )}
               </SelectContent>
@@ -2978,7 +3038,10 @@ export default function FormRenderer({ field, value: suppliedValue, onChange, on
               <Input
                 type="text"
                 value={otherValue}
+                disabled={isFieldDisabled}
                 onChange={(e) => {
+                  if (isFieldDisabled) return;
+                  lastTypedOtherValueRef.current = e.target.value;
                   setOtherValue(e.target.value);
                   onChange(e.target.value);
                 }}
@@ -2990,28 +3053,93 @@ export default function FormRenderer({ field, value: suppliedValue, onChange, on
         );
       }
 
-      case 'radio':
+      case 'radio': {
+        const effectiveStaticOptions = staticOptions.filter(option => repeatableOptionIsAvailable(staticOptionValue(option)));
+        const otherChoiceAvailable = otherAllowedByConditional && repeatableOptionIsAvailable('other');
         return (
-          <RadioGroup value={value || ''} onValueChange={isFieldDisabled ? undefined : onChange} disabled={isFieldDisabled}>
-            {staticOptions.filter(option => repeatableOptionIsAvailable(staticOptionValue(option))).map((option, index) => (
-              <div key={index} className="flex items-center space-x-2">
-                <RadioGroupItem value={staticOptionValue(option)} id={`${field.id}-${index}`} />
-                <Label htmlFor={`${field.id}-${index}`} className="font-normal">
-                  {staticOptionLabel(option)}
-                </Label>
-              </div>
-            ))}
-          </RadioGroup>
+          <div className="space-y-2">
+            <RadioGroup
+              value={showOtherInput ? 'other' : (value || '')}
+              onValueChange={(val) => {
+                if (isFieldDisabled) return;
+                if (val === 'other') {
+                  lastTypedOtherValueRef.current = '';
+                  setShowOtherInput(true);
+                  onChange('');
+                } else {
+                  lastTypedOtherValueRef.current = null;
+                  setShowOtherInput(false);
+                  setOtherValue('');
+                  onChange(val);
+                }
+              }}
+              disabled={isFieldDisabled}
+            >
+              {effectiveStaticOptions.map((option, index) => (
+                <div key={index} className="flex items-center space-x-2">
+                  <RadioGroupItem value={staticOptionValue(option)} id={`${field.id}-${index}`} />
+                  <Label htmlFor={`${field.id}-${index}`} className="font-normal">
+                    {staticOptionLabel(option)}
+                  </Label>
+                </div>
+              ))}
+              {otherChoiceAvailable && (
+                <div className="flex items-center space-x-2">
+                  <RadioGroupItem value="other" id={`${field.id}-other`} />
+                  <Label htmlFor={`${field.id}-other`} className="font-normal">
+                    Other
+                  </Label>
+                </div>
+              )}
+            </RadioGroup>
+            {showOtherInput && (
+              <Input
+                type="text"
+                value={otherValue}
+                disabled={isFieldDisabled}
+                onChange={(e) => {
+                  if (isFieldDisabled) return;
+                  lastTypedOtherValueRef.current = e.target.value;
+                  setOtherValue(e.target.value);
+                  onChange(e.target.value);
+                }}
+                placeholder="Please specify..."
+                className="mt-2"
+              />
+            )}
+          </div>
         );
+      }
 
-      case 'checkbox':
+      case 'checkbox': {
         const checkboxSelectedValues = Array.isArray(value) ? value : [];
         const checkboxMinSelections = field.min_selections;
         const checkboxMaxSelections = field.max_selections;
         const checkboxHasMin = checkboxMinSelections != null && checkboxMinSelections > 0;
         const checkboxHasMax = checkboxMaxSelections != null && checkboxMaxSelections > 0;
-        const checkboxIsMaxReached = checkboxHasMax && checkboxSelectedValues.length >= checkboxMaxSelections;
-        
+        const effectiveStaticOptions = staticOptions.filter(option => repeatableOptionIsAvailable(staticOptionValue(option)));
+        const otherChoiceAvailable = otherAllowedByConditional && repeatableOptionIsAvailable('other');
+        const stripActiveOther = (arr) => {
+          const activeOther = activeCheckboxOtherRef.current;
+          if (activeOther !== null) {
+            const idx = arr.lastIndexOf(activeOther);
+            if (idx !== -1) {
+              return [...arr.slice(0, idx), ...arr.slice(idx + 1)];
+            }
+          }
+          return arr.filter(v => staticKnownOptionValues.has(v));
+        };
+        const knownSelectedWithoutOther = stripActiveOther(checkboxSelectedValues);
+        const hasActiveOtherInArray = activeCheckboxOtherRef.current !== null
+          && checkboxSelectedValues.includes(activeCheckboxOtherRef.current);
+        const hasCustomValueInArray = hasActiveOtherInArray || checkboxSelectedValues.some(
+          v => typeof v === 'string' && v.trim() !== '' && !staticKnownOptionValues.has(v),
+        );
+        const isOtherChecked = showOtherInput || hasCustomValueInArray;
+        const effectiveSelectionCount = checkboxSelectedValues.length + (isOtherChecked && !hasCustomValueInArray ? 1 : 0);
+        const checkboxIsMaxReached = checkboxHasMax && effectiveSelectionCount >= checkboxMaxSelections;
+        const isOtherDisabled = isFieldDisabled || (checkboxIsMaxReached && !isOtherChecked);
+
         // Build help text
         let checkboxHelpText = '';
         if (checkboxHasMin && checkboxHasMax) {
@@ -3025,7 +3153,7 @@ export default function FormRenderer({ field, value: suppliedValue, onChange, on
         } else if (checkboxHasMax) {
           checkboxHelpText = `Please select up to ${checkboxMaxSelections} option${checkboxMaxSelections > 1 ? 's' : ''}`;
         }
-        
+
         return (
           <div className="space-y-2">
             {(checkboxHasMin || checkboxHasMax) && (
@@ -3034,9 +3162,9 @@ export default function FormRenderer({ field, value: suppliedValue, onChange, on
               </p>
             )}
             <div className="space-y-2 p-3 bg-slate-50 rounded-lg border">
-              {staticOptions.filter(option => repeatableOptionIsAvailable(staticOptionValue(option))).map((option, index) => {
+              {effectiveStaticOptions.map((option, index) => {
                 const optionValue = staticOptionValue(option);
-                const isChecked = checkboxSelectedValues.includes(optionValue);
+                const isChecked = knownSelectedWithoutOther.includes(optionValue);
                 const isOptionDisabled = isFieldDisabled || (checkboxIsMaxReached && !isChecked);
                 return (
                   <div key={index} className="flex items-center space-x-2">
@@ -3047,14 +3175,22 @@ export default function FormRenderer({ field, value: suppliedValue, onChange, on
                       onCheckedChange={(checked) => {
                         if (isOptionDisabled) return;
                         if (checked) {
-                          onChange([...checkboxSelectedValues, optionValue]);
+                          if (checkboxHasMax && effectiveSelectionCount >= checkboxMaxSelections) return;
+                          if (activeCheckboxOtherRef.current === optionValue) {
+                            activeCheckboxOtherRef.current = null;
+                            onChange(checkboxSelectedValues);
+                          } else {
+                            onChange([...checkboxSelectedValues, optionValue]);
+                          }
                         } else {
-                          onChange(checkboxSelectedValues.filter(v => v !== optionValue));
+                          const nextKnown = knownSelectedWithoutOther.filter(v => v !== optionValue);
+                          const activeOther = activeCheckboxOtherRef.current;
+                          onChange(activeOther !== null ? [...nextKnown, activeOther] : nextKnown);
                         }
                       }}
                     />
-                    <Label 
-                      htmlFor={`${field.id}-${index}`} 
+                    <Label
+                      htmlFor={`${field.id}-${index}`}
                       className={`font-normal cursor-pointer ${isOptionDisabled && !isChecked ? 'text-slate-400' : ''}`}
                     >
                       {staticOptionLabel(option)}
@@ -3062,9 +3198,72 @@ export default function FormRenderer({ field, value: suppliedValue, onChange, on
                   </div>
                 );
               })}
+              {otherChoiceAvailable && (
+                <div className="space-y-2">
+                  <div className="flex items-center space-x-2">
+                    <Checkbox
+                      id={`${field.id}-other`}
+                      checked={isOtherChecked}
+                      disabled={isOtherDisabled}
+                      onCheckedChange={(checked) => {
+                        if (isOtherDisabled) return;
+                        if (checked) {
+                          if (checkboxHasMax && effectiveSelectionCount >= checkboxMaxSelections) return;
+                          setShowOtherInput(true);
+                        } else {
+                          const next = stripActiveOther(checkboxSelectedValues);
+                          activeCheckboxOtherRef.current = null;
+                          setShowOtherInput(false);
+                          setOtherValue('');
+                          if (next.length !== checkboxSelectedValues.length) {
+                            onChange(next);
+                          }
+                        }
+                      }}
+                    />
+                    <Label
+                      htmlFor={`${field.id}-other`}
+                      className={`font-normal cursor-pointer ${isOtherDisabled && !isOtherChecked ? 'text-slate-400' : ''}`}
+                    >
+                      Other
+                    </Label>
+                  </div>
+                  {isOtherChecked && (
+                    <Input
+                      type="text"
+                      value={otherValue}
+                      disabled={isFieldDisabled}
+                      onChange={(e) => {
+                        if (isFieldDisabled) return;
+                        const nextText = e.target.value;
+                        setOtherValue(nextText);
+                        const baseSelected = stripActiveOther(checkboxSelectedValues);
+                        if (nextText.trim() !== '') {
+                          if (checkboxHasMax && baseSelected.length >= checkboxMaxSelections && !baseSelected.includes(nextText)) {
+                            return;
+                          }
+                          if (baseSelected.includes(nextText)) {
+                            activeCheckboxOtherRef.current = null;
+                            onChange(baseSelected);
+                          } else {
+                            activeCheckboxOtherRef.current = nextText;
+                            onChange([...baseSelected, nextText]);
+                          }
+                        } else {
+                          activeCheckboxOtherRef.current = null;
+                          onChange(baseSelected);
+                        }
+                      }}
+                      placeholder="Please specify..."
+                      className="mt-2"
+                    />
+                  )}
+                </div>
+              )}
             </div>
           </div>
         );
+      }
 
       case 'file':
         return (
