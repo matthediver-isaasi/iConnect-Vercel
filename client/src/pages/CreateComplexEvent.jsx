@@ -1172,6 +1172,9 @@ export default function CreateComplexEvent() {
         const schedulerError = scheduling?.schedulerError || scheduling?.error;
         if (failures.length > 0 || schedulerError) {
           toast.error(`Saved, but ${formatSchedulingFailures({ schedulingFailures: failures, error: schedulerError })}`);
+        } else if (scheduling?.bookingsScheduled > 0) {
+          const extra = skipped.length > 0 ? ` (${formatSkippedSummary(skipped)})` : '';
+          toast.success(`Email configurations saved — scheduled for ${scheduling.bookingsScheduled} booking(s)${extra}`);
         } else if (skipped.length > 0) {
           toast.success(`Email configurations saved (${formatSkippedSummary(skipped)})`);
         } else {

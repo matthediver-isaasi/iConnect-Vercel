@@ -4,6 +4,57 @@ import { resolveEventEmailSurvey, usesEventSurvey } from '../_lib/campaignEventS
 import { validateFollowUpConfig } from '../_lib/eventFollowUpTargets.js';
 import { eventEmailAudienceError, normalizeEventEmailAudience } from '../../shared/eventEmailAudience.js';
 import { loadEventEmailTickets } from '../_lib/eventEmailAudience.js';
+import { scheduleEventFollowUps } from '../_lib/eventFollowUps.js';
+import { scheduleReminderEmails, scheduleComplexEventReminderEmails } from '../_lib/scheduleReminders.js';
+
+const FOLLOW_UP_SCHEDULE_FIELDS = [
+  'is_enabled', 'follow_up_scope', 'follow_up_delay', 'follow_up_unit',
+  'ticket_audience', 'event_survey_assignment_id', 'subject', 'body', 'cc',
+];
+const REMINDER_SCHEDULE_FIELDS = [
+  'is_enabled', 'timing_type', 'custom_hours_before', 'custom_unit', 'custom_send_at',
+  'ticket_audience', 'event_survey_assignment_id', 'subject', 'body', 'cc',
+];
+
+function normalizeComparableField(row, field) {
+  const val = row?.[field];
+  if (field === 'ticket_audience') return normalizeEventEmailAudience(val);
+  if (field === 'cc') return typeof val === 'string' ? val.split(',').map(s => s.trim()).filter(Boolean).join(', ') : '';
+  if (field === 'is_enabled') return val !== false;
+  return val ?? null;
+}
+
+function fieldChanged(prev, next, fields) {
+  return fields.some(field => JSON.stringify(normalizeComparableField(prev, field)) !== JSON.stringify(normalizeComparableField(next, field)));
+}
+
+function detectScheduledEmailChanges(existingEmails, savedEmails, idsToDelete) {
+  const prevById = new Map((existingEmails || []).map(row => [row.id, row]));
+  const deletedSet = new Set(idsToDelete || []);
+  let followUpChanged = false;
+  let reminderChanged = false;
+
+  for (const id of deletedSet) {
+    const prev = prevById.get(id);
+    if (prev?.email_type === 'follow_up') followUpChanged = true;
+    if (prev?.email_type === 'reminder') reminderChanged = true;
+  }
+
+  for (const saved of savedEmails || []) {
+    const prev = prevById.get(saved.id);
+    if (saved.email_type === 'follow_up') {
+      if (!prev || prev.email_type !== 'follow_up' || fieldChanged(prev, saved, FOLLOW_UP_SCHEDULE_FIELDS)) {
+        followUpChanged = true;
+      }
+    } else if (saved.email_type === 'reminder') {
+      if (!prev || prev.email_type !== 'reminder' || fieldChanged(prev, saved, REMINDER_SCHEDULE_FIELDS)) {
+        reminderChanged = true;
+      }
+    }
+  }
+
+  return { followUpChanged, reminderChanged };
+}
 
 export default async function handler(req, res) {
   if (!supabase) {
@@ -96,7 +147,7 @@ export default async function handler(req, res) {
 
       const { data: existingEmails, error: fetchError } = await supabase
         .from('event_email')
-        .select('id')
+        .select('*')
         .eq('event_id', eventId);
 
       if (fetchError) {
@@ -212,17 +263,56 @@ export default async function handler(req, res) {
         });
       }
 
-      // Saving is configuration-only. Never enqueue or reset deliveries here.
-      // Keep the response shape compatible with both event editors.
+      // Auto-queue eligible future targets when follow-up or reminder settings
+      // are created, deleted, or modified. Existing sent/failed rows are never
+      // reset, and confirmation-only edits never trigger rescheduling.
+      const { followUpChanged, reminderChanged } = detectScheduledEmailChanges(existingEmails, savedEmails, idsToDelete);
+      let requeued = 0;
+      let bookingsScheduled = 0;
+      let bookingsConsidered = 0;
+      let preserved = 0;
+      let cancelled = 0;
+      const schedulingFailures = [];
+      const skipped = [];
+      const schedulerErrors = [];
+
+      if (followUpChanged) {
+        const followUps = await scheduleEventFollowUps(supabase, eventId);
+        requeued += followUps.requeued || 0;
+        bookingsScheduled = Math.max(bookingsScheduled, followUps.bookingsScheduled || 0);
+        bookingsConsidered = Math.max(bookingsConsidered, followUps.bookingsConsidered || 0);
+        preserved += followUps.preserved || 0;
+        cancelled += followUps.cancelled || 0;
+        if (Array.isArray(followUps.schedulingFailures)) schedulingFailures.push(...followUps.schedulingFailures);
+        if (Array.isArray(followUps.skipped)) skipped.push(...followUps.skipped);
+        if (followUps.error) schedulerErrors.push(followUps.error);
+      }
+
+      if (reminderChanged) {
+        const reminders = eventTable === 'complex_event'
+          ? await scheduleComplexEventReminderEmails(eventId)
+          : await scheduleReminderEmails(eventId);
+        requeued += reminders.requeued || 0;
+        bookingsScheduled = Math.max(bookingsScheduled, reminders.bookingsScheduled || 0);
+        bookingsConsidered = Math.max(bookingsConsidered, reminders.bookingsConsidered || 0);
+        preserved += reminders.preserved || 0;
+        cancelled += reminders.cancelled || 0;
+        if (Array.isArray(reminders.schedulingFailures)) schedulingFailures.push(...reminders.schedulingFailures);
+        if (Array.isArray(reminders.skipped)) skipped.push(...reminders.skipped);
+        if (reminders.error) schedulerErrors.push(reminders.error);
+      }
+
       return res.status(200).json({
         savedEmails,
         errors: [],
-        requeued: 0,
-        bookingsScheduled: 0,
-        bookingsConsidered: 0,
-        schedulingFailures: [],
-        skipped: [],
-        schedulerError: null,
+        requeued,
+        bookingsScheduled,
+        bookingsConsidered,
+        preserved,
+        cancelled,
+        schedulingFailures,
+        skipped,
+        schedulerError: schedulerErrors.length ? schedulerErrors.join('; ') : null,
       });
     } catch (err) {
       console.error('[event-emails] Error:', err);

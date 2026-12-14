@@ -2,7 +2,7 @@ import { useState, useRef, useEffect } from "react";
 import { normalizeEventEmailAudience, eventEmailAudienceError, emailAudienceTicketId } from "../../../../shared/eventEmailAudience.js";
 import EmailPreviewAttendees from "./EmailPreviewAttendees";
 import EventEmailTemplatePicker from "./EventEmailTemplatePicker";
-import { useEventEmailDeliveryStats, EventEmailDeliveryStatsRow, EventEmailRecipientsDialog } from "./EventEmailDeliveryStats";
+import { useEventEmailDeliveryStats, EventEmailDeliveryStatsRow, EventEmailQueueStatusBadge, EventEmailRecipientsDialog } from "./EventEmailDeliveryStats";
 import { readEventEmailSaveResponse } from "./eventEmailSaveResponse.js";
 import { base44 } from "@/api/base44Client";
 import { findFormLinksMissingBookingId } from "../../lib/eventEmailFormLinkWarnings.js";
@@ -153,6 +153,9 @@ export const putEventEmails = async (eventId, emails, isComplexEvent = false) =>
     ),
   });
   const result = await readEventEmailSaveResponse(response);
+  if (response.ok && typeof window !== "undefined") {
+    window.dispatchEvent(new CustomEvent("event-emails-updated", { detail: { eventId } }));
+  }
   return { response, result };
 };
 
@@ -221,12 +224,13 @@ export default function EventEmailSettingsEditor({
   eventId = null,
   tickets = [],
   ticketsLoading = false,
+  statsRefreshKey = 0,
 }) {
   const [codeViewMode, setCodeViewMode] = useState({});
   // Preview modal state: null | { emailId, loading, error, subject, html }
   const [preview, setPreview] = useState(null);
   const previewRequest = useRef(0);
-  const deliveryStats = useEventEmailDeliveryStats(eventId);
+  const deliveryStats = useEventEmailDeliveryStats(eventId, statsRefreshKey);
   const [recipientsEmail, setRecipientsEmail] = useState(null);
   const currentEventId = useRef(eventId);
   currentEventId.current = eventId;
@@ -359,6 +363,7 @@ export default function EventEmailSettingsEditor({
                   {email.is_enabled ? "Enabled" : "Disabled"}
                 </span>
               </div>
+              <EventEmailQueueStatusBadge email={email} eventId={eventId} statsState={deliveryStats} />
             </div>
             <div className="flex items-center gap-1">
               {eventId && (
@@ -487,7 +492,7 @@ export default function EventEmailSettingsEditor({
                   <p>After-day timing is anchored to the end of the final programme session for that start day, regardless of the attendee's ticket entitlement. Overnight sessions belong to their start day in the event timezone, even if they end the next day.</p>
                   <p>A continuous date range is not split into daily targets. For after-day emails, add separately timed daily programme entries.</p>
                 </>}
-                <p>Saving only stores settings; it never schedules emails. After saving, use Re-queue reminders and follow-ups for existing bookings.</p>
+                <p>Saving automatically queues future targets for existing confirmed bookings without resetting already-sent emails. Use Re-queue reminders and follow-ups if event dates change or bookings are imported later.</p>
               </div>
             </div>
           )}

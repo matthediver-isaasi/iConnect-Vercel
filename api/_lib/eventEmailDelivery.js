@@ -106,10 +106,75 @@ export function displayStatus(row) {
   return 'sending';
 }
 
+async function loadEventEmailQueueSummary(db, eventId) {
+  try {
+    const emailRowsRes = await db.from('event_email').select('id').eq('event_id', eventId);
+    if (emailRowsRes?.error) return { confirmedBookings: null, queue: {} };
+    const emailIds = (emailRowsRes?.data || []).map(r => r.id).filter(Boolean);
+
+    let confirmedBookings = 0;
+    const bookingTables = ['booking', 'complex_event_booking'];
+    for (const table of bookingTables) {
+      const q = db.from(table).select('id', { count: 'exact', head: true }).eq('event_id', eventId).eq('status', 'confirmed');
+      const res = await q;
+      if (!res?.error && typeof res?.count === 'number') confirmedBookings += res.count;
+    }
+
+    const queue = {};
+    if (!emailIds.length) return { confirmedBookings, queue };
+
+    const PAGE = 1000;
+    const pendingBookingSets = new Map();
+    const sentBookingSets = new Map();
+    for (let from = 0; ; from += PAGE) {
+      const { data, error } = await db
+        .from('scheduled_email')
+        .select('event_email_id, booking_id, status')
+        .in('event_email_id', emailIds)
+        .order('id', { ascending: true })
+        .range(from, from + PAGE - 1);
+      if (error || !Array.isArray(data)) break;
+      for (const row of data) {
+        const key = row.event_email_id;
+        if (!key) continue;
+        if (!queue[key]) {
+          queue[key] = { pending: 0, sent: 0, failed: 0, cancelled: 0, pendingBookings: 0, sentBookings: 0 };
+        }
+        if (row.status === 'pending') {
+          queue[key].pending += 1;
+          if (row.booking_id) {
+            if (!pendingBookingSets.has(key)) pendingBookingSets.set(key, new Set());
+            pendingBookingSets.get(key).add(row.booking_id);
+          }
+        } else if (row.status === 'sent') {
+          queue[key].sent += 1;
+          if (row.booking_id) {
+            if (!sentBookingSets.has(key)) sentBookingSets.set(key, new Set());
+            sentBookingSets.get(key).add(row.booking_id);
+          }
+        } else if (row.status === 'failed') {
+          queue[key].failed += 1;
+        } else if (row.status === 'cancelled') {
+          queue[key].cancelled += 1;
+        }
+      }
+      if (data.length < PAGE) break;
+    }
+    for (const [key, entry] of Object.entries(queue)) {
+      entry.pendingBookings = pendingBookingSets.get(key)?.size || 0;
+      entry.sentBookings = sentBookingSets.get(key)?.size || 0;
+    }
+    return { confirmedBookings, queue };
+  } catch {
+    return { confirmedBookings: null, queue: {} };
+  }
+}
+
 export async function loadEventEmailStats(db, tenantId, eventId) {
-  const [{ data, error }, tracking] = await Promise.all([
+  const [{ data, error }, tracking, queueSummary] = await Promise.all([
     db.rpc('event_email_delivery_stats', { p_tenant_id: tenantId, p_event_id: eventId }),
     db.from('event_email_delivery_tracking').select('started_at').maybeSingle(),
+    loadEventEmailQueueSummary(db, eventId),
   ]);
   if (error) throw error;
   if (tracking?.error) throw tracking.error;
@@ -127,7 +192,12 @@ export async function loadEventEmailStats(db, tenantId, eventId) {
       lastSentAt: row.last_sent_at || null,
     };
   }
-  return { trackingStartedAt: tracking?.data?.started_at || null, emails };
+  return {
+    trackingStartedAt: tracking?.data?.started_at || null,
+    confirmedBookings: queueSummary.confirmedBookings,
+    emails,
+    queue: queueSummary.queue,
+  };
 }
 
 // Admin resend eligibility. Only failed rows may be resent, and only while no

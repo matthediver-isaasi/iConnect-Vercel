@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Loader2 } from "lucide-react";
+import { Badge } from "@/components/ui/badge";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription,
@@ -22,11 +23,19 @@ const formatDate = (value) => (value ? new Date(value).toLocaleDateString(undefi
 const formatDateTime = (value) => (value ? new Date(value).toLocaleString(undefined, { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" }) : "—");
 
 // Loads per-email-setting counts for one event. Read-only: never sends.
-export function useEventEmailDeliveryStats(eventId) {
+export function useEventEmailDeliveryStats(eventId, refreshKey = 0) {
   const [state, setState] = useState({ loading: false, error: null, data: null });
   const [reloadKey, setReloadKey] = useState(0);
   const request = useRef(0);
   const reload = useCallback(() => setReloadKey(k => k + 1), []);
+  useEffect(() => {
+    if (!eventId || typeof window === "undefined") return undefined;
+    const onUpdated = (e) => {
+      if (!e?.detail?.eventId || e.detail.eventId === eventId) setReloadKey(k => k + 1);
+    };
+    window.addEventListener("event-emails-updated", onUpdated);
+    return () => window.removeEventListener("event-emails-updated", onUpdated);
+  }, [eventId]);
   useEffect(() => {
     const id = ++request.current;
     if (!eventId) { setState({ loading: false, error: null, data: null }); return undefined; }
@@ -40,8 +49,55 @@ export function useEventEmailDeliveryStats(eventId) {
       })
       .catch((err) => { if (id === request.current) setState({ loading: false, error: err.message || "Network error", data: null }); });
     return () => { request.current++; };
-  }, [eventId, reloadKey]);
+  }, [eventId, reloadKey, refreshKey]);
   return { ...state, reload };
+}
+
+export function EventEmailQueueStatusBadge({ email, eventId, statsState }) {
+  if (!eventId || email.isNew) return null;
+  if (email.email_type !== "follow_up" && email.email_type !== "reminder") return null;
+  const confirmed = statsState?.data?.confirmedBookings;
+  if (typeof confirmed !== "number") return null;
+
+  const q = statsState?.data?.queue?.[email.id] || { pending: 0, sent: 0, failed: 0, cancelled: 0, pendingBookings: 0, sentBookings: 0 };
+  const pendingCount = q.pendingBookings || q.pending || 0;
+  const sentCount = q.sentBookings || q.sent || 0;
+  const testId = `email-queue-status-${email.id}`;
+
+  if (pendingCount > 0) {
+    return (
+      <Badge variant="outline" className="bg-sky-100 text-sky-800 border-sky-300 text-xs font-medium" data-testid={testId}>
+        {pendingCount} / {confirmed} confirmed queued{sentCount > 0 ? ` · ${sentCount} sent` : ""}
+      </Badge>
+    );
+  }
+  if (sentCount > 0) {
+    const unqueued = Math.max(0, confirmed - sentCount);
+    return (
+      <Badge variant="outline" className="bg-emerald-100 text-emerald-800 border-emerald-300 text-xs font-medium" data-testid={testId}>
+        {sentCount} / {confirmed} confirmed sent{unqueued > 0 && email.is_enabled ? ` · ${unqueued} not queued` : ""}
+      </Badge>
+    );
+  }
+  if (!email.is_enabled) {
+    return (
+      <Badge variant="outline" className="bg-slate-100 text-slate-600 border-slate-300 text-xs font-medium" data-testid={testId}>
+        Disabled — not queued
+      </Badge>
+    );
+  }
+  if (confirmed > 0) {
+    return (
+      <Badge variant="outline" className="bg-amber-100 text-amber-900 border-amber-400 text-xs font-medium" data-testid={testId}>
+        0 / {confirmed} confirmed queued — not scheduled
+      </Badge>
+    );
+  }
+  return (
+    <Badge variant="outline" className="bg-slate-100 text-slate-600 border-slate-300 text-xs font-medium" data-testid={testId}>
+      No confirmed bookings yet
+    </Badge>
+  );
 }
 
 export function EventEmailDeliveryStatsRow({ email, eventId, statsState, onShowRecipients }) {
