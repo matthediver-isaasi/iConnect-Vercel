@@ -7,7 +7,7 @@ import { readCampaignTimings } from '../_lib/campaignTimings.js';
 import { validateCampaignInboxOption } from '../_lib/campaignInboxOption.js';
 import { getCampaign, updateCampaign, confirmCampaignCategoryReconfiguration, deleteCampaign, duplicateCampaign, cancelCampaign, pauseCampaign, resumeCampaign, getCampaignStats, getClickHeatmapData, getCampaignRecipients } from '../_lib/campaignService.js';
 import { recoverUnsubmittedCampaignClaims, finalizeCampaignDelivery } from '../_lib/campaignClaimJournal.js';
-import { recoverCampaignAcceptance, markVerifiedUnacceptedProcessingFailed } from '../_lib/campaignAcceptanceRecovery.js';
+import { recoverCampaignAcceptance, markVerifiedUnacceptedProcessingFailed, countVerifiedUnacceptedProcessing } from '../_lib/campaignAcceptanceRecovery.js';
 import { fetchMailgunEvents } from '../_lib/mailgunEventSync.js';
 
 export default async function handler(req, res) {
@@ -144,33 +144,55 @@ export default async function handler(req, res) {
         if (!emailDomain) return res.status(400).json({ error: 'No email domain configured for this tenant' });
 
         const unsubmittedRecovered = await recoverUnsubmittedCampaignClaims(supabase, campaign.id);
-        const acceptance = await recoverCampaignAcceptance(
-          supabase,
-          campaign,
-          emailDomain,
-          fetchMailgunEvents,
-          started + 40_000,
-          { detailed: true },
-        );
+        let checked = 0;
+        let mailgunConfirmed = 0;
+        let batchIncomplete = false;
+        const reconcileDeadline = started + 40_000;
+        // campaign_acceptance_candidates returns up to 100 rows per RPC call;
+        // loop until either all candidates are checked or our 40s budget ends.
+        while (Date.now() + 6000 < reconcileDeadline) {
+          const acceptance = await recoverCampaignAcceptance(
+            supabase,
+            campaign,
+            emailDomain,
+            fetchMailgunEvents,
+            reconcileDeadline,
+            { detailed: true },
+          );
+          checked += acceptance.checked || 0;
+          mailgunConfirmed += acceptance.recovered || 0;
+          if (acceptance.batchIncomplete) {
+            batchIncomplete = true;
+            break;
+          }
+          if ((acceptance.checked || 0) < 100) break;
+        }
         const markedFailed = req.body?.markUnacceptedFailed === true
           ? await markVerifiedUnacceptedProcessingFailed(supabase, campaign.id)
           : 0;
         await finalizeCampaignDelivery(supabase, campaign.id, tenantId);
-        const { count: remainingProcessing, error: remErr } = await supabase
-          .from('email_campaign_recipient')
-          .select('id', { count: 'exact', head: true })
-          .eq('campaign_id', campaign.id)
-          .eq('status', 'processing');
+        const [{ count: remainingProcessing, error: remErr }, verifiedUnacceptedCount] = await Promise.all([
+          supabase
+            .from('email_campaign_recipient')
+            .select('id', { count: 'exact', head: true })
+            .eq('campaign_id', campaign.id)
+            .eq('status', 'processing'),
+          countVerifiedUnacceptedProcessing(supabase, campaign.id),
+        ]);
         if (remErr) throw remErr;
+        const remaining = remainingProcessing || 0;
+        const remainingUnchecked = Math.max(0, remaining - verifiedUnacceptedCount);
 
         return res.json({
           success: true,
           unsubmittedRecovered,
-          checked: acceptance.checked || 0,
-          mailgunConfirmed: acceptance.recovered || 0,
+          checked,
+          mailgunConfirmed,
           markedFailed,
-          remainingProcessing: remainingProcessing || 0,
-          batchIncomplete: Boolean(acceptance.batchIncomplete),
+          remainingProcessing: remaining,
+          verifiedUnacceptedCount,
+          remainingUnchecked,
+          batchIncomplete: batchIncomplete || remainingUnchecked > 0,
         });
       } catch (err) {
         console.error('[api/email-campaigns] Reconcile error:', err);

@@ -56,7 +56,12 @@ export async function recoverCampaignAcceptance(db, campaign, domain, fetchEvent
 const ACCEPTANCE_CONCURRENCY = 5;
 const UNACCEPTED_FAIL_MIN_AGE_MS = 15 * 60 * 1000;
 
-export async function markVerifiedUnacceptedProcessingFailed(db, campaignId, { minAgeMs = UNACCEPTED_FAIL_MIN_AGE_MS, now = Date.now() } = {}) {
+export async function countVerifiedUnacceptedProcessing(db, campaignId, { minAgeMs = UNACCEPTED_FAIL_MIN_AGE_MS, now = Date.now() } = {}) {
+  const toFail = await selectVerifiedUnacceptedProcessingIds(db, campaignId, { minAgeMs, now });
+  return toFail.length;
+}
+
+async function selectVerifiedUnacceptedProcessingIds(db, campaignId, { minAgeMs = UNACCEPTED_FAIL_MIN_AGE_MS, now = Date.now() } = {}) {
   const cutoffIso = new Date(now - minAgeMs).toISOString();
   const { data: processingRows, error: procErr } = await db
     .from('email_campaign_recipient')
@@ -65,33 +70,39 @@ export async function markVerifiedUnacceptedProcessingFailed(db, campaignId, { m
     .eq('status', 'processing')
     .is('sent_at', null)
     .is('mailgun_message_id', null)
-    .limit(500);
+    .limit(1000);
   if (procErr) throw procErr;
   const candidateIds = (processingRows || []).map(r => r.id);
-  if (!candidateIds.length) return 0;
+  if (!candidateIds.length) return [];
 
-  // Only fail rows that were explicitly checked against Mailgun with no evidence
-  // and whose claim is older than minAgeMs (never touch active in-flight sends).
-  const [{ data: checks, error: checkErr }, { data: claims, error: claimErr }] = await Promise.all([
-    db.from('campaign_acceptance_check')
-      .select('recipient_id, checked_at, provider_evidence')
-      .in('recipient_id', candidateIds),
-    db.from('campaign_batch_claim')
-      .select('recipient_id, claimed_at')
-      .eq('campaign_id', campaignId)
-      .is('released_at', null)
-      .in('recipient_id', candidateIds),
-  ]);
-  if (checkErr) throw checkErr;
-  if (claimErr) throw claimErr;
+  const checkedNoEvidence = new Set();
+  const freshClaimIds = new Set();
+  for (let i = 0; i < candidateIds.length; i += 200) {
+    const slice = candidateIds.slice(i, i + 200);
+    const [{ data: checks, error: checkErr }, { data: claims, error: claimErr }] = await Promise.all([
+      db.from('campaign_acceptance_check')
+        .select('recipient_id, checked_at, provider_evidence')
+        .in('recipient_id', slice),
+      db.from('campaign_batch_claim')
+        .select('recipient_id, claimed_at')
+        .eq('campaign_id', campaignId)
+        .is('released_at', null)
+        .in('recipient_id', slice),
+    ]);
+    if (checkErr) throw checkErr;
+    if (claimErr) throw claimErr;
+    for (const c of checks || []) {
+      if (c.checked_at && !c.provider_evidence) checkedNoEvidence.add(c.recipient_id);
+    }
+    for (const c of claims || []) {
+      if (c.claimed_at && c.claimed_at >= cutoffIso) freshClaimIds.add(c.recipient_id);
+    }
+  }
+  return candidateIds.filter(id => checkedNoEvidence.has(id) && !freshClaimIds.has(id));
+}
 
-  const checkedNoEvidence = new Set(
-    (checks || []).filter(c => c.checked_at && !c.provider_evidence).map(c => c.recipient_id)
-  );
-  const freshClaimIds = new Set(
-    (claims || []).filter(c => c.claimed_at && c.claimed_at >= cutoffIso).map(c => c.recipient_id)
-  );
-  const toFail = candidateIds.filter(id => checkedNoEvidence.has(id) && !freshClaimIds.has(id));
+export async function markVerifiedUnacceptedProcessingFailed(db, campaignId, { minAgeMs = UNACCEPTED_FAIL_MIN_AGE_MS, now = Date.now() } = {}) {
+  const toFail = await selectVerifiedUnacceptedProcessingIds(db, campaignId, { minAgeMs, now });
   if (!toFail.length) return 0;
 
   let markedFailed = 0;

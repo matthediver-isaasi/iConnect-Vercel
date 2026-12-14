@@ -86,7 +86,7 @@ export default function CampaignTimingDialog({ campaign, open, onOpenChange, onI
                 {reconciling ? <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" /> : <RefreshCw className="mr-1.5 h-3.5 w-3.5" />}
                 Reconcile with Mailgun
               </Button>
-              {reconcileResult && reconcileResult.remainingProcessing > 0 && !reconcileResult.batchIncomplete && (
+              {reconcileResult && (reconcileResult.verifiedUnacceptedCount ?? 0) > 0 && (
                 <Button
                   type="button"
                   size="sm"
@@ -96,7 +96,7 @@ export default function CampaignTimingDialog({ campaign, open, onOpenChange, onI
                   onClick={() => runReconcile(true)}
                   data-testid="button-mark-unaccepted-failed"
                 >
-                  Mark {reconcileResult.remainingProcessing} unaccepted as failed &amp; finalize
+                  Mark {reconcileResult.verifiedUnacceptedCount} verified-unaccepted as failed &amp; finalize
                 </Button>
               )}
             </div>
@@ -109,7 +109,9 @@ export default function CampaignTimingDialog({ campaign, open, onOpenChange, onI
                 {reconcileResult.unsubmittedRecovered > 0 ? `, ${reconcileResult.unsubmittedRecovered} unsubmitted re-queued` : ''}
                 {reconcileResult.markedFailed > 0 ? `, ${reconcileResult.markedFailed} marked failed` : ''}
                 {`, ${reconcileResult.remainingProcessing} still in processing`}
-                {reconcileResult.batchIncomplete ? ' (run again to check the next batch).' : '.'}
+                {reconcileResult.remainingUnchecked > 0
+                  ? ` (${reconcileResult.remainingUnchecked} still unchecked — click Reconcile with Mailgun again).`
+                  : '.'}
               </p>
             )}
           </div>

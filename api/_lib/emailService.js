@@ -288,14 +288,16 @@ export async function sendPreparedCampaignBatch(campaignId, messages, deadline, 
   let envelope;
   try { envelope = buildBulkEnvelope(campaignId, messages); }
   catch { return { success: false, notSubmitted: true, incompatible: true }; }
-  if (deadline != null && deadline - Date.now() < 8000) {
+  // Require enough budget for provenance + claim submit + Mailgun HTTP call
+  // BEFORE stamping submission_started_at, so we never stamp a batch and then
+  // abort before calling Mailgun (which strands rows in processing forever).
+  if (deadline != null && deadline - Date.now() < 15000) {
     return { success: false, notSubmitted: true };
   }
   try {
     const client = dependencies.client || getMailgunClient(5000);
     if (!client) return { success: false, notSubmitted: true };
     await beforeMailgunSubmission(dependencies, envelope.messageData);
-    if (deadline != null && deadline - Date.now() < 8000) return { success: false, notSubmitted: true };
     const response = await deliverMailgunMessage(client, envelope.domain, envelope.messageData);
     if (!response?.id) return { success: false, ambiguousEffect: true };
     return { success: true, messageId: response.id.replace(/^<|>$/g, '') };

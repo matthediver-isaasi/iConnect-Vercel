@@ -1,33 +1,44 @@
 import { campaignReconciliationAlert, STALE_CLAIM_THRESHOLD_MS } from '../../shared/campaignDeliverySummary.js';
 
-async function readStaleClaimMeta(db, campaignId, now) {
+async function readStaleClaimMeta(db, campaignId, processing, now) {
   try {
+    // Only inspect claims whose recipient is ACTUALLY still in status='processing'
+    // (sent recipients retain unreleased submission_started_at claims by design).
     const activeRes = await db
       .from('campaign_batch_claim')
-      .select('*', { count: 'exact', head: true })
+      .select('recipient_id, email_campaign_recipient!inner(id)', { count: 'exact', head: true })
       .eq('campaign_id', campaignId)
-      .is('released_at', null);
+      .is('released_at', null)
+      .eq('email_campaign_recipient.status', 'processing');
     if (activeRes?.error || !activeRes?.count) return null;
 
     const cutoffIso = new Date(now - STALE_CLAIM_THRESHOLD_MS).toISOString();
-    const [staleRes, oldestRes] = await Promise.all([
-      db.from('campaign_batch_claim')
-        .select('*', { count: 'exact', head: true })
+    const staleRes = await db
+      .from('campaign_batch_claim')
+      .select('recipient_id, email_campaign_recipient!inner(id)', { count: 'exact', head: true })
+      .eq('campaign_id', campaignId)
+      .is('released_at', null)
+      .eq('email_campaign_recipient.status', 'processing')
+      .lt('claimed_at', cutoffIso);
+    if (staleRes?.error) return null;
+
+    let oldestClaimedAt = null;
+    if ((staleRes.count || 0) > 0) {
+      const oldestRes = await db
+        .from('campaign_batch_claim')
+        .select('claimed_at, email_campaign_recipient!inner(id)')
         .eq('campaign_id', campaignId)
         .is('released_at', null)
-        .lt('claimed_at', cutoffIso),
-      db.from('campaign_batch_claim')
-        .select('claimed_at')
-        .eq('campaign_id', campaignId)
-        .is('released_at', null)
+        .eq('email_campaign_recipient.status', 'processing')
         .order('claimed_at', { ascending: true })
         .limit(1)
-        .maybeSingle(),
-    ]);
-    if (staleRes?.error) return null;
+        .maybeSingle();
+      oldestClaimedAt = oldestRes?.data?.claimed_at || null;
+    }
+
     return {
-      staleClaimCount: staleRes.count || 0,
-      oldestClaimedAt: oldestRes?.data?.claimed_at || null,
+      staleClaimCount: Math.min(staleRes.count || 0, processing),
+      oldestClaimedAt,
     };
   } catch {
     return null;
@@ -55,7 +66,7 @@ export async function readCampaignDeliverySummary(db, campaign, now = Date.now()
     .or('sent_at.not.is.null,mailgun_message_id.not.is.null'));
   const inboxOnly = campaign.deliver_to_inbox_when_opted_out === true
     ? await count(q => q.not('inbox_published_at', 'is', null)) : 0;
-  const claimMeta = processing > 0 ? await readStaleClaimMeta(db, campaign.id, now) : null;
+  const claimMeta = processing > 0 ? await readStaleClaimMeta(db, campaign.id, processing, now) : null;
   return {
     inboxOnly,
     sent: sent + unsubscribedAfterSend,
