@@ -134,6 +134,52 @@ export async function markVerifiedUnacceptedProcessingFailed(db, campaignId, { m
   return markedFailed;
 }
 
+export async function requeueVerifiedUnacceptedProcessing(db, campaign, { minAgeMs = UNACCEPTED_FAIL_MIN_AGE_MS, now = Date.now() } = {}) {
+  if (!campaign?.id) throw new Error('Campaign is required');
+  if (campaign.archived_at) {
+    return { success: false, statusCode: 409, error: 'Archived campaigns cannot re-queue recipients.' };
+  }
+  const toRequeue = await selectVerifiedUnacceptedProcessingIds(db, campaign.id, { minAgeMs, now });
+  if (!toRequeue.length) return { success: true, requeued: 0, status: campaign.status };
+
+  const nowIso = new Date(now).toISOString();
+  let requeued = 0;
+  for (let i = 0; i < toRequeue.length; i += 100) {
+    const batch = toRequeue.slice(i, i + 100);
+    const { data: updated, error: updErr } = await db
+      .from('email_campaign_recipient')
+      .update({ status: 'pending', error_message: null })
+      .eq('campaign_id', campaign.id)
+      .eq('status', 'processing')
+      .is('sent_at', null)
+      .is('mailgun_message_id', null)
+      .in('id', batch)
+      .select('id');
+    if (updErr) throw updErr;
+    requeued += updated?.length || 0;
+
+    const { error: relErr } = await db
+      .from('campaign_batch_claim')
+      .update({ released_at: nowIso })
+      .eq('campaign_id', campaign.id)
+      .is('released_at', null)
+      .in('recipient_id', batch);
+    if (relErr) throw relErr;
+  }
+
+  let nextStatus = campaign.status;
+  if (requeued > 0 && campaign.status !== 'sending') {
+    const { error: campErr } = await db
+      .from('email_campaign')
+      .update({ status: 'sending', completed_at: null, updated_at: nowIso })
+      .eq('id', campaign.id)
+      .eq('tenant_id', campaign.tenant_id);
+    if (campErr) throw campErr;
+    nextStatus = 'sending';
+  }
+  return { success: true, requeued, status: nextStatus };
+}
+
 const RETRYABLE_CAMPAIGN_STATUSES = new Set(['sent', 'failed', 'sending', 'paused']);
 
 export async function retryFailedCampaignRecipients(db, campaign, { now = Date.now() } = {}) {
