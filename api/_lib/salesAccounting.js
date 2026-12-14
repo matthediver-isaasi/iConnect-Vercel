@@ -327,6 +327,29 @@ async function resolveCustomer(db, provider, tenantId, actor, customer, command)
   }
 }
 
+const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
+
+export function resolveSalesInvoiceDates(version, now = new Date()) {
+  const rawIssue = version?.issue_date ? String(version.issue_date).slice(0, 10) : '';
+  const issueDate = ISO_DATE.test(rawIssue) && Number.isFinite(Date.parse(`${rawIssue}T00:00:00Z`))
+    ? rawIssue
+    : now.toISOString().slice(0, 10);
+  const terms = String(version?.payment_terms || '').trim();
+  let days = 30;
+  if (/\b(due\s+on\s+receipt|on\s+receipt|upon\s+receipt|immediate)\b/i.test(terms)) {
+    days = 0;
+  } else {
+    const match = terms.match(/\b(?:net\s*)?(\d+)\s*(?:days?)?\b/i);
+    if (match) {
+      const parsed = Number(match[1]);
+      if (Number.isSafeInteger(parsed) && parsed >= 0 && parsed <= 36500) days = parsed;
+    }
+  }
+  const due = new Date(`${issueDate}T00:00:00Z`);
+  due.setUTCDate(due.getUTCDate() + days);
+  return { issueDate, dueDate: due.toISOString().slice(0, 10) };
+}
+
 export async function buildInvoice(db, tenantId, sale, version, lines, providerName, customerId) {
   if (!validateCurrency(version.currency)) throw new SalesHttpError(422, 'Accepted quote currency is invalid');
   if (!lines.length) throw new SalesHttpError(422, 'Accepted quote has no invoice lines');
@@ -394,8 +417,10 @@ export async function buildInvoice(db, tenantId, sale, version, lines, providerN
   }
   if (providerName === 'quickbooks') itemId = String(setting.setting_value);
   else accountCode = String(setting?.setting_value || '200');
+  const { issueDate, dueDate } = resolveSalesInvoiceDates(version);
   return {
     customerId, currency: version.currency,
+    issueDate, dueDate,
     netMinor: Number(version.net_minor), taxMinor: Number(version.tax_minor),
     grossMinor: Number(version.gross_minor),
     purchaseOrderReference: version.purchase_order_reference,
