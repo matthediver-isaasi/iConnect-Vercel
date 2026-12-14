@@ -61,7 +61,7 @@ export async function countVerifiedUnacceptedProcessing(db, campaignId, { minAge
   return toFail.length;
 }
 
-async function selectVerifiedUnacceptedProcessingIds(db, campaignId, { minAgeMs = UNACCEPTED_FAIL_MIN_AGE_MS, now = Date.now() } = {}) {
+async function selectVerifiedUnacceptedProcessingIds(db, campaignId, { minAgeMs = UNACCEPTED_FAIL_MIN_AGE_MS, maxPriorClaims = null, now = Date.now() } = {}) {
   const cutoffIso = new Date(now - minAgeMs).toISOString();
   const { data: processingRows, error: procErr } = await db
     .from('email_campaign_recipient')
@@ -77,6 +77,7 @@ async function selectVerifiedUnacceptedProcessingIds(db, campaignId, { minAgeMs 
 
   const checkedNoEvidence = new Set();
   const freshClaimIds = new Set();
+  const claimCounts = new Map();
   for (let i = 0; i < candidateIds.length; i += 200) {
     const slice = candidateIds.slice(i, i + 200);
     const [{ data: checks, error: checkErr }, { data: claims, error: claimErr }] = await Promise.all([
@@ -84,9 +85,8 @@ async function selectVerifiedUnacceptedProcessingIds(db, campaignId, { minAgeMs 
         .select('recipient_id, checked_at, provider_evidence')
         .in('recipient_id', slice),
       db.from('campaign_batch_claim')
-        .select('recipient_id, claimed_at')
+        .select('recipient_id, claimed_at, released_at')
         .eq('campaign_id', campaignId)
-        .is('released_at', null)
         .in('recipient_id', slice),
     ]);
     if (checkErr) throw checkErr;
@@ -95,10 +95,17 @@ async function selectVerifiedUnacceptedProcessingIds(db, campaignId, { minAgeMs 
       if (c.checked_at && !c.provider_evidence) checkedNoEvidence.add(c.recipient_id);
     }
     for (const c of claims || []) {
-      if (c.claimed_at && c.claimed_at >= cutoffIso) freshClaimIds.add(c.recipient_id);
+      claimCounts.set(c.recipient_id, (claimCounts.get(c.recipient_id) || 0) + 1);
+      if (!c.released_at && c.claimed_at && c.claimed_at >= cutoffIso) {
+        freshClaimIds.add(c.recipient_id);
+      }
     }
   }
-  return candidateIds.filter(id => checkedNoEvidence.has(id) && !freshClaimIds.has(id));
+  return candidateIds.filter(id => {
+    if (!checkedNoEvidence.has(id) || freshClaimIds.has(id)) return false;
+    if (typeof maxPriorClaims === 'number' && (claimCounts.get(id) || 0) > maxPriorClaims) return false;
+    return true;
+  });
 }
 
 export async function markVerifiedUnacceptedProcessingFailed(db, campaignId, { minAgeMs = UNACCEPTED_FAIL_MIN_AGE_MS, now = Date.now() } = {}) {
@@ -134,12 +141,12 @@ export async function markVerifiedUnacceptedProcessingFailed(db, campaignId, { m
   return markedFailed;
 }
 
-export async function requeueVerifiedUnacceptedProcessing(db, campaign, { minAgeMs = UNACCEPTED_FAIL_MIN_AGE_MS, now = Date.now() } = {}) {
+export async function requeueVerifiedUnacceptedProcessing(db, campaign, { minAgeMs = UNACCEPTED_FAIL_MIN_AGE_MS, maxPriorClaims = null, now = Date.now() } = {}) {
   if (!campaign?.id) throw new Error('Campaign is required');
   if (campaign.archived_at) {
     return { success: false, statusCode: 409, error: 'Archived campaigns cannot re-queue recipients.' };
   }
-  const toRequeue = await selectVerifiedUnacceptedProcessingIds(db, campaign.id, { minAgeMs, now });
+  const toRequeue = await selectVerifiedUnacceptedProcessingIds(db, campaign.id, { minAgeMs, maxPriorClaims, now });
   if (!toRequeue.length) return { success: true, requeued: 0, status: campaign.status };
 
   const nowIso = new Date(now).toISOString();

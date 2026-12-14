@@ -1,6 +1,6 @@
 import { supabase } from '../_lib/database.js';
 import { syncCampaignEvents, fetchMailgunEvents, fetchMailgunEventPage } from '../_lib/mailgunEventSync.js';
-import { recoverCampaignAcceptance } from '../_lib/campaignAcceptanceRecovery.js';
+import { recoverCampaignAcceptance, requeueVerifiedUnacceptedProcessing } from '../_lib/campaignAcceptanceRecovery.js';
 import { finalizeCampaignDelivery } from '../_lib/campaignClaimJournal.js';
 import { syncEventEmailDeliveries } from '../_lib/eventEmailDelivery.js';
 
@@ -78,9 +78,22 @@ export default async function handler(req, res) {
         if (domain) {
           try {
             const recovered=await recoverCampaignAcceptance(supabase,campaign,domain,fetchMailgunEvents,
-              Math.min(startTime+OVERALL_BUDGET_MS-2000,Date.now()+12000));
-            if (recovered && campaign.status==='sending') {
-              await finalizeCampaignDelivery(supabase,campaign.id,campaign.tenant_id);
+              Math.min(startTime+OVERALL_BUDGET_MS-2000,Date.now()+20000));
+            if (campaign.status==='sending') {
+              // Hands-off one-time auto-requeue for recipients stuck >15m that
+              // Mailgun confirmed were never accepted (capped at 1 auto-retry so
+              // it can never loop).
+              const autoRequeue = await requeueVerifiedUnacceptedProcessing(
+                supabase,
+                campaign,
+                { maxPriorClaims: 1 },
+              );
+              if (autoRequeue.requeued > 0) {
+                console.log(`[Campaign acceptance recovery] Auto-requeued ${autoRequeue.requeued} verified-unsent recipients for ${campaign.id}`);
+              }
+              if (recovered || autoRequeue.requeued > 0) {
+                await finalizeCampaignDelivery(supabase,campaign.id,campaign.tenant_id);
+              }
             }
           } catch(error) {
             totalErrors++;

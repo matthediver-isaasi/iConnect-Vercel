@@ -63,7 +63,7 @@ export default function CampaignTimingDialog({ campaign, open, onOpenChange, onI
     }
   };
 
-  const runReconcile = async (markUnacceptedFailed = false) => {
+  const runReconcile = async (options = {}) => {
     if (!campaign?.id || reconciling) return;
     setReconciling(true);
     setReconcileError(null);
@@ -72,7 +72,7 @@ export default function CampaignTimingDialog({ campaign, open, onOpenChange, onI
         method: 'POST',
         credentials: 'include',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ action: 'reconcile', markUnacceptedFailed }),
+        body: JSON.stringify({ action: 'reconcile', ...options }),
       });
       const body = await response.json().catch(() => ({}));
       if (!response.ok || body.success === false) {
@@ -113,24 +113,37 @@ export default function CampaignTimingDialog({ campaign, open, onOpenChange, onI
                 variant="outline"
                 className="h-7 bg-white text-xs"
                 disabled={reconciling}
-                onClick={() => runReconcile(false)}
+                onClick={() => runReconcile()}
                 data-testid="button-reconcile-mailgun"
               >
                 {reconciling ? <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" /> : <RefreshCw className="mr-1.5 h-3.5 w-3.5" />}
-                Reconcile with Mailgun
+                Check Mailgun now
               </Button>
               {reconcileResult && (reconcileResult.verifiedUnacceptedCount ?? 0) > 0 && (
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="destructive"
-                  className="h-7 text-xs"
-                  disabled={reconciling}
-                  onClick={() => runReconcile(true)}
-                  data-testid="button-mark-unaccepted-failed"
-                >
-                  Mark {reconcileResult.verifiedUnacceptedCount} verified-unaccepted as failed &amp; finalize
-                </Button>
+                <>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="default"
+                    className="h-7 text-xs"
+                    disabled={reconciling}
+                    onClick={() => runReconcile({ requeueUnaccepted: true })}
+                    data-testid="button-requeue-unaccepted"
+                  >
+                    Re-queue {reconcileResult.verifiedUnacceptedCount} unsent recipient{reconcileResult.verifiedUnacceptedCount === 1 ? '' : 's'}
+                  </Button>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="ghost"
+                    className="h-7 text-xs text-muted-foreground hover:text-destructive"
+                    disabled={reconciling}
+                    onClick={() => runReconcile({ markUnacceptedFailed: true })}
+                    data-testid="button-mark-unaccepted-failed"
+                  >
+                    Don&apos;t resend — mark as failed &amp; finish
+                  </Button>
+                </>
               )}
             </div>
             {reconcileError && (
@@ -138,13 +151,11 @@ export default function CampaignTimingDialog({ campaign, open, onOpenChange, onI
             )}
             {reconcileResult && (
               <p className="text-amber-950" data-testid="text-reconcile-summary">
-                Checked {reconcileResult.checked} recipient{reconcileResult.checked === 1 ? '' : 's'}: {reconcileResult.mailgunConfirmed} confirmed sent in Mailgun
-                {reconcileResult.unsubmittedRecovered > 0 ? `, ${reconcileResult.unsubmittedRecovered} unsubmitted re-queued` : ''}
-                {reconcileResult.markedFailed > 0 ? `, ${reconcileResult.markedFailed} marked failed` : ''}
-                {`, ${reconcileResult.remainingProcessing} still in processing`}
-                {reconcileResult.remainingUnchecked > 0
-                  ? ` (${reconcileResult.remainingUnchecked} still unchecked — click Reconcile with Mailgun again).`
-                  : '.'}
+                {reconcileResult.requeued > 0
+                  ? `Re-queued ${reconcileResult.requeued} unsent recipient${reconcileResult.requeued === 1 ? '' : 's'} — delivery will resume automatically.`
+                  : reconcileResult.markedFailed > 0
+                    ? `Marked ${reconcileResult.markedFailed} unsent recipient${reconcileResult.markedFailed === 1 ? '' : 's'} as failed.`
+                    : `Mailgun check complete: ${reconcileResult.mailgunConfirmed} confirmed sent, ${reconcileResult.verifiedUnacceptedCount ?? reconcileResult.remainingProcessing} confirmed never sent${reconcileResult.remainingUnchecked > 0 ? ` (${reconcileResult.remainingUnchecked} still to check — click Check Mailgun now again)` : ''}.`}
               </p>
             )}
           </div>

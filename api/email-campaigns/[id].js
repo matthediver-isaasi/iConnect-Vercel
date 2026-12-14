@@ -7,7 +7,7 @@ import { readCampaignTimings } from '../_lib/campaignTimings.js';
 import { validateCampaignInboxOption } from '../_lib/campaignInboxOption.js';
 import { getCampaign, updateCampaign, confirmCampaignCategoryReconfiguration, deleteCampaign, duplicateCampaign, cancelCampaign, pauseCampaign, resumeCampaign, getCampaignStats, getClickHeatmapData, getCampaignRecipients } from '../_lib/campaignService.js';
 import { recoverUnsubmittedCampaignClaims, finalizeCampaignDelivery } from '../_lib/campaignClaimJournal.js';
-import { recoverCampaignAcceptance, markVerifiedUnacceptedProcessingFailed, countVerifiedUnacceptedProcessing, retryFailedCampaignRecipients } from '../_lib/campaignAcceptanceRecovery.js';
+import { recoverCampaignAcceptance, markVerifiedUnacceptedProcessingFailed, countVerifiedUnacceptedProcessing, requeueVerifiedUnacceptedProcessing, retryFailedCampaignRecipients } from '../_lib/campaignAcceptanceRecovery.js';
 import { fetchMailgunEvents } from '../_lib/mailgunEventSync.js';
 
 export default async function handler(req, res) {
@@ -127,7 +127,7 @@ export default async function handler(req, res) {
         const started = Date.now();
         const { data: campaign, error: campErr } = await supabase
           .from('email_campaign')
-          .select('id, tenant_id, status, sent_at')
+          .select('id, tenant_id, status, sent_at, archived_at')
           .eq('id', id)
           .eq('tenant_id', tenantId)
           .maybeSingle();
@@ -147,29 +147,45 @@ export default async function handler(req, res) {
         let checked = 0;
         let mailgunConfirmed = 0;
         let batchIncomplete = false;
-        const reconcileDeadline = started + 40_000;
-        // campaign_acceptance_candidates returns up to 100 rows per RPC call;
-        // loop until either all candidates are checked or our 40s budget ends.
-        while (Date.now() + 6000 < reconcileDeadline) {
-          const acceptance = await recoverCampaignAcceptance(
-            supabase,
-            campaign,
-            emailDomain,
-            fetchMailgunEvents,
-            reconcileDeadline,
-            { detailed: true },
-          );
-          checked += acceptance.checked || 0;
-          mailgunConfirmed += acceptance.recovered || 0;
-          if (acceptance.batchIncomplete) {
-            batchIncomplete = true;
-            break;
+        let requeued = 0;
+        let markedFailed = 0;
+
+        if (req.body?.requeueUnaccepted === true) {
+          const rq = await requeueVerifiedUnacceptedProcessing(supabase, campaign);
+          if (!rq.success) return res.status(rq.statusCode || 400).json({ error: rq.error });
+          requeued = rq.requeued || 0;
+        } else if (req.body?.markUnacceptedFailed === true) {
+          markedFailed = await markVerifiedUnacceptedProcessingFailed(supabase, campaign.id);
+        } else {
+          const reconcileDeadline = started + 40_000;
+          // Check up to 4 pages (400 rows) per click, stopping as soon as all
+          // stalled rows have been verified once (never re-checking the same batch).
+          let prevUnchecked = Infinity;
+          for (let pass = 0; pass < 4 && Date.now() + 6000 < reconcileDeadline; pass++) {
+            const acceptance = await recoverCampaignAcceptance(
+              supabase,
+              campaign,
+              emailDomain,
+              fetchMailgunEvents,
+              reconcileDeadline,
+              { detailed: true },
+            );
+            checked += acceptance.checked || 0;
+            mailgunConfirmed += acceptance.recovered || 0;
+            if (acceptance.batchIncomplete) {
+              batchIncomplete = true;
+              break;
+            }
+            if ((acceptance.checked || 0) < 100) break;
+            const [{ count: curProc }, curVerified] = await Promise.all([
+              supabase.from('email_campaign_recipient').select('id', { count: 'exact', head: true }).eq('campaign_id', campaign.id).eq('status', 'processing'),
+              countVerifiedUnacceptedProcessing(supabase, campaign.id),
+            ]);
+            const curUnchecked = Math.max(0, (curProc || 0) - curVerified);
+            if (curUnchecked === 0 || curUnchecked >= prevUnchecked) break;
+            prevUnchecked = curUnchecked;
           }
-          if ((acceptance.checked || 0) < 100) break;
         }
-        const markedFailed = req.body?.markUnacceptedFailed === true
-          ? await markVerifiedUnacceptedProcessingFailed(supabase, campaign.id)
-          : 0;
         await finalizeCampaignDelivery(supabase, campaign.id, tenantId);
         const [{ count: remainingProcessing, error: remErr }, verifiedUnacceptedCount] = await Promise.all([
           supabase
@@ -188,6 +204,7 @@ export default async function handler(req, res) {
           unsubmittedRecovered,
           checked,
           mailgunConfirmed,
+          requeued,
           markedFailed,
           remainingProcessing: remaining,
           verifiedUnacceptedCount,

@@ -103,7 +103,7 @@ test('fresh claims during a long active send stay Sending; stale claims trigger 
   const alert = campaignReconciliationAlert(campaign, 40, now, { staleClaimCount: 12, oldestClaimedAt: '2026-10-19T09:20:00Z' });
   assert.equal(alert.basis, 'stale_claim');
   assert.equal(alert.count, 12);
-  assert.match(alert.message, /Reconcile with Mailgun/);
+  assert.match(alert.message, /verified with Mailgun/);
 });
 
 test('hard-bounce suppression labels never claim recall or a new bounce', () => {

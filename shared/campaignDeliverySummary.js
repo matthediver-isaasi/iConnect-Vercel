@@ -42,9 +42,7 @@ export function campaignReconciliationAlert(campaign, processing, now = Date.now
       count,
       basis: 'stale_claim',
       oldestClaimedAt: oldest,
-      message: oldest
-        ? `${count} recipient${count === 1 ? '' : 's'} stalled in processing (oldest claim ${oldest}). Use Reconcile with Mailgun to check provider delivery evidence.`
-        : `${count} recipient${count === 1 ? '' : 's'} await reconciliation. Use Reconcile with Mailgun to check provider delivery evidence.`,
+      message: `${count} recipient${count === 1 ? '' : 's'} are being verified with Mailgun and will finish automatically. You can also run a manual check below.`,
     };
   }
   const start = Date.parse(campaign.sent_at);

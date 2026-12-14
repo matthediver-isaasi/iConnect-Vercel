@@ -1070,7 +1070,7 @@ export default function EmailCampaigns() {
       scheduled: { label: 'Scheduled', variant: 'outline', className: 'border-blue-500 text-blue-600' },
       preparing: { label: 'Preparing', variant: 'outline', className: 'border-warning/50 text-warning' },
       sending: { label: 'Sending', variant: 'outline', className: 'border-warning/50 text-warning' },
-      needs_attention: { label: 'Needs attention', variant: 'destructive' },
+      needs_attention: { label: 'Sent, tidying up', variant: 'outline', className: 'border-warning/50 text-warning' },
       paused: { label: 'Paused', variant: 'outline', className: 'border-slate-400 text-slate-600' },
       sent: { label: 'Completed', variant: 'outline', className: 'border-green-500 text-green-600' },
       failed: { label: 'Failed', variant: 'destructive' },
