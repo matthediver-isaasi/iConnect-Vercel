@@ -45,7 +45,7 @@ try {
     CREATE TABLE membership_billing_agreements(id uuid primary key,tenant_id uuid,member_id uuid,status text);
     CREATE TABLE form(id uuid primary key,tenant_id uuid,fields jsonb,form_type text,is_anonymous boolean,due_diligence_required boolean);
     CREATE TABLE form_submission(id uuid primary key,tenant_id uuid,form_id uuid,entity_processing_completed_at timestamptz,
-      created_member_id uuid,is_anonymous boolean,status text);
+      created_member_id uuid,is_anonymous boolean,status text,communication_finalization_state jsonb);
   `);
   await db.query(readFileSync('supabase/migrations/202612310090_member_date_terms.sql', 'utf8'));
   // Reproduce the pre-existing immediate-term fence. The original fixture
@@ -108,7 +108,8 @@ try {
   await db.query(`insert into form(id,tenant_id,fields,due_diligence_required,date_membership_config_id)
     values($1,$2,'[]',true,$3)`, [form, tenant, config]);
   await rejects(`update form set fields='[{"type":"payment"}]' where id=$1`, [form]);
-  await db.query(`insert into form_submission values($1,$2,$3,now(),$4,false,'pending')`, [submission, tenant, form, student]);
+  await db.query(`insert into form_submission(id,tenant_id,form_id,entity_processing_completed_at,created_member_id,is_anonymous,status)
+    values($1,$2,$3,now(),$4,false,'pending')`, [submission, tenant, form, student]);
   assert.equal((await db.query('select count(*) from member_membership_history where member_id=$1', [student])).rows[0].count, '0');
   await db.query(`update form_submission set status='approved' where id=$1`, [submission]);
   const granted = (await db.query('select * from member_membership_history where member_id=$1', [student])).rows;
@@ -120,17 +121,88 @@ try {
   checks += 4;
   const oldSubmission = '00000000-0000-4000-8000-000000000022';
   await db.query(`update form set date_membership_config_id=null where id=$1`, [form]);
-  await db.query(`insert into form_submission values($1,$2,$3,now(),$4,false,'approved')`, [oldSubmission, tenant, form, student]);
+  await db.query(`insert into form_submission(id,tenant_id,form_id,entity_processing_completed_at,created_member_id,is_anonymous,status)
+    values($1,$2,$3,now(),$4,false,'approved')`, [oldSubmission, tenant, form, student]);
   await db.query('update form set date_membership_config_id=$1 where id=$2', [config, form]);
   await db.query(`update form_submission set status='approved' where id=$1`, [oldSubmission]);
   assert.equal((await db.query('select count(*) from form_date_membership_completion where submission_id=$1', [oldSubmission])).rows[0].count, '0');
   checks++;
-  await db.query('grant all on member_membership_history,membership_tier_config,member,preference_field to authenticated');
+  await db.query('grant all on member_membership_history,membership_tier_config,member,preference_field,form,form_submission,form_date_membership_completion to authenticated, anon');
   await db.query('set role authenticated');
   await rejects(`update membership_tier_config set flat_cost=0 where id=$1`, [config]);
   await rejects(`update member_membership_history set notes='forged' where id=$1`, [history]);
   await db.query('reset role');
   await rejects(`update preference_field set field_type='text' where id=$1`, [field]);
+
+  // Reproduce Supabase managed Postgres where the `postgres` owner of
+  // SECURITY DEFINER RPCs (and `supabase_admin`) is NOT a superuser (has BYPASSRLS, not SUPERUSER).
+  await db.query(`
+    CREATE ROLE postgres NOSUPERUSER BYPASSRLS;
+    CREATE ROLE supabase_admin NOSUPERUSER BYPASSRLS;
+    GRANT ALL ON SCHEMA public TO postgres, supabase_admin;
+    GRANT ALL ON ALL TABLES IN SCHEMA public TO postgres, supabase_admin;
+    CREATE FUNCTION public.promote_form_communication_finalization_fixture(p_submission_id uuid)
+      RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path = public AS $$
+      DECLARE v_state jsonb;
+      BEGIN
+        UPDATE form_submission
+          SET communication_finalization_state = jsonb_build_object('status', 'pending')
+          WHERE id = p_submission_id
+          RETURNING communication_finalization_state INTO v_state;
+        RETURN v_state;
+      END $$;
+    ALTER FUNCTION public.promote_form_communication_finalization_fixture(uuid) OWNER TO postgres;
+    GRANT EXECUTE ON FUNCTION public.promote_form_communication_finalization_fixture(uuid) TO service_role;
+    ALTER FUNCTION public.extend_member_date_term(uuid,uuid,uuid,date,date,text,text) OWNER TO postgres;
+  `);
+  const ddPendingSubmission = '00000000-0000-4000-8000-000000000023';
+  await db.query(`insert into form_submission(id,tenant_id,form_id,entity_processing_completed_at,created_member_id,is_anonymous,status)
+    values($1,$2,$3,now(),$4,false,'pending')`, [ddPendingSubmission, tenant, form, student]);
+
+  // Before the migration, SECURITY DEFINER RPC owned by non-superuser `postgres`
+  // fails inside complete_form_date_membership() even when called by service_role.
+  await db.query('set role service_role');
+  await assert.rejects(
+    db.query('select public.promote_form_communication_finalization_fixture($1)', [ddPendingSubmission]),
+    /Membership completion requires the protected submission processor/,
+  );
+  checks++;
+  await db.query('reset role');
+
+  // Apply the forward migration (twice to verify idempotency).
+  await db.query(readFileSync('supabase/migrations/202801080005_member_date_terms_owner_role_guards.sql', 'utf8'));
+  await db.query(readFileSync('supabase/migrations/202801080005_member_date_terms_owner_role_guards.sql', 'utf8'));
+
+  // SECURITY DEFINER communication finalization RPC owned by non-superuser `postgres` now succeeds.
+  await db.query('set role service_role');
+  const promoted = await db.query('select public.promote_form_communication_finalization_fixture($1) state', [ddPendingSubmission]);
+  assert.equal(promoted.rows[0].state.status, 'pending');
+  // extend_member_date_term owned by non-superuser `postgres` also succeeds.
+  const extended = await db.query(call, [tenant, member, history, '2029-06-30', '2030-06-30', 'admin', 'Second extension']);
+  assert.equal(extended.rows[0].result.term_end_date, '2030-06-30');
+  checks += 2;
+  await db.query('reset role');
+
+  // Direct updates as non-superuser `postgres` and `supabase_admin` succeed across all 4 guards.
+  for (const trustedRole of ['postgres', 'supabase_admin']) {
+    await db.query(`set role ${trustedRole}`);
+    await db.query(`update membership_tier_config set flat_cost=0 where id=$1`, [config]);
+    await db.query(`update member_membership_history set notes='trusted-'||$2 where id=$1`, [history, trustedRole]);
+    await db.query(`update form set date_membership_config_id=$1 where id=$2`, [config, form]);
+    await db.query(`update form_submission set status='pending' where id=$1`, [ddPendingSubmission]);
+    checks += 4;
+    await db.query('reset role');
+  }
+
+  // Unprivileged roles (`anon` and `authenticated`) remain blocked on all 4 guards.
+  for (const unprivilegedRole of ['anon', 'authenticated']) {
+    await db.query(`set role ${unprivilegedRole}`);
+    await rejects(`update membership_tier_config set flat_cost=0 where id=$1`, [config]);
+    await rejects(`update member_membership_history set notes='forged' where id=$1`, [history]);
+    await rejects(`update form set date_membership_config_id=$1 where id=$2`, [config, form]);
+    await rejects(`update form_submission set status='approved' where id=$1`, [ddPendingSubmission]);
+    await db.query('reset role');
+  }
   console.log(`PASS: ${checks} member date-term database protection checks.`);
 } finally {
   await db?.end();

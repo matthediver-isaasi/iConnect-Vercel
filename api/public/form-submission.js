@@ -213,6 +213,8 @@ export default async function handler(req, res, dependencies = {}) {
       || sendSubmissionEmailsGuarded;
     const promoteCommunicationSnapshot = dependencies.promoteAwaitingMemberCommunicationSnapshot
       || promoteAwaitingMemberCommunicationSnapshot;
+    const initializeDueDiligence = dependencies.initializeFormDueDiligence
+      || initializeFormDueDiligence;
 
     // Verify the form exists and belongs to this tenant
     // Include fields, entity_pipelines, field_mappings for post-submission processing
@@ -1259,7 +1261,7 @@ export default async function handler(req, res, dependencies = {}) {
           currentSetProcessingResult = result;
           if (applicantGrant) {
             if (form.due_diligence_required && !surveyIsAnonymous) {
-              const ddInitialization = await initializeFormDueDiligence({
+              const ddInitialization = await initializeDueDiligence({
                 db: supabase,
                 submissionId: row.id,
                 tenantId: tenantData.id,
@@ -1331,15 +1333,27 @@ export default async function handler(req, res, dependencies = {}) {
           });
         }
       }
-      if (row?.submission_email_state?.status === 'pending') {
-        if (!row.submission_email_state.post_processing_completed_at) {
-          return res.status(503).json({
-            error: 'Your form is still being completed. Please retry.',
-            code: 'SUBMISSION_EMAIL_PENDING',
-            submission_id: row.id,
-            retryable: true,
-          });
+      if (row?.submission_email_state?.status === 'pending'
+        && !row.submission_email_state.post_processing_completed_at) {
+        return res.status(503).json({
+          error: 'Your form is still being completed. Please retry.',
+          code: 'SUBMISSION_EMAIL_PENDING',
+          submission_id: row.id,
+          retryable: true,
+        });
+      }
+      if (!applicantGrant && form.due_diligence_required && !surveyIsAnonymous) {
+        const ddInitialization = await initializeDueDiligence({
+          db: supabase,
+          submissionId: row.id,
+          tenantId: tenantData.id,
+        });
+        if (!ddInitialization.ok) {
+          console.error('[Public Form Submission] Duplicate retry due diligence initialization failed:',
+            ddInitialization.error || ddInitialization.code);
         }
+      }
+      if (row?.submission_email_state?.status === 'pending') {
         const readyResult = await markSubmissionEmailReady(
           supabase,
           row.id,
@@ -2505,7 +2519,7 @@ export default async function handler(req, res, dependencies = {}) {
     // record and persists completed action checkpoints. Anonymous surveys are
     // excluded here and rechecked from persisted data by the database claim.
     if (form.due_diligence_required && !surveyIsAnonymous) {
-      const ddInitialization = await initializeFormDueDiligence({
+      const ddInitialization = await initializeDueDiligence({
         db: supabase,
         submissionId: submission.id,
         tenantId: tenantData.id,
