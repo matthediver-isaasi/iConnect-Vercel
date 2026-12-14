@@ -1,14 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFile } from 'node:fs/promises';
-import vm from 'node:vm';
-import crypto from 'node:crypto';
 import { persistCampaignDeliveryProvenance, verifyCampaignDeliveryProvenance } from './campaignDeliveryProvenance.js';
-import { transitionCampaignClaims } from './campaignClaimJournal.js';
-import { addBookingIdToFormLinks, loadBookingFormLinkContext } from './eventEmailFormLinks.js';
-import { currentCategoryEmailAllowed, hasCategoryEmailScope, CATEGORY_EMAIL_POLICY_EXCLUSION } from './campaignCategoryEmailPolicy.js';
-import { sendEmail, sendPreparedCampaignBatch, replacePlaceholders } from './emailService.js';
+import { sendEmail, sendPreparedCampaignBatch } from './emailService.js';
 import { finishPreparedCampaignBatch } from './campaignBulkDrain.js';
+import { loadCampaignService } from './campaignServiceTestLoader.mjs';
 
 function fixture(size = 1) {
   const rows = Array.from({ length: size }, (_, i) => ({
@@ -160,21 +155,13 @@ test('reconciliation refuses unknown provenance rather than inferring from campa
   assert.equal(f.state.writes, 0);
 });
 
-const source = (await readFile(new URL('./campaignService.js', import.meta.url), 'utf8'))
-  .replace(/import\s+[\s\S]*?\s+from\s+['"][^'"]+['"];?/g, '')
-  .replace('const supabase = preparationDatabase(rawSupabase);', '')
-  .replace(/^export ((?:async )?function|const) /gm, '$1 ');
-
-function recipientFixture({ alreadyAccepted = false } = {}) {
+async function recipientFixture({ alreadyAccepted = false } = {}) {
   const f = fixture();
   const campaign = { id: 'campaign', html_content: 'Body', subject: 'Subject', from_email: 'sender@example.invalid', is_test_mode: true };
   const envelopes = [];
-  const { sendToRecipient, campaignRecipientTestMode } = vm.runInNewContext(`${source};({ sendToRecipient, campaignRecipientTestMode })`, {
-    process: { env: {} }, Buffer, crypto, supabase: f.db,
+  const { sendToRecipient, campaignRecipientTestMode } = await loadCampaignService({
+    process: { env: {} }, supabase: f.db,
     console: { log() {}, warn() {}, error() {} },
-    persistCampaignDeliveryProvenance, verifyCampaignDeliveryProvenance, replacePlaceholders,
-    transitionCampaignClaims, addBookingIdToFormLinks, loadBookingFormLinkContext,
-    currentCategoryEmailAllowed, hasCategoryEmailScope, CATEGORY_EMAIL_POLICY_EXCLUSION,
     campaignAddressConsent: async () => ({ global: new Set(), category: new Set(), lifecycle: new Set() }),
     prepareCampaignSurveyDelivery: async () => alreadyAccepted ? { alreadyAccepted: true } : null,
     finishCampaignSurveyDelivery: async () => {},
@@ -191,7 +178,7 @@ function recipientFixture({ alreadyAccepted = false } = {}) {
 }
 
 for (const originalMode of [true, false]) test(`retry keeps original ${originalMode} mode after campaign edit`, async () => {
-  const f = recipientFixture();
+  const f = await recipientFixture();
   f.rows[0].delivery_is_test = originalMode;
   f.campaign.is_test_mode = !originalMode;
   assert.equal(await f.send(), 'sent');
@@ -200,7 +187,7 @@ for (const originalMode of [true, false]) test(`retry keeps original ${originalM
 });
 
 for (const alreadyAccepted of [true, false]) test(`explicit test destination never mutates source recipient (accepted=${alreadyAccepted})`, async () => {
-  const f = recipientFixture({ alreadyAccepted });
+  const f = await recipientFixture({ alreadyAccepted });
   const before = structuredClone(f.rows);
   const result = await f.send('reviewer@example.invalid');
   assert.equal(result.success, true);
@@ -213,7 +200,7 @@ for (const alreadyAccepted of [true, false]) test(`explicit test destination nev
 });
 
 test('accepted-survey reconciliation preserves historical test provenance after campaign edit', async () => {
-  const f = recipientFixture({ alreadyAccepted: true });
+  const f = await recipientFixture({ alreadyAccepted: true });
   f.rows[0].delivery_is_test = true;
   f.campaign.is_test_mode = false;
   assert.equal(await f.send(), 'sent');
@@ -222,7 +209,7 @@ test('accepted-survey reconciliation preserves historical test provenance after 
 });
 
 test('accepted-survey reconciliation with unknown provenance stays processing', async () => {
-  const f = recipientFixture({ alreadyAccepted: true });
+  const f = await recipientFixture({ alreadyAccepted: true });
   assert.equal(await f.send(), 'processing');
   assert.equal(f.rows[0].status, 'processing');
   assert.equal(f.rows[0].delivery_is_test, null);

@@ -1,16 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
-import vm from 'node:vm';
 import crypto from 'node:crypto';
 import { resolveCampaignAttendeeContent } from './campaignAttendeeContent.js';
-import { resolveCampaignEventSurvey, replaceEventSurvey } from './campaignEventSurvey.js';
-import { resolveCampaignEventSponsors, replaceEventSponsors } from './eventEmailSponsors.js';
-import { isStandaloneCampaignPreferencePlaceholder } from './campaignEmailComposition.js';
 import { prepareCampaignSurveyDelivery, finishCampaignSurveyDelivery, replaceCampaignSurveyInvitation } from './campaignSurveyDelivery.js';
-import { transitionCampaignClaims } from './campaignClaimJournal.js';
-import { addBookingIdToFormLinks, loadBookingFormLinkContext } from './eventEmailFormLinks.js';
-import { currentCategoryEmailAllowed, hasCategoryEmailScope, CATEGORY_EMAIL_POLICY_EXCLUSION } from './campaignCategoryEmailPolicy.js';
+import { loadCampaignService } from './campaignServiceTestLoader.mjs';
 import surveyAssignmentHandler from '../public/survey-assignment/[token].js';
 import submissionHandler from '../public/form-submission.js';
 
@@ -19,12 +13,6 @@ import submissionHandler from '../public/form-submission.js';
 const recipientDeliveryMocks = {
   campaignAddressSuppressed: async () => false,
   campaignAddressConsent: async () => ({ global: new Set(), category: new Set(), lifecycle: new Set() }),
-  transitionCampaignClaims,
-  addBookingIdToFormLinks,
-  loadBookingFormLinkContext,
-  currentCategoryEmailAllowed,
-  hasCategoryEmailScope,
-  CATEGORY_EMAIL_POLICY_EXCLUSION,
   persistCampaignDeliveryProvenance: async () => {},
   verifyCampaignDeliveryProvenance: async () => {},
 };
@@ -148,16 +136,9 @@ test('real and selected-source sends use the same resolver before tracking; no-s
 test('actual real and source-test send paths deliver identical populated attendee/survey content', async () => {
   const f = fixture();
   const sent = [];
-  const source = (await readFile(new URL('./campaignService.js', import.meta.url), 'utf8'))
-    .replace(/import\s+[\s\S]*?\s+from\s+['"][^'"]+['"];?/g, '')
-    .replace('const supabase = preparationDatabase(rawSupabase);', '')
-    .replace(/^export ((?:async )?function|const) /gm, '$1 ');
-  const { sendToRecipient } = vm.runInNewContext(`${source}\n;({sendToRecipient})`, {
-    process: { env: {} }, crypto, Buffer, supabase: f.db, console,
+  const { sendToRecipient } = await loadCampaignService({
+    process: { env: {} }, supabase: f.db, console,
     ...recipientDeliveryMocks,
-    resolveCampaignAttendeeContent, resolveCampaignEventSurvey, replaceEventSurvey,
-    prepareCampaignSurveyDelivery, finishCampaignSurveyDelivery,
-    resolveCampaignEventSponsors, replaceEventSponsors, isStandaloneCampaignPreferencePlaceholder,
     replacePlaceholders: text => text,
     sendEmail: async (payload, dependencies) => {
       await dependencies?.beforeSubmit?.(payload.testMode ? { 'o:testmode': 'yes' } : {});
@@ -208,20 +189,13 @@ test('invitation URL aliases cannot leak through third-party URL concatenation o
 });
 
 test('actual send failures, uncertain acceptance and retries preserve the delivery boundary', async () => {
-  const source = (await readFile(new URL('./campaignService.js', import.meta.url), 'utf8'))
-    .replace(/import\s+[\s\S]*?\s+from\s+['"][^'"]+['"];?/g, '')
-    .replace('const supabase = preparationDatabase(rawSupabase);', '')
-    .replace(/^export ((?:async )?function|const) /gm, '$1 ');
   for (const ambiguousEffect of [false, true]) {
     const f = fixture();
     let sends = 0;
-    const { sendToRecipient } = vm.runInNewContext(`${source}\n;({sendToRecipient})`, {
-      process: { env: {} }, crypto, Buffer, supabase: f.db,
+    const { sendToRecipient } = await loadCampaignService({
+      process: { env: {} }, supabase: f.db,
       ...recipientDeliveryMocks,
       console: { log() {}, error() {}, warn() {} },
-      resolveCampaignAttendeeContent, resolveCampaignEventSurvey, replaceEventSurvey,
-      prepareCampaignSurveyDelivery, finishCampaignSurveyDelivery,
-      resolveCampaignEventSponsors, replaceEventSponsors, isStandaloneCampaignPreferencePlaceholder,
       replacePlaceholders: text => text,
       sendEmail: async (payload, dependencies) => {
         await dependencies?.beforeSubmit?.(payload.testMode ? { 'o:testmode': 'yes' } : {});
@@ -262,18 +236,10 @@ test('real survey personalization aborts a slow read, releases pending and never
     }
     return q;
   };
-  const source = (await readFile(new URL('./campaignService.js', import.meta.url), 'utf8'))
-    .replace(/import\s+[\s\S]*?\s+from\s+['"][^'"]+['"];?/g, '')
-    .replace('const supabase = preparationDatabase(rawSupabase);', '')
-    .replace(/^export ((?:async )?function|const) /gm, '$1 ');
   let sends = 0;
-  const { sendToRecipient } = vm.runInNewContext(`${source}\n;({sendToRecipient})`, {
-    process: { env: {} }, crypto, Buffer, supabase: f.db, console,
+  const { sendToRecipient } = await loadCampaignService({
+    process: { env: {} }, supabase: f.db, console,
     ...recipientDeliveryMocks,
-    AbortController, setTimeout, clearTimeout,
-    resolveCampaignAttendeeContent, resolveCampaignEventSurvey, replaceEventSurvey,
-    prepareCampaignSurveyDelivery, finishCampaignSurveyDelivery,
-    resolveCampaignEventSponsors, replaceEventSponsors, isStandaloneCampaignPreferencePlaceholder,
     replacePlaceholders: text => text,
     sendEmail: async (payload, dependencies) => {
       await dependencies?.beforeSubmit?.(payload.testMode ? { 'o:testmode': 'yes' } : {});

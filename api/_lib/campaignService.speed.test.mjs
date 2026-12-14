@@ -1,25 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import vm from 'node:vm';
-import crypto from 'node:crypto';
-import { readFile } from 'node:fs/promises';
-import { replacePlaceholders } from './emailService.js';
-import { sanitizeSlotHtml, htmlSlotToPlainText } from './slotHtmlSanitizer.js';
-import { campaignSendConcurrency } from './campaignDrain.js';
-import { transitionCampaignClaims, recoverUnsubmittedCampaignClaims } from './campaignClaimJournal.js';
-import { activeWaitingEmails } from './eventWaitingAudience.js';
-import { jobCategoryCampaignMembers } from './jobAlerts.js';
-import { addBookingIdToFormLinks, loadBookingFormLinkContext } from './eventEmailFormLinks.js';
-import { currentCategoryEmailAllowed, hasCategoryEmailScope, CATEGORY_EMAIL_POLICY_EXCLUSION } from './campaignCategoryEmailPolicy.js';
+import { loadCampaignService } from './campaignServiceTestLoader.mjs';
 
 // Execute the real recipient implementation with explicit in-memory boundaries.
 // The isolated runner additionally denies all network/DB/provider access.
-const source = (await readFile(new URL('./campaignService.js', import.meta.url), 'utf8'))
-  .replace(/import\s+[\s\S]*?\s+from\s+['"][^'"]+['"];?/g, '')
-  .replace('const supabase = preparationDatabase(rawSupabase);', '')
-  .replace(/^export ((?:async )?function|const) /gm, '$1 ');
-
-function fixture({ providerResult = { success: true, messageId: '<accepted>' }, persistenceError = false, providerThrow = false, consentRevoked = false, groupRevoked = false } = {}) {
+async function fixture({ providerResult = { success: true, messageId: '<accepted>' }, persistenceError = false, providerThrow = false, consentRevoked = false, groupRevoked = false } = {}) {
   const campaign = { id: 'campaign', status: 'sending', tenant_id: 'tenant',
     from_email: 'sender@example.invalid', html_content: '<p>Hello [[member.first_name]]</p>', subject: 'Subject' };
   const row = { id: 'recipient', member_id: 'member', first_name: 'Ada',
@@ -51,17 +36,9 @@ function fixture({ providerResult = { success: true, messageId: '<accepted>' }, 
     };
     return query;
   } };
-  const functions = vm.runInNewContext(`${source};({sendToRecipient, prepareCampaignBatchRender, campaignNeedsRecipientOrganization})`, {
-    transitionCampaignClaims,
-    activeWaitingEmails,
-    jobCategoryCampaignMembers,
-    addBookingIdToFormLinks,
-    loadBookingFormLinkContext,
-    currentCategoryEmailAllowed,
-    hasCategoryEmailScope,
-    CATEGORY_EMAIL_POLICY_EXCLUSION,
+  const functions = await loadCampaignService({
     campaignAddressConsent: async () => ({ global: new Set(), category: new Set(), lifecycle: new Set() }),
-    process: { env: {} }, crypto, Buffer, supabase: db,
+    process: { env: {} }, supabase: db,
     console: { log() {}, warn() {}, error(...args) { if (process.env.DEBUG_CAMPAIGN_TESTS) console.error(...args); } },
     campaignAddressSuppressed: async () => false,
     prepareCampaignSurveyDelivery: async () => null,
@@ -71,7 +48,7 @@ function fixture({ providerResult = { success: true, messageId: '<accepted>' }, 
     resolveCampaignEventSponsors: async () => null,
     getMemberEmsAccess: async () => ({ groups: [], error: 'Group authority revoked' }),
     requireGroupAccess: () => null,
-    replacePlaceholders, sanitizeSlotHtml, htmlSlotToPlainText, isStandaloneCampaignPreferencePlaceholder: () => false,
+    isStandaloneCampaignPreferencePlaceholder: () => false,
     sendEmail: async (payload, dependencies) => {
       // The real boundary invokes this only after durable provenance succeeds.
       // This suite isolates rendering/worker behavior; provenance has its own
@@ -96,7 +73,7 @@ function fixture({ providerResult = { success: true, messageId: '<accepted>' }, 
 
 test('no organization tokens skips only enrichment; subject-only and HTML organization tokens still populate', async () => {
   for (const location of ['none', 'subject', 'html']) {
-    const f = fixture();
+    const f = await fixture();
     if (location === 'subject') f.campaign.subject = 'For [[organization.name]]';
     if (location === 'html') f.campaign.html_content += '<p>{{organization.phone}}</p>';
     assert.equal(await f.send(), 'sent');
@@ -107,8 +84,8 @@ test('no organization tokens skips only enrichment; subject-only and HTML organi
   }
 });
 
-test('organization aliases conservatively retain enrichment and ordinary tokens do not', () => {
-  const f = fixture();
+test('organization aliases conservatively retain enrichment and ordinary tokens do not', async () => {
+  const f = await fixture();
   for (const token of ['[[organization.name]]', '{{organization_id}}', '[[member.organization_id]]',
     '[[record.phone]]', '{{name}}', '[[member.phone]]']) {
     assert.equal(f.functions.campaignNeedsRecipientOrganization('', token), true, token);
@@ -117,7 +94,7 @@ test('organization aliases conservatively retain enrichment and ordinary tokens 
 });
 
 test('immutable render reuse retains hidden blocks, rich/plain slot escaping and recipient fidelity', async () => {
-  const f = fixture();
+  const f = await fixture();
   f.campaign.subject = '{{dynamic_1}} [[member.first_name]]';
   f.campaign.html_content = '<!-- DYN_BLOCK:START:dynamic_2 --><p>hidden</p><!-- DYN_BLOCK:END:dynamic_2 --><p>{{dynamic_1}} [[member.first_name]]</p>';
   const composition = { hiddenSlots: ['dynamic_2'], slotValues: { dynamic_1: 'A & B\nC', dynamic_2: 'secret' } };
@@ -132,7 +109,7 @@ test('immutable render reuse retains hidden blocks, rich/plain slot escaping and
 });
 
 test('cached and uncached rich-slot sends preserve identical sanitized content and subject', async () => {
-  const f = fixture();
+  const f = await fixture();
   f.campaign.subject = '{{dynamic_1}} [[member.first_name]]';
   f.campaign.html_content = '<p>{{dynamic_1}} [[member.first_name]]</p>';
   const composition = { richSlots: ['dynamic_1'], slotValues: { dynamic_1: '<strong>A &amp; B</strong><script>unsafe()</script>' } };
@@ -147,7 +124,7 @@ test('cached and uncached rich-slot sends preserve identical sanitized content a
 });
 
 test('shared stop after rendering prevents provider submission and safely releases unsent claim', async () => {
-  const f = fixture();
+  const f = await fixture();
   assert.equal(await f.send({ shouldStop: () => true }), 'stopped');
   assert.equal(f.counts().providerCalls, 0);
   assert.equal(f.row.status, 'pending');
@@ -155,7 +132,7 @@ test('shared stop after rendering prevents provider submission and safely releas
 
 for (const revoked of ['consentRevoked', 'groupRevoked']) {
   test(`fresh ${revoked} after personalization prevents provider submission`, async () => {
-    const f = fixture({ [revoked]: true });
+    const f = await fixture({ [revoked]: true });
     assert.equal(await f.send(), 'stopped');
     assert.equal(f.counts().providerCalls, 0);
     assert.equal(f.row.status, revoked === 'consentRevoked' ? 'unsubscribed' : 'pending');
@@ -164,7 +141,7 @@ for (const revoked of ['consentRevoked', 'groupRevoked']) {
 
 test('definitive 429 marks failed without automatic replay and signals invocation stop; ambiguous 429 never releases', async () => {
   for (const ambiguousEffect of [false, true]) {
-    const f = fixture({ providerResult: { success: false, rateLimited: true, ambiguousEffect, status: 429 } });
+    const f = await fixture({ providerResult: { success: false, rateLimited: true, ambiguousEffect, status: 429 } });
     assert.equal(await f.send(), ambiguousEffect ? 'processing' : 'rate_limited');
     assert.equal(f.row.status, ambiguousEffect ? 'processing' : 'failed');
     assert.deepEqual(f.stops, ['rate_limit']);
@@ -178,7 +155,7 @@ test('source-recipient tests never mutate real delivery state on 429 or notSubmi
     { success: false, rateLimited: true, ambiguousEffect: true, status: 429, error: 'ETIMEDOUT' },
     { success: false, notSubmitted: true, error: 'Deadline exhausted before submission' },
   ]) {
-    const f = fixture({ providerResult });
+    const f = await fixture({ providerResult });
     assert.equal(await f.send({}, {}, 'reviewer@example.invalid'), providerResult);
     assert.equal(f.row.status, 'processing');
     assert.deepEqual(f.releases, []);
@@ -189,7 +166,7 @@ test('source-recipient tests never mutate real delivery state on 429 or notSubmi
 });
 
 test('provider acceptance followed by persistence failure remains processing, never auto released', async () => {
-  const f = fixture({ persistenceError: true });
+  const f = await fixture({ persistenceError: true });
   assert.equal(await f.send(), 'processing');
   assert.equal(f.row.status, 'processing');
   assert.deepEqual(f.releases, []);
@@ -201,7 +178,7 @@ test('provider timeout or unexpected postsubmission throw remains processing', a
     { providerResult: { success: false, ambiguousEffect: true, error: 'ETIMEDOUT' } },
     { providerThrow: true },
   ]) {
-    const f = fixture(settings);
+    const f = await fixture(settings);
     assert.equal(await f.send(), 'processing');
     assert.equal(f.row.status, 'processing');
     assert.deepEqual(f.releases, []);
@@ -209,7 +186,7 @@ test('provider timeout or unexpected postsubmission throw remains processing', a
 });
 
 test('confirmed ordinary provider rejection still marks failed; aggregate stage timings contain only numbers', async () => {
-  const f = fixture({ providerResult: { success: false, error: 'Invalid recipient' } });
+  const f = await fixture({ providerResult: { success: false, error: 'Invalid recipient' } });
   let timings;
   assert.equal(await f.send({ onTiming: value => { timings = value; } }), 'failed');
   assert.equal(f.row.status, 'failed');
@@ -233,15 +210,15 @@ test('worker invocation stops at first rate-limited campaign instead of admittin
     };
     return q;
   } };
-  const { processSendingCampaigns } = vm.runInNewContext(`${source};
-    recoverStuckPreparingCampaigns = async () => {};
-    getCampaign = async id => ({success: true, campaign: campaigns.find(row => row.id === id)});
-    sendBatch = async (id, _tenant, _campaign, _slug, _host, cap, options) => {
-      batchCalls.push(id); batchCaps.push({cap, concurrency: options.concurrency, deadline: options.deadline});
-      return { batchMetrics: {stopReason: 'rate_limit'}, remaining: 2 };
-    };
-    ({processSendingCampaigns});`, {
-    process: { env: {} }, crypto, Buffer, supabase: db, campaigns, batchCalls, batchCaps, campaignSendConcurrency,
+  const { processSendingCampaigns } = await loadCampaignService({
+    process: { env: {} }, supabase: db,
+    recoverStuckPreparingCampaigns: async () => {},
+    getCampaign: async id => ({ success: true, campaign: campaigns.find(row => row.id === id) }),
+    sendBatch: async (id, _tenant, _campaign, _slug, _host, cap, options) => {
+      batchCalls.push(id);
+      batchCaps.push({ cap, concurrency: options.concurrency, deadline: options.deadline });
+      return { batchMetrics: { stopReason: 'rate_limit' }, remaining: 2 };
+    },
     recoverUnsubmittedCampaignClaims: async () => 0,
     console: { log() {}, warn() {}, error() {} },
     resolveCampaignEventSurvey: async () => null,
