@@ -7,7 +7,7 @@ import { readCampaignTimings } from '../_lib/campaignTimings.js';
 import { validateCampaignInboxOption } from '../_lib/campaignInboxOption.js';
 import { getCampaign, updateCampaign, confirmCampaignCategoryReconfiguration, deleteCampaign, duplicateCampaign, cancelCampaign, pauseCampaign, resumeCampaign, getCampaignStats, getClickHeatmapData, getCampaignRecipients } from '../_lib/campaignService.js';
 import { recoverUnsubmittedCampaignClaims, finalizeCampaignDelivery } from '../_lib/campaignClaimJournal.js';
-import { recoverCampaignAcceptance, markVerifiedUnacceptedProcessingFailed, countVerifiedUnacceptedProcessing } from '../_lib/campaignAcceptanceRecovery.js';
+import { recoverCampaignAcceptance, markVerifiedUnacceptedProcessingFailed, countVerifiedUnacceptedProcessing, retryFailedCampaignRecipients } from '../_lib/campaignAcceptanceRecovery.js';
 import { fetchMailgunEvents } from '../_lib/mailgunEventSync.js';
 
 export default async function handler(req, res) {
@@ -197,6 +197,28 @@ export default async function handler(req, res) {
       } catch (err) {
         console.error('[api/email-campaigns] Reconcile error:', err);
         return res.status(500).json({ error: err?.message || 'Reconciliation failed' });
+      }
+    }
+
+    if (action === 'retry_failed') {
+      try {
+        const { data: campaign, error: campErr } = await supabase
+          .from('email_campaign')
+          .select('id, tenant_id, status, archived_at')
+          .eq('id', id)
+          .eq('tenant_id', tenantId)
+          .maybeSingle();
+        if (campErr) throw campErr;
+        if (!campaign) return res.status(404).json({ error: 'Campaign not found' });
+
+        const result = await retryFailedCampaignRecipients(supabase, campaign);
+        if (!result.success) {
+          return res.status(result.statusCode || 400).json({ error: result.error });
+        }
+        return res.json(result);
+      } catch (err) {
+        console.error('[api/email-campaigns] Retry failed recipients error:', err);
+        return res.status(500).json({ error: err?.message || 'Unable to retry failed recipients' });
       }
     }
     if (action === 'duplicate') {

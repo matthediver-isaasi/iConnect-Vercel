@@ -133,3 +133,69 @@ export async function markVerifiedUnacceptedProcessingFailed(db, campaignId, { m
   }
   return markedFailed;
 }
+
+const RETRYABLE_CAMPAIGN_STATUSES = new Set(['sent', 'failed', 'sending', 'paused']);
+
+export async function retryFailedCampaignRecipients(db, campaign, { now = Date.now() } = {}) {
+  if (!campaign?.id) throw new Error('Campaign is required');
+  if (campaign.archived_at) {
+    return { success: false, statusCode: 409, error: 'Archived campaigns cannot retry failed recipients.' };
+  }
+  if (!RETRYABLE_CAMPAIGN_STATUSES.has(campaign.status)) {
+    return { success: false, statusCode: 409, error: `Cannot retry failed recipients while campaign is ${campaign.status}.` };
+  }
+
+  // Strictly select failed recipients with zero send evidence so an already-sent
+  // recipient can never be emailed twice.
+  const { data: failedRows, error: fetchErr } = await db
+    .from('email_campaign_recipient')
+    .select('id')
+    .eq('campaign_id', campaign.id)
+    .eq('status', 'failed')
+    .is('sent_at', null)
+    .is('mailgun_message_id', null)
+    .limit(2000);
+  if (fetchErr) throw fetchErr;
+  const ids = (failedRows || []).map(r => r.id);
+  if (!ids.length) {
+    return { success: true, requeued: 0, status: campaign.status };
+  }
+
+  const nowIso = new Date(now).toISOString();
+  let requeued = 0;
+  for (let i = 0; i < ids.length; i += 200) {
+    const batch = ids.slice(i, i + 200);
+    const { data: updated, error: updErr } = await db
+      .from('email_campaign_recipient')
+      .update({ status: 'pending', error_message: null })
+      .eq('campaign_id', campaign.id)
+      .eq('status', 'failed')
+      .is('sent_at', null)
+      .is('mailgun_message_id', null)
+      .in('id', batch)
+      .select('id');
+    if (updErr) throw updErr;
+    requeued += updated?.length || 0;
+
+    const { error: relErr } = await db
+      .from('campaign_batch_claim')
+      .update({ released_at: nowIso })
+      .eq('campaign_id', campaign.id)
+      .is('released_at', null)
+      .in('recipient_id', batch);
+    if (relErr) throw relErr;
+  }
+
+  let nextStatus = campaign.status;
+  if (requeued > 0 && campaign.status !== 'sending') {
+    const { error: campErr } = await db
+      .from('email_campaign')
+      .update({ status: 'sending', completed_at: null, updated_at: nowIso })
+      .eq('id', campaign.id)
+      .eq('tenant_id', campaign.tenant_id);
+    if (campErr) throw campErr;
+    nextStatus = 'sending';
+  }
+
+  return { success: true, requeued, status: nextStatus };
+}

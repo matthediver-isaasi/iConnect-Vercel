@@ -23,12 +23,45 @@ export default function CampaignTimingDialog({ campaign, open, onOpenChange, onI
   const [reconciling, setReconciling] = useState(false);
   const [reconcileResult, setReconcileResult] = useState(null);
   const [reconcileError, setReconcileError] = useState(null);
+  const [retryingFailed, setRetryingFailed] = useState(false);
+  const [retryResult, setRetryResult] = useState(null);
+  const [retryError, setRetryError] = useState(null);
   const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
   const current = { ...campaign, ...data?.campaign };
   const timings = data?.timings;
   const ongoing = ['preparing', 'sending', 'paused', 'scheduled', 'draft'].includes(current?.status);
   const hasStalledProcessing = (current?.delivery_summary?.processing || 0) > 0
     && (Boolean(current?.delivery_summary?.reconciliationAlert) || ['sent', 'failed', 'cancelled', 'paused'].includes(current?.status));
+  const failedCount = current?.delivery_summary?.failed || 0;
+  const canRetryFailed = failedCount > 0
+    && !current?.archived_at
+    && ['sent', 'failed', 'sending', 'paused'].includes(current?.status);
+
+  const runRetryFailed = async () => {
+    if (!campaign?.id || retryingFailed) return;
+    setRetryingFailed(true);
+    setRetryError(null);
+    setRetryResult(null);
+    try {
+      const response = await fetch(`/api/email-campaigns/${campaign.id}`, {
+        method: 'POST',
+        credentials: 'include',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'retry_failed' }),
+      });
+      const body = await response.json().catch(() => ({}));
+      if (!response.ok || body.success === false) {
+        throw new Error(body.error || `Retry failed (${response.status})`);
+      }
+      setRetryResult(body);
+      await refetch();
+      queryClient.invalidateQueries({ queryKey: ['email-campaigns'] });
+    } catch (err) {
+      setRetryError(err?.message || 'Unable to retry failed recipients');
+    } finally {
+      setRetryingFailed(false);
+    }
+  };
 
   const runReconcile = async (markUnacceptedFailed = false) => {
     if (!campaign?.id || reconciling) return;
@@ -112,6 +145,39 @@ export default function CampaignTimingDialog({ campaign, open, onOpenChange, onI
                 {reconcileResult.remainingUnchecked > 0
                   ? ` (${reconcileResult.remainingUnchecked} still unchecked — click Reconcile with Mailgun again).`
                   : '.'}
+              </p>
+            )}
+          </div>
+        )}
+        {(canRetryFailed || retryResult || retryError) && (
+          <div className="mt-3 space-y-2 rounded-md border border-border bg-background/80 p-3 text-xs" data-testid="campaign-retry-failed-panel">
+            {canRetryFailed && (
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <p className="text-muted-foreground">
+                  Re-queue only failed recipients with no recorded Mailgun send; already-sent recipients will not be emailed again.
+                </p>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  className="h-7 shrink-0 text-xs"
+                  disabled={retryingFailed || reconciling}
+                  onClick={runRetryFailed}
+                  data-testid="button-retry-failed-recipients"
+                >
+                  {retryingFailed ? <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" /> : <RefreshCw className="mr-1.5 h-3.5 w-3.5" />}
+                  Retry {failedCount} failed recipient{failedCount === 1 ? '' : 's'}
+                </Button>
+              </div>
+            )}
+            {retryError && (
+              <p role="alert" className="text-destructive" data-testid="text-retry-failed-error">{retryError}</p>
+            )}
+            {retryResult && (
+              <p className="text-foreground" data-testid="text-retry-failed-summary">
+                {retryResult.requeued > 0
+                  ? `Re-queued ${retryResult.requeued} failed recipient${retryResult.requeued === 1 ? '' : 's'} — delivery will resume automatically.`
+                  : 'No eligible unsent failed recipients found to retry.'}
               </p>
             )}
           </div>
