@@ -107,6 +107,14 @@ export default function ReplaceOrgMembershipYearDialog({
           setExistingCreditNote(error.details.existingCreditNote);
           return;
         }
+        if (error.code === "new_member_incentive_review_required" && error.details?.original) {
+          setBaseline({ original: error.details.original });
+          setAddonLines((error.details.addonLines || []).map(toEditorLine));
+          setChangePricing(true);
+          setOverrideType("price");
+          setPreviewError(`${error.message} Enter a manual price override below to preview and replace this year.`);
+          return;
+        }
         setPreviewError(error.message);
       });
     return () => { cancelled = true; };

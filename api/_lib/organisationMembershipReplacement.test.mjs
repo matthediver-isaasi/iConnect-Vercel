@@ -535,3 +535,53 @@ test('existing credit note: linked elsewhere, evidence failure, or later change 
   assert.equal(provider.calls.creditNotes.length, 0);
   assert.equal(provider.calls.invoices.length, 0);
 });
+
+test('incentive review failure on baseline preview includes original details so manual price override can proceed', async () => {
+  const db = createFakeDb({ organisation_membership_history: [originalRow()] });
+  const provider = createProvider({ invoice: creditedInvoice() });
+  const service = createService({
+    db,
+    provider,
+    deps: {
+      readInvoiceCreditEvidence: cleanEvidence,
+      simulate: async (_t, _o, opts) => {
+        if (opts.replacementOverride?.override_type === 'price') {
+          return {
+            success: true,
+            membershipYear: { label: '2026/27', start: '2026-04-01', end: '2027-03-31' },
+            config: { id: 'cfg-2', currency: 'GBP' },
+            annualCost: opts.replacementOverride.manual_price,
+            finalCost: opts.replacementOverride.manual_price,
+            vatAmount: 0,
+            totalWithVat: opts.replacementOverride.manual_price,
+            currency: 'GBP',
+          };
+        }
+        return {
+          success: false,
+          code: 'new_member_incentive_review_required',
+          error: 'New-member incentive requires review: no snapshot or demonstrably unchanged, history-linked joining configuration is available.',
+        };
+      },
+    },
+  });
+
+  const baselineErr = await service.preview({
+    tenantId: TENANT, organizationId: ORG, recordId: ORIGINAL, override: null, linkCreditNoteId: CN_ID,
+  }).catch((e) => e);
+  assert.equal(baselineErr.code, 'new_member_incentive_review_required');
+  assert.equal(baselineErr.status, 400);
+  assert.equal(baselineErr.details?.original?.id, ORIGINAL);
+  assert.equal(baselineErr.details?.original?.membershipYear, '2026/27');
+  assert.deepEqual(baselineErr.details?.addonLines, []);
+
+  const manualPreview = await service.preview({
+    tenantId: TENANT,
+    organizationId: ORG,
+    recordId: ORIGINAL,
+    linkCreditNoteId: CN_ID,
+    override: { override_type: 'price', manual_price: 2244.2 },
+  });
+  assert.equal(manualPreview.replacement.finalCost, 2244.2);
+});
+

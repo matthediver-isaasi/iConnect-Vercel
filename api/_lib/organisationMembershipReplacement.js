@@ -352,12 +352,40 @@ export function createOrganisationMembershipReplacementService(deps) {
       }
     }
     const addonTotals = computeAddonTotals(lines);
+    const invoice = resolved.originalInvoice;
+    const hasOriginalInvoice = !!invoiceIdOf(original);
+    const originalTotal = hasOriginalInvoice ? round2(invoice?.totalAmt) : 0;
+    // An adopted credit note already cleared the original, and no cash was
+    // paid (enforced when adopting), so nothing carries to the new invoice.
+    const originalPaid = linkedCreditNote ? 0
+      : hasOriginalInvoice ? round2(Math.max(0, (invoice?.totalAmt || 0) - (invoice?.balance || 0))) : 0;
+    const originalSummary = {
+      id: original.id,
+      membershipYear: original.membership_year,
+      termStartDate: original.term_start_date,
+      termEndDate: original.term_end_date,
+      configId: original.config_id,
+      tierLabel: original.tier_label,
+      finalCost: Number(original.final_cost),
+      totalWithVat: Number(original.total_with_vat ?? original.final_cost),
+      currency: original.currency,
+      invoiceNumber: invoiceNumberOf(original),
+      invoiceStatus: invoice?.status || (hasOriginalInvoice ? 'unknown' : null),
+      invoiceTotal: originalTotal,
+      amountPaid: originalPaid,
+      purchaseOrderNumber: original.purchase_order_number || null,
+    };
 
     const sim = await simulate(tenantId, organizationId, {
       source: 'manual', mode: 'manual', targetYear: original.membership_year, replacementOverride: override,
       replacementOfRecordId: original.id, replacementProrataDays: original.prorata_days ?? null,
     });
-    if (!sim?.success) throw new ReplacementError(sim?.code || 'simulation_failed', sim?.error || 'Could not price the replacement', 400);
+    if (!sim?.success) {
+      const details = sim?.code === 'new_member_incentive_review_required'
+        ? { original: originalSummary, addonLines: lines }
+        : null;
+      throw new ReplacementError(sim?.code || 'simulation_failed', sim?.error || 'Could not price the replacement', 400, details);
+    }
     if (sim.previewOnly === true) {
       throw new ReplacementError('prospective_membership_preview_only', 'Only a recorded membership year can be replaced', 400);
     }
@@ -369,13 +397,6 @@ export function createOrganisationMembershipReplacementService(deps) {
     }
     const membershipTotal = round2(sim.totalWithVat ?? sim.finalCost);
     const replacementTotal = round2(membershipTotal + addonTotals.total);
-    const invoice = resolved.originalInvoice;
-    const hasOriginalInvoice = !!invoiceIdOf(original);
-    const originalTotal = hasOriginalInvoice ? round2(invoice?.totalAmt) : 0;
-    // An adopted credit note already cleared the original, and no cash was
-    // paid (enforced when adopting), so nothing carries to the new invoice.
-    const originalPaid = linkedCreditNote ? 0
-      : hasOriginalInvoice ? round2(Math.max(0, (invoice?.totalAmt || 0) - (invoice?.balance || 0))) : 0;
     const plan = planReplacementAccounting({ originalTotal, originalPaid, replacementTotal, hasOriginalInvoice });
     return {
       original,
@@ -386,22 +407,7 @@ export function createOrganisationMembershipReplacementService(deps) {
       provider: resolved.activeProvider,
       originalInvoice: invoice,
       summary: {
-        original: {
-          id: original.id,
-          membershipYear: original.membership_year,
-          termStartDate: original.term_start_date,
-          termEndDate: original.term_end_date,
-          configId: original.config_id,
-          tierLabel: original.tier_label,
-          finalCost: Number(original.final_cost),
-          totalWithVat: Number(original.total_with_vat ?? original.final_cost),
-          currency: original.currency,
-          invoiceNumber: invoiceNumberOf(original),
-          invoiceStatus: invoice?.status || (hasOriginalInvoice ? 'unknown' : null),
-          invoiceTotal: originalTotal,
-          amountPaid: originalPaid,
-          purchaseOrderNumber: original.purchase_order_number || null,
-        },
+        original: originalSummary,
         replacement: {
           membershipYear: original.membership_year,
           termStartDate: original.term_start_date,
