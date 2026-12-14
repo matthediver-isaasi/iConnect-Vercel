@@ -28,6 +28,12 @@ import { DirectoryCarouselSourceField } from './DirectoryCarouselSourceField';
 import DirectoryVisitorFilterDropdown from './DirectoryVisitorFilterDropdown';
 import { normalizeVisitorFilterFields, pruneVisitorFilters, visitorFiltersKey } from './directoryVisitorFilters.mjs';
 import { resolveDirectoryCarouselSource, presentDirectoryCarouselRecord, resolveDirectoryCarouselPerView, resolveDirectoryCarouselOrganisationNameDisplay } from './directoryCarouselSource.mjs';
+import {
+  buildSponsorEventPickerOptions,
+  findSponsorEventPickerOption,
+  resolveSponsorEventDirect,
+  resolveLegacySponsorEvent,
+} from './sponsorBlockEvents.mjs';
 import { FormPickerField } from './FormPickerField';
 import { Button } from '@/components/ui/button';
 import {
@@ -2915,26 +2921,30 @@ function SpeakerGridInspector({ block, update, breakpoint }) {
 // ============================================================================
 // SPONSOR GRID
 // ============================================================================
-function useEventSponsors(eventValue, categoryOrder) {
-  const value = eventValue ? String(eventValue) : '';
+function useEventSponsors(eventValue, explicitEventType, categoryOrder) {
+  const value = eventValue ? String(eventValue).trim() : '';
+  const direct = resolveSponsorEventDirect(value, explicitEventType);
+  const needsLegacyResolution = !!value && !direct;
   // Stable key so the grouping memo only recomputes when the order actually
   // changes (the array prop identity may change every render).
   const orderKey = Array.isArray(categoryOrder) ? categoryOrder.map(String).join(',') : '';
-  const { data: allEvents } = useQuery({
+  const { data: publicSimpleEvents, isLoading: loadingSimpleEvents } = useQuery({
     queryKey: ['canvas', 'public-events'],
     queryFn: () => publicClient.listEvents(),
     staleTime: 60_000,
-    enabled: !!value,
+    enabled: needsLegacyResolution,
+  });
+  const { data: publicComplexEvents, isLoading: loadingComplexEvents } = useQuery({
+    queryKey: ['canvas', 'public-complex-events'],
+    queryFn: () => publicClient.listComplexEvents(),
+    staleTime: 60_000,
+    enabled: needsLegacyResolution,
   });
   const resolved = useMemo(() => {
-    if (!value || !Array.isArray(allEvents)) return null;
-    const match = allEvents.find(
-      (e) => String(e.slug) === value || String(e.id) === value,
-    );
-    if (!match) return null;
-    const eventType = (match.event_type === 'complex' || match.is_complex) ? 'complex' : 'simple';
-    return { id: match.id, eventType };
-  }, [allEvents, value]);
+    if (direct) return direct;
+    if (!needsLegacyResolution) return null;
+    return resolveLegacySponsorEvent(value, publicSimpleEvents, publicComplexEvents);
+  }, [direct, needsLegacyResolution, value, publicSimpleEvents, publicComplexEvents]);
 
   const { data, isLoading: sponsorsLoading, isError } = useQuery({
     queryKey: ['canvas', 'sponsor-grid', resolved?.id, resolved?.eventType],
@@ -2963,7 +2973,7 @@ function useEventSponsors(eventValue, categoryOrder) {
     return map;
   }, [data]);
 
-  const resolvingEvent = !!value && !Array.isArray(allEvents);
+  const resolvingEvent = needsLegacyResolution && !resolved && (loadingSimpleEvents || loadingComplexEvents);
   const loadingSponsors = !!resolved?.id && sponsorsLoading;
 
   return {
@@ -2975,6 +2985,86 @@ function useEventSponsors(eventValue, categoryOrder) {
     isLoading: resolvingEvent || loadingSponsors,
     isError,
   };
+}
+
+function SponsorEventPickerField({ eventId, eventType, onChange, testId }) {
+  const { data: simpleEvents, isLoading: loadingSimple } = useQuery({
+    queryKey: ['canvas', 'admin-simple-events'],
+    queryFn: () => base44.entities.Event.list({ sort: { start_date: 'asc' } }),
+    staleTime: 60_000,
+  });
+  const { data: complexEvents, isLoading: loadingComplex } = useQuery({
+    queryKey: ['canvas', 'admin-complex-events'],
+    queryFn: () => base44.entities.ComplexEvent.list(),
+    staleTime: 60_000,
+  });
+  const [open, setOpen] = useState(false);
+  const options = useMemo(
+    () => buildSponsorEventPickerOptions(simpleEvents, complexEvents),
+    [simpleEvents, complexEvents],
+  );
+  const current = useMemo(
+    () => findSponsorEventPickerOption(options, eventId, eventType),
+    [options, eventId, eventType],
+  );
+  const isLoading = loadingSimple || loadingComplex;
+  return (
+    <Field
+      label="Event"
+      hint={isLoading ? 'Loading simple and complex events…' : null}
+    >
+      <Popover open={open} onOpenChange={setOpen}>
+        <PopoverTrigger asChild>
+          <Button
+            type="button"
+            variant="outline"
+            role="combobox"
+            aria-expanded={open}
+            className="w-full h-8 justify-between font-normal"
+            data-testid={testId}
+          >
+            <span className="truncate text-left">{current ? current.label : 'Select an event'}</span>
+            <ChevronRight className="ml-2 h-4 w-4 shrink-0 opacity-50 rotate-90" aria-hidden="true" />
+          </Button>
+        </PopoverTrigger>
+        <PopoverContent className="p-0 w-[--radix-popover-trigger-width]" align="start">
+          <Command>
+            <CommandInput placeholder="Search events…" data-testid={`${testId}-search`} />
+            <CommandList>
+              <CommandEmpty>No events found.</CommandEmpty>
+              <CommandGroup>
+                {options.map((o) => (
+                  <CommandItem
+                    key={o.value}
+                    value={`${o.label} ${o.eventSlug} ${o.eventId}`}
+                    onSelect={() => {
+                      onChange({ eventId: o.eventId, eventType: o.eventType });
+                      setOpen(false);
+                    }}
+                    data-testid={`${testId}-option-${o.value}`}
+                  >
+                    <span className="truncate">{o.title}</span>
+                    {o.badges.length > 0 ? (
+                      <span className="ml-auto flex items-center gap-1 shrink-0">
+                        {o.badges.map((badge) => (
+                          <span
+                            key={badge}
+                            className="rounded px-1.5 py-0.5 text-[10px] font-medium uppercase tracking-wide bg-slate-100 text-slate-600"
+                          >
+                            {badge}
+                          </span>
+                        ))}
+                      </span>
+                    ) : null}
+                  </CommandItem>
+                ))}
+              </CommandGroup>
+            </CommandList>
+          </Command>
+        </PopoverContent>
+      </Popover>
+    </Field>
+  );
 }
 
 function SponsorDetail({ sponsor, websiteNewTab = true }) {
@@ -3091,7 +3181,7 @@ function SponsorCard({ sponsor, showDescription, showSponsorDetail, detail, name
 function SponsorGridRender({ block, breakpoint, asEditor }) {
   const c = block.content || {};
   const websiteNewTab = resolveNewTab({ newTab: c.websiteNewTab }, true);
-  const { hasEvent, groups, allCategories, detailById, totalSponsors, isLoading, isError } = useEventSponsors(c.eventId, c.categoryOrder);
+  const { hasEvent, groups, allCategories, detailById, totalSponsors, isLoading, isError } = useEventSponsors(c.eventId, c.eventType, c.categoryOrder);
   const cols = columnsForBreakpoint(c, breakpoint);
   const gap = c.gap ?? 16;
   const [selected, setSelected] = useState(null);
@@ -3303,7 +3393,7 @@ function SponsorGridInspector({ block, update, breakpoint }) {
   const set = (patch) => update((b) => ({ ...b, content: { ...b.content, ...patch } }));
   // Derive category options from the full category list so empty categories
   // (no sponsors assigned yet) are still selectable.
-  const { hasEvent, groups, allCategories } = useEventSponsors(c.eventId);
+  const { hasEvent, groups, allCategories } = useEventSponsors(c.eventId, c.eventType);
   const groupById = new Map(groups.map((g) => [String(g.id), g]));
   // Real categories from the API, marked as empty when they have no sponsors.
   const categoryOptions = allCategories.map((cat) => {
@@ -3322,9 +3412,10 @@ function SponsorGridInspector({ block, update, breakpoint }) {
   const orderableOptions = categoryOptions.filter((o) => o.value !== '__none__');
   return (
     <>
-      <EventCarouselPickerRow
-        value={c.eventId || ''}
-        onChange={(v) => set({ eventId: v, categoryIds: [], categoryOrder: [] })}
+      <SponsorEventPickerField
+        eventId={c.eventId || ''}
+        eventType={c.eventType || ''}
+        onChange={({ eventId, eventType }) => set({ eventId, eventType, categoryIds: [], categoryOrder: [] })}
         testId="select-sponsor-grid-event"
       />
       {hasEvent && categoryOptions.length > 0 ? (
@@ -3493,7 +3584,7 @@ function useCarouselBreakpoint(breakpoint) {
 function SponsorCarouselRender({ block, asEditor, breakpoint }) {
   const c = block.content || {};
   const websiteNewTab = resolveNewTab({ newTab: c.websiteNewTab }, true);
-  const { hasEvent, groups, allCategories, detailById, totalSponsors, isLoading, isError } = useEventSponsors(c.eventId);
+  const { hasEvent, groups, allCategories, detailById, totalSponsors, isLoading, isError } = useEventSponsors(c.eventId, c.eventType);
 
   // Per-device layout settings resolve against the effective breakpoint so the
   // same values used in the forced-breakpoint editor preview also apply on the
@@ -3836,7 +3927,7 @@ function SponsorCarouselInspector({ block, update, breakpoint }) {
   const set = (patch) => update((b) => ({ ...b, content: { ...b.content, ...patch } }));
   // Derive category options from the full category list so empty categories
   // (no sponsors assigned yet) are still selectable.
-  const { hasEvent, groups, allCategories } = useEventSponsors(c.eventId);
+  const { hasEvent, groups, allCategories } = useEventSponsors(c.eventId, c.eventType);
   const groupById = new Map(groups.map((g) => [String(g.id), g]));
   const categoryOptions = allCategories.map((cat) => {
     const hasSponsors = groupById.has(String(cat.id));
@@ -3851,9 +3942,10 @@ function SponsorCarouselInspector({ block, update, breakpoint }) {
   }
   return (
     <>
-      <EventCarouselPickerRow
-        value={c.eventId || ''}
-        onChange={(v) => set({ eventId: v, categoryIds: [] })}
+      <SponsorEventPickerField
+        eventId={c.eventId || ''}
+        eventType={c.eventType || ''}
+        onChange={({ eventId, eventType }) => set({ eventId, eventType, categoryIds: [] })}
         testId="select-sponsor-carousel-event"
       />
       {hasEvent && categoryOptions.length > 0 ? (

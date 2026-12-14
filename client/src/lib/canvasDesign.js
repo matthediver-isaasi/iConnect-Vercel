@@ -1507,6 +1507,7 @@ export const BLOCK_DEFAULTS = {
     style: { background: 'transparent', borderWidth: 0 },
     content: {
       eventId: '',
+      eventType: '',
       categoryIds: [],
       categoryOrder: [],
       columns: { desktop: 4, tablet: 2, mobile: 1 },
@@ -1527,6 +1528,7 @@ export const BLOCK_DEFAULTS = {
     style: { background: '#ffffff', borderWidth: 1, borderRadius: 8 },
     content: {
       eventId: '',
+      eventType: '',
       categoryIds: [],
       sponsorsPerView: 3,
       gap: 16,

@@ -83,3 +83,46 @@ test('public sponsors expose event categories, never linked organisation or lega
   assert.match(source,/select\('id, name, logo_url, website_url, description'\)/);
   assert.doesNotMatch(source,/select\('[^']*organization/);
 });
+
+for(const eventType of ['simple','complex']) test(`public event-sponsors serves ${eventType} private/draft/group-only event sponsors without querying event metadata`,async()=>{
+  const queriedTables=[];
+  const baseDb=database({
+    event_sponsor_assignment:[
+      {tenant_id:'tenant',event_id:'private-evt-1',event_type:eventType,sponsor_id:'s-1',category_id:'cat-1',sponsorship_detail:'Keynote'},
+      {tenant_id:'tenant',event_id:'private-evt-1',event_type:eventType==='simple'?'complex':'simple',sponsor_id:'s-wrong-type',category_id:'cat-wrong'},
+      {tenant_id:'other-tenant',event_id:'private-evt-1',event_type:eventType,sponsor_id:'s-other-tenant',category_id:'cat-other'},
+    ],
+    event_sponsor:[
+      {id:'s-1',tenant_id:'tenant',name:'Private Event Sponsor',logo_url:'https://example.invalid/logo.png',website_url:'https://example.invalid',description:'Desc'},
+      {id:'s-wrong-type',tenant_id:'tenant',name:'Wrong Type Sponsor'},
+      {id:'s-other-tenant',tenant_id:'other-tenant',name:'Other Tenant Sponsor'},
+    ],
+    event_sponsor_category:[
+      {id:'cat-1',tenant_id:'tenant',event_id:'private-evt-1',event_type:eventType,name:'Platinum',display_order:1},
+      {id:'cat-wrong',tenant_id:'tenant',event_id:'private-evt-1',event_type:eventType==='simple'?'complex':'simple',name:'Wrong Type'},
+    ],
+  });
+  const db={
+    from(table){
+      queriedTables.push(table);
+      return baseDb.from(table);
+    },
+  };
+  const fn=await handler('../public/event-sponsors.js',{
+    createClient:()=>db,resolveTenantFromRequest:async()=>({id:'tenant'}),
+    process:{env:{SUPABASE_URL:'fixture',SUPABASE_SERVICE_KEY:'fixture'}},console,
+  });
+  const res=response();
+  await fn({method:'GET',query:{event_id:'private-evt-1',event_type:eventType}},res);
+  assert.equal(res.code,200);
+  assert.equal(res.body.sponsors.length,1);
+  assert.equal(res.body.sponsors[0].name,'Private Event Sponsor');
+  assert.equal(res.body.categories.length,1);
+  assert.equal(res.body.categories[0].name,'Platinum');
+  assert.equal(res.body.assignments.length,1);
+  assert.equal(res.body.assignments[0].sponsorship_detail,'Keynote');
+  // Endpoint must not query event or complex_event tables, so private event
+  // details/tickets/attendees are never exposed and public-list membership is not required.
+  assert.ok(!queriedTables.includes('event'));
+  assert.ok(!queriedTables.includes('complex_event'));
+});

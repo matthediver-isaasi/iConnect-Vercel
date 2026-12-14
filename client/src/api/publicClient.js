@@ -384,7 +384,9 @@ class PublicClient {
   // Event Sponsors
   async getEventSponsors(eventId, eventType = 'simple') {
     if (!eventId) return { sponsors: [], categories: [], assignments: [] };
-    return this._fetch(`/api/public/event-sponsors?event_id=${eventId}&event_type=${eventType}`);
+    return this._fetch(
+      `/api/public/event-sponsors?event_id=${encodeURIComponent(eventId)}&event_type=${encodeURIComponent(eventType)}`,
+    );
   }
 
   // Speakers
