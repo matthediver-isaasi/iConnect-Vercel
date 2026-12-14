@@ -1671,9 +1671,20 @@ export default function FormRenderer({ field, value: suppliedValue, onChange, on
 
   // Domain validation helper for email fields
   const validateEmailDomain = (email) => {
+    const buildEnforcedGuestMessage = () => {
+      if (selectedOrgGuestAccess?.unlimited) {
+        return 'This organisation enforces guest access — a guest account will be created with permanent access.';
+      }
+      const days = Number(selectedOrgGuestAccess?.default_period_days);
+      if (Number.isFinite(days) && days > 0) {
+        return `This organisation enforces guest access — a guest account will be created with ${days} day${days === 1 ? '' : 's'} of access.`;
+      }
+      return 'This organisation enforces guest access — a guest account will be created for this organisation.';
+    };
+
     if (!field.validate_org_domain) {
       setDomainError('');
-      setDomainInfoMessage('');
+      setDomainInfoMessage(selectedOrgGuestAccess?.enforced ? buildEnforcedGuestMessage() : '');
       domainErrorRef.current = '';
       return;
     }
@@ -1684,6 +1695,14 @@ export default function FormRenderer({ field, value: suppliedValue, onChange, on
       setDomainInfoMessage('');
       domainErrorRef.current = err;
       onValidityChange?.(field.id, false);
+      return;
+    }
+
+    if (selectedOrgGuestAccess?.enforced) {
+      setDomainError('');
+      setDomainInfoMessage(buildEnforcedGuestMessage());
+      domainErrorRef.current = '';
+      onValidityChange?.(field.id, !emailFormatErrorRef.current);
       return;
     }
     
@@ -2570,7 +2589,7 @@ export default function FormRenderer({ field, value: suppliedValue, onChange, on
     if (field.type === 'email') {
       validateEmailDomain(value);
     }
-  }, [field.validate_org_domain, organizationInfo?.verified_domains, organizationInfo?.name, value, field.type, selectedOrgGuestAccess?.accepts_guests, selectedOrgGuestAccess?.unlimited, selectedOrgGuestAccess?.default_period_days]);
+  }, [field.validate_org_domain, organizationInfo?.verified_domains, organizationInfo?.name, value, field.type, selectedOrgGuestAccess?.accepts_guests, selectedOrgGuestAccess?.enforced, selectedOrgGuestAccess?.unlimited, selectedOrgGuestAccess?.default_period_days]);
 
   const renderRepeatableRows = () => (
     <RepeatableRowsField

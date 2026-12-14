@@ -554,23 +554,35 @@ const resolveDomainGuestContext = async (supabaseClient, organizationId, email) 
   {
     const { data, error } = await supabaseClient
       .from('organization')
-      .select('id, tenant_id, guest_access_enabled, guest_access_period_days, guest_access_unlimited')
+      .select('id, tenant_id, guest_access_enabled, guest_access_period_days, guest_access_unlimited, guest_access_enforced')
       .eq('id', organizationId)
       .single();
     if (error) {
       if (error.code === '42703') {
-        // Guest access columns aren't on this database — fall back to a
-        // basic select so domain enforcement still works.
-        const { data: basicData, error: basicErr } = await supabaseClient
+        // Try pre-enforcement guest_access columns first so databases without
+        // guest_access_enforced still honour guest_access_enabled.
+        const { data: legacyData, error: legacyErr } = await supabaseClient
           .from('organization')
-          .select('id, tenant_id')
+          .select('id, tenant_id, guest_access_enabled, guest_access_period_days, guest_access_unlimited')
           .eq('id', organizationId)
           .single();
-        if (basicErr) {
-          console.error('[AppProcessor] Failed to load org (basic) for guest check:', basicErr);
+        if (!legacyErr) {
+          org = legacyData;
+        } else if (legacyErr.code === '42703') {
+          const { data: basicData, error: basicErr } = await supabaseClient
+            .from('organization')
+            .select('id, tenant_id')
+            .eq('id', organizationId)
+            .single();
+          if (basicErr) {
+            console.error('[AppProcessor] Failed to load org (basic) for guest check:', basicErr);
+            return null;
+          }
+          org = basicData;
+        } else {
+          console.error('[AppProcessor] Failed to load org (legacy) for guest check:', legacyErr);
           return null;
         }
-        org = basicData;
       } else {
         console.error('[AppProcessor] Failed to load org for guest check:', error);
         return null;
@@ -582,18 +594,16 @@ const resolveDomainGuestContext = async (supabaseClient, organizationId, email) 
 
   const verifiedDomains = await loadOrgVerifiedDomains(supabaseClient, organizationId, org.tenant_id);
   const domainMatches = verifiedDomains.includes(emailDomain);
+  const effective = await resolveEffectiveOrgGuestAccess(supabaseClient, org);
 
   let guestStamp = null;
-  if (!domainMatches) {
-    const effective = await resolveEffectiveOrgGuestAccess(supabaseClient, org);
-    if (effective.enabled) {
-      if (effective.unlimited || effective.period_days == null) {
-        guestStamp = { is_guest: true, guest_expires_at: null };
-      } else {
-        const expires = new Date();
-        expires.setUTCDate(expires.getUTCDate() + Number(effective.period_days));
-        guestStamp = { is_guest: true, guest_expires_at: expires.toISOString() };
-      }
+  if (effective.enforced || (!domainMatches && effective.enabled)) {
+    if (effective.unlimited || effective.period_days == null) {
+      guestStamp = { is_guest: true, guest_expires_at: null };
+    } else {
+      const expires = new Date();
+      expires.setUTCDate(expires.getUTCDate() + Number(effective.period_days));
+      guestStamp = { is_guest: true, guest_expires_at: expires.toISOString() };
     }
   }
 
@@ -602,6 +612,7 @@ const resolveDomainGuestContext = async (supabaseClient, organizationId, email) 
     verifiedDomains,
     domainMatches,
     guestStamp,
+    guestEnforced: !!effective.enforced,
     hasOrgContext: true,
   };
 };
@@ -3987,10 +3998,16 @@ export default async function handler(req, res, {
           if (domainCtx?.guestStamp) {
             memberInsertData.is_guest = domainCtx.guestStamp.is_guest;
             memberInsertData.guest_expires_at = domainCtx.guestStamp.guest_expires_at;
-            console.log('[AppProcessor] Domain mismatch with guest access enabled — stamping member as guest:', {
-              organization_id: orgIdForNewMember,
-              guest_expires_at: domainCtx.guestStamp.guest_expires_at,
-            });
+            console.log(
+              domainCtx.guestEnforced
+                ? '[AppProcessor] Guest access enforced by organisation — stamping member as guest:'
+                : '[AppProcessor] Domain mismatch with guest access enabled — stamping member as guest:',
+              {
+                organization_id: orgIdForNewMember,
+                guest_expires_at: domainCtx.guestStamp.guest_expires_at,
+                enforced: !!domainCtx.guestEnforced,
+              }
+            );
           } else if (
             domainCtx &&
             !domainCtx.domainMatches &&

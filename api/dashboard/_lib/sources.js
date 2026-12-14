@@ -91,6 +91,7 @@ export const DASHBOARD_SOURCES = {
       { name: 'training_fund_balance', label: 'Training fund balance', type: 'number', aggregatable: true },
       { name: 'guest_access_period_days', label: 'Guest access period (days)', type: 'number', aggregatable: true },
       { name: 'guest_access_enabled', label: 'Guest access enabled', type: 'boolean' },
+      { name: 'guest_access_enforced', label: 'Guest access enforced', type: 'boolean' },
       { name: 'guest_access_unlimited', label: 'Guest access unlimited', type: 'boolean' },
       { name: 'purchase_order_enabled', label: 'Purchase order enabled', type: 'boolean' },
     ],

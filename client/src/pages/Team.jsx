@@ -54,6 +54,7 @@ export default function TeamPage({ hasBanner }) {
   // every keystroke.
   const [orgGuestForm, setOrgGuestForm] = useState({
     enabled: false,
+    enforced: false,
     period_days: 30,
     unlimited: false,
   });
@@ -318,6 +319,7 @@ export default function TeamPage({ hasBanner }) {
     const orgHasOverride = orgUnlimited || (Number.isFinite(orgDays) && orgDays > 0);
     setOrgGuestForm({
       enabled: !!orgRecord.guest_access_enabled,
+      enforced: !!orgRecord.guest_access_enforced,
       // When the org has no override yet, prefill from the tenant default so
       // the very first save persists the inherited value.
       period_days: orgHasOverride && Number.isFinite(orgDays) && orgDays > 0
@@ -335,6 +337,7 @@ export default function TeamPage({ hasBanner }) {
       if (!memberInfo?.organization_id) throw new Error('No organisation');
       const payload = {
         guest_access_enabled: !!next.enabled,
+        guest_access_enforced: !!next.enabled && !!next.enforced,
         guest_access_unlimited: !!next.unlimited,
         guest_access_period_days: next.unlimited ? null : Number(next.period_days),
       };
@@ -830,14 +833,41 @@ export default function TeamPage({ hasBanner }) {
                   <Switch
                     id="org_guest_access_enabled"
                     checked={orgGuestForm.enabled}
-                    onCheckedChange={(checked) => persistOrgGuestAccess({ ...orgGuestForm, enabled: checked })}
+                    onCheckedChange={(checked) =>
+                      persistOrgGuestAccess({
+                        ...orgGuestForm,
+                        enabled: checked,
+                        enforced: checked ? orgGuestForm.enforced : false,
+                      })
+                    }
                     disabled={updateOrgGuestAccessMutation.isPending}
                     data-testid="toggle-org-guest-access-enabled"
                   />
                 </div>
 
                 {orgGuestForm.enabled && (
-                  <div className="space-y-3 border-t border-slate-100 pt-4">
+                  <>
+                    <div className="flex items-center justify-between gap-4 border-t border-slate-100 pt-4">
+                      <div>
+                        <Label htmlFor="org_guest_access_enforced" className="text-base font-medium cursor-pointer">
+                          Enforce guest access
+                        </Label>
+                        <p className="text-sm text-slate-500 mt-0.5">
+                          When enabled, all new members joining this organisation through signup forms
+                          or team invitations are automatically created as guests, even if their email
+                          matches a verified domain.
+                        </p>
+                      </div>
+                      <Switch
+                        id="org_guest_access_enforced"
+                        checked={orgGuestForm.enforced}
+                        onCheckedChange={(checked) => persistOrgGuestAccess({ ...orgGuestForm, enforced: checked })}
+                        disabled={updateOrgGuestAccessMutation.isPending}
+                        data-testid="toggle-org-guest-access-enforced"
+                      />
+                    </div>
+
+                    <div className="space-y-3 border-t border-slate-100 pt-4">
                     <Label className="text-sm font-medium text-slate-700">
                       Default access period for new guests
                     </Label>
@@ -889,6 +919,7 @@ export default function TeamPage({ hasBanner }) {
                       Override it here for this organisation only.
                     </p>
                   </div>
+                  </>
                 )}
               </CardContent>
             </Card>

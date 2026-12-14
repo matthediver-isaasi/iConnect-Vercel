@@ -28,6 +28,11 @@
         "default": false,
         "description": "True if this organisation accepts guest sign-ups (gated by tenant-level Guest Access master switch)"
       },
+      "guest_access_enforced": {
+        "type": "boolean",
+        "default": false,
+        "description": "True if all new members joining this organisation via signup forms or team invitations are automatically created as guests (gated by tenant master switch and guest_access_enabled)"
+      },
       "guest_access_period_days": {
         "type": ["integer", "null"],
         "description": "Per-org override for default guest access period in days; NULL means inherit tenant default (or no expiry when guest_access_unlimited is true)"

@@ -1075,6 +1075,7 @@ function StandardFormViewPage({ slug: slugProp = null, assignmentToken = null })
     if (!ga) return null;
     return {
       accepts_guests: !!ga.enabled,
+      enforced: !!ga.enforced,
       unlimited: !!ga.unlimited,
       default_period_days: ga.period_days ?? null,
     };

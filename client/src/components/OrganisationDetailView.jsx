@@ -477,6 +477,7 @@ export default function OrganisationDetailView({
 
   const [orgGuestForm, setOrgGuestForm] = useState({
     enabled: false,
+    enforced: false,
     period_days: 30,
     unlimited: false,
   });
@@ -699,6 +700,7 @@ export default function OrganisationDetailView({
     const orgHasOverride = orgUnlimited || (Number.isFinite(orgDays) && orgDays > 0);
     setOrgGuestForm({
       enabled: !!organization.guest_access_enabled,
+      enforced: !!organization.guest_access_enforced,
       period_days: orgHasOverride && Number.isFinite(orgDays) && orgDays > 0
         ? orgDays
         : (tenantGuestAccess?.default_period_days || 30),
@@ -713,6 +715,7 @@ export default function OrganisationDetailView({
       if (!organization?.id) throw new Error('No organisation');
       const payload = {
         guest_access_enabled: !!next.enabled,
+        guest_access_enforced: !!next.enabled && !!next.enforced,
         guest_access_unlimited: !!next.unlimited,
         guest_access_period_days: next.unlimited ? null : Number(next.period_days),
       };
@@ -2346,13 +2349,37 @@ export default function OrganisationDetailView({
                               <Switch
                                 id="org_detail_guest_access_enabled"
                                 checked={orgGuestForm.enabled}
-                                onCheckedChange={(checked) => persistOrgGuestAccess({ ...orgGuestForm, enabled: checked })}
+                                onCheckedChange={(checked) =>
+                                  persistOrgGuestAccess({
+                                    ...orgGuestForm,
+                                    enabled: checked,
+                                    enforced: checked ? orgGuestForm.enforced : false,
+                                  })
+                                }
                                 disabled={updateOrgGuestAccessMutation.isPending}
                                 data-testid="toggle-org-detail-guest-access-enabled"
                               />
                             </div>
                             {orgGuestForm.enabled && (
-                              <div className="space-y-2 border-t border-slate-100 pt-3">
+                              <>
+                                <div className="flex items-start justify-between gap-3 border-t border-slate-100 pt-3">
+                                  <div className="flex-1">
+                                    <Label htmlFor="org_detail_guest_access_enforced" className="text-sm font-medium cursor-pointer">
+                                      Enforce guest access
+                                    </Label>
+                                    <p className="text-xs text-slate-500 mt-0.5">
+                                      All new members joining through signup forms or team invitations are automatically created as guests, even if their email matches a verified domain.
+                                    </p>
+                                  </div>
+                                  <Switch
+                                    id="org_detail_guest_access_enforced"
+                                    checked={orgGuestForm.enforced}
+                                    onCheckedChange={(checked) => persistOrgGuestAccess({ ...orgGuestForm, enforced: checked })}
+                                    disabled={updateOrgGuestAccessMutation.isPending}
+                                    data-testid="toggle-org-detail-guest-access-enforced"
+                                  />
+                                </div>
+                                <div className="space-y-2 border-t border-slate-100 pt-3">
                                 <Label className="text-xs font-medium text-slate-700">
                                   Default access period for new guests
                                 </Label>
@@ -2404,6 +2431,7 @@ export default function OrganisationDetailView({
                                   Override it here for this organisation only.
                                 </p>
                               </div>
+                              </>
                             )}
                           </div>
                         </>

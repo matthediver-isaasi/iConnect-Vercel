@@ -1,18 +1,30 @@
 import bcrypt from 'bcryptjs';
-import { supabase } from '../../_lib/database.js';
-import { createSession } from '../../_lib/session.js';
+import { supabase as defaultSupabase } from '../../_lib/database.js';
+import { createSession as defaultCreateSession } from '../../_lib/session.js';
+import { resolveEffectiveOrgGuestAccess as defaultResolveEffectiveOrgGuestAccess } from '../../_lib/orgGuestAccess.js';
+import { notifyGuestSignup as defaultNotifyGuestSignup } from '../../_lib/guestSignupNotification.js';
 
 // Public, tokenised team-member invitation endpoint (Task #3392).
 //
 // GET  -> returns the invite context (inviter, organization, tenant branding,
-//         invitee email, validity state). If a member already exists with the
-//         invitee's email, `existingAccount: true` tells the client to send
-//         the visitor to the login page instead of the signup form.
+//         invitee email, validity state, effective guest_access). If a member
+//         already exists with the invitee's email, `existingAccount: true`
+//         tells the client to send the visitor to the login page instead of
+//         the signup form.
 // POST -> body { first_name, last_name, password }. Atomically claims the
 //         still-pending token, creates the member record (email lowercased),
-//         links the organization carried by the invite, stores credentials and
-//         signs the new member in. Expired / used / superseded tokens return a
-//         friendly state instead of an error.
+//         links the organization carried by the invite (stamping is_guest and
+//         guest_expires_at + sending guest-signup alerts when the organisation
+//         enforces guest access), stores credentials and signs the new member
+//         in. Expired / used / superseded tokens return a friendly state
+//         instead of an error.
+
+const DISABLED_GUEST_ACCESS = Object.freeze({
+  enabled: false,
+  period_days: null,
+  unlimited: false,
+  enforced: false,
+});
 
 function isExpired(row) {
   return !!row.expires_at && new Date(row.expires_at).getTime() < Date.now();
@@ -23,38 +35,83 @@ function effectiveStatus(row) {
   return row.status;
 }
 
-async function findExistingMember(row) {
-  const { data } = await supabase
-    .from('member')
-    .select('id, email, organization_id')
-    .eq('tenant_id', row.tenant_id)
-    .ilike('email', row.email)
+export async function loadInviteOrganization(supabaseClient, organizationId) {
+  if (!organizationId) return null;
+  const { data, error } = await supabaseClient
+    .from('organization')
+    .select('id, name, tenant_id, guest_access_enabled, guest_access_period_days, guest_access_unlimited, guest_access_enforced')
+    .eq('id', organizationId)
     .maybeSingle();
-  return data || null;
+  if (!error) return data || null;
+  if (error.code === '42703') {
+    const { data: legacyData, error: legacyErr } = await supabaseClient
+      .from('organization')
+      .select('id, name, tenant_id, guest_access_enabled, guest_access_period_days, guest_access_unlimited')
+      .eq('id', organizationId)
+      .maybeSingle();
+    if (!legacyErr) return legacyData || null;
+    if (legacyErr.code === '42703') {
+      const { data: basicData } = await supabaseClient
+        .from('organization')
+        .select('id, name')
+        .eq('id', organizationId)
+        .maybeSingle();
+      return basicData || null;
+    }
+  }
+  return null;
 }
 
-async function buildContext(row) {
-  const [{ data: tenant }, orgResult, existingMember] = await Promise.all([
-    supabase.from('tenant').select('name, logo_url, primary_color').eq('id', row.tenant_id).maybeSingle(),
-    row.organization_id
-      ? supabase.from('organization').select('id, name').eq('id', row.organization_id).maybeSingle()
-      : Promise.resolve({ data: null }),
-    findExistingMember(row),
-  ]);
-  return {
-    status: effectiveStatus(row),
-    email: row.email,
-    inviter_name: row.inviter_name || null,
-    organization: orgResult?.data ? { name: orgResult.data.name || null } : null,
-    tenant: tenant
-      ? { name: tenant.name || null, logo_url: tenant.logo_url || null, primary_color: tenant.primary_color || null }
-      : null,
-    expires_at: row.expires_at || null,
-    existingAccount: !!existingMember,
-  };
+function buildGuestStampFromEffective(effective) {
+  if (!effective?.enforced) return null;
+  if (effective.unlimited || effective.period_days == null) {
+    return { is_guest: true, guest_expires_at: null };
+  }
+  const expires = new Date();
+  expires.setUTCDate(expires.getUTCDate() + Number(effective.period_days));
+  return { is_guest: true, guest_expires_at: expires.toISOString() };
 }
 
-export default async function handler(req, res) {
+export function createTeamInviteHandler(deps = {}) {
+  const supabase = deps.supabase !== undefined ? deps.supabase : defaultSupabase;
+  const createSession = deps.createSession || defaultCreateSession;
+  const resolveEffectiveOrgGuestAccess = deps.resolveEffectiveOrgGuestAccess || defaultResolveEffectiveOrgGuestAccess;
+  const notifyGuestSignup = deps.notifyGuestSignup || defaultNotifyGuestSignup;
+
+  async function findExistingMember(row) {
+    const { data } = await supabase
+      .from('member')
+      .select('id, email, organization_id')
+      .eq('tenant_id', row.tenant_id)
+      .ilike('email', row.email)
+      .maybeSingle();
+    return data || null;
+  }
+
+  async function buildContext(row) {
+    const [{ data: tenant }, org, existingMember] = await Promise.all([
+      supabase.from('tenant').select('name, logo_url, primary_color').eq('id', row.tenant_id).maybeSingle(),
+      loadInviteOrganization(supabase, row.organization_id),
+      findExistingMember(row),
+    ]);
+    const guestAccess = org
+      ? await resolveEffectiveOrgGuestAccess(supabase, org)
+      : { ...DISABLED_GUEST_ACCESS };
+    return {
+      status: effectiveStatus(row),
+      email: row.email,
+      inviter_name: row.inviter_name || null,
+      organization: org ? { name: org.name || null } : null,
+      guest_access: guestAccess,
+      tenant: tenant
+        ? { name: tenant.name || null, logo_url: tenant.logo_url || null, primary_color: tenant.primary_color || null }
+        : null,
+      expires_at: row.expires_at || null,
+      existingAccount: !!existingMember,
+    };
+  }
+
+  return async function handler(req, res) {
   if (!supabase) {
     return res.status(503).json({ error: 'Database not configured' });
   }
@@ -159,18 +216,31 @@ export default async function handler(req, res) {
   };
 
   try {
+    // Resolve effective guest-access enforcement for the invited organisation.
+    const inviteOrg = await loadInviteOrganization(supabase, row.organization_id);
+    const effectiveGuest = inviteOrg
+      ? await resolveEffectiveOrgGuestAccess(supabase, inviteOrg)
+      : { ...DISABLED_GUEST_ACCESS };
+    const guestStamp = buildGuestStampFromEffective(effectiveGuest);
+
     // 1) Create the member record (email lowercased — Task #3392; login lookup
     //    depends on lowercase storage).
+    const memberPayload = {
+      tenant_id: row.tenant_id,
+      email,
+      first_name: firstName,
+      last_name: lastName,
+      organization_id: row.organization_id || null,
+      login_enabled: true,
+    };
+    if (guestStamp) {
+      memberPayload.is_guest = guestStamp.is_guest;
+      memberPayload.guest_expires_at = guestStamp.guest_expires_at;
+    }
+
     const { data: member, error: memberErr } = await supabase
       .from('member')
-      .insert({
-        tenant_id: row.tenant_id,
-        email,
-        first_name: firstName,
-        last_name: lastName,
-        organization_id: row.organization_id || null,
-        login_enabled: true,
-      })
+      .insert(memberPayload)
       .select('*')
       .maybeSingle();
 
@@ -287,6 +357,23 @@ export default async function handler(req, res) {
       .update({ member_id: member.id })
       .eq('id', row.id);
 
+    // Guest signup approval alerts: when this member was stamped as a guest
+    // via enforced guest access, notify the configured roles (non-fatal).
+    if (guestStamp) {
+      try {
+        await notifyGuestSignup({
+          client: supabase,
+          tenantId: row.tenant_id,
+          member,
+          organizationId: row.organization_id || null,
+          organizationName: inviteOrg?.name || null,
+          guestExpiresAt: guestStamp.guest_expires_at,
+        });
+      } catch (notifyErr) {
+        console.error('[TeamInvite] Guest signup notification error:', notifyErr);
+      }
+    }
+
     // 6) Sign the new member in (same session shape as /api/auth/login).
     let signedIn = false;
     try {
@@ -315,4 +402,7 @@ export default async function handler(req, res) {
     await rollback();
     return res.status(500).json({ error: 'Could not complete signup. Please try again.' });
   }
+  };
 }
+
+export default createTeamInviteHandler();

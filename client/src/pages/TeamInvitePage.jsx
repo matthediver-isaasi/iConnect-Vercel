@@ -218,6 +218,18 @@ export default function TeamInvitePage() {
                   <p className="text-sm text-muted-foreground">
                     Create your account to accept this invitation.
                   </p>
+                  {data.guest_access?.enforced && (
+                    <div
+                      className="rounded-md border border-slate-200 bg-slate-50 p-3 text-sm text-slate-700"
+                      data-testid="notice-guest-access-enforced"
+                    >
+                      {data.guest_access.unlimited
+                        ? "This organisation enforces guest access — a guest account will be created with permanent access."
+                        : Number.isFinite(Number(data.guest_access.period_days)) && Number(data.guest_access.period_days) > 0
+                          ? `This organisation enforces guest access — a guest account will be created with ${Number(data.guest_access.period_days)} day${Number(data.guest_access.period_days) === 1 ? "" : "s"} of access.`
+                          : "This organisation enforces guest access — a guest account will be created for this organisation."}
+                    </div>
+                  )}
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                     <div className="space-y-2">
                       <Label htmlFor="first-name">First name</Label>

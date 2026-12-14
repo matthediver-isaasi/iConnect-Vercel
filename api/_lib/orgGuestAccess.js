@@ -6,14 +6,18 @@
 // period (or `unlimited`) is inherited.
 //
 // Returned shape:
-//   { enabled: boolean, period_days: number|null, unlimited: boolean }
+//   { enabled: boolean, period_days: number|null, unlimited: boolean, enforced: boolean }
 //
-// Used by both `api/public/organisation/[id]/domains.js` (wire response)
-// and `api/forms/process-application.js` (server-side guest stamping +
-// domain enforcement) so the frontend's friendly bypass message and the
-// backend's actual decision can never disagree.
+// `enforced` is true only when the tenant master switch, the org's
+// `guest_access_enabled`, and the org's `guest_access_enforced` are all true.
+//
+// Used by `api/public/organisation/[id]/domains.js` (wire response),
+// `api/forms/process-application.js` (server-side guest stamping +
+// domain enforcement), and `api/public/team-invites/[token].js` (team
+// invitation guest enforcement) so the frontend notices and backend
+// decisions never disagree.
 
-const DISABLED = Object.freeze({ enabled: false, period_days: null, unlimited: false });
+const DISABLED = Object.freeze({ enabled: false, period_days: null, unlimited: false, enforced: false });
 
 export const resolveEffectiveOrgGuestAccess = async (supabaseClient, org) => {
   if (!org || !org.tenant_id) return { ...DISABLED };
@@ -43,20 +47,22 @@ export const resolveEffectiveOrgGuestAccess = async (supabaseClient, org) => {
 
   if (!tenantEnabled || !org.guest_access_enabled) return { ...DISABLED };
 
+  const enforced = !!org.guest_access_enforced;
   const orgUnlimited = !!org.guest_access_unlimited;
   const orgDays = Number(org.guest_access_period_days);
   const hasOrgOverride = orgUnlimited || (Number.isFinite(orgDays) && orgDays > 0);
 
   if (orgUnlimited) {
-    return { enabled: true, period_days: null, unlimited: true };
+    return { enabled: true, period_days: null, unlimited: true, enforced };
   }
   if (hasOrgOverride) {
-    return { enabled: true, period_days: orgDays, unlimited: false };
+    return { enabled: true, period_days: orgDays, unlimited: false, enforced };
   }
   // Inherit tenant default
   return {
     enabled: true,
     period_days: tenantUnlimited ? null : tenantPeriodDays,
     unlimited: tenantUnlimited,
+    enforced,
   };
 };

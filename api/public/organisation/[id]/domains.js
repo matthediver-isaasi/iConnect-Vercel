@@ -30,25 +30,37 @@ export default async function handler(req, res) {
     {
       const { data, error } = await supabase
         .from('organization')
-        .select('id, name, tenant_id, guest_access_enabled, guest_access_period_days, guest_access_unlimited')
+        .select('id, name, tenant_id, guest_access_enabled, guest_access_period_days, guest_access_unlimited, guest_access_enforced')
         .eq('id', id)
         .single();
       if (!error) {
         org = data;
       } else if (error.code === '42703') {
-        // Postgres "undefined_column" - the optional guest_access / tenant_id
-        // columns aren't on this database yet. Fall back to a basic select so
-        // existing /FormView callers keep working.
-        const { data: basicData, error: basicErr } = await supabase
+        // Postgres "undefined_column" - try the pre-enforcement guest_access
+        // column set first so databases without guest_access_enforced still
+        // honour guest_access_enabled, then fall back to a basic select.
+        const { data: legacyData, error: legacyErr } = await supabase
           .from('organization')
-          .select('id, name')
+          .select('id, name, tenant_id, guest_access_enabled, guest_access_period_days, guest_access_unlimited')
           .eq('id', id)
           .single();
-        if (basicErr) {
-          console.error('Error fetching organisation:', basicErr);
-          return res.status(500).json({ error: basicErr.message });
+        if (!legacyErr) {
+          org = legacyData;
+        } else if (legacyErr.code === '42703') {
+          const { data: basicData, error: basicErr } = await supabase
+            .from('organization')
+            .select('id, name')
+            .eq('id', id)
+            .single();
+          if (basicErr) {
+            console.error('Error fetching organisation:', basicErr);
+            return res.status(500).json({ error: basicErr.message });
+          }
+          org = basicData;
+        } else {
+          console.error('Error fetching organisation:', legacyErr);
+          return res.status(500).json({ error: legacyErr.message });
         }
-        org = basicData;
       } else {
         console.error('Error fetching organisation:', error);
         return res.status(500).json({ error: error.message });
