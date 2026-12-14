@@ -19,11 +19,12 @@ export function preparationError(error) {
 // failures and quota shortages retain the resumable generation.
 export function isRetryablePreparationError(error) {
   if (typeof error?.retryable === 'boolean') return error.retryable;
+  if (error?.name === 'AbortError') return true;
   const code = String(error?.code || '');
   return /^(08|40|53)/.test(code) ||
-    /^(55P03|57014|57P01|57P02|57P03|PGRST000|PGRST001|PGRST002|PGRST003|ECONNRESET|ECONNREFUSED|ETIMEDOUT|EAI_AGAIN|ENETUNREACH)$/.test(code) ||
+    /^(55P03|57014|57P01|57P02|57P03|PGRST000|PGRST001|PGRST002|PGRST003|ECONNRESET|ECONNREFUSED|ETIMEDOUT|EAI_AGAIN|ENETUNREACH|ABORT_ERR)$/.test(code) ||
     [408,429,500,502,503,504].includes(Number(error?.status)) ||
-    /(?:plan .*quota exceeded|plan quota exceeded|unable to authorize campaign quota|fetch failed|failed to fetch|network error|connection reset|socket hang up|statement timeout)/i.test(error?.message || '');
+    /(?:plan .*quota exceeded|plan quota exceeded|unable to authorize campaign quota|fetch failed|failed to fetch|network error|connection reset|socket hang up|statement timeout|aborterror|operation was aborted)/i.test(error?.message || '');
 }
 
 // Async-local routing never replaces a process-global client while concurrent

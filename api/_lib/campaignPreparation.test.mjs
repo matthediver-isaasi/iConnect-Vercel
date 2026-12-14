@@ -9,7 +9,7 @@ import { organizationGroupConditionError } from '../../shared/audienceOrganizati
 process.env.SUPABASE_URL = 'https://campaign-preparation.invalid';
 process.env.SUPABASE_SERVICE_KEY = 'isolated-test-key';
 const { default: audienceListHandler } = await import('../audience-lists.js');
-const { getTargetRecipients, applyConditionToQuery, applyPrefValueCondition } = await import('./campaignService.js');
+const { getTargetRecipients, applyConditionToQuery, applyPrefValueCondition, campaignReadBudget, checkCampaignBatchGate } = await import('./campaignService.js');
 const { supabase } = await import('./database.js');
 
 test('speaker preview and resumed preparation share assignments, identities, suppression and deduplication', async () => {
@@ -787,4 +787,155 @@ test('known operational and quota failures retain resumable state; unknown and p
   }
   assert.equal(isRetryablePreparationError(Object.assign(new Error('permission denied'),{code:'42501'})),false);
   assert.equal(isRetryablePreparationError(new Error('unknown')),false);
+});
+
+test('campaignReadBudget converts in-flight PostgREST AbortError resolutions and rejections into PREPARATION_YIELD and resumes cleanly', async () => {
+  const model = fixture({ member: [{ id: 'm1', tenant_id: 'tenant', email: 'one@example.com' }] });
+  model.state.snapshot.from_email = 'sender@example.com';
+  model.sourceCost = 1;
+  let authorizeCalls = 0;
+  const campaignRow = { id: 'campaign', tenant_id: 'tenant', status: 'preparing', archived_at: null, from_email: 'sender@example.com' };
+  const makeGateDb = (mode) => ({
+    from(table) {
+      assert.equal(table, 'email_campaign');
+      let signal = null;
+      const query = {
+        select() { return this; },
+        eq() { return this; },
+        single() { return this; },
+        abortSignal(s) { signal = s; return this; },
+        then(resolve, reject) {
+          if (mode === 'resolve_abort_error' || mode === 'reject_abort_error') {
+            return new Promise((res, rej) => {
+              const onAbort = () => {
+                if (mode === 'resolve_abort_error') {
+                  res({ data: null, error: { message: 'AbortError: This operation was aborted', details: '', hint: '', code: '' } });
+                } else {
+                  rej(Object.assign(new Error('The operation was aborted'), { name: 'AbortError' }));
+                }
+              };
+              if (signal?.aborted) onAbort();
+              else signal?.addEventListener('abort', onAbort, { once: true });
+            }).then(resolve, reject);
+          }
+          return Promise.resolve({ data: campaignRow, error: null }).then(resolve, reject);
+        },
+      };
+      return query;
+    },
+  });
+
+  // 1) Budget fires while checkCampaignBatchGate is in flight at promotion (after recipient insert)
+  const first = await model.stream({
+    authorize: async snapshot => {
+      authorizeCalls++;
+      const abortOnThisCall = authorizeCalls === 2;
+      const budget = campaignReadBudget(makeGateDb(abortOnThisCall ? 'resolve_abort_error' : 'ok'), Date.now() + (abortOnThisCall ? 15 : 5000));
+      try {
+        await preparationContext.run({ db: budget.db }, async () => {
+          const gate = await checkCampaignBatchGate(snapshot.id, snapshot.tenant_id, snapshot, true);
+          if (!gate.allowed) throw Object.assign(new Error(gate.error), { retryable: gate.retryable === true || gate.stopped === true });
+        });
+      } finally { budget.dispose(); }
+    },
+  });
+  assert.equal(authorizeCalls, 2);
+  assert.equal(first.success, true);
+  assert.equal(first.status, 'preparing');
+  assert.equal(first.budgetExhausted, true);
+  assert.equal(first.terminal, false);
+  assert.equal(model.status, 'preparing');
+  assert.equal(model.state.last_error, null);
+  assert.ok(model.actions.includes('release'));
+  assert.ok(!model.actions.includes('fail'));
+
+  // Next tick resumes and completes promotion cleanly
+  const second = await model.stream({
+    authorize: async snapshot => {
+      const budget = campaignReadBudget(makeGateDb('ok'), Date.now() + 5000);
+      try {
+        await preparationContext.run({ db: budget.db }, async () => {
+          const gate = await checkCampaignBatchGate(snapshot.id, snapshot.tenant_id, snapshot, true);
+          if (!gate.allowed) throw Object.assign(new Error(gate.error), { retryable: gate.retryable === true || gate.stopped === true });
+        });
+      } finally { budget.dispose(); }
+    },
+  });
+  assert.equal(second.success, true);
+  assert.equal(second.status, 'sending');
+  assert.equal(model.status, 'sending');
+  assert.equal(model.recipients.size, 1);
+
+  // 2) In-flight rejection with AbortError also converts to PREPARATION_YIELD
+  const rejectBudget = campaignReadBudget(makeGateDb('reject_abort_error'), Date.now() + 15);
+  try {
+    await assert.rejects(
+      async () => await rejectBudget.db.from('email_campaign').select('*').eq('id', 'campaign').eq('tenant_id', 'tenant').single(),
+      err => err?.code === 'PREPARATION_YIELD',
+    );
+  } finally { rejectBudget.dispose(); }
+});
+
+test('transient PostgREST AbortError is retryable while genuine missing campaign (PGRST116) remains terminal', async () => {
+  assert.equal(isRetryablePreparationError({ message: 'AbortError: This operation was aborted', code: '' }), true);
+  assert.equal(isRetryablePreparationError(Object.assign(new Error('The operation was aborted'), { name: 'AbortError' })), true);
+  assert.equal(isRetryablePreparationError({ code: 'ABORT_ERR', message: 'The operation was aborted' }), true);
+  assert.equal(isRetryablePreparationError({ code: 'PGRST116', message: 'JSON object requested, multiple (or no) rows returned' }), false);
+
+  const runWithGateResponse = async response => {
+    const model = fixture({ member: [{ id: 'm1', tenant_id: 'tenant', email: 'one@example.com' }] });
+    const gateDb = {
+      from() {
+        const query = {
+          select() { return this; },
+          eq() { return this; },
+          single() { return this; },
+          abortSignal() { return this; },
+          then(resolve) { return Promise.resolve(response).then(resolve); },
+        };
+        return query;
+      },
+    };
+    let observedGate = null;
+    const result = await model.stream({
+      authorize: async snapshot => {
+        await preparationContext.run({ db: gateDb }, async () => {
+          observedGate = await checkCampaignBatchGate(snapshot.id, snapshot.tenant_id, snapshot, true);
+          if (!observedGate.allowed) throw Object.assign(new Error(observedGate.error), { retryable: observedGate.retryable === true || observedGate.stopped === true });
+        });
+      },
+    });
+    return { model, result, gate: observedGate };
+  };
+
+  // Transient PostgREST AbortError without budget abort -> retryable release, not terminal fail
+  const transient = await runWithGateResponse({
+    data: null,
+    error: { message: 'AbortError: The operation was aborted.', code: '' },
+  });
+  assert.equal(transient.gate.code, 'CAMPAIGN_SEND_GATE_UNAVAILABLE');
+  assert.equal(transient.gate.retryable, true);
+  assert.equal(transient.result.status, 'preparing');
+  assert.equal(transient.result.retryable, true);
+  assert.equal(transient.result.terminal, false);
+  assert.ok(transient.model.actions.includes('release'));
+  assert.ok(!transient.model.actions.includes('fail'));
+
+  // Genuine missing campaign (PGRST116) -> terminal failure
+  const missingPgrst = await runWithGateResponse({
+    data: null,
+    error: { code: 'PGRST116', message: 'JSON object requested, multiple (or no) rows returned' },
+  });
+  assert.equal(missingPgrst.gate.code, 'CAMPAIGN_SEND_GATE_UNAVAILABLE');
+  assert.equal(missingPgrst.gate.retryable, false);
+  assert.equal(missingPgrst.result.status, 'failed');
+  assert.equal(missingPgrst.result.terminal, true);
+  assert.equal(missingPgrst.model.status, 'failed');
+  assert.ok(missingPgrst.model.actions.includes('fail'));
+
+  // Missing row with null error -> terminal failure
+  const missingNull = await runWithGateResponse({ data: null, error: null });
+  assert.equal(missingNull.gate.retryable, false);
+  assert.equal(missingNull.result.status, 'failed');
+  assert.equal(missingNull.result.terminal, true);
 });

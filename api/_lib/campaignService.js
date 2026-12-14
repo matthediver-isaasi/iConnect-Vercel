@@ -102,23 +102,33 @@ export async function drainCampaignRecipients(options) {
 export function campaignReadBudget(db, deadline) {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), Math.max(0, deadline - Date.now()));
+  const yieldError = () => Object.assign(new Error('Campaign preparation deadline exhausted'), { code: 'PREPARATION_YIELD' });
   const wrap = (query, wasMutation = false) => {
     let mutation = wasMutation;
     const proxy = new Proxy(query, {
       get(target, key) {
         if (key === 'then') return (resolve, reject) => {
-          if (!mutation) {
-            if (controller.signal.aborted) return Promise.reject(Object.assign(new Error('Campaign preparation deadline exhausted'), { code: 'PREPARATION_YIELD' })).then(resolve, reject);
-            if (typeof target.abortSignal === 'function') target.abortSignal(controller.signal);
-          }
-          return target.then(resolve, reject);
+          if (mutation) return target.then(resolve, reject);
+          if (controller.signal.aborted) return Promise.reject(yieldError()).then(resolve, reject);
+          const runnable = typeof target.abortSignal === 'function'
+            ? (target.abortSignal(controller.signal) || target)
+            : target;
+          return Promise.resolve(runnable).then(
+            result => {
+              if (controller.signal.aborted && result?.error) throw yieldError();
+              return result;
+            },
+            error => {
+              throw controller.signal.aborted ? yieldError() : error;
+            },
+          ).then(resolve, reject);
         };
         const method = target[key];
         if (typeof method !== 'function') return method;
         return (...args) => {
           if (['insert', 'update', 'upsert', 'delete'].includes(key)) mutation = true;
           if (!mutation && ['single', 'maybeSingle'].includes(key)) {
-            if (controller.signal.aborted) throw Object.assign(new Error('Campaign preparation deadline exhausted'), { code: 'PREPARATION_YIELD' });
+            if (controller.signal.aborted) throw yieldError();
             if (typeof target.abortSignal === 'function') target.abortSignal(controller.signal);
           }
           const next = method.apply(target, args);
@@ -4265,7 +4275,7 @@ export async function getCampaignSendOutcome(campaignId, campaignStatus = 'sendi
   });
 }
 
-async function checkCampaignBatchGate(campaignId, tenantId, campaign, preparing = false) {
+export async function checkCampaignBatchGate(campaignId, tenantId, campaign, preparing = false) {
   const { data: currentCampaign, error } = await supabase
     .from('email_campaign')
     .select('*')
@@ -4289,6 +4299,7 @@ async function checkCampaignBatchGate(campaignId, tenantId, campaign, preparing 
   try {
     await resolveCampaignEventSurvey(supabase, currentCampaign, tenantId);
   } catch (error) {
+    if (error?.code === 'PREPARATION_YIELD') throw error;
     return { allowed: false, blocked: true, code: 'EVENT_SURVEY_UNAVAILABLE', error: error.message,
       retryable: isRetryablePreparationError(error) };
   }
