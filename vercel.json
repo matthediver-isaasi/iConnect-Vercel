@@ -10,6 +10,7 @@
     "api/cron/event-announcements.js": { "maxDuration": 60 },
     "api/email-campaigns/process-scheduled.js": { "maxDuration": 300 },
     "api/event-emails/[eventId]/resend.js": { "maxDuration": 300 },
+    "api/cron/send-event-reminders.js": { "maxDuration": 300 },
     "api/cron/member-lifecycle.js": {
       "maxDuration": 300
     },

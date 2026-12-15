@@ -18,6 +18,15 @@ import {loadScheduledReminderBooking,reminderRecipientStillEligible} from '../_l
 // may be mid-send (or crashed mid-send) and must never be re-queued.
 export const SCHEDULED_EMAIL_CLAIM_MESSAGE = 'Delivery claimed; outcome unknown. Do not re-send without checking delivery history.';
 
+// Stop claiming new scheduled_email rows well before Vercel's 300s maxDuration
+// so an in-flight Zoom lookup + Mailgun send can always finish cleanly instead
+// of being killed mid-send and left in SCHEDULED_EMAIL_CLAIM_MESSAGE.
+export const DEFAULT_REMINDER_RUN_BUDGET_MS = 240_000;
+
+export function hasReminderRunBudget(startedAtMs, nowMs = Date.now(), budgetMs = DEFAULT_REMINDER_RUN_BUDGET_MS) {
+  return (nowMs - startedAtMs) < budgetMs;
+}
+
 export const SCHEDULED_EVENT_EMAIL_SELECT = `
   id,
   event_email_id,
@@ -50,6 +59,12 @@ export default async function handler(req, res) {
   }
 
   try {
+    const runStartedAt = Date.now();
+    const configuredBudget = Number(process.env.EVENT_REMINDER_RUN_BUDGET_MS);
+    const runBudgetMs = Number.isFinite(configuredBudget) && configuredBudget > 0
+      ? Math.min(configuredBudget, DEFAULT_REMINDER_RUN_BUDGET_MS)
+      : DEFAULT_REMINDER_RUN_BUDGET_MS;
+
     const now = new Date();
     const { data: pendingEmails, error: fetchError } = await supabase
       .from('scheduled_email')
@@ -73,21 +88,28 @@ export default async function handler(req, res) {
 
     let sentCount = 0;
     let failedCount = 0;
+    let stoppedEarly = false;
     const skipped = [];
 
     for (const scheduledEmail of pendingEmails) {
+      if (!hasReminderRunBudget(runStartedAt, Date.now(), runBudgetMs)) {
+        stoppedEarly = true;
+        console.log(`[cron/send-event-reminders] Reached ${runBudgetMs}ms run budget after ${sentCount} sent, ${failedCount} failed; leaving remaining rows pending for next run`);
+        break;
+      }
       const result = await processScheduledEventEmail(scheduledEmail);
       if (result.outcome === 'sent') sentCount++;
       else if (result.outcome === 'failed') failedCount++;
       else if (result.skipped) skipped.push(result.skipped);
     }
 
-    console.log(`[cron/send-event-reminders] Complete: ${sentCount} sent, ${failedCount} failed`);
+    console.log(`[cron/send-event-reminders] Complete: ${sentCount} sent, ${failedCount} failed${stoppedEarly ? ' (stopped early at budget)' : ''}`);
     
     return res.status(200).json({
       message: 'Reminder emails processed',
       sent: sentCount,
       failed: failedCount,
+      stoppedEarly,
       skipped
     });
 
