@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { AlertCircle, ArrowDownToLine, ExternalLink, HelpCircle, Landmark } from "lucide-react";
+import { AlertCircle, ArrowDownToLine, CheckCircle2, ExternalLink, HelpCircle, Landmark, Loader2, RefreshCw } from "lucide-react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -11,7 +11,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { useMemberAccess } from "@/hooks/useMemberAccess";
 import { createPageUrl } from "@/utils";
 import { loadCompletePayout } from "@/lib/stripePayoutLoader.mjs";
-import { buildMissingInvoiceRecoveryGuide } from "@/lib/stripePayoutRecoveryGuide.mjs";
+import { parsePayoutRowSources } from "@/lib/stripePayoutRecoveryGuide.mjs";
 import { payoutMoney, payoutCsv, payoutContactLabel } from "../../../shared/stripePayoutReport.mjs";
 import "./StripePayoutReport.css";
 
@@ -64,70 +64,320 @@ function InvoiceEvidence({ invoices = [] }) {
   });
 }
 
-function MissingInvoiceRecoveryDialog({ row, open, onOpenChange }) {
+function xeroStatusLabel(status) {
+  switch (status) {
+    case "matched": return { label: "Active & matched", tone: "good" };
+    case "not_found": return { label: "Not in Xero yet", tone: "neutral" };
+    case "name_mismatch": return { label: "Name differs", tone: "warn" };
+    case "archived": return { label: "Archived in Xero", tone: "warn" };
+    case "multiple_contacts": return { label: "Multiple contacts", tone: "warn" };
+    case "no_contact_details": return { label: "Missing email", tone: "warn" };
+    default: return { label: "Check unavailable", tone: "neutral" };
+  }
+}
+
+function MissingInvoiceRecoveryDialog({ row, mode, open, onOpenChange, onPayoutUpdated }) {
+  const [loading, setLoading] = useState(false);
+  const [loadError, setLoadError] = useState("");
+  const [diagnoses, setDiagnoses] = useState([]);
+  const [checkTick, setCheckTick] = useState(0);
+  const [retryingKey, setRetryingKey] = useState(null);
+  const [retryFeedback, setRetryFeedback] = useState({});
+
+  const parsedSources = row ? parsePayoutRowSources(row.sources) : [];
+  const sourceSignature = parsedSources.map((s) => `${s.kind}:${s.reference}`).join("|");
+
+  useEffect(() => {
+    if (!open || !row) return;
+    setRetryFeedback({});
+  }, [open, row?.id]);
+
+  useEffect(() => {
+    if (!open || !row || !parsedSources.length) return;
+    const controller = new AbortController();
+    setLoading(true);
+    setLoadError("");
+    Promise.all(
+      parsedSources.map(async (src) => {
+        const params = new URLSearchParams({
+          mode,
+          action: "diagnose",
+          source: src.kind,
+          reference: src.reference,
+        });
+        const resp = await fetch(`/api/admin/stripe-payout-report?${params.toString()}`, {
+          credentials: "include",
+          signal: controller.signal,
+        });
+        const payload = await resp.json().catch(() => ({}));
+        if (!resp.ok) throw new Error(payload.error || "Could not inspect this record.");
+        return payload;
+      }),
+    )
+      .then((results) => {
+        if (!controller.signal.aborted) {
+          setDiagnoses(results);
+          setLoading(false);
+        }
+      })
+      .catch((err) => {
+        if (controller.signal.aborted) return;
+        setLoadError(err?.message || "Could not inspect this record.");
+        setLoading(false);
+      });
+    return () => controller.abort();
+  }, [open, row?.id, mode, sourceSignature, checkTick]);
+
+  async function handleRetry(key, action) {
+    setRetryingKey(key);
+    setRetryFeedback((prev) => ({ ...prev, [key]: null }));
+    try {
+      const resp = await fetch(action.endpoint, {
+        method: "POST",
+        credentials: "include",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(action.body),
+      });
+      const data = await resp.json().catch(() => ({}));
+      if (!resp.ok) {
+        setRetryFeedback((prev) => ({
+          ...prev,
+          [key]: { type: "error", message: data.error || "Invoice retry failed." },
+        }));
+      } else if (data.accounting_pending) {
+        setRetryFeedback((prev) => ({
+          ...prev,
+          [key]: {
+            type: "queued",
+            message: data.message || "Invoice recovery queued. It should complete shortly — reload the payout in a minute to confirm.",
+          },
+        }));
+        setCheckTick((t) => t + 1);
+      } else {
+        const invNum = data.invoiceNumber || data.accounting_invoice_number || data.xero_invoice_number;
+        setRetryFeedback((prev) => ({
+          ...prev,
+          [key]: {
+            type: "success",
+            message: invNum ? `Invoice ${invNum} created and linked.` : "Invoice created and linked.",
+          },
+        }));
+        setCheckTick((t) => t + 1);
+      }
+    } catch {
+      setRetryFeedback((prev) => ({
+        ...prev,
+        [key]: { type: "error", message: "Network error while retrying invoice." },
+      }));
+    } finally {
+      setRetryingKey(null);
+    }
+  }
+
   if (!row) return null;
-  const guide = buildMissingInvoiceRecoveryGuide(row);
+
   return <Dialog open={open} onOpenChange={onOpenChange}>
     <DialogContent className="max-h-[85vh] max-w-2xl overflow-y-auto">
       <DialogHeader>
-        <DialogTitle>How to recover this missing invoice</DialogTitle>
+        <DialogTitle>Fix missing invoice</DialogTitle>
         <DialogDescription>
-          Stripe received this payment and matched it to a portal record, but no accounting invoice is saved yet. Follow these steps so the next automatic recovery sweep can pick it up and repair the row.
+          Live status of the linked iConnect record and Xero contact for this Stripe payment.
         </DialogDescription>
       </DialogHeader>
       <div className="space-y-4 text-sm">
-        <div className="rounded-md border bg-muted/40 p-3 text-xs space-y-1.5">
-          <div className="flex flex-wrap gap-x-6 gap-y-1">
-            <span>Amount: <strong className="payout-number">{money(row.gross, row.currency)}</strong></span>
-            <span>Payment date: <strong>{formatDate(row.paymentDate)}</strong></span>
-            {(row.paymentIntentId || row.stripeInvoiceId) && (
-              <span>Stripe reference: <strong className="payout-id">{row.paymentIntentId || row.stripeInvoiceId}</strong></span>
-            )}
-          </div>
-          {guide.sources.length > 0 && (
-            <div className="pt-1 space-y-1">
-              <div className="font-medium text-foreground">Matched portal record{guide.sources.length > 1 ? "s" : ""}:</div>
-              {guide.sources.map((src, idx) => (
-                <div key={idx} className="flex flex-wrap items-center gap-2">
-                  <span>{src.label}{src.reference ? ":" : ""}</span>
-                  {src.reference && <span className="payout-id">{src.reference}</span>}
-                  {src.recordPath && (
-                    <a
-                      href={src.recordPath}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="inline-flex items-center gap-1 font-medium text-[#246574] underline underline-offset-2 hover:text-[#174651]"
-                    >
-                      Open submission <ExternalLink className="h-3 w-3" aria-hidden="true" />
-                    </a>
-                  )}
-                </div>
-              ))}
-            </div>
+        <div className="rounded-md border bg-muted/40 p-3 text-xs flex flex-wrap gap-x-6 gap-y-1">
+          <span>Amount: <strong className="payout-number">{money(row.gross, row.currency)}</strong></span>
+          <span>Payment date: <strong>{formatDate(row.paymentDate)}</strong></span>
+          {(row.paymentIntentId || row.stripeInvoiceId) && (
+            <span>Stripe: <strong className="payout-id">{row.paymentIntentId || row.stripeInvoiceId}</strong></span>
           )}
         </div>
 
-        {guide.isRefund && (
+        {row.refundId && (
           <Alert>
             <AlertCircle className="h-4 w-4" />
             <AlertDescription className="text-xs">
-              This row is a refund. Refunds link back to the original payment’s invoice, so once the original invoice is recovered this row will update automatically.
+              This row is a refund — recovering the original payment’s invoice will resolve it.
             </AlertDescription>
           </Alert>
         )}
 
-        <ol className="space-y-3">
-          {guide.steps.map((step, index) => (
-            <li key={step.title} className="rounded-md border p-3">
-              <div className="font-semibold text-foreground">{index + 1}. {step.title}</div>
-              <ul className="mt-1.5 list-disc space-y-1 pl-5 text-xs leading-relaxed text-muted-foreground">
-                {step.items.map((item) => <li key={item}>{item}</li>)}
-              </ul>
-            </li>
-          ))}
-        </ol>
+        {loading && !diagnoses.length ? (
+          <div className="space-y-2 py-2">
+            <Skeleton className="h-20 w-full" />
+            <Skeleton className="h-20 w-full" />
+          </div>
+        ) : loadError ? (
+          <Alert variant="destructive">
+            <AlertCircle className="h-4 w-4" />
+            <AlertDescription className="flex items-center justify-between gap-2 text-xs">
+              <span>{loadError}</span>
+              <Button type="button" variant="outline" size="sm" onClick={() => setCheckTick((t) => t + 1)}>Try again</Button>
+            </AlertDescription>
+          </Alert>
+        ) : diagnoses.map((diag, idx) => {
+          const key = `${diag.source}:${diag.reference}:${idx}`;
+          const fb = retryFeedback[key];
+          const xero = diag.xeroCheck;
+          const xeroBadge = xero ? xeroStatusLabel(xero.status) : null;
+          const hasInvoiceNow = Boolean(diag.record?.invoiceId || diag.record?.invoiceNumber);
 
-        <div className="flex justify-end pt-1">
+          return (
+            <div key={key} className="space-y-3">
+              {/* Record state & Retry control */}
+              <div className="rounded-md border p-3.5 space-y-2.5">
+                <div className="flex flex-wrap items-start justify-between gap-2">
+                  <div>
+                    <div className="text-xs font-medium text-muted-foreground">{diag.sourceLabel}</div>
+                    <div className="font-semibold text-foreground">
+                      {diag.contact?.name || diag.record?.title || diag.reference}
+                    </div>
+                    <div className="text-xs text-muted-foreground">
+                      {[diag.contact?.email, diag.record?.title !== diag.contact?.name ? diag.record?.title : null, diag.record?.subtitle]
+                        .filter(Boolean).join(" · ")}
+                    </div>
+                  </div>
+                  <div className="flex flex-wrap gap-1.5">
+                    {diag.record?.paymentStatus && (
+                      <Badge variant="outline" className="capitalize">{diag.record.paymentStatus}</Badge>
+                    )}
+                    {hasInvoiceNow ? (
+                      <Badge className="bg-emerald-100 text-emerald-800 hover:bg-emerald-100">
+                        Invoice {diag.record.invoiceNumber || "linked"}
+                      </Badge>
+                    ) : diag.record?.accountingSyncStatus ? (
+                      <Badge variant="destructive" className="capitalize">
+                        {diag.record.accountingSyncStatus.replace(/_/g, " ")}
+                      </Badge>
+                    ) : (
+                      <Badge variant="outline">No invoice</Badge>
+                    )}
+                  </div>
+                </div>
+
+                {!diag.found && (
+                  <p className="text-xs text-destructive">{diag.error}</p>
+                )}
+
+                {diag.record?.accountingSyncError && !hasInvoiceNow && (
+                  <div className="rounded bg-amber-50 border border-amber-200 px-3 py-2 text-xs text-amber-950">
+                    {diag.record.accountingSyncError}
+                  </div>
+                )}
+
+                {fb && (
+                  <div className={`rounded border px-3 py-2 text-xs flex items-center gap-2 ${
+                    fb.type === "error"
+                      ? "bg-red-50 border-red-200 text-red-900"
+                      : "bg-emerald-50 border-emerald-200 text-emerald-900"
+                  }`}>
+                    {fb.type === "error"
+                      ? <AlertCircle className="h-3.5 w-3.5 shrink-0" />
+                      : <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />}
+                    <span>{fb.message}</span>
+                  </div>
+                )}
+
+                <div className="flex flex-wrap items-center gap-2 pt-0.5">
+                  {hasInvoiceNow ? (
+                    <Button
+                      type="button"
+                      size="sm"
+                      onClick={() => { onPayoutUpdated?.(); onOpenChange(false); }}
+                    >
+                      <RefreshCw className="mr-1.5 h-3.5 w-3.5" />
+                      Reload payout report
+                    </Button>
+                  ) : diag.retryAction ? (
+                    <Button
+                      type="button"
+                      size="sm"
+                      disabled={retryingKey === key}
+                      onClick={() => handleRetry(key, diag.retryAction)}
+                    >
+                      {retryingKey === key
+                        ? <><Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />Retrying…</>
+                        : diag.retryAction.label}
+                    </Button>
+                  ) : (
+                    <span className="text-xs text-muted-foreground">
+                      Automatic recovery sweep will pick this up once any blocker below is cleared.
+                    </span>
+                  )}
+                  {diag.recordLink && (
+                    <a
+                      href={diag.recordLink.href}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1 text-xs font-medium text-[#246574] underline underline-offset-2 hover:text-[#174651]"
+                    >
+                      {diag.recordLink.label} <ExternalLink className="h-3 w-3" aria-hidden="true" />
+                    </a>
+                  )}
+                </div>
+              </div>
+
+              {/* Xero vs iConnect contact comparison */}
+              {xero && (
+                <div className="rounded-md border p-3.5 space-y-2.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="text-xs font-semibold text-foreground">Xero contact check</div>
+                    <Badge
+                      variant={xeroBadge.tone === "warn" ? "destructive" : "outline"}
+                      className={xeroBadge.tone === "good" ? "bg-emerald-50 text-emerald-800 border-emerald-200" : ""}
+                    >
+                      {xeroBadge.label}
+                    </Badge>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
+                    <div className="rounded bg-muted/40 p-2.5">
+                      <div className="text-[11px] text-muted-foreground">Name in iConnect</div>
+                      <div className="font-medium text-foreground mt-0.5">{xero.iconnectName || "—"}</div>
+                      {xero.iconnectEmail && <div className="text-muted-foreground mt-0.5 break-all">{xero.iconnectEmail}</div>}
+                    </div>
+                    <div className="rounded bg-muted/40 p-2.5">
+                      <div className="text-[11px] text-muted-foreground">Name in Xero</div>
+                      {xero.xeroContacts?.length ? (
+                        <div className="space-y-1 mt-0.5">
+                          {xero.xeroContacts.map((c, i) => (
+                            <div key={c.contactId || i}>
+                              <span className="font-medium text-foreground">{c.name || "—"}</span>
+                              {c.status && c.status !== "ACTIVE" && (
+                                <span className="ml-1.5 text-[11px] font-medium text-red-700">({c.status})</span>
+                              )}
+                              {c.email && c.email.toLowerCase() !== (xero.iconnectEmail || "").toLowerCase() && (
+                                <div className="text-muted-foreground break-all">{c.email}</div>
+                              )}
+                            </div>
+                          ))}
+                        </div>
+                      ) : (
+                        <div className="font-medium text-muted-foreground mt-0.5">
+                          {xero.status === "not_found" ? "Not created yet" : "—"}
+                        </div>
+                      )}
+                    </div>
+                  </div>
+
+                  <p className="text-xs text-muted-foreground">{xero.summary}</p>
+                </div>
+              )}
+            </div>
+          );
+        })}
+
+        <div className="flex items-center justify-between pt-1">
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            disabled={loading}
+            onClick={() => setCheckTick((t) => t + 1)}
+          >
+            <RefreshCw className={`mr-1.5 h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`} />
+            Re-check status
+          </Button>
           <Button type="button" variant="outline" size="sm" onClick={() => onOpenChange(false)}>Close</Button>
         </div>
       </div>
@@ -370,10 +620,10 @@ export default function StripePayoutReport() {
                           type="button"
                           className="payout-recovery-link"
                           onClick={() => setRecoveryRow(row)}
-                          aria-label={`Manual recovery steps for missing invoice on transaction ${row.id}`}
+                          aria-label={`Fix missing invoice for transaction ${row.id}`}
                         >
                           <HelpCircle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                          Manual recovery steps
+                          Fix missing invoice
                         </button>
                       )}
                     </td>
@@ -387,8 +637,10 @@ export default function StripePayoutReport() {
     </Card>
     <MissingInvoiceRecoveryDialog
       row={recoveryRow}
+      mode={mode}
       open={Boolean(recoveryRow)}
       onOpenChange={(open) => { if (!open) setRecoveryRow(null); }}
+      onPayoutUpdated={() => setDetailRetry((value) => value + 1)}
     />
   </div>;
 }

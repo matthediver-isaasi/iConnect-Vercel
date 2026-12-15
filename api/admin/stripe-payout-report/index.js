@@ -6,6 +6,7 @@ import { payoutSummary, readPayoutPage, readEvidencePage } from '../../_lib/stri
 import { PAYOUT_SOURCES } from '../../../shared/stripePayoutReport.mjs';
 import { signPayoutScope, verifyPayoutScope } from '../../_lib/stripePayoutScope.js';
 import { enrichPayoutContacts } from '../../_lib/stripePayoutContacts.js';
+import { diagnoseMissingInvoice } from '../../_lib/stripePayoutDiagnosis.js';
 
 export function createStripePayoutReportHandler(deps = {}) {
   return async (req, res) => {
@@ -34,6 +35,19 @@ export function createStripePayoutReportHandler(deps = {}) {
           || !Number.isSafeInteger(offset) || offset < 0) return res.status(400).json({ error: 'Invalid evidence request.' });
         const page = await readEvidencePage(deps.db || supabase, ctx.tenantId, q.source, ids, offset, q.mode);
         return res.json({ ...page, rows: await enrichPayoutContacts(page.rows, ctx.tenantId, deps.xero) });
+      }
+      if (q.action === 'diagnose') {
+        if (!PAYOUT_SOURCES.includes(q.source) || typeof q.reference !== 'string' || !q.reference.trim() || q.reference.length > 200) {
+          return res.status(400).json({ error: 'Invalid diagnosis request.' });
+        }
+        const diagnosis = await (deps.diagnose || diagnoseMissingInvoice)({
+          db: deps.db || supabase,
+          tenantId: ctx.tenantId,
+          source: q.source,
+          reference: q.reference.trim(),
+          xeroDeps: deps.xero,
+        });
+        return res.json(diagnosis);
       }
       const stripe = deps.stripe || new Stripe(key, { timeout: 2500, maxNetworkRetries: 0 });
       if (q.payout) {

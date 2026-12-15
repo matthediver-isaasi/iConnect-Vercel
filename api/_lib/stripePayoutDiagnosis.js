@@ -1,0 +1,432 @@
+import { getValidXeroAccessToken } from './xero.js';
+import { xeroRateLimitedFetch as defaultFetch } from './xeroRateLimit.js';
+import { PAYOUT_SOURCES } from '../../shared/stripePayoutReport.mjs';
+
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+const SOURCE_LABELS = {
+  form_submission: 'Form submission',
+  booking: 'Event booking',
+  complex_event_booking: 'Conference booking',
+  member_membership_history: 'Individual membership',
+  organisation_membership_history: 'Organisation membership',
+  training_fund_purchase: 'Training fund purchase',
+  membership_instalment_invoices: 'Monthly membership instalment',
+};
+
+function clean(value) {
+  return typeof value === 'string' ? value.trim() : '';
+}
+
+function fullName(first, last) {
+  return [clean(first), clean(last)].filter(Boolean).join(' ');
+}
+
+function escapeXeroWhere(value) {
+  return String(value || '').replace(/\\/g, '\\\\').replace(/"/g, '\\"');
+}
+
+function extractFormContact(submission, member) {
+  const data = submission?.data && typeof submission.data === 'object' ? submission.data : {};
+  const email = clean(member?.email)
+    || clean(data.email)
+    || clean(data.Email)
+    || clean(data.email_address)
+    || clean(data.contact_email)
+    || clean(submission?.submitter_email);
+  const name = fullName(member?.first_name, member?.last_name)
+    || fullName(data.first_name || data.firstName, data.last_name || data.lastName)
+    || clean(data.full_name || data.fullName || data.name || data.Name);
+  return { name: name || null, email: email || null };
+}
+
+async function lookupRecord(db, tenantId, source, reference) {
+  if (!PAYOUT_SOURCES.includes(source)) return null;
+  const ref = clean(reference);
+  if (!ref) return null;
+
+  if (source === 'booking' || source === 'complex_event_booking') {
+    const col = UUID_RE.test(ref) ? 'id' : 'booking_reference';
+    const { data, error } = await db
+      .from(source)
+      .select('*')
+      .eq('tenant_id', tenantId)
+      .eq(col, ref)
+      .maybeSingle();
+    if (error) throw new Error(`Could not load ${source} record.`);
+    return data;
+  }
+
+  if (!UUID_RE.test(ref)) return null;
+  const { data, error } = await db
+    .from(source)
+    .select('*')
+    .eq('tenant_id', tenantId)
+    .eq('id', ref)
+    .maybeSingle();
+  if (error) throw new Error(`Could not load ${source} record.`);
+  return data;
+}
+
+async function lookupMember(db, tenantId, memberId) {
+  if (!memberId || !UUID_RE.test(memberId)) return null;
+  const { data } = await db
+    .from('member')
+    .select('id, first_name, last_name, email')
+    .eq('tenant_id', tenantId)
+    .eq('id', memberId)
+    .maybeSingle();
+  return data || null;
+}
+
+async function lookupOrganization(db, tenantId, orgId) {
+  if (!orgId || !UUID_RE.test(orgId)) return null;
+  const { data } = await db
+    .from('organization')
+    .select('id, name, email, billing_email')
+    .eq('tenant_id', tenantId)
+    .eq('id', orgId)
+    .maybeSingle();
+  return data || null;
+}
+
+async function lookupAccountingRequest(db, tenantId, sourceType, sourceId) {
+  if (!sourceId) return null;
+  try {
+    const { data } = await db
+      .from('accounting_request')
+      .select('id, status, last_error, attempt_count, updated_at')
+      .eq('tenant_id', tenantId)
+      .eq('source_type', sourceType)
+      .eq('source_id', sourceId)
+      .order('updated_at', { ascending: false })
+      .limit(1)
+      .maybeSingle();
+    return data || null;
+  } catch {
+    return null;
+  }
+}
+
+async function fetchXeroContacts(where, credentials, fetcher, deadlineAt) {
+  const url = `https://api.xero.com/api.xro/2.0/Contacts?where=${encodeURIComponent(where)}&includeArchived=true`;
+  const resp = await fetcher(url, {
+    method: 'GET',
+    headers: {
+      Authorization: `Bearer ${credentials.accessToken}`,
+      'xero-tenant-id': credentials.tenantId,
+      Accept: 'application/json',
+    },
+    signal: AbortSignal.timeout(Math.max(1, Math.min(3500, deadlineAt - Date.now()))),
+  });
+  if (!resp.ok) return null;
+  const data = await resp.json();
+  return Array.isArray(data?.Contacts) ? data.Contacts : [];
+}
+
+function summarizeXeroContact(c) {
+  return {
+    contactId: c.ContactID || null,
+    name: clean(c.Name) || null,
+    email: clean(c.EmailAddress) || null,
+    status: clean(c.ContactStatus).toUpperCase() || 'ACTIVE',
+  };
+}
+
+export async function inspectXeroContact({ name, email, tenantId, xeroDeps = {} }) {
+  const iconnectName = clean(name) || null;
+  const iconnectEmail = clean(email) || null;
+  if (!iconnectEmail && !iconnectName) {
+    return {
+      status: 'no_contact_details',
+      iconnectName,
+      iconnectEmail,
+      xeroContacts: [],
+      summary: 'No customer name or email is saved on this iConnect record.',
+    };
+  }
+
+  const deadlineAt = Date.now() + 5000;
+  let credentials;
+  try {
+    credentials = await (xeroDeps.token || getValidXeroAccessToken)(tenantId, {
+      timeoutMs: 2000,
+      deadlineAt,
+      signal: AbortSignal.timeout(5000),
+      requireEnabled: true,
+    });
+  } catch {
+    return {
+      status: 'unavailable',
+      iconnectName,
+      iconnectEmail,
+      xeroContacts: [],
+      summary: 'Could not check Xero right now.',
+    };
+  }
+
+  if (!credentials?.accessToken || !credentials?.tenantId || credentials.tenantId === 'PENDING_SELECTION') {
+    return {
+      status: 'unavailable',
+      iconnectName,
+      iconnectEmail,
+      xeroContacts: [],
+      summary: 'Could not check Xero right now.',
+    };
+  }
+
+  const fetcher = xeroDeps.fetch || defaultFetch;
+  try {
+    let raw = null;
+    if (iconnectEmail) {
+      const where = `EmailAddress!=null AND EmailAddress.ToLower()=="${escapeXeroWhere(iconnectEmail.toLowerCase())}"`;
+      raw = await fetchXeroContacts(where, credentials, fetcher, deadlineAt);
+    }
+    if ((!raw || raw.length === 0) && iconnectName && Date.now() < deadlineAt) {
+      const where = `Name=="${escapeXeroWhere(iconnectName)}"`;
+      raw = await fetchXeroContacts(where, credentials, fetcher, deadlineAt);
+    }
+    if (raw === null) {
+      return {
+        status: 'unavailable',
+        iconnectName,
+        iconnectEmail,
+        xeroContacts: [],
+        summary: 'Xero did not return contact details in time.',
+      };
+    }
+
+    const contacts = raw.map(summarizeXeroContact);
+    if (!contacts.length) {
+      return {
+        status: 'not_found',
+        iconnectName,
+        iconnectEmail,
+        xeroContacts: [],
+        summary: 'No matching contact in Xero yet — retrying will create one using the iConnect name.',
+      };
+    }
+
+    const active = contacts.filter((c) => c.status !== 'ARCHIVED');
+    const archived = contacts.filter((c) => c.status === 'ARCHIVED');
+
+    if (active.length === 0 && archived.length > 0) {
+      return {
+        status: 'archived',
+        iconnectName,
+        iconnectEmail,
+        xeroContacts: archived,
+        summary: 'This contact is Archived in Xero. Restore it in Xero, then retry the invoice.',
+      };
+    }
+
+    if (active.length > 1) {
+      return {
+        status: 'multiple_contacts',
+        iconnectName,
+        iconnectEmail,
+        xeroContacts: active,
+        summary: 'Multiple active contacts in Xero match this email. Merge or archive duplicates in Xero, then retry.',
+      };
+    }
+
+    const primary = active[0];
+    const namesMatch = iconnectName && primary.name
+      && primary.name.toLowerCase() === iconnectName.toLowerCase();
+
+    if (iconnectName && primary.name && !namesMatch) {
+      return {
+        status: 'name_mismatch',
+        iconnectName,
+        iconnectEmail,
+        xeroContacts: [primary],
+        summary: 'The contact name in Xero differs from iConnect. Update the name if Xero is rejecting the invoice, then retry.',
+      };
+    }
+
+    return {
+      status: 'matched',
+      iconnectName,
+      iconnectEmail,
+      xeroContacts: [primary],
+      summary: 'Active Xero contact matches iConnect.',
+    };
+  } catch {
+    return {
+      status: 'unavailable',
+      iconnectName,
+      iconnectEmail,
+      xeroContacts: [],
+      summary: 'Could not check Xero right now.',
+    };
+  }
+}
+
+export async function diagnoseMissingInvoice({ db, tenantId, source, reference, xeroDeps = {} }) {
+  const row = await lookupRecord(db, tenantId, source, reference);
+  if (!row) {
+    return {
+      found: false,
+      source,
+      sourceLabel: SOURCE_LABELS[source] || source,
+      reference,
+      error: 'Linked portal record could not be found.',
+    };
+  }
+
+  let contact = { name: null, email: null };
+  let recordSummary = null;
+  let retryAction = null;
+  let recordLink = null;
+  let invoiceId = clean(row.accounting_invoice_id) || clean(row.xero_invoice_id) || null;
+  let invoiceNumber = clean(row.accounting_invoice_number) || clean(row.xero_invoice_number) || null;
+  let syncStatus = clean(row.accounting_sync_status) || null;
+  let syncError = clean(row.accounting_sync_error) || null;
+  let queueRow = await lookupAccountingRequest(db, tenantId, source, row.id);
+
+  if (source === 'member_membership_history') {
+    const member = await lookupMember(db, tenantId, row.member_id);
+    contact = {
+      name: fullName(member?.first_name, member?.last_name) || null,
+      email: clean(member?.email) || null,
+    };
+    const tierName = clean(row.commitment_snapshot?.config?.name) || clean(row.tier_label) || 'Membership';
+    recordSummary = {
+      title: tierName,
+      subtitle: row.term_start_date && row.term_end_date
+        ? `${row.term_start_date} to ${row.term_end_date}`
+        : clean(row.membership_year) || null,
+      status: clean(row.status) || null,
+      paymentStatus: clean(row.payment_status) || null,
+      notes: clean(row.notes) || null,
+    };
+    if (!invoiceId && row.payment_status !== 'unverified') {
+      retryAction = {
+        endpoint: '/api/admin/membership-invoice-retry',
+        body: { recordId: row.id, table: 'member_membership_history' },
+        label: 'Retry invoice now',
+      };
+    }
+  } else if (source === 'organisation_membership_history') {
+    const org = await lookupOrganization(db, tenantId, row.organization_id);
+    contact = {
+      name: clean(org?.name) || null,
+      email: clean(org?.billing_email) || clean(org?.email) || null,
+    };
+    const tierName = clean(row.commitment_snapshot?.config?.name) || clean(row.tier_label) || 'Organisation membership';
+    recordSummary = {
+      title: tierName,
+      subtitle: row.term_start_date && row.term_end_date
+        ? `${row.term_start_date} to ${row.term_end_date}`
+        : clean(row.membership_year) || null,
+      status: clean(row.status) || null,
+      paymentStatus: clean(row.payment_status) || null,
+      notes: clean(row.notes) || null,
+    };
+    if (!invoiceId && row.status !== 'replaced' && !row.replaces_record_id) {
+      retryAction = {
+        endpoint: '/api/admin/membership-invoice-retry',
+        body: { recordId: row.id, table: 'organisation_membership_history' },
+        label: 'Retry invoice now',
+      };
+    }
+  } else if (source === 'form_submission') {
+    const member = await lookupMember(db, tenantId, row.member_id);
+    contact = extractFormContact(row, member);
+    const meta = row.payment_meta && typeof row.payment_meta === 'object' ? row.payment_meta : {};
+    const mr = meta.membership_result || {};
+    const ir = meta.invoice_result || {};
+    invoiceId = invoiceId || clean(ir.accounting_invoice_id) || clean(ir.xero_invoice_id)
+      || clean(mr.accounting_invoice_id) || clean(mr.xero_invoice_id) || null;
+    invoiceNumber = invoiceNumber || clean(ir.accounting_invoice_number) || clean(ir.xero_invoice_number)
+      || clean(mr.accounting_invoice_number) || clean(mr.xero_invoice_number) || null;
+    syncError = syncError || clean(meta.invoice_error) || clean(ir.error) || clean(mr.error) || null;
+    recordLink = { href: `/FormSubmission/${encodeURIComponent(row.id)}`, label: 'Open form submission' };
+    recordSummary = {
+      title: 'Paid form submission',
+      subtitle: null,
+      status: clean(row.status) || null,
+      paymentStatus: clean(row.payment_status) || null,
+      notes: null,
+    };
+    if (!invoiceId && mr.history_id && UUID_RE.test(mr.history_id)) {
+      const historyTable = mr.scope === 'organization' || mr.history_table === 'organisation_membership_history'
+        ? 'organisation_membership_history'
+        : 'member_membership_history';
+      retryAction = {
+        endpoint: '/api/admin/membership-invoice-retry',
+        body: { recordId: mr.history_id, table: historyTable },
+        label: 'Retry invoice now',
+      };
+      if (!queueRow) {
+        queueRow = await lookupAccountingRequest(db, tenantId, historyTable, mr.history_id);
+      }
+    }
+  } else if (source === 'booking' || source === 'complex_event_booking') {
+    const member = await lookupMember(db, tenantId, row.member_id);
+    contact = {
+      name: clean(row.attendee_name) || clean(row.customer_name) || fullName(member?.first_name, member?.last_name) || null,
+      email: clean(row.attendee_email) || clean(row.customer_email) || clean(member?.email) || null,
+    };
+    recordSummary = {
+      title: SOURCE_LABELS[source],
+      subtitle: clean(row.booking_reference) || null,
+      status: clean(row.status) || null,
+      paymentStatus: clean(row.payment_status) || null,
+      notes: null,
+    };
+  } else if (source === 'training_fund_purchase') {
+    const member = await lookupMember(db, tenantId, row.member_id);
+    contact = {
+      name: fullName(member?.first_name, member?.last_name) || null,
+      email: clean(member?.email) || null,
+    };
+    recordSummary = {
+      title: 'Training fund purchase',
+      subtitle: null,
+      status: clean(row.status) || null,
+      paymentStatus: clean(row.payment_status) || null,
+      notes: null,
+    };
+  } else if (source === 'membership_instalment_invoices') {
+    const member = await lookupMember(db, tenantId, row.member_id);
+    const org = !member ? await lookupOrganization(db, tenantId, row.organization_id) : null;
+    contact = {
+      name: fullName(member?.first_name, member?.last_name) || clean(org?.name) || null,
+      email: clean(member?.email) || clean(org?.billing_email) || clean(org?.email) || null,
+    };
+    recordSummary = {
+      title: 'Monthly membership instalment',
+      subtitle: row.instalment_number ? `Instalment ${row.instalment_number}` : null,
+      status: clean(row.status) || null,
+      paymentStatus: clean(row.payment_status) || null,
+      notes: null,
+    };
+  }
+
+  const xeroCheck = await inspectXeroContact({
+    name: contact.name,
+    email: contact.email,
+    tenantId,
+    xeroDeps,
+  });
+
+  return {
+    found: true,
+    source,
+    sourceLabel: SOURCE_LABELS[source] || source,
+    reference,
+    recordId: row.id,
+    contact,
+    record: {
+      ...recordSummary,
+      invoiceId,
+      invoiceNumber,
+      accountingSyncStatus: syncStatus || (queueRow?.status ? `queue_${queueRow.status}` : null),
+      accountingSyncError: syncError || clean(queueRow?.last_error) || null,
+    },
+    retryAction,
+    recordLink,
+    xeroCheck,
+  };
+}
