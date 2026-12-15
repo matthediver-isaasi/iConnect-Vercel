@@ -2,18 +2,52 @@
 export const PAYOUT_SOURCES = ['booking', 'complex_event_booking', 'member_membership_history',
   'organisation_membership_history', 'training_fund_purchase', 'form_submission', 'membership_instalment_invoices'];
 
-export function invoiceEvidence(record, source) {
-  const r = source === 'form_submission' ? record.payment_meta?.membership_result || {} : record;
-  const provider = r.accounting_provider || (r.xero_invoice_id ? 'xero' : null);
-  const id = r.accounting_invoice_id || r.xero_invoice_id || null;
-  const number = r.accounting_invoice_number || r.xero_invoice_number || null;
+function extractInvoiceFields(r) {
+  const provider = r.accounting_provider || r.provider || (r.xero_invoice_id ? 'xero' : null);
+  const id = r.accounting_invoice_id || r.xero_invoice_id || r.invoice_id || r.invoiceId || r.id || null;
+  const number = r.accounting_invoice_number || r.xero_invoice_number || r.invoice_number || r.invoiceNumber || null;
   const conflict = !!(r.accounting_invoice_id && r.xero_invoice_id
     && (provider !== 'xero' || r.accounting_invoice_id !== r.xero_invoice_id))
     || !!(provider === 'xero' && r.accounting_invoice_number && r.xero_invoice_number
-      && r.accounting_invoice_number !== r.xero_invoice_number);
+      && r.accounting_invoice_number !== r.xero_invoice_number)
+    || !!(r.invoice_id && r.invoiceId && r.invoice_id !== r.invoiceId)
+    || !!(r.invoice_number && r.invoiceNumber && r.invoice_number !== r.invoiceNumber);
+  return { provider, id, number, conflict };
+}
+
+export function invoiceEvidence(record, source) {
+  let provider, id, number, conflict, historyId = null, historyTable = null;
+  if (source === 'form_submission') {
+    const m = record.payment_meta?.membership_result || {};
+    const inv = record.payment_meta?.invoice_result || {};
+    historyId = m.history_id || null;
+    historyTable = m.table || null;
+    const fromMembership = extractInvoiceFields(m);
+    const fromInvoice = extractInvoiceFields(inv);
+    const hasM = !!(fromMembership.id || fromMembership.number);
+    const hasI = !!(fromInvoice.id || fromInvoice.number);
+    const crossConflict = hasM && hasI && (
+      (fromMembership.provider && fromInvoice.provider && fromMembership.provider !== fromInvoice.provider)
+      || (fromMembership.id && fromInvoice.id && fromMembership.id !== fromInvoice.id)
+      || (fromMembership.number && fromInvoice.number && fromMembership.number !== fromInvoice.number)
+    );
+    provider = fromMembership.provider || fromInvoice.provider || null;
+    id = fromMembership.id || fromInvoice.id || null;
+    number = fromMembership.number || fromInvoice.number || null;
+    conflict = fromMembership.conflict || fromInvoice.conflict || crossConflict;
+  } else {
+    const r = record;
+    provider = r.accounting_provider || (r.xero_invoice_id ? 'xero' : null);
+    id = r.accounting_invoice_id || r.xero_invoice_id || null;
+    number = r.accounting_invoice_number || r.xero_invoice_number || null;
+    conflict = !!(r.accounting_invoice_id && r.xero_invoice_id
+      && (provider !== 'xero' || r.accounting_invoice_id !== r.xero_invoice_id))
+      || !!(provider === 'xero' && r.accounting_invoice_number && r.xero_invoice_number
+        && r.accounting_invoice_number !== r.xero_invoice_number);
+  }
   return { source, sourceId: record.id, reference: record.booking_group_reference || record.booking_reference || record.id,
-    historyId: source === 'form_submission' ? r.history_id : null,
-    historyTable: source === 'form_submission' ? r.table : null,
+    historyId,
+    historyTable,
     paymentId: source === 'form_submission' ? record.payment_reference
       : source === 'membership_instalment_invoices' ? record.external_payment_id : record.stripe_payment_intent_id,
     provider, id, number, conflict,

@@ -52,6 +52,40 @@ test('form membership follows only exact stored history identity and payment', (
   assert.equal(reconcilePayout(payout, [tx], [history, form], true).rows[0].status, 'Matched');
   assert.equal(reconcilePayout(payout, [tx], [{ ...history, sourceId: 'wrong' }, form], true).rows[0].status, 'Missing invoice');
 });
+test('form submission reads payment_meta.invoice_result and flags conflicts with membership_result', () => {
+  const form = invoiceEvidence({
+    id: 'a9756239-a0d5-4be7-8935-e188d24615cf',
+    payment_reference: 'pi_example',
+    payment_meta: {
+      membership: null,
+      invoice_result: {
+        id: '4c68d905-8fd7-4be3-8664-635ec0c94513',
+        provider: 'xero',
+        invoiceId: '4c68d905-8fd7-4be3-8664-635ec0c94513',
+        invoice_id: '4c68d905-8fd7-4be3-8664-635ec0c94513',
+        invoiceNumber: 'INV-10213',
+        invoice_number: 'INV-10213',
+        payment_recorded: true,
+      },
+    },
+  }, 'form_submission');
+  const matched = reconcilePayout(payout, [tx], [form], true);
+  assert.equal(matched.rows[0].status, 'Matched');
+  assert.equal(matched.rows[0].invoices.length, 1);
+  assert.equal(matched.rows[0].invoices[0].id, '4c68d905-8fd7-4be3-8664-635ec0c94513');
+  assert.equal(matched.rows[0].invoices[0].number, 'INV-10213');
+  assert.equal(matched.rows[0].invoices[0].url, 'https://go.xero.com/AccountsReceivable/View.aspx?InvoiceID=4c68d905-8fd7-4be3-8664-635ec0c94513');
+
+  const conflicting = invoiceEvidence({
+    id: 'form-conflict',
+    payment_reference: 'pi_example',
+    payment_meta: {
+      membership_result: { xero_invoice_id: 'inv-a', xero_invoice_number: 'INV-A' },
+      invoice_result: { provider: 'xero', invoice_id: 'inv-b', invoice_number: 'INV-B' },
+    },
+  }, 'form_submission');
+  assert.equal(reconcilePayout(payout, [tx], [conflicting], true).rows[0].status, 'Ambiguous');
+});
 test('CSV blocks incomplete data, protects formulas, preserves totals and identifiers', () => {
   assert.throws(() => payoutCsv(reconcilePayout(payout, [tx], [], false)), /Complete retrieval/);
   const csv = payoutCsv(reconcilePayout(payout, [tx], [evidence({ booking_reference: '=HYPERLINK("bad")' })], true));
