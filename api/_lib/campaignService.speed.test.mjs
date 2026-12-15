@@ -4,14 +4,14 @@ import { loadCampaignService } from './campaignServiceTestLoader.mjs';
 
 // Execute the real recipient implementation with explicit in-memory boundaries.
 // The isolated runner additionally denies all network/DB/provider access.
-async function fixture({ providerResult = { success: true, messageId: '<accepted>' }, persistenceError = false, providerThrow = false, consentRevoked = false, groupRevoked = false } = {}) {
+async function fixture({ providerResult = { success: true, messageId: '<accepted>' }, persistenceError = false, providerThrow = false, consentRevoked = false, groupRevoked = false, lifecycleInstalled = true } = {}) {
   const campaign = { id: 'campaign', status: 'sending', tenant_id: 'tenant',
     from_email: 'sender@example.invalid', html_content: '<p>Hello [[member.first_name]]</p>', subject: 'Subject' };
   const row = { id: 'recipient', member_id: 'member', first_name: 'Ada',
     email: 'ada@example.invalid', status: 'processing' };
   if (consentRevoked) campaign.preparation_generation = 'generation';
   if (groupRevoked) Object.assign(campaign, { member_group_id: 'group', preparation_actor_member_id: 'actor' });
-  let orgReads = 0, providerCalls = 0;
+  let orgReads = 0, providerCalls = 0, addressConsentCalls = 0;
   const payloads = [], releases = [], stops = [];
   const db = { from(table) {
     let updates;
@@ -37,7 +37,8 @@ async function fixture({ providerResult = { success: true, messageId: '<accepted
     return query;
   } };
   const functions = await loadCampaignService({
-    campaignAddressConsent: async () => ({ global: new Set(), category: new Set(), lifecycle: new Set() }),
+    lifecycleVisibilityInstalled: async () => lifecycleInstalled,
+    campaignAddressConsent: async () => { addressConsentCalls++; return { global: new Set(), category: new Set(), lifecycle: new Set() }; },
     process: { env: {} }, supabase: db,
     console: { log() {}, warn() {}, error(...args) { if (process.env.DEBUG_CAMPAIGN_TESTS) console.error(...args); } },
     campaignAddressSuppressed: async () => false,
@@ -65,7 +66,7 @@ async function fixture({ providerResult = { success: true, messageId: '<accepted
     },
   });
   return { campaign, row, payloads, releases, stops, functions,
-    counts: () => ({ orgReads, providerCalls }),
+    counts: () => ({ orgReads, providerCalls, addressConsentCalls }),
     send: (options = {}, composition = {}, testDestination = null) => functions.sendToRecipient(row, campaign, 'tenant', 'fixture', null, composition, testDestination,
       { recheckBeforeProvider: true, stop: reason => stops.push(reason), ...options }),
   };
@@ -192,6 +193,16 @@ test('confirmed ordinary provider rejection still marks failed; aggregate stage 
   assert.equal(f.row.status, 'failed');
   assert.deepEqual(Object.keys(timings).sort(), ['renderMs', 'preProviderGateMs', 'providerMs', 'persistenceMs'].sort());
   assert.ok(Object.values(timings).every(value => typeof value === 'number' && value >= 0));
+});
+
+test('per-recipient send check skips lifecycle-only address consent query when lifecycle visibility is not installed', async () => {
+  const absent = await fixture({ lifecycleInstalled: false });
+  assert.equal(await absent.send(), 'sent');
+  assert.equal(absent.counts().addressConsentCalls, 0);
+
+  const installed = await fixture({ lifecycleInstalled: true });
+  assert.equal(await installed.send(), 'sent');
+  assert.equal(installed.counts().addressConsentCalls, 1);
 });
 
 test('worker invocation stops at first rate-limited campaign instead of admitting next campaign', async () => {

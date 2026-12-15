@@ -5,7 +5,7 @@ import { finishPreparedCampaignBatch } from './campaignBulkDrain.js';
 import { __setRoleAccessOverlayForTests } from './roleVisibility.js';
 __setRoleAccessOverlayForTests([]);
 
-function fixture({ delay = 0, broken = null } = {}) {
+function fixture({ delay = 0, broken = null, lifecycleMissing = false } = {}) {
   const campaign = { tenant_id: 'tenant', preparation_generation: 'generation', communication_category_id: 'category' };
   const entries = Array.from({ length: 100 }, (_, i) => ({ recipient: {
     id: `r${i}`, member_id: `m${i}`, email: `person${i}@example.invalid`,
@@ -17,8 +17,16 @@ function fixture({ delay = 0, broken = null } = {}) {
     email_address_bounce: [], email_unsubscribe: [], communication_category: [],
   };
   let calls = 0;
+  const selects = [];
+  const lifecycleProbes = [];
   const db = {
     async rpc(name, args) {
+      if (name === 'member_lifecycle_operational_ready') {
+        lifecycleProbes.push(name);
+        if (broken === 'lifecycle-ready') return { data: null, error: { code: '42501', message: 'permission denied' } };
+        if (lifecycleMissing) return { data: null, error: { code: 'PGRST202', message: 'not found' } };
+        return { data: true, error: null };
+      }
       assert.equal(name, 'campaign_category_email_eligibility');
       calls++;
       if (broken === 'category-policy') return { error: { message: 'Unavailable' } };
@@ -28,7 +36,7 @@ function fixture({ delay = 0, broken = null } = {}) {
     from(table) {
     const filters = [];
     return {
-      select() { return this; },
+      select(fields) { selects.push({ table, fields }); return this; },
       eq(k, v) { filters.push(r => r[k] === v); return this; },
       is(k, v) { filters.push(r => r[k] === v); return this; },
       in(k, values) { filters.push(r => values.includes(r[k])); return this; },
@@ -41,7 +49,7 @@ function fixture({ delay = 0, broken = null } = {}) {
       },
     };
   }};
-  return { campaign, entries, data, db, calls: () => calls };
+  return { campaign, entries, data, db, calls: () => calls, selects, lifecycleProbes };
 }
 
 test('100 recipients use bounded reads including address lifecycle checks', async () => {
@@ -100,6 +108,23 @@ test('archived shared addresses are suppressed even for external identities and 
   const result = await bulkRecipientEligibility(f.db, f.entries, f.campaign, 'tenant');
   assert.equal(result.get('r0'), 'cancelled');
   assert.equal(result.get('r1'), 'cancelled');
+});
+
+test('pre-migration bulk eligibility omits lifecycle_state, caches negative readiness, and fails closed on readiness errors', async () => {
+  const f = fixture({ lifecycleMissing: true });
+  f.data.member[0].communications_opted_out_all = true;
+  const first = await bulkRecipientEligibility(f.db, f.entries, f.campaign, 'tenant');
+  assert.equal(first.get('r0'), 'unsubscribed');
+  assert.equal(first.get('r1'), 'ready');
+  assert.ok(f.selects.every(s => !String(s.fields || '').includes('lifecycle_state')),
+    'must not query lifecycle_state before migration is installed');
+  assert.equal(f.lifecycleProbes.length, 1);
+
+  await bulkRecipientEligibility(f.db, f.entries, f.campaign, 'tenant');
+  assert.equal(f.lifecycleProbes.length, 1, 'second batch reuses negative readiness cache');
+
+  const broken = fixture({ broken: 'lifecycle-ready' });
+  await assert.rejects(bulkRecipientEligibility(broken.db, broken.entries, broken.campaign, 'tenant'), /could not be verified/);
 });
 
 for (const reason of ['global','category']) for (const prepared of [true,false]) {

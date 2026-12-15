@@ -25,6 +25,11 @@ function startFakePostgrest() {
       if (ids) inFilterSizes.push(ids.length);
 
       let rows = [];
+      if (table === 'member_lifecycle_operational_ready') {
+        res.writeHead(200, { 'content-type': 'application/json' });
+        res.end('true');
+        return;
+      }
       if (table === 'campaign_category_email_eligibility') {
         const body = JSON.parse(Buffer.concat(chunks).toString('utf8') || '{}');
         rows = (body.p_recipients || []).map((_, index) => ({ ordinal: index + 1, allowed: true }));

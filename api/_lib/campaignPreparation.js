@@ -27,12 +27,15 @@ export function isRetryablePreparationError(error) {
     /(?:plan .*quota exceeded|plan quota exceeded|unable to authorize campaign quota|fetch failed|failed to fetch|network error|connection reset|socket hang up|statement timeout|aborterror|operation was aborted)/i.test(error?.message || '');
 }
 
+const ACTIVE_DB_CLIENT = Symbol.for('replit.activeDbClient');
+
 // Async-local routing never replaces a process-global client while concurrent
 // campaigns/requests are executing. Only audience resolution enters this scope.
 export function preparationDatabase(db) {
   if (!db) return db;
   return new Proxy(db, { get(target, key) {
     const client = preparationContext.getStore()?.db || target;
+    if (key === ACTIVE_DB_CLIENT) return client;
     const value = client[key];
     return typeof value === 'function' ? value.bind(client) : value;
   } });
@@ -135,7 +138,7 @@ export function journalDatabase(db, state, owner, deadline, now = Date.now, metr
     return (...args) => build(table, [...calls, [method, args]]);
   } });
   return { from: table => build(table), rpc: (name, args) => {
-    if (!['campaign_preparation_email_members','campaign_preparation_attended_bookings','member_lifecycle_closed_addresses'].includes(name)) {
+    if (!['campaign_preparation_email_members','campaign_preparation_attended_bookings','member_lifecycle_closed_addresses','member_lifecycle_operational_ready'].includes(name)) {
       throw new Error('Audience resolution attempted an unauthorized RPC');
     }
     return build({ rpc: name, args });

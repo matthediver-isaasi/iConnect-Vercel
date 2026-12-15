@@ -29,6 +29,7 @@ import {
 } from './campaignCategoryEmailPolicy.js';
 import { validateCampaignInboxOption, publishCampaignInbox } from './campaignInboxOption.js';
 import { campaignAddressConsent, campaignLifecycleSuppressedAddresses } from './campaignAddressConsent.js';
+import { lifecycleVisibilityInstalled } from './memberLifecycleVisibility.js';
 import { jobCategoryCampaignMembers } from './jobAlerts.js';
 import { resolveWaitingAudience, activeWaitingEmails, campaignWaitingIds } from './eventWaitingAudience.js';
 import { fittingCampaignBatchSize } from './campaignBulkTransport.js';
@@ -3835,7 +3836,10 @@ export async function addCampaignBookingFormLinks(html, {
 }
 
 async function preparedRecipientStillConsents(db, recipient, campaign, tenantId) {
-  if((await campaignAddressConsent(db,tenantId,[recipient.email],null)).lifecycle.has(recipient.email.trim().toLowerCase()))return false;
+  if (await lifecycleVisibilityInstalled(db) &&
+      (await campaignAddressConsent(db, tenantId, [recipient.email], null)).lifecycle.has(recipient.email.trim().toLowerCase())) {
+    return false;
+  }
   if (campaign.deliver_to_inbox_when_opted_out === true) {
     const decisions = await bulkRecipientEligibility(db, [{ recipient }], campaign, tenantId);
     return decisions.get(recipient.id) === 'ready';

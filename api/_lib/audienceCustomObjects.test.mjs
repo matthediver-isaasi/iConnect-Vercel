@@ -129,7 +129,8 @@ test('shared campaign resolution preserves group OR, member AND, deleted suppres
   const { supabase } = await import('./database.js');
   const { getTargetRecipients } = await import('./campaignService.js');
   const original = supabase.from;
-  t.after(() => { supabase.from = original; });
+  const originalRpc = supabase.rpc;
+  t.after(() => { supabase.from = original; supabase.rpc = originalRpc; });
   const tables = fixture();
   tables.member = [
     { id: 'm1', tenant_id: 'tenant', email: 'one@example.test', first_name: 'One' },
@@ -138,6 +139,7 @@ test('shared campaign resolution preserves group OR, member AND, deleted suppres
   ];
   tables.custom_object_relationship.push({ ...tables.custom_object_relationship[2], id: '4', target_record_id: 'm3' });
   supabase.from = database(tables).from;
+  supabase.rpc = async name => name === 'member_lifecycle_operational_ready' ? { data: true, error: null } : { data: null, error: { code: 'PGRST202' } };
   const campaign = { target_audiences: targets([condition]) };
   const resolved = await getTargetRecipients(campaign, 'tenant');
   assert.equal(resolved.success, true, resolved.error);

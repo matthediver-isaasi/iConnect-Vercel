@@ -159,6 +159,10 @@ function fixture(tables, segments = [{ type: 'all_members', ids: [] }]) {
             (r.source?.unrestricted===true || (!disabled && (!blocked || r.source?.category_ids.some(categoryAllowed))))};
         }), error: null };
       }
+      if (name === 'member_lifecycle_operational_ready') {
+        if (model.lifecycleMissing) return { data: null, error: { code: 'PGRST202', message: 'Could not find the function public.member_lifecycle_operational_ready() in the schema cache' } };
+        return { data: true, error: null };
+      }
       if(name==='member_lifecycle_closed_addresses'){
         model.clock+=model.sourceCost;
         if(model.lifecycleMissing) return{data:null,error:{code:'PGRST202',message:'Could not find the function public.member_lifecycle_closed_addresses(p_emails, p_tenant) in the schema cache'}};
@@ -445,12 +449,17 @@ test('Organisation Group invalid metadata, operands and failed reads stop previe
   }
 });
 
-test('streamed preparation proceeds when the member lifecycle runtime is not installed', async () => {
+test('streamed preparation and preview proceed without querying lifecycle_state when the member lifecycle runtime is not installed', async () => {
   const model = fixture({ member: [
     { id: 'one', tenant_id: 'tenant', email: 'one@example.com', status: 'active' },
     { id: 'two', tenant_id: 'tenant', email: 'two@example.com', status: 'active' },
   ] });
   model.lifecycleMissing = true;
+  const preview = await preparationContext.run({ db: model.db }, () => getTargetRecipients(model.state.snapshot, 'tenant'));
+  assert.equal(preview.success, true, preview.error);
+  assert.deepEqual(preview.recipients.map(r => r.email).sort(), ['one@example.com', 'two@example.com']);
+  assert.ok(model.sourceQueries.every(q => !String(q.columns || '').includes('lifecycle_state')),
+    'preview must not query lifecycle_state when lifecycle runtime is not installed');
   await model.finishStream();
   assert.equal(model.state.phase, 'complete');
   assert.deepEqual([...model.recipients.keys()].sort(), ['one@example.com', 'two@example.com']);
