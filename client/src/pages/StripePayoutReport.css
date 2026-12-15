@@ -19,7 +19,10 @@
 .stripe-payout-report .payout-evidence dd { margin: 0; }
 .stripe-payout-report .payout-invoice { margin-bottom: 10px; overflow-wrap: anywhere; }
 .stripe-payout-report .payout-contact { max-width: 320px; margin-top: 4px; white-space: normal; overflow-wrap: anywhere; }
-.stripe-payout-report .payout-invoice a { color: #246574; text-decoration: underline; text-underline-offset: 3px; }
+.stripe-payout-report .payout-invoice a,
+.stripe-payout-report .payout-recovery-link { color: #246574; text-decoration: underline; text-underline-offset: 3px; }
+.stripe-payout-report .payout-recovery-link { display: inline-flex; align-items: center; gap: 5px; margin-top: 8px; padding: 0; border: 0; background: none; font-size: 12px; font-weight: 500; cursor: pointer; text-align: left; }
+.stripe-payout-report .payout-recovery-link:hover { color: #174651; }
 @media print {
   .stripe-payout-report button, .stripe-payout-report .payout-filters { display: none; }
   .stripe-payout-report .payout-scroll { overflow: visible; }

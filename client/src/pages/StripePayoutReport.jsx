@@ -1,15 +1,17 @@
 import { useEffect, useRef, useState } from "react";
-import { AlertCircle, ArrowDownToLine, Landmark } from "lucide-react";
+import { AlertCircle, ArrowDownToLine, ExternalLink, HelpCircle, Landmark } from "lucide-react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useMemberAccess } from "@/hooks/useMemberAccess";
 import { createPageUrl } from "@/utils";
 import { loadCompletePayout } from "@/lib/stripePayoutLoader.mjs";
+import { buildMissingInvoiceRecoveryGuide } from "@/lib/stripePayoutRecoveryGuide.mjs";
 import { payoutMoney, payoutCsv, payoutContactLabel } from "../../../shared/stripePayoutReport.mjs";
 import "./StripePayoutReport.css";
 
@@ -62,6 +64,77 @@ function InvoiceEvidence({ invoices = [] }) {
   });
 }
 
+function MissingInvoiceRecoveryDialog({ row, open, onOpenChange }) {
+  if (!row) return null;
+  const guide = buildMissingInvoiceRecoveryGuide(row);
+  return <Dialog open={open} onOpenChange={onOpenChange}>
+    <DialogContent className="max-h-[85vh] max-w-2xl overflow-y-auto">
+      <DialogHeader>
+        <DialogTitle>How to recover this missing invoice</DialogTitle>
+        <DialogDescription>
+          Stripe received this payment and matched it to a portal record, but no accounting invoice is saved yet. Follow these steps so the next automatic recovery sweep can pick it up and repair the row.
+        </DialogDescription>
+      </DialogHeader>
+      <div className="space-y-4 text-sm">
+        <div className="rounded-md border bg-muted/40 p-3 text-xs space-y-1.5">
+          <div className="flex flex-wrap gap-x-6 gap-y-1">
+            <span>Amount: <strong className="payout-number">{money(row.gross, row.currency)}</strong></span>
+            <span>Payment date: <strong>{formatDate(row.paymentDate)}</strong></span>
+            {(row.paymentIntentId || row.stripeInvoiceId) && (
+              <span>Stripe reference: <strong className="payout-id">{row.paymentIntentId || row.stripeInvoiceId}</strong></span>
+            )}
+          </div>
+          {guide.sources.length > 0 && (
+            <div className="pt-1 space-y-1">
+              <div className="font-medium text-foreground">Matched portal record{guide.sources.length > 1 ? "s" : ""}:</div>
+              {guide.sources.map((src, idx) => (
+                <div key={idx} className="flex flex-wrap items-center gap-2">
+                  <span>{src.label}{src.reference ? ":" : ""}</span>
+                  {src.reference && <span className="payout-id">{src.reference}</span>}
+                  {src.recordPath && (
+                    <a
+                      href={src.recordPath}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1 font-medium text-[#246574] underline underline-offset-2 hover:text-[#174651]"
+                    >
+                      Open submission <ExternalLink className="h-3 w-3" aria-hidden="true" />
+                    </a>
+                  )}
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+
+        {guide.isRefund && (
+          <Alert>
+            <AlertCircle className="h-4 w-4" />
+            <AlertDescription className="text-xs">
+              This row is a refund. Refunds link back to the original payment’s invoice, so once the original invoice is recovered this row will update automatically.
+            </AlertDescription>
+          </Alert>
+        )}
+
+        <ol className="space-y-3">
+          {guide.steps.map((step, index) => (
+            <li key={step.title} className="rounded-md border p-3">
+              <div className="font-semibold text-foreground">{index + 1}. {step.title}</div>
+              <ul className="mt-1.5 list-disc space-y-1 pl-5 text-xs leading-relaxed text-muted-foreground">
+                {step.items.map((item) => <li key={item}>{item}</li>)}
+              </ul>
+            </li>
+          ))}
+        </ol>
+
+        <div className="flex justify-end pt-1">
+          <Button type="button" variant="outline" size="sm" onClick={() => onOpenChange(false)}>Close</Button>
+        </div>
+      </div>
+    </DialogContent>
+  </Dialog>;
+}
+
 export default function StripePayoutReport() {
   const { isFeatureExcluded, isAccessReady, sessionValidated } = useMemberAccess();
   const hasAccess = isAccessReady && sessionValidated && !isFeatureExcluded(FEATURE_ID);
@@ -80,6 +153,7 @@ export default function StripePayoutReport() {
   const [detailRetry, setDetailRetry] = useState(0);
   const [progress, setProgress] = useState(null);
   const [exportError, setExportError] = useState("");
+  const [recoveryRow, setRecoveryRow] = useState(null);
   const listController = useRef(null);
   const detailController = useRef(null);
   const cursor = cursors[cursors.length - 1];
@@ -288,7 +362,21 @@ export default function StripePayoutReport() {
                     <td className="payout-evidence"><dl>{[["Source", "sourceId"], ["Charge", "chargeId"], ["Refund", "refundId"], ["Payment intent", "paymentIntentId"], ["Stripe invoice", "stripeInvoiceId"]].map(([label, field]) => <div key={field} className="contents"><dt>{label}</dt><dd className="payout-id">{text(row[field])}</dd></div>)}</dl></td>
                     <td style={{ minWidth: 210 }}>{row.sources?.length ? row.sources.map((source, index) => <div className="payout-id mb-2" key={index}>{text(source)}</div>) : <span className="text-muted-foreground">No stored source</span>}</td>
                     <td style={{ minWidth: 230 }}><InvoiceEvidence invoices={row.invoices} /></td>
-                    <td style={{ minWidth: 270 }}><Badge variant="outline">{text(row.status)}</Badge><p className="mt-2 text-xs leading-relaxed text-muted-foreground">{text(row.reason)}</p></td>
+                    <td style={{ minWidth: 270 }}>
+                      <Badge variant="outline">{text(row.status)}</Badge>
+                      <p className="mt-2 text-xs leading-relaxed text-muted-foreground">{text(row.reason)}</p>
+                      {row.status === "Missing invoice" && (
+                        <button
+                          type="button"
+                          className="payout-recovery-link"
+                          onClick={() => setRecoveryRow(row)}
+                          aria-label={`Manual recovery steps for missing invoice on transaction ${row.id}`}
+                        >
+                          <HelpCircle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                          Manual recovery steps
+                        </button>
+                      )}
+                    </td>
                   </tr>)}</tbody>
                 </table>
               </div>}
@@ -297,5 +385,10 @@ export default function StripePayoutReport() {
           </> : null}
       </CardContent>
     </Card>
+    <MissingInvoiceRecoveryDialog
+      row={recoveryRow}
+      open={Boolean(recoveryRow)}
+      onOpenChange={(open) => { if (!open) setRecoveryRow(null); }}
+    />
   </div>;
 }
