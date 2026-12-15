@@ -90,6 +90,17 @@ async function lookupOrganization(db, tenantId, orgId) {
   return data || null;
 }
 
+async function lookupBillingAgreement(db, tenantId, agreementId) {
+  if (!agreementId || !UUID_RE.test(agreementId)) return null;
+  const { data } = await db
+    .from('membership_billing_agreements')
+    .select('id, member_id, organization_id')
+    .eq('tenant_id', tenantId)
+    .eq('id', agreementId)
+    .maybeSingle();
+  return data || null;
+}
+
 async function lookupAccountingRequest(db, tenantId, sourceType, sourceId) {
   if (!sourceId) return null;
   try {
@@ -233,6 +244,20 @@ export async function inspectXeroContact({ name, email, tenantId, xeroDeps = {} 
     const primary = active[0];
     const namesMatch = iconnectName && primary.name
       && primary.name.toLowerCase() === iconnectName.toLowerCase();
+    const emailsMatch = iconnectEmail && primary.email
+      && primary.email.toLowerCase() === iconnectEmail.toLowerCase();
+
+    if (iconnectEmail && !emailsMatch) {
+      return {
+        status: 'email_mismatch',
+        iconnectName,
+        iconnectEmail,
+        xeroContacts: [primary],
+        summary: primary.email
+          ? 'A Xero contact with this name already exists with a different email address. Update the email in Xero or iConnect so they match, then wait for the next sweep.'
+          : 'A Xero contact with this name already exists without an email address. Add the member’s email to that Xero contact, then wait for the next sweep.',
+      };
+    }
 
     if (iconnectName && primary.name && !namesMatch) {
       return {
@@ -389,15 +414,24 @@ export async function diagnoseMissingInvoice({ db, tenantId, source, reference, 
       notes: null,
     };
   } else if (source === 'membership_instalment_invoices') {
-    const member = await lookupMember(db, tenantId, row.member_id);
-    const org = !member ? await lookupOrganization(db, tenantId, row.organization_id) : null;
+    let memberId = row.member_id || null;
+    let orgId = row.organization_id || null;
+    if (!memberId && !orgId && row.billing_agreement_id) {
+      const agreement = await lookupBillingAgreement(db, tenantId, row.billing_agreement_id);
+      memberId = agreement?.member_id || null;
+      orgId = agreement?.organization_id || null;
+    }
+    const member = await lookupMember(db, tenantId, memberId);
+    const org = !member ? await lookupOrganization(db, tenantId, orgId) : null;
     contact = {
       name: fullName(member?.first_name, member?.last_name) || clean(org?.name) || null,
       email: clean(member?.email) || clean(org?.billing_email) || clean(org?.email) || null,
     };
     recordSummary = {
       title: 'Monthly membership instalment',
-      subtitle: row.instalment_number ? `Instalment ${row.instalment_number}` : null,
+      subtitle: row.instalment_number
+        ? `Instalment ${row.instalment_number}`
+        : clean(row.external_payment_id) || null,
       status: clean(row.status) || null,
       paymentStatus: clean(row.payment_status) || null,
       notes: null,

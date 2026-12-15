@@ -132,3 +132,69 @@ test('diagnoseMissingInvoice enforces tenant scoping and does not leak cross-ten
   });
   assert.equal(result.found, false);
 });
+
+test('diagnoseMissingInvoice resolves instalment member via billing_agreement_id and detects email_mismatch', async () => {
+  const INST_ID = 'd3d93135-0999-4374-bf78-2df1dd2bee8d';
+  const AGR_ID = '4bef218e-92b5-48c4-b5c6-5dec5d9e8146';
+  const JOLENE_ID = '83f491d1-25df-44b0-816e-e4b691568e39';
+  const db = fakeDb({
+    membership_instalment_invoices: [{
+      id: INST_ID,
+      tenant_id: TENANT,
+      billing_agreement_id: AGR_ID,
+      external_payment_id: 'in_1Uhnzq0UfSpC8b2bRoYXKgDk',
+      accounting_sync_status: 'failed',
+      accounting_sync_error: 'Xero contact name collision without a unique matching email; identity review required',
+    }],
+    membership_billing_agreements: [{
+      id: AGR_ID,
+      tenant_id: TENANT,
+      member_id: JOLENE_ID,
+      organization_id: null,
+    }],
+    member: [{
+      id: JOLENE_ID,
+      tenant_id: TENANT,
+      first_name: 'Jolene',
+      last_name: 'Richardson',
+      email: 'jolene.richardson@nhs.scot',
+    }],
+    accounting_request: [],
+  });
+
+  let callCount = 0;
+  const result = await diagnoseMissingInvoice({
+    db,
+    tenantId: TENANT,
+    source: 'membership_instalment_invoices',
+    reference: INST_ID,
+    xeroDeps: {
+      token: async () => ({ accessToken: 'tok', tenantId: 'xero-t1' }),
+      fetch: async () => {
+        callCount += 1;
+        // First call searches by email -> empty; second call searches by Name -> returns different email
+        return {
+          ok: true,
+          async json() {
+            if (callCount === 1) return { Contacts: [] };
+            return {
+              Contacts: [{
+                ContactID: 'xc-jolene',
+                Name: 'Jolene Richardson',
+                EmailAddress: 'old.jolene@example.org',
+                ContactStatus: 'ACTIVE',
+              }],
+            };
+          },
+        };
+      },
+    },
+  });
+
+  assert.equal(result.found, true);
+  assert.equal(result.contact.name, 'Jolene Richardson');
+  assert.equal(result.contact.email, 'jolene.richardson@nhs.scot');
+  assert.equal(result.xeroCheck.status, 'email_mismatch');
+  assert.equal(result.xeroCheck.xeroContacts[0].name, 'Jolene Richardson');
+  assert.equal(result.xeroCheck.xeroContacts[0].email, 'old.jolene@example.org');
+});

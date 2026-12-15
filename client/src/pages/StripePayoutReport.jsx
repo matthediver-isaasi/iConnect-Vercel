@@ -69,6 +69,7 @@ function xeroStatusLabel(status) {
     case "matched": return { label: "Active & matched", tone: "good" };
     case "not_found": return { label: "Not in Xero yet", tone: "neutral" };
     case "name_mismatch": return { label: "Name differs", tone: "warn" };
+    case "email_mismatch": return { label: "Email differs in Xero", tone: "warn" };
     case "archived": return { label: "Archived in Xero", tone: "warn" };
     case "multiple_contacts": return { label: "Multiple contacts", tone: "warn" };
     case "no_contact_details": return { label: "Missing email", tone: "warn" };
@@ -346,8 +347,10 @@ function MissingInvoiceRecoveryDialog({ row, mode, open, onOpenChange, onPayoutU
                               {c.status && c.status !== "ACTIVE" && (
                                 <span className="ml-1.5 text-[11px] font-medium text-red-700">({c.status})</span>
                               )}
-                              {c.email && c.email.toLowerCase() !== (xero.iconnectEmail || "").toLowerCase() && (
-                                <div className="text-muted-foreground break-all">{c.email}</div>
+                              {c.email ? (
+                                <div className="text-muted-foreground mt-0.5 break-all">{c.email}</div>
+                              ) : (
+                                <div className="text-muted-foreground mt-0.5 italic">No email saved in Xero</div>
                               )}
                             </div>
                           ))}
