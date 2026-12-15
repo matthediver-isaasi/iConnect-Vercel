@@ -57,6 +57,7 @@ export const createEmptyEmail = (emailType = "reminder", mode = "event") => ({
     follow_up_scope: "event",
     follow_up_delay: 0,
     follow_up_unit: "hours",
+    follow_up_attendees_only: false,
   } : {}),
   custom_hours_before: null,
   custom_unit: "hours",
@@ -142,7 +143,13 @@ export const putEventEmails = async (eventId, emails, isComplexEvent = false) =>
     if (!["event", "day", "session"].includes(scope) || !["minutes", "hours", "days"].includes(unit)) {
       throw new Error(`${getEmailRowLabel(email)}: invalid follow-up scope or unit`);
     }
-    return { ...email, follow_up_scope: scope, follow_up_delay: delay, follow_up_unit: unit };
+    return {
+      ...email,
+      follow_up_scope: scope,
+      follow_up_delay: delay,
+      follow_up_unit: unit,
+      follow_up_attendees_only: Boolean(email.follow_up_attendees_only),
+    };
   });
   const response = await fetch(`/api/event-emails/${eventId}`, {
     method: "PUT",
@@ -495,6 +502,22 @@ export default function EventEmailSettingsEditor({
                 </div>
               </div>
               {Number(email.follow_up_delay) < 0 && <p role="alert" className="text-sm text-red-700">Delay must be a nonnegative number.</p>}
+              <div className="flex items-start gap-2.5 rounded-md border border-amber-200 bg-white/80 p-3">
+                <Switch
+                  id={`follow-up-attendees-only-${email.id}`}
+                  checked={Boolean(email.follow_up_attendees_only)}
+                  onCheckedChange={checked => updateEmail(email.id, "follow_up_attendees_only", Boolean(checked))}
+                  data-testid={`switch-follow-up-attendees-only-${email.id}`}
+                />
+                <div className="space-y-0.5">
+                  <Label htmlFor={`follow-up-attendees-only-${email.id}`} className="text-sm font-medium text-slate-900 cursor-pointer">
+                    Only send to known attendees
+                  </Label>
+                  <p className="text-xs text-slate-600">
+                    Checked at send time using QR check-ins and finalised online attendance (e.g. Zoom). For Zoom webinars, allow enough delay after the event ends for attendance to sync.
+                  </p>
+                </div>
+              </div>
               <div className="text-xs text-amber-900 space-y-1">
                 <p>Send {email.follow_up_delay || 0} {email.follow_up_unit || "hours"} after the {email.follow_up_scope === "day" ? "programme day" : email.follow_up_scope === "session" ? "session" : "event"} ends. Each follow-up has its own template, timing and enable switch.</p>
                 {hasProgramme && <>

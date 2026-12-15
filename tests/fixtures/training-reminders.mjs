@@ -36,12 +36,20 @@ export function fakeClient(tables, { missingTrainingSnapshot = false } = {}) {
         let rows = all.filter(r => filters.every(f => f(r))).slice(lo, hi);
         let error = null;
         if (insert) {
-          if (table === 'scheduled_email' && all.some(r => r.booking_id === insert.booking_id &&
-            r.event_email_id === insert.event_email_id && (insert.follow_up_target_key != null
-              ? r.follow_up_target_key === insert.follow_up_target_key
-              : r.follow_up_target_key == null && (r.session_id ?? null) === (insert.session_id ?? null)))) {
+          const items = Array.isArray(insert) ? insert : [insert];
+          const isDup = (item) => table === 'scheduled_email' && all.some(r => r.booking_id === item.booking_id &&
+            r.event_email_id === item.event_email_id && (item.follow_up_target_key != null
+              ? r.follow_up_target_key === item.follow_up_target_key
+              : r.follow_up_target_key == null && (r.session_id ?? null) === (item.session_id ?? null)));
+          if (items.some(isDup)) {
             error = { code: '23505', message: 'Duplicate target' }; rows = [];
-          } else { const row = { id: `row${next++}`, ...insert }; all.push(row); rows = [row]; }
+          } else {
+            rows = items.map(item => {
+              const row = { id: `row${next++}`, ...item };
+              all.push(row);
+              return row;
+            });
+          }
         }
         if (payload) rows.forEach(r => Object.assign(r, payload));
         return Promise.resolve({ data: single ? rows[0] || null : rows.map(r => ({ ...r })), error }).then(ok, bad);

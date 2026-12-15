@@ -2,6 +2,7 @@ import { fetchTrainingAgendaLines } from './trainingAgenda.js';
 import { eventEmailBookingEligible, loadEventEmailAudienceMatcher } from './eventEmailAudience.js';
 import { coveredSessions } from '../../shared/complexTicketSessionScope.js';
 import { followUpTargets, followUpSnapshot, followUpBookingEligible } from './eventFollowUpTargets.js';
+import { recordedAudienceAttendance } from './campaignRecordedAttendance.js';
 
 export async function followUpPages(client, table, filter) {
   const rows = [];
@@ -56,6 +57,32 @@ export function calculateBookingFollowUps(event, email, programme, booking, now)
     accessibleIds: accessibleFollowUpEntries(event, booking, programme), now });
 }
 
+export async function isKnownFollowUpAttendee(client, { event, booking, bookingTable, target }) {
+  if (!booking?.id) return false;
+  if (bookingTable === 'booking') {
+    if (booking.checked_in_at && !booking.check_in_reversed_at) return true;
+  } else if (bookingTable === 'complex_event_booking') {
+    let checkinQuery = client
+      .from('complex_event_session_checkin')
+      .select('id')
+      .eq('booking_id', booking.id)
+      .not('checked_in_at', 'is', null)
+      .is('check_in_reversed_at', null);
+    if (event?.tenant_id) checkinQuery = checkinQuery.eq('tenant_id', event.tenant_id);
+    if (target?.scope === 'session' && target?.sessionId) {
+      checkinQuery = checkinQuery.eq('session_id', target.sessionId);
+    }
+    const { data: checkins, error: checkinError } = await checkinQuery.limit(1);
+    if (checkinError) throw checkinError;
+    if (Array.isArray(checkins) && checkins.length > 0) return true;
+  }
+  if (event?.tenant_id) {
+    const attended = await recordedAudienceAttendance(client, event.tenant_id, bookingTable, [booking.id]);
+    if (attended.has(booking.id)) return true;
+  }
+  return false;
+}
+
 export async function scheduleEventFollowUps(client, eventId, { bookingId = null, now = new Date() } = {}) {
   const result = { requeued: 0, bookingsScheduled: 0, bookingsConsidered: 0, preserved: 0, cancelled: 0, skipped: [], schedulingFailures: [] };
   try {
@@ -66,6 +93,27 @@ export async function scheduleEventFollowUps(client, eventId, { bookingId = null
     const matchesAudience = await loadEventEmailAudienceMatcher(client, emails, eventId, event.is_complex);
     const bookingTables = event.is_complex ? ['booking', 'complex_event_booking'] : ['booking'];
     const scheduled = new Set();
+
+    // Batch-load existing scheduled_email rows upfront (1 paged query per email
+    // instead of 1 query per booking) so large events stay well under serverless timeouts.
+    const existingByKey = new Map();
+    for (const email of emails) {
+      const existingRows = await followUpPages(client, 'scheduled_email', q => {
+        q = q.eq('event_email_id', email.id);
+        return bookingId ? q.eq('booking_id', bookingId) : q;
+      });
+      for (const row of existingRows) {
+        const k = `${email.id}:${row.booking_id}`;
+        let list = existingByKey.get(k);
+        if (!list) { list = []; existingByKey.set(k, list); }
+        list.push(row);
+      }
+    }
+
+    const idsToCancel = [];
+    const rowsToInsert = [];
+    const rowsToUpdate = [];
+
     for (const table of bookingTables) {
       const bookings = await followUpPages(client, table, q => {
         q = q.eq('event_id', eventId);
@@ -78,14 +126,10 @@ export async function scheduleEventFollowUps(client, eventId, { bookingId = null
           && matchesAudience(email, booking) ? calculation.eligible : [];
         result.skipped.push(...calculation.skipped.map(s => ({ ...s, event_email_id: email.id })));
         if (!targets.length) result.skipped.push({ event_email_id: email.id, reason: 'No eligible future follow-up targets; check end times, ticket entitlement and delay.' });
-        const rows = await followUpPages(client, 'scheduled_email',
-          q => q.eq('event_email_id', email.id).eq('booking_id', booking.id));
+        const rows = existingByKey.get(`${email.id}:${booking.id}`) || [];
         for (const row of rows) {
           if (row.status !== 'pending' || targets.some(t => t.key === row.follow_up_target_key)) continue;
-          const { data, error } = await client.from('scheduled_email').update({ status: 'cancelled' })
-            .eq('id', row.id).eq('status', 'pending').select('id');
-          if (error) throw error;
-          result.cancelled += data?.length || 0;
+          idsToCancel.push(row.id);
         }
         for (const target of targets) {
           const existing = rows.find(r => r.follow_up_target_key === target.key);
@@ -93,18 +137,57 @@ export async function scheduleEventFollowUps(client, eventId, { bookingId = null
           const payload = { scheduled_send_time: target.scheduledTime.toISOString(), status: 'pending', error_message: null,
             attendee_email: booking.attendee_email, follow_up_target_snapshot: followUpSnapshot(event, email, target, booking),
             follow_up_booking_table: table };
-          const query = existing
-            ? client.from('scheduled_email').update(payload).eq('id', existing.id).eq('status', existing.status)
-            : client.from('scheduled_email').insert({ ...payload, event_email_id: email.id, booking_id: booking.id,
-              follow_up_target_key: target.key });
-          const { data, error } = await query.select('id');
-          if (error && error.code !== '23505') throw error;
-          if (!data?.length) { result.preserved++; continue; }
-          result.requeued++;
-          scheduled.add(booking.id);
+          if (existing) {
+            rowsToUpdate.push({ id: existing.id, prevStatus: existing.status, bookingId: booking.id, payload });
+          } else {
+            rowsToInsert.push({ ...payload, event_email_id: email.id, booking_id: booking.id, follow_up_target_key: target.key });
+          }
         }
       }
     }
+
+    // Batch cancel obsolete pending rows in chunks of 100.
+    for (let i = 0; i < idsToCancel.length; i += 100) {
+      const chunk = idsToCancel.slice(i, i + 100);
+      const { data, error } = await client.from('scheduled_email').update({ status: 'cancelled' })
+        .in('id', chunk).eq('status', 'pending').select('id');
+      if (error) throw error;
+      result.cancelled += data?.length || 0;
+    }
+
+    // Batch insert new rows in chunks of 100 (fall back to per-row on 23505 conflict).
+    for (let i = 0; i < rowsToInsert.length; i += 100) {
+      const chunk = rowsToInsert.slice(i, i + 100);
+      const { data, error } = await client.from('scheduled_email').insert(chunk).select('id, booking_id');
+      if (!error) {
+        for (const inserted of data || []) {
+          result.requeued++;
+          scheduled.add(inserted.booking_id);
+        }
+        continue;
+      }
+      if (error.code !== '23505') throw error;
+      for (const item of chunk) {
+        const { data: single, error: singleErr } = await client.from('scheduled_email').insert(item).select('id');
+        if (singleErr && singleErr.code !== '23505') throw singleErr;
+        if (!single?.length) { result.preserved++; continue; }
+        result.requeued++;
+        scheduled.add(item.booking_id);
+      }
+    }
+
+    // Run updates in bounded parallel batches of 10.
+    for (let i = 0; i < rowsToUpdate.length; i += 10) {
+      await Promise.all(rowsToUpdate.slice(i, i + 10).map(async (u) => {
+        const { data, error } = await client.from('scheduled_email').update(u.payload)
+          .eq('id', u.id).eq('status', u.prevStatus).select('id');
+        if (error && error.code !== '23505') throw error;
+        if (!data?.length) { result.preserved++; return; }
+        result.requeued++;
+        scheduled.add(u.bookingId);
+      }));
+    }
+
     result.bookingsScheduled = scheduled.size;
   } catch (error) { result.error = error.message; }
   return result;
@@ -128,6 +211,14 @@ export async function validateFollowUpDelivery(client, row, email, now = new Dat
     || target.scheduledTime.toISOString() !== row.scheduled_send_time && target.scheduledTime.getTime() !== new Date(row.scheduled_send_time).getTime()
     || followUpSnapshot(event, email, target, booking) !== row.follow_up_target_snapshot) {
     return { reason: 'Follow-up target, entitlement, recipient or timing changed; explicitly schedule again.' };
+  }
+  if (email.follow_up_attendees_only === true) {
+    const attended = await isKnownFollowUpAttendee(client, {
+      event, booking, bookingTable: row.follow_up_booking_table, target,
+    });
+    if (!attended) {
+      return { reason: 'Not a known attendee (no recorded check-in or attendance)' };
+    }
   }
   return { event, booking, programme, target, timezone: calculation.timezone };
 }

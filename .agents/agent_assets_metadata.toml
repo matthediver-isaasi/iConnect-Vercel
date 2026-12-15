@@ -2455,3 +2455,17 @@ mtime_ms = 1797321266041
 storage_uri = "gcs://replit-rams-assets-picard/rams/assets/repl:51721687-13aa-4a89-b774-fd4b2602af8d/4cf79b06-7bb5-4905-bb88-cb6d716a3167/84a214bd-6bc1-4d25-92cb-ec923c5e93d6"
 storage_version_token = "1797321266476116"
 content_type = "application/pdf"
+
+[[outputs]]
+id = "DrP4muQami6-Xz_zjsJu_"
+uri = "file://.local/reports/gfi-business-hours-delivery-2026-12.pdf"
+type = "pdf"
+title = "GFI Business-Hours Campaign Delivery Analysis (Mon–Fri, 09:00–17:30 UK)"
+description = "2-page board-ready addendum analysing GFI campaign delivery inside vs outside Monday–Friday 09:00–17:30 UK time, including campaign-level root causes."
+logical_id = "804b97d0-7979-4009-baee-8946984c4cd6"
+content_hash = "sha256:e20288ec53e7b3a72346be9843fe93166308a9c3d740015f228503c5147afb04"
+size = 69889
+mtime_ms = 1797357589050
+storage_uri = "gcs://replit-rams-assets-picard/rams/assets/repl:51721687-13aa-4a89-b774-fd4b2602af8d/804b97d0-7979-4009-baee-8946984c4cd6/db43afc7-5d8c-49fa-bf03-fe2ea79f3d7f"
+storage_version_token = "1797357589611268"
+content_type = "application/pdf"

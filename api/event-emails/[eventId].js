@@ -9,7 +9,7 @@ import { scheduleReminderEmails, scheduleComplexEventReminderEmails } from '../_
 
 const FOLLOW_UP_SCHEDULE_FIELDS = [
   'is_enabled', 'follow_up_scope', 'follow_up_delay', 'follow_up_unit',
-  'ticket_audience', 'event_survey_assignment_id', 'subject', 'body', 'cc',
+  'follow_up_attendees_only', 'ticket_audience', 'event_survey_assignment_id', 'subject', 'body', 'cc',
 ];
 const REMINDER_SCHEDULE_FIELDS = [
   'is_enabled', 'timing_type', 'custom_hours_before', 'custom_unit', 'custom_send_at',
@@ -21,6 +21,7 @@ function normalizeComparableField(row, field) {
   if (field === 'ticket_audience') return normalizeEventEmailAudience(val);
   if (field === 'cc') return typeof val === 'string' ? val.split(',').map(s => s.trim()).filter(Boolean).join(', ') : '';
   if (field === 'is_enabled') return val !== false;
+  if (field === 'follow_up_attendees_only') return Boolean(val);
   return val ?? null;
 }
 
@@ -218,11 +219,17 @@ export default async function handler(req, res) {
           is_complex_event: eventTable === 'complex_event',
           updated_at: new Date().toISOString()
         };
-        if (email.email_type === 'follow_up') Object.assign(emailData, {
-          follow_up_scope: email.follow_up_scope, follow_up_delay: email.follow_up_delay,
-          follow_up_unit: email.follow_up_unit, timing_type: null,
-          custom_hours_before: null, custom_unit: null, custom_send_at: null,
-        });
+        if (email.email_type === 'follow_up') {
+          Object.assign(emailData, {
+            follow_up_scope: email.follow_up_scope, follow_up_delay: email.follow_up_delay,
+            follow_up_unit: email.follow_up_unit, timing_type: null,
+            custom_hours_before: null, custom_unit: null, custom_send_at: null,
+          });
+          const prevEmail = existingEmails?.find(e => e.id === email.id);
+          if (email.follow_up_attendees_only === true || (prevEmail && Object.prototype.hasOwnProperty.call(prevEmail, 'follow_up_attendees_only'))) {
+            emailData.follow_up_attendees_only = Boolean(email.follow_up_attendees_only);
+          }
+        }
 
         if (email.isNew || !existingIds.has(email.id)) {
           const { data: inserted, error: insertError } = await supabase

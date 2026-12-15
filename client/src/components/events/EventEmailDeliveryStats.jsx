@@ -73,7 +73,11 @@ export function EventEmailQueueStatusBadge({ email, eventId, statsState }) {
   }
   if (sentCount > 0) {
     const unqueued = Math.max(0, confirmed - sentCount);
-    const unqueuedLabel = email.ticket_audience?.mode === "selected" ? "not eligible" : "booked after send time";
+    const unqueuedLabel = (email.ticket_audience?.mode === "selected" || email.follow_up_attendees_only)
+      ? "not eligible"
+      : email.email_type === "follow_up"
+        ? "not sent"
+        : "booked after send time";
     return (
       <Badge variant="outline" className="bg-emerald-100 text-emerald-800 border-emerald-300 text-xs font-medium" data-testid={testId}>
         {sentCount} / {confirmed} confirmed sent{unqueued > 0 && email.is_enabled ? ` · ${unqueued} ${unqueuedLabel}` : ""}

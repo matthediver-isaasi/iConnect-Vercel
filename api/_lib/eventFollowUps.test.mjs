@@ -284,3 +284,60 @@ test('selected follow-ups and training reminders reconcile excluded queued booki
   assert.ok(data.scheduled_email.filter(r => r.booking_id === 'booking-0').every(r => r.status === 'cancelled'));
   assert.ok(data.scheduled_email.filter(r => r.booking_id === 'booking-1').every(r => r.status === 'pending'));
 });
+
+test('follow_up_attendees_only gates send-time delivery on active check-in or recorded attendance', async () => {
+  const data = fixture();
+  data.event_email = [{ ...config('event'), follow_up_attendees_only: true }];
+  data.booking = [
+    { ...booking, id: 'b-checked-in', checked_in_at: '2027-01-02T09:05:00Z', check_in_reversed_at: null },
+    { ...booking, id: 'b-reversed', checked_in_at: '2027-01-02T09:05:00Z', check_in_reversed_at: '2027-01-02T09:10:00Z' },
+    { ...booking, id: 'b-zoom', checked_in_at: null, check_in_reversed_at: null },
+    { ...booking, id: 'b-absent', checked_in_at: null, check_in_reversed_at: null },
+  ];
+  data.attendance_current_outcome = [
+    { tenant_id: 'tenant', booking_type: 'booking', booking_id: 'b-zoom', attendance_target_id: 't1', provider: 'zoom', status: 'attended' },
+  ];
+  const baseClient = fakeClient(data);
+  const db = {
+    from(table) {
+      const q = baseClient.from(table);
+      const origEq = q.eq.bind(q);
+      q.eq = (k, v) => (k.includes('.') ? q : origEq(k, v));
+      q.not = () => q;
+      return q;
+    },
+  };
+
+  const sched = await scheduleEventFollowUps(db, 'event', { now });
+  assert.equal(sched.requeued, 4);
+  const at = new Date('2027-01-02T18:00:00Z');
+  const rowFor = id => data.scheduled_email.find(r => r.booking_id === id);
+
+  assert.ok((await validateFollowUpDelivery(db, rowFor('b-checked-in'), data.event_email[0], at)).target, 'checked-in booking allowed');
+  assert.ok((await validateFollowUpDelivery(db, rowFor('b-zoom'), data.event_email[0], at)).target, 'Zoom attended booking allowed');
+  assert.match((await validateFollowUpDelivery(db, rowFor('b-reversed'), data.event_email[0], at)).reason, /known attendee/i);
+  assert.match((await validateFollowUpDelivery(db, rowFor('b-absent'), data.event_email[0], at)).reason, /known attendee/i);
+});
+
+test('scheduleEventFollowUps batches reads and inserts for 352 bookings', async () => {
+  const data = fixture();
+  data.event_email = [config('event')];
+  data.booking = Array.from({ length: 352 }, (_, i) => ({
+    ...booking,
+    id: `b-${String(i).padStart(4, '0')}`,
+    attendee_email: `u${i}@example.test`,
+  }));
+  const baseClient = fakeClient(data);
+  let dbCalls = 0;
+  const db = {
+    from(table) {
+      dbCalls++;
+      return baseClient.from(table);
+    },
+  };
+  const result = await scheduleEventFollowUps(db, 'event', { now });
+  assert.equal(result.requeued, 352);
+  assert.equal(result.bookingsScheduled, 352);
+  assert.equal(data.scheduled_email.length, 352);
+  assert.ok(dbCalls < 20, `expected batched DB calls (<20), got ${dbCalls}`);
+});
