@@ -85,7 +85,7 @@ async function selectVerifiedUnacceptedProcessingIds(db, campaignId, { minAgeMs 
         .select('recipient_id, checked_at, provider_evidence')
         .in('recipient_id', slice),
       db.from('campaign_batch_claim')
-        .select('recipient_id, claimed_at, released_at')
+        .select('recipient_id, claimed_at, submission_started_at, released_at')
         .eq('campaign_id', campaignId)
         .in('recipient_id', slice),
     ]);
@@ -95,7 +95,9 @@ async function selectVerifiedUnacceptedProcessingIds(db, campaignId, { minAgeMs 
       if (c.checked_at && !c.provider_evidence) checkedNoEvidence.add(c.recipient_id);
     }
     for (const c of claims || []) {
-      claimCounts.set(c.recipient_id, (claimCounts.get(c.recipient_id) || 0) + 1);
+      if (c.submission_started_at) {
+        claimCounts.set(c.recipient_id, (claimCounts.get(c.recipient_id) || 0) + 1);
+      }
       if (!c.released_at && c.claimed_at && c.claimed_at >= cutoffIso) {
         freshClaimIds.add(c.recipient_id);
       }

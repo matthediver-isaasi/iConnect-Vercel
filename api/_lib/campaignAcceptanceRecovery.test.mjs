@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { acceptedCampaignEvidence, recoverCampaignAcceptance, retryFailedCampaignRecipients } from './campaignAcceptanceRecovery.js';
+import { acceptedCampaignEvidence, recoverCampaignAcceptance, requeueVerifiedUnacceptedProcessing, retryFailedCampaignRecipients } from './campaignAcceptanceRecovery.js';
 const campaign={id:'campaign',sent_at:'2026-10-26T13:30:00Z'};
 const recipient={email:'recipient@example.test',delivery_is_test:false};
 const event={id:'event',event:'accepted',recipient:recipient.email,
@@ -110,4 +110,68 @@ test('retryFailedCampaignRecipients only requeues failed rows with zero send evi
  const campResume = ops.find(o => o.table === 'email_campaign');
  assert.equal(campResume.vals.status, 'sending');
  assert.equal(campResume.vals.completed_at, null);
+});
+
+test('requeueVerifiedUnacceptedProcessing counts only submitted claims against maxPriorClaims', async () => {
+ const requeuedIds = [];
+ const oldTs = '2026-12-14T16:00:00Z';
+ const db = {
+  from(table) {
+   return {
+    select() {
+     const q = {
+      eq() { return q; },
+      is() { return q; },
+      in() {
+       if (table === 'campaign_acceptance_check') {
+        return Promise.resolve({
+         data: [
+          { recipient_id: 'r1', checked_at: oldTs, provider_evidence: null },
+          { recipient_id: 'r2', checked_at: oldTs, provider_evidence: null },
+         ],
+         error: null,
+        });
+       }
+       // r1 had 2 unsubmitted deferrals + 1 submitted claim -> eligible for 1 auto-retry
+       // r2 had 2 submitted claims -> already auto-retried once, must not loop
+       return Promise.resolve({
+        data: [
+         { recipient_id: 'r1', claimed_at: oldTs, submission_started_at: null, released_at: oldTs },
+         { recipient_id: 'r1', claimed_at: oldTs, submission_started_at: null, released_at: oldTs },
+         { recipient_id: 'r1', claimed_at: oldTs, submission_started_at: oldTs, released_at: null },
+         { recipient_id: 'r2', claimed_at: oldTs, submission_started_at: oldTs, released_at: oldTs },
+         { recipient_id: 'r2', claimed_at: oldTs, submission_started_at: oldTs, released_at: null },
+        ],
+        error: null,
+       });
+      },
+      limit: async () => ({ data: [{ id: 'r1' }, { id: 'r2' }], error: null }),
+     };
+     return q;
+    },
+    update() {
+     let batch = [];
+     const q = {
+      eq() { return q; },
+      is() { return q; },
+      in(_k, v) { batch = v; return q; },
+      select: async () => {
+       if (table === 'email_campaign_recipient') requeuedIds.push(...batch);
+       return { data: batch.map(id => ({ id })), error: null };
+      },
+      then(resolve) { return Promise.resolve({ error: null }).then(resolve); },
+     };
+     return q;
+    },
+   };
+  },
+ };
+
+ const res = await requeueVerifiedUnacceptedProcessing(
+  db,
+  { id: 'c', tenant_id: 't', status: 'sending', archived_at: null },
+  { maxPriorClaims: 1, now: Date.parse('2026-12-14T18:00:00Z') },
+ );
+ assert.equal(res.requeued, 1);
+ assert.deepEqual(requeuedIds, ['r1']);
 });
