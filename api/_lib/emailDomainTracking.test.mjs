@@ -2,11 +2,14 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
 import {
+  MAILGUN_WEBHOOK_EVENTS,
   getEmailDomainVerificationStatus,
   getTrackingHttpsStatus,
   reconcileMailgunTrackingHttps,
+  reconcileMailgunWebhooks,
   resolveTrackingHostname,
   resolveFinalTrackingReconciliation,
+  verifyEmailDomain,
   verifyTrackingTlsCertificate,
 } from './emailDomainService.js';
 import {
@@ -243,4 +246,162 @@ test('backfill bounds slow tracking checks with concurrency while preserving res
   });
   assert.deepEqual(results, [10, 20, 30, 40, 50]);
   assert.equal(maxActive, 2);
+});
+
+test('reconcileMailgunWebhooks skips registration when all 6 webhooks already match', async () => {
+  const webhookUrl = 'https://iconn.app/api/webhooks/mailgun';
+  const calls = [];
+  const existing = Object.fromEntries(
+    MAILGUN_WEBHOOK_EVENTS.map(ev => [ev, { urls: [webhookUrl] }])
+  );
+  const fetchImpl = async (url, init = {}) => {
+    calls.push({ method: init.method || 'GET', url });
+    return { ok: true, status: 200, json: async () => ({ webhooks: existing }) };
+  };
+
+  const result = await reconcileMailgunWebhooks('mail.example.org', {
+    apiKey: 'test-key',
+    webhookUrl,
+    fetchImpl,
+  });
+
+  assert.equal(result.success, true);
+  assert.equal(result.changed, false);
+  assert.deepEqual(result.missingEvents, []);
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].method, 'GET');
+});
+
+test('reconcileMailgunWebhooks registers only missing or mismatched webhooks', async () => {
+  const webhookUrl = 'https://iconn.app/api/webhooks/mailgun';
+  const postedEvents = [];
+  const fetchImpl = async (url, init = {}) => {
+    if ((init.method || 'GET') === 'GET') {
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({
+          webhooks: {
+            delivered: { urls: [webhookUrl] },
+            opened: { urls: ['https://old.example.org/hook'] },
+          },
+        }),
+      };
+    }
+    const params = new URLSearchParams(init.body || '');
+    postedEvents.push(params.get('id'));
+    return { ok: true, status: 200, json: async () => ({ message: 'Webhook has been created' }) };
+  };
+
+  const result = await reconcileMailgunWebhooks('mail.example.org', {
+    apiKey: 'test-key',
+    webhookUrl,
+    fetchImpl,
+  });
+
+  assert.equal(result.success, true);
+  assert.equal(result.changed, true);
+  assert.deepEqual(result.missingEvents, ['opened', 'clicked', 'permanent_fail', 'unsubscribed', 'complained']);
+  assert.deepEqual(postedEvents, ['opened', 'clicked', 'permanent_fail', 'unsubscribed', 'complained']);
+});
+
+test('verifyEmailDomain reconciles missing Mailgun webhooks when domain is verified', async () => {
+  const reconciledDomains = [];
+  const savedSettings = [];
+  const domainInfo = {
+    web_scheme: 'https',
+    state: 'active',
+    sending_dns_records: [trackingRecord],
+    receiving_dns_records: [],
+  };
+  const fakeSupabase = {
+    from() {
+      return {
+        select() { return this; },
+        eq() { return this; },
+        single: async () => ({
+          data: {
+            slug: 'gfi',
+            settings: { email_domain: { domain: 'mail.graduatefutures.org', status: 'verified' } },
+          },
+          error: null,
+        }),
+        update(payload) {
+          savedSettings.push(payload);
+          return { eq: async () => ({ error: null }) };
+        },
+      };
+    },
+  };
+
+  const result = await verifyEmailDomain('tenant-gfi', {
+    apiKey: 'test-key',
+    supabaseClient: fakeSupabase,
+    createClient: () => ({
+      domains: {
+        get: async () => domainInfo,
+        verify: async () => domainInfo,
+      },
+    }),
+    reconcileTracking: async () => ({ domain_info: domainInfo }),
+    verifyTls: tlsReady,
+    reconcileWebhooks: async (domain) => {
+      reconciledDomains.push(domain);
+      return { success: true, changed: true, summary: '6/6 webhooks registered' };
+    },
+  });
+
+  assert.equal(result.success, true);
+  assert.equal(result.verified, true);
+  assert.deepEqual(reconciledDomains, ['mail.graduatefutures.org']);
+  assert.equal(result.webhooks?.success, true);
+  assert.equal(savedSettings.length, 1);
+});
+
+test('verifyEmailDomain still succeeds when webhook reconciliation throws', async () => {
+  const domainInfo = {
+    web_scheme: 'https',
+    state: 'active',
+    sending_dns_records: [trackingRecord],
+    receiving_dns_records: [],
+  };
+  const fakeSupabase = {
+    from() {
+      return {
+        select() { return this; },
+        eq() { return this; },
+        single: async () => ({
+          data: {
+            slug: 'gfi',
+            settings: { email_domain: { domain: 'mail.graduatefutures.org', status: 'pending' } },
+          },
+          error: null,
+        }),
+        update() {
+          return { eq: async () => ({ error: null }) };
+        },
+      };
+    },
+  };
+
+  const result = await verifyEmailDomain('tenant-gfi', {
+    apiKey: 'test-key',
+    supabaseClient: fakeSupabase,
+    createClient: () => ({
+      domains: {
+        get: async () => domainInfo,
+        verify: async () => domainInfo,
+      },
+    }),
+    reconcileTracking: async () => ({ domain_info: domainInfo }),
+    verifyTls: tlsReady,
+    reconcileWebhooks: async () => {
+      throw new Error('Mailgun webhook API temporarily unavailable');
+    },
+  });
+
+  assert.equal(result.success, true);
+  assert.equal(result.verified, true);
+  assert.equal(result.webhooks?.success, false);
+  assert.match(result.webhooks?.error, /temporarily unavailable/);
 });

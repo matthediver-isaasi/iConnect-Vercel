@@ -4,7 +4,7 @@ import { registerMailgunWebhooks } from '../_lib/emailDomainService.js';
 
 const ALLOWED_ORIGINS = ['https://iconn.app', 'https://www.iconn.app'];
 const BACKFILL_API_KEY = process.env.BACKFILL_API_KEY;
-const MAILGUN_API_KEY = process.env.MAILGUN_API_KEY;
+const MAILGUN_API_KEY = process.env.MAILGUN_EVENTS_API_KEY || process.env.MAILGUN_API_KEY;
 const MAILGUN_REGION = process.env.MAILGUN_REGION || 'eu';
 
 async function getWebhookRegistrations(mailgunDomain) {

@@ -167,6 +167,7 @@ export async function loadAllRecipients(campaignId) {
       .from('email_campaign_recipient')
       .select('id, campaign_id, member_id, email, mailgun_message_id, status, delivered_at, opened_at, clicked_at, bounced_at, complained_at, unsubscribed_at, open_count, click_count, error_message')
       .eq('campaign_id', campaignId)
+      .order('id', { ascending: true })
       .range(offset, offset + pageSize - 1);
     if (error) throw error;
     if (!data || data.length === 0) break;
@@ -177,25 +178,41 @@ export async function loadAllRecipients(campaignId) {
   return rows;
 }
 
-export async function loadExistingEventIds(campaignId) {
-  const ids = new Set();
+export async function loadExistingEventState(campaignId) {
+  const existingEventIds = new Set();
+  const latestTimestampByType = new Map();
   let offset = 0;
   const pageSize = 1000;
   while (true) {
     const { data, error } = await supabase
       .from('email_event')
-      .select('mailgun_event_id')
+      .select('mailgun_event_id, event_type, event_timestamp')
       .eq('campaign_id', campaignId)
+      .order('id', { ascending: true })
       .range(offset, offset + pageSize - 1);
     if (error) throw error;
     if (!data || data.length === 0) break;
     for (const row of data) {
-      if (row.mailgun_event_id) ids.add(row.mailgun_event_id);
+      if (row.mailgun_event_id) existingEventIds.add(row.mailgun_event_id);
+      if (row.event_type && row.event_timestamp) {
+        const tsSec = Math.floor(new Date(row.event_timestamp).getTime() / 1000);
+        if (Number.isFinite(tsSec)) {
+          const prev = latestTimestampByType.get(row.event_type);
+          if (prev === undefined || tsSec > prev) {
+            latestTimestampByType.set(row.event_type, tsSec);
+          }
+        }
+      }
     }
     if (data.length < pageSize) break;
     offset += pageSize;
   }
-  return ids;
+  return { existingEventIds, latestTimestampByType };
+}
+
+export async function loadExistingEventIds(campaignId) {
+  const { existingEventIds } = await loadExistingEventState(campaignId);
+  return existingEventIds;
 }
 
 export async function flushRecipientUpdates(recipientStates) {
@@ -302,18 +319,69 @@ export function buildRecipientState(r) {
 
 const MIN_USEFUL_BUDGET_MS = 12_000;
 
-export async function syncCampaignEvents(campaign, emailDomain, tenantId, timeBudgetMs, { lookbackDays = 30 } = {}) {
+export const DEFAULT_RESUME_OVERLAP_SECONDS = 600;
+
+// Prioritize delivery, open, bounce/failure, complaint, and unsubscribe events
+// ahead of high-volume provider click evidence (iConnect links own click counts).
+export const SYNC_EVENT_TYPES = [
+  'delivered',
+  'opened',
+  'failed',
+  'bounced',
+  'complained',
+  'unsubscribed',
+  'clicked',
+];
+
+export function resolveEventBeginTimestamp(
+  eventType,
+  defaultBeginSec,
+  endSec,
+  latestTimestampByType,
+  overlapSeconds = DEFAULT_RESUME_OVERLAP_SECONDS
+) {
+  const latestSec = latestTimestampByType?.get?.(eventType);
+  if (typeof latestSec === 'number' && Number.isFinite(latestSec)) {
+    return Math.max(defaultBeginSec, Math.min(latestSec - overlapSeconds, endSec));
+  }
+  return defaultBeginSec;
+}
+
+export async function syncCampaignEvents(
+  campaign,
+  emailDomain,
+  tenantId,
+  timeBudgetMs,
+  {
+    lookbackDays = 30,
+    overlapSeconds = DEFAULT_RESUME_OVERLAP_SECONDS,
+    fullRescan = false,
+    eventTypes = SYNC_EVENT_TYPES,
+    deps = {},
+  } = {}
+) {
   if (timeBudgetMs < MIN_USEFUL_BUDGET_MS) {
     return { totalEvents: 0, processed: 0, skipped: 0, errors: 0, timedOut: true, lastEventType: null, elapsedSeconds: 0 };
   }
-  const startTime = Date.now();
+  const nowFn = deps.now || Date.now;
+  const loadRecipientsFn = deps.loadAllRecipients || loadAllRecipients;
+  const loadEventStateFn = deps.loadExistingEventState || loadExistingEventState;
+  const fetchEventsFn = deps.fetchMailgunEvents || fetchMailgunEvents;
+  const fetchPageFn = deps.fetchMailgunEventPage || fetchMailgunEventPage;
+  const flushRecipientsFn = deps.flushRecipientUpdates || flushRecipientUpdates;
+  const flushCountersFn = deps.flushCampaignCounters || flushCampaignCounters;
+  const flushBounceUnsubFn = deps.flushBounceAndUnsubscribe || flushBounceAndUnsubscribe;
+
+  const startTime = nowFn();
   const FLUSH_BUDGET_MS = 8_000;
   const fetchBudgetMs = Math.max(timeBudgetMs - FLUSH_BUDGET_MS, 3_000);
 
-  const [allRecipients, existingEventIds] = await Promise.all([
-    loadAllRecipients(campaign.id),
-    loadExistingEventIds(campaign.id)
+  const [allRecipients, eventState] = await Promise.all([
+    loadRecipientsFn(campaign.id),
+    loadEventStateFn(campaign.id),
   ]);
+  const existingEventIds = eventState.existingEventIds || new Set();
+  const latestTimestampByType = eventState.latestTimestampByType || new Map();
 
   if (allRecipients.length === 0) {
     return { totalEvents: 0, processed: 0, skipped: 0, errors: 0, timedOut: false, elapsedSeconds: 0 };
@@ -346,11 +414,11 @@ export async function syncCampaignEvents(campaign, emailDomain, tenantId, timeBu
   let errors = 0;
   let timedOut = false;
   let lastEventType = null;
-  const eventTypes = ['delivered', 'opened', 'clicked', 'failed', 'bounced', 'complained', 'unsubscribed'];
 
-  const sentAtMs = campaign.sent_at ? new Date(campaign.sent_at).getTime() : Date.now() - 7 * 24 * 60 * 60 * 1000;
-  const beginDate = String(Math.floor((sentAtMs - 60 * 60 * 1000) / 1000));
-  const endDate = String(Math.floor(Math.min(sentAtMs + lookbackDays * 24 * 60 * 60 * 1000, Date.now()) / 1000));
+  const sentAtMs = campaign.sent_at ? new Date(campaign.sent_at).getTime() : nowFn() - 7 * 24 * 60 * 60 * 1000;
+  const defaultBeginSec = Math.floor((sentAtMs - 60 * 60 * 1000) / 1000);
+  const endSec = Math.floor(Math.min(sentAtMs + lookbackDays * 24 * 60 * 60 * 1000, nowFn()) / 1000);
+  const endDate = String(endSec);
 
   const pendingInsertRows = [];
   const INSERT_BATCH_SIZE = 500;
@@ -358,28 +426,34 @@ export async function syncCampaignEvents(campaign, emailDomain, tenantId, timeBu
   for (const eventType of eventTypes) {
     if (timedOut) break;
     lastEventType = eventType;
+    const eventBeginSec = fullRescan
+      ? defaultBeginSec
+      : resolveEventBeginTimestamp(eventType, defaultBeginSec, endSec, latestTimestampByType, overlapSeconds);
+    const beginDate = String(eventBeginSec);
     let nextUrl = null;
     let hasMore = true;
 
     while (hasMore) {
-      if (Date.now() - startTime > fetchBudgetMs) {
+      if (nowFn() - startTime > fetchBudgetMs) {
         timedOut = true;
         break;
       }
 
       let eventsData;
       if (nextUrl) {
-        const authHeader = 'Basic ' + Buffer.from(`api:${MAILGUN_API_KEY}`).toString('base64');
-        const resp = await fetch(nextUrl, { method: 'GET', headers: { 'Authorization': authHeader } });
-        if (!resp.ok) break;
-        eventsData = await resp.json();
+        try {
+          eventsData = await fetchPageFn(nextUrl);
+        } catch (pageErr) {
+          console.error(`[Mailgun Sync] Paging fetch failed for ${campaign.id} (${eventType}):`, pageErr.message);
+          break;
+        }
       } else {
-        eventsData = await fetchMailgunEvents(emailDomain, {
+        eventsData = await fetchEventsFn(emailDomain, {
           event: eventType, begin: beginDate, end: endDate, limit: 300, ascending: 'yes'
         });
       }
 
-      const items = eventsData.items || [];
+      const items = eventsData?.items || [];
       if (items.length === 0) { hasMore = false; break; }
 
       for (const event of items) {
@@ -428,6 +502,12 @@ export async function syncCampaignEvents(campaign, emailDomain, tenantId, timeBu
 
     const INSERT_CONCURRENCY = 5;
     async function flushInserts() {
+      if (deps.insertEventBatch) {
+        for (const batch of insertBatches) {
+          await deps.insertEventBatch(batch);
+        }
+        return;
+      }
       for (let i = 0; i < insertBatches.length; i += INSERT_CONCURRENCY) {
         const chunk = insertBatches.slice(i, i + INSERT_CONCURRENCY);
         const results = await Promise.all(chunk.map(batch =>
@@ -445,15 +525,15 @@ export async function syncCampaignEvents(campaign, emailDomain, tenantId, timeBu
 
     await flushInserts();
     await Promise.all([
-      flushRecipientUpdates(recipientStates),
-      flushCampaignCounters(campaign.id, recipientStates),
-      flushBounceAndUnsubscribe(recipientStates, tenantId, campaign.id),
+      flushRecipientsFn(recipientStates),
+      flushCountersFn(campaign.id, recipientStates),
+      flushBounceUnsubFn(recipientStates, tenantId, campaign.id),
     ]);
   } else {
     console.log(`[Mailgun Sync] Campaign ${campaign.id}: No new events found (${skipped} skipped as duplicates)`);
   }
 
-  const elapsed = Math.round((Date.now() - startTime) / 1000);
+  const elapsed = Math.round((nowFn() - startTime) / 1000);
   return {
     totalEvents,
     processed,

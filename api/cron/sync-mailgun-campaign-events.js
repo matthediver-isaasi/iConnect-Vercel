@@ -6,8 +6,68 @@ import { syncEventEmailDeliveries } from '../_lib/eventEmailDelivery.js';
 
 const OVERALL_BUDGET_MS = 55_000;
 const MIN_USEFUL_BUDGET_MS = 12_000;
-const PER_CAMPAIGN_CAP_MS = 45_000;
+const SINGLE_CAMPAIGN_CAP_MS = 45_000;
+const MULTI_CAMPAIGN_CAP_MS = 18_000;
 const BUDGET_RESERVE_MS = 2_000;
+const RECENT_CAMPAIGN_WINDOW_MS = 48 * 60 * 60 * 1000;
+const ROTATION_WINDOW_MS = 6 * 60 * 60 * 1000;
+
+function rotateArray(items, slot) {
+  if (items.length <= 1) return items;
+  const offset = ((slot % items.length) + items.length) % items.length;
+  if (offset === 0) return items;
+  return [...items.slice(offset), ...items.slice(0, offset)];
+}
+
+/**
+ * Order campaigns for the scheduled sync cron so that:
+ * 1. Active 'sending' campaigns always run acceptance recovery first.
+ * 2. Recent engagement-syncable campaigns (last 48h) are prioritized ahead of
+ *    older campaigns, and rotated across cron runs so one large recent campaign
+ *    cannot permanently starve another recent campaign.
+ * 3. Older campaigns in the 30-day window are also rotated across cron runs so
+ *    every campaign receives turns over time.
+ */
+export function orderCampaignsForSync(campaigns, nowMs = Date.now(), rotationWindowMs = ROTATION_WINDOW_MS) {
+  const sending = [];
+  const recent = [];
+  const older = [];
+  const recentCutoffMs = nowMs - RECENT_CAMPAIGN_WINDOW_MS;
+
+  for (const campaign of campaigns || []) {
+    if (campaign.status === 'sending') {
+      sending.push(campaign);
+      continue;
+    }
+    const sentAtMs = campaign.sent_at ? new Date(campaign.sent_at).getTime() : 0;
+    if (Number.isFinite(sentAtMs) && sentAtMs >= recentCutoffMs) {
+      recent.push(campaign);
+    } else {
+      older.push(campaign);
+    }
+  }
+
+  const slot = Math.floor(nowMs / rotationWindowMs);
+  return [
+    ...sending,
+    ...rotateArray(recent, slot),
+    ...rotateArray(older, slot),
+  ];
+}
+
+/**
+ * Allocate a fair per-campaign time budget so a single large campaign cannot
+ * consume the entire 55s cron window when other campaigns still need syncing.
+ */
+export function computePerCampaignBudget(remainingMs, remainingCampaignCount) {
+  const usable = remainingMs - BUDGET_RESERVE_MS;
+  if (usable < MIN_USEFUL_BUDGET_MS) return 0;
+  if (remainingCampaignCount <= 1) {
+    return Math.min(usable, SINGLE_CAMPAIGN_CAP_MS);
+  }
+  const fairShare = Math.floor(usable / remainingCampaignCount);
+  return Math.min(usable, Math.max(MIN_USEFUL_BUDGET_MS, Math.min(MULTI_CAMPAIGN_CAP_MS, fairShare)));
+}
 
 export default async function handler(req, res) {
   const authHeader = req.headers.authorization;
@@ -62,17 +122,22 @@ export default async function handler(req, res) {
     }
 
     // Reconcile unresolved transport outcomes before spending the budget on
-    // engagement history for already-completed campaigns.
-    campaignList.sort((a,b) => Number(b.status==='sending')-Number(a.status==='sending'));
+    // engagement history, and rotate engagement-syncable campaigns across runs
+    // so one large recent campaign cannot starve other campaigns.
+    const orderedCampaigns = orderCampaignsForSync(campaignList, startTime);
+    let remainingSyncable = orderedCampaigns.filter(
+      c => c.status !== 'sending' && tenantDomains.has(c.tenant_id)
+    ).length;
+
     const results = [];
     let campaignsSynced = 0;
     let totalProcessed = 0;
     let totalSkipped = 0;
     let totalErrors = 0;
 
-    for (let idx = 0; idx < campaignList.length; idx++) {
+    for (let idx = 0; idx < orderedCampaigns.length; idx++) {
       if (Date.now()+6000>=startTime+OVERALL_BUDGET_MS) break;
-      const campaign = campaignList[idx];
+      const campaign = orderedCampaigns[idx];
       if (['sending','paused'].includes(campaign.status)) {
         const domain=tenantDomains.get(campaign.tenant_id);
         if (domain) {
@@ -109,7 +174,7 @@ export default async function handler(req, res) {
       const remaining = OVERALL_BUDGET_MS - elapsed;
 
       if (remaining < 5_000) {
-        console.log(`[cron/sync-mailgun-events] Time budget exhausted after ${campaignsSynced} campaigns, ${campaignList.length - idx} remaining`);
+        console.log(`[cron/sync-mailgun-events] Time budget exhausted after ${campaignsSynced} campaigns, ${orderedCampaigns.length - idx} remaining`);
         break;
       }
 
@@ -119,10 +184,11 @@ export default async function handler(req, res) {
         continue;
       }
 
-      const perCampaignBudget = Math.min(remaining - BUDGET_RESERVE_MS, PER_CAMPAIGN_CAP_MS);
+      const perCampaignBudget = computePerCampaignBudget(remaining, remainingSyncable);
+      remainingSyncable = Math.max(0, remainingSyncable - 1);
 
       if (perCampaignBudget < MIN_USEFUL_BUDGET_MS) {
-        console.log(`[cron/sync-mailgun-events] Insufficient time remaining (${Math.round(remaining / 1000)}s) for another campaign, stopping after ${campaignsSynced} synced, ${campaignList.length - idx} remaining`);
+        console.log(`[cron/sync-mailgun-events] Insufficient time remaining (${Math.round(remaining / 1000)}s) for another campaign, stopping after ${campaignsSynced} synced, ${orderedCampaigns.length - idx} remaining`);
         break;
       }
 

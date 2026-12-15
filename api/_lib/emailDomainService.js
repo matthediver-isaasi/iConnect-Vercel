@@ -5,6 +5,8 @@ import formData from 'form-data';
 import tls from 'node:tls';
 
 const MAILGUN_API_KEY = process.env.MAILGUN_API_KEY;
+// Sending-only keys cannot create/update webhooks; prefer the management/events key when configured.
+const MAILGUN_WEBHOOKS_API_KEY = process.env.MAILGUN_EVENTS_API_KEY || process.env.MAILGUN_API_KEY;
 const MAILGUN_REGION = process.env.MAILGUN_REGION || 'eu';
 const VERCEL_API_TOKEN = process.env.VERCEL_API_TOKEN;
 
@@ -616,12 +618,19 @@ export async function provisionEmailDomain(tenantId, tenantSlug, tenantName, cur
   }
 }
 
-export async function verifyEmailDomain(tenantId) {
-  if (!MAILGUN_API_KEY) {
+export async function verifyEmailDomain(tenantId, deps = {}) {
+  const apiKey = deps.apiKey ?? MAILGUN_API_KEY;
+  const supabaseClient = deps.supabaseClient || supabase;
+  const createClient = deps.createClient || createMailgunClient;
+  const reconcileTracking = deps.reconcileTracking || reconcileMailgunTrackingHttps;
+  const verifyTls = deps.verifyTls || verifyTrackingTlsCertificate;
+  const reconcileWebhooks = deps.reconcileWebhooks || reconcileMailgunWebhooks;
+
+  if (!apiKey) {
     return { success: false, error: 'MAILGUN_API_KEY not configured' };
   }
 
-  const { data: tenant, error: tenantError } = await supabase
+  const { data: tenant, error: tenantError } = await supabaseClient
     .from('tenant')
     .select('slug, settings')
     .eq('id', tenantId)
@@ -637,8 +646,8 @@ export async function verifyEmailDomain(tenantId) {
   }
 
   try {
-    const mg = createMailgunClient();
-    const trackingHttps = await reconcileMailgunTrackingHttps(emailDomain.domain, mg);
+    const mg = createClient();
+    const trackingHttps = await reconcileTracking(emailDomain.domain, mg);
     const domainInfo = trackingHttps.domain_info || await mg.domains.get(emailDomain.domain);
     console.log('[Email Domain] Domain info:', domainInfo);
 
@@ -654,10 +663,21 @@ export async function verifyEmailDomain(tenantId) {
     const finalDomainInfo = await mg.domains.get(emailDomain.domain);
     const finalTrackingHostname = resolveTrackingHostname(finalDomainInfo);
     const finalTlsVerification = finalTrackingHostname
-      ? await verifyTrackingTlsCertificate(finalTrackingHostname)
+      ? await verifyTls(finalTrackingHostname)
       : null;
     const finalTrackingStatus = getTrackingHttpsStatus(finalDomainInfo, null, finalTlsVerification);
     const status = getEmailDomainVerificationStatus(finalDomainInfo);
+
+    let webhookReconciliation = null;
+    if (status === 'verified') {
+      try {
+        webhookReconciliation = await reconcileWebhooks(emailDomain.domain);
+        console.log(`[Email Domain] Webhook reconciliation for ${emailDomain.domain}:`, webhookReconciliation.summary || webhookReconciliation.error);
+      } catch (webhookError) {
+        console.error(`[Email Domain] Webhook reconciliation failed for ${emailDomain.domain} (non-blocking):`, webhookError.message);
+        webhookReconciliation = { success: false, error: webhookError.message };
+      }
+    }
 
     // Include both sending and receiving DNS record status
     const sendingDnsStatus = (finalDomainInfo.sending_dns_records || []).map(r => ({
@@ -686,7 +706,7 @@ export async function verifyEmailDomain(tenantId) {
       }
     };
 
-    const { error: updateError } = await supabase
+    const { error: updateError } = await supabaseClient
       .from('tenant')
       .update({ settings: updatedSettings })
       .eq('id', tenantId);
@@ -697,6 +717,7 @@ export async function verifyEmailDomain(tenantId) {
         domain: emailDomain.domain,
         status: 'error',
         ...finalTrackingStatus,
+        webhooks: webhookReconciliation,
         error: `Mailgun verification completed but tenant settings could not be saved: ${updateError.message}`,
       };
     }
@@ -708,6 +729,7 @@ export async function verifyEmailDomain(tenantId) {
       status: status,
       dns_records: dnsStatus,
       ...finalTrackingStatus,
+      webhooks: webhookReconciliation,
       error: null,
       message: status === 'verified' && finalTrackingStatus.tracking_tls_ready
         ? 'Email domain is verified and HTTPS tracking is ready'
@@ -728,7 +750,7 @@ export async function verifyEmailDomain(tenantId) {
         ...failedTrackingStatus,
       },
     };
-    const { error: failureUpdateError } = await supabase.from('tenant')
+    const { error: failureUpdateError } = await supabaseClient.from('tenant')
       .update({ settings: failedSettings }).eq('id', tenantId);
     return {
       success: false,
@@ -808,21 +830,102 @@ export async function cleanupEmailDomain(tenantSlug, emailDomainConfig = null) {
   return results;
 }
 
-export async function registerMailgunWebhooks(mailgunDomain) {
-  if (!MAILGUN_API_KEY) {
+export const MAILGUN_WEBHOOK_EVENTS = [
+  'delivered',
+  'opened',
+  'clicked',
+  'permanent_fail',
+  'unsubscribed',
+  'complained',
+];
+
+function extractRegisteredWebhookUrls(config) {
+  if (!config) return [];
+  if (Array.isArray(config.urls)) return config.urls.filter(Boolean);
+  if (typeof config.url === 'string' && config.url) return [config.url];
+  return [];
+}
+
+export async function reconcileMailgunWebhooks(mailgunDomain, options = {}) {
+  const apiKey = options.apiKey ?? MAILGUN_WEBHOOKS_API_KEY;
+  if (!apiKey) {
+    console.log('[Email Domain] MAILGUN_API_KEY not configured - skipping webhook reconciliation');
+    return { success: false, domain: mailgunDomain, error: 'MAILGUN_API_KEY not configured' };
+  }
+
+  const fetchImpl = options.fetchImpl || fetch;
+  const baseDomain = getBaseDomain();
+  const webhookUrl = options.webhookUrl || `https://${baseDomain}/api/webhooks/mailgun`;
+  const region = options.region ?? MAILGUN_REGION;
+  const apiBase = region === 'eu'
+    ? 'https://api.eu.mailgun.net'
+    : 'https://api.mailgun.net';
+  const authHeader = 'Basic ' + Buffer.from(`api:${apiKey}`).toString('base64');
+
+  let missingEvents = [...MAILGUN_WEBHOOK_EVENTS];
+  try {
+    const response = await fetchImpl(`${apiBase}/v3/domains/${mailgunDomain}/webhooks`, {
+      method: 'GET',
+      headers: { 'Authorization': authHeader },
+    });
+    if (response.ok) {
+      const data = await response.json().catch(() => ({}));
+      const existing = data.webhooks || {};
+      missingEvents = MAILGUN_WEBHOOK_EVENTS.filter(eventType => {
+        const urls = extractRegisteredWebhookUrls(existing[eventType]);
+        return !urls.includes(webhookUrl);
+      });
+    }
+  } catch (err) {
+    console.error(`[Email Domain] Failed to inspect existing webhooks for ${mailgunDomain}, falling back to full registration:`, err.message);
+  }
+
+  if (missingEvents.length === 0) {
+    return {
+      success: true,
+      changed: false,
+      domain: mailgunDomain,
+      webhookUrl,
+      missingEvents: [],
+      results: [],
+      summary: `${MAILGUN_WEBHOOK_EVENTS.length}/${MAILGUN_WEBHOOK_EVENTS.length} webhooks already registered`,
+    };
+  }
+
+  const registration = await registerMailgunWebhooks(mailgunDomain, {
+    ...options,
+    apiKey,
+    region,
+    webhookUrl,
+    fetchImpl,
+    events: missingEvents,
+  });
+
+  return {
+    ...registration,
+    changed: true,
+    missingEvents,
+  };
+}
+
+export async function registerMailgunWebhooks(mailgunDomain, options = {}) {
+  const apiKey = options.apiKey ?? MAILGUN_WEBHOOKS_API_KEY;
+  if (!apiKey) {
     console.log('[Email Domain] MAILGUN_API_KEY not configured - skipping webhook registration');
     return { success: false, error: 'MAILGUN_API_KEY not configured' };
   }
 
+  const fetchImpl = options.fetchImpl || fetch;
   const baseDomain = getBaseDomain();
-  const webhookUrl = `https://${baseDomain}/api/webhooks/mailgun`;
+  const webhookUrl = options.webhookUrl || `https://${baseDomain}/api/webhooks/mailgun`;
+  const region = options.region ?? MAILGUN_REGION;
 
-  const apiBase = MAILGUN_REGION === 'eu'
+  const apiBase = region === 'eu'
     ? 'https://api.eu.mailgun.net'
     : 'https://api.mailgun.net';
 
-  const eventTypes = ['delivered', 'opened', 'clicked', 'permanent_fail', 'unsubscribed', 'complained'];
-  const authHeader = 'Basic ' + Buffer.from(`api:${MAILGUN_API_KEY}`).toString('base64');
+  const eventTypes = options.events || MAILGUN_WEBHOOK_EVENTS;
+  const authHeader = 'Basic ' + Buffer.from(`api:${apiKey}`).toString('base64');
 
   const results = [];
 
@@ -832,7 +935,7 @@ export async function registerMailgunWebhooks(mailgunDomain) {
       formBody.append('id', eventType);
       formBody.append('url', webhookUrl);
 
-      const response = await fetch(
+      const response = await fetchImpl(
         `${apiBase}/v3/domains/${mailgunDomain}/webhooks`,
         {
           method: 'POST',
@@ -850,7 +953,7 @@ export async function registerMailgunWebhooks(mailgunDomain) {
       } else {
         const errorData = await response.json().catch(() => ({}));
         if (response.status === 400 && JSON.stringify(errorData).includes('already exists')) {
-          const updateResponse = await fetch(
+          const updateResponse = await fetchImpl(
             `${apiBase}/v3/domains/${mailgunDomain}/webhooks/${eventType}`,
             {
               method: 'PUT',
@@ -884,7 +987,7 @@ export async function registerMailgunWebhooks(mailgunDomain) {
   console.log(`[Email Domain] Webhook registration complete for ${mailgunDomain}: ${successCount}/${eventTypes.length} successful`);
 
   return {
-    success: successCount > 0,
+    success: eventTypes.length > 0 && successCount === eventTypes.length,
     domain: mailgunDomain,
     webhookUrl,
     results,
