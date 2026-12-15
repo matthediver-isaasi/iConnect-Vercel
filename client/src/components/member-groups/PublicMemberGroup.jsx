@@ -6,6 +6,7 @@ import { sanitizeRichText } from '@/components/canvas/blocks/sanitize';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import ConsentFrame from '@/components/ConsentFrame';
+import MemberGroupSponsorsCard from '@/components/member-groups/MemberGroupSponsorsCard';
 
 const html = value => <div className="prose prose-sm max-w-none" dangerouslySetInnerHTML={{ __html: sanitizeRichText(value || '') }} />;
 const groupUrl = (id, extra = {}) => `/MemberGroupDetail?${new URLSearchParams({ id, ...extra })}`;
@@ -99,6 +100,7 @@ export default function PublicMemberGroup({ groupId: suppliedGroupId, threadId: 
   const section = ['members', 'events', 'vacancies', 'resources', 'threads'].includes(params.get('section')) ? params.get('section') : 'about';
   const page = Math.max(1, Number.parseInt(params.get('page'), 10) || 1);
   const detail = usePublicGroupRead(groupId, 'detail');
+  const sponsorsQuery = usePublicGroupRead(groupId, 'sponsors', {}, !!detail.data && section === 'about' && !resourceId && !threadId);
   if (!groupId) return <p className="p-8">Group not found.</p>;
   return <div className="max-w-6xl mx-auto px-4 py-8">
     <Link className="underline" to="/MemberGroups">Back to groups</Link>
@@ -117,6 +119,11 @@ export default function PublicMemberGroup({ groupId: suppliedGroupId, threadId: 
           {group.who_is_it_for && <section><h2 className="text-xl font-semibold mb-3">Who is it for?</h2>{html(group.who_is_it_for)}</section>}
           {group.about_the_group && <section><h2 className="text-xl font-semibold mb-3">About the group</h2>{html(group.about_the_group)}</section>}
           {group.terms_of_reference && <section><h2 className="text-xl font-semibold mb-3">Terms of reference</h2>{html(group.terms_of_reference)}</section>}
+          <MemberGroupSponsorsCard
+            sponsors={sponsorsQuery.data?.sponsors}
+            categories={sponsorsQuery.data?.categories}
+            assignments={sponsorsQuery.data?.assignments}
+          />
         </div> : <ContentList groupId={groupId} section={section} page={page} />}
     </>}</ReadState>
   </div>;

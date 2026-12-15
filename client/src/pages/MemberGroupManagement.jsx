@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useRef } from "react";
 import { base44 } from "@/api/base44Client";
 import { apiRequest } from "@/lib/queryClient";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
@@ -40,6 +40,8 @@ import AllMembersDialog from "@/components/member-groups/AllMembersDialog";
 import { visibleGroupAssignments } from "@/lib/memberGroupAssignmentVisibility";
 import SimpleRichTextEditor from "@/components/SimpleRichTextEditor";
 import CustomFieldInputs from "@/components/member-groups/CustomFieldInputs";
+import MemberGroupSponsorSelector from "@/components/member-groups/MemberGroupSponsorSelector";
+import { syncMemberGroupSponsorAssignments } from "@/lib/memberGroupSponsorSync.mjs";
 import { useMemberGroupCustomFields } from "@/hooks/useMemberGroupCustomFields";
 import { buildCustomFieldValues, copyCustomFieldValues } from "@/lib/memberGroupCustomFields.mjs";
 import { sanitizeRichText } from "@/components/canvas/blocks/sanitize";
@@ -179,14 +181,32 @@ export default function MemberGroupManagementPage() {
   const [assignMode, setAssignMode] = useState(''); // 'guest', 'organization' or 'member'
   const [selectedOrganizationId, setSelectedOrganizationId] = useState('');
   const [automaticSyncByGroup, setAutomaticSyncByGroup] = useState({});
+  const [selectedSponsorIds, setSelectedSponsorIds] = useState([]);
+  const [sponsorDetails, setSponsorDetails] = useState({});
+  const [sponsorCategories, setSponsorCategories] = useState({});
+  const [sponsorsInitialized, setSponsorsInitialized] = useState(true);
+  const [sponsorsLoading, setSponsorsLoading] = useState(false);
+  const [sponsorsLoadFailed, setSponsorsLoadFailed] = useState(false);
+  const sponsorLoadSeqRef = useRef(0);
 
   const queryClient = useQueryClient();
+
+  const resetSponsorDraft = () => {
+    sponsorLoadSeqRef.current += 1;
+    setSelectedSponsorIds([]);
+    setSponsorDetails({});
+    setSponsorCategories({});
+    setSponsorsInitialized(true);
+    setSponsorsLoading(false);
+    setSponsorsLoadFailed(false);
+  };
 
   // Never carry a tenant's draft into another tenant or authenticated identity.
   useEffect(() => {
     setShowGroupDialog(false);
     setBadgeConfirm(null);
     setGroupForm((current) => ({ ...current, custom_field_values: {} }));
+    resetSponsorDraft();
   }, [customFields.scopeKey]);
 
   const withCustomFieldValues = (data) => {
@@ -468,13 +488,42 @@ export default function MemberGroupManagementPage() {
   };
 
   const createGroupMutation = useMutation({
-    mutationFn: (data) => base44.entities.MemberGroup.create(withCustomFieldValues(data)),
-    onSuccess: (created, data) => {
+    mutationFn: async (data) => {
+      const created = await base44.entities.MemberGroup.create(withCustomFieldValues(data));
+      let sponsorSync = null;
+      let sponsorError = null;
+      if (created?.id && selectedSponsorIds.length > 0) {
+        try {
+          sponsorSync = await syncMemberGroupSponsorAssignments({
+            assignmentApi: base44.entities.MemberGroupSponsorAssignment,
+            groupId: created.id,
+            isEditMode: false,
+            selectedSponsorIds,
+            sponsorDetails,
+            sponsorCategories,
+            sponsorsInitialized: true,
+            sponsorsLoadFailed: false,
+          });
+        } catch (err) {
+          sponsorError = err;
+        }
+      }
+      return { created, sponsorSync, sponsorError };
+    },
+    onSuccess: ({ created, sponsorError }, data) => {
       queryClient.invalidateQueries({ queryKey: ['member-groups'] });
+      queryClient.invalidateQueries({ queryKey: ['/api/entities/MemberGroupSponsorAssignment'] });
+      if (created?.id) {
+        queryClient.invalidateQueries({ queryKey: ['member-group-sponsors', created.id] });
+      }
       setShowGroupDialog(false);
       const wasEnabled = !!data?.automatic_membership_enabled;
       resetGroupForm();
-      toast.success('Group created successfully');
+      if (sponsorError) {
+        toast.error('Group created, but sponsor assignments could not be saved: ' + (sponsorError.message || 'Unknown error'));
+      } else {
+        toast.success('Group created successfully');
+      }
       if (wasEnabled && created?.id) {
         // Non-blocking: save already succeeded; reconcile in background.
         triggerAutoReconcile(created.id);
@@ -490,13 +539,44 @@ export default function MemberGroupManagementPage() {
   });
 
   const updateGroupMutation = useMutation({
-    mutationFn: ({ id, data }) => base44.entities.MemberGroup.update(id, withCustomFieldValues(data)),
-    onSuccess: (_result, { id, data }) => {
+    mutationFn: async ({ id, data }) => {
+      const updated = await base44.entities.MemberGroup.update(id, withCustomFieldValues(data));
+      let sponsorSync = null;
+      let sponsorError = null;
+      try {
+        sponsorSync = await syncMemberGroupSponsorAssignments({
+          assignmentApi: base44.entities.MemberGroupSponsorAssignment,
+          groupId: id,
+          isEditMode: true,
+          selectedSponsorIds,
+          sponsorDetails,
+          sponsorCategories,
+          sponsorsInitialized,
+          sponsorsLoadFailed,
+        });
+      } catch (err) {
+        sponsorError = err;
+      }
+      return { updated, sponsorSync, sponsorError };
+    },
+    onSuccess: ({ sponsorSync, sponsorError }, { id, data }) => {
       queryClient.invalidateQueries({ queryKey: ['member-groups'] });
+      queryClient.invalidateQueries({ queryKey: ['/api/entities/MemberGroupSponsorAssignment'] });
+      if (id) {
+        queryClient.invalidateQueries({ queryKey: ['member-group-sponsors', id] });
+      }
       setShowGroupDialog(false);
       const wasEnabled = !!data?.automatic_membership_enabled;
       resetGroupForm();
-      toast.success('Group updated successfully');
+      if (sponsorError) {
+        toast.error('Group updated, but sponsor assignments could not be saved: ' + (sponsorError.message || 'Unknown error'));
+      } else if (sponsorSync?.skipped && sponsorSync.reason === 'load_failed') {
+        toast.warning('Group updated. Existing sponsor assignments were not changed because they could not be loaded.');
+      } else if (sponsorSync?.skipped && sponsorSync.reason === 'not_initialized') {
+        toast.warning('Group updated. Existing sponsor assignments were not changed because they were still loading.');
+      } else {
+        toast.success('Group updated successfully');
+      }
       if (wasEnabled && id) {
         // Non-blocking: save already succeeded; reconcile in background.
         triggerAutoReconcile(id);
@@ -783,11 +863,43 @@ export default function MemberGroupManagementPage() {
     setEditingGroup(null);
     setAutoPreviewResult(null);
     setAutoPreviewLoading(false);
+    resetSponsorDraft();
   };
 
   const handleEditGroup = (group) => {
     setTorOpen(false);
     setEditingGroup(group);
+    const seq = sponsorLoadSeqRef.current + 1;
+    sponsorLoadSeqRef.current = seq;
+    setSelectedSponsorIds([]);
+    setSponsorDetails({});
+    setSponsorCategories({});
+    setSponsorsInitialized(false);
+    setSponsorsLoading(true);
+    setSponsorsLoadFailed(false);
+    base44.entities.MemberGroupSponsorAssignment.listAll({ filter: { group_id: group.id } })
+      .then((rows) => {
+        if (sponsorLoadSeqRef.current !== seq) return;
+        const ids = [];
+        const details = {};
+        const cats = {};
+        for (const row of rows || []) {
+          if (!row?.sponsor_id) continue;
+          if (!ids.includes(row.sponsor_id)) ids.push(row.sponsor_id);
+          if (row.sponsorship_detail) details[row.sponsor_id] = row.sponsorship_detail;
+          cats[row.sponsor_id] = row.category_id || null;
+        }
+        setSelectedSponsorIds(ids);
+        setSponsorDetails(details);
+        setSponsorCategories(cats);
+        setSponsorsInitialized(true);
+        setSponsorsLoading(false);
+      })
+      .catch(() => {
+        if (sponsorLoadSeqRef.current !== seq) return;
+        setSponsorsLoadFailed(true);
+        setSponsorsLoading(false);
+      });
     setGroupForm({
       name: group.name,
       custom_field_values: copyCustomFieldValues(group.custom_field_values),
@@ -834,6 +946,7 @@ export default function MemberGroupManagementPage() {
 
   const handleDuplicateGroup = (group) => {
     setEditingGroup(null);
+    resetSponsorDraft();
     setGroupForm({
       name: `${group.name} (Copy)`,
       custom_field_values: copyCustomFieldValues(group.custom_field_values),
@@ -3555,6 +3668,24 @@ export default function MemberGroupManagementPage() {
                     })()}
                   </div>
                 )}
+              </div>
+
+              <div className="rounded-lg border border-slate-200 p-4">
+                <MemberGroupSponsorSelector
+                  groupId={editingGroup?.id || null}
+                  selectedSponsorIds={selectedSponsorIds}
+                  onSelectedSponsorIdsChange={setSelectedSponsorIds}
+                  sponsorDetails={sponsorDetails}
+                  onSponsorDetailsChange={(sponsorId, value) =>
+                    setSponsorDetails((prev) => ({ ...prev, [sponsorId]: value }))
+                  }
+                  sponsorCategories={sponsorCategories}
+                  onSponsorCategoryChange={(sponsorId, categoryId) =>
+                    setSponsorCategories((prev) => ({ ...prev, [sponsorId]: categoryId }))
+                  }
+                  assignmentsLoading={sponsorsLoading}
+                  assignmentsError={sponsorsLoadFailed}
+                />
               </div>
             </div>
             <DialogFooter>

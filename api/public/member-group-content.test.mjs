@@ -94,7 +94,7 @@ test('public group detail is allowlisted, uncached and tenant scoped', async () 
 test('private, inactive, missing and revoked groups deny every read and signing', async () => {
   for (const change of [{ is_public: false }, { is_active: false }, { tenant_id: 'other' }]) {
     const f = fixture(); Object.assign(f.tables.member_group[0], change);
-    for (const action of ['detail', 'members', 'resources', 'resource', 'download', 'events', 'vacancies', 'threads', 'thread']) {
+    for (const action of ['detail', 'members', 'resources', 'resource', 'download', 'events', 'vacancies', 'sponsors', 'threads', 'thread']) {
       assert.equal((await f.request({ action, resourceId, threadId })).code, 404);
     }
     assert.equal(f.signs.length, 0);

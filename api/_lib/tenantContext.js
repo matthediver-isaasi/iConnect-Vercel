@@ -153,6 +153,8 @@ export const entityTenantScope = {
   'MemberGroupActivity': TENANT_SCOPE.TENANT,
   'MemberGroupClassification': TENANT_SCOPE.TENANT,
   'MemberGroupGuest': TENANT_SCOPE.TENANT,
+  'MemberGroupSponsorCategory': TENANT_SCOPE.TENANT,
+  'MemberGroupSponsorAssignment': TENANT_SCOPE.TENANT,
   'SupportTicket': TENANT_SCOPE.TENANT,
   'SupportTicketResponse': TENANT_SCOPE.TENANT,
   'Workflow': TENANT_SCOPE.TENANT,

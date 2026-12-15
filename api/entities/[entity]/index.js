@@ -32,6 +32,7 @@ import { stripMemberPauseFields } from '../../_lib/memberPause.js';
 import { getTenantContext, getEntityTenantScope, getTenantColumn, TENANT_SCOPE, checkCrossOrgPermissions, checkCrossMemberPermissions, hasAdminAccess, hasFeatureAccess } from '../../_lib/tenantContext.js';
 import { MEMBER_RESOURCE_CATEGORY_SELECT, scopeMemberResourceCategoryRead } from '../../_lib/memberResourceCategoryRead.js';
 import { isAdminOnlyEntity } from '../../_lib/adminOnlyEntities.js';
+import { authorizeMemberGroupSponsorEntityRequest } from '../../_lib/memberGroupSponsors.js';
 import { rejectGenericCpdPointsEntity } from '../../_lib/cpdPointsEntityBoundary.js';
 import {
   rejectGenericServerOwnedEntity,
@@ -417,6 +418,8 @@ const entityToTable = {
   'EventSponsor': 'event_sponsor',
   'EventSponsorCategory': 'event_sponsor_category',
   'EventSponsorAssignment': 'event_sponsor_assignment',
+  'MemberGroupSponsorCategory': 'member_group_sponsor_category',
+  'MemberGroupSponsorAssignment': 'member_group_sponsor_assignment',
   'ArticleBrief': 'article_brief',
   'ArticleBriefVersion': 'article_brief_version',
   'ArticleBriefComment': 'article_brief_comment',
@@ -625,6 +628,16 @@ export default async function handler(req, res) {
     if (!isAdmin) {
       return res.status(403).json({ error: 'Admin access required' });
     }
+  }
+
+  const groupSponsorAuthError = await authorizeMemberGroupSponsorEntityRequest({
+    entity: entityNorm,
+    method: req.method,
+    tenantCtx,
+    hasAdminAccess,
+  });
+  if (groupSponsorAuthError) {
+    return res.status(groupSponsorAuthError.status).json({ error: groupSponsorAuthError.error });
   }
 
   // Organisation View Members role policies control member disclosure and
@@ -1387,6 +1400,7 @@ export default async function handler(req, res) {
               'IEditPage', 'IEditPageElement', 'IEditPageFolder',
               'ComplexEvent', 'ComplexEventTrack', 'ComplexEventSession', 'ComplexEventTicketClass', 'ComplexEventBooking',
               'EventSponsor', 'EventSponsorCategory', 'EventSponsorAssignment', 'EventSurveyAssignment',
+              'MemberGroupSponsorCategory', 'MemberGroupSponsorAssignment',
               'ArticleBrief', 'ArticleBriefVersion', 'ArticleBriefComment', 'ArticleBriefActivity',
               'ExternalWriter', 'ExternalWriterDocument',
               'CrmTagColor',
@@ -2241,6 +2255,7 @@ export default async function handler(req, res) {
             'IEditPage', 'IEditPageElement', 'IEditPageFolder',
             'ComplexEvent', 'ComplexEventTrack', 'ComplexEventSession', 'ComplexEventTicketClass', 'ComplexEventBooking',
             'EventSponsor', 'EventSponsorCategory', 'EventSponsorAssignment', 'EventSurveyAssignment',
+            'MemberGroupSponsorCategory', 'MemberGroupSponsorAssignment',
             'ArticleBrief', 'ArticleBriefVersion', 'ArticleBriefComment', 'ArticleBriefActivity',
             'ExternalWriter', 'ExternalWriterDocument',
             'CrmTagColor',

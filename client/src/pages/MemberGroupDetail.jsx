@@ -109,6 +109,7 @@ import EventImageUpload from "@/components/events/EventImageUpload";
 import { sanitizeRichText } from "@/components/canvas/blocks/sanitize";
 import DOMPurify from "dompurify";
 import CustomFieldsDisplay from "@/components/member-groups/CustomFieldsDisplay";
+import MemberGroupSponsorsCard from "@/components/member-groups/MemberGroupSponsorsCard";
 import VacancyCard, {
   formatCommitment,
   formatTerm,
@@ -516,6 +517,20 @@ function AuthenticatedMemberGroupDetail() {
     queryKey: ["member-group-assignments-group", groupId],
     queryFn: () => base44.entities.MemberGroupAssignment.filter({ group_id: groupId }),
     enabled: accessChecked && !!groupId,
+    staleTime: 0,
+    refetchOnMount: true,
+  });
+
+  const { data: groupSponsorsData } = useQuery({
+    queryKey: ["member-group-sponsors", groupId],
+    queryFn: async () => {
+      const resp = await fetch(`/api/member-groups/sponsors?groupId=${encodeURIComponent(groupId)}`, {
+        credentials: "include",
+      });
+      if (!resp.ok) return { sponsors: [], categories: [], assignments: [] };
+      return resp.json();
+    },
+    enabled: accessChecked && !!groupId && !!group,
     staleTime: 0,
     refetchOnMount: true,
   });
@@ -2278,6 +2293,13 @@ function AuthenticatedMemberGroupDetail() {
             </AlertDescription>
           </Alert>
         )}
+
+        <MemberGroupSponsorsCard
+          sponsors={groupSponsorsData?.sponsors}
+          categories={groupSponsorsData?.categories}
+          assignments={groupSponsorsData?.assignments}
+          className="mb-6"
+        />
 
         <Card>
           <CardContent className="p-6">

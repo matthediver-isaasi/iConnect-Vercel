@@ -36,6 +36,7 @@ import { enforceInvoicingAddressBoundary } from '../../_lib/invoicingAddressBoun
 import { stripMemberPauseFields } from '../../_lib/memberPause.js';
 import { hasGenericCommitmentFields, constrainGenericCommitmentMutation } from '../../_lib/rollingCommitmentEntityBoundary.js';
 import { isAdminOnlyEntity } from '../../_lib/adminOnlyEntities.js';
+import { authorizeMemberGroupSponsorEntityRequest } from '../../_lib/memberGroupSponsors.js';
 import { updateFormArchive } from '../../_lib/formArchive.js';
 import { authorizeFormSubmissionDelete } from '../../_lib/formSubmissionDeleteAccess.js';
 import { rejectGenericCpdPointsEntity } from '../../_lib/cpdPointsEntityBoundary.js';
@@ -271,6 +272,8 @@ const entityToTable = {
   'EventSponsor': 'event_sponsor',
   'EventSponsorCategory': 'event_sponsor_category',
   'EventSponsorAssignment': 'event_sponsor_assignment',
+  'MemberGroupSponsorCategory': 'member_group_sponsor_category',
+  'MemberGroupSponsorAssignment': 'member_group_sponsor_assignment',
   'ArticleBrief': 'article_brief',
   'ArticleBriefVersion': 'article_brief_version',
   'ArticleBriefComment': 'article_brief_comment',
@@ -578,6 +581,16 @@ export default async function handler(req, res, dependencies = {}) {
     if (!isAdmin) {
       return res.status(403).json({ error: 'Admin access required' });
     }
+  }
+
+  const groupSponsorAuthError = await authorizeMemberGroupSponsorEntityRequest({
+    entity: entityNorm,
+    method: req.method,
+    tenantCtx,
+    hasAdminAccess: dependencies.hasAdminAccess || hasAdminAccess,
+  });
+  if (groupSponsorAuthError) {
+    return res.status(groupSponsorAuthError.status).json({ error: groupSponsorAuthError.error });
   }
 
   if (entityNorm === 'systemsettings' && ['PATCH', 'PUT', 'DELETE'].includes(req.method)) {
@@ -929,6 +942,7 @@ export default async function handler(req, res, dependencies = {}) {
             'IEditPage', 'IEditPageElement', 'IEditPageFolder',
             'ComplexEvent', 'ComplexEventTrack', 'ComplexEventSession', 'ComplexEventTicketClass',
             'EventSponsor', 'EventSponsorCategory', 'EventSponsorAssignment', 'EventSurveyAssignment',
+            'MemberGroupSponsorCategory', 'MemberGroupSponsorAssignment',
             'ArticleBrief', 'ArticleBriefVersion', 'ArticleBriefComment', 'ArticleBriefActivity',
             'ExternalWriter', 'ExternalWriterDocument',
             'CrmTagColor',
@@ -1384,6 +1398,7 @@ export default async function handler(req, res, dependencies = {}) {
                 'IEditPage', 'IEditPageElement', 'IEditPageFolder',
                 'ComplexEvent', 'ComplexEventTrack', 'ComplexEventSession',
                 'EventSponsor', 'EventSponsorCategory', 'EventSponsorAssignment', 'EventSurveyAssignment',
+                'MemberGroupSponsorCategory', 'MemberGroupSponsorAssignment',
                 'ArticleBrief', 'ArticleBriefVersion', 'ArticleBriefComment', 'ArticleBriefActivity',
                 'ExternalWriter', 'ExternalWriterDocument',
                 'CrmTagColor',
@@ -2510,6 +2525,7 @@ export default async function handler(req, res, dependencies = {}) {
             'IEditPage', 'IEditPageElement', 'IEditPageFolder',
             'ComplexEvent', 'ComplexEventTrack', 'ComplexEventSession', 'ComplexEventTicketClass',
             'EventSponsor', 'EventSponsorCategory', 'EventSponsorAssignment', 'EventSurveyAssignment',
+            'MemberGroupSponsorCategory', 'MemberGroupSponsorAssignment',
             'ArticleBrief', 'ArticleBriefVersion', 'ArticleBriefComment', 'ArticleBriefActivity',
             'ExternalWriter', 'ExternalWriterDocument',
             'CrmTagColor',
@@ -3302,6 +3318,7 @@ export default async function handler(req, res, dependencies = {}) {
             'IEditPage', 'IEditPageElement', 'IEditPageFolder',
             'ComplexEvent', 'ComplexEventTrack', 'ComplexEventSession', 'ComplexEventTicketClass',
             'EventSponsor', 'EventSponsorCategory', 'EventSponsorAssignment', 'EventSurveyAssignment',
+            'MemberGroupSponsorCategory', 'MemberGroupSponsorAssignment',
             'ArticleBrief', 'ArticleBriefVersion', 'ArticleBriefComment', 'ArticleBriefActivity',
             'ExternalWriter', 'ExternalWriterDocument',
             'CrmTagColor',

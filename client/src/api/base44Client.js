@@ -340,6 +340,8 @@ class EntitiesProxy {
   get EventSponsor() { return this._getEntity('EventSponsor'); }
   get EventSponsorCategory() { return this._getEntity('EventSponsorCategory'); }
   get EventSponsorAssignment() { return this._getEntity('EventSponsorAssignment'); }
+  get MemberGroupSponsorCategory() { return this._getEntity('MemberGroupSponsorCategory'); }
+  get MemberGroupSponsorAssignment() { return this._getEntity('MemberGroupSponsorAssignment'); }
   get ArticleBrief() { return this._getEntity('ArticleBrief'); }
   get ArticleBriefVersion() { return this._getEntity('ArticleBriefVersion'); }
   get ArticleBriefComment() { return this._getEntity('ArticleBriefComment'); }

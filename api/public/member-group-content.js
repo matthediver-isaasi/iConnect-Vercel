@@ -9,6 +9,7 @@ import {
   projectGroupResource, persistedResourceStorageTarget, guestForumVisible,
   authorizedResourceStorageTarget, guestGroupForumEligible,
 } from '../_lib/publicMemberGroupAccess.js';
+import { loadMemberGroupSponsors } from '../_lib/memberGroupSponsors.js';
 
 const pick = (row, fields) => Object.fromEntries(fields.map(key => [key, row[key] ?? null]));
 const pageRange = req => {
@@ -111,6 +112,9 @@ export function createPublicGroupContentHandler({
           .select('id,role_title,role_description,closing_date,positions_available,commitment_value,commitment_unit,term_value,term_unit')
           .eq('tenant_id', tenant.id).eq('member_group_id', group.id).eq('status', 'open').order('id').range(start, end));
         return res.json({ records, hasMore: records.length === 24 });
+      }
+      if (action === 'sponsors') {
+        return res.json(await loadMemberGroupSponsors(db, tenant.id, group.id));
       }
       if (!['threads', 'thread'].includes(action) || !guestGroupForumEligible(group)) return missing();
       const categories = await readRows(db.from('forum_category').select('id,name')
