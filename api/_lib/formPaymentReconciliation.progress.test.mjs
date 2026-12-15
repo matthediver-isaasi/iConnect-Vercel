@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { reconcileFormPayments } from './formPaymentReconciliation.js';
+import { enqueueStripeFormInvoice } from './formInvoiceOrder.js';
 import { buildStripeAddressTargetResolution } from '../../shared/formStripeAddressMappings.js';
 
 const form = {
@@ -512,4 +513,67 @@ test('completion-owned address handoff is pending, while provider failure remain
   assert.equal(providerResult.addressRecovery.failed, 1);
   assert.ok(providerResult.__heartbeatFailures?.some(entry =>
     entry.scope === 'stripe-address-mapping-retry'));
+});
+
+test('non-membership paid Stripe submission with membership: null proceeds to completion without address prerequisite and respects existing invoice_result', async () => {
+  const row = baseAddressRow('non-member-null', {
+    membership: null,
+    completion: { version: 1, status: 'queued' },
+  });
+  row.payment_amount = 3147.6;
+  row.payment_currency = 'GBP';
+  const db = makeDb({ completionRows: [row] });
+  const finalized = [];
+  const result = await reconcileFormPayments(db, {
+    baseUrl: 'https://tenant.example.test',
+    timeBudgetMs: 40_000,
+    finalizeCompletion: async ({ submission }) => {
+      finalized.push(submission.id);
+      return { finalized: true };
+    },
+  });
+
+  assert.equal(result.completion.claimed, 1);
+  assert.equal(result.completion.waitingForAddress, 0);
+  assert.equal(result.completion.attempted, 1);
+  assert.equal(result.completion.completed, 1);
+  assert.deepEqual(finalized, ['non-member-null']);
+
+  // enqueueStripeFormInvoice treats membership: null as eligible (not skipped as membership),
+  // and short-circuits when payment_meta.invoice_result.id already exists.
+  let resumedCalled = false;
+  const eligibleOutcome = await enqueueStripeFormInvoice(
+    { db, submission: row, form },
+    {
+      accountingQueueEnabled: () => true,
+      resumeAccountingSource: async () => {
+        resumedCalled = true;
+        return { accounting_state: 'queued' };
+      },
+    },
+  );
+  assert.equal(resumedCalled, true);
+  assert.equal(eligibleOutcome.status, 'queued');
+
+  let duplicateResumed = false;
+  const alreadyInvoicedRow = {
+    ...row,
+    id: 'already-invoiced-null',
+    payment_meta: {
+      ...row.payment_meta,
+      invoice_result: { id: 'inv-existing-1', invoiceNumber: 'INV-10212' },
+    },
+  };
+  const alreadyOutcome = await enqueueStripeFormInvoice(
+    { db, submission: alreadyInvoicedRow, form },
+    {
+      accountingQueueEnabled: () => true,
+      resumeAccountingSource: async () => {
+        duplicateResumed = true;
+        return { accounting_state: 'queued' };
+      },
+    },
+  );
+  assert.equal(duplicateResumed, false);
+  assert.deepEqual(alreadyOutcome, { status: 'complete', invoiceId: 'inv-existing-1' });
 });
