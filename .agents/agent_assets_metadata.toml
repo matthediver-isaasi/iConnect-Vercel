@@ -2441,3 +2441,17 @@ mtime_ms = 1796599119450
 storage_uri = "gcs://replit-rams-assets-picard/rams/assets/repl:51721687-13aa-4a89-b774-fd4b2602af8d/8503f9a6-88be-43b2-98ae-3cb3be1bc444/6f7b6f5b-2b55-4ff1-b8e6-3cd1e5ffdb6a"
 storage_version_token = "1796599128176757"
 content_type = "application/octet-stream"
+
+[[outputs]]
+id = "GEUQnRxFT4MPsZJxbW9Dm"
+uri = "file://.local/reports/gfi-campaign-technical-audit-2026-12.pdf"
+type = "pdf"
+title = "GFI Campaign Management Technical Audit (Jun–Dec 2026)"
+description = "Board-level technical audit of iConnect campaign performance, reliability, incident remediation, and alternative delivery trade-offs for Graduate Futures Institute."
+logical_id = "4cf79b06-7bb5-4905-bb88-cb6d716a3167"
+content_hash = "sha256:9dae61ee14c85861f09893be45aff392963113c50f4437936dbe0f89a68c0a2f"
+size = 79531
+mtime_ms = 1797318033246
+storage_uri = "gcs://replit-rams-assets-picard/rams/assets/repl:51721687-13aa-4a89-b774-fd4b2602af8d/4cf79b06-7bb5-4905-bb88-cb6d716a3167/f99d714f-bd0a-4743-a26a-f8fac38c6f5d"
+storage_version_token = "1797318033836229"
+content_type = "application/pdf"
