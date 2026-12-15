@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
 import {
   MAILGUN_WEBHOOK_EVENTS,
+  buildPersistedWebhookStatus,
   getEmailDomainVerificationStatus,
   getTrackingHttpsStatus,
   reconcileMailgunTrackingHttps,
@@ -12,6 +13,7 @@ import {
   verifyEmailDomain,
   verifyTrackingTlsCertificate,
 } from './emailDomainService.js';
+import { getEmailDomainWebhookDisplayState } from '../../shared/emailDomainWebhooks.js';
 import {
   mapWithConcurrency,
   reconcileSendingDomainStatus,
@@ -404,4 +406,173 @@ test('verifyEmailDomain still succeeds when webhook reconciliation throws', asyn
   assert.equal(result.verified, true);
   assert.equal(result.webhooks?.success, false);
   assert.match(result.webhooks?.error, /temporarily unavailable/);
+});
+
+test('reconcileMailgunWebhooks surfaces permission error when sending-only key gets 403 Forbidden', async () => {
+  const calls = [];
+  const fetchImpl = async (url, init = {}) => {
+    calls.push({ method: init.method || 'GET', url });
+    return {
+      ok: false,
+      status: 403,
+      text: async () => 'Forbidden',
+    };
+  };
+
+  const result = await reconcileMailgunWebhooks('mail.example.org', {
+    apiKey: 'sending-only-key',
+    webhookUrl: 'https://iconn.app/api/webhooks/mailgun',
+    fetchImpl,
+  });
+
+  assert.equal(result.success, false);
+  assert.equal(result.registeredCount, null);
+  assert.equal(result.totalCount, 6);
+  assert.match(result.error, /permission error.*403.*MAILGUN_EVENTS_API_KEY/i);
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].method, 'GET');
+});
+
+test('reconcileMailgunWebhooks reports partial registration counts and failed events on POST errors', async () => {
+  const webhookUrl = 'https://iconn.app/api/webhooks/mailgun';
+  const fetchImpl = async (url, init = {}) => {
+    if ((init.method || 'GET') === 'GET') {
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({
+          webhooks: {
+            delivered: { urls: [webhookUrl] },
+            opened: { urls: [webhookUrl] },
+            clicked: { urls: [webhookUrl] },
+            permanent_fail: { urls: [webhookUrl] },
+          },
+        }),
+      };
+    }
+    return {
+      ok: false,
+      status: 401,
+      text: async () => JSON.stringify({ message: 'Forbidden' }),
+    };
+  };
+
+  const result = await reconcileMailgunWebhooks('mail.example.org', {
+    apiKey: 'sending-only-key',
+    webhookUrl,
+    fetchImpl,
+  });
+
+  assert.equal(result.success, false);
+  assert.equal(result.registeredCount, 4);
+  assert.equal(result.totalCount, 6);
+  assert.deepEqual(result.failedEvents, ['unsubscribed', 'complained']);
+  assert.match(result.error, /MAILGUN_EVENTS_API_KEY/);
+  assert.equal(result.summary, '4/6 webhooks registered');
+});
+
+test('verifyEmailDomain persists normalized webhook status in tenant.settings.email_domain', async () => {
+  const savedSettings = [];
+  const domainInfo = {
+    web_scheme: 'https',
+    state: 'active',
+    sending_dns_records: [trackingRecord],
+    receiving_dns_records: [],
+  };
+  const fakeSupabase = {
+    from() {
+      return {
+        select() { return this; },
+        eq() { return this; },
+        single: async () => ({
+          data: {
+            slug: 'gfi',
+            settings: { email_domain: { domain: 'mail.graduatefutures.org', status: 'verified' } },
+          },
+          error: null,
+        }),
+        update(payload) {
+          savedSettings.push(payload);
+          return { eq: async () => ({ error: null }) };
+        },
+      };
+    },
+  };
+
+  const result = await verifyEmailDomain('tenant-gfi', {
+    apiKey: 'test-key',
+    supabaseClient: fakeSupabase,
+    createClient: () => ({
+      domains: {
+        get: async () => domainInfo,
+        verify: async () => domainInfo,
+      },
+    }),
+    reconcileTracking: async () => ({ domain_info: domainInfo }),
+    verifyTls: tlsReady,
+    reconcileWebhooks: async () => ({
+      success: false,
+      registeredCount: 4,
+      totalCount: 6,
+      failedEvents: ['unsubscribed', 'complained'],
+      error: 'Mailgun webhook permission error (HTTP 403): Forbidden.',
+      summary: '4/6 webhooks registered',
+    }),
+  });
+
+  assert.equal(result.success, true);
+  assert.equal(result.webhooks.all_registered, false);
+  assert.equal(result.webhooks.registered_count, 4);
+  assert.equal(result.webhooks.total_count, 6);
+  assert.equal(savedSettings.length, 1);
+  const persisted = savedSettings[0].settings.email_domain.webhooks;
+  assert.equal(persisted.all_registered, false);
+  assert.equal(persisted.registered_count, 4);
+  assert.equal(persisted.total_count, 6);
+  assert.deepEqual(persisted.failed_events, ['unsubscribed', 'complained']);
+  assert.match(persisted.error, /403/);
+  assert.ok(persisted.checked_at);
+});
+
+test('getEmailDomainWebhookDisplayState derives UI states accurately', () => {
+  const pending = getEmailDomainWebhookDisplayState({ webhooks: null, emailStatus: 'pending' });
+  assert.equal(pending.state, 'pending_domain');
+  assert.equal(pending.allRegistered, false);
+
+  const unchecked = getEmailDomainWebhookDisplayState({ webhooks: null, emailStatus: 'verified' });
+  assert.equal(unchecked.state, 'unchecked');
+  assert.equal(unchecked.badgeLabel, 'Not checked yet');
+
+  const ready = getEmailDomainWebhookDisplayState({
+    webhooks: buildPersistedWebhookStatus({ success: true, registeredCount: 6, totalCount: 6 }),
+    emailStatus: 'verified',
+  });
+  assert.equal(ready.state, 'ready');
+  assert.equal(ready.allRegistered, true);
+  assert.equal(ready.badgeLabel, '6/6 registered');
+  assert.equal(ready.error, null);
+
+  const partial = getEmailDomainWebhookDisplayState({
+    webhooks: {
+      success: false,
+      registered_count: 4,
+      total_count: 6,
+      failed_events: ['opened', 'clicked'],
+      error: 'Mailgun webhook permission error (HTTP 403): Forbidden.',
+    },
+    emailStatus: 'verified',
+  });
+  assert.equal(partial.state, 'error');
+  assert.equal(partial.badgeLabel, '4/6 registered — action required');
+  assert.deepEqual(partial.failedEvents, ['opened', 'clicked']);
+  assert.match(partial.error, /403/);
+
+  const unknownCount = getEmailDomainWebhookDisplayState({
+    webhooks: { success: false, error: 'Mailgun webhook API temporarily unavailable' },
+    emailStatus: 'verified',
+  });
+  assert.equal(unknownCount.state, 'error');
+  assert.equal(unknownCount.registeredCount, null);
+  assert.equal(unknownCount.badgeLabel, 'Action required');
+  assert.match(unknownCount.error, /temporarily unavailable/);
 });

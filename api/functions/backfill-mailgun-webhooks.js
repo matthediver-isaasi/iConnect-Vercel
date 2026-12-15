@@ -1,6 +1,6 @@
 import { supabase } from '../_lib/database.js';
 import { getTenantContext, hasAdminAccess } from '../_lib/tenantContext.js';
-import { registerMailgunWebhooks } from '../_lib/emailDomainService.js';
+import { registerMailgunWebhooks, buildPersistedWebhookStatus } from '../_lib/emailDomainService.js';
 
 const ALLOWED_ORIGINS = ['https://iconn.app', 'https://www.iconn.app'];
 const BACKFILL_API_KEY = process.env.BACKFILL_API_KEY;
@@ -117,6 +117,21 @@ export default async function handler(req, res) {
         const diagnosticBefore = await getWebhookRegistrations(emailDomain);
         const webhookResult = await registerMailgunWebhooks(emailDomain);
         const diagnosticAfter = await getWebhookRegistrations(emailDomain);
+        const persistedWebhooks = buildPersistedWebhookStatus(webhookResult);
+        const updatedSettings = {
+          ...(tenant.settings || {}),
+          email_domain: {
+            ...(tenant.settings?.email_domain || {}),
+            webhooks: persistedWebhooks,
+          },
+        };
+        const { error: saveError } = await supabase
+          .from('tenant')
+          .update({ settings: updatedSettings })
+          .eq('id', tenant.id);
+        if (saveError) {
+          console.error(`[Backfill Webhooks] Failed to persist webhook status for ${tenant.slug}:`, saveError.message);
+        }
         results.push({
           tenant_id: tenant.id,
           slug: tenant.slug,
@@ -124,6 +139,8 @@ export default async function handler(req, res) {
           is_custom: tenant.settings?.email_domain?.is_custom || false,
           status: webhookResult.success ? 'success' : 'failed',
           summary: webhookResult.summary,
+          error: webhookResult.error || null,
+          webhooks: persistedWebhooks,
           details: webhookResult.results,
           diagnostics: {
             before: diagnosticBefore.success ? diagnosticBefore.registrations : { error: diagnosticBefore.error },

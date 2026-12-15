@@ -25,6 +25,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { useMemberAccess } from "@/hooks/useMemberAccess";
+import { getEmailDomainWebhookDisplayState } from "@shared/emailDomainWebhooks.js";
 
 async function apiRequest(url, options = {}) {
   const response = await fetch(url, {
@@ -49,6 +50,7 @@ export default function DomainSettings() {
   const { isFeatureExcluded, isAccessReady } = useMemberAccess();
   const [newDomain, setNewDomain] = useState("");
   const [addingDomain, setAddingDomain] = useState(false);
+  const [latestWebhookStatus, setLatestWebhookStatus] = useState(undefined);
 
   const { data: tenantData, isLoading: tenantLoading, error: tenantError } = useQuery({
     queryKey: ['tenant-domains'],
@@ -131,6 +133,7 @@ export default function DomainSettings() {
       });
     },
     onSuccess: (data) => {
+      setLatestWebhookStatus(undefined);
       queryClient.invalidateQueries({ queryKey: ['tenant-domains'] });
       toast.success("Email domain provisioned", {
         description: "Mailgun domain and DNS records have been created. Verification may take a few minutes.",
@@ -150,7 +153,11 @@ export default function DomainSettings() {
       });
     },
     onSuccess: (data) => {
+      queryClient.invalidateQueries({ queryKey: ['tenant-domains'] });
       const result = data.results?.[0];
+      if (result?.webhooks) {
+        setLatestWebhookStatus(result.webhooks);
+      }
       if (result?.status === 'success') {
         toast.success("Webhooks registered", {
           description: `${result.summary} for ${result.domain}`,
@@ -161,7 +168,7 @@ export default function DomainSettings() {
         });
       } else {
         toast.error("Webhook registration had issues", {
-          description: result?.error || "Some webhooks may not have been registered.",
+          description: result?.error || result?.summary || "Some webhooks may not have been registered.",
         });
       }
     },
@@ -179,12 +186,22 @@ export default function DomainSettings() {
       });
     },
     onSuccess: (data) => {
+      setLatestWebhookStatus(data.webhooks ?? null);
       queryClient.invalidateQueries({ queryKey: ['tenant-domains'] });
-      if ((data.verified || data.status === 'verified') && data.tracking_tls_ready) {
+      const isVerified = data.verified || data.status === 'verified';
+      const webhookDisplay = getEmailDomainWebhookDisplayState({
+        webhooks: data.webhooks,
+        emailStatus: isVerified ? 'verified' : data.status,
+      });
+      if (isVerified && data.tracking_tls_ready && webhookDisplay.allRegistered) {
         toast.success("Email domain verified", {
-          description: "Your sending domain and HTTPS click tracking are ready.",
+          description: "Your sending domain, HTTPS click tracking, and all 6 Mailgun webhooks are ready.",
         });
-      } else if (data.verified || data.status === 'verified') {
+      } else if (isVerified && webhookDisplay.state === 'error') {
+        toast.error("Sending domain verified — webhook issue", {
+          description: webhookDisplay.error,
+        });
+      } else if (isVerified) {
         toast.info("Sending domain verified", {
           description: data.tracking_tls_action || "HTTPS click tracking is still waiting for its certificate.",
         });
@@ -438,6 +455,11 @@ export default function DomainSettings() {
             const domain = emailDomain?.domain;
             const fromEmail = emailDomain?.from_email;
             const trackingReady = emailDomain?.tracking_tls_ready === true;
+            const effectiveWebhooks = latestWebhookStatus !== undefined ? latestWebhookStatus : emailDomain?.webhooks;
+            const webhookDisplay = getEmailDomainWebhookDisplayState({
+              webhooks: effectiveWebhooks,
+              emailStatus: status,
+            });
             
             if (!emailDomain || status === 'pending_setup' || !domain) {
               return (
@@ -508,6 +530,20 @@ export default function DomainSettings() {
                   <div>HTTPS scheme: <strong className={emailDomain?.tracking_scheme === 'https' ? "text-green-700 dark:text-green-300" : "text-warning"}>{emailDomain?.tracking_scheme === 'https' ? 'Enabled' : 'Pending'}</strong></div>
                   <div>Certificate: <strong className={emailDomain?.tracking_certificate_ready ? "text-green-700 dark:text-green-300" : "text-warning"}>{emailDomain?.tracking_certificate_ready ? 'Browser valid' : 'Pending'}</strong></div>
                 </div>
+
+                <div className="flex items-center gap-2 text-sm">
+                  <span className="text-muted-foreground">Mailgun webhooks:</span>
+                  <Badge
+                    variant={webhookDisplay.state === 'ready' ? "secondary" : webhookDisplay.state === 'error' ? "destructive" : "outline"}
+                    className={webhookDisplay.state === 'ready' ? "bg-green-100 text-green-800 dark:bg-green-900 dark:text-green-200" : webhookDisplay.state === 'unchecked' ? "border-warning/50 text-warning" : undefined}
+                    data-testid="badge-webhooks-status"
+                  >
+                    {webhookDisplay.state === 'ready' && <CheckCircle2 className="w-3 h-3 mr-1" />}
+                    {webhookDisplay.state === 'error' && <AlertCircle className="w-3 h-3 mr-1" />}
+                    {(webhookDisplay.state === 'unchecked' || webhookDisplay.state === 'pending_domain') && <Clock className="w-3 h-3 mr-1" />}
+                    {webhookDisplay.badgeLabel}
+                  </Badge>
+                </div>
                 
                 <div className="flex flex-wrap gap-2">
                   <Button
@@ -547,6 +583,21 @@ export default function DomainSettings() {
                   </Button>
                 </div>
                 
+                {webhookDisplay.state === 'error' && (
+                  <Alert variant="destructive" data-testid="alert-webhooks-error">
+                    <AlertCircle className="h-4 w-4" />
+                    <AlertTitle>Mailgun Webhooks Not Fully Registered</AlertTitle>
+                    <AlertDescription className="space-y-1">
+                      <p>{webhookDisplay.error}</p>
+                      {webhookDisplay.failedEvents.length > 0 && (
+                        <p className="font-mono text-xs">
+                          Missing or failed events: {webhookDisplay.failedEvents.join(', ')}
+                        </p>
+                      )}
+                    </AlertDescription>
+                  </Alert>
+                )}
+
                 {(!trackingReady || status !== 'verified') && (
                   <Alert>
                     <AlertCircle className="h-4 w-4" />
