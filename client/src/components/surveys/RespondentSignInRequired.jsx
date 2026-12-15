@@ -31,10 +31,13 @@ function useRespondentSignIn({ signedInElsewhere, navigate, signOut }) {
   return { busy, error, start };
 }
 
-// Task #5998: shown BEFORE the questions when an anonymous once-only survey
-// is opened without a same-tenant session or verified invitation.
+// Shown BEFORE the questions when a dedupe-enabled survey cannot collect an
+// email in the form (or requires verified anonymous completion) and is opened
+// without a same-tenant session or verified invitation.
 export function RespondentSignInPrompt({
   eventTitle = null,
+  anonymous = true,
+  showInvitationHint = true,
   signedInElsewhere = false,
   navigate = (url) => window.location.assign(url),
   signOut = signOutThenSignIn,
@@ -47,8 +50,9 @@ export function RespondentSignInPrompt({
         <h1 className="text-xl font-semibold text-slate-900">Sign in to complete this survey</h1>
         {eventTitle && <p className="text-sm font-medium text-slate-700">{eventTitle}</p>}
         <p className="text-sm text-slate-600">
-          Each person can respond to this survey once. Your answers stay anonymous: signing in only records
-          that you have completed it.
+          {anonymous
+            ? "Each person can respond to this survey once. Your answers stay anonymous: signing in only records that you have completed it."
+            : "Each person can respond to this survey once. Signing in verifies your identity so only one response is recorded per person."}
         </p>
         {signedInElsewhere && (
           <p className="text-sm text-slate-600" data-testid="text-survey-signed-in-elsewhere">
@@ -64,29 +68,32 @@ export function RespondentSignInPrompt({
           {signedInElsewhere ? "Sign out and sign in" : "Sign in"}
         </Button>
         {error && <p className="text-sm text-red-700" role="alert">{error}</p>}
-        <p className="text-xs text-slate-500">
-          If you were sent a personal invitation link for this survey, open that link instead; you will not need to sign in.
-        </p>
+        {showInvitationHint && (
+          <p className="text-xs text-slate-500">
+            If you were sent a personal invitation link for this survey, open that link instead; you will not need to sign in.
+          </p>
+        )}
       </CardContent>
     </Card>
   );
 }
 
-// Shown when the server still rejects a submission because a verified
-// respondent is required (for example the session expired while answering).
-// Typed answers cannot be carried across sign-in for this survey type (stored
-// drafts are forbidden), so the visitor is warned before leaving the page.
+// Shown when the server still rejects a submission because a respondent
+// identity is required (for example an optional email field was left blank or
+// the session expired while answering). Typed answers cannot be carried across
+// sign-in, so the visitor is warned before leaving the page.
 export function RespondentSignInSubmitError({
   className = "",
+  message = RESPONDENT_SIGN_IN_SUBMIT_MESSAGE,
   signedInElsewhere = false,
-  confirm = (message) => window.confirm(message),
+  confirm = (msg) => window.confirm(msg),
   navigate = (url) => window.location.assign(url),
   signOut = signOutThenSignIn,
 }) {
   const { busy, error, start } = useRespondentSignIn({ signedInElsewhere, navigate, signOut });
   return (
     <div className={`p-3 bg-amber-50 border border-amber-200 rounded-md space-y-2 ${className}`} role="alert" data-testid="submission-sign-in-required">
-      <p className="text-sm text-amber-900">{RESPONDENT_SIGN_IN_SUBMIT_MESSAGE}</p>
+      <p className="text-sm text-amber-900">{message}</p>
       <p className="text-xs text-amber-800">Answers you have entered on this page will not be kept when you leave to sign in.</p>
       <Button
         type="button"

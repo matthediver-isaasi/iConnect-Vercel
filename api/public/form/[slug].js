@@ -13,6 +13,7 @@ import {
   classifyFormMutationContract,
   supportsApplicantContinuationIssuance,
 } from '../../../shared/formMutationContract.js';
+import { surveySignInPolicy } from '../../../shared/surveyCompletionPolicy.js';
 
 const PUBLIC_FORM_FIELDS = [
   'member_affiliation_enabled',
@@ -126,12 +127,14 @@ export async function handlePublicForm(req, res, dependencies = {}) {
     });
     if (!access.allowed) return sendFormAccessDenied(res, access);
     let surveyAdminPreview = false;
+    let surveyTenantSession = false;
     if (form.form_type === 'survey') {
       // Preview authority comes from the tenant's authenticated administrator,
       // not the presence of a linked member or a client-supplied query flag.
       res.setHeader('Cache-Control', 'private, no-store');
       const previewContext = await (dependencies.getTenantContext || getTenantContext)(req);
-      surveyAdminPreview = previewContext.isAuthenticated && previewContext.tenantId === tenant.id
+      surveyTenantSession = previewContext.isAuthenticated && previewContext.tenantId === tenant.id;
+      surveyAdminPreview = surveyTenantSession
         && await (dependencies.hasAdminAccess || hasAdminAccess)(previewContext);
     }
     if (form.form_type === 'survey' && !surveyAdminPreview && (surveyLifecycleState(form) !== 'active' || !isFormScheduleAvailable(form))) {
@@ -245,6 +248,21 @@ export async function handlePublicForm(req, res, dependencies = {}) {
         access_policy_required: access.restricted,
         access
       });
+    }
+
+    if (form.form_type === 'survey' && form.survey_settings?.status === 'published' && !surveyAdminPreview && !surveyTenantSession) {
+      const signInPolicy = surveySignInPolicy(form.survey_settings, form.fields);
+      if (signInPolicy.requiresSignIn) {
+        return res.status(200).json({
+          name: form.name,
+          slug: form.slug,
+          form_type: form.form_type,
+          respondent_sign_in_required: true,
+          respondent_sign_in_anonymous: signInPolicy.anonymous,
+          access_policy_required: access.restricted,
+          access,
+        });
+      }
     }
 
     const publicForm = {};

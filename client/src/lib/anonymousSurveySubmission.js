@@ -21,6 +21,26 @@ export function isRespondentSignInRequiredError(error) {
   return error?.status === 401 && error?.errorData?.code === 'RESPONDENT_IDENTITY_REQUIRED';
 }
 
+export function isRespondentEmailOrSignInRequiredError(error) {
+  return error?.status === 400 && error?.errorData?.code === 'RESPONDENT_IDENTITY_REQUIRED';
+}
+
+export function stripPublicApiErrorPrefix(message) {
+  if (typeof message !== 'string') return '';
+  return message.replace(/^Public API Error \(\d+\):\s*/, '');
+}
+
+export function respondentIdentityRequiredSubmitMessage({ anonymous = false, hasEmailField = false } = {}) {
+  if (hasEmailField) {
+    return anonymous
+      ? 'Please enter your email address above or sign in to submit this survey. Your email is only used to prevent duplicate responses, and your answers stay anonymous.'
+      : 'Please enter your email address above or sign in to submit this survey so only one response is recorded per person.';
+  }
+  return anonymous
+    ? 'Please sign in to submit this survey. Your answers stay anonymous: signing in only prevents duplicate responses.'
+    : 'Please sign in to submit this survey. Signing in verifies your identity so only one response is recorded per person.';
+}
+
 export const RESPONDENT_SIGN_IN_SUBMIT_MESSAGE =
   'Please sign in to submit this survey. Your answers stay anonymous: signing in only records that you completed it, so each person responds once. If you were sent an invitation link, open that link instead.';
 

@@ -5,6 +5,7 @@ import { handlePublicForm } from './[slug].js';
 async function request({ admin = false, authenticated = false, contextTenant = 'tenant', session = null,
   assigned = true, assignmentFailure = false, active = true, status = 'published',
   lifecycle = 'active', type = 'survey', requireAuth = false, access = true, snapshot = true,
+  snapshotFields = [], snapshotSettings = {},
   formRows = null } = {}) {
   const form = { id: 'form', tenant_id: 'tenant', slug: 'survey', form_type: type, is_active: active,
     archived_at: null, require_authentication: requireAuth, fields: [], pages: [], visibility_rules: [],
@@ -22,7 +23,7 @@ async function request({ admin = false, authenticated = false, contextTenant = '
       then(resolve, reject) {
         const matchedForms = (formRows || [form]).filter(row => filters.every(filter => filter(row)));
         const data = table === 'form' ? structuredClone(matchedForms[0] || null)
-          : table === 'survey_version' ? (snapshot ? { fields: [], pages: [], survey_settings: {}, version_number: 2 } : null)
+          : table === 'survey_version' ? (snapshot ? { fields: snapshotFields, pages: [], survey_settings: snapshotSettings, version_number: 2 } : null)
           : table === 'event_survey_assignment' ? (assigned ? [{ id: 'assignment' }] : [])
           : null;
         return Promise.resolve({ data, error: table === 'form' && matchedForms.length !== 1
@@ -128,4 +129,55 @@ test('archive filtering does not bypass access policy or scheduled deactivation'
   assert.equal((await request({ formRows: [
     { ...publicQuestionnaire, deactivate_at: '2020-01-01T00:00:00Z' },
   ] })).res.statusCode, 404);
+});
+
+test('standalone dedupe surveys without an email field prompt signed-out visitors before releasing questions', async () => {
+  const noEmail = [{ id: 'q1', type: 'text', label: 'Feedback' }];
+  const withEmail = [...noEmail, { id: 'email', type: 'email', label: 'Email' }];
+
+  for (const [snapshotSettings, expectedAnonymous] of [
+    [{ response_identity: 'identified', one_submission_per_respondent: true }, false],
+    [{ response_identity: 'anonymous_dedupe' }, true],
+    [{ response_identity: 'anonymous_dedupe', anonymous_completion_version: 1 }, true],
+  ]) {
+    const signedOut = await request({ assigned: false, snapshotFields: noEmail, snapshotSettings });
+    assert.equal(signedOut.res.statusCode, 200);
+    assert.equal(signedOut.res.body.respondent_sign_in_required, true);
+    assert.equal(signedOut.res.body.respondent_sign_in_anonymous, expectedAnonymous);
+    assert.equal(signedOut.res.body.fields, undefined);
+
+    const foreignTenant = await request({
+      assigned: false, snapshotFields: noEmail, snapshotSettings,
+      session: { id: 'other' }, contextTenant: 'other-tenant', authenticated: true,
+    });
+    assert.equal(foreignTenant.res.statusCode, 200);
+    assert.equal(foreignTenant.res.body.respondent_sign_in_required, true);
+    assert.equal(foreignTenant.res.body.fields, undefined);
+
+    const signedIn = await request({
+      assigned: false, snapshotFields: noEmail, snapshotSettings,
+      session: { id: 'member-session' }, authenticated: true,
+    });
+    assert.equal(signedIn.res.statusCode, 200);
+    assert.equal(signedIn.res.body.respondent_sign_in_required, undefined);
+    assert.deepEqual(signedIn.res.body.fields, noEmail);
+
+    const adminPreview = await request({
+      assigned: false, snapshotFields: noEmail, snapshotSettings, admin: true,
+    });
+    assert.equal(adminPreview.res.statusCode, 200);
+    assert.equal(adminPreview.res.body.respondent_sign_in_required, undefined);
+    assert.deepEqual(adminPreview.res.body.fields, noEmail);
+  }
+
+  // Dedupe surveys WITH an email field stay open to signed-out visitors.
+  for (const snapshotSettings of [
+    { response_identity: 'identified', one_submission_per_respondent: true },
+    { response_identity: 'anonymous_dedupe' },
+  ]) {
+    const open = await request({ assigned: false, snapshotFields: withEmail, snapshotSettings });
+    assert.equal(open.res.statusCode, 200);
+    assert.equal(open.res.body.respondent_sign_in_required, undefined);
+    assert.deepEqual(open.res.body.fields, withEmail);
+  }
 });

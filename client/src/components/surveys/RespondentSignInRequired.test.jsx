@@ -8,9 +8,14 @@ import { act } from "react";
 import { createRoot } from "react-dom/client";
 
 import { RespondentSignInPrompt, RespondentSignInSubmitError } from "./RespondentSignInRequired.jsx";
-import { surveyRequiresRespondentSignIn } from "./SurveySignInRequiredNotice.jsx";
+import { surveyRequiresRespondentSignIn, surveySignInNoticePolicy } from "./SurveySignInRequiredNotice.jsx";
 import {
-  respondentSignInUrl, isRespondentSignInRequiredError, RESPONDENT_SIGN_IN_SUBMIT_MESSAGE,
+  respondentSignInUrl,
+  isRespondentSignInRequiredError,
+  isRespondentEmailOrSignInRequiredError,
+  respondentIdentityRequiredSubmitMessage,
+  stripPublicApiErrorPrefix,
+  RESPONDENT_SIGN_IN_SUBMIT_MESSAGE,
 } from "../../lib/anonymousSurveySubmission.js";
 
 test("sign-in return URL keeps the survey path and query but never the invitation fragment", () => {
@@ -154,4 +159,102 @@ test("FormView passes other-organisation sessions to every sign-in prompt", () =
   const source = readFileSync("client/src/pages/FormView.jsx", "utf8");
   assert.match(source, /signedInElsewhere=\{!!memberInfo\}/);
   assert.equal((source.match(/<RespondentSignInSubmitError[^>]*signedInElsewhere=\{!!memberInfo\}/g) || []).length, 2);
+});
+
+test("identified sign-in prompt explains single response without claiming anonymity", () => {
+  const identifiedHtml = renderToStaticMarkup(React.createElement(RespondentSignInPrompt, {
+    eventTitle: "Member Feedback",
+    anonymous: false,
+    showInvitationHint: false,
+  }));
+  assert.match(identifiedHtml, /Sign in to complete this survey/);
+  assert.match(identifiedHtml, /verifies your identity so only one response is recorded per person/);
+  assert.doesNotMatch(identifiedHtml, /anonymous/i);
+  assert.doesNotMatch(identifiedHtml, /invitation link/i);
+
+  const anonymousHtml = renderToStaticMarkup(React.createElement(RespondentSignInPrompt, {
+    eventTitle: "Anonymous Poll",
+    anonymous: true,
+  }));
+  assert.match(anonymousHtml, /Your answers stay anonymous/);
+  assert.match(anonymousHtml, /invitation link/);
+});
+
+test("submission error helpers strip raw Public API Error prefixes and guide missing identity cleanly", () => {
+  assert.equal(
+    stripPublicApiErrorPrefix("Public API Error (400): This survey requires an email address to prevent duplicate responses."),
+    "This survey requires an email address to prevent duplicate responses."
+  );
+  assert.equal(stripPublicApiErrorPrefix("Network unavailable"), "Network unavailable");
+  assert.equal(stripPublicApiErrorPrefix(null), "");
+
+  assert.equal(isRespondentEmailOrSignInRequiredError({ status: 400, errorData: { code: "RESPONDENT_IDENTITY_REQUIRED" } }), true);
+  assert.equal(isRespondentEmailOrSignInRequiredError({ status: 401, errorData: { code: "RESPONDENT_IDENTITY_REQUIRED" } }), false);
+  assert.equal(isRespondentEmailOrSignInRequiredError({ status: 400, errorData: { code: "OTHER" } }), false);
+
+  const withEmailIdentified = respondentIdentityRequiredSubmitMessage({ anonymous: false, hasEmailField: true });
+  assert.match(withEmailIdentified, /enter your email address above or sign in/i);
+  assert.doesNotMatch(withEmailIdentified, /anonymous/i);
+
+  const withEmailAnonymous = respondentIdentityRequiredSubmitMessage({ anonymous: true, hasEmailField: true });
+  assert.match(withEmailAnonymous, /enter your email address above or sign in/i);
+  assert.match(withEmailAnonymous, /stay anonymous/i);
+
+  const noEmailIdentified = respondentIdentityRequiredSubmitMessage({ anonymous: false, hasEmailField: false });
+  assert.match(noEmailIdentified, /Please sign in to submit/);
+  assert.doesNotMatch(noEmailIdentified, /anonymous/i);
+
+  const customErrorHtml = renderToStaticMarkup(React.createElement(RespondentSignInSubmitError, {
+    message: withEmailIdentified,
+  }));
+  assert.ok(customErrorHtml.includes(withEmailIdentified));
+  assert.match(customErrorHtml, /data-testid="button-submission-sign-in"/);
+});
+
+test("admin notice policy covers dedupe surveys with missing or optional email fields", () => {
+  const identifiedDedupe = { response_identity: "identified", one_submission_per_respondent: true };
+  const noEmail = [{ id: "q1", type: "text", label: "Feedback" }];
+  const optionalEmail = [...noEmail, { id: "e1", type: "email", label: "Email", required: false }];
+  const requiredEmail = [...noEmail, { id: "e1", type: "email", label: "Email", required: true }];
+
+  assert.deepEqual(
+    surveySignInNoticePolicy({ id: "f1", survey_settings: identifiedDedupe, fields: noEmail }, []),
+    { kind: "dedupe_without_email", anonymous: false }
+  );
+  assert.deepEqual(
+    surveySignInNoticePolicy({ id: "f1", survey_settings: { response_identity: "anonymous_dedupe" }, fields: noEmail }, []),
+    { kind: "dedupe_without_email", anonymous: true }
+  );
+  assert.deepEqual(
+    surveySignInNoticePolicy({ id: "f1", survey_settings: identifiedDedupe, fields: optionalEmail }, []),
+    { kind: "dedupe_optional_email", anonymous: false }
+  );
+  assert.equal(
+    surveySignInNoticePolicy({ id: "f1", survey_settings: identifiedDedupe, fields: requiredEmail }, []),
+    null
+  );
+  assert.equal(
+    surveySignInNoticePolicy({ id: "f1", require_authentication: true, survey_settings: identifiedDedupe, fields: noEmail }, []),
+    null
+  );
+  assert.equal(
+    surveyRequiresRespondentSignIn({ id: "f1", survey_settings: identifiedDedupe, fields: noEmail }, []),
+    true
+  );
+  assert.equal(
+    surveyRequiresRespondentSignIn({ id: "f1", survey_settings: identifiedDedupe, fields: optionalEmail }, []),
+    false
+  );
+});
+
+test("FormView and FormBuilder wire direct-slug sign-in, error stripping, and admin dedupe warnings", () => {
+  const formView = readFileSync("client/src/pages/FormView.jsx", "utf8");
+  assert.match(formView, /rawForm\?\.respondent_sign_in_required/);
+  assert.match(formView, /isRespondentEmailOrSignInRequiredError\(error\)/);
+  assert.match(formView, /stripPublicApiErrorPrefix\(error\?\.message\)/);
+
+  const formBuilder = readFileSync("client/src/pages/FormBuilder.jsx", "utf8");
+  assert.match(formBuilder, /surveyDedupeAdminWarning\(/);
+  assert.match(formBuilder, /data-testid="dedupe-no-email-warning"/);
+  assert.match(formBuilder, /data-testid="dedupe-optional-email-warning"/);
 });

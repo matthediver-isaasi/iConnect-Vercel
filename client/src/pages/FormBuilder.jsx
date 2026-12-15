@@ -176,7 +176,7 @@ import {
   validateRepeatableRowVisibilityConfiguration,
 } from "../../../shared/formRepeatableRows.js";
 import { tomorrowUtcDate } from "../../../shared/formFutureDates.js";
-import { isEnhancedAnonymousSettings, requiresVerifiedRespondentIdentity, validateAnonymousCompletionConfiguration, surveySettingsForSave } from "../../../shared/surveyCompletionPolicy.js";
+import { isEnhancedAnonymousSettings, requiresVerifiedRespondentIdentity, surveyDedupeAdminWarning, validateAnonymousCompletionConfiguration, surveySettingsForSave } from "../../../shared/surveyCompletionPolicy.js";
 import { repeatableDateHelp } from "../../../shared/formRepeatableDates.js";
 import { normalizeFormWidth } from "../../../shared/formWidth.js";
 import {
@@ -15350,6 +15350,37 @@ function FormBuilderEditor() {
                           People without a portal account can only respond through an invitation link.
                         </p>
                       )}
+                      {(() => {
+                        const dedupeWarning = surveyDedupeAdminWarning(
+                          formData.survey_settings,
+                          formData.fields,
+                          { requireAuthentication: Boolean(formData.require_authentication) }
+                        );
+                        if (dedupeWarning === 'missing_email') {
+                          return (
+                            <p
+                              className="rounded-md border border-amber-200 bg-amber-50 p-2 text-xs text-amber-800"
+                              data-testid="dedupe-no-email-warning"
+                            >
+                              Duplicate prevention requires a respondent email or sign-in. This survey has no email field and does not require authentication,
+                              so signed-out visitors without an invitation link will be prompted to sign in before seeing the questions.
+                              Add a required Email field if people without a portal account should be able to respond.
+                            </p>
+                          );
+                        }
+                        if (dedupeWarning === 'optional_email') {
+                          return (
+                            <p
+                              className="rounded-md border border-amber-200 bg-amber-50 p-2 text-xs text-amber-800"
+                              data-testid="dedupe-optional-email-warning"
+                            >
+                              This survey&apos;s email field is optional. Signed-out visitors who leave it blank will not be able to submit while duplicate
+                              prevention is enabled. Mark the Email field as required or require authentication.
+                            </p>
+                          );
+                        }
+                        return null;
+                      })()}
                       <div className="flex items-center gap-2">
                         <Switch
                           checked={formData.survey_settings?.show_progress === true}

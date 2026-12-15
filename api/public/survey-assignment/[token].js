@@ -11,7 +11,7 @@ import { isFormScheduleAvailable } from '../../_lib/formAvailability.js';
 import { getPublicFormWidth } from '../../../shared/formWidth.js';
 import { resolveCertificateSurveyGrantState } from '../../_lib/certificateSurveyGrants.js';
 import { resolveInvitationPrefill } from '../../_lib/surveyInvitationEnrichment.js';
-import { requiresVerifiedRespondentIdentity } from '../../../shared/surveyCompletionPolicy.js';
+import { surveySignInPolicy } from '../../../shared/surveyCompletionPolicy.js';
 import { sessionSurveyContext, sessionFeedbackMessage } from '../../_lib/sessionSurveys.js';
 
 /**
@@ -213,14 +213,16 @@ export default async function handler(req, res, dependencies = {}) {
     if (!snapshot) {
       return res.status(404).json({ error: 'Survey not found' });
     }
-    // Task #5998: anonymous once-only surveys accept completion only from a
-    // same-tenant signed-in member or a verified invitation (the submission
-    // guard uses the same helper). Tell signed-out visitors BEFORE releasing
-    // the questions so they are not rejected after answering everything.
-    if (!hasTenantSession && !invited && requiresVerifiedRespondentIdentity(snapshot.survey_settings)) {
+    // Dedupe-enabled surveys that cannot collect an email in the form (or
+    // enhanced-anonymous once-only surveys where typed emails never count)
+    // require a same-tenant signed-in member or verified invitation. Prompt
+    // signed-out visitors BEFORE releasing questions so answers are not lost.
+    const signInPolicy = surveySignInPolicy(snapshot.survey_settings, snapshot.fields);
+    if (!hasTenantSession && !invited && signInPolicy.requiresSignIn) {
       return res.status(200).json({
         ...baseResponse,
         respondent_sign_in_required: true,
+        respondent_sign_in_anonymous: signInPolicy.anonymous,
       });
     }
     // Assess internal live configuration before projecting/overwriting it.

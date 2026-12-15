@@ -23,6 +23,91 @@ export function requiresVerifiedRespondentIdentity(settings) {
     && (settings.response_identity === 'anonymous_dedupe' || settings.one_submission_per_respondent === true);
 }
 
+const NON_INPUT_FIELD_TYPES = new Set([
+  'heading', 'section', 'section_header', 'paragraph', 'text_block',
+  'description', 'divider', 'spacer', 'html', 'image', 'page_break',
+  'info', 'instructions',
+]);
+
+/**
+ * Matches the top-level email field detection in api/public/form-submission.js
+ * (extractSubmitterEmail) so the pre-form sign-in gate and admin warnings
+ * agree with the submission guard.
+ */
+export function isEmailCollectingField(field) {
+  if (!field || typeof field !== 'object') return false;
+  if (NON_INPUT_FIELD_TYPES.has(field.type)) return false;
+  if (field.type === 'email' || field.type === 'user_email') return true;
+  const idLower = typeof field.id === 'string' ? field.id.toLowerCase() : '';
+  const labelLower = typeof field.label === 'string' ? field.label.toLowerCase() : '';
+  return idLower.includes('email') || idLower.includes('e-mail')
+    || labelLower.includes('email') || labelLower.includes('e-mail');
+}
+
+export function surveyHasEmailField(fields = []) {
+  return Array.isArray(fields) && fields.some(isEmailCollectingField);
+}
+
+export function surveyHasRequiredEmailField(fields = []) {
+  return Array.isArray(fields) && fields.some(field => isEmailCollectingField(field) && field.required === true);
+}
+
+export function surveyIsAnonymousSettings(settings) {
+  if (!settings || typeof settings !== 'object') return false;
+  const identityMode = settings.response_identity || 'identified';
+  return identityMode !== 'identified';
+}
+
+export function surveyPreventsDuplicates(settings) {
+  if (!settings || typeof settings !== 'object') return false;
+  if (requiresVerifiedRespondentIdentity(settings)) return true;
+  const identityMode = settings.response_identity || 'identified';
+  if (identityMode === 'anonymous_dedupe') return true;
+  return settings.one_submission_per_respondent === true && identityMode !== 'anonymous';
+}
+
+/**
+ * Determines whether a published survey requires an unauthenticated, uninvited
+ * visitor to sign in before seeing questions, and whether answers remain
+ * anonymous.
+ */
+export function surveySignInPolicy(settings, fields = []) {
+  const anonymous = surveyIsAnonymousSettings(settings);
+  const verifiedOnly = requiresVerifiedRespondentIdentity(settings);
+  const preventsDuplicates = surveyPreventsDuplicates(settings);
+  const hasEmailField = surveyHasEmailField(fields);
+  const hasRequiredEmailField = surveyHasRequiredEmailField(fields);
+  const requiresSignIn = verifiedOnly || (preventsDuplicates && !hasEmailField);
+  const reason = verifiedOnly
+    ? 'verified_anonymous'
+    : (preventsDuplicates && !hasEmailField ? 'dedupe_without_email' : null);
+  return {
+    requiresSignIn,
+    anonymous,
+    verifiedOnly,
+    preventsDuplicates,
+    hasEmailField,
+    hasRequiredEmailField,
+    reason,
+  };
+}
+
+/**
+ * Advisory warning kind for non-enhanced dedupe surveys that do not require
+ * authentication:
+ * - 'missing_email': no email field at all (signed-out visitors will be gated)
+ * - 'optional_email': only optional email field(s) (blank email fails submit)
+ * - null: no warning needed
+ */
+export function surveyDedupeAdminWarning(settings, fields = [], { requireAuthentication = false } = {}) {
+  if (requireAuthentication) return null;
+  const policy = surveySignInPolicy(settings, fields);
+  if (policy.verifiedOnly || !policy.preventsDuplicates) return null;
+  if (!policy.hasEmailField) return 'missing_email';
+  if (!policy.hasRequiredEmailField) return 'optional_email';
+  return null;
+}
+
 export function isEnhancedAnonymousSurvey(form) {
   return form?.form_type === 'survey' && isEnhancedAnonymousSettings(form?.survey_settings);
 }

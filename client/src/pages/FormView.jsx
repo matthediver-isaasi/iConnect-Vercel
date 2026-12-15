@@ -10,7 +10,15 @@ import FormConsentNotice from '@/components/forms/FormConsentNotice';
 import { useFormConsentSettings } from '@/lib/useFormConsentSettings';
 import { mergeSurveyInvitationPrefill } from '../../../shared/surveyInvitationPrefill.js';
 import { isEnhancedAnonymousSurvey } from '../../../shared/surveyCompletionPolicy.js';
-import { anonymousSurveySubmissionPayload, isRespondentSignInRequiredError, RESPONDENT_SIGN_IN_SUBMIT_MESSAGE } from '@/lib/anonymousSurveySubmission';
+import {
+  anonymousSurveySubmissionPayload,
+  isRespondentSignInRequiredError,
+  isRespondentEmailOrSignInRequiredError,
+  respondentIdentityRequiredSubmitMessage,
+  stripPublicApiErrorPrefix,
+  RESPONDENT_SIGN_IN_SUBMIT_MESSAGE,
+} from '@/lib/anonymousSurveySubmission';
+import { surveyHasEmailField, surveyIsAnonymousSettings } from '../../../shared/surveyCompletionPolicy.js';
 import { RespondentSignInPrompt, RespondentSignInSubmitError } from '@/components/surveys/RespondentSignInRequired';
 import React, { useState, useEffect, useMemo, useRef, useCallback } from "react";
 import { base44 } from "@/api/base44Client";
@@ -210,6 +218,7 @@ function StandardFormViewPage({ slug: slugProp = null, assignmentToken = null })
   const [invoiceOrderConfirmed, setInvoiceOrderConfirmed] = useState(false);
   const [fieldValidity, setFieldValidity] = useState({}); // Track format validity for each field
   const [submissionError, setSubmissionError] = useState(null); // Inline error display for validation failures
+  const [submissionIdentityRequired, setSubmissionIdentityRequired] = useState(false);
   const [defaultsInitialized, setDefaultsInitialized] = useState(false);
   const [defaultsInitializedFormId, setDefaultsInitializedFormId] = useState(null);
   const paymentReturnScrollTargetRef = useRef(null);
@@ -221,8 +230,9 @@ function StandardFormViewPage({ slug: slugProp = null, assignmentToken = null })
   // only) handling never fired and the user saw a blank cleared form.
   // Clear submission error when form values change (user is correcting their input)
   useEffect(() => {
-    if (submissionError) {
+    if (submissionError || submissionIdentityRequired) {
       setSubmissionError(null);
+      setSubmissionIdentityRequired(false);
     }
   }, [formValues]);
 
@@ -1706,16 +1716,28 @@ function StandardFormViewPage({ slug: slugProp = null, assignmentToken = null })
     onError: (error) => {
       reportFormViewError('Submission failed', error);
       if (error.status === 409 && error.errorData?.code === 'BUNDLE_UNAVAILABLE') {
+        setSubmissionIdentityRequired(false);
         setSubmissionError('That bundle is no longer available. Your other answers have been kept. Please choose again.');
         return;
       }
       if (isRespondentSignInRequiredError(error)) {
         setSubmissionError(RESPONDENT_SIGN_IN_SUBMIT_MESSAGE);
+        setSubmissionIdentityRequired(true);
         return;
       }
+      if (isRespondentEmailOrSignInRequiredError(error)) {
+        setSubmissionIdentityRequired(true);
+        setSubmissionError(respondentIdentityRequiredSubmitMessage({
+          anonymous: surveyIsAnonymousSettings(form?.survey_settings),
+          hasEmailField: surveyHasEmailField(form?.fields),
+        }));
+        return;
+      }
+      setSubmissionIdentityRequired(false);
+      const cleanMessage = stripPublicApiErrorPrefix(error?.message);
       setSubmissionError(memberOwnerRequired(error)
         ? `This member record already exists. Sign in as its owner and submit again.${form?.allow_save_continue_later !== false ? ' If you have unsaved answers, save a draft before leaving this page.' : ' Unsaved answers may be lost when leaving this page.'}`
-        : error.message || 'Failed to submit form');
+        : cleanMessage || 'Failed to submit form');
     }
   });
 
@@ -2784,13 +2806,19 @@ function StandardFormViewPage({ slug: slugProp = null, assignmentToken = null })
     );
   }
 
-  // Task #5998: anonymous once-only survey opened without a same-tenant
-  // session or verified invitation — ask for sign-in before any questions.
-  if (assignmentMeta?.respondent_sign_in_required && rawForm?.__assignmentBlocked) {
+  // Dedupe-enabled survey without an email field (or enhanced anonymous
+  // once-only survey) opened without a same-tenant session or verified
+  // invitation — ask for sign-in before any questions.
+  if ((assignmentMeta?.respondent_sign_in_required && rawForm?.__assignmentBlocked) || rawForm?.respondent_sign_in_required) {
+    const signInAnonymous = assignmentMeta?.respondent_sign_in_required
+      ? assignmentMeta.respondent_sign_in_anonymous !== false
+      : rawForm?.respondent_sign_in_anonymous !== false;
     return withManagementReturn(
       <div className="min-h-[100dvh] bg-gradient-to-br from-slate-50 to-blue-50 p-4 md:p-8 flex items-center justify-center">
         <RespondentSignInPrompt
-          eventTitle={assignmentMeta.event?.title || null}
+          eventTitle={assignmentMeta?.event?.title || rawForm?.name || null}
+          anonymous={signInAnonymous}
+          showInvitationHint={Boolean(assignmentMeta)}
           signedInElsewhere={!!memberInfo}
         />
       </div>
@@ -3454,8 +3482,8 @@ function StandardFormViewPage({ slug: slugProp = null, assignmentToken = null })
                 <p className="text-sm text-amber-800">{applicantContinuationError}</p>
               </div>
             )}
-            {submissionError === RESPONDENT_SIGN_IN_SUBMIT_MESSAGE ? (
-              <RespondentSignInSubmitError signedInElsewhere={!!memberInfo} />
+            {(submissionError === RESPONDENT_SIGN_IN_SUBMIT_MESSAGE || (submissionIdentityRequired && submissionError)) ? (
+              <RespondentSignInSubmitError message={submissionError} signedInElsewhere={!!memberInfo} />
             ) : submissionError && (
               <div className="p-3 bg-red-50 border border-red-200 rounded-md" data-testid="submission-error">
                 <p className="text-sm text-red-700">{submissionError}</p>
@@ -3973,8 +4001,8 @@ function StandardFormViewPage({ slug: slugProp = null, assignmentToken = null })
                 <p className="text-sm text-amber-800">{applicantContinuationError}</p>
               </div>
             )}
-            {submissionError === RESPONDENT_SIGN_IN_SUBMIT_MESSAGE ? (
-              <RespondentSignInSubmitError className="mb-4" signedInElsewhere={!!memberInfo} />
+            {(submissionError === RESPONDENT_SIGN_IN_SUBMIT_MESSAGE || (submissionIdentityRequired && submissionError)) ? (
+              <RespondentSignInSubmitError className="mb-4" message={submissionError} signedInElsewhere={!!memberInfo} />
             ) : submissionError && (
               <div className="mb-4 p-3 bg-red-50 border border-red-200 rounded-md" data-testid="submission-error">
                 <p className="text-sm text-red-700">{submissionError}</p>

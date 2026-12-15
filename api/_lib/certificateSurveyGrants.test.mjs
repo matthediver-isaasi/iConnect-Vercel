@@ -496,16 +496,20 @@ test('head strips fragment but keeps per-tab capability through refresh and rese
   const route = readFileSync(new URL('../public/survey-assignment/[token].js', import.meta.url), 'utf8');
   assert.match(route, /invitation_completed: true/);
 });
-test('anonymous once-only public assignment asks signed-out visitors to sign in before releasing questions', async () => {
+test('dedupe public assignments without an email field ask signed-out visitors to sign in before releasing questions', async () => {
   const enhancedDedupe = { response_identity: 'anonymous_dedupe', anonymous_completion_version: 1 };
   const enhancedOnce = { response_identity: 'anonymous', anonymous_completion_version: 1, one_submission_per_respondent: true };
-  const setup = settings => {
+  const identifiedDedupe = { response_identity: 'identified', one_submission_per_respondent: true };
+  const legacyAnonDedupe = { response_identity: 'anonymous_dedupe' };
+  const defaultFields = [{ id: 'feedback', type: 'text', label: 'Feedback' }];
+  const withEmailFields = [...defaultFields, { id: 'respondent_email', type: 'email', label: 'Email' }];
+  const setup = (settings, fields = defaultFields) => {
     const db = dbFixture();
     db.rows.event = [];
     db.rows.event_survey_assignment[0].access_mode = 'public';
     db.rows.survey_version = [{
       form_id: form.id, tenant_id: tenant.id, version_number: 1,
-      fields: [{ id: 'feedback', type: 'text', label: 'Feedback' }], pages: [], survey_settings: settings,
+      fields, pages: [], survey_settings: settings,
     }];
     return db;
   };
@@ -522,11 +526,17 @@ test('anonymous once-only public assignment asks signed-out visitors to sign in 
     return output;
   };
 
-  for (const settings of [enhancedDedupe, enhancedOnce]) {
+  for (const [settings, expectedAnonymous] of [
+    [enhancedDedupe, true],
+    [enhancedOnce, true],
+    [legacyAnonDedupe, true],
+    [identifiedDedupe, false],
+  ]) {
     const db = setup(settings);
     const signedOut = await invoke(db);
     assert.equal(signedOut.status, 200);
     assert.equal(signedOut.body.respondent_sign_in_required, true);
+    assert.equal(signedOut.body.respondent_sign_in_anonymous, expectedAnonymous);
     assert.equal(signedOut.body.form, undefined, 'questions must not be released before sign-in');
     assert.equal(signedOut.body.require_authentication, undefined);
 
@@ -541,29 +551,37 @@ test('anonymous once-only public assignment asks signed-out visitors to sign in 
   }
 
   // A verified invitation proves completion, so no sign-in is requested.
-  const db = setup(enhancedDedupe);
-  const deliveryId = '11111111-1111-4111-8111-111111111111';
-  const links = await prepareCertificateSurveyLinks({
-    db, tenant, eventType: 'event', eventId: 'event-1', bookingSource: 'standard',
-    bookingId: booking.id, recipient: booking.attendee_email, preview: false, deliveryId,
-  });
-  const grant = links.text.match(/certificate_grant=([A-Za-z0-9_-]{43})/)[1];
-  db.rows.attendee_cpd_certificate_delivery.push({
-    id: deliveryId, tenant_id: tenant.id, booking_source: 'standard',
-    booking_id: booking.id, status: 'accepted', purpose: 'test',
-  });
-  const invited = await invoke(db, { grant });
-  assert.equal(invited.status, 200);
-  assert.equal(invited.body.respondent_sign_in_required, undefined);
-  assert.equal(invited.body.form.id, form.id);
+  for (const settings of [enhancedDedupe, identifiedDedupe]) {
+    const db = setup(settings);
+    const deliveryId = '11111111-1111-4111-8111-111111111111';
+    const links = await prepareCertificateSurveyLinks({
+      db, tenant, eventType: 'event', eventId: 'event-1', bookingSource: 'standard',
+      bookingId: booking.id, recipient: booking.attendee_email, preview: false, deliveryId,
+    });
+    const grant = links.text.match(/certificate_grant=([A-Za-z0-9_-]{43})/)[1];
+    db.rows.attendee_cpd_certificate_delivery.push({
+      id: deliveryId, tenant_id: tenant.id, booking_source: 'standard',
+      booking_id: booking.id, status: 'accepted', purpose: 'test',
+    });
+    const invited = await invoke(db, { grant });
+    assert.equal(invited.status, 200);
+    assert.equal(invited.body.respondent_sign_in_required, undefined);
+    assert.equal(invited.body.form.id, form.id);
+  }
 
-  // Identified, plain anonymous, enhanced anonymous without duplicate
-  // prevention and legacy anonymous dedupe are unchanged for signed-out visitors.
+  // Non-enhanced dedupe surveys WITH an email field remain open to signed-out visitors.
+  for (const settings of [identifiedDedupe, legacyAnonDedupe]) {
+    const open = await invoke(setup(settings, withEmailFields));
+    assert.equal(open.status, 200);
+    assert.equal(open.body.respondent_sign_in_required, undefined);
+    assert.equal(open.body.form.id, form.id);
+  }
+
+  // Non-dedupe surveys remain open to signed-out visitors even without an email field.
   for (const settings of [
-    { response_identity: 'identified', one_submission_per_respondent: true },
+    { response_identity: 'identified' },
     { response_identity: 'anonymous' },
     { response_identity: 'anonymous', anonymous_completion_version: 1 },
-    { response_identity: 'anonymous_dedupe' },
   ]) {
     const unchanged = await invoke(setup(settings));
     assert.equal(unchanged.status, 200);
@@ -572,9 +590,11 @@ test('anonymous once-only public assignment asks signed-out visitors to sign in 
   }
 });
 
-test('submission guard and assignment endpoint share the verified-respondent policy helper', () => {
+test('submission guard and public survey endpoints share the respondent sign-in policy helper', () => {
   const submission = readFileSync(new URL('../public/form-submission.js', import.meta.url), 'utf8');
-  const route = readFileSync(new URL('../public/survey-assignment/[token].js', import.meta.url), 'utf8');
+  const assignmentRoute = readFileSync(new URL('../public/survey-assignment/[token].js', import.meta.url), 'utf8');
+  const slugRoute = readFileSync(new URL('../public/form/[slug].js', import.meta.url), 'utf8');
   assert.match(submission, /enhancedAnonymousCompletion && !certificateInvitation && !sessionMemberId\s*&& requiresVerifiedRespondentIdentity\(snapshotSettings\)/);
-  assert.match(route, /!hasTenantSession && !invited && requiresVerifiedRespondentIdentity\(snapshot\.survey_settings\)/);
+  assert.match(assignmentRoute, /surveySignInPolicy\(snapshot\.survey_settings, snapshot\.fields\)/);
+  assert.match(slugRoute, /surveySignInPolicy\(form\.survey_settings, form\.fields\)/);
 });
