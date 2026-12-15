@@ -494,12 +494,12 @@ export default function EventAnnouncements() {
                         <Count label="Eligible delegates" value={itemCounts.eligibleDelegates} />
                         <Count label="Opted-in devices" value={itemCounts.optedInDevices} />
                         <Count label="Queued" value={itemCounts.queued} />
-                        <Count label="Expo accepted" value={itemCounts.accepted} note="Provider accepted; not confirmed delivered" />
+                        <Count label="Push accepted" value={itemCounts.accepted} note="Provider accepted; not confirmed delivered" />
                         <Count label="Failed" value={itemCounts.failed} />
                         {itemCounts.cancelled !== undefined && itemCounts.cancelled !== null && <Count label="Cancelled" value={itemCounts.cancelled} />}
                         <Count label="Unknown" value={itemCounts.unknown} />
                       </div>
-                      <p className="mt-2 text-xs text-muted-foreground">Expo acceptance is not delivery or read confirmation; a later receipt failure may still occur, and failed counts may overlap accepted. Reported read count: {itemCounts.read == null ? "—" : Number(itemCounts.read).toLocaleString()}.</p>
+                      <p className="mt-2 text-xs text-muted-foreground">Push provider acceptance is not delivery or read confirmation; a later delivery failure may still occur, and failed counts may overlap accepted. Reported read count: {itemCounts.read == null ? "—" : Number(itemCounts.read).toLocaleString()}.</p>
                     </article>
                   );
                 })}

@@ -151,9 +151,9 @@ test("preview gates deliberate send; history separates inbox delegates from opte
   await send.click();
   await page.getByText(/Published to eligible event inboxes/).waitFor();
   assert.equal(calls.filter(call => call.action === "publish").length, 1);
-  assert.equal(await page.getByText("Expo accepted", { exact: true }).count(), 1);
+  assert.equal(await page.getByText("Push accepted", { exact: true }).count(), 1);
   assert.equal(await page.getByText("Cancelled", { exact: true }).count(), 1);
-  assert.match(await page.getByText(/Expo acceptance is not delivery/).innerText(), /failed counts may overlap accepted/);
+  assert.match(await page.getByText(/Push provider acceptance is not delivery/).innerText(), /failed counts may overlap accepted/);
   assert.match(await page.getByText(/Published to eligible event inboxes/).innerText(), /Provider acceptance, delivery and read status are separate/);
 });
 

@@ -4,7 +4,10 @@ import {
   announcementIdentity, announcementRpc, announcementError, unavailable, announcementEvents,
   ANNOUNCEMENT_UUID, pushConfiguration, continuation, readContinuation, eventInput, publicationInput, hash,
 } from './eventAnnouncements.js';
+import { runAnnouncementPush } from './eventAnnouncementPush.js';
 
+const APNS_HEX_TOKEN = /^[0-9a-fA-F]{64,200}$/;
+const PUBLISH_DISPATCH_BUDGET_MS = 5000;
 const MOBILE_GET = ['capabilities', 'list', 'detail', 'device'];
 const MOBILE_POST = ['read', 'register-device', 'unregister-device'];
 const STAFF_GET = ['capabilities', 'events', 'history'];
@@ -31,10 +34,12 @@ export function createAnnouncementsHandler({ mobile = false, ...defaults } = {})
       let ready;
       try { ready = await announcementRpc(deps.db, 'ready', identity, { appEnvironment: config.environment, applicationId: config.applicationId }); }
       catch (error) { if (error.code !== 'ANNOUNCEMENTS_NOT_READY') throw error; ready = { ready: false }; }
-      const pushReady = Boolean(ready?.ready === true && ready?.pushWorkerReady === true && config.configured);
+      const pushReady = Boolean(ready?.ready === true && config.configured);
       const respond = data => res.status(200).json({ data: { ...data, ...(mobile ? { scope: identity.scope } : {}) } });
       if (input.action === 'capabilities') return respond({
-        eventAnnouncementsV1: ready?.ready === true, pushRegistrationV1: pushReady, ...(!mobile ? { canSend: identity.canSend } : {}),
+        eventAnnouncementsV1: ready?.ready === true, pushRegistrationV1: pushReady,
+        ...(mobile && pushReady ? { pushTransport: config.transport } : {}),
+        ...(!mobile ? { canSend: identity.canSend } : {}),
         ...(mobile ? { foregroundInbox: ready?.ready === true && identity.viewer ? {
           transport: 'polling', pollIntervalSeconds: ANNOUNCEMENT_POLL_INTERVAL_MS / 1000, backgroundPolling: false,
         } : null } : {}),
@@ -57,7 +62,19 @@ export function createAnnouncementsHandler({ mobile = false, ...defaults } = {})
           try { claims = readContinuation(input.previewKey, identity, 'preview', deps.env, now); }
           catch { throw announcementError(409, 'The preview expired or is invalid. Preview again.', 'ANNOUNCEMENT_PREVIEW_STALE'); }
           if (claims.fingerprint !== hash(JSON.stringify(payload))) throw announcementError(409, 'Preview again before sending.', 'ANNOUNCEMENT_PREVIEW_STALE');
-          return respond(await announcementRpc(deps.db, 'publish', identity, { ...payload, audienceFingerprint: claims.audience }));
+          const published = await announcementRpc(deps.db, 'publish', identity, { ...payload, audienceFingerprint: claims.audience });
+          if (pushReady && !published?.replayed && Number(published?.counts?.queued) > 0) {
+            try {
+              await (deps.dispatchPush || runAnnouncementPush)({
+                db: deps.db,
+                env: deps.env,
+                maxDurationMs: PUBLISH_DISPATCH_BUDGET_MS,
+              });
+            } catch {
+              // Best-effort dispatch must never fail a committed publication.
+            }
+          }
+          return respond(published);
         }
         const audience = await announcementRpc(deps.db, 'preview', identity, payload);
         if (!audience || !Number.isSafeInteger(audience.eligibleDelegates) || !Number.isSafeInteger(audience.optedInDevices) ||
@@ -91,16 +108,20 @@ export function createAnnouncementsHandler({ mobile = false, ...defaults } = {})
       if (!Number.isSafeInteger(input.deviceRevision) || input.deviceRevision < 1) {
         throw announcementError(400, 'deviceRevision must be a positive safe integer', 'INVALID_REVISION');
       }
+      let normalizedToken;
       if (input.action === 'register-device') {
         if (!pushReady) throw announcementError(503, 'Push registration is not enabled yet.', 'PUSH_NOT_READY');
-        if (input.appEnvironment !== config.environment || !['ios', 'android'].includes(input.platform) ||
-            typeof input.expoPushToken !== 'string' || !/^(Expo|Exponent)PushToken\[[A-Za-z0-9_-]{8,200}\]$/.test(input.expoPushToken)) {
+        if (input.appEnvironment !== config.environment || input.platform !== 'ios' ||
+            input.pushTransport !== config.transport ||
+            typeof input.devicePushToken !== 'string' || !APNS_HEX_TOKEN.test(input.devicePushToken)) {
           throw announcementError(400, 'Invalid device configuration', 'INVALID_DEVICE');
         }
+        normalizedToken = input.devicePushToken.toLowerCase();
       }
       return respond(await announcementRpc(deps.db, input.action, identity, {
         ...base, installationId: input.installationId, deviceRevision: input.deviceRevision,
-        ...(input.action === 'register-device' ? { expoPushToken: input.expoPushToken, platform: input.platform } : {}),
+        // Existing SQL RPC reads the device token from p_data->>'expoPushToken'.
+        ...(input.action === 'register-device' ? { expoPushToken: normalizedToken, platform: input.platform } : {}),
       }));
     } catch (error) {
       const status = [400, 401, 403, 404, 405, 409, 415, 503].includes(error.status) ? error.status : 503;

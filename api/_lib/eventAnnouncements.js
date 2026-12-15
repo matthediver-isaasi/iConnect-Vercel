@@ -1,4 +1,4 @@
-import { createHash, createHmac, timingSafeEqual } from 'node:crypto';
+import { createHash, createHmac, createPrivateKey, timingSafeEqual } from 'node:crypto';
 import { getSession, getSessionMember, getSessionTenantUser } from './session.js';
 import { getTenantContext } from './tenantContext.js';
 import { conferenceViewer } from './conferenceAccess.js';
@@ -7,6 +7,11 @@ import { isResourceExcluded } from './roleVisibility.js';
 
 export const ANNOUNCEMENTS_PERMISSION = 'events.announcements';
 export const ANNOUNCEMENT_UUID = /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i;
+export const DEFAULT_APNS_BUNDLE_ID = 'app.iconn.checkin';
+export const APNS_PRODUCTION_HOST = 'https://api.push.apple.com';
+export const APNS_SANDBOX_HOST = 'https://api.sandbox.push.apple.com';
+const APNS_ID_PATTERN = /^[A-Za-z0-9]{10}$/;
+const APNS_BUNDLE_PATTERN = /^[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+$/;
 const SAFE_ID = /^[A-Za-z0-9_-]{1,128}$/;
 const bad = (message = 'Invalid announcement request') => announcementError(400, message, 'ANNOUNCEMENT_INVALID_REQUEST');
 export function announcementError(status, message, code = 'ANNOUNCEMENTS_UNAVAILABLE') {
@@ -14,12 +19,66 @@ export function announcementError(status, message, code = 'ANNOUNCEMENTS_UNAVAIL
 }
 export const unavailable = () => announcementError(503, 'Announcements could not be verified. Please retry.');
 export const hash = s => createHash('sha256').update(s).digest('hex');
+
+export function parseApnsPrivateKey(raw) {
+  if (typeof raw !== 'string') return null;
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+  const candidates = [];
+  const unescaped = trimmed.replace(/\\r\\n/g, '\n').replace(/\\n/g, '\n');
+  if (unescaped.includes('-----BEGIN ')) {
+    candidates.push(unescaped);
+  } else if (/^[A-Za-z0-9+/=\s]+$/.test(trimmed)) {
+    try {
+      const decoded = Buffer.from(trimmed.replace(/\s+/g, ''), 'base64').toString('utf8').trim();
+      if (decoded.includes('-----BEGIN ')) {
+        candidates.push(decoded.replace(/\\r\\n/g, '\n').replace(/\\n/g, '\n'));
+      }
+    } catch { /* ignore malformed base64 */ }
+  }
+  for (const pem of candidates) {
+    try {
+      const key = createPrivateKey(pem);
+      if (key.type === 'private' && key.asymmetricKeyType === 'ec' &&
+          (!key.asymmetricKeyDetails?.namedCurve || key.asymmetricKeyDetails.namedCurve === 'prime256v1')) {
+        return key;
+      }
+    } catch { /* ignore invalid key material */ }
+  }
+  return null;
+}
+
 export function pushConfiguration(env = process.env) {
+  const explicitEnv = typeof env.EVENT_ANNOUNCEMENTS_APP_ENVIRONMENT === 'string'
+    ? env.EVENT_ANNOUNCEMENTS_APP_ENVIRONMENT.trim() : '';
+  const environmentValid = !explicitEnv || ['development', 'production'].includes(explicitEnv);
+  const environment = explicitEnv
+    ? (explicitEnv === 'production' ? 'production' : 'development')
+    : (env.VERCEL_ENV === 'production' ? 'production' : 'development');
+  const rawBundleId = typeof env.APNS_BUNDLE_ID === 'string' ? env.APNS_BUNDLE_ID.trim() : '';
+  const candidateBundleId = rawBundleId || DEFAULT_APNS_BUNDLE_ID;
+  const bundleIdValid = candidateBundleId.length <= 128 && APNS_BUNDLE_PATTERN.test(candidateBundleId);
+  const applicationId = bundleIdValid ? candidateBundleId : '';
+  const keyId = typeof env.APNS_KEY_ID === 'string' ? env.APNS_KEY_ID.trim() : '';
+  const teamId = typeof env.APNS_TEAM_ID === 'string' ? env.APNS_TEAM_ID.trim() : '';
+  const privateKey = parseApnsPrivateKey(env.APNS_PRIVATE_KEY);
+  const useSandbox = env.APNS_USE_SANDBOX === 'true';
+  const host = useSandbox ? APNS_SANDBOX_HOST : APNS_PRODUCTION_HOST;
+  const configured = Boolean(
+    environmentValid && bundleIdValid && APNS_ID_PATTERN.test(keyId) &&
+    APNS_ID_PATTERN.test(teamId) && privateKey,
+  );
   return {
-    environment: env.EVENT_ANNOUNCEMENTS_APP_ENVIRONMENT === 'production' ? 'production' : 'development',
-    applicationId: ANNOUNCEMENT_UUID.test(env.EXPO_PROJECT_ID || '') ? env.EXPO_PROJECT_ID : '',
-    configured: env.EVENT_ANNOUNCEMENTS_PUSH_ENABLED === 'true' && ANNOUNCEMENT_UUID.test(env.EXPO_PROJECT_ID || '')
-      && Boolean(env.EXPO_ACCESS_TOKEN) && ['development', 'production'].includes(env.EVENT_ANNOUNCEMENTS_APP_ENVIRONMENT),
+    transport: 'direct_apns',
+    environment,
+    applicationId,
+    bundleId: applicationId,
+    keyId: APNS_ID_PATTERN.test(keyId) ? keyId : '',
+    teamId: APNS_ID_PATTERN.test(teamId) ? teamId : '',
+    privateKey,
+    useSandbox,
+    host,
+    configured,
   };
 }
 export async function announcementIdentity(req, deps) {

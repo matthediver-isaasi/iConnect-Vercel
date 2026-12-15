@@ -1,47 +1,185 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { randomUUID } from 'node:crypto';
+import { EventEmitter } from 'node:events';
+import { generateKeyPairSync, randomUUID, verify as cryptoVerify } from 'node:crypto';
 import { createAnnouncementsHandler } from './eventAnnouncementsApi.js';
-import { announcementIdentity, announcementError, pushConfiguration } from './eventAnnouncements.js';
-import { createAnnouncementPushHandler, runAnnouncementPush, genericPush } from './eventAnnouncementPush.js';
+import {
+  announcementIdentity, announcementError, pushConfiguration,
+  DEFAULT_APNS_BUNDLE_ID, APNS_PRODUCTION_HOST, APNS_SANDBOX_HOST,
+} from './eventAnnouncements.js';
+import {
+  createAnnouncementPushHandler, runAnnouncementPush, genericPush,
+  getApnsJwt, clearApnsJwtCache, createApnsHttp2Sender,
+} from './eventAnnouncementPush.js';
 import { __setRoleAccessOverlayForTests } from './roleVisibility.js';
 
 __setRoleAccessOverlayForTests([]);
 
+const { privateKey: TEST_EC_PRIVATE_KEY, publicKey: TEST_EC_PUBLIC_KEY } = generateKeyPairSync('ec', {
+  namedCurve: 'prime256v1',
+});
+const TEST_EC_PEM = TEST_EC_PRIVATE_KEY.export({ type: 'pkcs8', format: 'pem' });
+const { privateKey: TEST_RSA_PRIVATE_KEY } = generateKeyPairSync('rsa', { modulusLength: 2048 });
+const TEST_RSA_PEM = TEST_RSA_PRIVATE_KEY.export({ type: 'pkcs8', format: 'pem' });
+const { privateKey: TEST_P384_PRIVATE_KEY } = generateKeyPairSync('ec', { namedCurve: 'secp384r1' });
+const TEST_P384_PEM = TEST_P384_PRIVATE_KEY.export({ type: 'pkcs8', format: 'pem' });
+
 const T = '10000000-0000-4000-8000-000000000001', U = '20000000-0000-4000-8000-000000000001';
 const E = '30000000-0000-4000-8000-000000000001', A = '40000000-0000-4000-8000-000000000001';
-const APP = '50000000-0000-4000-8000-000000000001';
-const identity = { scope: { tenantId: T, userId: U }, viewer: { tenantId: T, email: 'delegate@example.invalid' },
-  canSend: true, memberId: U, sessionHash: 'synthetic-hash', session: { id: 'synthetic-session', data: { authMethod: 'bearer' } }, email: 'delegate@example.invalid' };
+const HEX_TOKEN_UPPER = 'A1B2C3D4E5F60718293A4B5C6D7E8F90A1B2C3D4E5F60718293A4B5C6D7E8F90';
+const HEX_TOKEN_LOWER = HEX_TOKEN_UPPER.toLowerCase();
+const identity = {
+  scope: { tenantId: T, userId: U },
+  viewer: { tenantId: T, email: 'delegate@example.invalid' },
+  canSend: true,
+  memberId: U,
+  sessionHash: 'synthetic-hash',
+  session: { id: 'synthetic-session', data: { authMethod: 'bearer' } },
+  email: 'delegate@example.invalid',
+};
 const env = { SESSION_SECRET: 'synthetic-test-signing-key', CRON_SECRET: 'synthetic-cron-key' };
-const enabledEnv = { ...env, EVENT_ANNOUNCEMENTS_PUSH_ENABLED: 'true', EXPO_ACCESS_TOKEN: 'synthetic-provider-credential',
-  EXPO_PROJECT_ID: APP, EVENT_ANNOUNCEMENTS_APP_ENVIRONMENT: 'development' };
+const enabledEnv = {
+  ...env,
+  APNS_KEY_ID: 'AB12CD34EF',
+  APNS_TEAM_ID: '12345ABCDE',
+  APNS_PRIVATE_KEY: TEST_EC_PEM,
+};
+
 function response() {
-  return { headers: {}, setHeader(k, v) { this.headers[k] = v; }, status(s) { this.statusCode = s; return this; },
-    json(b) { this.body = b; return this; } };
+  return {
+    headers: {},
+    setHeader(k, v) { this.headers[k] = v; },
+    status(s) { this.statusCode = s; return this; },
+    json(b) { this.body = b; return this; },
+  };
 }
-async function api(action, { method = 'GET', mobile = true, fields = {}, actor = identity, rpc, variables = env, time = 1000 } = {}) {
+
+async function api(action, {
+  method = 'GET', mobile = true, fields = {}, actor = identity, rpc, variables = env, time = 1000, dispatchPush,
+} = {}) {
   const calls = [];
-  const db = { rpc: async (_name, args) => {
-    calls.push(args);
-    return { data: await (rpc || ((a) => a === 'ready' ? { ready: true, pushWorkerReady: true } : {}))(args.p_action, args.p_data), error: null };
-  } };
-  const handler = createAnnouncementsHandler({ mobile, db, env: variables, identity: async () => actor, now: () => time });
+  const db = {
+    rpc: async (_name, args) => {
+      calls.push(args);
+      return { data: await (rpc || ((a) => a === 'ready' ? { ready: true, pushWorkerReady: false } : {}))(args.p_action, args.p_data), error: null };
+    },
+  };
+  const handler = createAnnouncementsHandler({
+    mobile, db, env: variables, identity: async () => actor, now: () => time,
+    ...(dispatchPush ? { dispatchPush } : {}),
+  });
   const res = response(), values = { action, ...fields };
   await handler({ method, headers: { 'content-type': 'application/json' }, ...(method === 'GET' ? { query: values } : { body: values }) }, res);
   return { ...res, calls };
 }
-test('capabilities are scoped and independently gate inbox and push readiness', async () => {
+
+test('APNs configuration validates key formats, bundle ID, sandbox flag and deployment environment', () => {
+  const base = pushConfiguration(enabledEnv);
+  assert.equal(base.configured, true);
+  assert.equal(base.transport, 'direct_apns');
+  assert.equal(base.applicationId, DEFAULT_APNS_BUNDLE_ID);
+  assert.equal(base.bundleId, DEFAULT_APNS_BUNDLE_ID);
+  assert.equal(base.environment, 'development');
+  assert.equal(base.useSandbox, false);
+  assert.equal(base.host, APNS_PRODUCTION_HOST);
+
+  // Escaped-newline PEM and base64-encoded PEM are both accepted.
+  const escapedPem = TEST_EC_PEM.replace(/\n/g, '\\n');
+  assert.equal(pushConfiguration({ ...enabledEnv, APNS_PRIVATE_KEY: escapedPem }).configured, true);
+  const base64Pem = Buffer.from(TEST_EC_PEM, 'utf8').toString('base64');
+  assert.equal(pushConfiguration({ ...enabledEnv, APNS_PRIVATE_KEY: base64Pem }).configured, true);
+
+  // Sandbox host is used only when APNS_USE_SANDBOX is literally 'true'.
+  assert.equal(pushConfiguration({ ...enabledEnv, APNS_USE_SANDBOX: 'true' }).host, APNS_SANDBOX_HOST);
+  assert.equal(pushConfiguration({ ...enabledEnv, APNS_USE_SANDBOX: 'false' }).host, APNS_PRODUCTION_HOST);
+  assert.equal(pushConfiguration({ ...enabledEnv, APNS_USE_SANDBOX: 'TRUE' }).host, APNS_PRODUCTION_HOST);
+  assert.equal(pushConfiguration({ ...enabledEnv, APNS_USE_SANDBOX: '1' }).host, APNS_PRODUCTION_HOST);
+
+  // Deployment environment resolves from explicit override, then VERCEL_ENV.
+  assert.equal(pushConfiguration({ ...enabledEnv, VERCEL_ENV: 'production' }).environment, 'production');
+  assert.equal(pushConfiguration({ ...enabledEnv, VERCEL_ENV: 'preview' }).environment, 'development');
+  assert.equal(pushConfiguration({ ...enabledEnv, VERCEL_ENV: 'production', EVENT_ANNOUNCEMENTS_APP_ENVIRONMENT: 'development' }).environment, 'development');
+  assert.equal(pushConfiguration({ ...enabledEnv, EVENT_ANNOUNCEMENTS_APP_ENVIRONMENT: 'staging' }).configured, false);
+
+  // Optional custom bundle ID.
+  const custom = pushConfiguration({ ...enabledEnv, APNS_BUNDLE_ID: 'app.iconn.custom' });
+  assert.equal(custom.configured, true);
+  assert.equal(custom.applicationId, 'app.iconn.custom');
+
+  // Invalid or missing fields fail closed.
+  assert.equal(pushConfiguration(env).configured, false);
+  assert.equal(pushConfiguration({ ...enabledEnv, APNS_KEY_ID: 'SHORT' }).configured, false);
+  assert.equal(pushConfiguration({ ...enabledEnv, APNS_TEAM_ID: 'BAD-TEAM!!' }).configured, false);
+  assert.equal(pushConfiguration({ ...enabledEnv, APNS_BUNDLE_ID: 'not a bundle' }).configured, false);
+  assert.equal(pushConfiguration({ ...enabledEnv, APNS_PRIVATE_KEY: 'not-a-key' }).configured, false);
+  assert.equal(pushConfiguration({ ...enabledEnv, APNS_PRIVATE_KEY: TEST_RSA_PEM }).configured, false);
+  assert.equal(pushConfiguration({ ...enabledEnv, APNS_PRIVATE_KEY: TEST_P384_PEM }).configured, false);
+});
+
+test('ES256 APNs JWT signs with ieee-p1363, caches up to 45 minutes and clears on demand', () => {
+  clearApnsJwtCache();
+  const config = pushConfiguration(enabledEnv);
+  let clock = 1_700_000_000_000;
+  const jwt1 = getApnsJwt(config, () => clock);
+  const parts = jwt1.split('.');
+  assert.equal(parts.length, 3);
+  const header = JSON.parse(Buffer.from(parts[0], 'base64url').toString('utf8'));
+  const claims = JSON.parse(Buffer.from(parts[1], 'base64url').toString('utf8'));
+  assert.deepEqual(header, { alg: 'ES256', kid: 'AB12CD34EF' });
+  assert.deepEqual(claims, { iss: '12345ABCDE', iat: Math.floor(clock / 1000) });
+
+  const verified = cryptoVerify(
+    'sha256',
+    Buffer.from(`${parts[0]}.${parts[1]}`),
+    { key: TEST_EC_PUBLIC_KEY, dsaEncoding: 'ieee-p1363' },
+    Buffer.from(parts[2], 'base64url'),
+  );
+  assert.equal(verified, true);
+
+  // Cached within 45 minutes.
+  clock += 44 * 60 * 1000;
+  assert.equal(getApnsJwt(config, () => clock), jwt1);
+
+  // Refreshed at 45 minutes.
+  clock += 60 * 1000;
+  const jwt2 = getApnsJwt(config, () => clock);
+  assert.notEqual(jwt2, jwt1);
+
+  // Explicit cache clear forces immediate re-sign.
+  clock += 1000;
+  clearApnsJwtCache();
+  const jwt3 = getApnsJwt(config, () => clock);
+  assert.notEqual(jwt3, jwt2);
+});
+
+test('capabilities are scoped, advertise direct_apns when configured and do not require cron heartbeat', async () => {
   const disabled = await api('capabilities');
-  assert.equal(disabled.statusCode, 200); assert.equal(disabled.body.data.eventAnnouncementsV1, true);
+  assert.equal(disabled.statusCode, 200);
+  assert.equal(disabled.body.data.eventAnnouncementsV1, true);
   assert.deepEqual(disabled.body.data.foregroundInbox,
     { transport: 'polling', pollIntervalSeconds: 20, backgroundPolling: false });
-  assert.equal(disabled.body.data.pushRegistrationV1, false); assert.deepEqual(disabled.body.data.scope, identity.scope);
-  assert.equal((await api('capabilities', { variables: enabledEnv })).body.data.pushRegistrationV1, true);
-  assert.equal((await api('capabilities', { variables: enabledEnv, rpc: () => ({ ready: true, pushWorkerReady: false }) })).body.data.pushRegistrationV1, false);
-  assert.equal(pushConfiguration({ ...enabledEnv, EXPO_PROJECT_ID: 'invalid' }).configured, false);
-  assert.equal(pushConfiguration({ ...enabledEnv, EVENT_ANNOUNCEMENTS_APP_ENVIRONMENT: 'staging' }).configured, false);
+  assert.equal(disabled.body.data.pushRegistrationV1, false);
+  assert.equal(disabled.body.data.pushTransport, undefined);
+  assert.deepEqual(disabled.body.data.scope, identity.scope);
+
+  const enabled = await api('capabilities', {
+    variables: enabledEnv,
+    rpc: () => ({ ready: true, pushWorkerReady: false }),
+  });
+  assert.equal(enabled.statusCode, 200);
+  assert.equal(enabled.body.data.pushRegistrationV1, true);
+  assert.equal(enabled.body.data.pushTransport, 'direct_apns');
+  assert.deepEqual(enabled.body.data.scope, identity.scope);
+
+  const notInstalled = await api('capabilities', {
+    variables: enabledEnv,
+    rpc: () => ({ ready: false, pushWorkerReady: false }),
+  });
+  assert.equal(notInstalled.body.data.eventAnnouncementsV1, false);
+  assert.equal(notInstalled.body.data.pushRegistrationV1, false);
+  assert.equal(notInstalled.body.data.pushTransport, undefined);
 });
+
 test('foreground transport is advertised only with installed inbox and Conference access', async () => {
   const missing = await api('capabilities', { rpc: () => ({ ready: false }) });
   assert.equal(missing.body.data.foregroundInbox, null);
@@ -50,6 +188,7 @@ test('foreground transport is advertised only with installed inbox and Conferenc
   const staff = await api('capabilities', { mobile: false });
   assert.equal(staff.body.data.foregroundInbox, undefined);
 });
+
 test('every private error keeps no-store and auth/tenant Vary headers', async () => {
   for (const options of [{ action: 'bad' }, { action: 'read', fields: { announcementId: A } }, { action: 'capabilities', method: 'DELETE' }]) {
     const result = await api(options.action, options);
@@ -61,11 +200,13 @@ test('every private error keeps no-store and auth/tenant Vary headers', async ()
   const res = response(); await unauth({ method: 'GET', query: { action: 'capabilities' } }, res);
   assert.equal(res.statusCode, 401); assert.match(res.headers['Cache-Control'], /no-store/);
 });
+
 test('method separation and a fresh explicit permission protect broadcast actions', async () => {
   assert.equal((await api('publish', { method: 'POST' })).statusCode, 400);
   assert.equal((await api('preview', { mobile: false, method: 'POST', actor: { ...identity, canSend: false } })).statusCode, 403);
   assert.equal((await api('read', { method: 'POST', fields: { announcementId: A }, actor: { ...identity, viewer: null } })).statusCode, 403);
 });
+
 test('delegate pagination is signed, stable and bound to account, tenant and collection', async () => {
   const items = Array.from({ length: 21 }, (_, i) => ({ id: randomUUID(), publishedAt: '2026-12-06T10:00:00Z', isRead: false }));
   const rpc = a => a === 'ready' ? { ready: true } : { items, unreadCount: 21 };
@@ -81,6 +222,7 @@ test('delegate pagination is signed, stable and bound to account, tenant and col
   assert.equal((await api('list', { rpc, fields: { cursor }, time: 1000 + 86400001 })).statusCode, 400);
   for (const limit of ['0', '21', 'abc', '-1', '1.2']) assert.equal((await api('list', { fields: { limit } })).statusCode, 400);
 });
+
 test('read/detail IDs and failed list results never become a fabricated successful feed', async () => {
   assert.equal((await api('detail', { fields: { announcementId: 'not-an-id' } })).statusCode, 400);
   const broken = await api('list', { rpc: a => a === 'ready' ? { ready: true } : null });
@@ -88,6 +230,7 @@ test('read/detail IDs and failed list results never become a fabricated successf
   const read = await api('read', { method: 'POST', fields: { announcementId: A }, rpc: a => a === 'ready' ? { ready: true } : { announcementId: A, isRead: true } });
   assert.equal(read.body.data.isRead, true); assert.deepEqual(read.body.data.scope, identity.scope);
 });
+
 test('preview binds exact publication and current audience; committed retries survive expiry', async () => {
   const fields = { eventType: 'complex', eventId: E, title: '  Venue  ', body: '  Registration open. ', publicationId: randomUUID() };
   const rpc = a => a === 'ready' ? { ready: true } : a === 'preview'
@@ -105,17 +248,95 @@ test('preview binds exact publication and current audience; committed retries su
   assert.equal(replayed.body.data.announcementId, A); assert.equal(replayed.body.data.replayed, true);
   assert.equal((await api('list', { fields: { cursor: previewKey } })).statusCode, 400, 'preview receipt is not a feed cursor');
 });
-test('device ownership derives from session; disabled push never registers a device', async () => {
-  const fields = { installationId: randomUUID(), deviceRevision: 1, platform: 'ios',
-    expoPushToken: 'ExpoPushToken[synthetic-only-device]', appEnvironment: 'development',
-    tenantId: 'attacker-selected', userId: 'attacker-selected' };
+
+test('publish triggers best-effort Direct APNs dispatch when queued devices exist and never fails committed publish', async () => {
+  const fields = { eventType: 'simple', eventId: E, title: 'Door open', body: 'Hall A is open.', publicationId: randomUUID() };
+  const rpc = a => a === 'ready' ? { ready: true }
+    : a === 'preview' ? { eligibleDelegates: 5, optedInDevices: 2, fingerprint: 'fp-1' }
+    : a === 'replay' ? null
+    : { announcementId: A, counts: { eligibleDelegates: 5, optedInDevices: 2, queued: 2 }, replayed: false };
+
+  const preview = await api('preview', { method: 'POST', mobile: false, fields, rpc, variables: enabledEnv });
+  assert.equal(preview.statusCode, 200);
+  const previewKey = preview.body.data.previewKey;
+
+  let dispatched = 0;
+  let capturedBudget = null;
+  const sent = await api('publish', {
+    method: 'POST', mobile: false, fields: { ...fields, previewKey }, rpc, variables: enabledEnv,
+    dispatchPush: async opts => { dispatched++; capturedBudget = opts.maxDurationMs; return { enabled: true, processed: 2 }; },
+  });
+  assert.equal(sent.statusCode, 200);
+  assert.equal(sent.body.data.announcementId, A);
+  assert.equal(dispatched, 1);
+  assert.ok(capturedBudget > 0 && capturedBudget <= 5000);
+
+  // Dispatch failure must not fail the committed publication.
+  const resilient = await api('publish', {
+    method: 'POST', mobile: false, fields: { ...fields, previewKey }, rpc, variables: enabledEnv,
+    dispatchPush: async () => { throw new Error('APNs transport unavailable'); },
+  });
+  assert.equal(resilient.statusCode, 200);
+  assert.equal(resilient.body.data.announcementId, A);
+
+  // Replayed or zero-queued publish does not trigger dispatch.
+  let skipped = 0;
+  await api('publish', {
+    method: 'POST', mobile: false, fields: { ...fields, previewKey }, variables: enabledEnv,
+    rpc: a => a === 'ready' ? { ready: true } : a === 'replay' ? { announcementId: A, counts: { queued: 2 }, replayed: true } : {},
+    dispatchPush: async () => { skipped++; },
+  });
+  assert.equal(skipped, 0);
+});
+
+test('Direct APNs device registration validates hex token, platform, transport, environment and ownership', async () => {
+  const fields = {
+    installationId: randomUUID(),
+    deviceRevision: 1,
+    platform: 'ios',
+    pushTransport: 'direct_apns',
+    devicePushToken: HEX_TOKEN_UPPER,
+    appEnvironment: 'development',
+    tenantId: 'attacker-selected',
+    userId: 'attacker-selected',
+  };
   assert.equal((await api('register-device', { method: 'POST', fields })).statusCode, 503);
+
   const registered = await api('register-device', { method: 'POST', fields, variables: enabledEnv });
-  assert.equal(registered.statusCode, 200); assert.equal(registered.calls.at(-1).p_user, U);
-  assert.equal(registered.calls.at(-1).p_tenant, T); assert.equal(registered.calls.at(-1).p_data.userId, undefined);
-  assert.equal(registered.calls.at(-1).p_data.applicationId, APP);
-  assert.equal((await api('register-device', { method: 'POST', fields: { ...fields, appEnvironment: 'production' }, variables: enabledEnv })).statusCode, 400);
-  assert.equal((await api('unregister-device', { method: 'POST', fields })).statusCode, 200, 'disable remains possible when push flag is off');
+  assert.equal(registered.statusCode, 200);
+  assert.equal(registered.calls.at(-1).p_user, U);
+  assert.equal(registered.calls.at(-1).p_tenant, T);
+  assert.equal(registered.calls.at(-1).p_data.userId, undefined);
+  assert.equal(registered.calls.at(-1).p_data.applicationId, DEFAULT_APNS_BUNDLE_ID);
+  assert.equal(registered.calls.at(-1).p_data.expoPushToken, HEX_TOKEN_LOWER);
+  assert.equal(registered.calls.at(-1).p_data.platform, 'ios');
+
+  // Custom APNS_BUNDLE_ID is set server-side.
+  const customBundle = await api('register-device', {
+    method: 'POST', fields, variables: { ...enabledEnv, APNS_BUNDLE_ID: 'app.iconn.other' },
+  });
+  assert.equal(customBundle.statusCode, 200);
+  assert.equal(customBundle.calls.at(-1).p_data.applicationId, 'app.iconn.other');
+
+  // Invalid configurations are rejected with 400 INVALID_DEVICE.
+  for (const invalid of [
+    { appEnvironment: 'production' },
+    { platform: 'android' },
+    { pushTransport: 'expo' },
+    { pushTransport: undefined },
+    { devicePushToken: 'a'.repeat(63) },
+    { devicePushToken: 'a'.repeat(201) },
+    { devicePushToken: 'g'.repeat(64) },
+    { devicePushToken: 'ExpoPushToken[synthetic-only-device]' },
+  ]) {
+    const res = await api('register-device', { method: 'POST', fields: { ...fields, ...invalid }, variables: enabledEnv });
+    assert.equal(res.statusCode, 400);
+    assert.equal(res.body.code, 'INVALID_DEVICE');
+  }
+
+  // Device status check and unregister remain available even when push is unconfigured.
+  assert.equal((await api('device', { method: 'GET', fields: { installationId: fields.installationId } })).statusCode, 200);
+  assert.equal((await api('unregister-device', { method: 'POST', fields })).statusCode, 200, 'disable remains possible when push is unconfigured');
   assert.equal((await api('register-device', { method: 'POST', fields, variables: enabledEnv, actor: { ...identity, session: { data: {} } } })).statusCode, 403);
 });
 
@@ -150,6 +371,7 @@ test('inbox-only previews preserve populated and true-zero audiences; malformed 
     }
   }
 });
+
 test('ordinary team/Desk status does not confer sender permission', async () => {
   const db = { from: () => { throw new Error('team without a role must not discover a grant by default'); } };
   const result = await announcementIdentity({}, { db,
@@ -160,6 +382,7 @@ test('ordinary team/Desk status does not confer sender permission', async () => 
   });
   assert.equal(result.canSend, false); assert.equal(result.scope.userId, U);
 });
+
 test('sender authorization reads the current role, parent registration and member-specific restrictions', async () => {
   let exclusions = [], memberExclusions = [], active = true;
   const roleId = randomUUID(), parentId = randomUUID();
@@ -187,70 +410,206 @@ test('sender authorization reads the current role, parent registration and membe
   assert.equal((await announcementIdentity({}, deps)).canSend, false);
 });
 
-function workerFixture({ send, eligible = true, actorError = null, context = true } = {}) {
+function workerFixture({ sendApns, eligible = true, actorError = null, context = true } = {}) {
   const calls = [], claim = { id: randomUUID(), claimId: randomUUID() };
-  const db = { rpc: async (_name, args) => {
-    calls.push(args);
-    const action = args.p_action;
-    return { error: null, data: action === 'claim' ? [claim] : action === 'context' ? context ? {
-      ...claim, announcementId: A, tenantId: T, userId: U, eventId: E, eventType: 'complex',
-      sessionId: 'synthetic-session', token: 'ExpoPushToken[synthetic-device]',
-    } : null : action === 'receipts' ? [] : {} };
-  } };
-  const options = { db, env: enabledEnv, fetch: send || (async () => ({ ok: true, json: async () => ({ data: { status: 'ok', id: randomUUID() } }) })),
-    identity: async () => { if (actorError) throw actorError; return identity; }, ownBookings: async () => eligible ? [{ status: 'confirmed' }] : [] };
-  return { calls, options };
+  const db = {
+    rpc: async (_name, args) => {
+      calls.push(args);
+      const action = args.p_action;
+      return {
+        error: null,
+        data: action === 'claim' ? [claim]
+          : action === 'context' ? (context ? {
+            ...claim, announcementId: A, tenantId: T, userId: U, eventId: E, eventType: 'complex',
+            sessionId: 'synthetic-session', token: HEX_TOKEN_LOWER,
+          } : null)
+          : {},
+      };
+    },
+  };
+  const options = {
+    db,
+    env: enabledEnv,
+    sendApns: sendApns || (async () => ({ status: 200, apnsId: randomUUID(), reason: '' })),
+    identity: async () => { if (actorError) throw actorError; return identity; },
+    ownBookings: async () => eligible ? [{ status: 'confirmed' }] : [],
+  };
+  return { calls, options, claim };
 }
-test('generic push contains no private event/message content or routes', () => {
-  const payload = genericPush('synthetic-token', A);
-  assert.deepEqual(payload.data, { kind: 'event_announcement', version: 1, announcementId: A });
-  assert.equal(payload.body, 'You have a new event announcement.');
-  assert.equal(payload.channelId, 'event-announcements'); assert.equal(payload.ttl, 3600);
+
+test('generic APNs payload contains only generic alert and kind/version/announcementId', () => {
+  const payload = genericPush(A);
+  assert.deepEqual(payload, {
+    aps: {
+      alert: {
+        title: 'iConnect',
+        body: 'You have a new event announcement.',
+      },
+      sound: 'default',
+    },
+    kind: 'event_announcement',
+    version: 1,
+    announcementId: A,
+  });
 });
-test('worker does not call provider without complete configuration', async () => {
-  const result = await runAnnouncementPush({ env, fetch: () => { throw new Error('provider must not be used'); } });
+
+test('worker does not call APNs without complete configuration', async () => {
+  const result = await runAnnouncementPush({ env, sendApns: () => { throw new Error('provider must not be used'); } });
   assert.equal(result.enabled, false);
 });
-test('worker revalidates ownership and session/consent immediately before provider send', async () => {
+
+test('worker revalidates ownership and session/consent immediately before APNs send and records receipt ok on 200', async () => {
   let sends = 0;
   for (const extra of [{ eligible: false }, { actorError: announcementError(403, 'revoked') }, { context: false }]) {
-    const fixture = workerFixture({ ...extra, send: async () => { sends++; throw new Error('must not send'); } });
+    const fixture = workerFixture({ ...extra, sendApns: async () => { sends++; throw new Error('must not send'); } });
     await runAnnouncementPush(fixture.options);
   }
   assert.equal(sends, 0);
-  const good = workerFixture();
-  await runAnnouncementPush(good.options);
+
+  const apnsId = randomUUID();
+  const good = workerFixture({ sendApns: async () => ({ status: 200, apnsId, reason: '' }) });
+  const result = await runAnnouncementPush(good.options);
+  assert.deepEqual(result, { enabled: true, processed: 1 });
   assert.equal(good.calls.filter(c => c.p_action === 'context').length, 2);
-  assert.equal(good.calls.find(c => c.p_action === 'complete').p_data.status, 'accepted');
+  const completed = good.calls.find(c => c.p_action === 'complete');
+  assert.equal(completed.p_data.status, 'accepted');
+  assert.equal(completed.p_data.ticketId, apnsId);
+  const receipt = good.calls.find(c => c.p_action === 'receipt');
+  assert.deepEqual(receipt.p_data, { id: good.claim.id, ticketId: apnsId, receiptStatus: 'ok' });
 });
-test('uncertain provider submissions are retained as unknown, never blindly queued for retry', async () => {
-  for (const send of [async () => { throw new Error('synthetic network loss'); },
-    async () => ({ ok: false, status: 500 }), async () => ({ ok: true, json: async () => ({}) })]) {
-    const fixture = workerFixture({ send }); await runAnnouncementPush(fixture.options);
+
+test('APNs 410/400 bad-device outcomes permanently fail and trigger device deactivation hook', async () => {
+  for (const apnsRes of [
+    { status: 410, reason: 'Unregistered', apnsId: '' },
+    { status: 400, reason: 'BadDeviceToken', apnsId: '' },
+    { status: 400, reason: 'DeviceTokenNotForTopic', apnsId: '' },
+  ]) {
+    const fixture = workerFixture({ sendApns: async () => apnsRes });
+    await runAnnouncementPush(fixture.options);
+    const completed = fixture.calls.find(c => c.p_action === 'complete').p_data;
+    assert.equal(completed.status, 'failed');
+    assert.equal(completed.errorCode, 'DeviceNotRegistered');
+    assert.equal(fixture.calls.some(c => c.p_action === 'receipt'), false);
+  }
+
+  // Non-device 400 errors fail permanently without deactivating the device.
+  const payloadTooLarge = workerFixture({ sendApns: async () => ({ status: 400, reason: 'PayloadTooLarge', apnsId: '' }) });
+  await runAnnouncementPush(payloadTooLarge.options);
+  const failed = payloadTooLarge.calls.find(c => c.p_action === 'complete').p_data;
+  assert.equal(failed.status, 'failed');
+  assert.equal(failed.errorCode, 'PayloadTooLarge');
+});
+
+test('APNs 429/500/503 re-queue for retry, 403 clears JWT cache safely, and transport errors record unknown', async () => {
+  for (const apnsRes of [
+    { status: 429, reason: 'TooManyRequests', apnsId: '' },
+    { status: 500, reason: 'InternalServerError', apnsId: '' },
+    { status: 503, reason: 'ServiceUnavailable', apnsId: '' },
+  ]) {
+    const fixture = workerFixture({ sendApns: async () => apnsRes });
+    await runAnnouncementPush(fixture.options);
+    assert.equal(fixture.calls.find(c => c.p_action === 'complete').p_data.status, 'queued');
+  }
+
+  // 403 InvalidProviderToken / ExpiredProviderToken clears JWT cache and logs only safe code.
+  clearApnsJwtCache();
+  const config = pushConfiguration(enabledEnv);
+  const jwtBefore = getApnsJwt(config, () => 1_700_000_000_000);
+  const logged = [];
+  const origError = console.error;
+  console.error = (...args) => logged.push(args.join(' '));
+  try {
+    const rejected = workerFixture({ sendApns: async () => ({ status: 403, reason: 'ExpiredProviderToken', apnsId: '' }) });
+    await runAnnouncementPush(rejected.options);
+    const completed = rejected.calls.find(c => c.p_action === 'complete').p_data;
+    assert.equal(completed.status, 'queued');
+    assert.equal(completed.errorCode, 'ExpiredProviderToken');
+  } finally {
+    console.error = origError;
+  }
+  const jwtAfter = getApnsJwt(config, () => 1_700_000_001_000);
+  assert.notEqual(jwtAfter, jwtBefore, '403 must clear cached APNs JWT');
+  assert.equal(logged.length, 1);
+  assert.match(logged[0], /ExpiredProviderToken/);
+  assert.equal(logged[0].includes(HEX_TOKEN_LOWER), false);
+  assert.equal(logged[0].includes('BEGIN PRIVATE KEY'), false);
+
+  // Transport errors and missing apns-id on 200 are retained as unknown.
+  for (const sendApns of [
+    async () => { throw new Error('synthetic network loss'); },
+    async () => ({ status: 200, apnsId: '', reason: '' }),
+  ]) {
+    const fixture = workerFixture({ sendApns });
+    await runAnnouncementPush(fixture.options);
     assert.equal(fixture.calls.find(c => c.p_action === 'complete').p_data.status, 'unknown');
   }
-  const limited = workerFixture({ send: async () => ({ ok: false, status: 429 }) });
-  await runAnnouncementPush(limited.options);
-  assert.equal(limited.calls.find(c => c.p_action === 'complete').p_data.status, 'queued');
 });
+
+test('createApnsHttp2Sender posts generic alert with required APNs HTTP/2 headers and parses apns-id/reason', async () => {
+  clearApnsJwtCache();
+  const received = [];
+  let connectedHost = null;
+  let closed = false;
+  const fakeConnect = host => {
+    connectedHost = host;
+    const session = new EventEmitter();
+    session.closed = false;
+    session.destroyed = false;
+    session.close = () => { session.closed = true; closed = true; };
+    session.destroy = () => { session.destroyed = true; };
+    session.request = headers => {
+      const stream = new EventEmitter();
+      stream.setTimeout = () => {};
+      stream.close = () => {};
+      stream.end = body => {
+        received.push({ headers, body: JSON.parse(body.toString('utf8')) });
+        queueMicrotask(() => {
+          if (received.length === 1) {
+            stream.emit('response', { ':status': 200, 'apns-id': 'apns-msg-id-001' });
+            stream.emit('end');
+          } else {
+            stream.emit('response', { ':status': 410, 'content-type': 'application/json' });
+            stream.emit('data', Buffer.from(JSON.stringify({ reason: 'Unregistered', timestamp: 1700000000000 })));
+            stream.emit('end');
+          }
+        });
+      };
+      return stream;
+    };
+    return session;
+  };
+
+  const fixedNow = 1_700_000_000_000;
+  const config = pushConfiguration(enabledEnv);
+  const sender = createApnsHttp2Sender(config, { connect: fakeConnect, now: () => fixedNow });
+  try {
+    const ok = await sender.send({ token: HEX_TOKEN_UPPER, announcementId: A });
+    assert.deepEqual(ok, { status: 200, reason: '', apnsId: 'apns-msg-id-001' });
+
+    const gone = await sender.send({ token: HEX_TOKEN_LOWER, announcementId: A });
+    assert.deepEqual(gone, { status: 410, reason: 'Unregistered', apnsId: '' });
+
+    assert.equal(connectedHost, APNS_PRODUCTION_HOST);
+    assert.equal(received.length, 2);
+    assert.equal(received[0].headers[':method'], 'POST');
+    assert.equal(received[0].headers[':path'], `/3/device/${HEX_TOKEN_LOWER}`);
+    assert.match(received[0].headers.authorization, /^bearer [A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/);
+    assert.equal(received[0].headers['apns-topic'], DEFAULT_APNS_BUNDLE_ID);
+    assert.equal(received[0].headers['apns-push-type'], 'alert');
+    assert.equal(received[0].headers['apns-priority'], '10');
+    assert.equal(received[0].headers['apns-expiration'], String(Math.floor(fixedNow / 1000) + 3600));
+    assert.equal(received[0].headers['content-type'], 'application/json');
+    assert.deepEqual(received[0].body, genericPush(A));
+  } finally {
+    sender.close();
+  }
+  assert.equal(closed, true);
+});
+
 test('worker auth fails closed and never returns transport/session context', async () => {
   const handler = createAnnouncementPushHandler({ env });
   const res = response(); await handler({ method: 'GET', headers: {} }, res);
   assert.equal(res.statusCode, 401);
   const off = response(); await handler({ method: 'GET', headers: { authorization: 'Bearer synthetic-cron-key' } }, off);
   assert.deepEqual(off.body, { enabled: false, processed: 0 });
-});
-test('receipt reconciliation runs before new sends and batches durable updates', async () => {
-  const calls = [], ticketId = randomUUID(), deliveryId = randomUUID();
-  const db = { rpc: async (_name, args) => {
-    calls.push(args);
-    return { error: null, data: args.p_action === 'receipts' ? [{ id: deliveryId, ticketId }] : args.p_action === 'claim' ? [] : {} };
-  } };
-  const result = await runAnnouncementPush({ db, env: enabledEnv, fetch: async url => {
-    assert.match(url, /getReceipts$/); return { ok: true, json: async () => ({ data: { [ticketId]: { status: 'error', details: { error: 'DeviceNotRegistered' } } } }) };
-  } });
-  assert.equal(result.enabled, true);
-  assert.deepEqual(calls.map(c => c.p_action), ['receipts', 'receipt-batch', 'claim', 'heartbeat']);
-  assert.equal(calls[1].p_data.receipts[0].errorCode, 'DeviceNotRegistered');
-  await assert.rejects(runAnnouncementPush({ db, env: enabledEnv, fetch: async () => { throw new Error('synthetic failure'); } }), { status: 503 });
 });
