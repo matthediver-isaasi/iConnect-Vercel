@@ -45,6 +45,7 @@ export function speakerCertificateFields(fields, values) {
 }
 
 import { withSpeakerRolloutOperation } from './speakerRolloutControl.js';
+import { sendAutomaticSpeakerCertificate } from './automaticSpeakerCertificate.js';
 
 export function syncSpeakerRecognition(db, input) {
   return withSpeakerRolloutOperation(db, 'speaker-recognition-sync', () => syncSpeakerRecognitionImpl(db, input));
@@ -153,9 +154,9 @@ async function issueSpeakerCertificateImpl(db, row, { render = renderCpdCertific
 // Independent sweep: completed member badge/voucher event markers never
 // suppress certificate retries. The deployment cutoff forbids retrospective
 // issuance for events that had already started when this feature was enabled.
-async function processSpeakerRecognitionImpl(db, { limit = 20, now = new Date() } = {}) {
-  const summary = { events: 0, issued: 0, errors: [] };
-  const policy = await db.from('speaker_recognition_policy').select('starts_at').eq('singleton', true).single();
+async function processSpeakerRecognitionImpl(db, { limit = 20, now = new Date(), autoSend = sendAutomaticSpeakerCertificate } = {}) {
+  const summary = { events: 0, issued: 0, emailed: 0, errors: [] };
+  const policy = await db.from('speaker_recognition_policy').select('*').eq('singleton', true).single();
   if (policy.error || !policy.data) throw new Error('Speaker recognition migration/policy unavailable');
   const refreshed = await db.rpc('refresh_speaker_recognition_badges');
   if (refreshed.error) summary.errors.push({ error: `Speaker badge evidence refresh failed: ${refreshed.error.message}` });
@@ -169,15 +170,30 @@ async function processSpeakerRecognitionImpl(db, { limit = 20, now = new Date() 
     summary.events++;
   }
   for (const eventType of ['event', 'complex_event']) {
-    let query = db.from(eventType).select('id,tenant_id')
+    const seenIds = new Set();
+    let startedQuery = db.from(eventType).select('id,tenant_id')
       .is('speaker_recognition_processed_at', null).not('speaker_award_config', 'is', null)
       .eq('status', 'published').or('event_state.is.null,event_state.neq.draft')
       .gte('start_date', policy.data.starts_at).lte('start_date', now.toISOString())
       .order('start_date').order('id').limit(limit);
-    if (eventType === 'event') query = query.or('is_training.is.null,is_training.eq.false');
-    const events = await query;
-    if (events.error) throw events.error;
-    for (const event of events.data || []) {
+    if (eventType === 'event') startedQuery = startedQuery.or('is_training.is.null,is_training.eq.false');
+    const startedEvents = await startedQuery;
+    if (startedEvents.error) throw startedEvents.error;
+
+    // Also pick up published future events configured for on_assignment certificates.
+    let assignmentQuery = db.from(eventType).select('id,tenant_id')
+      .is('speaker_recognition_processed_at', null)
+      .eq('speaker_award_config->>certificate_timing', 'on_assignment')
+      .eq('status', 'published').or('event_state.is.null,event_state.neq.draft')
+      .gte('start_date', policy.data.starts_at)
+      .order('start_date').order('id').limit(limit);
+    if (eventType === 'event') assignmentQuery = assignmentQuery.or('is_training.is.null,is_training.eq.false');
+    const assignmentEvents = await assignmentQuery;
+    if (assignmentEvents.error) throw assignmentEvents.error;
+
+    for (const event of [...(startedEvents.data || []), ...(assignmentEvents.data || [])]) {
+      if (seenIds.has(event.id)) continue;
+      seenIds.add(event.id);
       try {
         await syncSpeakerRecognition(db, { tenantId: event.tenant_id, eventType, eventId: event.id });
         summary.events++;
@@ -190,11 +206,44 @@ async function processSpeakerRecognitionImpl(db, { limit = 20, now = new Date() 
   const pending = await db.from('speaker_recognition').select('*').eq('status', 'active')
     .in('certificate_status', ['pending', 'error']).order('last_attempt_at', { ascending: true, nullsFirst: true }).order('id').limit(limit);
   if (pending.error) throw pending.error;
+  const newlyIssuedIds = new Set();
   for (const row of pending.data || []) {
     const attempt = await db.from('speaker_recognition').update({ last_attempt_at: now.toISOString() })
       .eq('tenant_id', row.tenant_id).eq('id', row.id);
     if (attempt.error) throw attempt.error;
-    if (await issueSpeakerCertificate(db, row)) summary.issued++;
+    if (await issueSpeakerCertificate(db, row)) {
+      summary.issued++;
+      newlyIssuedIds.add(row.id);
+      try {
+        const delivery = await autoSend(db, {
+          ...row,
+          certificate_status: 'issued',
+          pdf_path: `${row.tenant_id}/${row.id}.pdf`,
+        });
+        if (delivery?.status === 'accepted') summary.emailed++;
+      } catch (error) {
+        summary.errors.push({ recognition_id: row.id, error: `Automatic speaker certificate email failed: ${error.message}` });
+      }
+    }
+  }
+  // Retry / catch-up automatic emails only for certificates issued at or after
+  // auto_email_starts_at, so historical certificates are never emailed retroactively.
+  if (policy.data.auto_email_starts_at) {
+    const issued = await db.from('speaker_recognition').select('*')
+      .eq('status', 'active').eq('certificate_status', 'issued')
+      .not('pdf_path', 'is', null)
+      .gte('issued_at', policy.data.auto_email_starts_at)
+      .order('last_attempt_at', { ascending: true, nullsFirst: true }).order('id').limit(limit);
+    if (issued.error) throw issued.error;
+    for (const row of issued.data || []) {
+      if (newlyIssuedIds.has(row.id)) continue;
+      try {
+        const delivery = await autoSend(db, row);
+        if (delivery?.status === 'accepted') summary.emailed++;
+      } catch (error) {
+        summary.errors.push({ recognition_id: row.id, error: `Automatic speaker certificate email failed: ${error.message}` });
+      }
+    }
   }
   return summary;
 }

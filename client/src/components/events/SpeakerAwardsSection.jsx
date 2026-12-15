@@ -160,12 +160,12 @@ export default function SpeakerAwardsSection({ speakers, value, onChange, eventI
           <div className="flex items-start gap-2 text-xs text-slate-500">
             <Info className="w-4 h-4 shrink-0 mt-0.5" />
             <span>
-              Badges and vouchers are awarded independently at assignment, start or end.
+              Badges, vouchers and certificates are awarded independently at assignment, start or end.
               Assignment awards require a successfully saved, published assignment; draft saves issue nothing.
               Start and end use the parent event, or the assigned agenda item for training events, in the event timezone.
               Training vouchers can only be awarded when the speaker is a member connected to an organisation
               (the voucher is credited to that organisation).
-              Certificates are issued at event start, including to speakers without a linked member or email.
+              Certificates are issued to all speakers (including those without a linked member) and emailed automatically when a valid speaker email is on file.
             </span>
           </div>
 
@@ -230,9 +230,13 @@ export default function SpeakerAwardsSection({ speakers, value, onChange, eventI
               <p className="text-xs text-amber-700">Selected certificate template is no longer active or available.</p>
             )}
           </div>
-          {["badge", "voucher"].map(reward => (
+          {[
+            { key: "badge", label: "Badge timing" },
+            { key: "voucher", label: "Voucher timing" },
+            { key: "certificate", label: "Certificate timing" },
+          ].map(({ key: reward, label }) => (
           <div key={reward} className="space-y-1">
-            <Label className="text-xs">{reward === "badge" ? "Badge timing" : "Voucher timing"}</Label>
+            <Label className="text-xs">{label}</Label>
             <Select
               value={state[`${reward}_timing`] || "event_start"}
               onValueChange={(timing) => update({ [`${reward}_timing`]: timing })}

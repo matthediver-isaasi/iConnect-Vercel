@@ -12,6 +12,7 @@ export function normalizeSpeakerAwardConfig(raw) {
     enabled: raw.enabled === true,
     badge_timing: normalizeSpeakerAwardTiming(raw.badge_timing),
     voucher_timing: normalizeSpeakerAwardTiming(raw.voucher_timing),
+    certificate_timing: normalizeSpeakerAwardTiming(raw.certificate_timing),
     default: {
       voucher_value: toPositiveNumber(def.voucher_value),
       voucher_expiry: toDateString(def.voucher_expiry),
@@ -137,7 +138,14 @@ export function reconcileAssignmentSpeakerBadges(db, input) {
       if (outcome.status === 'processed') removed += 1;
       if (outcome.revoked) revoked += 1;
     }
-    return { timing: config?.badge_timing || 'event_start', voucher_timing: config?.voucher_timing || 'event_start', results, removed, revoked };
+    return {
+      timing: config?.badge_timing || 'event_start',
+      voucher_timing: config?.voucher_timing || 'event_start',
+      certificate_timing: config?.certificate_timing || 'event_start',
+      results,
+      removed,
+      revoked,
+    };
   });
 }
 

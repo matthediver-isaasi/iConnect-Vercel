@@ -23,6 +23,7 @@ test('configuration round-trips defaults, overrides, exclusions and stored times
     enabled: true,
     badge_timing: 'event_start',
     voucher_timing: 'event_start',
+    certificate_timing: 'event_start',
     default: { voucher_value: 100, voucher_expiry: '2027-01-31', badge_id: 'b1', certificate_template_id: 'c1' },
     overrides: {
       s1: { voucher_value: 50, voucher_expiry: '2027-02-01', badge_id: 'b2', certificate_template_id: 'c2' },
@@ -53,6 +54,16 @@ test('all nine timing combinations and legacy end aliases round-trip independent
     assert.equal(form.voucher_timing, 'event_end');
   }
   assert.equal(configToFormState({ enabled: true, badge_timing: 'on_assignment' }).voucher_timing, 'event_start');
+});
+
+test('empty config defaults all three timings to event_start and preserves certificate_timing round-trip', () => {
+  assert.equal(configToFormState({ enabled: true }).certificate_timing, 'event_start');
+  for (const certificate_timing of ['on_assignment', 'event_start', 'event_end']) {
+    const saved = formStateToConfig(configToFormState({ enabled: true, certificate_timing }));
+    assert.equal(saved.certificate_timing, certificate_timing);
+  }
+  assert.equal(configToFormState({ enabled: true, certificate_timing: 'at_end' }).certificate_timing, 'event_end');
+  assert.equal(configToFormState({ enabled: true, badge_timing: 'on_assignment' }).certificate_timing, 'event_start');
 });
 
 test('disabled configuration persists as null and empty overrides are omitted', () => {

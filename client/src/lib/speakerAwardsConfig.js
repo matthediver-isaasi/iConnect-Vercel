@@ -3,10 +3,11 @@ import { SPEAKER_AWARD_TIMING, normalizeSpeakerAwardTiming } from '../../../shar
 export function emptySpeakerAwardConfig() {
   return {
     enabled: false,
-    // Older configurations did not contain badge_timing. Event start remains
-    // the deliberately backwards-compatible default.
+    // Older configurations did not contain badge_timing / certificate_timing.
+    // Event start remains the deliberately backwards-compatible default.
     badge_timing: "event_start",
     voucher_timing: "event_start",
+    certificate_timing: "event_start",
     default: { voucher_value: "", voucher_expiry: "", badge_id: null, certificate_template_id: null },
     overrides: {},
   };
@@ -40,6 +41,7 @@ export function configToFormState(raw) {
     enabled: raw.enabled === true,
     badge_timing: normalizeSpeakerBadgeTiming(raw.badge_timing),
     voucher_timing: normalizeSpeakerAwardTiming(raw.voucher_timing),
+    certificate_timing: normalizeSpeakerAwardTiming(raw.certificate_timing),
     default: {
       voucher_value: def.voucher_value != null ? String(def.voucher_value) : "",
       voucher_expiry: def.voucher_expiry ? String(def.voucher_expiry).slice(0, 10) : "",
@@ -75,6 +77,7 @@ export function formStateToConfig(state) {
     enabled: true,
     badge_timing: normalizeSpeakerBadgeTiming(state.badge_timing),
     voucher_timing: normalizeSpeakerAwardTiming(state.voucher_timing),
+    certificate_timing: normalizeSpeakerAwardTiming(state.certificate_timing),
     default: {
       voucher_value: num(state.default?.voucher_value),
       voucher_expiry: state.default?.voucher_expiry || null,
