@@ -251,13 +251,21 @@ export async function findSupersedingDeliveries(db, tenantId, eventId, eventEmai
   return superseded;
 }
 
-export async function loadEventEmailRecipients(db, tenantId, eventId, eventEmailId, { page = 1, pageSize = 25 } = {}) {
+export const RECIPIENT_STATUS_FILTERS = ['all', 'failed', 'delivered', 'awaiting', 'opened'];
+
+export async function loadEventEmailRecipients(db, tenantId, eventId, eventEmailId, { page = 1, pageSize = 25, status = 'all' } = {}) {
   const size = Math.min(Math.max(Number(pageSize) || 25, 1), 100);
   const current = Math.max(Number(page) || 1, 1);
+  const filter = RECIPIENT_STATUS_FILTERS.includes(status) ? status : 'all';
   const from = (current - 1) * size;
-  const { data, error, count } = await db.from('event_email_delivery')
+  let query = db.from('event_email_delivery')
     .select('id, recipient_email, email_type, booking_id, scheduled_email_id, send_source, status, failure_source, sent_at, delivered_at, first_opened_at, open_count, failed_at, failure_reason, temporary_failure_reason, created_at', { count: 'exact' })
-    .eq('tenant_id', tenantId).eq('event_id', eventId).eq('event_email_id', eventEmailId)
+    .eq('tenant_id', tenantId).eq('event_id', eventId).eq('event_email_id', eventEmailId);
+  if (filter === 'failed') query = query.eq('status', 'failed');
+  else if (filter === 'delivered') query = query.eq('status', 'delivered');
+  else if (filter === 'awaiting') query = query.eq('status', 'accepted');
+  else if (filter === 'opened') query = query.gt('open_count', 0);
+  const { data, error, count } = await query
     .order('created_at', { ascending: false }).order('id', { ascending: false })
     .range(from, from + size - 1);
   if (error) throw error;
@@ -265,6 +273,7 @@ export async function loadEventEmailRecipients(db, tenantId, eventId, eventEmail
   return {
     page: current,
     pageSize: size,
+    status: filter,
     total: count ?? null,
     recipients: (data || []).map(row => {
       const blocked = resendBlockReason(row) || (superseded.has(row.id) ? 'Already resent' : null);

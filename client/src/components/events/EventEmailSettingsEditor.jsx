@@ -232,6 +232,7 @@ export default function EventEmailSettingsEditor({
   const previewRequest = useRef(0);
   const deliveryStats = useEventEmailDeliveryStats(eventId, statsRefreshKey);
   const [recipientsEmail, setRecipientsEmail] = useState(null);
+  const [recipientsFilter, setRecipientsFilter] = useState("all");
   const currentEventId = useRef(eventId);
   currentEventId.current = eventId;
 
@@ -392,7 +393,15 @@ export default function EventEmailSettingsEditor({
             </div>
           </div>
 
-          <EventEmailDeliveryStatsRow email={email} eventId={eventId} statsState={deliveryStats} onShowRecipients={setRecipientsEmail} />
+          <EventEmailDeliveryStatsRow
+            email={email}
+            eventId={eventId}
+            statsState={deliveryStats}
+            onShowRecipients={(targetEmail, initialFilter = "all") => {
+              setRecipientsFilter(initialFilter);
+              setRecipientsEmail(targetEmail);
+            }}
+          />
           <fieldset className="my-3 p-3 border rounded-md bg-white space-y-2">
             <legend className="text-sm font-medium px-1">Ticket audience</legend>
             {["all", "selected"].map(mode => (
@@ -704,7 +713,13 @@ export default function EventEmailSettingsEditor({
         </div>
       ))}
 
-      <EventEmailRecipientsDialog eventId={eventId} email={recipientsEmail} onClose={() => setRecipientsEmail(null)} onResent={deliveryStats.reload} />
+      <EventEmailRecipientsDialog
+        eventId={eventId}
+        email={recipientsEmail}
+        initialStatusFilter={recipientsFilter}
+        onClose={() => setRecipientsEmail(null)}
+        onResent={deliveryStats.reload}
+      />
       <Dialog open={!!preview && preview.eventId === eventId} onOpenChange={(open) => { if (!open) { previewRequest.current++; setPreview(null); } }}>
         <DialogContent className="max-w-3xl max-h-[85vh] flex flex-col overflow-y-auto">
           <DialogHeader>

@@ -1,6 +1,6 @@
 import { supabase } from '../../_lib/database.js';
 import { getTenantContext, hasAdminAccess } from '../../_lib/tenantContext.js';
-import { loadEventEmailStats, loadEventEmailRecipients, isDeliveryId } from '../../_lib/eventEmailDelivery.js';
+import { loadEventEmailStats, loadEventEmailRecipients, isDeliveryId, RECIPIENT_STATUS_FILTERS } from '../../_lib/eventEmailDelivery.js';
 
 // Read-only delivery stats for an event's email setups. Never sends, resends
 // or re-queues anything.
@@ -8,9 +8,12 @@ export function createStatsHandler({ db = supabase, getContext = getTenantContex
   return async function handler(req, res) {
     if (!db) return res.status(500).json({ error: 'Database not configured' });
     if (req.method !== 'GET') return res.status(405).json({ error: 'Method not allowed' });
-    const { eventId, emailId, page, pageSize } = req.query || {};
+    const { eventId, emailId, page, pageSize, status } = req.query || {};
     if (!isDeliveryId(eventId)) return res.status(400).json({ error: 'Event ID is required' });
     if (emailId != null && !isDeliveryId(emailId)) return res.status(400).json({ error: 'Invalid email setting' });
+    if (status != null && status !== '' && !RECIPIENT_STATUS_FILTERS.includes(String(status))) {
+      return res.status(400).json({ error: 'Invalid status filter' });
+    }
 
     const ctx = await getContext(req);
     if (!ctx?.isAuthenticated) return res.status(401).json({ error: 'Authentication required' });
@@ -31,7 +34,11 @@ export function createStatsHandler({ db = supabase, getContext = getTenantContex
           .eq('id', emailId).eq('event_id', eventId).maybeSingle();
         if (error) throw error;
         if (!setting) return res.status(404).json({ error: 'Email setting not found' });
-        const list = await loadEventEmailRecipients(db, ctx.tenantId, eventId, emailId, { page, pageSize });
+        const list = await loadEventEmailRecipients(db, ctx.tenantId, eventId, emailId, {
+          page,
+          pageSize,
+          status: status ? String(status) : 'all',
+        });
         return res.status(200).json(list);
       }
 

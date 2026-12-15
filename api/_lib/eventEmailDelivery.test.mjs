@@ -236,6 +236,18 @@ test('stats endpoint is admin guarded, tenant scoped and read-only', async () =>
   assert.equal(list.body.recipients[0].resendable, false, 'row without a linked booking cannot be resent');
   const ledgerRead = calls.find(c => c.table === 'event_email_delivery');
   assert.deepEqual(ledgerRead.filters, { tenant_id: TENANT, event_id: EVENT, event_email_id: SETTING });
+
+  assert.equal((await run({ isAuthenticated: true, tenantId: TENANT }, { eventId: EVENT, emailId: SETTING, status: 'bogus' })).status, 400);
+  const failedList = await run({ isAuthenticated: true, tenantId: TENANT }, { eventId: EVENT, emailId: SETTING, page: '1', status: 'failed' });
+  assert.equal(failedList.status, 200);
+  assert.equal(failedList.body.status, 'failed');
+  const failedLedgerRead = [...calls].reverse().find(c => c.table === 'event_email_delivery' && c.filters.status === 'failed');
+  assert.ok(failedLedgerRead, 'status=failed applies eq(status, failed) to event_email_delivery');
+  const awaitingList = await run({ isAuthenticated: true, tenantId: TENANT }, { eventId: EVENT, emailId: SETTING, page: '1', status: 'awaiting' });
+  assert.equal(awaitingList.status, 200);
+  assert.equal(awaitingList.body.status, 'awaiting');
+  const awaitingLedgerRead = [...calls].reverse().find(c => c.table === 'event_email_delivery' && c.filters.status === 'accepted');
+  assert.ok(awaitingLedgerRead, 'status=awaiting applies eq(status, accepted) to event_email_delivery');
 });
 
 test('sendEmail tags event emails with a dedicated variable and opens-only tracking', async () => {

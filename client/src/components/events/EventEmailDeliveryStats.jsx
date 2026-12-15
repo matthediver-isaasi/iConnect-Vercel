@@ -129,8 +129,10 @@ export function EventEmailDeliveryStatsRow({ email, eventId, statsState, onShowR
       {" · "}<span data-testid={`text-email-delivered-${email.id}`}>{counts.delivered.toLocaleString()} delivered</span>
       {" · "}<span data-testid={`text-email-awaiting-${email.id}`}>{counts.awaiting.toLocaleString()} awaiting confirmation</span>
       {" · "}<span data-testid={`text-email-opened-${email.id}`}>{counts.opened.toLocaleString()} tracking-image recipients</span>
-      {" · "}<span data-testid={`text-email-failed-${email.id}`}>{counts.failed.toLocaleString()} failed</span>
-      {" · "}<button type="button" className="underline font-medium" onClick={() => onShowRecipients?.(email)} data-testid={`button-email-recipients-${email.id}`}>View recipients</button>
+      {" · "}{counts.failed > 0 && onShowRecipients
+        ? <button type="button" className="underline font-medium text-red-700" onClick={() => onShowRecipients(email, "failed")} data-testid={`text-email-failed-${email.id}`}>{counts.failed.toLocaleString()} failed</button>
+        : <span data-testid={`text-email-failed-${email.id}`}>{counts.failed.toLocaleString()} failed</span>}
+      {" · "}<button type="button" className="underline font-medium" onClick={() => onShowRecipients?.(email, "all")} data-testid={`button-email-recipients-${email.id}`}>View recipients</button>
     </p>
     <p className="text-slate-500">Sent means accepted by the provider, not confirmed delivery; provider-accepted emails without delivery confirmation are shown as awaiting confirmation. {OPENS_NOTE}</p>
     {trackingNote}
@@ -141,6 +143,14 @@ const PAGE_SIZE = 25;
 
 export const MAX_RESEND_SELECTION = 25;
 
+const RECIPIENT_FILTERS = [
+  { key: "all", label: "All", empty: "No tracked sends yet." },
+  { key: "failed", label: "Failures only", empty: "No failed or bounced sends." },
+  { key: "delivered", label: "Delivered", empty: "No delivered sends yet." },
+  { key: "awaiting", label: "Awaiting", empty: "No sends awaiting confirmation." },
+  { key: "opened", label: "Opened", empty: "No tracked opens yet." },
+];
+
 function statusLabel(r) {
   const label = STATUS_LABELS[r.status] || r.status;
   if (r.resent) return `${label} · resent`;
@@ -149,20 +159,32 @@ function statusLabel(r) {
 
 // Admin-only, explicit resend of failed / not-sent rows. Never triggered
 // automatically: the admin selects rows and confirms before anything is sent.
-export function EventEmailRecipientsDialog({ eventId, email, onClose, onResent }) {
+export function EventEmailRecipientsDialog({ eventId, email, initialStatusFilter = "all", onClose, onResent }) {
   const [page, setPage] = useState(1);
+  const [statusFilter, setStatusFilter] = useState(initialStatusFilter);
   const [state, setState] = useState({ loading: true, error: null, data: null });
   const [reloadKey, setReloadKey] = useState(0);
   const [selected, setSelected] = useState(() => new Set());
   const [confirming, setConfirming] = useState(false);
   const [resend, setResend] = useState({ running: false, error: null, summary: null });
   const request = useRef(0);
-  useEffect(() => { setPage(1); setSelected(new Set()); setResend({ running: false, error: null, summary: null }); }, [email?.id]);
+  useEffect(() => {
+    setPage(1);
+    setStatusFilter(initialStatusFilter || "all");
+    setSelected(new Set());
+    setResend({ running: false, error: null, summary: null });
+  }, [email?.id, initialStatusFilter]);
   useEffect(() => {
     if (!email || !eventId) return undefined;
     const id = ++request.current;
     setState(prev => ({ ...prev, loading: true, error: null }));
-    fetch(`/api/event-emails/${eventId}/stats?emailId=${encodeURIComponent(email.id)}&page=${page}&pageSize=${PAGE_SIZE}`, { credentials: "include" })
+    const params = new URLSearchParams({
+      emailId: email.id,
+      page: String(page),
+      pageSize: String(PAGE_SIZE),
+    });
+    if (statusFilter !== "all") params.set("status", statusFilter);
+    fetch(`/api/event-emails/${eventId}/stats?${params.toString()}`, { credentials: "include" })
       .then(async (response) => {
         const body = await response.json().catch(() => ({}));
         if (id !== request.current) return;
@@ -176,7 +198,7 @@ export function EventEmailRecipientsDialog({ eventId, email, onClose, onResent }
       })
       .catch((err) => { if (id === request.current) setState({ loading: false, error: err.message || "Network error", data: null }); });
     return () => { request.current++; };
-  }, [eventId, email, page, reloadKey]);
+  }, [eventId, email, page, statusFilter, reloadKey]);
 
   const recipients = state.data?.recipients || [];
   const resendableOnPage = recipients.filter(r => r.resendable);
@@ -218,18 +240,43 @@ export function EventEmailRecipientsDialog({ eventId, email, onClose, onResent }
 
   const total = state.data?.total ?? 0;
   const pages = Math.max(1, Math.ceil(total / PAGE_SIZE));
+  const activeFilterMeta = RECIPIENT_FILTERS.find(f => f.key === statusFilter) || RECIPIENT_FILTERS[0];
   const problems = (resend.summary?.results || []).filter(r => r.outcome !== "sent");
+  const handleFilterChange = (nextFilter) => {
+    if (nextFilter === statusFilter) return;
+    setStatusFilter(nextFilter);
+    setPage(1);
+    setSelected(new Set());
+  };
   return <Dialog open={Boolean(email)} onOpenChange={(open) => { if (!open && !resend.running) onClose(); }}>
     <DialogContent className="max-w-3xl max-h-[85vh] flex flex-col">
       <DialogHeader>
         <DialogTitle>Email recipients</DialogTitle>
         <DialogDescription>{email?.subject || "Untitled email"} — tracked sends, newest first. {OPENS_NOTE}</DialogDescription>
       </DialogHeader>
-      <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
-        <span className="text-slate-500" data-testid="text-resend-hint">Select bounced, failed or not-sent rows to resend. Delivered and awaiting rows cannot be resent.</span>
-        <Button type="button" size="sm" disabled={selected.size === 0 || resend.running} onClick={() => setConfirming(true)} data-testid="button-resend-selected">
-          {resend.running ? <><Loader2 className="h-4 w-4 mr-1 animate-spin" /> Resending…</> : `Resend to ${selected.size} selected`}
-        </Button>
+      <div className="space-y-2 text-sm">
+        <p className="text-slate-500" data-testid="text-resend-hint">Select bounced, failed or not-sent rows to resend. Delivered and awaiting rows cannot be resent.</p>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center gap-1" role="group" aria-label="Filter recipients by status" data-testid="recipient-status-filters">
+            {RECIPIENT_FILTERS.map((f) => (
+              <Button
+                key={f.key}
+                type="button"
+                size="sm"
+                variant={statusFilter === f.key ? "default" : "outline"}
+                aria-pressed={statusFilter === f.key}
+                disabled={resend.running}
+                onClick={() => handleFilterChange(f.key)}
+                data-testid={`button-filter-recipients-${f.key}`}
+              >
+                {f.label}
+              </Button>
+            ))}
+          </div>
+          <Button type="button" size="sm" disabled={selected.size === 0 || resend.running} onClick={() => setConfirming(true)} data-testid="button-resend-selected">
+            {resend.running ? <><Loader2 className="h-4 w-4 mr-1 animate-spin" /> Resending…</> : `Resend to ${selected.size} selected`}
+          </Button>
+        </div>
       </div>
       {resend.error && <p role="alert" className="text-sm text-red-600" data-testid="text-resend-error">{resend.error}</p>}
       {resend.summary && <div className="text-sm rounded border border-slate-200 p-2 space-y-1" data-testid="text-resend-summary">
@@ -241,7 +288,7 @@ export function EventEmailRecipientsDialog({ eventId, email, onClose, onResent }
       <div className="flex-1 overflow-y-auto" data-testid="event-email-recipients">
         {state.loading && <p className="text-sm text-slate-500 flex items-center gap-2 p-2"><Loader2 className="h-4 w-4 animate-spin" /> Loading recipients…</p>}
         {state.error && <p role="alert" className="text-sm text-red-600 p-2">{state.error}</p>}
-        {!state.loading && !state.error && recipients.length === 0 && <p className="text-sm text-slate-500 p-2">No tracked sends yet.</p>}
+        {!state.loading && !state.error && recipients.length === 0 && <p className="text-sm text-slate-500 p-2" data-testid="text-recipients-empty">{activeFilterMeta.empty}</p>}
         {!state.loading && !state.error && recipients.length > 0 && <table className="w-full text-sm">
           <thead><tr className="text-left text-xs text-slate-500 border-b">
             <th className="py-2 pr-2 w-8">
@@ -265,12 +312,16 @@ export function EventEmailRecipientsDialog({ eventId, email, onClose, onResent }
           </tr>)}</tbody>
         </table>}
       </div>
-      {pages > 1 && <div className="flex items-center justify-between pt-2 text-sm">
-        <span className="text-slate-500">Page {page} of {pages} · {total.toLocaleString()} sends{selected.size ? ` · ${selected.size} selected` : ""}</span>
-        <div className="flex gap-2">
+      {(pages > 1 || statusFilter !== "all" || selected.size > 0) && !state.loading && !state.error && <div className="flex items-center justify-between pt-2 text-sm">
+        <span className="text-slate-500" data-testid="text-recipients-summary">
+          Page {page} of {pages} · {total.toLocaleString()} {total === 1 ? "send" : "sends"}
+          {statusFilter !== "all" ? ` (${activeFilterMeta.label.toLowerCase()})` : ""}
+          {selected.size ? ` · ${selected.size} selected` : ""}
+        </span>
+        {pages > 1 && <div className="flex gap-2">
           <Button type="button" variant="outline" size="sm" disabled={page <= 1 || state.loading} onClick={() => setPage(p => p - 1)}>Previous</Button>
           <Button type="button" variant="outline" size="sm" disabled={page >= pages || state.loading} onClick={() => setPage(p => p + 1)}>Next</Button>
-        </div>
+        </div>}
       </div>}
       <AlertDialog open={confirming} onOpenChange={setConfirming}>
         <AlertDialogContent>
