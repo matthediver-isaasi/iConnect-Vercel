@@ -2,23 +2,32 @@
 # Do not broaden these patterns to runtime helpers or fixtures.
 api/**/*.test.mjs
 api/**/*.spec.mjs
+api/**/*.test.js
+api/**/*.spec.js
+api/**/*.fixture.*
+api/**/*.scenarios.*
+api/**/*.md
 api/public/formSubmissionCompatibility.helpers.mjs
 
-# Private NMC import workbooks and recovery evidence.
-attached_assets/BNMS_NMC_UUID_Customer_Number_Import_1792392028632.xlsx
-attached_assets/BNMS_NMC_UUID_Customer_Number_Import_2_1792475399471.xlsx
-private/bnms-nmc-customer-import/
+# Private NMC import workbooks, uploads, and recovery evidence.
+/attached_assets/
+/private/
+/exports/
 
 # Root-only offline evidence and agent working material.
-# Keep api/reports/, client/src/components/reports/ and all runtime assets.
+# Keep api/reports/, client/src/components/reports/, demo-seeds/ and all runtime assets.
 # Originals stay in Git/workspace; these are deployment exclusions only.
 /reports/
 /screenshots/
 /.agents/
+/deliverables/
+/tmp/
+/test-results/
+/replit.md
 
 # Private operational exports and retained audit evidence.
 /generated-artifacts/
-/.local/recovery/iconnect-mobile-release/
+/.local/
 
 # Raspberry Pi Print Hub: standalone service, never part of the web deploy.
 /print-hub/
@@ -28,6 +37,12 @@ private/bnms-nmc-customer-import/
 /docs/
 /guides/
 /tests/
-supabase/migrations/*.test.mjs
+/supabase/
+/schema/
+/migrations/
+/scripts/*
+!/scripts/check-node-runtime.mjs
+!/scripts/patch-cookieyes.mjs
+!/scripts/build-cookie-preview.mjs
 client/**/*.test.*
 shared/**/*.test.*
