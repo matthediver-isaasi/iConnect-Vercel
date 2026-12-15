@@ -745,11 +745,18 @@ function NormalPaymentOptions({
       toast.error(unifiedDiscovery.isError ? 'Invoice customer choices could not be checked. Reload checkout before continuing.' : 'Please wait while checkout availability is checked.');
       return false;
     }
-    if (!reservation?.active && unifiedBooking && isGuestCheckout && remainingBalance > 0
-      && ['invoicing_address_line1','invoicing_city','invoicing_postal_code','invoicing_country']
-        .some(key => !String(unifiedInvoiceSelection.address?.[key] || '').trim())) {
-      toast.error('Enter invoice address line 1, city, postcode and country before continuing.');
-      return false;
+    if (!reservation?.active && unifiedBooking && isGuestCheckout && remainingBalance > 0) {
+      const missingKey = ['invoicing_address_line1', 'invoicing_city', 'invoicing_postal_code', 'invoicing_country']
+        .find(key => !String(unifiedInvoiceSelection.address?.[key] || '').trim());
+      if (missingKey) {
+        toast.error('Enter billing address line 1, city, postcode and country before continuing.');
+        const field = typeof document !== 'undefined' ? document.getElementById(`unified-${missingKey}`) : null;
+        if (field) {
+          field.scrollIntoView?.({ behavior: 'smooth', block: 'center' });
+          field.focus?.();
+        }
+        return false;
+      }
     }
     if (!isOneOffEvent && !isComplexEvent) return true;
     const current = latestTicketGate.current;
@@ -3086,38 +3093,52 @@ function NormalPaymentOptions({
           onClick={reservation.retry}>Check registration again</Button>}
       </div>}
       {confirmationModal}
-      {renderAsCard ? (
-        <Card className="border-slate-200 shadow-lg sticky top-8">
-          <CardHeader className="border-b border-slate-200">
-            <CardTitle className="text-xl">{resolveTbcSummaryTitle(tbcBookingReplacement, totalCost)}</CardTitle>
-          </CardHeader>
-          <CardContent className="pt-6 space-y-6">
+      {(() => {
+        const unifiedBillingSection = !reservation?.active && unifiedBooking && remainingBalance > 0 ? (
+          <>
+            <UnifiedBookingCustomer
+              choices={unifiedDiscovery.data.choices}
+              guest={isGuestCheckout}
+              value={unifiedInvoiceSelection}
+              required={isGuestCheckout}
+              onChange={value => setUnifiedDraft({ scope: checkoutScope, value })}
+            />
+            {unifiedDiscovery.data?.incomplete && (
+              <p role="status" className="text-sm text-amber-800">
+                Some linked customers or saved addresses could not be verified. Billing yourself remains available.
+                Reload to retry; do not select a different customer unless you intend to bill them.
+              </p>
+            )}
+          </>
+        ) : null;
+        return renderAsCard ? (
+          <Card className="border-slate-200 shadow-lg sticky top-8">
+            <CardHeader className="border-b border-slate-200">
+              <CardTitle className="text-xl">{resolveTbcSummaryTitle(tbcBookingReplacement, totalCost)}</CardTitle>
+            </CardHeader>
+            <CardContent className="pt-6 space-y-6">
+              {showPurchaserFields && <fieldset disabled={Boolean(reservation?.purchaser)} aria-label={reservation?.purchaser ? 'Original purchaser, read only' : 'Purchaser details'}>
+                <PurchaserIdentityFields optionalOrganization={unifiedBooking || reservation?.owned} value={purchaserInfo} onChange={setPurchaserInfo} eventId={event.id} eventKind={isComplexEvent ? "complex" : "simple"} />
+              </fieldset>}
+              {purchaseIdentityError && <p role="alert" className="text-sm text-amber-700">{purchaseIdentityError}</p>}
+              {unifiedBillingSection}
+              {mainContent}
+            </CardContent>
+          </Card>
+        ) : (
+          <div className="space-y-6">
             {showPurchaserFields && <fieldset disabled={Boolean(reservation?.purchaser)} aria-label={reservation?.purchaser ? 'Original purchaser, read only' : 'Purchaser details'}>
               <PurchaserIdentityFields optionalOrganization={unifiedBooking || reservation?.owned} value={purchaserInfo} onChange={setPurchaserInfo} eventId={event.id} eventKind={isComplexEvent ? "complex" : "simple"} />
             </fieldset>}
             {purchaseIdentityError && <p role="alert" className="text-sm text-amber-700">{purchaseIdentityError}</p>}
+            {unifiedBillingSection}
             {mainContent}
-          </CardContent>
-        </Card>
-      ) : (
-        <div className="space-y-6">
-          {showPurchaserFields && <fieldset disabled={Boolean(reservation?.purchaser)} aria-label={reservation?.purchaser ? 'Original purchaser, read only' : 'Purchaser details'}>
-            <PurchaserIdentityFields optionalOrganization={unifiedBooking || reservation?.owned} value={purchaserInfo} onChange={setPurchaserInfo} eventId={event.id} eventKind={isComplexEvent ? "complex" : "simple"} />
-          </fieldset>}
-          {purchaseIdentityError && <p role="alert" className="text-sm text-amber-700">{purchaseIdentityError}</p>}
-          {mainContent}
-        </div>
-      )}
+          </div>
+        );
+      })()}
 
       {/* Stripe Payment Drawer */}
-      {!reservation?.active && unifiedBooking && remainingBalance > 0 && <UnifiedBookingCustomer
-        choices={unifiedDiscovery.data.choices} guest={isGuestCheckout} value={unifiedInvoiceSelection}
-        required={isGuestCheckout} onChange={value => setUnifiedDraft({ scope: checkoutScope, value })} />}
       {!reservation?.active && invoiceAddress.step}
-      {!reservation?.active && unifiedBooking && unifiedDiscovery.data?.incomplete && <p role="status" className="text-sm text-amber-800">
-        Some linked customers or saved addresses could not be verified. Billing yourself remains available.
-        Reload to retry; do not select a different customer unless you intend to bill them.
-      </p>}
       <Sheet open={showStripeModal} onOpenChange={setShowStripeModal}>
         <SheetContent side="right" className="w-full sm:max-w-md flex flex-col h-full">
           <SheetHeader className="flex-shrink-0 mb-6">
