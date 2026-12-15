@@ -189,7 +189,7 @@ function createDatabase() {
           rows[table] ||= [];
           if (operation.type === 'insert') {
             const inserted = {
-              id: operation.value.id || `${table}-${nextId++}`,
+              id: operation.value.id || `00000000-0000-4000-8000-${String(nextId++).padStart(12, '0')}`,
               internal_event_type: null,
               ...operation.value,
             };
@@ -243,6 +243,7 @@ async function invoke(path, fixture, request) {
 
 const collectionPath = 'api/entities/[entity]/index.js';
 const recordPath = 'api/entities/[entity]/[id].js';
+const OWNER_ID = '99999999-9999-4999-8999-999999999999';
 // Exercise the real record handler and anonymiser, with only infrastructure
 // replaced. Lowercase aliases must never fall through to generic hard deletion.
 for (const entity of ['Member', 'member', 'MEMBER', 'Organization', 'organization', 'ORGANIZATION']) {
@@ -250,14 +251,14 @@ for (const entity of ['Member', 'member', 'MEMBER', 'Organization', 'organizatio
     const db = createDatabase();
     const isMember = entity.toLowerCase() === 'member';
     const table = isMember ? 'member' : 'organization';
-    db.rows[table] = [{ id: 'owner', tenant_id: 'tenant-a', is_primary: false }];
+    db.rows[table] = [{ id: OWNER_ID, tenant_id: 'tenant-a', is_primary: false }];
     db.rows.membership_billing_agreements = [{
       id: 'agreement', tenant_id: 'tenant-a', status: 'active', provider: 'stripe',
-      [isMember ? 'member_id' : 'organization_id']: 'owner',
+      [isMember ? 'member_id' : 'organization_id']: OWNER_ID,
     }];
     const before = structuredClone(db.rows);
     const res = await invoke(recordPath, { db, tenantContext: adminContext, groups: [] }, {
-      method: 'DELETE', query: { entity, id: 'owner' },
+      method: 'DELETE', query: { entity, id: OWNER_ID },
     });
     assert.equal(res.statusCode, 409, JSON.stringify(res.body));
     assert.equal(res.body.code, 'RECURRING_BILLING_UNRESOLVED');

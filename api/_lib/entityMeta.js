@@ -12,6 +12,7 @@ import { findPublishedArticleBySlug } from './articleSlugLookup.js';
 import { projectCanvasDesignForGuest } from '../../shared/canvasMemberOnly.js';
 import { isPublicLibraryResource } from './publicResourceProjection.js';
 import { fetchCategoriesWithAccess, computeHiddenSubcategories, isResourceHiddenByCategories } from './resourceCategoryAccess.js';
+import { isValidUuid } from '../../shared/uuid.js';
 
 function stripHtml(html) {
   if (!html) return '';
@@ -84,6 +85,7 @@ function getQueryParam(search, key) {
 
 async function resolveEvent(tenantId, { id, slug }) {
   if (!supabase || (!id && !slug)) return null;
+  if (!slug && !isValidUuid(id)) return null;
   let q = supabase
     .from('event')
     .select('id, title, slug, summary, description, image_url, start_date, location, status, tenant_id, seo_title, seo_description, og_image_url')
@@ -241,6 +243,7 @@ async function resolveNews(tenantId, slug) {
 
 async function resolveComplexEvent(tenantId, { id, slug }) {
   if (!supabase || (!id && !slug)) return null;
+  if (!slug && !isValidUuid(id)) return null;
   let q = supabase
     .from('complex_event')
     .select('id, title, slug, summary, description, image_url, start_date, location, status, seo_title, seo_description, og_image_url')
@@ -267,7 +270,7 @@ async function resolveComplexEvent(tenantId, { id, slug }) {
 }
 
 async function resolveJob(tenantId, id) {
-  if (!supabase || !id) return null;
+  if (!supabase || !isValidUuid(id)) return null;
   const { data } = await supabase
     .from('job_posting')
     .select('id, title, description, company_name, company_logo_url, location, salary_range, job_type, status')
@@ -293,6 +296,7 @@ async function resolveJob(tenantId, id) {
 
 async function resolveForumThread(tenantId, { id, slug }) {
   if (!supabase || (!id && !slug)) return null;
+  if (!slug && !isValidUuid(id)) return null;
   let q = supabase
     .from('forum_thread')
     .select('id, title, slug, post_count, view_count, is_hidden, tenant_id')
@@ -327,9 +331,7 @@ async function resolveForumThread(tenantId, { id, slug }) {
 }
 
 export async function resolveResource(tenantId, identifier, now, db = supabase) {
-  if (!db || !identifier) return null;
-  const isUUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(identifier);
-  if (!isUUID) return null;
+  if (!db || !isValidUuid(identifier)) return null;
   let q = db
     .from('resource')
     .select('id, title, description, image_url, status, author_name, resource_type, seo_title, seo_description, og_image_url, release_date, member_group_id, linked_events, subcategories')
@@ -375,7 +377,7 @@ async function resolveDynamicDirectory(tenantId, slug) {
 }
 
 async function resolveGallery(tenantId, id) {
-  if (!supabase || !id) return null;
+  if (!supabase || !isValidUuid(id)) return null;
   const { data: gallery } = await supabase
     .from('gallery')
     .select('id, title, description, is_public, cover_photo_id')
@@ -433,7 +435,7 @@ async function resolveCampaign(tenantId, slug) {
 }
 
 async function resolveMember(tenantId, id) {
-  if (!supabase || !id) return null;
+  if (!supabase || !isValidUuid(id)) return null;
   const { data } = await supabase
     .from('member')
     .select('id, first_name, last_name, handle, profile_image_url, job_title, biography, show_in_directory')

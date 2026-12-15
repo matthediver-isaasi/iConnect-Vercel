@@ -14,6 +14,7 @@ import { normalizeEventDisplayMode } from '../../shared/eventDisplayMode.js';
 import { filterViewerTickets } from '../../shared/ticketAudienceProjection.js';
 import { loadPrivateTicketViewer } from '../_lib/privateTicketAccess.js';
 import { isPrivateTicket } from '../../shared/ticketAudience.js';
+import { isValidUuid } from '../../shared/uuid.js';
 
 export default async function handler(req, res) {
   res.setHeader('Cache-Control', 'private, no-store');
@@ -105,6 +106,9 @@ export default async function handler(req, res) {
     if (eventSlug) {
       query = query.eq('slug', eventSlug.toLowerCase().trim());
     } else {
+      if (!isValidUuid(eventId)) {
+        return res.status(404).json({ error: 'Event not found' });
+      }
       query = query.eq('id', eventId);
     }
 

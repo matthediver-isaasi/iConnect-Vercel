@@ -1,4 +1,5 @@
 import { projectSimpleEventCapacity } from '../../_lib/simpleEventCapacity.js';
+import { isValidUuid } from '../../../shared/uuid.js';
 import { rejectGenericBiographyHelperWrite } from '../../_lib/biographyHelperEntityBoundary.js';
 import { isOwnBookingHistoryRead, scopeOwnBookingHistory } from '../../_lib/ownBookingHistory.js';
 import { validateBundleConfiguration, resolveFormBundle, bundlePayableAmount, FormBundleError } from '../../_lib/formBundles.js';
@@ -989,6 +990,9 @@ export default async function handler(req, res) {
               : filterMemberId?.eq ? filterMemberId.eq 
               : null;
             if (resolvedMemberId) {
+              if (!isValidUuid(resolvedMemberId)) {
+                return wantsCount ? res.json({ data: [], count: 0 }) : res.json([]);
+              }
               query = query.eq('member_id', resolvedMemberId);
             } else if (tenantCtx.memberId) {
               query = query.eq('member_id', tenantCtx.memberId);
@@ -1046,6 +1050,9 @@ export default async function handler(req, res) {
             }
             
             if (requestedOrgId) {
+              if (!isValidUuid(requestedOrgId)) {
+                return wantsCount ? res.json({ data: [], count: 0 }) : res.json([]);
+              }
               // Single org filter - validate it belongs to the tenant
               const { data: org, error: orgError } = await supabase
                 .from('organization')
@@ -1062,12 +1069,16 @@ export default async function handler(req, res) {
               console.log(`[Entity GET] ${entity} - using specific org filter: ${requestedOrgId}`);
               query = query.eq('organization_id', requestedOrgId);
             } else if (requestedOrgIds && requestedOrgIds.length > 0) {
+              const uuidOrgIds = requestedOrgIds.filter(isValidUuid);
+              if (uuidOrgIds.length === 0) {
+                return wantsCount ? res.json({ data: [], count: 0 }) : res.json([]);
+              }
               // Multiple org IDs filter - validate all belong to the tenant
               const { data: validOrgs, error: orgsError } = await supabase
                 .from('organization')
                 .select('id')
                 .eq('tenant_id', tenantCtx.effectiveTenantId)
-                .in('id', requestedOrgIds);
+                .in('id', uuidOrgIds);
               
               if (orgsError) {
                 console.error(`[Entity GET] ${entity} - error validating orgs:`, orgsError);

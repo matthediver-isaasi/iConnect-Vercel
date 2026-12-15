@@ -5,6 +5,7 @@ import {
   hasAdminAccess,
 } from '../../../_lib/tenantContext.js';
 import { selectCurrentMemberMandate } from '../../../_lib/memberGocardlessMandate.js';
+import { isValidUuid } from '../../../../shared/uuid.js';
 
 export default async function handler(req, res) {
   if (req.method !== 'GET') return res.status(405).json({ error: 'Method not allowed' });
@@ -24,6 +25,9 @@ export default async function handler(req, res) {
     }
 
     const { memberId } = req.query;
+    if (!isValidUuid(memberId)) {
+      return res.status(404).json({ error: 'Member not found' });
+    }
     const { data: member, error: memberError } = await supabase
       .from('member')
       .select('id, tenant_id')

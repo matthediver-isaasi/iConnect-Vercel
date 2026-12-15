@@ -25,6 +25,7 @@ import { setMemberContentCacheHeaders } from '../_lib/canvasMemberOnly.js';
 import { crawlerRichText } from '../_lib/crawlerRichText.js';
 import { isPublicLibraryResource } from '../_lib/publicResourceProjection.js';
 import { fetchCategoriesWithAccess, computeHiddenSubcategories, isResourceHiddenByCategories } from '../_lib/resourceCategoryAccess.js';
+import { isValidUuid } from '../../shared/uuid.js';
 
 function escapeHtml(str) {
   if (!str) return '';
@@ -142,6 +143,10 @@ function getBaseUrl(req, tenant) {
 }
 
 async function renderEventPage(supabaseClient, tenant, slug, eventId, baseUrl) {
+  if (!slug && (!eventId || !isValidUuid(eventId))) {
+    return null;
+  }
+
   let query = supabaseClient
     .from('event')
     .select('id, title, slug, description, summary, start_date, end_date, location, image_url, status')
@@ -325,7 +330,7 @@ async function renderNewsPage(supabaseClient, tenant, newsSlug, baseUrl) {
 }
 
 async function renderJobPage(supabaseClient, tenant, jobId, baseUrl) {
-  if (!jobId) return null;
+  if (!jobId || !isValidUuid(jobId)) return null;
 
   const { data: job } = await supabaseClient
     .from('job_posting')

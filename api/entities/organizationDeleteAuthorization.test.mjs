@@ -138,7 +138,7 @@ async function invoke({ organization, tenantId = 'tenant-a', admin = true, metho
   const { response, res } = responseRecorder();
   await handler({
     method,
-    query: { entity, id: organization?.id || 'org-a' },
+    query: { entity, id: organization?.id || '88888888-8888-4888-8888-888888888888' },
     body,
     headers: {},
   }, res);
@@ -149,7 +149,7 @@ test('ordinary organisation updates reject explicit blank names before any write
   for (const entity of ['Organization', 'organization', 'Organi-zation', 'organi_zation']) {
     for (const method of ['PATCH']) {
       for (const name of ['', ' \t\n', null]) {
-        const organization = { id: 'org-a', tenant_id: 'tenant-a', name: 'Existing Hospital' };
+        const organization = { id: '88888888-8888-4888-8888-888888888888', tenant_id: 'tenant-a', name: 'Existing Hospital' };
         const { response, db } = await invoke({ organization, method, entity, body: { name, address: 'New address' } });
         assert.equal(response.statusCode, 400);
         assert.equal(response.body.error, 'Organisation name is required');
@@ -162,7 +162,7 @@ test('ordinary organisation updates reject explicit blank names before any write
 
 test('ordinary address-only updates preserve a populated organisation name', async () => {
   for (const method of ['PATCH']) {
-    const organization = { id: 'org-a', tenant_id: 'tenant-a', name: 'Existing Hospital' };
+    const organization = { id: '88888888-8888-4888-8888-888888888888', tenant_id: 'tenant-a', name: 'Existing Hospital' };
     const { response, db } = await invoke({ organization, method, body: { address: 'New address' } });
     assert.equal(response.statusCode, 200);
     const write = db.mutations.find(entry => entry.table === 'organization');
@@ -174,7 +174,7 @@ test('ordinary address-only updates preserve a populated organisation name', asy
 
 test('organization DELETE allows an admin to delete a tenant-owned non-primary organization', async () => {
   const result = await invoke({
-    organization: { id: 'org-a', tenant_id: 'tenant-a', is_primary: false, name: 'Branch' },
+    organization: { id: '88888888-8888-4888-8888-888888888888', tenant_id: 'tenant-a', is_primary: false, name: 'Branch' },
   });
   assert.equal(result.response.statusCode, 200);
   assert.equal(result.response.body.success, true);
@@ -184,7 +184,7 @@ test('organization DELETE allows an admin to delete a tenant-owned non-primary o
 
 test('organization DELETE denies a primary organization', async () => {
   const result = await invoke({
-    organization: { id: 'org-a', tenant_id: 'tenant-a', is_primary: true, name: 'Primary' },
+    organization: { id: '88888888-8888-4888-8888-888888888888', tenant_id: 'tenant-a', is_primary: true, name: 'Primary' },
   });
   assert.equal(result.response.statusCode, 403);
   assert.equal(result.response.body.error, 'Cannot delete primary organization');
@@ -193,7 +193,7 @@ test('organization DELETE denies a primary organization', async () => {
 
 test('organization DELETE hides a cross-tenant organization', async () => {
   const result = await invoke({
-    organization: { id: 'org-a', tenant_id: 'tenant-b', is_primary: false, name: 'Other' },
+    organization: { id: '88888888-8888-4888-8888-888888888888', tenant_id: 'tenant-b', is_primary: false, name: 'Other' },
   });
   assert.equal(result.response.statusCode, 404);
   assert.equal(result.response.body.error, 'Not found or access denied');
@@ -202,7 +202,7 @@ test('organization DELETE hides a cross-tenant organization', async () => {
 
 test('organization DELETE denies a non-admin before database access', async () => {
   const result = await invoke({
-    organization: { id: 'org-a', tenant_id: 'tenant-a', is_primary: false, name: 'Branch' },
+    organization: { id: '88888888-8888-4888-8888-888888888888', tenant_id: 'tenant-a', is_primary: false, name: 'Branch' },
     admin: false,
   });
   assert.equal(result.response.statusCode, 403);

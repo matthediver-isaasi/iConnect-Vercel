@@ -2,6 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import handler from './[entity]/[id].js';
 
+const FORM_ID = '66666666-6666-4666-8666-666666666666';
+
 test('real endpoint archives/restores with admin and tenant checks without deleting history', async () => {
   for (const [authenticated, admin, archive, expected] of [
     [false, true, true, 401], [true, false, true, 403],
@@ -12,12 +14,12 @@ test('real endpoint archives/restores with admin and tenant checks without delet
       update(value) { calls.push(['update', value]); return q; },
       eq(key, value) { calls.push(['eq', key, value]); return q; },
       select() { return q; },
-      async maybeSingle() { return { data: { id: 'ordinary', is_active: false } }; },
+      async maybeSingle() { return { data: { id: FORM_ID, is_active: false } }; },
     };
     let status = 200;
     const response = { status(code) { status = code; return this; }, json(data) { return data; } };
     await handler({
-      method: 'PATCH', query: { entity: 'Form', id: 'ordinary' }, headers: {},
+      method: 'PATCH', query: { entity: 'Form', id: FORM_ID }, headers: {},
       body: { archived_at: archive ? '2026-09-29T12:00:00Z' : null },
     }, response, {
       supabase: { from(table) { assert.equal(table, 'form'); return q; } },

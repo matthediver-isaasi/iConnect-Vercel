@@ -9,6 +9,7 @@ const TENANT_ID = 'ff2df806-b321-4254-b651-3af11fccf1db';
 const LEGACY_DELETED_ROLE_ID = 'c8e4f12f-6ac3-4be7-9222-1f20bf0e4f8a';
 const FULL_ROLE_ID = '437be10c-ad04-4a99-8ae7-40af8f18cf6b';
 const LMIC_ROLE_ID = 'e37d7cdd-ec31-4bcd-82f1-520fcb00249f';
+const DESTINATION_FORM_ID = '55555555-5555-4555-8555-555555555555';
 const SOURCE_FIELD_ID = 'field_1786367685995';
 
 async function loadHandler(entryPoint) {
@@ -83,7 +84,8 @@ async function loadHandler(entryPoint) {
       setup(builder) {
         builder.onResolve({ filter: /.*/ }, args => {
           if (args.importer !== absoluteEntry || !directImports.has(args.path)
-              || args.path.endsWith('/formMemberRoleAssignment.js')) return undefined;
+              || args.path.endsWith('/formMemberRoleAssignment.js')
+              || args.path.endsWith('/uuid.js')) return undefined;
           return { path: args.path, namespace: 'form-role-fixture' };
         });
         builder.onLoad({ filter: /.*/, namespace: 'form-role-fixture' }, args => {
@@ -222,7 +224,7 @@ function database({
       }
       const selected = (rows[table] || []).filter(row => predicates.every(predicate => predicate(row)));
       if (write?.action === 'insert') {
-        const saved = { id: 'destination-form', ...write.value };
+        const saved = { id: DESTINATION_FORM_ID, ...write.value };
         writes.push({ table, action: 'insert', value: structuredClone(write.value) });
         rows[table] ||= [];
         rows[table].push(saved);
@@ -281,7 +283,7 @@ async function update(body, db, tenantContext = context()) {
   const res = response();
   await updateHandler({
     method: 'PATCH',
-    query: { entity: 'Form', id: 'destination-form' },
+    query: { entity: 'Form', id: DESTINATION_FORM_ID },
     body,
     headers: {},
   }, res);
@@ -351,7 +353,7 @@ test('Form.create rejects foreign and deleted role references before insert', as
 test('Form.update field-only writes validate persisted pipelines against the effective tenant', async () => {
   const db = database({
     forms: [{
-      id: 'destination-form',
+      id: DESTINATION_FORM_ID,
       tenant_id: TENANT_ID,
       fields: destinationFields(),
       entity_pipelines: destinationPipelines(),
@@ -382,7 +384,7 @@ test('Form.update field-only writes validate persisted pipelines against the eff
 test('Form.update accepts from_field configuration with an inert deleted legacy role_id', async () => {
   const db = database({
     forms: [{
-      id: 'destination-form',
+      id: DESTINATION_FORM_ID,
       tenant_id: TENANT_ID,
       fields: destinationFields(),
       entity_pipelines: destinationPipelines(),
@@ -413,7 +415,7 @@ test('Form create/update role lookup failures fail closed without writes', async
   await t.test('update', async () => {
     const db = database({
       forms: [{
-        id: 'destination-form',
+        id: DESTINATION_FORM_ID,
         tenant_id: TENANT_ID,
         fields: destinationFields(),
         entity_pipelines: destinationPipelines(),
@@ -456,7 +458,7 @@ test('Form create and update accept boolean apply_on_update and reject non-boole
   await t.test('update accepts apply_on_update: true and rejects non-boolean values', async () => {
     const db = database({
       forms: [{
-        id: 'destination-form',
+        id: DESTINATION_FORM_ID,
         tenant_id: TENANT_ID,
         fields: destinationFields(),
         entity_pipelines: destinationPipelines(),
@@ -469,7 +471,7 @@ test('Form create and update accept boolean apply_on_update and reject non-boole
 
     const badDb = database({
       forms: [{
-        id: 'destination-form',
+        id: DESTINATION_FORM_ID,
         tenant_id: TENANT_ID,
         fields: destinationFields(),
         entity_pipelines: destinationPipelines(),

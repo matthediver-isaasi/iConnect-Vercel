@@ -69,7 +69,7 @@ async function invoke({ context = {}, excluded = [], roleError = false, roleMiss
   const rows = {
     role: roleMissing ? [] : [{ id: 'fixture-role', tenant_id: 'fixture-tenant', excluded_features: excluded }],
     form: [{ id: 'fixture-form', tenant_id: 'fixture-tenant', form_type: formType }],
-    form_submission: [{ id: 'fixture-submission', tenant_id: submissionTenant, form_id: 'fixture-form' }],
+    form_submission: [{ id: '77777777-7777-4777-8777-777777777777', tenant_id: submissionTenant, form_id: 'fixture-form' }],
     role_access_item: [],
   };
   const db = {
@@ -96,7 +96,7 @@ async function invoke({ context = {}, excluded = [], roleError = false, roleMiss
   };
   globalThis[slot] = db;
   const response = { statusCode: 200, body: null };
-  await handler({ method: 'DELETE', query: { entity, id: 'fixture-submission' }, headers: {} }, {
+  await handler({ method: 'DELETE', query: { entity, id: '77777777-7777-4777-8777-777777777777' }, headers: {} }, {
     status(code) { response.statusCode = code; return this; },
     json(body) { response.body = body; return body; },
   }, { supabase: db, getTenantContext: async () => ctx });
@@ -142,14 +142,14 @@ test('real DELETE allows submission managers and tenant dashboard users', async 
     assert.equal(result.statusCode, 200);
     assert.equal(result.body.success, true);
     assert.equal(result.writes.length, 1);
-    assert.deepEqual(result.writes[0].ids, ['fixture-submission']);
+    assert.deepEqual(result.writes[0].ids, ['77777777-7777-4777-8777-777777777777']);
   }
 });
 
 test('authorized managers can delete surveys, but not cross-tenant submissions', async () => {
   const survey = await invoke({ formType: 'survey' });
   assert.equal(survey.statusCode, 200);
-  assert.deepEqual(survey.writes[0].ids, ['fixture-submission']);
+  assert.deepEqual(survey.writes[0].ids, ['77777777-7777-4777-8777-777777777777']);
   for (const [options, status] of [
     [{ submissionTenant: 'other-tenant' }, 404],
     [{ formType: 'survey', submissionTenant: 'other-tenant' }, 404],

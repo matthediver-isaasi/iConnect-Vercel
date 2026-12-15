@@ -2,6 +2,7 @@ import { createClient } from '@supabase/supabase-js';
 import { redactInvoicingAddress } from '../../../shared/invoicingAddress.js';
 import { resolveTenantFromRequest } from '../../_lib/tenantResolver.js';
 import { resolveTenantOrganisationGroupId } from '../../_lib/formOrganisationGroups.js';
+import { isValidUuid } from '../../../shared/uuid.js';
 
 export default async function handler(req, res) {
   if (req.method !== 'GET') {
@@ -61,6 +62,10 @@ export default async function handler(req, res) {
     
     if (!tenantId) {
       return res.status(400).json({ error: 'Invalid tenant context' });
+    }
+
+    if (!isValidUuid(id)) {
+      return res.status(404).json({ error: 'Organisation not found' });
     }
 
     // Fetch organization - use select(*) and filter sensitive fields after

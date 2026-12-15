@@ -1,6 +1,7 @@
 import { useParams, Link, useNavigate, useSearchParams } from "react-router-dom";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { base44 } from "@/api/base44Client";
+import { isValidUuid } from "../../../shared/uuid.js";
 import { useState, useEffect, useMemo } from "react";
 import { supabase } from "@/api/supabaseClient";
 import { Loader2, ArrowLeft, User, Pencil, Save, X, Building2, Mail, Smartphone, PhoneCall, Briefcase, Shield, CalendarDays, LogIn, Users, Globe, ClipboardList, FolderTree, Trophy, Award, StickyNote, Plus, Search, MessageSquare, Trash2, ChevronLeft, ChevronRight, Key, Copy, Check, UserCheck, LayoutGrid, ChevronDown, ChevronUp, ExternalLink, AlertTriangle, Wallet, Settings2, Tag, Lock, ClipboardCheck, Eye, GitMerge, GraduationCap } from "lucide-react";
@@ -174,6 +175,7 @@ function MemberDetailCountryMultiSelect({ fieldId, selectedValues, availableCoun
 
 export default function MemberDetail() {
   const { id } = useParams();
+  const hasValidId = isValidUuid(id);
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const { isAdmin, isAccessReady, isFeatureExcluded, memberInfo } = useMemberAccess();
@@ -182,7 +184,7 @@ export default function MemberDetail() {
   const { formatDate } = useDateFormat();
   const relatedRecords = useRelatedRecordDefinitions({
     context: { kind: "member", recordId: id },
-    enabled: isAccessReady && !!id,
+    enabled: isAccessReady && hasValidId,
   });
   const relationshipTabs = useMemo(() => memberRelationshipTabs(relatedRecords.panels), [relatedRecords.panels]);
 
@@ -359,15 +361,16 @@ export default function MemberDetail() {
   };
 
   // Data queries
-  const { data: member, isLoading: memberLoading } = useQuery({
+  const { data: member, isLoading: memberLoading, isError: memberError } = useQuery({
     queryKey: ['member-detail', id],
-    enabled: isAccessReady && !!id,
+    enabled: isAccessReady && hasValidId,
+    retry: (failureCount, err) => err?.status !== 404 && failureCount < 2,
     queryFn: () => base44.entities.Member.get(id)
   });
 
   const { data: gocardlessMandate = null } = useQuery({
     queryKey: ['member-gocardless-mandate', id],
-    enabled: isAccessReady && !!id,
+    enabled: isAccessReady && hasValidId,
     queryFn: async () => {
       const response = await fetch(`/api/admin/members/${id}/gocardless-mandate`, {
         credentials: 'include'
@@ -382,7 +385,7 @@ export default function MemberDetail() {
   useZohoInboundUpdateNotifier({
     entityType: 'member',
     entityId: id,
-    enabled: !!id && isAccessReady,
+    enabled: hasValidId && isAccessReady,
     queryKeysToInvalidate: [
       ['member-detail', id],
       ['member-pref-values', id],
@@ -392,13 +395,13 @@ export default function MemberDetail() {
 
   const { data: organizations = EMPTY_QUERY_LIST } = useQuery({
     queryKey: ['organizations-for-member-detail'],
-    enabled: isAccessReady,
+    enabled: isAccessReady && hasValidId,
     queryFn: () => listOrganizationsForAdmin('name')
   });
 
   const { data: orgGroups = EMPTY_QUERY_LIST } = useQuery({
     queryKey: ['org-groups-for-member-detail'],
-    enabled: isAccessReady,
+    enabled: isAccessReady && hasValidId,
     queryFn: async () => {
       try {
         return await base44.entities.OrganizationGroup.list({ sort: { name: 'asc' } });
@@ -410,16 +413,16 @@ export default function MemberDetail() {
 
   const { data: roles = EMPTY_QUERY_LIST } = useQuery({
     queryKey: ['roles-for-member-detail'],
-    enabled: isAccessReady,
+    enabled: isAccessReady && hasValidId,
     queryFn: () => base44.entities.Role.list()
   });
 
-  const { layoutConfig, isLoading: isLayoutLoading, saveLayout, isSaving: isLayoutSaving } = useMemberDetailLayout({ enabled: isAccessReady });
-  const { rulesConfig, saveRules, isSaving: isRulesSaving } = useMemberFieldVisibilityRules({ enabled: isAccessReady });
+  const { layoutConfig, isLoading: isLayoutLoading, saveLayout, isSaving: isLayoutSaving } = useMemberDetailLayout({ enabled: isAccessReady && hasValidId });
+  const { rulesConfig, saveRules, isSaving: isRulesSaving } = useMemberFieldVisibilityRules({ enabled: isAccessReady && hasValidId });
 
   const { data: memberCustomFields = EMPTY_QUERY_LIST } = useQuery({
     queryKey: ['member-custom-fields-for-detail'],
-    enabled: isAccessReady,
+    enabled: isAccessReady && hasValidId,
     queryFn: async () => {
       try {
         const fields = await base44.entities.PreferenceField.list({
@@ -443,7 +446,7 @@ export default function MemberDetail() {
 
   const { data: memberPrefValues = EMPTY_QUERY_LIST } = useQuery({
     queryKey: ['member-pref-values', id],
-    enabled: !!id && isAccessReady,
+    enabled: hasValidId && isAccessReady,
     queryFn: async () => {
       try {
         const values = await base44.entities.MemberPreferenceValue.list({
@@ -459,7 +462,7 @@ export default function MemberDetail() {
   // Linked organisation: custom field defs, the org record, and its preference values.
   const { data: orgCustomFields = EMPTY_QUERY_LIST } = useQuery({
     queryKey: ['org-custom-fields-for-member-detail'],
-    enabled: isAccessReady,
+    enabled: isAccessReady && hasValidId,
     queryFn: async () => {
       try {
         const fields = await base44.entities.PreferenceField.list({
@@ -532,7 +535,7 @@ export default function MemberDetail() {
 
   const { data: memberCategorySelections = EMPTY_QUERY_LIST, isLoading: selectionsLoading } = useQuery({
     queryKey: ['member-resource-categories', id],
-    enabled: !!id && activeTab === 'categories',
+    enabled: hasValidId && activeTab === 'categories',
     queryFn: async () => {
       try {
         const response = await fetch(`/api/members/${id}/categories`, {
@@ -549,7 +552,7 @@ export default function MemberDetail() {
   // Notes query
   const { data: memberNotes = EMPTY_QUERY_LIST, isLoading: notesLoading } = useQuery({
     queryKey: ['member-notes', id],
-    enabled: !!id && activeTab === 'notes',
+    enabled: hasValidId && activeTab === 'notes',
     queryFn: async () => {
       const res = await fetch(`/api/admin/members/${id}/notes`, {
         credentials: 'include'
@@ -624,7 +627,7 @@ export default function MemberDetail() {
 
   const deletionBilling = useQuery({
     queryKey: ['member-deletion-billing', id],
-    enabled: !!id && showDeleteDialog,
+    enabled: hasValidId && showDeleteDialog,
     staleTime: 0,
     retry: false,
     queryFn: async () => {
@@ -654,14 +657,14 @@ export default function MemberDetail() {
 
   const { data: communicationPreferenceData, isLoading: communicationCategoriesLoading } = useQuery({
     queryKey: ["admin-member-communication-preferences", id],
-    enabled: !!id && (activeTab === 'communications' || activeTab === 'overview'),
+    enabled: hasValidId && (activeTab === 'communications' || activeTab === 'overview'),
     queryFn: () => fetchAdminMemberCommunicationPreferences(id),
   });
   const availableCommCategories = communicationPreferenceData?.categories || EMPTY_QUERY_LIST;
 
   const { data: memberFormSubmissions = EMPTY_QUERY_LIST, isLoading: formSubmissionsLoading, isError: formSubmissionsError, refetch: refetchFormSubmissions } = useQuery({
     queryKey: ['member-form-submissions', id, member?.email],
-    enabled: !!id && !!member && activeTab === 'forms',
+    enabled: hasValidId && !!member && activeTab === 'forms',
     queryFn: async () => {
       const memberEmail = (member?.email || '').trim().toLowerCase();
       const [byEmail, byCreatedMember] = await Promise.all([
@@ -1595,7 +1598,28 @@ export default function MemberDetail() {
     );
   };
 
-  if (memberLoading || !member) {
+  if (!hasValidId || (isAccessReady && !memberLoading && (memberError || !member))) {
+    return (
+      <div className="p-6" data-testid="member-not-found">
+        <div className="max-w-lg mx-auto my-16 text-center space-y-4">
+          <h1 className="text-xl font-semibold text-slate-900">
+            {memberLabel} not found
+          </h1>
+          <p className="text-sm text-slate-600">
+            The {memberLabel.toLowerCase()} you are looking for does not exist or may have been removed.
+          </p>
+          <Link to={listPath} data-testid="link-back-to-members">
+            <Button variant="outline">
+              <ArrowLeft className="w-4 h-4 mr-2" />
+              Back to {memberLabel}s
+            </Button>
+          </Link>
+        </div>
+      </div>
+    );
+  }
+
+  if (!isAccessReady || memberLoading) {
     return (
       <div className="flex items-center justify-center h-96">
         <Loader2 className="w-8 h-8 animate-spin text-blue-600" />

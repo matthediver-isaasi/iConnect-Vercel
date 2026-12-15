@@ -180,6 +180,7 @@ test('actual generic EmailCampaign PATCH/PUT cannot edit archived content or cle
       };
       const handler = await route('../entities/[entity]/[id].js', {
         GROUP_FIELDS_KEY: 'org_directory_group_fields',
+        isValidUuid: (value) => typeof value === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value),
         supabase: db, guardArchivedCampaignWrite,
         getTenantContext: async () => admin,
         getEntityTenantScope: () => 'tenant', TENANT_SCOPE: { GLOBAL: 'global' },
@@ -196,11 +197,12 @@ test('actual generic EmailCampaign PATCH/PUT cannot edit archived content or cle
         authorizeGenericCommunicationPreferenceAccess: async () => null,
         hasAdminAccess: async () => true,
       });
+      const campaignId = '22222222-2222-4222-8222-222222222222';
       const res = response();
-      await handler({ method, query: { entity: 'EmailCampaign', id: 'campaign' }, body: payload }, res);
+      await handler({ method, query: { entity: 'EmailCampaign', id: campaignId }, body: payload }, res);
       assert.equal(res.statusCode, 409);
       assert.equal(res.body.code, 'CAMPAIGN_ARCHIVED');
-      assert.deepEqual(filters, [['id', 'campaign'], ['tenant_id', 'tenant-a']]);
+      assert.deepEqual(filters, [['id', campaignId], ['tenant_id', 'tenant-a']]);
     }
   }
 });

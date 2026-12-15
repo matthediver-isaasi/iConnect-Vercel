@@ -9,6 +9,7 @@ import { normalizeEventDisplayMode } from '../../shared/eventDisplayMode.js';
 import { filterViewerTickets } from '../../shared/ticketAudienceProjection.js';
 import { loadPrivateTicketViewer } from '../_lib/privateTicketAccess.js';
 import { normalizeValidDays } from '../../shared/complexTicketSessionScope.js';
+import { isValidUuid } from '../../shared/uuid.js';
 
 
 export default async function handler(req, res) {
@@ -55,6 +56,9 @@ export default async function handler(req, res) {
       .in('status', ['published', 'tbc', 'draft']);
 
     if (id) {
+      if (!isValidUuid(id)) {
+        return res.status(404).json({ error: 'Event not found' });
+      }
       query = query.eq('id', id);
     } else {
       query = query.eq('slug', slug);

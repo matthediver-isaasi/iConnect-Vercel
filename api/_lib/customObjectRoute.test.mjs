@@ -717,13 +717,14 @@ test('existing generic routes dispatch core relationship discovery, rows, picker
   };
   const resourceHandler = createCustomObjectRouteHandler('resource', dependencies);
   const itemHandler = createCustomObjectRouteHandler('item', dependencies);
+  const memberRecordId = '11111111-1111-4111-8111-111111111111';
   const requests = [
-    { handler: resourceHandler, request: { method: 'GET', query: { objectId: 'core', resource: 'relationship-definitions', kind: 'member', recordId: 'member-1' } } },
-    { handler: resourceHandler, request: { method: 'GET', query: { objectId: 'core', resource: 'relationships', kind: 'member', recordId: 'member-1', definitionId: 'definition-1' } } },
-    { handler: resourceHandler, request: { method: 'GET', query: { objectId: 'core', resource: 'entity-picker', kind: 'member', recordId: 'member-1', definitionId: 'definition-1' } } },
-    { handler: resourceHandler, request: { method: 'POST', query: { objectId: 'core', resource: 'relationships', kind: 'member', recordId: 'member-1' }, body: { related_record_id: 'record-1' } } },
-    { handler: itemHandler, request: { method: 'PATCH', query: { objectId: 'core', resource: 'relationships', resourceId: 'edge-1', kind: 'member', recordId: 'member-1' }, body: { field_values: { active: true } } } },
-    { handler: itemHandler, request: { method: 'DELETE', query: { objectId: 'core', resource: 'relationships', resourceId: 'edge-1', kind: 'member', recordId: 'member-1' } } },
+    { handler: resourceHandler, request: { method: 'GET', query: { objectId: 'core', resource: 'relationship-definitions', kind: 'member', recordId: memberRecordId } } },
+    { handler: resourceHandler, request: { method: 'GET', query: { objectId: 'core', resource: 'relationships', kind: 'member', recordId: memberRecordId, definitionId: 'definition-1' } } },
+    { handler: resourceHandler, request: { method: 'GET', query: { objectId: 'core', resource: 'entity-picker', kind: 'member', recordId: memberRecordId, definitionId: 'definition-1' } } },
+    { handler: resourceHandler, request: { method: 'POST', query: { objectId: 'core', resource: 'relationships', kind: 'member', recordId: memberRecordId }, body: { related_record_id: 'record-1' } } },
+    { handler: itemHandler, request: { method: 'PATCH', query: { objectId: 'core', resource: 'relationships', resourceId: 'edge-1', kind: 'member', recordId: memberRecordId }, body: { field_values: { active: true } } } },
+    { handler: itemHandler, request: { method: 'DELETE', query: { objectId: 'core', resource: 'relationships', resourceId: 'edge-1', kind: 'member', recordId: memberRecordId } } },
   ];
   for (const { handler, request } of requests) {
     const res = response();
@@ -731,12 +732,12 @@ test('existing generic routes dispatch core relationship discovery, rows, picker
     assert.ok([200, 201].includes(res.statusCode));
   }
   assert.deepEqual(calls, [
-    ['definitions', 'member', 'member-1'],
-    ['rows', 'member', 'member-1', 'definition-1'],
-    ['picker', 'member', 'member-1', 'definition-1'],
-    ['create', 'member', 'member-1', 'record-1'],
-    ['update', 'member', 'member-1', 'edge-1', { active: true }],
-    ['archive', 'member', 'member-1', 'edge-1'],
+    ['definitions', 'member', memberRecordId],
+    ['rows', 'member', memberRecordId, 'definition-1'],
+    ['picker', 'member', memberRecordId, 'definition-1'],
+    ['create', 'member', memberRecordId, 'record-1'],
+    ['update', 'member', memberRecordId, 'edge-1', { active: true }],
+    ['archive', 'member', memberRecordId, 'edge-1'],
   ]);
 });
 

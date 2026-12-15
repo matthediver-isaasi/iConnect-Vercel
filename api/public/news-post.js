@@ -1,5 +1,6 @@
 import { createClient } from '@supabase/supabase-js';
 import { resolveTenantFromRequest } from '../_lib/tenantResolver.js';
+import { isValidUuid } from '../../shared/uuid.js';
 
 export default async function handler(req, res) {
   res.setHeader('Access-Control-Allow-Origin', '*');
@@ -36,6 +37,10 @@ export default async function handler(req, res) {
 
     if (!tenant) {
       return res.status(404).json({ error: 'Tenant not found' });
+    }
+
+    if (newsId && !isValidUuid(newsId)) {
+      return res.status(404).json({ error: 'News post not found' });
     }
 
     const now = new Date().toISOString();

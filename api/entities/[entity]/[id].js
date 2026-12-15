@@ -307,6 +307,7 @@ const getTableName = (entity) => entityTableByNormalizedName.get(normalizeEntity
 
 import { organizationNameError } from '../../../shared/organizationNameValidation.js';
 import { guardArchivedCampaignWrite } from '../../_lib/campaignLifecycle.js';
+import { isValidUuid } from '../../../shared/uuid.js';
 
 export default async function handler(req, res, dependencies = {}) {
   const requestNow = Date.now();
@@ -342,6 +343,12 @@ export default async function handler(req, res, dependencies = {}) {
 
   if (!isCustomObjectStorageEntity(entityNorm) && !entityTableByNormalizedName.has(entityNorm)) {
     return res.status(404).json({ error: 'Unsupported entity' });
+  }
+
+  if (!isValidUuid(id)) {
+    return req.method === 'GET'
+      ? res.status(404).json({ error: 'Not found' })
+      : res.status(400).json({ error: 'Invalid record ID' });
   }
 
   const tableName = getTableName(entity);

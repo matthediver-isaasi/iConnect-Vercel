@@ -1,5 +1,6 @@
 import { useRealtimeSubscription } from '@/hooks/useRealtimeSubscription';
 import { showZohoInboundUpdateToast } from '@/lib/zohoCrmSyncToast';
+import { isValidUuid } from '../../../shared/uuid.js';
 
 /**
  * Subscribe to inbound Zoho CRM updates for a single record (organization or member)
@@ -18,7 +19,8 @@ export function useZohoInboundUpdateNotifier({
   queryKeysToInvalidate = [],
   enabled = true
 } = {}) {
-  const subscriptionEnabled = !!enabled && !!entityType && !!entityId;
+  const hasValidEntityId = isValidUuid(entityId);
+  const subscriptionEnabled = !!enabled && !!entityType && hasValidEntityId;
 
   return useRealtimeSubscription(
     'zoho_crm_sync_log',
@@ -26,7 +28,7 @@ export function useZohoInboundUpdateNotifier({
     {
       enabled: subscriptionEnabled,
       event: 'INSERT',
-      filter: entityId ? `entity_id=eq.${entityId}` : null,
+      filter: hasValidEntityId ? `entity_id=eq.${entityId}` : null,
       predicate: (payload) => {
         const row = payload?.new;
         if (!row) return false;

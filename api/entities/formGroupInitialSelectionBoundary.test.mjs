@@ -22,34 +22,37 @@ async function loadHandler(entryPoint) {
     directImports.set(specifier, [directImports.get(specifier), clause].filter(Boolean).join(','));
   }
   function dependencyFixture(clause) {
+    const seen = new Set();
     return clause.replace(/[{}]/g, '').split(',').map(value => value.trim()).filter(Boolean)
       .map(entry => {
-        const [imported, local = imported] = entry.split(/\s+as\s+/);
+        const [imported] = entry.split(/\s+as\s+/);
+        if (seen.has(imported)) return '';
+        seen.add(imported);
         if (['StructuredActionContractError', 'FormRelationshipError', 'MemberDepartmentError'].includes(imported)) {
-          return `export class ${local} extends Error {}`;
+          return `export class ${imported} extends Error {}`;
         }
-        if (imported === 'PROTECTED_DEPARTMENT_TENANT_ID') return `export const ${local} = 'protected-tenant';`;
-        if (imported === 'PROTECTED_FORM_HELPER_MESSAGE') return `export const ${local} = 'Protected form';`;
-        if (imported === 'FORM_NOT_LISTED_LABELS_KEY') return `export const ${local} = '__labels';`;
+        if (imported === 'PROTECTED_DEPARTMENT_TENANT_ID') return `export const ${imported} = 'protected-tenant';`;
+        if (imported === 'PROTECTED_FORM_HELPER_MESSAGE') return `export const ${imported} = 'Protected form';`;
+        if (imported === 'FORM_NOT_LISTED_LABELS_KEY') return `export const ${imported} = '__labels';`;
         if (imported.startsWith('strip') || imported.startsWith('normalizeMemberOnly')) {
-          return `export const ${local} = (...args) => args.at(-1);`;
+          return `export const ${imported} = (...args) => args.at(-1);`;
         }
-        if (imported === 'constrainGenericCommitmentMutation') return `export const ${local} = (_table, query) => query;`;
-        if (imported === 'gatePublicTicketMemberPolicy') return `export const ${local} = async (_entity, body) => body;`;
-        if (imported === 'validateStructuredActionsContract') return `export const ${local} = actions => actions;`;
-        if (['validateFormWidthPayload', 'validateEventDisplayModePayload'].includes(imported)) {
-          return `export const ${local} = () => null;`;
+        if (imported === 'constrainGenericCommitmentMutation') return `export const ${imported} = (_table, query) => query;`;
+        if (imported === 'gatePublicTicketMemberPolicy') return `export const ${imported} = async (_entity, body) => body;`;
+        if (imported === 'validateStructuredActionsContract') return `export const ${imported} = actions => actions;`;
+        if (['validateFormWidthPayload', 'validateEventDisplayModePayload', 'validateCategoryEmailPolicy'].includes(imported)) {
+          return `export const ${imported} = () => null;`;
         }
-        if (imported === 'validateFormMutationAccessSave') return `export const ${local} = () => ({ ok: true });`;
-        if (imported === 'validateSurveyCompletionUpdate') return `export const ${local} = async () => [];`;
+        if (imported === 'validateFormMutationAccessSave') return `export const ${imported} = () => ({ ok: true });`;
+        if (imported === 'validateSurveyCompletionUpdate') return `export const ${imported} = async () => [];`;
         if (['validateFormStripeAddressMappingConfig', 'validateFormRowSourceConfiguration',
           'validateFormMemberRoleAssignments', 'authorizeAnswerDrivenMemberRoleWrite'].includes(imported)) {
-          return `export const ${local} = async () => ({ ok: true });`;
+          return `export const ${imported} = async () => ({ ok: true });`;
         }
-        if (imported === 'resolveTrustedSchemaCapabilities') return `export const ${local} = async () => ({});`;
-        if (imported === 'authorizeGenericCommunicationPreferenceAccess') return `export const ${local} = async () => null;`;
-        if (/^(is|has|reject|rulesUse)/.test(imported)) return `export const ${local} = () => false;`;
-        return `export const ${local} = async () => undefined;`;
+        if (imported === 'resolveTrustedSchemaCapabilities') return `export const ${imported} = async () => ({});`;
+        if (imported === 'authorizeGenericCommunicationPreferenceAccess') return `export const ${imported} = async () => null;`;
+        if (/^(is|has|reject|rulesUse)/.test(imported) || imported === 'guardGenericSessionCategories') return `export const ${imported} = () => false;`;
+        return `export const ${imported} = async () => undefined;`;
       }).join('\n');
   }
   const result = await build({
@@ -60,7 +63,8 @@ async function loadHandler(entryPoint) {
         builder.onResolve({ filter: /.*/ }, args => {
           if (args.importer !== absoluteEntry || !directImports.has(args.path)
             || args.path.endsWith('/formGroupInitialSelection.js')
-            || args.path.endsWith('/formMutationContract.js')) return undefined;
+            || args.path.endsWith('/formMutationContract.js')
+            || args.path.endsWith('/uuid.js')) return undefined;
           return { path: args.path, namespace: 'group-selection-fixture' };
         });
         builder.onLoad({ filter: /.*/, namespace: 'group-selection-fixture' }, args => {

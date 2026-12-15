@@ -4,6 +4,7 @@ import { CustomObjectHttpError, createCustomObjectService } from './customObject
 import { resolveTrustedSchemaCapabilities } from './customObjectSchemaAccess.js';
 import { createReportSharingManager } from './customObjectReportSharing.js';
 import { getTenantTrustedBaseUrl } from './publicBaseUrl.js';
+import { isValidUuid } from '../../shared/uuid.js';
 
 function schemaAccessRequired(level, resource, method) {
   if (resource === 'report-sharing') return 'manage';
@@ -105,16 +106,20 @@ export function createCustomObjectRouteHandler(level, dependencies = {}) {
           data = req.method === 'GET' ? await sharing.get(objectId, req.query.report_id) : await sharing.change(objectId, req.body);
         }
         else if (objectId === 'core' && resource === 'relationship-definitions' && req.method === 'GET') {
+          if (req.query.recordId && !isValidUuid(req.query.recordId)) throw new CustomObjectHttpError(400, 'Invalid recordId');
           data = await service.listCoreRelationshipDefinitions(req.query.kind, req.query.recordId);
         } else if (objectId === 'core' && resource === 'relationship-panel-preference' && req.method === 'GET') {
           data = await service.getRelationshipPanelPreference(req.query);
         } else if (objectId === 'core' && resource === 'relationship-panel-preference' && req.method === 'PATCH') {
           data = await service.saveRelationshipPanelPreference(req.query, req.body);
         } else if (objectId === 'core' && resource === 'relationships' && req.method === 'GET') {
+          if (req.query.recordId && !isValidUuid(req.query.recordId)) throw new CustomObjectHttpError(400, 'Invalid recordId');
           data = await service.listCoreRelationships(req.query.kind, req.query.recordId, req.query);
         } else if (objectId === 'core' && resource === 'entity-picker' && req.method === 'GET') {
+          if (req.query.recordId && !isValidUuid(req.query.recordId)) throw new CustomObjectHttpError(400, 'Invalid recordId');
           data = await service.coreEntityPicker(req.query.kind, req.query.recordId, req.query);
         } else if (objectId === 'core' && resource === 'relationships' && req.method === 'POST') {
+          if (req.query.recordId && !isValidUuid(req.query.recordId)) throw new CustomObjectHttpError(400, 'Invalid recordId');
           data = await service.createCoreRelationship(req.query.kind, req.query.recordId, req.body);
         } else if (resource === 'fields' && req.method === 'GET') data = await service.listFields(objectId, req.query);
         else if (resource === 'fields' && req.method === 'POST') data = await service.createField(objectId, req.body);
@@ -154,8 +159,10 @@ export function createCustomObjectRouteHandler(level, dependencies = {}) {
         else return methodNotAllowed(res, ['GET', 'POST', 'PUT']);
       } else if (level === 'item') {
         if (objectId === 'core' && resource === 'relationships' && req.method === 'PATCH') {
+          if (req.query.recordId && !isValidUuid(req.query.recordId)) throw new CustomObjectHttpError(400, 'Invalid recordId');
           data = await service.updateCoreRelationship(req.query.kind, req.query.recordId, resourceId, req.body);
         } else if (objectId === 'core' && resource === 'relationships' && req.method === 'DELETE') {
+          if (req.query.recordId && !isValidUuid(req.query.recordId)) throw new CustomObjectHttpError(400, 'Invalid recordId');
           data = await service.archiveCoreRelationship(req.query.kind, req.query.recordId, resourceId);
         } else if (resource === 'fields' && req.method === 'PATCH') data = await service.updateField(objectId, resourceId, req.body);
         else if (resource === 'fields' && req.method === 'DELETE') data = await service.updateField(objectId, resourceId, req.body, true);
