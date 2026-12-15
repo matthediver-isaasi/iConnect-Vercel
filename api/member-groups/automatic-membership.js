@@ -29,6 +29,9 @@ import { getTenantContext, hasAdminAccess } from '../_lib/tenantContext.js';
 import {
   validateAutomaticMembershipSettings,
   fetchAllowedCustomFieldIdsByScope,
+  fetchAllowedEventsForAutomaticMembership,
+  fetchTenantEventCatalogForAutomaticMembership,
+  hasEventRegistrationCondition,
   buildFieldMeta,
   roleExistsInGroup,
   buildAutomaticMembershipReconciliationBatch,
@@ -213,9 +216,13 @@ async function handlePreview(req, res, tenantCtx, groupId, config, allowedCustom
   const groupRoles = (config && Array.isArray(config.roles)) ? config.roles : (effectiveConfig.roles || []);
 
   const roleCheck = (role) => roleExistsInGroup(role, groupRoles);
+  const allowedEvents = hasEventRegistrationCondition(effectiveConfig.automatic_membership_filter_groups)
+    ? await fetchAllowedEventsForAutomaticMembership(supabase, tenantCtx.tenantId)
+    : null;
   const validation = await validateAutomaticMembershipSettings(effectiveConfig, {
     allowedCustomFieldIdsByScope,
     fieldMeta,
+    allowedEvents,
     roleExists: roleCheck,
   });
 
@@ -266,9 +273,13 @@ async function handleReconcile(req, res, tenantCtx, groupId, allowedCustomFieldI
   }
 
   const roleCheck = (role) => roleExistsInGroup(role, group.roles || []);
+  const allowedEvents = hasEventRegistrationCondition(group.automatic_membership_filter_groups)
+    ? await fetchAllowedEventsForAutomaticMembership(supabase, tenantCtx.tenantId)
+    : null;
   const validation = await validateAutomaticMembershipSettings(group, {
     allowedCustomFieldIdsByScope,
     fieldMeta,
+    allowedEvents,
     roleExists: roleCheck,
   });
   if (!validation.ok) {
@@ -423,6 +434,8 @@ async function buildFieldCatalog(tenantId) {
   orgCustomFields.forEach(f => { f.label = labelMap.get(f.key) || f.key; });
   orgGroupCustomFields.forEach(f => { f.label = labelMap.get(f.key) || f.key; });
 
+  const eventCatalog = await fetchTenantEventCatalogForAutomaticMembership(supabase, tenantId);
+
   return {
     member: {
       core: CORE_MEMBER_FIELDS.map(f => ({ ...f, field_type: 'core', entity_scope: 'member' })),
@@ -436,6 +449,17 @@ async function buildFieldCatalog(tenantId) {
       core: [{ key: 'name', label: 'Organisation Group Name', data_type: 'text',
         field_type: 'core', entity_scope: 'organization_group' }],
       custom: orgGroupCustomFields,
+    },
+    event_registration: {
+      core: [{
+        key: 'event_registration',
+        label: 'Registered for Event',
+        data_type: 'event_registration',
+        field_type: 'core',
+        entity_scope: 'event_registration',
+        events: eventCatalog,
+      }],
+      custom: [],
     },
   };
 }

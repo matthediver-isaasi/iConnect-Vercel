@@ -102,6 +102,8 @@ import { authorizeGenericCommunicationPreferenceAccess, validateCategoryEmailPol
 import {
   validateAutomaticMembershipSettings,
   fetchAllowedCustomFieldIdsByScope,
+  fetchAllowedEventsForAutomaticMembership,
+  hasEventRegistrationCondition,
   buildFieldMeta,
   roleExistsInGroup,
   authorizeAutomaticMembershipPolicyWrite,
@@ -2374,10 +2376,14 @@ export default async function handler(req, res, dependencies = {}) {
             const effectiveRow = { ...currentGroupRow, ...sanitizedBody };
             const scopeResult = await fetchAllowedCustomFieldIdsByScope(supabase, tenantCtx.tenantId);
             const fieldMeta = buildFieldMeta(scopeResult);
+            const allowedEvents = hasEventRegistrationCondition(effectiveRow.automatic_membership_filter_groups)
+              ? await fetchAllowedEventsForAutomaticMembership(supabase, tenantCtx.tenantId)
+              : null;
             const roleCheck = (role) => roleExistsInGroup(role, effectiveRow.roles || []);
             const amValidation = await validateAutomaticMembershipSettings(effectiveRow, {
               allowedCustomFieldIdsByScope: scopeResult,
               fieldMeta,
+              allowedEvents,
               roleExists: roleCheck,
             });
             if (!amValidation.ok) {

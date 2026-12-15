@@ -30,6 +30,8 @@ import { createClient } from '@supabase/supabase-js';
 import {
   validateAutomaticMembershipSettings,
   fetchAllowedCustomFieldIdsByScope,
+  fetchAllowedEventsForAutomaticMembership,
+  hasEventRegistrationCondition,
   buildFieldMeta,
   buildAutomaticMembershipReconciliationBatch,
   roleExistsInGroup,
@@ -232,9 +234,13 @@ async function processGroup(group) {
     const fieldMeta = buildFieldMeta(scopeResult);
 
     const roleCheck = (role) => roleExistsInGroup(role, group.roles || []);
+    const allowedEvents = hasEventRegistrationCondition(group.automatic_membership_filter_groups)
+      ? await fetchAllowedEventsForAutomaticMembership(supabase, tenantId)
+      : null;
     const validation = await validateAutomaticMembershipSettings(group, {
       allowedCustomFieldIdsByScope,
       fieldMeta,
+      allowedEvents,
       roleExists: roleCheck,
     });
 

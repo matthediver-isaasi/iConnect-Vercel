@@ -11,6 +11,9 @@ import {
   checkAllowMembersToLeave,
   roleExistsInGroup,
   fetchAllowedCustomFieldIdsByScope,
+  fetchAllowedEventsForAutomaticMembership,
+  fetchTenantEventCatalogForAutomaticMembership,
+  hasEventRegistrationCondition,
   buildFieldMeta,
   resolveCanonicalType,
   ALLOWED_CORE_MEMBER_KEYS,
@@ -1243,4 +1246,266 @@ test('group rules use primary organisation group else direct association, and pa
   assert.deepEqual(negative, ['wrong-primary'], 'Unassociated and foreign members must not satisfy negative rules');
   const combined = await query([name, { entity_scope: 'member', field_type: 'core', field_key: 'email', operator: 'equals', value: 'no-match' }]);
   assert.deepEqual(combined, []);
+});
+
+// ---------------------------------------------------------------------------
+// Event registration rules — validation, catalog, and query evaluation
+// ---------------------------------------------------------------------------
+
+test('event_registration validation enforces tenant ownership, event_type, value shape, and boolean require_attendance', async () => {
+  const tables = {
+    event: [
+      { id: 'ev-std-1', tenant_id: 't1', title: 'Standard Conf', start_date: '2026-05-01T09:00:00Z', is_online: true, attendance_tracking_enabled: true, attendance_provider: 'zoom', attendance_threshold_minutes: 15 },
+      { id: 'ev-std-foreign', tenant_id: 't2', title: 'Other Tenant', start_date: '2026-05-01T09:00:00Z', is_online: false, attendance_tracking_enabled: false, attendance_provider: null, attendance_threshold_minutes: 1 },
+    ],
+    complex_event: [
+      { id: 'ev-cpx-1', tenant_id: 't1', title: 'Complex Summit', start_date: '2026-06-01T09:00:00Z', is_online: false, attendance_tracking_enabled: false, attendance_provider: null, attendance_threshold_minutes: 1 },
+    ],
+  };
+  const db = createCappedSupabase(tables);
+  const allowedEvents = await fetchAllowedEventsForAutomaticMembership(db, 't1');
+  assert.deepEqual([...allowedEvents.standard], ['ev-std-1']);
+  assert.deepEqual([...allowedEvents.complex], ['ev-cpx-1']);
+
+  const catalog = await fetchTenantEventCatalogForAutomaticMembership(db, 't1');
+  assert.equal(catalog.length, 2);
+  assert.equal(catalog[0].event_id, 'ev-cpx-1');
+  assert.equal(catalog[0].attendance_policy.enabled, false);
+  assert.equal(catalog[1].event_id, 'ev-std-1');
+  assert.deepEqual(catalog[1].attendance_policy, {
+    enabled: true,
+    provider: 'zoom',
+    threshold_minutes: 15,
+    supported: true,
+  });
+
+  const validCond = {
+    entity_scope: 'event_registration',
+    field_type: 'core',
+    field_key: 'event_registration',
+    operator: 'registered_for',
+    value: [
+      { event_type: 'standard', event_id: 'ev-std-1' },
+      { event_type: 'complex', event_id: 'ev-cpx-1' },
+    ],
+    require_attendance: true,
+  };
+  assert.equal(hasEventRegistrationCondition([{ conditions: [validCond] }]), true);
+  assert.equal(resolveCanonicalType(validCond, {}), 'event_registration');
+  assert.equal(validateCondition(validCond, {}, {}, allowedEvents), null);
+  assert.equal(validateCondition({ ...validCond, require_attendance: false }, {}, {}, allowedEvents), null);
+  assert.equal(
+    (await validateAutomaticMembershipSettings({
+      automatic_membership_enabled: true,
+      automatic_membership_role: 'Member',
+      automatic_membership_filter_groups: [{ conditions: [validCond] }],
+    }, { allowedEvents, roleExists: async () => true })).ok,
+    true,
+  );
+
+  // Fail closed when allowedEvents omitted
+  assert.match(validateCondition(validCond, {}, {}), /does not exist or does not belong to this tenant/);
+  // Cross-tenant event rejected
+  assert.match(
+    validateCondition({ ...validCond, value: [{ event_type: 'standard', event_id: 'ev-std-foreign' }] }, {}, {}, allowedEvents),
+    /does not exist or does not belong to this tenant/,
+  );
+  // Mismatched event_type rejected
+  assert.match(
+    validateCondition({ ...validCond, value: [{ event_type: 'complex', event_id: 'ev-std-1' }] }, {}, {}, allowedEvents),
+    /does not exist or does not belong to this tenant/,
+  );
+  // Invalid event_type rejected
+  assert.match(
+    validateCondition({ ...validCond, value: [{ event_type: 'webinar', event_id: 'ev-std-1' }] }, {}, {}, allowedEvents),
+    /event_type must be/,
+  );
+  // Empty selection rejected
+  assert.match(validateCondition({ ...validCond, value: [] }, {}, {}, allowedEvents), /at least one selected event/);
+  // Non-boolean require_attendance rejected
+  assert.match(validateCondition({ ...validCond, require_attendance: 'yes' }, {}, {}, allowedEvents), /boolean/);
+  // Wrong operator rejected
+  assert.match(validateCondition({ ...validCond, operator: 'equals' }, {}, {}, allowedEvents), /operator/);
+  // Wrong field_type rejected
+  assert.match(validateCondition({ ...validCond, field_type: 'custom' }, {}, {}, allowedEvents), /field_type "core"/);
+});
+
+test('runFilterQuery event_registration matches confirmed attendees by email, excludes guests & purchasers, and enforces attendance evidence', async () => {
+  const tenantId = 't1';
+  const tables = {
+    member: [
+      { id: 'm-alice', tenant_id: tenantId, email: 'Alice@Example.test' },
+      { id: 'm-bob', tenant_id: tenantId, email: 'bob@example.test' },
+      { id: 'm-purchaser', tenant_id: tenantId, email: 'purchaser@example.test' },
+      { id: 'm-charlie', tenant_id: tenantId, email: 'charlie@example.test' },
+      { id: 'm-dana', tenant_id: tenantId, email: 'dana@example.test' },
+      { id: 'm-eve', tenant_id: tenantId, email: 'eve@example.test' },
+      { id: 'm-frank', tenant_id: tenantId, email: 'frank@example.test' },
+      { id: 'm-deleted', tenant_id: tenantId, email: 'deleted_99@deleted.local' },
+      { id: 'm-foreign', tenant_id: 't2', email: 'foreign@example.test' },
+    ],
+    booking: [
+      // Confirmed + valid QR check-in -> Alice
+      { id: 'b1', tenant_id: tenantId, event_id: 'ev-std', status: 'confirmed', member_id: 'm-alice', attendee_email: 'alice@example.test', checked_in_at: '2026-05-01T09:05:00Z', check_in_reversed_at: null },
+      // Confirmed, purchaser booked on behalf of Bob -> Bob (NOT m-purchaser!)
+      // Reversed QR check-in, then re-checked in later -> qualifies for attendance
+      { id: 'b2', tenant_id: tenantId, event_id: 'ev-std', status: 'confirmed', member_id: 'm-purchaser', attendee_email: 'bob@example.test', checked_in_at: '2026-05-01T09:20:00Z', check_in_reversed_at: '2026-05-01T09:10:00Z' },
+      // Confirmed, purchaser booked on behalf of non-member guest -> must match NOBODY
+      { id: 'b3', tenant_id: tenantId, event_id: 'ev-std', status: 'confirmed', member_id: 'm-purchaser', attendee_email: 'guest@external.test', checked_in_at: '2026-05-01T09:05:00Z', check_in_reversed_at: null },
+      // Confirmed, reversed QR check-in (no online attendance) -> Charlie matches reg-only, NOT attendance-required
+      { id: 'b4', tenant_id: tenantId, event_id: 'ev-std', status: 'confirmed', member_id: 'm-charlie', attendee_email: 'charlie@example.test', checked_in_at: '2026-05-01T09:05:00Z', check_in_reversed_at: '2026-05-01T09:15:00Z' },
+      // Confirmed, no QR, finalized Zoom attended on enabled target -> Dana matches both
+      { id: 'b5', tenant_id: tenantId, event_id: 'ev-std', status: 'confirmed', member_id: 'm-dana', attendee_email: 'dana@example.test', checked_in_at: null, check_in_reversed_at: null },
+      // Confirmed, no QR, Teams outcome below_threshold -> Eve matches reg-only, NOT attendance-required
+      { id: 'b6', tenant_id: tenantId, event_id: 'ev-std', status: 'confirmed', member_id: 'm-eve', attendee_email: 'eve@example.test', checked_in_at: null, check_in_reversed_at: null },
+      // Confirmed, no QR, Zoom attended on DISABLED target -> Frank matches reg-only, NOT attendance-required
+      { id: 'b7', tenant_id: tenantId, event_id: 'ev-std', status: 'confirmed', member_id: 'm-frank', attendee_email: 'frank@example.test', checked_in_at: null, check_in_reversed_at: null },
+      // Cancelled booking -> excluded always
+      { id: 'b8', tenant_id: tenantId, event_id: 'ev-std', status: 'cancelled', member_id: 'm-purchaser', attendee_email: 'purchaser@example.test', checked_in_at: '2026-05-01T09:05:00Z', check_in_reversed_at: null },
+      // Deleted member -> excluded always
+      { id: 'b9', tenant_id: tenantId, event_id: 'ev-std', status: 'confirmed', member_id: 'm-deleted', attendee_email: 'deleted_99@deleted.local', checked_in_at: '2026-05-01T09:05:00Z', check_in_reversed_at: null },
+      // Foreign tenant booking -> excluded always
+      { id: 'b10', tenant_id: 't2', event_id: 'ev-std', status: 'confirmed', member_id: 'm-foreign', attendee_email: 'foreign@example.test', checked_in_at: '2026-05-01T09:05:00Z', check_in_reversed_at: null },
+    ],
+    complex_event_booking: [
+      // Confirmed + valid complex session QR check-in -> Alice
+      { id: 'cb1', tenant_id: tenantId, event_id: 'ev-cpx', status: 'confirmed', member_id: 'm-alice', attendee_email: 'alice@example.test' },
+      // Confirmed + reversed session QR check-in only -> Bob matches reg-only, NOT attendance
+      { id: 'cb2', tenant_id: tenantId, event_id: 'ev-cpx', status: 'confirmed', member_id: 'm-bob', attendee_email: 'bob@example.test' },
+      // Confirmed + finalized Teams attended on enabled target -> Charlie matches both
+      { id: 'cb3', tenant_id: tenantId, event_id: 'ev-cpx', status: 'confirmed', member_id: 'm-charlie', attendee_email: 'charlie@example.test' },
+      // Confirmed + session check-in pointing to non-existent session -> Dana matches reg-only, NOT attendance
+      { id: 'cb4', tenant_id: tenantId, event_id: 'ev-cpx', status: 'confirmed', member_id: 'm-dana', attendee_email: 'dana@example.test' },
+    ],
+    complex_event_session: [
+      { id: 'sess-valid', tenant_id: tenantId, complex_event_id: 'ev-cpx' },
+      { id: 'sess-other-event', tenant_id: tenantId, complex_event_id: 'ev-cpx-other' },
+    ],
+    complex_event_session_checkin: [
+      { id: 'sc1', tenant_id: tenantId, complex_event_id: 'ev-cpx', booking_id: 'cb1', session_id: 'sess-valid', checked_in_at: '2026-06-01T10:00:00Z', check_in_reversed_at: null },
+      { id: 'sc2', tenant_id: tenantId, complex_event_id: 'ev-cpx', booking_id: 'cb2', session_id: 'sess-valid', checked_in_at: '2026-06-01T10:00:00Z', check_in_reversed_at: '2026-06-01T10:05:00Z' },
+      { id: 'sc3', tenant_id: tenantId, complex_event_id: 'ev-cpx', booking_id: 'cb4', session_id: 'sess-other-event', checked_in_at: '2026-06-01T10:00:00Z', check_in_reversed_at: null },
+    ],
+    attendance_target: [
+      { id: 'tgt-std-zoom', tenant_id: tenantId, event_id: 'ev-std', tracking_enabled: true },
+      { id: 'tgt-std-disabled', tenant_id: tenantId, event_id: 'ev-std', tracking_enabled: false },
+      { id: 'tgt-cpx-teams', tenant_id: tenantId, event_id: 'ev-cpx', tracking_enabled: true },
+    ],
+    attendance_current_outcome: [
+      { tenant_id: tenantId, provider: 'zoom', attendance_target_id: 'tgt-std-zoom', booking_type: 'booking', booking_id: 'b5', outcome_revision_id: 'rev-1', status: 'attended' },
+      { tenant_id: tenantId, provider: 'teams', attendance_target_id: 'tgt-std-zoom', booking_type: 'booking', booking_id: 'b6', outcome_revision_id: 'rev-2', status: 'below_threshold' },
+      { tenant_id: tenantId, provider: 'zoom', attendance_target_id: 'tgt-std-disabled', booking_type: 'booking', booking_id: 'b7', outcome_revision_id: 'rev-3', status: 'attended' },
+      { tenant_id: tenantId, provider: 'teams', attendance_target_id: 'tgt-cpx-teams', booking_type: 'complex_event_booking', booking_id: 'cb3', outcome_revision_id: 'rev-4', status: 'attended' },
+    ],
+  };
+
+  const db = createCappedSupabase(tables);
+
+  // Standard event — registration only
+  const stdRegOnly = await runFilterQuery({
+    supabase: db,
+    tenantId,
+    filterGroups: [{
+      conditions: [{
+        entity_scope: 'event_registration',
+        field_type: 'core',
+        field_key: 'event_registration',
+        operator: 'registered_for',
+        value: [{ event_type: 'standard', event_id: 'ev-std' }],
+        require_attendance: false,
+      }],
+    }],
+  });
+  assert.deepEqual(stdRegOnly, ['m-alice', 'm-bob', 'm-charlie', 'm-dana', 'm-eve', 'm-frank']);
+
+  // Standard event — attendance required
+  const stdAttended = await runFilterQuery({
+    supabase: db,
+    tenantId,
+    filterGroups: [{
+      conditions: [{
+        entity_scope: 'event_registration',
+        field_type: 'core',
+        field_key: 'event_registration',
+        operator: 'registered_for',
+        value: [{ event_type: 'standard', event_id: 'ev-std' }],
+        require_attendance: true,
+      }],
+    }],
+  });
+  assert.deepEqual(stdAttended, ['m-alice', 'm-bob', 'm-dana']);
+
+  // Complex event — registration only
+  const cpxRegOnly = await runFilterQuery({
+    supabase: db,
+    tenantId,
+    filterGroups: [{
+      conditions: [{
+        entity_scope: 'event_registration',
+        field_type: 'core',
+        field_key: 'event_registration',
+        operator: 'registered_for',
+        value: [{ event_type: 'complex', event_id: 'ev-cpx' }],
+        require_attendance: false,
+      }],
+    }],
+  });
+  assert.deepEqual(cpxRegOnly, ['m-alice', 'm-bob', 'm-charlie', 'm-dana']);
+
+  // Complex event — attendance required
+  const cpxAttended = await runFilterQuery({
+    supabase: db,
+    tenantId,
+    filterGroups: [{
+      conditions: [{
+        entity_scope: 'event_registration',
+        field_type: 'core',
+        field_key: 'event_registration',
+        operator: 'registered_for',
+        value: [{ event_type: 'complex', event_id: 'ev-cpx' }],
+        require_attendance: true,
+      }],
+    }],
+  });
+  assert.deepEqual(cpxAttended, ['m-alice', 'm-charlie']);
+
+  // Combined standard + complex in one condition with attendance required (OR across selected events)
+  const combinedAttended = await runFilterQuery({
+    supabase: db,
+    tenantId,
+    filterGroups: [{
+      conditions: [{
+        entity_scope: 'event_registration',
+        field_type: 'core',
+        field_key: 'event_registration',
+        operator: 'registered_for',
+        value: [
+          { event_type: 'standard', event_id: 'ev-std' },
+          { event_type: 'complex', event_id: 'ev-cpx' },
+        ],
+        require_attendance: true,
+      }],
+    }],
+  });
+  assert.deepEqual(combinedAttended, ['m-alice', 'm-bob', 'm-charlie', 'm-dana']);
+
+  // Combined with member core condition in same group (AND)
+  const andMember = await runFilterQuery({
+    supabase: db,
+    tenantId,
+    filterGroups: [{
+      conditions: [
+        { entity_scope: 'member', field_type: 'core', field_key: 'email', operator: 'equals', value: 'dana@example.test' },
+        {
+          entity_scope: 'event_registration',
+          field_type: 'core',
+          field_key: 'event_registration',
+          operator: 'registered_for',
+          value: [{ event_type: 'standard', event_id: 'ev-std' }],
+          require_attendance: true,
+        },
+      ],
+    }],
+  });
+  assert.deepEqual(andMember, ['m-dana']);
 });

@@ -8,6 +8,8 @@ import {
   normalizeConditionValue,
   buildFieldOptions,
   fieldOptionKey,
+  eventRefKey,
+  formatEventAttendanceSummary,
   blankFilterGroup,
   blankCondition,
   validateAutoConfig,
@@ -455,4 +457,39 @@ test('validateAutoConfig: accepts multiple filter groups with valid conditions',
     ],
   });
   assert.deepEqual(errors, []);
+});
+
+test('event_registration helpers: operators, attendance summaries, and validateAutoConfig', () => {
+  assert.deepEqual(operatorsForDataType('event_registration').map((o) => o.value), ['registered_for']);
+  assert.equal(eventRefKey({ event_type: 'complex', event_id: 'ev-9' }), 'complex:ev-9');
+
+  assert.equal(
+    formatEventAttendanceSummary({ attendance_policy: { enabled: true, provider: 'zoom', threshold_minutes: 1, supported: true } }),
+    'Online attendance: Zoom (min 1 min) or QR/manual check-in',
+  );
+  assert.equal(
+    formatEventAttendanceSummary({ attendance_policy: { enabled: true, provider: 'teams', threshold_minutes: 20, supported: true } }),
+    'Online attendance: Microsoft Teams (min 20 mins) or QR/manual check-in',
+  );
+  assert.equal(
+    formatEventAttendanceSummary({ attendance_policy: { enabled: true, provider: null, threshold_minutes: 5, supported: false } }),
+    'Online attendance provider not configured — QR/manual check-in only',
+  );
+  assert.equal(
+    formatEventAttendanceSummary({ attendance_policy: { enabled: false, provider: null, threshold_minutes: 1, supported: false } }),
+    'Online attendance tracking disabled — QR/manual check-in only',
+  );
+
+  const validEventCond = {
+    entity_scope: 'event_registration',
+    field_type: 'core',
+    field_key: 'event_registration',
+    data_type: 'event_registration',
+    operator: 'registered_for',
+    value: [{ event_type: 'standard', event_id: 'ev-1' }],
+    require_attendance: true,
+  };
+  assert.deepEqual(validateAutoConfig({ ...validConfig, filterGroups: [{ conditions: [validEventCond] }] }), []);
+  assert.ok(validateAutoConfig({ ...validConfig, filterGroups: [{ conditions: [{ ...validEventCond, value: [] }] }] }).length > 0);
+  assert.ok(validateAutoConfig({ ...validConfig, filterGroups: [{ conditions: [{ ...validEventCond, value: [{ event_type: 'bad', event_id: 'ev-1' }] }] }] }).length > 0);
 });

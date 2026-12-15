@@ -20,12 +20,15 @@ import {
   ALLOWED_CORE_MEMBER_KEYS,
   ALLOWED_CORE_ORG_KEYS,
   ALLOWED_CORE_ORG_GROUP_KEYS,
+  ALLOWED_CORE_EVENT_REGISTRATION_KEYS,
+  ALLOWED_EVENT_TYPES,
   ALLOWED_OPERATORS,
   ALLOWED_SCOPES,
   CORE_MEMBER_FIELD_TYPES,
   CORE_ORG_FIELD_TYPES,
   OPERATORS_BY_TYPE,
 } from './automaticMembership.js';
+import { decideAttendanceEvidence } from './eventCpdBadgeService.js';
 
 const PAGE = 1000;
 
@@ -57,6 +60,13 @@ export async function runFilterQuery({ supabase, tenantId, filterGroups, allowed
   const orgTypesMap    = scopeMap.organizationTypes instanceof Map ? scopeMap.organizationTypes : new Map();
 
   const groupMemberSets = [];
+  let tenantMemberEmailIndexPromise = null;
+  const getTenantMemberEmailIndex = () => {
+    if (!tenantMemberEmailIndexPromise) {
+      tenantMemberEmailIndexPromise = fetchTenantMemberEmailIndex(supabase, tenantId);
+    }
+    return tenantMemberEmailIndexPromise;
+  };
 
   for (const group of filterGroups) {
     const conditions = (group.conditions || []).filter(c => isAllowedCondition(c, scopeMap));
@@ -64,6 +74,7 @@ export async function runFilterQuery({ supabase, tenantId, filterGroups, allowed
 
     const memberConditions = conditions.filter(c => c.entity_scope === 'member');
     const orgConditions    = conditions.filter(c => c.entity_scope === 'organization');
+    const eventRegConditions = conditions.filter(c => c.entity_scope === 'event_registration');
 
     let memberIds = null;
 
@@ -131,6 +142,19 @@ export async function runFilterQuery({ supabase, tenantId, filterGroups, allowed
         // matchedOrgIds is empty Set — no members qualify
         memberIds = new Set();
       }
+    }
+
+    for (const cond of eventRegConditions) {
+      if (memberIds !== null && memberIds.size === 0) break;
+      const eventMemberIds = await fetchEventRegistrationMemberIds({
+        supabase,
+        tenantId,
+        cond,
+        getTenantMemberEmailIndex,
+      });
+      memberIds = memberIds
+        ? new Set([...memberIds].filter(id => eventMemberIds.has(id)))
+        : eventMemberIds;
     }
 
     if (memberIds !== null) {
@@ -421,6 +445,260 @@ async function fetchMemberIdsByOrgGroupIds(supabase, tenantId, groupIds) {
 }
 
 // ---------------------------------------------------------------------------
+// Event registration & attendance fetchers
+// ---------------------------------------------------------------------------
+
+async function fetchTenantMemberEmailIndex(supabase, tenantId) {
+  const rows = await fetchAllKeyset((afterId) => {
+    let q = supabase
+      .from('member')
+      .select('id, email')
+      .eq('tenant_id', tenantId)
+      .not('email', 'ilike', 'deleted_%@deleted.local')
+      .order('id')
+      .limit(PAGE);
+    if (afterId) q = q.gt('id', afterId);
+    return q;
+  }, 'id', true);
+
+  const index = new Map();
+  for (const row of rows) {
+    const email = String(row.email || '').trim().toLowerCase();
+    if (!email) continue;
+    const list = index.get(email);
+    if (list) list.push(row.id);
+    else index.set(email, [row.id]);
+  }
+  return index;
+}
+
+async function fetchOnlineAttendedBookingIds({ supabase, tenantId, bookingType, bookings }) {
+  if (!bookings || bookings.length === 0) return new Set();
+
+  const bookingEventById = new Map(bookings.map(b => [b.id, b.event_id]));
+  const bookingIds = [...bookingEventById.keys()];
+  const attendedOutcomes = [];
+
+  for (let i = 0; i < bookingIds.length; i += 500) {
+    const slice = bookingIds.slice(i, i + 500);
+    const rows = await fetchAllKeyset((afterId) => {
+      let q = supabase
+        .from('attendance_current_outcome')
+        .select('provider, status, outcome_revision_id, attendance_target_id, booking_id')
+        .eq('tenant_id', tenantId)
+        .eq('booking_type', bookingType)
+        .eq('status', 'attended')
+        .in('booking_id', slice)
+        .order('outcome_revision_id')
+        .limit(PAGE);
+      if (afterId) q = q.gt('outcome_revision_id', afterId);
+      return q;
+    }, 'outcome_revision_id', true);
+    for (const row of rows) {
+      if (['zoom', 'teams'].includes(row.provider) && row.outcome_revision_id && row.attendance_target_id) {
+        attendedOutcomes.push(row);
+      }
+    }
+  }
+
+  if (attendedOutcomes.length === 0) return new Set();
+
+  const targetIds = [...new Set(attendedOutcomes.map(o => o.attendance_target_id))];
+  const targetById = new Map();
+  for (let i = 0; i < targetIds.length; i += 500) {
+    const slice = targetIds.slice(i, i + 500);
+    const { data, error } = await supabase
+      .from('attendance_target')
+      .select('id, event_id, tracking_enabled')
+      .eq('tenant_id', tenantId)
+      .in('id', slice);
+    if (error) throw new Error(`attendance target lookup failed: ${error.message}`);
+    for (const t of data || []) targetById.set(t.id, t);
+  }
+
+  const qualified = new Set();
+  for (const outcome of attendedOutcomes) {
+    const target = targetById.get(outcome.attendance_target_id);
+    if (!target || target.tracking_enabled === false) continue;
+    const expectedEventId = bookingEventById.get(outcome.booking_id);
+    if (expectedEventId != null && String(target.event_id) === String(expectedEventId)) {
+      qualified.add(outcome.booking_id);
+    }
+  }
+  return qualified;
+}
+
+async function fetchComplexSessionQrQualifiedBookingIds({ supabase, tenantId, bookings }) {
+  if (!bookings || bookings.length === 0) return new Set();
+
+  const bookingEventById = new Map(bookings.map(b => [b.id, b.event_id]));
+  const bookingIds = [...bookingEventById.keys()];
+  const candidateCheckins = [];
+
+  for (let i = 0; i < bookingIds.length; i += 500) {
+    const slice = bookingIds.slice(i, i + 500);
+    const rows = await fetchAllKeyset((afterId) => {
+      let q = supabase
+        .from('complex_event_session_checkin')
+        .select('id, complex_event_id, booking_id, session_id, checked_in_at, check_in_reversed_at')
+        .eq('tenant_id', tenantId)
+        .in('booking_id', slice)
+        .order('id')
+        .limit(PAGE);
+      if (afterId) q = q.gt('id', afterId);
+      return q;
+    }, 'id', true);
+
+    for (const row of rows) {
+      const expectedEventId = bookingEventById.get(row.booking_id);
+      if (expectedEventId == null || String(row.complex_event_id) !== String(expectedEventId)) continue;
+      if (!row.session_id) continue;
+      const decision = decideAttendanceEvidence({
+        type: 'qr_checkin',
+        checkedInAt: row.checked_in_at,
+        checkInReversedAt: row.check_in_reversed_at,
+      });
+      if (decision.qualifies) candidateCheckins.push(row);
+    }
+  }
+
+  if (candidateCheckins.length === 0) return new Set();
+
+  const sessionIds = [...new Set(candidateCheckins.map(c => c.session_id))];
+  const validSessionEventById = new Map();
+  for (let i = 0; i < sessionIds.length; i += 500) {
+    const slice = sessionIds.slice(i, i + 500);
+    const { data, error } = await supabase
+      .from('complex_event_session')
+      .select('id, complex_event_id')
+      .eq('tenant_id', tenantId)
+      .in('id', slice);
+    if (error) throw new Error(`complex event session lookup failed: ${error.message}`);
+    for (const s of data || []) validSessionEventById.set(s.id, s.complex_event_id);
+  }
+
+  const qualified = new Set();
+  for (const checkin of candidateCheckins) {
+    const sessionEventId = validSessionEventById.get(checkin.session_id);
+    if (sessionEventId != null && String(sessionEventId) === String(checkin.complex_event_id)) {
+      qualified.add(checkin.booking_id);
+    }
+  }
+  return qualified;
+}
+
+async function fetchEventRegistrationMemberIds({ supabase, tenantId, cond, getTenantMemberEmailIndex }) {
+  const refs = Array.isArray(cond.value) ? cond.value : [];
+  const standardEventIds = [...new Set(
+    refs.filter(r => r?.event_type === 'standard' && r.event_id).map(r => r.event_id)
+  )];
+  const complexEventIds = [...new Set(
+    refs.filter(r => r?.event_type === 'complex' && r.event_id).map(r => r.event_id)
+  )];
+  if (standardEventIds.length === 0 && complexEventIds.length === 0) return new Set();
+
+  const requireAttendance = cond.require_attendance === true;
+  const standardBookings = [];
+  for (let i = 0; i < standardEventIds.length; i += 500) {
+    const slice = standardEventIds.slice(i, i + 500);
+    const rows = await fetchAllKeyset((afterId) => {
+      let q = supabase
+        .from('booking')
+        .select('id, event_id, member_id, attendee_email, checked_in_at, check_in_reversed_at')
+        .eq('tenant_id', tenantId)
+        .eq('status', 'confirmed')
+        .in('event_id', slice)
+        .order('id')
+        .limit(PAGE);
+      if (afterId) q = q.gt('id', afterId);
+      return q;
+    }, 'id', true);
+    standardBookings.push(...rows);
+  }
+
+  const complexBookings = [];
+  for (let i = 0; i < complexEventIds.length; i += 500) {
+    const slice = complexEventIds.slice(i, i + 500);
+    const rows = await fetchAllKeyset((afterId) => {
+      let q = supabase
+        .from('complex_event_booking')
+        .select('id, event_id, member_id, attendee_email')
+        .eq('tenant_id', tenantId)
+        .eq('status', 'confirmed')
+        .in('event_id', slice)
+        .order('id')
+        .limit(PAGE);
+      if (afterId) q = q.gt('id', afterId);
+      return q;
+    }, 'id', true);
+    complexBookings.push(...rows);
+  }
+
+  let qualifyingBookings = [];
+  if (!requireAttendance) {
+    qualifyingBookings = [...standardBookings, ...complexBookings];
+  } else {
+    if (standardBookings.length > 0) {
+      const qrQualified = new Set();
+      const remaining = [];
+      for (const b of standardBookings) {
+        const decision = decideAttendanceEvidence({
+          type: 'qr_checkin',
+          checkedInAt: b.checked_in_at,
+          checkInReversedAt: b.check_in_reversed_at,
+        });
+        if (decision.qualifies) qrQualified.add(b.id);
+        else remaining.push(b);
+      }
+      const onlineQualified = await fetchOnlineAttendedBookingIds({
+        supabase,
+        tenantId,
+        bookingType: 'booking',
+        bookings: remaining,
+      });
+      for (const b of standardBookings) {
+        if (qrQualified.has(b.id) || onlineQualified.has(b.id)) qualifyingBookings.push(b);
+      }
+    }
+
+    if (complexBookings.length > 0) {
+      const sessionQrQualified = await fetchComplexSessionQrQualifiedBookingIds({
+        supabase,
+        tenantId,
+        bookings: complexBookings,
+      });
+      const remaining = complexBookings.filter(b => !sessionQrQualified.has(b.id));
+      const onlineQualified = await fetchOnlineAttendedBookingIds({
+        supabase,
+        tenantId,
+        bookingType: 'complex_event_booking',
+        bookings: remaining,
+      });
+      for (const b of complexBookings) {
+        if (sessionQrQualified.has(b.id) || onlineQualified.has(b.id)) qualifyingBookings.push(b);
+      }
+    }
+  }
+
+  if (qualifyingBookings.length === 0) return new Set();
+
+  const emailIndex = await getTenantMemberEmailIndex();
+  const matchedMemberIds = new Set();
+  for (const booking of qualifyingBookings) {
+    const email = String(booking.attendee_email || '').trim().toLowerCase();
+    if (!email) continue;
+    const matches = emailIndex.get(email);
+    if (!matches || matches.length === 0) continue;
+    if (matches.length === 1) {
+      matchedMemberIds.add(matches[0]);
+    } else if (booking.member_id && matches.includes(booking.member_id)) {
+      matchedMemberIds.add(booking.member_id);
+    }
+  }
+  return matchedMemberIds;
+}
+
+// ---------------------------------------------------------------------------
 // is_empty set builder
 // ---------------------------------------------------------------------------
 
@@ -667,6 +945,14 @@ function normaliseScopeMap(v) {
  */
 function isAllowedCondition(c, scopeMap) {
   if (!ALLOWED_SCOPES.has(c.entity_scope)) return false;
+  if (c.entity_scope === 'event_registration') {
+    return c.field_type === 'core'
+      && ALLOWED_CORE_EVENT_REGISTRATION_KEYS.has(c.field_key)
+      && c.operator === 'registered_for'
+      && Array.isArray(c.value)
+      && c.value.length > 0
+      && c.value.every(ref => ref && ALLOWED_EVENT_TYPES.has(ref.event_type) && typeof ref.event_id === 'string' && ref.event_id.trim() !== '');
+  }
   if (!ALLOWED_OPERATORS.has(c.operator)) return false;
   if (c.field_type === 'core') {
     const allowed = c.entity_scope === 'member' ? ALLOWED_CORE_MEMBER_KEYS

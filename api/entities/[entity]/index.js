@@ -84,6 +84,8 @@ import {
   buildFieldMeta,
   roleExistsInGroup,
   authorizeAutomaticMembershipPolicyWrite,
+  fetchAllowedEventsForAutomaticMembership,
+  hasEventRegistrationCondition,
 } from '../../_lib/automaticMembership.js';
 import {
   isSpeakerMemberUniqueViolation,
@@ -2888,10 +2890,14 @@ export default async function handler(req, res) {
         if (sanitizedBody.automatic_membership_enabled) {
           const scopeResult = await fetchAllowedCustomFieldIdsByScope(supabase, amTenantId);
           const fieldMeta = buildFieldMeta(scopeResult);
+          const allowedEvents = hasEventRegistrationCondition(sanitizedBody.automatic_membership_filter_groups)
+            ? await fetchAllowedEventsForAutomaticMembership(supabase, amTenantId)
+            : null;
           const roleCheck = (role) => roleExistsInGroup(role, sanitizedBody.roles || []);
           const amValidation = await validateAutomaticMembershipSettings(sanitizedBody, {
             allowedCustomFieldIdsByScope: scopeResult,
             fieldMeta,
+            allowedEvents,
             roleExists: roleCheck,
           });
           if (!amValidation.ok) {

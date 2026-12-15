@@ -453,6 +453,199 @@ test('source writes queue automatic memberships across creation routes and fence
     assert.equal(run(psql, [...args, '-t', '-A'], `SELECT count(*) FROM pg_trigger
       WHERE NOT tgisinternal AND (tgname LIKE 'trg_auto_group_source_%'
       OR tgname IN ('trg_member_group_source_queue_update','trg_org_group_source_queue_update'))`), '11');
+
+    // Event registration & attendance source invalidation triggers.
+    const EV_STD = '70000000-0000-4000-8000-000000000001';
+    const EV_STD_OTHER = '70000000-0000-4000-8000-000000000002';
+    const EV_CPX = '70000000-0000-4000-8000-000000000003';
+    const TGT_STD = '80000000-0000-4000-8000-000000000001';
+    const TGT_CPX = '80000000-0000-4000-8000-000000000002';
+    const G_STD = '10000000-0000-4000-8000-000000000011';
+    const G_CPX = '10000000-0000-4000-8000-000000000012';
+    const G_OTHER_EV = '10000000-0000-4000-8000-000000000013';
+    const G_DISABLED_EV = '10000000-0000-4000-8000-000000000014';
+
+    run(psql, args, `
+      CREATE TABLE booking(
+        id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+        tenant_id uuid NOT NULL,
+        event_id uuid,
+        status text,
+        attendee_email text,
+        member_id uuid,
+        checked_in_at timestamptz,
+        check_in_reversed_at timestamptz,
+        updated_at timestamptz DEFAULT now()
+      );
+      CREATE TABLE complex_event_booking(
+        id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+        tenant_id uuid NOT NULL,
+        event_id uuid,
+        status text,
+        attendee_email text,
+        member_id uuid,
+        updated_at timestamptz DEFAULT now()
+      );
+      CREATE TABLE complex_event_session_checkin(
+        id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+        tenant_id uuid NOT NULL,
+        complex_event_id uuid,
+        booking_id uuid,
+        session_id uuid,
+        checked_in_at timestamptz,
+        check_in_reversed_at timestamptz,
+        updated_at timestamptz DEFAULT now()
+      );
+      CREATE TABLE attendance_target(
+        id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+        tenant_id uuid NOT NULL,
+        event_id uuid,
+        provider text,
+        tracking_enabled boolean NOT NULL DEFAULT true,
+        effective_threshold_minutes integer NOT NULL DEFAULT 1,
+        updated_at timestamptz DEFAULT now()
+      );
+      CREATE TABLE attendance_current_outcome(
+        tenant_id uuid NOT NULL,
+        provider text NOT NULL,
+        attendance_target_id uuid NOT NULL REFERENCES attendance_target(id) ON DELETE CASCADE,
+        booking_type text NOT NULL,
+        booking_id uuid NOT NULL,
+        outcome_revision_id uuid NOT NULL,
+        status text NOT NULL,
+        updated_at timestamptz DEFAULT now(),
+        PRIMARY KEY (tenant_id, provider, attendance_target_id, booking_type, booking_id)
+      );
+
+      INSERT INTO member_group(
+        id, tenant_id, name, automatic_membership_enabled,
+        automatic_membership_role, automatic_membership_filter_groups,
+        automatic_membership_sync_status, automatic_membership_generation
+      ) VALUES
+        (
+          '${G_STD}', '${T1}', 'Standard Event Group', true, 'Member',
+          '[{"conditions":[{"entity_scope":"event_registration","field_type":"core","field_key":"event_registration","operator":"registered_for","require_attendance":true,"value":[{"event_type":"standard","event_id":"${EV_STD}"}]}]}]'::jsonb,
+          'running', 900
+        ),
+        (
+          '${G_CPX}', '${T1}', 'Complex Event Group', true, 'Member',
+          '[{"conditions":[{"entity_scope":"event_registration","field_type":"core","field_key":"event_registration","operator":"registered_for","require_attendance":true,"value":[{"event_type":"complex","event_id":"${EV_CPX}"}]}]}]'::jsonb,
+          'idle', 900
+        ),
+        (
+          '${G_OTHER_EV}', '${T1}', 'Other Event Group', true, 'Member',
+          '[{"conditions":[{"entity_scope":"event_registration","field_type":"core","field_key":"event_registration","operator":"registered_for","require_attendance":false,"value":[{"event_type":"standard","event_id":"${EV_STD_OTHER}"}]}]}]'::jsonb,
+          'idle', 900
+        ),
+        (
+          '${G_DISABLED_EV}', '${T1}', 'Disabled Event Group', false, 'Member',
+          '[{"conditions":[{"entity_scope":"event_registration","field_type":"core","field_key":"event_registration","operator":"registered_for","require_attendance":false,"value":[{"event_type":"standard","event_id":"${EV_STD}"}]}]}]'::jsonb,
+          'idle', 900
+        );
+    `);
+
+    const eventMigration = fileURLToPath(new URL(
+      '../../supabase/migrations/202801120001_automatic_membership_event_registration_sources.sql',
+      import.meta.url,
+    ));
+    // Apply twice to verify idempotency.
+    run(psql, [...args, '-f', eventMigration]);
+    run(psql, [...args, '-f', eventMigration]);
+
+    const gen = (groupId) => Number(run(psql, [...args, '-t', '-A'], `
+      SELECT automatic_membership_generation FROM member_group WHERE id='${groupId}'`));
+    const gens = new Map([[G_STD, 900], [G_CPX, 900], [G_OTHER_EV, 900], [G_DISABLED_EV, 900]]);
+    const stepGroup = (groupId, sql, increment = 1) => {
+      const expected = gens.get(groupId) + increment;
+      const out = run(psql, [...args, '-t', '-A'], `${sql};
+        SELECT automatic_membership_generation FROM member_group WHERE id='${groupId}';`);
+      const actual = Number(out.split('\n').filter(Boolean).at(-1));
+      assert.equal(actual, expected);
+      gens.set(groupId, actual);
+    };
+
+    // Bulk booking insert queues standard event group once and leaves other-event & disabled untouched.
+    const otherBefore = gens.get(G_OTHER_EV);
+    const disabledBefore = gens.get(G_DISABLED_EV);
+    stepGroup(G_STD, `
+      INSERT INTO booking(id, tenant_id, event_id, status, attendee_email)
+      SELECT gen_random_uuid(), '${T1}', '${EV_STD}', 'confirmed', 'user' || g || '@example.test'
+        FROM generate_series(1, 50) g;
+    `, 1);
+    assert.equal(gen(G_OTHER_EV), otherBefore);
+    assert.equal(gen(G_DISABLED_EV), disabledBefore);
+    assert.equal(run(psql, [...args, '-t', '-A'], `
+      SELECT automatic_membership_sync_status || ':' || (automatic_membership_cursor IS NULL)::text
+        FROM member_group WHERE id='${G_STD}'`), 'queued:true');
+
+    // Booking check-in & reversal queue; unrelated updated_at does not.
+    stepGroup(G_STD, `UPDATE booking SET checked_in_at=now() WHERE event_id='${EV_STD}'`, 1);
+    stepGroup(G_STD, `UPDATE booking SET check_in_reversed_at=now() WHERE event_id='${EV_STD}'`, 1);
+    stepGroup(G_STD, `UPDATE booking SET updated_at=now() WHERE event_id='${EV_STD}'`, 0);
+    stepGroup(G_STD, `DELETE FROM booking WHERE event_id='${EV_STD}'`, 1);
+
+    // Complex booking & session check-in queue complex event group only.
+    const stdBeforeCpx = gens.get(G_STD);
+    const CB_ID = '90000000-0000-4000-8000-000000000001';
+    stepGroup(G_CPX, `
+      INSERT INTO complex_event_booking(id, tenant_id, event_id, status, attendee_email)
+      VALUES ('${CB_ID}', '${T1}', '${EV_CPX}', 'confirmed', 'cpx@example.test');
+    `, 1);
+    assert.equal(gen(G_STD), stdBeforeCpx);
+    stepGroup(G_CPX, `UPDATE complex_event_booking SET status='cancelled' WHERE id='${CB_ID}'`, 1);
+    stepGroup(G_CPX, `UPDATE complex_event_booking SET updated_at=now() WHERE id='${CB_ID}'`, 0);
+    stepGroup(G_CPX, `
+      INSERT INTO complex_event_session_checkin(tenant_id, complex_event_id, booking_id, session_id, checked_in_at)
+      VALUES ('${T1}', '${EV_CPX}', '${CB_ID}', gen_random_uuid(), now());
+    `, 1);
+    stepGroup(G_CPX, `UPDATE complex_event_session_checkin SET check_in_reversed_at=now() WHERE booking_id='${CB_ID}'`, 1);
+    stepGroup(G_CPX, `UPDATE complex_event_session_checkin SET updated_at=now() WHERE booking_id='${CB_ID}'`, 0);
+    stepGroup(G_CPX, `DELETE FROM complex_event_session_checkin WHERE booking_id='${CB_ID}'`, 1);
+
+    // Attendance target & online outcome triggers queue matching event groups.
+    stepGroup(G_STD, `
+      INSERT INTO attendance_target(id, tenant_id, event_id, provider, tracking_enabled, effective_threshold_minutes)
+      VALUES ('${TGT_STD}', '${T1}', '${EV_STD}', 'zoom', true, 15);
+    `, 1);
+    stepGroup(G_STD, `UPDATE attendance_target SET tracking_enabled=false WHERE id='${TGT_STD}'`, 1);
+    stepGroup(G_STD, `UPDATE attendance_target SET updated_at=now() WHERE id='${TGT_STD}'`, 0);
+    stepGroup(G_STD, `
+      INSERT INTO attendance_current_outcome(tenant_id, provider, attendance_target_id, booking_type, booking_id, outcome_revision_id, status)
+      VALUES ('${T1}', 'zoom', '${TGT_STD}', 'booking', gen_random_uuid(), gen_random_uuid(), 'attended');
+    `, 1);
+    stepGroup(G_STD, `
+      UPDATE attendance_current_outcome SET status='below_threshold', outcome_revision_id=gen_random_uuid()
+       WHERE attendance_target_id='${TGT_STD}';
+    `, 1);
+    stepGroup(G_STD, `UPDATE attendance_current_outcome SET updated_at=now() WHERE attendance_target_id='${TGT_STD}'`, 0);
+    stepGroup(G_STD, `DELETE FROM attendance_current_outcome WHERE attendance_target_id='${TGT_STD}'`, 1);
+
+    // Complex online outcome queues complex event group.
+    stepGroup(G_CPX, `
+      INSERT INTO attendance_target(id, tenant_id, event_id, provider, tracking_enabled, effective_threshold_minutes)
+      VALUES ('${TGT_CPX}', '${T1}', '${EV_CPX}', 'teams', true, 10);
+    `, 1);
+    stepGroup(G_CPX, `
+      INSERT INTO attendance_current_outcome(tenant_id, provider, attendance_target_id, booking_type, booking_id, outcome_revision_id, status)
+      VALUES ('${T1}', 'teams', '${TGT_CPX}', 'complex_event_booking', '${CB_ID}', gen_random_uuid(), 'attended');
+    `, 1);
+
+    // Member email update queues event-registration groups in that tenant; unrelated biography update does not.
+    stepGroup(G_STD, `UPDATE member SET email='renamed@example.test' WHERE id='30000000-0000-4000-8000-000000000001'`, 1);
+    stepGroup(G_STD, `UPDATE member SET biography='still-unrelated' WHERE id='30000000-0000-4000-8000-000000000001'`, 0);
+
+    // Privileges and trigger count checks.
+    assert.equal(run(psql, [...args, '-t', '-A'], `
+      SELECT has_function_privilege('authenticated', 'trg_queue_auto_memberships_from_event_sources()', 'EXECUTE')
+          OR has_function_privilege('anon', 'trg_queue_auto_memberships_from_event_sources()', 'EXECUTE')
+          OR has_function_privilege('authenticated', 'trg_queue_auto_memberships_from_attendance_outcomes()', 'EXECUTE')
+          OR has_function_privilege('anon', 'trg_queue_auto_memberships_from_attendance_outcomes()', 'EXECUTE')
+    `), 'f');
+    assert.equal(run(psql, [...args, '-t', '-A'], `
+      SELECT count(*) FROM pg_trigger
+       WHERE NOT tgisinternal
+         AND (tgname LIKE 'trg_auto_event_source_%' OR tgname = 'trg_member_event_source_queue_update')
+    `), '16');
   } finally {
     if (started) spawnSync(pgCtl, ['-D', data, '-m', 'immediate', 'stop']);
     await rm(root, { recursive: true, force: true });

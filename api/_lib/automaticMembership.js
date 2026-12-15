@@ -9,6 +9,8 @@
 // Field allowlists + canonical type maps
 // ---------------------------------------------------------------------------
 
+import { eventAttendancePolicy } from './attendancePolicy.js';
+
 export const ALLOWED_CORE_MEMBER_KEYS = new Set([
   'first_name', 'last_name', 'email', 'job_title',
   'role_id', 'login_enabled', 'communications_opted_out_all',
@@ -16,7 +18,10 @@ export const ALLOWED_CORE_MEMBER_KEYS = new Set([
 
 export const ALLOWED_CORE_ORG_KEYS = new Set(['name', 'status']);
 export const ALLOWED_CORE_ORG_GROUP_KEYS = new Set(['name']);
+export const ALLOWED_CORE_EVENT_REGISTRATION_KEYS = new Set(['event_registration']);
+export const ALLOWED_EVENT_TYPES = new Set(['standard', 'complex']);
 export const CORE_ORG_GROUP_FIELD_TYPES = { name: 'text' };
+export const CORE_EVENT_REGISTRATION_FIELD_TYPES = { event_registration: 'event_registration' };
 
 /**
  * Server-authoritative canonical data_type for every core field.
@@ -75,6 +80,9 @@ export const OPERATORS_BY_TYPE = {
     'is_one_of', 'is_not_one_of',
     'is_empty', 'is_not_empty',
   ]),
+  event_registration: new Set([
+    'registered_for',
+  ]),
 };
 
 /**
@@ -121,7 +129,7 @@ export const ALLOWED_OPERATORS = new Set(
   Object.values(OPERATORS_BY_TYPE).flatMap(s => [...s])
 );
 
-export const ALLOWED_SCOPES = new Set(['member', 'organization', 'organization_group']);
+export const ALLOWED_SCOPES = new Set(['member', 'organization', 'organization_group', 'event_registration']);
 
 // ISO YYYY-MM-DD pattern
 const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
@@ -159,7 +167,9 @@ export function authorizeAutomaticMembershipPolicyWrite({ body, isAdmin }) {
 export function resolveCanonicalType(cond, fieldMeta) {
   if (cond.field_type === 'core') {
     const map = cond.entity_scope === 'member' ? CORE_MEMBER_FIELD_TYPES
-      : cond.entity_scope === 'organization_group' ? CORE_ORG_GROUP_FIELD_TYPES : CORE_ORG_FIELD_TYPES;
+      : cond.entity_scope === 'organization_group' ? CORE_ORG_GROUP_FIELD_TYPES
+      : cond.entity_scope === 'event_registration' ? CORE_EVENT_REGISTRATION_FIELD_TYPES
+      : CORE_ORG_FIELD_TYPES;
     return map[cond.field_key] ?? null;
   }
   if (cond.field_type === 'custom') {
@@ -168,6 +178,14 @@ export function resolveCanonicalType(cond, fieldMeta) {
     return entry?.data_type ?? null;
   }
   return null;
+}
+
+export function hasEventRegistrationCondition(filterGroups) {
+  if (!Array.isArray(filterGroups)) return false;
+  return filterGroups.some(group =>
+    Array.isArray(group?.conditions) &&
+    group.conditions.some(cond => cond?.entity_scope === 'event_registration')
+  );
 }
 
 /**
@@ -191,11 +209,52 @@ export function resolveCanonicalType(cond, fieldMeta) {
  * @param {object}        [fieldMeta]
  *   { member: Map<id,{data_type,options}>, organization: Map<id,{data_type,options}> }
  */
-export function validateCondition(cond, allowedCustomFieldIdsByScope = {}, fieldMeta = {}) {
+export function validateCondition(cond, allowedCustomFieldIdsByScope = {}, fieldMeta = {}, allowedEvents = null) {
   if (!cond || typeof cond !== 'object') return 'condition must be an object';
 
   if (!ALLOWED_SCOPES.has(cond.entity_scope)) {
     return `unknown entity_scope "${cond.entity_scope}"`;
+  }
+
+  if (cond.entity_scope === 'event_registration') {
+    if (cond.field_type !== 'core') {
+      return `event_registration condition requires field_type "core", got "${cond.field_type}"`;
+    }
+    if (!ALLOWED_CORE_EVENT_REGISTRATION_KEYS.has(cond.field_key)) {
+      return `field_key "${cond.field_key}" is not in the core allowlist for scope "event_registration"`;
+    }
+    if (!OPERATORS_BY_TYPE.event_registration.has(cond.operator)) {
+      return `operator "${cond.operator}" is not valid for field type "event_registration"`;
+    }
+    if (cond.require_attendance !== undefined && typeof cond.require_attendance !== 'boolean') {
+      return 'require_attendance must be a boolean';
+    }
+    if (!Array.isArray(cond.value) || cond.value.length === 0) {
+      return 'event_registration condition requires at least one selected event';
+    }
+    if (cond.value.length > 100) {
+      return 'event_registration condition may select at most 100 events';
+    }
+    const resolvedAllowedEvents = allowedEvents
+      || (allowedCustomFieldIdsByScope && !(allowedCustomFieldIdsByScope instanceof Set) ? allowedCustomFieldIdsByScope.events : null)
+      || fieldMeta?.events
+      || null;
+    for (const ref of cond.value) {
+      if (!ref || typeof ref !== 'object') {
+        return 'each selected event must be an object with event_type and event_id';
+      }
+      if (!ALLOWED_EVENT_TYPES.has(ref.event_type)) {
+        return `event_type must be "standard" or "complex", got "${ref.event_type}"`;
+      }
+      if (typeof ref.event_id !== 'string' || !ref.event_id.trim()) {
+        return 'each selected event must have a non-empty event_id';
+      }
+      const allowedSet = resolvedAllowedEvents?.[ref.event_type];
+      if (!(allowedSet instanceof Set) || !allowedSet.has(ref.event_id)) {
+        return `selected ${ref.event_type} event "${ref.event_id}" does not exist or does not belong to this tenant`;
+      }
+    }
+    return null;
   }
 
   if (cond.field_type !== 'core' && cond.field_type !== 'custom') {
@@ -312,7 +371,7 @@ export function validateCondition(cond, allowedCustomFieldIdsByScope = {}, field
  * @param {object|Set}  allowedCustomFieldIdsByScope
  * @param {object}      [fieldMeta]
  */
-export function validateFilterGroups(filterGroups, allowedCustomFieldIdsByScope = {}, fieldMeta = {}) {
+export function validateFilterGroups(filterGroups, allowedCustomFieldIdsByScope = {}, fieldMeta = {}, allowedEvents = null) {
   if (!Array.isArray(filterGroups)) return { ok: false, error: 'filter_groups must be an array' };
   if (filterGroups.length > 20) return { ok: false, error: 'filter_groups may contain at most 20 groups' };
   for (let gi = 0; gi < filterGroups.length; gi++) {
@@ -328,7 +387,7 @@ export function validateFilterGroups(filterGroups, allowedCustomFieldIdsByScope 
       return { ok: false, error: `filter_groups[${gi}].conditions may contain at most 20 conditions` };
     }
     for (let ci = 0; ci < conditions.length; ci++) {
-      const err = validateCondition(conditions[ci], allowedCustomFieldIdsByScope, fieldMeta);
+      const err = validateCondition(conditions[ci], allowedCustomFieldIdsByScope, fieldMeta, allowedEvents);
       if (err) {
         return { ok: false, error: `filter_groups[${gi}].conditions[${ci}]: ${err}` };
       }
@@ -344,12 +403,14 @@ export function validateFilterGroups(filterGroups, allowedCustomFieldIdsByScope 
  * @param {object} opts
  * @param {object|Set} [opts.allowedCustomFieldIdsByScope]
  * @param {object}     [opts.fieldMeta]
+ * @param {object}     [opts.allowedEvents]
  * @param {Function}   [opts.roleExists]  async (roleText) => boolean
  * @returns {Promise<{ ok: true }|{ ok: false, error: string }>}
  */
 export async function validateAutomaticMembershipSettings(effectiveRow, {
   allowedCustomFieldIdsByScope = {},
   fieldMeta = {},
+  allowedEvents = null,
   roleExists,
 } = {}) {
   const enabled = effectiveRow.automatic_membership_enabled;
@@ -366,7 +427,7 @@ export async function validateAutomaticMembershipSettings(effectiveRow, {
     return { ok: false, error: 'automatic_membership_filter_groups must be a non-empty array when automatic membership is enabled' };
   }
 
-  const fgValidation = validateFilterGroups(filterGroups, allowedCustomFieldIdsByScope, fieldMeta);
+  const fgValidation = validateFilterGroups(filterGroups, allowedCustomFieldIdsByScope, fieldMeta, allowedEvents);
   if (!fgValidation.ok) return fgValidation;
 
   if (typeof roleExists === 'function') {
@@ -647,6 +708,88 @@ export function buildAutomaticMembershipReconciliationBatch(fullTargetIds, curso
     nextCursor: isFinalBatch ? null : String(nextIndex),
     matchCount: fullTargetIds.length,
   };
+}
+
+export async function fetchAllowedEventsForAutomaticMembership(supabaseClient, tenantId) {
+  const fetchIds = async (table) => {
+    const ids = new Set();
+    let afterId = null;
+    while (true) {
+      let q = supabaseClient
+        .from(table)
+        .select('id')
+        .eq('tenant_id', tenantId)
+        .order('id')
+        .limit(1000);
+      if (afterId) q = q.gt('id', afterId);
+      const { data: batch, error } = await q;
+      if (error) {
+        console.error(`[automaticMembership] fetchAllowedEventsForAutomaticMembership(${table}) error:`, error.message);
+        return new Set();
+      }
+      if (!batch || batch.length === 0) break;
+      for (const row of batch) ids.add(row.id);
+      if (batch.length < 1000) break;
+      afterId = batch[batch.length - 1].id;
+    }
+    return ids;
+  };
+
+  const [standard, complex] = await Promise.all([
+    fetchIds('event'),
+    fetchIds('complex_event'),
+  ]);
+  return { standard, complex };
+}
+
+export async function fetchTenantEventCatalogForAutomaticMembership(supabaseClient, tenantId) {
+  const fetchRows = async (table, eventType) => {
+    const rows = [];
+    let afterId = null;
+    while (true) {
+      let q = supabaseClient
+        .from(table)
+        .select('id, title, start_date, is_online, attendance_tracking_enabled, attendance_provider, attendance_threshold_minutes')
+        .eq('tenant_id', tenantId)
+        .order('id')
+        .limit(1000);
+      if (afterId) q = q.gt('id', afterId);
+      const { data: batch, error } = await q;
+      if (error) throw new Error(`Could not load ${table} catalog: ${error.message}`);
+      if (!batch || batch.length === 0) break;
+      for (const ev of batch) {
+        const policy = eventAttendancePolicy(ev);
+        rows.push({
+          event_type: eventType,
+          event_id: ev.id,
+          title: ev.title || 'Untitled event',
+          start_date: ev.start_date || null,
+          is_online: Boolean(ev.is_online),
+          attendance_policy: {
+            enabled: policy.enabled,
+            provider: policy.provider,
+            threshold_minutes: policy.thresholdMinutes,
+            supported: policy.supported,
+          },
+        });
+      }
+      if (batch.length < 1000) break;
+      afterId = batch[batch.length - 1].id;
+    }
+    return rows;
+  };
+
+  const [standardEvents, complexEvents] = await Promise.all([
+    fetchRows('event', 'standard'),
+    fetchRows('complex_event', 'complex'),
+  ]);
+
+  return [...standardEvents, ...complexEvents].sort((a, b) => {
+    const aTime = a.start_date ? new Date(a.start_date).getTime() : -Infinity;
+    const bTime = b.start_date ? new Date(b.start_date).getTime() : -Infinity;
+    if (aTime !== bTime) return bTime - aTime;
+    return String(a.title || '').localeCompare(String(b.title || ''));
+  });
 }
 
 /**

@@ -53,6 +53,8 @@ import {
   normalizeConditionValue,
   buildFieldOptions,
   fieldOptionKey,
+  eventRefKey,
+  formatEventAttendanceSummary,
   blankFilterGroup,
   blankCondition,
   validateAutoConfig,
@@ -3401,185 +3403,314 @@ export default function MemberGroupManagementPage() {
                           </div>
 
                           {(fg.conditions || []).map((cond, ci) => {
-                            const ops = operatorsForDataType(cond.data_type);
+                            const isEventRegistration = cond.entity_scope === 'event_registration';
+                            const ops = operatorsForDataType(isEventRegistration ? 'event_registration' : cond.data_type);
                             const nullary = isNullaryOperator(cond.operator);
                             const fieldDef = autoFieldOptions.find(
                               (f) => fieldOptionKey(f) === fieldOptionKey(cond)
                             );
                             const isSelectType = cond.data_type === 'select' || cond.data_type === 'multi_select';
                             const fieldOptions = fieldDef?.options || [];
+                            const availableEvents = Array.isArray(fieldDef?.events) ? fieldDef.events : [];
+                            const selectedEventRefs = isEventRegistration && Array.isArray(cond.value) ? cond.value : [];
+                            const selectedEventKeys = new Set(selectedEventRefs.map(eventRefKey));
+                            const eventByKey = new Map(availableEvents.map((ev) => [eventRefKey(ev), ev]));
+                            const selectableEvents = availableEvents.filter((ev) => !selectedEventKeys.has(eventRefKey(ev)));
                             const updateCond = (patch) => {
                               setGroupForm((prev) => {
                                 const fgs = [...(prev.automatic_membership_filter_groups || [])];
                                 const conds = [...(fgs[gi].conditions || [])];
-                                conds[ci] = { ...conds[ci], ...patch };
+                                const nextCond = { ...conds[ci], ...patch };
+                                if (nextCond.entity_scope !== 'event_registration') {
+                                  delete nextCond.require_attendance;
+                                }
+                                conds[ci] = nextCond;
                                 fgs[gi] = { ...fgs[gi], conditions: conds };
                                 return { ...prev, automatic_membership_filter_groups: fgs };
                               });
                               setAutoPreviewResult(null);
                             };
                             return (
-                              <div key={ci} className="flex flex-wrap items-center gap-1.5" data-testid={`condition-${gi}-${ci}`}>
-                                {/* Field selector */}
-                                <Select
-                                  value={cond.field_key ? fieldOptionKey(cond) : ''}
-                                  onValueChange={(v) => {
-                                    if (!v) return;
-                                    const def = autoFieldOptions.find(
-                                      (f) => fieldOptionKey(f) === v
-                                    );
-                                    if (!def) return;
-                                    updateCond({
-                                      entity_scope: def.entity_scope,
-                                      field_type: def.field_type,
-                                      field_key: def.field_key,
-                                      data_type: def?.data_type || 'text',
-                                      operator: operatorsForDataType(def?.data_type || 'text')[0]?.value || 'contains',
-                                      value: '',
-                                    });
-                                  }}
-                                >
-                                  <SelectTrigger className="h-7 text-xs w-44 bg-white" data-testid={`select-field-${gi}-${ci}`}>
-                                    <SelectValue placeholder="Select field…" />
-                                  </SelectTrigger>
-                                  <SelectContent className="max-h-64">
-                                    {autoFieldOptions.length === 0 && (
-                                      <SelectItem value="_loading" disabled>Loading fields…</SelectItem>
-                                    )}
-                                    {autoFieldOptions.map((f) => (
-                                      <SelectItem
-                                        key={fieldOptionKey(f)}
-                                        value={fieldOptionKey(f)}
-                                        className="text-xs"
-                                      >
-                                        {f._label}
-                                      </SelectItem>
-                                    ))}
-                                  </SelectContent>
-                                </Select>
-
-                                {/* Operator */}
-                                <Select
-                                  value={cond.operator}
-                                  onValueChange={(v) => updateCond({ operator: v, value: (v === 'is_one_of' || v === 'is_not_one_of') ? [] : '' })}
-                                >
-                                  <SelectTrigger className="h-7 text-xs w-36 bg-white" data-testid={`select-operator-${gi}-${ci}`}>
-                                    <SelectValue />
-                                  </SelectTrigger>
-                                  <SelectContent>
-                                    {ops.map((op) => (
-                                      <SelectItem key={op.value} value={op.value} className="text-xs">
-                                        {op.label}
-                                      </SelectItem>
-                                    ))}
-                                  </SelectContent>
-                                </Select>
-
-                                {/* Value — hidden for nullary ops (is_empty, is_not_empty,
-                                    is_true, is_false). is_one_of/is_not_one_of use
-                                    toggle-badge multi-select when field options are known;
-                                    everything else uses a single text/number/date/select. */}
-                                {!nullary && (() => {
-                                  const isMulti = isMultiValueOperator(cond.operator);
-                                  const currentArr = Array.isArray(cond.value)
-                                    ? cond.value
-                                    : (cond.value ? [cond.value] : []);
-                                  if (isMulti && isSelectType && fieldOptions.length > 0) {
-                                    return (
-                                      <div className="flex flex-wrap gap-1" data-testid={`multivalue-${gi}-${ci}`}>
-                                        {fieldOptions.map((opt) => {
-                                          const optVal = opt.value ?? opt;
-                                          const optLabel = opt.label ?? opt;
-                                          const active = currentArr.includes(optVal);
-                                          return (
-                                            <button
-                                              key={optVal}
-                                              type="button"
-                                              onClick={() => {
-                                                const next = active
-                                                  ? currentArr.filter((v) => v !== optVal)
-                                                  : [...currentArr, optVal];
-                                                updateCond({ value: next });
-                                              }}
-                                              className={`h-6 px-2 rounded text-[11px] border transition-colors ${
-                                                active
-                                                  ? 'bg-blue-600 text-white border-blue-600'
-                                                  : 'bg-white text-slate-600 border-slate-300 hover:border-blue-400'
-                                              }`}
-                                              data-testid={`toggle-opt-${gi}-${ci}-${optVal}`}
-                                            >
-                                              {optLabel}
-                                            </button>
-                                          );
-                                        })}
-                                      </div>
-                                    );
-                                  }
-                                  if (isSelectType && fieldOptions.length > 0) {
-                                    const selectVal = Array.isArray(cond.value)
-                                      ? (cond.value[0] ?? '')
-                                      : (cond.value ?? '');
-                                    return (
-                                      <Select
-                                        value={selectVal}
-                                        onValueChange={(v) => updateCond({ value: v })}
-                                      >
-                                        <SelectTrigger className="h-7 text-xs w-32 bg-white" data-testid={`select-value-${gi}-${ci}`}>
-                                          <SelectValue placeholder="Value" />
-                                        </SelectTrigger>
-                                        <SelectContent className="max-h-48">
-                                          {fieldOptions.map((opt) => (
-                                            <SelectItem key={opt.value ?? opt} value={opt.value ?? opt} className="text-xs">
-                                              {opt.label ?? opt}
-                                            </SelectItem>
-                                          ))}
-                                        </SelectContent>
-                                      </Select>
-                                    );
-                                  }
-                                  if (cond.data_type === 'date') {
-                                    return (
-                                      <Input
-                                        type="date"
-                                        value={cond.value || ''}
-                                        onChange={(e) => updateCond({ value: e.target.value })}
-                                        className="h-7 text-xs w-36 bg-white"
-                                        data-testid={`input-value-${gi}-${ci}`}
-                                      />
-                                    );
-                                  }
-                                  return (
-                                    <Input
-                                      type={cond.data_type === 'number' ? 'number' : 'text'}
-                                      value={Array.isArray(cond.value) ? cond.value.join(', ') : (cond.value || '')}
-                                      onChange={(e) => updateCond({ value: e.target.value })}
-                                      placeholder="Value"
-                                      className="h-7 text-xs w-32 bg-white"
-                                      data-testid={`input-value-${gi}-${ci}`}
-                                    />
-                                  );
-                                })()}
-
-                                {/* Remove condition */}
-                                {(fg.conditions || []).length > 1 && (
-                                  <Button
-                                    type="button"
-                                    variant="ghost"
-                                    size="sm"
-                                    className="h-6 px-1 text-red-400 hover:text-red-600"
-                                    onClick={() => {
-                                      setGroupForm((prev) => {
-                                        const fgs = [...(prev.automatic_membership_filter_groups || [])];
-                                        const conds = (fgs[gi].conditions || []).filter((_, i) => i !== ci);
-                                        fgs[gi] = { ...fgs[gi], conditions: conds };
-                                        return { ...prev, automatic_membership_filter_groups: fgs };
+                              <div key={ci} className="space-y-1.5" data-testid={`condition-${gi}-${ci}`}>
+                                <div className="flex flex-wrap items-center gap-1.5">
+                                  {/* Field selector */}
+                                  <Select
+                                    value={cond.field_key ? fieldOptionKey(cond) : ''}
+                                    onValueChange={(v) => {
+                                      if (!v) return;
+                                      const def = autoFieldOptions.find(
+                                        (f) => fieldOptionKey(f) === v
+                                      );
+                                      if (!def) return;
+                                      if (def.entity_scope === 'event_registration') {
+                                        updateCond({
+                                          entity_scope: def.entity_scope,
+                                          field_type: def.field_type,
+                                          field_key: def.field_key,
+                                          data_type: 'event_registration',
+                                          operator: 'registered_for',
+                                          value: [],
+                                          require_attendance: false,
+                                        });
+                                        return;
+                                      }
+                                      updateCond({
+                                        entity_scope: def.entity_scope,
+                                        field_type: def.field_type,
+                                        field_key: def.field_key,
+                                        data_type: def?.data_type || 'text',
+                                        operator: operatorsForDataType(def?.data_type || 'text')[0]?.value || 'contains',
+                                        value: '',
                                       });
-                                      setAutoPreviewResult(null);
                                     }}
-                                    data-testid={`button-remove-condition-${gi}-${ci}`}
                                   >
-                                    <X className="w-3 h-3" />
-                                  </Button>
+                                    <SelectTrigger className="h-7 text-xs w-44 bg-white" data-testid={`select-field-${gi}-${ci}`}>
+                                      <SelectValue placeholder="Select field…" />
+                                    </SelectTrigger>
+                                    <SelectContent className="max-h-64">
+                                      {autoFieldOptions.length === 0 && (
+                                        <SelectItem value="_loading" disabled>Loading fields…</SelectItem>
+                                      )}
+                                      {autoFieldOptions.map((f) => (
+                                        <SelectItem
+                                          key={fieldOptionKey(f)}
+                                          value={fieldOptionKey(f)}
+                                          className="text-xs"
+                                        >
+                                          {f._label}
+                                        </SelectItem>
+                                      ))}
+                                    </SelectContent>
+                                  </Select>
+
+                                  {/* Operator */}
+                                  <Select
+                                    value={cond.operator}
+                                    onValueChange={(v) => updateCond({
+                                      operator: v,
+                                      value: isEventRegistration
+                                        ? selectedEventRefs
+                                        : ((v === 'is_one_of' || v === 'is_not_one_of') ? [] : ''),
+                                    })}
+                                  >
+                                    <SelectTrigger className="h-7 text-xs w-36 bg-white" data-testid={`select-operator-${gi}-${ci}`}>
+                                      <SelectValue />
+                                    </SelectTrigger>
+                                    <SelectContent>
+                                      {ops.map((op) => (
+                                        <SelectItem key={op.value} value={op.value} className="text-xs">
+                                          {op.label}
+                                        </SelectItem>
+                                      ))}
+                                    </SelectContent>
+                                  </Select>
+
+                                  {isEventRegistration ? (
+                                    <Select
+                                      value=""
+                                      onValueChange={(val) => {
+                                        if (!val) return;
+                                        const chosen = eventByKey.get(val);
+                                        if (!chosen || selectedEventKeys.has(val)) return;
+                                        updateCond({
+                                          value: [
+                                            ...selectedEventRefs,
+                                            { event_type: chosen.event_type, event_id: chosen.event_id },
+                                          ],
+                                        });
+                                      }}
+                                    >
+                                      <SelectTrigger className="h-7 text-xs w-56 bg-white" data-testid={`select-event-add-${gi}-${ci}`}>
+                                        <SelectValue placeholder={selectableEvents.length === 0 ? 'No more events available' : 'Add event…'} />
+                                      </SelectTrigger>
+                                      <SelectContent className="max-h-64">
+                                        {selectableEvents.length === 0 ? (
+                                          <SelectItem value="_none" disabled className="text-xs">
+                                            {availableEvents.length === 0 ? 'No tenant events found' : 'All events selected'}
+                                          </SelectItem>
+                                        ) : (
+                                          selectableEvents.map((ev) => (
+                                            <SelectItem key={eventRefKey(ev)} value={eventRefKey(ev)} className="text-xs">
+                                              {ev.title} ({ev.event_type === 'complex' ? 'Complex' : 'Standard'})
+                                            </SelectItem>
+                                          ))
+                                        )}
+                                      </SelectContent>
+                                    </Select>
+                                  ) : (
+                                    /* Value — hidden for nullary ops (is_empty, is_not_empty,
+                                       is_true, is_false). is_one_of/is_not_one_of use
+                                       toggle-badge multi-select when field options are known;
+                                       everything else uses a single text/number/date/select. */
+                                    !nullary && (() => {
+                                      const isMulti = isMultiValueOperator(cond.operator);
+                                      const currentArr = Array.isArray(cond.value)
+                                        ? cond.value
+                                        : (cond.value ? [cond.value] : []);
+                                      if (isMulti && isSelectType && fieldOptions.length > 0) {
+                                        return (
+                                          <div className="flex flex-wrap gap-1" data-testid={`multivalue-${gi}-${ci}`}>
+                                            {fieldOptions.map((opt) => {
+                                              const optVal = opt.value ?? opt;
+                                              const optLabel = opt.label ?? opt;
+                                              const active = currentArr.includes(optVal);
+                                              return (
+                                                <button
+                                                  key={optVal}
+                                                  type="button"
+                                                  onClick={() => {
+                                                    const next = active
+                                                      ? currentArr.filter((v) => v !== optVal)
+                                                      : [...currentArr, optVal];
+                                                    updateCond({ value: next });
+                                                  }}
+                                                  className={`h-6 px-2 rounded text-[11px] border transition-colors ${
+                                                    active
+                                                      ? 'bg-blue-600 text-white border-blue-600'
+                                                      : 'bg-white text-slate-600 border-slate-300 hover:border-blue-400'
+                                                  }`}
+                                                  data-testid={`toggle-opt-${gi}-${ci}-${optVal}`}
+                                                >
+                                                  {optLabel}
+                                                </button>
+                                              );
+                                            })}
+                                          </div>
+                                        );
+                                      }
+                                      if (isSelectType && fieldOptions.length > 0) {
+                                        const selectVal = Array.isArray(cond.value)
+                                          ? (cond.value[0] ?? '')
+                                          : (cond.value ?? '');
+                                        return (
+                                          <Select
+                                            value={selectVal}
+                                            onValueChange={(v) => updateCond({ value: v })}
+                                          >
+                                            <SelectTrigger className="h-7 text-xs w-32 bg-white" data-testid={`select-value-${gi}-${ci}`}>
+                                              <SelectValue placeholder="Value" />
+                                            </SelectTrigger>
+                                            <SelectContent className="max-h-48">
+                                              {fieldOptions.map((opt) => (
+                                                <SelectItem key={opt.value ?? opt} value={opt.value ?? opt} className="text-xs">
+                                                  {opt.label ?? opt}
+                                                </SelectItem>
+                                              ))}
+                                            </SelectContent>
+                                          </Select>
+                                        );
+                                      }
+                                      if (cond.data_type === 'date') {
+                                        return (
+                                          <Input
+                                            type="date"
+                                            value={cond.value || ''}
+                                            onChange={(e) => updateCond({ value: e.target.value })}
+                                            className="h-7 text-xs w-36 bg-white"
+                                            data-testid={`input-value-${gi}-${ci}`}
+                                          />
+                                        );
+                                      }
+                                      return (
+                                        <Input
+                                          type={cond.data_type === 'number' ? 'number' : 'text'}
+                                          value={Array.isArray(cond.value) ? cond.value.join(', ') : (cond.value || '')}
+                                          onChange={(e) => updateCond({ value: e.target.value })}
+                                          placeholder="Value"
+                                          className="h-7 text-xs w-32 bg-white"
+                                          data-testid={`input-value-${gi}-${ci}`}
+                                        />
+                                      );
+                                    })()
+                                  )}
+
+                                  {/* Remove condition */}
+                                  {(fg.conditions || []).length > 1 && (
+                                    <Button
+                                      type="button"
+                                      variant="ghost"
+                                      size="sm"
+                                      className="h-6 px-1 text-red-400 hover:text-red-600"
+                                      onClick={() => {
+                                        setGroupForm((prev) => {
+                                          const fgs = [...(prev.automatic_membership_filter_groups || [])];
+                                          const conds = (fgs[gi].conditions || []).filter((_, i) => i !== ci);
+                                          fgs[gi] = { ...fgs[gi], conditions: conds };
+                                          return { ...prev, automatic_membership_filter_groups: fgs };
+                                        });
+                                        setAutoPreviewResult(null);
+                                      }}
+                                      data-testid={`button-remove-condition-${gi}-${ci}`}
+                                    >
+                                      <X className="w-3 h-3" />
+                                    </Button>
+                                  )}
+                                </div>
+
+                                {isEventRegistration && (
+                                  <div className="rounded border border-slate-200 bg-slate-50/70 p-2 space-y-2 text-xs">
+                                    <label className="flex items-start gap-2 cursor-pointer select-none">
+                                      <input
+                                        type="checkbox"
+                                        checked={Boolean(cond.require_attendance)}
+                                        onChange={(e) => updateCond({ require_attendance: e.target.checked })}
+                                        className="mt-0.5 rounded border-slate-300"
+                                        data-testid={`toggle-require-attendance-${gi}-${ci}`}
+                                      />
+                                      <span className="text-slate-700 leading-snug">
+                                        <strong>Require verified attendance</strong>
+                                        <span className="block text-[11px] text-slate-500">
+                                          Only match confirmed registrants with a non-reversed QR/manual check-in or finalized Zoom/Teams attendance meeting the event’s threshold.
+                                        </span>
+                                      </span>
+                                    </label>
+
+                                    <div className="space-y-1" data-testid={`selected-events-${gi}-${ci}`}>
+                                      {selectedEventRefs.length === 0 ? (
+                                        <p className="text-[11px] text-slate-400 italic">Select one or more events above.</p>
+                                      ) : (
+                                        selectedEventRefs.map((ref) => {
+                                          const key = eventRefKey(ref);
+                                          const evMeta = eventByKey.get(key);
+                                          return (
+                                            <div
+                                              key={key}
+                                              className="flex items-start justify-between gap-2 rounded bg-white border border-slate-200 px-2 py-1.5"
+                                            >
+                                              <div className="min-w-0">
+                                                <div className="flex items-center gap-1.5 flex-wrap">
+                                                  <span className="font-medium text-slate-800 truncate">
+                                                    {evMeta?.title || `Event (${ref.event_id})`}
+                                                  </span>
+                                                  <span className="inline-flex items-center rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-medium text-slate-600">
+                                                    {ref.event_type === 'complex' ? 'Complex' : 'Standard'}
+                                                  </span>
+                                                </div>
+                                                <div
+                                                  className="text-[11px] text-slate-500 mt-0.5"
+                                                  data-testid={`event-attendance-summary-${gi}-${ci}-${ref.event_type}-${ref.event_id}`}
+                                                >
+                                                  {evMeta ? formatEventAttendanceSummary(evMeta) : 'Event metadata unavailable'}
+                                                </div>
+                                              </div>
+                                              <Button
+                                                type="button"
+                                                variant="ghost"
+                                                size="sm"
+                                                className="h-5 w-5 p-0 text-slate-400 hover:text-red-600 shrink-0"
+                                                onClick={() => updateCond({
+                                                  value: selectedEventRefs.filter((item) => eventRefKey(item) !== key),
+                                                })}
+                                                data-testid={`remove-event-${gi}-${ci}-${ref.event_type}-${ref.event_id}`}
+                                              >
+                                                <X className="w-3 h-3" />
+                                              </Button>
+                                            </div>
+                                          );
+                                        })
+                                      )}
+                                    </div>
+                                  </div>
                                 )}
                               </div>
                             );

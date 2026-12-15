@@ -43,7 +43,8 @@ const bundle = await build({
       import {Input} from '@/components/ui/input';
       import {Label} from '@/components/ui/label';
       import {Plus, X} from 'lucide-react';
-      import {buildFieldOptions, fieldOptionKey, blankFilterGroup, blankCondition,
+      import {buildFieldOptions, fieldOptionKey, eventRefKey, formatEventAttendanceSummary,
+        blankFilterGroup, blankCondition,
         operatorsForDataType, isNullaryOperator, isMultiValueOperator,
         normalizeConditionValue} from '@/lib/automaticMembership';
       export default function Fixture({initial, fields, onSave}) {
@@ -82,6 +83,32 @@ const fields = {
     core: [{ key: 'name', label: 'Organisation Group Name', data_type: 'text' }],
     custom: [{ key: 'name', label: 'Group Score', data_type: 'number' },
       { key: 'tier:level', label: 'Group Tier', data_type: 'select', options: ['Regional', 'National'] }],
+  },
+  event_registration: {
+    core: [{
+      key: 'event_registration',
+      label: 'Registered for Event',
+      data_type: 'event_registration',
+      events: [
+        {
+          event_type: 'standard',
+          event_id: 'ev-std-1',
+          title: 'Annual Webinar',
+          start_date: '2026-05-10T09:00:00Z',
+          is_online: true,
+          attendance_policy: { enabled: true, provider: 'zoom', threshold_minutes: 15, supported: true },
+        },
+        {
+          event_type: 'complex',
+          event_id: 'ev-cpx-1',
+          title: 'Spring Congress',
+          start_date: '2026-06-15T09:00:00Z',
+          is_online: false,
+          attendance_policy: { enabled: false, provider: null, threshold_minutes: 1, supported: false },
+        },
+      ],
+    }],
+    custom: [],
   },
 };
 const initial = {
@@ -146,6 +173,80 @@ test('real rule editor selects, saves and restores organisation group scope with
     await choose('select-field-0-0', 'Member · Member Name');
     await act(async () => byId('save').click());
     assert.equal(saved.automatic_membership_filter_groups[0].conditions[0].entity_scope, 'member');
+  } finally {
+    await act(async () => root.unmount());
+    host.remove();
+  }
+});
+
+test('real rule editor configures event registration rules, displays attendance summaries, persists and restores state', async () => {
+  const host = document.createElement('div');
+  document.body.append(host);
+  let root = createRoot(host);
+  let saved;
+  const render = async (form) => act(async () => root.render(React.createElement(Fixture, {
+    initial: form, fields, onSave: payload => { saved = JSON.parse(JSON.stringify(payload)); },
+  })));
+  try {
+    await render(initial);
+    await choose('select-field-0-0', 'Event · Registered for Event');
+    assert.match(byId('select-field-0-0').textContent, /Event · Registered for Event/);
+    assert.equal(byId('toggle-require-attendance-0-0').checked, false);
+
+    // Add both standard and complex events
+    await choose('select-event-add-0-0', 'Annual Webinar (Standard)');
+    await choose('select-event-add-0-0', 'Spring Congress (Complex)');
+
+    // Verify attendance tracking summaries are surfaced for each selected event
+    assert.match(
+      byId('event-attendance-summary-0-0-standard-ev-std-1').textContent,
+      /Online attendance: Zoom \(min 15 mins\) or QR\/manual check-in/,
+    );
+    assert.match(
+      byId('event-attendance-summary-0-0-complex-ev-cpx-1').textContent,
+      /Online attendance tracking disabled — QR\/manual check-in only/,
+    );
+
+    // Toggle require_attendance on
+    await act(async () => {
+      byId('toggle-require-attendance-0-0').click();
+    });
+    assert.equal(byId('toggle-require-attendance-0-0').checked, true);
+
+    await act(async () => byId('save').click());
+    assert.deepEqual(saved.automatic_membership_filter_groups[0].conditions[0], {
+      entity_scope: 'event_registration',
+      field_type: 'core',
+      field_key: 'event_registration',
+      data_type: 'event_registration',
+      operator: 'registered_for',
+      value: [
+        { event_type: 'standard', event_id: 'ev-std-1' },
+        { event_type: 'complex', event_id: 'ev-cpx-1' },
+      ],
+      require_attendance: true,
+    });
+
+    // Remount with saved payload and confirm full state restoration
+    await act(async () => root.unmount());
+    root = createRoot(host);
+    await render({ ...initial, ...saved });
+    assert.match(byId('select-field-0-0').textContent, /Event · Registered for Event/);
+    assert.equal(byId('toggle-require-attendance-0-0').checked, true);
+    assert.ok(byId('event-attendance-summary-0-0-standard-ev-std-1'));
+    assert.ok(byId('event-attendance-summary-0-0-complex-ev-cpx-1'));
+
+    // Remove one event and verify updated payload
+    await act(async () => byId('remove-event-0-0-standard-ev-std-1').click());
+    await act(async () => byId('save').click());
+    assert.deepEqual(saved.automatic_membership_filter_groups[0].conditions[0].value, [
+      { event_type: 'complex', event_id: 'ev-cpx-1' },
+    ]);
+
+    // Switching back to Member scope removes require_attendance
+    await choose('select-field-0-0', 'Member · Member Name');
+    await act(async () => byId('save').click());
+    assert.equal('require_attendance' in saved.automatic_membership_filter_groups[0].conditions[0], false);
   } finally {
     await act(async () => root.unmount());
     host.remove();

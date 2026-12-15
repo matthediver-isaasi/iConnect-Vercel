@@ -72,6 +72,10 @@ export function operatorsForDataType(dataType) {
         { value: 'is_empty', label: 'is empty' },
         { value: 'is_not_empty', label: 'is not empty' },
       ];
+    case 'event_registration':
+      return [
+        { value: 'registered_for', label: 'is registered for' },
+      ];
     default: // text
       return [
         { value: 'contains', label: 'contains' },
@@ -128,6 +132,7 @@ export function buildFieldOptions(fieldsData) {
     { scope: 'member', label: 'Member' },
     { scope: 'organization', label: 'Organisation' },
     { scope: 'organization_group', label: 'Organisation Group' },
+    { scope: 'event_registration', label: 'Event' },
   ];
   for (const { scope, label: scopeLabel } of scopes) {
     const scopeFields = fieldsData[scope];
@@ -156,6 +161,26 @@ export function buildFieldOptions(fieldsData) {
 /** Stable selector identity: neither scopes nor core/custom fields may collide. */
 export function fieldOptionKey(field) {
   return JSON.stringify([field.entity_scope, field.field_type, field.field_key]);
+}
+
+/** Stable key for a standard/complex event reference. */
+export function eventRefKey(ref) {
+  return `${ref?.event_type || ''}:${ref?.event_id || ''}`;
+}
+
+/** Human-readable attendance policy summary for a tenant event in the rule editor. */
+export function formatEventAttendanceSummary(event) {
+  const policy = event?.attendance_policy;
+  if (!policy || !policy.enabled) {
+    return 'Online attendance tracking disabled — QR/manual check-in only';
+  }
+  if (!policy.supported) {
+    return 'Online attendance provider not configured — QR/manual check-in only';
+  }
+  const providerLabel = policy.provider === 'teams' ? 'Microsoft Teams' : 'Zoom';
+  const mins = Number(policy.threshold_minutes ?? 1);
+  const unit = mins === 1 ? 'min' : 'mins';
+  return `Online attendance: ${providerLabel} (min ${mins} ${unit}) or QR/manual check-in`;
 }
 
 /** A blank filter group with one empty condition. */
@@ -197,6 +222,14 @@ export function validateAutoConfig({ enabled, role, filterGroups, availableRoles
     for (const [ci, cond] of fg.conditions.entries()) {
       if (!cond.field_key) {
         errors.push(`Filter group ${gi + 1}, condition ${ci + 1}: a field must be selected.`);
+      } else if (cond.entity_scope === 'event_registration') {
+        hasAnyCondition = true;
+        const selectedEvents = Array.isArray(cond.value) ? cond.value : [];
+        if (selectedEvents.length === 0) {
+          errors.push(`Filter group ${gi + 1}, condition ${ci + 1}: at least one event must be selected.`);
+        } else if (selectedEvents.some(ref => !ref || (ref.event_type !== 'standard' && ref.event_type !== 'complex') || !ref.event_id)) {
+          errors.push(`Filter group ${gi + 1}, condition ${ci + 1}: selected events are invalid.`);
+        }
       } else {
         hasAnyCondition = true;
         if (!isNullaryOperator(cond.operator)) {
