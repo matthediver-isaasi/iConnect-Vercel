@@ -121,47 +121,71 @@ test('pure pipeline has no imports or ambient mutation/network clients; actual c
   assert.match(cron, /await selectArrearsAccess\(/);
 });
 
-test('cancelled failure enters reviewed access processing but never monthly collection', async () => {
-  const stopped = {...plan,status:'payment_plan_cancelled',last_payment_status:'failed'};
-  const operations=[];
-  const effects={async perform(op){operations.push(op);return 'exit';}};
-  const waiting = await runArrearsAccess({plan:stopped,agreement,now,db:db(),effects});
-  assert.match(waiting.result.skippedReason,/awaiting-release-or-approval/);
-  assert.equal(operations[0].payload.values.needs_attention,true);
-  operations.length=0;
-  const approved = await runArrearsAccess({plan:stopped,agreement,now,effects,db:db({
-    membership_payment_grace_exit_release:[{enabled:true}],
-    membership_payment_grace_exit_approval:[{plan_id:'p'}],
-  })});
-  assert.equal(approved.paymentGraceExitId,'exit');
-  assert.equal(operations[0].payload.name,'apply_membership_payment_grace_exit');
-  assert.equal(operations.length,1);
-  await runArrearsMonthly({plan:stopped,agreement,now,db:db(),effects:{
-    perform(){assert.fail('cancelled mandate must not enter collection');},
-  }});
+test('cancelled plan after grace applies tier arrears policy (and honours approved grace exit) but never enters monthly collection', async () => {
+  const stopped = { ...plan, status: 'payment_plan_cancelled', last_payment_status: 'paid_out' };
+  const operations = [];
+  const effects = { async perform(op) { operations.push(op); return op.type === 'arrears_rpc' ? [{ result_status: 'applied' }] : { id: 'p' }; } };
+  const restricted = await runArrearsAccess({
+    plan: stopped, agreement, now, effects,
+    db: db({
+      membership_tier_config: [{ id: 'c', dd_arrears_policy: 'restrict', dd_arrears_fallback_role_id: 'r' }],
+      role: [{ id: 'r', name: 'CPD Guest', is_tenant_admin: false }],
+      member: [{ id: 'm' }],
+    }),
+  });
+  assert.equal(restricted.applied, true);
+  assert.equal(restricted.policy, 'restrict');
+  assert.equal(restricted.roleAssignment.assigned, 1);
+  assert.equal(restricted.fallbackRoleName, 'CPD Guest');
+  assert.equal(operations.some(op => op.type === 'arrears_rpc' && op.payload.name === 'apply_membership_arrears_fallback_role'), true);
+
+  // Stripe recurring card cancelled plan also applies tier arrears policy and flags metadata.card.
+  operations.length = 0;
+  const stripePlan = { ...plan, provider: 'stripe', status: 'payment_plan_cancelled', last_payment_status: 'paid' };
+  const stripeAgreement = { id: 'a', tenant_id: 't', provider: 'stripe', member_id: 'm', metadata: { card: { kind: 'monthly_card', config_id: 'c' } } };
+  const stripeOutcome = await runArrearsAccess({
+    plan: stripePlan, agreement: stripeAgreement, now, effects,
+    db: db({
+      membership_tier_config: [{ id: 'c', dd_arrears_policy: 'suspend' }],
+    }),
+  });
+  assert.equal(stripeOutcome.applied, true);
+  assert.equal(stripeOutcome.policy, 'suspend');
+  assert.equal(operations.find(op => op.payload.table === 'membership_billing_agreements').payload.values.metadata.card.arrears_state, 'suspend');
+
+  // Explicitly approved payment-grace-exit still takes precedence on failed GC plans.
+  operations.length = 0;
+  const failedStopped = { ...plan, status: 'payment_plan_cancelled', last_payment_status: 'failed' };
+  const approved = await runArrearsAccess({
+    plan: failedStopped, agreement, now,
+    effects: { async perform(op) { operations.push(op); return 'exit'; } },
+    db: db({
+      membership_payment_grace_exit_release: [{ enabled: true }],
+      membership_payment_grace_exit_approval: [{ plan_id: 'p' }],
+    }),
+  });
+  assert.equal(approved.paymentGraceExitId, 'exit');
+  assert.equal(operations[0].payload.name, 'apply_membership_payment_grace_exit');
+  assert.equal(operations.length, 1);
+  await runArrearsMonthly({ plan: failedStopped, agreement, now, db: db(), effects: {
+    perform() { assert.fail('cancelled mandate must not enter collection'); },
+  } });
 });
 test('a restart after a confirmed-cancelled Direct Debit is never flagged, restricted or grace-exited by the old plan', async () => {
-  const stopped = {...plan,status:'payment_plan_cancelled',last_payment_status:'failed'};
-  const approvedTables = { membership_payment_grace_exit_release:[{enabled:true}],
-    membership_payment_grace_exit_approval:[{plan_id:'p'}] };
-  const never = {perform(){assert.fail('restarted membership must not be affected');}};
-  const restarted = await runArrearsAccess({plan:stopped,agreement,now,effects:never,db:db({
-    ...approvedTables, membership_dd_restart_supersession:[{id:'s',superseded_at:'2026-01-20T00:00:00Z'}],
-  })});
-  assert.equal(restarted.result.skippedReason,'restarted-after-cancelled-direct-debit');
-  const unflagged = await runArrearsAccess({plan:stopped,agreement,now,effects:never,db:db({
-    membership_dd_restart_supersession:[{id:'s',superseded_at:'2026-01-20T00:00:00Z'}],
-  })});
-  assert.equal(unflagged.result.skippedReason,'restarted-after-cancelled-direct-debit');
-  const reserved = await runArrearsAccess({plan:stopped,agreement,now,effects:never,db:db({
-    ...approvedTables, membership_dd_restart_supersession:[{id:'s',superseded_at:null}],
-  })});
-  assert.equal(reserved.result.skippedReason,'restart-reserved-for-cancelled-direct-debit');
-  // An abandoned reservation keeps the ordinary review flag available.
-  const operations=[];
-  const waiting = await runArrearsAccess({plan:stopped,agreement,now,
-    effects:{async perform(op){operations.push(op);}},
-    db:db({membership_dd_restart_supersession:[{id:'s',superseded_at:null}]})});
-  assert.match(waiting.result.skippedReason,/awaiting-release-or-approval/);
-  assert.equal(operations[0].payload.values.needs_attention,true);
+  const stopped = { ...plan, status: 'payment_plan_cancelled', last_payment_status: 'failed' };
+  const approvedTables = { membership_payment_grace_exit_release: [{ enabled: true }],
+    membership_payment_grace_exit_approval: [{ plan_id: 'p' }] };
+  const never = { perform() { assert.fail('restarted membership must not be affected'); } };
+  const restarted = await runArrearsAccess({ plan: stopped, agreement, now, effects: never, db: db({
+    ...approvedTables, membership_dd_restart_supersession: [{ id: 's', superseded_at: '2026-01-20T00:00:00Z' }],
+  }) });
+  assert.equal(restarted.result.skippedReason, 'restarted-after-cancelled-direct-debit');
+  const unflagged = await runArrearsAccess({ plan: stopped, agreement, now, effects: never, db: db({
+    membership_dd_restart_supersession: [{ id: 's', superseded_at: '2026-01-20T00:00:00Z' }],
+  }) });
+  assert.equal(unflagged.result.skippedReason, 'restarted-after-cancelled-direct-debit');
+  const reserved = await runArrearsAccess({ plan: stopped, agreement, now, effects: never, db: db({
+    ...approvedTables, membership_dd_restart_supersession: [{ id: 's', superseded_at: null }],
+  }) });
+  assert.equal(reserved.result.skippedReason, 'restart-reserved-for-cancelled-direct-debit');
 });

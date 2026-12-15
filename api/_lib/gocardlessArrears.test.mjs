@@ -9,6 +9,8 @@ import { STATUS } from './gocardlessState.js';
 import {
   DEFAULT_GRACE_DAYS,
   graceDaysForAgreement,
+  snapshotGraceDaysForAgreement,
+  cancellationGraceUpdate,
   computeGraceExpiry,
   isGraceExpired,
   resolveArrearsPolicy,
@@ -521,4 +523,88 @@ test('clearAgreementArrearsFlag removes the flag once', async () => {
   assert.equal(row.metadata.dd.grace_days, 7);
   const noop = await clearAgreementArrearsFlag({ ...agreement, metadata: row.metadata }, { db });
   assert.equal(noop.cleared, false);
+});
+
+// ---------------------------------------------------------------------------
+// Cancellation-triggered grace (Direct Debit + recurring Stripe card)
+// ---------------------------------------------------------------------------
+
+test('cancellationGraceUpdate opens grace immediately for unfinished DD and Stripe card plans', async () => {
+  const now = new Date('2026-12-03T13:36:00.000Z');
+  const ddAgreement = {
+    id: 'ag-dd', tenant_id: 't1', member_id: 'm1', provider: 'gocardless',
+    metadata: { dd: { kind: 'monthly_direct_debit', grace_days: 30 } },
+  };
+  const ddPlan = {
+    id: 'p-dd', tenant_id: 't1', billing_agreement_id: 'ag-dd', member_id: 'm1',
+    gocardless_mandate_id: 'MD1', status: 'active', instalments_total: 12, instalments_paid: 3,
+    grace_expires_at: null, completed_at: null,
+  };
+  const db = makeFakeDb({
+    member: [{ id: 'm1', tenant_id: 't1', membership_paused: false, membership_cancelled: false }],
+    member_membership_history: [{ id: 'h1', tenant_id: 't1', billing_agreement_id: 'ag-dd', status: 'active', payment_status: 'partial' }],
+  });
+  const ddUpdate = await cancellationGraceUpdate({ plan: ddPlan, agreement: ddAgreement, db, now });
+  assert.equal(ddUpdate.grace_expires_at, '2027-01-02T13:36:00.000Z');
+
+  const cardAgreement = {
+    id: 'ag-card', tenant_id: 't1', member_id: 'm1', provider: 'stripe',
+    metadata: { card: { kind: 'monthly_card', grace_days: 14 } },
+  };
+  const cardPlan = {
+    id: 'p-card', tenant_id: 't1', billing_agreement_id: 'ag-card', member_id: 'm1',
+    provider: 'stripe', status: 'active', instalments_total: 12, instalments_paid: 2,
+    grace_expires_at: null, completed_at: null,
+  };
+  const cardUpdate = await cancellationGraceUpdate({ plan: cardPlan, agreement: cardAgreement, db, now });
+  assert.equal(cardUpdate.grace_expires_at, '2026-12-17T13:36:00.000Z');
+  assert.equal(snapshotGraceDaysForAgreement(cardAgreement), 14);
+});
+
+test('cancellationGraceUpdate skips completed, already-in-grace, unactivated, switched, paused, replaced, restarted, and formal-cancellation plans', async () => {
+  const now = new Date('2026-12-03T13:36:00.000Z');
+  const baseAgreement = {
+    id: 'ag-1', tenant_id: 't1', member_id: 'm1', provider: 'gocardless',
+    metadata: { dd: { kind: 'monthly_direct_debit', grace_days: 30 } },
+  };
+  const basePlan = {
+    id: 'p-1', tenant_id: 't1', billing_agreement_id: 'ag-1', member_id: 'm1',
+    gocardless_mandate_id: 'MD1', status: 'active', instalments_total: 12, instalments_paid: 3,
+    grace_expires_at: null, completed_at: null,
+  };
+
+  // Already has grace window
+  assert.deepEqual(await cancellationGraceUpdate({ plan: { ...basePlan, grace_expires_at: '2026-12-20T00:00:00Z' }, agreement: baseAgreement, db: makeFakeDb(), now }), {});
+  // Completed / paid in full
+  assert.deepEqual(await cancellationGraceUpdate({ plan: { ...basePlan, completed_at: '2026-12-01T00:00:00Z' }, agreement: baseAgreement, db: makeFakeDb(), now }), {});
+  assert.deepEqual(await cancellationGraceUpdate({ plan: { ...basePlan, instalments_paid: 12 }, agreement: baseAgreement, db: makeFakeDb(), now }), {});
+  // Unactivated mandate
+  assert.deepEqual(await cancellationGraceUpdate({ plan: { ...basePlan, status: 'mandate_pending' }, agreement: baseAgreement, db: makeFakeDb(), now }), {});
+  // Cancelled for payment-method switch
+  assert.deepEqual(await cancellationGraceUpdate({ plan: basePlan, agreement: { ...baseAgreement, cancelled_for_switch_at: '2026-12-03T00:00:00Z' }, db: makeFakeDb(), now }), {});
+  // Paused member
+  assert.deepEqual(await cancellationGraceUpdate({ plan: basePlan, agreement: baseAgreement, db: makeFakeDb({ member: [{ id: 'm1', tenant_id: 't1', membership_paused: true, membership_cancelled: false }] }), now }), {});
+  // Admin-cancelled member
+  assert.deepEqual(await cancellationGraceUpdate({ plan: basePlan, agreement: baseAgreement, db: makeFakeDb({ member: [{ id: 'm1', tenant_id: 't1', membership_paused: false, membership_cancelled: true }] }), now }), {});
+  // Mandate replacement handover
+  assert.deepEqual(await cancellationGraceUpdate({ plan: basePlan, agreement: baseAgreement, db: makeFakeDb({ membership_mandate_replacements: [{ id: 'r1', tenant_id: 't1', agreement_id: 'ag-1', old_mandate_id: 'MD1', status: 'switching' }] }), now }), {});
+  // Restarted supersession
+  assert.deepEqual(await cancellationGraceUpdate({ plan: basePlan, agreement: baseAgreement, db: makeFakeDb({ membership_dd_restart_supersession: [{ id: 's1', tenant_id: 't1', plan_id: 'p-1', superseded_at: '2026-12-03T12:00:00Z' }] }), now }), {});
+  // Active member/admin cancellation request on history
+  assert.deepEqual(await cancellationGraceUpdate({
+    plan: basePlan, agreement: baseAgreement, now,
+    db: makeFakeDb({
+      member_membership_history: [{ id: 'h1', tenant_id: 't1', billing_agreement_id: 'ag-1', status: 'active', payment_status: 'partial' }],
+      member_cancellation_request: [{ id: 'c1', tenant_id: 't1', source_record_id: 'h1', withdrawn_at: null }],
+    }),
+  }), {});
+  // Withdrawn cancellation request DOES open grace
+  const afterWithdraw = await cancellationGraceUpdate({
+    plan: basePlan, agreement: baseAgreement, now,
+    db: makeFakeDb({
+      member_membership_history: [{ id: 'h1', tenant_id: 't1', billing_agreement_id: 'ag-1', status: 'active', payment_status: 'partial' }],
+      member_cancellation_request: [{ id: 'c1', tenant_id: 't1', source_record_id: 'h1', withdrawn_at: '2026-12-01T00:00:00Z' }],
+    }),
+  });
+  assert.equal(afterWithdraw.grace_expires_at, '2027-01-02T13:36:00.000Z');
 });

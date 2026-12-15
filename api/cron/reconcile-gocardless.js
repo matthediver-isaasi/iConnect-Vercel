@@ -3,6 +3,7 @@
 import { supabase } from '../_lib/database.js';
 import { gocardlessForTenant } from '../_lib/gocardless.js';
 import { applyStatusTransition } from '../_lib/gocardlessState.js';
+import { cancellationGraceUpdate } from '../_lib/gocardlessArrears.js';
 import { postDdInstalmentToAccounting } from '../_lib/gocardlessAccounting.js';
 import { createHeartbeatReporter, HEARTBEAT_ENV_VARS } from '../_lib/heartbeat.js';
 import { processGocardlessEvent } from '../_lib/gocardlessWebhookProcessor.js';
@@ -50,7 +51,18 @@ export function liveReconciliationEffects({
           if (error) throw new Error(error.message);
           return { updated: true };
         }
-        case 'reconciliation.transition': return transition(p);
+        case 'reconciliation.transition': {
+          if (p.entityType === 'payment_plan' && p.toStatus === 'payment_plan_cancelled' && !p.extraUpdate?.grace_expires_at) {
+            try {
+              const { data: planRow } = await db.from('membership_payment_plans').select('*').eq('id', p.entityId).maybeSingle();
+              const graceUpdate = planRow ? await cancellationGraceUpdate({ plan: planRow, db }) : {};
+              if (Object.keys(graceUpdate).length > 0) {
+                return transition({ ...p, extraUpdate: { ...(p.extraUpdate || {}), ...graceUpdate } });
+              }
+            } catch { /* fall through to plain transition in minimal test mocks */ }
+          }
+          return transition(p);
+        }
         case 'reconciliation.replay': return processEvent(p.event, { db, gc: await getGc(p.tenantId) });
         case 'reconciliation.accounting': return postAccounting(
           { agreement: p.agreement, paymentRow: p.paymentRow }, { db, reclaimStale: p.reclaimStale });

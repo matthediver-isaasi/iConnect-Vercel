@@ -86,15 +86,18 @@ export async function runArrearsPolicy({ db, plan, agreement, tierConfig, now, e
       fallbackRoleName: roleAssignment?.roleName || null, result: { skippedReason: 'already-applied' } };
   }
   const nowIso = iso(now);
-  const result = await effects.perform({
-    type: 'arrears_transition', description: `Attempt overdue status transition and record '${policy}' arrears policy.`,
-    payload: {
-      entityType: 'payment_plan', entityId: plan.id, toStatus: 'payment_overdue',
-      reason: `grace expired — arrears policy '${policy}'`, source,
-      extraUpdate: { arrears_policy_applied: policy, arrears_policy_applied_at: nowIso },
-    },
-    continuation: 'If transition is a no-op, claim the unapplied policy with compare-and-set. Agreement access flags, fallback roles and emails depend on that real result; no claim or notification is performed here.',
-  });
+  let result = { applied: false, skippedReason: 'terminal-cancelled-plan' };
+  if (plan.status !== 'payment_plan_cancelled') {
+    result = await effects.perform({
+      type: 'arrears_transition', description: `Attempt overdue status transition and record '${policy}' arrears policy.`,
+      payload: {
+        entityType: 'payment_plan', entityId: plan.id, toStatus: 'payment_overdue',
+        reason: `grace expired — arrears policy '${policy}'`, source,
+        extraUpdate: { arrears_policy_applied: policy, arrears_policy_applied_at: nowIso },
+      },
+      continuation: 'If transition is a no-op, claim the unapplied policy with compare-and-set. Agreement access flags, fallback roles and emails depend on that real result; no claim or notification is performed here.',
+    });
+  }
   if (!result.applied) {
     const operation = update('membership_payment_plans', {
       arrears_policy_applied: policy, arrears_policy_applied_at: nowIso, updated_at: nowIso,
@@ -107,7 +110,12 @@ export async function runArrearsPolicy({ db, plan, agreement, tierConfig, now, e
   }
   if (policy !== 'keep_active' && agreement) {
     const metadata = { ...(agreement.metadata || {}) };
-    metadata.dd = { ...(metadata.dd || {}), arrears_state: policy, arrears_flagged_at: nowIso };
+    const isCard = agreement.provider === 'stripe' || metadata.card?.kind === 'monthly_card';
+    if (isCard) {
+      metadata.card = { ...(metadata.card || {}), arrears_state: policy, arrears_flagged_at: nowIso };
+    } else {
+      metadata.dd = { ...(metadata.dd || {}), arrears_state: policy, arrears_flagged_at: nowIso };
+    }
     const operation = update('membership_billing_agreements', { metadata, updated_at: nowIso },
       [['eq', 'id', agreement.id], ['eq', 'tenant_id', plan.tenant_id]], 'Flag agreement access state for the applied arrears policy.');
     operation.payload.errorPolicy = 'best_effort';
@@ -140,41 +148,66 @@ export async function runArrearsAccess({ db, plan, agreement, now, effects, trac
     if (restart.data?.superseded_at) {
       return { applied: false, result: { skippedReason: 'restarted-after-cancelled-direct-debit' } };
     }
-    if (plan.provider !== 'gocardless' || plan.last_payment_status !== 'failed'
-      || !plan.grace_expires_at || !(new Date(plan.grace_expires_at) <= new Date(now))) {
+    if (plan.completed_at
+      || (Number(plan.instalments_total) > 0 && Number(plan.instalments_paid || 0) >= Number(plan.instalments_total))) {
+      return { applied: false, result: { skippedReason: 'completed-plan' } };
+    }
+    if (!plan.grace_expires_at || !(new Date(plan.grace_expires_at) <= new Date(now))) {
       return { applied: false, result: { skippedReason: 'cancelled-plan-not-due' } };
     }
+    if (plan.arrears_policy_applied != null && plan.arrears_policy_applied !== 'restrict') {
+      return { applied: false, result: { skippedReason: 'not-due' } };
+    }
     const receipt = await db.from('membership_payment_grace_exit').select('id')
-      .eq('tenant_id',plan.tenant_id).eq('plan_id',plan.id).maybeSingle();
-    if (receipt.error) throw new Error('Payment grace expiry evidence is unavailable');
+      .eq('tenant_id', plan.tenant_id).eq('plan_id', plan.id).maybeSingle();
+    if (receipt.error && !['42P01', 'PGRST205'].includes(receipt.error.code)) {
+      throw new Error('Payment grace expiry evidence is unavailable');
+    }
     if (receipt.data) return { applied: false, result: { skippedReason: 'payment-grace-exit-recorded' } };
-    const release = await db.from('membership_payment_grace_exit_release').select('enabled')
-      .eq('tenant_id',plan.tenant_id).maybeSingle();
-    const approval = await db.from('membership_payment_grace_exit_approval').select('plan_id')
-      .eq('tenant_id',plan.tenant_id).eq('plan_id',plan.id).maybeSingle();
-    if (release.error || approval.error) throw new Error('Payment grace expiry approval is unavailable');
-    // A pending restart reservation may still be abandoned, so the review
-    // flag stays available, but a grace exit would conflict with it.
-    if (restart.data && release.data?.enabled === true && approval.data) {
+
+    // A pending restart reservation may still complete — hold off while reserved.
+    if (restart.data) {
       return { applied: false, result: { skippedReason: 'restart-reserved-for-cancelled-direct-debit' } };
     }
-    if (release.data?.enabled !== true || !approval.data) {
-      const reason = 'Direct Debit cancelled with unresolved payment after grace; access review required.';
-      if (!plan.needs_attention || plan.attention_reason !== reason) {
-        await effects.perform(update('membership_payment_plans', {
-          needs_attention: true, attention_reason: reason, updated_at: iso(now),
-        }, scope(plan), reason));
+
+    // Preserve explicit payment-grace-exit when a tenant has enabled release
+    // AND explicitly approved this failed-payment cancelled GoCardless plan.
+    if (plan.provider === 'gocardless' && plan.last_payment_status === 'failed') {
+      const release = await db.from('membership_payment_grace_exit_release').select('enabled')
+        .eq('tenant_id', plan.tenant_id).maybeSingle();
+      const approval = await db.from('membership_payment_grace_exit_approval').select('plan_id')
+        .eq('tenant_id', plan.tenant_id).eq('plan_id', plan.id).maybeSingle();
+      if (release.error && !['42P01', 'PGRST205'].includes(release.error.code)) {
+        throw new Error('Payment grace expiry approval is unavailable');
       }
-      return { applied: false, result: { skippedReason: 'payment-grace-exit-awaiting-release-or-approval' } };
+      if (approval.error && !['42P01', 'PGRST205'].includes(approval.error.code)) {
+        throw new Error('Payment grace expiry approval is unavailable');
+      }
+      if (release.data?.enabled === true && approval.data) {
+        const exitId = await effects.perform({
+          type: 'arrears_rpc', description: 'Apply an explicitly approved payment-grace exit atomically; preserve original debt and dates.',
+          payload: { name: 'apply_membership_payment_grace_exit',
+            args: { p_tenant_id: plan.tenant_id, p_plan_id: plan.id } },
+        });
+        return { applied: false, paymentGraceExitId: exitId, result: { skippedReason: 'payment-grace-exit-recorded' } };
+      }
     }
-    const exitId = await effects.perform({
-      type: 'arrears_rpc', description: 'Apply an explicitly approved payment-grace exit atomically; preserve original debt and dates.',
-      payload: { name: 'apply_membership_payment_grace_exit',
-        args: { p_tenant_id: plan.tenant_id, p_plan_id: plan.id } },
-    });
-    // This is not the ordinary arrears email/restore path. The full renewal
-    // journey owns subsequent activation; do not send duplicate legacy alerts.
-    return { applied: false, paymentGraceExitId: exitId, result: { skippedReason: 'payment-grace-exit-recorded' } };
+
+    // Default post-grace action for cancelled recurring plans (both GoCardless
+    // Direct Debit and Stripe recurring card): apply the tenant's live tier
+    // arrears policy (e.g. move to fallback role on 'restrict').
+    agreement = await loadAgreement(db, plan, agreement);
+    let tierConfig = null;
+    const configId = agreement?.metadata?.dd?.config_id || agreement?.metadata?.card?.config_id;
+    if (configId) {
+      const result = await db.from('membership_tier_config')
+        .select('id, tenant_id, dd_arrears_policy, dd_arrears_fallback_role_id')
+        .eq('id', configId).eq('tenant_id', plan.tenant_id).maybeSingle();
+      if (result.error) throw new Error(`load arrears tier configuration failed: ${result.error.message}`);
+      tierConfig = result.data;
+    }
+    trace({ stage: 'access-policy', status: 'eligible', reason: 'Cancelled recurring plan grace expired; applying tier arrears policy.', evidenceAt: iso(now) });
+    return runArrearsPolicy({ db, plan, agreement, tierConfig, now, effects });
   }
   if (!arrearsDue(plan, now) || (plan.arrears_policy_applied != null && plan.arrears_policy_applied !== 'restrict')) {
     trace({ stage: 'access-policy', status: 'skipped', reason: 'No expired-grace unapplied/restrict access policy is due.' });

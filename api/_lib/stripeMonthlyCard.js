@@ -1899,6 +1899,8 @@ export async function processStripeCardPlanEvent(event, deps = {}) {
     if (plan.completed_at || plan.status === STATUS.EXPIRED) {
       return { handled: true, detail: 'subscription concluded after plan completion — no-op' };
     }
+    const { cancellationGraceUpdate } = await import('./gocardlessArrears.js');
+    const graceUpdate = await cancellationGraceUpdate({ plan, db });
     const result = await applyStatusTransition({
       entityType: 'payment_plan',
       entityId: plan.id,
@@ -1906,6 +1908,7 @@ export async function processStripeCardPlanEvent(event, deps = {}) {
       reason: 'stripe subscription deleted before completion',
       source: 'webhook',
       eventId: event.id,
+      extraUpdate: graceUpdate,
     }, { db });
     return { handled: true, detail: `subscription deleted: ${JSON.stringify(result)}` };
   }

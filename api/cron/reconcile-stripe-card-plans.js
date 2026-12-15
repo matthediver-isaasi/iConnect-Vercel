@@ -552,12 +552,15 @@ export async function reconcileStalePlans(results, {
       // A handled duplicate is still "replayed", but must not swallow remote
       // cancellation repair for an established non-terminal plan.
       if (sub.status === 'canceled') {
+        const { cancellationGraceUpdate } = await import('../_lib/gocardlessArrears.js');
+        const graceUpdate = await cancellationGraceUpdate({ plan: latestPlan || plan, db });
         const outcome = await transition({
           entityType: 'payment_plan',
           entityId: plan.id,
           toStatus: STATUS.PAYMENT_PLAN_CANCELLED,
           reason: 'reconciliation: stripe subscription cancelled remotely',
           source: 'reconciliation',
+          extraUpdate: graceUpdate,
         });
         if (outcome.applied) results.repaired++;
         else results.skipped++;

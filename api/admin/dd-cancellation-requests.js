@@ -112,12 +112,15 @@ export default async function handler(req, res, {
             if (!providerAccepted) await releaseCancellationClaim(plan, cancellationClaim);
             throw error;
           }
+          const { cancellationGraceUpdate } = await import('../_lib/gocardlessArrears.js');
+          const graceUpdate = await cancellationGraceUpdate({ plan, db });
           const result = await applyStatusTransition({
             entityType: 'payment_plan',
             entityId: plan.id,
             toStatus: STATUS.PAYMENT_PLAN_CANCELLED,
             reason: `cancellation request approved by ${actorEmail || 'admin'}`,
             source: 'admin',
+            extraUpdate: graceUpdate,
           });
           await closeAutomaticRetrySchedule(plan, 'cancelled');
           await completeCancellationClaim(plan, cancellationClaim);

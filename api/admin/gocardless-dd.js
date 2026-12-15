@@ -828,12 +828,15 @@ export async function handlePost(req, res, tenantId, actorEmail, { db: supabase 
           await gc.cancelSubscription(plan.gocardless_subscription_id);
           providerAccepted = true;
         }
+        const { cancellationGraceUpdate } = await import('../_lib/gocardlessArrears.js');
+        const graceUpdate = await cancellationGraceUpdate({ plan, agreement, db: supabase });
         result = await applyStatusTransition({
           entityType: 'payment_plan',
           entityId: plan.id,
           toStatus: STATUS.PAYMENT_PLAN_CANCELLED,
           reason: `admin cancelled subscription${req.body.reason ? `: ${req.body.reason}` : ''}`,
           source: 'admin',
+          extraUpdate: graceUpdate,
         });
         await closeAutomaticRetrySchedule(plan, 'cancelled');
         await completeCancellationClaim(plan, cancellationClaim);

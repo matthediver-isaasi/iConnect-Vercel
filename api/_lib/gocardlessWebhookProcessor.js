@@ -35,6 +35,7 @@ import {
   recoveryPlanUpdate,
   clearAgreementArrearsFlag,
   restoreArrearsRoleAssignments,
+  cancellationGraceUpdate,
 } from './gocardlessArrears.js';
 import {
   scheduleAutomaticRetry,
@@ -791,6 +792,7 @@ async function processMandateEvent({ event, action, links, db, gc, deps = {} }) 
       }
       const plans = await findPlansByMandate(db, mandateId);
       for (const plan of plans) {
+        const graceUpdate = await cancellationGraceUpdate({ plan, agreement, db, now: deps.now || new Date() });
         const result = await applyStatusTransition({
           entityType: 'payment_plan',
           entityId: plan.id,
@@ -798,6 +800,7 @@ async function processMandateEvent({ event, action, links, db, gc, deps = {} }) 
           reason: `mandate ${action}`,
           source: 'webhook',
           eventId: event.id,
+          extraUpdate: graceUpdate,
         }, { db });
         await closeAutomaticRetrySchedule(plan, `mandate_${action}`, { db });
         await completeCancellationClaim(plan, plan.auto_retry_claim_token, {
@@ -843,6 +846,8 @@ async function processSubscriptionEvent({ event, action, links, db, gc }) {
       confirmed = false;
     }
     if (!confirmed) return { handled: true, detail: 'API does not confirm cancellation; deferring' };
+    const agreement = plan.billing_agreement_id ? await findAgreementById(db, plan.billing_agreement_id) : null;
+    const graceUpdate = await cancellationGraceUpdate({ plan, agreement, db });
     const result = await applyStatusTransition({
       entityType: 'payment_plan',
       entityId: plan.id,
@@ -850,17 +855,15 @@ async function processSubscriptionEvent({ event, action, links, db, gc }) {
       reason: 'subscription cancelled',
       source: 'webhook',
       eventId: event.id,
+      extraUpdate: graceUpdate,
     }, { db });
     await closeAutomaticRetrySchedule(plan, 'subscription_cancelled', { db });
     await completeCancellationClaim(plan, plan.auto_retry_claim_token, {
       db,
       outcome: 'subscription_cancelled',
     });
-    if (result.applied && plan.billing_agreement_id) {
-      const agreement = await findAgreementById(db, plan.billing_agreement_id);
-      if (agreement?.metadata?.dd?.kind === 'monthly_direct_debit') {
-        await safeDdEmail('plan_cancelled', agreement, { db });
-      }
+    if (result.applied && agreement?.metadata?.dd?.kind === 'monthly_direct_debit') {
+      await safeDdEmail('plan_cancelled', agreement, { db });
     }
     return { handled: true, detail: `subscription cancelled: ${JSON.stringify(result)}` };
   }
