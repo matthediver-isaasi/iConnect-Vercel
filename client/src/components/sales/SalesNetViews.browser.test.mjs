@@ -11,7 +11,22 @@ test("real dashboard payload and pipeline views show net values, responsive cont
   const opportunity = { id: "opportunity", name: "Annual professional training partnership", currency: "GBP",
     value_minor: 12000, stage_id: "open", organization_id: "org", expected_close_date: "2026-12-02" };
   const data = {
-    opportunities: [opportunity], stages: [{ id: "open", name: "Open", probability: 25 }],
+    opportunities: [
+      opportunity,
+      { id: "opp-eur", name: "European sponsor", currency: "EUR", value_minor: 25000, stage_id: "qualified", organization_id: "org", expected_close_date: "2026-12-05" },
+      { id: "opp-gbp", name: "UK sponsor", currency: "GBP", value_minor: 15000, stage_id: "qualified", organization_id: "org", expected_close_date: "2026-12-06" },
+      { id: "opp-missing", name: "Missing net value", currency: "GBP", value_minor: null, stage_id: "negotiation", organization_id: "org", expected_close_date: "2026-12-08" },
+      { id: "opp-won", name: "Closed sponsorship", currency: "GBP", value_minor: 40000, stage_id: "won", organization_id: "org", expected_close_date: "2026-12-10" },
+      { id: "opp-archived", name: "Archived deal", currency: "GBP", value_minor: 99000, stage_id: "open", organization_id: "org", archived_at: "2026-11-30T12:00:00Z" },
+    ],
+    stages: [
+      { id: "open", name: "Open", position: 1, color: "#3b82f6", probability: 25, is_active: true },
+      { id: "qualified", name: "Qualified", position: 2, color: "#8b5cf6", probability: 50, is_active: true },
+      { id: "proposal", name: "Proposal", position: 3, color: "#f59e0b", probability: 70, is_active: true },
+      { id: "negotiation", name: "Negotiation", position: 4, color: "#10b981", probability: 85, is_active: true },
+      { id: "won", name: "Won", position: 5, color: "#22c55e", probability: 100, is_won: true, is_active: true },
+      { id: "retired", name: "Retired", position: 0, color: "#94a3b8", probability: 0, is_active: false },
+    ],
     organisations: [{ id: "org", name: "An organisation with a very long name for narrow screen verification" }],
     quotes: Array.from({ length: 10 }, (_, i) => ({ id: `q/${i}`, opportunity_id: i === 0 ? opportunity.id : null, current_version: 1, quote_number: i === 1 ? null : `P-${i}` })),
     versions: Array.from({ length: 10 }, (_, i) => ({ id: `v-${i}`, quote_id: `q/${i}`, version_number: 1,
@@ -23,6 +38,14 @@ test("real dashboard payload and pipeline views show net values, responsive cont
   const filters = parseSalesReportQuery({ view: "dashboard", expectedCloseFrom: "2026-01-01" });
   const dashboard = buildSalesDashboard(data, buildSalesReport(data, filters), filters);
   const archiveData = {
+    stages: [
+      { id: "open", name: "Open", position: 1, color: "#3b82f6", probability: 25, is_active: true },
+      { id: "qualified", name: "Qualified", position: 2, color: "#8b5cf6", probability: 50, is_active: true },
+    ],
+    opportunities: [
+      { id: "opp-active", name: "Active opp", currency: "GBP", value_minor: 10000, stage_id: "open", organization_id: "org" },
+      { id: "opp-archived", name: "Archived opp", currency: "GBP", value_minor: 5000, stage_id: "open", organization_id: "org", archived_at: "2026-11-30T12:00:00Z" },
+    ],
     quotes: [
       { id: "active", quote_number: "ACTIVE-100" },
       { id: "archived", quote_number: "ARCHIVED-50", archived_at: "2026-11-30T12:00:00Z" },
@@ -102,7 +125,7 @@ test("real dashboard payload and pipeline views show net values, responsive cont
             { ...opportunity, id: "zero", name: "Free proposal", currency: "EUR", netValueMinor: 0, netValueSource: "proposal" },
           ], total: 4 } });
         }
-        if (url.pathname === "/api/opportunity-settings") return route.fulfill({ json: { items: data.stages } });
+        if (url.pathname === "/api/opportunity-settings") return route.fulfill({ json: { items: data.stages.filter(stage => stage.is_active !== false) } });
         if (route.request().resourceType() !== "document") throw Error(`Unexpected fixture request ${url.pathname}`);
         return route.fulfill({ contentType: "text/html", body: `<html><meta name="viewport" content="width=device-width,initial-scale=1"><style>${css.css}</style><div id="root" style="padding:16px"></div><script>${bundle.outputFiles[0].text}</script></html>` });
       });
@@ -114,7 +137,29 @@ test("real dashboard payload and pipeline views show net values, responsive cont
       assert.match(await row.textContent(), /Issued: 26\/11\/2026/);
       assert.match(await page.textContent("#root"), /10 outstanding training proposals · Showing 8 of 10/);
       assert.match(await page.textContent("#root"), /EUR.*0\.00 net/s);
-      assert.doesNotMatch(await page.textContent("#root"), /\[object Object\]|120\.00/);
+      assert.doesNotMatch(await page.textContent("#root"), /\[object Object\]|120\.00|Retired/);
+      // Pipeline stages row: 4 cards with active stage dropdowns, multi-currency, unavailable evidence, and persistence.
+      const stageSection = page.locator('section[aria-label="Pipeline stages"]');
+      await stageSection.waitFor();
+      const selects = stageSection.locator("select");
+      assert.equal(await selects.count(), 4);
+      assert.deepEqual(await selects.nth(0).locator("option").allTextContents(), ["Open", "Qualified", "Proposal", "Negotiation", "Won"]);
+      assert.equal(await selects.nth(0).inputValue(), "open");
+      assert.equal(await selects.nth(1).inputValue(), "qualified");
+      assert.equal(await selects.nth(2).inputValue(), "proposal");
+      assert.equal(await selects.nth(3).inputValue(), "negotiation");
+      assert.match(await stageSection.textContent(), /GBP £100\.00 net/);
+      assert.match(await stageSection.textContent(), /EUR €250\.00 net/);
+      assert.match(await stageSection.textContent(), /GBP £150\.00 net/);
+      assert.match(await stageSection.textContent(), /No value/);
+      assert.match(await stageSection.textContent(), /Net unavailable/);
+      // Pick "Won" in card 3 and verify it persists across reload.
+      await selects.nth(2).selectOption("won");
+      assert.match(await stageSection.textContent(), /GBP £400\.00 net/);
+      await page.reload();
+      await stageSection.waitFor();
+      assert.equal(await selects.nth(2).inputValue(), "won");
+      assert.match(await stageSection.textContent(), /GBP £400\.00 net/);
       await page.screenshot({ path: `generated-artifacts/sales-net/dashboard-${width}.png`, fullPage: true });
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true,
         JSON.stringify(await page.locator("#root *").evaluateAll(nodes => nodes.filter(node => node.getBoundingClientRect().right > innerWidth).map(node => ({ tag: node.tagName, cls: node.className, width: node.getBoundingClientRect().width })).slice(0, 8))));
@@ -123,23 +168,20 @@ test("real dashboard payload and pipeline views show net values, responsive cont
       await page.keyboard.press("Enter");
       assert.equal(new URL(page.url()).pathname, "/sales/training-proposals/q%2F0");
 
-      // Render the real corrected cohort, not hand-authored dashboard totals.
+      // Render the real corrected cohort: archived opportunities and proposals excluded, saved missing stages fall back cleanly.
       dashboardPayload = archivePayload(archiveData);
       await page.goto("https://fixture.example.test/sales/dashboard");
       await page.getByRole("link").filter({ hasText: "ACTIVE-100" }).waitFor();
-      // Proposal KPI cards: one card per current status, archived proposals excluded.
-      const statusCard = (status) => page.getByText(`${status} (net)`, { exact: true });
-      const assertStatus = async (status, amount, count) => {
-        const card = statusCard(status).first().locator("..");
-        assert.match(await card.textContent(), new RegExp(`${amount}\\.00 net`));
-        assert.match(await card.textContent(), new RegExp(`${count} training proposals?$`));
-        assert.equal(await statusCard(status).count(), 1, "status appears only in its KPI card");
-      };
       const assertOutstanding = async (count) =>
         assert.match(await page.textContent("#root"), new RegExp(`${count} outstanding training proposals`));
-      await assertStatus("Issued", 100, 1);
-      await assertStatus("Sent", 0, 0);
-      await assertStatus("Accepted", 0, 0);
+      // Saved "won"/"negotiation" are absent in this tenant's 2-stage pipeline, so cards fall back to Open, Qualified, empty, empty.
+      assert.equal(await selects.nth(0).inputValue(), "open");
+      assert.equal(await selects.nth(1).inputValue(), "qualified");
+      assert.equal(await selects.nth(2).inputValue(), "");
+      assert.equal(await selects.nth(3).inputValue(), "");
+      assert.match(await stageSection.textContent(), /GBP £100\.00 net/);
+      assert.match(await stageSection.textContent(), /1 opportunity/);
+      assert.doesNotMatch(await stageSection.textContent(), /150\.00/);
       await assertOutstanding(1);
       assert.equal(await page.getByRole("link").filter({ hasText: "ARCHIVED" }).count(), 0);
       assert.doesNotMatch(await page.textContent("#root"), /Net unavailable|150\.00|120\.00/);
@@ -147,11 +189,12 @@ test("real dashboard payload and pipeline views show net values, responsive cont
 
       const restored = structuredClone(archiveData);
       restored.quotes[1].archived_at = null;
+      restored.opportunities[1].archived_at = null;
       dashboardPayload = archivePayload(restored);
       await page.reload();
       await page.getByRole("link").filter({ hasText: "ARCHIVED-50" }).waitFor();
-      await assertStatus("Issued", 100, 1);
-      await assertStatus("Sent", 50, 1);
+      assert.match(await stageSection.textContent(), /GBP £150\.00 net/);
+      assert.match(await stageSection.textContent(), /2 opportunities/);
       await assertOutstanding(2);
       assert.equal(await page.getByRole("link").filter({ hasText: "ARCHIVED-MISSING" }).count(), 0);
 

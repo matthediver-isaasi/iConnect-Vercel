@@ -540,3 +540,76 @@ test('dashboard KPI rows split opportunity stages and proposal statuses, excludi
   assert.equal(single.summary.pipelineValue, 4000);
   assert.equal(single.summary.lostValue, 2000);
 });
+
+test('dashboard pipelineStages orders active stages, excludes inactive/archived, separates currencies, and preserves unavailable evidence', () => {
+  const data = {
+    stages: [
+      { id: 's-late', name: 'Negotiation', position: 3, color: '#f59e0b', is_active: true, is_won: false, is_lost: false, created_at: '2026-01-03T00:00:00Z' },
+      { id: 's-inactive', name: 'Retired', position: 0, color: '#94a3b8', is_active: false, is_won: false, is_lost: false, created_at: '2026-01-01T00:00:00Z' },
+      { id: 's-tie-b', name: 'Qualified B', position: 1, color: '#3b82f6', is_active: true, is_won: false, is_lost: false, created_at: '2026-01-02T00:00:00Z' },
+      { id: 's-tie-a', name: 'Qualified A', position: 1, color: '#2563eb', is_active: true, is_won: false, is_lost: false, created_at: '2026-01-01T00:00:00Z' },
+      { id: 's-empty', name: 'Empty stage', position: 2, color: '#10b981', is_active: true, is_won: false, is_lost: false, created_at: '2026-01-04T00:00:00Z' },
+      { id: 's-won', name: 'Closed Won', position: 4, color: '#22c55e', is_active: true, is_won: true, is_lost: false, created_at: '2026-01-05T00:00:00Z' },
+    ],
+    opportunities: [
+      // Qualified A: proposal-backed GBP + manual EUR + archived GBP (excluded)
+      { id: 'o-1', stage_id: 's-tie-a', value_minor: 99999, currency: 'GBP', organization_id: 'org', owner_id: 'u' },
+      { id: 'o-2', stage_id: 's-tie-a', value_minor: 4500, currency: 'EUR', organization_id: 'org', owner_id: 'u' },
+      { id: 'o-archived', stage_id: 's-tie-a', value_minor: 88000, currency: 'GBP', organization_id: 'org', owner_id: 'u', archived_at: '2026-02-01T00:00:00Z' },
+      // Qualified B: one valid GBP and one unavailable GBP -> GBP total must be unavailable (null), never 0; USD stays numeric
+      { id: 'o-3', stage_id: 's-tie-b', value_minor: 3000, currency: 'GBP', organization_id: 'org', owner_id: 'u' },
+      { id: 'o-missing', stage_id: 's-tie-b', value_minor: null, currency: 'GBP', organization_id: 'org', owner_id: 'u' },
+      { id: 'o-usd', stage_id: 's-tie-b', value_minor: 0, currency: 'USD', organization_id: 'org', owner_id: 'u' },
+      // Negotiation: single GBP manual estimate
+      { id: 'o-neg', stage_id: 's-late', value_minor: 7500, currency: 'GBP', organization_id: 'org', owner_id: 'u' },
+      // Closed Won: linked sale net replaces manual value
+      { id: 'o-won', stage_id: 's-won', value_minor: 50000, currency: 'GBP', organization_id: 'org', owner_id: 'u' },
+      // Inactive stage opportunity must not appear in pipelineStages
+      { id: 'o-retired', stage_id: 's-inactive', value_minor: 1000, currency: 'GBP', organization_id: 'org', owner_id: 'u' },
+    ],
+    quotes: [
+      { id: 'q-1', opportunity_id: 'o-1', current_version: 1 },
+      { id: 'q-won', opportunity_id: 'o-won', current_version: 1 },
+    ],
+    versions: [
+      { id: 'v-1', quote_id: 'q-1', version_number: 1, status: 'issued', currency: 'GBP', net_minor: 12000, tax_minor: 2400, gross_minor: 14400 },
+      { id: 'v-won', quote_id: 'q-won', version_number: 1, status: 'converted', currency: 'GBP', net_minor: 20000, tax_minor: 4000, gross_minor: 24000 },
+    ],
+    sales: [
+      { id: 'sale-won', quote_id: 'q-won', quote_version_id: 'v-won', opportunity_id: 'o-won', created_at: '2026-02-10T00:00:00Z' },
+    ],
+  };
+  const query = parseSalesReportQuery({ view: 'dashboard' });
+  const dashboard = buildSalesDashboard(data, buildSalesReport(data, query), query);
+  assert.deepEqual(
+    dashboard.pipelineStages.map(stage => stage.stageId),
+    ['s-tie-a', 's-tie-b', 's-empty', 's-late', 's-won'],
+    'active stages follow pipeline order (position, created_at, id) and exclude inactive stages',
+  );
+  const qualifiedA = dashboard.pipelineStages[0];
+  assert.equal(qualifiedA.count, 2);
+  assert.deepEqual(qualifiedA.currencies, [
+    { currency: 'EUR', count: 1, unavailableCount: 0, unavailable: false, valueMinor: 4500 },
+    { currency: 'GBP', count: 1, unavailableCount: 0, unavailable: false, valueMinor: 12000 },
+  ]);
+  const qualifiedB = dashboard.pipelineStages[1];
+  assert.equal(qualifiedB.count, 3);
+  assert.deepEqual(qualifiedB.currencies, [
+    { currency: 'GBP', count: 2, unavailableCount: 1, unavailable: true, valueMinor: null },
+    { currency: 'USD', count: 1, unavailableCount: 0, unavailable: false, valueMinor: 0 },
+  ]);
+  const emptyStage = dashboard.pipelineStages[2];
+  assert.equal(emptyStage.count, 0);
+  assert.deepEqual(emptyStage.currencies, []);
+  const negotiation = dashboard.pipelineStages[3];
+  assert.equal(negotiation.count, 1);
+  assert.deepEqual(negotiation.currencies, [
+    { currency: 'GBP', count: 1, unavailableCount: 0, unavailable: false, valueMinor: 7500 },
+  ]);
+  const wonStage = dashboard.pipelineStages[4];
+  assert.equal(wonStage.isWon, true);
+  assert.equal(wonStage.count, 1);
+  assert.deepEqual(wonStage.currencies, [
+    { currency: 'GBP', count: 1, unavailableCount: 0, unavailable: false, valueMinor: 20000 },
+  ]);
+});

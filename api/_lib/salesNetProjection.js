@@ -104,6 +104,21 @@ export const STAGE_TOTALS_MAX_SCAN = 50000;
 // Per-stage net totals over the complete filtered set, never the loaded page.
 // `filtered(columns)` must return the list endpoint's tenant/access/filter
 // query so totals and rows can never disagree about eligibility.
+export function stageNetCurrencies(rows) {
+  // Currencies are reported separately and never summed together.
+  return [...new Set(rows.map(row => row.currency || null))]
+    .sort((a, b) => String(a).localeCompare(String(b)))
+    .map(currency => {
+      const items = rows.filter(row => (row.currency || null) === currency);
+      const unavailableCount = items.filter(row => row.netValueMinor == null).length;
+      const total = items.reduce((sum, row) => sum + (row.netValueMinor ?? 0), 0);
+      return {
+        currency, count: items.length, unavailableCount, unavailable: unavailableCount > 0,
+        valueMinor: unavailableCount || !Number.isSafeInteger(total) ? null : total,
+      };
+    });
+}
+
 export async function loadOpportunityStageTotals(db, tenantId, filtered) {
   const opportunities = [];
   for (let offset = 0; ; offset += 1000) {
@@ -125,16 +140,6 @@ export async function loadOpportunityStageTotals(db, tenantId, filtered) {
   }
   return [...stages.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([stageId, rows]) => ({
     stageId, count: rows.length,
-    // Currencies are reported separately and never summed together.
-    currencies: [...new Set(rows.map(row => row.currency))].sort((a, b) => String(a).localeCompare(String(b)))
-      .map(currency => {
-        const items = rows.filter(row => row.currency === currency);
-        const unavailableCount = items.filter(row => row.netValueMinor == null).length;
-        const total = items.reduce((sum, row) => sum + (row.netValueMinor ?? 0), 0);
-        return {
-          currency, count: items.length, unavailableCount, unavailable: unavailableCount > 0,
-          valueMinor: unavailableCount || !Number.isSafeInteger(total) ? null : total,
-        };
-      }),
+    currencies: stageNetCurrencies(rows),
   }));
 }

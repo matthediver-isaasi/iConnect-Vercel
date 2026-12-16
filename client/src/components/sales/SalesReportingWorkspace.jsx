@@ -3,8 +3,8 @@ import { Link } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import {
   AlertTriangle, ArrowRight, CalendarClock, ChevronLeft, ChevronRight,
-  CircleDollarSign, Download, FileText, Loader2, RefreshCw, Save, Target,
-  TrendingUp, Trophy, XCircle, CheckCircle2, Send,
+  CircleDollarSign, Columns3, Download, FileText, Loader2, RefreshCw, Save, Target,
+  TrendingUp, Trophy, XCircle,
 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -16,6 +16,9 @@ import { formatSalesMoney } from "@/lib/salesMoney";
 import { useQuoteNaming } from "@/hooks/useSalesSettings";
 import { quotePath } from "@shared/salesNaming.js";
 import { dashboardReportParams, formatDashboardDate, validateExpectedCloseRange } from "./dashboardDates.mjs";
+import {
+  PIPELINE_STAGE_CARD_COUNT, readSavedPipelineStageIds, resolveSelectedStageIds, writeSavedPipelineStageIds,
+} from "./dashboardPipelineStages.mjs";
 import { SalesRecentActivity } from "./SalesRecentActivity";
 import { OutstandingProposalSummary } from "./OutstandingProposalSummary";
 import { netMoney } from "./salesNetMoney.mjs";
@@ -87,21 +90,14 @@ function ActivityList({ title, rows, emptyText, controls, total, query, quoteRow
   </CardContent></Card>;
 }
 
-// Two KPI rows: opportunity values only, then proposal values only (one card per current status).
-function dashboardKpiRows(naming) {
-  return [
-    { key: "opportunities", cards: [
-      { key: "open", title: "Open", value: "pipelineValue", count: "openOpportunities", rowCount: "openCount", noun: ["opportunity", "opportunities"], icon: TrendingUp },
-      { key: "weighted", title: "Weighted", value: "weightedPipeline", icon: Target },
-      { key: "won", title: "Won", value: "wonValue", count: "wonCount", noun: ["opportunity", "opportunities"], icon: Trophy },
-      { key: "lost", title: "Lost", value: "lostValue", count: "lostCount", noun: ["opportunity", "opportunities"], icon: XCircle },
-    ] },
-    { key: "proposals", cards: ["issued", "sent", "accepted", "converted"].map((status) => ({
-      key: status, title: titleCase(status), value: `${status}Value`, count: `${status}Count`, noun: [String(naming.singular).toLowerCase(), String(naming.plural).toLowerCase()],
-      icon: status === "converted" ? CircleDollarSign : status === "accepted" ? CheckCircle2 : status === "sent" ? Send : FileText,
-    })) },
-  ];
-}
+const OPPORTUNITY_NOUN = ["opportunity", "opportunities"];
+
+const OPPORTUNITY_KPI_CARDS = [
+  { key: "open", title: "Open", value: "pipelineValue", count: "openOpportunities", rowCount: "openCount", noun: OPPORTUNITY_NOUN, icon: TrendingUp },
+  { key: "weighted", title: "Weighted", value: "weightedPipeline", icon: Target },
+  { key: "won", title: "Won", value: "wonValue", count: "wonCount", noun: OPPORTUNITY_NOUN, icon: Trophy },
+  { key: "lost", title: "Lost", value: "lostValue", count: "lostCount", noun: OPPORTUNITY_NOUN, icon: XCircle },
+];
 
 function DashboardKpiValue({ summary, currencyRows, card, counted }) {
   if (summary.currency) return netMoney(summary[card.value], summary.currency);
@@ -116,15 +112,69 @@ function DashboardKpiValue({ summary, currencyRows, card, counted }) {
   })}</span>;
 }
 
+function PipelineStageValue({ stage, counted }) {
+  if (!stage) return "—";
+  const currencies = list(stage.currencies);
+  if (!currencies.length) return "No value";
+  if (currencies.length === 1) return netMoney(currencies[0].valueMinor, currencies[0].currency);
+  return <span className="block space-y-2 text-base">{currencies.map((row, index) => {
+    const amount = netMoney(row.valueMinor, row.currency);
+    const count = counted(row.count, OPPORTUNITY_NOUN);
+    return <span key={row.currency || index} className="block">
+      {amount.startsWith("Net ") ? `${row.currency || "Unspecified"} · ${amount}` : amount}
+      {count && <span className="block text-xs font-normal text-slate-500">{count}</span>}
+    </span>;
+  })}</span>;
+}
+
+function PipelineStageCard({ slotIndex, selectedStageId, stages, onSelect, counted }) {
+  const stage = stages.find((item) => String(item.stageId ?? item.id) === String(selectedStageId)) || null;
+  const selectId = `dashboard-pipeline-stage-${slotIndex + 1}`;
+  return <Card><CardContent className="p-5"><div className="flex items-start justify-between gap-3"><div className="min-w-0 flex-1">
+    <div className="flex items-center gap-2">
+      {stage?.color && <span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ backgroundColor: stage.color }} aria-hidden="true" />}
+      <select
+        id={selectId}
+        aria-label={`Pipeline stage card ${slotIndex + 1}`}
+        className="h-9 min-w-0 flex-1 rounded-md border border-input bg-background px-2.5 py-1 text-sm font-medium text-slate-700"
+        value={stage ? String(stage.stageId ?? stage.id) : ""}
+        disabled={!stages.length}
+        onChange={(event) => onSelect(slotIndex, event.target.value)}
+      >
+        {!stages.length && <option value="">No active stages</option>}
+        {stages.length > 0 && !stage && <option value="">Select stage</option>}
+        {stages.map((item) => {
+          const stageKey = String(item.stageId ?? item.id);
+          return <option key={stageKey} value={stageKey}>{item.name}</option>;
+        })}
+      </select>
+    </div>
+    <p className="mt-2 text-2xl font-bold text-slate-950"><PipelineStageValue stage={stage} counted={counted} /></p>
+    <p className="mt-1 text-xs text-slate-500">{stage ? counted(stage.count, OPPORTUNITY_NOUN) : stages.length ? "Select a stage to view totals" : "No active pipeline stages"}</p>
+  </div><span className="shrink-0 rounded-lg bg-blue-50 p-2 text-blue-700"><Columns3 className="h-5 w-5" /></span></div></CardContent></Card>;
+}
+
 export function SalesDashboard() {
   const naming = useQuoteNaming();
   const [applied, setApplied] = useState({ expectedCloseFrom: "", expectedCloseTo: "", expectedCloseSort: "asc" });
   const [range, setRange] = useState({ from: "", to: "" });
   const [rangeError, setRangeError] = useState("");
+  const [savedStageIds, setSavedStageIds] = useState(() => readSavedPipelineStageIds());
   const query = useQuery({ queryKey: ["sales-reports", "dashboard", applied], queryFn: () => getReport(dashboardReportParams(applied)), staleTime: 30_000, placeholderData: (previous) => previous });
   const data = query.data || {};
   const summary = data.summary || {};
   const currencyRows = list(data.byCurrency);
+  const pipelineStages = list(data.pipelineStages);
+  const selectedStageIds = useMemo(
+    () => resolveSelectedStageIds(savedStageIds, pipelineStages, PIPELINE_STAGE_CARD_COUNT),
+    [savedStageIds, pipelineStages],
+  );
+  const handleSelectPipelineStage = (slotIndex, stageId) => {
+    const next = [...selectedStageIds];
+    next[slotIndex] = stageId;
+    setSavedStageIds(next);
+    writeSavedPipelineStageIds(next);
+  };
   const applyRange = (event) => {
     event.preventDefault();
     const result = validateExpectedCloseRange(range.from, range.to);
@@ -143,16 +193,18 @@ export function SalesDashboard() {
     <p className="text-xs text-slate-500" role="status">Applied range: {applied.expectedCloseFrom || applied.expectedCloseTo ? `${applied.expectedCloseFrom ? formatDashboardDate(applied.expectedCloseFrom) : "Any date"} – ${applied.expectedCloseTo ? formatDashboardDate(applied.expectedCloseTo) : "Any date"}` : "Today onwards"}</p>
   </form>;
   const counted = (count, noun) => count != null ? `${count} ${Number(count) === 1 ? noun[0] : noun[1]}` : null;
-  const kpiRows = dashboardKpiRows(naming);
-  const proposalHeading = naming.plural;
   return <div className="space-y-5">
     <p className="text-sm text-slate-600">All monetary values are net, excluding tax. Manual opportunity values are net estimates; unavailable net evidence is not counted as zero. Archived records are excluded.</p>
     {query.isLoading && <p className="text-sm text-slate-500" role="status">Loading sales data…</p>}
     {data.definitions?.description && <p className="rounded-lg border border-blue-100 bg-blue-50 p-3 text-sm text-blue-900">{reportLabel(data.definitions.description, naming)}</p>}
-    {kpiRows.map((row) => <section key={row.key} aria-label={row.key === "opportunities" ? "Opportunities" : proposalHeading} className="space-y-2">
-      <h2 className="text-sm font-semibold uppercase tracking-wide text-slate-500">{row.key === "opportunities" ? "Opportunities" : proposalHeading}</h2>
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">{row.cards.map((card) => <SummaryCard key={card.key} title={`${card.title} (net)`} value={<DashboardKpiValue summary={summary} currencyRows={currencyRows} card={card} counted={counted} />} icon={card.icon} hint={card.count ? counted(summary[card.count], card.noun) : null} />)}</div>
-    </section>)}
+    <section aria-label="Opportunities" className="space-y-2">
+      <h2 className="text-sm font-semibold uppercase tracking-wide text-slate-500">Opportunities</h2>
+      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">{OPPORTUNITY_KPI_CARDS.map((card) => <SummaryCard key={card.key} title={`${card.title} (net)`} value={<DashboardKpiValue summary={summary} currencyRows={currencyRows} card={card} counted={counted} />} icon={card.icon} hint={card.count ? counted(summary[card.count], card.noun) : null} />)}</div>
+    </section>
+    <section aria-label="Pipeline stages" className="space-y-2">
+      <h2 className="text-sm font-semibold uppercase tracking-wide text-slate-500">Pipeline stages</h2>
+      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">{selectedStageIds.map((stageId, slotIndex) => <PipelineStageCard key={slotIndex} slotIndex={slotIndex} selectedStageId={stageId} stages={pipelineStages} onSelect={handleSelectPipelineStage} counted={counted} />)}</div>
+    </section>
     <div className="grid gap-5 xl:grid-cols-2"><div className="min-w-0 space-y-5"><ActivityList title="Expected closes" rows={data.expectedCloses} emptyText={query.isFetching ? "Waiting for expected closes." : "No expected closes match this range."} controls={expectedCloseControls} total={data.expectedClosesTotal} query={query} /><SalesRecentActivity rows={data.recentActivity} query={query} /></div><div className="min-w-0 space-y-5"><ActivityList title="Recent wins" rows={data.recentWins} emptyText="No recent wins." /><OpportunityTaskProgress /></div></div>
     <OutstandingProposalSummary rows={list(data.outstandingQuotes)} total={summary.outstandingQuotes ?? list(data.outstandingQuotes).length} />
   </div>;

@@ -1,7 +1,7 @@
 import { SalesHttpError } from './salesAccess.js';
 import { mergeTicketCommercialCapacity } from './eventCommercialCapacity.js';
 import { buildSalesActivity } from './salesDashboardActivity.js';
-import { netMinor, opportunityNetProjections, netPipelineGroups } from './salesNetProjection.js';
+import { netMinor, opportunityNetProjections, netPipelineGroups, stageNetCurrencies } from './salesNetProjection.js';
 
 export const SALES_REPORT_MAX_SCAN = 50000;
 export const SALES_REPORT_MAX_PAGE_SIZE = 100;
@@ -149,14 +149,13 @@ export const salesReportDefinitions = Object.freeze({
 
 export const salesDashboardDefinitions = Object.freeze({
   ...salesReportDefinitions,
-  description: 'Opportunity cards use opportunity net values: recorded proposal or sale net totals where linked, otherwise the manual net estimate. Quote cards count each non-archived quote once, by the status of its current version; converted includes quotes with a recorded sale. Archived records are excluded.',
+  description: 'Opportunity and pipeline stage cards use opportunity net values: recorded proposal or sale net totals where linked, otherwise the manual net estimate. Pipeline stage cards show non-archived opportunity counts and per-currency net totals for each selected active stage. Archived records are excluded.',
   cards: [
     { key: 'open', group: 'opportunities', description: 'Net value of opportunities in stages that are neither Won nor Lost.' },
     { key: 'weighted', group: 'opportunities', description: 'Open net values multiplied by the current stage probability.' },
     { key: 'won', group: 'opportunities', description: 'Net value of opportunities in stages marked Won.' },
     { key: 'lost', group: 'opportunities', description: 'Net value of opportunities in stages marked Lost.' },
-    ...DASHBOARD_PROPOSAL_STATUSES.map((key) => ({ key, group: 'quotes',
-      description: `Count and net total of quotes whose current status is ${key}.` })),
+    { key: 'pipeline_stage', group: 'pipeline_stages', description: 'Count and per-currency net total of non-archived opportunities in the selected active pipeline stage.' },
   ],
 });
 
@@ -472,6 +471,22 @@ export function reportTotals(rows) {
 
 const DASHBOARD_OPPORTUNITY_KEYS = ['open', 'won', 'lost'];
 
+const stagePosition = (stage) => (
+  stage?.position != null && Number.isFinite(Number(stage.position))
+    ? Number(stage.position)
+    : Number.POSITIVE_INFINITY
+);
+
+function comparePipelineStages(a, b) {
+  const positionDiff = stagePosition(a) - stagePosition(b);
+  if (positionDiff !== 0) return positionDiff;
+  const aCreated = a?.created_at ? String(a.created_at) : '\uffff';
+  const bCreated = b?.created_at ? String(b.created_at) : '\uffff';
+  const createdDiff = aCreated.localeCompare(bCreated);
+  if (createdDiff !== 0) return createdDiff;
+  return String(a?.id ?? '').localeCompare(String(b?.id ?? ''));
+}
+
 // The current version is the one the proposal points at, not merely the
 // latest immutable one: a newer draft revision means the proposal is a draft.
 function currentProposalVersions(data) {
@@ -541,6 +556,29 @@ export function buildSalesDashboard(data, result, filters = {}) {
   const opportunityBucket = (row) => row.stage?.is_won ? 'won' : row.stage?.is_lost ? 'lost' : 'open';
   const opportunityGroups = Object.fromEntries(DASHBOARD_OPPORTUNITY_KEYS.map((key) => [key,
     netPipelineGroups(eligibleOpportunities.filter((row) => opportunityBucket(row) === key))]));
+  const opportunitiesByStage = new Map();
+  for (const row of eligibleOpportunities) {
+    const key = String(row.stage_id ?? '');
+    if (!opportunitiesByStage.has(key)) opportunitiesByStage.set(key, []);
+    opportunitiesByStage.get(key).push(row);
+  }
+  const pipelineStages = (data.stages || [])
+    .filter((stage) => stage && stage.is_active !== false)
+    .sort(comparePipelineStages)
+    .map((stage) => {
+      const rows = opportunitiesByStage.get(String(stage.id)) || [];
+      return {
+        stageId: stage.id,
+        id: stage.id,
+        name: stage.name || 'Unnamed stage',
+        color: stage.color || null,
+        position: stage.position ?? null,
+        isWon: Boolean(stage.is_won),
+        isLost: Boolean(stage.is_lost),
+        count: rows.length,
+        currencies: stageNetCurrencies(rows),
+      };
+    });
   const proposalRows = dashboardProposalRows(data, filters);
   const proposalsByStatus = Object.fromEntries(DASHBOARD_PROPOSAL_STATUSES.map((status) => [status,
     proposalRows.filter((row) => row.status === status)]));
@@ -600,7 +638,7 @@ export function buildSalesDashboard(data, result, filters = {}) {
       ])),
       outstandingQuotes: outstandingQuotes.length,
     },
-    byCurrency, recentActivity, recentWins, expectedCloses, expectedClosesTotal: matchingCloses.length, outstandingQuotes,
+    byCurrency, pipelineStages, recentActivity, recentWins, expectedCloses, expectedClosesTotal: matchingCloses.length, outstandingQuotes,
   };
 }
 

@@ -5,6 +5,36 @@ import { build } from "esbuild";
 import React, { act } from "react";
 import { JSDOM } from "jsdom";
 import { dashboardReportParams, formatDashboardDate, parseDashboardDate, validateExpectedCloseRange } from "./dashboardDates.mjs";
+import {
+  PIPELINE_STAGE_CARDS_STORAGE_KEY, readSavedPipelineStageIds, resolveSelectedStageIds, writeSavedPipelineStageIds,
+} from "./dashboardPipelineStages.mjs";
+
+test("pipeline stage card selection defaults, persists, and falls back safely", () => {
+  const stages = [
+    { stageId: "s1", name: "Lead" },
+    { stageId: "s2", name: "Qualified" },
+    { stageId: "s3", name: "Proposal" },
+    { stageId: "s4", name: "Negotiation" },
+    { stageId: "s5", name: "Won" },
+  ];
+  assert.deepEqual(resolveSelectedStageIds([], stages), ["s1", "s2", "s3", "s4"]);
+  assert.deepEqual(resolveSelectedStageIds(["s5", "s2", "s4", "s1"], stages), ["s5", "s2", "s4", "s1"]);
+  // Deactivated stage in slot 2 falls back to first unused active stage in pipeline order.
+  assert.deepEqual(resolveSelectedStageIds(["s1", "s2", "deactivated", "s4"], stages), ["s1", "s2", "s3", "s4"]);
+  // Foreign tenant saved IDs fall back to the first four active stages.
+  assert.deepEqual(resolveSelectedStageIds(["other-1", "other-2", "other-3", "other-4"], stages), ["s1", "s2", "s3", "s4"]);
+  // Fewer than four active stages leave trailing slots empty rather than duplicating.
+  assert.deepEqual(resolveSelectedStageIds([], stages.slice(0, 2)), ["s1", "s2", "", ""]);
+  assert.deepEqual(resolveSelectedStageIds(["s1", "deactivated"], stages.slice(0, 2)), ["s1", "s2", "", ""]);
+  assert.deepEqual(resolveSelectedStageIds([], []), ["", "", "", ""]);
+  // Storage helper round-trips and tolerates corrupt values.
+  const store = new Map();
+  const storage = { getItem: (k) => store.get(k) ?? null, setItem: (k, v) => store.set(k, v) };
+  writeSavedPipelineStageIds(["s3", "s1", "s5", "s2"], storage);
+  assert.deepEqual(readSavedPipelineStageIds(storage), ["s3", "s1", "s5", "s2"]);
+  store.set(PIPELINE_STAGE_CARDS_STORAGE_KEY, "{not-json");
+  assert.deepEqual(readSavedPipelineStageIds(storage), []);
+});
 
 test("dashboard calendar dates use DD/MM/YYYY without timezone shifts", () => {
   for (const timezone of ["America/Los_Angeles", "Pacific/Auckland"]) {
@@ -32,6 +62,7 @@ test("dashboard controls apply ranges, retain applied bounds on sort, clear and 
   const dom = new JSDOM("<div id='root'></div>", { url: "http://localhost/sales/dashboard" });
   globalThis.window = dom.window;
   globalThis.document = dom.window.document;
+  globalThis.localStorage = dom.window.localStorage;
   Object.defineProperty(globalThis, "navigator", { value: dom.window.navigator, configurable: true });
   globalThis.HTMLElement = dom.window.HTMLElement;
   globalThis.IS_REACT_ACT_ENVIRONMENT = true;
@@ -74,6 +105,16 @@ test("dashboard controls apply ranges, retain applied bounds on sort, clear and 
         issuedValue: 3000, issuedCount: 1, sentValue: 4000, sentCount: 2,
         acceptedValue: 0, acceptedCount: 0, convertedValue: 5000, convertedCount: 1 },
       byCurrency: [{ currency: "GBP", pipelineValue: 1234 }],
+      pipelineStages: [
+        { stageId: "s-lead", name: "Lead", color: "#3b82f6", count: 2, currencies: [{ currency: "GBP", count: 2, unavailableCount: 0, unavailable: false, valueMinor: 3000 }] },
+        { stageId: "s-qual", name: "Qualified", color: "#8b5cf6", count: 3, currencies: [
+          { currency: "EUR", count: 1, unavailableCount: 0, unavailable: false, valueMinor: 4000 },
+          { currency: "GBP", count: 2, unavailableCount: 1, unavailable: true, valueMinor: null },
+        ] },
+        { stageId: "s-empty", name: "Proposal Sent", color: "#f59e0b", count: 0, currencies: [] },
+        { stageId: "s-neg", name: "Negotiation", color: "#10b981", count: 1, currencies: [{ currency: "GBP", count: 1, unavailableCount: 0, unavailable: false, valueMinor: 5000 }] },
+        { stageId: "s-won", name: "Closed Won", color: "#22c55e", count: 1, currencies: [{ currency: "GBP", count: 1, unavailableCount: 0, unavailable: false, valueMinor: 9000 }] },
+      ],
       expectedCloses: requests.length === 1 ? [{ id: "close-1", name: "Training renewal", expectedCloseDate: "2026-01-02" }] : [],
       expectedClosesTotal: requests.length === 1 ? 13 : 0,
       recentActivity: emptyActivity ? [] : [{ id: "activity-1", description: "Proposal sent", quoteId: "quote/19", quoteNumber: "P-19", opportunityName: "Training renewal", organizationName: "Example Organisation", actorName: "Alex Smith", date: "2026-01-01T00:00:00Z" },
@@ -103,12 +144,31 @@ test("dashboard controls apply ranges, retain applied bounds on sort, clear and 
     await settle();
     const sections = () => [...document.querySelectorAll("section[aria-label]")];
     const cards = (section) => [...section.children[1].children];
-    assert.deepEqual(sections().map(section => section.getAttribute("aria-label")), ["Opportunities", "Training Proposals"]);
-    const singleValues = ["GBP £12.34 net", "GBP £6.00 net", "GBP £20.00 net", "Net unavailable",
-      "GBP £30.00 net", "GBP £40.00 net", "GBP £0.00 net", "GBP £50.00 net"];
-    sections().flatMap(cards).forEach((card, index) => assert.ok(card.textContent.includes(singleValues[index]), card.textContent));
+    assert.deepEqual(sections().map(section => section.getAttribute("aria-label")), ["Opportunities", "Pipeline stages"]);
+    const oppValues = ["GBP £12.34 net", "GBP £6.00 net", "GBP £20.00 net", "Net unavailable"];
+    cards(sections()[0]).forEach((card, index) => assert.ok(card.textContent.includes(oppValues[index]), card.textContent));
     assert.match(cards(sections()[0])[0].textContent, /3 opportunities/);
-    assert.match(cards(sections()[1])[1].textContent, /2 training proposals/);
+    const stageSelects = () => [...sections()[1].querySelectorAll("select")];
+    assert.equal(stageSelects().length, 4);
+    assert.deepEqual(stageSelects().map(select => select.value), ["s-lead", "s-qual", "s-empty", "s-neg"]);
+    assert.deepEqual([...stageSelects()[0].options].map(option => option.textContent), ["Lead", "Qualified", "Proposal Sent", "Negotiation", "Closed Won"]);
+    assert.match(cards(sections()[1])[0].textContent, /GBP £30\.00 net/);
+    assert.match(cards(sections()[1])[0].textContent, /2 opportunities/);
+    assert.match(cards(sections()[1])[1].textContent, /EUR €40\.00 net/);
+    assert.match(cards(sections()[1])[1].textContent, /GBP · Net unavailable/);
+    assert.match(cards(sections()[1])[1].textContent, /3 opportunities/);
+    assert.match(cards(sections()[1])[2].textContent, /No value/);
+    assert.match(cards(sections()[1])[2].textContent, /0 opportunities/);
+    assert.match(cards(sections()[1])[3].textContent, /GBP £50\.00 net/);
+    assert.match(cards(sections()[1])[3].textContent, /1 opportunity/);
+    await settle(() => {
+      const select = stageSelects()[2];
+      select.value = "s-won";
+      select.dispatchEvent(new dom.window.Event("change", { bubbles: true }));
+    });
+    assert.equal(stageSelects()[2].value, "s-won");
+    assert.match(cards(sections()[1])[2].textContent, /GBP £90\.00 net/);
+    assert.deepEqual(JSON.parse(dom.window.localStorage.getItem(PIPELINE_STAGE_CARDS_STORAGE_KEY)), ["s-lead", "s-qual", "s-won", "s-neg"]);
     assert.doesNotMatch(document.body.textContent, /Pipeline by currency|By currency/);
     assert.match(document.body.textContent, /Showing 1 of 13/);
     assert.match(document.body.textContent, /02\/01\/2026/);
@@ -179,30 +239,42 @@ test("dashboard controls apply ranges, retain applied bounds on sort, clear and 
       openCount: scale, wonValue: 200 * scale, wonCount: 1, lostValue: 0, lostCount: 0,
       issuedValue: 300 * scale, issuedCount: 1, sentValue: null, sentCount: 1,
       acceptedValue: 0, acceptedCount: 0, convertedValue: 400 * scale, convertedCount: 1 });
-    const setMoney = (summary, byCurrency) => cache.setQueriesData({ queryKey: ["sales-reports", "dashboard"] },
-      previous => ({ ...previous, summary, byCurrency }));
+    const setMoney = (summary, byCurrency, pipelineStages) => cache.setQueriesData({ queryKey: ["sales-reports", "dashboard"] },
+      previous => ({ ...previous, summary, byCurrency, ...(pipelineStages !== undefined ? { pipelineStages } : {}) }));
     await settle(() => setMoney(multiSummary, [currencyRow("GBP", 1), currencyRow("USD", 2)]));
-    assert.deepEqual(sections().map(section => section.getAttribute("aria-label")), ["Opportunities", "Training Proposals"]);
+    assert.deepEqual(sections().map(section => section.getAttribute("aria-label")), ["Opportunities", "Pipeline stages"]);
     const multiValues = [
       ["GBP £1.00 net", "USD $2.00 net", "1 opportunity", "2 opportunities", "3 opportunities"],
       ["GBP £0.50 net", "USD $1.00 net"],
       ["GBP £2.00 net", "USD $4.00 net", "2 opportunities"],
       ["GBP £0.00 net", "USD $0.00 net", "0 opportunities"],
-      ["GBP £3.00 net", "USD $6.00 net", "2 training proposals"],
-      ["GBP · Net unavailable", "USD · Net unavailable", "2 training proposals"],
-      ["GBP £0.00 net", "USD $0.00 net", "0 training proposals"],
-      ["GBP £4.00 net", "USD $8.00 net", "2 training proposals"],
     ];
-    sections().flatMap(cards).forEach((card, index) => {
+    cards(sections()[0]).forEach((card, index) => {
       for (const value of multiValues[index]) assert.ok(card.textContent.includes(value), card.textContent);
     });
+    // Deactivating the saved "s-won" stage falls back to the first unused active stage ("s-empty").
+    await settle(() => setMoney(multiSummary, [currencyRow("GBP", 1), currencyRow("USD", 2)], [
+      { stageId: "s-lead", name: "Lead", count: 2, currencies: [{ currency: "GBP", count: 2, unavailableCount: 0, unavailable: false, valueMinor: 3000 }] },
+      { stageId: "s-qual", name: "Qualified", count: 1, currencies: [{ currency: "GBP", count: 1, unavailableCount: 0, unavailable: false, valueMinor: 1000 }] },
+      { stageId: "s-empty", name: "Proposal Sent", count: 0, currencies: [] },
+      { stageId: "s-neg", name: "Negotiation", count: 1, currencies: [{ currency: "GBP", count: 1, unavailableCount: 0, unavailable: false, valueMinor: 5000 }] },
+    ]));
+    assert.deepEqual(stageSelects().map(select => select.value), ["s-lead", "s-qual", "s-empty", "s-neg"]);
+    // Fewer than four active stages render cleanly without inventing values.
+    await settle(() => setMoney(multiSummary, [currencyRow("GBP", 1)], [
+      { stageId: "s-lead", name: "Lead", count: 2, currencies: [{ currency: "GBP", count: 2, unavailableCount: 0, unavailable: false, valueMinor: 3000 }] },
+      { stageId: "s-qual", name: "Qualified", count: 1, currencies: [{ currency: "GBP", count: 1, unavailableCount: 0, unavailable: false, valueMinor: 1000 }] },
+    ]));
+    assert.deepEqual(stageSelects().map(select => select.value), ["s-lead", "s-qual", "", ""]);
+    assert.match(cards(sections()[1])[2].textContent, /Select a stage to view totals/);
     assert.doesNotMatch(document.body.textContent, /Pipeline by currency|By currency/);
     assert.ok(sections()[1].nextElementSibling.contains(document.getElementById("expected-close-sort")), "activity grid immediately follows KPI rows");
     for (const title of ["Expected closes", "Recent activity", "Recent wins", "Independent opportunity", "Outstanding Training Proposals"]) {
       assert.ok(document.body.textContent.includes(title), title);
     }
-    await settle(() => setMoney({ currency: null }, []));
-    for (const card of sections().flatMap(cards)) assert.match(card.textContent, /Net unavailable/);
+    await settle(() => setMoney({ currency: null }, [], []));
+    for (const card of cards(sections()[0])) assert.match(card.textContent, /Net unavailable/);
+    for (const card of cards(sections()[1])) assert.match(card.textContent, /No active pipeline stages/);
     assert.doesNotMatch(document.body.textContent, /Pipeline by currency|By currency/);
   } finally {
     await act(async () => root.unmount());
