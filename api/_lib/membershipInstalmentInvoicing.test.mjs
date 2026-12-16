@@ -35,7 +35,7 @@ function fakeDb(handlers, log = []) {
   return {
     _log: log,
     from(table) {
-      const state = { table, filters: {}, ors: [], ins: [], op: 'select', payload: null, selectAfterWrite: false };
+      const state = { table, filters: {}, ors: [], ins: [], op: 'select', payload: null, options: null, selectAfterWrite: false };
       const chain = {
         select() { if (state.op !== 'select') state.selectAfterWrite = true; return chain; },
         order() { return chain; },
@@ -45,6 +45,7 @@ function fakeDb(handlers, log = []) {
         eq(col, val) { state.filters[col] = val; return chain; },
         update(payload) { state.op = 'update'; state.payload = payload; return chain; },
         insert(payload) { state.op = 'insert'; state.payload = payload; return chain; },
+        upsert(payload, options) { state.op = 'upsert'; state.payload = payload; state.options = options || null; return chain; },
         maybeSingle() { return Promise.resolve(resolve()); },
         single() { return Promise.resolve(resolve()); },
         then(f, r) { return Promise.resolve(resolve()).then(f, r); },
@@ -429,7 +430,15 @@ function instalmentStore() {
     if (state.op === 'insert') {
       if (store.row) return { data: null, error: { code: '23505', message: 'duplicate' } };
       store.row = { id: 'row1', ...state.payload };
-      return { data: null, error: null };
+      return { data: state.selectAfterWrite ? [{ ...store.row }] : null, error: null };
+    }
+    if (state.op === 'upsert') {
+      if (state.options?.onConflict === 'provider,external_payment_id' && state.options?.ignoreDuplicates) {
+        if (store.row) return { data: state.selectAfterWrite ? [] : null, error: null };
+        store.row = { id: 'row1', ...state.payload };
+        return { data: state.selectAfterWrite ? [{ ...store.row }] : null, error: null };
+      }
+      return { data: null, error: { code: '23505', message: 'duplicate' } };
     }
     if (state.op === 'update') {
       if (state.filters.updated_at && state.filters.updated_at !== store.row?.updated_at) {
@@ -891,10 +900,11 @@ test('postDdInstalmentToAccounting: provider failure stamps failed status with e
 // Stripe per-instalment posting (idempotency store)
 // ---------------------------------------------------------------------------
 
-test('postStripeInstalmentInvoice: first attempt inserts claim row, mints invoice with idempotency key, stamps posted', async () => {
+test('postStripeInstalmentInvoice: first attempt claims via conflict-ignoring upsert, mints invoice with idempotency key, stamps posted', async () => {
   const providerCalls = [];
   const store = instalmentStore();
-  const db = fakeDb({ ...contextHandlers, membership_instalment_invoices: store.handler });
+  const log = [];
+  const db = fakeDb({ ...contextHandlers, membership_instalment_invoices: store.handler }, log);
 
   const outcome = await postStripeInstalmentInvoice({
     agreement: perInstalmentAgreement(),
@@ -917,6 +927,33 @@ test('postStripeInstalmentInvoice: first attempt inserts claim row, mints invoic
   assert.equal(store.row.accounting_sync_status, 'posted');
   assert.equal(store.row.accounting_invoice_id, 'INV-ID-1');
   assert.equal(store.row.external_payment_id, 'in_123');
+  const miiCalls = log.filter((c) => c.table === 'membership_instalment_invoices');
+  assert.equal(miiCalls.some((c) => c.op === 'insert'), false, 'must not use bare insert that emits 23505');
+  assert.equal(miiCalls[0].op, 'upsert');
+  assert.deepEqual(miiCalls[0].options, { onConflict: 'provider,external_payment_id', ignoreDuplicates: true });
+  assert.equal(miiCalls[0].selectAfterWrite, true);
+  assert.equal(miiCalls.some((c) => c.op === 'select'), false, 'first-time claim returns row without extra follow-up read');
+});
+
+test('postStripeInstalmentInvoice: database error on initial claim upsert fails loudly without calling accounting', async () => {
+  const providerCalls = [];
+  const db = fakeDb({
+    ...contextHandlers,
+    membership_instalment_invoices: () => ({ data: null, error: { code: '42P01', message: 'relation does not exist' } }),
+  });
+
+  const outcome = await postStripeInstalmentInvoice({
+    agreement: perInstalmentAgreement(),
+    plan: { id: 'plan1' },
+    stripeInvoiceId: 'in_err',
+    stripeInvoice: stripeEvidence('in_err'),
+    amountMinor: 1000,
+    currency: 'GBP',
+  }, { db, stripe: stripeEvidenceClient(stripeEvidence('in_err')), getProvider: async () => fakeProvider(providerCalls) });
+
+  assert.equal(outcome.status, 'failed');
+  assert.match(outcome.reason, /instalment row insert failed: relation does not exist/);
+  assert.equal(providerCalls.length, 0);
 });
 
 test('postStripeInstalmentInvoice: missing payment evidence is a recoverable failed row and never calls accounting', async () => {
@@ -937,7 +974,8 @@ test('postStripeInstalmentInvoice: replay of a posted instalment returns durable
   const providerCalls = [];
   const store = instalmentStore();
   store.row = { id: 'row1', accounting_sync_status: 'posted', accounting_invoice_id: 'INV-ID-1' };
-  const db = fakeDb({ membership_instalment_invoices: store.handler });
+  const log = [];
+  const db = fakeDb({ membership_instalment_invoices: store.handler }, log);
   const outcome = await postStripeInstalmentInvoice({
     agreement: perInstalmentAgreement(),
     stripeInvoiceId: 'in_123',
@@ -948,6 +986,10 @@ test('postStripeInstalmentInvoice: replay of a posted instalment returns durable
   assert.equal(outcome.replayed, true);
   assert.equal(outcome.invoiceId, 'INV-ID-1');
   assert.equal(providerCalls.length, 0);
+  const miiCalls = log.filter((c) => c.table === 'membership_instalment_invoices');
+  assert.equal(miiCalls.some((c) => c.op === 'insert'), false, 'replay must not use bare insert');
+  assert.equal(miiCalls[0].op, 'upsert');
+  assert.deepEqual(miiCalls[0].options, { onConflict: 'provider,external_payment_id', ignoreDuplicates: true });
 });
 
 test('postStripeInstalmentInvoice: concurrent duplicate deliveries — only one provider create', async () => {

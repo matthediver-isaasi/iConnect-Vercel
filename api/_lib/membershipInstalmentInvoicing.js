@@ -663,8 +663,10 @@ export async function postStripeInstalmentInvoice({
     : (snapshot?.monthly_amount_minor || null);
   if (!amt) return { status: 'failed', reason: 'no positive instalment amount' };
 
-  // Durable idempotency/claim row FIRST. A successful insert IS the claim
-  // (row is born in 'posting'); on conflict the CAS below decides ownership.
+  // Durable idempotency/claim row FIRST. A conflict-ignoring upsert avoids
+  // PostgreSQL 23505 error logs on replays while keeping first-time insert as
+  // the claim (row is born in 'posting'); on conflict (no row returned) the
+  // CAS below decides ownership.
   const insertRow = {
     tenant_id: agreement.tenant_id,
     plan_id: plan?.id || null,
@@ -675,17 +677,18 @@ export async function postStripeInstalmentInvoice({
     currency: currency || snapshot?.currency || 'GBP',
     accounting_sync_status: 'posting',
   };
-  const { error: insErr } = await db
+  const { data: inserted, error: insErr } = await db
     .from('membership_instalment_invoices')
-    .insert(insertRow);
-  if (insErr && insErr.code !== '23505') {
+    .upsert(insertRow, { onConflict: 'provider,external_payment_id', ignoreDuplicates: true })
+    .select('*');
+  if (insErr) {
     // Pre-migration (42P01) or drift — loud, retryable, never silent.
     console.error('[instalmentInvoicing] insert instalment row failed:', insErr.message);
     return { status: 'failed', reason: `instalment row insert failed: ${insErr.message}` };
   }
 
-  let row = null;
-  if (insErr) {
+  let row = inserted?.[0] || null;
+  if (!row) {
     // A prior inner instalment post may have succeeded just before an arrears
     // fan-out crash. Return its durable linkage as an explicit posted replay,
     // never as an unverified generic `skipped` result, so the outer arrears
@@ -733,17 +736,6 @@ export async function postStripeInstalmentInvoice({
     if (claimErr) return { status: 'failed', reason: `claim failed: ${claimErr.message}` };
     row = claimed?.[0] || null;
     if (!row) return { status: 'skipped', reason: 'already posted or another worker is posting' };
-  } else {
-    const { data, error: selErr } = await db
-      .from('membership_instalment_invoices')
-      .select('*')
-      .eq('provider', 'stripe')
-      .eq('external_payment_id', stripeInvoiceId)
-      .eq('tenant_id', agreement.tenant_id)
-      .eq('billing_agreement_id', agreement.id)
-      .maybeSingle();
-    if (selErr || !data) return { status: 'failed', reason: `load instalment row failed: ${selErr?.message || 'not found'}` };
-    row = data;
   }
 
   try {
