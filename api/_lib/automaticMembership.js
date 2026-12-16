@@ -785,10 +785,12 @@ export async function fetchTenantEventCatalogForAutomaticMembership(supabaseClie
   ]);
 
   return [...standardEvents, ...complexEvents].sort((a, b) => {
-    const aTime = a.start_date ? new Date(a.start_date).getTime() : -Infinity;
-    const bTime = b.start_date ? new Date(b.start_date).getTime() : -Infinity;
-    if (aTime !== bTime) return bTime - aTime;
-    return String(a.title || '').localeCompare(String(b.title || ''));
+    const titleCmp = String(a.title || '').localeCompare(String(b.title || ''), undefined, { sensitivity: 'base' });
+    if (titleCmp !== 0) return titleCmp;
+    const aTime = a.start_date ? new Date(a.start_date).getTime() : Infinity;
+    const bTime = b.start_date ? new Date(b.start_date).getTime() : Infinity;
+    if (aTime !== bTime) return aTime - bTime;
+    return String(a.event_id || '').localeCompare(String(b.event_id || ''));
   });
 }
 

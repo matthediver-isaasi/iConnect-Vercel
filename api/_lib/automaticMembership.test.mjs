@@ -1269,6 +1269,7 @@ test('event_registration validation enforces tenant ownership, event_type, value
 
   const catalog = await fetchTenantEventCatalogForAutomaticMembership(db, 't1');
   assert.equal(catalog.length, 2);
+  // Sorted alphabetically by title: Complex Summit before Standard Conf
   assert.equal(catalog[0].event_id, 'ev-cpx-1');
   assert.equal(catalog[0].attendance_policy.enabled, false);
   assert.equal(catalog[1].event_id, 'ev-std-1');

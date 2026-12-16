@@ -43,7 +43,8 @@ const bundle = await build({
       import {Input} from '@/components/ui/input';
       import {Label} from '@/components/ui/label';
       import {Plus, X} from 'lucide-react';
-      import {buildFieldOptions, fieldOptionKey, eventRefKey, formatEventAttendanceSummary,
+      import AutomaticMembershipEventPicker from '@/components/member-groups/AutomaticMembershipEventPicker';
+      import {buildFieldOptions, fieldOptionKey, eventRefKey, formatEventOptionLabel, formatEventAttendanceSummary,
         blankFilterGroup, blankCondition,
         operatorsForDataType, isNullaryOperator, isMultiValueOperator,
         normalizeConditionValue} from '@/lib/automaticMembership';
@@ -91,20 +92,20 @@ const fields = {
       data_type: 'event_registration',
       events: [
         {
-          event_type: 'standard',
-          event_id: 'ev-std-1',
-          title: 'Annual Webinar',
-          start_date: '2026-05-10T09:00:00Z',
-          is_online: true,
-          attendance_policy: { enabled: true, provider: 'zoom', threshold_minutes: 15, supported: true },
-        },
-        {
           event_type: 'complex',
           event_id: 'ev-cpx-1',
           title: 'Spring Congress',
           start_date: '2026-06-15T09:00:00Z',
           is_online: false,
           attendance_policy: { enabled: false, provider: null, threshold_minutes: 1, supported: false },
+        },
+        {
+          event_type: 'standard',
+          event_id: 'ev-std-1',
+          title: 'Annual Webinar',
+          start_date: '2026-05-10T09:00:00Z',
+          is_online: true,
+          attendance_policy: { enabled: true, provider: 'zoom', threshold_minutes: 15, supported: true },
         },
       ],
     }],
@@ -193,9 +194,41 @@ test('real rule editor configures event registration rules, displays attendance 
     assert.match(byId('select-field-0-0').textContent, /Event · Registered for Event/);
     assert.equal(byId('toggle-require-attendance-0-0').checked, false);
 
-    // Add both standard and complex events
-    await choose('select-event-add-0-0', 'Annual Webinar (Standard)');
-    await choose('select-event-add-0-0', 'Spring Congress (Complex)');
+    // Open event picker and verify alphabetical ordering + dd/mm/yy date postfix
+    await act(async () => byId('select-event-add-0-0').click());
+    const initialOptions = [...document.querySelectorAll('[role="option"]')].map((el) => el.textContent);
+    assert.deepEqual(initialOptions, [
+      'Annual Webinar - 10/05/26Standard',
+      'Spring Congress - 15/06/26Complex',
+    ]);
+
+    // Forward type-ahead search filters to matching event and selects it
+    const searchInput = byId('search-event-add-0-0');
+    assert.ok(searchInput, 'search input renders inside event picker');
+    await act(async () => {
+      const setter = Object.getOwnPropertyDescriptor(dom.window.HTMLInputElement.prototype, 'value').set;
+      setter.call(searchInput, 'annual');
+      searchInput.dispatchEvent(new dom.window.Event('input', { bubbles: true }));
+    });
+    const filteredOptions = [...document.querySelectorAll('[role="option"]')].map((el) => el.textContent);
+    assert.deepEqual(filteredOptions, ['Annual Webinar - 10/05/26Standard']);
+    await act(async () => byId('event-option-standard-ev-std-1').click());
+
+    // Add second (complex) event via date search + Enter key
+    await act(async () => byId('select-event-add-0-0').click());
+    const searchInput2 = byId('search-event-add-0-0');
+    await act(async () => {
+      const setter = Object.getOwnPropertyDescriptor(dom.window.HTMLInputElement.prototype, 'value').set;
+      setter.call(searchInput2, '15/06/26');
+      searchInput2.dispatchEvent(new dom.window.Event('input', { bubbles: true }));
+    });
+    await act(async () => {
+      searchInput2.dispatchEvent(new dom.window.KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+    });
+
+    // Verify selected event labels include dd/mm/yy date postfix
+    assert.match(byId('selected-events-0-0').textContent, /Annual Webinar - 10\/05\/26/);
+    assert.match(byId('selected-events-0-0').textContent, /Spring Congress - 15\/06\/26/);
 
     // Verify attendance tracking summaries are surfaced for each selected event
     assert.match(

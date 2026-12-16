@@ -168,6 +168,61 @@ export function eventRefKey(ref) {
   return `${ref?.event_type || ''}:${ref?.event_id || ''}`;
 }
 
+/**
+ * Format an event start_date as dd/mm/yy (returns empty string when missing/invalid).
+ * Parses leading YYYY-MM-DD directly when present so timezone offsets cannot shift the calendar day.
+ */
+export function formatEventShortDate(startDate) {
+  if (!startDate) return '';
+  const raw = String(startDate).trim();
+  const isoMatch = raw.match(/^(\d{4})-(\d{2})-(\d{2})/);
+  if (isoMatch) {
+    const [, yyyy, mm, dd] = isoMatch;
+    return `${dd}/${mm}/${yyyy.slice(-2)}`;
+  }
+  const d = new Date(raw);
+  if (Number.isNaN(d.getTime())) return '';
+  const dd = String(d.getUTCDate()).padStart(2, '0');
+  const mm = String(d.getUTCMonth() + 1).padStart(2, '0');
+  const yy = String(d.getUTCFullYear()).slice(-2);
+  return `${dd}/${mm}/${yy}`;
+}
+
+/** Format an event label with its dd/mm/yy date postfixed (e.g. "Annual Webinar - 10/05/26"). */
+export function formatEventOptionLabel(event) {
+  const title = event?.title || 'Untitled event';
+  const shortDate = formatEventShortDate(event?.start_date);
+  return shortDate ? `${title} - ${shortDate}` : title;
+}
+
+/** Sort events alphabetically by title (case-insensitive), then by start_date ascending. */
+export function sortEventsAlphabetically(events) {
+  if (!Array.isArray(events)) return [];
+  return [...events].sort((a, b) => {
+    const titleCmp = String(a?.title || '').localeCompare(String(b?.title || ''), undefined, { sensitivity: 'base' });
+    if (titleCmp !== 0) return titleCmp;
+    const aTime = a?.start_date ? new Date(a.start_date).getTime() : Infinity;
+    const bTime = b?.start_date ? new Date(b.start_date).getTime() : Infinity;
+    if (aTime !== bTime) return aTime - bTime;
+    return String(a?.event_id || '').localeCompare(String(b?.event_id || ''));
+  });
+}
+
+/**
+ * Filter events by a forward type-ahead query against title, formatted dd/mm/yy date,
+ * and event type label.
+ */
+export function filterEventsByQuery(events, query) {
+  const list = Array.isArray(events) ? events : [];
+  const q = String(query || '').trim().toLowerCase();
+  if (!q) return list;
+  return list.filter((ev) => {
+    const label = formatEventOptionLabel(ev).toLowerCase();
+    const typeLabel = ev?.event_type === 'complex' ? 'complex' : 'standard';
+    return label.includes(q) || typeLabel.includes(q);
+  });
+}
+
 /** Human-readable attendance policy summary for a tenant event in the rule editor. */
 export function formatEventAttendanceSummary(event) {
   const policy = event?.attendance_policy;

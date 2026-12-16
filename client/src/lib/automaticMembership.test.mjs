@@ -9,6 +9,10 @@ import {
   buildFieldOptions,
   fieldOptionKey,
   eventRefKey,
+  formatEventShortDate,
+  formatEventOptionLabel,
+  sortEventsAlphabetically,
+  filterEventsByQuery,
   formatEventAttendanceSummary,
   blankFilterGroup,
   blankCondition,
@@ -492,4 +496,32 @@ test('event_registration helpers: operators, attendance summaries, and validateA
   assert.deepEqual(validateAutoConfig({ ...validConfig, filterGroups: [{ conditions: [validEventCond] }] }), []);
   assert.ok(validateAutoConfig({ ...validConfig, filterGroups: [{ conditions: [{ ...validEventCond, value: [] }] }] }).length > 0);
   assert.ok(validateAutoConfig({ ...validConfig, filterGroups: [{ conditions: [{ ...validEventCond, value: [{ event_type: 'bad', event_id: 'ev-1' }] }] }] }).length > 0);
+});
+
+test('event picker formatting, alphabetical sorting, and forward type-ahead search', () => {
+  assert.equal(formatEventShortDate('2026-12-15T18:00:00Z'), '15/12/26');
+  assert.equal(formatEventShortDate('2027-03-09 18:00:00+00'), '09/03/27');
+  assert.equal(formatEventShortDate(null), '');
+
+  assert.equal(
+    formatEventOptionLabel({ title: 'Cardiac Amyloidosis', start_date: '2026-12-15T18:00:00Z' }),
+    'Cardiac Amyloidosis - 15/12/26',
+  );
+  assert.equal(
+    formatEventOptionLabel({ title: 'Undated Event', start_date: null }),
+    'Undated Event',
+  );
+
+  const unsorted = [
+    { event_id: '3', event_type: 'standard', title: 'Zebra Workshop', start_date: '2026-01-01T10:00:00Z' },
+    { event_id: '2', event_type: 'standard', title: 'alpha Seminar', start_date: '2027-03-09T18:00:00Z' },
+    { event_id: '1', event_type: 'complex', title: 'Alpha Seminar', start_date: '2026-12-15T18:00:00Z' },
+  ];
+  const sorted = sortEventsAlphabetically(unsorted);
+  assert.deepEqual(sorted.map((e) => e.event_id), ['1', '2', '3']);
+
+  assert.deepEqual(filterEventsByQuery(sorted, 'zebra').map((e) => e.event_id), ['3']);
+  assert.deepEqual(filterEventsByQuery(sorted, '09/03/27').map((e) => e.event_id), ['2']);
+  assert.deepEqual(filterEventsByQuery(sorted, 'complex').map((e) => e.event_id), ['1']);
+  assert.deepEqual(filterEventsByQuery(sorted, '   ').map((e) => e.event_id), ['1', '2', '3']);
 });

@@ -41,6 +41,7 @@ import { visibleGroupAssignments } from "@/lib/memberGroupAssignmentVisibility";
 import SimpleRichTextEditor from "@/components/SimpleRichTextEditor";
 import CustomFieldInputs from "@/components/member-groups/CustomFieldInputs";
 import MemberGroupSponsorSelector from "@/components/member-groups/MemberGroupSponsorSelector";
+import AutomaticMembershipEventPicker from "@/components/member-groups/AutomaticMembershipEventPicker";
 import { syncMemberGroupSponsorAssignments } from "@/lib/memberGroupSponsorSync.mjs";
 import { useMemberGroupCustomFields } from "@/hooks/useMemberGroupCustomFields";
 import { buildCustomFieldValues, copyCustomFieldValues } from "@/lib/memberGroupCustomFields.mjs";
@@ -54,6 +55,7 @@ import {
   buildFieldOptions,
   fieldOptionKey,
   eventRefKey,
+  formatEventOptionLabel,
   formatEventAttendanceSummary,
   blankFilterGroup,
   blankCondition,
@@ -3506,12 +3508,14 @@ export default function MemberGroupManagementPage() {
                                   </Select>
 
                                   {isEventRegistration ? (
-                                    <Select
-                                      value=""
-                                      onValueChange={(val) => {
-                                        if (!val) return;
-                                        const chosen = eventByKey.get(val);
-                                        if (!chosen || selectedEventKeys.has(val)) return;
+                                    <AutomaticMembershipEventPicker
+                                      events={selectableEvents}
+                                      totalAvailableCount={availableEvents.length}
+                                      testId={`select-event-add-${gi}-${ci}`}
+                                      searchTestId={`search-event-add-${gi}-${ci}`}
+                                      onSelect={(chosen) => {
+                                        const key = eventRefKey(chosen);
+                                        if (selectedEventKeys.has(key)) return;
                                         updateCond({
                                           value: [
                                             ...selectedEventRefs,
@@ -3519,24 +3523,7 @@ export default function MemberGroupManagementPage() {
                                           ],
                                         });
                                       }}
-                                    >
-                                      <SelectTrigger className="h-7 text-xs w-56 bg-white" data-testid={`select-event-add-${gi}-${ci}`}>
-                                        <SelectValue placeholder={selectableEvents.length === 0 ? 'No more events available' : 'Add event…'} />
-                                      </SelectTrigger>
-                                      <SelectContent className="max-h-64">
-                                        {selectableEvents.length === 0 ? (
-                                          <SelectItem value="_none" disabled className="text-xs">
-                                            {availableEvents.length === 0 ? 'No tenant events found' : 'All events selected'}
-                                          </SelectItem>
-                                        ) : (
-                                          selectableEvents.map((ev) => (
-                                            <SelectItem key={eventRefKey(ev)} value={eventRefKey(ev)} className="text-xs">
-                                              {ev.title} ({ev.event_type === 'complex' ? 'Complex' : 'Standard'})
-                                            </SelectItem>
-                                          ))
-                                        )}
-                                      </SelectContent>
-                                    </Select>
+                                    />
                                   ) : (
                                     /* Value — hidden for nullary ops (is_empty, is_not_empty,
                                        is_true, is_false). is_one_of/is_not_one_of use
@@ -3680,7 +3667,7 @@ export default function MemberGroupManagementPage() {
                                               <div className="min-w-0">
                                                 <div className="flex items-center gap-1.5 flex-wrap">
                                                   <span className="font-medium text-slate-800 truncate">
-                                                    {evMeta?.title || `Event (${ref.event_id})`}
+                                                    {evMeta ? formatEventOptionLabel(evMeta) : `Event (${ref.event_id})`}
                                                   </span>
                                                   <span className="inline-flex items-center rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-medium text-slate-600">
                                                     {ref.event_type === 'complex' ? 'Complex' : 'Standard'}
