@@ -39,6 +39,10 @@ const PUBLIC_SPONSOR_COLUMNS = 'id,name,logo_url,website_url,description';
 const CATEGORY_COLUMNS = 'id,name,display_order';
 const ASSIGNMENT_COLUMNS = 'sponsor_id,category_id,sponsorship_detail';
 
+function isMissingRelationError(error) {
+  return error?.code === '42P01' || error?.code === 'PGRST205';
+}
+
 async function readRows(query) {
   const { data, error } = await query;
   if (error) throw error;
@@ -51,13 +55,21 @@ async function readRows(query) {
  * internal sponsor metadata).
  */
 export async function loadMemberGroupSponsors(db, tenantId, groupId) {
-  const assignments = await readRows(
-    db
-      .from('member_group_sponsor_assignment')
-      .select(ASSIGNMENT_COLUMNS)
-      .eq('tenant_id', tenantId)
-      .eq('group_id', groupId),
-  );
+  let assignments;
+  try {
+    assignments = await readRows(
+      db
+        .from('member_group_sponsor_assignment')
+        .select(ASSIGNMENT_COLUMNS)
+        .eq('tenant_id', tenantId)
+        .eq('group_id', groupId),
+    );
+  } catch (error) {
+    if (isMissingRelationError(error)) {
+      return { sponsors: [], categories: [], assignments: [] };
+    }
+    throw error;
+  }
 
   if (assignments.length === 0) {
     return { sponsors: [], categories: [], assignments: [] };

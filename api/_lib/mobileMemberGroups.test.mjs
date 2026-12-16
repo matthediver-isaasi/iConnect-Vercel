@@ -752,3 +752,27 @@ test('forum enforces membership, role gate, hidden exclusion, RBAC create/reply,
   const detailRestricted = await f.call('GET', { query: { action: 'detail', groupId: GROUP_OPEN } });
   assert.equal(detailRestricted.body.data.sections.forum.canRead, false);
 });
+
+test('detail succeeds for a non-member on a self-join group when sponsor tables are not installed (42P01)', async () => {
+  const f = createFixture();
+  f.tables.member_group_assignment = [];
+  const origFrom = f.db.from.bind(f.db);
+  f.db.from = (table) => {
+    if (table === 'member_group_sponsor_assignment') {
+      const err = Object.assign(new Error('relation "member_group_sponsor_assignment" does not exist'), { code: '42P01' });
+      const failChain = {
+        select() { return failChain; },
+        eq() { return failChain; },
+        then(resolve) { return resolve({ data: null, error: err }); },
+      };
+      return failChain;
+    }
+    return origFrom(table);
+  };
+
+  const res = await f.call('GET', { query: { action: 'detail', groupId: GROUP_OPEN } });
+  assert.equal(res.statusCode, 200);
+  assert.equal(res.body.data.membership.isJoined, false);
+  assert.equal(res.body.data.membership.canJoin, true);
+  assert.deepEqual(res.body.data.group.sponsors, { categories: [], uncategorized: [] });
+});

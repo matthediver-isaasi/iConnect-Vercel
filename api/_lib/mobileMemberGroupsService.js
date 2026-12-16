@@ -185,7 +185,7 @@ async function loadViewerCurrentAssignments(db, viewer, nowMs) {
   if (!viewer.memberId) return [];
   const rows = await readAllRows(() => db
     .from('member_group_assignment')
-    .select('id,group_id,member_id,guest_id,group_role,is_group_admin,expires_at,created_at,assigned_date')
+    .select('id,group_id,member_id,guest_id,group_role,is_group_admin,expires_at,created_at')
     .eq('tenant_id', viewer.tenantId)
     .eq('member_id', viewer.memberId)
     .is('guest_id', null));
@@ -223,7 +223,7 @@ async function loadViewerGroupAssignment(db, viewer, groupId, nowMs) {
   if (!viewer.memberId) return null;
   const rows = await readRows(db
     .from('member_group_assignment')
-    .select('id,group_id,member_id,guest_id,group_role,is_group_admin,expires_at,created_at,assigned_date')
+    .select('id,group_id,member_id,guest_id,group_role,is_group_admin,expires_at,created_at')
     .eq('tenant_id', viewer.tenantId)
     .eq('group_id', groupId)
     .eq('member_id', viewer.memberId)
@@ -1044,7 +1044,7 @@ export async function listMobileMemberGroupEvents(db, viewer, query = {}, now = 
     group.events_enabled !== false
       ? readAllRows(() => db
         .from('event')
-        .select('id,title,description,image_url,start_date,end_date,timezone,location,is_online,event_type,status,event_state,is_bespoke_rsvp,rsvp_status')
+        .select('id,title,description,image_url,start_date,end_date,timezone,location,is_online,event_type,status,event_state')
         .eq('tenant_id', viewer.tenantId)
         .eq('member_group_id', group.id))
       : Promise.resolve([]),
@@ -1363,7 +1363,7 @@ export async function listMobileGroupForumThreads(db, viewer, query = {}, now = 
 
   const threads = await readAllRows(() => db
     .from('forum_thread')
-    .select('id,category_id,title,is_pinned,is_locked,is_hidden,is_deleted,post_count,view_count,created_by,created_by_type,created_at,last_post_at')
+    .select('id,category_id,title,is_pinned,is_locked,is_hidden,post_count,view_count,created_by,created_by_type,created_at,last_post_at')
     .eq('tenant_id', viewer.tenantId)
     .eq('category_id', category.id));
 
@@ -1428,7 +1428,7 @@ export async function listMobileGroupForumPosts(db, viewer, query = {}, now = ne
 
   const threadRows = await readRows(db
     .from('forum_thread')
-    .select('id,category_id,title,is_pinned,is_locked,is_hidden,is_deleted,post_count,view_count,created_by,created_by_type,created_at,last_post_at')
+    .select('id,category_id,title,is_pinned,is_locked,is_hidden,post_count,view_count,created_by,created_by_type,created_at,last_post_at')
     .eq('tenant_id', viewer.tenantId)
     .eq('category_id', category.id)
     .eq('id', threadId)
@@ -1614,7 +1614,7 @@ export async function replyMobileGroupForumThread(db, viewer, body = {}, now = n
 
   const threadRows = await readRows(db
     .from('forum_thread')
-    .select('id,category_id,is_locked,is_hidden,is_deleted,post_count')
+    .select('id,category_id,is_locked,is_hidden,post_count')
     .eq('tenant_id', viewer.tenantId)
     .eq('category_id', category.id)
     .eq('id', threadId)
