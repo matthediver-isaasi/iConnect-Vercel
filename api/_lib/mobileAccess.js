@@ -5,6 +5,8 @@ import { isResourceExcluded } from './roleVisibility.js';
 
 export const MOBILE_CHECKIN_FEATURE = 'events.mobile-checkin-desk';
 export const MOBILE_CHECKIN_DENIED = 'MOBILE_CHECKIN_DESK_FORBIDDEN';
+export const MOBILE_MEMBER_GROUPS_FEATURE = 'membership.member-group-access';
+export const MOBILE_MEMBER_GROUPS_DENIED = 'MEMBER_GROUPS_ACCESS_FORBIDDEN';
 
 export function mobileAccessHeaders(res) {
   res.setHeader('Cache-Control', 'private, no-store, must-revalidate');
@@ -49,30 +51,42 @@ export async function loadMobileAccess(req, {
   }
 
   let allowed = false;
-  if (configured) {
+  let memberGroupsAllowed = false;
+  if (context.tenantUserId) {
     // Only freshly validated tenant-user authority retains the existing bypass.
     // Member-role admins must still pass the dedicated capability below.
-    if (context.tenantUserId) {
-      allowed = true;
-    } else if (context.roleId) {
-      const role = await readOne(db.from('role').select('id,tenant_id,excluded_features')
-        .eq('id', context.roleId).eq('tenant_id', context.tenantId));
-      if (role && role.tenant_id === context.tenantId && role.id === context.roleId &&
-          (role.excluded_features === null || Array.isArray(role.excluded_features))) {
-        const exclusions = [
-          ...(role.excluded_features || []),
-          ...(Array.isArray(context.memberExcludedFeatures) ? context.memberExcludedFeatures : []),
-        ];
+    if (configured) allowed = true;
+    memberGroupsAllowed = true;
+  } else if (context.roleId) {
+    const role = await readOne(db.from('role').select('id,tenant_id,excluded_features')
+      .eq('id', context.roleId).eq('tenant_id', context.tenantId));
+    if (role && role.tenant_id === context.tenantId && role.id === context.roleId &&
+        (role.excluded_features === null || Array.isArray(role.excluded_features))) {
+      const exclusions = [
+        ...(role.excluded_features || []),
+        ...(Array.isArray(context.memberExcludedFeatures) ? context.memberExcludedFeatures : []),
+      ];
+      if (configured) {
         allowed = !isResourceExcluded(exclusions, MOBILE_CHECKIN_FEATURE) &&
           !isResourceExcluded(exclusions, 'events.event-checkin');
+      }
+      if (context.memberId !== null) {
+        memberGroupsAllowed = !isResourceExcluded(exclusions, MOBILE_MEMBER_GROUPS_FEATURE);
       }
     }
   }
   return {
     mobileAccessV1: true,
     tenantId: context.tenantId,
-    permissions: { mobileCheckInDesk: allowed },
-    destinations: { checkInDesk: allowed, conference: true },
+    permissions: {
+      mobileCheckInDesk: allowed,
+      memberGroups: memberGroupsAllowed,
+    },
+    destinations: {
+      checkInDesk: allowed,
+      conference: true,
+      memberGroups: memberGroupsAllowed,
+    },
     ...(!allowed ? { reason: configured ? 'permission_denied' : 'setup_required' } : {}),
   };
 }

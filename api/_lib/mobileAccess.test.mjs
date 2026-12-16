@@ -89,14 +89,49 @@ test('access discovery keeps delegate login and Conference separate from desk ad
   const f = fixture(), res = response();
   await endpoint({ method: 'GET' }, res, f.deps);
   assert.equal(res.body.data.permissions.mobileCheckInDesk, true);
-  assert.deepEqual(res.body.data.destinations, { checkInDesk: true, conference: true });
+  assert.equal(res.body.data.permissions.memberGroups, true);
+  assert.deepEqual(res.body.data.destinations, { checkInDesk: true, conference: true, memberGroups: true });
   assert.match(res.headers['Cache-Control'], /private.*no-store/);
   assert.match(res.headers.Vary, /Authorization/);
   f.roles[0].excluded_features.push(mobile.MOBILE_CHECKIN_FEATURE);
   const delegate = await mobile.loadMobileAccess({}, f.deps);
   assert.equal(delegate.permissions.mobileCheckInDesk, false);
+  assert.equal(delegate.permissions.memberGroups, true);
   assert.equal(delegate.destinations.conference, true);
+  assert.equal(delegate.destinations.memberGroups, true);
   assert.equal(delegate.reason, 'permission_denied');
+});
+
+test('memberGroups discovery fails closed on role, module, member exclusions, missing/malformed roles, or null memberId', async () => {
+  for (const exclusions of [
+    [mobile.MOBILE_MEMBER_GROUPS_FEATURE],
+    ['membership'],
+    ['page_MemberGroups'],
+  ]) {
+    const f = fixture();
+    f.roles[0].excluded_features = exclusions;
+    const access = await mobile.loadMobileAccess({}, f.deps);
+    assert.equal(access.permissions.memberGroups, false);
+    assert.equal(access.destinations.memberGroups, false);
+    assert.equal(access.destinations.conference, true);
+  }
+  const fMemberExcl = fixture();
+  fMemberExcl.context.memberExcludedFeatures = [mobile.MOBILE_MEMBER_GROUPS_FEATURE];
+  assert.equal((await mobile.loadMobileAccess({}, fMemberExcl.deps)).permissions.memberGroups, false);
+
+  const fNoMember = fixture();
+  fNoMember.context.memberId = null;
+  assert.equal((await mobile.loadMobileAccess({}, fNoMember.deps)).permissions.memberGroups, false);
+
+  const fNoRole = fixture();
+  fNoRole.roles = [];
+  assert.equal((await mobile.loadMobileAccess({}, fNoRole.deps)).permissions.memberGroups, false);
+
+  const fDeskUnconfigured = fixture();
+  fDeskUnconfigured.items = [];
+  const unconfiguredAccess = await mobile.loadMobileAccess({}, fDeskUnconfigured.deps);
+  assert.equal(unconfiguredAccess.permissions.mobileCheckInDesk, false);
+  assert.equal(unconfiguredAccess.permissions.memberGroups, true);
 });
 
 test('grants, revocations and member exclusions are re-read with the very same session', async () => {
