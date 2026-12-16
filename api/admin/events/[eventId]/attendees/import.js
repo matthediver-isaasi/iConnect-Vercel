@@ -143,22 +143,53 @@ export default async function handler(req, res) {
   try {
     console.log(`[Admin Import Attendees] Starting import for event ${eventId} with ${inputRows.length} rows | sendConfirmations=${sendConfirmations}`);
 
-    const { data: event, error: eventError } = await supabase
+    let event = null;
+    let isComplexTable = false;
+
+    const { data: simpleEvent, error: simpleEventError } = await supabase
       .from('event')
       .select('*')
       .eq('id', eventId)
-      .single();
+      .maybeSingle();
 
-    if (eventError || !event) {
-      console.error('[Admin Import Attendees] Event not found:', eventError);
+    if (simpleEventError && simpleEventError.code !== 'PGRST116') {
+      console.error('[Admin Import Attendees] Event lookup error:', simpleEventError);
+      return res.status(500).json({ error: 'Failed to look up event' });
+    }
+
+    if (simpleEvent) {
+      event = simpleEvent;
+    } else {
+      const { data: complexEvent, error: complexEventError } = await supabase
+        .from('complex_event')
+        .select('*')
+        .eq('id', eventId)
+        .maybeSingle();
+
+      if (complexEventError && complexEventError.code !== 'PGRST116') {
+        console.error('[Admin Import Attendees] Complex event lookup error:', complexEventError);
+        return res.status(500).json({ error: 'Failed to look up event' });
+      }
+
+      if (complexEvent) {
+        event = complexEvent;
+        isComplexTable = true;
+      }
+    }
+
+    if (!event) {
+      console.error('[Admin Import Attendees] Event not found in event or complex_event:', { eventId });
       return res.status(404).json({ error: 'Event not found' });
     }
+
+    const isComplexEvent = isComplexTable || Boolean(event.is_complex);
+    const bookingTable = isComplexTable ? 'complex_event_booking' : 'booking';
 
     let resolvedTicketClassId = ticket_class_id || null;
     let resolvedTicketClassName = ticket_class_name || null;
     let resolvedTicketClass = null;
 
-    if (event.is_complex) {
+    if (isComplexEvent) {
       if (!resolvedTicketClassId) {
         const { data: defaultTicketClass } = await supabase
           .from('complex_event_ticket_class')
@@ -266,7 +297,7 @@ export default async function handler(req, res) {
     let existingEmails = new Set();
     if (normalizedEmails.length > 0) {
       const { data: existingBookings, error: bookingError } = await supabase
-        .from('booking')
+        .from(bookingTable)
         .select('attendee_email')
         .eq('event_id', eventId)
         .neq('status', 'cancelled');
@@ -318,49 +349,89 @@ export default async function handler(req, res) {
       try {
         const bookingReference = `IMP-${Date.now()}-${Math.random().toString(36).substring(2, 7).toUpperCase()}`;
 
-        const baseBooking = {
-          event_id: eventId,
-          ticket_price: 0,
-          booking_reference: bookingReference,
-          booking_group_reference: batchGroupRef,
-          status: 'confirmed',
-          payment_method: 'admin_import',
-          ...(resolvedTicketClassId ? { ticket_class_id: resolvedTicketClassId } : {}),
-          ...(resolvedTicketClassName ? { ticket_class_name: resolvedTicketClassName } : {}),
-          ...(event.is_complex ? { is_one_off_event: true } : {}),
-          ...(event.tenant_id ? { tenant_id: event.tenant_id } : {}),
-          ...(row.designation ? { designation: row.designation } : {}),
-        };
-
         let bookingData;
-        if (member) {
-          // Member booking: member fields are authoritative; CSV name/org are ignored.
-          bookingData = {
-            ...baseBooking,
-            member_id: member.id,
-            organization_id: member.organization_id,
-            attendee_email: member.email,
-            attendee_first_name: member.first_name || '',
-            attendee_last_name: member.last_name || '',
-            is_guest_booking: false,
+        if (isComplexTable) {
+          const baseComplexBooking = {
+            event_id: eventId,
+            tenant_id: event.tenant_id,
+            event_name: event.title || null,
+            ticket_price: 0,
+            total_paid: 0,
+            booking_reference: bookingReference,
+            booking_group_reference: batchGroupRef,
+            status: 'confirmed',
+            payment_method: 'admin_import',
+            payment_status: 'free',
+            ...(resolvedTicketClassId ? { ticket_class_id: String(resolvedTicketClassId) } : {}),
+            ...(resolvedTicketClassName ? { ticket_class_name: resolvedTicketClassName } : {}),
+            ...(row.designation ? { designation: row.designation } : {}),
           };
+
+          if (member) {
+            bookingData = {
+              ...baseComplexBooking,
+              member_id: member.id,
+              organization_id: member.organization_id,
+              attendee_email: member.email,
+              attendee_first_name: member.first_name || '',
+              attendee_last_name: member.last_name || '',
+            };
+          } else {
+            bookingData = {
+              ...baseComplexBooking,
+              member_id: null,
+              organization_id: null,
+              attendee_email: email,
+              attendee_first_name: row.first_name || '',
+              attendee_last_name: row.last_name || '',
+              attendee_job_title: row.job_title || null,
+              attendee_organization: row.organization || null,
+            };
+          }
         } else {
-          // Guest booking: use CSV-supplied details.
-          bookingData = {
-            ...baseBooking,
-            member_id: null,
-            organization_id: null,
-            attendee_email: email,
-            attendee_first_name: row.first_name || '',
-            attendee_last_name: row.last_name || '',
-            attendee_job_title: row.job_title || null,
-            guest_organisation_name: row.organization || null,
-            is_guest_booking: true,
+          const baseBooking = {
+            event_id: eventId,
+            ticket_price: 0,
+            booking_reference: bookingReference,
+            booking_group_reference: batchGroupRef,
+            status: 'confirmed',
+            payment_method: 'admin_import',
+            ...(resolvedTicketClassId ? { ticket_class_id: resolvedTicketClassId } : {}),
+            ...(resolvedTicketClassName ? { ticket_class_name: resolvedTicketClassName } : {}),
+            ...(event.is_complex ? { is_one_off_event: true } : {}),
+            ...(event.tenant_id ? { tenant_id: event.tenant_id } : {}),
+            ...(row.designation ? { designation: row.designation } : {}),
           };
+
+          if (member) {
+            // Member booking: member fields are authoritative; CSV name/org are ignored.
+            bookingData = {
+              ...baseBooking,
+              member_id: member.id,
+              organization_id: member.organization_id,
+              attendee_email: member.email,
+              attendee_first_name: member.first_name || '',
+              attendee_last_name: member.last_name || '',
+              is_guest_booking: false,
+            };
+          } else {
+            // Guest booking: use CSV-supplied details.
+            bookingData = {
+              ...baseBooking,
+              member_id: null,
+              organization_id: null,
+              attendee_email: email,
+              attendee_first_name: row.first_name || '',
+              attendee_last_name: row.last_name || '',
+              attendee_job_title: row.job_title || null,
+              guest_organisation_name: row.organization || null,
+              is_guest_booking: true,
+            };
+          }
         }
 
         const { data: insertedBooking, error: insertError } = await supabase
-          .from('booking')
+          .from(bookingTable)
           .insert(bookingData)
           .select()
           .single();
@@ -405,9 +476,12 @@ export default async function handler(req, res) {
             last_name: booking.attendee_last_name || '',
             email: booking.attendee_email,
           };
+          const bookingForEmail = isComplexTable
+            ? { ...booking, total_cost: booking.total_paid ?? 0 }
+            : booking;
           const sendResults = await sendConfirmationEmailsFromTemplate(
             eventId,
-            booking,
+            bookingForEmail,
             attendee,
             null,
             null,
