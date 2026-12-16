@@ -2,6 +2,7 @@ import { getSession, getSessionMember, getSessionTenantUser } from './session.js
 import { isResourceExcluded } from './roleVisibility.js';
 import { normalizeEmail, emailExactIlikePattern } from './viewerBookingMatch.js';
 import { conferenceStage } from './conferenceDiagnostics.js';
+import { assertMobileDestinationEnabled } from './mobileNavigation.js';
 
 export function conferenceError(status, message, code) {
   return Object.assign(new Error(message), { status, code });
@@ -13,6 +14,7 @@ export const conferenceUnavailable = (conferenceReason, cause) => Object.assign(
 
 export async function conferenceViewer(req, {
   db, readSession = getSession, readMember = getSessionMember, readUser = getSessionTenantUser,
+  mobileDestination = 'conference',
 }) {
   const session = await conferenceStage('session', () => readSession(req));
   if (!session?.data) throw conferenceError(401, 'Authentication required', 'AUTHENTICATION_REQUIRED');
@@ -44,6 +46,9 @@ export async function conferenceViewer(req, {
   }
   const email = normalizeEmail(identity.email);
   if (!email) throw conferenceError(403, 'Attendee identity required', 'CONFERENCE_ACCESS_FORBIDDEN');
+  if (mobileDestination) {
+    await conferenceStage('mobile-navigation', () => assertMobileDestinationEnabled(db, tenantId, mobileDestination, session));
+  }
   return {
     tenantId, email, rawEmail: identity.email.trim(),
     // PostgREST rewrites literal stars even when escaped. Equality is safe for

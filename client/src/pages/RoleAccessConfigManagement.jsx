@@ -65,6 +65,7 @@ const ROLE_BACKFILL_EXCLUSION_KEYS = [
   'events.badge-templates',
   'events.print-stations',
   'events.announcements',
+  'system.mobile-navigation',
   'sales',
 ];
 

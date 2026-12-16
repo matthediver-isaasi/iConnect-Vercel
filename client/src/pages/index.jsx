@@ -262,6 +262,7 @@ import HelpArticleView from "./HelpArticleView";
 const SupportManagement = lazy(() => import("./SupportManagement"));
 
 const PortalNavigationManagement = lazy(() => import("./PortalNavigationManagement"));
+const MobileNavigationManagement = lazy(() => import("./MobileNavigationManagement"));
 
 import CategoryManagement from "./CategoryManagement";
 
@@ -792,6 +793,8 @@ const PAGES = {
     SupportManagement: SupportManagement,
     
     PortalNavigationManagement: PortalNavigationManagement,
+    
+    MobileNavigationManagement: MobileNavigationManagement,
     
     CategoryManagement: CategoryManagement,
     
@@ -1432,6 +1435,8 @@ function PagesContent() {
                 <Route path="/SupportManagement" element={<SupportManagement />} />
                 
                 <Route path="/PortalNavigationManagement" element={<PortalNavigationManagement />} />
+                
+                <Route path="/MobileNavigationManagement" element={<MobileNavigationManagement />} />
                 
                 <Route path="/CategoryManagement" element={<CategoryManagement />} />
                 

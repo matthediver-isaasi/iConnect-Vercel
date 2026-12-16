@@ -7,9 +7,10 @@ const tables = new Set([
   'role', 'booking', 'complex_event_booking', 'event', 'complex_event', 'speaker',
   'event_agenda_item', 'complex_event_session', 'complex_event_session_track',
   'complex_event_ticket_class', 'complex_event_track', 'complex_event_session_checkin',
+  'tenant_mobile_navigation',
 ]);
 const stages = new Set([
-  'session', 'member', 'tenant-user', 'role', 'home', 'agenda', 'prepare-ticket',
+  'session', 'member', 'tenant-user', 'role', 'mobile-navigation', 'home', 'agenda', 'prepare-ticket',
   'simple-bookings', 'complex-bookings', 'simple-events', 'complex-events',
   'complex-programme', 'complex-tokens', 'simple-agenda', 'agenda-speakers',
 ]);

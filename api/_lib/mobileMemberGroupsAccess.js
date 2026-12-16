@@ -1,10 +1,12 @@
 import { getSession, getSessionMember, getSessionTenantUser } from './session.js';
 import { isResourceExcluded } from './roleVisibility.js';
 import { MOBILE_MEMBER_GROUPS_FEATURE, MOBILE_MEMBER_GROUPS_DENIED } from './mobileAccess.js';
+import { assertMobileDestinationEnabled, MOBILE_DESTINATION_DISABLED } from './mobileNavigation.js';
 
 export const MEMBER_GROUPS_ERROR_CODES = {
   AUTHENTICATION_REQUIRED: 'AUTHENTICATION_REQUIRED',
   ACCESS_FORBIDDEN: MOBILE_MEMBER_GROUPS_DENIED,
+  DESTINATION_DISABLED: MOBILE_DESTINATION_DISABLED,
   ACTION_FORBIDDEN: 'MEMBER_GROUPS_ACTION_FORBIDDEN',
   NOT_FOUND: 'MEMBER_GROUPS_NOT_FOUND',
   CONFLICT: 'MEMBER_GROUPS_CONFLICT',
@@ -97,6 +99,8 @@ export async function resolveMemberGroupsViewer(req, {
       throw memberGroupsError(403, 'Member groups access denied', MEMBER_GROUPS_ERROR_CODES.ACCESS_FORBIDDEN);
     }
 
+    await assertMobileDestinationEnabled(db, tenantId, 'member_groups', session);
+
     return {
       tenantId,
       memberId: member.id,
@@ -110,6 +114,8 @@ export async function resolveMemberGroupsViewer(req, {
       canReplyForumThread: !isResourceExcluded(exclusions, 'forum.threads.reply'),
     };
   }
+
+  await assertMobileDestinationEnabled(db, tenantId, 'member_groups', session);
 
   return {
     tenantId,

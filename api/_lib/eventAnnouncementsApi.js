@@ -5,6 +5,7 @@ import {
   ANNOUNCEMENT_UUID, pushConfiguration, continuation, readContinuation, eventInput, publicationInput, hash,
 } from './eventAnnouncements.js';
 import { runAnnouncementPush } from './eventAnnouncementPush.js';
+import { assertMobileDestinationEnabled } from './mobileNavigation.js';
 
 const APNS_HEX_TOKEN = /^[0-9a-fA-F]{64,200}$/;
 const PUBLISH_DISPATCH_BUDGET_MS = 5000;
@@ -30,6 +31,9 @@ export function createAnnouncementsHandler({ mobile = false, ...defaults } = {})
       const allowed = req.method === 'GET' ? (mobile ? MOBILE_GET : STAFF_GET) : (mobile ? MOBILE_POST : STAFF_POST);
       if (!allowed.includes(input.action)) throw announcementError(400, 'Unknown announcement action', 'INVALID_ACTION');
       const identity = await (deps.identity || announcementIdentity)(req, deps);
+      if (mobile) {
+        await assertMobileDestinationEnabled(deps.db, identity.scope.tenantId, 'announcements', identity.session);
+      }
       const config = pushConfiguration(deps.env);
       let ready;
       try { ready = await announcementRpc(deps.db, 'ready', identity, { appEnvironment: config.environment, applicationId: config.applicationId }); }

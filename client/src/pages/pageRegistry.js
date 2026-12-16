@@ -89,6 +89,7 @@ export const PAGE_NAMES = [
   "Support",
   "SupportManagement",
   "PortalNavigationManagement",
+  "MobileNavigationManagement",
   "CategoryManagement",
   "MemberGroupManagement",
   "MemberGroups",

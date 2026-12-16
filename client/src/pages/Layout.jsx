@@ -807,6 +807,12 @@ const adminNavigationItems = [
     featureId: "page_PortalNavigationManagement"
   },
   {
+    title: "Mobile App Navigation",
+    url: createPageUrl("MobileNavigationManagement"),
+    icon: Smartphone,
+    featureId: "system.mobile-navigation"
+  },
+  {
     title: "Tour Management",
     url: createPageUrl("TourManagement"),
     icon: Sparkles,
@@ -1781,6 +1787,7 @@ useEffect(() => {
   adminPages.push("BadgeTemplates");
   adminPages.push("PrintStations");
   adminPages.push("EventAnnouncements");
+  adminPages.push("MobileNavigationManagement");
   const bareLayoutPages = [];
 
   // Note: hasAdminNavAccess() removed - admin navigation visibility is now determined
@@ -1950,6 +1957,7 @@ useEffect(() => {
     'SiteMap': 'page_admin_SiteMap',
     'SupportManagement': 'page_admin_SupportManagement',
     'PortalNavigationManagement': 'page_admin_PortalNavigationManagement',
+    'MobileNavigationManagement': 'system.mobile-navigation',
     'PortalMenuManagement': 'page_admin_PortalMenuManagement',
     'TourManagement': 'page_admin_TourManagement',
     'MemberGroupManagement': 'page_admin_MemberGroupManagement',

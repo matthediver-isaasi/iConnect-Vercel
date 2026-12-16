@@ -2,11 +2,20 @@ import { supabase } from './database.js';
 import { getSession } from './session.js';
 import { getTenantContext } from './tenantContext.js';
 import { isResourceExcluded } from './roleVisibility.js';
+import {
+  MOBILE_DESTINATION_DISABLED,
+  readTenantMobileNavigationRow,
+  mergeTenantNavigationConfig,
+  isMobileDestinationEnabledInConfig,
+  checkAnnouncementsModuleReady,
+  resolveMobileNavigation,
+} from './mobileNavigation.js';
 
 export const MOBILE_CHECKIN_FEATURE = 'events.mobile-checkin-desk';
 export const MOBILE_CHECKIN_DENIED = 'MOBILE_CHECKIN_DESK_FORBIDDEN';
 export const MOBILE_MEMBER_GROUPS_FEATURE = 'membership.member-group-access';
 export const MOBILE_MEMBER_GROUPS_DENIED = 'MEMBER_GROUPS_ACCESS_FORBIDDEN';
+export { MOBILE_DESTINATION_DISABLED };
 
 export function mobileAccessHeaders(res) {
   res.setHeader('Cache-Control', 'private, no-store, must-revalidate');
@@ -26,7 +35,7 @@ async function readOne(query) {
 /** No session, role, member exclusion or permission result is cached. */
 export async function loadMobileAccess(req, {
   db = supabase, readSession = getSession, readContext = getTenantContext,
-  session, context,
+  session, context, announcementsReady, env = process.env,
 } = {}) {
   session ??= await readSession(req);
   if (!session?.data) throw Object.assign(new Error('Authentication required'), { status: 401 });
@@ -52,11 +61,15 @@ export async function loadMobileAccess(req, {
 
   let allowed = false;
   let memberGroupsAllowed = false;
+  let conferenceAllowed = false;
+  let announcementsAllowed = false;
   if (context.tenantUserId) {
     // Only freshly validated tenant-user authority retains the existing bypass.
     // Member-role admins must still pass the dedicated capability below.
     if (configured) allowed = true;
     memberGroupsAllowed = true;
+    conferenceAllowed = true;
+    announcementsAllowed = true;
   } else if (context.roleId) {
     const role = await readOne(db.from('role').select('id,tenant_id,excluded_features')
       .eq('id', context.roleId).eq('tenant_id', context.tenantId));
@@ -73,20 +86,53 @@ export async function loadMobileAccess(req, {
       if (context.memberId !== null) {
         memberGroupsAllowed = !isResourceExcluded(exclusions, MOBILE_MEMBER_GROUPS_FEATURE);
       }
+      const myTicketsAllowed = !isResourceExcluded(exclusions, 'events.my-tickets');
+      conferenceAllowed = myTicketsAllowed;
+      announcementsAllowed = myTicketsAllowed;
     }
   }
+
+  const [{ row: navRow }, announcementsState] = await Promise.all([
+    readTenantMobileNavigationRow(db, context.tenantId),
+    typeof announcementsReady === 'boolean'
+      ? Promise.resolve({ ready: announcementsReady })
+      : checkAnnouncementsModuleReady(db, context.tenantId, env),
+  ]);
+
+  const mergedConfig = mergeTenantNavigationConfig(navRow);
+  const navigation = resolveMobileNavigation({
+    config: mergedConfig,
+    rbac: {
+      conference: conferenceAllowed,
+      member_groups: memberGroupsAllowed,
+      announcements: announcementsAllowed,
+      checkin_desk: allowed,
+    },
+    readiness: {
+      conference: true,
+      member_groups: true,
+      announcements: announcementsState.ready === true,
+      checkin_desk: configured,
+    },
+  });
+
+  const checkinDeskEnabled = isMobileDestinationEnabledInConfig(mergedConfig, 'checkin_desk');
+  const memberGroupsEnabled = isMobileDestinationEnabledInConfig(mergedConfig, 'member_groups');
+
   return {
     mobileAccessV1: true,
+    navigationV1: true,
     tenantId: context.tenantId,
     permissions: {
       mobileCheckInDesk: allowed,
       memberGroups: memberGroupsAllowed,
     },
     destinations: {
-      checkInDesk: allowed,
+      checkInDesk: allowed && checkinDeskEnabled,
       conference: true,
-      memberGroups: memberGroupsAllowed,
+      memberGroups: memberGroupsAllowed && memberGroupsEnabled,
     },
+    navigation,
     ...(!allowed ? { reason: configured ? 'permission_denied' : 'setup_required' } : {}),
   };
 }
@@ -108,11 +154,22 @@ export async function requireMobileCheckinDesk(req, res, context, deps = {}) {
     if (!session?.data) throw Object.assign(new Error('Authentication required'), { status: 401 });
     if (session.data.authMethod !== 'bearer') return true;
     const access = await loadMobileAccess(req, { ...deps, session, context });
-    if (access.permissions.mobileCheckInDesk === true) return true;
-    res.status(403).json({
-      error: 'Mobile Check-In Desk access required',
-      code: MOBILE_CHECKIN_DENIED,
-    });
+    if (access.permissions.mobileCheckInDesk !== true) {
+      res.status(403).json({
+        error: 'Mobile Check-In Desk access required',
+        code: MOBILE_CHECKIN_DENIED,
+      });
+      return false;
+    }
+    if (access.destinations.checkInDesk !== true) {
+      res.status(403).json({
+        error: 'Check-In Desk is disabled in Mobile App Navigation.',
+        code: MOBILE_DESTINATION_DISABLED,
+        destination: 'checkin_desk',
+      });
+      return false;
+    }
+    return true;
   } catch (error) {
     sendMobileAccessError(res, error);
   }

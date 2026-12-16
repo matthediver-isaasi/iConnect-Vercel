@@ -1054,6 +1054,10 @@ export const ROLE_ACCESS_MAP: Module[] = [
         label: "Portal Navigation"
       },
       {
+        id: "system.mobile-navigation",
+        label: "Mobile App Navigation"
+      },
+      {
         id: "system.portal-menu",
         label: "Portal Menu Management"
       },
@@ -1498,6 +1502,8 @@ export const LEGACY_TO_NEW_MAPPING: Record<string, string> = {
   "page_DataExport": "admin.data-export",
   "page_SiteMap": "system.site-map",
   "page_PortalNavigationManagement": "system.portal-navigation",
+  "page_MobileNavigationManagement": "system.mobile-navigation",
+  "page_admin_MobileNavigationManagement": "system.mobile-navigation",
   "action_article_edit": "content.articles.edit",
   "action_article_delete": "content.articles.delete",
   "page_SupportManagement": "support.management",

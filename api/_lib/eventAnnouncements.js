@@ -103,6 +103,7 @@ export async function announcementIdentity(req, deps) {
   try {
     viewer = await (deps.readViewer || conferenceViewer)(req, {
       db: deps.db, readSession: async () => session, readMember: async () => member, readUser: async () => user,
+      mobileDestination: null,
     });
   } catch (error) { if (![401, 403].includes(error.status)) throw error; }
   let canSend = false;
