@@ -9,13 +9,17 @@
 
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { gunzipSync } from 'zlib';
 import {
   isSameUtcDay,
   streamObjects,
   runStorageBackup,
+  runDatabaseBackup,
   runStorageBackupToCompletion,
   runDatabaseBackupToCompletion,
   STORAGE_CURSOR_KEY,
+  DB_CURSOR_KEY,
+  SCHEMA_SNAPSHOT_FILENAME,
 } from './backupRunner.js';
 
 test('isSameUtcDay', () => {
@@ -592,4 +596,211 @@ test('multi-chunk storage backup advances across multi-folder bucket without re-
     ['', 'm-002', 'm-003'],
     ['', 'm-003', 'm-004'],
   ]);
+});
+
+// ── database backup schema snapshot integration ─────────────────────────────
+
+test('runDatabaseBackup captures gzipped _schema.sql.gz and records metadata in _manifest.json', async () => {
+  let clock = Date.parse('2026-12-16T02:05:00.000Z');
+  let cursor = null;
+  let cleared = false;
+  const r2Objects = new Map();
+  let schemaCalls = 0;
+
+  const sampleSql = '-- Postgres Schema Snapshot\nCREATE TABLE "public"."members" ("id" uuid NOT NULL);\n';
+  const sampleCounts = {
+    extensions: 1, types: 0, sequences: 0, tables: 2, constraints: 2,
+    indexes: 1, foreignKeys: 1, views: 0, materializedViews: 0,
+    functions: 3, triggers: 1, rlsTables: 2, policies: 4,
+  };
+
+  const result = await runDatabaseBackup({
+    timeBudgetMs: 60_000,
+    deps: {
+      now: () => clock,
+      schemas: ['public'],
+      pool: {},
+      loadCursor: async () => cursor,
+      saveCursor: async (_key, c) => { cursor = c; },
+      clearCursor: async () => { cleared = true; cursor = { completed: true }; },
+      putR2Object: async (key, body, opts) => { r2Objects.set(key, { body, opts }); },
+      captureSchemaSnapshot: async () => {
+        schemaCalls++;
+        return { sql: sampleSql, schemas: ['public'], counts: sampleCounts };
+      },
+      getSchemaTables: async () => [
+        { schema: 'public', table: 'invoices', key: 'public.invoices' },
+        { schema: 'public', table: 'members', key: 'public.members' },
+      ],
+      dumpTableToR2: async (_pool, _schema, _table, r2Key) => {
+        r2Objects.set(r2Key, { body: Buffer.from('csv'), opts: { contentType: 'application/gzip' } });
+        return 120;
+      },
+    },
+  });
+
+  assert.equal(schemaCalls, 1);
+  assert.equal(result.ok, true);
+  assert.equal(result.complete, true);
+  assert.equal(cleared, true);
+
+  const expectedFolder = 'database-dumps/2026-12-16/2026-12-16T02-05-00Z';
+  const schemaKey = `${expectedFolder}/${SCHEMA_SNAPSHOT_FILENAME}`;
+  const uploadedSchema = r2Objects.get(schemaKey);
+  assert.ok(uploadedSchema, '_schema.sql.gz must be uploaded to the run folder');
+  assert.equal(uploadedSchema.opts.contentType, 'application/gzip');
+  assert.equal(gunzipSync(uploadedSchema.body).toString('utf8'), sampleSql);
+
+  assert.deepEqual(result.schemaSnapshot, {
+    ok: true,
+    r2Key: schemaKey,
+    compressedBytes: uploadedSchema.body.length,
+    counts: sampleCounts,
+  });
+  assert.equal(result.totalCompressedBytes, uploadedSchema.body.length + 240);
+
+  const manifest = JSON.parse(r2Objects.get(`${expectedFolder}/_manifest.json`).body);
+  assert.equal(manifest.complete, true);
+  assert.deepEqual(manifest.schemaSnapshot, result.schemaSnapshot);
+});
+
+test('multi-chunk resumed runDatabaseBackup captures _schema.sql.gz once and carries metadata to final manifest', async () => {
+  let clock = Date.parse('2026-12-16T02:05:00.000Z');
+  let cursor = null;
+  const r2Objects = new Map();
+  let schemaCalls = 0;
+
+  const tables = [
+    { schema: 'public', table: 'a_table', key: 'public.a_table' },
+    { schema: 'public', table: 'b_table', key: 'public.b_table' },
+    { schema: 'public', table: 'c_table', key: 'public.c_table' },
+  ];
+
+  const makeDeps = () => ({
+    now: () => clock,
+    schemas: ['public'],
+    pool: {},
+    loadCursor: async () => cursor,
+    saveCursor: async (key, c) => {
+      assert.equal(key, DB_CURSOR_KEY);
+      cursor = c;
+    },
+    clearCursor: async () => {
+      cursor = { completed: true };
+    },
+    putR2Object: async (key, body, opts) => {
+      r2Objects.set(key, { body, opts });
+    },
+    captureSchemaSnapshot: async () => {
+      schemaCalls++;
+      return { sql: 'CREATE TABLE "public"."a_table" ();\n', schemas: ['public'], counts: { tables: 3 } };
+    },
+    getSchemaTables: async () => tables,
+    dumpTableToR2: async (_pool, _schema, _table, r2Key) => {
+      clock += 600; // exceeds 500ms budget after 1 table
+      r2Objects.set(r2Key, { body: Buffer.from('csv') });
+      return 50;
+    },
+  });
+
+  // Chunk 1: captures schema + dumps a_table, defers b_table & c_table
+  const chunk1 = await runDatabaseBackup({ timeBudgetMs: 500, deps: makeDeps() });
+  assert.equal(schemaCalls, 1);
+  assert.equal(chunk1.complete, false);
+  assert.equal(chunk1.resumed, false);
+  assert.equal(chunk1.dumped.length, 1);
+  assert.deepEqual(chunk1.skipped, ['public.b_table', 'public.c_table']);
+  assert.equal(cursor.nextTable, 'public.b_table');
+  assert.equal(cursor.schemaSnapshot?.ok, true);
+
+  // Chunk 2: resumes at b_table, skips schema capture, defers c_table
+  const chunk2 = await runDatabaseBackup({ timeBudgetMs: 500, deps: makeDeps() });
+  assert.equal(schemaCalls, 1, 'resumed chunk must NOT re-capture schema snapshot');
+  assert.equal(chunk2.complete, false);
+  assert.equal(chunk2.resumed, true);
+  assert.equal(chunk2.dumped.length, 1);
+  assert.deepEqual(chunk2.skipped, ['public.c_table']);
+
+  // Chunk 3: dumps c_table and finishes
+  const chunk3 = await runDatabaseBackup({ timeBudgetMs: 500, deps: makeDeps() });
+  assert.equal(schemaCalls, 1, 'final resumed chunk must NOT re-capture schema snapshot');
+  assert.equal(chunk3.complete, true);
+  assert.equal(chunk3.resumed, true);
+  assert.equal(cursor.completed, true);
+
+  const manifestKey = `database-dumps/2026-12-16/2026-12-16T02-05-00Z/_manifest.json`;
+  const manifest = JSON.parse(r2Objects.get(manifestKey).body);
+  assert.equal(manifest.complete, true);
+  assert.equal(manifest.schemaSnapshot?.ok, true);
+  assert.equal(manifest.schemaSnapshot?.r2Key, `database-dumps/2026-12-16/2026-12-16T02-05-00Z/${SCHEMA_SNAPSHOT_FILENAME}`);
+});
+
+test('runDatabaseBackup marks run incomplete and records cursor + manifest error when schema snapshot fails', async () => {
+  let clock = Date.parse('2026-12-16T02:05:00.000Z');
+  let cursor = null;
+  let cleared = false;
+  const r2Objects = new Map();
+
+  const result = await runDatabaseBackup({
+    timeBudgetMs: 60_000,
+    deps: {
+      now: () => clock,
+      schemas: ['public'],
+      pool: {},
+      loadCursor: async () => cursor,
+      saveCursor: async (_key, c) => { cursor = c; },
+      clearCursor: async () => { cleared = true; },
+      putR2Object: async (key, body, opts) => { r2Objects.set(key, { body, opts }); },
+      captureSchemaSnapshot: async () => {
+        throw new Error('permission denied for table pg_proc');
+      },
+      getSchemaTables: async () => [
+        { schema: 'public', table: 'members', key: 'public.members' },
+      ],
+      dumpTableToR2: async () => 80,
+    },
+  });
+
+  assert.equal(result.complete, false, 'run must not report complete when schema snapshot fails');
+  assert.equal(cleared, false, 'cursor must not be cleared on schema snapshot failure');
+  assert.equal(result.schemaError, 'permission denied for table pg_proc');
+  assert.equal(result.schemaSnapshot?.ok, false);
+  assert.equal(result.lastError?.schema, 'permission denied for table pg_proc');
+  assert.equal(cursor?.nextTable, undefined, 'failed run cursor has no nextTable so next scheduled run starts fresh');
+  assert.equal(cursor?.lastError?.schema, 'permission denied for table pg_proc');
+
+  const manifestKey = 'database-dumps/2026-12-16/2026-12-16T02-05-00Z/_manifest.json';
+  const manifest = JSON.parse(r2Objects.get(manifestKey).body);
+  assert.equal(manifest.complete, false);
+  assert.equal(manifest.schemaError, 'permission denied for table pg_proc');
+  assert.equal(manifest.lastError?.schema, 'permission denied for table pg_proc');
+});
+
+test('runDatabaseBackupToCompletion stops without retry-spinning when schema snapshot fails', async () => {
+  let calls = 0;
+  const result = await runDatabaseBackupToCompletion({
+    deadline: Date.now() + 600_000,
+    runChunk: async () => {
+      calls++;
+      return {
+        ok: true,
+        complete: false,
+        runStamp: 'S',
+        totalTables: 2,
+        dumped: [{ table: 'public.a' }, { table: 'public.b' }],
+        skipped: [],
+        errored: [],
+        schemaSnapshot: { ok: false, r2Key: 'database-dumps/.../_schema.sql.gz', error: 'catalog timeout' },
+        schemaError: 'catalog timeout',
+        lastError: { schema: 'catalog timeout' },
+        totalCompressedBytes: 100,
+      };
+    },
+  });
+
+  assert.equal(calls, 1, 'must stop immediately when schema snapshot failed and nothing is deferred');
+  assert.equal(result.ok, false);
+  assert.equal(result.complete, false);
+  assert.equal(result.schemaError, 'catalog timeout');
+  assert.match(result.error, /Schema snapshot failed: catalog timeout/);
 });

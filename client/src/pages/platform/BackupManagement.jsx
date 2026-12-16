@@ -28,11 +28,17 @@ function cursorSummary(cursor) {
   if (cursor.lastError && !cursor.nextTable) {
     const tables = Array.isArray(cursor.lastError.tables) ? cursor.lastError.tables : [];
     const names = tables.map((t) => t.table || t).filter(Boolean);
+    const schemaError = cursor.lastError.schema || null;
     const when = cursor.lastError.at ? format(new Date(cursor.lastError.at), 'MMM d, yyyy HH:mm') : 'unknown time';
+    const parts = [];
+    if (schemaError) parts.push(`schema snapshot failed (${schemaError})`);
+    if (names.length > 0) parts.push(`${names.length} table(s) could not be dumped: ${names.join(', ')}`);
+    const detail = parts.length > 0 ? parts.join('; ') : 'unknown error';
     return {
-      label: `Last run failed ${when} — ${names.length} table(s) could not be dumped: ${names.join(', ')}`,
+      label: `Last run failed ${when} — ${detail}`,
       tone: 'error',
       failedTables: tables,
+      schemaError,
     };
   }
   const lastActivity = cursor.updatedAt ? new Date(cursor.updatedAt) : null;
@@ -137,7 +143,10 @@ export default function BackupManagement() {
     let dumped = 0;
     let totalTables = 0;
     let bytes = 0;
-    setDatabaseProgress({ dumped: 0, totalTables: 0, bytes: 0, state: 'running' });
+    let erroredTotal = 0;
+    let schemaState = 'pending'; // 'pending' | 'ok' | 'error'
+    let schemaError = null;
+    setDatabaseProgress({ dumped: 0, totalTables: 0, bytes: 0, errored: 0, schemaState, state: 'running' });
     try {
       for (let i = 0; i < MAX_CHUNKS; i++) {
         if (cancelRef.current) break;
@@ -145,20 +154,49 @@ export default function BackupManagement() {
         totalTables = chunk.totalTables || totalTables;
         dumped += (chunk.dumped?.length || 0);
         bytes += (chunk.totalCompressedBytes || 0);
-        const errored = chunk.errored?.length || 0;
-        setDatabaseProgress({ dumped, totalTables, bytes, errored, state: chunk.complete ? 'done' : 'running' });
+        erroredTotal += (chunk.errored?.length || 0);
+        if (chunk.schemaError || chunk.schemaSnapshot?.ok === false) {
+          schemaState = 'error';
+          schemaError = chunk.schemaError || chunk.schemaSnapshot?.error || 'Schema snapshot failed';
+        } else if (chunk.schemaSnapshot?.ok) {
+          schemaState = 'ok';
+        }
+        setDatabaseProgress({
+          dumped,
+          totalTables,
+          bytes,
+          errored: erroredTotal,
+          schemaState,
+          state: chunk.complete ? 'done' : 'running',
+        });
         if (chunk.complete) {
-          toast({ title: 'Database backup complete', description: `${dumped} of ${totalTables} tables dumped (${formatBytes(bytes)})` });
+          toast({
+            title: 'Database backup complete',
+            description: `Schema snapshot and ${dumped} of ${totalTables} tables backed up (${formatBytes(bytes)})`,
+          });
           break;
         }
-        if (errored > 0 && !chunk.skipped?.length) {
-          // No remaining tables but some errored — stop with partial result
-          setDatabaseProgress({ dumped, totalTables, bytes, errored, state: 'error', error: `${errored} table(s) failed` });
+        if (!chunk.skipped?.length) {
+          // No remaining tables, yet not complete (schema snapshot and/or table failures)
+          const parts = [];
+          if (schemaError) parts.push(`Schema snapshot failed: ${schemaError}`);
+          if (erroredTotal > 0) parts.push(`${erroredTotal} table(s) failed`);
+          const errorMsg = parts.join('; ') || 'Database backup incomplete';
+          setDatabaseProgress({
+            dumped,
+            totalTables,
+            bytes,
+            errored: erroredTotal,
+            schemaState,
+            state: 'error',
+            error: errorMsg,
+          });
+          toast({ title: 'Database backup incomplete', description: errorMsg, variant: 'destructive' });
           break;
         }
       }
     } catch (err) {
-      setDatabaseProgress((p) => ({ ...(p || { dumped, totalTables, bytes }), state: 'error', error: err.message }));
+      setDatabaseProgress((p) => ({ ...(p || { dumped, totalTables, bytes, errored: erroredTotal, schemaState }), state: 'error', error: err.message }));
       toast({ title: 'Database backup failed', description: err.message, variant: 'destructive' });
     } finally {
       setRunning(null);
@@ -190,7 +228,7 @@ export default function BackupManagement() {
           Backups run automatically every day and finish on their own — the scheduled job keeps resuming until each
           backup completes. Triggering one here runs the same job immediately and streams it to
           Cloudflare R2 in resumable chunks — keep this tab open until it reports complete. Storage backups are
-          incremental (only new or changed files are copied); database backups write a fresh timestamped dump.
+          incremental (only new or changed files are copied); database backups write a fresh timestamped schema snapshot and table dump.
         </AlertDescription>
       </Alert>
 
@@ -266,7 +304,8 @@ export default function BackupManagement() {
             Database Backup
           </CardTitle>
           <CardDescription>
-            Writes a fresh, timestamped compressed dump of every table to Cloudflare R2.
+            Writes a fresh, timestamped backup containing the database schema snapshot (tables, constraints, indexes,
+            functions, triggers, and RLS policies) and compressed data dumps of every table to Cloudflare R2.
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
@@ -296,22 +335,37 @@ export default function BackupManagement() {
             </Button>
           </div>
 
-          {!statusLoading && databaseStatus.tone === 'error' && databaseStatus.failedTables?.length > 0 && (
-            <div className="rounded-md border border-destructive/50 p-4 space-y-2" data-testid="panel-database-backup-errors">
-              <div className="flex items-center gap-2">
-                <AlertTriangle className="w-4 h-4 text-destructive" />
-                <span className="text-sm font-medium">Tables failing to back up</span>
-              </div>
-              <ul className="space-y-1">
-                {databaseStatus.failedTables.map((t, i) => (
-                  <li key={t.table || i} className="text-sm" data-testid={`text-failed-table-${i}`}>
-                    <span className="font-mono">{t.table || String(t)}</span>
-                    {t.error && <span className="text-muted-foreground"> — {t.error}</span>}
-                  </li>
-                ))}
-              </ul>
+          {!statusLoading && databaseStatus.tone === 'error' && (databaseStatus.schemaError || databaseStatus.failedTables?.length > 0) && (
+            <div className="rounded-md border border-destructive/50 p-4 space-y-3" data-testid="panel-database-backup-errors">
+              {databaseStatus.schemaError && (
+                <div className="space-y-1">
+                  <div className="flex items-center gap-2">
+                    <AlertTriangle className="w-4 h-4 text-destructive" />
+                    <span className="text-sm font-medium">Schema snapshot failed</span>
+                  </div>
+                  <p className="text-sm text-muted-foreground" data-testid="text-schema-error">
+                    {databaseStatus.schemaError}
+                  </p>
+                </div>
+              )}
+              {databaseStatus.failedTables?.length > 0 && (
+                <div className="space-y-2">
+                  <div className="flex items-center gap-2">
+                    <AlertTriangle className="w-4 h-4 text-destructive" />
+                    <span className="text-sm font-medium">Tables failing to back up</span>
+                  </div>
+                  <ul className="space-y-1">
+                    {databaseStatus.failedTables.map((t, i) => (
+                      <li key={t.table || i} className="text-sm" data-testid={`text-failed-table-${i}`}>
+                        <span className="font-mono">{t.table || String(t)}</span>
+                        {t.error && <span className="text-muted-foreground"> — {t.error}</span>}
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
               <p className="text-sm text-muted-foreground">
-                These tables will be retried on the next run, but the same failure is likely until the underlying issue (permissions, corrupt data) is fixed.
+                This will be retried on the next run, but the same failure is likely until the underlying issue (permissions, corrupt data, or connectivity) is fixed.
               </p>
             </div>
           )}
@@ -323,7 +377,7 @@ export default function BackupManagement() {
                 {databaseProgress.state === 'done' && <CheckCircle2 className="w-4 h-4 text-green-600 dark:text-green-500" />}
                 {databaseProgress.state === 'error' && <AlertTriangle className="w-4 h-4 text-destructive" />}
                 <span className="text-sm font-medium">
-                  {databaseProgress.state === 'running' && 'Dumping tables…'}
+                  {databaseProgress.state === 'running' && 'Backing up schema and tables…'}
                   {databaseProgress.state === 'done' && 'Database backup complete'}
                   {databaseProgress.state === 'error' && 'Database backup failed'}
                 </span>
@@ -333,6 +387,12 @@ export default function BackupManagement() {
                 className="h-2"
               />
               <div className="flex flex-wrap gap-2">
+                {databaseProgress.schemaState === 'ok' && (
+                  <Badge variant="secondary" data-testid="badge-database-schema">Schema captured</Badge>
+                )}
+                {databaseProgress.schemaState === 'error' && (
+                  <Badge variant="warning" data-testid="badge-database-schema">Schema failed</Badge>
+                )}
                 <Badge variant="secondary" data-testid="badge-database-tables">
                   {databaseProgress.dumped}{databaseProgress.totalTables > 0 ? ` / ${databaseProgress.totalTables}` : ''} tables
                 </Badge>

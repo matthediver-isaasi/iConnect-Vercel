@@ -30,6 +30,8 @@ const SAFETY_HEADROOM_MS = 30_000;
 export function isDatabaseBackupHeartbeatHealthy(result) {
   return Boolean(
     result?.ok
+    && !result.schemaError
+    && result.schemaSnapshot?.ok !== false
     && (!Array.isArray(result.erroredTables) || result.erroredTables.length === 0)
     && (!Array.isArray(result.errored) || result.errored.length === 0),
   );

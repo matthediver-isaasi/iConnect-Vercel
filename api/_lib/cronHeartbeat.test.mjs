@@ -87,6 +87,9 @@ test('backup heartbeat classifiers treat clean, skipped, and resumable runs as h
 test('backup heartbeat classifiers fail on runner and meaningful partial errors', () => {
   assert.equal(isDatabaseBackupHeartbeatHealthy({ ok: false, error: 'runner failed' }), false);
   assert.equal(isDatabaseBackupHeartbeatHealthy({ ok: true, erroredTables: [{ table: 'member' }] }), false);
+  assert.equal(isDatabaseBackupHeartbeatHealthy({ ok: true, schemaError: 'catalog timeout' }), false);
+  assert.equal(isDatabaseBackupHeartbeatHealthy({ ok: true, schemaSnapshot: { ok: false, error: 'permission denied' } }), false);
+  assert.equal(isDatabaseBackupHeartbeatHealthy({ ok: true, complete: true, schemaSnapshot: { ok: true, compressedBytes: 512 } }), true);
   assert.equal(isStorageBackupHeartbeatHealthy({ ok: false, error: 'runner failed' }), false);
   assert.equal(isStorageBackupHeartbeatHealthy({ ok: true, errored: 1 }), false);
 });

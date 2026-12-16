@@ -33,11 +33,15 @@ import { createClient } from '@supabase/supabase-js';
 import { Upload } from '@aws-sdk/lib-storage';
 import pg from 'pg';
 import { pipeline } from 'stream/promises';
-import { createGzip } from 'zlib';
+import { createGzip, gzip } from 'zlib';
+import { promisify } from 'util';
 import { PassThrough } from 'stream';
 import copyStreams from 'pg-copy-streams';
 import { randomUUID } from 'crypto';
 import { createR2Client, getR2Bucket, headR2Object, putR2Object, getR2ObjectText } from './r2Client.js';
+import { captureSchemaSnapshot } from './schemaSnapshot.js';
+
+const gzipAsync = promisify(gzip);
 
 const { Pool } = pg;
 const { to: copyTo } = copyStreams;
@@ -46,6 +50,7 @@ export const STORAGE_CURSOR_KEY = '_backup-state/storage-cursor.json';
 export const DB_CURSOR_KEY = '_backup-state/database-cursor.json';
 export const STORAGE_LOCK_KEY = '_backup-state/storage-lock.json';
 export const DB_LOCK_KEY = '_backup-state/database-lock.json';
+export const SCHEMA_SNAPSHOT_FILENAME = '_schema.sql.gz';
 
 const STORAGE_R2_PREFIX = 'supabase-storage';
 const DUMP_PREFIX = 'database-dumps';
@@ -467,8 +472,8 @@ export async function runStorageBackup({ timeBudgetMs = DEFAULT_STORAGE_TIME_BUD
 
 // ── database backup ─────────────────────────────────────────────────────────
 
-function runStamp() {
-  const iso = new Date().toISOString();
+function runStamp(now = Date.now) {
+  const iso = new Date(now()).toISOString();
   return iso.slice(0, 19).replace(/:/g, '-') + 'Z';
 }
 
@@ -531,38 +536,59 @@ async function dumpTableToR2(pool, r2, r2Bucket, schema, tableName, r2Key) {
 /**
  * Run one chunk of the resumable database dump.
  * Returns { ok, error?, runStamp, schemas, totalTables, dumped[], skipped[],
- *           errored[], totalCompressedBytes, complete, resumed, durationMs }.
+ *           errored[], schemaSnapshot, schemaError?, totalCompressedBytes,
+ *           complete, resumed, durationMs }.
  */
-export async function runDatabaseBackup({ timeBudgetMs = DEFAULT_DB_TIME_BUDGET_MS } = {}) {
+export async function runDatabaseBackup({ timeBudgetMs = DEFAULT_DB_TIME_BUDGET_MS, deps = {} } = {}) {
+  const now = deps.now || Date.now;
   const databaseUrl = process.env.DEST_DATABASE_URL || process.env.DATABASE_URL;
-  if (!databaseUrl) {
+  if (!deps.pool && !databaseUrl) {
     return { ok: false, error: 'Database connection string not configured (set DEST_DATABASE_URL or DATABASE_URL)' };
   }
-  const ctx = r2Context();
-  if (!ctx) {
-    return { ok: false, error: 'R2 credentials not configured (R2_ACCOUNT_ID/R2_ENDPOINT, R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY, R2_BUCKET)' };
-  }
-  const { r2, bucket: r2Bucket } = ctx;
 
-  const startTime = Date.now();
+  let r2 = deps.r2 || null;
+  let r2Bucket = deps.r2Bucket || null;
+  const hasInjectedR2 = Boolean(deps.loadCursor && deps.saveCursor && deps.clearCursor && deps.putR2Object);
+  if (!hasInjectedR2 && (!r2 || !r2Bucket)) {
+    const ctx = r2Context();
+    if (!ctx) {
+      return { ok: false, error: 'R2 credentials not configured (R2_ACCOUNT_ID/R2_ENDPOINT, R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY, R2_BUCKET)' };
+    }
+    r2 = ctx.r2;
+    r2Bucket = ctx.bucket;
+  }
+
+  const _loadCursor = deps.loadCursor || ((key) => loadCursor(r2, r2Bucket, key));
+  const _saveCursor = deps.saveCursor || ((key, cursor) => saveCursor(r2, r2Bucket, key, cursor));
+  const _clearCursor = deps.clearCursor || ((key) => clearCursor(r2, r2Bucket, key));
+  const _putR2Object = deps.putR2Object || ((key, body, opts) => putR2Object(r2, r2Bucket, key, body, opts));
+  const _getSchemaTables = deps.getSchemaTables || getSchemaTables;
+  const _dumpTableToR2 = deps.dumpTableToR2 || ((poolArg, schema, table, r2Key) => dumpTableToR2(poolArg, r2, r2Bucket, schema, table, r2Key));
+  const _captureSchemaSnapshot = deps.captureSchemaSnapshot || captureSchemaSnapshot;
+
+  const startTime = now();
 
   let stamp, folderPrefix, startFromTableKey;
   let priorErrored = [];
-  const dbCursor = await loadCursor(r2, r2Bucket, DB_CURSOR_KEY);
+  let priorSchemaSnapshot = null;
+  let priorSchemaError = null;
+  const dbCursor = await _loadCursor(DB_CURSOR_KEY);
   if (dbCursor?.stamp && dbCursor?.nextTable && !dbCursor?.completed) {
     stamp = dbCursor.stamp;
     folderPrefix = dbCursor.folderPrefix;
     startFromTableKey = dbCursor.nextTable;
     priorErrored = Array.isArray(dbCursor.erroredSoFar) ? dbCursor.erroredSoFar : [];
+    priorSchemaSnapshot = dbCursor.schemaSnapshot || null;
+    priorSchemaError = dbCursor.schemaError || (priorSchemaSnapshot?.ok === false ? priorSchemaSnapshot.error : null);
     console.log(`[backup-database] resuming run ${stamp} from table ${startFromTableKey}`);
   } else {
-    stamp = runStamp();
+    stamp = runStamp(now);
     folderPrefix = `${DUMP_PREFIX}/${datePart(stamp)}/${stamp}`;
     startFromTableKey = null;
     console.log(`[backup-database] starting new run ${stamp}`);
   }
 
-  const schemas = getSchemas();
+  const schemas = deps.schemas || getSchemas();
   const summary = {
     ok: true,
     runStamp: stamp,
@@ -571,20 +597,54 @@ export async function runDatabaseBackup({ timeBudgetMs = DEFAULT_DB_TIME_BUDGET_
     dumped: [],
     skipped: [],
     errored: [],
+    schemaSnapshot: priorSchemaSnapshot,
+    ...(priorSchemaError ? { schemaError: priorSchemaError } : {}),
     totalCompressedBytes: 0,
     durationMs: 0,
     complete: false,
     resumed: !!startFromTableKey,
   };
 
-  const pool = new Pool({
+  const ownsPool = !deps.pool;
+  const pool = deps.pool || new Pool({
     connectionString: databaseUrl,
     max: 3,
     ssl: { rejectUnauthorized: false },
   });
 
   try {
-    const allTables = await getSchemaTables(pool, schemas);
+    // Capture the schema snapshot once per backup run before table dumping begins.
+    if (!priorSchemaSnapshot && !priorSchemaError) {
+      const schemaR2Key = `${folderPrefix}/${SCHEMA_SNAPSHOT_FILENAME}`;
+      try {
+        console.log(`[backup-database] capturing schema snapshot for schemas: ${schemas.join(', ')}`);
+        const snapshot = await _captureSchemaSnapshot(pool, schemas, { now });
+        const gzBuffer = await gzipAsync(Buffer.from(snapshot.sql, 'utf8'), { level: 6 });
+        await _putR2Object(schemaR2Key, gzBuffer, {
+          contentType: 'application/gzip',
+          contentLength: gzBuffer.length,
+        });
+        summary.schemaSnapshot = {
+          ok: true,
+          r2Key: schemaR2Key,
+          compressedBytes: gzBuffer.length,
+          counts: snapshot.counts,
+        };
+        summary.totalCompressedBytes += gzBuffer.length;
+        console.log(`[backup-database] schema snapshot uploaded (${gzBuffer.length} bytes compressed)`);
+      } catch (err) {
+        const message = err?.message || String(err);
+        console.error('[backup-database] schema snapshot failed:', message);
+        summary.schemaSnapshot = {
+          ok: false,
+          r2Key: schemaR2Key,
+          error: message,
+        };
+        summary.schemaError = message;
+      }
+    }
+
+    const allTables = await _getSchemaTables(pool, schemas);
     summary.totalTables = allTables.length;
     console.log(`[backup-database] ${allTables.length} table(s) across schemas: ${schemas.join(', ')}`);
 
@@ -595,14 +655,16 @@ export async function runDatabaseBackup({ timeBudgetMs = DEFAULT_DB_TIME_BUDGET_
     for (let i = 0; i < tables.length; i++) {
       const { schema, table, key } = tables[i];
 
-      if (Date.now() - startTime > timeBudgetMs) {
+      if (now() - startTime > timeBudgetMs) {
         const remaining = tables.slice(i);
         const erroredSoFar = [...priorErrored, ...summary.errored];
-        await saveCursor(r2, r2Bucket, DB_CURSOR_KEY, {
+        await _saveCursor(DB_CURSOR_KEY, {
           stamp,
           folderPrefix,
           nextTable: key,
-          updatedAt: new Date().toISOString(),
+          updatedAt: new Date(now()).toISOString(),
+          ...(summary.schemaSnapshot ? { schemaSnapshot: summary.schemaSnapshot } : {}),
+          ...(summary.schemaError ? { schemaError: summary.schemaError } : {}),
           ...(erroredSoFar.length ? { erroredSoFar } : {}),
         });
         summary.skipped.push(...remaining.map((t) => t.key));
@@ -614,7 +676,7 @@ export async function runDatabaseBackup({ timeBudgetMs = DEFAULT_DB_TIME_BUDGET_
       console.log(`[backup-database] dumping ${key}`);
 
       try {
-        const compressedBytes = await dumpTableToR2(pool, r2, r2Bucket, schema, table, r2Key);
+        const compressedBytes = await _dumpTableToR2(pool, schema, table, r2Key);
         summary.dumped.push({ table: key, r2Key, compressedBytes });
         summary.totalCompressedBytes += compressedBytes;
       } catch (err) {
@@ -624,31 +686,32 @@ export async function runDatabaseBackup({ timeBudgetMs = DEFAULT_DB_TIME_BUDGET_
     }
 
     const allErrored = [...priorErrored, ...summary.errored];
-    summary.complete = summary.skipped.length === 0 && allErrored.length === 0;
-    summary.durationMs = Date.now() - startTime;
+    const schemaError = summary.schemaError || null;
+    summary.complete = summary.skipped.length === 0 && allErrored.length === 0 && !schemaError;
+    summary.durationMs = now() - startTime;
 
     if (summary.complete) {
-      await clearCursor(r2, r2Bucket, DB_CURSOR_KEY);
-    } else if (summary.skipped.length === 0 && allErrored.length > 0) {
-      // Run ended: nothing left to resume but some tables failed to dump.
-      // Persist an error marker on the cursor (no nextTable, so the next
-      // scheduled run starts fresh) so the Backups UI can surface the
-      // failing tables instead of showing a generic paused state.
+      await _clearCursor(DB_CURSOR_KEY);
+    } else if (summary.skipped.length === 0 && (allErrored.length > 0 || schemaError)) {
+      // Run ended: nothing left to resume but schema snapshot and/or some tables
+      // failed. Persist an error marker on the cursor (no nextTable, so the next
+      // scheduled run starts fresh) so the Backups UI can surface the failure.
       summary.lastError = {
-        tables: allErrored,
-        at: new Date().toISOString(),
+        ...(allErrored.length ? { tables: allErrored } : {}),
+        ...(schemaError ? { schema: schemaError } : {}),
+        at: new Date(now()).toISOString(),
         runStamp: stamp,
       };
-      await saveCursor(r2, r2Bucket, DB_CURSOR_KEY, {
+      await _saveCursor(DB_CURSOR_KEY, {
         stamp,
         folderPrefix,
-        updatedAt: new Date().toISOString(),
+        updatedAt: new Date(now()).toISOString(),
         lastError: summary.lastError,
       }).catch((err) => console.warn('[backup-database] error-marker write failed:', err.message));
     }
 
     const manifestKey = `${folderPrefix}/_manifest.json`;
-    await putR2Object(r2, r2Bucket, manifestKey, JSON.stringify(summary, null, 2), {
+    await _putR2Object(manifestKey, JSON.stringify(summary, null, 2), {
       contentType: 'application/json',
     }).catch((err) => console.warn('[backup-database] manifest write failed:', err.message));
 
@@ -657,16 +720,19 @@ export async function runDatabaseBackup({ timeBudgetMs = DEFAULT_DB_TIME_BUDGET_
       dumped: summary.dumped.length,
       skipped: summary.skipped.length,
       errored: summary.errored.length,
+      schemaOk: summary.schemaSnapshot?.ok !== false,
       complete: summary.complete,
     }));
 
     return summary;
   } catch (err) {
     console.error('[backup-database] fatal:', err.message);
-    summary.durationMs = Date.now() - startTime;
+    summary.durationMs = now() - startTime;
     return { ...summary, ok: false, error: err.message };
   } finally {
-    await pool.end().catch(() => {});
+    if (ownsPool) {
+      await pool.end().catch(() => {});
+    }
   }
 }
 
@@ -789,6 +855,8 @@ export async function runDatabaseBackupToCompletion({
     totalTables: 0,
     dumped: 0,
     erroredTables: [],
+    schemaSnapshot: null,
+    schemaError: null,
     totalCompressedBytes: 0,
     chunks: 0,
     complete: false,
@@ -805,6 +873,8 @@ export async function runDatabaseBackupToCompletion({
     totals.totalTables = chunk.totalTables || totals.totalTables;
     totals.dumped += chunk.dumped?.length || 0;
     totals.totalCompressedBytes += chunk.totalCompressedBytes || 0;
+    if (chunk.schemaSnapshot) totals.schemaSnapshot = chunk.schemaSnapshot;
+    if (chunk.schemaError) totals.schemaError = chunk.schemaError;
     if (Array.isArray(chunk.errored) && chunk.errored.length) {
       totals.erroredTables.push(...chunk.errored);
     }
@@ -819,10 +889,19 @@ export async function runDatabaseBackupToCompletion({
       break;
     }
     if (!chunk.skipped?.length) {
-      // Nothing deferred but not complete => tables errored; do not retry-loop.
+      // Nothing deferred but not complete => schema snapshot and/or tables
+      // errored; do not retry-loop.
       const failedCount = chunk.lastError?.tables?.length || chunk.errored?.length || 0;
+      const schemaErr = chunk.lastError?.schema || chunk.schemaError || totals.schemaError || null;
       totals.ok = false;
-      totals.error = `${failedCount} table(s) failed to dump`;
+      if (schemaErr && failedCount > 0) {
+        totals.error = `Schema snapshot failed (${schemaErr}) and ${failedCount} table(s) failed to dump`;
+      } else if (schemaErr) {
+        totals.error = `Schema snapshot failed: ${schemaErr}`;
+      } else {
+        totals.error = `${failedCount} table(s) failed to dump`;
+      }
+      if (schemaErr) totals.schemaError = schemaErr;
       if (chunk.lastError?.tables?.length && !totals.erroredTables.length) {
         totals.erroredTables.push(...chunk.lastError.tables);
       }
