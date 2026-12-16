@@ -959,7 +959,7 @@ test('linked events expose merged sponsors, detail metadata, and locked/unlocked
     { tenant_id: TENANT_A, complex_event_session_id: SESSION_1, complex_event_track_id: TRACK_1 },
   ];
   f.tables.speaker = [
-    { id: SPEAKER_1, tenant_id: TENANT_A, full_name: 'Prof Alex Reed', job_title: 'Chair', organization: 'Uni', profile_photo_url: null },
+    { id: SPEAKER_1, tenant_id: TENANT_A, full_name: 'Prof Alex Reed', job_title: 'Chair', organization: 'Uni', biography: 'Chair of Nuclear Medicine', profile_photo_url: null },
   ];
   f.tables.event_agenda_item = [
     { id: 'tr-1', tenant_id: TENANT_A, event_id: LINKED_TRAINING_ID, start_date: '2027-03-15', start_time: '10:00:00', end_date: '2027-03-15', end_time: '11:30:00', description: 'Module 1', item_type: 'Lecture', location: 'Zoom', lms_url: 'https://lms.example/private', speaker_ids: [SPEAKER_1], sponsor_ids: [], sort_order: 1 },
@@ -1003,6 +1003,7 @@ test('linked events expose merged sponsors, detail metadata, and locked/unlocked
   assert.equal(unlockedAgenda.body.data.agendas.length, 2);
   assert.equal(unlockedAgenda.body.data.agendas[0].sessions[0].title, 'Conference Keynote');
   assert.equal(unlockedAgenda.body.data.agendas[0].sessions[0].speakers[0].fullName, 'Prof Alex Reed');
+  assert.equal(unlockedAgenda.body.data.agendas[0].sessions[0].speakers[0].bio, 'Chair of Nuclear Medicine');
   assert.equal(unlockedAgenda.body.data.agendas[1].agendaLines[0].description, 'Module 1');
   assert.equal(unlockedAgenda.body.data.agendas[1].agendaLines[0].lmsUrl, null);
 

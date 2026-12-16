@@ -9,7 +9,7 @@ import { emailExactIlikePattern } from './viewerBookingMatch.js';
 export const LINKED_EVENT_TYPES = new Set(['standard', 'complex']);
 export const MAX_LINKED_EVENTS_PER_GROUP = 50;
 
-const PUBLIC_SPEAKER_COLUMNS = 'id,full_name,job_title,organization,bio,profile_photo_url';
+const PUBLIC_SPEAKER_COLUMNS = 'id,full_name,job_title,organization,biography,profile_photo_url';
 const STANDARD_EVENT_COLUMNS = 'id,title,slug,start_date,end_date,timezone,location,is_online,is_training,image_url,status,event_state';
 const COMPLEX_EVENT_COLUMNS = 'id,title,slug,start_date,end_date,timezone,location,is_online,image_url,image_focal_point,status,event_state';
 
@@ -179,7 +179,7 @@ async function loadSpeakersByIds(db, tenantId, speakerIds) {
     full_name: s.full_name || '',
     job_title: s.job_title || null,
     organization: s.organization || null,
-    bio: s.bio || null,
+    bio: s.biography ?? s.bio ?? null,
     profile_photo_url: s.profile_photo_url || null,
   }));
 }
