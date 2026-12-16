@@ -477,7 +477,7 @@ All error responses use `{ "error": string, "code": string }`:
 - Key all queries/caches by `(apiOrigin, tenantId, memberId, action, params)`.
 - **Clear all Member Groups caches immediately** on logout, session expiry (401), tenant switch, environment switch, or `MEMBER_GROUPS_ACCESS_FORBIDDEN` (403).
 - Ignore responses belonging to an earlier login/tenant/environment generation so late responses cannot overwrite the active user's view.
-- After `join` or `leave` succeeds, invalidate the group `list`, `detail`, `members`, `resources`, `events`, `vacancies`, and `forum-threads` caches for that group so locked sections unlock (or relock) immediately.
+- After `join` or `leave` succeeds, invalidate the group `list`, `detail`, `members`, `resources`, `events`, `agenda`, `vacancies`, and `forum-threads` caches for that group so locked sections unlock (or relock) immediately.
 - After `express-vacancy-interest` (`direct_interest`) succeeds, invalidate `vacancies` for that group.
 - After `create-forum-thread` succeeds, invalidate `forum-threads` for that group.
 - After `reply-forum-thread` succeeds, invalidate `forum-posts` for that thread and `forum-threads` for that group.
@@ -495,3 +495,161 @@ All error responses use `{ "error": string, "code": string }`:
 8. **Vacancies**: Open vacancies show by default with closed toggle; direct interest submits once and prevents duplicates; form-linked vacancies hand off to the linked form slug.
 9. **Forum**: Visible only when active and eligible; pinned threads appear first; locked threads hide reply UI; creating threads and posting replies respect `forum.threads.create` and `forum.threads.reply` permissions; no moderation UI exists.
 10. **Session lifecycle**: Logout, tenant switch, and permission revocation immediately clear caches and prevent stale data flashes.
+
+---
+
+## Linked Events: Agendas & Merged Sponsors (Additive Extension)
+
+Portal administrators can link one or more existing tenant events (complex multi-session events or standard/training events) to a Member Group without changing event ownership.
+
+### 1. Merged Sponsors (Zero Extra Mobile Requests)
+- `GET /api/mobile/member-groups?action=detail&groupId=<uuid>` already returns `group.sponsors` (`{ categories, uncategorized }`).
+- The server automatically merges sponsors from any published linked event whose `includeSponsors` flag is enabled into `group.sponsors`.
+- Direct group sponsor assignments always take precedence on duplicate `sponsor.id`, and linked event categories whose trimmed name matches a direct group category (case-insensitive) are merged into that category.
+- No extra mobile API call or separate sponsor UI is needed — continue rendering `group.sponsors` in the existing Sponsors section.
+
+### 2. Group Detail Additions (`action=detail`)
+`group.linkedEvents` and `sections.agenda` are additive fields on the existing `detail` response:
+
+```ts
+export type MemberGroupLinkedEventSummary = {
+  id: string;
+  eventType: 'standard' | 'complex';
+  eventId: string;
+  title: string;
+  startDate: string | null;
+  endDate: string | null;
+  timezone: string;
+  location: string | null;
+  isOnline: boolean;
+  isTraining: boolean;
+  imageUrl: string | null;
+  status: string | null;
+  showAgenda: boolean;
+  includeSponsors: boolean;
+  displayOrder: number;
+};
+
+// Added to MemberGroupDetailResponse.group:
+//   linkedEvents: MemberGroupLinkedEventSummary[];
+//
+// Added to MemberGroupDetailResponse.sections:
+//   agenda: {
+//     available: boolean;        // true when at least one published linked event has showAgenda === true
+//     locked: boolean;           // true when the viewer has not joined the group
+//     linkedEventCount: number;  // count of linked events with showAgenda === true
+//   };
+```
+
+### 3. Linked Event Agenda Endpoint (`GET /api/mobile/member-groups?action=agenda`)
+Fetch full published agendas for a group's linked events:
+
+- **Query parameters**:
+  - `groupId` (required UUID)
+  - `eventId` (optional UUID — narrows to a single linked event)
+  - `eventType` (optional `'standard' | 'complex'` — narrows to a specific event type)
+- **Locking & auto-close**:
+  - Non-members on an open group receive HTTP `200` with `{ locked: true, agendas: [] }`.
+  - Auto-closed groups (`serverTime >= accessClosesAt`), inactive groups, and non-joined closed groups return HTTP `404` with `code: "MEMBER_GROUPS_NOT_FOUND"`.
+- **Paid-only link protection**:
+  - Complex sessions never expose Zoom start/host URLs.
+  - Standard/training agenda lines only populate `zoomJoinUrl` and `lmsUrl` when the signed-in member holds a confirmed booking for that event; otherwise both fields are `null`.
+
+```ts
+export type MemberGroupAgendaSpeaker = {
+  id: string;
+  fullName: string;
+  jobTitle: string | null;
+  organization: string | null;
+  bio: string | null;
+  profilePhotoUrl: string | null;
+};
+
+export type MemberGroupAgendaTrack = {
+  id: string;
+  name: string;
+  description: string | null;
+  colour: string | null;
+  displayOrder: number;
+};
+
+export type MemberGroupComplexSession = {
+  id: string;
+  title: string;
+  description: string | null;
+  startTime: string | null;
+  endTime: string | null;
+  location: string | null;
+  sessionType: string | null;
+  isOnline: boolean;
+  displayOrder: number;
+  trackIds: string[];
+  trackNames: string[];
+  trackColours: string[];
+  categories: Array<{ id: string; name: string; category_name: string }>;
+  speakerIds: string[];
+  speakers: MemberGroupAgendaSpeaker[];
+};
+
+export type MemberGroupTrainingAgendaLine = {
+  id: string;
+  startDate: string | null;
+  startTime: string | null;
+  endDate: string | null;
+  endTime: string | null;
+  description: string | null;
+  itemType: string | null;
+  location: string | null;
+  sortOrder: number;
+  zoomJoinUrl: string | null;
+  zoomTopic: string | null;
+  lmsUrl: string | null;
+  speakerIds: string[];
+  speakers: MemberGroupAgendaSpeaker[];
+  sponsors: Array<{
+    id: string;
+    name: string;
+    logoUrl: string | null;
+    websiteUrl: string | null;
+  }>;
+};
+
+export type MemberGroupLinkedAgenda = {
+  linkId: string;
+  eventType: 'standard' | 'complex';
+  eventId: string;
+  event: {
+    id: string;
+    title: string;
+    startDate: string | null;
+    endDate: string | null;
+    timezone: string;
+    location: string | null;
+    isOnline: boolean;
+    isTraining: boolean;
+    imageUrl: string | null;
+    status: string | null;
+  };
+  tracks: MemberGroupAgendaTrack[];
+  sessions: MemberGroupComplexSession[];
+  agendaLines: MemberGroupTrainingAgendaLine[];
+  speakers: MemberGroupAgendaSpeaker[];
+};
+
+export type MemberGroupAgendaResponse = {
+  memberGroupsV1: true;
+  serverTime: string;
+  groupId: string;
+  locked: boolean;
+  agendas: MemberGroupLinkedAgenda[];
+};
+```
+
+### 4. Native UI guidelines for Linked Event Agendas
+1. **Tab visibility**: Show an **Agenda** tab/section inside Member Group Detail only when `sections.agenda?.available === true`.
+2. **Locked state**: When `sections.agenda.locked === true` (or `action=agenda` returns `locked: true`), display a clear "Join group to view event agenda" prompt rather than an empty state.
+3. **Multiple linked events**: When `agendas.length > 1`, render a horizontal event selector/segmented control using `agenda.event.title` so members can switch cleanly between linked events.
+4. **Complex event schedule**: Group `sessions` by local date in `agenda.event.timezone`, render track colour pills (`trackNames` / `trackColours`) with optional track filter chips, show session times, location, category badges, and speaker avatars/names, and open a bottom sheet/modal for full session description and speaker bios.
+5. **Standard/training agenda**: Group `agendaLines` by `startDate`, display `startTime`–`endTime`, `itemType` badge, `description`, `location`, `speakers`, and per-line `sponsors`. Render "Join online session" / "Open learning platform" buttons only when `zoomJoinUrl` / `lmsUrl` is non-null.
+6. **Backward compatibility**: If `sections.agenda` or `group.linkedEvents` is absent (older backend), hide the Agenda tab gracefully.
+

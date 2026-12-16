@@ -41,6 +41,7 @@ import { visibleGroupAssignments } from "@/lib/memberGroupAssignmentVisibility";
 import SimpleRichTextEditor from "@/components/SimpleRichTextEditor";
 import CustomFieldInputs from "@/components/member-groups/CustomFieldInputs";
 import MemberGroupSponsorSelector from "@/components/member-groups/MemberGroupSponsorSelector";
+import MemberGroupLinkedEventsSelector from "@/components/member-groups/MemberGroupLinkedEventsSelector";
 import AutomaticMembershipEventPicker from "@/components/member-groups/AutomaticMembershipEventPicker";
 import { syncMemberGroupSponsorAssignments } from "@/lib/memberGroupSponsorSync.mjs";
 import { useMemberGroupCustomFields } from "@/hooks/useMemberGroupCustomFields";
@@ -220,6 +221,12 @@ export default function MemberGroupManagementPage() {
   const [sponsorsLoadFailed, setSponsorsLoadFailed] = useState(false);
   const sponsorLoadSeqRef = useRef(0);
 
+  const [linkedEventsDraft, setLinkedEventsDraft] = useState([]);
+  const [linkedEventsInitialized, setLinkedEventsInitialized] = useState(true);
+  const [linkedEventsLoading, setLinkedEventsLoading] = useState(false);
+  const [linkedEventsLoadFailed, setLinkedEventsLoadFailed] = useState(false);
+  const linkedEventsLoadSeqRef = useRef(0);
+
   const queryClient = useQueryClient();
 
   const resetSponsorDraft = () => {
@@ -230,6 +237,12 @@ export default function MemberGroupManagementPage() {
     setSponsorsInitialized(true);
     setSponsorsLoading(false);
     setSponsorsLoadFailed(false);
+
+    linkedEventsLoadSeqRef.current += 1;
+    setLinkedEventsDraft([]);
+    setLinkedEventsInitialized(true);
+    setLinkedEventsLoading(false);
+    setLinkedEventsLoadFailed(false);
   };
 
   // Never carry a tenant's draft into another tenant or authenticated identity.
@@ -359,6 +372,10 @@ export default function MemberGroupManagementPage() {
     () => buildFieldOptions(autoFieldsMeta?.fields),
     [autoFieldsMeta]
   );
+  const availableTenantEvents = React.useMemo(() => {
+    const evField = autoFieldOptions.find((f) => f.entity_scope === 'event_registration');
+    return Array.isArray(evField?.events) ? evField.events : [];
+  }, [autoFieldOptions]);
   // Preview state: { matchCount, validationErrors } or { error } or null
   const [autoPreviewResult, setAutoPreviewResult] = useState(null);
   const [autoPreviewLoading, setAutoPreviewLoading] = useState(false);
@@ -539,19 +556,47 @@ export default function MemberGroupManagementPage() {
           sponsorError = err;
         }
       }
-      return { created, sponsorSync, sponsorError };
+      let linkedEventsError = null;
+      if (created?.id && linkedEventsDraft.length > 0) {
+        try {
+          const resp = await fetch('/api/member-groups/linked-events', {
+            method: 'PUT',
+            credentials: 'include',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              groupId: created.id,
+              items: linkedEventsDraft.map((item) => ({
+                eventType: item.eventType,
+                eventId: item.eventId,
+                showAgenda: item.showAgenda !== false,
+                includeSponsors: item.includeSponsors !== false,
+              })),
+            }),
+          });
+          if (!resp.ok) {
+            const payload = await resp.json().catch(() => ({}));
+            throw new Error(payload.error || 'Could not save linked events');
+          }
+        } catch (err) {
+          linkedEventsError = err;
+        }
+      }
+      return { created, sponsorSync, sponsorError, linkedEventsError };
     },
-    onSuccess: ({ created, sponsorError }, data) => {
+    onSuccess: ({ created, sponsorError, linkedEventsError }, data) => {
       queryClient.invalidateQueries({ queryKey: ['member-groups'] });
       queryClient.invalidateQueries({ queryKey: ['/api/entities/MemberGroupSponsorAssignment'] });
       if (created?.id) {
         queryClient.invalidateQueries({ queryKey: ['member-group-sponsors', created.id] });
+        queryClient.invalidateQueries({ queryKey: ['member-group-linked-agendas', created.id] });
       }
       setShowGroupDialog(false);
       const wasEnabled = !!data?.automatic_membership_enabled;
       resetGroupForm();
       if (sponsorError) {
         toast.error('Group created, but sponsor assignments could not be saved: ' + (sponsorError.message || 'Unknown error'));
+      } else if (linkedEventsError) {
+        toast.error('Group created, but linked events could not be saved: ' + (linkedEventsError.message || 'Unknown error'));
       } else {
         toast.success('Group created successfully');
       }
@@ -588,19 +633,47 @@ export default function MemberGroupManagementPage() {
       } catch (err) {
         sponsorError = err;
       }
-      return { updated, sponsorSync, sponsorError };
+      let linkedEventsError = null;
+      if (linkedEventsInitialized && !linkedEventsLoadFailed) {
+        try {
+          const resp = await fetch('/api/member-groups/linked-events', {
+            method: 'PUT',
+            credentials: 'include',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              groupId: id,
+              items: linkedEventsDraft.map((item) => ({
+                eventType: item.eventType,
+                eventId: item.eventId,
+                showAgenda: item.showAgenda !== false,
+                includeSponsors: item.includeSponsors !== false,
+              })),
+            }),
+          });
+          if (!resp.ok) {
+            const payload = await resp.json().catch(() => ({}));
+            throw new Error(payload.error || 'Could not save linked events');
+          }
+        } catch (err) {
+          linkedEventsError = err;
+        }
+      }
+      return { updated, sponsorSync, sponsorError, linkedEventsError };
     },
-    onSuccess: ({ sponsorSync, sponsorError }, { id, data }) => {
+    onSuccess: ({ sponsorSync, sponsorError, linkedEventsError }, { id, data }) => {
       queryClient.invalidateQueries({ queryKey: ['member-groups'] });
       queryClient.invalidateQueries({ queryKey: ['/api/entities/MemberGroupSponsorAssignment'] });
       if (id) {
         queryClient.invalidateQueries({ queryKey: ['member-group-sponsors', id] });
+        queryClient.invalidateQueries({ queryKey: ['member-group-linked-agendas', id] });
       }
       setShowGroupDialog(false);
       const wasEnabled = !!data?.automatic_membership_enabled;
       resetGroupForm();
       if (sponsorError) {
         toast.error('Group updated, but sponsor assignments could not be saved: ' + (sponsorError.message || 'Unknown error'));
+      } else if (linkedEventsError) {
+        toast.error('Group updated, but linked events could not be saved: ' + (linkedEventsError.message || 'Unknown error'));
       } else if (sponsorSync?.skipped && sponsorSync.reason === 'load_failed') {
         toast.warning('Group updated. Existing sponsor assignments were not changed because they could not be loaded.');
       } else if (sponsorSync?.skipped && sponsorSync.reason === 'not_initialized') {
@@ -931,6 +1004,40 @@ export default function MemberGroupManagementPage() {
         if (sponsorLoadSeqRef.current !== seq) return;
         setSponsorsLoadFailed(true);
         setSponsorsLoading(false);
+      });
+
+    const linkSeq = ++linkedEventsLoadSeqRef.current;
+    setLinkedEventsDraft([]);
+    setLinkedEventsInitialized(false);
+    setLinkedEventsLoadFailed(false);
+    setLinkedEventsLoading(true);
+    fetch(`/api/member-groups/linked-events?groupId=${encodeURIComponent(group.id)}`, {
+      credentials: 'include',
+    })
+      .then((resp) => {
+        if (!resp.ok) throw new Error('Failed to load linked events');
+        return resp.json();
+      })
+      .then((payload) => {
+        if (linkedEventsLoadSeqRef.current !== linkSeq) return;
+        const rows = Array.isArray(payload?.items) ? payload.items : [];
+        setLinkedEventsDraft(
+          rows.map((row) => ({
+            eventType: row.eventType,
+            eventId: row.eventId,
+            title: row.event?.title || '',
+            startDate: row.event?.startDate || null,
+            showAgenda: row.showAgenda !== false,
+            includeSponsors: row.includeSponsors !== false,
+          }))
+        );
+        setLinkedEventsInitialized(true);
+        setLinkedEventsLoading(false);
+      })
+      .catch(() => {
+        if (linkedEventsLoadSeqRef.current !== linkSeq) return;
+        setLinkedEventsLoadFailed(true);
+        setLinkedEventsLoading(false);
       });
     setGroupForm({
       name: group.name,
@@ -3873,6 +3980,17 @@ export default function MemberGroupManagementPage() {
                     })()}
                   </div>
                 )}
+              </div>
+
+              <div className="rounded-lg border border-slate-200 p-4">
+                <MemberGroupLinkedEventsSelector
+                  availableEvents={availableTenantEvents}
+                  linkedEvents={linkedEventsDraft}
+                  onLinkedEventsChange={setLinkedEventsDraft}
+                  autoMembershipFilterGroups={groupForm.automatic_membership_filter_groups}
+                  loading={linkedEventsLoading}
+                  loadFailed={linkedEventsLoadFailed}
+                />
               </div>
 
               <div className="rounded-lg border border-slate-200 p-4">

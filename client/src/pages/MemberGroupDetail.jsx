@@ -110,6 +110,7 @@ import { sanitizeRichText } from "@/components/canvas/blocks/sanitize";
 import DOMPurify from "dompurify";
 import CustomFieldsDisplay from "@/components/member-groups/CustomFieldsDisplay";
 import MemberGroupSponsorsCard from "@/components/member-groups/MemberGroupSponsorsCard";
+import MemberGroupLinkedAgendasCard from "@/components/member-groups/MemberGroupLinkedAgendasCard";
 import VacancyCard, {
   formatCommitment,
   formatTerm,
@@ -535,6 +536,20 @@ function AuthenticatedMemberGroupDetail() {
     refetchOnMount: true,
   });
 
+  const { data: groupLinkedAgendasData } = useQuery({
+    queryKey: ["member-group-linked-agendas", groupId],
+    queryFn: async () => {
+      const resp = await fetch(`/api/member-groups/linked-events?groupId=${encodeURIComponent(groupId)}&action=agenda`, {
+        credentials: "include",
+      });
+      if (!resp.ok) return { locked: false, agendas: [] };
+      return resp.json();
+    },
+    enabled: accessChecked && !!groupId && !!group,
+    staleTime: 0,
+    refetchOnMount: true,
+  });
+
   const { data: myAssignments = [], isLoading: loadingSelfAssignments } = useQuery({
     queryKey: ["member-group-assignments-self", memberInfo?.id],
     queryFn: async () => {
@@ -592,6 +607,9 @@ function AuthenticatedMemberGroupDetail() {
       queryClient.invalidateQueries({
         queryKey: ["member-group-assignments-group", groupId],
       });
+      queryClient.invalidateQueries({
+        queryKey: ["member-group-linked-agendas", groupId],
+      });
       setShowTerms(false);
       setAgreedToTerms(false);
       toast.success(`You've joined "${group?.name}"`);
@@ -621,6 +639,9 @@ function AuthenticatedMemberGroupDetail() {
       queryClient.invalidateQueries({ queryKey: ["member-group-assignments"] });
       queryClient.invalidateQueries({
         queryKey: ["member-group-assignments-group", groupId],
+      });
+      queryClient.invalidateQueries({
+        queryKey: ["member-group-linked-agendas", groupId],
       });
       toast.success(`You've left "${group?.name}"`);
       setConfirmLeave(false);
@@ -2305,6 +2326,12 @@ function AuthenticatedMemberGroupDetail() {
           sponsors={groupSponsorsData?.sponsors}
           categories={groupSponsorsData?.categories}
           assignments={groupSponsorsData?.assignments}
+          className="mb-6"
+        />
+
+        <MemberGroupLinkedAgendasCard
+          agendas={groupLinkedAgendasData?.agendas}
+          locked={groupLinkedAgendasData?.locked === true}
           className="mb-6"
         />
 

@@ -14,6 +14,7 @@ import {
   listMobileMemberGroupResources,
   getMobileMemberGroupResourceDownload,
   listMobileMemberGroupEvents,
+  getMobileMemberGroupAgenda,
   listMobileMemberGroupVacancies,
   expressMobileVacancyInterest,
   listMobileGroupForumThreads,
@@ -52,6 +53,8 @@ export default async function handler(req, res, deps = {}) {
         data = await getMobileMemberGroupResourceDownload(db, viewer, req.query, now, { storageOrigin });
       } else if (action === 'events') {
         data = await listMobileMemberGroupEvents(db, viewer, req.query, now);
+      } else if (action === 'agenda') {
+        data = await getMobileMemberGroupAgenda(db, viewer, req.query, now);
       } else if (action === 'vacancies') {
         data = await listMobileMemberGroupVacancies(db, viewer, req.query, now);
       } else if (action === 'forum-threads') {

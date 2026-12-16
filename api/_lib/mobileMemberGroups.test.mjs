@@ -61,7 +61,7 @@ async function bundleHandler() {
           contents: {
             database: 'export const supabase = null;',
             session: 'export const getSession = async () => null; export const getSessionMember = async () => null; export const getSessionTenantUser = async () => null;',
-            tenantContext: 'export const getTenantContext = async () => null;',
+            tenantContext: 'export const getTenantContext = async () => null; export const hasAdminAccess = async () => false; export const hasFeatureAccess = async () => true;',
           }[a.path],
           loader: 'js',
         }));
@@ -85,6 +85,10 @@ function createMockDb(tables, { signedUrls = [] } = {}) {
       if (f.op === 'is') return f.val === null ? (val === null || val === undefined) : val === f.val;
       if (f.op === 'not_is') return f.val === null ? (val !== null && val !== undefined) : val !== f.val;
       if (f.op === 'in') return Array.isArray(f.val) && f.val.includes(val);
+      if (f.op === 'ilike') {
+        const re = new RegExp(`^${String(f.val).replace(/%/g, '.*').replace(/_/g, '.')}$`, 'i');
+        return typeof val === 'string' && re.test(val);
+      }
       if (f.op === 'imatch') return typeof val === 'string' && new RegExp(f.val, 'i').test(val);
       if (f.op === 'overlaps') {
         const arr = Array.isArray(val) ? val : [];
@@ -151,6 +155,7 @@ function createMockDb(tables, { signedUrls = [] } = {}) {
           return q;
         },
         in(col, val) { state.filters.push({ op: 'in', col, val }); return q; },
+        ilike(col, val) { state.filters.push({ op: 'ilike', col, val }); return q; },
         filter(col, op, val) { state.filters.push({ op, col, val }); return q; },
         overlaps(col, val) { state.filters.push({ op: 'overlaps', col, val }); return q; },
         order(col, opts = {}) { state.orders.push({ col, ascending: opts.ascending !== false }); return q; },
@@ -901,4 +906,112 @@ test('allowMembersToLeave and scheduled access_closes_at hide closed groups acro
   const leaveClosed = await f.call('POST', { body: { action: 'leave', groupId: GROUP_MANAGED } });
   assert.equal(leaveClosed.statusCode, 404);
   assert.equal(leaveClosed.body.code, 'MEMBER_GROUPS_NOT_FOUND');
+});
+
+test('linked events expose merged sponsors, detail metadata, and locked/unlocked full published agendas on mobile', async () => {
+  const f = createFixture();
+  const LINKED_COMPLEX_ID = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaa91';
+  const LINKED_TRAINING_ID = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaa92';
+  const TRACK_1 = '66666666-6666-4666-8666-666666666691';
+  const SESSION_1 = '77777777-7777-4777-8777-777777777791';
+  const SPEAKER_1 = '88888888-8888-4888-8888-888888888891';
+  const SPONSOR_LINKED = '88888888-8888-4888-8888-888888888899';
+  const EVT_SPONSOR_CAT = '88888888-8888-4888-8888-888888888898';
+
+  f.tables.complex_event.push({
+    id: LINKED_COMPLEX_ID,
+    tenant_id: TENANT_A,
+    member_group_id: null,
+    title: 'Linked Annual Conference',
+    start_date: '2027-03-10T09:00:00Z',
+    end_date: '2027-03-11T17:00:00Z',
+    timezone: 'Europe/London',
+    location: 'Birmingham',
+    is_online: false,
+    status: 'published',
+    event_state: 'published',
+  });
+  f.tables.event.push({
+    id: LINKED_TRAINING_ID,
+    tenant_id: TENANT_A,
+    member_group_id: null,
+    title: 'Linked Training Workshop',
+    start_date: '2027-03-15T09:00:00Z',
+    end_date: '2027-03-15T16:00:00Z',
+    timezone: 'Europe/London',
+    location: 'Online',
+    is_online: true,
+    is_training: true,
+    status: 'published',
+    event_state: 'published',
+  });
+  f.tables.member_group_linked_event = [
+    { id: 'lnk-m1', tenant_id: TENANT_A, group_id: GROUP_OPEN, event_type: 'complex', event_id: LINKED_COMPLEX_ID, show_agenda: true, include_sponsors: true, display_order: 0 },
+    { id: 'lnk-m2', tenant_id: TENANT_A, group_id: GROUP_OPEN, event_type: 'standard', event_id: LINKED_TRAINING_ID, show_agenda: true, include_sponsors: false, display_order: 1 },
+  ];
+  f.tables.complex_event_track = [
+    { id: TRACK_1, tenant_id: TENANT_A, complex_event_id: LINKED_COMPLEX_ID, name: 'Plenary', colour: '#2563eb', display_order: 1 },
+  ];
+  f.tables.complex_event_session = [
+    { id: SESSION_1, tenant_id: TENANT_A, complex_event_id: LINKED_COMPLEX_ID, complex_event_track_id: TRACK_1, title: 'Conference Keynote', description: 'Main talk', start_time: '2027-03-10T09:30:00Z', end_time: '2027-03-10T10:30:00Z', location: 'Auditorium', display_order: 1, speaker_ids: [SPEAKER_1], subcategory_keys: [] },
+  ];
+  f.tables.complex_event_session_track = [
+    { tenant_id: TENANT_A, complex_event_session_id: SESSION_1, complex_event_track_id: TRACK_1 },
+  ];
+  f.tables.speaker = [
+    { id: SPEAKER_1, tenant_id: TENANT_A, full_name: 'Prof Alex Reed', job_title: 'Chair', organization: 'Uni', profile_photo_url: null },
+  ];
+  f.tables.event_agenda_item = [
+    { id: 'tr-1', tenant_id: TENANT_A, event_id: LINKED_TRAINING_ID, start_date: '2027-03-15', start_time: '10:00:00', end_date: '2027-03-15', end_time: '11:30:00', description: 'Module 1', item_type: 'Lecture', location: 'Zoom', lms_url: 'https://lms.example/private', speaker_ids: [SPEAKER_1], sponsor_ids: [], sort_order: 1 },
+  ];
+  f.tables.event_sponsor.push({
+    id: SPONSOR_LINKED,
+    tenant_id: TENANT_A,
+    name: 'Linked Pharma Sponsor',
+    logo_url: 'https://cdn.example/pharma.png',
+    website_url: 'https://pharma.example',
+    description: 'Conference partner',
+  });
+  f.tables.event_sponsor_category = [
+    { id: EVT_SPONSOR_CAT, tenant_id: TENANT_A, event_id: LINKED_COMPLEX_ID, event_type: 'complex', name: 'Conference Partners', display_order: 1 },
+  ];
+  f.tables.event_sponsor_assignment = [
+    { tenant_id: TENANT_A, event_id: LINKED_COMPLEX_ID, event_type: 'complex', sponsor_id: SPONSOR_LINKED, category_id: EVT_SPONSOR_CAT, sponsorship_detail: 'Headline' },
+  ];
+
+  // Before joining: detail shows merged sponsors, linkedEvents, and locked agenda section
+  const preDetail = await f.call('GET', { query: { action: 'detail', groupId: GROUP_OPEN } });
+  assert.equal(preDetail.statusCode, 200);
+  assert.equal(preDetail.body.data.group.linkedEvents.length, 2);
+  assert.equal(preDetail.body.data.sections.agenda.available, true);
+  assert.equal(preDetail.body.data.sections.agenda.locked, true);
+  assert.equal(preDetail.body.data.sections.agenda.linkedEventCount, 2);
+  assert.equal(preDetail.body.data.group.sponsors.categories.length, 2);
+  assert.equal(preDetail.body.data.group.sponsors.categories[1].items[0].sponsor.name, 'Linked Pharma Sponsor');
+
+  // Non-member calling action=agenda gets locked: true, agendas: []
+  const lockedAgenda = await f.call('GET', { query: { action: 'agenda', groupId: GROUP_OPEN } });
+  assert.equal(lockedAgenda.statusCode, 200);
+  assert.equal(lockedAgenda.body.data.locked, true);
+  assert.deepEqual(lockedAgenda.body.data.agendas, []);
+
+  // Join the group -> agenda unlocks; unbooked member still has lmsUrl stripped
+  await f.call('POST', { body: { action: 'join', groupId: GROUP_OPEN, termsAgreed: true } });
+  const unlockedAgenda = await f.call('GET', { query: { action: 'agenda', groupId: GROUP_OPEN } });
+  assert.equal(unlockedAgenda.statusCode, 200);
+  assert.equal(unlockedAgenda.body.data.locked, false);
+  assert.equal(unlockedAgenda.body.data.agendas.length, 2);
+  assert.equal(unlockedAgenda.body.data.agendas[0].sessions[0].title, 'Conference Keynote');
+  assert.equal(unlockedAgenda.body.data.agendas[0].sessions[0].speakers[0].fullName, 'Prof Alex Reed');
+  assert.equal(unlockedAgenda.body.data.agendas[1].agendaLines[0].description, 'Module 1');
+  assert.equal(unlockedAgenda.body.data.agendas[1].agendaLines[0].lmsUrl, null);
+
+  // Confirm booking -> lmsUrl becomes available on the linked training agenda
+  f.tables.booking = [
+    { id: 'bk-m1', tenant_id: TENANT_A, event_id: LINKED_TRAINING_ID, member_id: MEMBER_1, attendee_email: 'alice@example.org', status: 'confirmed' },
+  ];
+  const bookedAgenda = await f.call('GET', { query: { action: 'agenda', groupId: GROUP_OPEN, eventId: LINKED_TRAINING_ID } });
+  assert.equal(bookedAgenda.statusCode, 200);
+  assert.equal(bookedAgenda.body.data.agendas.length, 1);
+  assert.equal(bookedAgenda.body.data.agendas[0].agendaLines[0].lmsUrl, 'https://lms.example/private');
 });

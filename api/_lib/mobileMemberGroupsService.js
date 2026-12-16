@@ -6,6 +6,11 @@ import {
 import { loadGroupDefinitions } from './memberGroupCustomFields.js';
 import { groupDisplayValues } from '../../shared/memberGroupCustomFields.js';
 import { loadMemberGroupSponsors } from './memberGroupSponsors.js';
+import {
+  LINKED_EVENT_TYPES,
+  loadMemberGroupLinkedAgendas,
+  loadMemberGroupLinkedEvents,
+} from './memberGroupLinkedEvents.js';
 import { recordMemberGroupActivity } from './memberGroupActivity.js';
 import {
   fetchCategoriesWithAccess,
@@ -552,10 +557,11 @@ export async function getMobileMemberGroupDetail(db, viewer, groupId, now = new 
     db, viewer, groupId, nowMs, { includeCustomFields: true },
   );
 
-  const [terms, customFieldDefs, sponsorsRaw, activeForumCategory, isSoleActiveAdmin] = await Promise.all([
+  const [terms, customFieldDefs, sponsorsRaw, linkedEventsRaw, activeForumCategory, isSoleActiveAdmin] = await Promise.all([
     resolveEffectiveTerms(db, viewer.tenantId, group),
     loadGroupDefinitions(db, viewer.tenantId).catch(() => ({ fields: [] })),
     loadMemberGroupSponsors(db, viewer.tenantId, group.id),
+    loadMemberGroupLinkedEvents(db, viewer.tenantId, group.id, { publishedOnly: true }),
     group.forum_enabled === true
       ? loadActiveGroupForumCategory(db, viewer.tenantId, group.id)
       : Promise.resolve(null),
@@ -566,6 +572,24 @@ export async function getMobileMemberGroupDetail(db, viewer, groupId, now = new 
 
   const customFields = groupDisplayValues(group.custom_field_values, customFieldDefs.fields || []);
   const sponsors = groupSponsorsByCategory(sponsorsRaw);
+  const linkedEvents = (linkedEventsRaw || []).map((link) => ({
+    id: link.id,
+    eventType: link.eventType,
+    eventId: link.eventId,
+    title: link.event.title,
+    startDate: link.event.startDate,
+    endDate: link.event.endDate,
+    timezone: link.event.timezone,
+    location: link.event.location,
+    isOnline: link.event.isOnline,
+    isTraining: link.event.isTraining,
+    imageUrl: link.event.imageUrl,
+    status: link.event.status,
+    showAgenda: link.showAgenda,
+    includeSponsors: link.includeSponsors,
+    displayOrder: link.displayOrder,
+  }));
+  const agendaLinks = linkedEvents.filter((l) => l.showAgenda);
   const joinState = resolveJoinState(group, viewer, isJoined, terms.hasTermsOfReference);
   const leaveState = resolveLeaveState(group, viewer, isJoined, isSoleActiveAdmin);
 
@@ -593,6 +617,7 @@ export async function getMobileMemberGroupDetail(db, viewer, groupId, now = new 
       accessClosesAt: group.access_closes_at || null,
       customFields,
       sponsors,
+      linkedEvents,
     },
     membership: {
       isJoined,
@@ -608,6 +633,11 @@ export async function getMobileMemberGroupDetail(db, viewer, groupId, now = new 
       events: {
         available: group.events_enabled !== false || group.complex_events_enabled === true,
         locked: !isJoined,
+      },
+      agenda: {
+        available: agendaLinks.length > 0,
+        locked: !isJoined,
+        linkedEventCount: agendaLinks.length,
       },
       vacancies: { available: true, locked: !isJoined },
       forum: {
@@ -1144,6 +1174,134 @@ export async function listMobileMemberGroupEvents(db, viewer, query = {}, now = 
     locked,
     pastCount,
     ...paged,
+  };
+}
+
+export async function getMobileMemberGroupAgenda(db, viewer, query = {}, now = new Date()) {
+  const nowMs = now.getTime();
+  const { group, isJoined } = await resolveVisibleGroup(db, viewer, query.groupId, nowMs);
+
+  let eventId = null;
+  if (query.eventId !== undefined && query.eventId !== null && String(query.eventId).trim() !== '') {
+    eventId = assertUuid(query.eventId, 'eventId');
+  }
+  let eventType = null;
+  if (query.eventType !== undefined && query.eventType !== null && String(query.eventType).trim() !== '') {
+    const rawType = String(query.eventType).trim();
+    if (!LINKED_EVENT_TYPES.has(rawType)) {
+      throw memberGroupsError(
+        400,
+        'eventType must be "standard" or "complex"',
+        MEMBER_GROUPS_ERROR_CODES.INVALID_REQUEST,
+      );
+    }
+    eventType = rawType;
+  }
+
+  if (!isJoined) {
+    return {
+      memberGroupsV1: true,
+      serverTime: now.toISOString(),
+      groupId: group.id,
+      locked: true,
+      agendas: [],
+    };
+  }
+
+  const rawAgendas = await loadMemberGroupLinkedAgendas(db, viewer.tenantId, group.id, {
+    eventId,
+    eventType,
+    viewerMember: viewer.member || (viewer.memberId ? { id: viewer.memberId, tenant_id: viewer.tenantId } : null),
+    isGuest: false,
+  });
+
+  const agendas = rawAgendas.map((item) => {
+    const speakers = (item.speakers || []).map((s) => ({
+      id: s.id,
+      fullName: s.full_name || '',
+      jobTitle: s.job_title || null,
+      organization: s.organization || null,
+      bio: s.bio || null,
+      profilePhotoUrl: s.profile_photo_url || null,
+    }));
+    const speakerById = new Map(speakers.map((s) => [s.id, s]));
+
+    return {
+      linkId: item.linkId,
+      eventType: item.eventType,
+      eventId: item.eventId,
+      event: {
+        id: item.event.id,
+        title: item.event.title,
+        startDate: item.event.startDate,
+        endDate: item.event.endDate,
+        timezone: item.event.timezone,
+        location: item.event.location,
+        isOnline: item.event.isOnline,
+        isTraining: item.event.isTraining,
+        imageUrl: item.event.imageUrl,
+        status: item.event.status,
+      },
+      tracks: (item.tracks || []).map((t) => ({
+        id: t.id,
+        name: t.name,
+        description: t.description,
+        colour: t.colour,
+        displayOrder: t.display_order ?? 0,
+      })),
+      sessions: (item.sessions || []).map((s) => ({
+        id: s.id,
+        title: s.title || '',
+        description: s.description || null,
+        startTime: s.start_time || null,
+        endTime: s.end_time || null,
+        location: s.location || null,
+        sessionType: s.session_type || null,
+        isOnline: s.is_online === true,
+        displayOrder: s.display_order ?? 0,
+        trackIds: Array.isArray(s.track_ids) ? s.track_ids : [],
+        trackNames: Array.isArray(s.track_names) ? s.track_names : [],
+        trackColours: Array.isArray(s.track_colours) ? s.track_colours : [],
+        categories: Array.isArray(s.categories) ? s.categories : [],
+        speakerIds: Array.isArray(s.speaker_ids) ? s.speaker_ids : [],
+        speakers: (Array.isArray(s.speaker_ids) ? s.speaker_ids : [])
+          .map((sid) => speakerById.get(sid))
+          .filter(Boolean),
+      })),
+      agendaLines: (item.agendaLines || []).map((l) => ({
+        id: l.id,
+        startDate: l.start_date || null,
+        startTime: l.start_time || null,
+        endDate: l.end_date || null,
+        endTime: l.end_time || null,
+        description: l.description || null,
+        itemType: l.item_type || null,
+        location: l.location || null,
+        sortOrder: l.sort_order ?? 0,
+        zoomJoinUrl: l.zoom_join_url || null,
+        zoomTopic: l.zoom_topic || null,
+        lmsUrl: l.lms_url || null,
+        speakerIds: Array.isArray(l.speaker_ids) ? l.speaker_ids : [],
+        speakers: (Array.isArray(l.speaker_ids) ? l.speaker_ids : [])
+          .map((sid) => speakerById.get(sid))
+          .filter(Boolean),
+        sponsors: (Array.isArray(l.sponsors) ? l.sponsors : []).map((sp) => ({
+          id: sp.id,
+          name: sp.name || '',
+          logoUrl: sp.logo_url || null,
+          websiteUrl: sp.website_url || null,
+        })),
+      })),
+      speakers,
+    };
+  });
+
+  return {
+    memberGroupsV1: true,
+    serverTime: now.toISOString(),
+    groupId: group.id,
+    locked: false,
+    agendas,
   };
 }
 

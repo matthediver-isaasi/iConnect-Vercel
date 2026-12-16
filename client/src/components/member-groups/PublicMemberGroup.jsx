@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import ConsentFrame from '@/components/ConsentFrame';
 import MemberGroupSponsorsCard from '@/components/member-groups/MemberGroupSponsorsCard';
+import MemberGroupLinkedAgendasCard from '@/components/member-groups/MemberGroupLinkedAgendasCard';
 
 const html = value => <div className="prose prose-sm max-w-none" dangerouslySetInnerHTML={{ __html: sanitizeRichText(value || '') }} />;
 const groupUrl = (id, extra = {}) => `/MemberGroupDetail?${new URLSearchParams({ id, ...extra })}`;
@@ -101,6 +102,7 @@ export default function PublicMemberGroup({ groupId: suppliedGroupId, threadId: 
   const page = Math.max(1, Number.parseInt(params.get('page'), 10) || 1);
   const detail = usePublicGroupRead(groupId, 'detail');
   const sponsorsQuery = usePublicGroupRead(groupId, 'sponsors', {}, !!detail.data && section === 'about' && !resourceId && !threadId);
+  const agendasQuery = usePublicGroupRead(groupId, 'agendas', {}, !!detail.data && section === 'about' && !resourceId && !threadId);
   if (!groupId) return <p className="p-8">Group not found.</p>;
   return <div className="max-w-6xl mx-auto px-4 py-8">
     <Link className="underline" to="/MemberGroups">Back to groups</Link>
@@ -123,6 +125,9 @@ export default function PublicMemberGroup({ groupId: suppliedGroupId, threadId: 
             sponsors={sponsorsQuery.data?.sponsors}
             categories={sponsorsQuery.data?.categories}
             assignments={sponsorsQuery.data?.assignments}
+          />
+          <MemberGroupLinkedAgendasCard
+            agendas={agendasQuery.data?.agendas}
           />
         </div> : <ContentList groupId={groupId} section={section} page={page} />}
     </>}</ReadState>

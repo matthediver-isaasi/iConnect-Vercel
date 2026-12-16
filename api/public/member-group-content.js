@@ -10,6 +10,7 @@ import {
   authorizedResourceStorageTarget, guestGroupForumEligible,
 } from '../_lib/publicMemberGroupAccess.js';
 import { loadMemberGroupSponsors } from '../_lib/memberGroupSponsors.js';
+import { loadMemberGroupLinkedAgendas } from '../_lib/memberGroupLinkedEvents.js';
 
 const pick = (row, fields) => Object.fromEntries(fields.map(key => [key, row[key] ?? null]));
 const pageRange = req => {
@@ -115,6 +116,10 @@ export function createPublicGroupContentHandler({
       }
       if (action === 'sponsors') {
         return res.json(await loadMemberGroupSponsors(db, tenant.id, group.id));
+      }
+      if (action === 'agendas') {
+        const agendas = await loadMemberGroupLinkedAgendas(db, tenant.id, group.id, { isGuest: true });
+        return res.json({ agendas });
       }
       if (!['threads', 'thread'].includes(action) || !guestGroupForumEligible(group)) return missing();
       const categories = await readRows(db.from('forum_category').select('id,name')
