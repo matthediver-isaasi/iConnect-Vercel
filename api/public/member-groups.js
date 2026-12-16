@@ -1,5 +1,6 @@
 import { createClient } from '@supabase/supabase-js';
 import { resolveTenantFromRequest } from '../_lib/tenantResolver.js';
+import { isMemberGroupAccessClosed } from '../../shared/memberGroupAccess.js';
 
 export const PUBLIC_DIRECTORY_GROUP_SELECT = `
   id,
@@ -13,7 +14,8 @@ export const PUBLIC_DIRECTORY_GROUP_SELECT = `
   is_active,
   default_self_join_role,
   self_join_closed,
-  self_join_closed_label
+  self_join_closed_label,
+  access_closes_at
 `;
 
 // Deliberately smaller than the legacy self-join payload. A manually featured
@@ -28,8 +30,11 @@ export const PUBLIC_SELECTED_GROUP_SELECT = `
   is_public,
   is_active,
   self_join_closed,
-  self_join_closed_label
+  self_join_closed_label,
+  access_closes_at
 `;
+
+const stripAccessClosesAt = (select) => select.replace(/,\s*access_closes_at\b/, '');
 
 export function parseRequestedGroupIds(value) {
   const values = Array.isArray(value) ? value : [value];
@@ -56,27 +61,39 @@ export async function handlePublicMemberGroups(req, res, { supabase, tenant }) {
     return res.json([]);
   }
 
-  let query = supabase
-    .from('member_group')
-    .select(requestedSelectedGroups ? PUBLIC_SELECTED_GROUP_SELECT : PUBLIC_DIRECTORY_GROUP_SELECT)
-    .eq('tenant_id', tenant.id)
-    .neq('is_active', false);
+  const buildQuery = (selectCols) => {
+    let q = supabase
+      .from('member_group')
+      .select(selectCols)
+      .eq('tenant_id', tenant.id)
+      .neq('is_active', false);
 
-  if (requestedSelectedGroups) {
-    query = query.in('id', selectedGroupIds);
-  } else {
-    query = query
-      .eq('hide_on_group_page', false)
-      .order('name', { ascending: true });
+    if (requestedSelectedGroups) {
+      q = q.in('id', selectedGroupIds);
+    } else {
+      q = q
+        .eq('hide_on_group_page', false)
+        .order('name', { ascending: true });
+    }
+    return q;
+  };
+
+  const baseSelect = requestedSelectedGroups ? PUBLIC_SELECTED_GROUP_SELECT : PUBLIC_DIRECTORY_GROUP_SELECT;
+  let { data: groups, error } = await buildQuery(baseSelect);
+  if (
+    error
+    && ['42703', 'PGRST204'].includes(error.code)
+    && /access_closes_at/.test(error.message || '')
+  ) {
+    ({ data: groups, error } = await buildQuery(stripAccessClosesAt(baseSelect)));
   }
-
-  const { data: groups, error } = await query;
   if (error) {
     console.error('[Public MemberGroups] Query error:', error);
     return res.status(500).json({ error: 'Failed to fetch member groups' });
   }
 
-  return res.json(groups || []);
+  const nowMs = Date.now();
+  return res.json((groups || []).filter((g) => !isMemberGroupAccessClosed(g, nowMs)));
 }
 
 export default async function handler(req, res) {

@@ -50,6 +50,13 @@ The existing access discovery response includes additive Member Groups capabilit
 - If `permissions.memberGroups` is `false` or absent (older backend), hide the Member Groups destination and fail closed. Do not fall back to `/api/entities/*` or `/api/public/member-group-*`.
 - Refresh access discovery after login, tenant/environment switch, and app foregrounding. If a subsequent refresh or any `/api/mobile/member-groups` request returns `403` with `code: "MEMBER_GROUPS_ACCESS_FORBIDDEN"`, immediately exit Member Groups screens, clear cached Member Groups data, and return to the destination chooser without logging the user out.
 
+### Self-leave disabled (`allowMembersToLeave`) & scheduled auto-close (`accessClosesAt`)
+- **Self-leave control (`allowMembersToLeave`):** Both `action=list` (`MemberGroupCard.allowMembersToLeave`) and `action=detail` (`group.allowMembersToLeave`) return a boolean (`true` by default; `false` when admins disable self-leaving, e.g. for conference/event auto-enrolled groups). On the detail screen, only show/enable the Leave Group action when `membership.canLeave === true` (when `allowMembersToLeave === false`, the server returns `membership.canLeave: false`, `membership.leaveBlockedReason: "managed_membership"`, and rejects `POST action=leave` with HTTP `403` `MEMBER_GROUPS_ACTION_FORBIDDEN`).
+- **Scheduled auto-close (`accessClosesAt`):** Both `action=list` and `action=detail` include `accessClosesAt: string | null` (ISO-8601 UTC timestamp, or `null` when no auto-close is scheduled). The server is authoritative: once `serverTime >= accessClosesAt`, the group is omitted from `action=list` (even for joined members) and every group-scoped `GET`/`POST` action (`detail`, `members`, `resources`, `resource-download`, `events`, `vacancies`, `express-vacancy-interest`, `forum-threads`, `forum-posts`, `create-forum-thread`, `reply-forum-thread`, `join`, `leave`) returns HTTP `404` with `code: "MEMBER_GROUPS_NOT_FOUND"`.
+- **Client handling for `accessClosesAt`:**
+  1. Never render a cached group card whose `accessClosesAt` is in the past (compare against the latest `serverTime` / current UTC clock) and refresh `action=list` on foregrounding.
+  2. If the user is already inside a group screen and any endpoint returns `404` with `code: "MEMBER_GROUPS_NOT_FOUND"`, evict that group from local cache, show a brief non-error notice (e.g. "This group is no longer available"), and return to the Member Groups list.
+
 ## Endpoint overview
 
 All requests target `/api/mobile/member-groups`. Every response carries `Cache-Control: private, no-store, must-revalidate` and `Vary: Cookie, Authorization, Host`. All successful responses wrap payloads in `{ "data": { "memberGroupsV1": true, "serverTime": "<iso>", ... } }`.
@@ -107,6 +114,8 @@ export type MemberGroupCard = {
   selfJoinClosed: boolean;
   selfJoinClosedLabel: string;
   defaultSelfJoinRole: string | null;
+  allowMembersToLeave: boolean; // false when self-leaving is disabled (e.g. event/conference auto-enrolled groups)
+  accessClosesAt: string | null; // Optional ISO-8601 UTC timestamp when group access automatically closes and hides
   openVacancyCount: number;
   membership: GroupMembershipSummary;
 };
@@ -162,6 +171,7 @@ export type MemberGroupDetailResponse = {
     selfJoinClosedLabel: string;
     defaultSelfJoinRole: string | null;
     allowMembersToLeave: boolean;
+    accessClosesAt: string | null;
     customFields: GroupCustomField[];
     sponsors: {
       categories: GroupSponsorCategory[];

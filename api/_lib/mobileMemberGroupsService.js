@@ -18,13 +18,14 @@ import {
   authorizedResourceStorageTarget,
 } from './publicMemberGroupAccess.js';
 import { isResourceReleased } from '../../shared/resourceRelease.js';
+import { isMemberGroupAccessClosed } from '../../shared/memberGroupAccess.js';
 import { groupPinnedResourcesFirst } from '../../shared/resourcePinOrder.mjs';
 import { extractVideoEmbedSrc } from '../../client/src/lib/resourceVideoEmbed.mjs';
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const DELETED_EMAIL_RE = /^deleted_.*@deleted\.local$/i;
 
-const GROUP_BASE_COLUMNS = [
+const GROUP_BASE_COLUMN_LIST = [
   'id',
   'tenant_id',
   'name',
@@ -40,6 +41,7 @@ const GROUP_BASE_COLUMNS = [
   'self_join_closed_label',
   'default_self_join_role',
   'allow_members_to_leave',
+  'access_closes_at',
   'roles',
   'leadership_roles',
   'forum_enabled',
@@ -47,9 +49,18 @@ const GROUP_BASE_COLUMNS = [
   'resource_subcategories',
   'events_enabled',
   'complex_events_enabled',
-].join(',');
+];
 
-const GROUP_DETAIL_COLUMNS = `${GROUP_BASE_COLUMNS},custom_field_values`;
+const GROUP_BASE_COLUMNS = GROUP_BASE_COLUMN_LIST.join(',');
+const GROUP_BASE_COLUMNS_NO_CLOSE = GROUP_BASE_COLUMN_LIST.filter((c) => c !== 'access_closes_at').join(',');
+
+function isMissingOptionalColumnError(error, columnName) {
+  return Boolean(
+    error
+    && ['42703', 'PGRST204'].includes(error.code)
+    && new RegExp(`\\b${columnName}\\b`).test(error.message || ''),
+  );
+}
 
 function assertUuid(value, fieldName) {
   if (typeof value !== 'string' || !UUID_RE.test(value.trim())) {
@@ -192,31 +203,48 @@ async function loadViewerCurrentAssignments(db, viewer, nowMs) {
   return rows.filter((a) => a.group_id && isAssignmentCurrent(a, nowMs));
 }
 
-async function loadGroupById(db, tenantId, groupId, { includeCustomFields = false } = {}) {
-  const select = includeCustomFields ? GROUP_DETAIL_COLUMNS : GROUP_BASE_COLUMNS;
-  let { data, error } = await db
-    .from('member_group')
-    .select(select)
-    .eq('tenant_id', tenantId)
-    .eq('id', groupId)
-    .maybeSingle();
-
-  if (
-    error
-    && includeCustomFields
-    && ['42703', 'PGRST204'].includes(error.code)
-    && /custom_field_values/.test(error.message || '')
-  ) {
-    ({ data, error } = await db
+async function loadActiveTenantGroups(db, tenantId) {
+  try {
+    return await readAllRows(() => db
       .from('member_group')
       .select(GROUP_BASE_COLUMNS)
       .eq('tenant_id', tenantId)
-      .eq('id', groupId)
-      .maybeSingle());
+      .neq('is_active', false));
+  } catch (error) {
+    if (isMissingOptionalColumnError(error?.cause || error, 'access_closes_at')) {
+      return readAllRows(() => db
+        .from('member_group')
+        .select(GROUP_BASE_COLUMNS_NO_CLOSE)
+        .eq('tenant_id', tenantId)
+        .neq('is_active', false));
+    }
+    throw error;
   }
+}
 
-  if (error) throw memberGroupsUnavailable(error);
-  return data || null;
+async function loadGroupById(db, tenantId, groupId, { includeCustomFields = false } = {}) {
+  let columns = includeCustomFields ? [...GROUP_BASE_COLUMN_LIST, 'custom_field_values'] : [...GROUP_BASE_COLUMN_LIST];
+  for (let attempt = 0; attempt < 3; attempt += 1) {
+    const { data, error } = await db
+      .from('member_group')
+      .select(columns.join(','))
+      .eq('tenant_id', tenantId)
+      .eq('id', groupId)
+      .maybeSingle();
+
+    if (!error) return data || null;
+
+    if (includeCustomFields && columns.includes('custom_field_values') && isMissingOptionalColumnError(error, 'custom_field_values')) {
+      columns = columns.filter((c) => c !== 'custom_field_values');
+      continue;
+    }
+    if (columns.includes('access_closes_at') && isMissingOptionalColumnError(error, 'access_closes_at')) {
+      columns = columns.filter((c) => c !== 'access_closes_at');
+      continue;
+    }
+    throw memberGroupsUnavailable(error);
+  }
+  return null;
 }
 
 async function loadViewerGroupAssignment(db, viewer, groupId, nowMs) {
@@ -239,7 +267,7 @@ async function resolveVisibleGroup(db, viewer, groupId, nowMs, { includeCustomFi
     loadViewerGroupAssignment(db, viewer, validGroupId, nowMs),
   ]);
 
-  if (!group || group.is_active === false) {
+  if (!group || group.is_active === false || isMemberGroupAccessClosed(group, nowMs)) {
     throw memberGroupsError(404, 'Member group not found', MEMBER_GROUPS_ERROR_CODES.NOT_FOUND);
   }
   const isJoined = !!assignment;
@@ -446,11 +474,7 @@ export async function listMobileMemberGroups(db, viewer, query = {}, now = new D
   const pagination = parsePagination(query, 24);
 
   const [groups, assignments, openVacancies] = await Promise.all([
-    readAllRows(() => db
-      .from('member_group')
-      .select(GROUP_BASE_COLUMNS)
-      .eq('tenant_id', viewer.tenantId)
-      .neq('is_active', false)),
+    loadActiveTenantGroups(db, viewer.tenantId),
     loadViewerCurrentAssignments(db, viewer, nowMs),
     readAllRows(() => db
       .from('vacancy')
@@ -477,6 +501,7 @@ export async function listMobileMemberGroups(db, viewer, query = {}, now = new D
   const visible = groups
     .filter((g) => {
       if (g.is_active === false) return false;
+      if (isMemberGroupAccessClosed(g, nowMs)) return false;
       const isJoined = assignmentByGroupId.has(g.id);
       const isDirectoryVisible = g.hide_on_group_page !== true;
       if (!isDirectoryVisible && !isJoined) return false;
@@ -501,6 +526,8 @@ export async function listMobileMemberGroups(db, viewer, query = {}, now = new D
       selfJoinClosed: g.self_join_closed === true,
       selfJoinClosedLabel: (g.self_join_closed_label || '').trim() || 'Registrations closed',
       defaultSelfJoinRole: g.default_self_join_role || null,
+      allowMembersToLeave: g.allow_members_to_leave !== false,
+      accessClosesAt: g.access_closes_at || null,
       openVacancyCount: openVacancyCountByGroup.get(g.id) || 0,
       membership: {
         isJoined: !!assignment,
@@ -563,6 +590,7 @@ export async function getMobileMemberGroupDetail(db, viewer, groupId, now = new 
       selfJoinClosedLabel: (group.self_join_closed_label || '').trim() || 'Registrations closed',
       defaultSelfJoinRole: group.default_self_join_role || null,
       allowMembersToLeave: group.allow_members_to_leave !== false,
+      accessClosesAt: group.access_closes_at || null,
       customFields,
       sponsors,
     },
@@ -608,7 +636,7 @@ export async function joinMobileMemberGroup(db, viewer, body = {}, now = new Dat
   const groupId = assertUuid(body.groupId, 'groupId');
   const nowMs = now.getTime();
   const group = await loadGroupById(db, viewer.tenantId, groupId);
-  if (!group || group.is_active === false) {
+  if (!group || group.is_active === false || isMemberGroupAccessClosed(group, nowMs)) {
     throw memberGroupsError(404, 'Member group not found', MEMBER_GROUPS_ERROR_CODES.NOT_FOUND);
   }
 
@@ -717,7 +745,7 @@ export async function leaveMobileMemberGroup(db, viewer, body = {}, now = new Da
     loadViewerGroupAssignment(db, viewer, groupId, nowMs),
   ]);
 
-  if (!group) {
+  if (!group || isMemberGroupAccessClosed(group, nowMs)) {
     throw memberGroupsError(404, 'Member group not found', MEMBER_GROUPS_ERROR_CODES.NOT_FOUND);
   }
   if (!assignment) {

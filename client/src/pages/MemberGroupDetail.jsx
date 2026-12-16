@@ -2048,6 +2048,12 @@ function AuthenticatedMemberGroupDetail() {
     );
   }
 
+  const groupAccessClosed = Boolean(
+    group?.access_closes_at
+    && Number.isFinite(Date.parse(group.access_closes_at))
+    && Date.parse(group.access_closes_at) <= Date.now()
+  );
+
   // Group admins can always open groups they manage, even when self-join is
   // disabled or the group is inactive (mirrors the "Only groups I manage"
   // filter on the list page). Non-admins still get the unavailable message.
@@ -2056,6 +2062,7 @@ function AuthenticatedMemberGroupDetail() {
     groupError ||
     (!isGroupAdmin && (
       group.is_active === false
+      || groupAccessClosed
       || (!group.allow_self_join && !hasCurrentAssignment)
     ));
 

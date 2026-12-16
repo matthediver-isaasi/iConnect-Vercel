@@ -854,3 +854,51 @@ test('dual-access tenant_user bearer session without memberId resolves linked me
   assert.equal(ambiguousList.statusCode, 200);
   assert.equal(ambiguousList.body.data.records.length, 0);
 });
+
+test('allowMembersToLeave and scheduled access_closes_at hide closed groups across mobile list, detail, and actions', async () => {
+  const f = createFixture();
+  const futureClose = '2026-12-17T00:00:00.000Z';
+  const pastClose = '2026-12-16T11:59:59.000Z'; // NOW_ISO is 2026-12-16T12:00:00.000Z
+
+  // Future access_closes_at remains visible and surfaces both allowMembersToLeave and accessClosesAt
+  f.tables.member_group.find((g) => g.id === GROUP_MANAGED).access_closes_at = futureClose;
+  const beforeCloseList = await f.call('GET', { query: { action: 'list', joinedOnly: 'true' } });
+  assert.equal(beforeCloseList.statusCode, 200);
+  const managedCard = beforeCloseList.body.data.records.find((g) => g.id === GROUP_MANAGED);
+  assert.ok(managedCard);
+  assert.equal(managedCard.allowMembersToLeave, false);
+  assert.equal(managedCard.accessClosesAt, futureClose);
+
+  const beforeCloseDetail = await f.call('GET', { query: { action: 'detail', groupId: GROUP_MANAGED } });
+  assert.equal(beforeCloseDetail.statusCode, 200);
+  assert.equal(beforeCloseDetail.body.data.group.allowMembersToLeave, false);
+  assert.equal(beforeCloseDetail.body.data.group.accessClosesAt, futureClose);
+  assert.equal(beforeCloseDetail.body.data.membership.canLeave, false);
+  assert.equal(beforeCloseDetail.body.data.membership.leaveBlockedReason, 'managed_membership');
+
+  // Once access_closes_at is reached, even joined members cannot see or access the group
+  f.tables.member_group.find((g) => g.id === GROUP_MANAGED).access_closes_at = pastClose;
+  f.tables.member_group.find((g) => g.id === GROUP_OPEN).access_closes_at = pastClose;
+
+  const afterCloseList = await f.call('GET', { query: { action: 'list' } });
+  assert.equal(afterCloseList.statusCode, 200);
+  assert.equal(afterCloseList.body.data.records.some((g) => g.id === GROUP_MANAGED), false);
+  assert.equal(afterCloseList.body.data.records.some((g) => g.id === GROUP_OPEN), false);
+
+  const afterCloseJoined = await f.call('GET', { query: { action: 'list', joinedOnly: 'true' } });
+  assert.equal(afterCloseJoined.statusCode, 200);
+  assert.equal(afterCloseJoined.body.data.records.some((g) => g.id === GROUP_MANAGED), false);
+
+  for (const action of ['detail', 'members', 'resources', 'events', 'vacancies']) {
+    const res = await f.call('GET', { query: { action, groupId: GROUP_MANAGED } });
+    assert.equal(res.statusCode, 404, `GET ${action} should 404 when group is auto-closed`);
+    assert.equal(res.body.code, 'MEMBER_GROUPS_NOT_FOUND');
+  }
+  const joinClosed = await f.call('POST', { body: { action: 'join', groupId: GROUP_OPEN, termsAgreed: true } });
+  assert.equal(joinClosed.statusCode, 404);
+  assert.equal(joinClosed.body.code, 'MEMBER_GROUPS_NOT_FOUND');
+
+  const leaveClosed = await f.call('POST', { body: { action: 'leave', groupId: GROUP_MANAGED } });
+  assert.equal(leaveClosed.statusCode, 404);
+  assert.equal(leaveClosed.body.code, 'MEMBER_GROUPS_NOT_FOUND');
+});

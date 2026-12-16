@@ -2712,11 +2712,18 @@ export default async function handler(req, res) {
           }
 
           const effectiveTenantId = tenantCtx.effectiveTenantId || tenantCtx.tenantId;
-          const { data: group, error: groupErr } = await supabase
+          let { data: group, error: groupErr } = await supabase
             .from('member_group')
-            .select('id, tenant_id, is_active, allow_self_join, self_join_closed, default_self_join_role, roles, terms_of_reference')
+            .select('id, tenant_id, is_active, allow_self_join, self_join_closed, default_self_join_role, roles, terms_of_reference, access_closes_at')
             .eq('id', sanitizedBody.group_id)
             .single();
+          if (groupErr && ['42703', 'PGRST204'].includes(groupErr.code) && /access_closes_at/.test(groupErr.message || '')) {
+            ({ data: group, error: groupErr } = await supabase
+              .from('member_group')
+              .select('id, tenant_id, is_active, allow_self_join, self_join_closed, default_self_join_role, roles, terms_of_reference')
+              .eq('id', sanitizedBody.group_id)
+              .single());
+          }
 
           if (groupErr || !group) {
             return res.status(404).json({ error: 'Group not found' });
@@ -2726,6 +2733,9 @@ export default async function handler(req, res) {
           }
           if (group.is_active === false) {
             return res.status(403).json({ error: 'This group is not active' });
+          }
+          if (group.access_closes_at && Number.isFinite(Date.parse(group.access_closes_at)) && Date.parse(group.access_closes_at) <= Date.now()) {
+            return res.status(403).json({ error: 'This group is closed and no longer accessible' });
           }
           if (!group.allow_self_join) {
             return res.status(403).json({ error: 'This group is not open for self-join' });

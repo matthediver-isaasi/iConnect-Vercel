@@ -1,7 +1,9 @@
 import { isResourceReleased } from '../../shared/resourceRelease.js';
+import { isMemberGroupAccessClosed } from '../../shared/memberGroupAccess.js';
 import { fetchCategoriesWithAccess, computeHiddenSubcategories, isResourceHiddenByCategories } from './resourceCategoryAccess.js';
 
-export const GROUP_PUBLIC_COLUMNS = 'id,name,description,who_is_it_for,about_the_group,header_image_url,terms_of_reference,is_public,is_active,forum_enabled,forum_enabled_roles,resource_subcategories,events_enabled,complex_events_enabled';
+export const GROUP_PUBLIC_COLUMNS = 'id,name,description,who_is_it_for,about_the_group,header_image_url,terms_of_reference,is_public,is_active,forum_enabled,forum_enabled_roles,resource_subcategories,events_enabled,complex_events_enabled,access_closes_at';
+const GROUP_PUBLIC_COLUMNS_NO_CLOSE = GROUP_PUBLIC_COLUMNS.replace(',access_closes_at', '');
 export function guestGroupForumEligible(group) {
   return group.forum_enabled === true && (group.forum_enabled_roles == null
     || (Array.isArray(group.forum_enabled_roles) && group.forum_enabled_roles.length === 0));
@@ -11,10 +13,23 @@ export async function readRows(query) {
   if (error) throw error;
   return data || [];
 }
-export async function readPublicGroup(db, tenantId, id) {
+export async function readPublicGroup(db, tenantId, id, nowMs = Date.now()) {
   if (typeof id !== 'string' || !/^[0-9a-f-]{36}$/i.test(id)) return null;
-  return (await readRows(db.from('member_group').select(GROUP_PUBLIC_COLUMNS)
-    .eq('tenant_id', tenantId).eq('id', id).eq('is_public', true).eq('is_active', true).limit(1)))[0] || null;
+  let rows;
+  try {
+    rows = await readRows(db.from('member_group').select(GROUP_PUBLIC_COLUMNS)
+      .eq('tenant_id', tenantId).eq('id', id).eq('is_public', true).eq('is_active', true).limit(1));
+  } catch (error) {
+    if (['42703', 'PGRST204'].includes(error?.code) && /access_closes_at/.test(error?.message || '')) {
+      rows = await readRows(db.from('member_group').select(GROUP_PUBLIC_COLUMNS_NO_CLOSE)
+        .eq('tenant_id', tenantId).eq('id', id).eq('is_public', true).eq('is_active', true).limit(1));
+    } else {
+      throw error;
+    }
+  }
+  const group = rows[0] || null;
+  if (!group || isMemberGroupAccessClosed(group, nowMs)) return null;
+  return group;
 }
 export function resourceBelongsToGroup(resource, group) {
   return resource.member_group_id === group.id || (!resource.member_group_id

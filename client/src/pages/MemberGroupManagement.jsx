@@ -86,6 +86,32 @@ function isDuplicateGroupNameError(error) {
   );
 }
 
+import { isMemberGroupAccessClosed } from "../../../shared/memberGroupAccess.js";
+
+function toDatetimeLocalInput(isoValue) {
+  if (!isoValue) return '';
+  const d = new Date(isoValue);
+  if (Number.isNaN(d.getTime())) return '';
+  const pad = (n) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+
+function fromDatetimeLocalInput(localValue) {
+  const trimmed = (localValue || '').trim();
+  if (!trimmed) return null;
+  const d = new Date(trimmed);
+  if (Number.isNaN(d.getTime())) return null;
+  return d.toISOString();
+}
+
+function formatCloseTimestamp(isoValue) {
+  if (!isoValue) return '';
+  const d = new Date(isoValue);
+  if (Number.isNaN(d.getTime())) return '';
+  const pad = (n) => String(n).padStart(2, '0');
+  return `${pad(d.getDate())}/${pad(d.getMonth() + 1)}/${String(d.getFullYear()).slice(-2)} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+
 export default function MemberGroupManagementPage() {
   const { isFeatureExcluded, isAccessReady } = useMemberAccess();
   const { featureName, allowGroupTermsOverride, defaultTermsOfReference } = useMemberGroupSettings();
@@ -165,6 +191,7 @@ export default function MemberGroupManagementPage() {
     self_join_closed: false,
     self_join_closed_label: '',
     allow_members_to_leave: true,
+    access_closes_at: '',
     automatic_membership_enabled: false,
     automatic_membership_role: '',
     automatic_membership_filter_groups: [],
@@ -858,6 +885,7 @@ export default function MemberGroupManagementPage() {
       self_join_closed: false,
       self_join_closed_label: '',
       allow_members_to_leave: true,
+      access_closes_at: '',
       automatic_membership_enabled: false,
       automatic_membership_role: '',
       automatic_membership_filter_groups: [],
@@ -938,6 +966,7 @@ export default function MemberGroupManagementPage() {
       self_join_closed: !!group.self_join_closed,
       self_join_closed_label: group.self_join_closed_label || '',
       allow_members_to_leave: group.allow_members_to_leave !== false,
+      access_closes_at: toDatetimeLocalInput(group.access_closes_at),
       automatic_membership_enabled: !!group.automatic_membership_enabled,
       automatic_membership_role: group.automatic_membership_role || '',
       automatic_membership_filter_groups: Array.isArray(group.automatic_membership_filter_groups)
@@ -986,6 +1015,7 @@ export default function MemberGroupManagementPage() {
       self_join_closed_label: '',
       // Duplicate copies rule config but starts sync fresh (no enabled auto-membership)
       allow_members_to_leave: group.allow_members_to_leave !== false,
+      access_closes_at: '',
       automatic_membership_enabled: false,
       automatic_membership_role: group.automatic_membership_role || '',
       automatic_membership_filter_groups: Array.isArray(group.automatic_membership_filter_groups)
@@ -1289,6 +1319,7 @@ export default function MemberGroupManagementPage() {
       approval_email_template_id: groupForm.approval_email_template_id || null,
       decline_email_template_id: groupForm.decline_email_template_id || null,
       allow_members_to_leave: groupForm.allow_members_to_leave !== false,
+      access_closes_at: fromDatetimeLocalInput(groupForm.access_closes_at),
       automatic_membership_enabled: !!groupForm.automatic_membership_enabled,
       automatic_membership_role: groupForm.automatic_membership_enabled
         ? (groupForm.automatic_membership_role || null)
@@ -1869,11 +1900,24 @@ export default function MemberGroupManagementPage() {
               onChange={() => handleSelectGroup(group.id)}
               className="w-4 h-4 cursor-pointer"
             />
-            <div className="flex items-start justify-between flex-1">
+            <div className="flex items-start justify-between flex-1 gap-2">
               <CardTitle className="text-lg">{group.name}</CardTitle>
-              {!group.is_active && (
-                <Badge className="bg-slate-200 text-slate-700">Inactive</Badge>
-              )}
+              <div className="flex flex-wrap items-center gap-1 justify-end">
+                {!group.is_active && (
+                  <Badge className="bg-slate-200 text-slate-700">Inactive</Badge>
+                )}
+                {group.access_closes_at && (
+                  isMemberGroupAccessClosed(group) ? (
+                    <Badge className="bg-amber-100 text-amber-800" data-testid={`badge-auto-closed-${group.id}`}>
+                      Auto-closed
+                    </Badge>
+                  ) : (
+                    <Badge variant="outline" className="text-slate-600 text-xs" data-testid={`badge-closes-at-${group.id}`}>
+                      Closes {formatCloseTimestamp(group.access_closes_at)}
+                    </Badge>
+                  )
+                )}
+              </div>
             </div>
           </div>
           {group.classification_id && getClassificationName(group.classification_id) && (
@@ -3260,7 +3304,7 @@ export default function MemberGroupManagementPage() {
                   <div className="flex flex-col gap-1">
                     <Label htmlFor="allow_members_to_leave" className="cursor-pointer">Allow members to leave</Label>
                     <span className="text-xs text-slate-500">
-                      When off, members cannot leave this group themselves. Use this for mandatory or automatically-managed groups.
+                      When off, members cannot leave this group themselves on the web or mobile app. Use this for conference, mandatory, or automatically-managed groups.
                     </span>
                   </div>
                   <Switch
@@ -3270,6 +3314,49 @@ export default function MemberGroupManagementPage() {
                     data-testid="switch-allow-members-to-leave"
                   />
                 </div>
+              </div>
+
+              {/* Auto-close / hide group access at a scheduled date & time */}
+              <div className="pt-2 border-t border-slate-200 space-y-2">
+                <div className="flex flex-col gap-1">
+                  <Label htmlFor="access_closes_at">Auto-close access at (optional)</Label>
+                  <span className="text-xs text-slate-500">
+                    When this date and time is reached, the group is automatically hidden from the mobile app and {featureName} (including for joined members). Leave blank to keep open indefinitely.
+                  </span>
+                </div>
+                <div className="flex items-center gap-2">
+                  <Input
+                    id="access_closes_at"
+                    type="datetime-local"
+                    value={groupForm.access_closes_at || ''}
+                    onChange={(e) => setGroupForm({ ...groupForm, access_closes_at: e.target.value })}
+                    className="max-w-xs"
+                    data-testid="input-access-closes-at"
+                  />
+                  {groupForm.access_closes_at && (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      onClick={() => setGroupForm({ ...groupForm, access_closes_at: '' })}
+                      data-testid="button-clear-access-closes-at"
+                    >
+                      Clear
+                    </Button>
+                  )}
+                </div>
+                {groupForm.access_closes_at && (() => {
+                  const iso = fromDatetimeLocalInput(groupForm.access_closes_at);
+                  if (!iso) return null;
+                  const closed = isMemberGroupAccessClosed({ access_closes_at: iso });
+                  return (
+                    <p className={`text-xs ${closed ? 'text-amber-700 font-medium' : 'text-slate-500'}`} data-testid="text-access-closes-at-status">
+                      {closed
+                        ? `This timestamp is in the past — the group will be hidden immediately upon saving (closed ${formatCloseTimestamp(iso)}).`
+                        : `Group will automatically hide on ${formatCloseTimestamp(iso)}.`}
+                    </p>
+                  );
+                })()}
               </div>
 
               {/* Automatic membership */}
