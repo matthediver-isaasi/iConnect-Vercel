@@ -37,6 +37,85 @@ export function memberGroupsUnavailable(cause) {
   );
 }
 
+const LINKED_MEMBER_COLUMNS = 'id,tenant_id,role_id,email,first_name,last_name,login_enabled';
+
+function isSoftDeletedMember(member) {
+  if (!member) return false;
+  if (member.lifecycle_state === 'deleted') return true;
+  const email = typeof member.email === 'string' ? member.email.toLowerCase() : '';
+  return email.startsWith('deleted_') && email.endsWith('@deleted.local');
+}
+
+/**
+ * Resolve an active member record in the same tenant for a dual-access
+ * tenant_user session (e.g. mobile bearer login for an admin who is also a
+ * member). Fails closed with 503 on database errors and avoids guessing when
+ * multiple active rows match without an explicit link.
+ */
+export async function resolveLinkedMemberForTenantUser(db, {
+  tenantId,
+  identityId = null,
+  membershipId = null,
+  email = null,
+} = {}) {
+  if (!db || !tenantId) return null;
+
+  if (identityId) {
+    const { data: memberships, error: membershipError } = await db
+      .from('tenant_membership')
+      .select('id,member_id')
+      .eq('tenant_id', tenantId)
+      .eq('identity_id', identityId)
+      .eq('status', 'active')
+      .not('member_id', 'is', null);
+    if (membershipError) throw memberGroupsUnavailable(membershipError);
+
+    const rows = Array.isArray(memberships) ? memberships.filter((r) => r?.member_id) : [];
+    const preferred = (membershipId && rows.find((r) => r.id === membershipId)) || rows[0] || null;
+    if (preferred?.member_id) {
+      const { data: linked, error: linkedError } = await db
+        .from('member')
+        .select(LINKED_MEMBER_COLUMNS)
+        .eq('tenant_id', tenantId)
+        .eq('id', preferred.member_id)
+        .maybeSingle();
+      if (linkedError) throw memberGroupsUnavailable(linkedError);
+      if (linked && linked.tenant_id === tenantId && !isSoftDeletedMember(linked)) {
+        return linked;
+      }
+    }
+
+    const { data: byIdentity, error: byIdentityError } = await db
+      .from('member')
+      .select(LINKED_MEMBER_COLUMNS)
+      .eq('tenant_id', tenantId)
+      .eq('identity_id', identityId);
+    if (byIdentityError) throw memberGroupsUnavailable(byIdentityError);
+    const activeByIdentity = (byIdentity || []).filter(
+      (r) => r && r.tenant_id === tenantId && !isSoftDeletedMember(r),
+    );
+    if (activeByIdentity.length === 1) return activeByIdentity[0];
+    if (activeByIdentity.length > 1) return null;
+  }
+
+  const normalizedEmail = typeof email === 'string' ? email.trim().toLowerCase() : '';
+  if (normalizedEmail) {
+    const emailPattern = `^${normalizedEmail.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`;
+    const { data: byEmail, error: byEmailError } = await db
+      .from('member')
+      .select(LINKED_MEMBER_COLUMNS)
+      .eq('tenant_id', tenantId)
+      .filter('email', 'imatch', emailPattern);
+    if (byEmailError) throw memberGroupsUnavailable(byEmailError);
+    const activeByEmail = (byEmail || []).filter(
+      (r) => r && r.tenant_id === tenantId && !isSoftDeletedMember(r),
+    );
+    if (activeByEmail.length === 1) return activeByEmail[0];
+  }
+
+  return null;
+}
+
 /**
  * Resolve and authorize the authenticated viewer for mobile Member Groups
  * endpoints. Re-reads session, member/tenant-user identity, tenant match,
@@ -47,6 +126,7 @@ export async function resolveMemberGroupsViewer(req, {
   readSession = getSession,
   readMember = getSessionMember,
   readUser = getSessionTenantUser,
+  resolveLinkedMember = resolveLinkedMemberForTenantUser,
 } = {}) {
   const session = await readSession(req);
   if (!session?.data) {
@@ -117,17 +197,27 @@ export async function resolveMemberGroupsViewer(req, {
 
   await assertMobileDestinationEnabled(db, tenantId, 'member_groups', session);
 
+  const userEmail = (typeof user.email === 'string' && user.email.trim())
+    || (typeof session.data.tenantUserEmail === 'string' && session.data.tenantUserEmail.trim())
+    || null;
+  const linkedMember = await resolveLinkedMember(db, {
+    tenantId,
+    identityId: session.data.identityId || user.identity_id || null,
+    membershipId: session.data.membershipId || null,
+    email: userEmail,
+  });
+
   return {
     tenantId,
-    memberId: null,
-    roleId: null,
-    email: typeof user.email === 'string' ? user.email.trim() : null,
-    firstName: user.first_name || '',
-    lastName: user.last_name || '',
+    memberId: linkedMember?.id || null,
+    roleId: linkedMember?.role_id || null,
+    email: userEmail || (typeof linkedMember?.email === 'string' ? linkedMember.email.trim() : null),
+    firstName: user.first_name || linkedMember?.first_name || '',
+    lastName: user.last_name || linkedMember?.last_name || '',
     isTenantUser: true,
     exclusions: [],
-    canCreateForumThread: false,
-    canReplyForumThread: false,
+    canCreateForumThread: Boolean(linkedMember),
+    canReplyForumThread: Boolean(linkedMember),
   };
 }
 

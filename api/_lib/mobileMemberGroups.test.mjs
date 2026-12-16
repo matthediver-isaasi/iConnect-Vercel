@@ -85,6 +85,7 @@ function createMockDb(tables, { signedUrls = [] } = {}) {
       if (f.op === 'is') return f.val === null ? (val === null || val === undefined) : val === f.val;
       if (f.op === 'not_is') return f.val === null ? (val !== null && val !== undefined) : val !== f.val;
       if (f.op === 'in') return Array.isArray(f.val) && f.val.includes(val);
+      if (f.op === 'imatch') return typeof val === 'string' && new RegExp(f.val, 'i').test(val);
       if (f.op === 'overlaps') {
         const arr = Array.isArray(val) ? val : [];
         return Array.isArray(f.val) && f.val.some((x) => arr.includes(x));
@@ -150,6 +151,7 @@ function createMockDb(tables, { signedUrls = [] } = {}) {
           return q;
         },
         in(col, val) { state.filters.push({ op: 'in', col, val }); return q; },
+        filter(col, op, val) { state.filters.push({ op, col, val }); return q; },
         overlaps(col, val) { state.filters.push({ op: 'overlaps', col, val }); return q; },
         order(col, opts = {}) { state.orders.push({ col, ascending: opts.ascending !== false }); return q; },
         range(from, to) { state.range = [from, to]; return q; },
@@ -775,4 +777,80 @@ test('detail succeeds for a non-member on a self-join group when sponsor tables 
   assert.equal(res.body.data.membership.isJoined, false);
   assert.equal(res.body.data.membership.canJoin, true);
   assert.deepEqual(res.body.data.group.sponsors, { categories: [], uncategorized: [] });
+});
+
+test('dual-access tenant_user bearer session without memberId resolves linked member groups and detail', async () => {
+  const f = createFixture();
+  const IDENTITY_ID = '11111111-2222-4333-8444-555555555555';
+  const MEMBERSHIP_ID = '22222222-3333-4444-8555-666666666666';
+
+  f.tables.tenant_membership = [
+    {
+      id: MEMBERSHIP_ID,
+      tenant_id: TENANT_A,
+      identity_id: IDENTITY_ID,
+      member_id: MEMBER_1,
+      role: 'admin',
+      status: 'active',
+    },
+  ];
+
+  // Simulate mobile bearer login for a dual-access tenant admin (no memberId on session)
+  f.session = {
+    id: 'bearer-admin',
+    data: {
+      tenantId: TENANT_A,
+      userType: 'tenant_user',
+      tenantUserId: IDENTITY_ID,
+      identityId: IDENTITY_ID,
+      membershipId: MEMBERSHIP_ID,
+      tenantUserEmail: 'alice@example.org',
+      authMethod: 'bearer',
+    },
+  };
+  f.member = null;
+  f.user = {
+    id: IDENTITY_ID,
+    identity_id: IDENTITY_ID,
+    tenant_id: TENANT_A,
+    _sessionTenantId: TENANT_A,
+    email: 'alice@example.org',
+    first_name: 'Alice',
+    last_name: 'Admin',
+  };
+
+  // joinedOnly=true returns MEMBER_1's joined groups (including hidden non-self-join group)
+  const joinedList = await f.call('GET', { query: { action: 'list', joinedOnly: 'true' } });
+  assert.equal(joinedList.statusCode, 200);
+  assert.deepEqual(
+    joinedList.body.data.records.map((g) => g.id),
+    [GROUP_MANAGED, GROUP_HIDDEN_JOINED],
+  );
+  assert.equal(joinedList.body.data.records[0].membership.isJoined, true);
+
+  // Detail succeeds on a joined non-self-join group
+  const hiddenDetail = await f.call('GET', { query: { action: 'detail', groupId: GROUP_HIDDEN_JOINED } });
+  assert.equal(hiddenDetail.statusCode, 200);
+  assert.equal(hiddenDetail.body.data.membership.isJoined, true);
+  assert.equal(hiddenDetail.body.data.sections.resources.locked, false);
+
+  // Email fallback works when explicit links are absent and email is unique,
+  // but refuses to guess when duplicate active member rows share the email.
+  f.tables.tenant_membership = [];
+  const emailList = await f.call('GET', { query: { action: 'list', joinedOnly: 'true' } });
+  assert.equal(emailList.statusCode, 200);
+  assert.equal(emailList.body.data.records.length, 2);
+
+  f.tables.member.push({
+    id: '44444444-4444-4444-8444-444444444499',
+    tenant_id: TENANT_A,
+    role_id: ROLE_MEMBER,
+    email: 'alice@example.org',
+    first_name: 'Alice',
+    last_name: 'Duplicate',
+    login_enabled: true,
+  });
+  const ambiguousList = await f.call('GET', { query: { action: 'list', joinedOnly: 'true' } });
+  assert.equal(ambiguousList.statusCode, 200);
+  assert.equal(ambiguousList.body.data.records.length, 0);
 });
