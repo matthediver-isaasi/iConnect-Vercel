@@ -101,18 +101,40 @@ async function lookupBillingAgreement(db, tenantId, agreementId) {
   return data || null;
 }
 
+export function formatAccountingQueueError(code) {
+  const raw = clean(code);
+  if (!raw) return null;
+  if (raw.includes('XERO_CONTACT_IDENTITY_REVIEW_REQUIRED')) {
+    return 'Blocked in Xero contact check: a Xero contact with this name exists with a different email address. Update the email in Xero or iConnect so they match, then retry.';
+  }
+  if (raw.includes('QUOTE_ACCOUNTING_EXISTING_INVOICE_REQUIRES_REVIEW')) {
+    return 'Blocked: a matching invoice already exists in Xero for this contact and amount. Review Xero before creating another invoice.';
+  }
+  if (raw.includes('QUOTE_ACCOUNTING_PURCHASER_CHANGED_REVIEW_REQUIRED')) {
+    return 'Blocked: the member name or email changed after payment was taken. Review the membership record before invoicing.';
+  }
+  if (raw.includes('ACCOUNTING_QUEUE_SOURCE_OR_BINDING_UNAVAILABLE')) {
+    return 'Blocked: accounting connection or source record could not be verified.';
+  }
+  return raw;
+}
+
 async function lookupAccountingRequest(db, tenantId, sourceType, sourceId) {
   if (!sourceId) return null;
+  const sourceTypes = sourceType === 'member_membership_history'
+    ? ['member_membership_history', 'stripe_member_quote']
+    : [sourceType];
   try {
-    const { data } = await db
-      .from('accounting_request')
-      .select('id, status, last_error, attempt_count, updated_at')
+    const { data, error } = await db
+      .from('accounting_request_queue')
+      .select('id, source_type, state, last_error, attempts, next_attempt_at, updated_at')
       .eq('tenant_id', tenantId)
-      .eq('source_type', sourceType)
+      .in('source_type', sourceTypes)
       .eq('source_id', sourceId)
       .order('updated_at', { ascending: false })
       .limit(1)
       .maybeSingle();
+    if (error) return null;
     return data || null;
   } catch {
     return null;
@@ -445,6 +467,9 @@ export async function diagnoseMissingInvoice({ db, tenantId, source, reference, 
     xeroDeps,
   });
 
+  const queueState = clean(queueRow?.state) || null;
+  const queueError = clean(queueRow?.last_error) || null;
+
   return {
     found: true,
     source,
@@ -456,9 +481,19 @@ export async function diagnoseMissingInvoice({ db, tenantId, source, reference, 
       ...recordSummary,
       invoiceId,
       invoiceNumber,
-      accountingSyncStatus: syncStatus || (queueRow?.status ? `queue_${queueRow.status}` : null),
-      accountingSyncError: syncError || clean(queueRow?.last_error) || null,
+      accountingSyncStatus: syncStatus || (queueState ? `queue_${queueState}` : null),
+      accountingSyncError: syncError || queueError || null,
     },
+    accountingQueue: queueRow ? {
+      id: queueRow.id,
+      sourceType: queueRow.source_type || null,
+      state: queueState,
+      attempts: Number.isFinite(Number(queueRow.attempts)) ? Number(queueRow.attempts) : 0,
+      lastError: queueError,
+      humanError: formatAccountingQueueError(queueError),
+      nextAttemptAt: queueRow.next_attempt_at || null,
+      updatedAt: queueRow.updated_at || null,
+    } : null,
     retryAction,
     recordLink,
     xeroCheck,

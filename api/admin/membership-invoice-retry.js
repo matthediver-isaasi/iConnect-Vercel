@@ -96,9 +96,69 @@ export default async function handler(req, res) {
     try {
       const verified = await retrieveTenantPaymentIntent(appTenantId, 'membership', row.stripe_payment_intent_id);
       const { enqueueQuoteAccounting } = await import('../_lib/quoteMembershipAccounting.js');
-      const queued = await enqueueQuoteAccounting({ db: supabase, history: row, ...verified });
-      return res.status(202).json({ ok: true, accounting_pending: true, accounting_request_id: queued.id,
-        recovery: 'saved_membership_quote', message: 'Invoice recovery queued. No additional payment will be collected.' });
+      const { processAccountingRequest } = await import('../_lib/accountingRequestQueue.js');
+      const { formatAccountingQueueError } = await import('../_lib/stripePayoutDiagnosis.js');
+      let queued = await enqueueQuoteAccounting({ db: supabase, history: row, ...verified });
+
+      // If an earlier attempt paused in 'review' before any provider write
+      // (e.g., Xero contact email mismatch), release it to 'pending' when the
+      // admin explicitly retries so we can immediately re-attempt preparation.
+      if (queued.state === 'review') {
+        try {
+          const { data: released, error: relErr } = await supabase.rpc('accounting_request_release_review', {
+            p_id: queued.id,
+            p_tenant_id: appTenantId,
+          });
+          if (!relErr && released?.id) {
+            queued = released;
+          }
+        } catch {
+          // RPC not installed yet or not eligible (e.g., already past preparation);
+          // fall through and report the review hold honestly.
+        }
+      }
+
+      if (queued.state !== 'complete' && queued.state !== 'review') {
+        try {
+          const processed = await processAccountingRequest({ db: supabase, requestId: queued.id });
+          if (processed?.id) queued = processed;
+        } catch {
+          // Leave queued in pending/retry for the background worker.
+        }
+      }
+
+      if (queued.state === 'complete') {
+        return res.status(200).json({
+          ok: true,
+          accounting_pending: false,
+          accounting_state: 'complete',
+          accounting_request_id: queued.id,
+          accounting_invoice_id: queued.invoice_result?.id || null,
+          invoiceNumber: queued.invoice_result?.invoiceNumber || queued.invoice_result?.invoice_number || null,
+          recovery: 'saved_membership_quote',
+        });
+      }
+
+      if (queued.state === 'review') {
+        return res.status(409).json({
+          ok: false,
+          code: 'ACCOUNTING_REVIEW_REQUIRED',
+          accounting_state: 'review',
+          accounting_request_id: queued.id,
+          last_error: queued.last_error || null,
+          error: formatAccountingQueueError(queued.last_error)
+            || 'Invoice recovery is paused for manual review and could not be queued automatically.',
+        });
+      }
+
+      return res.status(202).json({
+        ok: true,
+        accounting_pending: true,
+        accounting_state: queued.state || 'pending',
+        accounting_request_id: queued.id,
+        recovery: 'saved_membership_quote',
+        message: 'Invoice recovery queued. No additional payment will be collected.',
+      });
     } catch {
       return res.status(503).json({ error: 'Saved membership accounting evidence could not be queued. No replacement invoice was created.' });
     }

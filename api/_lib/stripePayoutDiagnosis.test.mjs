@@ -8,12 +8,13 @@ function fakeDb(tables) {
       const filters = [];
       const chain = {
         select() { return chain; },
-        eq(col, val) { filters.push([col, val]); return chain; },
+        eq(col, val) { filters.push((r) => r[col] === val); return chain; },
+        in(col, vals) { filters.push((r) => vals.includes(r[col])); return chain; },
         order() { return chain; },
         limit() { return chain; },
         async maybeSingle() {
           const rows = tables[table] || [];
-          const match = rows.find((r) => filters.every(([c, v]) => r[c] === v)) || null;
+          const match = rows.find((r) => filters.every((fn) => fn(r))) || null;
           return { data: match, error: null };
         },
       };
@@ -197,4 +198,51 @@ test('diagnoseMissingInvoice resolves instalment member via billing_agreement_id
   assert.equal(result.xeroCheck.status, 'email_mismatch');
   assert.equal(result.xeroCheck.xeroContacts[0].name, 'Jolene Richardson');
   assert.equal(result.xeroCheck.xeroContacts[0].email, 'old.jolene@example.org');
+});
+
+test('diagnoseMissingInvoice surfaces persisted stripe_member_quote review queue state and plain-English reason', async () => {
+  const db = fakeDb({
+    member_membership_history: [{
+      id: HISTORY_ID,
+      tenant_id: TENANT,
+      member_id: MEMBER_ID,
+      status: 'active',
+      payment_status: 'paid',
+      accounting_sync_status: 'failed',
+      accounting_sync_error: 'Stripe payment recovered before its accounting invoice was created.',
+    }],
+    member: [{
+      id: MEMBER_ID,
+      tenant_id: TENANT,
+      first_name: 'Tejas',
+      last_name: 'Ingle',
+      email: 'mda08ti@doctors.org.uk',
+    }],
+    accounting_request_queue: [{
+      id: '4525e0bb-785b-4c6d-a407-5e85093c67c3',
+      tenant_id: TENANT,
+      source_type: 'stripe_member_quote',
+      source_id: HISTORY_ID,
+      state: 'review',
+      attempts: 1,
+      last_error: 'ACCOUNTING_PREPARATION_NOT_COMPLETED:XERO_CONTACT_IDENTITY_REVIEW_REQUIRED',
+      next_attempt_at: '2026-12-01T16:02:37Z',
+      updated_at: '2026-12-01T16:01:37Z',
+    }],
+  });
+
+  const result = await diagnoseMissingInvoice({
+    db,
+    tenantId: TENANT,
+    source: 'member_membership_history',
+    reference: HISTORY_ID,
+    xeroDeps: { token: async () => null },
+  });
+
+  assert.equal(result.found, true);
+  assert.equal(result.accountingQueue?.id, '4525e0bb-785b-4c6d-a407-5e85093c67c3');
+  assert.equal(result.accountingQueue?.sourceType, 'stripe_member_quote');
+  assert.equal(result.accountingQueue?.state, 'review');
+  assert.equal(result.accountingQueue?.attempts, 1);
+  assert.match(result.accountingQueue?.humanError || '', /different email address/i);
 });

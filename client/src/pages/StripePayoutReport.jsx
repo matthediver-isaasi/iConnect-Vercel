@@ -145,6 +145,7 @@ function MissingInvoiceRecoveryDialog({ row, mode, open, onOpenChange, onPayoutU
           ...prev,
           [key]: { type: "error", message: data.error || "Invoice retry failed." },
         }));
+        setCheckTick((t) => t + 1);
       } else if (data.accounting_pending) {
         setRetryFeedback((prev) => ({
           ...prev,
@@ -263,6 +264,28 @@ function MissingInvoiceRecoveryDialog({ row, mode, open, onOpenChange, onPayoutU
                 {diag.record?.accountingSyncError && !hasInvoiceNow && (
                   <div className="rounded bg-amber-50 border border-amber-200 px-3 py-2 text-xs text-amber-950">
                     {diag.record.accountingSyncError}
+                  </div>
+                )}
+
+                {!hasInvoiceNow && diag.accountingQueue && diag.accountingQueue.state !== "complete" && (
+                  <div className={`rounded border px-3 py-2 text-xs flex items-start gap-2 ${
+                    diag.accountingQueue.state === "review"
+                      ? "bg-red-50 border-red-200 text-red-900"
+                      : "bg-blue-50 border-blue-200 text-blue-900"
+                  }`}>
+                    {diag.accountingQueue.state === "review"
+                      ? <AlertCircle className="h-3.5 w-3.5 shrink-0 mt-0.5" />
+                      : <CheckCircle2 className="h-3.5 w-3.5 shrink-0 mt-0.5" />}
+                    <div className="space-y-0.5">
+                      <div className="font-medium">
+                        {diag.accountingQueue.state === "review"
+                          ? "Invoice recovery paused — manual review required"
+                          : `Invoice recovery queued (${diag.accountingQueue.state}${diag.accountingQueue.attempts ? `, attempt ${diag.accountingQueue.attempts}` : ""}). No additional payment will be collected.`}
+                      </div>
+                      {diag.accountingQueue.humanError && (
+                        <div>{diag.accountingQueue.humanError}</div>
+                      )}
+                    </div>
                   </div>
                 )}
 
