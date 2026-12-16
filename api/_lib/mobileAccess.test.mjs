@@ -90,7 +90,8 @@ test('access discovery keeps delegate login and Conference separate from desk ad
   await endpoint({ method: 'GET' }, res, f.deps);
   assert.equal(res.body.data.permissions.mobileCheckInDesk, true);
   assert.equal(res.body.data.permissions.memberGroups, true);
-  assert.deepEqual(res.body.data.destinations, { checkInDesk: true, conference: true, memberGroups: true });
+  assert.equal(res.body.data.permissions.aboutMe, true);
+  assert.deepEqual(res.body.data.destinations, { checkInDesk: true, conference: true, memberGroups: true, aboutMe: true });
   assert.match(res.headers['Cache-Control'], /private.*no-store/);
   assert.match(res.headers.Vary, /Authorization/);
   f.roles[0].excluded_features.push(mobile.MOBILE_CHECKIN_FEATURE);

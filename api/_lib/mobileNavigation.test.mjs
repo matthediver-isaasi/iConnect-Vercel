@@ -179,8 +179,8 @@ test('navigationV1: unconfigured tenant falls back to defaults and preserves all
   assert.equal(d.mobileAccessV1, true);
   assert.equal(d.navigationV1, true);
   assert.equal(d.tenantId, TENANT_ID);
-  assert.deepEqual(d.permissions, { mobileCheckInDesk: true, memberGroups: true });
-  assert.deepEqual(d.destinations, { checkInDesk: true, conference: true, memberGroups: true });
+  assert.deepEqual(d.permissions, { mobileCheckInDesk: true, memberGroups: true, aboutMe: true });
+  assert.deepEqual(d.destinations, { checkInDesk: true, conference: true, memberGroups: true, aboutMe: true });
   assert.deepEqual(d.navigation, {
     version: 1,
     defaultKey: 'conference',
@@ -188,7 +188,8 @@ test('navigationV1: unconfigured tenant falls back to defaults and preserves all
       { key: 'conference', label: 'Conference', section: 'member', order: 0 },
       { key: 'member_groups', label: 'Member Groups', section: 'member', order: 1 },
       { key: 'announcements', label: 'Announcements', section: 'member', order: 2 },
-      { key: 'checkin_desk', label: 'Check-In Desk', section: 'staff', order: 3 },
+      { key: 'about_me', label: 'About Me', section: 'member', order: 3 },
+      { key: 'checkin_desk', label: 'Check-In Desk', section: 'staff', order: 4 },
     ],
   });
 });
@@ -200,7 +201,7 @@ test('navigationV1: missing tenant_mobile_navigation table falls back to default
   let res = createResponse();
   await mobileAccessEndpoint({ method: 'GET' }, res, f.deps);
   assert.equal(res.statusCode, 200);
-  assert.equal(res.body.data.navigation.items.length, 4);
+  assert.equal(res.body.data.navigation.items.length, 5);
 
   f.failError = { code: 'PGRST205', message: 'table not in schema cache' };
   res = createResponse();
@@ -224,6 +225,7 @@ test('navigationV1: intersects RBAC exclusions, readiness, custom labels/order/s
       { key: 'member_groups', enabled: true, order: 1, label: 'Communities', section: 'member' },
       { key: 'announcements', enabled: true, order: 2, label: 'Alerts', section: 'member' },
       { key: 'conference', enabled: false, order: 3, label: 'Conference', section: 'member' },
+      { key: 'about_me', enabled: false, order: 4, label: 'About Me', section: 'member' },
     ],
   });
 
@@ -317,7 +319,7 @@ test('admin API: fail-closed RBAC enforces system.mobile-navigation registration
   await handler({ method: 'GET' }, res, f7.deps);
   assert.equal(res.statusCode, 200);
   assert.equal(res.body.data.configured, false);
-  assert.equal(res.body.data.items.length, 4);
+  assert.equal(res.body.data.items.length, 5);
   assert.deepEqual(res.body.data.items[0].roleManagementGates, [
     { key: 'events.my-tickets', label: 'My Tickets (Events)' },
   ]);
@@ -337,7 +339,8 @@ test('admin API: PUT validates payload strictly, persists atomically with audit 
     { key: 'member_groups', enabled: true, order: 0, label: '  Groups  ', section: 'member' },
     { key: 'conference', enabled: true, order: 1, label: '   ', section: 'member' },
     { key: 'announcements', enabled: false, order: 2, label: 'Alerts', section: 'staff' },
-    { key: 'checkin_desk', enabled: true, order: 3, label: 'Desk', section: 'staff' },
+    { key: 'about_me', enabled: false, order: 3, label: 'Profile', section: 'member' },
+    { key: 'checkin_desk', enabled: true, order: 4, label: 'Desk', section: 'staff' },
   ];
 
   // Reject invalid payloads
@@ -349,7 +352,7 @@ test('admin API: PUT validates payload strictly, persists atomically with audit 
     { defaultKey: 'conference', items: validItems.map((i, idx) => idx === 0 ? { ...i, label: 'x'.repeat(41) } : i) },
     { defaultKey: 'conference', items: validItems.map((i, idx) => idx === 0 ? { ...i, enabled: 'yes' } : i) },
     { defaultKey: 'conference', items: validItems.map((i, idx) => idx === 0 ? { ...i, order: -1 } : i) },
-    { defaultKey: 'conference', items: [validItems[0], validItems[0], validItems[2], validItems[3]] },
+    { defaultKey: 'conference', items: [validItems[0], validItems[0], validItems[2], validItems[3], validItems[4]] },
   ]) {
     const res = createResponse();
     await handler({ method: 'PUT', body: badBody }, res, f.deps);
@@ -379,7 +382,7 @@ test('admin API: PUT validates payload strictly, persists atomically with audit 
     items: [
       { key: 'member_groups', label: 'Groups', section: 'member', order: 0 },
       { key: 'conference', label: 'Conference', section: 'member', order: 1 },
-      { key: 'checkin_desk', label: 'Desk', section: 'staff', order: 3 },
+      { key: 'checkin_desk', label: 'Desk', section: 'staff', order: 4 },
     ],
   });
 });

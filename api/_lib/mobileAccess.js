@@ -15,6 +15,8 @@ export const MOBILE_CHECKIN_FEATURE = 'events.mobile-checkin-desk';
 export const MOBILE_CHECKIN_DENIED = 'MOBILE_CHECKIN_DESK_FORBIDDEN';
 export const MOBILE_MEMBER_GROUPS_FEATURE = 'membership.member-group-access';
 export const MOBILE_MEMBER_GROUPS_DENIED = 'MEMBER_GROUPS_ACCESS_FORBIDDEN';
+export const MOBILE_ABOUT_ME_FEATURE = 'user.about-me';
+export const MOBILE_ABOUT_ME_DENIED = 'ABOUT_ME_ACCESS_FORBIDDEN';
 export { MOBILE_DESTINATION_DISABLED };
 
 export function mobileAccessHeaders(res) {
@@ -61,6 +63,7 @@ export async function loadMobileAccess(req, {
 
   let allowed = false;
   let memberGroupsAllowed = false;
+  let aboutMeAllowed = false;
   let conferenceAllowed = false;
   let announcementsAllowed = false;
   if (context.tenantUserId) {
@@ -68,6 +71,7 @@ export async function loadMobileAccess(req, {
     // Member-role admins must still pass the dedicated capability below.
     if (configured) allowed = true;
     memberGroupsAllowed = true;
+    aboutMeAllowed = true;
     conferenceAllowed = true;
     announcementsAllowed = true;
   } else if (context.roleId) {
@@ -85,6 +89,7 @@ export async function loadMobileAccess(req, {
       }
       if (context.memberId !== null) {
         memberGroupsAllowed = !isResourceExcluded(exclusions, MOBILE_MEMBER_GROUPS_FEATURE);
+        aboutMeAllowed = !isResourceExcluded(exclusions, MOBILE_ABOUT_ME_FEATURE);
       }
       const myTicketsAllowed = !isResourceExcluded(exclusions, 'events.my-tickets');
       conferenceAllowed = myTicketsAllowed;
@@ -106,18 +111,21 @@ export async function loadMobileAccess(req, {
       conference: conferenceAllowed,
       member_groups: memberGroupsAllowed,
       announcements: announcementsAllowed,
+      about_me: aboutMeAllowed,
       checkin_desk: allowed,
     },
     readiness: {
       conference: true,
       member_groups: true,
       announcements: announcementsState.ready === true,
+      about_me: true,
       checkin_desk: configured,
     },
   });
 
   const checkinDeskEnabled = isMobileDestinationEnabledInConfig(mergedConfig, 'checkin_desk');
   const memberGroupsEnabled = isMobileDestinationEnabledInConfig(mergedConfig, 'member_groups');
+  const aboutMeEnabled = isMobileDestinationEnabledInConfig(mergedConfig, 'about_me');
 
   return {
     mobileAccessV1: true,
@@ -126,11 +134,13 @@ export async function loadMobileAccess(req, {
     permissions: {
       mobileCheckInDesk: allowed,
       memberGroups: memberGroupsAllowed,
+      aboutMe: aboutMeAllowed,
     },
     destinations: {
       checkInDesk: allowed && checkinDeskEnabled,
       conference: true,
       memberGroups: memberGroupsAllowed && memberGroupsEnabled,
+      aboutMe: aboutMeAllowed && aboutMeEnabled,
     },
     navigation,
     ...(!allowed ? { reason: configured ? 'permission_denied' : 'setup_required' } : {}),

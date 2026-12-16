@@ -40,11 +40,22 @@ export const MOBILE_DESTINATIONS = Object.freeze([
     ]),
   }),
   Object.freeze({
+    key: 'about_me',
+    defaultLabel: 'About Me',
+    defaultSection: 'member',
+    defaultEnabled: true,
+    defaultOrder: 3,
+    description: 'Member profile, additional info, communication preferences, biography, badges, awards, and groups.',
+    roleManagementGates: Object.freeze([
+      Object.freeze({ key: 'user.about-me', label: 'About Me (User)' }),
+    ]),
+  }),
+  Object.freeze({
     key: 'checkin_desk',
     defaultLabel: 'Check-In Desk',
     defaultSection: 'staff',
     defaultEnabled: true,
-    defaultOrder: 3,
+    defaultOrder: 4,
     description: 'Staff QR scanning, attendee check-in, analytics, and badge printing.',
     roleManagementGates: Object.freeze([
       Object.freeze({ key: 'events.mobile-checkin-desk', label: 'Mobile Check-In Desk (Events)' }),
