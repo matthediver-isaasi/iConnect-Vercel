@@ -4,13 +4,14 @@ import { ownAttendeeQuery, conferenceError, conferenceUnavailable } from './conf
 import { conferenceStage } from './conferenceDiagnostics.js';
 import { conferenceSpeakers } from './conferenceSpeakers.js';
 import { conferenceSessionSurveys } from './sessionSurveys.js';
+import { conferenceLinkedMemberGroups } from './conferenceLinkedMemberGroups.js';
 import { bookingQrReady, ensureComplexBookingToken } from './bookingQr.js';
 import {
   conferenceTiming, conferenceTimezone, conferenceIsToday, conferenceOrder, conferenceNext, conferenceUpNext,
 } from './conferenceTiming.js';
 
 const BOOKING_COLUMNS = 'id,tenant_id,event_id,attendee_email,attendee_first_name,attendee_last_name,status,booking_reference,ticket_class_name';
-const EVENT_COLUMNS = 'id,tenant_id,title,image_url,start_date,end_date,location,timezone,is_online,qr_on_confirmation';
+const EVENT_COLUMNS = 'id,tenant_id,title,image_url,start_date,end_date,location,timezone,is_online,qr_on_confirmation,member_group_id';
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export function conferenceScope(type, id) {
   if (!['simple', 'complex'].includes(type) || typeof id !== 'string' || !UUID.test(id)) {
@@ -265,7 +266,9 @@ export async function conferenceHome(db, viewer, now) {
   };
 }
 
-export async function conferenceAgenda(db, viewer, type, eventId, now, { logFailure, req } = {}) {
+export async function conferenceAgenda(db, viewer, type, eventId, now, {
+  logFailure, req, readSession, readMember, readUser,
+} = {}) {
   const bookingQrV1 = await bookingQrReady(db);
   conferenceScope(type, eventId);
   const bookings = (await conferenceOwnBookings(db, viewer, type, { eventId })).filter(eligible);
@@ -291,6 +294,18 @@ export async function conferenceAgenda(db, viewer, type, eventId, now, { logFail
     type, eventId, entries, req, now, bookings, allocation,
   }); }
   catch { /* Capability false explicitly marks unavailable discovery. */ }
+  // Linked member groups are optional. A transient failure never blanks the agenda;
+  // omitting linkedMemberGroupsV1 causes mobile clients to fail closed.
+  const linkedGroups = await conferenceLinkedMemberGroups(db, viewer, {
+    type,
+    eventId,
+    ownerGroupId: event.raw.member_group_id || null,
+    now,
+    req,
+    readSession,
+    readMember,
+    readUser,
+  });
   return {
     conferenceV1: true, bookingQrV1, delegateBadgePreviewV1: true, serverTime: now.toISOString(),
     event: { ...event.summary, speakerIds: profiles.eventSpeakerIds },
@@ -300,6 +315,10 @@ export async function conferenceAgenda(db, viewer, type, eventId, now, { logFail
     tickets, bookingTickets: bookingQrV1 ? await bookingTickets(db, viewer, bookings, events, type, now) : [],
     speakerProfilesV1: profiles.speakerProfilesV1, speakers: profiles.speakers,
     sessionSurveysV1: feedback.sessionSurveysV1,
+    ...(linkedGroups.linkedMemberGroupsV1 ? {
+      linkedMemberGroupsV1: true,
+      linkedMemberGroups: linkedGroups.linkedMemberGroups,
+    } : {}),
   };
 }
 

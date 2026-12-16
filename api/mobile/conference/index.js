@@ -29,6 +29,9 @@ async function handleRequest(req, res, deps) {
         data = await conferenceStage('agenda', () => conferenceAgenda(db, viewer, req.query.eventType, req.query.eventId, now, {
           logFailure: deps.logConferenceFailure,
           req,
+          readSession: deps.readSession,
+          readMember: deps.readMember,
+          readUser: deps.readUser,
         }));
       }
       else if (action === 'badge-preview') {
