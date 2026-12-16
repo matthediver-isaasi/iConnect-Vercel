@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict';
 
 export async function exerciseFunnelVoucherOrders({db,uuid,tenant,member,sql}) {
+  await db.query('ALTER TABLE voucher_transaction ADD COLUMN IF NOT EXISTS event_id text, ADD COLUMN IF NOT EXISTS event_title text, ADD COLUMN IF NOT EXISTS member_email text');
   await db.query(await sql('202701230009_event_funnel_voucher_reservations.sql'));
+  await db.query(await sql('202801130002_voucher_usage_event_attribution.sql'));
   await db.query('ALTER TABLE booking ADD voucher_amount numeric');
   const version=(await db.query('SELECT version_id FROM event_funnel_entry WHERE tenant_id=$1',[tenant])).rows[0].version_id;
   const graph=(await db.query('SELECT graph FROM event_funnel_version WHERE id=$1',[version])).rows[0].graph;
@@ -46,6 +48,10 @@ export async function exerciseFunnelVoucherOrders({db,uuid,tenant,member,sql}) {
   assert.equal(reservation.state,'committed');
   assert.equal((await db.query(`SELECT count(*)::int n FROM voucher_transaction WHERE booking_reference=$1 AND type='booking_usage'`,
     [reservation.purchase_key])).rows[0].n,1);
+  const funnelUsage=(await db.query(`SELECT event_id,member_email FROM voucher_transaction WHERE booking_reference=$1 AND type='booking_usage'`,
+    [reservation.purchase_key])).rows[0];
+  assert.equal(funnelUsage.event_id, source.event.id);
+  assert.equal(funnelUsage.member_email, 'voucher@example.test');
   const cancellationSession=uuid(312);
   await db.query('SELECT event_funnel_create_session($1,$2,$3,$4,NULL)',[tenant,cancellationSession,version,member]);
   await db.query(`SELECT event_funnel_apply_journey($1,$2,$3,NULL,1,$4,'{"version":1,"decisions":{},"checkoutNow":true}')`,

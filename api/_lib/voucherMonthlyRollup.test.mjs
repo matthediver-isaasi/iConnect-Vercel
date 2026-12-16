@@ -289,3 +289,38 @@ test('vouchers/txns without organisation are skipped, not crashed', () => {
   const movements = buildMovements({ vouchers, transactions, eventStartById: {} });
   assert.equal(movements.length, 0);
 });
+
+test('atomic BCR usage booked in Oct for Dec event carries forward as reserved_future until Dec', () => {
+  // Mirrors GFI voucher A1244 (£2.50 used on 2026-10-26 for a 2026-12-14 event).
+  const vouchers = [v('v-a1244', 0, '2026-09-01T00:00:00Z')];
+  const transactions = [
+    tx('v-a1244', 'booking_usage', 2.5, '2026-10-26T11:51:24Z', {
+      event_id: 'ev-dec',
+      ref: 'BCR-de341d6e1ed00ba5608a875dea7d2687ddbd773a',
+    }),
+  ];
+  const movements = buildMovements({
+    vouchers,
+    transactions,
+    eventStartById: { 'ev-dec': '2026-12-14T13:30:00Z' },
+  });
+
+  const oct = rollupMonth({ month: '2026-10', movements });
+  assert.equal(oct[ORG].opening_balance, 2.5);
+  assert.equal(oct[ORG].used, 0);
+  assert.equal(oct[ORG].closing_balance, 2.5);
+  assert.equal(oct[ORG].reserved_future, 2.5);
+  assert.equal(oct[ORG].available_balance, 0);
+
+  const nov = rollupMonth({ month: '2026-11', movements });
+  assert.equal(nov[ORG].opening_balance, oct[ORG].closing_balance);
+  assert.equal(nov[ORG].used, 0);
+  assert.equal(nov[ORG].closing_balance, 2.5);
+  assert.equal(nov[ORG].reserved_future, 2.5);
+
+  const dec = rollupMonth({ month: '2026-12', movements });
+  assert.equal(dec[ORG].opening_balance, nov[ORG].closing_balance);
+  assert.equal(dec[ORG].used, 2.5);
+  assert.equal(dec[ORG].closing_balance, 0);
+  assert.equal(dec[ORG].reserved_future, 0);
+});

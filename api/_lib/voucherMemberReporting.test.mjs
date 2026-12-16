@@ -81,3 +81,56 @@ test('owner presentation resolves tenant names and keeps independent unpluralize
   assert.equal(presentation.label({ organization_id: 'o' }, 'Example'), 'Organisation · Example · Credit');
   assert.ok(scopes.every(([, key, value]) => key === 'tenant_id' && value === 'tenant-a'));
 });
+
+test('detail rows attribute atomic usage and refund to event month and fall back to memberEmailById', () => {
+  const rows = buildDetailRows({
+    vouchers: [{ id: 'v1', organization_id: 'org-1', code: 'A1244', value: 0, issued_at: '2026-09-01T00:00:00Z' }],
+    transactions: [
+      {
+        id: 'tx-usage',
+        voucher_id: 'v1',
+        organization_id: 'org-1',
+        booking_reference: 'BCR-de341d6e1ed00ba5608a875dea7d2687ddbd773a',
+        event_id: 'ev-dec',
+        event_title: 'Social Mobility: Unpacked',
+        member_id: 'mem-1',
+        member_email: null,
+        amount: 2.5,
+        type: 'booking_usage',
+        created_at: '2026-10-26T11:51:24Z',
+      },
+      {
+        id: 'tx-refund',
+        voucher_id: 'v1',
+        organization_id: 'org-1',
+        booking_reference: 'BCR-de341d6e1ed00ba5608a875dea7d2687ddbd773a',
+        event_id: 'ev-dec',
+        event_title: 'Social Mobility: Unpacked',
+        member_id: 'mem-1',
+        member_email: 'explicit@example.invalid',
+        amount: 1.0,
+        type: 'cancellation_refund',
+        created_at: '2026-11-05T10:00:00Z',
+      },
+    ],
+    eventInfoById: {
+      'ev-dec': { start: '2026-12-14T13:30:00Z', title: 'Social Mobility: Unpacked' },
+    },
+    memberEmailById: {
+      'mem-1': 'delegate@example.invalid',
+    },
+  });
+
+  const usageRow = rows.find((r) => r.id === 'txn-tx-usage');
+  assert.equal(usageRow.reporting_month, '2026-12');
+  assert.equal(usageRow.event_id, 'ev-dec');
+  assert.equal(usageRow.event_title, 'Social Mobility: Unpacked');
+  assert.equal(usageRow.event_date, '2026-12-14T13:30:00Z');
+  assert.equal(usageRow.delegate, 'delegate@example.invalid');
+
+  const refundRow = rows.find((r) => r.id === 'txn-tx-refund');
+  assert.equal(refundRow.reporting_month, '2026-12');
+  assert.equal(refundRow.bucket, 'used');
+  assert.equal(refundRow.amount, 1);
+  assert.equal(refundRow.delegate, 'explicit@example.invalid');
+});

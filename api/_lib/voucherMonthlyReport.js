@@ -151,11 +151,38 @@ async function loadEventStarts(tenantId, eventIds) {
   return eventStartById;
 }
 
+async function loadMemberEmails(tenantId, memberIds) {
+  const memberEmailById = {};
+  const batchSize = 200;
+  for (let i = 0; i < memberIds.length; i += batchSize) {
+    const batch = memberIds.slice(i, i + batchSize);
+    const { data, error } = await supabase
+      .from('member')
+      .select('id, email, tenant_id')
+      .eq('tenant_id', tenantId)
+      .in('id', batch);
+    if (error) {
+      console.warn('[VoucherMonthlyReport] Member email lookup error (non-blocking):', error.message);
+      continue;
+    }
+    (data || [])
+      .filter((m) => !m.tenant_id || m.tenant_id === tenantId)
+      .forEach((m) => {
+        if (m.email) memberEmailById[m.id] = m.email;
+      });
+  }
+  return memberEmailById;
+}
+
 export async function loadReportData(tenantId) {
   const vouchers = await loadVouchersDetailed(tenantId);
   const transactions = await loadTransactionsDetailed(tenantId);
   const eventIds = Array.from(new Set(transactions.map((t) => t.event_id).filter(Boolean)));
   const eventInfoById = await loadEventStarts(tenantId, eventIds);
+  const missingEmailMemberIds = Array.from(
+    new Set(transactions.filter((t) => t.member_id && !t.member_email).map((t) => t.member_id))
+  );
+  const memberEmailById = await loadMemberEmails(tenantId, missingEmailMemberIds);
   const closedMonthCutoffs = await loadClosedMonthCutoffs(tenantId);
 
   const { data: orgs, error: orgErr } = await supabase
@@ -166,7 +193,7 @@ export async function loadReportData(tenantId) {
   const orgNameById = {};
   (orgs || []).forEach((o) => { orgNameById[o.id] = o.name || ''; });
 
-  return { vouchers, transactions, eventInfoById, orgNameById, closedMonthCutoffs };
+  return { vouchers, transactions, eventInfoById, memberEmailById, orgNameById, closedMonthCutoffs };
 }
 
 export function voucherStatus(v, nowIso = new Date().toISOString()) {
@@ -179,7 +206,7 @@ export function voucherStatus(v, nowIso = new Date().toISOString()) {
  * Build the full detail-row set (all months). Rows mirror buildMovements'
  * recognition rules; callers filter by reporting_month / org / etc.
  */
-export function buildDetailRows({ vouchers, transactions, eventInfoById = {}, closedMonthCutoffs = {} }) {
+export function buildDetailRows({ vouchers, transactions, eventInfoById = {}, memberEmailById = {}, closedMonthCutoffs = {} }) {
   const voucherById = {};
   const txnsByVoucher = {};
   for (const t of transactions || []) {
@@ -313,7 +340,7 @@ export function buildDetailRows({ vouchers, transactions, eventInfoById = {}, cl
       event_title: t.event_title || eventInfo?.title || null,
       event_date: eventInfo?.start || null,
       booking_reference: t.booking_reference || null,
-      delegate: t.member_email || null,
+      delegate: t.member_email || (t.member_id ? memberEmailById[t.member_id] || null : null),
       created_by: null,
       notes: t.notes || null,
       adjustment_reference: isAdjustment ? (t.booking_reference || t.notes || null) : null,

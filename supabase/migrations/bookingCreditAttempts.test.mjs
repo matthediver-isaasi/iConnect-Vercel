@@ -351,6 +351,73 @@ test('booking attempt fencing, atomic funding, capacity rollback, recovery and o
      assert.equal(sql(`SELECT total_capacity FROM event WHERE id='${e}';`),String(usage+1));
      assert.equal(sql(`SELECT available_seats IS NULL FROM event WHERE id='${e}';`),'t');
      assert.equal(Number(sql(`SELECT value FROM voucher WHERE id='${totalVoucher}';`)),10,'credit reversal restored voucher');
+
+     // Install booking voucher refunds + event attribution migration and verify
+     // event_id, event_title, member_email stamping and preserved grants.
+     sql(`ALTER TABLE event ADD COLUMN title text;
+       UPDATE event SET title='Social Mobility: Unpacked' WHERE id='${e}';`);
+     sql(readFileSync(new URL('./202610200004_booking_voucher_refunds.sql',import.meta.url),'utf8'));
+     const attrMigration = readFileSync(new URL('./202801130002_voucher_usage_event_attribution.sql',import.meta.url),'utf8');
+     sql(attrMigration);
+     sql(attrMigration); // idempotent replay
+     assert.equal(sql(`SELECT has_function_privilege('anon','stamp_voucher_transaction_event_attribution(uuid,text,text[],text,text,uuid,text,text)','EXECUTE');`),'f');
+     assert.equal(sql(`SELECT has_function_privilege('authenticated','stamp_voucher_transaction_event_attribution(uuid,text,text[],text,text,uuid,text,text)','EXECUTE');`),'f');
+     assert.equal(sql(`SELECT has_function_privilege('service_role','stamp_voucher_transaction_event_attribution(uuid,text,text[],text,text,uuid,text,text)','EXECUTE');`),'f');
+     assert.equal(sql(`SELECT has_function_privilege('authenticated','booking_credit_finalize(uuid,text,uuid,uuid,jsonb,jsonb)','EXECUTE');`),'f');
+     assert.equal(sql(`SELECT has_function_privilege('service_role','booking_credit_finalize(uuid,text,uuid,uuid,jsonb,jsonb)','EXECUTE');`),'t');
+     assert.equal(sql(`SELECT has_function_privilege('authenticated','booking_credit_reverse(uuid,text,uuid,text)','EXECUTE');`),'f');
+     assert.equal(sql(`SELECT has_function_privilege('service_role','booking_credit_reverse(uuid,text,uuid,text)','EXECUTE');`),'t');
+     assert.equal(sql(`SELECT has_function_privilege('service_role','unified_booking_finalize_core(uuid,text,uuid,uuid,jsonb,jsonb)','EXECUTE');`),'f');
+     assert.equal(sql(`SELECT has_function_privilege('authenticated','voucher_credit_refund_booking(uuid,uuid,text,jsonb,jsonb)','EXECUTE');`),'f');
+     assert.equal(sql(`SELECT has_function_privilege('service_role','voucher_credit_refund_booking(uuid,uuid,text,jsonb,jsonb)','EXECUTE');`),'t');
+
+     // 1. Atomic booking_credit_finalize + booking_credit_reverse attribution
+     sql(`UPDATE event SET total_capacity=total_capacity+10 WHERE id='${e}';`);
+     const attrVoucher = sql(`SELECT voucher_admin_write('${t}',NULL,'issue',
+       '${JSON.stringify({organization_id:currentOrg,member_id:currentOrg ? undefined : m,code:'ATTR-1',value:50,expires_at:'2099-01-01'})}',
+       'admin','attr-voucher-1')->>'id';`);
+     const attrFunding = {payableMinor:250,voucherMinor:250,voucherIds:[attrVoucher],trainingFundMinor:0,
+       discountIds:[],currency:'GBP',expectedOrganizationId:currentOrg,eventTitle:'Caller Fallback Title'};
+     const attrRows = [{...rows[0],booking_reference:'ATTR-B-1',ticket_price:2.5,voucher_amount:2.5,training_fund_amount:0}];
+     sql(begin('BCR-attr-1'));
+     assert.equal(sql(`SELECT booking_credit_finalize('${t}','BCR-attr-1','${f}','${e}','${JSON.stringify(attrRows)}','${JSON.stringify(attrFunding)}')->>'success';`),'true');
+     assert.equal(
+       sql(`SELECT event_id||'|'||event_title||'|'||member_email FROM voucher_transaction WHERE booking_reference='BCR-attr-1' AND type='booking_usage';`),
+       `${e}|Social Mobility: Unpacked|fixture@example.invalid`
+     );
+     sql(`SELECT booking_credit_reverse('${t}','BCR-attr-1','${f}','cancelled');`);
+     assert.equal(
+       sql(`SELECT event_id||'|'||event_title||'|'||member_email FROM voucher_transaction WHERE booking_reference='BCR-attr-1' AND type='cancellation_refund';`),
+       `${e}|Social Mobility: Unpacked|fixture@example.invalid`
+     );
+
+     // 2. Unified booking finalize with member voucher + cancellation refund attribution
+     const attrReqId = '00000000-0000-4000-8000-000000000091';
+     const memberContact = {name:'Member Booker',email:'fixture@example.invalid',provenance:{kind:'member_purchaser'}};
+     const memberSnap = {version:2,request:{booker:{email:'fixture@example.invalid'}},
+       booker:{email:'fixture@example.invalid',first_name:'Fixture',last_name:'Member'},contact:memberContact,policies:[]};
+     sql(`SELECT unified_booking_prepare('${attrReqId}','${t}','booking','${e}','${m}','${JSON.stringify(memberSnap)}');
+       SELECT unified_booking_begin('${attrReqId}','${t}','B2-attr-1','${f}','${'e'.repeat(64)}');`);
+     const unifiedVoucherRows = [{...rows[0],member_id:m,booking_reference:'ATTR-U-1',ticket_price:10,voucher_amount:10,training_fund_amount:0,payment_method:'voucher'}];
+     const unifiedVoucherFunding = {payableMinor:1000,voucherMinor:1000,voucherIds:[attrVoucher],trainingFundMinor:0,
+       discountIds:[],currency:'GBP',expectedOrganizationId:currentOrg,eventTitle:'Caller Fallback Title',
+       invoiceInput:{amount:0,currency:'GBP',paymentMethod:'voucher',contact:memberContact},
+       preparedInvoice:{version:2,status:'not_applicable',snapshot:null}};
+     assert.equal(
+       sql(`SELECT unified_booking_finalize('${t}','B2-attr-1','${f}','${e}','${JSON.stringify(unifiedVoucherRows)}','${JSON.stringify(unifiedVoucherFunding)}')->>'success';`),
+       'true'
+     );
+     assert.equal(
+       sql(`SELECT event_id||'|'||event_title||'|'||member_email FROM voucher_transaction WHERE booking_reference='B2-attr-1' AND type='booking_usage';`),
+       `${e}|Social Mobility: Unpacked|fixture@example.invalid`
+     );
+     const attrBookingId = sql(`SELECT id FROM booking WHERE booking_group_reference='B2-attr-1';`);
+     const refundRes = JSON.parse(sql(`SELECT voucher_credit_refund_booking('${t}','${attrBookingId}','booking','{}','{}');`));
+     assert.equal(refundRes.vouchers[0].amount, 10);
+     assert.equal(
+       sql(`SELECT event_id||'|'||event_title||'|'||member_email FROM voucher_transaction WHERE booking_reference='ATTR-U-1' AND type='cancellation_refund';`),
+       `${e}|Social Mobility: Unpacked|fixture@example.invalid`
+     );
   } finally {
     if(started) run('pg_ctl',['-D',h.data,'-m','immediate','-w','stop']);
     await h.cleanup();
