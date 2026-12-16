@@ -195,10 +195,25 @@ export async function releaseBackupLock(kind, token, { deps = null } = {}) {
  * emitted in Supabase's listing order (alphabetical by name at each level),
  * which is deterministic and consistent across runs — enabling cursor-based
  * resumability without pre-sorting a full in-memory list.
+ *
+ * When `resumeSegments` is provided, any folder or file strictly before the
+ * target segment at the current directory level is skipped in memory without
+ * making recursive listing requests. When `deadlineMs` is reached, listing
+ * stops before issuing further storage requests and sets `state.timedOut`.
  */
-async function* streamObjects(supabase, bucketName, prefix) {
+export async function* streamObjects(
+  supabase,
+  bucketName,
+  prefix = '',
+  { resumeSegments = null, deadlineMs = Infinity, now = Date.now, state = null } = {}
+) {
+  const targetSegment = resumeSegments && resumeSegments.length > 0 ? resumeSegments[0] : null;
   let offset = 0;
   while (true) {
+    if (now() >= deadlineMs) {
+      if (state) state.timedOut = true;
+      return;
+    }
     const { data, error } = await supabase.storage
       .from(bucketName)
       .list(prefix, { limit: PAGE_SIZE, offset, sortBy: { column: 'name', order: 'asc' } });
@@ -208,10 +223,28 @@ async function* streamObjects(supabase, bucketName, prefix) {
     }
     if (!data || data.length === 0) return;
     for (const entry of data) {
+      if (targetSegment !== null && entry.name < targetSegment) {
+        continue;
+      }
       if (entry.id === null) {
         const childPrefix = prefix ? `${prefix}/${entry.name}` : entry.name;
-        yield* streamObjects(supabase, bucketName, childPrefix);
+        const childResumeSegments =
+          targetSegment !== null && entry.name === targetSegment && resumeSegments.length > 1
+            ? resumeSegments.slice(1)
+            : null;
+        yield* streamObjects(supabase, bucketName, childPrefix, {
+          resumeSegments: childResumeSegments,
+          deadlineMs,
+          now,
+          state,
+        });
+        if (state?.timedOut) return;
       } else {
+        // If resumePath targets a nested path under a segment with the same name as a file,
+        // the file precedes that nested path in segment order.
+        if (targetSegment !== null && entry.name === targetSegment && resumeSegments.length > 1) {
+          continue;
+        }
         yield {
           path: prefix ? `${prefix}/${entry.name}` : entry.name,
           size: Number(entry?.metadata?.size || 0),
@@ -240,30 +273,49 @@ function isUnchanged(r2Head, obj) {
 /**
  * Run one chunk of the incremental storage backup.
  * Returns { ok, error?, copied, skipped, errored, bytes, deferred, durationMs }.
+ * `deps` allows injecting storage/cursor/clock stubs for tests.
  */
-export async function runStorageBackup({ timeBudgetMs = DEFAULT_STORAGE_TIME_BUDGET_MS } = {}) {
-  const startTime = Date.now();
+export async function runStorageBackup({ timeBudgetMs = DEFAULT_STORAGE_TIME_BUDGET_MS, deps = null } = {}) {
+  const now = deps?.now || Date.now;
+  const startTime = now();
+  const deadlineMs = startTime + timeBudgetMs;
   const summary = { copied: 0, skipped: 0, errored: 0, bytes: 0, durationMs: 0, deferred: false };
 
-  const supabase = makeSupabase();
-  if (!supabase) {
-    return { ok: false, error: 'Supabase credentials not configured (set DEST_SUPABASE_URL/DEST_SUPABASE_KEY or SUPABASE_URL/SUPABASE_SERVICE_KEY)', ...summary };
+  let supabase, r2, r2Bucket;
+  let _loadCursor, _saveCursor, _clearCursor, _headR2Object, _uploadObject;
+
+  if (deps) {
+    supabase = deps.supabase;
+    _loadCursor = deps.loadCursor;
+    _saveCursor = deps.saveCursor;
+    _clearCursor = deps.clearCursor;
+    _headR2Object = deps.headR2Object;
+    _uploadObject = deps.uploadObject;
+  } else {
+    supabase = makeSupabase();
+    if (!supabase) {
+      return { ok: false, error: 'Supabase credentials not configured (set DEST_SUPABASE_URL/DEST_SUPABASE_KEY or SUPABASE_URL/SUPABASE_SERVICE_KEY)', ...summary };
+    }
+    const ctx = r2Context();
+    if (!ctx) {
+      return { ok: false, error: 'R2 credentials not configured (R2_ACCOUNT_ID/R2_ENDPOINT, R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY, R2_BUCKET)', ...summary };
+    }
+    ({ r2, bucket: r2Bucket } = ctx);
+    _loadCursor = (key) => loadCursor(r2, r2Bucket, key);
+    _saveCursor = (key, cursor) => saveCursor(r2, r2Bucket, key, cursor);
+    _clearCursor = (key) => clearCursor(r2, r2Bucket, key);
+    _headR2Object = (key) => headR2Object(r2, r2Bucket, key);
   }
-  const ctx = r2Context();
-  if (!ctx) {
-    return { ok: false, error: 'R2 credentials not configured (R2_ACCOUNT_ID/R2_ENDPOINT, R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY, R2_BUCKET)', ...summary };
-  }
-  const { r2, bucket: r2Bucket } = ctx;
 
   try {
-    const cursor = await loadCursor(r2, r2Bucket, STORAGE_CURSOR_KEY);
+    const cursor = await _loadCursor(STORAGE_CURSOR_KEY);
     const resumeBucket = cursor && !cursor.completed ? cursor.lastBucket || null : null;
     const resumePath = cursor && !cursor.completed ? cursor.lastPath || null : null;
-    const sweepStarted = (cursor && !cursor.completed && cursor.sweepStarted) || new Date().toISOString();
+    const sweepStarted = (cursor && !cursor.completed && cursor.sweepStarted) || new Date(now()).toISOString();
 
     const { data: buckets, error: bucketsErr } = await supabase.storage.listBuckets();
     if (bucketsErr) {
-      return { ok: false, error: bucketsErr.message, ...summary, ok: false };
+      return { ok: false, error: bucketsErr.message, ...summary };
     }
 
     const allBuckets = (buckets || []).map((b) => b.name).sort();
@@ -273,30 +325,42 @@ export async function runStorageBackup({ timeBudgetMs = DEFAULT_STORAGE_TIME_BUD
     for (const bucketName of allBuckets) {
       if (resumeBucket && bucketName < resumeBucket) continue;
 
-      if (Date.now() - startTime > timeBudgetMs) {
+      if (now() >= deadlineMs) {
         timedOut = true;
         summary.deferred = true;
+        if (!resumeBucket || bucketName > resumeBucket) {
+          await _saveCursor(STORAGE_CURSOR_KEY, {
+            lastBucket: bucketName,
+            lastPath: null,
+            sweepStarted,
+            updatedAt: new Date(now()).toISOString(),
+          });
+        }
         break;
       }
 
       console.log(`[backup-storage] processing bucket: ${bucketName}`);
 
-      try {
-        for await (const obj of streamObjects(supabase, bucketName, '')) {
-          // Strict less-than: lastPath is the unprocessed object that caused
-          // the timeout, so on resume we retry it.
-          if (resumeBucket && bucketName === resumeBucket && resumePath && obj.path < resumePath) {
-            continue;
-          }
+      const isResumingBucket = Boolean(resumeBucket && bucketName === resumeBucket && resumePath);
+      const resumeSegments = isResumingBucket ? resumePath.split('/').filter(Boolean) : null;
+      const streamState = { timedOut: false };
+      let lastProcessedPath = null;
 
-          if (Date.now() - startTime > timeBudgetMs) {
+      try {
+        for await (const obj of streamObjects(supabase, bucketName, '', {
+          resumeSegments,
+          deadlineMs,
+          now,
+          state: streamState,
+        })) {
+          if (now() >= deadlineMs) {
             timedOut = true;
             summary.deferred = true;
-            await saveCursor(r2, r2Bucket, STORAGE_CURSOR_KEY, {
+            await _saveCursor(STORAGE_CURSOR_KEY, {
               lastBucket: bucketName,
               lastPath: obj.path,
               sweepStarted,
-              updatedAt: new Date().toISOString(),
+              updatedAt: new Date(now()).toISOString(),
             });
             break outerLoop;
           }
@@ -304,51 +368,81 @@ export async function runStorageBackup({ timeBudgetMs = DEFAULT_STORAGE_TIME_BUD
           const r2Key = `${STORAGE_R2_PREFIX}/${bucketName}/${obj.path}`;
 
           try {
-            const r2Head = await headR2Object(r2, r2Bucket, r2Key);
+            const r2Head = await _headR2Object(r2Key);
             if (isUnchanged(r2Head, obj)) {
               summary.skipped++;
+              lastProcessedPath = obj.path;
               continue;
             }
 
-            const { data: signedData, error: signErr } = await supabase.storage
-              .from(bucketName)
-              .createSignedUrl(obj.path, 300);
-            if (signErr || !signedData?.signedUrl) {
-              console.warn(`[backup-storage] signed URL failed for ${bucketName}/${obj.path}: ${signErr?.message}`);
-              summary.errored++;
-              continue;
-            }
+            if (_uploadObject) {
+              await _uploadObject({ bucketName, obj, r2Key });
+            } else {
+              const { data: signedData, error: signErr } = await supabase.storage
+                .from(bucketName)
+                .createSignedUrl(obj.path, 300);
+              if (signErr || !signedData?.signedUrl) {
+                console.warn(`[backup-storage] signed URL failed for ${bucketName}/${obj.path}: ${signErr?.message}`);
+                summary.errored++;
+                lastProcessedPath = obj.path;
+                continue;
+              }
 
-            const fetchResp = await fetch(signedData.signedUrl);
-            if (!fetchResp.ok) {
-              console.warn(`[backup-storage] fetch failed ${bucketName}/${obj.path}: HTTP ${fetchResp.status}`);
-              summary.errored++;
-              continue;
-            }
+              const fetchResp = await fetch(signedData.signedUrl);
+              if (!fetchResp.ok) {
+                console.warn(`[backup-storage] fetch failed ${bucketName}/${obj.path}: HTTP ${fetchResp.status}`);
+                summary.errored++;
+                lastProcessedPath = obj.path;
+                continue;
+              }
 
-            const upload = new Upload({
-              client: r2,
-              params: {
-                Bucket: r2Bucket,
-                Key: r2Key,
-                Body: fetchResp.body,
-                Metadata: {
-                  'supabase-size': String(obj.size),
-                  'supabase-updated-at': String(obj.updatedAt),
+              const upload = new Upload({
+                client: r2,
+                params: {
+                  Bucket: r2Bucket,
+                  Key: r2Key,
+                  Body: fetchResp.body,
+                  Metadata: {
+                    'supabase-size': String(obj.size),
+                    'supabase-updated-at': String(obj.updatedAt),
+                  },
+                  ...(obj.size > 0 ? { ContentLength: obj.size } : {}),
                 },
-                ...(obj.size > 0 ? { ContentLength: obj.size } : {}),
-              },
-              queueSize: 1,
-              partSize: 10 * 1024 * 1024,
-            });
-            await upload.done();
+                queueSize: 1,
+                partSize: 10 * 1024 * 1024,
+              });
+              await upload.done();
+            }
 
             summary.copied++;
             summary.bytes += obj.size;
+            lastProcessedPath = obj.path;
           } catch (err) {
             console.error(`[backup-storage] error processing ${bucketName}/${obj.path}:`, err.message);
             summary.errored++;
+            lastProcessedPath = obj.path;
           }
+        }
+
+        if (streamState.timedOut) {
+          timedOut = true;
+          summary.deferred = true;
+          if (lastProcessedPath !== null) {
+            await _saveCursor(STORAGE_CURSOR_KEY, {
+              lastBucket: bucketName,
+              lastPath: lastProcessedPath,
+              sweepStarted,
+              updatedAt: new Date(now()).toISOString(),
+            });
+          } else if (!resumeBucket || bucketName > resumeBucket) {
+            await _saveCursor(STORAGE_CURSOR_KEY, {
+              lastBucket: bucketName,
+              lastPath: null,
+              sweepStarted,
+              updatedAt: new Date(now()).toISOString(),
+            });
+          }
+          break outerLoop;
         }
       } catch (err) {
         console.error(`[backup-storage] error iterating bucket ${bucketName}:`, err.message);
@@ -357,16 +451,16 @@ export async function runStorageBackup({ timeBudgetMs = DEFAULT_STORAGE_TIME_BUD
     }
 
     if (!timedOut) {
-      await clearCursor(r2, r2Bucket, STORAGE_CURSOR_KEY);
+      await _clearCursor(STORAGE_CURSOR_KEY);
       console.log('[backup-storage] full sweep completed, cursor cleared');
     }
 
-    summary.durationMs = Date.now() - startTime;
+    summary.durationMs = now() - startTime;
     console.log('[backup-storage] done', JSON.stringify(summary));
     return { ok: true, ...summary };
   } catch (err) {
     console.error('[backup-storage] fatal:', err.message);
-    summary.durationMs = Date.now() - startTime;
+    summary.durationMs = now() - startTime;
     return { ok: false, error: err.message, ...summary };
   }
 }
@@ -659,6 +753,16 @@ export async function runStorageBackupToCompletion({
     }
     if (!chunk.deferred) {
       totals.deferred = false;
+      break;
+    }
+    const chunkProcessed = (chunk.copied || 0) + (chunk.skipped || 0) + (chunk.errored || 0);
+    if (chunkProcessed === 0) {
+      totals.deferred = true;
+      const totalProcessed = totals.copied + totals.skipped + totals.errored;
+      if (totalProcessed === 0) {
+        totals.ok = false;
+        totals.error = 'Storage backup stalled: chunk deferred with zero objects processed';
+      }
       break;
     }
   }

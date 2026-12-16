@@ -107,12 +107,20 @@ export default function BackupManagement() {
           bytes: totals.bytes + (chunk.bytes || 0),
           chunks: totals.chunks + 1,
         };
+        const chunkProcessed = (chunk.copied || 0) + (chunk.skipped || 0) + (chunk.errored || 0);
         const done = !chunk.deferred;
-        setStorageProgress({ ...totals, state: done ? 'done' : 'running' });
         if (done) {
+          setStorageProgress({ ...totals, state: 'done' });
           toast({ title: 'Storage backup complete', description: `${totals.copied} copied, ${totals.skipped} unchanged, ${totals.errored} errored` });
           break;
         }
+        if (chunkProcessed === 0) {
+          const msg = 'Storage backup stalled: chunk deferred with zero objects processed';
+          setStorageProgress({ ...totals, state: 'error', error: msg });
+          toast({ title: 'Storage backup stalled', description: msg, variant: 'destructive' });
+          break;
+        }
+        setStorageProgress({ ...totals, state: 'running' });
       }
     } catch (err) {
       setStorageProgress((p) => ({ ...(p || totals), state: 'error', error: err.message }));
