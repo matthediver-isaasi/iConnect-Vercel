@@ -3,7 +3,7 @@ import test from 'node:test';
 import { createHandler as dataHandler } from './[id]/data.js';
 import { createHandler as refreshHandler } from './[id]/refresh.js';
 import { createHandler as cronHandler } from '../../cron/refresh-dashboard-widgets.js';
-import { cacheResponse } from '../_lib/resultCache.js';
+import { cacheResponse, executeClaim } from '../_lib/resultCache.js';
 
 function response() {
   return { statusCode:200,headers:{},setHeader(k,v){ this.headers[k]=v; },
@@ -178,4 +178,41 @@ test('financial membership widgets require report permission before cached data 
     assert.equal(allowed.statusCode, 200);
     assert.equal(cacheReads, 1);
   }
+});
+
+test('executeClaim surfaces actionable config-validation errors without leaking unexpected runtime errors', async () => {
+  const publishedCalls = [];
+  const fakeDb = {
+    rpc: async (name, args) => {
+      publishedCalls.push({ name, args });
+      return { data: true, error: null };
+    },
+  };
+  const claim = {
+    widget: { id: 'w-1', tenant_id: 't-1', widget_type: 'stat', config: { source: 'organization' } },
+    cache: { identity: 'id-1', lease_token: 'tok-1' },
+  };
+
+  const configOutcome = await executeClaim(fakeDb, claim, {
+    run: async () => {
+      throw Object.assign(
+        new Error('Filter 1: Enter a valid calendar date in DD/MM/YYYY or ISO format.'),
+        { code: 'WIDGET_CONFIG_INVALID', isConfigValidationError: true, status: 400 },
+      );
+    },
+  });
+  assert.equal(configOutcome.failed, true);
+  assert.equal(
+    publishedCalls[0].args.p_error,
+    'Filter 1: Enter a valid calendar date in DD/MM/YYYY or ISO format.',
+  );
+
+  const runtimeOutcome = await executeClaim(fakeDb, claim, {
+    run: async () => { throw new Error('relation "secret_table" does not exist'); },
+  });
+  assert.equal(runtimeOutcome.failed, true);
+  assert.equal(
+    publishedCalls[1].args.p_error,
+    'Unable to refresh widget. Please try again later.',
+  );
 });

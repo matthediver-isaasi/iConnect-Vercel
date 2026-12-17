@@ -46,7 +46,10 @@ export async function normalizeWidgetConfigDateFilters(config, tenantId) {
 
     const value = normalizeWidgetDate(filter.value);
     if (!value) {
-      throw new Error(`Filter ${index + 1}: ${widgetDateError(filter.value)}`);
+      throw Object.assign(
+        new Error(`Filter ${index + 1}: ${widgetDateError(filter.value)}`),
+        { code: 'WIDGET_CONFIG_INVALID', isConfigValidationError: true, status: 400 },
+      );
     }
     hasDateComparison = true;
     return { ...filter, value, valueType: 'date' };

@@ -55,9 +55,19 @@ export async function executeClaim(db, claim, { run = runWidgetConfig, timeoutMs
       }),
     ]);
   } catch (error) {
-    // Do not persist database details or source data in client-visible errors.
-    console.error('[Dashboard cache] computation failed', { widgetId: widget.id, error: error.message });
-    failure = 'Unable to refresh widget. Please try again later.';
+    const isConfigError = error?.isConfigValidationError === true
+      || error?.code === 'WIDGET_CONFIG_INVALID'
+      || error?.status === 400;
+    if (isConfigError) {
+      // Static config errors are user-fixable; log as a warning and surface the
+      // safe validation message instead of a generic transient failure.
+      console.warn('[Dashboard cache] invalid saved widget config', { widgetId: widget.id, error: error.message });
+      failure = error.message || 'Widget configuration is invalid. Edit the widget to fix it.';
+    } else {
+      // Do not persist database details or source data in client-visible errors.
+      console.error('[Dashboard cache] computation failed', { widgetId: widget.id, error: error.message });
+      failure = 'Unable to refresh widget. Please try again later.';
+    }
   } finally {
     clearTimeout(timer);
   }
