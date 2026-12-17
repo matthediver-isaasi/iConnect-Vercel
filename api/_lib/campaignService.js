@@ -622,7 +622,7 @@ export async function createCampaign(campaignData, tenantId, createdBy) {
 }
 
 function campaignConflict() {
-  return { success: false, code: 'CAMPAIGN_STATE_CONFLICT', error: 'Campaign changed or sending has already begun. Refresh and try again.' };
+  return { success: false, statusCode: 409, code: 'CAMPAIGN_STATE_CONFLICT', error: 'Campaign changed or sending has already begun. Refresh and try again.' };
 }
 
 function matchCampaignValue(query, field, value) {
@@ -677,6 +677,15 @@ export async function updateCampaign(campaignId, updates, tenantId, options = {}
       .single();
     if (existingError) throw existingError;
     if (existing.archived_at) return archivedCampaignConflict(existing);
+    const allowedStatuses = Array.isArray(options.allowedStatuses) && options.allowedStatuses.length > 0
+      ? options.allowedStatuses
+      : null;
+    if (options.expectedStatus && existing.status !== options.expectedStatus) {
+      return campaignConflict();
+    }
+    if (allowedStatuses && !allowedStatuses.includes(existing.status)) {
+      return campaignConflict();
+    }
     if (cleanedUpdates.event_survey_context?.event_id) {
       await resolveEventEmailContext(supabase, cleanedUpdates.event_survey_context, tenantId);
     }
@@ -698,6 +707,7 @@ export async function updateCampaign(campaignId, updates, tenantId, options = {}
       .eq('tenant_id', tenantId)
       .is('archived_at', null);
     if (options.expectedStatus) updateQuery = updateQuery.eq('status', options.expectedStatus);
+    if (allowedStatuses) updateQuery = updateQuery.in('status', allowedStatuses);
     const { data, error } = await updateQuery.select().maybeSingle();
 
     if (error) throw error;

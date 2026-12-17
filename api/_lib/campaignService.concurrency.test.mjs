@@ -460,3 +460,63 @@ test('enqueue response never finalizes or overwrites a newer preparation generat
   assert.equal(state.row.preparation_generation, 'new-generation');
   assert.equal(state.submissionClaims, 0);
 });
+
+for (const status of ['preparing', 'sending', 'processing', 'sent', 'failed', 'cancelled', 'paused']) {
+  test(`updateCampaign with editable allowedStatuses rejects ${status} with 409 conflict`, async t => {
+    const state = database(t, { status });
+    const originalUpdatedAt = state.row.updated_at;
+    const result = await updateCampaign('campaign', { subject: 'Edited too late' }, 'tenant', {
+      allowedStatuses: ['draft', 'scheduled'],
+    });
+    assert.equal(result.success, false);
+    assert.equal(result.code, 'CAMPAIGN_STATE_CONFLICT');
+    assert.equal(result.statusCode, 409);
+    assert.equal(state.row.subject, 'Original');
+    assert.equal(state.row.updated_at, originalUpdatedAt);
+  });
+}
+
+for (const status of ['draft', 'scheduled']) {
+  test(`updateCampaign with editable allowedStatuses accepts ${status}`, async t => {
+    const state = database(t, { status });
+    const result = await updateCampaign('campaign', { subject: 'Updated subject' }, 'tenant', {
+      allowedStatuses: ['draft', 'scheduled'],
+    });
+    assert.equal(result.success, true, result.error);
+    assert.equal(state.row.subject, 'Updated subject');
+  });
+}
+
+test('updateCampaign allows paused edits only when paused is explicitly included for category review', async t => {
+  const state = database(t, { status: 'paused', category_review_required: true });
+  const result = await updateCampaign('campaign', { subject: 'Reviewed subject' }, 'tenant', {
+    allowedStatuses: ['draft', 'scheduled', 'paused'],
+  });
+  assert.equal(result.success, true, result.error);
+  assert.equal(state.row.subject, 'Reviewed subject');
+});
+
+test('updateCampaign with allowedStatuses rejects write when send transitions draft to preparing mid-request', async t => {
+  const state = database(t, { status: 'draft' });
+  const originalUpdatedAt = state.row.updated_at;
+  state.beforeEdit = () => {
+    state.row.status = 'preparing';
+    state.row.updated_at = '2026-10-19T12:00:00.000Z';
+  };
+  const result = await updateCampaign('campaign', { name: 'Renamed after send' }, 'tenant', {
+    allowedStatuses: ['draft', 'scheduled'],
+  });
+  assert.equal(result.success, false);
+  assert.equal(result.code, 'CAMPAIGN_STATE_CONFLICT');
+  assert.equal(result.statusCode, 409);
+  assert.equal(state.row.name, 'Campaign');
+  assert.equal(state.row.status, 'preparing');
+  assert.notEqual(state.row.updated_at, originalUpdatedAt);
+});
+
+test('internal updateCampaign without allowedStatuses still updates sent_count on sending campaigns', async t => {
+  const state = database(t, { status: 'sending', sent_count: 0 });
+  const result = await updateCampaign('campaign', { sent_count: 42 }, 'tenant');
+  assert.equal(result.success, true, result.error);
+  assert.equal(state.row.sent_count, 42);
+});

@@ -48,7 +48,9 @@ test('campaign endpoints validate direct audience-list payloads and expose repla
   ]);
   assert.match(collection, /createCampaign\(campaignData, tenantId, memberId\)/);
   assert.match(collection, /AUDIENCE_LIST_REPLACEMENT_REQUIRED/);
-  assert.match(detail, /updateCampaign\(id, updates, tenantId\)/);
+  assert.match(detail, /updateCampaign\(id, updates, tenantId, \{ allowedStatuses \}\)/);
+  assert.match(detail, /confirmsCategoryReview\s*\?\s*\['draft', 'scheduled', 'paused'\]\s*:\s*\['draft', 'scheduled'\]/);
+  assert.match(detail, /CAMPAIGN_STATE_CONFLICT/);
   assert.match(detail, /AUDIENCE_LIST_REPLACEMENT_REQUIRED/);
   assert.match(editor, /category_review_required === true/);
   assert.match(editor, /cannot be selected\. Create or select a valid replacement list/);

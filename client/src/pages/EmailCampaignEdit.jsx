@@ -27,6 +27,7 @@ import { ReadOnlyBlockPreview } from '@/components/email-builder/BlockRenderer';
 import { defaultEmailDesign, normalizeEmailDesign, normalizeDuplicateDynamicTokens } from '@/components/email-builder/types';
 import { applyCampaignTemplate, resolveCampaignContent } from '@/lib/campaignEmailContent';
 import { campaignEditorSnapshot } from '@/lib/campaignEditorSnapshot';
+import { isCampaignEditable, isCampaignSendableStatus } from '@/lib/campaignEditorState';
 import { usePopupUnsavedChanges } from '@/hooks/usePopupUnsavedChanges';
 import CampaignUnsavedChangesDialog from '@/components/communications/CampaignUnsavedChangesDialog';
 import TestSendDialog from '@/components/TestSendDialog';
@@ -275,8 +276,9 @@ export default function EmailCampaignEdit() {
   const latestSnapshot = useRef(snapshot);
   latestSnapshot.current = snapshot;
   const baseline = useRef(isEditing ? null : snapshot);
+  const isReadOnlyRef = useRef(false);
   const leaveGuard = usePopupUnsavedChanges({
-    isDirty: () => saveBusy.current || (baseline.current !== null && baseline.current !== latestSnapshot.current),
+    isDirty: () => !isReadOnlyRef.current && (saveBusy.current || (baseline.current !== null && baseline.current !== latestSnapshot.current)),
     busy: saving,
     onSave: ({ leave }) => handleSaveCampaign({ replaceCreatedRoute: !leave, forNavigation: true }),
   });
@@ -506,6 +508,9 @@ export default function EmailCampaignEdit() {
   const hasCurrentContent = !!(formData.html_content.trim() || formData.design_json);
   const categoryReviewRequired = Boolean(campaign?.category_review_required) && !reviewResolved;
   const categoryReviewReady = reviewSelections.audience && reviewSelections.category && reviewConfirmed;
+  const isReadOnly = isEditing && Boolean(campaign) && !isCampaignEditable(campaign, { categoryReviewRequired });
+  isReadOnlyRef.current = isReadOnly;
+  const hasUnsavedChanges = !isReadOnly && baseline.current !== null && baseline.current !== snapshot;
   const senderEmailError = getSenderEmailError(formData.from_email);
 
   const applyTemplate = (template) => {
@@ -523,6 +528,7 @@ export default function EmailCampaignEdit() {
   };
 
   const openVisualEditor = () => {
+    if (isReadOnly) return;
     if (formData.design_json) setShowVisualEditor(true);
     else if (hasCurrentContent) setContentReplacement({ type: 'blank' });
     // Merely opening a blank builder is a display action. Its first authored
@@ -531,6 +537,7 @@ export default function EmailCampaignEdit() {
   };
 
   const handleTemplateSelect = (templateId) => {
+    if (isReadOnly) return;
     const actualId = templateId === 'none' ? null : templateId;
     if (!actualId) {
       // Unlinking is not a request to discard the campaign's content.
@@ -544,6 +551,10 @@ export default function EmailCampaignEdit() {
   };
 
   const handleSaveCampaign = async ({ replaceCreatedRoute = true, forNavigation = false } = {}) => {
+    if (isReadOnly) {
+      toast.error('This campaign can no longer be edited.');
+      return false;
+    }
     if (saveBusy.current) return false;
     if (!formData.name || !formData.subject) {
       toast.error('Name and subject are required');
@@ -607,7 +618,10 @@ export default function EmailCampaignEdit() {
       });
 
       if (!response.ok) {
-        const error = await response.json();
+        const error = await response.json().catch(() => ({}));
+        if (response.status === 409 && isEditing) {
+          queryClient.invalidateQueries({ queryKey: ['email-campaign', id] });
+        }
         throw new Error(error.error || 'Failed to save campaign');
       }
 
@@ -641,6 +655,7 @@ export default function EmailCampaignEdit() {
       toast.success(isEditing ? 'Campaign updated' : 'Campaign created');
       queryClient.invalidateQueries({ queryKey: ['email-campaigns'] });
       if (isEditing) {
+        queryClient.setQueryData(['email-campaign', id], (prev) => (prev ? { ...prev, ...result } : result));
         queryClient.invalidateQueries({ queryKey: ['email-campaign', id] });
       }
       
@@ -727,10 +742,18 @@ export default function EmailCampaignEdit() {
   };
 
   const handleOpenSendConfirm = async () => {
-    if (!isEditing || !id) return;
+    if (!isEditing || !id || isReadOnly || saving || sending) return;
     if (senderEmailError) {
       toast.error(senderEmailError);
       return;
+    }
+    if (saveBusy.current || (baseline.current !== null && baseline.current !== latestSnapshot.current)) {
+      const saved = await handleSaveCampaign({ replaceCreatedRoute: false });
+      if (!saved) return;
+      if (baseline.current !== null && baseline.current !== latestSnapshot.current) {
+        toast.error('Please save your changes before sending.');
+        return;
+      }
     }
     setShowSendConfirmDialog(true);
     setLoadingServerCount(true);
@@ -765,6 +788,14 @@ export default function EmailCampaignEdit() {
   };
 
   const handleSendCampaign = async () => {
+    if (isReadOnly || !isCampaignSendableStatus(campaign)) {
+      toast.error('This campaign can no longer be sent from the editor.');
+      return;
+    }
+    if (saveBusy.current || (baseline.current !== null && baseline.current !== latestSnapshot.current)) {
+      toast.error('Please save your changes before sending.');
+      return;
+    }
     if (JSON.stringify(formData.event_survey_context) !== JSON.stringify(campaign?.event_survey_context || null)) {
       toast.error('Save the campaign event survey settings before sending.');
       return;
@@ -808,9 +839,10 @@ export default function EmailCampaignEdit() {
         dispatchCampaignSendFeedback(result, toast);
       }
 
+      baseline.current = latestSnapshot.current;
       queryClient.invalidateQueries({ queryKey: ['email-campaigns'] });
       queryClient.invalidateQueries({ queryKey: ['email-campaign', id] });
-      navigate('/CommunicationsManagement');
+      leaveGuard.withoutBlocking(() => navigate('/CommunicationsManagement'));
     } catch (error) {
       toast.error(error.message);
     } finally {
@@ -820,6 +852,8 @@ export default function EmailCampaignEdit() {
 
   const hasAudienceSelected = selectedAudienceIds.length > 0;
   const canSendCampaign = isEditing && 
+    !isReadOnly &&
+    isCampaignSendableStatus(campaign) &&
     formData.subject && 
     formData.html_content && 
     !senderEmailError &&
@@ -885,7 +919,7 @@ export default function EmailCampaignEdit() {
           </Button>
           <Button
             onClick={handleSaveCampaign}
-            disabled={saving}
+            disabled={saving || isReadOnly}
             data-testid="button-save-campaign"
           >
             {saving ? (
@@ -903,7 +937,7 @@ export default function EmailCampaignEdit() {
           {isEditing && (
             <Button
               onClick={handleOpenSendConfirm}
-              disabled={!canSendCampaign || sending}
+              disabled={!canSendCampaign || sending || saving}
               className="bg-gradient-to-r from-green-600 to-emerald-600 hover:from-green-700 hover:to-emerald-700"
               data-testid="button-send-campaign"
             >
@@ -924,6 +958,16 @@ export default function EmailCampaignEdit() {
       </div>
 
       <div className="space-y-6">
+        {isReadOnly && (
+          <Alert className="border-amber-300 bg-amber-50 dark:border-amber-800 dark:bg-amber-950/40" data-testid="alert-campaign-read-only">
+            <AlertTriangle className="h-4 w-4 text-amber-600 dark:text-amber-400" />
+            <AlertDescription>
+              {campaign?.archived_at
+                ? 'This campaign is archived and cannot be edited or sent. Restore it from Communications Management to make changes.'
+                : `This campaign is currently ${campaign?.status} and can no longer be edited or sent from the editor.`}
+            </AlertDescription>
+          </Alert>
+        )}
         {categoryReviewRequired && (
           <Alert className="border-warning/50 bg-warning/5" data-testid="alert-category-review-required">
             <AlertTriangle className="h-4 w-4 text-warning" />
@@ -952,6 +996,7 @@ export default function EmailCampaignEdit() {
             </AlertDescription>
           </Alert>
         )}
+        <fieldset disabled={isReadOnly} className={cn("space-y-6", isReadOnly && "opacity-75")}>
         <Card>
           <CardHeader className="pb-4">
             <CardTitle className="flex items-center gap-2 text-lg">
@@ -1636,6 +1681,7 @@ export default function EmailCampaignEdit() {
             </div>
           </CardContent>
         </Card>
+        </fieldset>
       </div>
 
       <Dialog open={showSendConfirmDialog} onOpenChange={setShowSendConfirmDialog}>
@@ -1733,7 +1779,7 @@ export default function EmailCampaignEdit() {
             </Button>
             <Button
               onClick={handleSendCampaign}
-              disabled={sending || loadingServerCount || serverRecipientCount === 0 || serverRecipientCount === null || recipientCountMismatch || formData.is_test_mode !== (campaign?.is_test_mode || false)}
+              disabled={sending || saving || isReadOnly || hasUnsavedChanges || loadingServerCount || serverRecipientCount === 0 || serverRecipientCount === null || recipientCountMismatch || formData.is_test_mode !== (campaign?.is_test_mode || false)}
               className="bg-gradient-to-r from-green-600 to-emerald-600 hover:from-green-700 hover:to-emerald-700"
               data-testid="button-confirm-send"
             >

@@ -314,11 +314,17 @@ export default async function handler(req, res) {
       }
     }
 
-    const result = await updateCampaign(id, updates, tenantId);
+    const allowedStatuses = confirmsCategoryReview
+      ? ['draft', 'scheduled', 'paused']
+      : ['draft', 'scheduled'];
+    const result = await updateCampaign(id, updates, tenantId, { allowedStatuses });
 
     if (!result.success) {
-      return res.status(result.statusCode || (result.code === 'AUDIENCE_LIST_REPLACEMENT_REQUIRED' ? 400 : 500))
-        .json({ error: result.error, code: result.code });
+      return res.status(
+        result.statusCode
+          || (result.code === 'CAMPAIGN_STATE_CONFLICT' ? 409
+            : result.code === 'AUDIENCE_LIST_REPLACEMENT_REQUIRED' ? 400 : 500)
+      ).json({ error: result.error, code: result.code });
     }
 
     if (confirmsCategoryReview) {
