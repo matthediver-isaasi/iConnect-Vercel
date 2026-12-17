@@ -6,7 +6,18 @@ import {
   canonicalMemberPair,
   projectConnectionStatusForViewer,
   isConnectionUnreadForViewer,
+  CONNECTION_CHAT_PRIVACY_NOTICE,
 } from './memberGroupConnections.js';
+import {
+  ENCRYPTED_PREFIX,
+  encryptConnectionText,
+  decryptConnectionText,
+  isEncryptedConnectionText,
+} from './connectionMessageCrypto.js';
+
+if (!process.env.SESSION_SECRET || process.env.SESSION_SECRET.length < 16) {
+  process.env.SESSION_SECRET = 'test-session-secret-for-connection-chat-unit-tests';
+}
 
 const TENANT_ID = '11111111-1111-4111-8111-111111111111';
 const GROUP_ID = '22222222-2222-4222-8222-222222222222';
@@ -167,7 +178,7 @@ function buildTables() {
   };
 }
 
-function callAs(db, memberRow, method, { query = {}, body = {}, now = '2027-01-10T10:00:00Z' } = {}) {
+function callAs(db, memberRow, method, { query = {}, body = {}, now = '2027-01-10T10:00:00Z', sessionOverrides = {} } = {}) {
   const res = createMockRes();
   return handler(
     { method, query, body },
@@ -175,7 +186,7 @@ function callAs(db, memberRow, method, { query = {}, body = {}, now = '2027-01-1
     {
       db,
       now: () => now,
-      readSession: async () => ({ data: { tenantId: TENANT_ID, authMethod: 'bearer' } }),
+      readSession: async () => ({ data: { tenantId: TENANT_ID, authMethod: 'bearer', ...sessionOverrides } }),
       readMember: async () => ({ ...memberRow, member_excluded_features: [] }),
       readUser: async () => null,
     },
@@ -372,4 +383,127 @@ test('detail and members degrade gracefully (connectionsV1: false) when migratio
   const members = await callAs(db, alice, 'GET', { query: { action: 'members', groupId: GROUP_ID } });
   assert.equal(members.statusCode, 200);
   assert.equal(members.body.data.connectionsV1, false);
+});
+
+test('1-to-1 messages and previews are stored encrypted (AES-256-GCM), decrypted for participants, and include privacyNotice', async () => {
+  const tables = buildTables();
+  const db = createFakeDb(tables);
+  const [alice, bob] = tables.member;
+
+  const req = await callAs(db, alice, 'POST', {
+    body: { action: 'request-connection', groupId: GROUP_ID, targetMemberId: MEMBER_B },
+  });
+  const connId = req.body.data.connectionId;
+  await callAs(db, bob, 'POST', {
+    body: { action: 'respond-connection', groupId: GROUP_ID, connectionId: connId, decision: 'accept' },
+  });
+
+  const secretText = 'Confidential coffee catch-up at 3pm';
+  const send = await callAs(db, alice, 'POST', {
+    body: { action: 'send-connection-message', groupId: GROUP_ID, connectionId: connId, content: secretText },
+  });
+  assert.equal(send.statusCode, 200);
+  assert.equal(send.body.data.message.content, secretText);
+
+  // Stored database rows must NOT contain plaintext!
+  const storedMsg = tables.member_group_connection_message[0];
+  const storedConn = tables.member_group_connection[0];
+  assert.equal(isEncryptedConnectionText(storedMsg.content), true);
+  assert.ok(storedMsg.content.startsWith(ENCRYPTED_PREFIX));
+  assert.equal(storedMsg.content.includes(secretText), false);
+  assert.equal(isEncryptedConnectionText(storedConn.last_message_preview), true);
+  assert.equal(storedConn.last_message_preview.includes(secretText), false);
+
+  // Reading back via API decrypts cleanly and returns privacyNotice
+  const bobConns = await callAs(db, bob, 'GET', { query: { action: 'connections', groupId: GROUP_ID } });
+  assert.equal(bobConns.statusCode, 200);
+  assert.equal(bobConns.body.data.records[0].lastMessagePreview, secretText);
+
+  const bobMsgs = await callAs(db, bob, 'GET', {
+    query: { action: 'connection-messages', groupId: GROUP_ID, connectionId: connId },
+  });
+  assert.equal(bobMsgs.statusCode, 200);
+  assert.equal(bobMsgs.body.data.privacyNotice, CONNECTION_CHAT_PRIVACY_NOTICE);
+  assert.equal(bobMsgs.body.data.records[0].content, secretText);
+
+  // Legacy plaintext rows remain readable without migration
+  tables.member_group_connection_message.push({
+    id: '99999999-9999-4999-8999-000000000999',
+    tenant_id: TENANT_ID,
+    group_id: GROUP_ID,
+    connection_id: connId,
+    sender_member_id: MEMBER_B,
+    content: 'Legacy unencrypted reply',
+    created_at: '2027-01-10T10:05:00Z',
+  });
+  const afterLegacy = await callAs(db, alice, 'GET', {
+    query: { action: 'connection-messages', groupId: GROUP_ID, connectionId: connId },
+  });
+  assert.equal(afterLegacy.statusCode, 200);
+  assert.equal(afterLegacy.body.data.records[1].content, 'Legacy unencrypted reply');
+});
+
+test('connection message ciphertext is AAD-bound to its connection and supports key rotation', () => {
+  const ctxA = { tenantId: TENANT_ID, groupId: GROUP_ID, connectionId: 'conn-a', field: 'content' };
+  const ctxB = { tenantId: TENANT_ID, groupId: GROUP_ID, connectionId: 'conn-b', field: 'content' };
+  const ct = encryptConnectionText('Hello A', ctxA, 'old-secret-key-1234567890');
+
+  assert.equal(decryptConnectionText(ct, ctxA, 'old-secret-key-1234567890'), 'Hello A');
+  assert.throws(() => decryptConnectionText(ct, ctxB, 'old-secret-key-1234567890'));
+
+  // Key rotation via CONNECTION_CHAT_ENCRYPTION_KEY_PREVIOUS
+  const prevKey = process.env.CONNECTION_CHAT_ENCRYPTION_KEY;
+  const prevOldKey = process.env.CONNECTION_CHAT_ENCRYPTION_KEY_PREVIOUS;
+  try {
+    process.env.CONNECTION_CHAT_ENCRYPTION_KEY = 'new-secret-key-9876543210';
+    process.env.CONNECTION_CHAT_ENCRYPTION_KEY_PREVIOUS = 'old-secret-key-1234567890';
+    assert.equal(decryptConnectionText(ct, ctxA), 'Hello A');
+  } finally {
+    if (prevKey === undefined) delete process.env.CONNECTION_CHAT_ENCRYPTION_KEY;
+    else process.env.CONNECTION_CHAT_ENCRYPTION_KEY = prevKey;
+    if (prevOldKey === undefined) delete process.env.CONNECTION_CHAT_ENCRYPTION_KEY_PREVIOUS;
+    else process.env.CONNECTION_CHAT_ENCRYPTION_KEY_PREVIOUS = prevOldKey;
+  }
+});
+
+test('masquerading staff sessions are blocked from reading or sending 1-to-1 connection chats', async () => {
+  const tables = buildTables();
+  const db = createFakeDb(tables);
+  const [alice, bob] = tables.member;
+
+  const req = await callAs(db, alice, 'POST', {
+    body: { action: 'request-connection', groupId: GROUP_ID, targetMemberId: MEMBER_B },
+  });
+  const connId = req.body.data.connectionId;
+  await callAs(db, bob, 'POST', {
+    body: { action: 'respond-connection', groupId: GROUP_ID, connectionId: connId, decision: 'accept' },
+  });
+  await callAs(db, alice, 'POST', {
+    body: { action: 'send-connection-message', groupId: GROUP_ID, connectionId: connId, content: 'Private note' },
+  });
+
+  const masq = { isMasquerading: true, masqueradeAdminSessionId: 'admin-sess-1' };
+
+  // Detail hides counts/locks connections while masquerading
+  const detail = await callAs(db, alice, 'GET', { query: { action: 'detail', groupId: GROUP_ID }, sessionOverrides: masq });
+  assert.equal(detail.statusCode, 200);
+  assert.equal(detail.body.data.sections.connections.locked, true);
+  assert.equal(detail.body.data.sections.connections.connectedCount, 0);
+  assert.equal(detail.body.data.sections.connections.unreadConversationCount, 0);
+
+  // Direct list/read/send actions return 403
+  const listConns = await callAs(db, alice, 'GET', { query: { action: 'connections', groupId: GROUP_ID }, sessionOverrides: masq });
+  assert.equal(listConns.statusCode, 403);
+
+  const listMsgs = await callAs(db, alice, 'GET', {
+    query: { action: 'connection-messages', groupId: GROUP_ID, connectionId: connId },
+    sessionOverrides: masq,
+  });
+  assert.equal(listMsgs.statusCode, 403);
+
+  const sendMsg = await callAs(db, alice, 'POST', {
+    body: { action: 'send-connection-message', groupId: GROUP_ID, connectionId: connId, content: 'Snooping' },
+    sessionOverrides: masq,
+  });
+  assert.equal(sendMsg.statusCode, 403);
 });

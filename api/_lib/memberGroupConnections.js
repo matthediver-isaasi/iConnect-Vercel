@@ -3,11 +3,18 @@ import {
   memberGroupsError,
   memberGroupsUnavailable,
 } from './mobileMemberGroupsAccess.js';
+import {
+  encryptConnectionText,
+  decryptConnectionText,
+} from './connectionMessageCrypto.js';
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const DELETED_EMAIL_RE = /^deleted_.*@deleted\.local$/i;
-const MAX_MESSAGE_LENGTH = 5000;
+const MAX_MESSAGE_LENGTH = 3500;
+const MAX_STORED_CIPHERTEXT_LENGTH = 5000;
 const PREVIEW_LENGTH = 160;
+export const CONNECTION_CHAT_PRIVACY_NOTICE =
+  'Messages are private between you and this member and are encrypted in storage. Please avoid sharing sensitive personal or financial information.';
 
 export function isMissingConnectionsRelationError(error) {
   if (!error) return false;
@@ -248,6 +255,13 @@ async function assertTargetIsActiveGroupMember(db, tenantId, groupId, targetMemb
 }
 
 function assertJoinedMemberViewer(viewer, isJoined) {
+  if (viewer?.isMasquerading) {
+    throw memberGroupsError(
+      403,
+      'Private member connections and messages are not accessible while masquerading.',
+      MEMBER_GROUPS_ERROR_CODES.ACTION_FORBIDDEN,
+    );
+  }
   if (!viewer?.memberId || !isJoined) {
     throw memberGroupsError(
       403,
@@ -262,7 +276,7 @@ function assertJoinedMemberViewer(viewer, isJoined) {
  * Degrades cleanly (connectionsV1: false) when the migration is not yet installed.
  */
 export async function loadGroupConnectionsSummary(db, viewer, group, isJoined, nowMs) {
-  if (!viewer?.memberId || !isJoined) {
+  if (viewer?.isMasquerading || !viewer?.memberId || !isJoined) {
     // Still probe table existence so connectionsV1 accurately reflects backend readiness.
     const probe = await db
       .from('member_group_connection')
@@ -331,7 +345,7 @@ export async function loadGroupConnectionsSummary(db, viewer, group, isJoined, n
  * Returns `{ connectionsV1, statusByMemberId: Map<memberId, { connectionStatus, connectionId }> }`.
  */
 export async function loadGroupMemberConnectionMap(db, viewer, groupId, isJoined) {
-  if (!viewer?.memberId || !isJoined) {
+  if (viewer?.isMasquerading || !viewer?.memberId || !isJoined) {
     const probe = await db
       .from('member_group_connection')
       .select('id')
@@ -417,11 +431,24 @@ export async function listGroupConnections(db, viewer, group, isJoined, paginati
       const otherId = r.member_a_id === viewer.memberId ? r.member_b_id : r.member_a_id;
       const otherMember = summaries.get(otherId);
       if (!otherMember) return null;
+      let decryptedPreview = null;
+      if (r.last_message_preview) {
+        try {
+          decryptedPreview = decryptConnectionText(r.last_message_preview, {
+            tenantId: viewer.tenantId,
+            groupId: group.id,
+            connectionId: r.id,
+            field: 'preview',
+          });
+        } catch (decryptErr) {
+          throw memberGroupsUnavailable(decryptErr);
+        }
+      }
       return {
         id: r.id,
         connectedAt: r.accepted_at || r.updated_at || r.created_at,
         lastMessageAt: r.last_message_at || null,
-        lastMessagePreview: r.last_message_preview || null,
+        lastMessagePreview: decryptedPreview,
         hasUnread: isConnectionUnreadForViewer(r, viewer.memberId),
         otherMember,
       };
@@ -689,21 +716,35 @@ export async function listGroupConnectionMessages(db, viewer, group, isJoined, q
   const start = (pagination.page - 1) * pagination.pageSize;
   const slice = allMessages.slice(start, start + pagination.pageSize);
 
-  const records = slice.map((m) => ({
-    id: m.id,
-    connectionId: m.connection_id,
-    senderMemberId: m.sender_member_id,
-    isMine: m.sender_member_id === viewer.memberId,
-    senderDisplayName: summaries.get(m.sender_member_id)?.displayName || 'Member',
-    content: m.content,
-    createdAt: m.created_at,
-  }));
+  const records = slice.map((m) => {
+    let plaintextContent;
+    try {
+      plaintextContent = decryptConnectionText(m.content, {
+        tenantId: viewer.tenantId,
+        groupId: group.id,
+        connectionId: conn.id,
+        field: 'content',
+      });
+    } catch (decryptErr) {
+      throw memberGroupsUnavailable(decryptErr);
+    }
+    return {
+      id: m.id,
+      connectionId: m.connection_id,
+      senderMemberId: m.sender_member_id,
+      isMine: m.sender_member_id === viewer.memberId,
+      senderDisplayName: summaries.get(m.sender_member_id)?.displayName || 'Member',
+      content: plaintextContent,
+      createdAt: m.created_at,
+    };
+  });
 
   return {
     memberGroupsV1: true,
     connectionsV1: true,
     serverTime: nowIso,
     groupId: group.id,
+    privacyNotice: CONNECTION_CHAT_PRIVACY_NOTICE,
     connection: {
       id: conn.id,
       connectedAt: conn.accepted_at || conn.created_at,
@@ -753,6 +794,33 @@ export async function sendGroupConnectionMessage(db, viewer, group, isJoined, bo
   const otherId = conn.member_a_id === viewer.memberId ? conn.member_b_id : conn.member_a_id;
   await assertTargetIsActiveGroupMember(db, viewer.tenantId, group.id, otherId, nowMs);
 
+  let encryptedContent;
+  let encryptedPreview;
+  try {
+    encryptedContent = encryptConnectionText(rawContent, {
+      tenantId: viewer.tenantId,
+      groupId: group.id,
+      connectionId: conn.id,
+      field: 'content',
+    });
+    encryptedPreview = encryptConnectionText(buildPreview(rawContent), {
+      tenantId: viewer.tenantId,
+      groupId: group.id,
+      connectionId: conn.id,
+      field: 'preview',
+    });
+  } catch (encryptErr) {
+    throw memberGroupsUnavailable(encryptErr);
+  }
+
+  if (encryptedContent.length > MAX_STORED_CIPHERTEXT_LENGTH) {
+    throw memberGroupsError(
+      400,
+      'Message is too long to send. Please shorten it and try again.',
+      MEMBER_GROUPS_ERROR_CODES.INVALID_REQUEST,
+    );
+  }
+
   const { data: created, error: insertErr } = await db
     .from('member_group_connection_message')
     .insert({
@@ -760,7 +828,7 @@ export async function sendGroupConnectionMessage(db, viewer, group, isJoined, bo
       group_id: group.id,
       connection_id: conn.id,
       sender_member_id: viewer.memberId,
-      content: rawContent,
+      content: encryptedContent,
       created_at: nowIso,
     })
     .select('id,connection_id,sender_member_id,content,created_at')
@@ -772,7 +840,7 @@ export async function sendGroupConnectionMessage(db, viewer, group, isJoined, bo
     .from('member_group_connection')
     .update({
       last_message_at: created.created_at || nowIso,
-      last_message_preview: buildPreview(rawContent),
+      last_message_preview: encryptedPreview,
       [readCol]: created.created_at || nowIso,
       updated_at: nowIso,
     })
@@ -792,7 +860,7 @@ export async function sendGroupConnectionMessage(db, viewer, group, isJoined, bo
       senderMemberId: created.sender_member_id,
       isMine: true,
       senderDisplayName,
-      content: created.content,
+      content: rawContent,
       createdAt: created.created_at || nowIso,
     },
   };

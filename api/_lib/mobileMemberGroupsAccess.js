@@ -189,6 +189,11 @@ export async function resolveMemberGroupsViewer(req, {
       firstName: member.first_name || '',
       lastName: member.last_name || '',
       isTenantUser: false,
+      isMasquerading: Boolean(
+        session.data.isMasquerading
+        || session.data.isPlatformImpersonation
+        || session.data.masqueradeAdminSessionId,
+      ),
       exclusions,
       canCreateForumThread: !isResourceExcluded(exclusions, 'forum.threads.create'),
       canReplyForumThread: !isResourceExcluded(exclusions, 'forum.threads.reply'),
@@ -215,6 +220,11 @@ export async function resolveMemberGroupsViewer(req, {
     firstName: user.first_name || linkedMember?.first_name || '',
     lastName: user.last_name || linkedMember?.last_name || '',
     isTenantUser: true,
+    isMasquerading: Boolean(
+      session.data.isMasquerading
+      || session.data.isPlatformImpersonation
+      || session.data.masqueradeAdminSessionId,
+    ),
     exclusions: [],
     canCreateForumThread: Boolean(linkedMember),
     canReplyForumThread: Boolean(linkedMember),

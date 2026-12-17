@@ -178,6 +178,8 @@ export type ListConnectionMessagesResponse = {
   connectionsV1: true;
   serverTime: string;
   groupId: string;
+  /** Calm, server-supplied privacy notice to render at the top of the 1-to-1 thread. */
+  privacyNotice?: string;
   connection: {
     id: string;
     connectedAt: string;
@@ -187,6 +189,8 @@ export type ListConnectionMessagesResponse = {
   pagination: Pagination;
 };
 ```
+
+> **Privacy & storage note:** Message bodies (`content`) and conversation previews (`last_message_preview`) are encrypted at rest at the application layer (AES-256-GCM) before storage in Postgres, and staff masquerading/impersonation sessions are blocked from reading or sending 1-to-1 connection messages. Render `privacyNotice` calmly at the top of the conversation screen (non-intrusive muted info banner).
 
 ---
 
@@ -257,7 +261,7 @@ Content-Type: application/json
 }
 ```
 
-- `content`: trimmed plain text, 1–5000 characters.
+- `content`: trimmed plain text, 1–3500 characters (encrypted at rest before storage).
 - Response (`200 OK`) returns `data.message` (`GroupConnectionMessage`) so the client can append it immediately.
 
 ---
