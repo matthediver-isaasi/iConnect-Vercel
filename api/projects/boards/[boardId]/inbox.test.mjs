@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createProjectInboxHandler } from './inbox.js';
+import { createProjectInboxHandler } from '../../../_routes/projects/boards/[boardId]/inbox.js';
 const boardId='10000000-0000-0000-0000-000000000001';
 const id='20000000-0000-0000-0000-000000000001';
 function fixture({member=true,session=true,error=null,card=true,mentionPages=[[]]}={}) {

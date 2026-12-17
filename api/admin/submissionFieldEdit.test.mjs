@@ -7,7 +7,7 @@ import {
   effectiveSubmissionFieldEdit,
   normalizeSubmissionFieldIds,
   validateSubmissionFieldEditCandidates,
-} from './submissionFieldEdit.js';
+} from './_submissionFieldEdit.js';
 import { validateFormNotListedText } from '../../shared/formNotListedChoice.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));

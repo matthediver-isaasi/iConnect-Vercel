@@ -99,3 +99,22 @@ for (const entity of ["Event", "ComplexEvent"]) {
     assert.notEqual(collection?.handler, record?.handler);
   });
 }
+
+test("consolidated awards and projects routers resolve collection, static, and nested paths in development", async () => {
+  const awardsRoot = await findHandler("/api/awards");
+  const awardsRounds = await findHandler("/api/awards/rounds");
+  assert.equal(typeof awardsRoot?.handler, "function");
+  assert.deepEqual(awardsRoot?.params, {});
+  assert.equal(awardsRounds?.handler, awardsRoot?.handler);
+  assert.deepEqual(awardsRounds?.params, { __awardsPath: "rounds" });
+
+  const boards = await findHandler("/api/projects/boards");
+  const confirm = await findHandler("/api/projects/cards/c-1/attachments/confirm");
+  const convert = await findHandler("/api/projects/cards/c-1/checklists/cl-1/items/it-1/convert");
+  assert.equal(typeof boards?.handler, "function");
+  assert.deepEqual(boards?.params, { __projectsPath: "boards" });
+  assert.equal(confirm?.handler, boards?.handler);
+  assert.deepEqual(confirm?.params, { __projectsPath: "cards/c-1/attachments/confirm" });
+  assert.equal(convert?.handler, boards?.handler);
+  assert.deepEqual(convert?.params, { __projectsPath: "cards/c-1/checklists/cl-1/items/it-1/convert" });
+});

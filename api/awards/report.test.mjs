@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 process.env.ROLE_ACCESS_OVERLAY_SKIP_PRIME='1';
 const {__setRoleAccessOverlayForTests}=await import('../_lib/roleVisibility.js');
 __setRoleAccessOverlayForTests([]);
-const {default:handler}=await import('./report.js');
+const {default:handler}=await import('../_routes/awards/report.js');
 const tenant='11111111-1111-4111-8111-111111111111',round='22222222-2222-4222-8222-222222222222';
 const evidence={
   round:{id:round,name:'Final',required_judges:1,require_all:false},

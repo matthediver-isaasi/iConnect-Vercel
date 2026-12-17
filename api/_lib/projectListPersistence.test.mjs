@@ -34,8 +34,8 @@ async function load(file) {
   mod._compile(out.outputFiles[0].text, mod.filename);
   return mod.exports.default;
 }
-const reorder = await load('api/projects/boards/[boardId]/lists.js');
-const update = await load('api/projects/lists/[listId].js');
+const reorder = await load('api/_routes/projects/boards/[boardId]/lists.js');
+const update = await load('api/_routes/projects/lists/[listId].js');
 async function request(handler, body) {
   const res = { statusCode: 200, setHeader() {}, status(code) { this.statusCode = code; return this; }, json(value) { this.body = value; return this; } };
   await handler({ method: 'PATCH', headers: {}, query: { boardId: 'board', listId: 'list' }, body }, res);

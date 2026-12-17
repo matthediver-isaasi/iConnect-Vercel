@@ -8,6 +8,7 @@ api/**/*.fixture.*
 api/**/*.scenarios.*
 api/**/*.md
 api/public/formSubmissionCompatibility.helpers.mjs
+api/public/directory-schema-contract.mjs
 
 # Private NMC import workbooks, uploads, and recovery evidence.
 /attached_assets/

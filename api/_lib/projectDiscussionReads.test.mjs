@@ -12,8 +12,8 @@ globalThis.__discussionReads = {
   },
 };
 const output = await build({
-  stdin: { contents: `export {default as detail} from './api/projects/cards/[cardId].js';
-    export {default as comments} from './api/projects/cards/[cardId]/comments.js';`, resolveDir: process.cwd() },
+  stdin: { contents: `export {default as detail} from './api/_routes/projects/cards/[cardId].js';
+    export {default as comments} from './api/_routes/projects/cards/[cardId]/comments.js';`, resolveDir: process.cwd() },
   bundle: true, write: false, format: 'cjs', platform: 'node', packages: 'external', logLevel: 'silent',
   plugins: [{ name: 'discussion-reads', setup(b) {
     b.onLoad({ filter: /\/_lib\/database\.js$/ }, () => ({ contents: 'export const supabase = {from(...a){return globalThis.__discussionReads.db.from(...a)},rpc(...a){return globalThis.__discussionReads.db.rpc(...a)}};' }));

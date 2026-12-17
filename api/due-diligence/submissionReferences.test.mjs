@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {
   getDueDiligenceReferenceProjection,
   resolveDueDiligenceSubmissionReferences,
-} from './submissionReferences.js';
+} from './_submissionReferences.js';
 
 function createDb(rowsByTable, calls) {
   return {

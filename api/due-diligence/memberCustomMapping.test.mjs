@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { prepareMemberCustomPreferenceValue } from './memberCustomMapping.js';
+import { prepareMemberCustomPreferenceValue } from './_memberCustomMapping.js';
 
 const ceoField = { id: 'ceo-field', field_type: 'boolean' };
 

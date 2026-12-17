@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createBoardMembersHandler } from './members.js';
+import { createBoardMembersHandler } from '../../../_routes/projects/boards/[boardId]/members.js';
 
 function fixture({ role = 'owner', boardTenant = 'tenant', error, data = { id: 'membership' }, authenticated = true } = {}) {
   const calls = [];

@@ -10,7 +10,7 @@ import { validateRepeatableRowSubmission } from '../_lib/formRepeatableRowValida
 import { computeAuthoritativeHiddenFieldIds } from '../_lib/formFieldVisibility.js';
 import { rulesUseLmicOperators } from '../_lib/formLmicConditions.js';
 import { loadTenantLmicCodes } from '../_lib/tenantLmicCodes.js';
-import { effectiveReviewSubmissionValues } from './reviewSubmissionValues.js';
+import { effectiveReviewSubmissionValues } from './_reviewSubmissionValues.js';
 import { validateFutureDateFields } from '../../shared/formFutureDates.js';
 
 export default async function handler(req, res) {

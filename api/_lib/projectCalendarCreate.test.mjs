@@ -29,7 +29,7 @@ globalThis.__calendarCreateDb = { from(table) {
 } };
 globalThis.__calendarCreateGuard = () => guardAllowed;
 const output = await build({
-  entryPoints: ['api/projects/cards.js'], bundle: true, write: false,
+  entryPoints: ['api/_routes/projects/cards.js'], bundle: true, write: false,
   platform: 'node', format: 'cjs', packages: 'external', logLevel: 'silent',
   plugins: [{ name: 'calendar-create-isolation', setup(b) {
     b.onLoad({ filter: /\/_lib\/database\.js$/ }, () => ({ contents: 'export const supabase=globalThis.__calendarCreateDb;' }));

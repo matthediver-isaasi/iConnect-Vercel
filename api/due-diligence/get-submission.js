@@ -5,7 +5,7 @@ import {
   attachDueDiligenceReferences,
   getDueDiligenceReferenceProjection,
   resolveDueDiligenceSubmissionReferences,
-} from './submissionReferences.js';
+} from './_submissionReferences.js';
 
 export default async function handler(req, res) {
   if (req.method !== 'GET') {

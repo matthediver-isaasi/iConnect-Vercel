@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 process.env.ROLE_ACCESS_OVERLAY_SKIP_PRIME = '1';
 const { __setRoleAccessOverlayForTests } = await import('../_lib/roleVisibility.js');
 __setRoleAccessOverlayForTests([]);
-const { default: handler } = await import('./index.js');
+const { default: handler } = await import('../_routes/awards/index.js');
 const tenant = '11111111-1111-4111-8111-111111111111';
 const actor = '22222222-2222-4222-8222-222222222222';
 const award = '33333333-3333-4333-8333-333333333333';

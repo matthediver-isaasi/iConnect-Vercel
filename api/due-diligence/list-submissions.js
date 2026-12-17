@@ -6,7 +6,7 @@ import {
   attachDueDiligenceReferences,
   getDueDiligenceReferenceProjection,
   resolveDueDiligenceSubmissionReferences,
-} from './submissionReferences.js';
+} from './_submissionReferences.js';
 
 const DEFAULT_LIMIT = 50;
 const MAX_LIMIT = 200;

@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 import test from 'node:test';
-import { effectiveReviewSubmissionValues } from './reviewSubmissionValues.js';
+import { effectiveReviewSubmissionValues } from './_reviewSubmissionValues.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const read = (file) => readFileSync(path.join(here, file), 'utf8');

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 process.env.ROLE_ACCESS_OVERLAY_SKIP_PRIME='1';
 const {__setRoleAccessOverlayForTests}=await import('../_lib/roleVisibility.js');
 __setRoleAccessOverlayForTests([]);
-const {default:handler}=await import('./assessment-history.js');
+const {default:handler}=await import('../_routes/awards/assessment-history.js');
 const id=n=>`00000000-0000-4000-8000-${String(n).padStart(12,'0')}`;
 function fixture(excluded_features=[]){
   const calls=[];

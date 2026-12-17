@@ -51,9 +51,9 @@ async function bundleHandler(entryPoint, name) {
   return mod.exports.default;
 }
 
-const checklistsHandler = await bundleHandler('api/projects/cards/[cardId]/checklists.js', 'checklists-handler');
-const itemsHandler = await bundleHandler('api/projects/cards/[cardId]/checklists/[checklistId]/items.js', 'items-handler');
-const convertHandler = await bundleHandler('api/projects/cards/[cardId]/checklists/[checklistId]/items/[itemId]/convert.js', 'convert-handler');
+const checklistsHandler = await bundleHandler('api/_routes/projects/cards/[cardId]/checklists.js', 'checklists-handler');
+const itemsHandler = await bundleHandler('api/_routes/projects/cards/[cardId]/checklists/[checklistId]/items.js', 'items-handler');
+const convertHandler = await bundleHandler('api/_routes/projects/cards/[cardId]/checklists/[checklistId]/items/[itemId]/convert.js', 'convert-handler');
 
 function createStore(initial = {}) {
   let seq = 1;

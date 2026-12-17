@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { classifyEmptyMappingSource, isEmptyMappingAnswer, summarizeMappingResults } from './mappingEmptySource.js';
+import { classifyEmptyMappingSource, isEmptyMappingAnswer, summarizeMappingResults } from './_mappingEmptySource.js';
 
 const mapping = { source_field_id: 'source', target_type: 'core', target_field: 'name' };
 const context = (field = {}, extra = {}) => ({

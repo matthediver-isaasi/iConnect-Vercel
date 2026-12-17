@@ -2,7 +2,7 @@ import { createClient } from '@supabase/supabase-js';
 import { getTenantContext } from '../_lib/tenantContext.js';
 import { createFormRelationshipService, FormRelationshipError } from '../_lib/formRelationshipOptions.js';
 import { isResourceExcluded } from '../_lib/roleVisibility.js';
-import { validateSubmissionFieldEditCandidates } from './submissionFieldEdit.js';
+import { validateSubmissionFieldEditCandidates } from './_submissionFieldEdit.js';
 import { rulesUseLmicOperators } from '../_lib/formLmicConditions.js';
 import { loadTenantLmicCodes } from '../_lib/tenantLmicCodes.js';
 

@@ -12,8 +12,8 @@ globalThis.__coverUploadTest = {
 };
 const handlers = {};
 for (const [name, file] of Object.entries({
-  prepare: 'api/projects/cards/[cardId]/attachments.js',
-  confirm: 'api/projects/cards/[cardId]/attachments/confirm.js',
+  prepare: 'api/_routes/projects/cards/[cardId]/attachments.js',
+  confirm: 'api/_routes/projects/cards/[cardId]/attachments/confirm.js',
 })) {
   const output = await build({
     entryPoints: [file], bundle: true, write: false, format: 'cjs', platform: 'node',

@@ -6,7 +6,7 @@ import Module from 'node:module';
 let db;
 globalThis.__boardSummaryDb = () => db;
 const output = await build({
-  entryPoints: ['api/projects/boards/[boardId].js'], bundle: true, write: false,
+  entryPoints: ['api/_routes/projects/boards/[boardId].js'], bundle: true, write: false,
   format: 'cjs', platform: 'node', packages: 'external', logLevel: 'silent',
   plugins: [{ name: 'isolated-board-summary', setup(b) {
     b.onLoad({ filter: /\/_lib\/database\.js$/ }, () => ({ contents: 'export const supabase={from(...a){return globalThis.__boardSummaryDb().from(...a)}};' }));

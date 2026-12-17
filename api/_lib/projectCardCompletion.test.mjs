@@ -25,7 +25,7 @@ globalThis.__completionDb = { from(table) {
 } };
 globalThis.__completionAllowed = () => allowed;
 const output = await build({
-  entryPoints:['api/projects/cards/[cardId].js'], bundle:true, write:false,
+  entryPoints:['api/_routes/projects/cards/[cardId].js'], bundle:true, write:false,
   platform:'node', format:'cjs', packages:'external', logLevel:'silent',
   plugins:[{name:'completion-isolation', setup(b) {
     b.onLoad({filter:/\/_lib\/database\.js$/}, () => ({contents:'export const supabase=globalThis.__completionDb;'}));

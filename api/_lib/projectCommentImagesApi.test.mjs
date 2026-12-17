@@ -12,7 +12,7 @@ globalThis.__projectImagesApi = {
   },
 };
 const result = await build({
-  entryPoints: ['api/projects/cards/[cardId]/comments.js'], bundle: true, write: false,
+  entryPoints: ['api/_routes/projects/cards/[cardId]/comments.js'], bundle: true, write: false,
   format: 'cjs', platform: 'node', packages: 'external', logLevel: 'silent',
   plugins: [{ name: 'comment-images-fixture', setup(b) {
     b.onLoad({ filter: /\/_lib\/database\.js$/ }, () => ({ contents: 'export const supabase = { from(...a){ return globalThis.__projectImagesApi.db.from(...a); }, rpc(...a){ return globalThis.__projectImagesApi.db.rpc(...a); } };' }));

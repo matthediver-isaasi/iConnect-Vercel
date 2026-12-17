@@ -7,7 +7,7 @@ import {
   triggerWorkflows,
   workflowEmailActionResult,
 } from '../_lib/workflows.js';
-import { dispatchFieldMappingWorkflowFanouts } from './fieldMappingWorkflowFanout.js';
+import { dispatchFieldMappingWorkflowFanouts } from './_fieldMappingWorkflowFanout.js';
 
 function createFieldMappingClient(state) {
   return {

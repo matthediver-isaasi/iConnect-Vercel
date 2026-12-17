@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createAvailableUsersHandler } from './available-users.js';
+import { createAvailableUsersHandler } from '../../../_routes/projects/boards/[boardId]/available-users.js';
 
 const roleId = '10000000-0000-0000-0000-000000000001';
 function fixture({ permission = 'owner', failure, authenticated = true } = {}) {

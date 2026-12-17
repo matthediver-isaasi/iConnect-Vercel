@@ -6,10 +6,10 @@ import { buildInboxDelivery } from '../_lib/transactionalInbox.js';
 import { getTenantBaseUrl } from '../_lib/campaignService.js';
 import { resolveDdOwnerForSubmission } from '../_lib/ddOwner.js';
 import { buildContractBracketPlaceholders, replaceContractBracketPlaceholders } from '../_lib/contractPlaceholders.js';
-import { prepareMemberCustomPreferenceValue } from './memberCustomMapping.js';
-import { executeAffiliationReviewStage } from './affiliationReviewStage.js';
+import { prepareMemberCustomPreferenceValue } from './_memberCustomMapping.js';
+import { executeAffiliationReviewStage } from './_affiliationReviewStage.js';
 import { resolveStaticTodayToken } from '../_lib/staticValueTokens.js';
-import { classifyEmptyMappingSource, isEmptyMappingAnswer, summarizeMappingResults } from './mappingEmptySource.js';
+import { classifyEmptyMappingSource, isEmptyMappingAnswer, summarizeMappingResults } from './_mappingEmptySource.js';
 import {
   MEMBER_MAPPING_CORE_FIELDS,
   isOrganizationCoreField,
@@ -20,7 +20,7 @@ import {
   applyFieldMappingMutationWithFanout,
   dispatchFieldMappingWorkflowFanouts,
   enqueueFieldMappingWorkflowFanout,
-} from './fieldMappingWorkflowFanout.js';
+} from './_fieldMappingWorkflowFanout.js';
 import { 
   isZohoCrmConnected,
   lookupCountryInZoho,

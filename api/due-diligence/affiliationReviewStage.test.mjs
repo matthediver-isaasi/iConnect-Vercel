@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { executeAffiliationReviewStage } from './affiliationReviewStage.js';
+import { executeAffiliationReviewStage } from './_affiliationReviewStage.js';
 
 function fixture(overrides = {}) {
   const calls = [];

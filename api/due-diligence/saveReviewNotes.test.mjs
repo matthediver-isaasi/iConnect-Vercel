@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
 import { isDeepStrictEqual } from 'node:util';
-import { effectiveReviewSubmissionValues } from './reviewSubmissionValues.js';
+import { effectiveReviewSubmissionValues } from './_reviewSubmissionValues.js';
 import { FormRelationshipError } from '../_lib/formRelationshipOptions.js';
 
 const source = readFileSync(new URL('./save-review.js', import.meta.url), 'utf8');

@@ -27,7 +27,7 @@ globalThis.__moveOrderDb = { from(table) {
   return q;
 } };
 const output=await build({
-  entryPoints:['api/projects/cards/[cardId]/move.js'],bundle:true,write:false,
+  entryPoints:['api/_routes/projects/cards/[cardId]/move.js'],bundle:true,write:false,
   format:'cjs',platform:'node',packages:'external',logLevel:'silent',
   plugins:[{name:'move-order',setup(b){
     b.onLoad({filter:/\/_lib\/database\.js$/},()=>({contents:'export const supabase=globalThis.__moveOrderDb;'}));
