@@ -21,6 +21,12 @@ import {
   listMobileGroupForumPosts,
   createMobileGroupForumThread,
   replyMobileGroupForumThread,
+  listMobileGroupConnectionRequests,
+  listMobileGroupConnections,
+  listMobileGroupConnectionMessages,
+  requestMobileGroupConnection,
+  respondMobileGroupConnection,
+  sendMobileGroupConnectionMessage,
 } from '../../_lib/mobileMemberGroupsService.js';
 
 export default async function handler(req, res, deps = {}) {
@@ -61,6 +67,12 @@ export default async function handler(req, res, deps = {}) {
         data = await listMobileGroupForumThreads(db, viewer, req.query, now);
       } else if (action === 'forum-posts') {
         data = await listMobileGroupForumPosts(db, viewer, req.query, now, { storageOrigin });
+      } else if (action === 'connection-requests') {
+        data = await listMobileGroupConnectionRequests(db, viewer, req.query, now);
+      } else if (action === 'connections') {
+        data = await listMobileGroupConnections(db, viewer, req.query, now);
+      } else if (action === 'connection-messages') {
+        data = await listMobileGroupConnectionMessages(db, viewer, req.query, now);
       }
     } else {
       const body = req.body && typeof req.body === 'object' ? req.body : {};
@@ -75,6 +87,12 @@ export default async function handler(req, res, deps = {}) {
         data = await createMobileGroupForumThread(db, viewer, body, now);
       } else if (action === 'reply-forum-thread') {
         data = await replyMobileGroupForumThread(db, viewer, body, now);
+      } else if (action === 'request-connection') {
+        data = await requestMobileGroupConnection(db, viewer, body, now);
+      } else if (action === 'respond-connection') {
+        data = await respondMobileGroupConnection(db, viewer, body, now);
+      } else if (action === 'send-connection-message') {
+        data = await sendMobileGroupConnectionMessage(db, viewer, body, now);
       }
     }
 
