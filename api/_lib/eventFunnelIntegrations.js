@@ -1,4 +1,4 @@
-import {ensureBookingToken,ensureComplexSessionTokens} from './checkinService.js';
+import {ensureBookingToken,ensureComplexSessionTokens} from './checkinTokens.js';
 import {planFunnelNotifications,readFunnelIntegrationRows} from './eventFunnelNotificationPlan.js';
 import {loadFunnelSessionScope} from './eventFunnelSessionScope.js';
 

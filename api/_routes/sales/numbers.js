@@ -2,7 +2,7 @@ import { supabase } from '../../_lib/database.js';
 import { getTenantContext } from '../../_lib/tenantContext.js';
 import { SALES_CAPABILITIES } from '../../../shared/salesContracts.js';
 import { requireSalesContext, SalesHttpError } from '../../_lib/salesAccess.js';
-import { allocateSalesNumber } from '../../_lib/salesFoundation.js';
+import { allocateSalesNumber } from '../../_lib/salesSettingsRead.js';
 
 export function createSalesNumberHandler(dependencies = {}) {
   const db = dependencies.db || supabase;

@@ -41,10 +41,12 @@ import { replaceBookingPlaceholders } from './eventConfirmationEmail.js';
 import { addBookingIdToFormLinks, loadBookingFormLinkContext } from './eventEmailFormLinks.js';
 import { resolveCampaignAttendeeContent } from './campaignAttendeeContent.js';
 import { prepareCampaignSurveyDelivery, finishCampaignSurveyDelivery } from './campaignSurveyDelivery.js';
-import { buildQrImageUrl, ensureBookingToken, ensureComplexSessionTokens } from './checkinService.js';
+import { buildQrImageUrl, ensureBookingToken, ensureComplexSessionTokens } from './checkinTokens.js';
 import { bookingQrReady, ensureComplexBookingToken } from './bookingQr.js';
 import { sanitizeSlotHtml, htmlSlotToPlainText } from './slotHtmlSanitizer.js';
 import { getPublicBaseUrl } from './publicBaseUrl.js';
+import { getTenantBaseUrl } from './tenantBaseUrl.js';
+export { getTenantBaseUrl };
 import { resolveCampaignEventSurvey, replaceEventSurvey } from './campaignEventSurvey.js';
 import { resolveEventEmailContext } from './eventEmailContext.js';
 import { resolveCampaignEventSponsors, replaceEventSponsors } from './eventEmailSponsors.js';
@@ -162,18 +164,6 @@ async function fetchAllRows(queryBuilder) {
     offset += SUPABASE_PAGE_SIZE;
   }
   return allRows;
-}
-
-export function getTenantBaseUrl(tenantSlug, requestHost = null) {
-  if (requestHost && !requestHost.includes('localhost') && !requestHost.includes('127.0.0.1')) {
-    return `https://${requestHost}`;
-  }
-  if (!tenantSlug) {
-    // Never fall back to the raw VERCEL_URL deployment domain for
-    // user-facing links (Task #3384).
-    return getPublicBaseUrl(null);
-  }
-  return `https://${tenantSlug}.${APP_DOMAIN}`;
 }
 
 const CAMPAIGN_COUNTS_ACTIVE_TTL_MS = 5_000;

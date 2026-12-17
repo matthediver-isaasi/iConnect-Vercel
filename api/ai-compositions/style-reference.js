@@ -34,7 +34,7 @@ import { getTenantContext } from '../_lib/tenantContext.js';
 import { canUseAiFeature, AI_FEATURE_GENERATE } from '../_lib/aiStudioAccess.js';
 import { checkStorageQuota } from '../_lib/planQuota.js';
 import { addTenantStorageBytes } from '../_lib/tenantStorageUsage.js';
-import { getTenantBaseUrl } from '../_lib/campaignService.js';
+import { getTenantBaseUrl } from '../_lib/tenantBaseUrl.js';
 import {
   validateReferenceUrl,
   assertPublicUrlTarget,

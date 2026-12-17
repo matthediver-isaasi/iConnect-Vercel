@@ -2,7 +2,7 @@ import { SALES_CAPABILITIES } from '../../shared/salesContracts.js';
 import { requireSalesContext } from './salesAccess.js';
 import { projectFeature, projectUuid } from './salesProjects.js';
 import { OpportunityHttpError } from './opportunityRules.js';
-import { getSalesSettings } from './salesFoundation.js';
+import { getSalesSettings } from './salesSettingsRead.js';
 
 const fail = (status, message) => { throw new OpportunityHttpError(status, message); };
 async function value(query) {

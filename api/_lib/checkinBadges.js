@@ -2,7 +2,7 @@
 import { supabase as defaultDb } from './database.js';
 import { authorizeGroupAdminEventAction } from './groupAdminEventWrite.js';
 import { hasFeatureAccess } from './tenantContext.js';
-import { getActorLabel } from './checkinService.js';
+import { getActorLabel } from './checkinTokens.js';
 import { isResourceExcluded } from './roleVisibility.js';
 import { requiredBadgeFields } from '../../shared/badgeRenderer/index.js';
 import {

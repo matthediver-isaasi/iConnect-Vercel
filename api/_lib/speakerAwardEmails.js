@@ -30,7 +30,7 @@
 
 import { supabase as defaultSupabase } from './database.js';
 import { sendTenantEmail } from './tenantEmailService.js';
-import { getTenantBaseUrl } from './campaignService.js';
+import { getTenantBaseUrl } from './tenantBaseUrl.js';
 import { voucherDisplayName } from '../../shared/voucherPolicy.js';
 
 const SWEEP_LIMIT = 50;

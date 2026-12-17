@@ -1,7 +1,7 @@
 import { supabase } from '../_lib/database.js';
 import { getTenantContext } from '../_lib/tenantContext.js';
 import { sendEmail, replacePlaceholders } from '../_lib/emailService.js';
-import { getTenantBaseUrl } from '../_lib/campaignService.js';
+import { getTenantBaseUrl } from '../_lib/tenantBaseUrl.js';
 import { getHostFromRequest } from '../_lib/tenantResolver.js';
 
 export default async function handler(req, res) {

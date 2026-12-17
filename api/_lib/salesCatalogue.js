@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { validateBundleStockEdit } from '../../shared/salesContracts.js';
 import { resolveSalesTaxCode } from './salesCatalogueTaxOptions.js';
 import { SalesHttpError } from './salesAccess.js';
-import { getSalesSettings } from './salesFoundation.js';
+import { getSalesSettings } from './salesSettingsRead.js';
 import { bundleBillingGroupErrors, resolveBillingGroups } from '../../shared/salesBillingConfiguration.js';
 import { formCartReady } from './formCart.js';
 import { assertSalesTicketEventSelectable } from './salesTicketEventOptions.js';

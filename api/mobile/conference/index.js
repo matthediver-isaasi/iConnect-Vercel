@@ -6,7 +6,7 @@ import {
   conferencePrepare,
   conferenceSetSessionIntention,
 } from '../../_lib/conferenceService.js';
-import { ensureBookingToken, ensureComplexSessionTokens } from '../../_lib/checkinService.js';
+import { ensureBookingToken, ensureComplexSessionTokens } from '../../_lib/checkinTokens.js';
 import {
   conferenceRequest, conferenceStage, conferenceDatabase, logConferenceFailure,
 } from '../../_lib/conferenceDiagnostics.js';

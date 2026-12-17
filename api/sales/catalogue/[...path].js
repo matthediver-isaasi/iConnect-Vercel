@@ -8,7 +8,7 @@ import {
   validateCatalogueProduct, validateCatalogueReorder,
 } from '../../../shared/salesContracts.js';
 import { requireSalesContext, SalesHttpError } from '../../_lib/salesAccess.js';
-import { getSalesSettings } from '../../_lib/salesFoundation.js';
+import { getSalesSettings } from '../../_lib/salesSettingsRead.js';
 import { formBundleStockOptionReady } from '../../_lib/formBundleStockReadiness.js';
 import { formCartReady } from '../../_lib/formCart.js';
 import {

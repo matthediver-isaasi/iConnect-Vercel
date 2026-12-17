@@ -4,7 +4,7 @@ import { sendEmail } from './emailService.js';
 import { sendTrackedEventEmail } from './eventEmailDelivery.js';
 import { buildInboxDelivery } from './transactionalInbox.js';
 import { buildIcs, buildEventUid, buildSessionUid } from './icsBuilder.js';
-import { buildQrImageUrl, ensureBookingToken, ensureComplexSessionTokens } from './checkinService.js';
+import { buildQrImageUrl, ensureBookingToken, ensureComplexSessionTokens } from './checkinTokens.js';
 import { bookingQrReady, ensureComplexBookingToken } from './bookingQr.js';
 import { fetchTrainingAgendaData, applyAgendaPlaceholders } from './trainingAgenda.js';
 import { resolveEventEmailSurvey } from './campaignEventSurvey.js';

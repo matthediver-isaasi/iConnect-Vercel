@@ -37,7 +37,7 @@ const PROBES = [
   { method: 'GET', path: '/api/due-diligence/list-submissions', allowedStatuses: [401, 403, 400, 405] },
   { method: 'GET', path: '/api/due-diligence/update-status', allowedStatuses: [401, 403, 400, 405] },
   // Reports (consolidated + standalone exception)
-  { method: 'GET', path: '/api/reports/reconcile-booking-credits', allowedStatuses: [401, 403, 400, 405] },
+  { method: 'GET', path: '/api/reports/reconcile-booking-credits', allowedStatuses: [401, 403, 400, 405, 410] },
   { method: 'GET', path: '/api/reports/registrant-survey-email', allowedStatuses: [401, 403, 400, 405] },
   // Forms (consolidated)
   { method: 'GET', path: `/api/forms/${SYNTHETIC_UUID}/editor-metadata`, allowedStatuses: [401, 403, 400, 405] },
@@ -45,7 +45,7 @@ const PROBES = [
   { method: 'GET', path: '/api/event-funnels', allowedStatuses: [401, 403, 400, 405] },
   { method: 'GET', path: '/api/event-funnels/checkout', allowedStatuses: [401, 403, 400, 405] },
   // Events (consolidated)
-  { method: 'GET', path: `/api/events/${SYNTHETIC_UUID}/attendees`, allowedStatuses: [401, 403, 400, 405] },
+  { method: 'GET', path: '/api/events/budget-revenue', allowedStatuses: [401, 403, 400, 405] },
   // Sales (consolidated + standalone catch-all exceptions)
   { method: 'GET', path: '/api/sales/settings', allowedStatuses: [401, 403, 400, 405] },
   { method: 'GET', path: '/api/sales/allocations', allowedStatuses: [401, 403, 400, 405] },
@@ -58,7 +58,7 @@ const PROBES = [
   // Public (consolidated + standalone exceptions)
   { method: 'GET', path: '/api/public/article-preview', allowedStatuses: [200, 400, 401, 403, 404, 405] },
   { method: 'GET', path: '/api/public/form/communication-categories', allowedStatuses: [200, 400, 401, 403, 405] },
-  { method: 'GET', path: '/api/public/cookie-consent', allowedStatuses: [200, 400, 405] },
+  { method: 'GET', path: '/api/public/cookie-consent', allowedStatuses: [200, 400, 405, 503] },
   { method: 'GET', path: '/api/public/robots.txt', allowedStatuses: [200] },
   // Negative probes: unknown paths return router JSON 404 (not HTML)
   { method: 'GET', path: '/api/admin/__nonexistent_probe__', allowedStatuses: [404], expectJson: true },

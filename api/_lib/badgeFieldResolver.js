@@ -4,7 +4,7 @@ import { bookingQrReady } from './bookingQr.js';
 // Preview never creates check-in tokens: a missing token yields a clearly
 // marked placeholder QR value instead.
 import { BADGE_FIELD_KEYS } from '../../shared/badgeRenderer/contract.js';
-import { buildCheckinUrl } from './checkinService.js';
+import { buildCheckinUrl } from './checkinTokens.js';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export const PREVIEW_PLACEHOLDER_TOKEN = 'PREVIEW-NO-TOKEN';

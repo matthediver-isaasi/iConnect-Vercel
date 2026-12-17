@@ -2,7 +2,7 @@ import { sendEmail } from '../_lib/emailService.js';
 import { supabase } from '../_lib/database.js';
 import { resolveDdOwnerForSubmission } from '../_lib/ddOwner.js';
 import { buildContractBracketPlaceholders, replaceContractBracketPlaceholders } from '../_lib/contractPlaceholders.js';
-import { getTenantBaseUrl } from '../_lib/campaignService.js';
+import { getTenantBaseUrl } from '../_lib/tenantBaseUrl.js';
 
 // Fetch organization name from a contract instance
 async function getOrganizationName(formSubmissionId) {

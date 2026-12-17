@@ -3,7 +3,7 @@ import { organizationNameError } from '../../shared/organizationNameValidation.j
 import { supabase } from '../_lib/database.js';
 import { sendEmail } from '../_lib/emailService.js';
 import { buildInboxDelivery } from '../_lib/transactionalInbox.js';
-import { getTenantBaseUrl } from '../_lib/campaignService.js';
+import { getTenantBaseUrl } from '../_lib/tenantBaseUrl.js';
 import { resolveDdOwnerForSubmission } from '../_lib/ddOwner.js';
 import { buildContractBracketPlaceholders, replaceContractBracketPlaceholders } from '../_lib/contractPlaceholders.js';
 import { prepareMemberCustomPreferenceValue } from './_memberCustomMapping.js';

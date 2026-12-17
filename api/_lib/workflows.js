@@ -9,7 +9,7 @@ import { membershipIncentiveSnapshot } from './membershipIncentiveSnapshot.js';
 import { getConfigForMember } from './membershipConfigResolver.js';
 import { autoApproveMemberFees, autoApproveOrgFees } from './membershipFeeApproval.js';
 import { coerceBooleanPreferenceValue } from './booleanCoercion.js';
-import { getTenantBaseUrl } from './campaignService.js';
+import { getTenantBaseUrl } from './tenantBaseUrl.js';
 import { hasSetPasswordToken } from './passwordSetupUrl.js';
 import { isProtectedOrgBalanceField } from './protectedOrgFields.js';
 import {

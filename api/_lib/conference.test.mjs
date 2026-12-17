@@ -53,7 +53,7 @@ const speakerAgenda = (f, type = 'simple', extra = {}) => request(f, {
 
 test('the public speaker catalogue projection remains email-free', async () => {
   const { readFile } = await import('node:fs/promises');
-  const source = await readFile(new URL('../public/speakers.js', import.meta.url), 'utf8');
+  const source = await readFile(new URL('../_routes/public/speakers.js', import.meta.url), 'utf8');
   const projection = source.match(/\.select\(`([\s\S]*?)`\)/)?.[1];
   assert.ok(projection, 'Review the public projection if the query format changes');
   assert.doesNotMatch(projection, /\bemail\b/i);
