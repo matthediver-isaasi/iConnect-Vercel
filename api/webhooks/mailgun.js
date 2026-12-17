@@ -3,8 +3,10 @@ import crypto from 'crypto';
 import { classifyEmailDelivery } from '../_lib/emailDeliveryClassification.js';
 import { receiveFunnelMailgunReceipt } from '../_lib/eventFunnelMailgunReceipt.js';
 import { applyEventEmailProviderEvent, eventEmailDeliveryIdFrom } from '../_lib/eventEmailDelivery.js';
+import { cachedRead } from '../_lib/shortTtlCache.js';
 
 const MAILGUN_WEBHOOK_SIGNING_KEY = process.env.MAILGUN_WEBHOOK_SIGNING_KEY;
+const RECIPIENT_WEBHOOK_COLUMNS = 'id, campaign_id, member_id, email, status, opened_at, clicked_at, open_count, click_count, mailgun_message_id';
 
 // Campaign-level counters (delivered_count, opened_count, bounced_count,
 // complained_count, unsubscribed_count) are NOT incremented synchronously on
@@ -116,7 +118,7 @@ export default async function handler(req, res) {
       // event must identify both the campaign and envelope recipient.
       if (/^[0-9a-f-]{36}$/i.test(bulkCampaignId) && typeof recipientEmail === 'string' && !recipientEmail.includes('*')) {
         const { data } = await supabase.from('email_campaign_recipient')
-          .select('id, campaign_id, member_id')
+          .select(RECIPIENT_WEBHOOK_COLUMNS)
           .eq('campaign_id', bulkCampaignId).ilike('email', recipientEmail.replace(/[%_\\]/g, '\\$&'))
           .in('status', ['processing', 'sent', 'delivered', 'opened', 'clicked', 'bounced', 'complained', 'unsubscribed'])
           .single();
@@ -125,7 +127,7 @@ export default async function handler(req, res) {
     } else if (messageId) {
       let lookup = supabase
         .from('email_campaign_recipient')
-        .select('id, campaign_id, member_id')
+        .select(RECIPIENT_WEBHOOK_COLUMNS)
         .eq('mailgun_message_id', messageId);
       if (recipientEmail) lookup = lookup.eq('email', recipientEmail);
       const { data } = await lookup.single();
@@ -141,7 +143,7 @@ export default async function handler(req, res) {
     if (!bulkCampaignId && !recipient && recipientEmail && eventType !== 'clicked') {
       const { data: fallbackRecipients } = await supabase
         .from('email_campaign_recipient')
-        .select('id, campaign_id, member_id, mailgun_message_id')
+        .select(RECIPIENT_WEBHOOK_COLUMNS)
         .eq('email', recipientEmail)
         .in('status', ['sent', 'delivered', 'opened', 'clicked'])
         .order('sent_at', { ascending: false })
@@ -156,7 +158,7 @@ export default async function handler(req, res) {
     }
 
     if (recipient) {
-      if (bulkCampaignId && messageId) {
+      if (bulkCampaignId && messageId && !recipient.mailgun_message_id) {
         // Webhooks can arrive before the worker persists acceptance. Preserve
         // evidence on that row without overwriting an already-recorded ID.
         const { error } = await supabase.from('email_campaign_recipient')
@@ -164,13 +166,17 @@ export default async function handler(req, res) {
           .eq('id', recipient.id).eq('campaign_id', bulkCampaignId)
           .is('mailgun_message_id', null);
         if (error) throw error;
+        recipient = { ...recipient, mailgun_message_id: messageId };
       }
-      const { data: campaignData } = await supabase
-        .from('email_campaign')
-        .select('id, tenant_id')
-        .eq('id', recipient.campaign_id)
-        .single();
-      campaign = campaignData;
+      campaign = await cachedRead(`campaign_tenant:${recipient.campaign_id}`, async () => {
+        const { data: campaignData, error } = await supabase
+          .from('email_campaign')
+          .select('id, tenant_id')
+          .eq('id', recipient.campaign_id)
+          .single();
+        if (error) throw error;
+        return campaignData;
+      }, { ttlMs: 300_000 });
     }
 
     const { error: eventWriteError } = await supabase.from('email_event').insert({
@@ -205,18 +211,27 @@ export default async function handler(req, res) {
     if (eventType === 'clicked') return res.status(200).json({ success: true });
 
     if (recipient) {
-      const { data: existingRecipient } = await supabase
-        .from('email_campaign_recipient')
-        .select('status, opened_at, clicked_at, open_count, click_count')
-        .eq('id', recipient.id)
-        .single();
+      const existingRecipient = recipient;
 
       switch (eventType) {
         case 'delivered': {
-          await supabase
-            .from('email_campaign_recipient')
-            .update({ status: 'delivered', delivered_at: timestamp })
-            .eq('id', recipient.id);
+          // When email_event matched the recipient's exact provider message ID,
+          // email, and tenant_id, the AFTER INSERT trigger record_email_delivery_event
+          // already atomically updated email_campaign_recipient (delivery_outcome,
+          // status, delivered_at). Skip the redundant PATCH on that hot path.
+          const storedMsgId = recipient.mailgun_message_id ? String(recipient.mailgun_message_id).replace(/^<|>$/g, '') : '';
+          const triggerUpdated = Boolean(
+            storedMsgId && messageId && storedMsgId === messageId
+            && campaign?.tenant_id
+            && recipientEmail
+            && String(recipient.email || '').trim().toLowerCase() === String(recipientEmail).trim().toLowerCase()
+          );
+          if (!triggerUpdated) {
+            await supabase
+              .from('email_campaign_recipient')
+              .update({ status: 'delivered', delivered_at: timestamp })
+              .eq('id', recipient.id);
+          }
           break;
         }
 

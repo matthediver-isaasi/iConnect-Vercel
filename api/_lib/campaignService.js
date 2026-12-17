@@ -3469,11 +3469,15 @@ export async function processSendingCampaigns(options = {}) {
         continue;
       }
 
-      const { data: tenant } = await supabase
-        .from('tenant')
-        .select('slug, domain')
-        .eq('id', sc.tenant_id)
-        .single();
+      const tenant = await cachedRead(`tenant_send_meta:${sc.tenant_id}`, async () => {
+        const { data, error } = await supabase
+          .from('tenant')
+          .select('slug, domain')
+          .eq('id', sc.tenant_id)
+          .single();
+        if (error) throw error;
+        return data;
+      }, { ttlMs: 60_000 });
 
       const tenantSlug = tenant?.slug || '';
       // Worker has no browser Host header. Use only this campaign tenant's
@@ -3621,6 +3625,22 @@ function buildQrReqFromHost(requestHost) {
   return { headers: { host, 'x-forwarded-host': host, 'x-forwarded-proto': 'https' } };
 }
 
+async function loadAudienceListsForScope(db, tenantId, targetIds) {
+  const ids = [...new Set((targetIds || []).filter(Boolean))].sort();
+  if (ids.length === 0) return [];
+  const fetchLists = async () => {
+    const { data, error } = await db
+      .from('audience_list')
+      .select('id, target_audiences')
+      .eq('tenant_id', tenantId)
+      .in('id', ids);
+    if (error) throw error;
+    return data || [];
+  };
+  if (db !== supabase) return fetchLists();
+  return cachedRead(`audience_list_scope:${tenantId}:${ids.join(',')}`, fetchLists, { ttlMs: 60_000 });
+}
+
 // Resolve the event ids a campaign's QR block should be scoped to. Returns an
 // array of event ids when the campaign targets event-attendees (directly or via
 // an audience_list whose saved segments are event_attendees), or null when no
@@ -3637,11 +3657,7 @@ async function resolveCampaignEventScope(campaign, tenantId, db = supabase) {
   if (campaign.target_type === 'audience_list'
     && Array.isArray(campaign.target_ids) && campaign.target_ids.length > 0) {
     try {
-      const { data: lists } = await db
-        .from('audience_list')
-        .select('id, target_audiences')
-        .eq('tenant_id', tenantId)
-        .in('id', campaign.target_ids);
+      const lists = await loadAudienceListsForScope(db, tenantId, campaign.target_ids);
       const eventIds = new Set();
       for (const list of lists || []) {
         const segs = list.target_audiences;
@@ -3752,11 +3768,7 @@ async function resolveCampaignBookingEventScope(campaign, tenantId, db = supabas
   } else if (campaign.target_type === 'audience_list'
     && Array.isArray(campaign.target_ids) && campaign.target_ids.length > 0) {
     try {
-      const { data: lists } = await db
-        .from('audience_list')
-        .select('id, target_audiences')
-        .eq('tenant_id', tenantId)
-        .in('id', campaign.target_ids);
+      const lists = await loadAudienceListsForScope(db, tenantId, campaign.target_ids);
       for (const list of lists || []) {
         const segs = list.target_audiences;
         if (!Array.isArray(segs)) continue;
