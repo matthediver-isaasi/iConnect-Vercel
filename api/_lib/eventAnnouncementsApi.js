@@ -16,7 +16,7 @@ const PUBLISH_DISPATCH_BUDGET_MS = 5000;
 const COVER_IMAGE_TTL_SECONDS = 900;
 const ATTACHMENT_DOWNLOAD_TTL_SECONDS = 60;
 const MOBILE_GET = ['capabilities', 'list', 'detail', 'device', 'attachment-download'];
-const MOBILE_POST = ['read', 'register-device', 'unregister-device'];
+const MOBILE_POST = ['read', 'unread', 'read-all', 'register-device', 'unregister-device'];
 const STAFF_GET = ['capabilities', 'events', 'history', 'attachment-download'];
 const STAFF_POST = ['preview', 'publish', 'prepare-upload'];
 
@@ -94,11 +94,13 @@ export function createAnnouncementsHandler({ mobile = false, ...defaults } = {})
       catch (error) { if (error.code !== 'ANNOUNCEMENTS_NOT_READY') throw error; ready = { ready: false }; }
       const pushReady = Boolean(ready?.ready === true && config.configured);
       const richContentReady = Boolean(ready?.ready === true && ready?.richContentV1 === true);
+      const readActionsReady = Boolean(ready?.ready === true && ready?.readActionsV1 === true);
       const respond = data => res.status(200).json({ data: { ...data, ...(mobile ? { scope: identity.scope } : {}) } });
       if (input.action === 'capabilities') return respond({
         eventAnnouncementsV1: ready?.ready === true,
         pushRegistrationV1: pushReady,
         announcementRichContentV1: richContentReady,
+        announcementReadActionsV1: readActionsReady,
         ...(mobile && pushReady ? { pushTransport: config.transport } : {}),
         ...(!mobile ? { canSend: identity.canSend } : {}),
         ...(mobile ? { foregroundInbox: ready?.ready === true && identity.viewer ? {
@@ -227,9 +229,27 @@ export function createAnnouncementsHandler({ mobile = false, ...defaults } = {})
         if (input.limit != null && (!/^\d+$/.test(String(input.limit)) || Number(input.limit) < 1 || Number(input.limit) > 20)) {
           throw announcementError(400, 'limit must be between 1 and 20', 'INVALID_LIMIT');
         }
+        let unreadOnly = false;
+        if (input.unreadOnly !== undefined && input.unreadOnly !== null && input.unreadOnly !== '') {
+          if (input.unreadOnly === true || input.unreadOnly === 'true') {
+            unreadOnly = true;
+          } else if (input.unreadOnly === false || input.unreadOnly === 'false') {
+            unreadOnly = false;
+          } else {
+            throw announcementError(400, 'unreadOnly must be true or false', 'INVALID_UNREAD_ONLY');
+          }
+        }
+        if (unreadOnly && !readActionsReady) {
+          throw announcementError(503, 'Announcement read actions are not enabled yet.', 'ANNOUNCEMENTS_NOT_READY');
+        }
         const limit = Number(input.limit) || 20;
-        const before = input.cursor ? readContinuation(input.cursor, identity, 'feed', deps.env, now) : {};
-        const result = await announcementRpc(deps.db, 'list', identity, { beforeAt: before.at, beforeId: before.id });
+        const cursorKind = unreadOnly ? 'feed-unread' : 'feed';
+        const before = input.cursor ? readContinuation(input.cursor, identity, cursorKind, deps.env, now) : {};
+        const result = await announcementRpc(deps.db, 'list', identity, {
+          beforeAt: before.at,
+          beforeId: before.id,
+          ...(unreadOnly ? { unreadOnly: true } : {}),
+        });
         if (!Array.isArray(result?.items) || !Number.isSafeInteger(result.unreadCount)) throw unavailable();
         const sliced = result.items.slice(0, limit);
         const items = await Promise.all(
@@ -237,7 +257,7 @@ export function createAnnouncementsHandler({ mobile = false, ...defaults } = {})
         );
         const last = items.at(-1);
         return respond({ items, unreadCount: result.unreadCount, nextCursor: result.items.length > limit
-          ? continuation({ at: last.publishedAt, id: last.id, expires: now + 86400000 }, identity, 'feed', deps.env) : null });
+          ? continuation({ at: last.publishedAt, id: last.id, expires: now + 86400000 }, identity, cursorKind, deps.env) : null });
       }
       if (['detail', 'read'].includes(input.action)) {
         if (!ANNOUNCEMENT_UUID.test(input.announcementId || '')) throw announcementError(400, 'Invalid announcement ID', 'INVALID_ID');
@@ -249,6 +269,28 @@ export function createAnnouncementsHandler({ mobile = false, ...defaults } = {})
               deps.db, rpcRes.announcement, identity.scope.tenantId, richContentReady,
             ),
           });
+        }
+        return respond(rpcRes);
+      }
+      if (input.action === 'unread') {
+        if (!readActionsReady) {
+          throw announcementError(503, 'Announcement read actions are not enabled yet.', 'ANNOUNCEMENTS_NOT_READY');
+        }
+        if (!ANNOUNCEMENT_UUID.test(input.announcementId || '')) throw announcementError(400, 'Invalid announcement ID', 'INVALID_ID');
+        const rpcRes = await announcementRpc(deps.db, 'unread', identity, { announcementId: input.announcementId });
+        if (!rpcRes?.announcementId || rpcRes.isRead !== false || !Number.isSafeInteger(rpcRes.unreadCount) || rpcRes.unreadCount < 0) {
+          throw unavailable();
+        }
+        return respond(rpcRes);
+      }
+      if (input.action === 'read-all') {
+        if (!readActionsReady) {
+          throw announcementError(503, 'Announcement read actions are not enabled yet.', 'ANNOUNCEMENTS_NOT_READY');
+        }
+        const rpcRes = await announcementRpc(deps.db, 'read-all', identity, {});
+        if (!Number.isSafeInteger(rpcRes?.markedCount) || rpcRes.markedCount < 0 ||
+            !Number.isSafeInteger(rpcRes?.unreadCount) || rpcRes.unreadCount < 0) {
+          throw unavailable();
         }
         return respond(rpcRes);
       }
