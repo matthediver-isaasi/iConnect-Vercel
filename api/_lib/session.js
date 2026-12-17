@@ -26,31 +26,41 @@ async function getMemberSessionAccessFence(sessionData) {
 }
 
 async function readMemberSessionAccessFence(sessionData) {
-  const access = await evaluateMemberOrganisationLoginAccess({
+  const accessPromise = evaluateMemberOrganisationLoginAccess({
     supabase,
     memberId: sessionData?.memberId,
     tenantId: sessionData?.tenantId || null,
     checkMembershipCancellation: !sessionData?.userType || sessionData.userType === 'member',
   });
+
+  // Load the member revocation fence in parallel with organisation/member
+  // access checks so session verification does not stack an extra sequential
+  // round-trip on every authenticated member request.
+  const revocationPromise = (async () => {
+    try {
+      const { data: memberFence, error: memberError } = await supabase
+        .from('member_login_session_revocation')
+        .select('generation')
+        .eq('member_id', sessionData.memberId)
+        .maybeSingle();
+      if (memberError) {
+        console.error('[Session] Unable to load member session revocation fence:', memberError);
+        throw sessionUnavailable(memberError);
+      }
+      return generation(memberFence?.generation);
+    } catch (error) {
+      console.error('[Session] Unable to load member session revocation fence:', error);
+      throw sessionUnavailable(error);
+    }
+  })();
+  // Prevent unhandled rejection if access settles or rejects first.
+  revocationPromise.catch(() => {});
+
+  const access = await accessPromise;
   if (access.blocked) return { allowed: false, access };
 
-  let memberGeneration = 0;
+  const memberGeneration = await revocationPromise;
   const organizationGeneration = generation(access.organizationGeneration);
-  try {
-    const { data: memberFence, error: memberError } = await supabase
-      .from('member_login_session_revocation')
-      .select('generation')
-      .eq('member_id', sessionData.memberId)
-      .maybeSingle();
-    if (memberError) {
-      console.error('[Session] Unable to load member session revocation fence:', memberError);
-       throw sessionUnavailable(memberError);
-    }
-    memberGeneration = generation(memberFence?.generation);
-  } catch (error) {
-    console.error('[Session] Unable to load member session revocation fence:', error);
-    throw sessionUnavailable(error);
-  }
   return {
     allowed: true,
     access,

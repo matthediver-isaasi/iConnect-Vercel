@@ -99,8 +99,12 @@ test('timed-out actual session helper does not continue into fences or delete a 
       { code: 'SESSION_UNAVAILABLE' });
     await new Promise(resolve => setTimeout(resolve, 70));
     assert.equal(deletes, beforeDeletes);
-    assert.equal(reads.includes('member_login_session_revocation'), false);
-    if (table === 'session') assert.deepEqual(reads, ['session']);
+    if (table === 'session') {
+      assert.deepEqual(reads, ['session']);
+      assert.equal(reads.includes('member_login_session_revocation'), false);
+    } else {
+      assert.equal(reads.includes('organization'), false);
+    }
     delayTable = null;
   }
   assert.equal((await getSessionMember(req)).id, 'member-fixture');

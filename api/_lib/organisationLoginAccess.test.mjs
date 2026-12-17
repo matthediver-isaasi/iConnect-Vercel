@@ -196,7 +196,7 @@ test('organisation access source wiring protects issuance, validation, promotion
   const sessionSource = fs.readFileSync(new URL('./session.js', import.meta.url), 'utf8');
   const entitySource = fs.readFileSync(new URL('../entities/[entity]/[id].js', import.meta.url), 'utf8');
   const entityIndexSource = fs.readFileSync(new URL('../entities/[entity]/index.js', import.meta.url), 'utf8');
-  const endpointSource = fs.readFileSync(new URL('../admin/organizations/[id]/login-access.js', import.meta.url), 'utf8');
+  const endpointSource = fs.readFileSync(new URL('../_routes/admin/organizations/[id]/login-access.js', import.meta.url), 'utf8');
   assert.match(sessionSource, /evaluateMemberOrganisationLoginAccess/);
   assert.match(sessionSource, /tryPromoteMemberToTenantUser/);
   assert.match(sessionSource, /invalidateOrganizationMemberSessions/);
@@ -210,4 +210,47 @@ test('organisation access source wiring protects issuance, validation, promotion
   assert.match(entityIndexSource, /sanitizedBody\.setting_key === 'organization_login_gate'/);
   assert.match(endpointSource, /hasAdminAccess/);
   assert.match(endpointSource, /eq\('tenant_id', tenantId\)/);
+});
+
+test('hot-path member fence uses narrow member columns, parallelizes member+gate reads, and queries organization once for core gates', async () => {
+  const selects = [];
+  let inFlight = 0;
+  let maxConcurrent = 0;
+  let orgReads = 0;
+  const tables = {
+    member: [{ id: 'm-1', tenant_id: TENANT, organization_id: 'org-1', lifecycle_state: 'active', membership_cancelled: false, lifecycle_generation: 0 }],
+    system_settings: [gate('allowed')],
+    organization: [{ id: 'org-1', tenant_id: TENANT, status: 'allowed', member_login_blocked: false, member_login_revocation_generation: 0 }],
+  };
+  const client = {
+    from(table) {
+      const filters = [];
+      let cols = '';
+      const q = {
+        select(c) { cols = c; return q; },
+        eq(column, value) { filters.push(row => row?.[column] === value); return q; },
+        async maybeSingle() {
+          selects.push({ table, cols });
+          if (table === 'organization') orgReads++;
+          inFlight++;
+          if (inFlight > maxConcurrent) maxConcurrent = inFlight;
+          await new Promise(resolve => setTimeout(resolve, 10));
+          inFlight--;
+          return { data: (tables[table] || []).find(row => filters.every(f => f(row))) || null, error: null };
+        },
+      };
+      return q;
+    },
+  };
+  const res = await evaluateMemberOrganisationLoginAccess({
+    supabase: client,
+    memberId: 'm-1',
+    tenantId: TENANT,
+    checkMembershipCancellation: true,
+  });
+  assert.equal(res.blocked, false);
+  const memberSelect = selects.find(s => s.table === 'member');
+  assert.ok(memberSelect && memberSelect.cols !== '*', 'member query must not use SELECT *');
+  assert.ok(maxConcurrent >= 2, `expected member + system_settings to run in parallel (maxConcurrent=${maxConcurrent})`);
+  assert.equal(orgReads, 1, 'core-field gate should reuse the single organization read');
 });

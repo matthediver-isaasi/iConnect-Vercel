@@ -19,6 +19,11 @@ const ALLOWED_CORE_FIELDS = new Set([
   'country',
 ]);
 
+const MEMBER_FENCE_COLUMNS = 'id, tenant_id, organization_id, lifecycle_state, membership_cancelled, lifecycle_generation';
+const MEMBER_LEGACY_COLUMNS = 'id, tenant_id, organization_id';
+const ORGANIZATION_ACCESS_COLUMNS = 'id, tenant_id, member_login_blocked, member_login_blocked_at, member_login_blocked_by, member_login_revocation_generation';
+const ORGANIZATION_ACCESS_WITH_CORE_GATE_COLUMNS = `${ORGANIZATION_ACCESS_COLUMNS}, is_active, status, country`;
+
 function normalizeScalar(v) {
   if (v === null || v === undefined) return '';
   if (typeof v === 'boolean') return v ? 'true' : 'false';
@@ -81,20 +86,13 @@ export async function loadOrganisationLoginGate({ supabase = defaultSupabase, te
   }
 }
 
-/**
- * Evaluate the gate for a given (tenant, organization). Returns:
- *   { blocked: boolean, message: string | null, gate: object | null }
- *
- * - When the gate is not enabled/configured → { blocked: false }.
- * - When the organisation is missing → blocked with configured message.
- * - When the configured field's value doesn't match → blocked.
- */
-export async function evaluateOrganisationLoginGate({
+async function evaluateGateWithConfig({
   supabase = defaultSupabase,
   tenantId,
   organizationId,
+  gate,
+  prefetchedOrganization,
 } = {}) {
-  const gate = await loadOrganisationLoginGate({ supabase, tenantId });
   if (!gate || !gate.enabled) {
     return { blocked: false, message: null, gate };
   }
@@ -119,12 +117,16 @@ export async function evaluateOrganisationLoginGate({
     if (!ALLOWED_CORE_FIELDS.has(gate.fieldKey)) {
       return { blocked: true, message, gate, reason: 'GATE_CONFIGURATION_INVALID' };
     }
-    const { data: org, error } = await supabase
-      .from('organization')
-      .select(`id, tenant_id, ${gate.fieldKey}`)
-      .eq('id', organizationId)
-      .maybeSingle();
-    if (error) throw sessionUnavailable(error);
+    let org = prefetchedOrganization;
+    if (org === undefined) {
+      const { data, error } = await supabase
+        .from('organization')
+        .select(`id, tenant_id, ${gate.fieldKey}`)
+        .eq('id', organizationId)
+        .maybeSingle();
+      if (error) throw sessionUnavailable(error);
+      org = data;
+    }
     if (!org || (tenantId && org.tenant_id !== tenantId)) {
       return { blocked: true, message, gate, reason: 'GATE_ORGANIZATION_UNRESOLVED' };
     }
@@ -157,6 +159,23 @@ export async function evaluateOrganisationLoginGate({
 }
 
 /**
+ * Evaluate the gate for a given (tenant, organization). Returns:
+ *   { blocked: boolean, message: string | null, gate: object | null }
+ *
+ * - When the gate is not enabled/configured → { blocked: false }.
+ * - When the organisation is missing → blocked with configured message.
+ * - When the configured field's value doesn't match → blocked.
+ */
+export async function evaluateOrganisationLoginGate({
+  supabase = defaultSupabase,
+  tenantId,
+  organizationId,
+} = {}) {
+  const gate = await loadOrganisationLoginGate({ supabase, tenantId });
+  return evaluateGateWithConfig({ supabase, tenantId, organizationId, gate });
+}
+
+/**
  * The sole effective access decision for member sessions.  The manual
  * organisation switch is deliberately independent from the configured gate:
  * clearing one can never clear the other.
@@ -165,25 +184,64 @@ export async function evaluateEffectiveOrganisationLoginAccess({
   supabase = defaultSupabase,
   tenantId,
   organizationId,
+  preloadedGate,
 } = {}) {
-  const gateResult = await evaluateOrganisationLoginGate({ supabase, tenantId, organizationId });
+  const gatePromise = preloadedGate !== undefined
+    ? Promise.resolve(preloadedGate)
+    : loadOrganisationLoginGate({ supabase, tenantId });
+
+  const orgPromise = organizationId
+    ? (async () => {
+        let result = await supabase
+          .from('organization')
+          .select(ORGANIZATION_ACCESS_WITH_CORE_GATE_COLUMNS)
+          .eq('id', organizationId)
+          .maybeSingle();
+        if (result.error?.code === '42703' || result.error?.code === 'PGRST204') {
+          result = await supabase
+            .from('organization')
+            .select(ORGANIZATION_ACCESS_COLUMNS)
+            .eq('id', organizationId)
+            .maybeSingle();
+          return { ...result, hasCoreGateFields: false };
+        }
+        return { ...result, hasCoreGateFields: true };
+      })()
+    : Promise.resolve(null);
+
+  const [gate, orgResult] = await Promise.all([gatePromise, orgPromise]);
+
   let manualBlocked = false;
   let organization = null;
+  let organizationLegacySchema = false;
 
-  if (organizationId) {
-    const { data, error } = await supabase
-      .from('organization')
-      .select('id, tenant_id, member_login_blocked, member_login_blocked_at, member_login_blocked_by, member_login_revocation_generation')
-      .eq('id', organizationId)
-      .maybeSingle();
-
-    // Missing/cross-tenant organisations are not a valid member provenance.
-    // If the organisation gate is configured it already denies this path;
-    // otherwise deny it too rather than trusting stale session data.
+  if (organizationId && orgResult) {
+    const { data, error } = orgResult;
     // Deploys can briefly serve code before the additive column is visible.
     // Preserve the legacy (manual=false) behaviour in that narrow compatibility
     // window while still enforcing the configured gate.
     if (error?.code === '42703' || error?.code === 'PGRST204') {
+      organizationLegacySchema = true;
+    } else if (error) {
+      throw sessionUnavailable(error);
+    } else {
+      organization = data;
+    }
+  }
+
+  const canReuseOrgForCoreGate =
+    organizationId && !organizationLegacySchema && orgResult?.hasCoreGateFields === true;
+
+  const gateResult = await evaluateGateWithConfig({
+    supabase,
+    tenantId,
+    organizationId,
+    gate,
+    prefetchedOrganization: canReuseOrgForCoreGate ? organization : undefined,
+  });
+
+  if (organizationId) {
+    if (organizationLegacySchema) {
       return {
         manualBlocked: false,
         gateBlocked: !!gateResult.blocked,
@@ -196,8 +254,10 @@ export async function evaluateEffectiveOrganisationLoginAccess({
         organizationGeneration: 0,
       };
     }
-    if (error) throw sessionUnavailable(error);
-    if (!data || (tenantId && data.tenant_id !== tenantId)) {
+    // Missing/cross-tenant organisations are not a valid member provenance.
+    // If the organisation gate is configured it already denies this path;
+    // otherwise deny it too rather than trusting stale session data.
+    if (!organization || (tenantId && organization.tenant_id !== tenantId)) {
       return {
         manualBlocked: false,
         gateBlocked: true,
@@ -210,8 +270,7 @@ export async function evaluateEffectiveOrganisationLoginAccess({
         organizationGeneration: 0,
       };
     }
-    organization = data;
-    manualBlocked = data.member_login_blocked === true;
+    manualBlocked = organization.member_login_blocked === true;
   }
 
   const causes = [];
@@ -245,19 +304,29 @@ export async function evaluateMemberOrganisationLoginAccess({
   checkMembershipCancellation = false,
 } = {}) {
   let member = suppliedMember || null;
+  // When both memberId and tenantId are known (the hot getSession path),
+  // prefetch the tenant's organisation login gate in parallel with the member
+  // row instead of stacking an extra sequential round-trip.
+  const preloadedGatePromise = (!member && memberId && tenantId)
+    ? loadOrganisationLoginGate({ supabase, tenantId }).then(
+        (value) => ({ ok: true, value }),
+        (error) => ({ ok: false, error }),
+      )
+    : null;
+
   if (!member && memberId) {
     let { data, error } = await supabase
       .from('member')
-      // Internal-only lookup. Selecting the row is schema-compatible before
-      // lifecycle installation and cannot silently omit an installed archive
-      // flag. No member profile is returned in the access decision.
-      .select(checkMembershipCancellation ? '*' : 'id, tenant_id, organization_id')
+      // Internal-only lookup selecting only the access-fence columns (no profile
+      // payload), with a narrow pre-rollout fallback when additive columns are
+      // absent.
+      .select(checkMembershipCancellation ? MEMBER_FENCE_COLUMNS : MEMBER_LEGACY_COLUMNS)
       .eq('id', memberId)
       .maybeSingle();
     if (checkMembershipCancellation && ['42703', 'PGRST204'].includes(error?.code)) {
       // Pre-rollout schemas cannot create cancellation requests. Preserve the
       // existing organisation fence without swallowing other read failures.
-      ({ data, error } = await supabase.from('member').select('id, tenant_id, organization_id')
+      ({ data, error } = await supabase.from('member').select(MEMBER_LEGACY_COLUMNS)
         .eq('id', memberId).maybeSingle());
     }
     if (error) throw sessionUnavailable(error);
@@ -312,10 +381,19 @@ export async function evaluateMemberOrganisationLoginAccess({
       lifecycleGeneration: checkMembershipCancellation ? Number(member.lifecycle_generation || 0) : 0,
     };
   }
+
+  let preloadedGate;
+  if (preloadedGatePromise && effectiveTenantId === tenantId) {
+    const settled = await preloadedGatePromise;
+    if (!settled.ok) throw settled.error;
+    preloadedGate = settled.value;
+  }
+
   const result = await evaluateEffectiveOrganisationLoginAccess({
     supabase,
     tenantId: effectiveTenantId,
     organizationId: member.organization_id || null,
+    preloadedGate,
   });
   return {
     ...result,
