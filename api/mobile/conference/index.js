@@ -43,6 +43,10 @@ async function handleRequest(req, res, deps) {
         const query = req.query || {};
         if (Object.keys(query).some(key => !['action', 'eventType', 'bookingId'].includes(key)) ||
             Object.values(query).some(value => typeof value !== 'string')) {
+          console.warn('[Conference] badge-preview invalid query', {
+            keys: Object.keys(query),
+            nonStringKeys: Object.entries(query).filter(([, v]) => typeof v !== 'string').map(([k]) => k),
+          });
           return res.status(400).json({ error: 'Invalid badge request', code: 'CONFERENCE_INVALID_REQUEST' });
         }
         // Optional badge dependencies never participate in normal discovery.
