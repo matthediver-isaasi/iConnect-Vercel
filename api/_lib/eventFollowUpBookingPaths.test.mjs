@@ -18,7 +18,7 @@ function fixture() {
 }
 
 test('programme-entitlement handler queues only after committed confirmed bookings, not before RPC or on failure', async () => {
-  const source = readFileSync('api/functions/[functionName].js', 'utf8');
+  const source = readFileSync('api/_routes/functions/[functionName].js', 'utf8');
   const method = source.slice(source.indexOf('  async createBooking(params, req) {'),
     source.indexOf('  async checkDuplicateRegistrations('));
   assert.ok(method.startsWith('  async createBooking'));

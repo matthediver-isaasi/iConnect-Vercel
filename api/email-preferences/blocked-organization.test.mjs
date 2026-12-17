@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { supabase } from '../_lib/database.js';
 import preferences,{generateMemberPreferencesToken} from './index.js';
-import unsubscribe from '../email-campaigns/unsubscribe.js';
+import unsubscribe from '../_routes/email-campaigns/unsubscribe.js';
 
 test('signed-out blocked-organisation preference links and one-click unsubscribe need no login or delivery eligibility',async()=>{
   const originalFrom=supabase.from,originalRpc=supabase.rpc;

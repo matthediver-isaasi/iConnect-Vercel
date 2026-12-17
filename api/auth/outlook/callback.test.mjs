@@ -6,7 +6,7 @@ import {
   buildOutlookErrorRedirect,
   buildOutlookSuccessRedirect,
   createOutlookCallbackHandler,
-} from './callback.js';
+} from '../../_routes/auth/outlook/callback.js';
 
 const SECRET = 'isolated-outlook-callback-secret';
 const NOW = 1_700_000_000_000;

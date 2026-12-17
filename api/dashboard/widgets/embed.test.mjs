@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { createHandler as createDiscoveryHandler } from './index.js';
-import { createHandler as createDetailHandler } from './[id].js';
-import { createHandler as createDataHandler } from './[id]/data.js';
-import { createHandler as createDrilldownHandler } from './[id]/drilldown.js';
+import { createHandler as createDiscoveryHandler } from '../../_routes/dashboard/widgets/index.js';
+import { createHandler as createDetailHandler } from '../../_routes/dashboard/widgets/[id].js';
+import { createHandler as createDataHandler } from '../../_routes/dashboard/widgets/[id]/data.js';
+import { createHandler as createDrilldownHandler } from '../../_routes/dashboard/widgets/[id]/drilldown.js';
 
 const TENANT = 'tenant-1';
 const OTHER_TENANT = 'tenant-2';

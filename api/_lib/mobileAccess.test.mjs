@@ -83,7 +83,7 @@ function response() {
     status(code) { this.statusCode = code; return this; }, json(body) { this.body = body; return this; } };
 }
 const mobile = await bundle('api/_lib/mobileAccess.js');
-const endpoint = (await bundle('api/auth/mobile-access.js')).default;
+const endpoint = (await bundle('api/_routes/auth/mobile-access.js')).default;
 
 test('access discovery keeps delegate login and Conference separate from desk admission', async () => {
   const f = fixture(), res = response();

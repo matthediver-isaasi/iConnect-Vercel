@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
-import { authorizeManualContractOverride } from './manual-override.js';
+import { authorizeManualContractOverride } from '../_routes/contracts/manual-override.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const source = readFileSync(path.join(here, 'manual-override.js'), 'utf8');

@@ -69,5 +69,5 @@ test('picker, search and create/update endpoints enforce the same owner policy',
     assert.match(source, /INVALID_FORM_OWNERS/);
   }
   assert.match(readFileSync('client/src/components/forms/FormOwnersSelector.jsx', 'utf8'), /organizationId="__form_owners__"/);
-  assert.match(readFileSync('api/members/search.js', 'utf8'), /resolveFormOwnerOrganization\(supabase, tenantId\)/);
+  assert.match(readFileSync('api/_routes/members/search.js', 'utf8'), /resolveFormOwnerOrganization\(supabase, tenantId\)/);
 });

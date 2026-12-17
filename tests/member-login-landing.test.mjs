@@ -6,7 +6,7 @@ import { normalizeMemberLanding } from '../shared/memberLanding.js';
 import { resolveMemberLanding } from '../api/_lib/memberLanding.js';
 import { normalizeInternalReturnTo } from '../shared/safeReturnTo.js';
 import { authenticatedMemberProjection } from '../api/_lib/authenticatedMemberProjection.js';
-import { createEndMasqueradeHandler } from '../api/auth/end-masquerade.js';
+import { createEndMasqueradeHandler } from '../api/_routes/auth/end-masquerade.js';
 
 test('password auth response projects organisation-resolved session tenant without changing the CRM record', () => {
   const member = { id: 'legacy', tenant_id: null, organization_id: 'org', role_id: 'member-role' };
@@ -74,7 +74,7 @@ test('role lookup distinguishes absence of configuration from failed or foreign 
 });
 
 test('OAuth final redirect gives safe contextual destinations precedence over normalized role landing', () => {
-  const source = readFileSync('api/auth/google/callback.js', 'utf8');
+  const source = readFileSync('api/_routes/auth/google/callback.js', 'utf8');
   const fn = source.slice(source.indexOf('export function buildGoogleFinalRedirect'), source.indexOf('export default async function handler')).replace('export ', '');
   const build = vm.runInNewContext(`${fn}; buildGoogleFinalRedirect`, { normalizeInternalReturnTo });
   const landingPage = normalizeMemberLanding('/portal/custom?tab=One#Two');
@@ -98,7 +98,7 @@ test('end masquerade restores original admin identity and return URL', async () 
 });
 
 test('real masquerade handler resolves target role before replacing session and keeps admin return separate', async () => {
-  const source = readFileSync('api/auth/masquerade.js', 'utf8')
+  const source = readFileSync('api/_routes/auth/masquerade.js', 'utf8')
     .replace(/^import .*;\n/gm, '').replace('export default async function handler', 'async function handler');
   for (const options of [{}, { landing: null }, { landing: '/portal/custom' }, { landing: '//evil.invalid' }, { roleError: true }, { crossRole: true }, { crossMember: true }, { denied: true }]) {
     const db = dbFixture(options);

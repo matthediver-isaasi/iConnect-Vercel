@@ -4,7 +4,7 @@ import { build } from 'esbuild';
 import Module from 'node:module';
 
 const compiled = await build({
-  entryPoints: ['api/audience-lists/events.js'],
+  entryPoints: ['api/_routes/audience-lists/events.js'],
   bundle: true, write: false, platform: 'node', format: 'cjs',
   plugins: [{
     name: 'isolated-event-discovery',

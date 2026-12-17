@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import panel from './panel.js';
-import decline from './decline.js';
+import panel from '../_routes/judging/panel.js';
+import decline from '../_routes/judging/decline.js';
 const id=n=>`00000000-0000-4000-8000-${String(n).padStart(12,'0')}`;
 const response=()=>({statusCode:200,setHeader(){},status(value){this.statusCode=value;return this;},json(value){this.body=value;return this;}});
 const headers={'x-judging-request':'1','content-type':'application/json','sec-fetch-site':'same-origin'};

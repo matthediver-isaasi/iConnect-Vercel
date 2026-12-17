@@ -3,7 +3,7 @@ import test from 'node:test';
 import { readFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { build } from 'esbuild';
-import previewHandler from './preview.js';
+import previewHandler from '../_routes/audience-lists/preview.js';
 
 const serviceSlot = '__audienceListServiceFixture';
 

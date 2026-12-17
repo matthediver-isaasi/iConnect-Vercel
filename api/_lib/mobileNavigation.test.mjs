@@ -160,7 +160,7 @@ function createFixture() {
   return f;
 }
 
-const mobileAccessEndpoint = (await bundle('api/auth/mobile-access.js')).default;
+const mobileAccessEndpoint = (await bundle('api/_routes/auth/mobile-access.js')).default;
 const { createMobileNavigationAdminHandler } = await bundle('api/_lib/mobileNavigationAdmin.js');
 const { MOBILE_DESTINATION_DISABLED } = await bundle('api/_lib/mobileNavigation.js');
 const memberGroupsHandler = (await bundle('api/mobile/member-groups/index.js')).default;

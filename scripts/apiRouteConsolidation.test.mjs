@@ -36,6 +36,20 @@ const STANDALONE_EXCEPTION_PATHS = [
   'api/public/sales-quote-entry.js',
   'api/public/sales-quote/[...path].js',
   'api/public/sitemap.xml.js',
+  'api/cpd-certificate-templates/[id]/signatures.js',
+  'api/cpd-certificate-templates/[id]/source.js',
+  'api/cpd-certificate-templates/index.js',
+  'api/email-campaigns/process-scheduled.js',
+  'api/platform/backups/run.js',
+  'api/platform/demo-tenants/operate.js',
+  'api/zoom/attendance-auto-sync.js',
+  'api/ai-compositions/edit.js',
+  'api/ai-compositions/generate.js',
+  'api/ai-compositions/images.js',
+  'api/ai-compositions/seo.js',
+  'api/article-briefs/publication-import.js',
+  'api/fundraising/upload-update-file.js',
+  'api/fundraising/upload-update-image.js',
 ];
 
 const STANDALONE_EXCEPTION_URLS = [
@@ -67,6 +81,20 @@ const STANDALONE_EXCEPTION_URLS = [
   '/api/public/sales-quote/tok-1',
   '/api/public/sales-quote/tok-1/send-code',
   '/api/public/sitemap.xml',
+  '/api/cpd-certificate-templates',
+  '/api/cpd-certificate-templates/tpl-1/signatures',
+  '/api/cpd-certificate-templates/tpl-1/source',
+  '/api/email-campaigns/process-scheduled',
+  '/api/platform/backups/run',
+  '/api/platform/demo-tenants/operate',
+  '/api/zoom/attendance-auto-sync',
+  '/api/ai-compositions/edit',
+  '/api/ai-compositions/generate',
+  '/api/ai-compositions/images',
+  '/api/ai-compositions/seo',
+  '/api/article-briefs/publication-import',
+  '/api/fundraising/upload-update-file',
+  '/api/fundraising/upload-update-image',
 ];
 
 const STANDALONE_SET = new Set([
@@ -131,7 +159,7 @@ test('Layer 1 & 2: all 11 consolidated domain routers import cleanly and every m
     assert.ok(seenHandlers.size >= mod.routes.length - 2, `Unexpected handler collision in ${domain.name}: ${seenHandlers.size} unique for ${mod.routes.length} routes`);
   }
 
-  assert.equal(totalRoutesChecked, 463, `Expected 463 consolidated routes across 11 domains, got ${totalRoutesChecked}`);
+  assert.equal(totalRoutesChecked, 664, `Expected 664 consolidated routes across 31 domains, got ${totalRoutesChecked}`);
 });
 
 test('Layer 1: domain router strips internal rewrite param, blocks param spoofing, and returns 404/400 safely', async () => {

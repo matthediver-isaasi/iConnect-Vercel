@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { createHandler as createPreviewHandler } from './widgets/preview.js';
-import { createHandler as createDataHandler } from './widgets/[id]/data.js';
-import { createHandler as createDrilldownHandler } from './widgets/[id]/drilldown.js';
+import { createHandler as createPreviewHandler } from '../_routes/dashboard/widgets/preview.js';
+import { createHandler as createDataHandler } from '../_routes/dashboard/widgets/[id]/data.js';
+import { createHandler as createDrilldownHandler } from '../_routes/dashboard/widgets/[id]/drilldown.js';
 import { runWidgetConfig } from './_lib/aggregation.js';
 import { executeClaim } from './_lib/resultCache.js';
 import { widgetConfigSchema } from './_lib/validation.js';

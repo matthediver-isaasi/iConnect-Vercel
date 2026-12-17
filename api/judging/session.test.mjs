@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 process.env.ROLE_ACCESS_OVERLAY_SKIP_PRIME='1';
 const {__setRoleAccessOverlayForTests}=await import('../_lib/roleVisibility.js');
 __setRoleAccessOverlayForTests([]);
-const {default:handler}=await import('./session.js');
+const {default:handler}=await import('../_routes/judging/session.js');
 const {newCredential}=await import('../_lib/assessment/credentials.js');
 const token=newCredential();
 async function run({allowed=true,error=null,headers={},method='POST',accept=true}={}){

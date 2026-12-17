@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 process.env.ROLE_ACCESS_OVERLAY_SKIP_PRIME = '1';
 const { __setRoleAccessOverlayForTests } = await import('../_lib/roleVisibility.js');
 __setRoleAccessOverlayForTests([]);
-const { default: handler } = await import('./me.js');
+const { default: handler } = await import('../_routes/auth/me.js');
 
 const baseMember = {
   id: 'member-a',

@@ -7,8 +7,8 @@ import {
   widgetUpdateSchema,
 } from './validation.js';
 import { canAccessMembershipValue, isMembershipValueConfig } from './permissions.js';
-import { createHandler as createPreview } from '../widgets/preview.js';
-import { createHandler as createUpdate } from '../widgets/[id].js';
+import { createHandler as createPreview } from '../../_routes/dashboard/widgets/preview.js';
+import { createHandler as createUpdate } from '../../_routes/dashboard/widgets/[id].js';
 
 const config = {
   source: 'organisation_membership',

@@ -8,7 +8,7 @@ import * as pdfjs from 'pdfjs-dist/legacy/build/pdf.mjs';
 process.env.ROLE_ACCESS_OVERLAY_SKIP_PRIME = '1';
 const { __setRoleAccessOverlayForTests } = await import('../../_lib/roleVisibility.js');
 __setRoleAccessOverlayForTests([]);
-const { createMemberCpdCertificateHandler } = await import('./cpd-certificate.js');
+const { createMemberCpdCertificateHandler } = await import('../../_routes/members/[memberId]/cpd-certificate.js');
 
 const tenant = '11111111-1111-4111-8111-111111111111';
 const memberId = '22222222-2222-4222-8222-222222222222';

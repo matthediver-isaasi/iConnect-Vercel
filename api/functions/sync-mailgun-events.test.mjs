@@ -4,7 +4,7 @@ import { build } from 'esbuild';
 import Module from 'node:module';
 
 const result = await build({
- entryPoints:['api/functions/sync-mailgun-events.js'],bundle:true,write:false,platform:'node',format:'cjs',
+ entryPoints:['api/_routes/functions/sync-mailgun-events.js'],bundle:true,write:false,platform:'node',format:'cjs',
  plugins:[{name:'dependencies',setup(b){
   b.onResolve({filter:/\/_lib\//},args=>({path:args.path,namespace:'mock'}));
   b.onLoad({filter:/.*/,namespace:'mock'},({path})=>({contents:

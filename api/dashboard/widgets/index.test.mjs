@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { createHandler } from './index.js';
+import { createHandler } from '../../_routes/dashboard/widgets/index.js';
 
 function fakeSupabase(rows) {
   return {

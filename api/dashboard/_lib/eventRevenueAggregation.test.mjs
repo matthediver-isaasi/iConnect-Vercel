@@ -3,11 +3,11 @@ import assert from 'node:assert/strict';
 import { bookedValue, simpleBookingCurrency } from './eventRevenueAggregation.js';
 import { runWidgetConfig } from './aggregation.js';
 import { widgetConfigSchema, widgetCreateSchema, widgetUpdateSchema } from './validation.js';
-import { createHandler as createPreviewHandler } from '../widgets/preview.js';
+import { createHandler as createPreviewHandler } from '../../_routes/dashboard/widgets/preview.js';
 import { isMembershipValueConfig, canAccessMembershipValue } from './permissions.js';
 import { getSourceDef } from './sources.js';
 import { executeClaim } from './resultCache.js';
-import { createHandler as createDataHandler } from '../widgets/[id]/data.js';
+import { createHandler as createDataHandler } from '../../_routes/dashboard/widgets/[id]/data.js';
 
 const config = {
   source: 'event_revenue', revenueCurrency: 'GBP',

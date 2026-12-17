@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createEndMasqueradeHandler } from './end-masquerade.js';
+import { createEndMasqueradeHandler } from '../_routes/auth/end-masquerade.js';
 import { getSessionTenantUser, isolateMasqueradeSession } from '../_lib/session.js';
 
 const saved = { id: 'masquerade', data: {

@@ -17,7 +17,7 @@ import { getEmailDomainWebhookDisplayState } from '../../shared/emailDomainWebho
 import {
   mapWithConcurrency,
   reconcileSendingDomainStatus,
-} from '../functions/backfill-mailgun-tracking-https.js';
+} from '../_routes/functions/backfill-mailgun-tracking-https.js';
 
 const trackingRecord = {
   record_type: 'CNAME',

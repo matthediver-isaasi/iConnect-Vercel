@@ -268,8 +268,8 @@ async function runHandlerChild(serverPort) {
   const modulePaths = {
     report: pathToFileURL(path.resolve("api/_routes/reports/event-budget-report.js")).href,
     costLines: pathToFileURL(path.resolve("api/_routes/reports/event-budget-report-cost-lines.js")).href,
-    authMe: pathToFileURL(path.resolve("api/auth/me.js")).href,
-    tenantUserMe: pathToFileURL(path.resolve("api/auth/tenant-user-me.js")).href,
+    authMe: pathToFileURL(path.resolve("api/_routes/auth/me.js")).href,
+    tenantUserMe: pathToFileURL(path.resolve("api/_routes/auth/tenant-user-me.js")).href,
   };
 
   const child = spawn(

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import bcrypt from 'bcryptjs';
-import { createMobileLoginHandler } from './mobile-login.js';
+import { createMobileLoginHandler } from '../_routes/auth/mobile-login.js';
 
 function createMockDb(seed) {
   const tables = {

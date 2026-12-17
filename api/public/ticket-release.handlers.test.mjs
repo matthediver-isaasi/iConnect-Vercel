@@ -11,7 +11,7 @@ const slot = '__ticketReleaseFixture';
 Error.stackTraceLimit = 0;
 const handlers = {};
 async function loadHandler(kind) {
-  const path = resolve(kind.startsWith('simple') ? 'api/functions/[functionName].js'
+  const path = resolve(kind.startsWith('simple') ? 'api/_routes/functions/[functionName].js'
     : `api/public/complex-event-${kind.endsWith('intent') ? 'payment-intent' : 'booking'}.js`);
   const source = await readFile(path, 'utf8');
   const replacements = new Map();

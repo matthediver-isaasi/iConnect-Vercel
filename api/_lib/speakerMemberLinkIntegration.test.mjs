@@ -37,7 +37,7 @@ test('speaker management reads require speaker-management access and return link
 });
 
 test('member search permits speaker managers and remains tenant-scoped', () => {
-  const source = read('api/members/search.js');
+  const source = read('api/_routes/members/search.js');
   assert.match(source, /hasFeatureAccess\(tenantContext\.roleId, 'events\.speakers'\)/);
   assert.match(source, /\.eq\('tenant_id', tenantId\)/);
   assert.match(source, /linked_speaker_id/);

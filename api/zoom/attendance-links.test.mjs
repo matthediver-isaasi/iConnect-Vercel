@@ -9,7 +9,7 @@ import {
   recomputeAttendanceTargetFromStoredFacts,
 } from '../_lib/attendanceManualLinks.js';
 import { evaluateAttendance } from '../_lib/attendanceEngine.js';
-import { buildTargetLinkView, handleAttendanceLinks, planManualLinks } from './attendance-links.js';
+import { buildTargetLinkView, handleAttendanceLinks, planManualLinks } from '../_routes/zoom/attendance-links.js';
 
 const id = n => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
 const TENANT = id(1), OTHER_TENANT = id(2), EVENT = id(10), OTHER_EVENT = id(11);

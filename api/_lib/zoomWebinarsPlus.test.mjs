@@ -19,9 +19,9 @@ import { safeZoomAttendeeUrl } from './zoomRegistration.js';
 import { personalisedZoomUrl, createEventEmailZoomResolver } from './eventEmailZoomLinks.js';
 import { cancelZoomRegistrant } from './zoomClient.js';
 import { registerBookingAgendaZoom, cancelBookingAgendaZoom } from './bookingAgendaZoom.js';
-import webinarsIndexHandler from '../zoom/webinars/index.js';
-import webinarByIdHandler from '../zoom/webinars/[id]/index.js';
-import hubsHandler from '../zoom/hubs.js';
+import webinarsIndexHandler from '../_routes/zoom/webinars/index.js';
+import webinarByIdHandler from '../_routes/zoom/webinars/[id]/index.js';
+import hubsHandler from '../_routes/zoom/hubs.js';
 
 function jsonRes(body, status = 200) {
   const text = body === null ? '' : JSON.stringify(body);

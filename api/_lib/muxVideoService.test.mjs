@@ -16,8 +16,8 @@ import { handleCreateVideoUploadUrl } from '../videos/upload-url.js';
 import { handleVideoById } from '../videos/[id].js';
 import { handleVideoPlaybackToken } from '../videos/[id]/playback-token.js';
 import { handleVideoCaptions } from '../videos/[id]/captions.js';
-import { handlePlatformVideoUsage } from '../platform/video-usage/index.js';
-import { handleUpdateTenantVideoSettings } from '../platform/video-usage/[tenantId].js';
+import { handlePlatformVideoUsage } from '../_routes/platform/video-usage/index.js';
+import { handleUpdateTenantVideoSettings } from '../_routes/platform/video-usage/[tenantId].js';
 import { parseExternalVideoUrl } from '../../client/src/lib/videoUtils.js';
 
 function createMockRes() {

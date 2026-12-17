@@ -60,6 +60,17 @@ const PROBES = [
   { method: 'GET', path: '/api/public/form/communication-categories', allowedStatuses: [200, 400, 401, 403, 405] },
   { method: 'GET', path: '/api/public/cookie-consent', allowedStatuses: [200, 400, 405, 503] },
   { method: 'GET', path: '/api/public/robots.txt', allowedStatuses: [200] },
+  // Second-pass consolidated domains + standalone exceptions
+  { method: 'GET', path: `/api/cpd-certificate-templates/${SYNTHETIC_UUID}`, allowedStatuses: [401, 403, 400, 405] },
+  { method: 'GET', path: '/api/cpd-certificate-templates', allowedStatuses: [401, 403, 400, 405] },
+  { method: 'GET', path: '/api/email-campaigns', allowedStatuses: [401, 403, 400, 405] },
+  { method: 'GET', path: '/api/member-campaigns', allowedStatuses: [401, 403, 400, 405] },
+  { method: 'GET', path: '/api/auth/me', allowedStatuses: [200, 401, 403] },
+  { method: 'GET', path: '/api/platform/tenants', allowedStatuses: [401, 403, 400, 405] },
+  { method: 'GET', path: '/api/zoom/status', allowedStatuses: [401, 403, 400, 405] },
+  { method: 'GET', path: '/api/article-briefs/publication-import', allowedStatuses: [401, 403, 400, 405] },
+  { method: 'GET', path: '/api/judging', allowedStatuses: [401, 403, 400, 405] },
+  { method: 'GET', path: '/api/dashboard/widgets', allowedStatuses: [401, 403, 400, 405] },
   // Negative probes: unknown paths return router JSON 404 (not HTML)
   { method: 'GET', path: '/api/admin/__nonexistent_probe__', allowedStatuses: [404], expectJson: true },
   { method: 'GET', path: '/api/public/__nonexistent_probe__', allowedStatuses: [404], expectJson: true },

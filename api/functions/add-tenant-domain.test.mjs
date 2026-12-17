@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createAddTenantDomainHandler } from './add-tenant-domain.js';
+import { createAddTenantDomainHandler } from '../_routes/functions/add-tenant-domain.js';
 
 function createResponse() {
   return {

@@ -236,7 +236,7 @@ async function invoke(kind, state, body) {
   process.env.SUPABASE_URL = 'https://fixture.invalid';
   process.env.SUPABASE_SERVICE_KEY = 'fixture-key';
   const path = kind === 'simple'
-    ? resolve('api/functions/[functionName].js')
+    ? resolve('api/_routes/functions/[functionName].js')
     : resolve(`api/public/${kind}.js`);
   handlers[kind] ||= await loadHandler(path);
   const req = {

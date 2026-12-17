@@ -254,7 +254,7 @@ async function invoke(kind, options = {}, bodyOverride = {}) {
     }
     state.unexpected.push('network'); throw new Error('Unexpected network request');
   };
-  handlers[kind] ||= await loadHandler(resolve(kind === 'simple' ? 'api/functions/[functionName].js' : 'api/_routes/public/complex-event-booking.js'));
+  handlers[kind] ||= await loadHandler(resolve(kind === 'simple' ? 'api/_routes/functions/[functionName].js' : 'api/_routes/public/complex-event-booking.js'));
   const body = kind === 'simple'
     ? { eventId: 'event-a', ticketsRequired: 2, totalCost: 50, paymentMethod: 'public_invoice_po', ticketClassId: 'ticket-a', isGuestBooking: true, guestInfo: purchaser, purchaser_info: purchaser, attendees: [attendee, { ...attendee, email: 'second@example.test' }], registrationMode: 'individual' }
     : { event_id: 'event-a', payment_method: 'public_invoice_po', purchaser_info: purchaser, items: [{ ticket_class_id: 'ticket-a', attendees: [attendee, { ...attendee, email: 'second@example.test' }] }] };

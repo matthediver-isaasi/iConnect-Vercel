@@ -1,9 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createHandler as createPreview } from './preview.js';
-import { createHandler as createWidget } from './index.js';
-import { createHandler as createUpdate } from './[id].js';
-import { createHandler as createData } from './[id]/data.js';
+import { createHandler as createPreview } from '../../_routes/dashboard/widgets/preview.js';
+import { createHandler as createWidget } from '../../_routes/dashboard/widgets/index.js';
+import { createHandler as createUpdate } from '../../_routes/dashboard/widgets/[id].js';
+import { createHandler as createData } from '../../_routes/dashboard/widgets/[id]/data.js';
 import { runMemberGroupWidgetConfig } from '../_lib/memberGroupAggregation.js';
 import { validateMemberGroupWidgetType } from '../_lib/memberGroupContract.js';
 

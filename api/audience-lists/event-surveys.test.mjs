@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import discovery from './event-surveys.js';
+import discovery from '../_routes/audience-lists/event-surveys.js';
 import lists from '../audience-lists.js';
 
 const response = () => ({ statusCode: 200, status(code) { this.statusCode = code; return this; }, json(body) { this.body = body; return this; } });

@@ -63,7 +63,7 @@ import { operationalMemberQuery } from '../../_lib/memberLifecycleVisibility.js'
 import { handleMemberGroupFilesChange } from '../../_lib/memberGroupFilesAccess.js';
 import { recordMemberGroupActivity, resolveActorEmail } from '../../_lib/memberGroupActivity.js';
 import { dispatchWpWebhook } from '../../_lib/wpWebhook.js';
-import { sendBriefNotification } from '../../article-briefs/notify.js';
+import { sendBriefNotification } from '../../_routes/article-briefs/notify.js';
 import { sendSupportNotification, resolveAreaAssignee } from '../../support/notify.js';
 import { rebuildSearchTextForEntity } from '../../_lib/searchTextBuilder.js';
 import { reindexMemberContentEntitySafe } from '../../_lib/memberContentReindexHook.js';

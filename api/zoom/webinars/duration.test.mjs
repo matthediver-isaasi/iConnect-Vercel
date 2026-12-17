@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import create from './index.js';
-import edit from './[id]/index.js';
+import create from '../../_routes/zoom/webinars/index.js';
+import edit from '../../_routes/zoom/webinars/[id]/index.js';
 import { isValidWebinarDuration, webinarDurationFromParts } from '../../../shared/zoomWebinarDuration.js';
 
 function fixture() {

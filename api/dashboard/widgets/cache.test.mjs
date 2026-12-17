@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { createHandler as dataHandler } from './[id]/data.js';
-import { createHandler as refreshHandler } from './[id]/refresh.js';
+import { createHandler as dataHandler } from '../../_routes/dashboard/widgets/[id]/data.js';
+import { createHandler as refreshHandler } from '../../_routes/dashboard/widgets/[id]/refresh.js';
 import { createHandler as cronHandler } from '../../cron/refresh-dashboard-widgets.js';
 import { cacheResponse, executeClaim } from '../_lib/resultCache.js';
 

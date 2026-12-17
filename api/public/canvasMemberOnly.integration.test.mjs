@@ -21,10 +21,10 @@ import {
 import { projectCanvasDesignForGuest } from '../../shared/canvasMemberOnly.js';
 import {
   buildGoogleFinalRedirect,
-} from '../auth/google/callback.js';
+} from '../_routes/auth/google/callback.js';
 import {
   buildOutlookSuccessRedirect,
-} from '../auth/outlook/callback.js';
+} from '../_routes/auth/outlook/callback.js';
 
 const TENANT_ID = 'tenant-a';
 const SECRET = '<p>member secret — do not expose</p>';
