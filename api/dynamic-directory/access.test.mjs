@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import config from './config.js';
 import members from './members.js';
 import preferences from './member-preferences.js';
-import { dynamicDirectoryHandler as embed } from '../public/dynamic-directory.js';
+import { dynamicDirectoryHandler as embed } from '../_routes/public/dynamic-directory.js';
 import { canReadOrganisationDirectory as allowed } from '../_lib/organisationDirectoryPublication.js';
 
 const directory = { id: 'dir', entity_type: 'member', allowed_role_ids: ['allowed'], is_active: true };

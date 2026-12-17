@@ -14,6 +14,15 @@ import path from 'node:path';
 export const CONSOLIDATED_DOMAINS = [
   { name: 'awards', queryParam: '__awardsPath', notFoundMessage: 'Awards endpoint not found', hasRootIndex: true },
   { name: 'projects', queryParam: '__projectsPath', notFoundMessage: 'Projects endpoint not found', hasRootIndex: false },
+  { name: 'membership', queryParam: '__membershipPath', notFoundMessage: 'Membership endpoint not found', hasRootIndex: false },
+  { name: 'due-diligence', queryParam: '__dueDiligencePath', notFoundMessage: 'Due diligence endpoint not found', hasRootIndex: false },
+  { name: 'reports', queryParam: '__reportsPath', notFoundMessage: 'Reports endpoint not found', hasRootIndex: false },
+  { name: 'forms', queryParam: '__formsPath', notFoundMessage: 'Forms endpoint not found', hasRootIndex: false },
+  { name: 'event-funnels', queryParam: '__eventFunnelsPath', notFoundMessage: 'Event funnels endpoint not found', hasRootIndex: true },
+  { name: 'events', queryParam: '__eventsPath', notFoundMessage: 'Events endpoint not found', hasRootIndex: false },
+  { name: 'sales', queryParam: '__salesPath', notFoundMessage: 'Sales endpoint not found', hasRootIndex: false },
+  { name: 'admin', queryParam: '__adminPath', notFoundMessage: 'Admin endpoint not found', hasRootIndex: false },
+  { name: 'public', queryParam: '__publicPath', notFoundMessage: 'Public endpoint not found', hasRootIndex: false },
 ];
 
 function walkRouteFiles(dir, baseDir = dir) {

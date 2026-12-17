@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import handler from '../admin/form-submission-forwards.js';
-import view from '../public/form-submission-forward-view.js';
+import view from '../_routes/public/form-submission-forward-view.js';
 import { createFormAlertToken } from './formAlertCapabilities.js';
 import { resolveSubmissionForward, sanitizeForwardMessage, forwardDeliveryStatus } from './formSubmissionForwards.js';
 

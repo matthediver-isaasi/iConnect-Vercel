@@ -1,6 +1,6 @@
 import { readConsoleRows, lookupConsoleRows } from './directDebitConsoleEligibility.js';
 import { ALPHA_RECOGNITION_TENANT, MEMBERSHIP_RECOGNITION_TABLES, currentMembershipRecognition } from './alphaMembershipRecognition.js';
-import { selectCanvasCommitment, buildCanvasSummary } from '../membership/canvas-summary.js';
+import { selectCanvasCommitment, buildCanvasSummary } from '../_routes/membership/canvas-summary.js';
 import { MANUAL_ADOPTION, MANUAL_RECOGNITION } from './bnmsManualCohort.js';
 
 // Entitlement presentation only. Never change the agreement, payment plan,

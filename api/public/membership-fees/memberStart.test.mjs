@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createPublicMembershipFeeHandler } from './[token].js';
+import { createPublicMembershipFeeHandler } from '../../_routes/public/membership-fees/[token].js';
 import { buildStartQuote } from '../../_lib/memberStartQuote.js';
 import { processStripeCardPlanEvent, ensureCardPlanForCheckout } from '../../_lib/stripeMonthlyCard.js';
 import { processGocardlessEvent } from '../../_lib/gocardlessWebhookProcessor.js';

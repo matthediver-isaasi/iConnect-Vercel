@@ -1,4 +1,4 @@
-import publicSubmissionHandler from './form-submission.js';
+import publicSubmissionHandler from '../_routes/public/form-submission.js';
 import {
   applicantConfigurationDigest,
   hashApplicantToken,

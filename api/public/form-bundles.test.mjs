@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { formBundlesHandler } from './form-bundles.js';
+import { formBundlesHandler } from '../_routes/public/form-bundles.js';
 const id = '20000000-0000-4000-8000-000000000001';
 const baseForm = { id: 'f', tenant_id: 't', is_active: true, fields: [
   { id: 'b', type: 'sales_bundle', allowed_bundle_ids: [id] },

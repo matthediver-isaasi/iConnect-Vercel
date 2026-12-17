@@ -3,8 +3,8 @@ import test from 'node:test';
 import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
-import { applyPublicCommunicationSubscription } from './subscribe.js';
-import { attachCommunicationCategoryRoleIds } from './communication-categories.js';
+import { applyPublicCommunicationSubscription } from '../_routes/public/subscribe.js';
+import { attachCommunicationCategoryRoleIds } from '../_routes/public/communication-categories.js';
 
 function createDatabase({ category, member = null } = {}) {
   const writes = [];

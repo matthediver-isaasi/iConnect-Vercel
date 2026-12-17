@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { handleVerifyProtectionPassword } from './verify-protection-password.js';
+import { handleVerifyProtectionPassword } from '../_routes/forms/verify-protection-password.js';
 import {
   PROTECTED_DEPARTMENT_FORM_ID,
   PROTECTED_DEPARTMENT_TENANT_ID,

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createSalesExhibitionHandler } from './exhibition.js';
+import { createSalesExhibitionHandler } from '../_routes/sales/exhibition.js';
 const response = () => ({ statusCode:0,setHeader(){},status(n){this.statusCode=n;return this;},json(body){this.body=body;return this;} });
 test('exhibition rejects unauthenticated and tenant-mismatched requests before DB access', async () => {
   for (const [context,status] of [[{},401],[{tenantMismatch:true},409]]) {

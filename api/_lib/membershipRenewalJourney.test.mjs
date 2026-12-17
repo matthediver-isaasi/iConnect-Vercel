@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { applyRenewalJourney, readRenewalJourney } from './membershipRenewalJourney.js';
-import { createRenewalJourneyHandler } from '../admin/membership-renewal-journey.js';
+import { createRenewalJourneyHandler } from '../_routes/admin/membership-renewal-journey.js';
 const id='090be663-5429-4e46-b6ee-d824d37d6d3b';
 function fixture(setting=null, form={id,tenant_id:'tenant',slug:'renewing-with-bnms',is_active:true,require_authentication:true}) {
   const calls=[];

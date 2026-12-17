@@ -4,7 +4,7 @@ import {
   FormDropdownPrefillError,
   resolveFormDropdownPrefill,
 } from './formDropdownPrefill.js';
-import { dropdownPrefillHandler } from '../public/form/dropdown-prefill.js';
+import { dropdownPrefillHandler } from '../_routes/public/form/dropdown-prefill.js';
 
 function fakeDb(seed) {
   const tableColumns = {

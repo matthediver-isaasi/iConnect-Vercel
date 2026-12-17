@@ -2,7 +2,7 @@
 process.env.SUPABASE_URL = process.env.DEST_SUPABASE_URL;
 process.env.SUPABASE_SERVICE_KEY = process.env.DEST_SUPABASE_KEY;
 const { supabase: db } = await import('../api/_lib/database.js');
-const { handleAttendeeCertificate } = await import('../api/reports/attendee-cpd-certificate.js');
+const { handleAttendeeCertificate } = await import('../api/_routes/reports/attendee-cpd-certificate.js');
 const { sendAutomaticAttendanceCertificate } = await import('../api/_lib/automaticAttendanceCertificate.js');
 const tenantId = 'ff2df806-b321-4254-b651-3af11fccf1db';
 const eventId = '4a21aa95-0c72-4317-a8eb-638ec73c96b0';

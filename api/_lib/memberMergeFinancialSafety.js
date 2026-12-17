@@ -1,6 +1,6 @@
 import { checkMemberDeletionBilling } from './memberDeletionBillingSafety.js';
 import { selectCurrentMemberMandate } from './memberGocardlessMandate.js';
-import { shapeLegacyCurrentMembership, shapePersistedCommitment } from '../membership/member-membership.js';
+import { shapeLegacyCurrentMembership, shapePersistedCommitment } from '../_routes/membership/member-membership.js';
 
 // All reads are local persisted evidence. Never contact or mutate a provider.
 async function complete(query) {

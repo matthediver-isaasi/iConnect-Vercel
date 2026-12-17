@@ -7,7 +7,7 @@ import {
   enrichStripeCommitmentSchedules,
   shapeLegacyCurrentMembership,
   createMemberMembershipHandler,
-} from './member-membership.js';
+} from '../_routes/membership/member-membership.js';
 
 const BNMS = 'ff2df806-b321-4254-b651-3af11fccf1db';
 

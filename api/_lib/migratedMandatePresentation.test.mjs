@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { loadMigratedMandatePresentation, migratedMandatePresentation } from './migratedMandatePresentation.js';
-import { shapePlan } from '../membership/payment-plan.js';
+import { shapePlan } from '../_routes/membership/payment-plan.js';
 
 const plan = (patch = {}) => ({
   provider: 'gocardless', tenant_id: 'tenant', environment: 'live',

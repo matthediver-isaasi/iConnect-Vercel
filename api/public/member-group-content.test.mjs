@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createPublicGroupContentHandler } from './member-group-content.js';
+import { createPublicGroupContentHandler } from '../_routes/public/member-group-content.js';
 import { persistedResourceStorageTarget, guestResourceEligible } from '../_lib/publicMemberGroupAccess.js';
 
 const tenant = '11111111-1111-4111-8111-111111111111';

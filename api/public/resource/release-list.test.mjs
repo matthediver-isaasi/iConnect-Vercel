@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createPublicResourcesHandler } from '../resources.js';
+import { createPublicResourcesHandler } from '../../_routes/public/resources.js';
 
 test('public list scans past a full scheduled batch without leaking it or caching results', async () => {
   const instant = Date.parse('2026-09-22T12:00:00Z');

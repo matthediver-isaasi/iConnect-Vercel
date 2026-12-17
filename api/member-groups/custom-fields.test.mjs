@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import handler from './custom-fields.js';
 import { validateGroupValueWrite, projectGroupCustomFields } from '../_lib/memberGroupCustomFields.js';
-import { PUBLIC_DIRECTORY_GROUP_SELECT, PUBLIC_SELECTED_GROUP_SELECT } from '../public/member-groups.js';
+import { PUBLIC_DIRECTORY_GROUP_SELECT, PUBLIC_SELECTED_GROUP_SELECT } from '../_routes/public/member-groups.js';
 
 const id = '00000000-0000-0000-0000-000000000001';
 const field = { id, name: 'Count', type: 'number', choices: [], show_on_detail: false };

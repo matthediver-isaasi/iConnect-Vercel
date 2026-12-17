@@ -11,7 +11,7 @@ const { getValidXeroAccessToken } = await import('../api/_lib/xero.js');
 const auth = await getValidXeroAccessToken(TENANT);
 assert.equal(auth.tenantId, '3d57dce6-2205-462f-abf6-9c7cbf00be23');
 const { supabase: db } = await import('../api/_lib/database.js');
-const { createMemberMembershipHandler } = await import('../api/membership/member-membership.js');
+const { createMemberMembershipHandler } = await import('../api/_routes/membership/member-membership.js');
 const { createMembershipInvoiceHandler } = await import('../api/membership-invoice/[recordId].js');
 const { loadFormMembershipRenewalContext } = await import('../api/_lib/formMembershipRenewalContext.js');
 const { createMembershipSimulator } = await import('../api/_lib/membershipSimulationCore.js');

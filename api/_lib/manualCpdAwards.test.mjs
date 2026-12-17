@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { validateManualAward, sanitizeManualMessage, resolveManualCertificate } from './manualCpdAwards.js';
-import { createManualCpdAwardsHandler } from '../admin/manual-cpd-awards.js';
+import { createManualCpdAwardsHandler } from '../_routes/admin/manual-cpd-awards.js';
 const id='10000000-0000-4000-8000-000000000001';
 const input={template_id:id,points_value:'2.5',activity_title:' Training ',activity_date:'2026-10-25'};
 test('manual award requires precise positive points and a real date',()=>{

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import handler from './form-alerts.js';
+import handler from '../_routes/admin/form-alerts.js';
 import { normalizeFormAlertSettings } from '../../shared/formAlertSettings.js';
 
 test('recipient settings normalize and deduplicate without silently dropping invalid entries', () => {

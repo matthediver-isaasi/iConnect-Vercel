@@ -176,29 +176,29 @@ test('isEventRowVisible: published, tbc remain visible; draft and cancelled do n
 });
 
 // ---------------------------------------------------------------------------
-// Source-contract: api/public/events.js and api/public/event.js allowlists
+// Source-contract: api/_routes/public/events.js and api/_routes/public/event.js allowlists
 // ---------------------------------------------------------------------------
 
-test('api/public/events.js status allowlist includes immediate', () => {
-  const src = readFileSync(join(root, 'api/public/events.js'), 'utf8');
+test('api/_routes/public/events.js status allowlist includes immediate', () => {
+  const src = readFileSync(join(root, 'api/_routes/public/events.js'), 'utf8');
   assert.match(src, /PUBLIC_SIMPLE_EVENT_STATUSES/, 'events.js must use the simple-event status allowlist');
   assert.match(src, /suppressImmediateSchedule/, 'suppressImmediateSchedule must be applied in events.js');
 });
 
-test('api/public/event.js status allowlist includes immediate', () => {
-  const src = readFileSync(join(root, 'api/public/event.js'), 'utf8');
+test('api/_routes/public/event.js status allowlist includes immediate', () => {
+  const src = readFileSync(join(root, 'api/_routes/public/event.js'), 'utf8');
   assert.match(src, /PUBLIC_SIMPLE_EVENT_DETAIL_STATUSES/, 'event.js must use the simple-event detail allowlist');
   assert.match(src, /suppressImmediateSchedule/, 'suppressImmediateSchedule must be applied in event.js');
 });
 
-test('api/public/search.js includes immediate events', () => {
-  const src = readFileSync(join(root, 'api/public/search.js'), 'utf8');
+test('api/_routes/public/search.js includes immediate events', () => {
+  const src = readFileSync(join(root, 'api/_routes/public/search.js'), 'utf8');
   assert.match(src, /PUBLIC_SIMPLE_EVENT_STATUSES/, 'search.js must use the simple-event status allowlist');
   assert.match(src, /status\.eq\.immediate/, 'search.js must OR-include immediate events without date filter');
 });
 
-test('api/public/prerender.js event lookup includes immediate', () => {
-  const src = readFileSync(join(root, 'api/public/prerender.js'), 'utf8');
+test('api/_routes/public/prerender.js event lookup includes immediate', () => {
+  const src = readFileSync(join(root, 'api/_routes/public/prerender.js'), 'utf8');
   assert.match(src, /PUBLIC_SIMPLE_EVENT_STATUSES/, 'prerender.js must use the simple-event status allowlist');
   assert.match(src, /!isImmediateEvent\(event\) && event\.start_date/, 'single-event prerender must suppress immediate dates');
   assert.match(src, /!isImmediateEvent\(e\) && e\.start_date/, 'list prerender must suppress immediate dates');
@@ -225,8 +225,8 @@ test('structured event retrieval includes immediate only for simple events', () 
 });
 
 test('public agenda endpoints reject immediate events even with stale training data', () => {
-  const detail = readFileSync(join(root, 'api/public/event-agenda.js'), 'utf8');
-  const summaries = readFileSync(join(root, 'api/public/event-agenda-summaries.js'), 'utf8');
+  const detail = readFileSync(join(root, 'api/_routes/public/event-agenda.js'), 'utf8');
+  const summaries = readFileSync(join(root, 'api/_routes/public/event-agenda-summaries.js'), 'utf8');
   assert.doesNotMatch(detail, /'draft', 'immediate'/);
   assert.match(summaries, /\.neq\('status', 'immediate'\)/);
 });

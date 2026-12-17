@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createHistoricalInvoicesHandler } from './historical-invoices.js';
-import { createHistoricalInvoiceHandler } from './historical-invoice.js';
+import { createHistoricalInvoicesHandler } from '../_routes/membership/historical-invoices.js';
+import { createHistoricalInvoiceHandler } from '../_routes/membership/historical-invoice.js';
 import { getHistoricalInvoicePdf } from '../_lib/historicalInvoicePdf.js';
 import { prepareRows } from '../../scripts/import-bnms-historical-invoices.mjs';
 

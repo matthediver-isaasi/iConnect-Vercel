@@ -16,8 +16,8 @@ const { __setRoleAccessOverlayForTests } = await import('./roleVisibility.js');
 __setRoleAccessOverlayForTests([]);
 const { requireSalesContext, salesActor } = await import('./salesAccess.js');
 const { allocateSalesNumber } = await import('./salesFoundation.js');
-const { createSalesSettingsHandler } = await import('../sales/settings.js');
-const { createSalesNumberHandler } = await import('../sales/numbers.js');
+const { createSalesSettingsHandler } = await import('../_routes/sales/settings.js');
+const { createSalesNumberHandler } = await import('../_routes/sales/numbers.js');
 
 function response() {
   return {

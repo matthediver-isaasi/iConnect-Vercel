@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { campaignAddressSuppressed, loadBounces, resolveBounce } from './emailBounceService.js';
-import { createBounceHandler } from '../admin/communications/bounces.js';
+import { createBounceHandler } from '../_routes/admin/communications/bounces.js';
 import { classifyEmailDelivery } from './emailDeliveryClassification.js';
 import { readFileSync } from 'node:fs';
 test('soft/permanent/exhausted classification and send-time boundary',()=>{

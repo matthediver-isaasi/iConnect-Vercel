@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { resolveInvitationPrefill, invitationBookingFingerprint } from './surveyInvitationEnrichment.js';
 import { redactIdentityAnswers } from './surveyScoring.js';
-import handler from '../public/survey-assignment/[token].js';
+import handler from '../_routes/public/survey-assignment/[token].js';
 import { certificateSurveyTokenHash } from './certificateSurveyGrants.js';
 
 const customId = '11111111-1111-4111-8111-111111111111';

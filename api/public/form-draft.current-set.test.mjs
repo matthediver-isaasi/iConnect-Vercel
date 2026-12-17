@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import test from 'node:test';
-import handler from './form-draft.js';
+import handler from '../_routes/public/form-draft.js';
 import { buildDepartmentCurrentSetCompatibilityContract } from '../_lib/departmentCurrentSetCompatibility.js';
 
 const TENANT_ID = 'ff2df806-b321-4254-b651-3af11fccf1db';

@@ -6,7 +6,7 @@ import { classifyMember, historicalInvoiceLinkMatches } from './lib/bnms-renewal
 // Fence module-level clients as well as the injected database. No live I/O.
 globalThis.fetch = async () => { throw new Error('Network forbidden during offline audit'); };
 const { selectCanvasCommitment, buildCanvasSummary, matchingBillingEvidence,
-  collectionEvidence, pilotHistoricalEvidence, pendingSignupPrice } = await import('../api/membership/canvas-summary.js');
+  collectionEvidence, pilotHistoricalEvidence, pendingSignupPrice } = await import('../api/_routes/membership/canvas-summary.js');
 const { attachAlphaMembershipRecognition } = await import('../api/_lib/alphaMembershipRecognition.js');
 const { resolveMemberAmendmentReadOverlays } = await import('../api/_lib/membershipAmendmentReadOverlay.js');
 const { loadCanvasRenewalEligibility } = await import('../api/_lib/canvasRenewalEligibility.js');

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import handler from './gocardless-dd.js';
+import handler from '../_routes/admin/gocardless-dd.js';
 
 const response = () => ({
   statusCode: 200, headers: {}, body: null,

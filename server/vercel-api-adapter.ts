@@ -125,6 +125,38 @@ export async function findHandler(urlPath: string): Promise<{ handler: any; para
     });
   } else {
     searchDir(API_DIR, 0, {});
+    if (possiblePaths.length === 0) {
+      const consolidatedRouterParams: Record<string, { queryParam: string; allowRoot: boolean }> = {
+        membership: { queryParam: "__membershipPath", allowRoot: false },
+        "due-diligence": { queryParam: "__dueDiligencePath", allowRoot: false },
+        reports: { queryParam: "__reportsPath", allowRoot: false },
+        forms: { queryParam: "__formsPath", allowRoot: false },
+        "event-funnels": { queryParam: "__eventFunnelsPath", allowRoot: true },
+        events: { queryParam: "__eventsPath", allowRoot: false },
+        sales: { queryParam: "__salesPath", allowRoot: false },
+        admin: { queryParam: "__adminPath", allowRoot: false },
+        public: { queryParam: "__publicPath", allowRoot: false },
+      };
+      const routerCfg = consolidatedRouterParams[segments[0]];
+      if (routerCfg && (segments.length >= 2 || routerCfg.allowRoot)) {
+        const routerPath = path.join(API_DIR, segments[0], "router.js");
+        try {
+          let routerMod = handlerCache.get(`__router__:${routerPath}`);
+          if (!routerMod) {
+            routerMod = await import(routerPath);
+            handlerCache.set(`__router__:${routerPath}`, routerMod);
+          }
+          if (typeof routerMod?.matchRoute === "function") {
+            const matched = routerMod.matchRoute(segments.slice(1));
+            if (matched && typeof matched.handler === "function") {
+              return { handler: matched.handler, params: matched.params || {} };
+            }
+          }
+        } catch (e) {
+          console.error(`[Vercel Adapter] Error loading router ${routerPath}:`, e);
+        }
+      }
+    }
   }
   
   // Return the first valid handler found

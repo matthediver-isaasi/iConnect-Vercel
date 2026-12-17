@@ -1,9 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { handleSpeakerCertificate } from './speaker-certificate.js';
-import { createSpeakerAwardsReprocessHandler } from './speaker-awards-reprocess.js';
-import { createEventSpeakersReportHandler } from './event-speakers.js';
+import { handleSpeakerCertificate } from '../_routes/reports/speaker-certificate.js';
+import { createSpeakerAwardsReprocessHandler } from '../_routes/reports/speaker-awards-reprocess.js';
+import { createEventSpeakersReportHandler } from '../_routes/reports/event-speakers.js';
 
 const TENANT = '11111111-1111-4111-8111-111111111111';
 const EVENT_ID = '22222222-2222-4222-8222-222222222222';

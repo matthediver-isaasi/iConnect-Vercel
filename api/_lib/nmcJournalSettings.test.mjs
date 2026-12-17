@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { defaultNmcJournalSettings, nmcClassOptions, validateNmcJournalSettings, loadNmcJournalSettings, saveNmcJournalSettings } from './nmcJournalSettings.js';
-import { createNmcReportHandler } from '../admin/nmc-membership-report/index.js';
+import { createNmcReportHandler } from '../_routes/admin/nmc-membership-report/index.js';
 import { NMC_TENANT } from './nmcMembershipReport.js';
 
 const options = nmcClassOptions(['Full', 'Full with NMC', 'New class', 'Trainee with NMC']);

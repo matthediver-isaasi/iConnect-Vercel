@@ -7,7 +7,7 @@ import React, { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { prepareCpdEmail } from './eventCpdEmail.js';
 import { sendEmail } from './emailService.js';
-import surveyAssignmentHandler from '../public/survey-assignment/[token].js';
+import surveyAssignmentHandler from '../_routes/public/survey-assignment/[token].js';
 import { mergeSurveyInvitationPrefill } from '../../shared/surveyInvitationPrefill.js';
 import {
   certificateSurveyTokenHash, prepareCertificateSurveyLinks,

@@ -8,7 +8,7 @@ const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../
 process.env.ROLE_ACCESS_OVERLAY_SKIP_PRIME = '1';
 const { __setRoleAccessOverlayForTests } = await import('../../_lib/roleVisibility.js');
 __setRoleAccessOverlayForTests([]);
-const { REASSIGN_REFS, buildAuditNotePayload, performMerge, createMemberMergeHandler } = await import('./merge.js');
+const { REASSIGN_REFS, buildAuditNotePayload, performMerge, createMemberMergeHandler } = await import('../../_routes/admin/members/merge.js');
 
 // Minimal supabase-compatible fake. `failOn` maps "table.op" -> error object.
 // Records every terminal operation so tests can assert ordering/absence.
@@ -398,7 +398,7 @@ test('reference contract excludes unsupported member_id columns and pins the cre
 });
 
 test('forum reference contract matches initialization DDL and scopes polymorphic authors', () => {
-  const ddl = fs.readFileSync(path.join(repoRoot, 'api/admin/init-forum-tables.js'), 'utf8');
+  const ddl = fs.readFileSync(path.join(repoRoot, 'api/_routes/admin/init-forum-tables.js'), 'utf8');
   const refs = REASSIGN_REFS.filter(ref => ref.table.startsWith('forum_'));
   assert.equal(refs.length, 3);
   for (const ref of refs) {

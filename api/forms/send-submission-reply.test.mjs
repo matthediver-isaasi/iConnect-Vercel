@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { handleSubmissionReply } from './send-submission-reply.js';
+import { handleSubmissionReply } from '../_routes/forms/send-submission-reply.js';
 import { sendEmail, resolveDefaultSender, quoteSenderHeaders } from '../_lib/emailService.js';
 import { wrapEmailFooter } from '../_lib/emailFooterLayout.js';
 

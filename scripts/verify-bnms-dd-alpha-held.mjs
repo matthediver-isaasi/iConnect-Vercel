@@ -12,7 +12,7 @@ const {TENANT_ID,MEMBER_ID,MANDATE_ID}=await import('./bnms-dd-pilot.mjs');
 const {hash,sqlHash}=await import('./bnms-dd-beta-invoices.mjs');
 const {verifyAlphaSchema}=await import('./bnms-dd-alpha-adoption.mjs');
 const {createClient}=await import('@supabase/supabase-js');
-const {createHistoricalDdHandler}=await import('../api/membership/historical-dd.js');
+const {createHistoricalDdHandler}=await import('../api/_routes/membership/historical-dd.js');
 const {default:ExcelJS}=await import('exceljs');
 const manifestPath=process.argv[2],out=resolve(process.argv[3]||'');
 if(!manifestPath||!out.startsWith(`${resolve('exports')}/`))throw Error('Reviewed manifest and private exports directory required');

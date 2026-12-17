@@ -3,7 +3,7 @@ import test from 'node:test';
 import {
   parseSalesReconciliationQuery, scanSalesReconciliationData,
 } from './salesReconciliation.js';
-import { createSalesReconciliationHandler } from '../sales/reconciliation.js';
+import { createSalesReconciliationHandler } from '../_routes/sales/reconciliation.js';
 
 const now = Date.parse('2026-09-15T12:00:00.000Z');
 

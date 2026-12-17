@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import handler from './form-payment.js';
+import handler from '../_routes/public/form-payment.js';
 const bundleId = '20000000-0000-4000-8000-000000000001';
 const form = {
   id: 'form', tenant_id: 'tenant', is_active: true, form_type: 'application',

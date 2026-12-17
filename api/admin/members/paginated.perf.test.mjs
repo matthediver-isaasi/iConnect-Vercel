@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { handlePaginatedMembers } from './paginated.js';
+import { handlePaginatedMembers } from '../../_routes/admin/members/paginated.js';
 import {
   authenticatedTenant,
   makeFakeSupabase,

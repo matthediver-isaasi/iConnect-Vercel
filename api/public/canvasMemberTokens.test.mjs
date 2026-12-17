@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { renderCanvasDesignBody } from './prerender.js';
-import { buildPublicPageSearchResult } from './search.js';
+import { renderCanvasDesignBody } from '../_routes/public/prerender.js';
+import { buildPublicPageSearchResult } from '../_routes/public/search.js';
 import { buildPageSearchText } from '../_lib/searchTextBuilder.js';
 
 const token = '{{member.first_name}}';

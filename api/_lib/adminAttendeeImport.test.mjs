@@ -101,7 +101,7 @@ async function loadHandler(db) {
     'database.js': 'export const supabase = null;',
   };
   const output = await build({
-    stdin: { contents: 'export { default } from "./api/admin/events/[eventId]/attendees/import.js";', resolveDir: process.cwd() },
+    stdin: { contents: 'export { default } from "./api/_routes/admin/events/[eventId]/attendees/import.js";', resolveDir: process.cwd() },
     bundle: true,
     write: false,
     platform: 'node',

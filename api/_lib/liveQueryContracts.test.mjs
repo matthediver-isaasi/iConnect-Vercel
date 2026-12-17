@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { resolveResource } from './entityMeta.js';
-import { renderCanvasDynamicBlock } from '../public/prerender.js';
+import { renderCanvasDynamicBlock } from '../_routes/public/prerender.js';
 
 const id = '11111111-1111-4111-8111-111111111111';
 const now = Date.parse('2026-11-18T12:00:00Z');

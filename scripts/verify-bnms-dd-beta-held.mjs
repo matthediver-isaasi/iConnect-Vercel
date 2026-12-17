@@ -11,7 +11,7 @@ import {destinationTarget} from './apply-custom-object-relationship-deleted-memb
 import {TENANT_ID,MEMBER_ID,MANDATE_ID,digest} from './bnms-dd-pilot.mjs';
 import {betaManifest,SOURCE_HASH,START,END} from './bnms-dd-beta-adoption.mjs';
 import {fingerprint} from './bnms-dd-pilot-history.mjs';
-import {createHistoricalDdHandler} from '../api/membership/historical-dd.js';
+import {createHistoricalDdHandler} from '../api/_routes/membership/historical-dd.js';
 export async function main(args=process.argv.slice(2)){
   if(args.length!==4||args[0]!=='--evidence'||args[2]!=='--out'||!resolve(args[3]).startsWith('/tmp/'))throw Error('Evidence and new private /tmp output required');
   destinationTarget(process.env);

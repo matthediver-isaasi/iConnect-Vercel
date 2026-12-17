@@ -1,5 +1,5 @@
 import {test,expect} from '@playwright/test';
-import handler from '../api/public/form-alert-view.js';
+import handler from '../api/_routes/public/form-alert-view.js';
 
 function documentResponse(){
   const headers={};let body;

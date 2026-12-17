@@ -16,7 +16,7 @@ destinationTarget(process.env);
 process.env.SUPABASE_URL=process.env.DEST_SUPABASE_URL;
 process.env.SUPABASE_SERVICE_KEY=process.env.DEST_SUPABASE_KEY;
 const {getValidXeroAccessToken}=await import('../api/_lib/xero.js');
-const {shapePersistedCommitment}=await import('../api/membership/member-membership.js');
+const {shapePersistedCommitment}=await import('../api/_routes/membership/member-membership.js');
 const auth=await getValidXeroAccessToken(tenant);
 assert.equal(auth.tenantId,'3d57dce6-2205-462f-abf6-9c7cbf00be23');
 const get=async path=>{

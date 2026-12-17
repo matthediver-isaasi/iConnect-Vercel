@@ -77,7 +77,7 @@ test('server workflowEngine executor guards core update_field with the helper', 
 });
 
 test('form field-mapping processor skips protected org fields', () => {
-  const src = read('api/forms/process-application.js');
+  const src = read('api/_routes/forms/process-application.js');
   assert.match(src, /isProtectedOrgBalanceField\(target_field\)/);
 });
 

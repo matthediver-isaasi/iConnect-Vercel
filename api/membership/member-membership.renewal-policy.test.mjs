@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createMemberMembershipHandler } from './member-membership.js';
-import { createMemberHistoryHandler } from './member-history.js';
+import { createMemberMembershipHandler } from '../_routes/membership/member-membership.js';
+import { createMemberHistoryHandler } from '../_routes/membership/member-history.js';
 import { attachExpiryRenewalPolicyDisplay } from '../_lib/membershipRenewalPolicyDisplay.js';
 
 const tenantId = 'ff2df806-b321-4254-b651-3af11fccf1db';

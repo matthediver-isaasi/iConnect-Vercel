@@ -9,7 +9,7 @@ let quoteHandler;
 if (localQuote) {
   process.env.SUPABASE_URL = process.env.DEST_SUPABASE_URL;
   process.env.SUPABASE_SERVICE_KEY = process.env.DEST_SUPABASE_KEY;
-  quoteHandler = (await import('../api/public/form-payment.js')).default;
+  quoteHandler = (await import('../api/_routes/public/form-payment.js')).default;
 }
 
 const browser = await chromium.launch({

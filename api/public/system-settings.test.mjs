@@ -6,7 +6,7 @@ import { build } from 'esbuild';
 // Execute the real handler against an in-memory, filtering query adapter.
 // No database or provider access.
 const result = await build({
-  entryPoints: ['api/public/system-settings.js'],
+  entryPoints: ['api/_routes/public/system-settings.js'],
   bundle: true, write: false, packages: 'external', platform: 'node', format: 'cjs',
   define: {
     'process.env.SUPABASE_URL': '"https://fixture.invalid"',

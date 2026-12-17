@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { JSDOM } from 'jsdom';
 import { crawlerRichText } from './crawlerRichText.js';
-import { createPrerenderHandler, renderCanvasDesignBody } from '../public/prerender.js';
+import { createPrerenderHandler, renderCanvasDesignBody } from '../_routes/public/prerender.js';
 import { projectCanvasDesignForGuest } from '../../shared/canvasMemberOnly.js';
 
 const content = `<h2>First section</h2><p>${'Full public text &amp; meaning. '.repeat(350)}</p>

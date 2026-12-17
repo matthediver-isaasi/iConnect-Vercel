@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { mergeMemberActivityInvoices, loadMemberActivityInvoices } from './memberActivityInvoices.js';
-import { createHistoricalInvoicesHandler } from '../membership/historical-invoices.js';
+import { createHistoricalInvoicesHandler } from '../_routes/membership/historical-invoices.js';
 
 const memberId = '12113f4d-8cd2-428e-9722-c4cf008dbcf2';
 const current = { id:'current', accounting_provider:'xero', accounting_invoice_id:'provider-id',

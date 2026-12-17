@@ -207,7 +207,7 @@ test('public simple-event detail payload returns persisted display modes', async
     sponsor_display_mode: 'hidden',
   };
   const db = createDatabase({ event: [event] });
-  const res = await invoke('api/public/event.js', { db, tenantId: 'tenant-a' }, {
+  const res = await invoke('api/_routes/public/event.js', { db, tenantId: 'tenant-a' }, {
     method: 'GET',
     query: { id: event.id },
   });
@@ -233,7 +233,7 @@ test('public complex-event detail payload returns persisted display modes', asyn
     complex_event_ticket_class: [],
     complex_event_track: [],
   });
-  const res = await invoke('api/public/complex-event.js', { db, tenantId: 'tenant-a' }, {
+  const res = await invoke('api/_routes/public/complex-event.js', { db, tenantId: 'tenant-a' }, {
     method: 'GET',
     query: { id: event.id },
   });
@@ -246,7 +246,7 @@ test('public complex-event detail payload returns persisted display modes', asyn
 for (const config of [
   {
     label: 'simple event',
-    path: 'api/events/[id]/duplicate.js',
+    path: 'api/_routes/events/[id]/duplicate.js',
     table: 'event',
     extraTables: {
       event_email: [],

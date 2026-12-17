@@ -29,7 +29,7 @@ async function main(){
   destinationTarget(process.env);
   process.env.SUPABASE_URL=process.env.DEST_SUPABASE_URL;process.env.SUPABASE_SERVICE_KEY=process.env.DEST_SUPABASE_KEY;
   const {SOURCE_SQL,canonicalHash}=await import('./bnms-non-dd-apply.mjs');
-  const {shapePersistedCommitment}=await import('../api/membership/member-membership.js');
+  const {shapePersistedCommitment}=await import('../api/_routes/membership/member-membership.js');
   const tables=['member','member_preference_value','preference_field','membership_tier_config',
     'membership_billing_agreements','membership_payment_plans','gocardless_payments','gocardless_customers',
     'gocardless_mandate_discovery_row','membership_expiry_policy_assignment',...MEMBERSHIP_RECOGNITION_TABLES];

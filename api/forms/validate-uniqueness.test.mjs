@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import handler from './validate-uniqueness.js';
+import handler from '../_routes/forms/validate-uniqueness.js';
 
 const TENANT_ID = 'tenant-current';
 

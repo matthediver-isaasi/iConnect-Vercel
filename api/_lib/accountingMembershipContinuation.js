@@ -45,7 +45,7 @@ export async function continueMembershipNotification({ db, row }, dependencies =
   }
   const individual = row.source_type === 'member_membership_history';
   const renderAndSend = dependencies.renderAndSend || (individual
-    ? (await import('../membership/member-membership-invoicing.js')).sendMemberInvoiceEmail
+    ? (await import('../_routes/membership/member-membership-invoicing.js')).sendMemberInvoiceEmail
     : (await import('./membershipInvoiceEmail.js')).sendMembershipInvoiceEmail);
   const send = dependencies.send || (await import('./tenantEmailService.js')).sendTenantEmail;
   let needsRetry = false;

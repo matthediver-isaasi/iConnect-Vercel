@@ -7,7 +7,7 @@ import { compensateRejectedEventCreditPayment } from '../_lib/eventPaymentPolicy
 const slot = '__complexEventCreditIntentFixture';
 
 async function loadHandler() {
-  const entry = resolve('api/public/complex-event-payment-intent.js');
+  const entry = resolve('api/_routes/public/complex-event-payment-intent.js');
   const virtual = new Map([
     ['../_lib/privateTicketAccess.js', `export const assertPrivateTicketsAccessible = async () => {};`],
     ['../_lib/eventInvoiceAddressPolicy.js', `

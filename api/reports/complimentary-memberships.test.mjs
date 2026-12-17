@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { makeComplimentaryMembershipHandler } from './complimentary-memberships.js';
+import { makeComplimentaryMembershipHandler } from '../_routes/reports/complimentary-memberships.js';
 import { entitlementState, revokeInput } from '../_lib/complimentaryMembershipReport.js';
 import { daysUntil, filterComplimentaryMemberships } from '../../client/src/lib/complimentaryMembershipReport.mjs';
 

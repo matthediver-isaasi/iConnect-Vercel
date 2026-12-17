@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createVoucherAwardOriginsHandler } from './voucher-award-origins.js';
+import { createVoucherAwardOriginsHandler } from '../_routes/admin/voucher-award-origins.js';
 
 const id = n => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
 const tenant = id(1), otherTenant = id(2), org = id(3);

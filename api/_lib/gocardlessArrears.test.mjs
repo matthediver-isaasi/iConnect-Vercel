@@ -22,7 +22,7 @@ import {
   recoveryPlanUpdate,
   clearAgreementArrearsFlag,
 } from './gocardlessArrears.js';
-import { validateArrearsPolicy } from '../membership/tiers.js';
+import { validateArrearsPolicy } from '../_routes/membership/tiers.js';
 
 // ---------------------------------------------------------------------------
 // Minimal in-memory supabase-shaped fake (mirrors webhook processor tests)

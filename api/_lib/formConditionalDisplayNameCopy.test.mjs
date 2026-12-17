@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { validateConditionalDisplayNameCopies } from './formConditionalDisplayNameCopy.js';
-import { validatePaymentRelationships } from '../public/form-payment.js';
+import { validatePaymentRelationships } from '../_routes/public/form-payment.js';
 
 function dbWithOrganisation(id = 'org-a', name = 'Authorised Organisation') {
   return {

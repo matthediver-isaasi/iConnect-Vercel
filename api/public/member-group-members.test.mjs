@@ -10,7 +10,7 @@ import {
   MEMBER_ASSIGNMENT_SELECT,
   MEMBER_CARD_SELECT,
   CANVAS_ROLE_HOLDER_PRESENTATION,
-} from './member-group-members.js';
+} from '../_routes/public/member-group-members.js';
 
 class FakeQuery {
   constructor(database, table) {

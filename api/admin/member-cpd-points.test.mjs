@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createMemberCpdPointsHandler } from './member-cpd-points.js';
+import { createMemberCpdPointsHandler } from '../_routes/admin/member-cpd-points.js';
 
 const MEMBER = '20000000-0000-0000-0000-000000000001';
 const ENTRY = '30000000-0000-0000-0000-000000000001';

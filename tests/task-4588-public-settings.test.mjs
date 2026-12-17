@@ -3,7 +3,7 @@ import { readFile } from "node:fs/promises";
 import test from "node:test";
 
 const source = await readFile(
-  new URL("../api/public/system-settings.js", import.meta.url),
+  new URL("../api/_routes/public/system-settings.js", import.meta.url),
   "utf8",
 );
 const whitelistSource = source.match(

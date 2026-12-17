@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { handleCollectionDayAction } from './gocardless-dd.js';
+import { handleCollectionDayAction } from '../_routes/admin/gocardless-dd.js';
 
 function response() {
   return { statusCode: 200, body: null,

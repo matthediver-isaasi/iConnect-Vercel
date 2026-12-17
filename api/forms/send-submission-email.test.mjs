@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { handleSendSubmissionEmail } from './send-submission-email.js';
+import { handleSendSubmissionEmail } from '../_routes/forms/send-submission-email.js';
 
 function makeDatabase({
   formId = 'form-1',

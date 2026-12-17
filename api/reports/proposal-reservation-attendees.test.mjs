@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createProposalReservationAttendeesHandler } from './proposal-reservation-attendees.js';
+import { createProposalReservationAttendeesHandler } from '../_routes/reports/proposal-reservation-attendees.js';
 
 const T = '00000000-0000-4000-8000-000000000001';
 const A = '00000000-0000-4000-8000-0000000000a1';

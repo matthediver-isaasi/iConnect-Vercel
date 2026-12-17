@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { loadJoiningJourney } from './membershipJoiningJourney.js';
-import { createRenewalJourneyHandler } from '../admin/membership-renewal-journey.js';
+import { createRenewalJourneyHandler } from '../_routes/admin/membership-renewal-journey.js';
 const owner={id:'member',tenant_id:'tenant',organization_id:null};
 const formId='ab2d6278-686c-4604-be28-05d4bb328e03';
 test('initial card setup offers recovery without authorising a second checkout',async()=>{

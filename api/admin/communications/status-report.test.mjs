@@ -7,7 +7,7 @@ import {
   fetchAllCommunicationReportRows,
   loadCommunicationStatusReport,
 } from '../../_lib/memberCommunicationStatusReport.js';
-import { handleCommunicationStatusReport } from './status-report.js';
+import { handleCommunicationStatusReport } from '../../_routes/admin/communications/status-report.js';
 
 function responseRecorder() {
   return {

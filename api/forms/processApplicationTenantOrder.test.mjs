@@ -1,5 +1,5 @@
 // Regression tripwire for the ordering of tenant resolution inside
-// api/forms/process-application.js.
+// api/_routes/forms/process-application.js.
 //
 // The authoritative tenant (resolveEffectiveEntityTenant) and the
 // TENANT_MISMATCH rejection MUST run before ANY tenant-scoped database query

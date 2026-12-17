@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { createPublicPageHandler } from './[slug].js';
+import { createPublicPageHandler } from '../../_routes/public/page/[slug].js';
 
 const TENANT = { id: 'tenant-a', slug: 'tenant-a' };
 

@@ -5,7 +5,7 @@ import {
   createFormRelationshipService,
   FormRelationshipError,
 } from './formRelationshipOptions.js';
-import { validatePaymentRelationships } from '../public/form-payment.js';
+import { validatePaymentRelationships } from '../_routes/public/form-payment.js';
 import {
   membershipQuoteKey,
   resolveMembershipMatch,

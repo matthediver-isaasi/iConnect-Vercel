@@ -39,7 +39,7 @@ const load=name=>JSON.parse(fs.readFileSync(`${dir}/${name}.json`,'utf8'));
 destinationTarget(process.env);process.env.SUPABASE_URL=process.env.DEST_SUPABASE_URL;
 process.env.SUPABASE_SERVICE_KEY=process.env.DEST_SUPABASE_KEY;
 const {projectMembershipPaymentReport}=await import('../api/_lib/membershipPaymentReport.js');
-const {shapePersistedCommitment}=await import('../api/membership/member-membership.js');
+const {shapePersistedCommitment}=await import('../api/_routes/membership/member-membership.js');
 const hash=v=>createHash('sha256').update(JSON.stringify(v)).digest('hex');
 const stableId=member=>{
   const s=hash({tenant,member,source:'approved_historical_fifteen'}).slice(0,32);

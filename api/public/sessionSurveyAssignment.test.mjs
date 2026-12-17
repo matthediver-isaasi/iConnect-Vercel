@@ -5,7 +5,7 @@ import { build } from 'esbuild';
 import { conferenceFixture, complexId } from '../../tests/fixtures/conference.mjs';
 
 const out = await build({
-  entryPoints: ['api/public/survey-assignment/[token].js'], bundle: true, write: false, platform: 'node', format: 'esm',
+  entryPoints: ['api/_routes/public/survey-assignment/[token].js'], bundle: true, write: false, platform: 'node', format: 'esm',
   plugins: [{ name: 'local-auth', setup(p) {
     p.onResolve({ filter: /\/(database|session)\.js$/ }, a => ({ path: a.path.match(/([^/]+)\.js$/)[1], namespace: 'isolated' }));
     p.onLoad({ filter: /.*/, namespace: 'isolated' }, a => ({ contents: a.path === 'database'

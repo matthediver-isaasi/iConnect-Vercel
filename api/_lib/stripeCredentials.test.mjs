@@ -10,7 +10,7 @@ import {
 import {
   mergeCredentialUpdates,
   maskCredentials,
-} from '../admin/integrations.js';
+} from '../_routes/admin/integrations.js';
 
 const stored = {
   secret_key: 'sk_live_realistic',

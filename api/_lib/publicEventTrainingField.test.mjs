@@ -10,14 +10,14 @@ import { dirname, join } from 'node:path';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 
-test('api/public/event.js selects and returns is_training', () => {
-  const src = readFileSync(join(root, 'api/public/event.js'), 'utf8');
+test('api/_routes/public/event.js selects and returns is_training', () => {
+  const src = readFileSync(join(root, 'api/_routes/public/event.js'), 'utf8');
   assert.match(src, /is_training,/, 'is_training must be selected');
   assert.match(src, /is_training:\s*event\.is_training\s*\|\|\s*false/, 'is_training must be in the public payload');
 });
 
-test('api/public/events.js selects and returns is_training', () => {
-  const src = readFileSync(join(root, 'api/public/events.js'), 'utf8');
+test('api/_routes/public/events.js selects and returns is_training', () => {
+  const src = readFileSync(join(root, 'api/_routes/public/events.js'), 'utf8');
   assert.match(src, /is_training,/, 'is_training must be selected');
   assert.match(src, /is_training:\s*event\.is_training\s*\|\|\s*false/, 'is_training must be in the public payload');
 });

@@ -4,7 +4,7 @@ import test from 'node:test';
 import {
   buildCommunicationStatusCsv,
   handleCommunicationStatusReportExport,
-} from './status-report-export.js';
+} from '../../_routes/admin/communications/status-report-export.js';
 
 function row(index) {
   return {

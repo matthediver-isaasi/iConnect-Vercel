@@ -6,7 +6,7 @@ const { __setRoleAccessOverlayForTests } = await import('./roleVisibility.js');
 __setRoleAccessOverlayForTests([]);
 const { createSpeakerAwardHistoryHandler, speakerHistoryPagination } = await import('./speakerAwardHistory.js');
 const { createSpeakerCertificateHandler } = await import('../speaker-awards/certificate.js');
-const { createSpeakerCertificateTemplatesHandler } = await import('../admin/speakers/certificate-templates.js');
+const { createSpeakerCertificateTemplatesHandler } = await import('../_routes/admin/speakers/certificate-templates.js');
 
 const id = n => `00000000-0000-0000-0000-${String(n).padStart(12, '0')}`;
 const pdf = Buffer.from('%PDF-1.7\nspeaker certificate');

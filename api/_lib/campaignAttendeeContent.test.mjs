@@ -5,8 +5,8 @@ import crypto from 'node:crypto';
 import { resolveCampaignAttendeeContent } from './campaignAttendeeContent.js';
 import { prepareCampaignSurveyDelivery, finishCampaignSurveyDelivery, replaceCampaignSurveyInvitation } from './campaignSurveyDelivery.js';
 import { loadCampaignService } from './campaignServiceTestLoader.mjs';
-import surveyAssignmentHandler from '../public/survey-assignment/[token].js';
-import submissionHandler from '../public/form-submission.js';
+import surveyAssignmentHandler from '../_routes/public/survey-assignment/[token].js';
+import submissionHandler from '../_routes/public/form-submission.js';
 
 // These content fixtures isolate the provider/provenance dependencies; durable
 // provenance and reconciliation are exercised by campaignDeliveryProvenance tests.

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createSalesProjectTasksHandler } from '../sales/project-tasks.js';
+import { createSalesProjectTasksHandler } from '../_routes/sales/project-tasks.js';
 import { projectTaskOptions, projectActor } from './salesProjects.js';
 import { guardSalesLinkedProject } from './salesLinkedProjectGuard.js';
 

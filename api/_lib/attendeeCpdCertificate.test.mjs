@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { createHash, randomUUID } from 'node:crypto';
 import { PDFDocument } from 'pdf-lib';
 import { resolveAttendeeCertificate, renderAttendeeCertificate, realCertificatePlaceholders } from './attendeeCpdCertificate.js';
-import { handleAttendeeCertificate } from '../reports/attendee-cpd-certificate.js';
+import { handleAttendeeCertificate } from '../_routes/reports/attendee-cpd-certificate.js';
 import { renderCpdEmailContent, prepareCpdEmail } from './eventCpdEmail.js';
 import { resolveCertificateSurveyGrantState } from './certificateSurveyGrants.js';
 

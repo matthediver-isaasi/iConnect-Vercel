@@ -213,7 +213,7 @@ test('the additional gate is bearer-specific, and missing sessions or lookup err
 
 test('real desk dispatch blocks every read/write before tokens, badges, printing or analytics; grants work without relogin', async () => {
   const f = fixture(); globalThis.__mobileDeskTest = f;
-  const handler = (await bundle('api/admin/event-checkin/index.js', true)).default;
+  const handler = (await bundle('api/_routes/admin/event-checkin/index.js', true)).default;
   try {
     f.roles[0].excluded_features = [mobile.MOBILE_CHECKIN_FEATURE];
     f.admin = true; // Broad role-management/admin checks must not bypass this gate.

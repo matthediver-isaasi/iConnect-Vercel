@@ -5,7 +5,7 @@ import vm from 'node:vm';
 import { resolveEffectiveOrgGuestAccess } from '../api/_lib/orgGuestAccess.js';
 
 // Exercise unchanged production functions against isolated stored-row fixtures.
-const processor = readFileSync('api/forms/process-application.js', 'utf8');
+const processor = readFileSync('api/_routes/forms/process-application.js', 'utf8');
 const renderer = readFileSync('client/src/components/forms/FormRenderer.jsx', 'utf8');
 function database(value, guest = false) {
   const rows = {
@@ -54,7 +54,7 @@ for (const value of [['example.test'], '["example.test"]', 'example.test, other.
     assert.equal(domains[0], 'example.test');
     assert.ok(!domains.includes('wrong.test'));
     let body;
-    const source = readFileSync('api/public/organisation/[id]/domains.js', 'utf8')
+    const source = readFileSync('api/_routes/public/organisation/[id]/domains.js', 'utf8')
       .replace(/^import .*;\n/gm, '').replace('export default async function handler', 'async function handler');
     const handler = vm.runInNewContext(`${source}; handler`, {
       createClient: () => db, resolveEffectiveOrgGuestAccess, console,

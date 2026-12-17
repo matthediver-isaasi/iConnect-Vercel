@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { buildSalesActivity, loadSalesDashboardActivity } from './salesDashboardActivity.js';
-import { createSalesReportsHandler } from '../sales/reports/index.js';
+import { createSalesReportsHandler } from '../_routes/sales/reports/index.js';
 
 const at = day => `2026-11-${String(day).padStart(2, '0')}T12:00:00Z`;
 const base = () => ({

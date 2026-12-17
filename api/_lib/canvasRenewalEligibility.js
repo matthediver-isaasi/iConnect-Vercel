@@ -1,7 +1,7 @@
 import { isSupersededRestartAgreement, supersededRestartAgreementIds } from './cancelledDirectDebitRestart.js';
 import { addDays, normalizeAnnualRenewalConfig } from './annualRenewalPolicy.js';
 import { reviewedHistoricalRenewalConfig } from './reviewedHistoricalRenewal.js';
-import { shapeLegacyCurrentMembership } from '../membership/member-membership.js';
+import { shapeLegacyCurrentMembership } from '../_routes/membership/member-membership.js';
 import { loadExpiryOnlyRenewalPolicy, expiryOnlyPolicyConfig } from './expiryOnlyRenewalPolicy.js';
 import { resolveMemberAmendmentReadOverlay } from './membershipAmendmentReadOverlay.js';
 

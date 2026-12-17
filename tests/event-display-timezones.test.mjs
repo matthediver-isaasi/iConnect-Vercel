@@ -78,7 +78,7 @@ test('display model never mutates event data or settings', () => {
   assert.deepEqual(input, before);
 });
 test('public whitelist remains explicit and tenant scoped; save invalidates discovery', () => {
-  const api = readFileSync('api/public/system-settings.js', 'utf8');
+  const api = readFileSync('api/_routes/public/system-settings.js', 'utf8');
   assert.match(api, /'event_display_timezones'/);
   assert.match(api, /\.eq\('tenant_id', tenant.id\)/);
   const page = readFileSync('client/src/pages/EventSettings.jsx', 'utf8');

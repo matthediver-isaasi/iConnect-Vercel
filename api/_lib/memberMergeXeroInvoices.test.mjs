@@ -5,7 +5,7 @@ import {
   preflightMemberMergeXeroInvoices,
   reassignMemberXeroInvoices,
 } from './memberMergeXeroInvoices.js';
-import { REASSIGN_REFS, performMerge } from '../admin/members/merge.js';
+import { REASSIGN_REFS, performMerge } from '../_routes/admin/members/merge.js';
 
 const TENANT = 'ff2df806-b321-4254-b651-3af11fccf1db';
 const SOURCE_ID = '11111111-1111-4111-8111-111111111111';

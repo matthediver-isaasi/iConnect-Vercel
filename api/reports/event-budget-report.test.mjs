@@ -3,7 +3,7 @@ import test from "node:test";
 import {
   filterEventsByInternalType,
   normalizeInternalEventTypeFilter,
-} from "./event-budget-report.js";
+} from "../_routes/reports/event-budget-report.js";
 
 const events = [
   { id: "simple-1", internal_event_type: "Conference" },

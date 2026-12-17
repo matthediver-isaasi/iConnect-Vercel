@@ -1,12 +1,12 @@
 import '../../scripts/test-support/isolation-boundary.mjs';
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import handler from './process-application.js';
+import handler from '../_routes/forms/process-application.js';
 import { finalizeFormSubmission } from '../_lib/formPaymentFinalize.js';
 import { finalizeFormMonthlyDirectDebit } from '../_lib/formMonthlyDirectDebitFinalize.js';
 import {
   isCleanPrimaryOutputDependencyWait,
-} from './process-application.js';
+} from '../_routes/forms/process-application.js';
 import { buildFormProcessingHeaders } from '../_lib/formProcessingAuth.js';
 
 const TENANT_ID = 'tenant-runtime-org';

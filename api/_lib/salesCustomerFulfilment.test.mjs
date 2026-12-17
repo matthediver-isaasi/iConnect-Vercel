@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { customerFulfilmentToken, deliverCustomerFulfilment, registerCustomerDelegate } from './salesCustomerFulfilment.js';
-import { createSalesTicketRegistrationHandler } from '../public/sales-ticket-registration.js';
+import { createSalesTicketRegistrationHandler } from '../_routes/public/sales-ticket-registration.js';
 
 process.env.SESSION_SECRET = 'isolated-fulfilment-test-secret-not-production';
 const row = { id: '11111111-1111-4111-8111-111111111111', tenant_id: 'tenant', sale_id: 'sale',

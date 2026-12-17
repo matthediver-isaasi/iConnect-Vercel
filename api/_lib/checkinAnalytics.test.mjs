@@ -61,7 +61,7 @@ async function endpointFixture() {
     admin:true,feature:false,calls:[],rpcResult:{data:sample()}};
   globalThis.__checkinAnalyticsFixture=fixture;
   const output=await build({
-    entryPoints:['api/admin/event-checkin/index.js'],bundle:true,write:false,platform:'node',format:'esm',
+    entryPoints:['api/_routes/admin/event-checkin/index.js'],bundle:true,write:false,platform:'node',format:'esm',
     plugins:[{name:'analytics-boundaries',setup(plugin){
       plugin.onResolve({filter:/\/_lib\/(database|tenantContext|checkinService|checkinPrint|checkinBadges|printStations|mobileAccess)\.js$/},
         args=>({path:args.path.match(/([^/]+)\.js$/)[1],namespace:'fixture'}));

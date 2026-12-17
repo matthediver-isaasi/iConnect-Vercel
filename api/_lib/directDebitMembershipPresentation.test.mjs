@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { directDebitMembershipPresentation, loadDirectDebitMembershipPresentations } from './directDebitMembershipPresentation.js';
 import { ALPHA_RECOGNITION_TENANT as tenant } from './alphaMembershipRecognition.js';
-import { listPlans, planDetail, buildSummary, exportPlansCsv } from '../admin/gocardless-dd.js';
+import { listPlans, planDetail, buildSummary, exportPlansCsv } from '../_routes/admin/gocardless-dd.js';
 
 const today = '2026-09-21';
 const history = (patch = {}) => ({

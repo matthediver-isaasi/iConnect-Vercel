@@ -3,7 +3,7 @@ import fs from 'node:fs/promises';
 import {createHash} from 'node:crypto';
 import {connectDestination} from './lib/member-index-destination.mjs';
 import {buildRollingCommitment} from '../api/_lib/rollingMembershipCommitment.js';
-import {shapePersistedCommitment} from '../api/membership/member-membership.js';
+import {shapePersistedCommitment} from '../api/_routes/membership/member-membership.js';
 const root='generated-artifacts/bnms-returned-membership-review',mode=process.argv[2];
 assert(['rehearse','apply'].includes(mode));
 const evidence=JSON.parse(await fs.readFile(`${root}/evidence.json`,'utf8'));

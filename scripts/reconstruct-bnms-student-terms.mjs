@@ -7,7 +7,7 @@ import { buildMemberDateTerm } from '../shared/memberDateMembershipTerm.js';
 import { assertMemberDateSchedule } from '../api/_lib/memberDateTermPolicy.js';
 import { deriveAnnualTerm, classifyAnnualRenewal } from '../api/_lib/annualRenewalPolicy.js';
 import { assessFormMembershipRenewalEvidence } from '../api/_lib/formMembershipRenewalEvidence.js';
-import { shapePersistedCommitment } from '../api/membership/member-membership.js';
+import { shapePersistedCommitment } from '../api/_routes/membership/member-membership.js';
 import { canvasRenewalEligibility } from '../api/_lib/canvasRenewalEligibility.js';
 
 export const TENANT = 'ff2df806-b321-4254-b651-3af11fccf1db';

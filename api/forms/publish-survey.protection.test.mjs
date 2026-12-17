@@ -24,7 +24,7 @@ test('enhanced anonymous publish rejects incompatible saved configuration before
 });
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { handlePublishSurvey } from './publish-survey.js';
+import { handlePublishSurvey } from '../_routes/forms/publish-survey.js';
 import {
   PROTECTED_DEPARTMENT_FORM_ID,
   PROTECTED_DEPARTMENT_TENANT_ID,

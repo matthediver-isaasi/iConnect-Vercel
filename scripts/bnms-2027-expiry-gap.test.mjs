@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {assess,TENANT} from './bnms-2027-expiry-gap-core.mjs';
-import {shapeLegacyCurrentMembership} from '../api/membership/member-membership.js';
+import {shapeLegacyCurrentMembership} from '../api/_routes/membership/member-membership.js';
 import {projectNmcReport, NMC_FIELDS} from '../api/_lib/nmcMembershipReport.js';
 const source={id:'09497721-3f4b-482b-916b-b877dbff3d5b',history_count:0,dd_evidence:false,duplicate_fields:false,
   preferences:{membership_status:'Active',ym_membership_type:'Full Membership UK',member_class:'Full',

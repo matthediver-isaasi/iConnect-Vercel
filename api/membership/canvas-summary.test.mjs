@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { buildCanvasSummary, canvasDate, createCanvasSummaryHandler, selectCanvasCommitment } from './canvas-summary.js';
+import { buildCanvasSummary, canvasDate, createCanvasSummaryHandler, selectCanvasCommitment } from '../_routes/membership/canvas-summary.js';
 
 const today = '2026-09-18';
 test('dated paid one-off six-month history is paid without annualizing or inferring renewal', () => {

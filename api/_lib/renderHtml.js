@@ -400,7 +400,7 @@ export async function renderTenantHtml(req, options = {}) {
     const database = options.database || supabase;
     const homepage = req.homepage || await homepageRoute(database, tenant, getRequestPathname(req));
     if (homepage.root) {
-      const { renderCustomPage } = await import('../public/prerender.js');
+      const { renderCustomPage } = await import('../_routes/public/prerender.js');
       homeContent = await renderCustomPage(database, tenant, homepage.slug,
         new URL(buildOgUrl(req)).origin, { homepage: true, now: Date.now() });
       if (!homeContent) throw new Error('Homepage unavailable');

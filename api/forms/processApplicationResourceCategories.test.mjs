@@ -9,7 +9,7 @@ import {
   buildMemberResourceCategoryDiff,
   collectMemberResourceCategoryMappingIntents,
   isMemberResourceCategoryMapping,
-} from './process-application.js';
+} from '../_routes/forms/process-application.js';
 
 test('resource-category target contract is explicit and member-only', () => {
   const valid = {

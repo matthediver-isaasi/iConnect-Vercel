@@ -93,7 +93,7 @@ try{
   expected.member[0].survey_invitation_revision=captured.member[0].survey_invitation_revision;
   expected.member[0].updated_at=captured.member[0].updated_at;
   assert.deepEqual(captured,expected);
-  const {selectCanvasCommitment,buildCanvasSummary}=await import('../api/membership/canvas-summary.js');
+  const {selectCanvasCommitment,buildCanvasSummary}=await import('../api/_routes/membership/canvas-summary.js');
   const today=new Date().toISOString().slice(0,10);
   const selected=selectCanvasCommitment(after.map(r=>({...r,membership_source:'personal'})),[],today);
   assert.equal(selected.record.id,id);

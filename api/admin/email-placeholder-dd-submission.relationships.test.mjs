@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { buildDdSubmissionFieldValues } from './email-placeholder-dd-submission.js';
+import { buildDdSubmissionFieldValues } from '../_routes/admin/email-placeholder-dd-submission.js';
 import { FORM_NOT_LISTED_VALUE } from '../../shared/formNotListedChoice.js';
 
 const source = readFileSync(fileURLToPath(new URL('./email-placeholder-dd-submission.js', import.meta.url)), 'utf8');

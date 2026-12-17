@@ -2,7 +2,7 @@ import test from 'node:test';
 import '../../scripts/test-support/isolation-boundary.mjs';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
-import handler from './process-application.js';
+import handler from '../_routes/forms/process-application.js';
 import { finalizeFormSubmission } from '../_lib/formPaymentFinalize.js';
 import { buildFormProcessingHeaders } from '../_lib/formProcessingAuth.js';
 import { buildStripeAddressTargetResolution } from '../../shared/formStripeAddressMappings.js';

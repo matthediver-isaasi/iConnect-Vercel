@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { createMemberAiSettingsHandler } from './member-ai-settings.js';
+import { createMemberAiSettingsHandler } from '../_routes/admin/member-ai-settings.js';
 import { MEMBER_AI_DEFAULTS, getMemberAiSettings } from '../_lib/memberAiUsage.js';
 
 function database(settings = null) {

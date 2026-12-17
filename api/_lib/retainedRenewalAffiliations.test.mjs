@@ -4,7 +4,7 @@ import { attachRetainedRenewalAffiliations, retainsOrganization } from './retain
 import { isOrganizationEligibleForField } from './organizationEligibility.js';
 import { validateOrganisationGroupDependentOrganizationAnswers } from './formOrganisationGroups.js';
 import { createFormRelationshipService } from './formRelationshipOptions.js';
-import { loadConditionalOrganizationOptions } from '../public/organisations.js';
+import { loadConditionalOrganizationOptions } from '../_routes/public/organisations.js';
 import { computeAuthoritativeHiddenFieldIds } from './formFieldVisibility.js';
 
 function fixture() {

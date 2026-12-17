@@ -2,7 +2,7 @@ import fs from 'node:fs/promises';
 import assert from 'node:assert/strict';
 import ExcelJS from 'exceljs';
 import {connectDestination} from './lib/member-index-destination.mjs';
-import {shapePersistedCommitment} from '../api/membership/member-membership.js';
+import {shapePersistedCommitment} from '../api/_routes/membership/member-membership.js';
 import {getMembershipPricingPresentation} from '../client/src/components/membership/membershipPricingPresentation.js';
 import {assessFormMembershipRenewalEvidence} from '../api/_lib/formMembershipRenewalEvidence.js';
 const root='generated-artifacts/bnms-returned-membership-review',tenant='ff2df806-b321-4254-b651-3af11fccf1db';

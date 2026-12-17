@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createMonthlyRecoveryHandler } from './monthly-recovery.js';
+import { createMonthlyRecoveryHandler } from '../_routes/membership/monthly-recovery.js';
 
 function response() {
   return {

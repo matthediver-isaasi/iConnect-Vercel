@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { handlePublicForm } from './[slug].js';
+import { handlePublicForm } from '../../_routes/public/form/[slug].js';
 
 async function request({ admin = false, authenticated = false, contextTenant = 'tenant', session = null,
   assigned = true, assignmentFailure = false, active = true, status = 'published',

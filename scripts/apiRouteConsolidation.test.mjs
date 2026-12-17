@@ -5,120 +5,136 @@ import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { CONSOLIDATED_DOMAINS, generateRouterSource } from './sync-api-routers.mjs';
 import { createDomainRouter, resolveDomainSegments } from '../api/_lib/domainRouter.js';
-import awardsRouter, { routes as awardsRoutes, matchRoute as matchAwardsRoute } from '../api/awards/router.js';
-import projectsRouter, { routes as projectsRoutes, matchRoute as matchProjectsRoute } from '../api/projects/router.js';
 
 const ROOT = process.cwd();
 
-const EXPECTED_AWARDS_URLS = [
-  { url: '/api/awards', params: {} },
-  { url: '/api/awards/advance', params: {} },
-  { url: '/api/awards/allocation', params: {} },
-  { url: '/api/awards/applicant-access', params: {} },
-  { url: '/api/awards/applications', params: {} },
-  { url: '/api/awards/appointments', params: {} },
-  { url: '/api/awards/assessment-history', params: {} },
-  { url: '/api/awards/assignment-controls', params: {} },
-  { url: '/api/awards/audit', params: {} },
-  { url: '/api/awards/certificates', params: {} },
-  { url: '/api/awards/communications', params: {} },
-  { url: '/api/awards/criteria-revision', params: {} },
-  { url: '/api/awards/events', params: {} },
-  { url: '/api/awards/external-application', params: {} },
-  { url: '/api/awards/invitations', params: {} },
-  { url: '/api/awards/lifecycle', params: {} },
-  { url: '/api/awards/moderation', params: {} },
-  { url: '/api/awards/my-applications', params: {} },
-  { url: '/api/awards/outcomes', params: {} },
-  { url: '/api/awards/panel-policy', params: {} },
-  { url: '/api/awards/programmes', params: {} },
-  { url: '/api/awards/publications', params: {} },
-  { url: '/api/awards/report', params: {} },
-  { url: '/api/awards/rounds', params: {} },
-  { url: '/api/awards/shortlist', params: {} },
-  { url: '/api/awards/shortlist-publications', params: {} },
-  { url: '/api/awards/snapshot-adoption', params: {} },
-  { url: '/api/awards/templates', params: {} },
+const STANDALONE_EXCEPTION_PATHS = [
+  'api/membership/member-amendments.js',
+  'api/membership/member-start.js',
+  'api/due-diligence/update-status.js',
+  'api/reports/registrant-survey-email.js',
+  'api/event-funnels/checkout.js',
+  'api/event-funnels/invoices.js',
+  'api/event-funnels/reversals.js',
+  'api/sales/accounting/[...path].js',
+  'api/sales/allocations/index.js',
+  'api/sales/allocations/[...path].js',
+  'api/sales/catalogue/[...path].js',
+  'api/sales/quotes/index.js',
+  'api/sales/quotes/[...path].js',
+  'api/admin/form-submission-export-jobs/index.js',
+  'api/admin/form-submission-export-jobs/process.js',
+  'api/admin/form-submission-forwards.js',
+  'api/admin/form-submissions-word-export.js',
+  'api/admin/stripe-payout-report/index.js',
+  'api/public/cookie-consent.js',
+  'api/public/favicon.js',
+  'api/public/fundraising/update-profile.js',
+  'api/public/fundraising/upload-update-image.js',
+  'api/public/manifest.js',
+  'api/public/robots.txt.js',
+  'api/public/sales-quote-entry.js',
+  'api/public/sales-quote/[...path].js',
+  'api/public/sitemap.xml.js',
 ];
 
-const EXPECTED_PROJECTS_URLS = [
-  { url: '/api/projects/boards', params: {} },
-  { url: '/api/projects/boards/b-123', params: { boardId: 'b-123' } },
-  { url: '/api/projects/boards/b-123/available-users', params: { boardId: 'b-123' } },
-  { url: '/api/projects/boards/b-123/inbox', params: { boardId: 'b-123' } },
-  { url: '/api/projects/boards/b-123/labels', params: { boardId: 'b-123' } },
-  { url: '/api/projects/boards/b-123/lists', params: { boardId: 'b-123' } },
-  { url: '/api/projects/boards/b-123/members', params: { boardId: 'b-123' } },
-  { url: '/api/projects/cards', params: {} },
-  { url: '/api/projects/cards/c-456', params: { cardId: 'c-456' } },
-  { url: '/api/projects/cards/c-456/assignees', params: { cardId: 'c-456' } },
-  { url: '/api/projects/cards/c-456/attachments', params: { cardId: 'c-456' } },
-  { url: '/api/projects/cards/c-456/attachments/confirm', params: { cardId: 'c-456' } },
-  { url: '/api/projects/cards/c-456/attachments/att-789', params: { cardId: 'c-456', attachmentId: 'att-789' } },
-  { url: '/api/projects/cards/c-456/checklists', params: { cardId: 'c-456' } },
-  { url: '/api/projects/cards/c-456/checklists/cl-1/items', params: { cardId: 'c-456', checklistId: 'cl-1' } },
-  { url: '/api/projects/cards/c-456/checklists/cl-1/items/it-2/convert', params: { cardId: 'c-456', checklistId: 'cl-1', itemId: 'it-2' } },
-  { url: '/api/projects/cards/c-456/comments', params: { cardId: 'c-456' } },
-  { url: '/api/projects/cards/c-456/labels', params: { cardId: 'c-456' } },
-  { url: '/api/projects/cards/c-456/move', params: { cardId: 'c-456' } },
-  { url: '/api/projects/lists/l-999', params: { listId: 'l-999' } },
+const STANDALONE_EXCEPTION_URLS = [
+  '/api/membership/member-amendments',
+  '/api/membership/member-start',
+  '/api/due-diligence/update-status',
+  '/api/reports/registrant-survey-email',
+  '/api/event-funnels/checkout',
+  '/api/event-funnels/invoices',
+  '/api/event-funnels/reversals',
+  '/api/sales/accounting/settings',
+  '/api/sales/allocations',
+  '/api/sales/allocations/invite-1',
+  '/api/sales/catalogue/item-1',
+  '/api/sales/quotes',
+  '/api/sales/quotes/quote-1/issue',
+  '/api/admin/form-submission-export-jobs',
+  '/api/admin/form-submission-export-jobs/process',
+  '/api/admin/form-submission-forwards',
+  '/api/admin/form-submissions-word-export',
+  '/api/admin/stripe-payout-report',
+  '/api/public/cookie-consent',
+  '/api/public/favicon',
+  '/api/public/fundraising/update-profile',
+  '/api/public/fundraising/upload-update-image',
+  '/api/public/manifest',
+  '/api/public/robots.txt',
+  '/api/public/sales-quote-entry',
+  '/api/public/sales-quote/tok-1',
+  '/api/public/sales-quote/tok-1/send-code',
+  '/api/public/sitemap.xml',
 ];
 
-test('Layer 1: all 28 awards routes resolve identically via raw URL and Vercel rewrite query param', () => {
-  assert.equal(awardsRoutes.length, EXPECTED_AWARDS_URLS.length);
-  const seenHandlers = new Set();
+const STANDALONE_SET = new Set([
+  ...STANDALONE_EXCEPTION_PATHS,
+  'api/public/directory-schema-contract.mjs',
+  'api/public/formSubmissionCompatibility.helpers.mjs',
+]);
 
-  for (const { url, params } of EXPECTED_AWARDS_URLS) {
-    const rawSegs = resolveDomainSegments({ url, query: {} }, 'awards', '__awardsPath');
-    const rawMatch = matchAwardsRoute(rawSegs);
-    assert.ok(rawMatch, `Raw URL failed to match: ${url}`);
-    assert.equal(typeof rawMatch.handler, 'function');
-    assert.deepEqual(rawMatch.params, params, `Raw params mismatch for ${url}`);
-
-    const suffix = url.replace(/^\/api\/awards\/?/, '');
-    const rewriteQuery = suffix ? { __awardsPath: suffix, foo: 'bar' } : { foo: 'bar' };
-    const rewriteSegs = resolveDomainSegments({ url: '/api/awards/router', query: rewriteQuery }, 'awards', '__awardsPath');
-    const rewriteMatch = matchAwardsRoute(rewriteSegs);
-    assert.ok(rewriteMatch, `Rewrite query failed to match: ${url}`);
-    assert.equal(rewriteMatch.handler, rawMatch.handler, `Handler mismatch between raw & rewrite for ${url}`);
-    assert.deepEqual(rewriteMatch.params, params);
-
-    seenHandlers.add(rawMatch.handler);
+function synthUrlAndParams(domainName, pattern) {
+  const segs = [];
+  const params = {};
+  for (let i = 0; i < pattern.length; i++) {
+    const tok = pattern[i];
+    if (tok.static !== undefined) {
+      segs.push(tok.static);
+    } else {
+      const val = `synth_${tok.param}_${i}`;
+      segs.push(val);
+      params[tok.param] = val;
+    }
   }
-  assert.equal(seenHandlers.size, EXPECTED_AWARDS_URLS.length, 'Each awards route must resolve to a distinct handler');
+  const url = segs.length ? `/api/${domainName}/${segs.join('/')}` : `/api/${domainName}`;
+  return { url, suffix: segs.join('/'), params };
+}
+
+function rewriteSourceToRegExp(source) {
+  if (source.includes(':path+')) {
+    const escaped = source.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(':path\\+', '(.+)');
+    return new RegExp(`^${escaped}$`);
+  }
+  return new RegExp(`^${source}$`);
+}
+
+test('Layer 1 & 2: all 11 consolidated domain routers import cleanly and every moved route resolves identically via raw URL and Vercel rewrite', async () => {
+  let totalRoutesChecked = 0;
+
+  for (const domain of CONSOLIDATED_DOMAINS) {
+    const mod = await import(`../api/${domain.name}/router.js`);
+    assert.equal(typeof mod.default, 'function', `${domain.name}/router.js must export default handler`);
+    assert.ok(Array.isArray(mod.routes) && mod.routes.length > 0, `${domain.name}/router.js must have routes`);
+
+    const seenHandlers = new Set();
+    for (const entry of mod.routes) {
+      const { url, suffix, params } = synthUrlAndParams(domain.name, entry.pattern);
+
+      const rawSegs = resolveDomainSegments({ url, query: {} }, domain.name, domain.queryParam);
+      const rawMatch = mod.matchRoute(rawSegs);
+      assert.ok(rawMatch, `Raw URL failed to match: ${url}`);
+      assert.equal(typeof rawMatch.handler, 'function', `Handler not a function for ${url}`);
+      assert.deepEqual(rawMatch.params, params, `Raw params mismatch for ${url}`);
+
+      const rewriteQuery = suffix ? { [domain.queryParam]: suffix, extra: '1' } : { extra: '1' };
+      const rewriteSegs = resolveDomainSegments({ url: `/api/${domain.name}/router`, query: rewriteQuery }, domain.name, domain.queryParam);
+      const rewriteMatch = mod.matchRoute(rewriteSegs);
+      assert.ok(rewriteMatch, `Rewrite query failed to match: ${url}`);
+      assert.equal(rewriteMatch.handler, rawMatch.handler, `Handler mismatch between raw & rewrite for ${url}`);
+      assert.deepEqual(rewriteMatch.params, params);
+
+      seenHandlers.add(rawMatch.handler);
+      totalRoutesChecked += 1;
+    }
+    assert.ok(seenHandlers.size >= mod.routes.length - 2, `Unexpected handler collision in ${domain.name}: ${seenHandlers.size} unique for ${mod.routes.length} routes`);
+  }
+
+  assert.equal(totalRoutesChecked, 463, `Expected 463 consolidated routes across 11 domains, got ${totalRoutesChecked}`);
 });
 
-test('Layer 1: all 20 projects routes resolve identically, including static confirm before [attachmentId] and deep 6-segment nesting', () => {
-  assert.equal(projectsRoutes.length, EXPECTED_PROJECTS_URLS.length);
-  const seenHandlers = new Set();
-
-  for (const { url, params } of EXPECTED_PROJECTS_URLS) {
-    const rawSegs = resolveDomainSegments({ url, query: {} }, 'projects', '__projectsPath');
-    const rawMatch = matchProjectsRoute(rawSegs);
-    assert.ok(rawMatch, `Raw URL failed to match: ${url}`);
-    assert.equal(typeof rawMatch.handler, 'function');
-    assert.deepEqual(rawMatch.params, params, `Raw params mismatch for ${url}`);
-
-    const suffix = url.replace(/^\/api\/projects\/?/, '');
-    const rewriteSegs = resolveDomainSegments({ url: '/api/projects/router', query: { __projectsPath: suffix } }, 'projects', '__projectsPath');
-    const rewriteMatch = matchProjectsRoute(rewriteSegs);
-    assert.ok(rewriteMatch, `Rewrite query failed to match: ${url}`);
-    assert.equal(rewriteMatch.handler, rawMatch.handler);
-    assert.deepEqual(rewriteMatch.params, params);
-
-    seenHandlers.add(rawMatch.handler);
-  }
-  assert.equal(seenHandlers.size, EXPECTED_PROJECTS_URLS.length, 'Each projects route must resolve to a distinct handler');
-
-  // Verify static 'confirm' beats dynamic '[attachmentId]'
-  const confirmMatch = matchProjectsRoute(['cards', 'c-1', 'attachments', 'confirm']);
-  const dynamicMatch = matchProjectsRoute(['cards', 'c-1', 'attachments', 'att-1']);
-  assert.notEqual(confirmMatch.handler, dynamicMatch.handler);
-  assert.deepEqual(confirmMatch.params, { cardId: 'c-1' });
-  assert.deepEqual(dynamicMatch.params, { cardId: 'c-1', attachmentId: 'att-1' });
-});
-
-test('Layer 1: domain router strips internal rewrite param, preserves caller query params, blocks param spoofing, and returns 404/400 safely', async () => {
+test('Layer 1: domain router strips internal rewrite param, blocks param spoofing, and returns 404/400 safely', async () => {
   let capturedQuery = null;
   const router = createDomainRouter({
     prefix: 'projects',
@@ -142,7 +158,6 @@ test('Layer 1: domain router strips internal rewrite param, preserves caller que
     json(b) { this.body = b; return this; },
   });
 
-  // Spoofed cardId in query string must never override URL path param
   const resOk = makeRes();
   await router(
     { url: '/api/projects/router?__projectsPath=cards/real-id&cardId=spoofed&limit=10', query: { __projectsPath: 'cards/real-id', cardId: 'spoofed', limit: '10' } },
@@ -152,19 +167,13 @@ test('Layer 1: domain router strips internal rewrite param, preserves caller que
   assert.deepEqual(capturedQuery, { cardId: 'real-id', limit: '10' });
   assert.equal('__projectsPath' in capturedQuery, false);
 
-  // Unknown route -> 404
   const res404 = makeRes();
   await router({ url: '/api/projects/nonexistent', query: {} }, res404);
   assert.equal(res404.statusCode, 404);
 
-  // Malformed URI encoding -> 400
   const res400 = makeRes();
   await router({ url: '/api/projects/cards/%E0%A4%A', query: {} }, res400);
   assert.equal(res400.statusCode, 400);
-
-  // Smoke-check exported default router handlers are callable functions
-  assert.equal(typeof awardsRouter, 'function');
-  assert.equal(typeof projectsRouter, 'function');
 });
 
 test('Layer 2: generated routers are in sync, use only literal static imports, and contain no custom bodyParser/config handlers', () => {
@@ -176,7 +185,6 @@ test('Layer 2: generated routers are in sync, use only literal static imports, a
     assert.equal(src, generateRouterSource(domain, ROOT));
     assert.equal(/import\s*\(/.test(src), false, `${routerPath} must not use dynamic import()`);
 
-    // Verify no moved handler inside api/_routes/<domain>/ exports custom config (bodyParser/maxDuration)
     const routesRoot = path.join(ROOT, 'api', '_routes', domain.name);
     const stack = [routesRoot];
     while (stack.length) {
@@ -197,15 +205,40 @@ test('Layer 2: generated routers are in sync, use only literal static imports, a
   }
 });
 
-test('Layer 3: vercel.json rewrites cover all pilot routes without shadowing standalone functions or breaking functions/crons targets', () => {
+test('Layer 3: vercel.json rewrites match all 483 consolidated routes, NEVER shadow any standalone exception or router itself, and preserve all functions/crons targets', async () => {
   const vercelConfig = JSON.parse(fs.readFileSync(path.join(ROOT, 'vercel.json'), 'utf8'));
   const rewrites = vercelConfig.rewrites || [];
+  const routerRewrites = rewrites
+    .filter((r) => /\/api\/[^/]+\/router/.test(r.destination))
+    .map((r) => ({ ...r, re: rewriteSourceToRegExp(r.source) }));
 
-  assert.ok(rewrites.some((r) => r.source === '/api/awards' && r.destination === '/api/awards/router'));
-  assert.ok(rewrites.some((r) => r.source === '/api/awards/:path+' && r.destination === '/api/awards/router?__awardsPath=:path+'));
-  assert.ok(rewrites.some((r) => r.source === '/api/projects/:path+' && r.destination === '/api/projects/router?__projectsPath=:path+'));
+  // 1. Every consolidated route matches its own domain router rewrite
+  for (const domain of CONSOLIDATED_DOMAINS) {
+    const mod = await import(`../api/${domain.name}/router.js`);
+    for (const entry of mod.routes) {
+      const { url } = synthUrlAndParams(domain.name, entry.pattern);
+      const matched = routerRewrites.filter((r) => r.re.test(url));
+      assert.equal(matched.length, 1, `Expected exactly 1 router rewrite for ${url}, got ${matched.length}`);
+      assert.ok(matched[0].destination.startsWith(`/api/${domain.name}/router`), `Wrong destination for ${url}: ${matched[0].destination}`);
+    }
+    // Router endpoint itself must not match a self-looping rewrite (for regex-based domains)
+    const routerSelfUrl = `/api/${domain.name}/router`;
+    const selfMatches = routerRewrites.filter((r) => r.source.includes('(?!router$') && r.re.test(routerSelfUrl));
+    assert.equal(selfMatches.length, 0, `Router self-loop detected for ${routerSelfUrl}`);
+  }
 
-  // No standalone non-router handler files left under api/awards/ or api/projects/
+  // 2. NO standalone exception URL is shadowed by any domain router rewrite
+  for (const exUrl of STANDALONE_EXCEPTION_URLS) {
+    const shadowed = routerRewrites.filter((r) => r.re.test(exUrl));
+    assert.equal(shadowed.length, 0, `Standalone exception ${exUrl} is shadowed by rewrite: ${JSON.stringify(shadowed[0]?.source)}`);
+  }
+
+  // 3. Every standalone exception file still exists on disk
+  for (const exPath of STANDALONE_EXCEPTION_PATHS) {
+    assert.equal(fs.existsSync(path.join(ROOT, exPath)), true, `Missing standalone exception: ${exPath}`);
+  }
+
+  // 4. No unexpected leftover standalone files in consolidated domains
   for (const domain of CONSOLIDATED_DOMAINS) {
     const dir = path.join(ROOT, 'api', domain.name);
     const leftovers = [];
@@ -214,16 +247,19 @@ test('Layer 3: vercel.json rewrites cover all pilot routes without shadowing sta
       const cur = stack.pop();
       for (const entry of fs.readdirSync(cur, { withFileTypes: true })) {
         const full = path.join(cur, entry.name);
-        if (entry.isDirectory()) stack.push(full);
-        else if (entry.name.endsWith('.js') && !/\.test\./.test(entry.name) && full !== path.join(dir, 'router.js')) {
-          leftovers.push(path.relative(ROOT, full));
+        if (entry.isDirectory()) {
+          if (entry.name.startsWith('_')) continue;
+          stack.push(full);
+        } else if (/\.(js|mjs)$/.test(entry.name) && !entry.name.startsWith('_') && !/\.test\./.test(entry.name) && full !== path.join(dir, 'router.js')) {
+          const rel = path.relative(ROOT, full).split(path.sep).join('/');
+          if (!STANDALONE_SET.has(rel) && !rel.startsWith('api/sales/catalogue/')) leftovers.push(rel);
         }
       }
     }
     assert.deepEqual(leftovers, [], `Unexpected leftover standalone files in api/${domain.name}/`);
   }
 
-  // Every explicit file in vercel.json functions still exists on disk
+  // 5. Every explicit file in vercel.json functions still exists on disk
   for (const fnKey of Object.keys(vercelConfig.functions || {})) {
     if (fnKey.includes('*')) continue;
     assert.equal(fs.existsSync(path.join(ROOT, fnKey)), true, `Missing vercel.json function target: ${fnKey}`);

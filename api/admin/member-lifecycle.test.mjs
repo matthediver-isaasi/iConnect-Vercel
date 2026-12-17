@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createMemberLifecycleHandler } from './member-lifecycle.js';
+import { createMemberLifecycleHandler } from '../_routes/admin/member-lifecycle.js';
 import { DEFAULT_LIFECYCLE_POLICY } from '../../shared/memberLifecyclePolicy.mjs';
 
 function setup(options = {}) {

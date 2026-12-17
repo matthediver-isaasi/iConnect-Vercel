@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { consentHash, issueEventRegistrationConsent, recoverEventRegistrationConsent } from './eventRegistrationConsent.js';
-import { createEventRegistrationConsentHandler } from '../public/event-registration-consent.js';
-import { createEventRegistrationCommunicationHandler } from '../admin/event-registration-communication.js';
+import { createEventRegistrationConsentHandler } from '../_routes/public/event-registration-consent.js';
+import { createEventRegistrationCommunicationHandler } from '../_routes/admin/event-registration-communication.js';
 
 const token = 'a'.repeat(43);
 test('guest names are normalized snapshots and recovery cannot replace them', async () => {

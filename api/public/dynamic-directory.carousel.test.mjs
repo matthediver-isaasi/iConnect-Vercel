@@ -8,7 +8,7 @@ import {
   dynamicDirectoryHandler,
   parseCarouselAllowedRoleIds,
   seededOrganizationOrder,
-} from './dynamic-directory.js';
+} from '../_routes/public/dynamic-directory.js';
 import { createOrganisationDirectoryFilters } from '../_lib/organisationDirectoryFilters.js';
 import { __setRoleAccessOverlayForTests } from '../_lib/roleVisibility.js';
 __setRoleAccessOverlayForTests([]);

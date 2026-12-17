@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import issueHandler from './applicant-continuation.js';
-import verifyHandler from '../public/form-applicant-continuation.js';
+import issueHandler from '../_routes/forms/applicant-continuation.js';
+import verifyHandler from '../_routes/public/form-applicant-continuation.js';
 
 function database(rows) {
   const writes = [];

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createSpeakerAwardReconcileHandler } from './speaker-award-reconcile.js';
+import { createSpeakerAwardReconcileHandler } from '../_routes/admin/speaker-award-reconcile.js';
 
 function response() {
   return {

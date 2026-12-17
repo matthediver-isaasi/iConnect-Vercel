@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { ALPHA_RECOGNITION_TENANT as tenant, attachAlphaMembershipRecognition, currentMembershipRecognition } from './alphaMembershipRecognition.js';
-import { buildCanvasSummary, selectCanvasCommitment } from '../membership/canvas-summary.js';
-import { shapePersistedCommitment } from '../membership/member-membership.js';
+import { buildCanvasSummary, selectCanvasCommitment } from '../_routes/membership/canvas-summary.js';
+import { shapePersistedCommitment } from '../_routes/membership/member-membership.js';
 const recognition = () => ({
   tenant_id: tenant, member_id: 'member', history_id: 'history', agreement_id: 'agreement',
   effective_from: '2026-09-21', effective_until: '2027-10-01', revoked_at: null,

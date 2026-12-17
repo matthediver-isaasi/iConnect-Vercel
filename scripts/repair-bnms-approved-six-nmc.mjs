@@ -72,7 +72,7 @@ async function main(){
   const evidence=read(`${out}/verified.json`);
   assert.deepEqual(evidence.pins,pins);
   assert.ok(Date.now()-Date.parse(evidence.at)<30*60000,'Evidence older than 30 minutes');
-  const {shapePersistedCommitment}=await import('../api/membership/member-membership.js');
+  const {shapePersistedCommitment}=await import('../api/_routes/membership/member-membership.js');
   const db=await connectDestination();
   try{
     await db.query('BEGIN ISOLATION LEVEL SERIALIZABLE');

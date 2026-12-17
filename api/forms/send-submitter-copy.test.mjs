@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import JSZip from 'jszip';
 import { Packer } from 'docx';
-import handler, { sendSubmitterCopyEmail } from './send-submitter-copy.js';
+import handler, { sendSubmitterCopyEmail } from '../_routes/forms/send-submitter-copy.js';
 import { prepareSubmitterCopy } from '../_lib/submitterCopyProjection.js';
 import { buildSubmissionsDocument } from '../../client/src/lib/formSubmissionWordExport.js';
 import { compatibilityForm, submitThroughRealProcessor } from '../public/formSubmissionCompatibility.helpers.mjs';

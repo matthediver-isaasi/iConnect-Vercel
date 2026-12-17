@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createRedirectResolver } from '../redirects/resolve.js';
 import { createUnknownPageHttpPolicy } from './unknownPageHttp.js';
-import { createPrerenderHandler } from '../public/prerender.js';
+import { createPrerenderHandler } from '../_routes/public/prerender.js';
 import { createHtmlHandler } from '../render.js';
 import { createPageTenantResolver } from './pageTenantResolver.js';
 

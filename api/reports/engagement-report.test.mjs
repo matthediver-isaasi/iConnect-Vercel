@@ -7,7 +7,7 @@ import {
   authorizeEngagementReport,
   createEngagementReportHandler,
   ENGAGEMENT_REPORT_FEATURE,
-} from './engagement-report.js';
+} from '../_routes/reports/engagement-report.js';
 
 function roleDb({ role = { excluded_features: [] }, error = null } = {}) {
   const calls = [];

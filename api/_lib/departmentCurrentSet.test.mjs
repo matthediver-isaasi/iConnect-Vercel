@@ -13,7 +13,7 @@ import {
   rpcError,
 } from './departmentCurrentSet.js';
 import { buildDepartmentCurrentSetCompatibilityContract } from './departmentCurrentSetCompatibility.js';
-import currentSetHandler from '../public/form/current-set.js';
+import currentSetHandler from '../_routes/public/form/current-set.js';
 
 const config = {
   workforce_container_field_id: 'workforce',

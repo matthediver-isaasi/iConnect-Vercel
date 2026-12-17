@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { handlePost, handleCollectionDayAction, listPlans, buildSummary, planDetail } from './gocardless-dd.js';
+import { handlePost, handleCollectionDayAction, listPlans, buildSummary, planDetail } from '../_routes/admin/gocardless-dd.js';
 import { filterConsoleRows, filterDirectDebitRows } from '../_lib/directDebitConsoleEligibility.js';
 
 const response = () => ({

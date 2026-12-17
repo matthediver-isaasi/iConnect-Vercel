@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { projectCredits, attachReportCredits } from './_credits.js';
-import { handleReconcileBookingCredits } from './reconcile-booking-credits.js';
+import { handleReconcileBookingCredits } from '../_routes/reports/reconcile-booking-credits.js';
 import { captureCancellationCredits, prepareCancellationCredits, persistBookingCreditEvidence, currencyFactor } from '../_lib/bookingCreditEvidence.js';
 
 const row = (overrides = {}) => ({

@@ -1293,7 +1293,7 @@ test('settlement: alternate-mode subscription is not terminalized on single-mode
 });
 
 test('annual PaymentIntent guard: open (even pending) card agreement for the year blocks; concluded or other-year does not', async () => {
-  const { annualPaymentBlockedByOpenPlan } = await import('../membership/monthly-card.js');
+  const { annualPaymentBlockedByOpenPlan } = await import('../_routes/membership/monthly-card.js');
   const makeDb = (rows) => ({
     from() {
       const chain = {

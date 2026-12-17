@@ -12,7 +12,7 @@ import {
   isActiveExportFilterValue,
   matchesCustomFieldFilter,
   matchesSingleOptionValue,
-} from '../admin/organisations/export-csv.js';
+} from '../_routes/admin/organisations/export-csv.js';
 import {
   buildOptionValueOrConditions,
   parseCustomFilterRawValue,

@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { handleSpeakerCertificate } from '../reports/speaker-certificate.js';
+import { handleSpeakerCertificate } from '../_routes/reports/speaker-certificate.js';
 
 // Server-only adapter. Never expose the injected context through an HTTP route.
 // Sends an issued speaker certificate automatically once per recognition row,

@@ -6,7 +6,7 @@ import handler, {
   certificateInvitationSideEffectRejection,
   certificateInvitationSideEffectValues,
   hasCurrentSetCommit,
-} from './form-submission.js';
+} from '../_routes/public/form-submission.js';
 import { buildPublicFormProcessingPayload } from '../_lib/publicFormProcessingPayload.js';
 import { certificateSurveyTokenHash } from '../_lib/certificateSurveyGrants.js';
 

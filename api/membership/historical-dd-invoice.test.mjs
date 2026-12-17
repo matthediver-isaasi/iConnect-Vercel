@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { createHistoricalDdInvoiceHandler } from './historical-dd-invoice.js';
+import { createHistoricalDdInvoiceHandler } from '../_routes/membership/historical-dd-invoice.js';
 
 const RECORD_ID = '3e69cfdf-4d7c-4d70-9630-aa68f8c8fced';
 const INVOICE_ID = 'da15de4f-4664-4be7-9fdf-dfe7b731c5bb';

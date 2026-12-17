@@ -493,7 +493,7 @@ test('amendment validation applies month/year restrictions at a frozen UTC bound
 });
 
 test('update endpoint fetches DD and validates both candidates before any write', () => {
-  const source = readFileSync(path.join(here, 'update-submission-field.js'), 'utf8');
+  const source = readFileSync(path.join(here, '../_routes/admin/update-submission-field.js'), 'utf8');
   const accessCheck = source.indexOf("isResourceExcluded(exclusions, 'page_FormSubmissions')");
   const submissionRead = source.indexOf(".from('form_submission')");
   assert.ok(accessCheck > -1 && accessCheck < submissionRead, 'authorization must run before submission reads');

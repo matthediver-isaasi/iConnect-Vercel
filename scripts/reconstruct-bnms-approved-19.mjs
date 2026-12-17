@@ -133,7 +133,7 @@ async function main() {
   assert.equal(evidence.providers.length,19);assert.equal(new Set(evidence.providers.map(p=>p.memberId)).size,19);
   const dryPath=`${out}/dry-${evidenceHash}.json`;
   if(mode==='apply'){const dry=read(dryPath);assert.equal(dry.mode,'dry-run');assert.equal(dry.inserted,19);assert.equal(dry.evidenceHash,evidenceHash);}
-  const {shapePersistedCommitment}=await import('../api/membership/member-membership.js');
+  const {shapePersistedCommitment}=await import('../api/_routes/membership/member-membership.js');
   const {projectNmcReport}=await import('../api/_lib/nmcMembershipReport.js');
   const db=await connectDestination();
   try{

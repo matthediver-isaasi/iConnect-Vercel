@@ -11,7 +11,7 @@ test('preview dispatch keeps staff authorization and never marks attendance; mar
   };
   globalThis.__badgePreviewDispatch = fixture;
   const output = await build({
-    entryPoints: ['api/admin/event-checkin/index.js'], bundle: true, write: false, platform: 'node', format: 'esm',
+    entryPoints: ['api/_routes/admin/event-checkin/index.js'], bundle: true, write: false, platform: 'node', format: 'esm',
     plugins: [{ name: 'badge-preview-boundaries', setup(plugin) {
       plugin.onResolve({ filter: /\/_lib\/(database|tenantContext|checkinService|checkinPrint|printStations|checkinBadges|mobileAccess)\.js$/ },
         args => ({ path: args.path.match(/([^/]+)\.js$/)[1], namespace: 'fixture' }));

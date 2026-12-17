@@ -30,7 +30,7 @@ test('speaker update route explicitly permits link switching and clearing', () =
 });
 
 test('speaker management reads require speaker-management access and return link data', () => {
-  const source = read('api/admin/speakers/paginated.js');
+  const source = read('api/_routes/admin/speakers/paginated.js');
   assert.match(source, /hasFeatureAccess\(tenantCtx\.roleId, 'events\.speakers'\)/);
   assert.match(source, /member_id/);
   assert.match(source, /linked_member/);

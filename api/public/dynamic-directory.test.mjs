@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { schemaCheckedDatabase } from './directory-schema-contract.mjs';
 
-import { PUBLIC_DIRECTORY_SELECT, buildPublicDirectoryPayload, dynamicDirectoryHandler } from './dynamic-directory.js';
+import { PUBLIC_DIRECTORY_SELECT, buildPublicDirectoryPayload, dynamicDirectoryHandler } from '../_routes/public/dynamic-directory.js';
 import { resolveBackFieldOrder, MEMBER_BACK_DEFAULT_ORDER } from '../_lib/directoryConfig.js';
 
 test('public directory select fetches the back-order override columns', () => {

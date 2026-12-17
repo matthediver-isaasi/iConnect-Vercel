@@ -16,7 +16,7 @@ import {
   resolveCustomFieldsLabel as clientResolve,
   DEFAULT_CUSTOM_FIELDS_LABEL as clientDefault,
 } from '../../client/src/utils/directorySettings.js';
-import { buildPublicDirectoryPayload } from '../public/dynamic-directory.js';
+import { buildPublicDirectoryPayload } from '../_routes/public/dynamic-directory.js';
 
 const IMPLS = [
   ['server (api/_lib/directoryConfig.js)', serverResolve, serverDefault],

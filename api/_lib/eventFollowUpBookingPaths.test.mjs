@@ -73,7 +73,7 @@ test('actual admin import handler queues future follow-ups with confirmations di
     'groupAdminEventWrite.js': 'export const isGroupAdminForEventRequest = async () => false;',
     'database.js': 'export const supabase = null;',
   };
-  const output = await build({ stdin: { contents: 'export {default} from "./api/admin/events/[eventId]/attendees/import.js";', resolveDir: process.cwd() },
+  const output = await build({ stdin: { contents: 'export {default} from "./api/_routes/admin/events/[eventId]/attendees/import.js";', resolveDir: process.cwd() },
     bundle: true, write: false, platform: 'node', format: 'esm',
     define: { 'process.env.SUPABASE_URL': '"https://fixture.invalid"', 'process.env.SUPABASE_SERVICE_KEY': '"fixture-only"' },
     plugins: [{ name: 'import-fixture', setup(b) {

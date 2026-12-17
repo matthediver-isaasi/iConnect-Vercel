@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {completeRecord} from './complete-bnms-expiry-gap-core.mjs';
-import {shapeLegacyCurrentMembership,shapePersistedCommitment} from '../api/membership/member-membership.js';
+import {shapeLegacyCurrentMembership,shapePersistedCommitment} from '../api/_routes/membership/member-membership.js';
 const tenant='ff2df806-b321-4254-b651-3af11fccf1db';
 const before={tenant_id:tenant,id:'history',member_id:'member',membership_source:'personal',
   membership_year:'2026/2027',field_value:'Full',term_start_date:null,term_end_date:'2027-04-29',

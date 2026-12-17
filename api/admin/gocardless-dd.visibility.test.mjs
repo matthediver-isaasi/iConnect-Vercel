@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import handler, { listPlans, exportPlansCsv, planDetail } from './gocardless-dd.js';
+import handler, { listPlans, exportPlansCsv, planDetail } from '../_routes/admin/gocardless-dd.js';
 
 function fixture() {
   const members = Array.from({ length: 1205 }, (_, n) => ({

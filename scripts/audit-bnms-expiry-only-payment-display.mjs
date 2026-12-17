@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import { connectDestination } from './annual-meeting-destination.mjs';
 process.env.SUPABASE_URL = process.env.DEST_SUPABASE_URL;
 process.env.SUPABASE_SERVICE_KEY = process.env.DEST_SUPABASE_KEY;
-const { selectCanvasCommitment, buildCanvasSummary } = await import('../api/membership/canvas-summary.js');
+const { selectCanvasCommitment, buildCanvasSummary } = await import('../api/_routes/membership/canvas-summary.js');
 const { currentMembershipRecognition, MEMBERSHIP_RECOGNITION_TABLES } = await import('../api/_lib/alphaMembershipRecognition.js');
 const tenant = 'ff2df806-b321-4254-b651-3af11fccf1db';
 const db = await connectDestination();

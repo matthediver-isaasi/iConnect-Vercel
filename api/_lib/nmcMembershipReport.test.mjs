@@ -4,7 +4,7 @@ import * as XLSX from 'xlsx';
 import { NMC_TENANT as tenant_id, NMC_FIELDS, NMC_HEADERS, NMC_ONLINE_HEADERS, NMC_SHEETS, projectNmcReport, projectNmcInvoiceCountries, nmcCountryValues, nmcSheet, completedMonths } from './nmcMembershipReport.js';
 import { nmcMembershipWorkbook, NMC_EXPORT_COLUMNS } from './nmcMembershipWorkbook.js';
 import { nmcReadAll, loadNmcReport } from './nmcMembershipReportLoader.js';
-import { createNmcReportHandler } from '../admin/nmc-membership-report/index.js';
+import { createNmcReportHandler } from '../_routes/admin/nmc-membership-report/index.js';
 import { isResourceExcluded, __setRoleAccessOverlayForTests } from './roleVisibility.js';
 
 __setRoleAccessOverlayForTests([]);

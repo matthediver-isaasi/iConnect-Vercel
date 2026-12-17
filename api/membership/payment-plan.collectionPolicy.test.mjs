@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { shapePlan } from './payment-plan.js';
+import { shapePlan } from '../_routes/membership/payment-plan.js';
 
 const plan = {
   id: 'plan', provider: 'gocardless', amount_minor: 1066, currency: 'GBP',

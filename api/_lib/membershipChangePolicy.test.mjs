@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { MEMBERSHIP_CHANGE_POLICY_DEFAULTS as defaults, validateMembershipChangePolicy, membershipSurplusCreditExpiry, readMembershipChangePolicy } from './membershipChangePolicy.js';
-import { createMembershipChangePolicyHandler } from '../admin/membership-change-policy.js';
+import { createMembershipChangePolicyHandler } from '../_routes/admin/membership-change-policy.js';
 
 const tenant = '10000000-0000-4000-8000-000000000001';
 function fixture(overrides = {}) {

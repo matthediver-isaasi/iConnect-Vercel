@@ -1,4 +1,4 @@
-import { shapePersistedCommitments, findLegacyCurrentMembership } from '../membership/member-membership.js';
+import { shapePersistedCommitments, findLegacyCurrentMembership } from '../_routes/membership/member-membership.js';
 import { overviewTermExpiry } from '../../shared/membershipTermExpiry.js';
 
 // Only returned members, in bounded batches, with deterministic history paging

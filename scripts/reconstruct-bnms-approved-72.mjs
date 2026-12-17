@@ -145,7 +145,7 @@ async function main() {
   assert.equal(evidence.providers.length, 72);
   assert.equal(new Set(evidence.providers.map(p => p.memberId)).size, 72);
   const evidenceHash = sha(evidenceBytes);
-  const { shapePersistedCommitment } = await import('../api/membership/member-membership.js');
+  const { shapePersistedCommitment } = await import('../api/_routes/membership/member-membership.js');
   const dryPath = `${out}/dry-v2-${evidenceHash}.json`;
   if (mode === 'apply') {
     const dry = read(dryPath);

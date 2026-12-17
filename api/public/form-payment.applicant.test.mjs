@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import handler from './form-payment.js';
+import handler from '../_routes/public/form-payment.js';
 
 for (const action of ['create', 'create_monthly_card']) {
   test(`legacy ${action} preflights unrelated mapped member before payment preparation`, async () => {

@@ -7,7 +7,7 @@ import {
 } from '../../shared/personalAgenda.js';
 import mobileConferenceHandler from '../mobile/conference/index.js';
 import webSessionIntentionsHandler from '../complex-event-bookings/session-intentions.js';
-import { createSessionIntentionsReportHandler } from '../reports/session-intentions.js';
+import { createSessionIntentionsReportHandler } from '../_routes/reports/session-intentions.js';
 
 const TENANT_ID = '11111111-1111-4111-8111-111111111111';
 const EVENT_ID = '22222222-2222-4222-8222-222222222222';

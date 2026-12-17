@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { applyVoucherMemberSearch } from './voucher-members.js';
+import { applyVoucherMemberSearch } from '../_routes/admin/voucher-members.js';
 
 test('admin member search scopes tenant before literal quoted OR and limits results', () => {
   const calls = [];

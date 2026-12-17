@@ -4,8 +4,8 @@ import {
   resolveMemberAmendmentReadOverlay, projectMemberAmendmentReadOverlay, effectiveMemberEntitlement,
 } from './membershipAmendmentReadOverlay.js';
 import { createMembershipConfigResolver } from './membershipConfigResolverCore.js';
-import { shapePersistedCommitment } from '../membership/member-membership.js';
-import { createMemberHistoryHandler } from '../membership/member-history.js';
+import { shapePersistedCommitment } from '../_routes/membership/member-membership.js';
+import { createMemberHistoryHandler } from '../_routes/membership/member-history.js';
 
 function fixture() {
   const originalConfig = { id: 'old', tenant_id: 'tenant', name: 'Original structure',

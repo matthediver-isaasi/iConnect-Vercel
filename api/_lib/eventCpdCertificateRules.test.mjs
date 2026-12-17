@@ -6,7 +6,7 @@ import {
 } from './eventCpdCertificateRules.js';
 import { certificateActivityDateValues } from '../../shared/eventCpdCertificateDates.js';
 import { resolveEventCpdCertificatePolicy } from '../../shared/eventCpdCertificatePolicy.js';
-import { handleCertificateRules } from '../admin/event-cpd-certificate-rules.js';
+import { handleCertificateRules } from '../_routes/admin/event-cpd-certificate-rules.js';
 
 const template = '44444444-4444-4444-8444-444444444444';
 const config = () => ({

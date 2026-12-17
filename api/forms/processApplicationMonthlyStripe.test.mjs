@@ -1,7 +1,7 @@
 import '../../scripts/test-support/isolation-boundary.mjs';
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import handler from './process-application.js';
+import handler from '../_routes/forms/process-application.js';
 import { buildFormProcessingHeaders } from '../_lib/formProcessingAuth.js';
 
 const TENANT_ID = 'tenant-monthly-processor';

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { handlePaginatedOrganizations } from './paginated.js';
+import { handlePaginatedOrganizations } from '../../_routes/admin/organizations/paginated.js';
 import {
   authenticatedTenant,
   makeFakeSupabase,

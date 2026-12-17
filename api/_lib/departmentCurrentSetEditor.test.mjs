@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
-import handler from '../forms/[formId]/editor-metadata.js';
+import handler from '../_routes/forms/[formId]/editor-metadata.js';
 import { DEPARTMENT_CURRENT_SET_FORM_ID as formId, DEPARTMENT_CURRENT_SET_TENANT_ID as tenantId } from './departmentCurrentSet.js';
 import { loadFormEditorMetadata } from '../../client/src/lib/formEditorMetadata.js';
 import { departmentBuilderFields, saveDepartmentBuilderFields, DEPARTMENT_SELECTOR_ID } from '../../client/src/lib/departmentSelectorBuilder.js';

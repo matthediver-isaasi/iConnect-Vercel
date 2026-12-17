@@ -14,7 +14,7 @@ import { handleLmsLearners } from '../lms/learners/index.js';
 import { handleLmsLearnerDetail } from '../lms/learners/[enrolmentId].js';
 import { handleMemberLearning } from '../members/[memberId]/learning.js';
 import { loadEngagementLearning } from './organisationEngagement.js';
-import { createEngagementReportHandler } from '../reports/engagement-report.js';
+import { createEngagementReportHandler } from '../_routes/reports/engagement-report.js';
 import { __setRoleAccessOverlayForTests } from './roleVisibility.js';
 
 __setRoleAccessOverlayForTests([]);

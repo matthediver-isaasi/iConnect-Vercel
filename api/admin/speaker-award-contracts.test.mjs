@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createSpeakerAwardEligibilityHandler } from './speaker-award-eligibility.js';
-import { createSpeakerAwardGrantsHandler } from './speaker-award-grants.js';
+import { createSpeakerAwardEligibilityHandler } from '../_routes/admin/speaker-award-eligibility.js';
+import { createSpeakerAwardGrantsHandler } from '../_routes/admin/speaker-award-grants.js';
 
 function response() {
   return { code: 200, body: null, status(code) { this.code = code; return this; }, json(body) { this.body = body; return this; } };

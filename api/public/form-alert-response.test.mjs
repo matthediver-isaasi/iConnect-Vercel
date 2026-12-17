@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { IncomingMessage } from 'node:http';
-import handler from './form-alert-response.js';
+import handler from '../_routes/public/form-alert-response.js';
 const token='a'.repeat(43);
 test('preserves inherited Node request headers without accepting tenant overrides',async()=>{
   const f=fixture({result:{form_name:'Fixture',answers:[],attachments:[]}});

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { formatCustomFieldValueForCsv } from './export-csv.js';
+import { formatCustomFieldValueForCsv } from '../../_routes/admin/organisations/export-csv.js';
 
 test('organisation CSV formats boolean and checkbox custom fields like organisation details', () => {
   for (const fieldType of ['boolean', 'checkbox']) {

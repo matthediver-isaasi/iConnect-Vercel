@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createMemberMembershipHandler } from './member-membership.js';
+import { createMemberMembershipHandler } from '../_routes/membership/member-membership.js';
 import { calculateMembershipYearWindow } from '../_lib/membershipYear.js';
 import { supabase } from '../_lib/database.js';
 import {

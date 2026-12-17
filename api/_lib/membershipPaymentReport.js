@@ -1,6 +1,6 @@
-import { selectCanvasCommitment, buildCanvasSummary } from '../membership/canvas-summary.js';
+import { selectCanvasCommitment, buildCanvasSummary } from '../_routes/membership/canvas-summary.js';
 import { isDeletedRelationshipMember } from './customObjectMemberEligibility.js';
-import { shapeLegacyCurrentMembership } from '../membership/member-membership.js';
+import { shapeLegacyCurrentMembership } from '../_routes/membership/member-membership.js';
 import { isBnmsCorrectedExpiryAttestation } from './bnmsCorrectedExpiryAttestation.js';
 
 export const isEligiblePaymentReportMember = (row, tenantId) =>

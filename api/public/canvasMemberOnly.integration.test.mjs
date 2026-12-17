@@ -4,16 +4,16 @@ import assert from 'node:assert/strict';
 import {
   createPublicPageHandler,
   buildPublicCanvasPagePayload,
-} from './page/[slug].js';
+} from '../_routes/public/page/[slug].js';
 import {
   createCanvasSymbolsHandler,
   projectPublicSymbols,
-} from './canvas-symbols.js';
+} from '../_routes/public/canvas-symbols.js';
 import {
   createTenantBrandingHandler,
-} from './tenant-branding.js';
-import { renderCanvasDesignBody } from './prerender.js';
-import { buildPublicPageSearchResult } from './search.js';
+} from '../_routes/public/tenant-branding.js';
+import { renderCanvasDesignBody } from '../_routes/public/prerender.js';
+import { buildPublicPageSearchResult } from '../_routes/public/search.js';
 import {
   resolveCanvasViewer,
   viewerFromTenantContext,

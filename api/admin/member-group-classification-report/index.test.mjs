@@ -4,7 +4,7 @@ import test from 'node:test';
 import {
   calculateOrganisationCounts,
   fetchAllRows,
-} from './index.js';
+} from '../../_routes/admin/member-group-classification-report/index.js';
 
 test('counts distinct non-empty organisations per group and classification', () => {
   const assignments = [

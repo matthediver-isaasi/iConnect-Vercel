@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { homepageRoute, resolveHomepage, readHomepageSlug } from './homepage.js';
 import { createUnknownPageHttpPolicy } from './unknownPageHttp.js';
-import { createPrerenderHandler } from '../public/prerender.js';
+import { createPrerenderHandler } from '../_routes/public/prerender.js';
 import { renderTenantHtml } from './renderHtml.js';
 import { createFaviconHandler } from '../public/favicon.js';
 import middleware from '../../middleware.js';

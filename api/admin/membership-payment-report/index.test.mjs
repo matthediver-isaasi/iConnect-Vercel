@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { projectMembershipPaymentReport as project, upfrontRenewalProjection, sortPaymentReportRows } from '../../_lib/membershipPaymentReport.js';
-import { createMembershipPaymentReportHandler, fetchPaymentReportRows } from './index.js';
+import { createMembershipPaymentReportHandler, fetchPaymentReportRows } from '../../_routes/admin/membership-payment-report/index.js';
 import { createReportScheduleResolver, readPaymentReportSchedule } from '../../_lib/membershipPaymentReportSchedules.js';
 import { loadStripeCollectionSchedule } from '../../_lib/membershipCollectionSchedule.js';
 

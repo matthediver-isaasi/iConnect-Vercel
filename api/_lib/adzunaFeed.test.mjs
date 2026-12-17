@@ -17,7 +17,7 @@ const {
   encryptCredentials,
   maskCredentials,
   mergeCredentialUpdates,
-} = await import('../admin/integrations.js');
+} = await import('../_routes/admin/integrations.js');
 const {
   hasManagedJobProvenance,
   stripManagedJobProvenance,

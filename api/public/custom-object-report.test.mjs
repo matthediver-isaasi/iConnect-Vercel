@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createPublicCustomReportHandler } from './custom-object-report.js';
+import { createPublicCustomReportHandler } from '../_routes/public/custom-object-report.js';
 import { createReportSharingManager } from '../_lib/customObjectReportSharing.js';
 import { reportSharingDb, tenantId, objectId, report } from '../_lib/customObjectReportSharing.fixture.mjs';
 const password = 'A strong test password';

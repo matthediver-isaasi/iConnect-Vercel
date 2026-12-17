@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { handlePaginatedMembers } from '../members/paginated.js';
-import { handlePaginatedOrganizations } from '../organizations/paginated.js';
+import { handlePaginatedMembers } from '../../_routes/admin/members/paginated.js';
+import { handlePaginatedOrganizations } from '../../_routes/admin/organizations/paginated.js';
 import { makeResponse } from './paginatedFakeSupabase.mjs';
 
 const tenant='00000000-0000-4000-8000-000000000001';

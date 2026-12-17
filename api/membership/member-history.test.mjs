@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {
   compareMembershipHistory,
   createMemberHistoryHandler,
-} from './member-history.js';
+} from '../_routes/membership/member-history.js';
 import {
   __setRoleAccessOverlayForTests,
   isResourceExcluded,

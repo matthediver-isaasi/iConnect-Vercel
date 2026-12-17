@@ -4,7 +4,7 @@ import {
   buildEventCommercial, buildOrganisationCommercial, buildSalesDashboard, buildSalesReport,
   paginateSalesReport, parseSalesReportQuery, readSalesReportSource, salesReportCsv,
 } from './salesReports.js';
-import { createSalesReportsHandler } from '../sales/reports/index.js';
+import { createSalesReportsHandler } from '../_routes/sales/reports/index.js';
 
 const fixture = {
   stages: [

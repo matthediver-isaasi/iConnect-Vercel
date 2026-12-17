@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import handler from './member-affiliations.js';
+import handler from '../_routes/forms/member-affiliations.js';
 
 async function run({ directGroup = null, organizationError = false } = {}) {
   const calls = [];

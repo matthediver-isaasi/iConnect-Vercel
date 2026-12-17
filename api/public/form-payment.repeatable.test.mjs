@@ -6,7 +6,7 @@ import {
   validatePaymentRelationships,
   oneOffStripePaymentLifecycle,
   succeededStripeIntentMatchesSubmission,
-} from './form-payment.js';
+} from '../_routes/public/form-payment.js';
 
 test('paid create, monthly-card, and quote paths validate repeatable rows before charge resolution', async () => {
   const source = await readFile(new URL('./form-payment.js', import.meta.url), 'utf8');

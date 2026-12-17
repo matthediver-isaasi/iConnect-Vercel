@@ -6,7 +6,7 @@ import {
   PUBLIC_DIRECTORY_GROUP_SELECT,
   handlePublicMemberGroups,
   parseRequestedGroupIds,
-} from './member-groups.js';
+} from '../_routes/public/member-groups.js';
 
 class FakeQuery {
   constructor(rows) {

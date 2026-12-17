@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import metadataHandler from '../api/forms/[formId]/editor-metadata.js';
+import metadataHandler from '../api/_routes/forms/[formId]/editor-metadata.js';
 import { DEPARTMENT_CURRENT_SET_FORM_ID as formId, DEPARTMENT_CURRENT_SET_TENANT_ID as tenantId } from '../api/_lib/departmentCurrentSet.js';
 
 // Real SPA and real metadata handler with in-memory server configuration.

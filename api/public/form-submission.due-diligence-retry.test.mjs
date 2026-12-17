@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import handler from './form-submission.js';
+import handler from '../_routes/public/form-submission.js';
 
 const TENANT_ID = '00000000-0000-4000-8000-000000000010';
 const FORM_ID = '00000000-0000-4000-8000-000000000020';

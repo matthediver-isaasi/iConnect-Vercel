@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { resolvedTicketValue, attachSalesTicketValues } from './salesTicketValue.js';
 import { normalizeGroupPricePaid, normalizeGroupPayment, normalizeGroupTicketPrices } from '../reports/_pricePaid.js';
-import { createAllocationValuesHandler } from '../sales/allocation-values.js';
+import { createAllocationValuesHandler } from '../_routes/sales/allocation-values.js';
 
 test('pending value stays unknown in paid, ticket and aggregate reports', () => {
   const value = resolvedTicketValue({ gross_minor: null, net_minor: null, tax_minor: null }, null);

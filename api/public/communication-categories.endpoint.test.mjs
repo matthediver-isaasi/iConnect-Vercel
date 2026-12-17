@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { createCommunicationCategoriesHandler } from './communication-categories.js';
+import { createCommunicationCategoriesHandler } from '../_routes/public/communication-categories.js';
 
 function endpoint({ categories = [], roles = [], failures = {} } = {}) {
   const queries = [];

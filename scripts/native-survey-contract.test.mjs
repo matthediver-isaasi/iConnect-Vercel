@@ -19,7 +19,7 @@ const [checklist, questionnaire, submission, anonymous, responses] = await Promi
 const { form } = questionnaire;
 
 test('synthetic full GET fixture uses actual public projection keys and stable associations', async () => {
-  const source = await readFile(new URL('../api/public/survey-assignment/[token].js', import.meta.url), 'utf8');
+  const source = await readFile(new URL('../api/_routes/public/survey-assignment/[token].js', import.meta.url), 'utf8');
   const projection = source.match(/const PUBLIC_FORM_FIELDS = \[([\s\S]*?)\];/);
   assert.ok(projection, 'Locate canonical response projection');
   const keys = new Set([...projection[1].matchAll(/'([^']+)'/g)].map(match => match[1]));
@@ -148,7 +148,7 @@ test('session timing/attendance use authoritative state and contexts remain assi
 
 test('anonymous response fixtures reveal no answer IDs and error codes are source-backed', async () => {
   const sources = await Promise.all([
-    '../api/public/form-submission.js', '../api/_lib/sessionSurveys.js', '../api/_lib/surveyAssignment.js',
+    '../api/_routes/public/form-submission.js', '../api/_lib/sessionSurveys.js', '../api/_lib/surveyAssignment.js',
   ].map(path => readFile(new URL(path, import.meta.url), 'utf8')));
   const code = sources.join('\n');
   for (const example of responses.cases) {

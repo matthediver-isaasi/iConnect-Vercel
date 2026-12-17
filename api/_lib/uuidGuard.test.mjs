@@ -150,42 +150,42 @@ test('server public, admin, entity-list, and SSR resolvers guard UUID parameters
       ],
     },
     {
-      path: 'api/admin/members/[memberId]/gocardless-mandate.js',
+      path: 'api/_routes/admin/members/[memberId]/gocardless-mandate.js',
       patterns: [
         /import\s*\{\s*isValidUuid\s*\}\s*from\s*'\.\.\/\.\.\/\.\.\/\.\.\/shared\/uuid\.js'/,
         /if\s*\(!isValidUuid\(memberId\)\)\s*\{\s*return res\.status\(404\)/,
       ],
     },
     {
-      path: 'api/public/event.js',
+      path: 'api/_routes/public/event.js',
       patterns: [
         /import\s*\{\s*isValidUuid\s*\}\s*from\s*'\.\.\/\.\.\/shared\/uuid\.js'/,
         /if\s*\(!isValidUuid\(eventId\)\)\s*\{\s*return res\.status\(404\)/,
       ],
     },
     {
-      path: 'api/public/complex-event.js',
+      path: 'api/_routes/public/complex-event.js',
       patterns: [
         /import\s*\{\s*isValidUuid\s*\}\s*from\s*'\.\.\/\.\.\/shared\/uuid\.js'/,
         /if\s*\(!isValidUuid\(id\)\)\s*\{\s*return res\.status\(404\)/,
       ],
     },
     {
-      path: 'api/public/news-post.js',
+      path: 'api/_routes/public/news-post.js',
       patterns: [
         /import\s*\{\s*isValidUuid\s*\}\s*from\s*'\.\.\/\.\.\/shared\/uuid\.js'/,
         /if\s*\(newsId\s*&&\s*!isValidUuid\(newsId\)\)\s*\{\s*return res\.status\(404\)/,
       ],
     },
     {
-      path: 'api/public/organisation/[id].js',
+      path: 'api/_routes/public/organisation/[id].js',
       patterns: [
         /import\s*\{\s*isValidUuid\s*\}\s*from\s*'\.\.\/\.\.\/\.\.\/shared\/uuid\.js'/,
         /if\s*\(!isValidUuid\(id\)\)\s*\{\s*return res\.status\(404\)/,
       ],
     },
     {
-      path: 'api/public/prerender.js',
+      path: 'api/_routes/public/prerender.js',
       patterns: [
         /import\s*\{\s*isValidUuid\s*\}\s*from\s*'\.\.\/\.\.\/shared\/uuid\.js'/,
         /if\s*\(!slug\s*&&\s*\(!eventId\s*\|\|\s*!isValidUuid\(eventId\)\)\)/,

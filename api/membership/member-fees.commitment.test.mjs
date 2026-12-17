@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { handlePortalUpfrontPayment } from './member-fees.js';
+import { handlePortalUpfrontPayment } from '../_routes/membership/member-fees.js';
 import {
   snapshotFormMembershipPayment, saveFormMembershipPaymentQuote,
   createReservedFormMembershipIntent, loadFormMembershipPaymentQuote,

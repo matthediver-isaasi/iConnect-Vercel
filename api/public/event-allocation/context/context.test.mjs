@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { createAllocationContextHandler } from './[token].js';
+import { createAllocationContextHandler } from '../../../_routes/public/event-allocation/context/[token].js';
 
 function response() {
   return {

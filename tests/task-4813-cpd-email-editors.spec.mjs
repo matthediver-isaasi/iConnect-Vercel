@@ -2,7 +2,7 @@ import { test, expect } from "@playwright/test";
 import { build } from "esbuild";
 import path from "node:path";
 import fs from "node:fs";
-import surveyAssignmentHandler from "../api/public/survey-assignment/[token].js";
+import surveyAssignmentHandler from "../api/_routes/public/survey-assignment/[token].js";
 import { certificateSurveyTokenHash, prepareCertificateSurveyLinks } from "../api/_lib/certificateSurveyGrants.js";
 import { prepareCpdEmail } from "../api/_lib/eventCpdEmail.js";
 

@@ -452,7 +452,7 @@ test('defense-in-depth: disabling a destination blocks bearer mobile endpoints w
 
   // 4. /api/admin/event-checkin -> 403 MOBILE_DESTINATION_DISABLED for bearer, 200 for cookie
   globalThis.__mobileNavDeskTest = f;
-  const checkinHandler = (await bundle('api/admin/event-checkin/index.js', {
+  const checkinHandler = (await bundle('api/_routes/admin/event-checkin/index.js', {
     database: 'export const supabase = { from: (...a) => globalThis.__mobileNavDeskTest.db.from(...a), rpc: (...a) => globalThis.__mobileNavDeskTest.db.rpc(...a) };',
     session: 'export const getSession = async () => globalThis.__mobileNavDeskTest.session;',
     tenantContext: 'export const getTenantContext = async () => globalThis.__mobileNavDeskTest.context; export const hasAdminAccess = async () => true; export const hasFeatureAccess = async () => true;',

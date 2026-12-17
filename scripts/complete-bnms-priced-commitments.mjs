@@ -3,7 +3,7 @@ import fs from 'node:fs/promises';
 import { connectDestination } from './lib/member-index-destination.mjs';
 import { TENANT, hash } from './lib/bnms-invoice-date-repair.mjs';
 import { buildRollingCommitment } from '../api/_lib/rollingMembershipCommitment.js';
-import { shapePersistedCommitment } from '../api/membership/member-membership.js';
+import { shapePersistedCommitment } from '../api/_routes/membership/member-membership.js';
 import { getMembershipPricingPresentation } from '../client/src/components/membership/membershipPricingPresentation.js';
 import { offlineDatabase } from './lib/renewal-audit-snapshot.mjs';
 import { loadFormMembershipRenewalContext } from '../api/_lib/formMembershipRenewalContext.js';

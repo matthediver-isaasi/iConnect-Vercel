@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import handler from './form-payment.js';
+import handler from '../_routes/public/form-payment.js';
 import {
   canFinalizeStripeMonthlySetupReplay,
   replayMissedStripeMonthlySetup,

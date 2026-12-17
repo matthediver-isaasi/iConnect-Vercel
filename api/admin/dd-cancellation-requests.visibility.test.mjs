@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import handler from './dd-cancellation-requests.js';
+import handler from '../_routes/admin/dd-cancellation-requests.js';
 
 const response = () => ({
   statusCode: 200, body: null,

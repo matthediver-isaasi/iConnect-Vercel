@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { evaluateTenantOverride } from './tenantHostGuard.js';
 import { createPageTenantResolver } from './pageTenantResolver.js';
-import { createTenantBrandingHandler } from '../public/tenant-branding.js';
+import { createTenantBrandingHandler } from '../_routes/public/tenant-branding.js';
 import { resolveTenantBrandingPayload } from './tenantBranding.js';
 import { micrositeBrandingValue } from './microsites.js';
 import { safeFaviconUrl } from '../../shared/tenantFavicon.js';

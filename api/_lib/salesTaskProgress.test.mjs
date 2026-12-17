@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createSalesReportsHandler } from '../sales/reports/index.js';
+import { createSalesReportsHandler } from '../_routes/sales/reports/index.js';
 import { parseSalesReportQuery } from './salesReports.js';
 
 const uid = n => `00000000-0000-4000-8000-${String(n).padStart(12,'0')}`;

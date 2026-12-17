@@ -98,7 +98,7 @@ for (const provider of ['xero', 'quickbooks']) for (const source of [
         maybeSingle: async () => result, single: async () => result };
     };
     const renderer = source === 'member_membership_history'
-      ? (await import('../membership/member-membership-invoicing.js')).sendMemberInvoiceEmail
+      ? (await import('../_routes/membership/member-membership-invoicing.js')).sendMemberInvoiceEmail
       : (await import('./membershipInvoiceEmail.js')).sendMembershipInvoiceEmail;
     f.deps.renderAndSend = args => renderer({ ...args, buildInbox: async () => null });
     const send = f.deps.send;

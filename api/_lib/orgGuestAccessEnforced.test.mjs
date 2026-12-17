@@ -4,8 +4,8 @@ import test from 'node:test';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
 import { resolveEffectiveOrgGuestAccess } from './orgGuestAccess.js';
-import { createTeamInviteHandler, loadInviteOrganization } from '../public/team-invites/[token].js';
-import processApplicationHandler from '../forms/process-application.js';
+import { createTeamInviteHandler, loadInviteOrganization } from '../_routes/public/team-invites/[token].js';
+import processApplicationHandler from '../_routes/forms/process-application.js';
 import { buildFormProcessingHeaders } from './formProcessingAuth.js';
 
 function createMemorySupabase(initialTables = {}, options = {}) {
@@ -301,7 +301,7 @@ test('public domains endpoint returns enforced=true and FormRenderer shows guest
     ],
   });
 
-  const domainsSource = readFileSync('api/public/organisation/[id]/domains.js', 'utf8')
+  const domainsSource = readFileSync('api/_routes/public/organisation/[id]/domains.js', 'utf8')
     .replace(/^import .*;\n/gm, '')
     .replace('export default async function handler', 'async function handler');
   const domainsHandler = vm.runInNewContext(`${domainsSource}; handler`, {

@@ -8,7 +8,7 @@ import {
 } from './formStripeAddressMappingProcessing.js';
 import { retryPersistedStripeAddressMappings } from './formStripeAddressMappingProcessing.js';
 import { capturePaymentIntentBillingAddress } from './stripeInvoiceAddress.js';
-import { submissionRequiresStripeBillingAddress } from '../public/form-payment.js';
+import { submissionRequiresStripeBillingAddress } from '../_routes/public/form-payment.js';
 import { buildStripeAddressTargetResolution } from '../../shared/formStripeAddressMappings.js';
 
 test('reused checkout derives address requirement from its persisted snapshot', () => {

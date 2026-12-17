@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { handleAttendeeCertificate } from '../reports/attendee-cpd-certificate.js';
+import { handleAttendeeCertificate } from '../_routes/reports/attendee-cpd-certificate.js';
 
 // Server-only adapter. Never expose the injected context through an HTTP route.
 export async function sendAutomaticAttendanceCertificate(db, row, handler = handleAttendeeCertificate) {

@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { createArticlePreviewHandler, limitPreviewAttempts } from './article-preview.js';
+import { createArticlePreviewHandler, limitPreviewAttempts } from '../_routes/public/article-preview.js';
 
 const id = '11111111-1111-4111-8111-111111111111';
 function fixture(options = {}) {

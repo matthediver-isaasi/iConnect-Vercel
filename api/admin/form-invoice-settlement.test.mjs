@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   createFormInvoiceSettlementHandler, signSettlementPlan, verifySettlementPlan,
-} from './form-invoice-settlement.js';
+} from '../_routes/admin/form-invoice-settlement.js';
 
 function fixture({ context, finance = true, submission, result, inspectQuote = async () => null } = {}) {
   const filters = [];

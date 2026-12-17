@@ -517,7 +517,7 @@ test('settings from another tenant cannot authorize methods disabled for the req
 });
 
 test('existing allocation refund authorization guard remains unchanged', async () => {
-  const source = await readFile(resolve('api/public/complex-event-booking.js'), 'utf8');
+  const source = await readFile(resolve('api/_routes/public/complex-event-booking.js'), 'utf8');
   assert.match(source, /refundBoundAllocationPayment/);
   assert.match(source, /runAuthorizedCardCompensation/);
   assert.match(source, /cardPaymentAuthorizedForCompensation/);

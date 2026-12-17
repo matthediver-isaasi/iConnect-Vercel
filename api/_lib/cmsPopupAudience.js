@@ -126,7 +126,7 @@ export async function loadPopupAudience(db, tenantId, memberId, configs, fields,
 export async function loadPopupMembership(db, tenantId, member, today) {
   const [{ selectCanvasCommitment, buildCanvasSummary }, { resolveMemberAmendmentReadOverlays },
     { attachAlphaMembershipRecognition }] = await Promise.all([
-    import('../membership/canvas-summary.js'), import('./membershipAmendmentReadOverlay.js'),
+    import('../_routes/membership/canvas-summary.js'), import('./membershipAmendmentReadOverlay.js'),
     import('./alphaMembershipRecognition.js'),
   ]);
   const personal = await allAffiliationRows(() => db.from('member_membership_history').select('*', { count: 'exact' })

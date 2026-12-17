@@ -16,7 +16,7 @@ const tenant='ff2df806-b321-4254-b651-3af11fccf1db';
 process.env.SUPABASE_URL=process.env.DEST_SUPABASE_URL;
 process.env.SUPABASE_SERVICE_KEY=process.env.DEST_SUPABASE_KEY;
 const {getValidXeroAccessToken}=await import('../api/_lib/xero.js');
-const {selectCanvasCommitment,buildCanvasSummary}=await import('../api/membership/canvas-summary.js');
+const {selectCanvasCommitment,buildCanvasSummary}=await import('../api/_routes/membership/canvas-summary.js');
 const auth=await getValidXeroAccessToken(tenant);
 assert.equal(auth.tenantId,'3d57dce6-2205-462f-abf6-9c7cbf00be23');
 async function get(path,attempt=0){

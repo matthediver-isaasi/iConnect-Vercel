@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createMemberGroupLinkedEventsHandler } from './linked-events.js';
 import { loadMemberGroupSponsors } from '../_lib/memberGroupSponsors.js';
-import { createPublicGroupContentHandler } from '../public/member-group-content.js';
+import { createPublicGroupContentHandler } from '../_routes/public/member-group-content.js';
 
 const TENANT_A = '11111111-1111-4111-8111-111111111111';
 const TENANT_B = '22222222-2222-4222-8222-222222222222';

@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { cancelCartPayment } from './formCartRecovery.js';
-import { handleCancelCart, handleConfirm } from '../public/form-payment.js';
+import { handleCancelCart, handleConfirm } from '../_routes/public/form-payment.js';
 const row = { id: 'submission', tenant_id: 'tenant', form_id: 'form', payment_provider: 'stripe', payment_status: 'pending', payment_reference: 'pi_1' };
 function fixture(status, state = 'held') {
   const calls = [];

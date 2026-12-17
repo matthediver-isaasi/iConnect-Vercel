@@ -8,7 +8,7 @@ process.env.SUPABASE_SERVICE_KEY=process.env.DEST_SUPABASE_KEY;
 const {supabase}=await import('../api/_lib/database.js');
 const {loadFormMembershipRenewalContext}=await import('../api/_lib/formMembershipRenewalContext.js');
 const {createMembershipSimulator}=await import('../api/_lib/membershipSimulationCore.js');
-const {selectCanvasCommitment,buildCanvasSummary}=await import('../api/membership/canvas-summary.js');
+const {selectCanvasCommitment,buildCanvasSummary}=await import('../api/_routes/membership/canvas-summary.js');
 const simulate=createMembershipSimulator(supabase).simulateMembershipForMember;
 const results=[];
 for(let offset=0;offset<receipts.length;offset+=4){

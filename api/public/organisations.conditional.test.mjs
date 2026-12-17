@@ -6,7 +6,7 @@ import {
   isOrganizationEligibleForField,
   normalizeOrganizationPreferenceValue,
 } from '../_lib/organizationEligibility.js';
-import { loadConditionalOrganizationOptions, organizationsHandler } from './organisations.js';
+import { loadConditionalOrganizationOptions, organizationsHandler } from '../_routes/public/organisations.js';
 
 const tenantId = 'tenant-1';
 

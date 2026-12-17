@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { handleAdminCommunicationPreferenceUpdate } from './[categoryId].js';
+import { handleAdminCommunicationPreferenceUpdate } from '../../../../_routes/admin/members/[memberId]/communication-preferences/[categoryId].js';
 
 function responseRecorder() {
   return {

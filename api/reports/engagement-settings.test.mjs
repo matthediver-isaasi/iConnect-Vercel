@@ -3,7 +3,7 @@ import { __setRoleAccessOverlayForTests } from '../_lib/roleVisibility.js';
 __setRoleAccessOverlayForTests([]);
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { createEngagementReportHandler } from './engagement-report.js';
+import { createEngagementReportHandler } from '../_routes/reports/engagement-report.js';
 import { ENGAGEMENT_SETTINGS_KEY, loadEngagementSettings, saveEngagementSettings, normalizeTypeOptions } from '../_lib/engagementReportSettings.js';
 
 function fixture() {

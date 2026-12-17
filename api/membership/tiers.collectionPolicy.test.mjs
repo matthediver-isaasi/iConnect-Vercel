@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { validateDdCollectionPolicy, ddConfigFields } from './tiers.js';
+import { validateDdCollectionPolicy, ddConfigFields } from '../_routes/membership/tiers.js';
 
 for (const end of ['stop', 'continue']) {
   for (const pricing of ['fixed', 'dynamic']) {

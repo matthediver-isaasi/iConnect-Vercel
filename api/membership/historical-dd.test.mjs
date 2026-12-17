@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { createHistoricalDdHandler } from './historical-dd.js';
+import { createHistoricalDdHandler } from '../_routes/membership/historical-dd.js';
 
 function response() {
   return {

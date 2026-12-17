@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createPopupDeliveryHandler } from './index.js';
-import { createPopupAdminHandler } from '../admin/cms-popups/index.js';
+import { createPopupAdminHandler } from '../_routes/admin/cms-popups/index.js';
 import { POPUP_DEFAULT_CONFIG, POPUP_EMPTY_DESIGN } from '../../shared/cmsPopupContract.js';
 import { validatePopupDocument } from '../_lib/cmsPopupService.js';
 import { popupPortalAccess } from '../_lib/popupPortalAccess.js';

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { formCommunicationCategoriesHandler, resolveCreationCommunicationMember } from './communication-categories.js';
+import { formCommunicationCategoriesHandler, resolveCreationCommunicationMember } from '../../_routes/public/form/communication-categories.js';
 import { applicantConfigurationDigest, hashApplicantToken } from '../../_lib/formApplicantContinuation.js';
 import { persistFormCommunicationSubscriptions } from '../../_lib/formCommunicationSubscriptions.js';
 

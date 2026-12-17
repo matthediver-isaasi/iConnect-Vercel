@@ -4,7 +4,7 @@ import test from 'node:test';
 import { spawnSync } from 'node:child_process';
 import handler, {
   DEFAULT_PROCESS_APPLICATION_DEPENDENCIES,
-} from './process-application.js';
+} from '../_routes/forms/process-application.js';
 import { buildFormProcessingHeaders } from '../_lib/formProcessingAuth.js';
 import {
   ORGANIZATION_CORE_FIELD_MAPPINGS,

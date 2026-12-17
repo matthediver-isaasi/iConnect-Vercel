@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { createResourcePinHandler, guardGenericResourcePin, canManageResourcePins } from './resourcePins.js';
 import { pinnedResourcesFirst } from '../../shared/resourcePinOrder.mjs';
-import { createPublicResourcesHandler } from '../public/resources.js';
+import { createPublicResourcesHandler } from '../_routes/public/resources.js';
 
 const manager = { isAuthenticated: true, tenantId: 'tenant', roleId: 'manager' };
 const admin = { ...manager, roleId: 'admin' };

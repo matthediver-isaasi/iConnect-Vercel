@@ -4,7 +4,7 @@ import {
   maskCredentials,
   mergeCredentialUpdates,
   validateStripeWebhookSecretUpdates,
-} from './integrations.js';
+} from '../_routes/admin/integrations.js';
 
 test('ordinary Stripe credential updates preserve both webhook secrets', () => {
   const existing = {

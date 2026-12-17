@@ -7,7 +7,7 @@ import {
   formatMemberCoreValueForCsv,
   loadMemberPreferenceValuesForCsv,
   MEMBER_CSV_CORE_FIELDS,
-} from './export-csv.js';
+} from '../../_routes/admin/members/export-csv.js';
 import { escapeCsvCell } from '../../_lib/csvCell.js';
 
 const source = fs.readFileSync(new URL('./export-csv.js', import.meta.url), 'utf8');

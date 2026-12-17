@@ -1326,7 +1326,7 @@ function printSummary(stats) {
 // ---------------------------------------------------------------------------
 async function loadProcessApplicationHandler() {
   // Imported lazily so dry-run mode never executes the handler module.
-  const mod = await import('../api/forms/process-application.js');
+  const mod = await import('../api/_routes/forms/process-application.js');
   return mod.default;
 }
 

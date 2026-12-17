@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import handler from './form-consent-message.js';
+import handler from '../_routes/public/form-consent-message.js';
 import { safeFormPrivacyUrl, FORM_PRIVACY_SETTINGS_KEY as key } from '../../shared/formConsentSettings.js';
 
 function database(rows = []) {

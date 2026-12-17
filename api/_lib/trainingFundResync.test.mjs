@@ -36,7 +36,7 @@ test('resync audit row is zero-delta so it cannot reintroduce drift', () => {
 });
 
 test('resync endpoint enforces admin access and supports dry-run', () => {
-  const endpoint = read('api/admin/training-fund-transactions/resync.js');
+  const endpoint = read('api/_routes/admin/training-fund-transactions/resync.js');
   assert.match(endpoint, /getTenantContext/);
   assert.match(endpoint, /hasAdminAccess/);
   assert.match(endpoint, /p_dry_run: dry_run === true/);
@@ -45,5 +45,5 @@ test('resync endpoint enforces admin access and supports dry-run', () => {
 
 test('resync ledger type has label cases on both display surfaces', () => {
   assert.match(read('client/src/pages/TrainingFundManagement.jsx'), /case 'resync':/);
-  assert.match(read('api/admin/training-fund-transactions/export-csv.js'), /case 'resync':/);
+  assert.match(read('api/_routes/admin/training-fund-transactions/export-csv.js'), /case 'resync':/);
 });

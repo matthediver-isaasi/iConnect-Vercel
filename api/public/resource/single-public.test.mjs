@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createPublicResourceHandler } from './[identifier].js';
+import { createPublicResourceHandler } from '../../_routes/public/resource/[identifier].js';
 
 const id = '11111111-1111-4111-8111-111111111111';
 const now = Date.parse('2026-09-22T12:00:00.000Z');

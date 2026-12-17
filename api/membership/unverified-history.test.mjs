@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
-import { shapePersistedCommitment, shapePersistedCommitments, shapeLegacyCurrentMembership, createMemberMembershipHandler } from './member-membership.js';
-import { selectCanvasCommitment } from './canvas-summary.js';
+import { shapePersistedCommitment, shapePersistedCommitments, shapeLegacyCurrentMembership, createMemberMembershipHandler } from '../_routes/membership/member-membership.js';
+import { selectCanvasCommitment } from '../_routes/membership/canvas-summary.js';
 import { runScheduledActivation } from '../_lib/directDebitOwnerPipeline.js';
 import { isCurrentMembershipProtection } from '../_lib/annualMembershipExpiryEnforcement.js';
 import { reconcileRow } from '../_lib/membershipPaymentReconciliation.js';

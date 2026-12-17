@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { activePaidMembership, readMemberMandates, checkMergeSourceDisposal } from './memberMergeFinancialSafety.js';
-import { performMerge } from '../admin/members/merge.js';
+import { performMerge } from '../_routes/admin/members/merge.js';
 
 const source = { id: 's', first_name: 'Source', email: 'source@test.invalid' };
 const target = { id: 't', email: 'target@test.invalid' };

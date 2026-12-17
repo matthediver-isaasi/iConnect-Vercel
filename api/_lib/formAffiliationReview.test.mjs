@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { allAffiliationRows, originalAffiliationProposal } from './formAffiliationReview.js';
-import handler from '../forms/member-affiliation-review.js';
+import handler from '../_routes/forms/member-affiliation-review.js';
 
 test('complete option lists paginate and reject truncated or failed reads', async () => {
   const rows = Array.from({ length: 501 }, (_, i) => ({ id: String(i) }));

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { normalizeDirectoryExpression, matchesDirectoryExpression, validateDirectoryExpression } from '../../shared/directoryExpression.js';
 import { directoryEligibleIds, revalidateDirectoryInclusion, projectDirectoryInclusion, canManageDirectoryConfiguration } from './directoryExpression.js';
 import configHandler from '../dynamic-directory/config.js';
-import { dynamicDirectoryHandler } from '../public/dynamic-directory.js';
+import { dynamicDirectoryHandler } from '../_routes/public/dynamic-directory.js';
 import { isDirectoryOrganizationEligible } from './customObjectDirectory.js';
 
 const leaf = (field_id, value) => ({ field_id, value });

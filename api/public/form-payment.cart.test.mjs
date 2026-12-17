@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import handler from './form-payment.js';
+import handler from '../_routes/public/form-payment.js';
 import { cartOptions, resolveFormCart, formCartReady } from '../_lib/formCart.js';
-import { formBundlesHandler } from './form-bundles.js';
+import { formBundlesHandler } from '../_routes/public/form-bundles.js';
 import { cleanupFormBundleHolds } from '../_lib/formBundleCleanup.js';
 
 const product = '20000000-0000-4000-8000-000000000001';
