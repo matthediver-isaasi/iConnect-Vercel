@@ -183,7 +183,11 @@ async function enrichCampaignCounts(campaign) {
   if (!['sent', 'sending', 'preparing', 'paused', 'failed', 'cancelled'].includes(campaign.status)) return campaign;
 
   try {
-    const [sentResult, openedResult, clickedResult, deliveredResult, pendingSentResult, pendingResult, failedResult, deliverySummary] = await Promise.all([
+    const [
+      sentResult, openedResult, clickedResult, deliveredResult,
+      bouncedResult, complainedResult, unsubscribedResult,
+      pendingSentResult, pendingResult, failedResult, deliverySummary,
+    ] = await Promise.all([
       supabase.from('email_campaign_recipient').select('*', { count: 'exact', head: true })
         .eq('campaign_id', campaign.id).in('status', ['sent', 'delivered', 'opened', 'clicked']),
       supabase.from('email_campaign_recipient').select('*', { count: 'exact', head: true })
@@ -192,6 +196,12 @@ async function enrichCampaignCounts(campaign) {
         .eq('campaign_id', campaign.id).gt('click_count', 0),
       supabase.from('email_campaign_recipient').select('*', { count: 'exact', head: true })
         .eq('campaign_id', campaign.id).in('status', ['delivered', 'opened', 'clicked']),
+      supabase.from('email_campaign_recipient').select('*', { count: 'exact', head: true })
+        .eq('campaign_id', campaign.id).eq('status', 'bounced'),
+      supabase.from('email_campaign_recipient').select('*', { count: 'exact', head: true })
+        .eq('campaign_id', campaign.id).eq('status', 'complained'),
+      supabase.from('email_campaign_recipient').select('*', { count: 'exact', head: true })
+        .eq('campaign_id', campaign.id).eq('status', 'unsubscribed'),
       supabase.from('email_campaign_recipient').select('*', { count: 'exact', head: true })
         .eq('campaign_id', campaign.id).eq('status', 'sent')
         .not('mailgun_message_id', 'is', null)
@@ -210,12 +220,18 @@ async function enrichCampaignCounts(campaign) {
     if (openedResult.error) throw openedResult.error;
     if (clickedResult.error) throw clickedResult.error;
     if (deliveredResult.error) throw deliveredResult.error;
+    if (bouncedResult.error) throw bouncedResult.error;
+    if (complainedResult.error) throw complainedResult.error;
+    if (unsubscribedResult.error) throw unsubscribedResult.error;
     if (failedResult.error) throw failedResult.error;
 
     const liveSentCount = sentResult.count || 0;
     const liveOpenedCount = openedResult.count || 0;
     const liveClickedCount = clickedResult.count || 0;
     const liveDeliveredCount = deliveredResult.count || 0;
+    const liveBouncedCount = bouncedResult.count || 0;
+    const liveComplainedCount = complainedResult.count || 0;
+    const liveUnsubscribedCount = unsubscribedResult.count || 0;
     const likelyDeliveredCount = (pendingSentResult.count || 0);
     const livePendingCount = pendingResult?.count || 0;
     const liveFailedCount = failedResult.count || 0;
@@ -223,14 +239,20 @@ async function enrichCampaignCounts(campaign) {
     const needsUpdate = campaign.sent_count !== liveSentCount ||
       campaign.opened_count !== liveOpenedCount ||
       campaign.clicked_count !== liveClickedCount ||
-      campaign.delivered_count !== liveDeliveredCount;
+      campaign.delivered_count !== liveDeliveredCount ||
+      (campaign.bounced_count ?? 0) !== liveBouncedCount ||
+      (campaign.complained_count ?? 0) !== liveComplainedCount ||
+      (campaign.unsubscribed_count ?? 0) !== liveUnsubscribedCount;
 
     if (needsUpdate) {
       supabase.from('email_campaign').update({
         sent_count: liveSentCount,
         opened_count: liveOpenedCount,
         clicked_count: liveClickedCount,
-        delivered_count: liveDeliveredCount
+        delivered_count: liveDeliveredCount,
+        bounced_count: liveBouncedCount,
+        complained_count: liveComplainedCount,
+        unsubscribed_count: liveUnsubscribedCount,
       }).eq('id', campaign.id).eq('tenant_id', campaign.tenant_id)
         .then(({ error }) => {
           if (error) console.warn('[Campaign Service] Failed to persist enriched counts for campaign', campaign.id, error.message);
@@ -243,6 +265,9 @@ async function enrichCampaignCounts(campaign) {
       opened_count: liveOpenedCount,
       clicked_count: liveClickedCount,
       delivered_count: liveDeliveredCount,
+      bounced_count: liveBouncedCount,
+      complained_count: liveComplainedCount,
+      unsubscribed_count: liveUnsubscribedCount,
       likely_delivered_count: likelyDeliveredCount,
       pending_count: livePendingCount,
       queued_count: deliverySummary.queued,

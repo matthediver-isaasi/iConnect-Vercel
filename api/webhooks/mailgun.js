@@ -6,27 +6,13 @@ import { applyEventEmailProviderEvent, eventEmailDeliveryIdFrom } from '../_lib/
 
 const MAILGUN_WEBHOOK_SIGNING_KEY = process.env.MAILGUN_WEBHOOK_SIGNING_KEY;
 
-async function incrementCampaignColumn(campaignId, columnName) {
-  try {
-    const { error: rpcError } = await supabase.rpc('increment_campaign_counter', {
-      p_campaign_id: campaignId,
-      p_column_name: columnName
-    });
-    if (rpcError) throw rpcError;
-  } catch {
-    const { data: current } = await supabase
-      .from('email_campaign')
-      .select(columnName)
-      .eq('id', campaignId)
-      .single();
-
-    const currentVal = current?.[columnName] || 0;
-    await supabase
-      .from('email_campaign')
-      .update({ [columnName]: currentVal + 1 })
-      .eq('id', campaignId);
-  }
-}
+// Campaign-level counters (delivered_count, opened_count, bounced_count,
+// complained_count, unsubscribed_count) are NOT incremented synchronously on
+// the single email_campaign row per webhook. Under batch sends, thousands of
+// concurrent webhooks contending on one email_campaign tuple cause Postgres
+// ExclusiveLock pile-ups and PostgREST 504 / SESSION_UNAVAILABLE outages.
+// Authoritative counts are derived from email_campaign_recipient by
+// enrichCampaignCounts and mailgunEventSync.
 
 function verifyWebhookSignature(timestamp, token, signature) {
   if (!MAILGUN_WEBHOOK_SIGNING_KEY) {
@@ -231,10 +217,6 @@ export default async function handler(req, res) {
             .from('email_campaign_recipient')
             .update({ status: 'delivered', delivered_at: timestamp })
             .eq('id', recipient.id);
-
-          if (campaign) {
-            await incrementCampaignColumn(campaign.id, 'delivered_count');
-          }
           break;
         }
 
@@ -252,10 +234,6 @@ export default async function handler(req, res) {
             .from('email_campaign_recipient')
             .update(recipientUpdate)
             .eq('id', recipient.id);
-
-          if (isFirstOpen && campaign) {
-            await incrementCampaignColumn(campaign.id, 'opened_count');
-          }
           break;
         }
 
@@ -272,10 +250,6 @@ export default async function handler(req, res) {
               error_message: eventData.reason || eventData['delivery-status']?.message
             })
             .eq('id', recipient.id);
-
-          if (campaign && existingRecipient?.status !== 'bounced') {
-            await incrementCampaignColumn(campaign.id, 'bounced_count');
-          }
 
           if (eventData.severity === 'permanent') {
             await supabase
@@ -294,10 +268,6 @@ export default async function handler(req, res) {
             .from('email_campaign_recipient')
             .update({ status: 'complained', complained_at: timestamp })
             .eq('id', recipient.id);
-
-          if (campaign) {
-            await incrementCampaignColumn(campaign.id, 'complained_count');
-          }
 
           await supabase.from('email_unsubscribe').upsert({
             tenant_id: campaign?.tenant_id,
@@ -318,10 +288,6 @@ export default async function handler(req, res) {
             .from('email_campaign_recipient')
             .update({ status: 'unsubscribed', unsubscribed_at: timestamp })
             .eq('id', recipient.id);
-
-          if (campaign) {
-            await incrementCampaignColumn(campaign.id, 'unsubscribed_count');
-          }
 
           await supabase.from('email_unsubscribe').upsert({
             tenant_id: campaign?.tenant_id,
