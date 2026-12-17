@@ -1,18 +1,72 @@
+import { randomUUID } from 'node:crypto';
 import { supabase } from './database.js';
 import { ANNOUNCEMENT_POLL_INTERVAL_MS } from '../../shared/announcementInbox.js';
 import {
   announcementIdentity, announcementRpc, announcementError, unavailable, announcementEvents,
-  ANNOUNCEMENT_UUID, pushConfiguration, continuation, readContinuation, eventInput, publicationInput, hash,
+  ANNOUNCEMENT_UUID, ANNOUNCEMENT_MEDIA_BUCKET, pushConfiguration, continuation, readContinuation,
+  eventInput, publicationInput, hash, sanitizeAnnouncementFileName, isValidAnnouncementMediaPath,
+  validateAnnouncementUploadInput,
 } from './eventAnnouncements.js';
 import { runAnnouncementPush } from './eventAnnouncementPush.js';
 import { assertMobileDestinationEnabled } from './mobileNavigation.js';
+import { checkStorageQuota } from './planQuota.js';
 
 const APNS_HEX_TOKEN = /^[0-9a-fA-F]{64,200}$/;
 const PUBLISH_DISPATCH_BUDGET_MS = 5000;
-const MOBILE_GET = ['capabilities', 'list', 'detail', 'device'];
+const COVER_IMAGE_TTL_SECONDS = 900;
+const ATTACHMENT_DOWNLOAD_TTL_SECONDS = 60;
+const MOBILE_GET = ['capabilities', 'list', 'detail', 'device', 'attachment-download'];
 const MOBILE_POST = ['read', 'register-device', 'unregister-device'];
-const STAFF_GET = ['capabilities', 'events', 'history'];
-const STAFF_POST = ['preview', 'publish'];
+const STAFF_GET = ['capabilities', 'events', 'history', 'attachment-download'];
+const STAFF_POST = ['preview', 'publish', 'prepare-upload'];
+
+async function projectAnnouncementRichContent(db, item, tenantId, richContentReady) {
+  if (!item || typeof item !== 'object') return item;
+  const hasRichFields = richContentReady
+    || item.coverImage !== undefined
+    || item.links !== undefined
+    || item.attachments !== undefined;
+  if (!hasRichFields) return item;
+
+  let coverImage = null;
+  if (item.coverImage && typeof item.coverImage === 'object'
+      && isValidAnnouncementMediaPath(item.coverImage.path, tenantId)
+      && db?.storage?.from) {
+    try {
+      const { data: signed, error } = await db.storage
+        .from(ANNOUNCEMENT_MEDIA_BUCKET)
+        .createSignedUrl(item.coverImage.path, COVER_IMAGE_TTL_SECONDS);
+      if (!error && signed?.signedUrl) {
+        coverImage = {
+          url: signed.signedUrl,
+          fileName: item.coverImage.fileName || 'cover',
+          mimeType: item.coverImage.mimeType || 'image/jpeg',
+        };
+      }
+    } catch {
+      coverImage = null;
+    }
+  }
+
+  const links = Array.isArray(item.links)
+    ? item.links
+      .filter((l) => l && typeof l.label === 'string' && typeof l.url === 'string')
+      .map((l) => ({ label: l.label, url: l.url }))
+    : [];
+
+  const attachments = Array.isArray(item.attachments)
+    ? item.attachments
+      .filter((a) => a && typeof a.id === 'string' && typeof a.fileName === 'string')
+      .map((a) => ({
+        id: a.id,
+        fileName: a.fileName,
+        mimeType: a.mimeType || 'application/octet-stream',
+        sizeBytes: Number(a.sizeBytes) || 0,
+      }))
+    : [];
+
+  return { ...item, coverImage, links, attachments };
+}
 export function createAnnouncementsHandler({ mobile = false, ...defaults } = {}) {
   return async (req, res, injected = {}) => {
     const deps = { db: supabase, env: process.env, ...defaults, ...injected };
@@ -39,9 +93,12 @@ export function createAnnouncementsHandler({ mobile = false, ...defaults } = {})
       try { ready = await announcementRpc(deps.db, 'ready', identity, { appEnvironment: config.environment, applicationId: config.applicationId }); }
       catch (error) { if (error.code !== 'ANNOUNCEMENTS_NOT_READY') throw error; ready = { ready: false }; }
       const pushReady = Boolean(ready?.ready === true && config.configured);
+      const richContentReady = Boolean(ready?.ready === true && ready?.richContentV1 === true);
       const respond = data => res.status(200).json({ data: { ...data, ...(mobile ? { scope: identity.scope } : {}) } });
       if (input.action === 'capabilities') return respond({
-        eventAnnouncementsV1: ready?.ready === true, pushRegistrationV1: pushReady,
+        eventAnnouncementsV1: ready?.ready === true,
+        pushRegistrationV1: pushReady,
+        announcementRichContentV1: richContentReady,
         ...(mobile && pushReady ? { pushTransport: config.transport } : {}),
         ...(!mobile ? { canSend: identity.canSend } : {}),
         ...(mobile ? { foregroundInbox: ready?.ready === true && identity.viewer ? {
@@ -54,9 +111,85 @@ export function createAnnouncementsHandler({ mobile = false, ...defaults } = {})
       const base = { appEnvironment: config.environment, applicationId: config.applicationId };
       const now = deps.now ? deps.now() : Date.now();
       if (input.action === 'events') return respond(await announcementEvents(deps.db, identity.scope.tenantId));
-      if (input.action === 'history') return respond(await announcementRpc(deps.db, 'history', identity, eventInput(input)));
+      if (input.action === 'history') {
+        const hist = await announcementRpc(deps.db, 'history', identity, eventInput(input));
+        const items = Array.isArray(hist?.items)
+          ? await Promise.all(hist.items.map((item) => projectAnnouncementRichContent(deps.db, item, identity.scope.tenantId, richContentReady)))
+          : [];
+        return respond({ ...hist, items });
+      }
+      if (input.action === 'prepare-upload') {
+        if (!richContentReady) {
+          throw announcementError(503, 'Announcement media attachments are not enabled yet.', 'ANNOUNCEMENTS_NOT_READY');
+        }
+        const upload = validateAnnouncementUploadInput(input);
+        if (deps.checkQuota !== false) {
+          try {
+            const quota = await (deps.checkStorageQuota || checkStorageQuota)(identity.scope.tenantId, upload.sizeBytes);
+            if (quota && quota.allowed === false) {
+              throw announcementError(400, quota.message || 'Storage quota exceeded.', 'ANNOUNCEMENT_STORAGE_QUOTA');
+            }
+          } catch (quotaErr) {
+            if (quotaErr?.status) throw quotaErr;
+          }
+        }
+        const safeName = sanitizeAnnouncementFileName(upload.fileName);
+        const storagePath = `${identity.scope.tenantId}/announcement-media/${now}-${randomUUID().slice(0, 8)}-${safeName}`;
+        const { data: signed, error: signErr } = await deps.db.storage
+          .from(ANNOUNCEMENT_MEDIA_BUCKET)
+          .createSignedUploadUrl(storagePath);
+        if (signErr || !signed?.signedUrl) throw unavailable();
+        return respond({
+          bucket: ANNOUNCEMENT_MEDIA_BUCKET,
+          path: storagePath,
+          uploadUrl: signed.signedUrl,
+          token: signed.token || null,
+          fileName: upload.fileName,
+          mimeType: upload.mimeType,
+          sizeBytes: upload.sizeBytes,
+          ...(upload.kind === 'attachment' ? { id: randomUUID() } : {}),
+        });
+      }
+      if (input.action === 'attachment-download') {
+        if (!ANNOUNCEMENT_UUID.test(input.announcementId || '') || !ANNOUNCEMENT_UUID.test(input.attachmentId || '')) {
+          throw announcementError(400, 'Invalid announcement or attachment ID', 'INVALID_ID');
+        }
+        let targetAnnouncement = null;
+        if (mobile) {
+          const detail = await announcementRpc(deps.db, 'detail', identity, { announcementId: input.announcementId });
+          targetAnnouncement = detail?.announcement || null;
+        } else {
+          const hist = await announcementRpc(deps.db, 'history', identity, eventInput(input));
+          targetAnnouncement = (hist?.items || []).find((row) => row?.id === input.announcementId) || null;
+        }
+        if (!targetAnnouncement) {
+          throw announcementError(404, 'Announcement or attachment not found', 'ANNOUNCEMENT_NOT_FOUND');
+        }
+        const att = (Array.isArray(targetAnnouncement.attachments) ? targetAnnouncement.attachments : [])
+          .find((a) => a?.id === input.attachmentId);
+        if (!att || !isValidAnnouncementMediaPath(att.path, identity.scope.tenantId)) {
+          throw announcementError(404, 'Announcement attachment not found', 'ANNOUNCEMENT_NOT_FOUND');
+        }
+        const { data: signed, error: signErr } = await deps.db.storage
+          .from(ANNOUNCEMENT_MEDIA_BUCKET)
+          .createSignedUrl(att.path, ATTACHMENT_DOWNLOAD_TTL_SECONDS, { download: att.fileName || true });
+        if (signErr || !signed?.signedUrl) throw unavailable();
+        return respond({
+          announcementId: targetAnnouncement.id,
+          attachmentId: att.id,
+          fileName: att.fileName,
+          mimeType: att.mimeType || 'application/octet-stream',
+          sizeBytes: Number(att.sizeBytes) || 0,
+          downloadUrl: signed.signedUrl,
+          expiresInSeconds: ATTACHMENT_DOWNLOAD_TTL_SECONDS,
+        });
+      }
       if (['preview', 'publish'].includes(input.action)) {
-        const fields = publicationInput(input);
+        const fields = publicationInput(input, identity.scope.tenantId);
+        const hasRichPayload = fields.coverImage !== undefined || fields.links !== undefined || fields.attachments !== undefined;
+        if (hasRichPayload && !richContentReady) {
+          throw announcementError(503, 'Announcement media attachments are not enabled yet.', 'ANNOUNCEMENTS_NOT_READY');
+        }
         const payload = { ...base, ...fields, applicationId: pushReady ? config.applicationId : '' };
         if (input.action === 'publish') {
           // Resolve an uncertain committed send before testing preview expiry/readiness.
@@ -98,13 +231,26 @@ export function createAnnouncementsHandler({ mobile = false, ...defaults } = {})
         const before = input.cursor ? readContinuation(input.cursor, identity, 'feed', deps.env, now) : {};
         const result = await announcementRpc(deps.db, 'list', identity, { beforeAt: before.at, beforeId: before.id });
         if (!Array.isArray(result?.items) || !Number.isSafeInteger(result.unreadCount)) throw unavailable();
-        const items = result.items.slice(0, limit), last = items.at(-1);
+        const sliced = result.items.slice(0, limit);
+        const items = await Promise.all(
+          sliced.map((item) => projectAnnouncementRichContent(deps.db, item, identity.scope.tenantId, richContentReady)),
+        );
+        const last = items.at(-1);
         return respond({ items, unreadCount: result.unreadCount, nextCursor: result.items.length > limit
           ? continuation({ at: last.publishedAt, id: last.id, expires: now + 86400000 }, identity, 'feed', deps.env) : null });
       }
       if (['detail', 'read'].includes(input.action)) {
         if (!ANNOUNCEMENT_UUID.test(input.announcementId || '')) throw announcementError(400, 'Invalid announcement ID', 'INVALID_ID');
-        return respond(await announcementRpc(deps.db, input.action, identity, { announcementId: input.announcementId }));
+        const rpcRes = await announcementRpc(deps.db, input.action, identity, { announcementId: input.announcementId });
+        if (input.action === 'detail' && rpcRes?.announcement) {
+          return respond({
+            ...rpcRes,
+            announcement: await projectAnnouncementRichContent(
+              deps.db, rpcRes.announcement, identity.scope.tenantId, richContentReady,
+            ),
+          });
+        }
+        return respond(rpcRes);
       }
       if (!ANNOUNCEMENT_UUID.test(input.installationId || '')) throw announcementError(400, 'Invalid installation UUID', 'INVALID_ID');
       if (input.action === 'device') return respond(await announcementRpc(deps.db, 'device', identity, { ...base, installationId: input.installationId }));

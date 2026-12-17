@@ -175,12 +175,154 @@ export function eventInput(input) {
   if (!['simple', 'complex'].includes(input.eventType) || !ANNOUNCEMENT_UUID.test(input.eventId || '')) throw bad('Choose an event');
   return { eventType: input.eventType, eventId: input.eventId };
 }
-export function publicationInput(input) {
+export const ANNOUNCEMENT_MEDIA_BUCKET = 'private-uploads';
+export const ANNOUNCEMENT_MAX_LINKS = 5;
+export const ANNOUNCEMENT_MAX_ATTACHMENTS = 5;
+export const ANNOUNCEMENT_MAX_COVER_BYTES = 5 * 1024 * 1024;
+export const ANNOUNCEMENT_MAX_ATTACHMENT_BYTES = 15 * 1024 * 1024;
+
+export const ANNOUNCEMENT_COVER_MIME_TYPES = new Set([
+  'image/jpeg',
+  'image/png',
+  'image/webp',
+  'image/gif',
+]);
+
+export const ANNOUNCEMENT_ATTACHMENT_MIME_TYPES = new Set([
+  'application/pdf',
+  'image/jpeg',
+  'image/png',
+  'image/webp',
+  'image/gif',
+  'text/plain',
+  'text/csv',
+  'text/calendar',
+  'application/msword',
+  'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+  'application/vnd.ms-excel',
+  'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  'application/vnd.ms-powerpoint',
+  'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+]);
+
+export function sanitizeAnnouncementFileName(name) {
+  const base = String(name || 'file').replace(/^.*[/\\]/, '').trim() || 'file';
+  return base.replace(/[^a-zA-Z0-9._-]/g, '_').replace(/_+/g, '_').slice(0, 140) || 'file';
+}
+
+export function isValidAnnouncementMediaPath(path, tenantId) {
+  if (typeof path !== 'string' || !tenantId) return false;
+  const prefix = `${tenantId}/announcement-media/`;
+  if (!path.startsWith(prefix) || path.length > 512) return false;
+  const rest = path.slice(prefix.length);
+  if (!rest || rest.includes('/') || rest.includes('\\') || rest.includes('..') || /[\0-\x1f]/.test(rest)) {
+    return false;
+  }
+  return true;
+}
+
+export function validateAnnouncementUploadInput(input) {
+  const kind = input?.kind;
+  if (kind !== 'cover_image' && kind !== 'attachment') {
+    throw bad('Upload kind must be cover_image or attachment');
+  }
+  const fileName = typeof input?.fileName === 'string' ? input.fileName.trim() : '';
+  if (!fileName || fileName.length > 200) throw bad('Valid fileName is required');
+  const mimeType = typeof input?.mimeType === 'string' ? input.mimeType.trim().toLowerCase() : '';
+  const sizeBytes = Number(input?.sizeBytes);
+  const allowedMimes = kind === 'cover_image' ? ANNOUNCEMENT_COVER_MIME_TYPES : ANNOUNCEMENT_ATTACHMENT_MIME_TYPES;
+  const maxBytes = kind === 'cover_image' ? ANNOUNCEMENT_MAX_COVER_BYTES : ANNOUNCEMENT_MAX_ATTACHMENT_BYTES;
+  if (!allowedMimes.has(mimeType)) {
+    throw bad(kind === 'cover_image'
+      ? 'Cover image must be a JPEG, PNG, WebP or GIF image'
+      : 'Unsupported file type for announcement attachment');
+  }
+  if (!Number.isSafeInteger(sizeBytes) || sizeBytes < 1 || sizeBytes > maxBytes) {
+    throw bad(kind === 'cover_image'
+      ? 'Cover image must be 5 MB or smaller'
+      : 'Attachment must be 15 MB or smaller');
+  }
+  return { kind, fileName, mimeType, sizeBytes };
+}
+
+export function normalizeAnnouncementCoverImage(raw, tenantId) {
+  if (raw == null) return null;
+  if (typeof raw !== 'object' || Array.isArray(raw)) throw bad('Invalid cover image');
+  const bucket = raw.bucket || ANNOUNCEMENT_MEDIA_BUCKET;
+  if (bucket !== ANNOUNCEMENT_MEDIA_BUCKET) throw bad('Invalid cover image storage bucket');
+  if (!isValidAnnouncementMediaPath(raw.path, tenantId)) throw bad('Invalid cover image storage path');
+  const fileName = typeof raw.fileName === 'string' ? raw.fileName.trim() : '';
+  const mimeType = typeof raw.mimeType === 'string' ? raw.mimeType.trim().toLowerCase() : '';
+  const sizeBytes = Number(raw.sizeBytes);
+  if (!fileName || fileName.length > 200 || !ANNOUNCEMENT_COVER_MIME_TYPES.has(mimeType) ||
+      !Number.isSafeInteger(sizeBytes) || sizeBytes < 1 || sizeBytes > ANNOUNCEMENT_MAX_COVER_BYTES) {
+    throw bad('Invalid cover image metadata');
+  }
+  return { bucket, path: raw.path, fileName, mimeType, sizeBytes };
+}
+
+export function normalizeAnnouncementLinks(raw) {
+  if (raw == null) return [];
+  if (!Array.isArray(raw) || raw.length > ANNOUNCEMENT_MAX_LINKS) {
+    throw bad(`You can attach up to ${ANNOUNCEMENT_MAX_LINKS} links`);
+  }
+  return raw.map((item) => {
+    if (!item || typeof item !== 'object' || Array.isArray(item)) throw bad('Invalid link attachment');
+    const label = typeof item.label === 'string' ? item.label.trim() : '';
+    const rawUrl = typeof item.url === 'string' ? item.url.trim() : '';
+    if (!label || label.length > 80) throw bad('Each link needs a label (1–80 characters)');
+    if (!rawUrl || rawUrl.length > 2000) throw bad('Each link needs a valid http(s) URL');
+    let parsed;
+    try { parsed = new URL(rawUrl); } catch { throw bad('Each link needs a valid http(s) URL'); }
+    if (!['https:', 'http:'].includes(parsed.protocol)) throw bad('Links must start with https:// or http://');
+    return { label, url: parsed.toString() };
+  });
+}
+
+export function normalizeAnnouncementAttachments(raw, tenantId) {
+  if (raw == null) return [];
+  if (!Array.isArray(raw) || raw.length > ANNOUNCEMENT_MAX_ATTACHMENTS) {
+    throw bad(`You can attach up to ${ANNOUNCEMENT_MAX_ATTACHMENTS} files`);
+  }
+  const seenIds = new Set();
+  return raw.map((item) => {
+    if (!item || typeof item !== 'object' || Array.isArray(item)) throw bad('Invalid file attachment');
+    const id = typeof item.id === 'string' ? item.id.trim() : '';
+    if (!ANNOUNCEMENT_UUID.test(id) || seenIds.has(id)) throw bad('Each attachment requires a unique UUID');
+    seenIds.add(id);
+    const bucket = item.bucket || ANNOUNCEMENT_MEDIA_BUCKET;
+    if (bucket !== ANNOUNCEMENT_MEDIA_BUCKET) throw bad('Invalid attachment storage bucket');
+    if (!isValidAnnouncementMediaPath(item.path, tenantId)) throw bad('Invalid attachment storage path');
+    const fileName = typeof item.fileName === 'string' ? item.fileName.trim() : '';
+    const mimeType = typeof item.mimeType === 'string' ? item.mimeType.trim().toLowerCase() : '';
+    const sizeBytes = Number(item.sizeBytes);
+    if (!fileName || fileName.length > 200 || !ANNOUNCEMENT_ATTACHMENT_MIME_TYPES.has(mimeType) ||
+        !Number.isSafeInteger(sizeBytes) || sizeBytes < 1 || sizeBytes > ANNOUNCEMENT_MAX_ATTACHMENT_BYTES) {
+      throw bad('Invalid attachment metadata');
+    }
+    return { id, bucket, path: item.path, fileName, mimeType, sizeBytes };
+  });
+}
+
+export function publicationInput(input, tenantId = null) {
   const scope = eventInput(input);
   if (typeof input.title !== 'string' || typeof input.body !== 'string' ||
       !input.title.trim() || input.title.trim().length > 160 || !input.body.trim() || input.body.trim().length > 4000 ||
       !ANNOUNCEMENT_UUID.test(input.publicationId || '')) throw bad('Enter a title, message and publication UUID');
-  return { ...scope, title: input.title.trim(), body: input.body.trim(), publicationId: input.publicationId };
+  const hasRich = input.coverImage != null || (Array.isArray(input.links) && input.links.length > 0)
+    || (Array.isArray(input.attachments) && input.attachments.length > 0);
+  if (!hasRich) {
+    return { ...scope, title: input.title.trim(), body: input.body.trim(), publicationId: input.publicationId };
+  }
+  return {
+    ...scope,
+    title: input.title.trim(),
+    body: input.body.trim(),
+    publicationId: input.publicationId,
+    coverImage: normalizeAnnouncementCoverImage(input.coverImage, tenantId),
+    links: normalizeAnnouncementLinks(input.links),
+    attachments: normalizeAnnouncementAttachments(input.attachments, tenantId),
+  };
 }
 export async function announcementEvents(db, tenantId) {
   const read = table => conferenceRows(() => db.from(table).select(`id,title,start_date,location${table === 'event' ? ',is_complex' : ''}`)

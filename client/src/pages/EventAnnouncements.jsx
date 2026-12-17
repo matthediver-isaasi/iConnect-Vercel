@@ -1,12 +1,39 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { AlertCircle, ArrowLeft, BellRing, Check, Clock3, RefreshCw, Send, ShieldCheck, Smartphone, Users } from "lucide-react";
+import {
+  AlertCircle, ArrowLeft, BellRing, Check, Clock3, Download, ExternalLink,
+  FileText, Image as ImageIcon, Link2, Paperclip, Plus, RefreshCw, Send,
+  ShieldCheck, Smartphone, Trash2, Upload, Users,
+} from "lucide-react";
 import { apiRequest } from "@/lib/queryClient";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
+
+const MAX_LINKS = 5;
+const MAX_ATTACHMENTS = 5;
+const MAX_COVER_BYTES = 5 * 1024 * 1024;
+const MAX_ATTACHMENT_BYTES = 15 * 1024 * 1024;
+const COVER_ACCEPT = "image/jpeg,image/png,image/webp,image/gif";
+const ATTACHMENT_ACCEPT = ".pdf,.png,.jpg,.jpeg,.webp,.gif,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt,.csv,.ics";
+
+function formatFileSize(bytes) {
+  const n = Number(bytes) || 0;
+  if (n < 1024) return `${n} B`;
+  if (n < 1024 * 1024) return `${(n / 1024).toFixed(1)} KB`;
+  return `${(n / (1024 * 1024)).toFixed(1)} MB`;
+}
+
+function isValidHttpUrl(raw) {
+  try {
+    const u = new URL(String(raw || "").trim());
+    return u.protocol === "https:" || u.protocol === "http:";
+  } catch {
+    return false;
+  }
+}
 
 function statusOf(error) {
   return Number(error?.status || error?.statusCode || error?.response?.status || 0);
@@ -67,6 +94,15 @@ export default function EventAnnouncements() {
   const [eventsLoading, setEventsLoading] = useState(false);
   const [title, setTitle] = useState("");
   const [body, setBody] = useState("");
+  const [coverImage, setCoverImage] = useState(null); // { bucket, path, fileName, mimeType, sizeBytes, localPreviewUrl }
+  const [coverUploading, setCoverUploading] = useState(false);
+  const [links, setLinks] = useState([]); // [{ label, url }]
+  const [attachments, setAttachments] = useState([]); // [{ id, bucket, path, fileName, mimeType, sizeBytes }]
+  const [attachmentUploading, setAttachmentUploading] = useState(false);
+  const [mediaError, setMediaError] = useState("");
+  const [downloadingId, setDownloadingId] = useState(null);
+  const coverInputRef = useRef(null);
+  const attachmentInputRef = useRef(null);
   const [preview, setPreview] = useState(null);
   const [previewLoading, setPreviewLoading] = useState(false);
   const [previewError, setPreviewError] = useState("");
@@ -197,8 +233,51 @@ export default function EventAnnouncements() {
     };
   }, [capability, selectedEvent, loadHistory]);
 
-  const contentValid = title.trim().length >= 1 && title.trim().length <= 160 && body.trim().length >= 1 && body.trim().length <= 4000;
-  const currentSignature = `${ScopeKey(selectedEvent)}\n${title.trim()}\n${body.trim()}`;
+  const richContentEnabled = capabilities?.announcementRichContentV1 === true;
+  const normalizedLinks = useMemo(() => links.map((l) => ({
+    label: (l.label || "").trim(),
+    url: (l.url || "").trim(),
+  })), [links]);
+  const nonEmptyLinks = useMemo(
+    () => normalizedLinks.filter((l) => l.label || l.url),
+    [normalizedLinks],
+  );
+  const linksValid = useMemo(() => nonEmptyLinks.every(
+    (l) => l.label.length >= 1 && l.label.length <= 80 && isValidHttpUrl(l.url) && l.url.length <= 2000,
+  ), [nonEmptyLinks]);
+  const contentValid = title.trim().length >= 1
+    && title.trim().length <= 160
+    && body.trim().length >= 1
+    && body.trim().length <= 4000
+    && linksValid
+    && !coverUploading
+    && !attachmentUploading;
+
+  const richPayload = useMemo(() => {
+    const cleanCover = coverImage ? {
+      bucket: coverImage.bucket,
+      path: coverImage.path,
+      fileName: coverImage.fileName,
+      mimeType: coverImage.mimeType,
+      sizeBytes: coverImage.sizeBytes,
+    } : null;
+    const cleanAttachments = attachments.map((a) => ({
+      id: a.id,
+      bucket: a.bucket,
+      path: a.path,
+      fileName: a.fileName,
+      mimeType: a.mimeType,
+      sizeBytes: a.sizeBytes,
+    }));
+    if (!cleanCover && nonEmptyLinks.length === 0 && cleanAttachments.length === 0) return {};
+    return {
+      coverImage: cleanCover,
+      links: nonEmptyLinks,
+      attachments: cleanAttachments,
+    };
+  }, [coverImage, nonEmptyLinks, attachments]);
+
+  const currentSignature = `${ScopeKey(selectedEvent)}\n${title.trim()}\n${body.trim()}\n${JSON.stringify(richPayload)}`;
   const previewIsCurrent = preview?.signature === currentSignature && !previewExpired;
   const counts = previewIsCurrent ? preview : null;
   useEffect(() => {
@@ -209,16 +288,160 @@ export default function EventAnnouncements() {
     }, Math.max(0, Date.parse(preview.expiresAt) - Date.now()));
     return () => window.clearTimeout(timer);
   }, [preview]);
-  const setCopy = (nextTitle, nextBody) => {
-    if (attempt) return;
-    setTitle(nextTitle);
-    setBody(nextBody);
+
+  const invalidatePreview = () => {
     setPreview(null);
     previewGeneration.current++;
     setPreviewError("");
     publicationIdRef.current = "";
     setConfirmReady(false);
     setPageError("");
+  };
+
+  const setCopy = (nextTitle, nextBody) => {
+    if (attempt) return;
+    setTitle(nextTitle);
+    setBody(nextBody);
+    invalidatePreview();
+  };
+
+  const uploadMediaFile = async (file, kind) => {
+    const maxBytes = kind === "cover_image" ? MAX_COVER_BYTES : MAX_ATTACHMENT_BYTES;
+    if (file.size > maxBytes) {
+      throw new Error(kind === "cover_image"
+        ? "Cover image must be 5 MB or smaller."
+        : "Attachment must be 15 MB or smaller.");
+    }
+    const prepared = await post({
+      action: "prepare-upload",
+      kind,
+      fileName: file.name || "file",
+      mimeType: file.type || "application/octet-stream",
+      sizeBytes: file.size,
+    });
+    if (!prepared?.uploadUrl || !prepared?.path) {
+      throw new Error("Could not prepare upload. Please try again.");
+    }
+    const putRes = await fetch(prepared.uploadUrl, {
+      method: "PUT",
+      headers: { "Content-Type": prepared.mimeType || file.type || "application/octet-stream" },
+      body: file,
+    });
+    if (!putRes.ok) {
+      throw new Error("File upload failed. Please try again.");
+    }
+    return prepared;
+  };
+
+  const handleCoverSelect = async (e) => {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file || attempt) return;
+    setMediaError("");
+    setCoverUploading(true);
+    try {
+      const prepared = await uploadMediaFile(file, "cover_image");
+      if (coverImage?.localPreviewUrl) URL.revokeObjectURL(coverImage.localPreviewUrl);
+      setCoverImage({
+        bucket: prepared.bucket,
+        path: prepared.path,
+        fileName: prepared.fileName,
+        mimeType: prepared.mimeType,
+        sizeBytes: prepared.sizeBytes,
+        localPreviewUrl: URL.createObjectURL(file),
+      });
+      invalidatePreview();
+    } catch (err) {
+      setMediaError(err?.message || "Cover image upload failed.");
+    } finally {
+      setCoverUploading(false);
+    }
+  };
+
+  const removeCoverImage = () => {
+    if (attempt) return;
+    if (coverImage?.localPreviewUrl) URL.revokeObjectURL(coverImage.localPreviewUrl);
+    setCoverImage(null);
+    setMediaError("");
+    invalidatePreview();
+  };
+
+  const addLinkRow = () => {
+    if (attempt || links.length >= MAX_LINKS) return;
+    setLinks((prev) => [...prev, { label: "", url: "" }]);
+    invalidatePreview();
+  };
+
+  const updateLinkRow = (idx, field, value) => {
+    if (attempt) return;
+    setLinks((prev) => prev.map((row, i) => (i === idx ? { ...row, [field]: value } : row)));
+    invalidatePreview();
+  };
+
+  const removeLinkRow = (idx) => {
+    if (attempt) return;
+    setLinks((prev) => prev.filter((_, i) => i !== idx));
+    invalidatePreview();
+  };
+
+  const handleAttachmentSelect = async (e) => {
+    const files = Array.from(e.target.files || []);
+    e.target.value = "";
+    if (!files.length || attempt) return;
+    const remaining = MAX_ATTACHMENTS - attachments.length;
+    if (remaining <= 0) {
+      setMediaError(`You can attach up to ${MAX_ATTACHMENTS} files.`);
+      return;
+    }
+    setMediaError("");
+    setAttachmentUploading(true);
+    try {
+      const uploaded = [];
+      for (const file of files.slice(0, remaining)) {
+        const prepared = await uploadMediaFile(file, "attachment");
+        uploaded.push({
+          id: prepared.id,
+          bucket: prepared.bucket,
+          path: prepared.path,
+          fileName: prepared.fileName,
+          mimeType: prepared.mimeType,
+          sizeBytes: prepared.sizeBytes,
+        });
+      }
+      setAttachments((prev) => [...prev, ...uploaded]);
+      invalidatePreview();
+    } catch (err) {
+      setMediaError(err?.message || "File upload failed.");
+    } finally {
+      setAttachmentUploading(false);
+    }
+  };
+
+  const removeAttachment = (id) => {
+    if (attempt) return;
+    setAttachments((prev) => prev.filter((a) => a.id !== id));
+    setMediaError("");
+    invalidatePreview();
+  };
+
+  const downloadHistoryAttachment = async (announcementId, attachmentId) => {
+    if (!selectedEvent) return;
+    setDownloadingId(attachmentId);
+    try {
+      const data = await get("attachment-download", {
+        eventType: selectedEvent.type,
+        eventId: selectedEvent.id,
+        announcementId,
+        attachmentId,
+      });
+      if (data?.downloadUrl) {
+        window.open(data.downloadUrl, "_blank", "noopener,noreferrer");
+      }
+    } catch (err) {
+      setHistoryError(err?.message || "Could not download attachment.");
+    } finally {
+      setDownloadingId(null);
+    }
   };
 
   const requestPreview = async (requestedPublicationId) => {
@@ -241,6 +464,7 @@ export default function EventAnnouncements() {
         title: title.trim(),
         body: body.trim(),
         publicationId,
+        ...richPayload,
       });
       if (scopeRef.current !== requestedScope || generation !== previewGeneration.current) return;
       if (typeof result?.previewKey !== "string" || !result.previewKey ||
@@ -272,6 +496,7 @@ export default function EventAnnouncements() {
       publicationId: preview.publicationId,
       previewKey: preview.previewKey,
       signature: currentSignature,
+      richPayload,
     };
     if (publishLock.current || publishBusy || !capabilities || capabilities.canSend !== true || capabilities.eventAnnouncementsV1 !== true) return;
     publishLock.current = true;
@@ -288,6 +513,7 @@ export default function EventAnnouncements() {
         body: active.body,
         publicationId: active.publicationId,
         previewKey: active.previewKey,
+        ...(active.richPayload || {}),
       });
       if (!result?.announcementId) throw new Error("The publish response was incomplete. Check history before trying again.");
       setAttempt(null);
@@ -296,6 +522,11 @@ export default function EventAnnouncements() {
       publicationIdRef.current = "";
       setTitle("");
       setBody("");
+      if (coverImage?.localPreviewUrl) URL.revokeObjectURL(coverImage.localPreviewUrl);
+      setCoverImage(null);
+      setLinks([]);
+      setAttachments([]);
+      setMediaError("");
       setConfirmReady(false);
       setPageError("");
       await loadHistory();
@@ -417,8 +648,97 @@ export default function EventAnnouncements() {
             <div className="space-y-2">
               <div className="flex items-center justify-between gap-3"><Label htmlFor="announcement-body">Message</Label><span className="text-xs tabular-nums text-muted-foreground">{body.trim().length}/4,000</span></div>
               <Textarea id="announcement-body" value={body} maxLength={4000} onChange={e => setCopy(title, e.target.value)} disabled={!!attempt || previewLoading} rows={7} className="resize-y" placeholder="Write a clear, useful update. Keep it plain text." aria-describedby="announcement-body-help" />
-              <p id="announcement-body-help" className="text-xs text-muted-foreground">1–4,000 characters after trimming. No rich text or attachments.</p>
+              <p id="announcement-body-help" className="text-xs text-muted-foreground">1–4,000 characters after trimming.</p>
             </div>
+            {richContentEnabled && (
+              <div className="space-y-4 rounded-lg border border-border/80 bg-muted/20 p-4">
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <Label className="flex items-center gap-1.5"><ImageIcon className="h-3.5 w-3.5 text-muted-foreground" />Cover image <span className="text-xs font-normal text-muted-foreground">(optional)</span></Label>
+                    {coverImage && (
+                      <Button type="button" variant="ghost" size="sm" onClick={removeCoverImage} disabled={!!attempt || previewLoading || coverUploading} className="h-7 px-2 text-xs text-destructive hover:text-destructive">
+                        <Trash2 className="mr-1 h-3 w-3" />Remove
+                      </Button>
+                    )}
+                  </div>
+                  <input ref={coverInputRef} type="file" accept={COVER_ACCEPT} onChange={handleCoverSelect} className="hidden" disabled={!!attempt || previewLoading || coverUploading} />
+                  {coverImage ? (
+                    <div className="overflow-hidden rounded-md border border-border bg-background">
+                      {coverImage.localPreviewUrl && (
+                        <img src={coverImage.localPreviewUrl} alt="Announcement cover preview" className="h-40 w-full object-cover" />
+                      )}
+                      <div className="flex items-center justify-between px-3 py-1.5 text-xs text-muted-foreground">
+                        <span className="truncate">{coverImage.fileName}</span>
+                        <span className="shrink-0 tabular-nums">{formatFileSize(coverImage.sizeBytes)}</span>
+                      </div>
+                    </div>
+                  ) : (
+                    <Button type="button" variant="outline" size="sm" onClick={() => coverInputRef.current?.click()} disabled={!!attempt || previewLoading || coverUploading}>
+                      <Upload className="mr-2 h-3.5 w-3.5" />{coverUploading ? "Uploading cover…" : "Upload cover image"}
+                    </Button>
+                  )}
+                  <p className="text-[11px] text-muted-foreground">JPEG, PNG, WebP or GIF up to 5 MB. Stored privately for confirmed attendees.</p>
+                </div>
+
+                <div className="space-y-2 border-t border-border/60 pt-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <Label className="flex items-center gap-1.5"><Link2 className="h-3.5 w-3.5 text-muted-foreground" />Links <span className="text-xs font-normal text-muted-foreground">({links.length}/{MAX_LINKS})</span></Label>
+                    <Button type="button" variant="outline" size="sm" onClick={addLinkRow} disabled={!!attempt || previewLoading || links.length >= MAX_LINKS} className="h-7 px-2.5 text-xs">
+                      <Plus className="mr-1 h-3 w-3" />Add link
+                    </Button>
+                  </div>
+                  {links.length > 0 && (
+                    <div className="space-y-2">
+                      {links.map((row, idx) => {
+                        const rowHasInput = Boolean((row.label || "").trim() || (row.url || "").trim());
+                        const urlInvalid = rowHasInput && !isValidHttpUrl(row.url);
+                        return (
+                          <div key={idx} className="grid gap-2 sm:grid-cols-[minmax(0,0.45fr)_minmax(0,0.55fr)_auto] sm:items-start">
+                            <Input value={row.label} maxLength={80} placeholder="Button label (e.g. View programme)" onChange={(e) => updateLinkRow(idx, "label", e.target.value)} disabled={!!attempt || previewLoading} />
+                            <div>
+                              <Input value={row.url} maxLength={2000} placeholder="https://..." onChange={(e) => updateLinkRow(idx, "url", e.target.value)} disabled={!!attempt || previewLoading} className={urlInvalid ? "border-destructive" : ""} />
+                              {urlInvalid && <p className="mt-0.5 text-[11px] text-destructive">Enter a valid https:// or http:// URL.</p>}
+                            </div>
+                            <Button type="button" variant="ghost" size="icon" aria-label="Remove link" onClick={() => removeLinkRow(idx)} disabled={!!attempt || previewLoading} className="h-9 w-9 text-muted-foreground hover:text-destructive">
+                              <Trash2 className="h-4 w-4" />
+                            </Button>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+
+                <div className="space-y-2 border-t border-border/60 pt-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <Label className="flex items-center gap-1.5"><Paperclip className="h-3.5 w-3.5 text-muted-foreground" />File attachments <span className="text-xs font-normal text-muted-foreground">({attachments.length}/{MAX_ATTACHMENTS})</span></Label>
+                    <input ref={attachmentInputRef} type="file" accept={ATTACHMENT_ACCEPT} multiple onChange={handleAttachmentSelect} className="hidden" disabled={!!attempt || previewLoading || attachmentUploading} />
+                    <Button type="button" variant="outline" size="sm" onClick={() => attachmentInputRef.current?.click()} disabled={!!attempt || previewLoading || attachmentUploading || attachments.length >= MAX_ATTACHMENTS} className="h-7 px-2.5 text-xs">
+                      <Upload className="mr-1 h-3 w-3" />{attachmentUploading ? "Uploading…" : "Attach file"}
+                    </Button>
+                  </div>
+                  {attachments.length > 0 && (
+                    <ul className="space-y-1.5">
+                      {attachments.map((att) => (
+                        <li key={att.id} className="flex items-center justify-between gap-2 rounded-md border border-border bg-background px-3 py-1.5 text-xs">
+                          <div className="flex min-w-0 items-center gap-2">
+                            <FileText className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
+                            <span className="truncate font-medium">{att.fileName}</span>
+                            <span className="shrink-0 tabular-nums text-muted-foreground">({formatFileSize(att.sizeBytes)})</span>
+                          </div>
+                          <Button type="button" variant="ghost" size="icon" aria-label={`Remove ${att.fileName}`} onClick={() => removeAttachment(att.id)} disabled={!!attempt || previewLoading} className="h-6 w-6 text-muted-foreground hover:text-destructive">
+                            <Trash2 className="h-3.5 w-3.5" />
+                          </Button>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                  <p className="text-[11px] text-muted-foreground">PDF, Office docs, images, CSV or ICS up to 15 MB each.</p>
+                </div>
+
+                {mediaError && <p role="alert" className="text-xs text-destructive">{mediaError}</p>}
+              </div>
+            )}
             {pageError && (
               <div role={attempt ? "alert" : "status"} className={`rounded-lg border p-3 text-sm ${attempt ? "border-destructive/30 bg-destructive/[0.045] text-foreground" : "border-emerald-700/20 bg-emerald-700/[0.05] text-foreground"}`}>
                 <div className="flex items-start gap-2"><AlertCircle className={`mt-0.5 h-4 w-4 shrink-0 ${attempt ? "text-destructive" : "text-emerald-700"}`} /><p>{pageError}</p></div>
@@ -486,10 +806,27 @@ export default function EventAnnouncements() {
                   const itemCounts = item.counts || {};
                   return (
                     <article key={item.id} className="rounded-lg border border-border/80 bg-background p-4">
+                      {item.coverImage?.url && (
+                        <img src={item.coverImage.url} alt="" className="mb-3 h-36 w-full rounded-md object-cover" />
+                      )}
                       <div className="flex flex-wrap items-start justify-between gap-2">
                         <div className="min-w-0"><h3 className="break-words text-sm font-semibold">{item.title}</h3><p className="mt-1 line-clamp-3 whitespace-pre-wrap text-sm text-muted-foreground">{item.body}</p></div>
                         <time className="shrink-0 text-xs text-muted-foreground">{item.publishedAt ? new Date(item.publishedAt).toLocaleString() : "Publication time unavailable"}</time>
                       </div>
+                      {((item.links && item.links.length > 0) || (item.attachments && item.attachments.length > 0)) && (
+                        <div className="mt-2.5 flex flex-wrap gap-1.5">
+                          {(item.links || []).map((lnk, i) => (
+                            <a key={`lnk-${i}`} href={lnk.url} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 rounded-full border border-border bg-muted/40 px-2.5 py-0.5 text-xs font-medium text-primary hover:bg-muted">
+                              <ExternalLink className="h-3 w-3" />{lnk.label}
+                            </a>
+                          ))}
+                          {(item.attachments || []).map((att) => (
+                            <button key={att.id} type="button" onClick={() => downloadHistoryAttachment(item.id, att.id)} disabled={downloadingId === att.id} className="inline-flex items-center gap-1 rounded-full border border-border bg-muted/40 px-2.5 py-0.5 text-xs font-medium text-foreground hover:bg-muted disabled:opacity-60">
+                              <Download className="h-3 w-3" />{att.fileName} <span className="text-muted-foreground">({formatFileSize(att.sizeBytes)})</span>
+                            </button>
+                          ))}
+                        </div>
+                      )}
                       <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-3">
                         <Count label="Eligible delegates" value={itemCounts.eligibleDelegates} />
                         <Count label="Opted-in devices" value={itemCounts.optedInDevices} />
