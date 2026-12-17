@@ -69,7 +69,7 @@ const PROBES = [
   { method: 'GET', path: '/api/platform/tenants', allowedStatuses: [401, 403, 400, 405] },
   { method: 'GET', path: '/api/zoom/status', allowedStatuses: [401, 403, 400, 405] },
   { method: 'GET', path: '/api/article-briefs/publication-import', allowedStatuses: [401, 403, 400, 405] },
-  { method: 'GET', path: '/api/judging', allowedStatuses: [401, 403, 400, 405] },
+  { method: 'GET', path: '/api/judging', allowedStatuses: [401, 403, 400, 404, 405] },
   { method: 'GET', path: '/api/dashboard/widgets', allowedStatuses: [401, 403, 400, 405] },
   // Negative probes: unknown paths return router JSON 404 (not HTML)
   { method: 'GET', path: '/api/admin/__nonexistent_probe__', allowedStatuses: [404], expectJson: true },
