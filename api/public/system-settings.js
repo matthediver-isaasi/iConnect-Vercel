@@ -1,5 +1,6 @@
-import { createClient } from '@supabase/supabase-js';
+import { supabase } from '../_lib/database.js';
 import { resolveTenantFromRequest } from '../_lib/tenantResolver.js';
+import { cachedRead } from '../_lib/shortTtlCache.js';
 
 const PUBLIC_SETTINGS_WHITELIST = [
   'individual_vouchers_enabled',
@@ -94,14 +95,9 @@ export default async function handler(req, res) {
     return res.status(405).json({ error: 'Method not allowed' });
   }
 
-  const supabaseUrl = process.env.SUPABASE_URL;
-  const supabaseServiceKey = process.env.SUPABASE_SERVICE_KEY;
-
-  if (!supabaseUrl || !supabaseServiceKey) {
+  if (!supabase) {
     return res.status(503).json({ error: 'Supabase not configured' });
   }
-
-  const supabase = createClient(supabaseUrl, supabaseServiceKey);
 
   try {
     const tenant = await resolveTenantFromRequest(req);
@@ -112,32 +108,33 @@ export default async function handler(req, res) {
 
     const { key } = req.query;
 
-    // system_settings table is tenant-scoped with tenant_id column
-    // Filter by tenant and whitelist to only expose safe settings publicly
-    let query = supabase
-      .from('system_settings')
-      .select('id, setting_key, setting_value')
-      .eq('tenant_id', tenant.id);
+    if (key && !PUBLIC_SETTINGS_WHITELIST.includes(key)) {
+      return res.status(403).json({ error: 'Setting not accessible publicly' });
+    }
 
-    if (key) {
-      if (!PUBLIC_SETTINGS_WHITELIST.includes(key)) {
-        return res.status(403).json({ error: 'Setting not accessible publicly' });
+    const cacheKey = `public_system_settings:${tenant.id}:${key || '*'}`;
+    const settings = await cachedRead(cacheKey, async () => {
+      // system_settings table is tenant-scoped with tenant_id column
+      // Filter by tenant and whitelist to only expose safe settings publicly
+      let query = supabase
+        .from('system_settings')
+        .select('id, setting_key, setting_value')
+        .eq('tenant_id', tenant.id);
+
+      if (key) {
+        query = query.eq('setting_key', key);
+      } else {
+        query = query.in('setting_key', PUBLIC_SETTINGS_WHITELIST);
       }
-      query = query.eq('setting_key', key);
-    } else {
-      query = query.in('setting_key', PUBLIC_SETTINGS_WHITELIST);
-    }
 
-    const { data: settings, error } = await query;
+      const { data, error } = await query;
+      if (error) throw error;
+      return data || [];
+    }, { ttlMs: 30_000 });
 
-    if (error) {
-      console.error('[Public SystemSettings] Query error:', error);
-      return res.status(500).json({ error: 'Failed to fetch settings' });
-    }
-
-    return res.status(200).json(settings || []);
+    return res.status(200).json(settings);
   } catch (error) {
     console.error('[Public SystemSettings] Error:', error);
-    return res.status(500).json({ error: 'Internal server error' });
+    return res.status(500).json({ error: 'Failed to fetch settings' });
   }
 }

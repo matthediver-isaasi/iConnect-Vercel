@@ -33,7 +33,8 @@ export async function resolveTenantFromHost(hostname, { fresh = false } = {}) {
   }
 
   const cacheKey = hostname.toLowerCase();
-  const cached = tenantCache.get(cacheKey);
+  const disableCache = /^(1|true|yes|on)$/i.test(String(process.env.DISABLE_SHORT_TTL_CACHE || '').trim());
+  const cached = disableCache ? null : tenantCache.get(cacheKey);
   if (cached && cached.expiresAt > Date.now()) {
     console.log('[TenantResolver] Cache hit for:', cacheKey);
     // The cache authorizes host -> tenant identity, not mutable branding.

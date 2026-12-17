@@ -1,5 +1,6 @@
 import { supabase } from '../_lib/database.js';
 import { getSessionPlatformOwner } from '../_lib/platformSession.js';
+import { invalidateShortTtlCache } from '../_lib/shortTtlCache.js';
 
 export default async function handler(req, res) {
   if (!supabase) {
@@ -56,6 +57,7 @@ export default async function handler(req, res) {
         .single();
 
       if (error) throw error;
+      invalidateShortTtlCache(`platform_preferences:${key}`);
       return res.status(200).json(data);
     }
 
@@ -72,6 +74,7 @@ export default async function handler(req, res) {
         .eq('key', key);
 
       if (error) throw error;
+      invalidateShortTtlCache(`platform_preferences:${key}`);
       return res.status(200).json({ success: true });
     }
 

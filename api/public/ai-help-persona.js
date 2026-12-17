@@ -1,4 +1,5 @@
 import { supabase } from '../_lib/database.js';
+import { cachedRead } from '../_lib/shortTtlCache.js';
 
 const DEFAULT_PERSONA = {
   name: 'Dougal',
@@ -16,13 +17,17 @@ export default async function handler(req, res) {
   }
 
   try {
-    const { data, error } = await supabase
-      .from('platform_preferences')
-      .select('value')
-      .eq('key', 'ai_help_persona')
-      .single();
+    const data = await cachedRead('platform_preferences:ai_help_persona', async () => {
+      const { data: row, error } = await supabase
+        .from('platform_preferences')
+        .select('value')
+        .eq('key', 'ai_help_persona')
+        .maybeSingle();
+      if (error) throw error;
+      return row || null;
+    }, { ttlMs: 60_000 });
 
-    if (error || !data || !data.value) {
+    if (!data || !data.value) {
       return res.json(DEFAULT_PERSONA);
     }
 

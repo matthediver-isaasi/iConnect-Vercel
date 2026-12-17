@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import { supabase } from './database.js';
 import { resolveTenantFromHost } from './tenantResolver.js';
+import { cachedRead } from './shortTtlCache.js';
 import { effectiveConsentConfig, consentComplete } from '../../shared/cookieConsent.js';
 
 export function consentHost(req) {
@@ -18,8 +19,14 @@ export function sameOrigin(req, host) {
   } catch { return false; }
 }
 export async function loadConsentConfig(tenant, db = supabase) {
-  const { data, error } = await db.from('platform_preferences').select('value').eq('key', 'cookie_consent').maybeSingle();
-  if (error) throw error;
+  const readPreference = async () => {
+    const { data, error } = await db.from('platform_preferences').select('value').eq('key', 'cookie_consent').maybeSingle();
+    if (error) throw error;
+    return data || null;
+  };
+  const data = db === supabase
+    ? await cachedRead('platform_preferences:cookie_consent', readPreference, { ttlMs: 60_000 })
+    : await readPreference();
   const effective = effectiveConsentConfig(data?.value || {}, tenant?.settings?.cookie_consent || {}, tenant?.footer_config?.privacyPolicyUrl);
   return { effective, active: effective.enabled && effective.pilotTenantIds.includes(tenant?.id) && consentComplete(effective) };
 }

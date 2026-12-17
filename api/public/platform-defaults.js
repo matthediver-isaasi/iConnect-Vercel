@@ -1,4 +1,5 @@
 import { supabase } from '../_lib/database.js';
+import { cachedRead } from '../_lib/shortTtlCache.js';
 
 const DEFAULT_PLATFORM_BRANDING = {
   platformBrandingText: 'Powered by isaasi',
@@ -15,13 +16,17 @@ export default async function handler(req, res) {
   }
 
   try {
-    const { data, error } = await supabase
-      .from('platform_preferences')
-      .select('value')
-      .eq('key', 'platform_defaults')
-      .single();
+    const data = await cachedRead('platform_preferences:platform_defaults', async () => {
+      const { data: row, error } = await supabase
+        .from('platform_preferences')
+        .select('value')
+        .eq('key', 'platform_defaults')
+        .maybeSingle();
+      if (error) throw error;
+      return row || null;
+    }, { ttlMs: 60_000 });
 
-    if (error || !data) {
+    if (!data) {
       return res.json(DEFAULT_PLATFORM_BRANDING);
     }
 
