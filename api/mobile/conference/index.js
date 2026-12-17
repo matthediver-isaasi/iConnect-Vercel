@@ -1,6 +1,11 @@
 import { supabase } from '../../_lib/database.js';
 import { conferenceViewer } from '../../_lib/conferenceAccess.js';
-import { conferenceHome, conferenceAgenda, conferencePrepare } from '../../_lib/conferenceService.js';
+import {
+  conferenceHome,
+  conferenceAgenda,
+  conferencePrepare,
+  conferenceSetSessionIntention,
+} from '../../_lib/conferenceService.js';
 import { ensureBookingToken, ensureComplexSessionTokens } from '../../_lib/checkinService.js';
 import {
   conferenceRequest, conferenceStage, conferenceDatabase, logConferenceFailure,
@@ -69,6 +74,14 @@ async function handleRequest(req, res, deps) {
         ensureSimple: deps.ensureSimple || ensureBookingToken,
         ensureComplex: deps.ensureComplex || ensureComplexSessionTokens,
       }));
+    } else if (req.body?.action === 'set-session-intention') {
+      data = await conferenceStage('set-session-intention', () => conferenceSetSessionIntention(db, viewer, {
+        eventType: req.body.eventType,
+        eventId: req.body.eventId,
+        sessionId: req.body.sessionId,
+        attending: req.body.attending,
+        source: 'mobile',
+      }, now));
     }
     if (!data) return res.status(400).json({ error: 'Unknown conference action', code: 'CONFERENCE_INVALID_REQUEST' });
     return res.status(200).json({ data });

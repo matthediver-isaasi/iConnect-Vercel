@@ -5,6 +5,11 @@ import { conferenceStage } from './conferenceDiagnostics.js';
 import { conferenceSpeakers } from './conferenceSpeakers.js';
 import { conferenceSessionSurveys } from './sessionSurveys.js';
 import { conferenceLinkedMemberGroups } from './conferenceLinkedMemberGroups.js';
+import {
+  emptyPersonalAgenda,
+  loadDelegatePersonalAgenda,
+  setDelegateSessionIntention,
+} from './sessionIntentions.js';
 import { bookingQrReady, ensureComplexBookingToken } from './bookingQr.js';
 import {
   conferenceTiming, conferenceTimezone, conferenceIsToday, conferenceOrder, conferenceNext, conferenceUpNext,
@@ -275,14 +280,14 @@ export async function conferenceAgenda(db, viewer, type, eventId, now, {
   if (!bookings.length) throw missing();
   const events = await eventsFor(db, viewer, type, bookings, now), event = events.get(eventId);
   if (!event) throw missing();
-  let entries, tracks = [], tickets, allocation = null;
+  let entries, tracks = [], tickets, allocation = null, allTrackIds = null;
   if (type === 'simple') {
     entries = await simpleEntries(db, viewer, event, now);
     tickets = bookings.map(b => qrTicket(b, event, null, b.check_in_token, now));
   } else {
     const scope = await loadComplex(db, viewer, bookings);
     allocation = scope;
-    const allTrackIds = await agendaEventTrackIds(db, viewer, eventId);
+    allTrackIds = await agendaEventTrackIds(db, viewer, eventId);
     ({ entries, tracks } = scopedEntries(bookings, scope, event, now, allTrackIds));
     tickets = complexTickets(bookings, events, scope, await tokenMap(db, viewer, bookings), now);
   }
@@ -294,6 +299,31 @@ export async function conferenceAgenda(db, viewer, type, eventId, now, {
     type, eventId, entries, req, now, bookings, allocation,
   }); }
   catch { /* Capability false explicitly marks unavailable discovery. */ }
+  // Personal agenda is optional. An unavailable intention table never blanks
+  // the agenda; personalAgendaV1: false tells clients to fail closed.
+  let personalAgendaState = {
+    personalAgendaV1: type === 'simple',
+    personalAgenda: emptyPersonalAgenda({ eligible: false }),
+    selectedSet: new Set(),
+  };
+  if (type === 'complex') {
+    try {
+      personalAgendaState = await loadDelegatePersonalAgenda(db, {
+        tenantId: viewer.tenantId,
+        eventId,
+        email: viewer.email,
+        bookings,
+        allTrackIds,
+        entries,
+      });
+    } catch {
+      personalAgendaState = {
+        personalAgendaV1: false,
+        personalAgenda: emptyPersonalAgenda({ eligible: false }),
+        selectedSet: new Set(),
+      };
+    }
+  }
   // Linked member groups are optional. A transient failure never blanks the agenda;
   // omitting linkedMemberGroupsV1 causes mobile clients to fail closed.
   const linkedGroups = await conferenceLinkedMemberGroups(db, viewer, {
@@ -311,14 +341,61 @@ export async function conferenceAgenda(db, viewer, type, eventId, now, {
     event: { ...event.summary, speakerIds: profiles.eventSpeakerIds },
     tracks, entries: entries.map(entry => ({ ...entry, isAllTracks: entry.isAllTracks === true,
       speakerIds: profiles.entrySpeakerIds.get(entry.id) || [],
-      surveys: feedback.bySession.get(entry.id) || [] })),
+      surveys: feedback.bySession.get(entry.id) || [],
+      intendedToAttend: personalAgendaState.selectedSet.has(entry.id),
+      conflictingSessionIds: personalAgendaState.personalAgenda.conflictsBySessionId[entry.id] || [] })),
     tickets, bookingTickets: bookingQrV1 ? await bookingTickets(db, viewer, bookings, events, type, now) : [],
     speakerProfilesV1: profiles.speakerProfilesV1, speakers: profiles.speakers,
     sessionSurveysV1: feedback.sessionSurveysV1,
+    personalAgendaV1: personalAgendaState.personalAgendaV1,
+    ...(personalAgendaState.personalAgendaV1 ? { personalAgenda: personalAgendaState.personalAgenda } : {}),
     ...(linkedGroups.linkedMemberGroupsV1 ? {
       linkedMemberGroupsV1: true,
       linkedMemberGroups: linkedGroups.linkedMemberGroups,
     } : {}),
+  };
+}
+
+export async function conferenceSetSessionIntention(db, viewer, {
+  eventType = 'complex',
+  eventId,
+  sessionId,
+  attending,
+  source = 'mobile',
+}, now) {
+  if (eventType !== 'complex') {
+    throw conferenceError(
+      400,
+      'Personal agenda session intentions are only supported for complex events',
+      'CONFERENCE_INVALID_REQUEST',
+    );
+  }
+  conferenceScope('complex', eventId);
+  const bookings = (await conferenceOwnBookings(db, viewer, 'complex', { eventId })).filter(eligible);
+  if (!bookings.length) throw missing();
+  const events = await eventsFor(db, viewer, 'complex', bookings, now);
+  const event = events.get(eventId);
+  if (!event) throw missing();
+  const scope = await loadComplex(db, viewer, bookings);
+  const allTrackIds = await agendaEventTrackIds(db, viewer, eventId);
+  const { entries } = scopedEntries(bookings, scope, event, now, allTrackIds);
+  const result = await setDelegateSessionIntention(db, {
+    tenantId: viewer.tenantId,
+    eventId,
+    email: viewer.email,
+    memberId: viewer.memberId || null,
+    sessionId,
+    attending,
+    source,
+    bookings,
+    allTrackIds,
+    entries,
+  });
+  return {
+    conferenceV1: true,
+    personalAgendaV1: true,
+    serverTime: now.toISOString(),
+    ...result,
   };
 }
 

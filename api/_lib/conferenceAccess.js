@@ -51,6 +51,7 @@ export async function conferenceViewer(req, {
   }
   return {
     tenantId, email, rawEmail: identity.email.trim(),
+    memberId: member?.id || null,
     // PostgREST rewrites literal stars even when escaped. Equality is safe for
     // those rare addresses; never fall back to the purchaser's member_id.
     emailPattern: email.includes('*') ? null : emailExactIlikePattern(email),

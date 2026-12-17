@@ -7,16 +7,18 @@ const tables = new Set([
   'role', 'booking', 'complex_event_booking', 'event', 'complex_event', 'speaker',
   'event_agenda_item', 'complex_event_session', 'complex_event_session_track',
   'complex_event_ticket_class', 'complex_event_track', 'complex_event_session_checkin',
-  'tenant_mobile_navigation',
+  'complex_event_session_intention', 'tenant_mobile_navigation',
 ]);
 const stages = new Set([
   'session', 'member', 'tenant-user', 'role', 'mobile-navigation', 'home', 'agenda', 'prepare-ticket',
+  'set-session-intention', 'web-personal-agenda', 'web-set-session-intention',
   'simple-bookings', 'complex-bookings', 'simple-events', 'complex-events',
   'complex-programme', 'complex-tokens', 'simple-agenda', 'agenda-speakers',
 ]);
 const reasons = new Set([
   'database-unavailable', 'read-failed', 'invalid-rows', 'invalid-row-identity',
   'read-limit', 'programme-not-ready', 'programme-failed',
+  'personal-agenda-unavailable', 'personal-agenda-write-failed', 'personal-agenda-read-failed',
 ]);
 const transportCodes = new Set([
   'ENOTFOUND', 'ECONNRESET', 'ECONNREFUSED', 'ETIMEDOUT', 'EAI_AGAIN',
