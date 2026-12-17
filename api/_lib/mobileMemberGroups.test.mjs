@@ -1016,3 +1016,81 @@ test('linked events expose merged sponsors, detail metadata, and locked/unlocked
   assert.equal(bookedAgenda.body.data.agendas.length, 1);
   assert.equal(bookedAgenda.body.data.agendas[0].agendaLines[0].lmsUrl, 'https://lms.example/private');
 });
+
+test('group resources stored under vault.iconn.app alias are downloadable on production storage origin', async () => {
+  const f = createFixture();
+  const PROD_ORIGIN = 'https://lvmzliemqnieeoruhkik.supabase.co';
+  const vaultUrl = `https://vault.iconn.app/storage/v1/object/public/public-assets/${TENANT_A}/uploads/floor-plan.png`;
+  const VAULT_RES_ID = '99999999-9999-4999-8999-999999999901';
+  const FOLDER_ID = '88888888-8888-4888-8888-888888888801';
+
+  f.tables.member_group_assignment.push({
+    id: 'a-vault',
+    tenant_id: TENANT_A,
+    group_id: GROUP_OPEN,
+    member_id: MEMBER_1,
+    guest_id: null,
+    group_role: 'Member',
+    expires_at: null,
+  });
+  f.tables.file_repository_folder = [
+    { id: FOLDER_ID, tenant_id: TENANT_A, member_group_id: GROUP_OPEN },
+  ];
+  f.tables.file_repository = [
+    {
+      id: 'fr-vault',
+      tenant_id: TENANT_A,
+      bucket: 'public-assets',
+      storage_path: `${TENANT_A}/uploads/floor-plan.png`,
+      file_url: vaultUrl,
+      folder_id: FOLDER_ID,
+    },
+  ];
+  f.tables.resource = [
+    {
+      id: VAULT_RES_ID,
+      tenant_id: TENANT_A,
+      member_group_id: GROUP_OPEN,
+      title: 'Floor plan',
+      status: 'active',
+      resource_type: 'download',
+      target_url: vaultUrl,
+      subcategories: [],
+      allowed_role_ids: [],
+    },
+  ];
+
+  const makeCall = async (query) => {
+    const res = {
+      statusCode: 200,
+      headers: {},
+      body: null,
+      setHeader(k, v) { this.headers[k] = v; },
+      status(code) { this.statusCode = code; return this; },
+      json(payload) { this.body = payload; return this; },
+    };
+    await handler(
+      { method: 'GET', query, body: {}, headers: {} },
+      res,
+      {
+        db: f.db,
+        now: () => NOW_ISO,
+        storageOrigin: PROD_ORIGIN,
+        readSession: async () => f.session,
+        readMember: async () => f.member,
+        readUser: async () => f.user,
+      },
+    );
+    return res;
+  };
+
+  const listRes = await makeCall({ action: 'resources', groupId: GROUP_OPEN });
+  assert.equal(listRes.statusCode, 200);
+  assert.equal(listRes.body.data.records.length, 1);
+  assert.equal(listRes.body.data.records[0].title, 'Floor plan');
+  assert.equal(listRes.body.data.records[0].canDownload, true);
+
+  const dlRes = await makeCall({ action: 'resource-download', groupId: GROUP_OPEN, resourceId: VAULT_RES_ID });
+  assert.equal(dlRes.statusCode, 200);
+  assert.match(dlRes.body.data.downloadUrl, /floor-plan\.png/);
+});

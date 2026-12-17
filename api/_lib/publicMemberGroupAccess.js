@@ -4,6 +4,23 @@ import { fetchCategoriesWithAccess, computeHiddenSubcategories, isResourceHidden
 
 export const GROUP_PUBLIC_COLUMNS = 'id,name,description,who_is_it_for,about_the_group,header_image_url,terms_of_reference,is_public,is_active,forum_enabled,forum_enabled_roles,resource_subcategories,events_enabled,complex_events_enabled,access_closes_at';
 const GROUP_PUBLIC_COLUMNS_NO_CLOSE = GROUP_PUBLIC_COLUMNS.replace(',access_closes_at', '');
+const PRODUCTION_STORAGE_ORIGIN = 'https://lvmzliemqnieeoruhkik.supabase.co';
+const PRODUCTION_STORAGE_ALIAS = 'https://vault.iconn.app';
+
+function allowedStorageOrigins(storageOrigin) {
+  if (!storageOrigin) return new Set();
+  try {
+    const normalized = new URL(storageOrigin).origin;
+    const origins = new Set([normalized]);
+    // The vault alias belongs only to production, never the legacy/source project.
+    if (normalized === PRODUCTION_STORAGE_ORIGIN) {
+      origins.add(PRODUCTION_STORAGE_ALIAS);
+    }
+    return origins;
+  } catch {
+    return new Set();
+  }
+}
 export function guestGroupForumEligible(group) {
   return group.forum_enabled === true && (group.forum_enabled_roles == null
     || (Array.isArray(group.forum_enabled_roles) && group.forum_enabled_roles.length === 0));
@@ -67,7 +84,7 @@ export function persistedResourceStorageTarget(target, tenantId, storageOrigin) 
   } else {
     try {
       const url = new URL(target);
-      if (!storageOrigin || url.origin !== new URL(storageOrigin).origin) return null;
+      if (!allowedStorageOrigins(storageOrigin).has(url.origin)) return null;
       const match = url.pathname.match(/^\/storage\/v1\/object\/(?:public|sign)\/([^/]+)\/(.+)$/);
       if (!match) return null;
       bucket = match[1];

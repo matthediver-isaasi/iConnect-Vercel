@@ -205,5 +205,16 @@ test('storage parser rejects substitution, traversal and foreign storage origins
     '/api/storage/secure-url?bucket=private-uploads&path=other/file',
     `/api/storage/secure-url?bucket=private-uploads&path=${tenant}/../file`,
     `https://evil.invalid/storage/v1/object/public/public-assets/${tenant}/file`,
+    `https://vault.iconn.app/storage/v1/object/public/public-assets/${tenant}/uploads/floor-plan.png`,
   ]) assert.equal(persistedResourceStorageTarget(target, tenant, 'https://storage.invalid'), null);
+
+  // Production storage origin accepts the vault.iconn.app custom domain alias
+  assert.deepEqual(
+    persistedResourceStorageTarget(
+      `https://vault.iconn.app/storage/v1/object/public/public-assets/${tenant}/uploads/floor-plan.png`,
+      tenant,
+      'https://lvmzliemqnieeoruhkik.supabase.co',
+    ),
+    { bucket: 'public-assets', path: `${tenant}/uploads/floor-plan.png` },
+  );
 });
