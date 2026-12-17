@@ -40,10 +40,11 @@ export function conferenceFixture() {
   }];
   const f = { tables, calls: [], prepared: [], diagnostics: [], fail: null, missingSnapshot: false };
   f.db = { from(table) {
-    let columns = '*', page, single = false, limit;
+    let columns = '*', page, single = false, limit, inserted = null;
     const filters = [], orders = [];
     const q = {
       select(value) { columns = value; return q; },
+      insert(value) { inserted = value; return q; },
       abortSignal() { return q; },
       eq(key, value) { filters.push(row => row[key] === value); return q; },
       in(key, values) { filters.push(row => values.includes(row[key])); return q; },
@@ -64,6 +65,14 @@ export function conferenceFixture() {
       then(resolve, reject) {
         f.calls.push({ table, columns, page });
         if (f.fail === table) return Promise.resolve({ data: null, error: f.providerError || { code: 'UNAVAILABLE' } }).then(resolve, reject);
+        if (inserted) {
+          const row = { id: `inserted-${table}-${(tables[table] || []).length + 1}`, checked_in_at: null, ...inserted };
+          tables[table] ||= [];
+          tables[table].push(row);
+          const projected = columns === '*' ? row : Object.fromEntries(columns.split(',')
+            .map(c => c.trim()).filter(c => c in row).map(c => [c, row[c]]));
+          return Promise.resolve({ data: single ? projected : [projected], error: null }).then(resolve, reject);
+        }
         const missing = columns.split(',').map(c => c.trim()).find(c => f.missingColumns?.[table]?.includes(c));
         if (missing) return Promise.resolve({
           data: null, error: { code: '42703', message: `column ${table}.${missing} does not exist` },

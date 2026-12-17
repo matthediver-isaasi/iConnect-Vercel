@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {ensureBookingToken,ensureComplexSessionTokens,getComplexRegisteredSessions} from './checkinService.js';
+import {loadFunnelSessionScope} from './eventFunnelSessionScope.js';
 function fixture({sessions=2}={}) {
   const tables={
     booking:[{id:'simple-booking',tenant_id:'tenant',event_id:'simple',status:'confirmed',check_in_token:null}],
@@ -111,4 +112,28 @@ test('funnel session scope includes direct, junction and common sessions without
   await assert.rejects(getComplexRegisteredSessions('complex','ticket','tenant',f.options),/completely/);
   f.failures.clear();f.tables.complex_event_track[0].tenant_id='other';
   await assert.rejects(getComplexRegisteredSessions('complex','ticket','tenant',f.options),/completely/);
+});
+test('strict ticketless opt-in covers all in-person sessions while funnel scope remains fail-closed',async()=>{
+  const f=fixture({sessions:3});
+  f.tables.complex_event_session[2].is_online=true;
+  f.tables.complex_event_booking[0].ticket_class_id=null;
+  const booking=f.tables.complex_event_booking[0];
+  await assert.rejects(loadFunnelSessionScope({db:f.db,tenantId:'tenant',eventId:'complex',ticketClassId:null}),/completely/);
+  await assert.rejects(getComplexRegisteredSessions('complex',null,'tenant',f.options),/completely/);
+  await assert.rejects(ensureComplexSessionTokens(booking,'tenant',f.options),/completely/);
+  assert.equal(f.tables.complex_event_session_checkin.length,0);
+
+  const allowOptions={...f.options,allowTicketless:true};
+  const sessions=await getComplexRegisteredSessions('complex',null,'tenant',allowOptions);
+  assert.deepEqual(sessions.map(s=>s.id),['session-0000','session-0001']);
+  const first=await ensureComplexSessionTokens(booking,'tenant',allowOptions);
+  assert.deepEqual(first.map(r=>r.session.id),['session-0000','session-0001']);
+  assert.ok(first.every(r=>/^[0-9a-f]{48}$/.test(r.token)));
+  assert.equal(f.tables.complex_event_session_checkin.length,2);
+  const second=await ensureComplexSessionTokens(booking,'tenant',allowOptions);
+  assert.deepEqual(second,first);
+  assert.equal(f.tables.complex_event_session_checkin.length,2);
+
+  // Even with allowTicketless, a non-null missing ticket class must still fail closed.
+  await assert.rejects(getComplexRegisteredSessions('complex','missing-ticket','tenant',allowOptions),/completely/);
 });

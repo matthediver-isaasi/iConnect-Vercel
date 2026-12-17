@@ -416,14 +416,14 @@ export async function conferencePrepare(db, viewer, type, bookingId, now, { ensu
   } else {
     // Verify current scope before any missing-identity preparation.
     await loadComplex(db, viewer, [b]);
-    prepared = await ensureComplex(b, viewer.tenantId, { db, strict: true });
+    prepared = await ensureComplex(b, viewer.tenantId, { db, strict: true, allowTicketless: true });
     if (bookingQrV1) await ensureComplexBookingToken(b.id, viewer.tenantId, { db });
   }
   // A concurrently cancelled/transferred/re-scoped ticket cannot disclose its
   // prepared identity to the old viewer.
   const current = (await conferenceOwnBookings(db, viewer, type, { bookingId }))[0];
   if (!current || !eligible(current) || current.event_id !== b.event_id ||
-      current.ticket_class_id !== b.ticket_class_id) throw missing();
+      (current.ticket_class_id ?? null) !== (b.ticket_class_id ?? null)) throw missing();
   const currentEvents = await eventsFor(db, viewer, type, [current], now);
   const currentEvent = currentEvents.get(current.event_id);
   if (!currentEvent || currentEvent.raw.is_online || currentEvent.raw.qr_on_confirmation === false) {

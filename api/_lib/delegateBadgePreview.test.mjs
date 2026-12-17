@@ -9,6 +9,7 @@ import { createClient } from '@supabase/supabase-js';
 import { simpleId, complexId, bookingId, complexBookingId, otherBookingId } from '../../tests/fixtures/conference.mjs';
 import { renderBadge } from '../../shared/badgeRenderer/index.js';
 import { delegateBadgeFixture as fixture, templateId } from '../../tests/fixtures/delegateBadge.mjs';
+import { ensureComplexSessionTokens as realEnsureComplexSessionTokens } from './checkinService.js';
 
 const directory = await mkdtemp(new URL('../../tests/.delegate-badge-', import.meta.url));
 after(() => rm(directory, { recursive: true, force: true }));
@@ -286,4 +287,51 @@ test('mobile handoff fixtures are complete synthetic PNGs with exact bindings an
   const errors = JSON.parse(await readFile(new URL('outcomes.json', root), 'utf8'));
   assert.equal(errors.length, 16);
   assert.ok(errors.every(e => !e.body.data?.image));
+});
+test('ticketless complex booking returns preparation_required before prepare-ticket and renders ready badge afterwards', async () => {
+  const f = fixture('complex');
+  const preparedBookingToken = 'b'.repeat(48);
+  f.tables.complex_event_booking[0].ticket_class_id = null;
+  f.tables.complex_event_booking_checkin = [];
+  f.tables.complex_event_session_checkin = [];
+  f.deps.ensureComplex = realEnsureComplexSessionTokens;
+  f.db.rpc = async (name, args) => {
+    f.rpcCalls.push(name);
+    if (name === 'complex_booking_qr_ready') return { data: true, error: null };
+    if (name === 'complex_booking_qr_prepare') {
+      assert.deepEqual(args, { p_tenant: f.member.tenant_id, p_booking: complexBookingId });
+      if (!f.tables.complex_event_booking_checkin.length) {
+        f.tables.complex_event_booking_checkin.push({
+          id: 'arrival-ticketless', tenant_id: f.member.tenant_id,
+          complex_event_id: complexId, booking_id: complexBookingId, token: preparedBookingToken,
+        });
+      }
+      return { data: preparedBookingToken, error: null };
+    }
+    throw new Error(`Unexpected RPC: ${name}`);
+  };
+
+  const before = await request(f);
+  assert.equal(before.statusCode, 200);
+  assert.equal(before.body.data.status, 'preparation_required');
+  assert.equal(f.tables.complex_event_booking_checkin.length, 0);
+  assert.equal(f.tables.complex_event_session_checkin.length, 0);
+
+  const prepareRes = { statusCode: 200, headers: {}, setHeader(k, v) { this.headers[k] = v; },
+    status(code) { this.statusCode = code; return this; }, json(value) { this.body = value; return this; } };
+  await handler(
+    { method: 'POST', headers: {}, query: {}, body: { action: 'prepare-ticket', eventType: 'complex', bookingId: complexBookingId } },
+    prepareRes,
+    f.deps,
+  );
+  assert.equal(prepareRes.statusCode, 200, JSON.stringify(prepareRes.body));
+  assert.equal(prepareRes.body.data.bookingTickets[0].qr.status, 'ready');
+  assert.equal(prepareRes.body.data.bookingTickets[0].qr.payload, preparedBookingToken);
+  assert.ok(prepareRes.body.data.tickets.length > 0);
+  assert.ok(prepareRes.body.data.tickets.every(t => t.qr.status === 'ready'));
+
+  const after = await request(f);
+  assert.equal(after.statusCode, 200, JSON.stringify(after.body));
+  assert.equal(after.body.data.status, 'ready');
+  assert.equal(await decode(after.body.data.image.base64), preparedBookingToken);
 });

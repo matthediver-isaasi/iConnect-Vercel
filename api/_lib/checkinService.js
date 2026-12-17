@@ -142,9 +142,17 @@ export async function ensureBookingToken(bookingId, tenantId = null, options = {
 export async function getComplexRegisteredSessions(complexEventId, ticketClassId, tenantId = null, options = {}) {
   const supabase = options.db || defaultCheckinDatabase;
   const strict = options.strict === true;
+  const allowTicketless = options.allowTicketless === true;
   if (strict && (!supabase || !complexEventId || !tenantId)) throw new Error('Session check-in identity unavailable');
-  if (strict) return (await loadFunnelSessionScope({db:supabase,tenantId,eventId:complexEventId,ticketClassId}))
-    .filter(session=>!session.is_online);
+  if (strict) {
+    const sessions = allowTicketless
+      ? await loadTicketSessionScope({
+          db: supabase, tenantId, eventId: complexEventId, ticketClassId: ticketClassId || null,
+          strict: true, allowTicketless: true,
+        })
+      : await loadFunnelSessionScope({ db: supabase, tenantId, eventId: complexEventId, ticketClassId });
+    return sessions.filter((session) => !session.is_online);
+  }
   if (!supabase || !complexEventId) return [];
   // Shared ticket entitlement rule (tracks + valid days); in-person only.
   const sessions = await loadTicketSessionScope({
@@ -169,7 +177,7 @@ export async function ensureComplexSessionTokens(complexBooking, tenantId = null
     const {data: persisted,error} = await supabase.from('complex_event_booking')
       .select('id,event_id,ticket_class_id,status').eq('tenant_id',tid).eq('id',complexBooking.id).maybeSingle();
     if (error || !persisted || persisted.status!=='confirmed' || persisted.event_id!==complexEventId
-      || persisted.ticket_class_id!==complexBooking.ticket_class_id) throw new Error('Registered session scope changed');
+      || (persisted.ticket_class_id ?? null)!==(complexBooking.ticket_class_id ?? null)) throw new Error('Registered session scope changed');
   }
 
   const sessions = await getComplexRegisteredSessions(

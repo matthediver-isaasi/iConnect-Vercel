@@ -7,6 +7,7 @@ import { createClient } from '@supabase/supabase-js';
 import {
   conferenceDatabase, conferenceRequest, conferenceStage, logConferenceFailure,
 } from './conferenceDiagnostics.js';
+import { ensureComplexSessionTokens as realEnsureComplexSessionTokens } from './checkinService.js';
 
 const out = await build({
   entryPoints: [new URL('../mobile/conference/index.js', import.meta.url).pathname], bundle: true, write: false, platform: 'node', format: 'esm',
@@ -747,6 +748,32 @@ test('single-ticket capability adds one booking QR without confusing legacy sess
   const hidden = (await request(f, query)).body.data;
   assert.equal(hidden.bookingTickets[0].qr.status, 'not_available');
   assert.equal(hidden.bookingTickets[0].qr.payload, null);
+});
+
+test('prepare-ticket succeeds for a confirmed ticketless complex booking and prepares both booking and in-person session QR tokens', async () => {
+  const { f, token } = bookingQrFixture();
+  f.tables.complex_event_booking[0].ticket_class_id = null;
+  f.tables.complex_event_session_checkin = [];
+  f.tables.complex_event_session.find(s => s.id === 'hidden').is_online = true;
+  f.deps.ensureComplex = realEnsureComplexSessionTokens;
+
+  const expectedInPersonIds = f.tables.complex_event_session.filter(s => !s.is_online).map(s => s.id).sort();
+  const res = await request(f, {}, { action: 'prepare-ticket', eventType: 'complex', bookingId: complexBookingId });
+  assert.equal(res.statusCode, 200, JSON.stringify(res.body));
+  assert.equal(res.body.data.bookingQrV1, true);
+  assert.equal(res.body.data.bookingTickets.length, 1);
+  assert.equal(res.body.data.bookingTickets[0].sessionId, null);
+  assert.deepEqual(res.body.data.bookingTickets[0].qr, { status: 'ready', payload: token });
+  assert.deepEqual(res.body.data.tickets.map(t => t.sessionId).sort(), expectedInPersonIds);
+  assert.ok(res.body.data.tickets.every(t => t.qr.status === 'ready' && /^[0-9a-f]{48}$/.test(t.qr.payload)));
+  assert.equal(f.tables.complex_event_session_checkin.length, expectedInPersonIds.length);
+  assert.equal(f.tables.complex_event_booking_checkin.length, 1);
+
+  const retry = await request(f, {}, { action: 'prepare-ticket', eventType: 'complex', bookingId: complexBookingId });
+  assert.equal(retry.statusCode, 200);
+  assert.deepEqual(retry.body.data.tickets, res.body.data.tickets);
+  assert.deepEqual(retry.body.data.bookingTickets, res.body.data.bookingTickets);
+  assert.equal(f.tables.complex_event_session_checkin.length, expectedInPersonIds.length);
 });
 
 test('booking QR capability fails closed on outage and withdraws cleanly before migration installation', async () => {
