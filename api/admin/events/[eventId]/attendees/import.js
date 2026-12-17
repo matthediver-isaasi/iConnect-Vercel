@@ -191,13 +191,18 @@ export default async function handler(req, res) {
 
     if (isComplexEvent) {
       if (!resolvedTicketClassId) {
-        const { data: defaultTicketClass } = await supabase
+        const { data: defaultTicketClass, error: defaultTcError } = await supabase
           .from('complex_event_ticket_class')
-          .select('id, name, visibility_mode, is_public')
+          .select('id, name, visibility_mode')
           .eq('complex_event_id', eventId)
           .order('price', { ascending: true })
           .limit(1)
           .maybeSingle();
+
+        if (defaultTcError && defaultTcError.code !== 'PGRST116') {
+          console.error('[Admin Import Attendees] Default ticket class lookup error:', defaultTcError);
+          return res.status(500).json({ error: 'Failed to look up ticket class' });
+        }
 
         if (defaultTicketClass) {
           resolvedTicketClassId = defaultTicketClass.id;
@@ -206,12 +211,17 @@ export default async function handler(req, res) {
           console.log(`[Admin Import Attendees] Using default ticket class: ${defaultTicketClass.name} (${defaultTicketClass.id})`);
         }
       } else {
-        const { data: tc } = await supabase
+        const { data: tc, error: tcError } = await supabase
           .from('complex_event_ticket_class')
-          .select('id, name, visibility_mode, is_public')
+          .select('id, name, visibility_mode')
           .eq('id', resolvedTicketClassId)
           .eq('complex_event_id', eventId)
           .maybeSingle();
+
+        if (tcError && tcError.code !== 'PGRST116') {
+          console.error('[Admin Import Attendees] Ticket class lookup error:', tcError);
+          return res.status(500).json({ error: 'Failed to look up ticket class' });
+        }
 
         if (!tc) {
           return res.status(400).json({ error: 'Invalid ticket class for this event' });

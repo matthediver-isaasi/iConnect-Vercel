@@ -2,14 +2,22 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { build } from 'esbuild';
 
+const ALLOWED_COLUMNS = {
+  complex_event_ticket_class: new Set([
+    'id', 'tenant_id', 'complex_event_id', 'name', 'price', 'is_free',
+    'visibility_mode', 'role_ids', 'role_match_only', 'display_order',
+  ]),
+};
+
 function createMockDb(tables) {
   let seq = 1;
   return {
     from(table) {
       if (!tables[table]) tables[table] = [];
-      const state = { filters: [], orders: [], limit: null, range: null, action: 'select', payload: null };
+      const state = { filters: [], orders: [], limit: null, range: null, action: 'select', payload: null, selectError: null };
 
       const execute = () => {
+        if (state.selectError) return { data: null, error: state.selectError };
         const rows = tables[table];
         if (state.action === 'insert') {
           const items = (Array.isArray(state.payload) ? state.payload : [state.payload]).map((item) => ({
@@ -46,7 +54,18 @@ function createMockDb(tables) {
       };
 
       const q = {
-        select() { return q; },
+        select(cols) {
+          const allowed = ALLOWED_COLUMNS[table];
+          if (allowed && typeof cols === 'string' && cols.trim() !== '*') {
+            for (const rawCol of cols.split(',')) {
+              const col = rawCol.trim();
+              if (col && !allowed.has(col)) {
+                state.selectError = { code: '42703', message: `column ${table}.${col} does not exist` };
+              }
+            }
+          }
+          return q;
+        },
         eq(col, val) { state.filters.push({ op: 'eq', col, val }); return q; },
         neq(col, val) { state.filters.push({ op: 'neq', col, val }); return q; },
         in(col, val) { state.filters.push({ op: 'in', col, val }); return q; },
@@ -134,7 +153,7 @@ test('admin attendee import resolves complex_event, writes complex_event_booking
 
   try {
     const handler = await loadHandler(createMockDb(tables));
-    const call = async (eventId, rows) => {
+    const call = async (eventId, rows, extra = {}) => {
       const res = {
         statusCode: 200,
         setHeader() {},
@@ -142,13 +161,31 @@ test('admin attendee import resolves complex_event, writes complex_event_booking
         json(body) { this.body = body; return this; },
       };
       await handler(
-        { method: 'POST', headers: {}, query: { eventId }, body: { send_confirmations: false, rows } },
+        { method: 'POST', headers: {}, query: { eventId }, body: { send_confirmations: false, rows, ...extra } },
         res,
       );
       return res;
     };
 
-    // Import member + guest into complex_event
+    // Import member + guest into complex_event (explicit ticket_class_id must validate against real columns)
+    const resExplicitTc = await call(
+      '1f156788-0e2d-416c-bec4-b9bce231f59a',
+      [{ email: 'isaasitesting1@outlook.com', first_name: 'Test', last_name: 'Attendee' }],
+      { ticket_class_id: 'tc-1' },
+    );
+    assert.equal(resExplicitTc.statusCode, 200);
+    assert.deepEqual(resExplicitTc.body.results.registeredGuests, ['isaasitesting1@outlook.com']);
+
+    // Invalid ticket_class_id for this event still returns 400
+    const resBadTc = await call(
+      '1f156788-0e2d-416c-bec4-b9bce231f59a',
+      [{ email: 'other@outlook.com' }],
+      { ticket_class_id: 'nonexistent-tc' },
+    );
+    assert.equal(resBadTc.statusCode, 400);
+    assert.equal(resBadTc.body.error, 'Invalid ticket class for this event');
+
+    // Import member + guest into complex_event (default ticket class lookup)
     const res1 = await call('1f156788-0e2d-416c-bec4-b9bce231f59a', [
       { email: 'sharon@onlinem.co.uk' },
       { email: 'guest@example.org', first_name: 'Guest', last_name: 'User', organization: 'External Org', job_title: 'Director' },
@@ -158,7 +195,7 @@ test('admin attendee import resolves complex_event, writes complex_event_booking
     assert.deepEqual(res1.body.results.registeredMembers, ['sharon@onlinem.co.uk']);
     assert.deepEqual(res1.body.results.registeredGuests, ['guest@example.org']);
     assert.equal(tables.booking.length, 0);
-    assert.equal(tables.complex_event_booking.length, 2);
+    assert.equal(tables.complex_event_booking.length, 3);
 
     const memberBooking = tables.complex_event_booking.find((b) => b.attendee_email === 'sharon@onlinem.co.uk');
     assert.equal(memberBooking.event_name, 'Annual Spring Meeting 2027');
@@ -176,7 +213,7 @@ test('admin attendee import resolves complex_event, writes complex_event_booking
     const res2 = await call('1f156788-0e2d-416c-bec4-b9bce231f59a', [{ email: 'sharon@onlinem.co.uk' }]);
     assert.equal(res2.statusCode, 200);
     assert.deepEqual(res2.body.results.alreadyRegistered, ['sharon@onlinem.co.uk']);
-    assert.equal(tables.complex_event_booking.length, 2);
+    assert.equal(tables.complex_event_booking.length, 3);
 
     // Unknown event still returns 404 Event not found
     const res3 = await call('00000000-0000-4000-8000-000000000000', [{ email: 'sharon@onlinem.co.uk' }]);
