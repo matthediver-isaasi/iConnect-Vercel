@@ -55,11 +55,22 @@ export async function campaignSummary(db, tenantId) {
   return { success: true, summary: data };
 }
 
+export const EDITABLE_CAMPAIGN_STATUSES = ['draft', 'scheduled'];
+
 export function archivedCampaignConflict(campaign) {
   return campaign?.archived_at ? {
     success: false, statusCode: 409, code: 'CAMPAIGN_ARCHIVED',
     error: 'This campaign is archived. Restore it before editing, sending, scheduling or resuming.',
   } : null;
+}
+
+export function campaignStateConflict() {
+  return {
+    success: false,
+    statusCode: 409,
+    code: 'CAMPAIGN_STATE_CONFLICT',
+    error: 'Campaign changed or sending has already begun. Refresh and try again.',
+  };
 }
 
 export async function guardArchivedCampaignWrite(db, campaignId, context) {
@@ -74,6 +85,25 @@ export async function guardArchivedCampaignWrite(db, campaignId, context) {
   // The SQL trigger repeats the check under the row lock; this preflight only
   // gives the legacy generic API an actionable response before its side effects.
   return archivedCampaignConflict(data);
+}
+
+export async function guardGenericCampaignWrite(db, campaignId, context) {
+  if (!context?.isAuthenticated || !context?.tenantId) {
+    return { success: false, statusCode: 401, error: 'Authentication required' };
+  }
+  if (context.tenantMismatch) return { success: false, statusCode: 403, error: 'Tenant context mismatch' };
+  const { data, error } = await db.from('email_campaign').select('archived_at, status')
+    .eq('id', campaignId).eq('tenant_id', context.tenantId).maybeSingle();
+  if (error) return campaignLifecycleError(error);
+  if (!data) return { success: false, statusCode: 404, error: 'Campaign not found' };
+  // The SQL trigger repeats the archive check under the row lock; this preflight
+  // rejects archived and non-editable campaigns before generic side effects.
+  const archived = archivedCampaignConflict(data);
+  if (archived) return archived;
+  if (!EDITABLE_CAMPAIGN_STATUSES.includes(data.status)) {
+    return campaignStateConflict();
+  }
+  return null;
 }
 
 // Test sends do not create recipient claims. Reserve the campaign before

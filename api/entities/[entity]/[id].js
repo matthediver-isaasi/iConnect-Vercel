@@ -311,7 +311,11 @@ const entityTableByNormalizedName = new Map(
 const getTableName = (entity) => entityTableByNormalizedName.get(normalizeEntityName(entity)) || null;
 
 import { organizationNameError } from '../../../shared/organizationNameValidation.js';
-import { guardArchivedCampaignWrite } from '../../_lib/campaignLifecycle.js';
+import {
+  EDITABLE_CAMPAIGN_STATUSES,
+  campaignStateConflict,
+  guardGenericCampaignWrite,
+} from '../../_lib/campaignLifecycle.js';
 import { isValidUuid } from '../../../shared/uuid.js';
 
 export default async function handler(req, res, dependencies = {}) {
@@ -526,7 +530,7 @@ export default async function handler(req, res, dependencies = {}) {
     return res.status(403).json({ error: 'Campaign delivery history is managed by the campaign service.' });
   }
   if (entityNorm === 'emailcampaign' && (req.method === 'PATCH' || req.method === 'PUT')) {
-    const denied = await guardArchivedCampaignWrite(requestDatabase, id, tenantCtx);
+    const denied = await guardGenericCampaignWrite(requestDatabase, id, tenantCtx);
     if (denied) return res.status(denied.statusCode || 500).json(denied);
     for (const field of [
       'archived_at',
@@ -2451,6 +2455,9 @@ export default async function handler(req, res, dependencies = {}) {
         .update(sanitizedBody)
         .eq('id', id);
       patchQuery = constrainGenericCommitmentMutation(tableName, patchQuery);
+      if (tableName === 'email_campaign') {
+        patchQuery = patchQuery.is('archived_at', null).in('status', EDITABLE_CAMPAIGN_STATUSES);
+      }
       
       // Apply tenant filter to ensure user can only update records in their tenant (always applied for non-global entities)
       if (shouldApplyTenantFilter) {
@@ -2555,6 +2562,9 @@ export default async function handler(req, res, dependencies = {}) {
 
       if (error) {
         if (error.code === 'PGRST116') {
+          if (tableName === 'email_campaign') {
+            return res.status(409).json(campaignStateConflict());
+          }
           // Zero rows matched the tenant-scoped update filter. This is almost
           // always a tenant-context mismatch (resolved tenantId != row tenant_id)
           // or the record simply not existing. Log it so the otherwise-silent

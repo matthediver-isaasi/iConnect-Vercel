@@ -4,7 +4,8 @@ import { readFile } from 'node:fs/promises';
 import {
   campaignLifecycle, campaignLifecycleReady, campaignSummary, campaignLifecycleError,
   beginCampaignTestSend, finishCampaignTestSend,
-  guardArchivedCampaignWrite,
+  EDITABLE_CAMPAIGN_STATUSES, campaignStateConflict,
+  guardArchivedCampaignWrite, guardGenericCampaignWrite,
 } from '../_lib/campaignLifecycle.js';
 
 // Execute actual route bodies with explicit dependencies. No session, database
@@ -163,6 +164,49 @@ test('test-send reservations fail closed and never release ambiguous provider wo
   assert.equal((await beginCampaignTestSend({ rpc: async () => ({ error: { code: '55000', message: 'Archived' } }) }, 'c', 't')).statusCode, 409);
 });
 
+function genericEntityDeps(db) {
+  return {
+    GROUP_FIELDS_KEY: 'org_directory_group_fields',
+    isValidUuid: (value) => typeof value === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value),
+    supabase: db,
+    EDITABLE_CAMPAIGN_STATUSES,
+    campaignStateConflict,
+    guardArchivedCampaignWrite,
+    guardGenericCampaignWrite,
+    validateCategoryEmailPolicy: () => null,
+    guardGenericSessionCategories: () => false,
+    getTenantContext: async () => admin,
+    getEntityTenantScope: () => 'tenant',
+    TENANT_SCOPE: { GLOBAL: 'global', TENANT: 'tenant', MEMBER: 'member', ORGANIZATION: 'organization' },
+    rejectGenericCpdPointsEntity: () => false,
+    rejectGenericServerOwnedEntity: () => false,
+    rejectGenericBiographyHelperWrite: async () => false,
+    guardGenericResourcePin: async () => false,
+    rejectGenericAffiliationWrite: async () => false,
+    handleProgramEntitlementEntity: async () => false,
+    handleVoucherEntity: async () => false,
+    authorizeVoucherSettingWrite: async () => false,
+    enforceInvoicingAddressBoundary: async () => false,
+    authorizeCarouselConsentWrite: async () => null,
+    gatePublicTicketMemberPolicy: async (_entity, body) => body,
+    isCustomObjectStorageEntity: () => false,
+    isAdminOnlyEntity: () => false,
+    authorizeMemberGroupSponsorEntityRequest: async () => null,
+    hasGenericCommitmentFields: () => false,
+    constrainGenericCommitmentMutation: (_table, query) => query,
+    authorizeGenericCommunicationPreferenceAccess: async () => null,
+    stripGenericServerOwnedFields: (_entity, body) => body,
+    isEventFamilyEntity: () => false,
+    isTicketAudienceEntity: () => false,
+    isCorePreferenceValueEntity: () => false,
+    isResourceEntity: () => false,
+    isMemberGroupAssignmentEntity: () => false,
+    triggerWorkflows: async () => {},
+    hasAdminAccess: async () => true,
+    hasFeatureAccess: async () => false,
+  };
+}
+
 test('actual generic EmailCampaign PATCH/PUT cannot edit archived content or clear its archive metadata', async () => {
   for (const method of ['PATCH', 'PUT']) {
     for (const payload of [{ subject: 'Changed' }, { html_content: '<p>Changed</p>' }, { archived_at: null, subject: 'Changed' }]) {
@@ -171,32 +215,14 @@ test('actual generic EmailCampaign PATCH/PUT cannot edit archived content or cle
         from(table) {
           assert.equal(table, 'email_campaign');
           return {
-            select(fields) { assert.equal(fields, 'archived_at'); return this; },
+            select(fields) { assert.equal(fields, 'archived_at, status'); return this; },
             eq(field, value) { filters.push([field, value]); return this; },
-            async maybeSingle() { return { data: { archived_at: '2026-10-19T12:00:00Z' } }; },
+            async maybeSingle() { return { data: { archived_at: '2026-10-19T12:00:00Z', status: 'draft' } }; },
             update() { assert.fail('Archived generic write reached mutation'); },
           };
         },
       };
-      const handler = await route('../entities/[entity]/[id].js', {
-        GROUP_FIELDS_KEY: 'org_directory_group_fields',
-        isValidUuid: (value) => typeof value === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value),
-        supabase: db, guardArchivedCampaignWrite,
-        getTenantContext: async () => admin,
-        getEntityTenantScope: () => 'tenant', TENANT_SCOPE: { GLOBAL: 'global' },
-        rejectGenericCpdPointsEntity: () => false,
-        rejectGenericServerOwnedEntity: () => false,
-        handleProgramEntitlementEntity: async () => false,
-        handleVoucherEntity: async () => false,
-        authorizeVoucherSettingWrite: async () => false,
-        enforceInvoicingAddressBoundary: async () => false,
-        authorizeCarouselConsentWrite: async () => null,
-        gatePublicTicketMemberPolicy: async (_entity, body) => body,
-        isCustomObjectStorageEntity: () => false,
-        hasGenericCommitmentFields: () => false,
-        authorizeGenericCommunicationPreferenceAccess: async () => null,
-        hasAdminAccess: async () => true,
-      });
+      const handler = await route('../entities/[entity]/[id].js', genericEntityDeps(db));
       const campaignId = '22222222-2222-4222-8222-222222222222';
       const res = response();
       await handler({ method, query: { entity: 'EmailCampaign', id: campaignId }, body: payload }, res);
@@ -204,5 +230,85 @@ test('actual generic EmailCampaign PATCH/PUT cannot edit archived content or cle
       assert.equal(res.body.code, 'CAMPAIGN_ARCHIVED');
       assert.deepEqual(filters, [['id', campaignId], ['tenant_id', 'tenant-a']]);
     }
+  }
+});
+
+test('actual generic EmailCampaign PATCH/PUT rejects active, terminal, paused, and unknown statuses with 409 CAMPAIGN_STATE_CONFLICT', async () => {
+  const nonEditableStatuses = ['preparing', 'sending', 'processing', 'sent', 'failed', 'cancelled', 'paused', null, 'unexpected'];
+  const campaignId = '22222222-2222-4222-8222-222222222222';
+  for (const method of ['PATCH', 'PUT']) {
+    for (const status of nonEditableStatuses) {
+      const filters = [];
+      const db = {
+        from(table) {
+          assert.equal(table, 'email_campaign');
+          return {
+            select(fields) { assert.equal(fields, 'archived_at, status'); return this; },
+            eq(field, value) { filters.push([field, value]); return this; },
+            async maybeSingle() { return { data: { archived_at: null, status } }; },
+            update() { assert.fail(`Non-editable status ${String(status)} reached mutation`); },
+          };
+        },
+      };
+      const handler = await route('../entities/[entity]/[id].js', genericEntityDeps(db));
+      const res = response();
+      await handler({
+        method,
+        query: { entity: 'EmailCampaign', id: campaignId },
+        body: { subject: 'Changed', category_review_confirmed: true },
+      }, res);
+      assert.equal(res.statusCode, 409, `${method} with status=${String(status)} should return 409`);
+      assert.equal(res.body.code, 'CAMPAIGN_STATE_CONFLICT');
+      assert.deepEqual(filters, [['id', campaignId], ['tenant_id', 'tenant-a']]);
+    }
+  }
+});
+
+test('actual generic EmailCampaign PATCH constrains atomic update to editable statuses and returns 409 on mid-request status race', async () => {
+  const campaignId = '22222222-2222-4222-8222-222222222222';
+  for (const status of ['draft', 'scheduled']) {
+    const updateCalls = [];
+    const db = {
+      from(table) {
+        assert.equal(table, 'email_campaign');
+        return {
+          select(fields) {
+            if (fields === 'archived_at, status') {
+              return {
+                eq() { return this; },
+                async maybeSingle() { return { data: { archived_at: null, status } }; },
+              };
+            }
+            return this;
+          },
+          update(body) {
+            const call = { body: { ...body }, isFilters: [], inFilters: [], eqFilters: [] };
+            updateCalls.push(call);
+            return {
+              eq(field, value) { call.eqFilters.push([field, value]); return this; },
+              is(field, value) { call.isFilters.push([field, value]); return this; },
+              in(field, values) { call.inFilters.push([field, values]); return this; },
+              select() { return this; },
+              async single() { return { data: null, error: { code: 'PGRST116', message: '0 rows' } }; },
+            };
+          },
+        };
+      },
+    };
+    const handler = await route('../entities/[entity]/[id].js', genericEntityDeps(db));
+    const res = response();
+    await handler({
+      method: 'PATCH',
+      query: { entity: 'EmailCampaign', id: campaignId },
+      body: { subject: 'Updated subject', status: 'draft', target_type: 'all_members' },
+    }, res);
+    assert.equal(res.statusCode, 409);
+    assert.equal(res.body.code, 'CAMPAIGN_STATE_CONFLICT');
+    assert.equal(updateCalls.length, 1);
+    assert.deepEqual(updateCalls[0].isFilters, [['archived_at', null]]);
+    assert.deepEqual(updateCalls[0].inFilters, [['status', ['draft', 'scheduled']]]);
+    assert.equal(updateCalls[0].body.status, undefined);
+    assert.equal(updateCalls[0].body.target_type, undefined);
+    assert.equal(updateCalls[0].body.subject, 'Updated subject');
   }
 });
