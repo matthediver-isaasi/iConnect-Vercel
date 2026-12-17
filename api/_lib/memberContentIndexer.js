@@ -287,6 +287,92 @@ async function deferMemberContentReindexJob(contentType, item, error, { supabase
   if (writeError) throw writeError;
 }
 
+// Serverless Node runtimes (such as Vercel without @napi-rs/canvas) lack a
+// global DOMMatrix, which pdfjs-dist v5's legacy worker calls for 2D affine
+// transforms even during text-only extraction. Install a minimal, standard
+// 2D DOMMatrix polyfill only when the runtime does not provide one.
+export function ensurePdfJsDomMatrix(target = globalThis) {
+  if (typeof target.DOMMatrix === 'function') return target.DOMMatrix;
+  class MinimalDOMMatrix2D {
+    constructor(init) {
+      if (Array.isArray(init) || ArrayBuffer.isView(init)) {
+        const [a = 1, b = 0, c = 0, d = 1, e = 0, f = 0] = init;
+        this.a = a; this.b = b; this.c = c; this.d = d; this.e = e; this.f = f;
+      } else if (init && typeof init === 'object') {
+        this.a = init.a ?? init.m11 ?? 1;
+        this.b = init.b ?? init.m12 ?? 0;
+        this.c = init.c ?? init.m21 ?? 0;
+        this.d = init.d ?? init.m22 ?? 1;
+        this.e = init.e ?? init.m41 ?? 0;
+        this.f = init.f ?? init.m42 ?? 0;
+      } else {
+        this.a = 1; this.b = 0; this.c = 0; this.d = 1; this.e = 0; this.f = 0;
+      }
+      this.is2D = true;
+    }
+    get m11() { return this.a; } set m11(v) { this.a = v; }
+    get m12() { return this.b; } set m12(v) { this.b = v; }
+    get m21() { return this.c; } set m21(v) { this.c = v; }
+    get m22() { return this.d; } set m22(v) { this.d = v; }
+    get m41() { return this.e; } set m41(v) { this.e = v; }
+    get m42() { return this.f; } set m42(v) { this.f = v; }
+    static fromMatrix(other) { return new MinimalDOMMatrix2D(other); }
+    multiplySelf(other) {
+      const m = other instanceof MinimalDOMMatrix2D ? other : new MinimalDOMMatrix2D(other);
+      const { a, b, c, d, e, f } = this;
+      this.a = a * m.a + c * m.b;
+      this.b = b * m.a + d * m.b;
+      this.c = a * m.c + c * m.d;
+      this.d = b * m.c + d * m.d;
+      this.e = a * m.e + c * m.f + e;
+      this.f = b * m.e + d * m.f + f;
+      return this;
+    }
+    multiply(other) { return new MinimalDOMMatrix2D(this).multiplySelf(other); }
+    preMultiplySelf(other) {
+      const m = new MinimalDOMMatrix2D(other).multiplySelf(this);
+      this.a = m.a; this.b = m.b; this.c = m.c; this.d = m.d; this.e = m.e; this.f = m.f;
+      return this;
+    }
+    translateSelf(tx = 0, ty = 0) {
+      return this.multiplySelf({ a: 1, b: 0, c: 0, d: 1, e: tx, f: ty });
+    }
+    translate(tx = 0, ty = 0) { return new MinimalDOMMatrix2D(this).translateSelf(tx, ty); }
+    scaleSelf(sx = 1, sy = sx) {
+      return this.multiplySelf({ a: sx, b: 0, c: 0, d: sy, e: 0, f: 0 });
+    }
+    scale(sx = 1, sy = sx) { return new MinimalDOMMatrix2D(this).scaleSelf(sx, sy); }
+    invertSelf() {
+      const { a, b, c, d, e, f } = this;
+      const det = a * d - b * c;
+      if (!det) {
+        this.a = NaN; this.b = NaN; this.c = NaN; this.d = NaN; this.e = NaN; this.f = NaN;
+        return this;
+      }
+      this.a = d / det;
+      this.b = -b / det;
+      this.c = -c / det;
+      this.d = a / det;
+      this.e = (c * f - d * e) / det;
+      this.f = (b * e - a * f) / det;
+      return this;
+    }
+    inverse() { return new MinimalDOMMatrix2D(this).invertSelf(); }
+    transformPoint(pt = {}) {
+      const x = pt.x ?? 0;
+      const y = pt.y ?? 0;
+      return {
+        x: this.a * x + this.c * y + this.e,
+        y: this.b * x + this.d * y + this.f,
+        z: pt.z ?? 0,
+        w: pt.w ?? 1,
+      };
+    }
+  }
+  target.DOMMatrix = MinimalDOMMatrix2D;
+  return MinimalDOMMatrix2D;
+}
+
 export async function extractResourcePdfChunks(item, supabase) {
   if (item?.resource_type !== 'download' || !item?.target_url || !item?.tenant_id) return [];
   // FileRepository has no timestamps. Dependency generations below are the
@@ -344,6 +430,7 @@ export async function extractResourcePdfChunks(item, supabase) {
     throw pdfIndexError('PDF_INVALID_SIGNATURE');
   }
 
+  ensurePdfJsDomMatrix();
   const pdfjs = await import('pdfjs-dist/legacy/build/pdf.mjs');
   const task = pdfjs.getDocument({ data: bytes, useWorkerFetch: false, isEvalSupported: false });
   const destroy = () => { task.destroy().catch(() => {}); };

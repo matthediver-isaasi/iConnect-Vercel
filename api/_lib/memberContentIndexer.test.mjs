@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {
   deleteMemberContentChunks, sweepOrphanedMemberContentChunks,
   processDueMemberContentReindexJobs, reindexAllMemberContent,
+  ensurePdfJsDomMatrix,
 } from './memberContentIndexer.js';
 
 function db({ rows = [], canonical = null } = {}) {
@@ -160,4 +161,35 @@ test('due busy claims stop without spend; unrelated RPC failures remain real fai
   assert.equal(failure.errors, 1);
   assert.equal(failure.deferred, 0);
   assert.equal(failure.stopReason, undefined);
+});
+
+test('ensurePdfJsDomMatrix polyfills 2D DOMMatrix operations needed by pdfjs-dist when absent', () => {
+  const sandbox = {};
+  const Matrix = ensurePdfJsDomMatrix(sandbox);
+  assert.equal(sandbox.DOMMatrix, Matrix);
+
+  // Exact transform sequence used by pdfjs-dist/legacy/build/pdf.worker.mjs
+  const width = 200;
+  const height = 100;
+  const m = new Matrix().scaleSelf(1 / width, -1 / height).translateSelf(0, -height);
+  assert.equal(m.a, 1 / width);
+  assert.equal(m.b, 0);
+  assert.equal(m.c, 0);
+  assert.equal(m.d, -1 / height);
+  assert.equal(m.e, 0);
+  assert.equal(m.f, 1);
+
+  // Inverse and preMultiplySelf
+  const inv = m.inverse();
+  const identity = new Matrix(m).multiplySelf(inv);
+  assert.ok(Math.abs(identity.a - 1) < 1e-9);
+  assert.ok(Math.abs(identity.d - 1) < 1e-9);
+  assert.ok(Math.abs(identity.e) < 1e-9);
+  assert.ok(Math.abs(identity.f) < 1e-9);
+
+  // Does not overwrite an existing native DOMMatrix
+  const existing = function CustomDOMMatrix() {};
+  const withExisting = { DOMMatrix: existing };
+  assert.equal(ensurePdfJsDomMatrix(withExisting), existing);
+  assert.equal(withExisting.DOMMatrix, existing);
 });
