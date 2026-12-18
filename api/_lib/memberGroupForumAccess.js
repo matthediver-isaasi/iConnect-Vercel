@@ -14,7 +14,7 @@ import { supabase } from './database.js';
  * Best-effort: logs errors but never throws — provisioning is a background concern.
  */
 
-function generateSlug(name) {
+export function generateSlug(name) {
   return String(name || '')
     .toLowerCase()
     .replace(/[^a-z0-9\s-]/g, '')
@@ -27,7 +27,7 @@ function generateSlug(name) {
  * Ensure a forum_category slug is unique for the tenant by appending a numeric
  * suffix when needed. Excludes the category currently being (re)provisioned.
  */
-async function ensureUniqueSlug(tenantId, baseSlug, excludeCategoryId) {
+export async function ensureUniqueSlug(tenantId, baseSlug, excludeCategoryId) {
   const root = baseSlug || 'group-forum';
   let candidate = root;
   let suffix = 1;
@@ -111,20 +111,24 @@ export async function syncGroupForumCategory(groupId) {
       return { ok: true, action: 'deactivated', deactivated: active.length };
     }
 
-    // Enabled: ensure exactly one active linked category exists.
+    // Enabled: if at least one active linked category already exists, leave
+    // existing multi-forum setup untouched. If all existing categories are
+    // inactive (e.g. group forum was disabled then re-enabled), reactivate them.
     if (existing.length > 0) {
-      const keep = existing[0];
-      if (keep.is_active !== true) {
-        const { error: reactErr } = await supabase
-          .from('forum_category')
-          .update({ is_active: true, updated_at: new Date().toISOString() })
-          .eq('id', keep.id);
-        if (reactErr) {
-          console.error('[syncGroupForumCategory] reactivate failed:', reactErr.message);
-          return { ok: false, reason: 'reactivate_failed' };
-        }
+      const hasActive = existing.some((c) => c.is_active === true);
+      if (hasActive) {
+        return { ok: true, action: 'unchanged', categoryId: existing.find((c) => c.is_active === true).id };
       }
-      return { ok: true, action: 'reactivated', categoryId: keep.id };
+      const { error: reactErr } = await supabase
+        .from('forum_category')
+        .update({ is_active: true, updated_at: new Date().toISOString() })
+        .eq('tenant_id', tenantId)
+        .eq('group_id', groupId);
+      if (reactErr) {
+        console.error('[syncGroupForumCategory] reactivate failed:', reactErr.message);
+        return { ok: false, reason: 'reactivate_failed' };
+      }
+      return { ok: true, action: 'reactivated', categoryId: existing[0].id };
     }
 
     // None exists -> create one linked to the group.
@@ -172,17 +176,21 @@ export async function syncGroupForumCategory(groupId) {
  * Best-effort.
  */
 /**
- * Build the set of group ids whose forum the given member may access, keyed for
- * O(1) lookup. A group is accessible when the member is assigned to it AND
- * either the group sets no forum_enabled_roles (all members) or the member holds
- * one of those roles. Returns a predicate `(groupId) => boolean`.
+ * Build the access predicate for group forums for a given member.
+ * A group forum category is accessible when:
+ *   1. The member holds an active (non-expired) assignment in the group, AND
+ *   2. Either the member is an active group admin (`is_group_admin === true`), OR:
+ *      - The group's `forum_enabled_roles` is empty OR the member holds one of them, AND
+ *      - The category's `allowed_group_roles` is empty OR the member holds one of them.
+ * Returns a predicate `(groupId, allowedGroupRoles) => boolean`.
  */
 async function buildGroupForumAccess(memberId) {
   const myGroups = new Map(); // group_id -> Set(roles)
+  const myAdminGroups = new Set(); // group_id where active assignment has is_group_admin === true
   if (memberId) {
     const { data: assigns } = await supabase
       .from('member_group_assignment')
-      .select('group_id, group_role, expires_at')
+      .select('group_id, group_role, is_group_admin, expires_at')
       .eq('member_id', memberId);
     const nowIso = new Date().toISOString();
     (assigns || [])
@@ -192,6 +200,7 @@ async function buildGroupForumAccess(memberId) {
       .forEach((a) => {
         if (!myGroups.has(a.group_id)) myGroups.set(a.group_id, new Set());
         if (a.group_role) myGroups.get(a.group_id).add(a.group_role);
+        if (a.is_group_admin === true) myAdminGroups.add(a.group_id);
       });
   }
 
@@ -207,24 +216,29 @@ async function buildGroupForumAccess(memberId) {
     });
   }
 
-  return (groupId) => {
+  return (groupId, allowedGroupRoles = null) => {
     if (!groupId) return true; // tenant-wide (non-group) category
     if (!myGroups.has(groupId)) return false;
-    const allowed = forumRoles.get(groupId) || [];
-    if (allowed.length === 0) return true;
+    if (myAdminGroups.has(groupId)) return true; // active group admins can access all forums in their group
     const mine = myGroups.get(groupId) || new Set();
-    return allowed.some((r) => mine.has(r));
+    const groupAllowed = forumRoles.get(groupId) || [];
+    if (groupAllowed.length > 0 && !groupAllowed.some((r) => mine.has(r))) {
+      return false;
+    }
+    const categoryAllowed = Array.isArray(allowedGroupRoles) ? allowedGroupRoles.filter(Boolean) : [];
+    if (categoryAllowed.length > 0 && !categoryAllowed.some((r) => mine.has(r))) {
+      return false;
+    }
+    return true;
   };
 }
 
 /**
- * Server-side authorization filter for forum reads (Task #1421).
+ * Server-side authorization filter for forum reads (Task #1421 + multi-forum role gating).
  *
  * Group-linked forum categories (forum_category.group_id IS NOT NULL) are private
- * to that group's members. The generic entity API otherwise returns all
- * tenant-scoped rows, so without this a non-member could read a group's
- * categories / threads / posts directly via the API (bypassing the Forum.jsx UI
- * filter). This trims the already-fetched rows to those the caller may see.
+ * to that group's members, and may additionally restrict access to specific group
+ * roles via `forum_category.allowed_group_roles`.
  *
  * Privileged callers (tenant admins, or members with the `forum.management`
  * feature) are exempt so the admin ForumManagement surface keeps full access.
@@ -247,11 +261,11 @@ export async function filterForumReadRows({ entityNorm, rows, memberId, isPrivil
       return rows.filter((r) => {
         if (!r.group_id) return true;
         if (r.is_active === false) return false;
-        return canAccessGroup(r.group_id);
+        return canAccessGroup(r.group_id, r.allowed_group_roles);
       });
     }
 
-    // forumthread / forumpost need their owning category's group_id + is_active.
+    // forumthread / forumpost need their owning category's group_id, is_active, and allowed_group_roles.
     let categoryByThread = null; // for posts: thread_id -> category_id
     let categoryIds = [];
 
@@ -274,14 +288,26 @@ export async function filterForumReadRows({ entityNorm, rows, memberId, isPrivil
       }
     }
 
-    const catInfo = new Map(); // category_id -> { group_id, is_active }
+    const catInfo = new Map(); // category_id -> { group_id, is_active, allowed_group_roles }
     if (categoryIds.length) {
-      const { data: cats, error: catErr } = await supabase
+      let { data: cats, error: catErr } = await supabase
         .from('forum_category')
-        .select('id, group_id, is_active')
+        .select('id, group_id, is_active, allowed_group_roles')
         .in('id', categoryIds);
+      if (catErr && (catErr.code === '42703' || String(catErr.message || '').includes('allowed_group_roles'))) {
+        const fallback = await supabase
+          .from('forum_category')
+          .select('id, group_id, is_active')
+          .in('id', categoryIds);
+        cats = fallback.data;
+        catErr = fallback.error;
+      }
       if (catErr) throw new Error(`forum_category resolution failed: ${catErr.message}`);
-      (cats || []).forEach((c) => catInfo.set(c.id, { group_id: c.group_id || null, is_active: c.is_active }));
+      (cats || []).forEach((c) => catInfo.set(c.id, {
+        group_id: c.group_id || null,
+        is_active: c.is_active,
+        allowed_group_roles: Array.isArray(c.allowed_group_roles) ? c.allowed_group_roles : [],
+      }));
     }
 
     const categoryAccessible = (categoryId) => {
@@ -293,7 +319,7 @@ export async function filterForumReadRows({ entityNorm, rows, memberId, isPrivil
       if (!info) return false;
       if (!info.group_id) return true; // tenant-wide category
       if (info.is_active === false) return false;
-      return canAccessGroup(info.group_id);
+      return canAccessGroup(info.group_id, info.allowed_group_roles);
     };
 
     if (entityNorm === 'forumthread') {

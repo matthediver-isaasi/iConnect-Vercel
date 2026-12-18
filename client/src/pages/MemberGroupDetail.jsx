@@ -98,6 +98,7 @@ import { listAllResources } from "@/lib/listAllResources";
 import { groupPinnedResourcesFirst } from "../../../shared/resourcePinOrder.mjs";
 import { RESOURCE_READ_CACHE_KEYS } from "@/lib/resourceQueryOptions.mjs";
 import ForumThreadList from "@/components/forum/ForumThreadList";
+import GroupForumsSection from "@/components/member-groups/GroupForumsSection";
 import GroupEmailManager from "@/components/group-email/GroupEmailManager";
 import GroupAdminSupportSection from "@/components/support/GroupAdminSupportSection";
 import { uploadFileWithProgress, UPLOAD_TYPES } from "@/lib/tenantUpload";
@@ -3045,97 +3046,11 @@ function AuthenticatedMemberGroupDetail() {
           </CardContent>
         </Card>
 
-        {groupForumCategory && (
-          <Card className="mt-6" data-testid="card-group-forum-summary">
-            <CardContent className="p-6">
-              <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
-                <div className="flex items-center gap-2">
-                  <MessageSquare className="w-5 h-5 text-slate-600" />
-                  <h2
-                    className="text-lg font-semibold text-slate-900"
-                    data-testid="text-forum-heading"
-                  >
-                    Group forum
-                  </h2>
-                </div>
-                <Button
-                  onClick={() =>
-                    navigate(`/Forum?categoryId=${groupForumCategory.id}`)
-                  }
-                  data-testid="button-open-group-forum"
-                >
-                  Open forum
-                  <ChevronRight className="w-4 h-4 ml-2" />
-                </Button>
-              </div>
-
-              {groupForumCategory.header_image_url ? (
-                <div
-                  className="relative w-full h-56 rounded-md overflow-hidden"
-                  data-testid="img-group-forum-banner"
-                >
-                  <img
-                    src={groupForumCategory.header_image_url}
-                    alt={groupForumCategory.name}
-                    className="w-full h-full object-cover"
-                    style={{
-                      objectPosition: (() => {
-                        const fp = parseFocalPoint(
-                          groupForumCategory.header_image_focal_point
-                        );
-                        return fp ? `${fp.x}% ${fp.y}%` : "50% 50%";
-                      })(),
-                    }}
-                  />
-                  <div className="absolute inset-0 bg-gradient-to-t from-black/60 to-transparent" />
-                  <div className="absolute bottom-3 left-4">
-                    <h3
-                      className="text-2xl font-semibold text-white drop-shadow-sm"
-                      data-testid="text-group-forum-name"
-                    >
-                      {groupForumCategory.icon && (
-                        <span className="mr-2">{groupForumCategory.icon}</span>
-                      )}
-                      {groupForumCategory.name}
-                    </h3>
-                    {groupForumCategory.description && (
-                      <p
-                        className="text-white/80 text-sm mt-0.5"
-                        data-testid="text-group-forum-description"
-                      >
-                        {groupForumCategory.description}
-                      </p>
-                    )}
-                  </div>
-                </div>
-              ) : (
-                <div className="space-y-1">
-                  <h3
-                    className="text-2xl font-semibold text-slate-900"
-                    data-testid="text-group-forum-name"
-                  >
-                    {groupForumCategory.icon && (
-                      <span className="mr-2">{groupForumCategory.icon}</span>
-                    )}
-                    {groupForumCategory.name}
-                  </h3>
-                  {groupForumCategory.description && (
-                    <p
-                      className="text-slate-600"
-                      data-testid="text-group-forum-description"
-                    >
-                      {groupForumCategory.description}
-                    </p>
-                  )}
-                </div>
-              )}
-
-              <div className="mt-6">
-                <ForumThreadList category={groupForumCategory} />
-              </div>
-            </CardContent>
-          </Card>
-        )}
+        <GroupForumsSection
+          group={group}
+          forums={groupForumCategories}
+          canManageForums={Boolean(isGroupAdmin || isAdmin || !isFeatureExcluded("forum.management"))}
+        />
 
         {emailGroup && (
           <Card className="mt-6" data-testid="card-group-email">

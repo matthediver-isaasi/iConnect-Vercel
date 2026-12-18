@@ -93,6 +93,14 @@ export default function ForumThreadPage() {
   const threadId = searchParams.get("threadId");
   const isNewThread = searchParams.get("newThread") === "true";
   const categoryId = searchParams.get("categoryId");
+  const returnGroupId = searchParams.get("groupId");
+  const buildForumBackUrl = (catId) => {
+    const params = new URLSearchParams();
+    if (catId) params.set("categoryId", catId);
+    if (returnGroupId) params.set("groupId", returnGroupId);
+    const qs = params.toString();
+    return createPageUrl("Forum") + (qs ? `?${qs}` : "");
+  };
 
   const [newTitle, setNewTitle] = useState("");
   const [newContent, setNewContent] = useState("");
@@ -606,7 +614,7 @@ Respond with a JSON object containing exactly two fields:
         <div className="flex items-center gap-2 flex-wrap">
           <Button
             variant="ghost"
-            onClick={() => navigate(createPageUrl("Forum") + (categoryId ? "?categoryId=" + categoryId : ""))}
+            onClick={() => navigate(buildForumBackUrl(categoryId))}
             data-testid="button-back-to-forum"
           >
             <ChevronLeft className="w-4 h-4" />
@@ -723,7 +731,7 @@ Respond with a JSON object containing exactly two fields:
       <div className="max-w-5xl mx-auto p-4 space-y-4">
         <Button
           variant="ghost"
-          onClick={() => navigate(createPageUrl("Forum"))}
+          onClick={() => navigate(buildForumBackUrl(null))}
           data-testid="button-back-to-forum"
         >
           <ChevronLeft className="w-4 h-4" />
@@ -1069,12 +1077,7 @@ Respond with a JSON object containing exactly two fields:
       <div className="flex items-center gap-2 flex-wrap">
         <Button
           variant="ghost"
-          onClick={() =>
-            navigate(
-              createPageUrl("Forum") +
-                (thread.category_id ? "?categoryId=" + thread.category_id : "")
-            )
-          }
+          onClick={() => navigate(buildForumBackUrl(thread.category_id))}
           data-testid="button-back-to-category"
         >
           <ChevronLeft className="w-4 h-4" />

@@ -73,7 +73,7 @@ export function formatForumDate(dateStr) {
  * over-fetch every thread/member or hit PostgREST's 1000-row cap. Used both on the
  * standalone Forum page and embedded inside the group forum card on MemberGroupDetail.
  */
-export default function ForumThreadList({ category }) {
+export default function ForumThreadList({ category, returnGroupId = null }) {
   const navigate = useNavigate();
   const { isFeatureExcluded } = useMemberAccess();
   const [searchQuery, setSearchQuery] = useState("");
@@ -198,7 +198,14 @@ export default function ForumThreadList({ category }) {
         </Select>
         {canCreateThread && (
           <Button
-            onClick={() => navigate(createPageUrl("ForumThread") + "?newThread=true&categoryId=" + categoryId)}
+            onClick={() =>
+              navigate(
+                createPageUrl("ForumThread") +
+                  "?newThread=true&categoryId=" +
+                  categoryId +
+                  (returnGroupId ? "&groupId=" + encodeURIComponent(returnGroupId) : "")
+              )
+            }
             data-testid="button-new-thread"
           >
             <Plus className="w-4 h-4 mr-1" />
@@ -235,7 +242,14 @@ export default function ForumThreadList({ category }) {
                   <TableRow
                     key={thread.id}
                     className="cursor-pointer hover-elevate"
-                    onClick={() => navigate(createPageUrl("ForumThread") + "?threadId=" + thread.id)}
+                    onClick={() =>
+                      navigate(
+                        createPageUrl("ForumThread") +
+                          "?threadId=" +
+                          thread.id +
+                          (returnGroupId ? "&groupId=" + encodeURIComponent(returnGroupId) : "")
+                      )
+                    }
                     data-testid={`row-thread-${thread.id}`}
                   >
                     <TableCell>

@@ -7,7 +7,7 @@ import { Badge } from "@/components/ui/badge";
 import { MessageSquare, Clock, ChevronLeft, Users, MessageCircle } from "lucide-react";
 import { createPageUrl } from "@/utils";
 import { useMemberAccess } from "@/hooks/useMemberAccess";
-import { useSearchParams } from "react-router-dom";
+import { useSearchParams, useNavigate } from "react-router-dom";
 import ForumThreadList, { formatForumDate } from "@/components/forum/ForumThreadList";
 
 const parseFocalPoint = (fp) => {
@@ -22,8 +22,10 @@ export default function ForumPage() {
   const { isFeatureExcluded, isAccessReady, memberInfo } = useMemberAccess();
   const [accessChecked, setAccessChecked] = useState(false);
   const [searchParams, setSearchParams] = useSearchParams();
+  const navigate = useNavigate();
 
   const categoryId = searchParams.get("categoryId");
+  const returnGroupId = searchParams.get("groupId");
 
   useEffect(() => {
     if (isAccessReady) {
@@ -60,10 +62,12 @@ export default function ForumPage() {
     return map;
   }, [memberGroups]);
 
-  // Map of group_id -> Set of group roles the current member holds in that group.
-  const myGroupRoles = useMemo(() => {
-    const map = new Map();
-    if (!memberInfo?.id) return map;
+  // Map of group_id -> Set of group roles the current member holds in that group,
+  // and Set of group_ids where the member is an active group admin.
+  const { myGroupRoles, myAdminGroupIds } = useMemo(() => {
+    const rolesMap = new Map();
+    const adminSet = new Set();
+    if (!memberInfo?.id) return { myGroupRoles: rolesMap, myAdminGroupIds: adminSet };
     const nowIso = new Date().toISOString();
     groupAssignments
       // Exclude expired assignments (null expires_at = never expires), matching
@@ -74,10 +78,11 @@ export default function ForumPage() {
         (!ga.expires_at || new Date(ga.expires_at).toISOString() > nowIso)
       )
       .forEach((ga) => {
-        if (!map.has(ga.group_id)) map.set(ga.group_id, new Set());
-        if (ga.group_role) map.get(ga.group_id).add(ga.group_role);
+        if (!rolesMap.has(ga.group_id)) rolesMap.set(ga.group_id, new Set());
+        if (ga.group_role) rolesMap.get(ga.group_id).add(ga.group_role);
+        if (ga.is_group_admin === true) adminSet.add(ga.group_id);
       });
-    return map;
+    return { myGroupRoles: rolesMap, myAdminGroupIds: adminSet };
   }, [groupAssignments, memberInfo?.id]);
 
   const myGroupIds = useMemo(() => new Set(myGroupRoles.keys()), [myGroupRoles]);
@@ -91,22 +96,31 @@ export default function ForumPage() {
     return map;
   }, [memberGroups]);
 
+  const isForumAdmin = !isFeatureExcluded("forum.management");
+
   const accessibleCategories = useMemo(() => {
     return categories.filter((cat) => {
       if (!cat.is_active) return false;
       if (cat.group_id) {
+        if (isForumAdmin) return true;
         if (!myGroupIds.has(cat.group_id)) return false;
-        // Optional per-group role restriction: when forum_enabled_roles is set,
-        // the member must hold one of those roles in the group. Empty list means
-        // all active group members get access.
-        const allowedRoles = groupForumRoles.get(cat.group_id) || [];
-        if (allowedRoles.length === 0) return true;
+        if (myAdminGroupIds.has(cat.group_id)) return true;
         const myRoles = myGroupRoles.get(cat.group_id) || new Set();
-        return allowedRoles.some((r) => myRoles.has(r));
+        const groupAllowed = groupForumRoles.get(cat.group_id) || [];
+        if (groupAllowed.length > 0 && !groupAllowed.some((r) => myRoles.has(r))) {
+          return false;
+        }
+        const categoryAllowed = Array.isArray(cat.allowed_group_roles)
+          ? cat.allowed_group_roles.filter(Boolean)
+          : [];
+        if (categoryAllowed.length > 0 && !categoryAllowed.some((r) => myRoles.has(r))) {
+          return false;
+        }
+        return true;
       }
       return true;
     });
-  }, [categories, myGroupIds, myGroupRoles, groupForumRoles]);
+  }, [categories, isForumAdmin, myGroupIds, myAdminGroupIds, myGroupRoles, groupForumRoles]);
 
   // Per-category thread count + latest-activity timestamp, resolved with one
   // tiny query per accessible category instead of downloading every thread to
@@ -174,17 +188,28 @@ export default function ForumPage() {
       );
     }
 
+    const handleBack = () => {
+      if (returnGroupId) {
+        navigate(`/MemberGroupDetail?id=${encodeURIComponent(returnGroupId)}`);
+      } else {
+        setSearchParams({});
+      }
+    };
+    const backLabel = returnGroupId
+      ? `Back to ${groupMap[returnGroupId] || "Group"}`
+      : "Back to Categories";
+
     if (!selectedCategory) {
       return (
         <div className="max-w-5xl mx-auto p-4 space-y-4">
           <div className="flex items-center gap-2 flex-wrap">
             <Button
               variant="ghost"
-              onClick={() => setSearchParams({})}
-              data-testid="button-back-to-categories"
+              onClick={handleBack}
+              data-testid={returnGroupId ? "button-back-to-group" : "button-back-to-categories"}
             >
               <ChevronLeft className="w-4 h-4" />
-              Back to Categories
+              {backLabel}
             </Button>
           </div>
           <Card>
@@ -202,11 +227,11 @@ export default function ForumPage() {
         <div className="flex items-center gap-2 flex-wrap">
           <Button
             variant="ghost"
-            onClick={() => setSearchParams({})}
-            data-testid="button-back-to-categories"
+            onClick={handleBack}
+            data-testid={returnGroupId ? "button-back-to-group" : "button-back-to-categories"}
           >
             <ChevronLeft className="w-4 h-4" />
-            Back to Categories
+            {backLabel}
           </Button>
         </div>
 
@@ -255,7 +280,7 @@ export default function ForumPage() {
           </div>
         )}
 
-        <ForumThreadList category={selectedCategory} />
+        <ForumThreadList category={selectedCategory} returnGroupId={returnGroupId} />
       </div>
     );
   }
