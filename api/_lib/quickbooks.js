@@ -515,11 +515,12 @@ export function buildQuickBooksSalesInvoicePayload(invoice) {
     }
     return Number(unitMicros) / Number(precision);
   };
+  const po = typeof invoice.purchaseOrderReference === 'string' ? invoice.purchaseOrderReference.trim() : '';
   return {
     CustomerRef: { value: invoice.customerId },
     CurrencyRef: { value: invoice.currency },
-    CustomerMemo: { value: invoice.customerReference || invoice.purchaseOrderReference || '' },
-    PONumber: invoice.purchaseOrderReference || undefined,
+    CustomerMemo: { value: po || 'TBC' },
+    PONumber: po || undefined,
     ...(invoice.issueDate ? { TxnDate: invoice.issueDate, DueDate: invoice.dueDate } : {}),
     GlobalTaxCalculation: 'TaxExcluded',
     Line: invoice.lines.map((line, index) => ({

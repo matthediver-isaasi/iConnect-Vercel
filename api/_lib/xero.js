@@ -440,12 +440,17 @@ export function buildXeroSalesInvoiceLine(line) {
   };
 }
 
+export function resolveSalesInvoiceReference(purchaseOrderReference) {
+  const po = typeof purchaseOrderReference === 'string' ? purchaseOrderReference.trim() : '';
+  return po || 'TBC';
+}
+
 export function buildXeroSalesInvoicePayload(invoice) {
   return { Invoices: [{
     ...(invoice.issueDate ? { Date: invoice.issueDate, DueDate: invoice.dueDate } : {}),
     Type: 'ACCREC', Contact: { ContactID: invoice.customerId },
     Status: 'AUTHORISED', CurrencyCode: invoice.currency,
-    Reference: [invoice.purchaseOrderReference, invoice.customerReference].filter(Boolean).join(' / ') || undefined,
+    Reference: resolveSalesInvoiceReference(invoice.purchaseOrderReference),
     LineAmountTypes: 'Exclusive',
     LineItems: invoice.lines.map(buildXeroSalesInvoiceLine),
   }] };

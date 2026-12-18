@@ -78,7 +78,7 @@ test('early manual retry and disabled automation cannot enqueue or touch provide
   assert.deepEqual(db.calls, []);
 });
 test('dispatch freezes actual issue date, independent due date and per-group identity before provider work', async () => {
-  const db = dbFor({ sales_invoice_schedule: schedule, sales_quote_version: {
+  const db = dbFor({ tenant: { slug: 'test-tenant' }, sales_invoice_schedule: schedule, sales_quote_version: {
     id: 'version', status: 'accepted', billing_schedule: {}, organisation_snapshot: { id: 'org', name: 'Organisation' },
   } }, async (name, args) => ({ data: name === 'claim_sales_schedule_dispatch'
     ? true : { ...schedule, status: 'queued', command: args.p_snapshot } }));
@@ -114,6 +114,7 @@ const invoicePayload = provider => ({ customerId: 'customer', currency: 'GBP',
     taxRateBps: 2000, taxCode: provider === 'xero' ? 'OUTPUT2' : 'tax', accountCode: '200', itemId: 'item' }] });
 test('explicit audited customer resolution is revalidated against provider candidates without rewriting accepted economics', async () => {
   const db = dbFor({
+    tenant: { slug: 'test-tenant' },
     sales_invoice_schedule: { customer_resolution: { providerCustomerId: 'chosen' } },
     sales_accounting_customer_mapping: { provider_customer_id: 'chosen' },
   }, async name => ({ data: name === 'claim_sales_accounting_customer_mapping'

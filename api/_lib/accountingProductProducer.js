@@ -13,7 +13,7 @@ export function productAccountingQueueEnabled(sourceType) {
 
 // Pure preparation only. Both builders enforce representability of accepted
 // line economics; replay never loads current products, tax mappings or prices.
-export function prepareSalesAccountingEnvelope({ provider, payload, environment }) {
+export function prepareSalesAccountingEnvelope({ provider, payload, environment, recoveryUrl }) {
   const body = provider === 'xero'
     ? buildXeroSalesInvoicePayload(payload).Invoices[0]
     : provider === 'quickbooks' ? buildQuickBooksSalesInvoicePayload(payload) : null;
@@ -31,6 +31,7 @@ export function prepareSalesAccountingEnvelope({ provider, payload, environment 
   };
   return prepareAccountingRequestEnvelope({
     provider, operationKey: payload.idempotencyKey, payload: body, environment,
+    ...(provider === 'xero' && recoveryUrl ? { recoveryUrl } : {}),
     expected: { contactId: payload.customerId, currency: payload.currency,
       totalMinor: payload.grossMinor, fields },
   });

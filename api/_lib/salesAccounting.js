@@ -13,6 +13,7 @@ import {
   resumeAccountingSource, resolveAccountingQueueBinding, submitPreparedAccountingRequest, submitUnpreparedAccountingRequest,
 } from './accountingQueueIntegration.js';
 import { preparationTokenDependencies } from './accountingSourcePreparation.js';
+import { membershipInvoiceRecoveryUrl } from './membershipInvoiceRecoveryUrl.js';
 
 export function buildSalesProviderIdempotencyKey(tenantId, saleId, provider) {
   const digest = createHash('sha256').update(`${tenantId}:${saleId}:${provider}`).digest('hex');
@@ -430,12 +431,30 @@ export async function buildInvoice(db, tenantId, sale, version, lines, providerN
     return normalizeMembershipProjectCode(line.catalogue_snapshot?.code);
   };
   const { issueDate, dueDate } = resolveSalesInvoiceDates(version);
+  let purchaseOrderReference = typeof version.purchase_order_reference === 'string'
+    ? version.purchase_order_reference.trim()
+    : '';
+  if (!purchaseOrderReference && version.id) {
+    try {
+      const { data: decision } = await db.from('sales_quote_customer_decision')
+        .select('purchase_order_reference')
+        .eq('tenant_id', tenantId)
+        .eq('quote_version_id', version.id)
+        .eq('decision', 'accepted')
+        .maybeSingle();
+      if (typeof decision?.purchase_order_reference === 'string' && decision.purchase_order_reference.trim()) {
+        purchaseOrderReference = decision.purchase_order_reference.trim();
+      }
+    } catch {
+      // Optional fallback for older schemas or focused unit-test DB stubs.
+    }
+  }
   return {
     customerId, currency: version.currency,
     issueDate, dueDate,
     netMinor: Number(version.net_minor), taxMinor: Number(version.tax_minor),
     grossMinor: Number(version.gross_minor),
-    purchaseOrderReference: version.purchase_order_reference,
+    purchaseOrderReference: purchaseOrderReference || null,
     customerReference: version.customer_reference,
     idempotencyKey: null,
     lines: validatedLines.map((line) => {
@@ -495,8 +514,13 @@ export async function prepareQueuedSalesRequest({ row, db, transport }, dependen
     if (error.code === 'ACCOUNTING_CUSTOMER_IN_PROGRESS') error.retry = true;
     throw error;
   }
+  const recoveryUrl = row.provider === 'xero'
+    ? (frozen.recoveryUrl || await (dependencies.resolveRecoveryUrl || membershipInvoiceRecoveryUrl)(db, row.tenant_id))
+    : undefined;
   snapshot.invoice = { envelope: prepareSalesAccountingEnvelope({
-    provider: row.provider, environment: snapshot.environment, payload: { ...frozen.payload, customerId },
+    provider: row.provider, environment: snapshot.environment,
+    payload: { ...frozen.payload, customerId },
+    recoveryUrl,
   }) };
   delete snapshot.preparation;
   return snapshot;
@@ -575,10 +599,13 @@ export async function createSalesInvoice(db, tenantId, actor, saleId, command = 
       // never the provider. Freeze them before the first customer lookup.
       const payload = await buildInvoice(db, tenantId, sale, version, lines || [], provider.name, null);
       payload.idempotencyKey = claim.providerIdempotencyKey;
+      const recoveryUrl = provider.name === 'xero'
+        ? await (dependencies.resolveRecoveryUrl || membershipInvoiceRecoveryUrl)(db, tenantId)
+        : null;
       const result = await (queue.submitUnprepared || submitUnpreparedAccountingRequest)({
         db, tenantId, provider: provider.name, connectionId: binding.connectionId, companyId: binding.companyId,
         sourceType, sourceId: sale.id, snapshot: { version: 1, preparation: true, environment: binding.environment,
-          invoice: { customer, payload, command: {
+          invoice: { customer, payload, ...(recoveryUrl ? { recoveryUrl } : {}), command: {
             providerCustomerId: command.providerCustomerId || null, confirmCustomerMatch: command.confirmCustomerMatch === true,
           } },
           payment: null, linkage: { saleId: sale.id, quoteVersionId: version.id, attemptId: attempt.id, actorId: actor.actorId },

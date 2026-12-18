@@ -4,6 +4,7 @@ import { SalesHttpError } from './salesAccess.js';
 import { buildInvoice, customerFrom, buildSalesProviderIdempotencyKey, mapSalesInvoiceLink } from './salesAccounting.js';
 import { productAccountingQueueEnabled, prepareSalesAccountingEnvelope } from './accountingProductProducer.js';
 import { resolveAccountingQueueBinding } from './accountingQueueIntegration.js';
+import { membershipInvoiceRecoveryUrl } from './membershipInvoiceRecoveryUrl.js';
 import { getActiveAccountingProvider, getAccountingProviderByName } from './accountingProvider.js';
 import { sendTenantEmail } from './tenantEmailService.js';
 import { checkSalesAutomaticDelivery } from './salesCommunicationPolicy.js';
@@ -137,15 +138,18 @@ export async function dispatchSalesSchedule(db, tenantId, scheduleId, command = 
     payload.issueDate = issueDate;
     payload.dueDate = scheduleDueDate(issueDate, frozen.paymentTerms?.days);
     payload.idempotencyKey = buildSalesProviderIdempotencyKey(tenantId, schedule.id, provider);
+    const recoveryUrl = provider === 'xero'
+      ? await (dependencies.resolveRecoveryUrl || membershipInvoiceRecoveryUrl)(db, tenantId)
+      : null;
     // Validate provider representation locally before enqueue/contact creation.
     (dependencies.prepareEnvelope || prepareSalesAccountingEnvelope)({ provider, environment: binding.environment,
-      payload: { ...payload, customerId: 'preflight' } });
+      payload: { ...payload, customerId: 'preflight' }, ...(recoveryUrl ? { recoveryUrl } : {}) });
     return await result(db.rpc('enqueue_sales_invoice_schedule', {
       p_tenant: tenantId, p_schedule: scheduleId, p_provider: provider,
       p_connection: binding.connectionId, p_company: binding.companyId,
       p_claim: claimToken,
       p_snapshot: { version: 1, preparation: true, environment: binding.environment, payment: null,
-        invoice: { customer: customerFrom(version), payload, command: {
+        invoice: { customer: customerFrom(version), payload, ...(recoveryUrl ? { recoveryUrl } : {}), command: {
           providerCustomerId: command.providerCustomerId || null, confirmCustomerMatch: command.confirmCustomerMatch === true,
         } },
         linkage: { scheduleId, saleId: schedule.sale_id, quoteVersionId: version.id,

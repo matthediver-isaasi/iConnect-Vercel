@@ -147,6 +147,7 @@ for (const providerName of ['xero', 'quickbooks']) {
     const line = { description: 'Accepted item', quantity: '2', quoted_unit_price_minor: 500,
       discount_bps: 0, tax_rate_bps: 2000, net_minor: 1000, tax_minor: 200, gross_minor: 1200 };
     const records = {
+      tenant: { slug: 'test-tenant' },
       sales_commercial_sale: { id: 'sale', quote_version_id: 'version' },
       sales_quote_version: version, sales_quote_line: [line],
       sales_accounting_tax_mapping: [{ tax_rate_bps: 2000, provider_tax_code: 'TAX' }],
@@ -189,6 +190,33 @@ for (const providerName of ['xero', 'quickbooks']) {
     assert.equal(submitted.snapshot.invoice.payload.grossMinor, 1200);
     assert.deepEqual(submitted.snapshot.linkage, { saleId: 'sale', quoteVersionId: 'version', attemptId: 'attempt', actorId: 'actor' });
     assert.equal(submitted.snapshot.payment, null);
+    if (providerName === 'xero') {
+      assert.match(submitted.snapshot.invoice.recoveryUrl, /\/portal$/);
+    }
     assert.equal(writes.length, 0, 'accepted claim must not be failed or source deleted');
   });
 }
+
+test('Xero sales envelope uses TBC when no PO reference is supplied and stores aq marker in Url, not Reference', () => {
+  const noPo = { ...invoice(), purchaseOrderReference: null, customerReference: 'INTERNAL-REF' };
+  const envNoPo = prepareSalesAccountingEnvelope({
+    provider: 'xero',
+    payload: noPo,
+    recoveryUrl: 'https://agcas.iconn.app/portal',
+  });
+  assert.equal(envNoPo.payload.Reference, 'TBC');
+  assert.equal(envNoPo.expected.fields.Reference, 'TBC');
+  assert.equal(envNoPo.markerField, 'Url');
+  assert.equal(new URL(envNoPo.payload.Url).searchParams.get('accountingRequest'), envNoPo.marker);
+
+  const withPo = { ...invoice(), purchaseOrderReference: '  PO-9988  ', customerReference: 'INTERNAL-REF' };
+  const envWithPo = prepareSalesAccountingEnvelope({
+    provider: 'xero',
+    payload: withPo,
+    recoveryUrl: 'https://agcas.iconn.app/portal',
+  });
+  assert.equal(envWithPo.payload.Reference, 'PO-9988');
+  assert.equal(envWithPo.expected.fields.Reference, 'PO-9988');
+  assert.equal(envWithPo.markerField, 'Url');
+  assert.equal(new URL(envWithPo.payload.Url).searchParams.get('accountingRequest'), envWithPo.marker);
+});
