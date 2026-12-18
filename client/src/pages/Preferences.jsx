@@ -67,6 +67,7 @@ import { sanitizeRichText } from "@/components/canvas/blocks/sanitize";
 import { mergeLibraryBadges } from "@/lib/aboutMeBadges";
 import BadgeEventDetails, { formatBadgeEventDate } from "@/components/BadgeEventDetails";
 import { confirmedProfilePatch, profileQueryKey, synchronizeProfile } from "@/lib/profileSynchronization";
+import MemberHandleEditor from "@/components/MemberHandleEditor";
 import { communicationPreferencesKey, invalidateJobAlertPreferences } from "@/lib/jobAlerts.mjs";
 import { useCanvasMembershipSummary } from "@/hooks/useCanvasMembershipSummary";
 import { currentPersonalMembershipExpiry } from "@/lib/aboutMeMembership";
@@ -1742,6 +1743,22 @@ export default function PreferencesPage() {
                   </div>
                 </div>
               )}
+
+              <MemberHandleEditor
+                currentHandle={memberRecord?.handle ?? sessionMember?.handle ?? ""}
+                onHandleUpdated={async (nextHandle) => {
+                  const memberId = memberRecord?.id || sessionMember?.id;
+                  if (!memberId) return;
+                  await synchronizeProfile({
+                    queryClient,
+                    memberId,
+                    patch: { handle: nextHandle },
+                    sessionMember,
+                    setSessionMember,
+                    storage: localStorage,
+                  });
+                }}
+              />
 
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 {isFieldVisible('first_name') && (

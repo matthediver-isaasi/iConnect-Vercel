@@ -3,7 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { base44 } from "@/api/base44Client";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
-import { ClipboardList, Calendar, UserCheck, UserPlus, UserMinus, GraduationCap, Award, ClipboardCheck, FileText } from "lucide-react";
+import { ClipboardList, Calendar, UserCheck, UserPlus, UserMinus, GraduationCap, Award, ClipboardCheck, FileText, AtSign } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { format } from "date-fns";
 import { useDateFormat } from "@/hooks/useDateFormat";
@@ -251,6 +251,25 @@ function MemberActivityTimelineContent({
     }
   });
 
+  const { data: profileActivity = [] } = useQuery({
+    queryKey: ['member-detail-profile-activity', id, tenantId],
+    enabled: queriesEnabled,
+    queryFn: async () => {
+      try {
+        const headers = tenantId ? { 'X-Tenant-Id': tenantId } : undefined;
+        const response = await request(`/api/members/${encodeURIComponent(id)}/activity`, {
+          credentials: 'include',
+          ...(headers ? { headers } : {}),
+        });
+        if (!response?.ok) return [];
+        const payload = await response.json();
+        return Array.isArray(payload?.activities) ? payload.activities : [];
+      } catch {
+        return [];
+      }
+    }
+  });
+
   const unifiedBookings = useMemo(() => {
     const buildAttendeeName = (b) => {
       const first = (b?.attendee_first_name || '').trim();
@@ -361,11 +380,21 @@ function MemberActivityTimelineContent({
       scorePercent: ev.score_percent ?? null,
     }));
 
+    const profileActivityItems = (profileActivity || []).map(ev => ({
+      key: `profile-activity-${ev.id}`,
+      id: ev.id,
+      source: 'profile_activity',
+      action: ev.action,
+      previousValue: ev.previous_value || null,
+      newValue: ev.new_value || null,
+      date: ev.created_at || null,
+    }));
+
     return mergeHistoricalInvoiceActivity(
-      [...simpleItems, ...complexItems, ...groupItems, ...simpleCheckinItems, ...complexCheckinItems, ...learningItems],
+      [...simpleItems, ...complexItems, ...groupItems, ...simpleCheckinItems, ...complexCheckinItems, ...learningItems, ...profileActivityItems],
       invoices.data?.records || [],
     );
-  }, [memberBookings, complexBookings, events, complexEvents, id, memberEmailLower, groupActivityEvents, complexCheckins, checkinSessions, learningActivity, invoices.data]);
+  }, [memberBookings, complexBookings, events, complexEvents, id, memberEmailLower, groupActivityEvents, complexCheckins, checkinSessions, learningActivity, profileActivity, invoices.data]);
 
   const anyBookingsLoading = bookingsLoading || complexBookingsLoading || groupActivityLoading || complexCheckinsLoading
     || eventsLoading || complexEventsLoading || sessionsLoading || invoices.isLoading;
@@ -408,6 +437,44 @@ function MemberActivityTimelineContent({
                   tenantId={tenantId}
                   request={request}
                 />;
+              }
+              if (item.source === 'profile_activity') {
+                return (
+                  <div
+                    key={item.key}
+                    className="flex items-start justify-between gap-3 p-3 bg-slate-50 rounded-lg"
+                    data-testid={`row-profile-activity-${item.id}`}
+                  >
+                    <div className="flex items-start gap-3 min-w-0 flex-1">
+                      <div className="w-10 h-10 rounded-lg bg-purple-100 flex items-center justify-center shrink-0">
+                        <AtSign className="w-5 h-5 text-purple-600" />
+                      </div>
+                      <div className="min-w-0 flex-1 space-y-0.5">
+                        <p className="font-medium text-sm" data-testid={`text-profile-activity-label-${item.id}`}>
+                          {item.action === 'handle_changed' ? (
+                            item.previousValue ? (
+                              <>Changed handle from <span className="font-semibold">@{item.previousValue}</span> to <span className="font-semibold">@{item.newValue}</span></>
+                            ) : (
+                              <>Set handle to <span className="font-semibold">@{item.newValue}</span></>
+                            )
+                          ) : (
+                            <>Updated profile</>
+                          )}
+                        </p>
+                        <p className="text-xs text-slate-500" data-testid={`text-profile-activity-date-${item.id}`}>
+                          {item.date && !isNaN(new Date(item.date).getTime())
+                            ? `${formatDate(item.date)} · ${format(new Date(item.date), 'HH:mm')}`
+                            : '—'}
+                        </p>
+                      </div>
+                    </div>
+                    <div className="shrink-0">
+                      <Badge variant="outline" data-testid={`badge-profile-activity-${item.id}`}>
+                        Handle
+                      </Badge>
+                    </div>
+                  </div>
+                );
               }
               if (item.source === 'group_activity') {
                 const isJoined = item.action === 'joined';

@@ -2,25 +2,29 @@
 // Source directory: api/_routes/members/
 import { createDomainRouter, matchRouteTable, resolveDomainSegments } from '../_lib/domainRouter.js';
 import h0 from '../_routes/members/by-ids.js';
-import h1 from '../_routes/members/me/speaker-awards.js';
-import h2 from '../_routes/members/search.js';
-import h3 from '../_routes/members/[memberId]/categories.js';
-import h4 from '../_routes/members/[memberId]/cpd-certificate.js';
-import h5 from '../_routes/members/[memberId]/cpd-points.js';
-import h6 from '../_routes/members/[memberId]/learning.js';
-import h7 from '../_routes/members/[memberId]/speaker-awards.js';
-import h8 from '../_routes/members/[memberId]/speaker-certificate.js';
+import h1 from '../_routes/members/me/handle.js';
+import h2 from '../_routes/members/me/speaker-awards.js';
+import h3 from '../_routes/members/search.js';
+import h4 from '../_routes/members/[memberId]/activity.js';
+import h5 from '../_routes/members/[memberId]/categories.js';
+import h6 from '../_routes/members/[memberId]/cpd-certificate.js';
+import h7 from '../_routes/members/[memberId]/cpd-points.js';
+import h8 from '../_routes/members/[memberId]/learning.js';
+import h9 from '../_routes/members/[memberId]/speaker-awards.js';
+import h10 from '../_routes/members/[memberId]/speaker-certificate.js';
 
 export const routes = [
   { pattern: [{"static":"by-ids"}], handler: h0 },
-  { pattern: [{"static":"me"},{"static":"speaker-awards"}], handler: h1 },
-  { pattern: [{"static":"search"}], handler: h2 },
-  { pattern: [{"param":"memberId"},{"static":"categories"}], handler: h3 },
-  { pattern: [{"param":"memberId"},{"static":"cpd-certificate"}], handler: h4 },
-  { pattern: [{"param":"memberId"},{"static":"cpd-points"}], handler: h5 },
-  { pattern: [{"param":"memberId"},{"static":"learning"}], handler: h6 },
-  { pattern: [{"param":"memberId"},{"static":"speaker-awards"}], handler: h7 },
-  { pattern: [{"param":"memberId"},{"static":"speaker-certificate"}], handler: h8 },
+  { pattern: [{"static":"me"},{"static":"handle"}], handler: h1 },
+  { pattern: [{"static":"me"},{"static":"speaker-awards"}], handler: h2 },
+  { pattern: [{"static":"search"}], handler: h3 },
+  { pattern: [{"param":"memberId"},{"static":"activity"}], handler: h4 },
+  { pattern: [{"param":"memberId"},{"static":"categories"}], handler: h5 },
+  { pattern: [{"param":"memberId"},{"static":"cpd-certificate"}], handler: h6 },
+  { pattern: [{"param":"memberId"},{"static":"cpd-points"}], handler: h7 },
+  { pattern: [{"param":"memberId"},{"static":"learning"}], handler: h8 },
+  { pattern: [{"param":"memberId"},{"static":"speaker-awards"}], handler: h9 },
+  { pattern: [{"param":"memberId"},{"static":"speaker-certificate"}], handler: h10 },
 ];
 
 export function matchRoute(segments) {

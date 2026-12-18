@@ -298,7 +298,7 @@ export default function MemberHandleManagementPage() {
                   <li>Handles are generated from first and last names (e.g., "john-doe")</li>
                   <li>If a handle already exists, a number is appended (e.g., "john-doe-1")</li>
                   <li>Handles must be 3-30 characters, lowercase, and URL-friendly</li>
-                  <li>Once set, handles cannot be changed by the member</li>
+                  <li>Members can also update their own handle from About Me</li>
                   <li>Members who already have handles will be skipped</li>
                 </ul>
               </div>
