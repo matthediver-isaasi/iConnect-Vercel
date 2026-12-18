@@ -2,7 +2,7 @@
 // 2026-10-20 (lvmzliemqnieeoruhkik). This is the directory dependency subset,
 // not columns inferred from fixture rows or the implementation's SELECT strings.
 export const directorySchema = {
-  organization: 'id tenant_id name logo_url description website_url phone organization_group_id',
+  organization: 'id tenant_id name directory_name logo_url description website_url phone organization_group_id',
   organization_group: 'id tenant_id name',
   member: 'id tenant_id email first_name last_name handle job_title profile_photo_url organization_id organization_group_id role_id login_enabled show_in_directory linkedin_url membership_paused',
   dynamic_directory: 'id tenant_id name slug entity_type filter_field_id filter_value filter_expression is_active allowed_role_ids back_field_order show_members_on_card_back core_field_visibility custom_fields_label selected_filter_fields',

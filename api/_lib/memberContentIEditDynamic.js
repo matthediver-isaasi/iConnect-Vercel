@@ -5,6 +5,7 @@
 import { isPublicLibraryResource } from './publicResourceProjection.js';
 import { computeHiddenSubcategories, isResourceHiddenByCategories } from './resourceCategoryAccess.js';
 import { isPublicSimpleEventStatus } from '../../shared/eventTiming.js';
+import { organizationDisplayName } from '../../shared/organizationDisplayName.js';
 import { isChunkVisibleToMember } from './memberContentVisibility.js';
 import { evaluateGalleryAccessPolicy } from './galleryAccessPolicy.js';
 import { normalizeFormAccessPolicy, resolveFormAccess } from './formAccessPolicy.js';
@@ -466,7 +467,7 @@ export async function resolveIEditDynamic({
     const titleVisible = c.showTitle !== false && settings.org_directory_show_title !== 'false' && !tooltip;
     const logoVisible = c.showLogo !== false;
     if (titleVisible || logoVisible) {
-      let organizations = (await read('organization', 'name,logo_url', {}, [['name', true]])).filter(o => !excluded.includes(o.id));
+      let organizations = (await read('organization', 'name,directory_name,logo_url', {}, [['name', true]])).filter(o => !excluded.includes(o.id));
       const fields = statuses.length || types.length ? await read('preference_field',
         'name,entity_scope,is_active', { entity_scope: 'organization', is_active: true,
           name: ['application_status', 'org_type', 'organisation_type', 'organization_type'] }) : [];
@@ -489,12 +490,12 @@ export async function resolveIEditDynamic({
         organizations = organizations.filter(o => eligible.has(o.id));
         // Values are authorization-only; neither provenance nor text carries them.
       }
-      organizations.sort((a, b) => (a.name || '').toLowerCase().localeCompare((b.name || '').toLowerCase()));
+      organizations.sort((a, b) => organizationDisplayName(a).toLowerCase().localeCompare(organizationDisplayName(b).toLowerCase()));
       // The renderer always slices, even when pagination controls are disabled.
       if (c.showPagination === false) organizations = organizations.slice(0,
         (parseInt(c.columns, 10) || 3) * (parseInt(c.rowsPerPage, 10) || 4));
       for (const org of organizations) {
-        if (titleVisible || (logoVisible && (tooltip || org.logo_url))) source('organization', org, [org.name], parents);
+        if (titleVisible || (logoVisible && (tooltip || org.logo_url))) source('organization', org, [organizationDisplayName(org)], parents);
       }
     }
     note('published_directory_projection', 'Only public configured organisation names, exclusion/status/type filters and alphabetical order; columns × rowsPerPage controls paging. showDomains is stored but never rendered by this iEdit component; no description/contact/custom-field details render. Paginated navigation included when enabled.');

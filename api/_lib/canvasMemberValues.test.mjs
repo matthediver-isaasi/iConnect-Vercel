@@ -29,7 +29,7 @@ test('session member projection uses only the same-tenant linked organisation an
     },
   });
   assert.deepEqual(db.calls, [
-    ['from', 'organization'], ['select', 'id, tenant_id, name'],
+    ['from', 'organization'], ['select', 'id, tenant_id, name, directory_name'],
     ['eq', 'id', 'org-a'], ['eq', 'tenant_id', 'tenant-a'],
   ]);
 });

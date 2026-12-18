@@ -1,6 +1,7 @@
 import { CSV_BOM, CSV_ROW_SEPARATOR, escapeCsvCell } from './csvCell.js';
 import { normalizeOrganizationPreferenceValues } from './organizationEligibility.js';
 import { COUNTRIES, resolveCountryToIso2 } from '../../shared/countries.js';
+import { organizationDisplayName } from '../../shared/organizationDisplayName.js';
 
 function scalarValues(raw) {
   return normalizeOrganizationPreferenceValues(raw) || [];
@@ -141,7 +142,7 @@ export function projectOrganisationDirectoryCsv({
   // directory metadata but are not rendered on this card, so are not exported.
   const columns = [
     ...(includeLogo ? [{ label: 'Logo', value: (organization) => safeLogoValue(organization.logo_url) }] : []),
-    ...(includeOrganisation ? [{ label: 'Organisation', value: (organization) => String(organization.name || '') }] : []),
+    ...(includeOrganisation ? [{ label: 'Organisation', value: (organization) => String(organizationDisplayName(organization) || '') }] : []),
     ...exportFields.map((field) => ({
       label: field.key === 'org_member_count' ? 'Number of members' : field.label,
       value: (organization, row) => {

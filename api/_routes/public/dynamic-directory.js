@@ -1,4 +1,5 @@
 import { createClient } from '@supabase/supabase-js';
+import { organizationDisplayName } from '../../../shared/organizationDisplayName.js';
 import { lifecycleVisibilityInstalled } from '../../_lib/memberLifecycleVisibility.js';
 import { fetchDirectoryVisitorFields, parseVisitorFilters, validateVisitorFilters } from '../../_lib/directoryVisitorFilters.js';
 import { renderSecureDirectoryCarousel } from '../../_lib/secureDirectoryCarousel.js';
@@ -55,7 +56,7 @@ const CAROUSEL_ELIGIBILITY_FIELD_NAMES = [
   'organization_type',
 ];
 
-const CAROUSEL_ORGANIZATION_SELECT = 'id, name, logo_url';
+const CAROUSEL_ORGANIZATION_SELECT = 'id, name, directory_name, logo_url';
 
 // Public shape of the directory row returned to embeds.
 export function buildPublicDirectoryPayload(directory) {
@@ -1048,7 +1049,7 @@ async function fetchCarouselOrganizations({
     }
     organizations.push(...batch.map((organization) => ({
       id: organization.id,
-      name: organization.name,
+      name: organizationDisplayName(organization),
       logo_url: organization.logo_url,
     })));
     if (organizations.length > MAX_CAROUSEL_CANDIDATES) {
@@ -1162,9 +1163,9 @@ async function renderMembers({ supabase, tenantId, directory, pageNum, pageSize,
   if (orgIds.length > 0) {
     const { data: orgRows } = await supabase
       .from('organization')
-      .select('id, name')
+      .select('id, name, directory_name')
       .in('id', orgIds);
-    for (const o of orgRows || []) orgNameById[o.id] = o.name;
+    for (const o of orgRows || []) orgNameById[o.id] = organizationDisplayName(o);
   }
 
   // Custom-field values for the directory-visible fields on this page's members.
@@ -1227,12 +1228,12 @@ async function renderOrganizations({ supabase, tenantId, directory, pageNum, pag
   }
   let q = supabase
     .from('organization')
-    .select('id, name, logo_url, description, website_url, phone', { count: 'exact' })
+    .select('id, name, directory_name, logo_url, description, website_url, phone', { count: 'exact' })
     .eq('tenant_id', tenantId);
   if (orgIds) q = q.in('id', orgIds);
   if (search) {
     const p = `%${search}%`;
-    q = q.or(`name.ilike.${p}`);
+    q = q.or(`directory_name.ilike.${p},name.ilike.${p}`);
   }
   q = sort === 'name-desc' ? q.order('name', { ascending: false }) : q.order('name', { ascending: true });
   const { data, error, count } = await q.range(offset, offset + pageSize - 1);
@@ -1242,7 +1243,7 @@ async function renderOrganizations({ supabase, tenantId, directory, pageNum, pag
   }
   const records = (data || []).map((o) => ({
     id: o.id,
-    name: o.name,
+    name: organizationDisplayName(o),
     // No public location columns exist; invoicing addresses are not substitutes.
     subtitle: null,
     image_url: o.logo_url || null,

@@ -18,6 +18,7 @@ const DEFAULT_LAYOUT = {
       columns: 1,
       fields: [
         { id: 'core:name', type: 'core', fieldKey: 'name', columnIndex: 0 },
+        { id: 'core:directory_name', type: 'core', fieldKey: 'directory_name', columnIndex: 0 },
         { id: 'core:organization_group_id', type: 'core', fieldKey: 'organization_group_id', columnIndex: 0 },
         { id: 'core:description', type: 'core', fieldKey: 'description', columnIndex: 0 }
       ]
@@ -64,6 +65,7 @@ function migrateLayoutWithColumnIndex(layout) {
 export const CORE_FIELDS = [
   ...INVOICING_CORE_FIELDS,
   { id: 'core:name', fieldKey: 'name', label: 'Organisation Name', type: 'text' },
+  { id: 'core:directory_name', fieldKey: 'directory_name', label: 'Directory Name', type: 'text' },
   { id: 'core:organization_group_id', fieldKey: 'organization_group_id', label: 'Organisation Group', type: 'select' },
   { id: 'core:description', fieldKey: 'description', label: 'Description', type: 'textarea' },
   { id: 'core:email', fieldKey: 'email', label: 'Email', type: 'email' },

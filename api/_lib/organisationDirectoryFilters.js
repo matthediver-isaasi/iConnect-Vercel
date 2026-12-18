@@ -25,6 +25,7 @@ import {
   countOrganisationDirectoryCsvRows,
   projectOrganisationDirectoryCsv,
 } from './organisationDirectoryCsv.js';
+import { organizationDisplayName } from '../../shared/organizationDisplayName.js';
 import {
   resolveOrganisationDirectoryMemberCounts,
 } from './organisationDirectoryMemberCounts.js';
@@ -599,7 +600,7 @@ async function loadOrganizations(db, tenantId) {
     // This is the complete core projection available to the authenticated
     // standalone directory contract. Eligibility is applied before any row is
     // returned; callers must not supplement it with unrestricted entity reads.
-    .select('id, name, logo_url, invoicing_address, website_url, phone, description')
+    .select('id, name, directory_name, logo_url, invoicing_address, website_url, phone, description')
     .eq('tenant_id', tenantId).order('id', { ascending: true }),
   'Organisation inventory exceeds the supported size');
 }
@@ -1018,11 +1019,11 @@ export function createOrganisationDirectoryFilters({ db, context, isAdmin = fals
         canonicalSourceValues(preferences.get(`${organizationId}:${fieldId}`) || [], 'list'));
       if (search) {
         organizations = organizations.filter((organization) =>
-          [organization.name, ...(showDomains ? domainsFor(organization.id) : [])].some((value) =>
+          [organizationDisplayName(organization), ...(showDomains ? domainsFor(organization.id) : [])].some((value) =>
             String(value || '').toLocaleLowerCase().includes(search)));
       }
       organizations.sort((left, right) => {
-        const compared = String(left.name || '').localeCompare(String(right.name || ''), undefined, {
+        const compared = String(organizationDisplayName(left) || '').localeCompare(String(organizationDisplayName(right) || ''), undefined, {
           sensitivity: 'base',
         }) || String(left.id).localeCompare(String(right.id));
         return request.sort === 'asc' ? compared : -compared;
@@ -1033,7 +1034,7 @@ export function createOrganisationDirectoryFilters({ db, context, isAdmin = fals
       return {
         organizations: organizations.slice(start, start + request.pageSize).map((organization) => ({
           id: organization.id,
-          name: organization.name,
+          name: organizationDisplayName(organization),
           ...projectOrganisationCoreValues(organization, inventory.settingMap.get(ORG_CORE_PUBLICATION_SETTING)),
           ...(showLogo ? { logo_url: organization.logo_url } : {}),
           ...(showDomains ? { domain: domainsFor(organization.id)[0] || null } : {}),

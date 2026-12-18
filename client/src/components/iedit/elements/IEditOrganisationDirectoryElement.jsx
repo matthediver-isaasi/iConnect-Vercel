@@ -16,6 +16,7 @@ import 'react-quill/dist/quill.snow.css';
 import DOMPurify from 'dompurify';
 import { isDeletedMember } from "@/utils";
 import { buildOrganisationDirectoryMembersUrl } from "@/lib/organisationDirectoryMemberContext";
+import { organizationDisplayName } from "../../../../../shared/organizationDisplayName.js";
 
 const directoryQuillModules = {
   toolbar: [
@@ -826,14 +827,14 @@ export function IEditOrganisationDirectoryElementRenderer({ content, settings })
     if (searchQuery) {
       const searchLower = searchQuery.toLowerCase();
       filtered = filtered.filter((org) =>
-        org.name?.toLowerCase().includes(searchLower) ||
+        organizationDisplayName(org).toLowerCase().includes(searchLower) ||
         org.domain?.toLowerCase().includes(searchLower)
       );
     }
     
     filtered.sort((a, b) => {
-      const nameA = (a.name || '').toLowerCase();
-      const nameB = (b.name || '').toLowerCase();
+      const nameA = organizationDisplayName(a).toLowerCase();
+      const nameB = organizationDisplayName(b).toLowerCase();
       if (sortOrder === 'asc') {
         return nameA.localeCompare(nameB);
       } else {
@@ -992,7 +993,7 @@ export function IEditOrganisationDirectoryElementRenderer({ content, settings })
                           {org.logo_url ? (
                             <img
                               src={org.logo_url}
-                              alt={org.name}
+                              alt={organizationDisplayName(org)}
                               className={`w-full h-full object-contain transition-all duration-300 ${effectiveShowNameTooltip ? 'group-hover:opacity-20' : ''}`}
                             />
                           ) : (
@@ -1001,14 +1002,14 @@ export function IEditOrganisationDirectoryElementRenderer({ content, settings })
                           {effectiveShowNameTooltip && (
                             <div className="absolute inset-0 flex items-center justify-center p-3 opacity-0 group-hover:opacity-100 transition-opacity duration-300">
                               <span className="text-lg font-bold text-slate-800 text-center leading-tight line-clamp-4">
-                                {org.name}
+                                {organizationDisplayName(org)}
                               </span>
                             </div>
                           )}
                         </div>
                       )}
                       {effectiveShowTitle && !effectiveShowNameTooltip && (
-                        <CardTitle className="text-base line-clamp-2 w-full">{org.name}</CardTitle>
+                        <CardTitle className="text-base line-clamp-2 w-full">{organizationDisplayName(org)}</CardTitle>
                       )}
                     </CardHeader>
                     <CardContent className="space-y-3">

@@ -27,10 +27,10 @@ export default async function handler(req, res) {
   }
 
   try {
-    // Get the member's organization_id
+    // Get the member's organization_id and role_id
     const { data: member, error: memberError } = await supabase
       .from('member')
-      .select('organization_id')
+      .select('organization_id, role_id')
       .eq('id', sessionMember.id)
       .single();
 
@@ -45,7 +45,8 @@ export default async function handler(req, res) {
       return res.status(403).json({ error: 'Organization invoicing address changes require administrator access' });
     }
 
-    // Fields that members can update on their own organization (name excluded)
+    // Fields that members can update on their own organization (name excluded).
+    // directory_name is gated on the role having read_write access to the core `name` field.
     const allowedFields = [
       'description', 'website_url', 'logo_url',
       'phone', 'invoicing_email', 'invoicing_address'
@@ -56,6 +57,31 @@ export default async function handler(req, res) {
       if (rawUpdates[field] !== undefined) {
         updates[field] = rawUpdates[field];
       }
+    }
+
+    if (rawUpdates?.directory_name !== undefined) {
+      const roleId = member.role_id || sessionMember.role_id || null;
+      let namePermission = 'read_write';
+      if (roleId) {
+        const { data: permRow, error: permError } = await supabase
+          .from('role_organization_field_permission')
+          .select('permission')
+          .eq('role_id', roleId)
+          .eq('field_key', 'name')
+          .maybeSingle();
+        if (permError) {
+          console.error('[Update My Org] Permission lookup error:', permError);
+          return res.status(503).json({ error: 'Could not verify organisation field permissions' });
+        }
+        if (permRow?.permission) {
+          namePermission = permRow.permission;
+        }
+      }
+      if (namePermission !== 'read_write') {
+        return res.status(403).json({ error: 'You do not have permission to change the organisation directory name' });
+      }
+      const trimmed = typeof rawUpdates.directory_name === 'string' ? rawUpdates.directory_name.trim() : '';
+      updates.directory_name = trimmed || null;
     }
 
     if (Object.keys(updates).length === 0) {

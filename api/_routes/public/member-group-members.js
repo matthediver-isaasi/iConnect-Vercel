@@ -1,4 +1,5 @@
 import { createClient } from '@supabase/supabase-js';
+import { organizationDisplayName } from '../../../shared/organizationDisplayName.js';
 import { resolveTenantFromRequest } from '../../_lib/tenantResolver.js';
 import {
   fetchMemberDisplaySettings,
@@ -303,10 +304,10 @@ async function handleMemberGroupMembers(req, res, dependencies = {}) {
     if (orgIds.length > 0) {
       const { data: orgRows } = await supabase
         .from('organization')
-        .select('id, name')
+        .select('id, name, directory_name')
         .eq('tenant_id', tenantId)
         .in('id', orgIds);
-      for (const o of orgRows || []) orgNameById[o.id] = o.name;
+      for (const o of orgRows || []) orgNameById[o.id] = organizationDisplayName(o);
     }
 
     const records = pageMembers.map((m) => ({

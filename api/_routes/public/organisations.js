@@ -1,4 +1,5 @@
 import { createClient } from '@supabase/supabase-js';
+import { organizationDisplayName } from '../../../shared/organizationDisplayName.js';
 import { getSession, getSessionMember } from '../../_lib/session.js';
 import { attachRetainedRenewalAffiliations, RETAINED_ORGANIZATIONS } from '../../_lib/retainedRenewalAffiliations.js';
 import { resolveTenantFromRequest } from '../../_lib/tenantResolver.js';
@@ -455,12 +456,16 @@ export async function organizationsHandler(req, res, dependencies = {}) {
         organizations,
         fields: eligibilityFields,
       });
-      return res.json(data.map(({ id, name, logo_url }) => ({ id, name, logo_url })));
+      return res.json(
+        data
+          .map((org) => ({ id: org.id, name: organizationDisplayName(org), logo_url: org.logo_url }))
+          .sort((a, b) => String(a.name || '').localeCompare(String(b.name || ''), undefined, { sensitivity: 'base' })),
+      );
     }
 
     const { data, error } = await supabase
       .from('organization')
-      .select('id, name, logo_url')
+      .select('id, name, directory_name, logo_url')
       .eq('tenant_id', tenantId)
       .order('name', { ascending: true });
 
@@ -469,7 +474,11 @@ export async function organizationsHandler(req, res, dependencies = {}) {
       return res.status(500).json({ error: error.message });
     }
 
-    return res.json(data || []);
+    return res.json(
+      (data || [])
+        .map((org) => ({ id: org.id, name: organizationDisplayName(org), logo_url: org.logo_url }))
+        .sort((a, b) => String(a.name || '').localeCompare(String(b.name || ''), undefined, { sensitivity: 'base' })),
+    );
   } catch (error) {
     console.error('Public organisations fetch error:', error);
     if (error?.code === 'ORGANISATION_AVAILABILITY_UNAVAILABLE') {

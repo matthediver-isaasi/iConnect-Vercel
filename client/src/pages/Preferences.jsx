@@ -395,6 +395,36 @@ export default function PreferencesPage() {
   // Use useMemberAccess hook to check both role-level and member-level feature exclusions
   const { isFeatureExcluded } = useMemberAccess();
 
+  // Fetch organization field permissions for current role (controls Directory Name editing on /about-me)
+  const { data: orgFieldPermissions = {} } = useQuery({
+    queryKey: ['my-organization-field-permissions'],
+    enabled: !!memberRecord && !!memberRecord?.organization_id,
+    queryFn: async () => {
+      try {
+        const response = await fetch('/api/my-organization-field-permissions', {
+          credentials: 'include'
+        });
+        if (!response.ok) return {};
+        return await response.json();
+      } catch {
+        return {};
+      }
+    },
+  });
+
+  const canEditOrgDirectoryName = (orgFieldPermissions['name'] || 'read_write') === 'read_write';
+  const [orgDirectoryName, setOrgDirectoryName] = useState("");
+
+  useEffect(() => {
+    setOrgDirectoryName(organizationInfo?.directory_name || "");
+  }, [organizationInfo?.id, organizationInfo?.directory_name]);
+
+  const hasUnsavedOrgDirectoryName = Boolean(
+    canEditOrgDirectoryName
+    && organizationInfo?.id
+    && orgDirectoryName.trim() !== (organizationInfo.directory_name || "").trim(),
+  );
+
   // Fetch member field permissions for current role
   const { data: memberFieldPermissions = {} } = useQuery({
     queryKey: ['my-member-field-permissions'],
@@ -1368,6 +1398,34 @@ export default function PreferencesPage() {
     }
 
     setIsSavingProfile(true);
+
+    if (hasUnsavedOrgDirectoryName) {
+      try {
+        const orgRes = await fetch('/api/my-organization', {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          credentials: 'include',
+          body: JSON.stringify({ directory_name: orgDirectoryName.trim() || null }),
+        });
+        if (!orgRes.ok) {
+          const errBody = await orgRes.json().catch(() => ({}));
+          throw new Error(errBody.error || 'Failed to update directory name');
+        }
+        await Promise.all([
+          queryClient.invalidateQueries({ queryKey: ["organization", memberRecord?.organization_id] }),
+          queryClient.invalidateQueries({ queryKey: ["myOrganization", memberRecord?.organization_id] }),
+        ]);
+        if (!hasUnsavedProfile) {
+          setIsSavingProfile(false);
+          toast.success("Profile updated");
+          return;
+        }
+      } catch (err) {
+        setIsSavingProfile(false);
+        toast.error(err?.message || "Failed to update directory name");
+        return;
+      }
+    }
     
     updateProfileMutation.mutate({
       first_name: firstName,
@@ -1843,6 +1901,38 @@ export default function PreferencesPage() {
                 )}
               </div>
 
+              {organizationInfo && (
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4" data-testid="about-me-organization-names">
+                  <div className="space-y-2">
+                    <Label>Organisation Name</Label>
+                    <p className="text-sm font-medium text-slate-900 p-2 bg-slate-50 rounded border" data-testid="text-about-me-org-name">
+                      {organizationInfo.name || <span className="text-slate-400 italic font-normal">Not set</span>}
+                    </p>
+                  </div>
+                  <div className="space-y-2">
+                    <Label htmlFor="orgDirectoryName">Directory Name</Label>
+                    {canEditOrgDirectoryName ? (
+                      <>
+                        <Input
+                          id="orgDirectoryName"
+                          value={orgDirectoryName}
+                          onChange={(e) => setOrgDirectoryName(e.target.value)}
+                          placeholder={organizationInfo.name || "Enter directory name"}
+                          data-testid="input-about-me-org-directory-name"
+                        />
+                        <p className="text-xs text-slate-500">
+                          Shown in directories and website pages. Leave blank to use the Organisation Name.
+                        </p>
+                      </>
+                    ) : (
+                      <p className="text-sm font-medium text-slate-900 p-2 bg-slate-50 rounded border" data-testid="text-about-me-org-directory-name">
+                        {organizationInfo.directory_name || organizationInfo.name || <span className="text-slate-400 italic font-normal">Not set</span>}
+                      </p>
+                    )}
+                  </div>
+                </div>
+              )}
+
               {isFieldVisible('show_in_directory') && !isFeatureExcluded('user.about-me.show-in-directory') && (
                 <div className="flex items-center justify-between p-4 bg-slate-50 rounded-lg border border-slate-200">
                   <div className="flex-1">
@@ -1888,7 +1978,7 @@ export default function PreferencesPage() {
                 </div>
               )}
 
-              {hasUnsavedProfile && (
+              {(hasUnsavedProfile || hasUnsavedOrgDirectoryName) && (
                 <div className="flex justify-end pt-4">
                   <Button
                     onClick={handleSaveProfile}

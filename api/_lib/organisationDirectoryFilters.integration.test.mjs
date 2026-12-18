@@ -1005,7 +1005,7 @@ test('directory projections use real selected columns and preserve undefined-col
     ],
   });
   const realSchema = {
-    organization: new Set(['id', 'name', 'logo_url', 'invoicing_address', 'website_url', 'phone', 'description']),
+    organization: new Set(['id', 'name', 'directory_name', 'logo_url', 'invoicing_address', 'website_url', 'phone', 'description']),
     organization_preference_value: new Set(['id', 'organization_id', 'field_id', 'value']),
   };
   const db = database(seed, null, realSchema);

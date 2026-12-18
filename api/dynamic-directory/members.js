@@ -1,4 +1,5 @@
 import { getTenantContext, hasFeatureAccess } from '../_lib/tenantContext.js';
+import { organizationDisplayName } from '../../shared/organizationDisplayName.js';
 import { directoryEligibleIds, revalidateDirectoryInclusion } from '../_lib/directoryExpression.js';
 import { supabase, supabase as defaultDb } from '../_lib/database.js';
 import { canReadOrganisationDirectory } from '../_lib/organisationDirectoryPublication.js';
@@ -337,11 +338,12 @@ async function getEligibleOrganization({
 }) {
   const { data, error } = await supabase
     .from('organization')
-    .select('id, name')
+    .select('id, name, directory_name')
     .eq('tenant_id', tenantId)
     .eq('id', organizationId)
     .limit(1);
   if (error || !data?.[0]) return null;
+  const resolvedOrg = { id: data[0].id, name: organizationDisplayName(data[0]) };
 
   const isRequesterOrganization = requesterOrganizationId === organizationId;
   const excludedIds = await fetchSettingArray(tenantId, 'org_directory_excluded_orgs');
@@ -378,7 +380,7 @@ async function getEligibleOrganization({
     const eligible = await directoryEligibleIds(supabase, tenantId, directory, [organizationId]);
     if (eligible !== null && !eligible.includes(organizationId)) return null;
   }
-  return data[0];
+  return resolvedOrg;
 }
 
 async function organizationMatchesNamedField({

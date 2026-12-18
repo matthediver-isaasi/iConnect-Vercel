@@ -465,6 +465,7 @@ export default function OrganisationDetailView({
   const logoFileInputRef = useRef(null);
   const [formData, setFormData] = useState({
     name: '',
+    directory_name: '',
     email: '',
     phone: '',
     website_url: '',
@@ -497,6 +498,7 @@ export default function OrganisationDetailView({
     if (organization && !isEditing) {
       setFormData({
         name: organization.name || '',
+        directory_name: organization.directory_name || '',
         email: organization.email || '',
         phone: organization.phone || '',
         website_url: organization.website_url || '',
@@ -1361,6 +1363,7 @@ export default function OrganisationDetailView({
     
     setFormData({
       name: organization.name || '',
+      directory_name: organization.directory_name || '',
       email: organization.email || '',
       phone: organization.phone || '',
       website_url: organization.website_url || '',

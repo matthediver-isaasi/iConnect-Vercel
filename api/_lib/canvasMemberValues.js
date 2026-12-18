@@ -1,3 +1,5 @@
+import { organizationDisplayName } from '../../shared/organizationDisplayName.js';
+
 // This projection is created only from the session member, never an editor's
 // selected record or a query-string member/organisation identifier.
 export async function loadCanvasMemberSnapshot({ member, session, tenant, db }) {
@@ -13,7 +15,7 @@ export async function loadCanvasMemberSnapshot({ member, session, tenant, db }) 
   if (member.organization_id) {
     if (!db) throw new Error('Cannot load Canvas member organisation: database unavailable');
     const { data: organization, error } = await db.from('organization')
-      .select('id, tenant_id, name')
+      .select('id, tenant_id, name, directory_name')
       .eq('id', member.organization_id)
       .eq('tenant_id', tenantId)
       .maybeSingle();
@@ -22,7 +24,7 @@ export async function loadCanvasMemberSnapshot({ member, session, tenant, db }) 
     // cross-tenant links never borrow a cached organisation name.
     if (organization && String(organization.id) === String(member.organization_id)
       && String(organization.tenant_id) === String(tenantId)) {
-      organizationName = typeof organization.name === 'string' ? organization.name : '';
+      organizationName = organizationDisplayName(organization);
     }
   }
   return {

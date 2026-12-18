@@ -117,6 +117,7 @@ export default function MyOrganisationPage() {
   const [isUploadingLogo, setIsUploadingLogo] = useState(false);
   const logoInputRef = useRef(null);
   const defaultFormData = {
+    directory_name: '',
     phone: '',
     website_url: '',
     invoicing_email: '',
@@ -356,6 +357,9 @@ export default function MyOrganisationPage() {
   }, [fieldOrderSettings]);
 
   const getFieldPermission = (fieldKey) => {
+    if (fieldKey === 'directory_name') {
+      return fieldPermissions['name'] || 'read_write';
+    }
     return fieldPermissions[fieldKey] || 'read_write';
   };
 
@@ -517,6 +521,7 @@ export default function MyOrganisationPage() {
   useEffect(() => {
     if (organization) {
       const data = {
+        directory_name: organization.directory_name || '',
         phone: organization.phone || '',
         website_url: organization.website_url || '',
         invoicing_email: organization.invoicing_email || '',
@@ -1101,6 +1106,28 @@ export default function MyOrganisationPage() {
                       </Badge>
                     </div>
                   </div>
+                </div>
+
+                <div className="mt-4 pt-4 border-t border-slate-200 space-y-2">
+                  <Label htmlFor="directory_name" className="text-sm font-medium text-slate-700">Directory Name</Label>
+                  {canEditField('name') ? (
+                    <>
+                      <Input
+                        id="directory_name"
+                        value={formData.directory_name}
+                        onChange={(e) => setFormData(prev => ({ ...prev, directory_name: e.target.value }))}
+                        placeholder={organization.name || "Enter directory name"}
+                        data-testid="input-directory-name"
+                      />
+                      <p className="text-xs text-slate-500">
+                        Shown in directories and website pages. Leave blank to use the Organisation Name.
+                      </p>
+                    </>
+                  ) : (
+                    <p className="text-sm text-slate-700" data-testid="text-directory-name">
+                      {organization.directory_name || organization.name}
+                    </p>
+                  )}
                 </div>
 
                 {isFieldVisible('description') && (
