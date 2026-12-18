@@ -42,7 +42,7 @@ function createMockRes() {
   };
 }
 
-function createFakeDb(tables, { missingConnectionsTables = false } = {}) {
+function createFakeDb(tables, { missingConnectionsTables = false, missingControlsTables = false } = {}) {
   let seq = 1;
   function applyFilters(rows, filters) {
     return rows.filter((row) => filters.every((f) => {
@@ -75,7 +75,17 @@ function createFakeDb(tables, { missingConnectionsTables = false } = {}) {
         if (missingConnectionsTables && (table === 'member_group_connection' || table === 'member_group_connection_message')) {
           return { data: null, error: { code: '42P01', message: `relation "public.${table}" does not exist` } };
         }
+        if ((missingConnectionsTables || missingControlsTables) && (table === 'member_group_connection_block' || table === 'member_group_connection_preference')) {
+          return { data: null, error: { code: '42P01', message: `relation "public.${table}" does not exist` } };
+        }
         if (!tables[table]) tables[table] = [];
+
+        if (state.op === 'delete') {
+          const matched = new Set(applyFilters(tables[table], state.filters));
+          const deleted = [...matched].map((r) => ({ ...r }));
+          tables[table] = tables[table].filter((r) => !matched.has(r));
+          return { data: deleted, error: null };
+        }
 
         if (state.op === 'insert') {
           const items = Array.isArray(state.payload) ? state.payload : [state.payload];
@@ -122,6 +132,7 @@ function createFakeDb(tables, { missingConnectionsTables = false } = {}) {
         select() { return builder; },
         insert(payload) { state.op = 'insert'; state.payload = payload; return builder; },
         update(payload) { state.op = 'update'; state.payload = payload; return builder; },
+        delete() { state.op = 'delete'; return builder; },
         eq(col, val) { state.filters.push({ op: 'eq', col, val }); return builder; },
         ilike(col, val) { state.filters.push({ op: 'ilike', col, val }); return builder; },
         in(col, val) { state.filters.push({ op: 'in', col, val }); return builder; },
@@ -765,4 +776,232 @@ test('connect-by-qr activates immediately, promotes pending requests, is idempot
     },
   });
   assert.equal(msgRes.statusCode, 200);
+});
+
+test('connectionControlsV1: silent disconnect archives chat, preserves message history, and allows reconnecting later', async () => {
+  const tables = buildTables();
+  const db = createFakeDb(tables);
+  const [alice, bob] = tables.member;
+
+  const req = await callAs(db, alice, 'POST', {
+    body: { action: 'request-connection', groupId: GROUP_ID, targetMemberId: MEMBER_B },
+  });
+  const connId = req.body.data.connectionId;
+  await callAs(db, bob, 'POST', {
+    body: { action: 'respond-connection', groupId: GROUP_ID, connectionId: connId, decision: 'accept' },
+  });
+  await callAs(db, alice, 'POST', {
+    body: { action: 'send-connection-message', groupId: GROUP_ID, connectionId: connId, content: 'Before disconnect' },
+  });
+
+  // Detail advertises connectionControlsV1 + default visibility/blockedCount
+  const detail = await callAs(db, alice, 'GET', { query: { action: 'detail', groupId: GROUP_ID } });
+  assert.equal(detail.statusCode, 200);
+  assert.equal(detail.body.data.connectionControlsV1, true);
+  assert.equal(detail.body.data.sections.connections.isVisible, true);
+  assert.equal(detail.body.data.sections.connections.blockedCount, 0);
+
+  // Alice silently disconnects
+  const disc = await callAs(db, alice, 'POST', {
+    body: { action: 'disconnect-connection', groupId: GROUP_ID, connectionId: connId },
+  });
+  assert.equal(disc.statusCode, 200);
+  assert.equal(disc.body.data.connectionControlsV1, true);
+  assert.equal(disc.body.data.isArchived, true);
+
+  // Both Alice and Bob still see the archived conversation in action=connections
+  for (const viewer of [alice, bob]) {
+    const list = await callAs(db, viewer, 'GET', { query: { action: 'connections', groupId: GROUP_ID } });
+    assert.equal(list.statusCode, 200);
+    assert.equal(list.body.data.connectionControlsV1, true);
+    assert.equal(list.body.data.records.length, 1);
+    assert.equal(list.body.data.records[0].isArchived, true);
+    assert.equal(list.body.data.records[0].hasUnread, false);
+
+    // Message history remains readable with archived action flags
+    const msgs = await callAs(db, viewer, 'GET', {
+      query: { action: 'connection-messages', groupId: GROUP_ID, connectionId: connId },
+    });
+    assert.equal(msgs.statusCode, 200);
+    assert.equal(msgs.body.data.connectionControlsV1, true);
+    assert.equal(msgs.body.data.connection.isArchived, true);
+    assert.equal(msgs.body.data.connection.canMessage, false);
+    assert.equal(msgs.body.data.connection.canDisconnect, false);
+    assert.equal(msgs.body.data.connection.canBlock, false);
+    assert.equal(msgs.body.data.records.length, 1);
+    assert.equal(msgs.body.data.records[0].content, 'Before disconnect');
+
+    // Sending new messages is rejected with neutral 403
+    const send = await callAs(db, viewer, 'POST', {
+      body: { action: 'send-connection-message', groupId: GROUP_ID, connectionId: connId, content: 'After disconnect' },
+    });
+    assert.equal(send.statusCode, 403);
+    assert.match(send.body.error, /archived/i);
+  }
+
+  // Bob can send a fresh connection request later (reopens same row, preserves history)
+  const reconnectReq = await callAs(db, bob, 'POST', {
+    body: { action: 'request-connection', groupId: GROUP_ID, targetMemberId: MEMBER_A },
+  });
+  assert.equal(reconnectReq.statusCode, 200);
+  assert.equal(reconnectReq.body.data.connectionId, connId);
+  assert.equal(reconnectReq.body.data.connectionStatus, 'pending_outgoing');
+});
+
+test('connectionControlsV1: silent block enforces discovery/request/QR/messaging bans without leaking block state, and unblock restores discovery without auto-reconnecting', async () => {
+  const EVENT_LINKED = '55555555-5555-4555-8555-555555555551';
+  const ALICE_TOKEN = 'a'.repeat(48);
+  const tables = buildTables();
+  tables.member_group_linked_event = [
+    { id: 'lnk-1', tenant_id: TENANT_ID, group_id: GROUP_ID, event_type: 'complex', event_id: EVENT_LINKED, show_agenda: true, include_sponsors: true, display_order: 1 },
+  ];
+  tables.complex_event = [
+    { id: EVENT_LINKED, tenant_id: TENANT_ID, title: 'Congress', status: 'published', is_online: false, qr_on_confirmation: true },
+  ];
+  tables.complex_event_booking = [
+    { id: 'cb-alice', tenant_id: TENANT_ID, event_id: EVENT_LINKED, attendee_email: 'alice@example.org', status: 'confirmed' },
+  ];
+  tables.complex_event_booking_checkin = [
+    { id: 'chk-alice', tenant_id: TENANT_ID, complex_event_id: EVENT_LINKED, booking_id: 'cb-alice', token: ALICE_TOKEN },
+  ];
+
+  const db = createFakeDb(tables);
+  const [alice, bob] = tables.member;
+
+  const req = await callAs(db, alice, 'POST', {
+    body: { action: 'request-connection', groupId: GROUP_ID, targetMemberId: MEMBER_B },
+  });
+  const connId = req.body.data.connectionId;
+  await callAs(db, bob, 'POST', {
+    body: { action: 'respond-connection', groupId: GROUP_ID, connectionId: connId, decision: 'accept' },
+  });
+  await callAs(db, bob, 'POST', {
+    body: { action: 'send-connection-message', groupId: GROUP_ID, connectionId: connId, content: 'Hi Alice' },
+  });
+
+  // Alice silently blocks Bob
+  const blockRes = await callAs(db, alice, 'POST', {
+    body: { action: 'block-connection', groupId: GROUP_ID, connectionId: connId },
+  });
+  assert.equal(blockRes.statusCode, 200);
+  assert.equal(blockRes.body.data.blockedMemberId, MEMBER_B);
+  assert.equal(blockRes.body.data.isArchived, true);
+
+  // Alice sees blockedCount = 1; Bob sees blockedCount = 0 and neutral isArchived = true
+  const aliceDetail = await callAs(db, alice, 'GET', { query: { action: 'detail', groupId: GROUP_ID } });
+  assert.equal(aliceDetail.body.data.sections.connections.blockedCount, 1);
+
+  const bobConns = await callAs(db, bob, 'GET', { query: { action: 'connections', groupId: GROUP_ID } });
+  assert.equal(bobConns.body.data.blockedCount, 0);
+  assert.equal(bobConns.body.data.records[0].isArchived, true);
+  assert.equal('isBlocked' in bobConns.body.data.records[0], false);
+
+  // API enforcement: Bob cannot see Alice in action=members, cannot request-connection, cannot connect-by-qr, cannot message
+  const bobMembers = await callAs(db, bob, 'GET', { query: { action: 'members', groupId: GROUP_ID } });
+  assert.equal(bobMembers.body.data.records.some((m) => m.id === MEMBER_A), false);
+
+  const bobReq = await callAs(db, bob, 'POST', {
+    body: { action: 'request-connection', groupId: GROUP_ID, targetMemberId: MEMBER_A },
+  });
+  assert.equal(bobReq.statusCode, 404);
+  assert.doesNotMatch(bobReq.body.error, /block/i);
+
+  const bobQr = await callAs(db, bob, 'POST', {
+    body: { action: 'connect-by-qr', groupId: GROUP_ID, qrPayload: ALICE_TOKEN },
+  });
+  assert.equal(bobQr.statusCode, 404);
+  assert.doesNotMatch(bobQr.body.error, /block/i);
+
+  const bobSend = await callAs(db, bob, 'POST', {
+    body: { action: 'send-connection-message', groupId: GROUP_ID, connectionId: connId, content: 'Still there?' },
+  });
+  assert.equal(bobSend.statusCode, 403);
+  assert.doesNotMatch(bobSend.body.error, /block/i);
+
+  // Alice lists blocked members (Bob does not see Alice)
+  const blockedList = await callAs(db, alice, 'GET', { query: { action: 'blocked-members', groupId: GROUP_ID } });
+  assert.equal(blockedList.statusCode, 200);
+  assert.equal(blockedList.body.data.records.length, 1);
+  assert.equal(blockedList.body.data.records[0].member.id, MEMBER_B);
+
+  const bobBlockedList = await callAs(db, bob, 'GET', { query: { action: 'blocked-members', groupId: GROUP_ID } });
+  assert.equal(bobBlockedList.body.data.records.length, 0);
+
+  // Alice unblocks Bob -> chat stays archived (not auto-reactivated), but Bob can now see Alice and request a fresh connection
+  const unblockRes = await callAs(db, alice, 'POST', {
+    body: { action: 'unblock-member', groupId: GROUP_ID, targetMemberId: MEMBER_B },
+  });
+  assert.equal(unblockRes.statusCode, 200);
+  assert.equal(unblockRes.body.data.unblocked, true);
+
+  const afterUnblockConns = await callAs(db, alice, 'GET', { query: { action: 'connections', groupId: GROUP_ID } });
+  assert.equal(afterUnblockConns.body.data.blockedCount, 0);
+  assert.equal(afterUnblockConns.body.data.records[0].isArchived, true);
+
+  const bobMembersAfter = await callAs(db, bob, 'GET', { query: { action: 'members', groupId: GROUP_ID } });
+  assert.equal(bobMembersAfter.body.data.records.some((m) => m.id === MEMBER_A), true);
+});
+
+test('connectionControlsV1: visibility toggle preserves connections as archived while hidden and restores them automatically when visible again', async () => {
+  const tables = buildTables();
+  const db = createFakeDb(tables);
+  const [alice, bob, clara] = tables.member;
+
+  const req = await callAs(db, alice, 'POST', {
+    body: { action: 'request-connection', groupId: GROUP_ID, targetMemberId: MEMBER_B },
+  });
+  const connId = req.body.data.connectionId;
+  await callAs(db, bob, 'POST', {
+    body: { action: 'respond-connection', groupId: GROUP_ID, connectionId: connId, decision: 'accept' },
+  });
+
+  // Alice hides herself in this group
+  const hideRes = await callAs(db, alice, 'POST', {
+    body: { action: 'set-connection-visibility', groupId: GROUP_ID, isVisible: false },
+  });
+  assert.equal(hideRes.statusCode, 200);
+  assert.equal(hideRes.body.data.isVisible, false);
+
+  // Underlying DB row remains accepted (preserved, not disconnected)
+  assert.equal(tables.member_group_connection[0].status, 'accepted');
+
+  // Both Alice and Bob see isArchived = true and cannot message while Alice is hidden
+  const bobConnsHidden = await callAs(db, bob, 'GET', { query: { action: 'connections', groupId: GROUP_ID } });
+  assert.equal(bobConnsHidden.body.data.records[0].isArchived, true);
+
+  const bobSendHidden = await callAs(db, bob, 'POST', {
+    body: { action: 'send-connection-message', groupId: GROUP_ID, connectionId: connId, content: 'Ping' },
+  });
+  assert.equal(bobSendHidden.statusCode, 403);
+
+  // Clara cannot discover or request Alice while Alice is hidden
+  const claraMembers = await callAs(db, clara, 'GET', { query: { action: 'members', groupId: GROUP_ID } });
+  assert.equal(claraMembers.body.data.records.some((m) => m.id === MEMBER_A), false);
+
+  const claraReq = await callAs(db, clara, 'POST', {
+    body: { action: 'request-connection', groupId: GROUP_ID, targetMemberId: MEMBER_A },
+  });
+  assert.equal(claraReq.statusCode, 404);
+
+  // Alice becomes visible again -> connection and messaging automatically become active!
+  const showRes = await callAs(db, alice, 'POST', {
+    body: { action: 'set-connection-visibility', groupId: GROUP_ID, isVisible: true },
+  });
+  assert.equal(showRes.statusCode, 200);
+  assert.equal(showRes.body.data.isVisible, true);
+
+  const bobConnsRestored = await callAs(db, bob, 'GET', { query: { action: 'connections', groupId: GROUP_ID } });
+  assert.equal(bobConnsRestored.body.data.records[0].isArchived, false);
+
+  const bobSendRestored = await callAs(db, bob, 'POST', {
+    body: { action: 'send-connection-message', groupId: GROUP_ID, connectionId: connId, content: 'Welcome back!' },
+  });
+  assert.equal(bobSendRestored.statusCode, 200);
+
+  // Missing controls tables degrade gracefully to connectionControlsV1: false
+  const degradedDb = createFakeDb(tables, { missingControlsTables: true });
+  const degradedDetail = await callAs(degradedDb, alice, 'GET', { query: { action: 'detail', groupId: GROUP_ID } });
+  assert.equal(degradedDetail.statusCode, 200);
+  assert.equal(degradedDetail.body.data.connectionsV1, true);
+  assert.equal(degradedDetail.body.data.connectionControlsV1, false);
 });

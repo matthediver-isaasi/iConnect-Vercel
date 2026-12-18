@@ -21,6 +21,11 @@ import {
   respondGroupConnection,
   sendGroupConnectionMessage,
   connectGroupByQr,
+  disconnectGroupConnection,
+  blockGroupConnection,
+  listGroupBlockedMembers,
+  unblockGroupMember,
+  setGroupConnectionVisibility,
 } from './memberGroupConnections.js';
 import { resolveViewerTicketQrForGroup } from './memberGroupTicketQr.js';
 import { recordMemberGroupActivity } from './memberGroupActivity.js';
@@ -609,11 +614,11 @@ export async function getMobileMemberGroupDetail(db, viewer, groupId, now = new 
   const forumRoleEligible = isJoined && isForumRoleEligible(group, assignment);
   const canReadForum = forumAvailable && forumRoleEligible;
 
-  let connectionsSummary = { connectionsV1: false, section: null };
+  let connectionsSummary = { connectionsV1: false, connectionControlsV1: false, section: null };
   try {
     connectionsSummary = await loadGroupConnectionsSummary(db, viewer, group, isJoined, nowMs);
   } catch {
-    connectionsSummary = { connectionsV1: false, section: null };
+    connectionsSummary = { connectionsV1: false, connectionControlsV1: false, section: null };
   }
 
   let viewerTicketQr = null;
@@ -632,6 +637,7 @@ export async function getMobileMemberGroupDetail(db, viewer, groupId, now = new 
     memberGroupsV1: true,
     ...(connectionsSummary.connectionsV1 ? { connectionsV1: true } : { connectionsV1: false }),
     qrConnectV1: Boolean(connectionsSummary.connectionsV1),
+    connectionControlsV1: Boolean(connectionsSummary.connectionControlsV1),
     viewerTicketQr,
     serverTime: now.toISOString(),
     group: {
@@ -877,11 +883,23 @@ export async function listMobileMemberGroupMembers(db, viewer, query = {}, now =
   const pagination = parsePagination(query, 24);
   const search = typeof query.search === 'string' ? query.search.trim().toLowerCase() : '';
 
-  let connState = { connectionsV1: false, statusByMemberId: new Map() };
+  let connState = {
+    connectionsV1: false,
+    connectionControlsV1: false,
+    isVisible: true,
+    excludedMemberIds: new Set(),
+    statusByMemberId: new Map(),
+  };
   try {
     connState = await loadGroupMemberConnectionMap(db, viewer, group.id, isJoined);
   } catch {
-    connState = { connectionsV1: false, statusByMemberId: new Map() };
+    connState = {
+      connectionsV1: false,
+      connectionControlsV1: false,
+      isVisible: true,
+      excludedMemberIds: new Set(),
+      statusByMemberId: new Map(),
+    };
   }
 
   const assignments = await readAllRows(() => db
@@ -928,8 +946,11 @@ export async function listMobileMemberGroupMembers(db, viewer, query = {}, now =
 
   const leadershipRoles = new Set(Array.isArray(group.leadership_roles) ? group.leadership_roles : []);
 
+  const excludedMemberIds = connState.excludedMemberIds || new Set();
+
   const projected = members
     .filter((m) => m.login_enabled !== false && !DELETED_EMAIL_RE.test(m.email || ''))
+    .filter((m) => !(excludedMemberIds.has(m.id) && m.id !== viewer.memberId))
     .map((m) => {
       const assignment = currentByMemberId.get(m.id);
       const { displayName, isAnonymized } = formatMemberDisplay(m);
@@ -939,6 +960,7 @@ export async function listMobileMemberGroupMembers(db, viewer, query = {}, now =
       const rel = connState.statusByMemberId.get(m.id) || { connectionStatus: 'none', connectionId: null };
       const canConnect = Boolean(
         connState.connectionsV1
+        && connState.isVisible !== false
         && isJoined
         && viewer.memberId
         && !isSelf
@@ -1980,4 +2002,30 @@ export async function sendMobileGroupConnectionMessage(db, viewer, body = {}, no
 export async function connectMobileGroupByQr(db, viewer, body = {}, now = new Date()) {
   const { group, isJoined } = await resolveVisibleGroup(db, viewer, body.groupId, now.getTime());
   return connectGroupByQr(db, viewer, group, isJoined, body, now);
+}
+
+export async function disconnectMobileGroupConnection(db, viewer, body = {}, now = new Date()) {
+  const { group, isJoined } = await resolveVisibleGroup(db, viewer, body.groupId, now.getTime());
+  return disconnectGroupConnection(db, viewer, group, isJoined, body, now);
+}
+
+export async function blockMobileGroupConnection(db, viewer, body = {}, now = new Date()) {
+  const { group, isJoined } = await resolveVisibleGroup(db, viewer, body.groupId, now.getTime());
+  return blockGroupConnection(db, viewer, group, isJoined, body, now);
+}
+
+export async function listMobileGroupBlockedMembers(db, viewer, query = {}, now = new Date()) {
+  const { group, isJoined } = await resolveVisibleGroup(db, viewer, query.groupId, now.getTime());
+  const pagination = parsePagination(query, 24);
+  return listGroupBlockedMembers(db, viewer, group, isJoined, pagination, now);
+}
+
+export async function unblockMobileGroupMember(db, viewer, body = {}, now = new Date()) {
+  const { group, isJoined } = await resolveVisibleGroup(db, viewer, body.groupId, now.getTime());
+  return unblockGroupMember(db, viewer, group, isJoined, body, now);
+}
+
+export async function setMobileGroupConnectionVisibility(db, viewer, body = {}, now = new Date()) {
+  const { group, isJoined } = await resolveVisibleGroup(db, viewer, body.groupId, now.getTime());
+  return setGroupConnectionVisibility(db, viewer, group, isJoined, body, now);
 }

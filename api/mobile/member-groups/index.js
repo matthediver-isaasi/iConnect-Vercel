@@ -28,6 +28,11 @@ import {
   respondMobileGroupConnection,
   sendMobileGroupConnectionMessage,
   connectMobileGroupByQr,
+  disconnectMobileGroupConnection,
+  blockMobileGroupConnection,
+  listMobileGroupBlockedMembers,
+  unblockMobileGroupMember,
+  setMobileGroupConnectionVisibility,
 } from '../../_lib/mobileMemberGroupsService.js';
 
 export default async function handler(req, res, deps = {}) {
@@ -74,6 +79,8 @@ export default async function handler(req, res, deps = {}) {
         data = await listMobileGroupConnections(db, viewer, req.query, now);
       } else if (action === 'connection-messages') {
         data = await listMobileGroupConnectionMessages(db, viewer, req.query, now);
+      } else if (action === 'blocked-members') {
+        data = await listMobileGroupBlockedMembers(db, viewer, req.query, now);
       }
     } else {
       const body = req.body && typeof req.body === 'object' ? req.body : {};
@@ -96,6 +103,14 @@ export default async function handler(req, res, deps = {}) {
         data = await sendMobileGroupConnectionMessage(db, viewer, body, now);
       } else if (action === 'connect-by-qr') {
         data = await connectMobileGroupByQr(db, viewer, body, now);
+      } else if (action === 'disconnect-connection') {
+        data = await disconnectMobileGroupConnection(db, viewer, body, now);
+      } else if (action === 'block-connection') {
+        data = await blockMobileGroupConnection(db, viewer, body, now);
+      } else if (action === 'unblock-member') {
+        data = await unblockMobileGroupMember(db, viewer, body, now);
+      } else if (action === 'set-connection-visibility') {
+        data = await setMobileGroupConnectionVisibility(db, viewer, body, now);
       }
     }
 
