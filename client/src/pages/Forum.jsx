@@ -45,7 +45,10 @@ export default function ForumPage() {
 
   const { data: groupAssignments = [], isLoading: assignmentsLoading } = useQuery({
     queryKey: ["forum-group-assignments", memberInfo?.id],
-    queryFn: () => base44.entities.MemberGroupAssignment.list(),
+    queryFn: () =>
+      base44.entities.MemberGroupAssignment.listAll({
+        filter: { member_id: memberInfo.id },
+      }),
     enabled: !!memberInfo?.id,
   });
 

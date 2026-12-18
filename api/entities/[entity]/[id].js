@@ -1040,7 +1040,7 @@ export default async function handler(req, res, dependencies = {}) {
       // callers who are not in the owning group. Mirrors the list-endpoint guard.
       if ((entityNorm === 'forumcategory' || entityNorm === 'forumthread' || entityNorm === 'forumpost') && data) {
         const isPrivileged = !!tenantCtx.tenantUserId || (tenantCtx.roleId
-          ? await hasFeatureAccess(tenantCtx.roleId, 'forum.management')
+          ? await hasFeatureAccess(tenantCtx.roleId, 'forum.management', tenantCtx.memberExcludedFeatures || [])
           : false);
         const [allowed] = await filterForumReadRows({
           entityNorm,

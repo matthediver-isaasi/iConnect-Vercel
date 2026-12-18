@@ -1570,7 +1570,7 @@ export default async function handler(req, res) {
       // members with `forum.management` keep full access (admin ForumManagement).
       if (entityNorm === 'forumcategory' || entityNorm === 'forumthread' || entityNorm === 'forumpost') {
         const isPrivileged = !!tenantCtx.tenantUserId || (tenantCtx.roleId
-          ? await hasFeatureAccess(tenantCtx.roleId, 'forum.management')
+          ? await hasFeatureAccess(tenantCtx.roleId, 'forum.management', tenantCtx.memberExcludedFeatures || [])
           : false);
         const filtered = await filterForumReadRows({
           entityNorm,
