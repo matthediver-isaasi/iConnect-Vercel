@@ -21,13 +21,16 @@ function database(events, claims = [], workflows = []) {
       gt(k,v) { filters.push(r => r[k] > v); return q; },
       order() { return q; }, limit(n) { max = Math.min(2, n); return q; },
       insert(v) { op = 'insert'; values = v; return q; },
+      upsert(v, opts = {}) { op = opts.ignoreDuplicates ? 'upsert_ignore' : 'insert'; values = v; return q; },
       update(v) { op = 'update'; values = v; return q; },
       delete() { op = 'delete'; return q; },
       async run(single = false) {
         if (op === 'update' && table === 'membership_expiry_action' && db.failSave) return { error: { message: 'interrupted save' } };
         let rows = tables[table].filter(r => filters.every(f => f(r)));
-        if (op === 'insert') {
-          if (table === 'workflow_delivery_claim' && tables[table].some(r => r.delivery_key === values.delivery_key)) return { error: { code: '23505' } };
+        if (op === 'insert' || op === 'upsert_ignore') {
+          if (table === 'workflow_delivery_claim' && tables[table].some(r => r.delivery_key === values.delivery_key)) {
+            return op === 'upsert_ignore' ? { data: null, error: null } : { error: { code: '23505' } };
+          }
           rows = [structuredClone(values)]; tables[table].push(...rows);
         }
         if (op === 'update') rows.forEach(r => Object.assign(r, values));

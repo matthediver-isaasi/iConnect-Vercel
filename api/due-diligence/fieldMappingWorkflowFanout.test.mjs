@@ -68,9 +68,13 @@ function createFieldMappingClient(state) {
         }
         if (table === 'workflow_delivery_claim') {
           state.workflowClaims ||= [];
-          if (operation === 'insert') {
+          if (operation === 'insert' || operation === 'upsert') {
             const duplicate = state.workflowClaims.find((row) => row.delivery_key === mutation.delivery_key);
-            if (duplicate) return { data: null, error: { code: '23505', message: 'duplicate claim' } };
+            if (duplicate) {
+              return operation === 'upsert'
+                ? { data: null, error: null }
+                : { data: null, error: { code: '23505', message: 'duplicate claim' } };
+            }
             state.workflowClaims.push({ ...mutation });
             return { data: selected ? { ...mutation } : null, error: null };
           }

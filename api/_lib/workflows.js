@@ -2944,21 +2944,24 @@ async function claimWorkflowDelivery({ deliveryKey, tenantId, entityType, entity
   const now = new Date().toISOString();
   const { data: inserted, error: insertErr } = await supabase
     .from('workflow_delivery_claim')
-    .insert({
-      delivery_key: deliveryKey,
-      tenant_id: tenantId,
-      entity_type: entityType,
-      entity_id: entityId,
-      status: 'processing',
-      owner_token: ownerToken,
-      claimed_at: now,
-      updated_at: now,
-    })
+    .upsert(
+      {
+        delivery_key: deliveryKey,
+        tenant_id: tenantId,
+        entity_type: entityType,
+        entity_id: entityId,
+        status: 'processing',
+        owner_token: ownerToken,
+        claimed_at: now,
+        updated_at: now,
+      },
+      { onConflict: 'delivery_key', ignoreDuplicates: true }
+    )
     .select('*')
     .maybeSingle();
   if (!insertErr && inserted) return { owned: true, ownerToken };
-  if (insertErr?.code !== '23505') {
-    throw new Error(`workflow delivery claim failed: ${insertErr?.message || 'no claim row returned'}`);
+  if (insertErr && insertErr?.code !== '23505') {
+    throw new Error(`workflow delivery claim failed: ${insertErr.message || 'claim insert failed'}`);
   }
 
   const { data: existing, error: readErr } = await supabase
