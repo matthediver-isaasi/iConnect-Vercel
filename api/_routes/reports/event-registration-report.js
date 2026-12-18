@@ -14,6 +14,7 @@ import { salesEventReservations } from '../../_lib/salesEventReservations.js';
 import { selectWithTicketDays } from '../../_lib/complexTicketScope.js';
 import { ticketDaysLabel, normalizeValidDays } from '../../../shared/complexTicketSessionScope.js';
 import { readWaitingListReport } from '../../reports/_waitingList.js';
+import { mergeInPersonCheckinAttendance } from '../../_lib/inPersonReportAttendance.js';
 
 // "All Tracks" or the ticket's track names (fallback: count when names are unknown).
 function ticketTrackAccessLabel(ticket, trackNames) {
@@ -103,7 +104,7 @@ export default async function handler(req, res, publicPoOnly = false) {
 
     let { data: regularEvents, error: eventsError } = await readAllReportRows(supabase
       .from('event')
-      .select('id, title, start_date, end_date, status, internal_reference, is_complex, zoom_meeting_id, zoom_webinar_id, attendance_tracking_enabled, attendance_provider')
+      .select('id, title, start_date, end_date, status, internal_reference, is_complex, is_online, zoom_meeting_id, zoom_webinar_id, attendance_tracking_enabled, attendance_provider')
       .eq('tenant_id', tenantId)
       .order('start_date', { ascending: false }).order('id'));
 
@@ -111,7 +112,7 @@ export default async function handler(req, res, publicPoOnly = false) {
       console.warn('[Event Registration Report] event.end_date column unavailable, retrying without it');
       const fallback = await readAllReportRows(supabase
         .from('event')
-        .select('id, title, start_date, status, internal_reference, is_complex, zoom_meeting_id, zoom_webinar_id, attendance_tracking_enabled, attendance_provider')
+        .select('id, title, start_date, status, internal_reference, is_complex, is_online, zoom_meeting_id, zoom_webinar_id, attendance_tracking_enabled, attendance_provider')
         .eq('tenant_id', tenantId)
         .order('start_date', { ascending: false }).order('id'));
       regularEvents = fallback.data;
@@ -125,7 +126,7 @@ export default async function handler(req, res, publicPoOnly = false) {
 
     let { data: complexEvents, error: complexEventsError } = await readAllReportRows(supabase
       .from('complex_event')
-      .select('id, title, start_date, end_date, status, attendance_tracking_enabled, attendance_provider')
+      .select('id, title, start_date, end_date, status, is_online, attendance_tracking_enabled, attendance_provider')
       .eq('tenant_id', tenantId)
       .order('start_date', { ascending: false }).order('id'));
 
@@ -133,7 +134,7 @@ export default async function handler(req, res, publicPoOnly = false) {
       console.warn('[Event Registration Report] complex_event.end_date column unavailable, retrying without it');
       const fallback = await readAllReportRows(supabase
         .from('complex_event')
-        .select('id, title, start_date, status, attendance_tracking_enabled, attendance_provider')
+        .select('id, title, start_date, status, is_online, attendance_tracking_enabled, attendance_provider')
         .eq('tenant_id', tenantId)
         .order('start_date', { ascending: false }).order('id'));
       complexEvents = fallback.data;
@@ -153,7 +154,7 @@ export default async function handler(req, res, publicPoOnly = false) {
         ...e,
         source: 'event',
         has_zoom: !!(e.zoom_meeting_id || e.zoom_webinar_id),
-        has_attendance: !!e.attendance_tracking_enabled,
+        has_attendance: !!e.attendance_tracking_enabled || e.is_online !== true,
       })),
       ...(complexEvents || []).map(e => ({
         ...e,
@@ -161,7 +162,7 @@ export default async function handler(req, res, publicPoOnly = false) {
         internal_reference: null,
         source: 'complex_event',
         has_zoom: false,
-        has_attendance: !!e.attendance_tracking_enabled,
+        has_attendance: !!e.attendance_tracking_enabled || e.is_online !== true,
       }))
     ].sort((a, b) => {
       const aDate = a.start_date ? new Date(a.start_date) : new Date(0);
@@ -369,7 +370,7 @@ export default async function handler(req, res, publicPoOnly = false) {
       for (let offset = 0; offset < targetEventIds.length; offset += 100) {
         let bookingQuery = supabase
           .from('booking')
-          .select('id, event_id, member_id, attendee_email, attendee_first_name, attendee_last_name, ticket_price, total_cost, payment_method, purchaser_context, voucher_amount, training_fund_amount, account_amount, purchase_order_number, po_to_follow, stripe_payment_intent_id, ticket_class_name, ticket_class_id, organization_id, booking_reference, booking_group_reference, xero_invoice_id, xero_invoice_number, xero_invoice_error, accounting_provider, accounting_invoice_id, accounting_invoice_number, invoice_recovery_status, invoice_recovery_next_attempt_at, is_guest_booking, status, created_at, third_party_consent, designation, buddy, badge, dietary_selections, allergy_selections, accessibility_selections, discount_code_id, discount_code_amount, attendee_job_title, attendee_phone, guest_organisation_name')
+          .select('id, event_id, member_id, attendee_email, attendee_first_name, attendee_last_name, ticket_price, total_cost, payment_method, purchaser_context, voucher_amount, training_fund_amount, account_amount, purchase_order_number, po_to_follow, stripe_payment_intent_id, ticket_class_name, ticket_class_id, organization_id, booking_reference, booking_group_reference, xero_invoice_id, xero_invoice_number, xero_invoice_error, accounting_provider, accounting_invoice_id, accounting_invoice_number, invoice_recovery_status, invoice_recovery_next_attempt_at, is_guest_booking, status, created_at, checked_in_at, checked_in_by, third_party_consent, designation, buddy, badge, dietary_selections, allergy_selections, accessibility_selections, discount_code_id, discount_code_amount, attendee_job_title, attendee_phone, guest_organisation_name')
           .in('event_id', targetEventIds.slice(offset, offset + 100))
           .eq('tenant_id', tenantId)
           .order('booking_group_reference', { ascending: true, nullsFirst: false })
@@ -732,6 +733,87 @@ export default async function handler(req, res, publicPoOnly = false) {
         }
       }
 
+      // In-person check-in attendance (simple booking.checked_in_at + complex arrival/session check-ins).
+      const inPersonComplexEventIds = targetComplexEventIds.filter(id => eventMap[id]?.is_online !== true);
+      const complexArrivalByBookingId = new Map();
+      const complexSessionsByBookingId = new Map();
+      const checkinSessionLabelById = new Map();
+
+      if (inPersonComplexEventIds.length > 0 && allBookings.length > 0) {
+        const [arrivalRes, sessionCheckinRes] = await Promise.all([
+          readReportIds(inPersonComplexEventIds, ids => supabase
+            .from('complex_event_booking_checkin')
+            .select('id, booking_id, complex_event_id, checked_in_at, checked_in_by')
+            .in('complex_event_id', ids)
+            .eq('tenant_id', tenantId)
+            .not('checked_in_at', 'is', null)
+            .order('id')),
+          readReportIds(inPersonComplexEventIds, ids => supabase
+            .from('complex_event_session_checkin')
+            .select('id, booking_id, complex_event_id, session_id, checked_in_at, checked_in_by')
+            .in('complex_event_id', ids)
+            .eq('tenant_id', tenantId)
+            .not('checked_in_at', 'is', null)
+            .order('id')),
+        ]);
+
+        if (!arrivalRes.error) {
+          for (const row of arrivalRes.data || []) {
+            if (row?.booking_id && row.checked_in_at) {
+              complexArrivalByBookingId.set(row.booking_id, row);
+            }
+          }
+        } else if (!['42P01', 'PGRST205'].includes(arrivalRes.error.code)) {
+          console.error('[Event Registration Report] complex_event_booking_checkin unavailable', {
+            providerCode: reportQueryFailure('complex_event_booking_checkin', arrivalRes.error).providerCode,
+          });
+        }
+
+        const checkedInSessionIds = new Set();
+        if (!sessionCheckinRes.error) {
+          for (const row of sessionCheckinRes.data || []) {
+            if (!row?.booking_id || !row.checked_in_at) continue;
+            if (!complexSessionsByBookingId.has(row.booking_id)) {
+              complexSessionsByBookingId.set(row.booking_id, []);
+            }
+            complexSessionsByBookingId.get(row.booking_id).push(row);
+            if (row.session_id) checkedInSessionIds.add(row.session_id);
+          }
+        } else if (!['42P01', 'PGRST205'].includes(sessionCheckinRes.error.code)) {
+          console.error('[Event Registration Report] complex_event_session_checkin unavailable', {
+            providerCode: reportQueryFailure('complex_event_session_checkin', sessionCheckinRes.error).providerCode,
+          });
+        }
+
+        if (checkedInSessionIds.size > 0) {
+          const { data: sessionMetaRows, error: sessionMetaErr } = await readReportIds([...checkedInSessionIds], ids => supabase
+            .from('complex_event_session')
+            .select('id, title, start_time, end_time')
+            .in('id', ids)
+            .eq('tenant_id', tenantId)
+            .order('id'));
+          if (!sessionMetaErr) {
+            for (const s of sessionMetaRows || []) {
+              checkinSessionLabelById.set(s.id, s);
+            }
+          }
+        }
+      }
+
+      if (allTargetIds.some(id => eventMap[id]?.is_online !== true)) {
+        hasAttendanceForSelectedEvents = true;
+      }
+      if (mergeInPersonCheckinAttendance({
+        allBookings,
+        eventMap,
+        attendanceByBookingId,
+        complexArrivalByBookingId,
+        complexSessionsByBookingId,
+        sessionLabelById: checkinSessionLabelById,
+      })) {
+        hasAttendanceForSelectedEvents = true;
+      }
+
       if (targetComplexEventIds.length > 0) {
         const { data: ceSessionsWithZoom } = await supabase
           .from('complex_event_session')
@@ -1018,10 +1100,13 @@ export default async function handler(req, res, publicPoOnly = false) {
             const attendance_status = attendanceStatuses.length === 1
               ? attendanceStatuses[0]
               : (attendanceStatuses.length > 1 ? 'mixed' : null);
-            const attendance_duration_seconds = attendanceDetails.reduce(
-              (sum, detail) => sum + (Number(detail.duration_seconds) || 0), 0,
-            );
-            const thresholdSnapshots = [...new Set(attendanceDetails.map(detail => detail.threshold_minutes))];
+            const hasTimedAttendance = attendanceDetails.some(detail => detail.duration_seconds != null);
+            const attendance_duration_seconds = hasTimedAttendance
+              ? attendanceDetails.reduce((sum, detail) => sum + (Number(detail.duration_seconds) || 0), 0)
+              : null;
+            const thresholdSnapshots = [...new Set(
+              attendanceDetails.map(detail => detail.threshold_minutes).filter(v => v != null),
+            )];
             const attendance_threshold_minutes = thresholdSnapshots.length === 1 ? thresholdSnapshots[0] : null;
 
             // Keep the former fields for existing report consumers, but derive
@@ -1029,7 +1114,7 @@ export default async function handler(req, res, publicPoOnly = false) {
             attended = attendance_status === 'attended'
               ? true
               : (attendance_status === 'below_threshold' || attendance_status === 'absent' ? false : null);
-            zoom_duration_minutes = attendanceDetails.length
+            zoom_duration_minutes = hasTimedAttendance
               ? Number((attendance_duration_seconds / 60).toFixed(2))
               : null;
             const timedDetails = attendanceDetails.filter(detail => detail.joined_at);
@@ -1110,7 +1195,7 @@ export default async function handler(req, res, publicPoOnly = false) {
               attended,
               attendance_status,
               attendance_duration_seconds,
-              attendance_duration_minutes: attendanceDetails.length
+              attendance_duration_minutes: hasTimedAttendance
                 ? Number((attendance_duration_seconds / 60).toFixed(2))
                 : null,
               attendance_threshold_minutes,

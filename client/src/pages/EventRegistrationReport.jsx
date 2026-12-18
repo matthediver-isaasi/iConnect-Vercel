@@ -157,12 +157,26 @@ function formatAttendanceMinutes(value) {
   return `${Number.isInteger(minutes) ? minutes : minutes.toFixed(2)} min`;
 }
 
+function formatCheckInTimestamp(value) {
+  if (!value) return '';
+  const d = new Date(value);
+  if (Number.isNaN(d.getTime())) return '';
+  return d.toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
+}
+
 function formatAttendanceDetail(detail) {
   const target = detail.target_title || (
     detail.target_type === 'complex_event_session'
       ? 'Session'
       : detail.target_type === 'agenda_item' ? 'Agenda item' : 'Event'
   );
+  if (detail.provider === 'in_person') {
+    const parts = [`${target}: ${attendanceStatusLabel(detail.status) || detail.status || 'Unknown'}`];
+    const checkedInAt = formatCheckInTimestamp(detail.checked_in_at || detail.joined_at);
+    if (checkedInAt) parts.push(`Checked in ${checkedInAt}`);
+    parts.push('In-person check-in');
+    return parts.join(' | ');
+  }
   const parts = [
     `${target}: ${attendanceStatusLabel(detail.status) || detail.status || 'Unknown'}`,
     `${formatAttendanceMinutes(detail.duration_minutes || 0)} / ${formatAttendanceMinutes(detail.threshold_minutes || 0)} threshold`,
@@ -1745,10 +1759,22 @@ export default function EventRegistrationReport() {
                     {detail.target_title || (detail.target_type === 'agenda_item' ? 'Agenda item' : detail.target_type === 'complex_event_session' ? 'Session' : 'Event')}
                   </div>
                   <div>
-                    {attendanceStatusLabel(detail.status)}
-                    {' · '}{formatAttendanceMinutes(detail.duration_minutes || 0)}
-                    {' / '}{formatAttendanceMinutes(detail.threshold_minutes || 0)} threshold
-                    {detail.provider ? ` · ${detail.provider}` : ''}
+                    {detail.provider === 'in_person' ? (
+                      <>
+                        {attendanceStatusLabel(detail.status)}
+                        {(detail.checked_in_at || detail.joined_at)
+                          ? ` · Checked in ${formatCheckInTimestamp(detail.checked_in_at || detail.joined_at)}`
+                          : ' · Not checked in'}
+                        {' · In-person check-in'}
+                      </>
+                    ) : (
+                      <>
+                        {attendanceStatusLabel(detail.status)}
+                        {' · '}{formatAttendanceMinutes(detail.duration_minutes || 0)}
+                        {' / '}{formatAttendanceMinutes(detail.threshold_minutes || 0)} threshold
+                        {detail.provider ? ` · ${detail.provider}` : ''}
+                      </>
+                    )}
                   </div>
                   {detail.sync_error_message && <div className="text-destructive">{detail.sync_error_message}</div>}
                 </div>
