@@ -541,12 +541,14 @@ export async function diagnoseMissingInvoice({ db, tenantId, source, reference, 
             .filter((c) => c.kind === 'organization' || c.kind === 'organization_group')
             .map((c) => {
               const addr = c.invoicingAddress?.address || null;
+              const missingFields = [];
+              if (!addr?.invoicing_address_line1) missingFields.push('Street');
+              if (!addr?.invoicing_city) missingFields.push('City');
+              if (!addr?.invoicing_postal_code) missingFields.push('Postcode');
+              if (!addr?.invoicing_country) missingFields.push('Country');
               const hasCompleteAddress = Boolean(
                 addr
-                && addr.invoicing_address_line1
-                && addr.invoicing_city
-                && addr.invoicing_postal_code
-                && addr.invoicing_country
+                && missingFields.length === 0
                 && !invoicingAddressError(addr),
               );
               const formatted = addr
@@ -565,7 +567,15 @@ export async function diagnoseMissingInvoice({ db, tenantId, source, reference, 
                 name: c.name,
                 email: c.email || null,
                 hasCompleteAddress,
-                address: hasCompleteAddress ? addr : null,
+                missingFields,
+                address: addr ? {
+                  invoicing_address_line1: addr.invoicing_address_line1 || '',
+                  invoicing_address_line2: addr.invoicing_address_line2 || '',
+                  invoicing_city: addr.invoicing_city || '',
+                  invoicing_region: addr.invoicing_region || '',
+                  invoicing_postal_code: addr.invoicing_postal_code || '',
+                  invoicing_country: addr.invoicing_country || '',
+                } : null,
                 formatted,
               };
             });

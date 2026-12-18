@@ -75,16 +75,10 @@ export function createEventInvoiceRetryHandler(deps = {}) {
         });
       }
 
-      // Optional: apply a complete invoicing address from one of the member's
-      // related organisations or organisation groups before retrying.
+      // Optional: apply a complete invoicing address (either directly from a
+      // related organisation/group or completed inline in the modal) before retrying.
       const applyAddress = body.applyAddress && typeof body.applyAddress === 'object' ? body.applyAddress : null;
       if (applyAddress) {
-        const sourceKind = typeof applyAddress.sourceKind === 'string' ? applyAddress.sourceKind.trim() : '';
-        const sourceId = typeof applyAddress.sourceId === 'string' ? applyAddress.sourceId.trim() : '';
-        if (!ALLOWED_ADDRESS_KINDS.has(sourceKind) || !sourceId) {
-          return res.status(400).json({ error: 'Select a valid organisation or organisation group address.' });
-        }
-
         const bookingQuery = await db
           .from(source)
           .select('id, member_id')
@@ -97,29 +91,69 @@ export function createEventInvoiceRetryHandler(deps = {}) {
           return res.status(409).json({ error: 'Could not verify the member record linked to this booking.' });
         }
 
-        const { choices } = await (deps.loadChoices || unifiedBookingChoices)(db, ctx.tenantId, memberId);
-        const matched = (choices || []).find((c) => c.kind === sourceKind && c.id === sourceId);
-        if (!matched) {
-          return res.status(403).json({ error: 'Selected organisation or group is not related to this member.' });
+        let resolvedAddr = null;
+        let verifiedRelatedTarget = null;
+        const rawInline = applyAddress.address && typeof applyAddress.address === 'object' ? applyAddress.address : null;
+        const sourceKind = typeof applyAddress.sourceKind === 'string' ? applyAddress.sourceKind.trim() : '';
+        const sourceId = typeof applyAddress.sourceId === 'string' ? applyAddress.sourceId.trim() : '';
+
+        if (sourceKind || sourceId) {
+          if (!ALLOWED_ADDRESS_KINDS.has(sourceKind) || !sourceId) {
+            return res.status(400).json({ error: 'Select a valid organisation or organisation group.' });
+          }
+          const { choices } = await (deps.loadChoices || unifiedBookingChoices)(db, ctx.tenantId, memberId);
+          const matched = (choices || []).find((c) => c.kind === sourceKind && c.id === sourceId);
+          if (!matched) {
+            return res.status(403).json({ error: 'Selected organisation or group is not related to this member.' });
+          }
+          verifiedRelatedTarget = matched;
+          if (!rawInline) {
+            resolvedAddr = matched.invoicingAddress?.address || null;
+          }
         }
 
-        const addr = matched.invoicingAddress?.address || null;
-        if (!addr || !addr.invoicing_address_line1 || !addr.invoicing_city
-          || !addr.invoicing_postal_code || !addr.invoicing_country || invoicingAddressError(addr)) {
-          return res.status(400).json({ error: 'Selected organisation or group does not have a complete invoicing address.' });
+        if (rawInline) {
+          resolvedAddr = Object.fromEntries(
+            INVOICING_ADDRESS_KEYS.map((k) => [k, typeof rawInline[k] === 'string' ? rawInline[k].trim() : '']),
+          );
         }
 
-        const payload = {
-          tenant_id: ctx.tenantId,
-          owner_type: 'member',
-          owner_id: memberId,
-          ...Object.fromEntries(INVOICING_ADDRESS_KEYS.map((k) => [k, addr[k] || null])),
-        };
+        if (!resolvedAddr || !resolvedAddr.invoicing_address_line1 || !resolvedAddr.invoicing_city
+          || !resolvedAddr.invoicing_postal_code || !resolvedAddr.invoicing_country) {
+          return res.status(400).json({
+            error: 'Complete billing address required: street, city, postcode, and country must all be provided.',
+          });
+        }
+        const addrErr = invoicingAddressError(resolvedAddr);
+        if (addrErr) {
+          return res.status(400).json({ error: addrErr });
+        }
+
+        const cleanFields = Object.fromEntries(
+          INVOICING_ADDRESS_KEYS.map((k) => [k, resolvedAddr[k] ? String(resolvedAddr[k]).trim() : null]),
+        );
+
         const { error: upsertErr } = await db
           .from('invoicing_address_private')
-          .upsert(payload, { onConflict: 'tenant_id,owner_type,owner_id' });
+          .upsert({
+            tenant_id: ctx.tenantId,
+            owner_type: 'member',
+            owner_id: memberId,
+            ...cleanFields,
+          }, { onConflict: 'tenant_id,owner_type,owner_id' });
         if (upsertErr) {
           return res.status(503).json({ error: 'Could not save invoicing address to the member record. Please try again.' });
+        }
+
+        if (applyAddress.alsoSaveToSource === true && verifiedRelatedTarget) {
+          await db
+            .from('invoicing_address_private')
+            .upsert({
+              tenant_id: ctx.tenantId,
+              owner_type: verifiedRelatedTarget.kind,
+              owner_id: verifiedRelatedTarget.id,
+              ...cleanFields,
+            }, { onConflict: 'tenant_id,owner_type,owner_id' });
         }
       }
 

@@ -3,6 +3,8 @@ import { AlertCircle, Building2, CheckCircle2, ExternalLink, Loader2, RefreshCw,
 import { Alert, AlertDescription } from '../ui/alert';
 import { Badge } from '../ui/badge';
 import { Button } from '../ui/button';
+import { Input } from '../ui/input';
+import { Label } from '../ui/label';
 import {
   Dialog,
   DialogContent,
@@ -40,12 +42,45 @@ export default function EventInvoiceRecoveryDialog({ target, open, onOpenChange,
   const [retrying, setRetrying] = useState(false);
   const [feedback, setFeedback] = useState(null);
   const [selectedAddressKey, setSelectedAddressKey] = useState('');
+  const [addressDraft, setAddressDraft] = useState({
+    invoicing_address_line1: '',
+    invoicing_address_line2: '',
+    invoicing_city: '',
+    invoicing_region: '',
+    invoicing_postal_code: '',
+    invoicing_country: '',
+  });
+  const [alsoSaveToSource, setAlsoSaveToSource] = useState(true);
 
   useEffect(() => {
     if (!open || !target) return;
     setFeedback(null);
     setSelectedAddressKey('');
+    setAlsoSaveToSource(true);
+    setAddressDraft({
+      invoicing_address_line1: '',
+      invoicing_address_line2: '',
+      invoicing_city: '',
+      invoicing_region: '',
+      invoicing_postal_code: '',
+      invoicing_country: '',
+    });
   }, [open, target?.source, target?.reference]);
+
+  function selectAddressCandidate(candidate) {
+    const key = `${candidate.kind}:${candidate.id}`;
+    setSelectedAddressKey(key);
+    const a = candidate.address || {};
+    setAddressDraft({
+      invoicing_address_line1: a.invoicing_address_line1 || '',
+      invoicing_address_line2: a.invoicing_address_line2 || '',
+      invoicing_city: a.invoicing_city || '',
+      invoicing_region: a.invoicing_region || '',
+      invoicing_postal_code: a.invoicing_postal_code || '',
+      invoicing_country: a.invoicing_country || '',
+    });
+    setAlsoSaveToSource(!candidate.hasCompleteAddress);
+  }
 
   useEffect(() => {
     if (!open || !target?.source || !target?.reference) return;
@@ -128,6 +163,12 @@ export default function EventInvoiceRecoveryDialog({ target, open, onOpenChange,
   const xeroBadge = xero ? xeroStatusMeta(xero.status) : null;
   const addressCandidates = Array.isArray(diagnosis?.addressCandidates) ? diagnosis.addressCandidates : [];
   const selectedCandidate = addressCandidates.find((c) => `${c.kind}:${c.id}` === selectedAddressKey) || null;
+  const draftComplete = Boolean(
+    addressDraft.invoicing_address_line1.trim()
+    && addressDraft.invoicing_city.trim()
+    && addressDraft.invoicing_postal_code.trim()
+    && addressDraft.invoicing_country.trim(),
+  );
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -240,75 +281,164 @@ export default function EventInvoiceRecoveryDialog({ target, open, onOpenChange,
                   </div>
                 )}
 
-                {!hasInvoiceNow && recovery?.reasonCode === 'invoice_address_required' && addressCandidates.length > 0 && (
-                  <div className="rounded-md border bg-muted/30 p-3 space-y-2.5" data-testid="related-address-candidates">
+                {!hasInvoiceNow && recovery?.reasonCode === 'invoice_address_required' && diagnosis.retryAction && (
+                  <div className="rounded-md border bg-muted/30 p-3 space-y-3" data-testid="related-address-candidates">
                     <div className="flex items-center gap-1.5 text-xs font-semibold text-foreground">
                       <Building2 className="h-3.5 w-3.5 text-muted-foreground" />
-                      Use an address from a related organisation or group
+                      {addressCandidates.length > 0
+                        ? 'Select or complete a billing address'
+                        : 'Enter a billing address for this member'}
                     </div>
-                    <p className="text-xs text-muted-foreground">
-                      Select a related organisation or organisation group below to copy its billing address onto this member&apos;s invoicing record and retry the invoice.
-                    </p>
-                    <div className="space-y-1.5">
-                      {addressCandidates.map((candidate) => {
-                        const key = `${candidate.kind}:${candidate.id}`;
-                        const isSelected = selectedAddressKey === key;
-                        return (
-                          <label
-                            key={key}
-                            className={`flex items-start gap-2.5 rounded border p-2.5 text-xs transition-colors ${
-                              candidate.hasCompleteAddress
-                                ? isSelected
-                                  ? 'border-[#246574] bg-[#246574]/5 cursor-pointer'
-                                  : 'border-border bg-background hover:bg-muted/40 cursor-pointer'
-                                : 'border-border/60 bg-muted/20 opacity-65 cursor-not-allowed'
-                            }`}
-                          >
-                            <input
-                              type="radio"
-                              name="event-invoice-address-candidate"
-                              value={key}
-                              disabled={!candidate.hasCompleteAddress || retrying}
-                              checked={isSelected}
-                              onChange={() => setSelectedAddressKey(key)}
-                              className="mt-0.5"
-                            />
-                            <div className="min-w-0 flex-1 space-y-0.5">
-                              <div className="flex flex-wrap items-center gap-1.5">
-                                <span className="font-medium text-foreground">{candidate.name}</span>
-                                <Badge variant="outline" className="text-[10px] py-0 px-1.5 font-normal">
-                                  {candidate.kind === 'organization_group' ? 'Organisation Group' : 'Organisation'}
-                                </Badge>
-                              </div>
-                              {candidate.hasCompleteAddress ? (
-                                <div className="text-muted-foreground">{candidate.formatted}</div>
-                              ) : (
-                                <div className="italic text-muted-foreground">
-                                  {candidate.formatted
-                                    ? `Incomplete address: ${candidate.formatted}`
-                                    : 'No invoicing address on file'}
+
+                    {addressCandidates.length > 0 && (
+                      <div className="space-y-1.5">
+                        <p className="text-xs text-muted-foreground">
+                          Select a related organisation or organisation group to pre-fill its billing address (you can complete any missing fields below before retrying):
+                        </p>
+                        {addressCandidates.map((candidate) => {
+                          const key = `${candidate.kind}:${candidate.id}`;
+                          const isSelected = selectedAddressKey === key;
+                          return (
+                            <label
+                              key={key}
+                              className={`flex items-start gap-2.5 rounded border p-2.5 text-xs transition-colors cursor-pointer ${
+                                isSelected
+                                  ? 'border-[#246574] bg-[#246574]/5'
+                                  : 'border-border bg-background hover:bg-muted/40'
+                              }`}
+                            >
+                              <input
+                                type="radio"
+                                name="event-invoice-address-candidate"
+                                value={key}
+                                disabled={retrying}
+                                checked={isSelected}
+                                onChange={() => selectAddressCandidate(candidate)}
+                                className="mt-0.5"
+                              />
+                              <div className="min-w-0 flex-1 space-y-0.5">
+                                <div className="flex flex-wrap items-center gap-1.5">
+                                  <span className="font-medium text-foreground">{candidate.name}</span>
+                                  <Badge variant="outline" className="text-[10px] py-0 px-1.5 font-normal">
+                                    {candidate.kind === 'organization_group' ? 'Organisation Group' : 'Organisation'}
+                                  </Badge>
+                                  {!candidate.hasCompleteAddress && candidate.missingFields?.length > 0 && (
+                                    <Badge variant="outline" className="text-[10px] py-0 px-1.5 font-normal text-amber-800 border-amber-300 bg-amber-50">
+                                      Missing: {candidate.missingFields.join(', ')}
+                                    </Badge>
+                                  )}
                                 </div>
-                              )}
-                            </div>
-                          </label>
-                        );
-                      })}
-                    </div>
-                    {diagnosis.retryAction && (
-                      <Button
-                        type="button"
-                        size="sm"
-                        disabled={!selectedCandidate || retrying}
-                        onClick={() => selectedCandidate && handleRetry({
-                          sourceKind: selectedCandidate.kind,
-                          sourceId: selectedCandidate.id,
+                                {candidate.formatted ? (
+                                  <div className="text-muted-foreground">{candidate.formatted}</div>
+                                ) : (
+                                  <div className="italic text-muted-foreground">No invoicing address on file — select to enter one</div>
+                                )}
+                              </div>
+                            </label>
+                          );
                         })}
-                        data-testid="button-apply-address-and-retry"
-                      >
-                        {retrying
-                          ? <><Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />Saving address &amp; retrying…</>
-                          : 'Apply selected address & retry invoice'}
-                      </Button>
+                      </div>
+                    )}
+
+                    {(selectedCandidate || addressCandidates.length === 0) && (
+                      <div className="space-y-2.5 rounded border bg-background p-3">
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                          <div className="sm:col-span-2 space-y-1">
+                            <Label htmlFor="inv-addr-line1" className="text-xs">Street address line 1 *</Label>
+                            <Input
+                              id="inv-addr-line1"
+                              value={addressDraft.invoicing_address_line1}
+                              onChange={(e) => setAddressDraft((d) => ({ ...d, invoicing_address_line1: e.target.value }))}
+                              placeholder="Street address"
+                              className="h-8 text-xs"
+                              disabled={retrying}
+                            />
+                          </div>
+                          <div className="sm:col-span-2 space-y-1">
+                            <Label htmlFor="inv-addr-line2" className="text-xs">Street address line 2 (optional)</Label>
+                            <Input
+                              id="inv-addr-line2"
+                              value={addressDraft.invoicing_address_line2}
+                              onChange={(e) => setAddressDraft((d) => ({ ...d, invoicing_address_line2: e.target.value }))}
+                              placeholder="Building, floor, suite"
+                              className="h-8 text-xs"
+                              disabled={retrying}
+                            />
+                          </div>
+                          <div className="space-y-1">
+                            <Label htmlFor="inv-addr-city" className="text-xs">City *</Label>
+                            <Input
+                              id="inv-addr-city"
+                              value={addressDraft.invoicing_city}
+                              onChange={(e) => setAddressDraft((d) => ({ ...d, invoicing_city: e.target.value }))}
+                              placeholder="City"
+                              className="h-8 text-xs"
+                              disabled={retrying}
+                            />
+                          </div>
+                          <div className="space-y-1">
+                            <Label htmlFor="inv-addr-region" className="text-xs">County / Region (optional)</Label>
+                            <Input
+                              id="inv-addr-region"
+                              value={addressDraft.invoicing_region}
+                              onChange={(e) => setAddressDraft((d) => ({ ...d, invoicing_region: e.target.value }))}
+                              placeholder="County or state"
+                              className="h-8 text-xs"
+                              disabled={retrying}
+                            />
+                          </div>
+                          <div className="space-y-1">
+                            <Label htmlFor="inv-addr-postcode" className="text-xs">Postcode *</Label>
+                            <Input
+                              id="inv-addr-postcode"
+                              value={addressDraft.invoicing_postal_code}
+                              onChange={(e) => setAddressDraft((d) => ({ ...d, invoicing_postal_code: e.target.value }))}
+                              placeholder="Postcode"
+                              className="h-8 text-xs"
+                              disabled={retrying}
+                            />
+                          </div>
+                          <div className="space-y-1">
+                            <Label htmlFor="inv-addr-country" className="text-xs">Country *</Label>
+                            <Input
+                              id="inv-addr-country"
+                              value={addressDraft.invoicing_country}
+                              onChange={(e) => setAddressDraft((d) => ({ ...d, invoicing_country: e.target.value }))}
+                              placeholder="e.g. United Kingdom"
+                              className="h-8 text-xs"
+                              disabled={retrying}
+                            />
+                          </div>
+                        </div>
+
+                        {selectedCandidate && !selectedCandidate.hasCompleteAddress && (
+                          <label className="flex items-center gap-2 text-xs text-muted-foreground cursor-pointer">
+                            <input
+                              type="checkbox"
+                              checked={alsoSaveToSource}
+                              onChange={(e) => setAlsoSaveToSource(e.target.checked)}
+                              disabled={retrying}
+                            />
+                            <span>Also save this completed address to {selectedCandidate.name}</span>
+                          </label>
+                        )}
+
+                        <Button
+                          type="button"
+                          size="sm"
+                          disabled={!draftComplete || retrying}
+                          onClick={() => handleRetry({
+                            ...(selectedCandidate ? { sourceKind: selectedCandidate.kind, sourceId: selectedCandidate.id } : {}),
+                            address: addressDraft,
+                            alsoSaveToSource: Boolean(selectedCandidate && !selectedCandidate.hasCompleteAddress && alsoSaveToSource),
+                          })}
+                          data-testid="button-apply-address-and-retry"
+                        >
+                          {retrying
+                            ? <><Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />Saving address &amp; retrying…</>
+                            : 'Save address & retry invoice'}
+                        </Button>
+                      </div>
                     )}
                   </div>
                 )}

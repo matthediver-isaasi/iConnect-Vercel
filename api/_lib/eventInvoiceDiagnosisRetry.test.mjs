@@ -402,3 +402,107 @@ test('event-invoice-retry applies selected related organisation address to membe
   assert.equal(upserts[0].payload.owner_id, MEMBER_ID);
   assert.equal(upserts[0].payload.invoicing_postal_code, 'PL4 8AA');
 });
+
+test('event-invoice-retry accepts inline completed address and optionally saves back to verified related organisation', async () => {
+  const ORG_ID = '22222222-2222-4222-8222-222222222222';
+  const upserts = [];
+  const jobs = [{
+    id: JOB_ID,
+    tenant_id: TENANT_ID,
+    source: 'booking',
+    booking_group_reference: GROUP_REF,
+    status: 'needs_review',
+    reason_code: 'invoice_address_required',
+    invoice_id: null,
+    invoice_number: null,
+    payment_id: null,
+    invoice_write_started_at: null,
+    payment_write_started_at: null,
+  }];
+  const baseDb = makeDb({
+    booking: [{
+      id: BOOKING_ID,
+      tenant_id: TENANT_ID,
+      member_id: MEMBER_ID,
+      booking_group_reference: GROUP_REF,
+    }],
+    event_invoice_recovery: jobs,
+  }, async (fn) => {
+    if (fn === 'event_invoice_recovery_release_review') {
+      jobs[0].status = 'retry';
+      jobs[0].reason_code = null;
+      return { data: jobs[0], error: null };
+    }
+    return { data: null, error: null };
+  });
+  const db = {
+    ...baseDb,
+    from(table) {
+      const chain = baseDb.from(table);
+      chain.upsert = async (payload) => {
+        upserts.push({ table, payload });
+        return { error: null };
+      };
+      return chain;
+    },
+  };
+
+  const handler = createEventInvoiceRetryHandler({
+    db,
+    getContext: async () => ({ isAuthenticated: true, tenantId: TENANT_ID }),
+    checkAdmin: async () => true,
+    loadChoices: async () => ({
+      choices: [{
+        kind: 'organization',
+        id: ORG_ID,
+        name: 'University of Plymouth',
+        invoicingAddress: {
+          address: {
+            invoicing_address_line1: 'Careers Service, Floor 2',
+            invoicing_address_line2: '3 Endsleigh Place',
+            invoicing_city: 'Plymouth',
+            invoicing_region: '',
+            invoicing_postal_code: 'PL4 8AA',
+            invoicing_country: '',
+          },
+        },
+      }],
+    }),
+    processRecovery: async () => {
+      jobs[0].status = 'complete';
+      jobs[0].invoice_id = 'xero-inv-3';
+      jobs[0].invoice_number = 'INV-10003';
+    },
+  });
+
+  const res = mockRes();
+  await handler({
+    method: 'POST',
+    body: {
+      source: 'booking',
+      bookingGroupReference: GROUP_REF,
+      applyAddress: {
+        sourceKind: 'organization',
+        sourceId: ORG_ID,
+        alsoSaveToSource: true,
+        address: {
+          invoicing_address_line1: 'Careers Service, Floor 2',
+          invoicing_address_line2: '3 Endsleigh Place',
+          invoicing_city: 'Plymouth',
+          invoicing_region: '',
+          invoicing_postal_code: 'PL4 8AA',
+          invoicing_country: 'United Kingdom',
+        },
+      },
+    },
+  }, res);
+
+  assert.equal(res.statusCode, 200);
+  assert.equal(res.body.invoiceNumber, 'INV-10003');
+  assert.equal(upserts.length, 2);
+  assert.equal(upserts[0].payload.owner_type, 'member');
+  assert.equal(upserts[0].payload.invoicing_country, 'United Kingdom');
+  assert.equal(upserts[1].payload.owner_type, 'organization');
+  assert.equal(upserts[1].payload.owner_id, ORG_ID);
+  assert.equal(upserts[1].payload.invoicing_country, 'United Kingdom');
+});
