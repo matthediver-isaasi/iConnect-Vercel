@@ -19,6 +19,8 @@ export const MOBILE_ABOUT_ME_FEATURE = 'user.about-me';
 export const MOBILE_ABOUT_ME_DENIED = 'ABOUT_ME_ACCESS_FORBIDDEN';
 export const MOBILE_NEWS_FEATURE = 'content.news';
 export const MOBILE_NEWS_DENIED = 'MOBILE_NEWS_ACCESS_FORBIDDEN';
+export const MOBILE_BLOGS_FEATURE = 'content.articles';
+export const MOBILE_BLOGS_DENIED = 'MOBILE_BLOGS_ACCESS_FORBIDDEN';
 export { MOBILE_DESTINATION_DISABLED };
 
 export function mobileAccessHeaders(res) {
@@ -67,6 +69,7 @@ export async function loadMobileAccess(req, {
   let memberGroupsAllowed = false;
   let aboutMeAllowed = false;
   let newsAllowed = false;
+  let blogsAllowed = false;
   let conferenceAllowed = false;
   let announcementsAllowed = false;
   if (context.tenantUserId) {
@@ -76,6 +79,7 @@ export async function loadMobileAccess(req, {
     memberGroupsAllowed = true;
     aboutMeAllowed = true;
     newsAllowed = true;
+    blogsAllowed = true;
     conferenceAllowed = true;
     announcementsAllowed = true;
   } else if (context.roleId) {
@@ -95,6 +99,7 @@ export async function loadMobileAccess(req, {
         memberGroupsAllowed = !isResourceExcluded(exclusions, MOBILE_MEMBER_GROUPS_FEATURE);
         aboutMeAllowed = !isResourceExcluded(exclusions, MOBILE_ABOUT_ME_FEATURE);
         newsAllowed = !isResourceExcluded(exclusions, MOBILE_NEWS_FEATURE);
+        blogsAllowed = !isResourceExcluded(exclusions, MOBILE_BLOGS_FEATURE);
       }
       const myTicketsAllowed = !isResourceExcluded(exclusions, 'events.my-tickets');
       conferenceAllowed = myTicketsAllowed;
@@ -118,6 +123,7 @@ export async function loadMobileAccess(req, {
       announcements: announcementsAllowed,
       about_me: aboutMeAllowed,
       news: newsAllowed,
+      blogs: blogsAllowed,
       checkin_desk: allowed,
     },
     readiness: {
@@ -126,6 +132,7 @@ export async function loadMobileAccess(req, {
       announcements: announcementsState.ready === true,
       about_me: true,
       news: true,
+      blogs: true,
       checkin_desk: configured,
     },
   });
@@ -134,6 +141,7 @@ export async function loadMobileAccess(req, {
   const memberGroupsEnabled = isMobileDestinationEnabledInConfig(mergedConfig, 'member_groups');
   const aboutMeEnabled = isMobileDestinationEnabledInConfig(mergedConfig, 'about_me');
   const newsEnabled = isMobileDestinationEnabledInConfig(mergedConfig, 'news');
+  const blogsEnabled = isMobileDestinationEnabledInConfig(mergedConfig, 'blogs');
 
   return {
     mobileAccessV1: true,
@@ -144,6 +152,7 @@ export async function loadMobileAccess(req, {
       memberGroups: memberGroupsAllowed,
       aboutMe: aboutMeAllowed,
       news: newsAllowed,
+      blogs: blogsAllowed,
     },
     destinations: {
       checkInDesk: allowed && checkinDeskEnabled,
@@ -151,6 +160,7 @@ export async function loadMobileAccess(req, {
       memberGroups: memberGroupsAllowed && memberGroupsEnabled,
       aboutMe: aboutMeAllowed && aboutMeEnabled,
       news: newsAllowed && newsEnabled,
+      blogs: blogsAllowed && blogsEnabled,
     },
     navigation,
     ...(!allowed ? { reason: configured ? 'permission_denied' : 'setup_required' } : {}),
