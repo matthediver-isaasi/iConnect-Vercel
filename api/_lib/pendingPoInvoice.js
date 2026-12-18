@@ -1613,7 +1613,9 @@ export async function computePendingPoInvoices({ client = defaultSupabase, tenan
         xero_invoice_number: link.provider_invoice_number || null,
         accounting_invoice_id: link.provider_invoice_id || null,
         accounting_invoice_number: link.provider_invoice_number || null,
-        xero_invoice_pdf_uri: link.provider_invoice_url || null,
+        xero_invoice_pdf_uri: (link.sale_id && link.id)
+          ? `/api/sales/accounting/${encodeURIComponent(link.sale_id)}?action=pdf&invoiceLinkId=${encodeURIComponent(link.id)}&inline=true`
+          : null,
         created_date: link.provider_created_at || link.created_at || null,
         quantity: 1,
         total_cost: Math.round(((Number(link.gross_minor) || 0) / 100 + Number.EPSILON) * 100) / 100,

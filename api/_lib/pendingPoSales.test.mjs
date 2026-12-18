@@ -149,6 +149,10 @@ test('Pending PO report includes Sales proposal invoices missing a PO, summarise
   assert.equal(report.records[0].source_type, 'Sales');
   assert.equal(report.records[0].source_name, 'Proposal P-1042');
   assert.equal(report.records[0].xero_invoice_number, 'SI-45111');
+  assert.equal(
+    report.records[0].xero_invoice_pdf_uri,
+    `/api/sales/accounting/sale-1?action=pdf&invoiceLinkId=${encodeURIComponent(LINK_NO_PO_ID)}&inline=true`,
+  );
   assert.equal(report.records[0].total_cost, 3300);
   assert.equal(report.records[0].organization_display_name, 'Enactus');
   assert.equal(report.records[0].member_email, 'abrereton@enactus.org');
