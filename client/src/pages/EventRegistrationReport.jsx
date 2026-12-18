@@ -63,6 +63,7 @@ import { summarizeRegistrationRevenue, registrationRevenueExclusionText } from "
 import { registrationGroupMatches } from "../../../shared/eventRegistrationSearch.mjs";
 import EventFunnelCancellationRecovery from "@/components/booking/EventFunnelCancellationRecovery";
 import EventFunnelJourneyCheckouts from "@/components/booking/EventFunnelJourneyCheckouts";
+import EventInvoiceRecoveryDialog from "@/components/events/EventInvoiceRecoveryDialog";
 import { funnelCheckoutPositionLabel } from "@/lib/eventFunnelJourneyCheckouts";
 import {
   formatRegistrationCreditBreakdown,
@@ -78,10 +79,10 @@ function formatDietarySelections(value) {
   return value.filter(Boolean).join(', ');
 }
 
-function ReportInvoice({ payment, groupRef, testId }) {
+function ReportInvoice({ payment, groupRef, testId, onInspectInvoice }) {
   const shared=payment.sharedCheckout;
   return <div className="inline-flex flex-col gap-1">
-    <ReportInvoiceContent payment={payment} groupRef={groupRef} testId={testId} />
+    <ReportInvoiceContent payment={payment} groupRef={groupRef} testId={testId} onInspectInvoice={onInspectInvoice} />
     {shared && <span className="text-xs text-muted-foreground" title={`Checkout ${shared.orderId}`}>
       Shared checkout {shared.orderId} · {shared.invoiceMode === 'consolidated' ? 'Combined invoice' : 'Invoice per event'}
     </span>}
@@ -90,16 +91,48 @@ function ReportInvoice({ payment, groupRef, testId }) {
   </div>;
 }
 
-function ReportInvoiceContent({ payment, groupRef, testId }) {
-  if (eventInvoiceId(payment) || eventInvoiceNumber(payment) || eventInvoiceAwaited(payment) || eventInvoiceNeedsAttention(payment)) {
-    return <span className="inline-flex items-center gap-1">
+function ReportInvoiceContent({ payment, groupRef, testId, onInspectInvoice }) {
+  const hasInvoice = Boolean(eventInvoiceId(payment) || eventInvoiceNumber(payment));
+  const canInspect = Boolean(
+    onInspectInvoice
+    && !hasInvoice
+    && (eventInvoiceNeedsAttention(payment) || payment.xeroInvoiceError || eventInvoiceAwaited(payment)),
+  );
+  if (hasInvoice || eventInvoiceAwaited(payment) || eventInvoiceNeedsAttention(payment)) {
+    return <span className="inline-flex items-center gap-1 flex-wrap">
       <EventInvoiceStatus record={payment} admin showInvoice testId={testId} />
+      {canInspect && (
+        <Button
+          type="button"
+          variant="link"
+          size="sm"
+          className="h-auto p-0 text-xs underline"
+          onClick={onInspectInvoice}
+          data-testid={`button-investigate-invoice-${groupRef || testId}`}
+        >
+          {eventInvoiceNeedsAttention(payment) ? 'Investigate & fix' : 'Check status'}
+        </Button>
+      )}
       {payment.invoiceCustomer?.name && <span className="text-xs text-muted-foreground">Billed to {payment.invoiceCustomer.name}</span>}
       <ActivityInvoiceActions compact booking={{ ...payment, booking_group_reference: groupRef }} />
     </span>;
   }
   return payment.xeroInvoiceError
-    ? <span className="text-xs italic text-warning" title="Invoice creation needs an administrator's attention." data-testid={testId}>Needs attention</span>
+    ? <span className="inline-flex items-center gap-1.5">
+        <span className="text-xs italic text-warning" title="Invoice creation needs an administrator's attention." data-testid={testId}>Needs attention</span>
+        {canInspect && (
+          <Button
+            type="button"
+            variant="link"
+            size="sm"
+            className="h-auto p-0 text-xs underline"
+            onClick={onInspectInvoice}
+            data-testid={`button-investigate-invoice-${groupRef || testId}`}
+          >
+            Investigate &amp; fix
+          </Button>
+        )}
+      </span>
     : '-';
 }
 
@@ -1624,6 +1657,7 @@ export default function EventRegistrationReport() {
   };
 
   const [syncingAttendance, setSyncingAttendance] = useState(false);
+  const [invoiceRecoveryTarget, setInvoiceRecoveryTarget] = useState(null);
 
   const hasZoomForSelectedEvents = reportData?.hasZoomForSelectedEvents || false;
   const anyGroupHasZoom = bookingGroups.some(g => g.hasZoom);
@@ -2550,7 +2584,17 @@ export default function EventRegistrationReport() {
                                   ) : '-'}
                                 </td>
                                 <td className="py-3 pr-3 whitespace-nowrap">
-                                  <ReportInvoice payment={gp} groupRef={group.groupRef} testId={`text-invoice-status-${attendee.id}`} />
+                                  <ReportInvoice
+                                    payment={gp}
+                                    groupRef={group.groupRef}
+                                    testId={`text-invoice-status-${attendee.id}`}
+                                    onInspectInvoice={() => setInvoiceRecoveryTarget({
+                                      source: group.bookingSource || (group.isComplexEvent ? 'complex_event_booking' : 'booking'),
+                                      reference: group.groupRef || gp.bookingReference || attendee.id,
+                                      eventTitle: group.eventTitle,
+                                      payment: gp,
+                                    })}
+                                  />
                                 </td>
                                 <td className="py-3 pr-3 whitespace-nowrap">
                                   <Badge variant={attendee.status === 'confirmed' ? 'default' : attendee.status === 'cancelled' ? 'destructive' : 'secondary'}>
@@ -2648,7 +2692,17 @@ export default function EventRegistrationReport() {
                                 ) : '-'}
                               </td>
                               <td className="py-2 pr-3 whitespace-nowrap" rowSpan={groupRowCount}>
-                                <ReportInvoice payment={gp} groupRef={group.groupRef} testId={`text-invoice-status-group-${group.groupRef || keyAttendeeId}`} />
+                                <ReportInvoice
+                                  payment={gp}
+                                  groupRef={group.groupRef}
+                                  testId={`text-invoice-status-group-${group.groupRef || keyAttendeeId}`}
+                                  onInspectInvoice={() => setInvoiceRecoveryTarget({
+                                    source: group.bookingSource || (group.isComplexEvent ? 'complex_event_booking' : 'booking'),
+                                    reference: group.groupRef || gp.bookingReference || keyAttendeeId,
+                                    eventTitle: group.eventTitle,
+                                    payment: gp,
+                                  })}
+                                />
                               </td>
                             </>
                           );
@@ -3086,6 +3140,12 @@ export default function EventRegistrationReport() {
         bookingSource={certificateTarget.bookingSource}
         onClose={() => setCertificateTarget(null)}
       />}
+      <EventInvoiceRecoveryDialog
+        target={invoiceRecoveryTarget}
+        open={Boolean(invoiceRecoveryTarget)}
+        onOpenChange={(open) => { if (!open) setInvoiceRecoveryTarget(null); }}
+        onResolved={() => queryClient.invalidateQueries({ queryKey: ['event-registration-report'] })}
+      />
     </div>
   );
 }

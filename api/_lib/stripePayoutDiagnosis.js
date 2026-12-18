@@ -46,15 +46,37 @@ async function lookupRecord(db, tenantId, source, reference) {
   if (!ref) return null;
 
   if (source === 'booking' || source === 'complex_event_booking') {
-    const col = UUID_RE.test(ref) ? 'id' : 'booking_reference';
-    const { data, error } = await db
+    if (UUID_RE.test(ref)) {
+      const { data, error } = await db
+        .from(source)
+        .select('*')
+        .eq('tenant_id', tenantId)
+        .eq('id', ref)
+        .maybeSingle();
+      if (error) throw new Error(`Could not load ${source} record.`);
+      return data;
+    }
+    // Try booking_reference first, then booking_group_reference (taking the first
+    // row for multi-attendee groups so .maybeSingle() never fails on group refs).
+    const byRef = await db
       .from(source)
       .select('*')
       .eq('tenant_id', tenantId)
-      .eq(col, ref)
-      .maybeSingle();
-    if (error) throw new Error(`Could not load ${source} record.`);
-    return data;
+      .eq('booking_reference', ref)
+      .order('created_at', { ascending: true })
+      .limit(1);
+    if (byRef.error) throw new Error(`Could not load ${source} record.`);
+    if (byRef.data?.[0]) return byRef.data[0];
+
+    const byGroup = await db
+      .from(source)
+      .select('*')
+      .eq('tenant_id', tenantId)
+      .eq('booking_group_reference', ref)
+      .order('created_at', { ascending: true })
+      .limit(1);
+    if (byGroup.error) throw new Error(`Could not load ${source} record.`);
+    return byGroup.data?.[0] || null;
   }
 
   if (!UUID_RE.test(ref)) return null;
@@ -117,6 +139,89 @@ export function formatAccountingQueueError(code) {
     return 'Blocked: accounting connection or source record could not be verified.';
   }
   return raw;
+}
+
+export function formatEventInvoiceReason(code, { contact = null, hasMember = false } = {}) {
+  const raw = clean(code);
+  if (!raw) return null;
+  if (raw === 'invoice_address_required') {
+    const steps = [
+      contact?.email
+        ? `Option 1: Create the contact in Xero with email ${contact.email} (matching the booking contact), then click Retry invoice now.`
+        : 'Option 1: Create the billing contact in Xero with the matching email address, then click Retry invoice now.',
+      hasMember
+        ? 'Option 2: Add a complete invoicing address (street, city, postcode, and country) on the member record in iConnect, then click Retry invoice now.'
+        : 'Option 2: Add a complete invoicing address (street, city, postcode, and country) for the payer in Xero, then click Retry invoice now.',
+    ];
+    return {
+      summary: 'No matching Xero contact was found and creating a new Xero contact requires a complete billing address (street, city, postcode, country), which was missing.',
+      steps,
+    };
+  }
+  if (raw === 'invoice_customer_identity_unverified') {
+    return {
+      summary: 'Xero contact identity could not be verified — either an existing Xero contact with this name has a different email address, or multiple conflicting contacts were found.',
+      steps: [
+        'Review the Xero contact check below and ensure the contact name and email address match in Xero and iConnect.',
+        'If the contact is archived in Xero, unarchive it or update the active contact email.',
+        'Once resolved, click Retry invoice now.',
+      ],
+    };
+  }
+  if (raw === 'invoice_address_policy_binding_invalid') {
+    return {
+      summary: 'The saved invoicing address policy binding did not match the current Xero connection or member record.',
+      steps: [
+        'Verify the tenant Xero connection is active and connected to the expected Xero organisation.',
+        'Review the member invoicing address, then click Retry invoice now.',
+      ],
+    };
+  }
+  if (raw === 'snapshot_unavailable') {
+    return {
+      summary: 'Frozen checkout invoice evidence was unavailable for automatic invoicing and cannot be blindly retried.',
+      steps: [
+        'Verify in Xero whether an invoice already exists for this booking.',
+        'If not, create the invoice manually in Xero or contact support for a reviewed historical backfill.',
+      ],
+    };
+  }
+  if (raw === 'booking_or_lease_changed') {
+    return {
+      summary: 'The booking or invoice recovery lease changed while invoicing was in progress.',
+      steps: [
+        'Confirm the booking is still active and has no existing invoice in Xero.',
+        'If no invoice exists in Xero, click Retry invoice now.',
+      ],
+    };
+  }
+  return {
+    summary: `Invoice recovery paused (${raw.replace(/_/g, ' ')}).`,
+    steps: [
+      'Review the Xero contact check below and confirm no duplicate invoice exists in Xero.',
+      'Once any blocker is resolved, click Retry invoice now.',
+    ],
+  };
+}
+
+async function lookupEventInvoiceRecovery(db, tenantId, source, bookingGroupReference) {
+  const groupRef = clean(bookingGroupReference);
+  if (!groupRef || !['booking', 'complex_event_booking'].includes(source)) return null;
+  try {
+    const { data, error } = await db
+      .from('event_invoice_recovery')
+      .select('id, source, booking_group_reference, status, reason_code, attempts, invoice_id, invoice_number, payment_id, invoice_write_started_at, payment_write_started_at, next_attempt_at, updated_at')
+      .eq('tenant_id', tenantId)
+      .eq('source', source)
+      .eq('booking_group_reference', groupRef)
+      .order('updated_at', { ascending: false })
+      .limit(1)
+      .maybeSingle();
+    if (error) return null;
+    return data || null;
+  } catch {
+    return null;
+  }
 }
 
 async function lookupAccountingRequest(db, tenantId, sourceType, sourceId) {
@@ -331,6 +436,7 @@ export async function diagnoseMissingInvoice({ db, tenantId, source, reference, 
   let syncError = clean(row.accounting_sync_error) || null;
   let queueRow = await lookupAccountingRequest(db, tenantId, source, row.id);
 
+  let eventRecoveryRow = null;
   if (source === 'member_membership_history') {
     const member = await lookupMember(db, tenantId, row.member_id);
     contact = {
@@ -411,17 +517,46 @@ export async function diagnoseMissingInvoice({ db, tenantId, source, reference, 
     }
   } else if (source === 'booking' || source === 'complex_event_booking') {
     const member = await lookupMember(db, tenantId, row.member_id);
+    const invoiceCustomer = row.purchaser_context?.invoice_customer && typeof row.purchaser_context.invoice_customer === 'object'
+      ? row.purchaser_context.invoice_customer
+      : null;
+    const attendeeFullName = fullName(row.attendee_first_name, row.attendee_last_name);
     contact = {
-      name: clean(row.attendee_name) || clean(row.customer_name) || fullName(member?.first_name, member?.last_name) || null,
-      email: clean(row.attendee_email) || clean(row.customer_email) || clean(member?.email) || null,
+      name: clean(invoiceCustomer?.name) || clean(row.attendee_name) || attendeeFullName || clean(row.customer_name) || fullName(member?.first_name, member?.last_name) || null,
+      email: clean(invoiceCustomer?.email) || clean(row.attendee_email) || clean(row.customer_email) || clean(member?.email) || null,
     };
+    const groupRef = clean(row.booking_group_reference) || clean(row.booking_reference) || null;
+    eventRecoveryRow = groupRef ? await lookupEventInvoiceRecovery(db, tenantId, source, groupRef) : null;
+    if (eventRecoveryRow?.invoice_id && !invoiceId) invoiceId = clean(eventRecoveryRow.invoice_id);
+    if (eventRecoveryRow?.invoice_number && !invoiceNumber) invoiceNumber = clean(eventRecoveryRow.invoice_number);
+    if (row.member_id && UUID_RE.test(row.member_id)) {
+      recordLink = { href: `/MemberDetail?id=${encodeURIComponent(row.member_id)}`, label: 'Open member profile' };
+    }
     recordSummary = {
       title: SOURCE_LABELS[source],
-      subtitle: clean(row.booking_reference) || null,
+      subtitle: groupRef || clean(row.booking_reference) || null,
       status: clean(row.status) || null,
-      paymentStatus: clean(row.payment_status) || null,
+      paymentStatus: clean(row.payment_status) || clean(row.payment_method) || null,
       notes: null,
     };
+    const canSafeRetry = Boolean(
+      !invoiceId
+      && eventRecoveryRow
+      && eventRecoveryRow.status === 'needs_review'
+      && eventRecoveryRow.reason_code !== 'snapshot_unavailable'
+      && !eventRecoveryRow.invoice_id
+      && !eventRecoveryRow.payment_id
+      && !eventRecoveryRow.invoice_write_started_at
+      && !eventRecoveryRow.payment_write_started_at
+      && groupRef,
+    );
+    if (canSafeRetry) {
+      retryAction = {
+        endpoint: '/api/admin/event-invoice-retry',
+        body: { source, bookingGroupReference: groupRef },
+        label: 'Retry invoice now',
+      };
+    }
   } else if (source === 'training_fund_purchase') {
     const member = await lookupMember(db, tenantId, row.member_id);
     contact = {
@@ -469,6 +604,9 @@ export async function diagnoseMissingInvoice({ db, tenantId, source, reference, 
 
   const queueState = clean(queueRow?.state) || null;
   const queueError = clean(queueRow?.last_error) || null;
+  const eventReasonInfo = eventRecoveryRow?.reason_code
+    ? formatEventInvoiceReason(eventRecoveryRow.reason_code, { contact, hasMember: Boolean(row.member_id) })
+    : null;
 
   return {
     found: true,
@@ -481,8 +619,8 @@ export async function diagnoseMissingInvoice({ db, tenantId, source, reference, 
       ...recordSummary,
       invoiceId,
       invoiceNumber,
-      accountingSyncStatus: syncStatus || (queueState ? `queue_${queueState}` : null),
-      accountingSyncError: syncError || queueError || null,
+      accountingSyncStatus: syncStatus || clean(eventRecoveryRow?.status) || (queueState ? `queue_${queueState}` : null),
+      accountingSyncError: syncError || queueError || eventReasonInfo?.summary || null,
     },
     accountingQueue: queueRow ? {
       id: queueRow.id,
@@ -493,6 +631,19 @@ export async function diagnoseMissingInvoice({ db, tenantId, source, reference, 
       humanError: formatAccountingQueueError(queueError),
       nextAttemptAt: queueRow.next_attempt_at || null,
       updatedAt: queueRow.updated_at || null,
+    } : null,
+    eventInvoiceRecovery: eventRecoveryRow ? {
+      id: eventRecoveryRow.id,
+      source: eventRecoveryRow.source,
+      bookingGroupReference: eventRecoveryRow.booking_group_reference,
+      status: clean(eventRecoveryRow.status) || null,
+      reasonCode: clean(eventRecoveryRow.reason_code) || null,
+      humanError: eventReasonInfo?.summary || null,
+      actionSteps: eventReasonInfo?.steps || [],
+      attempts: Number.isFinite(Number(eventRecoveryRow.attempts)) ? Number(eventRecoveryRow.attempts) : 0,
+      writeStarted: Boolean(eventRecoveryRow.invoice_write_started_at || eventRecoveryRow.payment_write_started_at),
+      nextAttemptAt: eventRecoveryRow.next_attempt_at || null,
+      updatedAt: eventRecoveryRow.updated_at || null,
     } : null,
     retryAction,
     recordLink,
