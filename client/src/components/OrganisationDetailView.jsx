@@ -831,11 +831,17 @@ export default function OrganisationDetailView({
 
   const featuredMembers = useMemo(() => {
     if (!featuredRoleIds?.length) return [];
-    const order = featuredRoleIds.map(String);
+    const order = featuredRoleIds.slice(0, 5).map(String);
     return orgMembers
       .filter(m => m.role_id && order.includes(String(m.role_id)))
-      .sort((a, b) => order.indexOf(String(a.role_id)) - order.indexOf(String(b.role_id)))
-      .slice(0, 2);
+      .sort((a, b) => {
+        const rankDiff = order.indexOf(String(a.role_id)) - order.indexOf(String(b.role_id));
+        if (rankDiff !== 0) return rankDiff;
+        const nameA = `${a.first_name || ''} ${a.last_name || ''}`.trim().toLowerCase();
+        const nameB = `${b.first_name || ''} ${b.last_name || ''}`.trim().toLowerCase();
+        return nameA.localeCompare(nameB);
+      })
+      .slice(0, 5);
   }, [featuredRoleIds, orgMembers]);
 
   const featuredMemberIds = useMemo(

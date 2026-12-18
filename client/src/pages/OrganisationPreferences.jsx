@@ -5,7 +5,7 @@ import { base44 } from "@/api/base44Client";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
-import { Loader2, Building2, Shield, Save, GripVertical, Star } from "lucide-react";
+import { Loader2, Building2, Shield, Save, GripVertical, Star, X } from "lucide-react";
 import { toast } from "sonner";
 import { useMemberAccess } from "@/hooks/useMemberAccess";
 import { createPageUrl } from "@/utils";
@@ -18,6 +18,8 @@ const HEADER_FIELDS = [
   { key: 'description', label: 'Description', description: 'Organisation description/about (shown in header)' },
   { key: 'logo_url', label: 'Logo', description: 'Organisation logo image (shown in header)' },
 ];
+
+const MAX_FEATURED_ROLES = 5;
 
 const CONTACT_FIELDS = [
   { key: 'phone', label: 'Phone Number', description: 'Contact phone number' },
@@ -206,16 +208,27 @@ export default function OrganisationPreferencesPage() {
   });
 
   const toggleFeaturedRole = (roleId) => {
-    const isSelected = featuredRoleIds.includes(roleId);
-    if (!isSelected && featuredRoleIds.length >= 2) {
-      toast.info('You can feature a maximum of two roles');
+    const targetId = String(roleId);
+    const isSelected = featuredRoleIds.some(id => String(id) === targetId);
+    if (!isSelected && featuredRoleIds.length >= MAX_FEATURED_ROLES) {
+      toast.info(`You can feature a maximum of ${MAX_FEATURED_ROLES} roles`);
       return;
     }
     const next = isSelected
-      ? featuredRoleIds.filter(id => id !== roleId)
+      ? featuredRoleIds.filter(id => String(id) !== targetId)
       : [...featuredRoleIds, roleId];
     setFeaturedRoleIds(next);
     saveFeaturedRolesMutation.mutate(next);
+  };
+
+  const handleFeaturedRoleDragEnd = (result) => {
+    if (!result.destination || result.destination.index === result.source.index) return;
+    const validIds = featuredRoleIds.filter(id => roles.some(r => String(r.id) === String(id)));
+    const reordered = Array.from(validIds);
+    const [moved] = reordered.splice(result.source.index, 1);
+    reordered.splice(result.destination.index, 0, moved);
+    setFeaturedRoleIds(reordered);
+    saveFeaturedRolesMutation.mutate(reordered);
   };
 
   const saveOrderMutation = useMutation({
@@ -550,7 +563,7 @@ export default function OrganisationPreferencesPage() {
               <CardHeader>
                 <CardTitle>Featured Team Overview Roles</CardTitle>
                 <CardDescription>
-                  Choose up to two roles to highlight at the top of each organisation's Team Overview card. Up to two members holding these roles will be pinned as key contacts.
+                  Choose up to {MAX_FEATURED_ROLES} roles to highlight at the top of each organisation's Team Overview card. Drag selected roles to set the order in which key contacts appear.
                 </CardDescription>
               </CardHeader>
               <CardContent>
@@ -561,14 +574,94 @@ export default function OrganisationPreferencesPage() {
                 ) : roles.length === 0 ? (
                   <p className="text-sm text-slate-500 dark:text-slate-400">No roles available.</p>
                 ) : (
-                  <div className="space-y-3">
+                  <div className="space-y-5">
                     <p className="text-sm text-slate-500 dark:text-slate-400" data-testid="text-featured-roles-count">
-                      {featuredRoleIds.length} of 2 roles selected
+                      {featuredRoleIds.length} of {MAX_FEATURED_ROLES} roles selected
                     </p>
+
+                    {featuredRoleIds.length > 0 && (
+                      <div className="space-y-2">
+                        <div className="flex items-center justify-between">
+                          <h3 className="text-sm font-semibold text-slate-800 dark:text-slate-200">
+                            Selected Role Order
+                          </h3>
+                          <span className="text-xs text-slate-500 dark:text-slate-400">
+                            Drag to reorder
+                          </span>
+                        </div>
+                        <DragDropContext onDragEnd={handleFeaturedRoleDragEnd}>
+                          <Droppable droppableId="featured-roles-order">
+                            {(provided) => (
+                              <div
+                                ref={provided.innerRef}
+                                {...provided.droppableProps}
+                                className="space-y-2"
+                                data-testid="list-featured-roles-order"
+                              >
+                                {featuredRoleIds
+                                  .map(id => roles.find(r => String(r.id) === String(id)))
+                                  .filter(Boolean)
+                                  .map((role, index) => (
+                                    <Draggable
+                                      key={String(role.id)}
+                                      draggableId={`featured-role-${role.id}`}
+                                      index={index}
+                                      isDragDisabled={saveFeaturedRolesMutation.isPending}
+                                    >
+                                      {(dragProvided, snapshot) => (
+                                        <div
+                                          ref={dragProvided.innerRef}
+                                          {...dragProvided.draggableProps}
+                                          {...dragProvided.dragHandleProps}
+                                          className={`flex items-center gap-3 p-3 rounded-md border transition-shadow ${
+                                            snapshot.isDragging
+                                              ? 'bg-blue-100 dark:bg-blue-900/50 border-blue-300 dark:border-blue-700 shadow-md'
+                                              : 'bg-blue-50 dark:bg-blue-950/30 border-blue-100 dark:border-blue-900'
+                                          }`}
+                                          data-testid={`draggable-featured-role-${role.id}`}
+                                        >
+                                          <GripVertical className="w-4 h-4 text-blue-500 shrink-0 cursor-grab active:cursor-grabbing" />
+                                          <span className="w-6 h-6 rounded-full bg-blue-100 dark:bg-blue-900 text-blue-700 dark:text-blue-300 text-xs font-semibold flex items-center justify-center shrink-0">
+                                            {index + 1}
+                                          </span>
+                                          <div className="min-w-0 flex-1">
+                                            <p className="font-medium text-slate-900 dark:text-slate-100 truncate">{role.name}</p>
+                                            {role.description && (
+                                              <p className="text-xs text-slate-500 dark:text-slate-400 truncate">{role.description}</p>
+                                            )}
+                                          </div>
+                                          <Button
+                                            type="button"
+                                            variant="ghost"
+                                            size="sm"
+                                            className="h-7 w-7 p-0 text-slate-500 hover:text-slate-900 dark:hover:text-slate-100 shrink-0"
+                                            disabled={saveFeaturedRolesMutation.isPending}
+                                            onClick={() => toggleFeaturedRole(role.id)}
+                                            aria-label={`Remove ${role.name}`}
+                                            data-testid={`remove-featured-role-${role.id}`}
+                                          >
+                                            <X className="w-4 h-4" />
+                                          </Button>
+                                        </div>
+                                      )}
+                                    </Draggable>
+                                  ))}
+                                {provided.placeholder}
+                              </div>
+                            )}
+                          </Droppable>
+                        </DragDropContext>
+                      </div>
+                    )}
+
                     <div className="space-y-2">
+                      <h3 className="text-sm font-semibold text-slate-800 dark:text-slate-200">
+                        Available Roles
+                      </h3>
                       {roles.map(role => {
-                        const checked = featuredRoleIds.includes(role.id);
-                        const disabled = !checked && featuredRoleIds.length >= 2;
+                        const selectedIndex = featuredRoleIds.findIndex(id => String(id) === String(role.id));
+                        const checked = selectedIndex !== -1;
+                        const disabled = !checked && featuredRoleIds.length >= MAX_FEATURED_ROLES;
                         return (
                           <label
                             key={role.id}
@@ -583,12 +676,17 @@ export default function OrganisationPreferencesPage() {
                               onCheckedChange={() => toggleFeaturedRole(role.id)}
                               data-testid={`checkbox-featured-role-${role.id}`}
                             />
-                            <div>
+                            <div className="min-w-0 flex-1">
                               <p className="font-medium text-slate-900 dark:text-slate-100">{role.name}</p>
                               {role.description && (
                                 <p className="text-sm text-slate-500 dark:text-slate-400">{role.description}</p>
                               )}
                             </div>
+                            {checked && (
+                              <span className="text-xs font-medium text-blue-600 dark:text-blue-400 shrink-0">
+                                #{selectedIndex + 1}
+                              </span>
+                            )}
                           </label>
                         );
                       })}
