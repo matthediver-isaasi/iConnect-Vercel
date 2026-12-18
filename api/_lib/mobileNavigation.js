@@ -73,11 +73,22 @@ export const MOBILE_DESTINATIONS = Object.freeze([
     ]),
   }),
   Object.freeze({
+    key: 'resources',
+    defaultLabel: 'Resources',
+    defaultSection: 'member',
+    defaultEnabled: true,
+    defaultOrder: 6,
+    description: 'Browse, search, filter, and open or download published resources.',
+    roleManagementGates: Object.freeze([
+      Object.freeze({ key: 'content.resources', label: 'Resources (Content)' }),
+    ]),
+  }),
+  Object.freeze({
     key: 'checkin_desk',
     defaultLabel: 'Check-In Desk',
     defaultSection: 'staff',
     defaultEnabled: true,
-    defaultOrder: 6,
+    defaultOrder: 7,
     description: 'Staff QR scanning, attendee check-in, analytics, and badge printing.',
     roleManagementGates: Object.freeze([
       Object.freeze({ key: 'events.mobile-checkin-desk', label: 'Mobile Check-In Desk (Events)' }),
