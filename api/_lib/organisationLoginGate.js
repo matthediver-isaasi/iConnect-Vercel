@@ -19,10 +19,8 @@ const ALLOWED_CORE_FIELDS = new Set([
   'country',
 ]);
 
-const MEMBER_FENCE_COLUMNS = 'id, tenant_id, organization_id, lifecycle_state, membership_cancelled, lifecycle_generation';
 const MEMBER_LEGACY_COLUMNS = 'id, tenant_id, organization_id';
 const ORGANIZATION_ACCESS_COLUMNS = 'id, tenant_id, member_login_blocked, member_login_blocked_at, member_login_blocked_by, member_login_revocation_generation';
-const ORGANIZATION_ACCESS_WITH_CORE_GATE_COLUMNS = `${ORGANIZATION_ACCESS_COLUMNS}, is_active, status, country`;
 
 function normalizeScalar(v) {
   if (v === null || v === undefined) return '';
@@ -190,23 +188,24 @@ export async function evaluateEffectiveOrganisationLoginAccess({
     ? Promise.resolve(preloadedGate)
     : loadOrganisationLoginGate({ supabase, tenantId });
 
+  const preloadedCoreField =
+    preloadedGate?.enabled &&
+    preloadedGate.fieldSource === 'core' &&
+    ALLOWED_CORE_FIELDS.has(preloadedGate.fieldKey)
+      ? preloadedGate.fieldKey
+      : null;
+
+  const orgSelectColumns = preloadedCoreField
+    ? `${ORGANIZATION_ACCESS_COLUMNS}, ${preloadedCoreField}`
+    : ORGANIZATION_ACCESS_COLUMNS;
+
   const orgPromise = organizationId
-    ? (async () => {
-        let result = await supabase
-          .from('organization')
-          .select(ORGANIZATION_ACCESS_WITH_CORE_GATE_COLUMNS)
-          .eq('id', organizationId)
-          .maybeSingle();
-        if (result.error?.code === '42703' || result.error?.code === 'PGRST204') {
-          result = await supabase
-            .from('organization')
-            .select(ORGANIZATION_ACCESS_COLUMNS)
-            .eq('id', organizationId)
-            .maybeSingle();
-          return { ...result, hasCoreGateFields: false };
-        }
-        return { ...result, hasCoreGateFields: true };
-      })()
+    ? supabase
+        .from('organization')
+        .select(orgSelectColumns)
+        .eq('id', organizationId)
+        .maybeSingle()
+        .then((result) => ({ ...result, hasPreloadedCoreField: Boolean(preloadedCoreField) }))
     : Promise.resolve(null);
 
   const [gate, orgResult] = await Promise.all([gatePromise, orgPromise]);
@@ -230,7 +229,7 @@ export async function evaluateEffectiveOrganisationLoginAccess({
   }
 
   const canReuseOrgForCoreGate =
-    organizationId && !organizationLegacySchema && orgResult?.hasCoreGateFields === true;
+    organizationId && !organizationLegacySchema && orgResult?.hasPreloadedCoreField === true;
 
   const gateResult = await evaluateGateWithConfig({
     supabase,
@@ -317,10 +316,10 @@ export async function evaluateMemberOrganisationLoginAccess({
   if (!member && memberId) {
     let { data, error } = await supabase
       .from('member')
-      // Internal-only lookup selecting only the access-fence columns (no profile
-      // payload), with a narrow pre-rollout fallback when additive columns are
-      // absent.
-      .select(checkMembershipCancellation ? MEMBER_FENCE_COLUMNS : MEMBER_LEGACY_COLUMNS)
+      // Internal-only lookup. Selecting the row is schema-compatible before
+      // lifecycle installation and cannot silently omit an installed archive
+      // flag. No member profile is returned in the access decision.
+      .select(checkMembershipCancellation ? '*' : MEMBER_LEGACY_COLUMNS)
       .eq('id', memberId)
       .maybeSingle();
     if (checkMembershipCancellation && ['42703', 'PGRST204'].includes(error?.code)) {

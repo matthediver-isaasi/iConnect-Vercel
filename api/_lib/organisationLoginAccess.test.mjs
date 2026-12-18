@@ -212,7 +212,7 @@ test('organisation access source wiring protects issuance, validation, promotion
   assert.match(endpointSource, /eq\('tenant_id', tenantId\)/);
 });
 
-test('hot-path member fence uses narrow member columns, parallelizes member+gate reads, and queries organization once for core gates', async () => {
+test('hot-path member fence parallelizes member+gate reads, avoids speculative org columns, and queries organization once for core gates', async () => {
   const selects = [];
   let inFlight = 0;
   let maxConcurrent = 0;
@@ -249,8 +249,10 @@ test('hot-path member fence uses narrow member columns, parallelizes member+gate
     checkMembershipCancellation: true,
   });
   assert.equal(res.blocked, false);
-  const memberSelect = selects.find(s => s.table === 'member');
-  assert.ok(memberSelect && memberSelect.cols !== '*', 'member query must not use SELECT *');
+  const orgSelect = selects.find(s => s.table === 'organization');
+  assert.ok(orgSelect && !orgSelect.cols.includes('is_active') && !orgSelect.cols.includes('country'),
+    'organization query must not speculatively select unconfigured columns');
+  assert.ok(orgSelect.cols.includes('status'), 'organization query should include the active core gate column');
   assert.ok(maxConcurrent >= 2, `expected member + system_settings to run in parallel (maxConcurrent=${maxConcurrent})`);
   assert.equal(orgReads, 1, 'core-field gate should reuse the single organization read');
 });
