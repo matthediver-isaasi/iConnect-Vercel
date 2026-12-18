@@ -196,7 +196,7 @@ export default function MobileNavigationManagement() {
           section: item.defaultSection,
         }))
         .sort((a, b) => {
-          const order = ["conference", "member_groups", "announcements", "about_me", "checkin_desk"];
+          const order = ["conference", "member_groups", "announcements", "about_me", "news", "checkin_desk"];
           return order.indexOf(a.key) - order.indexOf(b.key);
         })
         .map((item, idx) => ({ ...item, order: idx })),
