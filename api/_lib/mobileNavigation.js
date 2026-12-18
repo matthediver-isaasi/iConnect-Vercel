@@ -84,11 +84,22 @@ export const MOBILE_DESTINATIONS = Object.freeze([
     ]),
   }),
   Object.freeze({
+    key: 'job_board',
+    defaultLabel: 'Job Board',
+    defaultSection: 'member',
+    defaultEnabled: true,
+    defaultOrder: 7,
+    description: 'Browse, search, filter, and view active job postings.',
+    roleManagementGates: Object.freeze([
+      Object.freeze({ key: 'jobs.job-board', label: 'Job Board (Jobs)' }),
+    ]),
+  }),
+  Object.freeze({
     key: 'checkin_desk',
     defaultLabel: 'Check-In Desk',
     defaultSection: 'staff',
     defaultEnabled: true,
-    defaultOrder: 7,
+    defaultOrder: 8,
     description: 'Staff QR scanning, attendee check-in, analytics, and badge printing.',
     roleManagementGates: Object.freeze([
       Object.freeze({ key: 'events.mobile-checkin-desk', label: 'Mobile Check-In Desk (Events)' }),

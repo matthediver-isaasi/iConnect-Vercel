@@ -23,6 +23,8 @@ export const MOBILE_BLOGS_FEATURE = 'content.articles';
 export const MOBILE_BLOGS_DENIED = 'MOBILE_BLOGS_ACCESS_FORBIDDEN';
 export const MOBILE_RESOURCES_FEATURE = 'content.resources';
 export const MOBILE_RESOURCES_DENIED = 'MOBILE_RESOURCES_ACCESS_FORBIDDEN';
+export const MOBILE_JOB_BOARD_FEATURE = 'jobs.job-board';
+export const MOBILE_JOB_BOARD_DENIED = 'MOBILE_JOB_BOARD_ACCESS_FORBIDDEN';
 export { MOBILE_DESTINATION_DISABLED };
 
 export function mobileAccessHeaders(res) {
@@ -73,6 +75,7 @@ export async function loadMobileAccess(req, {
   let newsAllowed = false;
   let blogsAllowed = false;
   let resourcesAllowed = false;
+  let jobBoardAllowed = false;
   let conferenceAllowed = false;
   let announcementsAllowed = false;
   if (context.tenantUserId) {
@@ -84,6 +87,7 @@ export async function loadMobileAccess(req, {
     newsAllowed = true;
     blogsAllowed = true;
     resourcesAllowed = true;
+    jobBoardAllowed = true;
     conferenceAllowed = true;
     announcementsAllowed = true;
   } else if (context.roleId) {
@@ -105,6 +109,7 @@ export async function loadMobileAccess(req, {
         newsAllowed = !isResourceExcluded(exclusions, MOBILE_NEWS_FEATURE);
         blogsAllowed = !isResourceExcluded(exclusions, MOBILE_BLOGS_FEATURE);
         resourcesAllowed = !isResourceExcluded(exclusions, MOBILE_RESOURCES_FEATURE);
+        jobBoardAllowed = !isResourceExcluded(exclusions, MOBILE_JOB_BOARD_FEATURE);
       }
       const myTicketsAllowed = !isResourceExcluded(exclusions, 'events.my-tickets');
       conferenceAllowed = myTicketsAllowed;
@@ -130,6 +135,7 @@ export async function loadMobileAccess(req, {
       news: newsAllowed,
       blogs: blogsAllowed,
       resources: resourcesAllowed,
+      job_board: jobBoardAllowed,
       checkin_desk: allowed,
     },
     readiness: {
@@ -140,6 +146,7 @@ export async function loadMobileAccess(req, {
       news: true,
       blogs: true,
       resources: true,
+      job_board: true,
       checkin_desk: configured,
     },
   });
@@ -150,6 +157,7 @@ export async function loadMobileAccess(req, {
   const newsEnabled = isMobileDestinationEnabledInConfig(mergedConfig, 'news');
   const blogsEnabled = isMobileDestinationEnabledInConfig(mergedConfig, 'blogs');
   const resourcesEnabled = isMobileDestinationEnabledInConfig(mergedConfig, 'resources');
+  const jobBoardEnabled = isMobileDestinationEnabledInConfig(mergedConfig, 'job_board');
 
   return {
     mobileAccessV1: true,
@@ -162,6 +170,7 @@ export async function loadMobileAccess(req, {
       news: newsAllowed,
       blogs: blogsAllowed,
       resources: resourcesAllowed,
+      jobBoard: jobBoardAllowed,
     },
     destinations: {
       checkInDesk: allowed && checkinDeskEnabled,
@@ -171,6 +180,7 @@ export async function loadMobileAccess(req, {
       news: newsAllowed && newsEnabled,
       blogs: blogsAllowed && blogsEnabled,
       resources: resourcesAllowed && resourcesEnabled,
+      jobBoard: jobBoardAllowed && jobBoardEnabled,
     },
     navigation,
     ...(!allowed ? { reason: configured ? 'permission_denied' : 'setup_required' } : {}),

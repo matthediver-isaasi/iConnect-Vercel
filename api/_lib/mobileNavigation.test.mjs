@@ -179,8 +179,8 @@ test('navigationV1: unconfigured tenant falls back to defaults and preserves all
   assert.equal(d.mobileAccessV1, true);
   assert.equal(d.navigationV1, true);
   assert.equal(d.tenantId, TENANT_ID);
-  assert.deepEqual(d.permissions, { mobileCheckInDesk: true, memberGroups: true, aboutMe: true, news: true, blogs: true, resources: true });
-  assert.deepEqual(d.destinations, { checkInDesk: true, conference: true, memberGroups: true, aboutMe: true, news: true, blogs: true, resources: true });
+  assert.deepEqual(d.permissions, { mobileCheckInDesk: true, memberGroups: true, aboutMe: true, news: true, blogs: true, resources: true, jobBoard: true });
+  assert.deepEqual(d.destinations, { checkInDesk: true, conference: true, memberGroups: true, aboutMe: true, news: true, blogs: true, resources: true, jobBoard: true });
   assert.deepEqual(d.navigation, {
     version: 1,
     defaultKey: 'conference',
@@ -192,7 +192,8 @@ test('navigationV1: unconfigured tenant falls back to defaults and preserves all
       { key: 'news', label: 'News', section: 'member', order: 4 },
       { key: 'blogs', label: 'Blogs', section: 'member', order: 5 },
       { key: 'resources', label: 'Resources', section: 'member', order: 6 },
-      { key: 'checkin_desk', label: 'Check-In Desk', section: 'staff', order: 7 },
+      { key: 'job_board', label: 'Job Board', section: 'member', order: 7 },
+      { key: 'checkin_desk', label: 'Check-In Desk', section: 'staff', order: 8 },
     ],
   });
 });
@@ -204,7 +205,7 @@ test('navigationV1: missing tenant_mobile_navigation table falls back to default
   let res = createResponse();
   await mobileAccessEndpoint({ method: 'GET' }, res, f.deps);
   assert.equal(res.statusCode, 200);
-  assert.equal(res.body.data.navigation.items.length, 8);
+  assert.equal(res.body.data.navigation.items.length, 9);
 
   f.failError = { code: 'PGRST205', message: 'table not in schema cache' };
   res = createResponse();
@@ -232,6 +233,7 @@ test('navigationV1: intersects RBAC exclusions, readiness, custom labels/order/s
       { key: 'news', enabled: false, order: 5, label: 'News', section: 'member' },
       { key: 'blogs', enabled: false, order: 6, label: 'Blogs', section: 'member' },
       { key: 'resources', enabled: false, order: 7, label: 'Resources', section: 'member' },
+      { key: 'job_board', enabled: false, order: 8, label: 'Job Board', section: 'member' },
     ],
   });
 
@@ -325,7 +327,7 @@ test('admin API: fail-closed RBAC enforces system.mobile-navigation registration
   await handler({ method: 'GET' }, res, f7.deps);
   assert.equal(res.statusCode, 200);
   assert.equal(res.body.data.configured, false);
-  assert.equal(res.body.data.items.length, 8);
+  assert.equal(res.body.data.items.length, 9);
   assert.deepEqual(res.body.data.items[0].roleManagementGates, [
     { key: 'events.my-tickets', label: 'My Tickets (Events)' },
   ]);
@@ -349,7 +351,8 @@ test('admin API: PUT validates payload strictly, persists atomically with audit 
     { key: 'news', enabled: false, order: 4, label: 'News', section: 'member' },
     { key: 'blogs', enabled: false, order: 5, label: 'Blogs', section: 'member' },
     { key: 'resources', enabled: false, order: 6, label: 'Resources', section: 'member' },
-    { key: 'checkin_desk', enabled: true, order: 7, label: 'Desk', section: 'staff' },
+    { key: 'job_board', enabled: false, order: 7, label: 'Job Board', section: 'member' },
+    { key: 'checkin_desk', enabled: true, order: 8, label: 'Desk', section: 'staff' },
   ];
 
   // Reject invalid payloads
@@ -391,7 +394,7 @@ test('admin API: PUT validates payload strictly, persists atomically with audit 
     items: [
       { key: 'member_groups', label: 'Groups', section: 'member', order: 0 },
       { key: 'conference', label: 'Conference', section: 'member', order: 1 },
-      { key: 'checkin_desk', label: 'Desk', section: 'staff', order: 7 },
+      { key: 'checkin_desk', label: 'Desk', section: 'staff', order: 8 },
     ],
   });
 });
