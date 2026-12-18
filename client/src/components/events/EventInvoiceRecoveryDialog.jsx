@@ -14,6 +14,20 @@ import {
   DialogTitle,
 } from '../ui/dialog';
 import { Skeleton } from '../ui/skeleton';
+import { COUNTRIES, resolveCountryToIso2 } from '../../../../shared/countries.js';
+
+const DEFAULT_COUNTRY = 'United Kingdom';
+const ORDERED_COUNTRIES = [
+  ...COUNTRIES.filter((c) => c.name === DEFAULT_COUNTRY),
+  ...COUNTRIES.filter((c) => c.name !== DEFAULT_COUNTRY),
+];
+
+function resolveCountryOption(value) {
+  const raw = typeof value === 'string' ? value.trim() : '';
+  if (!raw) return '';
+  const match = COUNTRIES.find((c) => c.code === resolveCountryToIso2(raw));
+  return match ? match.name : raw;
+}
 
 function xeroStatusMeta(status) {
   switch (status) {
@@ -48,7 +62,7 @@ export default function EventInvoiceRecoveryDialog({ target, open, onOpenChange,
     invoicing_city: '',
     invoicing_region: '',
     invoicing_postal_code: '',
-    invoicing_country: '',
+    invoicing_country: DEFAULT_COUNTRY,
   });
   const [alsoSaveToSource, setAlsoSaveToSource] = useState(true);
 
@@ -63,7 +77,7 @@ export default function EventInvoiceRecoveryDialog({ target, open, onOpenChange,
       invoicing_city: '',
       invoicing_region: '',
       invoicing_postal_code: '',
-      invoicing_country: '',
+      invoicing_country: DEFAULT_COUNTRY,
     });
   }, [open, target?.source, target?.reference]);
 
@@ -71,13 +85,14 @@ export default function EventInvoiceRecoveryDialog({ target, open, onOpenChange,
     const key = `${candidate.kind}:${candidate.id}`;
     setSelectedAddressKey(key);
     const a = candidate.address || {};
+    const resolvedCountry = resolveCountryOption(a.invoicing_country) || DEFAULT_COUNTRY;
     setAddressDraft({
       invoicing_address_line1: a.invoicing_address_line1 || '',
       invoicing_address_line2: a.invoicing_address_line2 || '',
       invoicing_city: a.invoicing_city || '',
       invoicing_region: a.invoicing_region || '',
       invoicing_postal_code: a.invoicing_postal_code || '',
-      invoicing_country: a.invoicing_country || '',
+      invoicing_country: resolvedCountry,
     });
     setAlsoSaveToSource(!candidate.hasCompleteAddress);
   }
@@ -400,14 +415,23 @@ export default function EventInvoiceRecoveryDialog({ target, open, onOpenChange,
                           </div>
                           <div className="space-y-1">
                             <Label htmlFor="inv-addr-country" className="text-xs">Country *</Label>
-                            <Input
+                            <select
                               id="inv-addr-country"
                               value={addressDraft.invoicing_country}
                               onChange={(e) => setAddressDraft((d) => ({ ...d, invoicing_country: e.target.value }))}
-                              placeholder="e.g. United Kingdom"
-                              className="h-8 text-xs"
                               disabled={retrying}
-                            />
+                              className="flex h-8 w-full rounded-md border border-input bg-background px-2.5 py-1 text-xs ring-offset-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
+                              data-testid="select-event-invoice-country"
+                            >
+                              <option value="">Select country</option>
+                              {addressDraft.invoicing_country
+                                && !ORDERED_COUNTRIES.some((c) => c.name === addressDraft.invoicing_country) && (
+                                  <option value={addressDraft.invoicing_country}>{addressDraft.invoicing_country}</option>
+                              )}
+                              {ORDERED_COUNTRIES.map((c) => (
+                                <option key={c.code} value={c.name}>{c.name}</option>
+                              ))}
+                            </select>
                           </div>
                         </div>
 
