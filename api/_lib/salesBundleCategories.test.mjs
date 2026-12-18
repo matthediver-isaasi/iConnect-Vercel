@@ -138,3 +138,117 @@ test('legacy and unsaved previews never substitute live category labels for save
   const preview = bundlePreviewLines([{ type: 'bundle', bundleId: 'b' }], products, bundles, [{ id: 'a', name: '<Conference>' }]);
   assert.equal(bundleProductName(preview[0].bundleComponents[0]), '<Conference> — Same');
 });
+
+test('scheduled bundle groups, remainder, and percentage instalments preserve own Internal code for Xero and ignore component codes', async () => {
+  const { buildXeroSalesInvoicePayload } = await import('./xero.js');
+  const { buildQuickBooksSalesInvoicePayload } = await import('./quickbooks.js');
+
+  const dbFor = (showInternalCode) => ({
+    from(table) {
+      const q = {
+        select: () => q, eq: () => q, in: () => q,
+        maybeSingle: async () => {
+          if (table === 'sales_settings') return { data: { show_internal_code: showInternalCode }, error: null };
+          if (table === 'system_settings') return { data: { setting_value: '200' }, error: null };
+          return { data: null, error: null };
+        },
+        then: resolve => resolve({ data: [], error: null }),
+      };
+      return q;
+    },
+  });
+
+  const xeroTax = { provider: 'xero', id: 'NONE', rateBps: 0 };
+  const qboTax = { provider: 'quickbooks', id: 'NON', rateBps: 0 };
+  const bundleLine = (taxCode) => ({
+    kind: 'bundle', description: 'Sponsor Package', quantity: '1', standardUnitPriceMinor: 1000,
+    quotedUnitPriceMinor: 1000, discountBps: 0, taxRateBps: 0, netMinor: 1000, taxMinor: 0, grossMinor: 1000,
+    catalogueSnapshot: {
+      code: 'BND-CONF-26',
+      tax_code: taxCode,
+      billing_groups: [
+        { ...group, id: id(31), name: 'Stage 1', position: 0, allocatedMinor: 600, productIds: [id(2)] },
+        { ...group, id: id(32), name: 'Stage 2', position: 1, allocatedMinor: 400, productIds: [id(3)] },
+      ],
+    },
+    components: [
+      { productId: id(2), quantity: 1, productSnapshot: { code: 'COMP-1', name: 'Booth', categoryName: 'Expo' } },
+      { productId: id(3), quantity: 2, productSnapshot: { code: 'COMP-2', name: 'Pass', categoryName: 'Delegates' } },
+    ],
+  });
+  const productLine = (taxCode) => ({
+    kind: 'product', description: 'Extra Pass', quantity: '1', standardUnitPriceMinor: 200,
+    quotedUnitPriceMinor: 200, discountBps: 0, taxRateBps: 0, netMinor: 200, taxMinor: 0, grossMinor: 200,
+    catalogueSnapshot: { code: 'PRD-PASS', tax_code: taxCode },
+    components: [],
+  });
+  const freeTextLine = (taxCode) => ({
+    kind: 'free_text', description: 'Ad-hoc setup', quantity: '1', standardUnitPriceMinor: 100,
+    quotedUnitPriceMinor: 100, discountBps: 0, taxRateBps: 0, netMinor: 100, taxMinor: 0, grossMinor: 100,
+    catalogueSnapshot: { code: 'FREE-IGNORED', tax_code: taxCode },
+    components: [],
+  });
+
+  // 1. Scheduled billing groups + remainder (product + free_text)
+  const groupSchedule = buildBillingSchedule({
+    lines: [bundleLine(xeroTax), productLine(xeroTax), freeTextLine(xeroTax)],
+    currency: 'GBP', timezone: 'UTC', newId: () => id(40),
+    remainderPaymentTerms: terms, billingMode: 'groups',
+  });
+  assert.equal(groupSchedule.groups.length, 3);
+  for (const stage of groupSchedule.groups.slice(0, 2)) {
+    assert.equal(stage.invoiceLines[0].internalCode, 'BND-CONF-26');
+    const lines = scheduleInvoiceLines(structuredClone(stage));
+    assert.equal(lines[0].catalogue_snapshot.code, 'BND-CONF-26');
+    const inv = await buildInvoice(dbFor(true), 'tenant', {}, { currency: 'GBP', net_minor: stage.netMinor, tax_minor: 0, gross_minor: stage.grossMinor }, lines, 'xero', 'contact');
+    const xero = buildXeroSalesInvoicePayload(inv);
+    assert.deepEqual(xero.Invoices[0].LineItems[0].Tracking, [{ Name: 'Projects', Option: 'BND-CONF-26' }]);
+    const invDisabled = await buildInvoice(dbFor(false), 'tenant', {}, { currency: 'GBP', net_minor: stage.netMinor, tax_minor: 0, gross_minor: stage.grossMinor }, lines, 'xero', 'contact');
+    assert.equal('Tracking' in buildXeroSalesInvoicePayload(invDisabled).Invoices[0].LineItems[0], false);
+  }
+  const remainderLines = scheduleInvoiceLines(structuredClone(groupSchedule.groups[2]));
+  const remainderInv = await buildInvoice(dbFor(true), 'tenant', {}, { currency: 'GBP', net_minor: 300, tax_minor: 0, gross_minor: 300 }, remainderLines, 'xero', 'contact');
+  const remainderXero = buildXeroSalesInvoicePayload(remainderInv);
+  assert.deepEqual(remainderXero.Invoices[0].LineItems[0].Tracking, [{ Name: 'Projects', Option: 'PRD-PASS' }]);
+  assert.equal('Tracking' in remainderXero.Invoices[0].LineItems[1], false);
+
+  // 2. Percentage instalments
+  const pctSchedule = buildBillingSchedule({
+    lines: [bundleLine(xeroTax), productLine(xeroTax), freeTextLine(xeroTax)],
+    currency: 'GBP', timezone: 'UTC', newId: () => id(41),
+    billingMode: 'percentage',
+    percentageInstalments: [5000, 5000].map((percentageBps, idx) => ({
+      id: id(50 + idx), name: `Part ${idx + 1}`, percentageBps, paymentTerms: terms,
+      issueDelayPreset: { id: id(60 + idx), name: 'Now', days: idx * 30 },
+    })),
+  });
+  for (const part of pctSchedule.groups) {
+    const lines = scheduleInvoiceLines(structuredClone(part));
+    const inv = await buildInvoice(dbFor(true), 'tenant', {}, { currency: 'GBP', net_minor: part.netMinor, tax_minor: 0, gross_minor: part.grossMinor }, lines, 'xero', 'contact');
+    const xero = buildXeroSalesInvoicePayload(inv);
+    assert.deepEqual(xero.Invoices[0].LineItems[0].Tracking, [{ Name: 'Projects', Option: 'BND-CONF-26' }]);
+    assert.deepEqual(xero.Invoices[0].LineItems[1].Tracking, [{ Name: 'Projects', Option: 'PRD-PASS' }]);
+    assert.equal('Tracking' in xero.Invoices[0].LineItems[2], false);
+  }
+
+  // 3. Existing already-frozen scheduled snapshot without internalCode continues cleanly
+  const legacyFrozen = {
+    name: 'Legacy Stage', netMinor: 500, taxMinor: 0, grossMinor: 500, currency: 'GBP',
+    invoiceLines: [{ name: 'Legacy Stage', description: 'Legacy Stage', quantity: '1', netMinor: 500, taxMinor: 0, grossMinor: 500, taxCode: xeroTax, taxRateBps: 0 }],
+  };
+  const legacyLines = scheduleInvoiceLines(legacyFrozen);
+  assert.equal('code' in legacyLines[0].catalogue_snapshot, false);
+  const legacyInv = await buildInvoice(dbFor(true), 'tenant', {}, { currency: 'GBP', net_minor: 500, tax_minor: 0, gross_minor: 500 }, legacyLines, 'xero', 'contact');
+  assert.equal('Tracking' in buildXeroSalesInvoicePayload(legacyInv).Invoices[0].LineItems[0], false);
+
+  // 4. QuickBooks scheduled invoices remain unchanged
+  const qboSchedule = buildBillingSchedule({
+    lines: [bundleLine(qboTax)], currency: 'GBP', timezone: 'UTC', newId: () => id(42),
+    remainderPaymentTerms: terms, billingMode: 'groups',
+  });
+  const qboLines = scheduleInvoiceLines(structuredClone(qboSchedule.groups[0]));
+  const qboInv = await buildInvoice(dbFor(true), 'tenant', {}, { currency: 'GBP', net_minor: 600, tax_minor: 0, gross_minor: 600 }, qboLines, 'quickbooks', 'customer');
+  assert.equal('projectCode' in qboInv.lines[0], false);
+  const qboPayload = buildQuickBooksSalesInvoicePayload(qboInv);
+  assert.equal('ClassRef' in qboPayload.Line[0].SalesItemLineDetail, false);
+});

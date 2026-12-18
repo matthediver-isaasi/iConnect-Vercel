@@ -436,6 +436,7 @@ export function buildXeroSalesInvoiceLine(line) {
     AccountCode: line.accountCode,
     TaxType: line.taxCode,
     TaxAmount: taxMinor / 100,
+    ...membershipProjectTracking(line.projectCode),
   };
 }
 

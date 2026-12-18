@@ -1,5 +1,7 @@
 import { bundleInvoiceDescription } from '../../shared/salesBundleLabels.js';
+import { normalizeMembershipProjectCode } from '../../shared/membershipProjectCode.js';
 import { listCatalogueTaxOptions, getDefaultProductTaxCode, resolveSalesTaxCode } from './salesCatalogueTaxOptions.js';
+import { getSalesSettings } from './salesSettingsRead.js';
 import { createHash } from 'node:crypto';
 import { calculateQuoteLine, calculateQuoteTotals, normalizeSalesInvoiceStatus, validateCurrency } from '../../shared/salesContracts.js';
 import {
@@ -417,6 +419,16 @@ export async function buildInvoice(db, tenantId, sale, version, lines, providerN
   }
   if (providerName === 'quickbooks') itemId = String(setting.setting_value);
   else accountCode = String(setting?.setting_value || '200');
+  let includeProjectCode = false;
+  if (providerName === 'xero') {
+    const salesSettings = await getSalesSettings(db, tenantId);
+    includeProjectCode = salesSettings.showInternalCode === true;
+  }
+  const resolveLineProjectCode = (line) => {
+    if (!includeProjectCode) return null;
+    if (line.catalogue_kind && line.catalogue_kind !== 'product' && line.catalogue_kind !== 'bundle') return null;
+    return normalizeMembershipProjectCode(line.catalogue_snapshot?.code);
+  };
   const { issueDate, dueDate } = resolveSalesInvoiceDates(version);
   return {
     customerId, currency: version.currency,
@@ -426,14 +438,18 @@ export async function buildInvoice(db, tenantId, sale, version, lines, providerN
     purchaseOrderReference: version.purchase_order_reference,
     customerReference: version.customer_reference,
     idempotencyKey: null,
-    lines: validatedLines.map((line) => ({
-      description: bundleInvoiceDescription(line), quantity: String(line.quantity),
-      unitPriceMinor: Number(line.quoted_unit_price_minor), netMinor: Number(line.net_minor),
-      taxMinor: Number(line.tax_minor), grossMinor: Number(line.gross_minor),
-      discountBps: Number(line.discount_bps),
-      taxRateBps: Number(line.tax_rate_bps), taxCode: line.catalogue_snapshot?.tax_code?.id || taxCodes.get(Number(line.tax_rate_bps)),
-      itemId, accountCode,
-    })),
+    lines: validatedLines.map((line) => {
+      const projectCode = resolveLineProjectCode(line);
+      return {
+        description: bundleInvoiceDescription(line), quantity: String(line.quantity),
+        unitPriceMinor: Number(line.quoted_unit_price_minor), netMinor: Number(line.net_minor),
+        taxMinor: Number(line.tax_minor), grossMinor: Number(line.gross_minor),
+        discountBps: Number(line.discount_bps),
+        taxRateBps: Number(line.tax_rate_bps), taxCode: line.catalogue_snapshot?.tax_code?.id || taxCodes.get(Number(line.tax_rate_bps)),
+        itemId, accountCode,
+        ...(projectCode ? { projectCode } : {}),
+      };
+    }),
   };
 }
 

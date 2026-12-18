@@ -1,6 +1,13 @@
 import { parseQuoteQuantity } from './salesContracts.js';
 import { percentageInstalmentErrors } from './salesBillingConfiguration.js';
 import { bundleInvoiceDescription, bundleProductName } from './salesBundleLabels.js';
+import { normalizeMembershipProjectCode } from './membershipProjectCode.js';
+
+const lineInternalCode = line => (
+  (line.kind === 'product' || line.kind === 'bundle')
+    ? normalizeMembershipProjectCode(line.catalogueSnapshot?.code)
+    : null
+);
 
 function componentQuantity(quantity, multiplier) {
   const { units, scale } = parseQuoteQuantity(quantity);
@@ -73,9 +80,11 @@ export function buildBillingSchedule({ lines, currency, recipient, timezone, tim
         if (Number((BigInt(netMinor) * BigInt(line.taxRateBps) + 5000n) / 10000n) !== taxMinor) {
           throw new Error('Percentage instalment tax rounding cannot be represented by the provider; adjust percentages');
         }
+        const internalCode = lineInternalCode(line);
         return { linePosition, name: line.description, description: bundleInvoiceDescription(line), quantity: '1',
           netMinor, taxMinor, grossMinor: netMinor + taxMinor,
-          taxCode: line.catalogueSnapshot?.tax_code || null, taxRateBps: line.taxRateBps };
+          taxCode: line.catalogueSnapshot?.tax_code || null, taxRateBps: line.taxRateBps,
+          ...(internalCode ? { internalCode } : {}) };
       });
       const netMinor = invoiceLines.reduce((n, line) => n + line.netMinor, 0);
       const taxMinor = invoiceLines.reduce((n, line) => n + line.taxMinor, 0);
@@ -101,6 +110,7 @@ export function buildBillingSchedule({ lines, currency, recipient, timezone, tim
       || line.components.some(c => !membership.includes(c.productId || c.componentId || c.productSnapshot?.billing_component_id))) throw new Error('Every bundle item must belong to exactly one billing group');
     const nets = allocateBillingMinor(line.netMinor, weights);
     const taxes = allocateBillingMinor(line.taxMinor, weights);
+    const internalCode = lineInternalCode(line);
     ordered.forEach((group, index) => {
       // Both providers calculate tax per invoice line. Reject allocations which
       // cannot express the frozen tax rate without changing accepted economics.
@@ -113,25 +123,35 @@ export function buildBillingSchedule({ lines, currency, recipient, timezone, tim
         invoiceLines: [{ name: group.name, description: bundleInvoiceDescription({ ...line, description: group.name },
           line.components.filter(c => group.productIds.includes(c.productId || c.componentId || c.productSnapshot?.billing_component_id))), quantity: '1', netMinor: nets[index],
           taxMinor: taxes[index], grossMinor: nets[index] + taxes[index],
-          taxCode: line.catalogueSnapshot?.tax_code || null, taxRateBps: line.taxRateBps }],
+          taxCode: line.catalogueSnapshot?.tax_code || null, taxRateBps: line.taxRateBps,
+          ...(internalCode ? { internalCode } : {}) }],
         contents: line.components.filter(c => group.productIds.includes(c.productId || c.componentId || c.productSnapshot?.billing_component_id)).map(c => ({
           productId: c.productId, componentId: c.componentId, name: bundleProductName(c),
           quantity: componentQuantity(line.quantity, c.quantity),
           componentQuantity: c.quantity, bundleQuantity: line.quantity,
         })), netMinor: nets[index], taxMinor: taxes[index], grossMinor: nets[index] + taxes[index],
-        currency, taxCode: line.catalogueSnapshot?.tax_code || null, taxRateBps: line.taxRateBps });
+        currency, taxCode: line.catalogueSnapshot?.tax_code || null, taxRateBps: line.taxRateBps,
+        ...(internalCode ? { internalCode } : {}) });
     });
   });
   if (remainder.length) {
     if (!remainderPaymentTerms) throw new Error('Select payment terms for the remainder group');
     groups.push({ id: newId(), name: 'Remainder', position: groups.length, linePosition: null,
       timing: { kind: 'acceptance', days: 0 }, paymentTerms: remainderPaymentTerms,
-      invoiceLines: remainder.map(({ line, linePosition }) => ({ linePosition, name: line.description,
-        description: bundleInvoiceDescription(line), quantity: '1', netMinor: line.netMinor, taxMinor: line.taxMinor,
-        grossMinor: line.grossMinor, taxCode: line.catalogueSnapshot?.tax_code || null, taxRateBps: line.taxRateBps })),
-      contents: remainder.map(({ line, linePosition }) => ({ linePosition, name: line.description, quantity: line.quantity,
-        netMinor: line.netMinor, taxMinor: line.taxMinor, grossMinor: line.grossMinor,
-        taxCode: line.catalogueSnapshot?.tax_code || null, taxRateBps: line.taxRateBps })),
+      invoiceLines: remainder.map(({ line, linePosition }) => {
+        const internalCode = lineInternalCode(line);
+        return { linePosition, name: line.description,
+          description: bundleInvoiceDescription(line), quantity: '1', netMinor: line.netMinor, taxMinor: line.taxMinor,
+          grossMinor: line.grossMinor, taxCode: line.catalogueSnapshot?.tax_code || null, taxRateBps: line.taxRateBps,
+          ...(internalCode ? { internalCode } : {}) };
+      }),
+      contents: remainder.map(({ line, linePosition }) => {
+        const internalCode = lineInternalCode(line);
+        return { linePosition, name: line.description, quantity: line.quantity,
+          netMinor: line.netMinor, taxMinor: line.taxMinor, grossMinor: line.grossMinor,
+          taxCode: line.catalogueSnapshot?.tax_code || null, taxRateBps: line.taxRateBps,
+          ...(internalCode ? { internalCode } : {}) };
+      }),
       netMinor: remainder.reduce((n, r) => n + r.line.netMinor, 0),
       taxMinor: remainder.reduce((n, r) => n + r.line.taxMinor, 0),
       grossMinor: remainder.reduce((n, r) => n + r.line.grossMinor, 0),

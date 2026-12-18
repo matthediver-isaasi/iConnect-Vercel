@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { normalizeMembershipProjectCode } from '../../shared/membershipProjectCode.js';
 import { SalesHttpError } from './salesAccess.js';
 import { buildInvoice, customerFrom, buildSalesProviderIdempotencyKey, mapSalesInvoiceLink } from './salesAccounting.js';
 import { productAccountingQueueEnabled, prepareSalesAccountingEnvelope } from './accountingProductProducer.js';
@@ -72,12 +73,15 @@ export function scheduleInvoiceLines(snapshot) {
       throw failure('ACCOUNTING_GROUP_TOTAL_MISMATCH', 'Frozen group totals do not reconcile', 422);
     }
   }
-  return entries.map((line, index) => ({
-    description: line.description ?? line.name ?? snapshot.name, quantity: '1', quoted_unit_price_minor: line.netMinor,
-    discount_bps: 0, tax_rate_bps: line.taxRateBps, net_minor: line.netMinor,
-    tax_minor: line.taxMinor, gross_minor: line.grossMinor, display_order: index,
-    catalogue_snapshot: { tax_code: line.taxCode },
-  }));
+  return entries.map((line, index) => {
+    const code = normalizeMembershipProjectCode(line.internalCode);
+    return {
+      description: line.description ?? line.name ?? snapshot.name, quantity: '1', quoted_unit_price_minor: line.netMinor,
+      discount_bps: 0, tax_rate_bps: line.taxRateBps, net_minor: line.netMinor,
+      tax_minor: line.taxMinor, gross_minor: line.grossMinor, display_order: index,
+      catalogue_snapshot: { tax_code: line.taxCode, ...(code ? { code } : {}) },
+    };
+  });
 }
 
 export async function dispatchSalesSchedule(db, tenantId, scheduleId, command = {}, dependencies = {}) {

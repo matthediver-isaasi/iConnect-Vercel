@@ -734,3 +734,104 @@ test('whole-sale invoice date resolution populates Xero Date and DueDate from qu
   assert.equal(xeroPayload.Invoices[0].Date, '2026-12-01');
   assert.equal(xeroPayload.Invoices[0].DueDate, '2026-12-31');
 });
+
+test('Xero sales invoices attach catalogue Internal code as Projects tracking when enabled and omit for free-text, disabled setting, or QBO', async () => {
+  const { prepareSalesAccountingEnvelope } = await import('./accountingProductProducer.js');
+  const { validateAccountingRequestResult } = await import('./accountingRequestProviders.js');
+  const { membershipProjectTracking } = await import('../../shared/membershipProjectCode.js');
+
+  const dbWithSettings = (showInternalCode) => ({
+    from(table) {
+      const q = {
+        select: () => q, eq: () => q, in: () => q,
+        maybeSingle: async () => {
+          if (table === 'sales_settings') return { data: { show_internal_code: showInternalCode }, error: null };
+          if (table === 'system_settings') return { data: { setting_value: '200' }, error: null };
+          return { data: null, error: null };
+        },
+        then: resolve => resolve({ data: [{ tax_rate_bps: 0, provider_tax_code: 'NONE' }], error: null }),
+      };
+      return q;
+    },
+  });
+
+  const version = { currency: 'GBP', net_minor: 300, tax_minor: 0, gross_minor: 300 };
+  const makeLines = (provider) => [
+    {
+      catalogue_kind: 'product', description: 'Standalone product', quantity: '1',
+      quoted_unit_price_minor: 100, discount_bps: 0, tax_rate_bps: 0, net_minor: 100, tax_minor: 0, gross_minor: 100,
+      catalogue_snapshot: { code: '  PRD-2026  ', tax_code: { provider, id: 'NONE', rateBps: 0 } },
+    },
+    {
+      catalogue_kind: 'bundle', description: 'Sponsor bundle', quantity: '1',
+      quoted_unit_price_minor: 100, discount_bps: 0, tax_rate_bps: 0, net_minor: 100, tax_minor: 0, gross_minor: 100,
+      catalogue_snapshot: { code: 'BND-GOLD', tax_code: { provider, id: 'NONE', rateBps: 0 } },
+      sales_quote_bundle_component: [
+        { quantity: 1, product_snapshot: { code: 'COMP-IGNORED', name: 'Component A' } },
+      ],
+    },
+    {
+      catalogue_kind: 'free_text', description: 'Custom fee', quantity: '1',
+      quoted_unit_price_minor: 100, discount_bps: 0, tax_rate_bps: 0, net_minor: 100, tax_minor: 0, gross_minor: 100,
+      catalogue_snapshot: { code: 'SHOULD-IGNORE', tax_code: { provider, id: 'NONE', rateBps: 0 } },
+    },
+  ];
+
+  // Xero with show_internal_code enabled
+  const xeroEnabled = await buildInvoice(dbWithSettings(true), 'tenant', {}, version, makeLines('xero'), 'xero', 'contact');
+  assert.equal(xeroEnabled.lines[0].projectCode, 'PRD-2026');
+  assert.equal(xeroEnabled.lines[1].projectCode, 'BND-GOLD');
+  assert.equal('projectCode' in xeroEnabled.lines[2], false);
+
+  const xeroPayload = buildXeroSalesInvoicePayload(xeroEnabled);
+  assert.deepEqual(xeroPayload.Invoices[0].LineItems[0].Tracking, [{ Name: 'Projects', Option: 'PRD-2026' }]);
+  assert.deepEqual(xeroPayload.Invoices[0].LineItems[1].Tracking, [{ Name: 'Projects', Option: 'BND-GOLD' }]);
+  assert.equal('Tracking' in xeroPayload.Invoices[0].LineItems[2], false);
+
+  // Compatible with callers that also spread membershipProjectTracking(line.projectCode)
+  const doubleSpread = {
+    ...buildXeroSalesInvoiceLine(xeroEnabled.lines[0]),
+    ...membershipProjectTracking(xeroEnabled.lines[0].projectCode),
+  };
+  assert.deepEqual(doubleSpread.Tracking, [{ Name: 'Projects', Option: 'PRD-2026' }]);
+
+  // Queued envelope preparation and readback verification with Xero Tracking metadata
+  const envelope = prepareSalesAccountingEnvelope({
+    provider: 'xero',
+    payload: { ...xeroEnabled, idempotencyKey: 'si_project_code_test_key' },
+    environment: 'sandbox',
+  });
+  assert.deepEqual(envelope.payload.LineItems[0].Tracking, [{ Name: 'Projects', Option: 'PRD-2026' }]);
+  assert.deepEqual(envelope.expected.fields.LineItems[1].Tracking, [{ Name: 'Projects', Option: 'BND-GOLD' }]);
+  const xeroReadback = {
+    ...envelope.payload,
+    InvoiceID: 'inv-tracked',
+    Total: 3, SubTotal: 3, TotalTax: 0,
+    LineItems: envelope.payload.LineItems.map((item, idx) => ({
+      ...item,
+      LineItemID: `li-${idx}`,
+      Tracking: item.Tracking
+        ? item.Tracking.map(t => ({ ...t, TrackingCategoryID: 'cat-1', TrackingOptionID: `opt-${idx}` }))
+        : [],
+    })),
+  };
+  const queueRow = { provider: 'xero', source_type: 'sales_commercial_sale', snapshot: { invoice: { envelope } } };
+  assert.equal(validateAccountingRequestResult(queueRow, 'invoice', xeroReadback).id, 'inv-tracked');
+  assert.throws(() => validateAccountingRequestResult(queueRow, 'invoice', {
+    ...xeroReadback,
+    LineItems: xeroReadback.LineItems.map((item, idx) => idx === 0
+      ? { ...item, Tracking: [{ Name: 'Projects', Option: 'WRONG-CODE' }] } : item),
+  }), /PROVIDER_RESULT_MISMATCH/);
+
+  // Xero with show_internal_code disabled
+  const xeroDisabled = await buildInvoice(dbWithSettings(false), 'tenant', {}, version, makeLines('xero'), 'xero', 'contact');
+  assert.equal(xeroDisabled.lines.every(line => !('projectCode' in line)), true);
+  const xeroDisabledPayload = buildXeroSalesInvoicePayload(xeroDisabled);
+  assert.equal(xeroDisabledPayload.Invoices[0].LineItems.every(item => !('Tracking' in item)), true);
+
+  // QuickBooks remains unchanged even when show_internal_code is enabled
+  const qboInvoice = await buildInvoice(dbWithSettings(true), 'tenant', {}, version, makeLines('quickbooks'), 'quickbooks', 'customer');
+  assert.equal(qboInvoice.lines.every(line => !('projectCode' in line)), true);
+  const qboPayload = buildQuickBooksSalesInvoicePayload(qboInvoice);
+  assert.equal(qboPayload.Line.every(item => !('Tracking' in item) && !('ClassRef' in item.SalesItemLineDetail)), true);
+});
