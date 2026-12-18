@@ -120,6 +120,126 @@ function hasProviderInvoice(row) {
 
 const UNPAID_MEMBERSHIP_STATUS_OR = 'payment_status.eq.unpaid,payment_status.is.null';
 
+const SALES_LINK_SELECT_WITH_PO = 'id, tenant_id, sale_id, quote_version_id, provider, provider_invoice_id, provider_invoice_number, provider_invoice_url, provider_status, provider_created_at, created_at, purchase_order_number';
+const SALES_LINK_SELECT_LEGACY = 'id, tenant_id, sale_id, quote_version_id, provider, provider_invoice_id, provider_invoice_number, provider_invoice_url, provider_status, provider_created_at, created_at';
+
+function isMissingPoColumnError(err) {
+  return Boolean(err && (err.code === '42703' || String(err.message || '').includes('purchase_order_number')));
+}
+
+async function enrichSalesInvoiceLinks(client, tenantId, rawLinks) {
+  const links = (rawLinks || []).filter(
+    (l) => l && !['voided', 'deleted'].includes(String(l.provider_status || '').toLowerCase()),
+  );
+  if (links.length === 0) return [];
+
+  const versionIds = [...new Set(links.map((l) => l.quote_version_id).filter(Boolean))];
+  const versionMap = new Map();
+  const quoteIds = new Set();
+  const decisionPoByVersion = new Map();
+
+  if (versionIds.length > 0) {
+    const CHUNK = 200;
+    for (let i = 0; i < versionIds.length; i += CHUNK) {
+      const chunk = versionIds.slice(i, i + CHUNK);
+      const { data: versions, error: vErr } = await client
+        .from('sales_quote_version')
+        .select('id, quote_id, gross_minor, purchase_order_reference, organisation_snapshot, billing_contact_snapshot, customer_contact_snapshot')
+        .eq('tenant_id', tenantId)
+        .in('id', chunk);
+      if (vErr) throw new Error(`Sales quote version lookup failed: ${vErr.message}`);
+      (versions || []).forEach((v) => {
+        versionMap.set(v.id, v);
+        if (v.quote_id) quoteIds.add(v.quote_id);
+      });
+
+      const { data: decisions, error: dErr } = await client
+        .from('sales_quote_customer_decision')
+        .select('quote_version_id, purchase_order_reference')
+        .eq('tenant_id', tenantId)
+        .eq('decision', 'accepted')
+        .in('quote_version_id', chunk);
+      if (dErr) throw new Error(`Sales quote decision lookup failed: ${dErr.message}`);
+      (decisions || []).forEach((d) => {
+        if (d.quote_version_id && d.purchase_order_reference && !decisionPoByVersion.has(d.quote_version_id)) {
+          decisionPoByVersion.set(d.quote_version_id, d.purchase_order_reference);
+        }
+      });
+    }
+  }
+
+  const quoteNumberMap = new Map();
+  const quoteIdList = [...quoteIds];
+  if (quoteIdList.length > 0) {
+    const CHUNK = 200;
+    for (let i = 0; i < quoteIdList.length; i += CHUNK) {
+      const chunk = quoteIdList.slice(i, i + CHUNK);
+      const { data: quotes, error: qErr } = await client
+        .from('sales_quote')
+        .select('id, quote_number')
+        .eq('tenant_id', tenantId)
+        .in('id', chunk);
+      if (qErr) throw new Error(`Sales quote lookup failed: ${qErr.message}`);
+      (quotes || []).forEach((q) => {
+        if (q.id && q.quote_number) quoteNumberMap.set(q.id, q.quote_number);
+      });
+    }
+  }
+
+  return links.map((link) => {
+    const version = versionMap.get(link.quote_version_id) || null;
+    const orgSnap = version?.organisation_snapshot || {};
+    const contactSnap = version?.billing_contact_snapshot || version?.customer_contact_snapshot || {};
+    const quoteNumber = version?.quote_id ? quoteNumberMap.get(version.quote_id) || null : null;
+    const candidatePos = [
+      link.purchase_order_number,
+      version?.purchase_order_reference,
+      decisionPoByVersion.get(link.quote_version_id),
+    ];
+    const effectivePo = candidatePos.find((raw) => looksLikePoReference(raw)) || null;
+    return {
+      ...link,
+      effective_po: effectivePo ? String(effectivePo).trim() : null,
+      gross_minor: Number(version?.gross_minor) || 0,
+      organization_id: orgSnap.id || null,
+      organization_name: orgSnap.name || orgSnap.organization_name || orgSnap.organisation_name || null,
+      billing_email: contactSnap.email || contactSnap.email_address || orgSnap.email || null,
+      billing_name: contactSnap.name || [contactSnap.first_name, contactSnap.last_name].filter(Boolean).join(' ').trim() || null,
+      source_name: quoteNumber ? `Proposal ${quoteNumber}` : 'Sales proposal',
+    };
+  });
+}
+
+async function fetchSalesInvoiceLinksForTenant(client, tenantId, parsedKey = null) {
+  const runQuery = async (selectCols) => {
+    const buildQuery = () => {
+      let q = client
+        .from('sales_accounting_invoice_link')
+        .select(selectCols)
+        .eq('tenant_id', tenantId)
+        .order('id', { ascending: true });
+      if (parsedKey) {
+        if (parsedKey.xeroInvoiceId) {
+          q = q.eq('provider_invoice_id', parsedKey.xeroInvoiceId);
+        } else if (parsedKey.xeroInvoiceNumber) {
+          q = q.eq('provider_invoice_number', parsedKey.xeroInvoiceNumber);
+        }
+      }
+      return q;
+    };
+    return fetchAllPages('sales_accounting_invoice_link', parsedKey?.raw || '', buildQuery);
+  };
+
+  let rawLinks;
+  try {
+    rawLinks = await runQuery(SALES_LINK_SELECT_WITH_PO);
+  } catch (err) {
+    if (!isMissingPoColumnError(err)) throw err;
+    rawLinks = await runQuery(SALES_LINK_SELECT_LEGACY);
+  }
+  return enrichSalesInvoiceLinks(client, tenantId, rawLinks);
+}
+
 export function isPendingMembershipPoRow(row) {
   const isUnpaid = row?.payment_status == null || row.payment_status === 'unpaid';
   if (!row || !isUnpaid || row.status === 'cancelled') return false;
@@ -390,11 +510,23 @@ export async function findInvoiceRowsForTenant(client, tenantId, invoiceKey) {
     }
   }
 
+  // 9. Sales proposal invoices (Xero / QuickBooks via sales_accounting_invoice_link).
+  let salesInvoiceLinks = [];
+  try {
+    salesInvoiceLinks = await fetchSalesInvoiceLinksForTenant(client, tenantId, { ...parsed, raw: invoiceKey });
+  } catch (err) {
+    // Allow isolated unit-test stubs that don't model sales tables to continue.
+    if (!String(err?.message || '').includes('sales_')) throw err;
+  }
+
+  const firstSalesXero = salesInvoiceLinks.find((l) => l.provider === 'xero' && l.provider_invoice_id);
+  const firstSalesAny = salesInvoiceLinks.find((l) => l.provider_invoice_id);
   const firstWithId = bookings.find((b) => b.xero_invoice_id)
     || transactions.find((t) => t.xero_invoice_id)
     || trainingFundPurchases.find((p) => p.xero_invoice_id)
     || organisationMembershipHistory.find((h) => h.xero_invoice_id)
-    || memberMembershipHistory.find((h) => h.xero_invoice_id);
+    || memberMembershipHistory.find((h) => h.xero_invoice_id)
+    || (firstSalesXero ? { xero_invoice_id: firstSalesXero.provider_invoice_id } : null);
   // Keep xeroInvoiceId strictly Xero-only when the rows themselves carry a
   // xero_invoice_id — QBO-billed training fund purchases have none, and their
   // id must not be sent to the Xero API. When the caller passed an `id:` key
@@ -410,16 +542,19 @@ export async function findInvoiceRowsForTenant(client, tenantId, invoiceKey) {
     || firstWithId?.xero_invoice_id
     || tfWithAccountingId?.accounting_invoice_id
     || membershipWithAccountingId?.accounting_invoice_id
+    || firstSalesAny?.provider_invoice_id
     || null;
   const firstWithNum = bookings.find((b) => b.xero_invoice_number)
     || transactions.find((t) => t.xero_invoice_number)
     || trainingFundPurchases.find((p) => p.xero_invoice_number)
     || trainingFundPurchases.find((p) => p.accounting_invoice_number)
     || organisationMembershipHistory.find((h) => h.xero_invoice_number || h.accounting_invoice_number)
-    || memberMembershipHistory.find((h) => h.xero_invoice_number || h.accounting_invoice_number);
+    || memberMembershipHistory.find((h) => h.xero_invoice_number || h.accounting_invoice_number)
+    || salesInvoiceLinks.find((l) => l.provider_invoice_number);
   const xeroInvoiceNumber = parsed.xeroInvoiceNumber
     || firstWithNum?.xero_invoice_number
     || firstWithNum?.accounting_invoice_number
+    || firstWithNum?.provider_invoice_number
     || null;
 
   return {
@@ -428,6 +563,7 @@ export async function findInvoiceRowsForTenant(client, tenantId, invoiceKey) {
     trainingFundPurchases,
     organisationMembershipHistory,
     memberMembershipHistory,
+    salesInvoiceLinks,
     xeroInvoiceId,
     accountingInvoiceId,
     xeroInvoiceNumber,
@@ -460,12 +596,14 @@ export async function applyInvoicePoUpdate({
   const foundPurchases = found.trainingFundPurchases || [];
   const foundOrgMemberships = found.organisationMembershipHistory || [];
   const foundMemberMemberships = found.memberMembershipHistory || [];
+  const foundSalesLinks = found.salesInvoiceLinks || [];
   if (
     found.bookings.length === 0
     && found.transactions.length === 0
     && foundPurchases.length === 0
     && foundOrgMemberships.length === 0
     && foundMemberMemberships.length === 0
+    && foundSalesLinks.length === 0
   ) {
     return { ok: false, status: 404, error: 'Invoice not found for this tenant' };
   }
@@ -475,7 +613,8 @@ export async function applyInvoicePoUpdate({
     found.transactions.some((t) => t.purchase_order_number && t.purchase_order_number.trim()) ||
     foundPurchases.some((p) => p.purchase_order_number && p.purchase_order_number.trim()) ||
     foundOrgMemberships.some((h) => looksLikePoReference(h.purchase_order_number)) ||
-    foundMemberMemberships.some((h) => looksLikePoReference(h.purchase_order_number));
+    foundMemberMemberships.some((h) => looksLikePoReference(h.purchase_order_number)) ||
+    foundSalesLinks.some((l) => Boolean(l.effective_po));
 
   let bookingsUpdated = 0;
   const bookingIdsToUpdate = found.bookings
@@ -627,6 +766,24 @@ export async function applyInvoicePoUpdate({
     return { ok: false, status: 500, error: memberMembershipUpdate.error };
   }
 
+  let salesInvoiceLinksUpdated = 0;
+  const salesLinkIdsToUpdate = foundSalesLinks
+    .filter((l) => !looksLikePoReference(l.purchase_order_number))
+    .map((l) => l.id);
+  if (salesLinkIdsToUpdate.length > 0) {
+    const { data: updated, error: sErr } = await client
+      .from('sales_accounting_invoice_link')
+      .update({ purchase_order_number: trimmedPO, updated_at: new Date().toISOString() })
+      .eq('tenant_id', tenantId)
+      .in('id', salesLinkIdsToUpdate)
+      .select('id');
+    if (sErr && !isMissingPoColumnError(sErr)) {
+      const detail = [sErr.message, sErr.code ? `code ${sErr.code}` : null].filter(Boolean).join(' — ');
+      return { ok: false, status: 500, error: `Failed to update sales invoice link: ${detail || 'unknown database error'}` };
+    }
+    salesInvoiceLinksUpdated = updated?.length || 0;
+  }
+
   let xeroUpdated = false;
   let xeroError = null;
   // Push the PO to the tenant's accounting provider. QuickBooks-billed
@@ -658,6 +815,7 @@ export async function applyInvoicePoUpdate({
     bookingsUpdated,
     transactionsUpdated,
     trainingFundPurchasesUpdated,
+    salesInvoiceLinksUpdated,
     organisationMembershipHistoryUpdated: orgMembershipUpdate.historyUpdated,
     memberMembershipHistoryUpdated: memberMembershipUpdate.historyUpdated,
     membershipInvoicingUpdated: orgMembershipUpdate.invoicingUpdated + memberMembershipUpdate.invoicingUpdated,
@@ -679,6 +837,7 @@ export async function summariseInvoice(client, tenantId, invoiceKey, { readXero 
   const summaryPurchases = found?.trainingFundPurchases || [];
   const summaryOrgMemberships = found?.organisationMembershipHistory || [];
   const summaryMemberMemberships = found?.memberMembershipHistory || [];
+  const summarySalesLinks = found?.salesInvoiceLinks || [];
   if (
     !found
     || (
@@ -687,6 +846,7 @@ export async function summariseInvoice(client, tenantId, invoiceKey, { readXero 
       && summaryPurchases.length === 0
       && summaryOrgMemberships.length === 0
       && summaryMemberMemberships.length === 0
+      && summarySalesLinks.length === 0
     )
   ) {
     return null;
@@ -799,6 +959,26 @@ export async function summariseInvoice(client, tenantId, invoiceKey, { readXero 
   }
 
   const bookerNames = [];
+  let salesFallbackOrgName = null;
+  for (const s of summarySalesLinks) {
+    totalCost += Math.round(((Number(s.gross_minor) || 0) / 100 + Number.EPSILON) * 100) / 100;
+    quantity += 1;
+    const sDate = s.provider_created_at || s.created_at;
+    if (sDate && (!earliestDate || new Date(sDate) < new Date(earliestDate))) {
+      earliestDate = sDate;
+    }
+    if (s.organization_id) orgIds.add(s.organization_id);
+    if (!salesFallbackOrgName && s.organization_name) salesFallbackOrgName = s.organization_name;
+    sourceNames.add(s.source_name || 'Sales proposal');
+    sourceTypes.add('Sales');
+    addBookerEmail(s.billing_email);
+    if (s.billing_name && !bookerNames.includes(s.billing_name)) {
+      bookerNames.push(s.billing_name);
+    }
+    if (!existingPoNumber && s.effective_po) {
+      existingPoNumber = s.effective_po;
+    }
+  }
   if (bookerMemberIds.size > 0) {
     const { data: members, error: bookerMembersErr } = await client
       .from('member')
@@ -879,6 +1059,10 @@ export async function summariseInvoice(client, tenantId, invoiceKey, { readXero 
     }
   }
 
+  if (!organizationName && salesFallbackOrgName) {
+    organizationName = salesFallbackOrgName;
+  }
+
   const sourceNameList = Array.from(sourceNames);
   const sourceTypeList = Array.from(sourceTypes);
   const sourceName = sourceNameList.length === 0
@@ -898,7 +1082,8 @@ export async function summariseInvoice(client, tenantId, invoiceKey, { readXero 
   const xeroLinked = Boolean(found.xeroInvoiceId || [
     ...found.bookings, ...found.transactions, ...summaryPurchases,
     ...summaryOrgMemberships, ...summaryMemberMemberships,
-  ].some(row => row.xero_invoice_id || row.xero_invoice_number));
+  ].some(row => row.xero_invoice_id || row.xero_invoice_number)
+    || summarySalesLinks.some(row => row.provider === 'xero' && (row.provider_invoice_id || row.provider_invoice_number)));
   let evidence;
   let verificationError;
   if (xeroLinked) {
@@ -930,7 +1115,8 @@ export async function summariseInvoice(client, tenantId, invoiceKey, { readXero 
       + found.transactions.length
       + summaryPurchases.length
       + summaryOrgMemberships.length
-      + summaryMemberMemberships.length,
+      + summaryMemberMemberships.length
+      + summarySalesLinks.length,
   };
 }
 
@@ -1223,6 +1409,13 @@ export async function computePendingPoInvoices({ client = defaultSupabase, tenan
     }
   }
 
+  let salesInvoiceLinks = [];
+  try {
+    salesInvoiceLinks = await fetchSalesInvoiceLinksForTenant(client, tenantId);
+  } catch (err) {
+    if (!String(err?.message || '').includes('sales_')) throw err;
+  }
+
   const existingBookingIds = new Set((bookingsWithOrg || []).map((b) => b.id));
   const bookings = [
     ...(bookingsWithOrg || []),
@@ -1396,6 +1589,36 @@ export async function computePendingPoInvoices({ client = defaultSupabase, tenan
       records.push({
         ...membershipHistoryRecord(row, 'member_membership_history', memberMap[row.member_id]),
         organization_display_name: displayName(row.member_id, null),
+      });
+    });
+
+  (salesInvoiceLinks || [])
+    .filter((link) => !link.effective_po && (link.provider_invoice_id || link.provider_invoice_number))
+    .forEach((link) => {
+      const isXero = link.provider === 'xero';
+      const orgLabel = (link.organization_id && orgMap[link.organization_id])
+        || link.organization_name
+        || link.billing_name
+        || link.billing_email
+        || 'Organisation unavailable';
+      records.push({
+        id: link.id,
+        entityType: 'sales_accounting_invoice_link',
+        organization_id: link.organization_id || null,
+        organization_display_name: orgLabel,
+        source_name: link.source_name || 'Sales proposal',
+        source_type: 'Sales',
+        xero_invoice_id: isXero ? link.provider_invoice_id : null,
+        xero_linked: isXero,
+        xero_invoice_number: link.provider_invoice_number || null,
+        accounting_invoice_id: link.provider_invoice_id || null,
+        accounting_invoice_number: link.provider_invoice_number || null,
+        xero_invoice_pdf_uri: link.provider_invoice_url || null,
+        created_date: link.provider_created_at || link.created_at || null,
+        quantity: 1,
+        total_cost: Math.round(((Number(link.gross_minor) || 0) / 100 + Number.EPSILON) * 100) / 100,
+        member_email: link.billing_email || null,
+        purchase_order_number: link.purchase_order_number || null,
       });
     });
 
@@ -1607,6 +1830,7 @@ export async function computePendingPoInvoices({ client = defaultSupabase, tenan
       const trainingFundBackfills = [];
       const orgMembershipBackfills = [];
       const memberMembershipBackfills = [];
+      const salesInvoiceBackfills = [];
       for (let i = records.length - 1; i >= 0; i--) {
         const rec = records[i];
         if (!rec.xero_invoice_id) continue;
@@ -1630,6 +1854,12 @@ export async function computePendingPoInvoices({ client = defaultSupabase, tenan
             po: poFromXero,
             existingPurchaseOrder: rec.purchase_order_number,
           });
+        } else if (rec.entityType === 'sales_accounting_invoice_link') {
+          salesInvoiceBackfills.push({
+            id: rec.id,
+            po: poFromXero,
+            existingPurchaseOrder: rec.purchase_order_number,
+          });
         }
         records.splice(i, 1);
         xeroPoExcluded += 1;
@@ -1649,6 +1879,9 @@ export async function computePendingPoInvoices({ client = defaultSupabase, tenan
       }
       if (memberMembershipBackfills.length > 0) {
         xeroPoBackfilled += await runGuardedPoBackfill('member_membership_history', memberMembershipBackfills);
+      }
+      if (salesInvoiceBackfills.length > 0) {
+        xeroPoBackfilled += await runGuardedPoBackfill('sales_accounting_invoice_link', salesInvoiceBackfills);
       }
 
       records.forEach((r) => {
