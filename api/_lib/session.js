@@ -4,7 +4,7 @@ import cookieSignature from 'cookie-signature';
 import { supabase } from './database.js';
 import { evaluateMemberOrganisationLoginAccess } from './organisationLoginGate.js';
 import { sessionUnavailable, boundedSessionLookup } from './sessionAvailability.js';
-import { stampMemberLoginSession } from './memberLoginEvidence.js';
+import { stampMemberLoginSession, stampMemberLoginTimestamp } from './memberLoginEvidence.js';
 
 const SESSION_SECRET = process.env.SESSION_SECRET || 'iconnect-session-secret-change-in-production';
 
@@ -308,11 +308,16 @@ export async function createSession(res, sessionData, options = {}) {
       }
     }
     
-    if (options.loginEvidenceSource && !await stampMemberLoginSession(supabase, {
-      sessionId, sessionData: sessObject, source: options.loginEvidenceSource,
-    })) {
-      await supabase.from('session').delete().eq('sid', sessionId);
-      return null;
+    if (options.loginEvidenceSource) {
+      if (!await stampMemberLoginSession(supabase, {
+        sessionId, sessionData: sessObject, source: options.loginEvidenceSource,
+      })) {
+        await supabase.from('session').delete().eq('sid', sessionId);
+        return null;
+      }
+      await stampMemberLoginTimestamp(supabase, {
+        sessionData: sessObject, source: options.loginEvidenceSource,
+      });
     }
 
     // Do not destroy a usable masquerade/login session before its replacement
@@ -415,11 +420,16 @@ export async function createBearerSession(sessionData, options = {}) {
       }
     }
 
-    if (options.loginEvidenceSource && !await stampMemberLoginSession(supabase, {
-      sessionId: token, sessionData: sessObject, source: options.loginEvidenceSource,
-    })) {
-      await supabase.from('session').delete().eq('sid', token);
-      return null;
+    if (options.loginEvidenceSource) {
+      if (!await stampMemberLoginSession(supabase, {
+        sessionId: token, sessionData: sessObject, source: options.loginEvidenceSource,
+      })) {
+        await supabase.from('session').delete().eq('sid', token);
+        return null;
+      }
+      await stampMemberLoginTimestamp(supabase, {
+        sessionData: sessObject, source: options.loginEvidenceSource,
+      });
     }
 
     console.log('[Session] createBearerSession: Bearer session issued; userType:', fencedSessionData?.userType);

@@ -11,23 +11,24 @@ import h6 from '../_routes/auth/logout.js';
 import h7 from '../_routes/auth/masquerade.js';
 import h8 from '../_routes/auth/me.js';
 import h9 from '../_routes/auth/mobile-access.js';
-import h10 from '../_routes/auth/mobile-login.js';
-import h11 from '../_routes/auth/mobile-logout.js';
-import h12 from '../_routes/auth/outlook.js';
-import h13 from '../_routes/auth/outlook/callback.js';
-import h14 from '../_routes/auth/portal-sso.js';
-import h15 from '../_routes/auth/request-admin-password-reset.js';
-import h16 from '../_routes/auth/request-password-reset.js';
-import h17 from '../_routes/auth/session-debug.js';
-import h18 from '../_routes/auth/set-admin-password.js';
-import h19 from '../_routes/auth/set-password.js';
-import h20 from '../_routes/auth/sso-create-session.js';
-import h21 from '../_routes/auth/tenant-identity-login.js';
-import h22 from '../_routes/auth/tenant-list.js';
-import h23 from '../_routes/auth/tenant-public-settings.js';
-import h24 from '../_routes/auth/tenant-switch.js';
-import h25 from '../_routes/auth/tenant-user-login.js';
-import h26 from '../_routes/auth/tenant-user-me.js';
+import h10 from '../_routes/auth/mobile-activity.js';
+import h11 from '../_routes/auth/mobile-login.js';
+import h12 from '../_routes/auth/mobile-logout.js';
+import h13 from '../_routes/auth/outlook.js';
+import h14 from '../_routes/auth/outlook/callback.js';
+import h15 from '../_routes/auth/portal-sso.js';
+import h16 from '../_routes/auth/request-admin-password-reset.js';
+import h17 from '../_routes/auth/request-password-reset.js';
+import h18 from '../_routes/auth/session-debug.js';
+import h19 from '../_routes/auth/set-admin-password.js';
+import h20 from '../_routes/auth/set-password.js';
+import h21 from '../_routes/auth/sso-create-session.js';
+import h22 from '../_routes/auth/tenant-identity-login.js';
+import h23 from '../_routes/auth/tenant-list.js';
+import h24 from '../_routes/auth/tenant-public-settings.js';
+import h25 from '../_routes/auth/tenant-switch.js';
+import h26 from '../_routes/auth/tenant-user-login.js';
+import h27 from '../_routes/auth/tenant-user-me.js';
 
 export const routes = [
   { pattern: [{"static":"change-password"}], handler: h0 },
@@ -40,23 +41,24 @@ export const routes = [
   { pattern: [{"static":"masquerade"}], handler: h7 },
   { pattern: [{"static":"me"}], handler: h8 },
   { pattern: [{"static":"mobile-access"}], handler: h9 },
-  { pattern: [{"static":"mobile-login"}], handler: h10 },
-  { pattern: [{"static":"mobile-logout"}], handler: h11 },
-  { pattern: [{"static":"outlook"}], handler: h12 },
-  { pattern: [{"static":"outlook"},{"static":"callback"}], handler: h13 },
-  { pattern: [{"static":"portal-sso"}], handler: h14 },
-  { pattern: [{"static":"request-admin-password-reset"}], handler: h15 },
-  { pattern: [{"static":"request-password-reset"}], handler: h16 },
-  { pattern: [{"static":"session-debug"}], handler: h17 },
-  { pattern: [{"static":"set-admin-password"}], handler: h18 },
-  { pattern: [{"static":"set-password"}], handler: h19 },
-  { pattern: [{"static":"sso-create-session"}], handler: h20 },
-  { pattern: [{"static":"tenant-identity-login"}], handler: h21 },
-  { pattern: [{"static":"tenant-list"}], handler: h22 },
-  { pattern: [{"static":"tenant-public-settings"}], handler: h23 },
-  { pattern: [{"static":"tenant-switch"}], handler: h24 },
-  { pattern: [{"static":"tenant-user-login"}], handler: h25 },
-  { pattern: [{"static":"tenant-user-me"}], handler: h26 },
+  { pattern: [{"static":"mobile-activity"}], handler: h10 },
+  { pattern: [{"static":"mobile-login"}], handler: h11 },
+  { pattern: [{"static":"mobile-logout"}], handler: h12 },
+  { pattern: [{"static":"outlook"}], handler: h13 },
+  { pattern: [{"static":"outlook"},{"static":"callback"}], handler: h14 },
+  { pattern: [{"static":"portal-sso"}], handler: h15 },
+  { pattern: [{"static":"request-admin-password-reset"}], handler: h16 },
+  { pattern: [{"static":"request-password-reset"}], handler: h17 },
+  { pattern: [{"static":"session-debug"}], handler: h18 },
+  { pattern: [{"static":"set-admin-password"}], handler: h19 },
+  { pattern: [{"static":"set-password"}], handler: h20 },
+  { pattern: [{"static":"sso-create-session"}], handler: h21 },
+  { pattern: [{"static":"tenant-identity-login"}], handler: h22 },
+  { pattern: [{"static":"tenant-list"}], handler: h23 },
+  { pattern: [{"static":"tenant-public-settings"}], handler: h24 },
+  { pattern: [{"static":"tenant-switch"}], handler: h25 },
+  { pattern: [{"static":"tenant-user-login"}], handler: h26 },
+  { pattern: [{"static":"tenant-user-me"}], handler: h27 },
 ];
 
 export function matchRoute(segments) {

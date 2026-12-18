@@ -87,6 +87,21 @@
         "format": "date-time",
         "description": "Last activity/engagement timestamp in the portal"
       },
+      "last_login": {
+        "type": "string",
+        "format": "date-time",
+        "description": "Last genuine web portal login timestamp"
+      },
+      "last_mobile_login": {
+        "type": "string",
+        "format": "date-time",
+        "description": "Last genuine mobile app login timestamp"
+      },
+      "last_mobile_activity": {
+        "type": "string",
+        "format": "date-time",
+        "description": "Last recorded activity timestamp in the mobile app"
+      },
       "login_enabled": {
         "type": "boolean",
         "default": true,

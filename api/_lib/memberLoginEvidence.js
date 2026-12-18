@@ -1,7 +1,22 @@
 import { randomUUID } from 'node:crypto';
 import { lifecycleDay } from '../../shared/memberLifecyclePolicy.mjs';
 
-export const MEMBER_LOGIN_SOURCES = Object.freeze(['password', 'google', 'password_setup', 'mobile_password']);
+export const WEB_LOGIN_SOURCES = Object.freeze(['password', 'google', 'password_setup']);
+export const MOBILE_LOGIN_SOURCES = Object.freeze(['mobile_password']);
+export const MEMBER_LOGIN_SOURCES = Object.freeze([...WEB_LOGIN_SOURCES, ...MOBILE_LOGIN_SOURCES]);
+
+export function loginTimestampColumnForSource(source) {
+  if (WEB_LOGIN_SOURCES.includes(source)) return 'last_login';
+  if (MOBILE_LOGIN_SOURCES.includes(source)) return 'last_mobile_login';
+  return null;
+}
+
+export function isMissingColumnError(error, columnName) {
+  if (!error) return false;
+  if (error.code === '42703' || error.code === 'PGRST204') return true;
+  const msg = String(error.message || error.details || '');
+  return Boolean(columnName && msg.includes(columnName) && /column|schema cache/i.test(msg));
+}
 
 export function isGenuineMemberLogin(session, source) {
   return MEMBER_LOGIN_SOURCES.includes(source) && session?.userType === 'member'
@@ -60,5 +75,41 @@ export async function stampMemberLoginSession(db, { sessionId, sessionData, sour
   } catch {
     console.error('[Member login evidence] Session finalization unavailable');
     return false;
+  }
+}
+
+/**
+ * Best-effort update of member.last_login (web) or member.last_mobile_login (mobile)
+ * after genuine member login session finalization. Never throws or blocks login,
+ * and tolerates unmigrated environments where the timestamp column is not yet present.
+ */
+export async function stampMemberLoginTimestamp(db, { sessionData, source, now = () => new Date() }) {
+  if (!isGenuineMemberLogin(sessionData, source)) {
+    return { updated: false, reason: 'not_genuine_member_login' };
+  }
+  const column = loginTimestampColumnForSource(source);
+  if (!column || !db?.from) {
+    return { updated: false, reason: 'unsupported_source' };
+  }
+  const timestamp = new Date(now()).toISOString();
+  try {
+    const { error } = await db
+      .from('member')
+      .update({ [column]: timestamp })
+      .eq('id', sessionData.memberId);
+    if (error) {
+      if (isMissingColumnError(error, column)) {
+        return { updated: false, reason: 'column_unavailable', column };
+      }
+      console.error('[Member login timestamp] Update failed for column:', column);
+      return { updated: false, reason: 'error', column };
+    }
+    return { updated: true, column, timestamp };
+  } catch (err) {
+    if (isMissingColumnError(err, column)) {
+      return { updated: false, reason: 'column_unavailable', column };
+    }
+    console.error('[Member login timestamp] Update unavailable for column:', column);
+    return { updated: false, reason: 'error', column };
   }
 }

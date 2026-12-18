@@ -94,6 +94,7 @@ import { useMemberAccess } from "@/hooks/useMemberAccess";
 import { useDateFormat } from "@/hooks/useDateFormat";
 import MemberEmails from "@/components/MemberEmails";
 import MemberActivityTimeline from "@/components/MemberActivityTimeline";
+import MemberActivitySummaryCard from "@/components/MemberActivitySummaryCard";
 import MemberLearningTab from "@/components/MemberLearningTab";
 import MemberMembershipTab from "@/components/MemberMembershipTab";
 import MemberMembershipOverview from "@/components/MemberMembershipOverview";
@@ -216,7 +217,7 @@ export default function MemberDetailView({
 }) {
   const { isAdmin, memberInfo, isFeatureExcluded } = useMemberAccess();
   const balancesPreference = useMemberBalancesVisibility(memberInfo?.tenant_id);
-  const { formatDate } = useDateFormat();
+  const { formatDate, dateFormat } = useDateFormat();
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const relatedRecords = useRelatedRecordDefinitions({
@@ -1954,22 +1955,13 @@ export default function MemberDetailView({
           </TabsContent>
 
           <TabsContent value="activity" className="space-y-6">
-            {!isNew && member.created_on && (
-              <Card>
-                <CardContent className="py-4">
-                  <div className="flex items-center gap-3">
-                    <div className="w-10 h-10 rounded-lg bg-purple-100 flex items-center justify-center">
-                      <CalendarDays className="w-5 h-5 text-purple-600" />
-                    </div>
-                    <div>
-                      <p className="text-xs text-slate-500">Member Since</p>
-                      <p className="font-medium text-sm" data-testid="text-member-created-date">
-                        {formatDate(member.created_on)}
-                      </p>
-                    </div>
-                  </div>
-                </CardContent>
-              </Card>
+            {!isNew && (
+              <MemberActivitySummaryCard
+                member={member}
+                memberLabel="Member"
+                formatDate={formatDate}
+                dateFormat={dateFormat}
+              />
             )}
             <MemberActivityTimeline
               memberId={member?.id}

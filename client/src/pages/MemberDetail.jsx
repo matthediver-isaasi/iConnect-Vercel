@@ -9,6 +9,7 @@ import MemberEmails from "@/components/MemberEmails";
 import MemberMeetings from "@/components/meetings/MemberMeetings";
 import { MemberDocumentUpload, MemberNoteDocuments } from "@/components/MemberNoteDocuments";
 import MemberActivityTimeline from "@/components/MemberActivityTimeline";
+import MemberActivitySummaryCard from "@/components/MemberActivitySummaryCard";
 import MemberMembershipTab from "@/components/MemberMembershipTab";
 import MemberBadgesTab from "@/components/MemberBadgesTab";
 import MemberRecordCpdContent from "@/components/MemberRecordCpdContent";
@@ -181,7 +182,7 @@ export default function MemberDetail() {
   const { isAdmin, isAccessReady, isFeatureExcluded, memberInfo } = useMemberAccess();
   const balancesPreference = useMemberBalancesVisibility(memberInfo?.tenant_id);
   const { memberLabel, listPath } = useMemberTerminology();
-  const { formatDate } = useDateFormat();
+  const { formatDate, dateFormat } = useDateFormat();
   const relatedRecords = useRelatedRecordDefinitions({
     context: { kind: "member", recordId: id },
     enabled: isAccessReady && hasValidId,
@@ -2283,23 +2284,12 @@ export default function MemberDetail() {
 
         {/* Activity Tab */}
         <TabsContent value="activity" className="space-y-6">
-          {member.created_on && (
-            <Card>
-              <CardContent className="py-4">
-                <div className="flex items-center gap-3">
-                  <div className="w-10 h-10 rounded-lg bg-purple-100 flex items-center justify-center">
-                    <CalendarDays className="w-5 h-5 text-purple-600" />
-                  </div>
-                  <div>
-                    <p className="text-xs text-slate-500">{memberLabel} Since</p>
-                    <p className="font-medium text-sm" data-testid="text-member-created-date">
-                      {formatDate(member.created_on)}
-                    </p>
-                  </div>
-                </div>
-              </CardContent>
-            </Card>
-          )}
+          <MemberActivitySummaryCard
+            member={member}
+            memberLabel={memberLabel}
+            formatDate={formatDate}
+            dateFormat={dateFormat}
+          />
           <MemberActivityTimeline
             memberId={id}
             activeTenantId={memberInfo?.tenant_id || memberInfo?.tenantId || null}
