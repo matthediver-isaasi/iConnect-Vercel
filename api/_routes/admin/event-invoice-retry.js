@@ -2,8 +2,11 @@ import { supabase } from '../../_lib/database.js';
 import { getTenantContext, hasAdminAccess } from '../../_lib/tenantContext.js';
 import { processEventInvoiceRecovery } from '../../_lib/eventInvoiceRecovery.js';
 import { formatEventInvoiceReason } from '../../_lib/stripePayoutDiagnosis.js';
+import { unifiedBookingChoices } from '../../_lib/unifiedBookingContract.js';
+import { INVOICING_ADDRESS_KEYS, invoicingAddressError } from '../../../shared/invoicingAddress.js';
 
 const ALLOWED_SOURCES = new Set(['booking', 'complex_event_booking']);
+const ALLOWED_ADDRESS_KINDS = new Set(['organization', 'organization_group']);
 
 export function createEventInvoiceRetryHandler(deps = {}) {
   return async (req, res) => {
@@ -70,6 +73,54 @@ export function createEventInvoiceRetryHandler(deps = {}) {
         return res.status(409).json({
           error: 'Frozen checkout invoice evidence is unavailable for this booking and cannot be automatically retried.',
         });
+      }
+
+      // Optional: apply a complete invoicing address from one of the member's
+      // related organisations or organisation groups before retrying.
+      const applyAddress = body.applyAddress && typeof body.applyAddress === 'object' ? body.applyAddress : null;
+      if (applyAddress) {
+        const sourceKind = typeof applyAddress.sourceKind === 'string' ? applyAddress.sourceKind.trim() : '';
+        const sourceId = typeof applyAddress.sourceId === 'string' ? applyAddress.sourceId.trim() : '';
+        if (!ALLOWED_ADDRESS_KINDS.has(sourceKind) || !sourceId) {
+          return res.status(400).json({ error: 'Select a valid organisation or organisation group address.' });
+        }
+
+        const bookingQuery = await db
+          .from(source)
+          .select('id, member_id')
+          .eq('tenant_id', ctx.tenantId)
+          .eq('booking_group_reference', bookingGroupReference)
+          .order('created_at', { ascending: true })
+          .limit(1);
+        const memberId = bookingQuery.data?.[0]?.member_id || null;
+        if (bookingQuery.error || !memberId) {
+          return res.status(409).json({ error: 'Could not verify the member record linked to this booking.' });
+        }
+
+        const { choices } = await (deps.loadChoices || unifiedBookingChoices)(db, ctx.tenantId, memberId);
+        const matched = (choices || []).find((c) => c.kind === sourceKind && c.id === sourceId);
+        if (!matched) {
+          return res.status(403).json({ error: 'Selected organisation or group is not related to this member.' });
+        }
+
+        const addr = matched.invoicingAddress?.address || null;
+        if (!addr || !addr.invoicing_address_line1 || !addr.invoicing_city
+          || !addr.invoicing_postal_code || !addr.invoicing_country || invoicingAddressError(addr)) {
+          return res.status(400).json({ error: 'Selected organisation or group does not have a complete invoicing address.' });
+        }
+
+        const payload = {
+          tenant_id: ctx.tenantId,
+          owner_type: 'member',
+          owner_id: memberId,
+          ...Object.fromEntries(INVOICING_ADDRESS_KEYS.map((k) => [k, addr[k] || null])),
+        };
+        const { error: upsertErr } = await db
+          .from('invoicing_address_private')
+          .upsert(payload, { onConflict: 'tenant_id,owner_type,owner_id' });
+        if (upsertErr) {
+          return res.status(503).json({ error: 'Could not save invoicing address to the member record. Please try again.' });
+        }
       }
 
       if (row.status === 'needs_review') {

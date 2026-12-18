@@ -1,6 +1,8 @@
 import { getValidXeroAccessToken } from './xero.js';
 import { xeroRateLimitedFetch as defaultFetch } from './xeroRateLimit.js';
 import { PAYOUT_SOURCES } from '../../shared/stripePayoutReport.mjs';
+import { invoicingAddressError } from '../../shared/invoicingAddress.js';
+import { unifiedBookingChoices } from './unifiedBookingContract.js';
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -437,6 +439,7 @@ export async function diagnoseMissingInvoice({ db, tenantId, source, reference, 
   let queueRow = await lookupAccountingRequest(db, tenantId, source, row.id);
 
   let eventRecoveryRow = null;
+  let addressCandidates = [];
   if (source === 'member_membership_history') {
     const member = await lookupMember(db, tenantId, row.member_id);
     contact = {
@@ -531,6 +534,45 @@ export async function diagnoseMissingInvoice({ db, tenantId, source, reference, 
     if (eventRecoveryRow?.invoice_number && !invoiceNumber) invoiceNumber = clean(eventRecoveryRow.invoice_number);
     if (row.member_id && UUID_RE.test(row.member_id)) {
       recordLink = { href: `/MemberDetail?id=${encodeURIComponent(row.member_id)}`, label: 'Open member profile' };
+      if (eventRecoveryRow?.reason_code === 'invoice_address_required') {
+        try {
+          const { choices } = await unifiedBookingChoices(db, tenantId, row.member_id);
+          addressCandidates = (choices || [])
+            .filter((c) => c.kind === 'organization' || c.kind === 'organization_group')
+            .map((c) => {
+              const addr = c.invoicingAddress?.address || null;
+              const hasCompleteAddress = Boolean(
+                addr
+                && addr.invoicing_address_line1
+                && addr.invoicing_city
+                && addr.invoicing_postal_code
+                && addr.invoicing_country
+                && !invoicingAddressError(addr),
+              );
+              const formatted = addr
+                ? [
+                    addr.invoicing_address_line1,
+                    addr.invoicing_address_line2,
+                    addr.invoicing_city,
+                    addr.invoicing_region,
+                    addr.invoicing_postal_code,
+                    addr.invoicing_country,
+                  ].filter(Boolean).join(', ')
+                : null;
+              return {
+                kind: c.kind,
+                id: c.id,
+                name: c.name,
+                email: c.email || null,
+                hasCompleteAddress,
+                address: hasCompleteAddress ? addr : null,
+                formatted,
+              };
+            });
+        } catch {
+          addressCandidates = [];
+        }
+      }
     }
     recordSummary = {
       title: SOURCE_LABELS[source],
@@ -645,6 +687,7 @@ export async function diagnoseMissingInvoice({ db, tenantId, source, reference, 
       nextAttemptAt: eventRecoveryRow.next_attempt_at || null,
       updatedAt: eventRecoveryRow.updated_at || null,
     } : null,
+    addressCandidates,
     retryAction,
     recordLink,
     xeroCheck,

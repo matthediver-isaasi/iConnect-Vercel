@@ -220,3 +220,185 @@ test('event-invoice-retry refuses with 409 when invoice_write_started_at is alre
   assert.equal(res.statusCode, 409);
   assert.match(res.body.error, /already started in Xero/i);
 });
+
+test('diagnoseMissingInvoice returns related organisation and group addressCandidates on invoice_address_required', async () => {
+  const ORG_ID = '22222222-2222-4222-8222-222222222222';
+  const GROUP_ID = '33333333-3333-4333-8333-333333333333';
+  const db = makeDb({
+    booking: [{
+      id: BOOKING_ID,
+      tenant_id: TENANT_ID,
+      member_id: MEMBER_ID,
+      booking_reference: GROUP_REF,
+      booking_group_reference: GROUP_REF,
+      attendee_first_name: 'Charlotte',
+      attendee_last_name: 'Paul',
+      attendee_email: 'charlotte.paul@plymouth.ac.uk',
+      status: 'confirmed',
+    }],
+    member: [{
+      id: MEMBER_ID,
+      tenant_id: TENANT_ID,
+      first_name: 'Charlotte',
+      last_name: 'Paul',
+      email: 'charlotte.paul@plymouth.ac.uk',
+      organization_id: ORG_ID,
+      organization_group_id: GROUP_ID,
+    }],
+    organization: [{
+      id: ORG_ID,
+      tenant_id: TENANT_ID,
+      name: 'University of Plymouth',
+      invoicing_email: 'finance@plymouth.ac.uk',
+      organization_group_id: GROUP_ID,
+    }],
+    organization_group: [{
+      id: GROUP_ID,
+      tenant_id: TENANT_ID,
+      name: 'South West Universities',
+    }],
+    invoicing_address_private: [{
+      tenant_id: TENANT_ID,
+      owner_type: 'organization',
+      owner_id: ORG_ID,
+      invoicing_address_line1: 'Drake Circus',
+      invoicing_city: 'Plymouth',
+      invoicing_postal_code: 'PL4 8AA',
+      invoicing_country: 'GB',
+    }],
+    event_invoice_recovery: [{
+      id: JOB_ID,
+      tenant_id: TENANT_ID,
+      source: 'booking',
+      booking_group_reference: GROUP_REF,
+      status: 'needs_review',
+      reason_code: 'invoice_address_required',
+      attempts: 1,
+      invoice_id: null,
+      invoice_write_started_at: null,
+    }],
+    accounting_request_queue: [],
+  });
+
+  const diag = await diagnoseMissingInvoice({
+    db,
+    tenantId: TENANT_ID,
+    source: 'booking',
+    reference: GROUP_REF,
+    xeroDeps: { getCredentials: async () => null },
+  });
+
+  assert.equal(diag.addressCandidates.length, 2);
+  const orgCandidate = diag.addressCandidates.find((c) => c.kind === 'organization');
+  const groupCandidate = diag.addressCandidates.find((c) => c.kind === 'organization_group');
+  assert.equal(orgCandidate?.name, 'University of Plymouth');
+  assert.equal(orgCandidate?.hasCompleteAddress, true);
+  assert.match(orgCandidate?.formatted || '', /Drake Circus.*Plymouth.*PL4 8AA/);
+  assert.equal(groupCandidate?.name, 'South West Universities');
+  assert.equal(groupCandidate?.hasCompleteAddress, false);
+});
+
+test('event-invoice-retry applies selected related organisation address to member before retrying, and rejects unrelated orgs with 403', async () => {
+  const ORG_ID = '22222222-2222-4222-8222-222222222222';
+  const OTHER_ORG_ID = '99999999-9999-4999-8999-999999999999';
+  const upserts = [];
+  const jobs = [{
+    id: JOB_ID,
+    tenant_id: TENANT_ID,
+    source: 'booking',
+    booking_group_reference: GROUP_REF,
+    status: 'needs_review',
+    reason_code: 'invoice_address_required',
+    invoice_id: null,
+    invoice_number: null,
+    payment_id: null,
+    invoice_write_started_at: null,
+    payment_write_started_at: null,
+  }];
+  const baseDb = makeDb({
+    booking: [{
+      id: BOOKING_ID,
+      tenant_id: TENANT_ID,
+      member_id: MEMBER_ID,
+      booking_group_reference: GROUP_REF,
+    }],
+    event_invoice_recovery: jobs,
+  }, async (fn) => {
+    if (fn === 'event_invoice_recovery_release_review') {
+      jobs[0].status = 'retry';
+      jobs[0].reason_code = null;
+      return { data: jobs[0], error: null };
+    }
+    return { data: null, error: null };
+  });
+  const db = {
+    ...baseDb,
+    from(table) {
+      const chain = baseDb.from(table);
+      chain.upsert = async (payload) => {
+        upserts.push({ table, payload });
+        return { error: null };
+      };
+      return chain;
+    },
+  };
+
+  const handler = createEventInvoiceRetryHandler({
+    db,
+    getContext: async () => ({ isAuthenticated: true, tenantId: TENANT_ID }),
+    checkAdmin: async () => true,
+    loadChoices: async () => ({
+      choices: [{
+        kind: 'organization',
+        id: ORG_ID,
+        name: 'University of Plymouth',
+        invoicingAddress: {
+          address: {
+            invoicing_address_line1: 'Drake Circus',
+            invoicing_address_line2: '',
+            invoicing_city: 'Plymouth',
+            invoicing_region: '',
+            invoicing_postal_code: 'PL4 8AA',
+            invoicing_country: 'GB',
+          },
+        },
+      }],
+    }),
+    processRecovery: async () => {
+      jobs[0].status = 'complete';
+      jobs[0].invoice_id = 'xero-inv-2';
+      jobs[0].invoice_number = 'INV-10002';
+    },
+  });
+
+  // Unrelated organisation rejected with 403
+  const forbiddenRes = mockRes();
+  await handler({
+    method: 'POST',
+    body: {
+      source: 'booking',
+      bookingGroupReference: GROUP_REF,
+      applyAddress: { sourceKind: 'organization', sourceId: OTHER_ORG_ID },
+    },
+  }, forbiddenRes);
+  assert.equal(forbiddenRes.statusCode, 403);
+  assert.equal(upserts.length, 0);
+
+  // Related organisation address saved to member and retried cleanly
+  const okRes = mockRes();
+  await handler({
+    method: 'POST',
+    body: {
+      source: 'booking',
+      bookingGroupReference: GROUP_REF,
+      applyAddress: { sourceKind: 'organization', sourceId: ORG_ID },
+    },
+  }, okRes);
+  assert.equal(okRes.statusCode, 200);
+  assert.equal(okRes.body.invoiceNumber, 'INV-10002');
+  assert.equal(upserts.length, 1);
+  assert.equal(upserts[0].table, 'invoicing_address_private');
+  assert.equal(upserts[0].payload.owner_type, 'member');
+  assert.equal(upserts[0].payload.owner_id, MEMBER_ID);
+  assert.equal(upserts[0].payload.invoicing_postal_code, 'PL4 8AA');
+});

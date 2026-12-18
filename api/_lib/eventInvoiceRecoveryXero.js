@@ -334,9 +334,23 @@ export async function createEventInvoiceRecoveryXero({
       if (existing) contact = { ContactID: existing.ContactID,
         ...(payer.invoicingAddress ? { Addresses: [invoicingAddressToXero(payer.invoicingAddress)] } : {}) };
       else {
-        if (!payer.invoicingAddress) throw new EventInvoiceRecoveryError('invoice_address_required');
+        let resolvedAddress = payer.invoicingAddress || null;
+        if (!resolvedAddress && payer.provenance?.id
+          && ['member', 'organization', 'organization_group'].includes(payer.provenance.kind)) {
+          const saved = await db.from('invoicing_address_private').select(INVOICING_ADDRESS_KEYS.join(','))
+            .eq('tenant_id', row.tenant_id).eq('owner_type', payer.provenance.kind)
+            .eq('owner_id', payer.provenance.id).maybeSingle();
+          if (saved.error) throw new EventInvoiceRecoveryError('invoice_address_lookup_unavailable', { retry: true });
+          const candidate = resolveStoredInvoicingAddress(saved.data || {}, payer.provenance.kind);
+          if (candidate && !invoicingAddressError(candidate.address)
+            && candidate.address.invoicing_address_line1 && candidate.address.invoicing_city
+            && candidate.address.invoicing_postal_code && candidate.address.invoicing_country) {
+            resolvedAddress = candidate;
+          }
+        }
+        if (!resolvedAddress) throw new EventInvoiceRecoveryError('invoice_address_required');
         contact = { Name: payer.name, ...(payer.email ? { EmailAddress: payer.email } : {}),
-          Addresses: [invoicingAddressToXero(payer.invoicingAddress)] };
+          Addresses: [invoicingAddressToXero(resolvedAddress)] };
       }
     } else if (snapshot.paymentMethod === 'stripe' && snapshot.contact?.provenance?.kind === 'member') {
       const policy = snapshot.invoiceAddressPolicy;

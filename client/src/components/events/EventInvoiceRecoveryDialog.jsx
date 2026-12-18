@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { AlertCircle, CheckCircle2, ExternalLink, Loader2, RefreshCw, Wrench } from 'lucide-react';
+import { AlertCircle, Building2, CheckCircle2, ExternalLink, Loader2, RefreshCw, Wrench } from 'lucide-react';
 import { Alert, AlertDescription } from '../ui/alert';
 import { Badge } from '../ui/badge';
 import { Button } from '../ui/button';
@@ -39,10 +39,12 @@ export default function EventInvoiceRecoveryDialog({ target, open, onOpenChange,
   const [checkTick, setCheckTick] = useState(0);
   const [retrying, setRetrying] = useState(false);
   const [feedback, setFeedback] = useState(null);
+  const [selectedAddressKey, setSelectedAddressKey] = useState('');
 
   useEffect(() => {
     if (!open || !target) return;
     setFeedback(null);
+    setSelectedAddressKey('');
   }, [open, target?.source, target?.reference]);
 
   useEffect(() => {
@@ -77,17 +79,20 @@ export default function EventInvoiceRecoveryDialog({ target, open, onOpenChange,
     return () => controller.abort();
   }, [open, target?.source, target?.reference, checkTick]);
 
-  async function handleRetry() {
+  async function handleRetry(applyAddress = null) {
     const action = diagnosis?.retryAction;
     if (!action) return;
     setRetrying(true);
     setFeedback(null);
     try {
+      const requestBody = applyAddress
+        ? { ...action.body, applyAddress }
+        : action.body;
       const resp = await fetch(action.endpoint, {
         method: 'POST',
         credentials: 'include',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(action.body),
+        body: JSON.stringify(requestBody),
       });
       const data = await resp.json().catch(() => ({}));
       if (!resp.ok) {
@@ -121,6 +126,8 @@ export default function EventInvoiceRecoveryDialog({ target, open, onOpenChange,
   const recovery = diagnosis?.eventInvoiceRecovery || null;
   const xero = diagnosis?.xeroCheck || null;
   const xeroBadge = xero ? xeroStatusMeta(xero.status) : null;
+  const addressCandidates = Array.isArray(diagnosis?.addressCandidates) ? diagnosis.addressCandidates : [];
+  const selectedCandidate = addressCandidates.find((c) => `${c.kind}:${c.id}` === selectedAddressKey) || null;
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -233,6 +240,79 @@ export default function EventInvoiceRecoveryDialog({ target, open, onOpenChange,
                   </div>
                 )}
 
+                {!hasInvoiceNow && recovery?.reasonCode === 'invoice_address_required' && addressCandidates.length > 0 && (
+                  <div className="rounded-md border bg-muted/30 p-3 space-y-2.5" data-testid="related-address-candidates">
+                    <div className="flex items-center gap-1.5 text-xs font-semibold text-foreground">
+                      <Building2 className="h-3.5 w-3.5 text-muted-foreground" />
+                      Use an address from a related organisation or group
+                    </div>
+                    <p className="text-xs text-muted-foreground">
+                      Select a related organisation or organisation group below to copy its billing address onto this member&apos;s invoicing record and retry the invoice.
+                    </p>
+                    <div className="space-y-1.5">
+                      {addressCandidates.map((candidate) => {
+                        const key = `${candidate.kind}:${candidate.id}`;
+                        const isSelected = selectedAddressKey === key;
+                        return (
+                          <label
+                            key={key}
+                            className={`flex items-start gap-2.5 rounded border p-2.5 text-xs transition-colors ${
+                              candidate.hasCompleteAddress
+                                ? isSelected
+                                  ? 'border-[#246574] bg-[#246574]/5 cursor-pointer'
+                                  : 'border-border bg-background hover:bg-muted/40 cursor-pointer'
+                                : 'border-border/60 bg-muted/20 opacity-65 cursor-not-allowed'
+                            }`}
+                          >
+                            <input
+                              type="radio"
+                              name="event-invoice-address-candidate"
+                              value={key}
+                              disabled={!candidate.hasCompleteAddress || retrying}
+                              checked={isSelected}
+                              onChange={() => setSelectedAddressKey(key)}
+                              className="mt-0.5"
+                            />
+                            <div className="min-w-0 flex-1 space-y-0.5">
+                              <div className="flex flex-wrap items-center gap-1.5">
+                                <span className="font-medium text-foreground">{candidate.name}</span>
+                                <Badge variant="outline" className="text-[10px] py-0 px-1.5 font-normal">
+                                  {candidate.kind === 'organization_group' ? 'Organisation Group' : 'Organisation'}
+                                </Badge>
+                              </div>
+                              {candidate.hasCompleteAddress ? (
+                                <div className="text-muted-foreground">{candidate.formatted}</div>
+                              ) : (
+                                <div className="italic text-muted-foreground">
+                                  {candidate.formatted
+                                    ? `Incomplete address: ${candidate.formatted}`
+                                    : 'No invoicing address on file'}
+                                </div>
+                              )}
+                            </div>
+                          </label>
+                        );
+                      })}
+                    </div>
+                    {diagnosis.retryAction && (
+                      <Button
+                        type="button"
+                        size="sm"
+                        disabled={!selectedCandidate || retrying}
+                        onClick={() => selectedCandidate && handleRetry({
+                          sourceKind: selectedCandidate.kind,
+                          sourceId: selectedCandidate.id,
+                        })}
+                        data-testid="button-apply-address-and-retry"
+                      >
+                        {retrying
+                          ? <><Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />Saving address &amp; retrying…</>
+                          : 'Apply selected address & retry invoice'}
+                      </Button>
+                    )}
+                  </div>
+                )}
+
                 {feedback && (
                   <div className={`rounded border px-3 py-2 text-xs flex items-center gap-2 ${
                     feedback.type === 'error'
@@ -261,7 +341,7 @@ export default function EventInvoiceRecoveryDialog({ target, open, onOpenChange,
                       type="button"
                       size="sm"
                       disabled={retrying}
-                      onClick={handleRetry}
+                      onClick={() => handleRetry(null)}
                       data-testid="button-retry-event-invoice"
                     >
                       {retrying
