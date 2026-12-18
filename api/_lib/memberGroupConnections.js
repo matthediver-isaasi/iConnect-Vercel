@@ -7,6 +7,10 @@ import {
   encryptConnectionText,
   decryptConnectionText,
 } from './connectionMessageCrypto.js';
+import {
+  extractTicketQrToken,
+  resolveScannedTicketMemberForGroup,
+} from './memberGroupTicketQr.js';
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const DELETED_EMAIL_RE = /^deleted_.*@deleted\.local$/i;
@@ -864,4 +868,150 @@ export async function sendGroupConnectionMessage(db, viewer, group, isJoined, bo
       createdAt: created.created_at || nowIso,
     },
   };
+}
+
+/**
+ * Instant in-person QR-scan connection (`action: "connect-by-qr"`).
+ * Resolves `qrPayload` strictly within the caller's tenant and `group`'s linked
+ * event tickets, rejects self-scans and non-members, and activates the
+ * connection immediately (`status = 'accepted'`, API `connectionStatus = 'connected'`).
+ */
+export async function connectGroupByQr(db, viewer, group, isJoined, body = {}, now) {
+  assertJoinedMemberViewer(viewer, isJoined);
+
+  const token = extractTicketQrToken(body.qrPayload);
+  if (!token) {
+    throw memberGroupsError(
+      400,
+      'A valid QR code payload is required.',
+      MEMBER_GROUPS_ERROR_CODES.INVALID_REQUEST,
+    );
+  }
+
+  let resolved;
+  try {
+    resolved = await resolveScannedTicketMemberForGroup(db, viewer.tenantId, group.id, token);
+  } catch (error) {
+    throw memberGroupsUnavailable(error);
+  }
+
+  if (!resolved?.memberId) {
+    throw memberGroupsError(
+      404,
+      'That QR code does not match a member of this group.',
+      MEMBER_GROUPS_ERROR_CODES.NOT_FOUND,
+    );
+  }
+
+  const targetMemberId = resolved.memberId;
+  if (targetMemberId === viewer.memberId) {
+    throw memberGroupsError(
+      400,
+      'You cannot scan your own QR code.',
+      MEMBER_GROUPS_ERROR_CODES.INVALID_REQUEST,
+    );
+  }
+
+  const nowMs = now.getTime();
+  const nowIso = now.toISOString();
+
+  // Verify target is an active member of this group and load privacy-respecting summary.
+  const summaries = await loadMemberSummariesForGroup(db, viewer.tenantId, group, [targetMemberId], nowMs);
+  const targetSummary = summaries.get(targetMemberId);
+  if (!targetSummary) {
+    throw memberGroupsError(
+      404,
+      'That QR code does not match a member of this group.',
+      MEMBER_GROUPS_ERROR_CODES.NOT_FOUND,
+    );
+  }
+
+  const [memberAId, memberBId] = canonicalMemberPair(viewer.memberId, targetMemberId);
+  const lookupPair = () => db
+    .from('member_group_connection')
+    .select('*')
+    .eq('tenant_id', viewer.tenantId)
+    .eq('group_id', group.id)
+    .eq('member_a_id', memberAId)
+    .eq('member_b_id', memberBId)
+    .maybeSingle();
+
+  const { data: existing, error: lookupErr } = await lookupPair();
+  if (lookupErr) throw memberGroupsUnavailable(lookupErr);
+
+  const buildResponse = (connectionId, alreadyConnected) => ({
+    memberGroupsV1: true,
+    connectionsV1: true,
+    qrConnectV1: true,
+    serverTime: nowIso,
+    groupId: group.id,
+    connectionId,
+    connectionStatus: 'connected',
+    alreadyConnected,
+    otherMember: {
+      memberId: targetSummary.id,
+      fullName: targetSummary.displayName,
+      jobTitle: targetSummary.jobTitle,
+      organisation: targetSummary.organizationName,
+      avatarUrl: targetSummary.profilePhotoUrl,
+    },
+  });
+
+  const promoteToAccepted = async (row) => {
+    const { data: updated, error: updateErr } = await db
+      .from('member_group_connection')
+      .update({
+        status: 'accepted',
+        accepted_at: nowIso,
+        declined_at: null,
+        updated_at: nowIso,
+      })
+      .eq('id', row.id)
+      .eq('tenant_id', viewer.tenantId)
+      .select('*')
+      .maybeSingle();
+    if (updateErr) throw memberGroupsUnavailable(updateErr);
+    return updated?.id || row.id;
+  };
+
+  if (existing) {
+    if (existing.status === 'accepted') {
+      return buildResponse(existing.id, true);
+    }
+    const connectionId = await promoteToAccepted(existing);
+    return buildResponse(connectionId, false);
+  }
+
+  const { data: created, error: insertErr } = await db
+    .from('member_group_connection')
+    .insert({
+      tenant_id: viewer.tenantId,
+      group_id: group.id,
+      member_a_id: memberAId,
+      member_b_id: memberBId,
+      requester_id: viewer.memberId,
+      recipient_id: targetMemberId,
+      status: 'accepted',
+      accepted_at: nowIso,
+      created_at: nowIso,
+      updated_at: nowIso,
+    })
+    .select('*')
+    .maybeSingle();
+
+  if (insertErr) {
+    // Handle concurrent mutual QR scans cleanly on the unique pair constraint.
+    if (insertErr.code === '23505') {
+      const { data: raced, error: rereadErr } = await lookupPair();
+      if (rereadErr || !raced) throw memberGroupsUnavailable(rereadErr || insertErr);
+      if (raced.status === 'accepted') {
+        return buildResponse(raced.id, true);
+      }
+      const connectionId = await promoteToAccepted(raced);
+      return buildResponse(connectionId, false);
+    }
+    throw memberGroupsUnavailable(insertErr);
+  }
+
+  return buildResponse(created.id, false);
 }

@@ -10,8 +10,8 @@ export const LINKED_EVENT_TYPES = new Set(['standard', 'complex']);
 export const MAX_LINKED_EVENTS_PER_GROUP = 50;
 
 const PUBLIC_SPEAKER_COLUMNS = 'id,full_name,job_title,organization,biography,profile_photo_url';
-const STANDARD_EVENT_COLUMNS = 'id,title,slug,start_date,end_date,timezone,location,is_online,is_training,image_url,status,event_state';
-const COMPLEX_EVENT_COLUMNS = 'id,title,slug,start_date,end_date,timezone,location,is_online,image_url,image_focal_point,status,event_state';
+const STANDARD_EVENT_COLUMNS = 'id,title,slug,start_date,end_date,timezone,location,is_online,is_training,qr_on_confirmation,image_url,status,event_state';
+const COMPLEX_EVENT_COLUMNS = 'id,title,slug,start_date,end_date,timezone,location,is_online,qr_on_confirmation,image_url,image_focal_point,status,event_state';
 
 export function isMissingLinkedEventsRelationError(error) {
   return error?.code === '42P01' || error?.code === 'PGRST205';
@@ -120,6 +120,7 @@ export async function loadMemberGroupLinkedEvents(
         location: eventRow.location || null,
         isOnline: eventRow.is_online === true,
         isTraining: link.event_type === 'standard' ? eventRow.is_training === true : false,
+        qrOnConfirmation: eventRow.qr_on_confirmation !== false,
         imageUrl: eventRow.image_url || null,
         imageFocalPoint: eventRow.image_focal_point || null,
         status: eventRow.status || null,

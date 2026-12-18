@@ -20,7 +20,9 @@ import {
   requestGroupConnection,
   respondGroupConnection,
   sendGroupConnectionMessage,
+  connectGroupByQr,
 } from './memberGroupConnections.js';
+import { resolveViewerTicketQrForGroup } from './memberGroupTicketQr.js';
 import { recordMemberGroupActivity } from './memberGroupActivity.js';
 import {
   fetchCategoriesWithAccess,
@@ -614,9 +616,23 @@ export async function getMobileMemberGroupDetail(db, viewer, groupId, now = new 
     connectionsSummary = { connectionsV1: false, section: null };
   }
 
+  let viewerTicketQr = null;
+  if (connectionsSummary.connectionsV1 && isJoined && viewer.memberId && !viewer.isMasquerading) {
+    try {
+      viewerTicketQr = await resolveViewerTicketQrForGroup(db, viewer, group, isJoined, {
+        linkedEvents: linkedEventsRaw,
+        now,
+      });
+    } catch {
+      viewerTicketQr = null;
+    }
+  }
+
   return {
     memberGroupsV1: true,
     ...(connectionsSummary.connectionsV1 ? { connectionsV1: true } : { connectionsV1: false }),
+    qrConnectV1: Boolean(connectionsSummary.connectionsV1),
+    viewerTicketQr,
     serverTime: now.toISOString(),
     group: {
       id: group.id,
@@ -1959,4 +1975,9 @@ export async function respondMobileGroupConnection(db, viewer, body = {}, now = 
 export async function sendMobileGroupConnectionMessage(db, viewer, body = {}, now = new Date()) {
   const { group, isJoined } = await resolveVisibleGroup(db, viewer, body.groupId, now.getTime());
   return sendGroupConnectionMessage(db, viewer, group, isJoined, body, now);
+}
+
+export async function connectMobileGroupByQr(db, viewer, body = {}, now = new Date()) {
+  const { group, isJoined } = await resolveVisibleGroup(db, viewer, body.groupId, now.getTime());
+  return connectGroupByQr(db, viewer, group, isJoined, body, now);
 }

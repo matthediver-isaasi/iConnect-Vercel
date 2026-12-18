@@ -14,6 +14,7 @@ import {
   decryptConnectionText,
   isEncryptedConnectionText,
 } from './connectionMessageCrypto.js';
+import { extractTicketQrToken } from './memberGroupTicketQr.js';
 
 if (!process.env.SESSION_SECRET || process.env.SESSION_SECRET.length < 16) {
   process.env.SESSION_SECRET = 'test-session-secret-for-connection-chat-unit-tests';
@@ -47,6 +48,10 @@ function createFakeDb(tables, { missingConnectionsTables = false } = {}) {
     return rows.filter((row) => filters.every((f) => {
       const val = row[f.col];
       if (f.op === 'eq') return val === f.val;
+      if (f.op === 'ilike') {
+        const unescaped = String(f.val || '').replace(/\\([%_\\])/g, '$1').toLowerCase();
+        return String(val || '').toLowerCase() === unescaped;
+      }
       if (f.op === 'in') return Array.isArray(f.val) && f.val.includes(val);
       if (f.op === 'is') return f.val === null ? val == null : val === f.val;
       if (f.op === 'not_is') return f.val === null ? val != null : val !== f.val;
@@ -118,6 +123,7 @@ function createFakeDb(tables, { missingConnectionsTables = false } = {}) {
         insert(payload) { state.op = 'insert'; state.payload = payload; return builder; },
         update(payload) { state.op = 'update'; state.payload = payload; return builder; },
         eq(col, val) { state.filters.push({ op: 'eq', col, val }); return builder; },
+        ilike(col, val) { state.filters.push({ op: 'ilike', col, val }); return builder; },
         in(col, val) { state.filters.push({ op: 'in', col, val }); return builder; },
         is(col, val) { state.filters.push({ op: 'is', col, val }); return builder; },
         not(col, op, val) {
@@ -506,4 +512,257 @@ test('masquerading staff sessions are blocked from reading or sending 1-to-1 con
     sessionOverrides: masq,
   });
   assert.equal(sendMsg.statusCode, 403);
+});
+
+test('extractTicketQrToken parses bare tokens and check-in URLs while rejecting invalid inputs', () => {
+  const tok = 'a'.repeat(48);
+  assert.equal(extractTicketQrToken(tok), tok);
+  assert.equal(extractTicketQrToken(`  ${tok}  `), tok);
+  assert.equal(extractTicketQrToken(`https://bnms.iconn.app/EventCheckIn?token=${tok}`), tok);
+  assert.equal(extractTicketQrToken(`/EventCheckIn?foo=1&token=${tok}`), tok);
+  assert.equal(extractTicketQrToken(''), null);
+  assert.equal(extractTicketQrToken('   '), null);
+  assert.equal(extractTicketQrToken(null), null);
+  assert.equal(extractTicketQrToken('token with spaces'), null);
+  assert.equal(extractTicketQrToken('https://bnms.iconn.app/EventCheckIn?other=1'), null);
+  assert.equal(extractTicketQrToken('x'.repeat(513)), null);
+});
+
+test('detail returns qrConnectV1 and viewerTicketQr for joined members with an active linked-event ticket', async () => {
+  const EVENT_COMPLEX = '55555555-5555-4555-8555-555555555551';
+  const EVENT_STD = '55555555-5555-4555-8555-555555555552';
+  const ALICE_TOKEN = '1'.repeat(48);
+  const BOB_TOKEN = '2'.repeat(48);
+  const CLARA_STD_TOKEN = '3'.repeat(48);
+
+  const tables = buildTables();
+  tables.member_group_linked_event = [
+    { id: 'lnk-1', tenant_id: TENANT_ID, group_id: GROUP_ID, event_type: 'complex', event_id: EVENT_COMPLEX, show_agenda: true, include_sponsors: true, display_order: 1 },
+    { id: 'lnk-2', tenant_id: TENANT_ID, group_id: GROUP_ID, event_type: 'standard', event_id: EVENT_STD, show_agenda: true, include_sponsors: true, display_order: 2 },
+  ];
+  tables.complex_event = [
+    { id: EVENT_COMPLEX, tenant_id: TENANT_ID, title: 'Annual Congress 2027', status: 'published', is_online: false, qr_on_confirmation: true, start_date: '2027-05-01T09:00:00Z', end_date: '2027-05-03T17:00:00Z' },
+  ];
+  tables.event = [
+    { id: EVENT_STD, tenant_id: TENANT_ID, title: 'Workshop Day', status: 'published', is_online: false, is_complex: false, qr_on_confirmation: true, start_date: '2027-05-04T09:00:00Z', end_date: '2027-05-04T17:00:00Z' },
+  ];
+  tables.complex_event_booking = [
+    { id: 'cb-alice', tenant_id: TENANT_ID, event_id: EVENT_COMPLEX, attendee_email: 'ALICE@example.org', status: 'confirmed', created_at: '2027-01-05T10:00:00Z' },
+    // Alice booked for Bob (member_id = MEMBER_A, attendee_email = bob@example.org) -> must NOT leak to Alice
+    { id: 'cb-bob', tenant_id: TENANT_ID, event_id: EVENT_COMPLEX, member_id: MEMBER_A, attendee_email: 'bob@example.org', status: 'confirmed', created_at: '2027-01-06T10:00:00Z' },
+  ];
+  tables.complex_event_booking_checkin = [
+    { id: 'chk-alice', tenant_id: TENANT_ID, complex_event_id: EVENT_COMPLEX, booking_id: 'cb-alice', token: ALICE_TOKEN },
+    { id: 'chk-bob', tenant_id: TENANT_ID, complex_event_id: EVENT_COMPLEX, booking_id: 'cb-bob', token: BOB_TOKEN },
+  ];
+  tables.booking = [
+    { id: 'sb-clara', tenant_id: TENANT_ID, event_id: EVENT_STD, attendee_email: 'clara@example.org', status: 'confirmed', check_in_token: CLARA_STD_TOKEN, created_at: '2027-01-05T10:00:00Z' },
+  ];
+
+  const db = createFakeDb(tables);
+  const [alice, , clara, outsider] = tables.member;
+
+  // Alice gets her complex-event ticket QR
+  const aliceDetail = await callAs(db, alice, 'GET', { query: { action: 'detail', groupId: GROUP_ID } });
+  assert.equal(aliceDetail.statusCode, 200);
+  assert.equal(aliceDetail.body.data.qrConnectV1, true);
+  assert.deepEqual(aliceDetail.body.data.viewerTicketQr, {
+    payload: ALICE_TOKEN,
+    label: 'Annual Congress 2027',
+  });
+  assert.equal(aliceDetail.headers['cache-control'], 'private, no-store, must-revalidate');
+  assert.equal(aliceDetail.headers.vary, 'Cookie, Authorization, Host');
+
+  // Clara gets her standard-event ticket QR
+  const claraDetail = await callAs(db, clara, 'GET', { query: { action: 'detail', groupId: GROUP_ID } });
+  assert.equal(claraDetail.statusCode, 200);
+  assert.equal(claraDetail.body.data.qrConnectV1, true);
+  assert.deepEqual(claraDetail.body.data.viewerTicketQr, {
+    payload: CLARA_STD_TOKEN,
+    label: 'Workshop Day',
+  });
+
+  // Outsider (not joined) gets viewerTicketQr: null
+  const outsiderDetail = await callAs(db, outsider, 'GET', { query: { action: 'detail', groupId: GROUP_ID } });
+  assert.equal(outsiderDetail.statusCode, 200);
+  assert.equal(outsiderDetail.body.data.qrConnectV1, true);
+  assert.equal(outsiderDetail.body.data.viewerTicketQr, null);
+
+  // Masquerading staff gets viewerTicketQr: null
+  const masqDetail = await callAs(db, alice, 'GET', {
+    query: { action: 'detail', groupId: GROUP_ID },
+    sessionOverrides: { isMasquerading: true, masqueradeAdminSessionId: 'admin-1' },
+  });
+  assert.equal(masqDetail.statusCode, 200);
+  assert.equal(masqDetail.body.data.viewerTicketQr, null);
+
+  // Missing connections migration degrades qrConnectV1: false, viewerTicketQr: null
+  const missingDb = createFakeDb(tables, { missingConnectionsTables: true });
+  const degraded = await callAs(missingDb, alice, 'GET', { query: { action: 'detail', groupId: GROUP_ID } });
+  assert.equal(degraded.statusCode, 200);
+  assert.equal(degraded.body.data.connectionsV1, false);
+  assert.equal(degraded.body.data.qrConnectV1, false);
+  assert.equal(degraded.body.data.viewerTicketQr, null);
+});
+
+test('connect-by-qr activates immediately, promotes pending requests, is idempotent, and enforces tenant/group/self-scan/privacy rules', async () => {
+  const OTHER_TENANT = '99999999-9999-4999-8999-999999999999';
+  const EVENT_LINKED = '55555555-5555-4555-8555-555555555551';
+  const EVENT_UNLINKED = '55555555-5555-4555-8555-555555555559';
+  const ORG_ID = '66666666-6666-4666-8666-666666666661';
+
+  const ALICE_TOKEN = 'a'.repeat(48);
+  const BOB_TOKEN = 'b'.repeat(48);
+  const CLARA_TOKEN = 'c'.repeat(48);
+  const OUTSIDER_TOKEN = 'd'.repeat(48);
+  const UNLINKED_TOKEN = 'e'.repeat(48);
+  const OTHER_TENANT_TOKEN = 'f'.repeat(48);
+
+  const tables = buildTables();
+  tables.organization = [{ id: ORG_ID, tenant_id: TENANT_ID, name: 'Acme Health' }];
+  tables.member[1].organization_id = ORG_ID; // Bob -> Acme Health
+  tables.member[2].organization_id = ORG_ID; // Clara -> anonymized (show_in_directory: false)
+
+  tables.member_group_linked_event = [
+    { id: 'lnk-1', tenant_id: TENANT_ID, group_id: GROUP_ID, event_type: 'complex', event_id: EVENT_LINKED, show_agenda: true, include_sponsors: true, display_order: 1 },
+  ];
+  tables.complex_event = [
+    { id: EVENT_LINKED, tenant_id: TENANT_ID, title: 'Annual Congress 2027', status: 'published', is_online: false, qr_on_confirmation: true },
+    { id: EVENT_UNLINKED, tenant_id: TENANT_ID, title: 'Other Event', status: 'published', is_online: false, qr_on_confirmation: true },
+  ];
+  tables.complex_event_booking = [
+    { id: 'cb-alice', tenant_id: TENANT_ID, event_id: EVENT_LINKED, attendee_email: 'alice@example.org', status: 'confirmed' },
+    { id: 'cb-bob', tenant_id: TENANT_ID, event_id: EVENT_LINKED, attendee_email: 'bob@example.org', status: 'confirmed' },
+    { id: 'cb-clara', tenant_id: TENANT_ID, event_id: EVENT_LINKED, attendee_email: 'clara@example.org', status: 'confirmed' },
+    { id: 'cb-outsider', tenant_id: TENANT_ID, event_id: EVENT_LINKED, attendee_email: 'dave@example.org', status: 'confirmed' },
+    { id: 'cb-unlinked', tenant_id: TENANT_ID, event_id: EVENT_UNLINKED, attendee_email: 'bob@example.org', status: 'confirmed' },
+    { id: 'cb-other-tenant', tenant_id: OTHER_TENANT, event_id: EVENT_LINKED, attendee_email: 'bob@example.org', status: 'confirmed' },
+  ];
+  tables.complex_event_booking_checkin = [
+    { id: 'chk-alice', tenant_id: TENANT_ID, complex_event_id: EVENT_LINKED, booking_id: 'cb-alice', token: ALICE_TOKEN },
+    { id: 'chk-bob', tenant_id: TENANT_ID, complex_event_id: EVENT_LINKED, booking_id: 'cb-bob', token: BOB_TOKEN },
+    { id: 'chk-clara', tenant_id: TENANT_ID, complex_event_id: EVENT_LINKED, booking_id: 'cb-clara', token: CLARA_TOKEN },
+    { id: 'chk-outsider', tenant_id: TENANT_ID, complex_event_id: EVENT_LINKED, booking_id: 'cb-outsider', token: OUTSIDER_TOKEN },
+    { id: 'chk-unlinked', tenant_id: TENANT_ID, complex_event_id: EVENT_UNLINKED, booking_id: 'cb-unlinked', token: UNLINKED_TOKEN },
+    { id: 'chk-other-tenant', tenant_id: OTHER_TENANT, complex_event_id: EVENT_LINKED, booking_id: 'cb-other-tenant', token: OTHER_TENANT_TOKEN },
+  ];
+
+  const db = createFakeDb(tables);
+  const [alice, bob, clara, outsider] = tables.member;
+
+  // 1. Self-scan rejected (400)
+  const selfScan = await callAs(db, alice, 'POST', {
+    body: { action: 'connect-by-qr', groupId: GROUP_ID, qrPayload: ALICE_TOKEN },
+  });
+  assert.equal(selfScan.statusCode, 400);
+  assert.match(selfScan.body.error, /own QR code/i);
+
+  // 2. Empty payload rejected (400)
+  const emptyPayload = await callAs(db, alice, 'POST', {
+    body: { action: 'connect-by-qr', groupId: GROUP_ID, qrPayload: '   ' },
+  });
+  assert.equal(emptyPayload.statusCode, 400);
+
+  // 3. Non-member of group cannot scan (403)
+  const outsiderScan = await callAs(db, outsider, 'POST', {
+    body: { action: 'connect-by-qr', groupId: GROUP_ID, qrPayload: BOB_TOKEN },
+  });
+  assert.equal(outsiderScan.statusCode, 403);
+
+  // 4. Masquerading staff cannot scan (403)
+  const masqScan = await callAs(db, alice, 'POST', {
+    body: { action: 'connect-by-qr', groupId: GROUP_ID, qrPayload: BOB_TOKEN },
+    sessionOverrides: { isMasquerading: true, masqueradeAdminSessionId: 'admin-1' },
+  });
+  assert.equal(masqScan.statusCode, 403);
+
+  // 5. Outsider's valid event ticket QR rejected because Dave is not a member of groupId (404)
+  const targetNotInGroup = await callAs(db, alice, 'POST', {
+    body: { action: 'connect-by-qr', groupId: GROUP_ID, qrPayload: OUTSIDER_TOKEN },
+  });
+  assert.equal(targetNotInGroup.statusCode, 404);
+  assert.match(targetNotInGroup.body.error, /does not match a member of this group/i);
+
+  // 6. Unlinked event QR rejected (404)
+  const unlinkedScan = await callAs(db, alice, 'POST', {
+    body: { action: 'connect-by-qr', groupId: GROUP_ID, qrPayload: UNLINKED_TOKEN },
+  });
+  assert.equal(unlinkedScan.statusCode, 404);
+
+  // 7. Cross-tenant QR rejected (404)
+  const crossTenantScan = await callAs(db, alice, 'POST', {
+    body: { action: 'connect-by-qr', groupId: GROUP_ID, qrPayload: OTHER_TENANT_TOKEN },
+  });
+  assert.equal(crossTenantScan.statusCode, 404);
+
+  // 8. Alice scans Bob's full badge check-in URL -> immediately connected!
+  const firstConnect = await callAs(db, alice, 'POST', {
+    body: {
+      action: 'connect-by-qr',
+      groupId: GROUP_ID,
+      qrPayload: `https://bnms.iconn.app/EventCheckIn?token=${BOB_TOKEN}`,
+    },
+  });
+  assert.equal(firstConnect.statusCode, 200);
+  assert.equal(firstConnect.headers['cache-control'], 'private, no-store, must-revalidate');
+  assert.equal(firstConnect.headers.vary, 'Cookie, Authorization, Host');
+  assert.equal(firstConnect.body.data.memberGroupsV1, true);
+  assert.equal(firstConnect.body.data.connectionsV1, true);
+  assert.equal(firstConnect.body.data.qrConnectV1, true);
+  assert.equal(firstConnect.body.data.groupId, GROUP_ID);
+  assert.equal(firstConnect.body.data.connectionStatus, 'connected');
+  assert.equal(firstConnect.body.data.alreadyConnected, false);
+  assert.deepEqual(firstConnect.body.data.otherMember, {
+    memberId: MEMBER_B,
+    fullName: 'Bob Brown',
+    jobTitle: 'Researcher',
+    organisation: 'Acme Health',
+    avatarUrl: null,
+  });
+
+  // 9. Re-scanning Bob (or Bob scanning Alice) returns idempotently with alreadyConnected: true
+  const repeatConnect = await callAs(db, bob, 'POST', {
+    body: { action: 'connect-by-qr', groupId: GROUP_ID, qrPayload: ALICE_TOKEN },
+  });
+  assert.equal(repeatConnect.statusCode, 200);
+  assert.equal(repeatConnect.body.data.connectionId, firstConnect.body.data.connectionId);
+  assert.equal(repeatConnect.body.data.connectionStatus, 'connected');
+  assert.equal(repeatConnect.body.data.alreadyConnected, true);
+  assert.equal(repeatConnect.body.data.otherMember.memberId, MEMBER_A);
+  assert.equal(repeatConnect.body.data.otherMember.fullName, 'Alice Adams');
+  assert.equal(repeatConnect.body.data.otherMember.avatarUrl, 'https://cdn.example/a.jpg');
+
+  // 10. Pending connection (Alice -> Clara) is immediately promoted when Alice scans Clara's QR,
+  //     and Clara's directory privacy (show_in_directory: false) is respected!
+  const pendingReq = await callAs(db, alice, 'POST', {
+    body: { action: 'request-connection', groupId: GROUP_ID, targetMemberId: MEMBER_ANON },
+  });
+  assert.equal(pendingReq.statusCode, 200);
+  assert.equal(pendingReq.body.data.connectionStatus, 'pending_outgoing');
+
+  const promoted = await callAs(db, alice, 'POST', {
+    body: { action: 'connect-by-qr', groupId: GROUP_ID, qrPayload: CLARA_TOKEN },
+  });
+  assert.equal(promoted.statusCode, 200);
+  assert.equal(promoted.body.data.connectionId, pendingReq.body.data.connectionId);
+  assert.equal(promoted.body.data.connectionStatus, 'connected');
+  assert.equal(promoted.body.data.alreadyConnected, false);
+  assert.deepEqual(promoted.body.data.otherMember, {
+    memberId: MEMBER_ANON,
+    fullName: 'C. Chen',
+    jobTitle: null,
+    organisation: null,
+    avatarUrl: null,
+  });
+
+  // Verify Clara can immediately send a 1-to-1 message on the promoted connection
+  const msgRes = await callAs(db, clara, 'POST', {
+    body: {
+      action: 'send-connection-message',
+      groupId: GROUP_ID,
+      connectionId: promoted.body.data.connectionId,
+      content: 'Great meeting you in person!',
+    },
+  });
+  assert.equal(msgRes.statusCode, 200);
 });

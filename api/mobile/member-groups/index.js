@@ -27,6 +27,7 @@ import {
   requestMobileGroupConnection,
   respondMobileGroupConnection,
   sendMobileGroupConnectionMessage,
+  connectMobileGroupByQr,
 } from '../../_lib/mobileMemberGroupsService.js';
 
 export default async function handler(req, res, deps = {}) {
@@ -93,6 +94,8 @@ export default async function handler(req, res, deps = {}) {
         data = await respondMobileGroupConnection(db, viewer, body, now);
       } else if (action === 'send-connection-message') {
         data = await sendMobileGroupConnectionMessage(db, viewer, body, now);
+      } else if (action === 'connect-by-qr') {
+        data = await connectMobileGroupByQr(db, viewer, body, now);
       }
     }
 
