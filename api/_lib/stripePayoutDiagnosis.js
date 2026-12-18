@@ -197,6 +197,15 @@ export function formatEventInvoiceReason(code, { contact = null, hasMember = fal
       ],
     };
   }
+  if (raw === 'payment_creation_ambiguous') {
+    return {
+      summary: 'The Xero invoice was created, but recording the card payment against it did not return a confirmed response. Recovery paused to avoid double-posting a payment.',
+      steps: [
+        'Review the live Xero invoice check below to confirm whether the invoice is still unpaid or already paid in Xero.',
+        'If Xero confirms the invoice is unpaid (Amount Paid £0) or already paid in full, use the button below to finish recording and linking the invoice.',
+      ],
+    };
+  }
   return {
     summary: `Invoice recovery paused (${raw.replace(/_/g, ' ')}).`,
     steps: [
@@ -212,7 +221,7 @@ async function lookupEventInvoiceRecovery(db, tenantId, source, bookingGroupRefe
   try {
     const { data, error } = await db
       .from('event_invoice_recovery')
-      .select('id, source, booking_group_reference, status, reason_code, attempts, invoice_id, invoice_number, payment_id, invoice_write_started_at, payment_write_started_at, next_attempt_at, updated_at')
+      .select('id, source, booking_group_reference, status, reason_code, attempts, invoice_id, invoice_number, payment_id, invoice_write_started_at, payment_write_started_at, next_attempt_at, updated_at, snapshot')
       .eq('tenant_id', tenantId)
       .eq('source', source)
       .eq('booking_group_reference', groupRef)
@@ -223,6 +232,135 @@ async function lookupEventInvoiceRecovery(db, tenantId, source, bookingGroupRefe
     return data || null;
   } catch {
     return null;
+  }
+}
+
+export async function inspectXeroRecoveryInvoice({
+  invoiceId,
+  expectedAmount = null,
+  tenantId,
+  xeroDeps = {},
+}) {
+  const cleanId = clean(invoiceId);
+  if (!cleanId) return null;
+
+  const deadlineAt = Date.now() + 5000;
+  let credentials;
+  try {
+    credentials = await (xeroDeps.token || getValidXeroAccessToken)(tenantId, {
+      timeoutMs: 2000,
+      deadlineAt,
+      signal: AbortSignal.timeout(5000),
+      requireEnabled: true,
+    });
+  } catch {
+    return {
+      status: 'unavailable',
+      invoiceId: cleanId,
+      summary: 'Could not verify the invoice in Xero right now.',
+    };
+  }
+
+  if (!credentials?.accessToken || !credentials?.tenantId || credentials.tenantId === 'PENDING_SELECTION') {
+    return {
+      status: 'unavailable',
+      invoiceId: cleanId,
+      summary: 'Xero is not connected for this tenant.',
+    };
+  }
+
+  const fetcher = xeroDeps.fetch || defaultFetch;
+  try {
+    const url = `https://api.xero.com/api.xro/2.0/Invoices/${encodeURIComponent(cleanId)}`;
+    const resp = await fetcher(url, {
+      method: 'GET',
+      headers: {
+        Authorization: `Bearer ${credentials.accessToken}`,
+        'xero-tenant-id': credentials.tenantId,
+        Accept: 'application/json',
+      },
+      signal: AbortSignal.timeout(Math.max(1, Math.min(4000, deadlineAt - Date.now()))),
+    });
+    if (!resp.ok) {
+      return {
+        status: 'unavailable',
+        invoiceId: cleanId,
+        summary: `Xero returned HTTP ${resp.status} while checking the invoice.`,
+      };
+    }
+    const data = await resp.json();
+    const inv = Array.isArray(data?.Invoices) ? data.Invoices[0] : null;
+    if (!inv?.InvoiceID) {
+      return {
+        status: 'not_found',
+        invoiceId: cleanId,
+        summary: 'Invoice was not found in Xero.',
+      };
+    }
+
+    const invStatus = clean(inv.Status).toUpperCase() || 'UNKNOWN';
+    const total = Number(inv.Total ?? 0);
+    const amountPaid = Number(inv.AmountPaid ?? 0);
+    const amountDue = Number(inv.AmountDue ?? 0);
+    const rawPayments = Array.isArray(inv.Payments) ? inv.Payments : [];
+    const activePayments = rawPayments
+      .filter((p) => clean(p?.Status).toUpperCase() !== 'DELETED')
+      .map((p) => ({
+        paymentId: p.PaymentID || null,
+        amount: Number(p.Amount ?? 0),
+        date: p.DateString || p.Date || null,
+        reference: clean(p.Reference) || null,
+        status: clean(p.Status).toUpperCase() || 'AUTHORISED',
+      }));
+
+    const expected = expectedAmount != null && Number.isFinite(Number(expectedAmount))
+      ? Number(expectedAmount)
+      : null;
+    const amountsMatchExpected = expected === null || Math.abs(total - expected) < 0.005;
+
+    let checkStatus = 'mismatch';
+    let summary = `Xero invoice ${inv.InvoiceNumber || cleanId} is ${invStatus} (Total ${total.toFixed(2)}, Paid ${amountPaid.toFixed(2)}, Due ${amountDue.toFixed(2)}).`;
+
+    if (invStatus === 'VOIDED' || invStatus === 'DELETED') {
+      checkStatus = 'voided_or_deleted';
+      summary = `Xero invoice ${inv.InvoiceNumber || cleanId} is ${invStatus} in Xero and cannot be automatically paid.`;
+    } else if (
+      invStatus === 'AUTHORISED'
+      && amountPaid === 0
+      && activePayments.length === 0
+      && amountsMatchExpected
+      && Math.abs(amountDue - total) < 0.005
+    ) {
+      checkStatus = 'unpaid_safe_to_pay';
+      summary = `Xero confirms ${inv.InvoiceNumber || cleanId} is AUTHORISED with no payment recorded yet (Amount Due ${amountDue.toFixed(2)}). Safe to record the card payment and link the invoice.`;
+    } else if (
+      invStatus === 'PAID'
+      && amountDue === 0
+      && amountsMatchExpected
+      && Math.abs(amountPaid - total) < 0.005
+    ) {
+      checkStatus = 'already_paid';
+      summary = `Xero confirms ${inv.InvoiceNumber || cleanId} is already PAID in full (${amountPaid.toFixed(2)}).`;
+    }
+
+    return {
+      status: checkStatus,
+      invoiceId: inv.InvoiceID,
+      invoiceNumber: clean(inv.InvoiceNumber) || null,
+      xeroStatus: invStatus,
+      currency: clean(inv.CurrencyCode) || null,
+      total,
+      amountPaid,
+      amountDue,
+      payments: activePayments,
+      summary,
+    };
+  } catch {
+    return {
+      status: 'unavailable',
+      invoiceId: cleanId,
+      summary: 'Could not reach Xero to verify the invoice right now.',
+    };
   }
 }
 
@@ -440,6 +578,7 @@ export async function diagnoseMissingInvoice({ db, tenantId, source, reference, 
 
   let eventRecoveryRow = null;
   let addressCandidates = [];
+  let xeroInvoiceCheck = null;
   if (source === 'member_membership_history') {
     const member = await lookupMember(db, tenantId, row.member_id);
     contact = {
@@ -530,8 +669,10 @@ export async function diagnoseMissingInvoice({ db, tenantId, source, reference, 
     };
     const groupRef = clean(row.booking_group_reference) || clean(row.booking_reference) || null;
     eventRecoveryRow = groupRef ? await lookupEventInvoiceRecovery(db, tenantId, source, groupRef) : null;
-    if (eventRecoveryRow?.invoice_id && !invoiceId) invoiceId = clean(eventRecoveryRow.invoice_id);
-    if (eventRecoveryRow?.invoice_number && !invoiceNumber) invoiceNumber = clean(eventRecoveryRow.invoice_number);
+    if (eventRecoveryRow?.status === 'complete') {
+      if (eventRecoveryRow?.invoice_id && !invoiceId) invoiceId = clean(eventRecoveryRow.invoice_id);
+      if (eventRecoveryRow?.invoice_number && !invoiceNumber) invoiceNumber = clean(eventRecoveryRow.invoice_number);
+    }
     if (row.member_id && UUID_RE.test(row.member_id)) {
       recordLink = { href: `/MemberDetail?id=${encodeURIComponent(row.member_id)}`, label: 'Open member profile' };
       if (eventRecoveryRow?.reason_code === 'invoice_address_required') {
@@ -608,6 +749,34 @@ export async function diagnoseMissingInvoice({ db, tenantId, source, reference, 
         body: { source, bookingGroupReference: groupRef },
         label: 'Retry invoice now',
       };
+    } else if (
+      !invoiceId
+      && eventRecoveryRow
+      && eventRecoveryRow.status === 'needs_review'
+      && eventRecoveryRow.reason_code === 'payment_creation_ambiguous'
+      && eventRecoveryRow.invoice_id
+      && !eventRecoveryRow.payment_id
+      && groupRef
+    ) {
+      xeroInvoiceCheck = await inspectXeroRecoveryInvoice({
+        invoiceId: eventRecoveryRow.invoice_id,
+        expectedAmount: eventRecoveryRow.snapshot?.amount ?? null,
+        tenantId,
+        xeroDeps,
+      });
+      if (xeroInvoiceCheck?.status === 'unpaid_safe_to_pay') {
+        retryAction = {
+          endpoint: '/api/admin/event-invoice-retry',
+          body: { source, bookingGroupReference: groupRef },
+          label: 'Record payment & link invoice',
+        };
+      } else if (xeroInvoiceCheck?.status === 'already_paid') {
+        retryAction = {
+          endpoint: '/api/admin/event-invoice-retry',
+          body: { source, bookingGroupReference: groupRef },
+          label: 'Verify payment & link invoice',
+        };
+      }
     }
   } else if (source === 'training_fund_purchase') {
     const member = await lookupMember(db, tenantId, row.member_id);
@@ -693,6 +862,8 @@ export async function diagnoseMissingInvoice({ db, tenantId, source, reference, 
       humanError: eventReasonInfo?.summary || null,
       actionSteps: eventReasonInfo?.steps || [],
       attempts: Number.isFinite(Number(eventRecoveryRow.attempts)) ? Number(eventRecoveryRow.attempts) : 0,
+      invoiceId: clean(eventRecoveryRow.invoice_id) || null,
+      invoiceNumber: clean(eventRecoveryRow.invoice_number) || null,
       writeStarted: Boolean(eventRecoveryRow.invoice_write_started_at || eventRecoveryRow.payment_write_started_at),
       nextAttemptAt: eventRecoveryRow.next_attempt_at || null,
       updatedAt: eventRecoveryRow.updated_at || null,
@@ -701,5 +872,6 @@ export async function diagnoseMissingInvoice({ db, tenantId, source, reference, 
     retryAction,
     recordLink,
     xeroCheck,
+    xeroInvoiceCheck,
   };
 }

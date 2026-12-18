@@ -1,19 +1,21 @@
 import { useMemo, useState } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { base44 } from "@/api/base44Client";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
-import { ClipboardList, Calendar, UserCheck, UserPlus, UserMinus, GraduationCap, Award, ClipboardCheck, FileText, AtSign } from "lucide-react";
+import { ClipboardList, Calendar, UserCheck, UserPlus, UserMinus, GraduationCap, Award, ClipboardCheck, FileText, AtSign, Wrench } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { format } from "date-fns";
 import { useDateFormat } from "@/hooks/useDateFormat";
 import RelatedOpportunityActivity from "@/components/opportunities/RelatedOpportunityActivity";
 import ActivityInvoiceActions from "@/components/ActivityInvoiceActions";
 import ActivityCreditNoteActions from "@/components/ActivityCreditNoteActions";
+import EventInvoiceRecoveryDialog from "@/components/events/EventInvoiceRecoveryDialog";
 import { HistoricalInvoicesTable } from "@/components/membership/HistoricalInvoices";
 import { useHistoricalInvoiceTenant } from "@/hooks/useHistoricalInvoices";
 import { useAllHistoricalInvoices, mergeHistoricalInvoiceActivity } from "@/components/membership/activityInvoices";
 import { bookingActivityDate, validActivityDate } from "@/lib/memberActivityDates";
+import { eventInvoiceId, eventInvoiceNeedsAttention } from "../../../shared/eventInvoiceRecoveryPresentation.mjs";
 
 /**
  * Shared member Activity timeline.
@@ -54,7 +56,9 @@ function MemberActivityTimelineContent({
   learningRequest = fetch,
 }) {
   const { formatDate } = useDateFormat();
+  const queryClient = useQueryClient();
   const [page, setPage] = useState(0);
+  const [invoiceRecoveryTarget, setInvoiceRecoveryTarget] = useState(null);
   const displayDate = value => validActivityDate(value) ? formatDate(value) : '—';
 
   const id = memberId;
@@ -642,6 +646,26 @@ function MemberActivityTimelineContent({
                         </span>
                       </div>
                       <ActivityInvoiceActions booking={item.booking} />
+                      {!eventInvoiceId(item.booking) && eventInvoiceNeedsAttention(item.booking) && item.booking?.booking_group_reference && (
+                        <div className="flex flex-wrap items-center gap-2 pt-2">
+                          <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            className="h-7 border-amber-300 bg-amber-50 text-amber-900 hover:bg-amber-100 hover:text-amber-950"
+                            onClick={() => setInvoiceRecoveryTarget({
+                              source: item.source === 'complex' ? 'complex_event_booking' : 'booking',
+                              reference: item.booking.booking_group_reference,
+                              eventTitle: item.title,
+                              payment: { paymentMethod: item.booking.payment_method },
+                            })}
+                            data-testid={`button-investigate-invoice-${item.source}-${item.id}`}
+                          >
+                            <Wrench className="w-3.5 h-3.5 mr-1.5" />
+                            Invoice needs review · Investigate &amp; fix
+                          </Button>
+                        </div>
+                      )}
                       <ActivityCreditNoteActions booking={item.booking} source={item.source} tenantId={tenantId} request={request} />
                     </div>
                   </div>
@@ -673,6 +697,15 @@ function MemberActivityTimelineContent({
         </CardContent>
       </Card>
       <RelatedOpportunityActivity memberId={memberId} enabled={queriesEnabled} />
+      <EventInvoiceRecoveryDialog
+        target={invoiceRecoveryTarget}
+        open={Boolean(invoiceRecoveryTarget)}
+        onOpenChange={(open) => { if (!open) setInvoiceRecoveryTarget(null); }}
+        onResolved={() => {
+          queryClient.invalidateQueries({ queryKey: ['member-detail-bookings', id, memberEmail, tenantId] });
+          queryClient.invalidateQueries({ queryKey: ['member-detail-complex-bookings', id, memberEmail, tenantId] });
+        }}
+      />
     </div>
   );
 }

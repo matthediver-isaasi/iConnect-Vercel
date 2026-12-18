@@ -506,3 +506,158 @@ test('event-invoice-retry accepts inline completed address and optionally saves 
   assert.equal(upserts[1].payload.owner_id, ORG_ID);
   assert.equal(upserts[1].payload.invoicing_country, 'United Kingdom');
 });
+
+test('diagnoseMissingInvoice inspects live Xero invoice for payment_creation_ambiguous and surfaces self-heal action', async () => {
+  const db = makeDb({
+    complex_event_booking: [{
+      id: BOOKING_ID,
+      tenant_id: TENANT_ID,
+      member_id: MEMBER_ID,
+      booking_group_reference: GROUP_REF,
+      attendee_first_name: 'Huba',
+      attendee_last_name: 'Khan',
+      attendee_email: 'hubakhan27@yahoo.com',
+      status: 'confirmed',
+      payment_method: 'card',
+      xero_invoice_id: null,
+      accounting_invoice_id: null,
+    }],
+    member: [{
+      id: MEMBER_ID,
+      tenant_id: TENANT_ID,
+      first_name: 'Huba',
+      last_name: 'Khan',
+      email: 'hubakhan27@yahoo.com',
+    }],
+    event_invoice_recovery: [{
+      id: JOB_ID,
+      tenant_id: TENANT_ID,
+      source: 'complex_event_booking',
+      booking_group_reference: GROUP_REF,
+      status: 'needs_review',
+      reason_code: 'payment_creation_ambiguous',
+      attempts: 2,
+      invoice_id: '465bf9dc-3b69-497e-873b-c9d39469e314',
+      invoice_number: 'INV-10256',
+      payment_id: null,
+      invoice_write_started_at: '2026-12-16T21:25:49Z',
+      payment_write_started_at: '2026-12-16T21:25:51Z',
+      snapshot: { amount: 217 },
+    }],
+  });
+
+  const xeroDeps = {
+    token: async () => ({ accessToken: 'tok', tenantId: 'xero-t1' }),
+    fetch: async (url) => {
+      if (url.includes('/Invoices/465bf9dc-3b69-497e-873b-c9d39469e314')) {
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({
+            Invoices: [{
+              InvoiceID: '465bf9dc-3b69-497e-873b-c9d39469e314',
+              InvoiceNumber: 'INV-10256',
+              Status: 'AUTHORISED',
+              CurrencyCode: 'GBP',
+              Total: 217,
+              AmountPaid: 0,
+              AmountDue: 217,
+              Payments: [],
+            }],
+          }),
+        };
+      }
+      return { ok: true, status: 200, json: async () => ({ Contacts: [] }) };
+    },
+  };
+
+  const result = await diagnoseMissingInvoice({
+    db,
+    tenantId: TENANT_ID,
+    source: 'complex_event_booking',
+    reference: GROUP_REF,
+    xeroDeps,
+  });
+
+  assert.equal(result.found, true);
+  // Must NOT falsely treat an unlinked needs_review invoice as already linked!
+  assert.equal(result.record.invoiceId, null);
+  assert.equal(result.record.invoiceNumber, null);
+  assert.equal(result.xeroInvoiceCheck.status, 'unpaid_safe_to_pay');
+  assert.equal(result.xeroInvoiceCheck.invoiceNumber, 'INV-10256');
+  assert.equal(result.retryAction.label, 'Record payment & link invoice');
+  assert.equal(result.retryAction.endpoint, '/api/admin/event-invoice-retry');
+});
+
+test('event-invoice-retry releases payment_creation_ambiguous after live Xero verification and blocks on VOIDED', async () => {
+  const jobs = [{
+    id: JOB_ID,
+    tenant_id: TENANT_ID,
+    source: 'complex_event_booking',
+    booking_group_reference: GROUP_REF,
+    status: 'needs_review',
+    reason_code: 'payment_creation_ambiguous',
+    invoice_id: '465bf9dc-3b69-497e-873b-c9d39469e314',
+    invoice_number: 'INV-10256',
+    payment_id: null,
+    invoice_write_started_at: '2026-12-16T21:25:49Z',
+    payment_write_started_at: '2026-12-16T21:25:51Z',
+    snapshot: { amount: 217 },
+  }];
+  let releaseRpcCalled = null;
+  const db = makeDb({ event_invoice_recovery: jobs }, async (fn) => {
+    releaseRpcCalled = fn;
+    if (fn === 'event_invoice_recovery_release_payment_review') {
+      jobs[0].status = 'retry';
+      jobs[0].reason_code = null;
+      jobs[0].payment_write_started_at = null;
+      return { data: jobs[0], error: null };
+    }
+    return { data: null, error: null };
+  });
+
+  // 1. Live Xero reports VOIDED -> refuses with 409 without releasing!
+  const blockedHandler = createEventInvoiceRetryHandler({
+    db,
+    getContext: async () => ({ isAuthenticated: true, tenantId: TENANT_ID }),
+    checkAdmin: async () => true,
+    inspectInvoice: async () => ({
+      status: 'voided_or_deleted',
+      summary: 'Xero invoice INV-10256 is VOIDED in Xero and cannot be automatically paid.',
+    }),
+  });
+  const blockedRes = mockRes();
+  await blockedHandler({
+    method: 'POST',
+    body: { source: 'complex_event_booking', bookingGroupReference: GROUP_REF },
+  }, blockedRes);
+  assert.equal(blockedRes.statusCode, 409);
+  assert.equal(releaseRpcCalled, null);
+
+  // 2. Live Xero confirms unpaid_safe_to_pay -> calls payment release RPC & completes!
+  const okHandler = createEventInvoiceRetryHandler({
+    db,
+    getContext: async () => ({ isAuthenticated: true, tenantId: TENANT_ID }),
+    checkAdmin: async () => true,
+    inspectInvoice: async () => ({
+      status: 'unpaid_safe_to_pay',
+      invoiceId: '465bf9dc-3b69-497e-873b-c9d39469e314',
+      invoiceNumber: 'INV-10256',
+      total: 217,
+      amountPaid: 0,
+      amountDue: 217,
+    }),
+    processRecovery: async () => {
+      jobs[0].status = 'complete';
+      jobs[0].payment_id = 'xero-pay-1';
+    },
+  });
+  const okRes = mockRes();
+  await okHandler({
+    method: 'POST',
+    body: { source: 'complex_event_booking', bookingGroupReference: GROUP_REF },
+  }, okRes);
+  assert.equal(okRes.statusCode, 200);
+  assert.equal(releaseRpcCalled, 'event_invoice_recovery_release_payment_review');
+  assert.equal(okRes.body.invoiceNumber, 'INV-10256');
+});

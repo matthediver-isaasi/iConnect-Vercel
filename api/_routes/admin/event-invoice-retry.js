@@ -1,7 +1,7 @@
 import { supabase } from '../../_lib/database.js';
 import { getTenantContext, hasAdminAccess } from '../../_lib/tenantContext.js';
 import { processEventInvoiceRecovery } from '../../_lib/eventInvoiceRecovery.js';
-import { formatEventInvoiceReason } from '../../_lib/stripePayoutDiagnosis.js';
+import { formatEventInvoiceReason, inspectXeroRecoveryInvoice } from '../../_lib/stripePayoutDiagnosis.js';
 import { unifiedBookingChoices } from '../../_lib/unifiedBookingContract.js';
 import { INVOICING_ADDRESS_KEYS, invoicingAddressError } from '../../../shared/invoicingAddress.js';
 
@@ -39,7 +39,7 @@ export function createEventInvoiceRetryHandler(deps = {}) {
 
       const { data: row, error: loadErr } = await db
         .from('event_invoice_recovery')
-        .select('id, source, booking_group_reference, status, reason_code, invoice_id, invoice_number, payment_id, invoice_write_started_at, payment_write_started_at')
+        .select('id, source, booking_group_reference, status, reason_code, invoice_id, invoice_number, payment_id, invoice_write_started_at, payment_write_started_at, snapshot')
         .eq('tenant_id', ctx.tenantId)
         .eq('source', source)
         .eq('booking_group_reference', bookingGroupReference)
@@ -54,7 +54,7 @@ export function createEventInvoiceRetryHandler(deps = {}) {
         return res.status(404).json({ error: 'No event invoice recovery record was found for this booking.' });
       }
 
-      if (row.status === 'complete' || row.invoice_id) {
+      if (row.status === 'complete') {
         return res.status(200).json({
           ok: true,
           alreadyComplete: true,
@@ -63,7 +63,27 @@ export function createEventInvoiceRetryHandler(deps = {}) {
         });
       }
 
-      if (row.invoice_write_started_at || row.payment_write_started_at || row.payment_id) {
+      const isPaymentReview = Boolean(
+        row.status === 'needs_review'
+        && row.reason_code === 'payment_creation_ambiguous'
+        && row.invoice_id
+        && !row.payment_id
+        && row.payment_write_started_at,
+      );
+
+      if (isPaymentReview) {
+        const xeroInvoiceCheck = await (deps.inspectInvoice || inspectXeroRecoveryInvoice)({
+          invoiceId: row.invoice_id,
+          expectedAmount: row.snapshot?.amount ?? null,
+          tenantId: ctx.tenantId,
+          xeroDeps: deps.xero,
+        });
+        if (!xeroInvoiceCheck || !['unpaid_safe_to_pay', 'already_paid'].includes(xeroInvoiceCheck.status)) {
+          return res.status(409).json({
+            error: xeroInvoiceCheck?.summary || 'Could not verify the existing Xero invoice state. Check Xero before taking action.',
+          });
+        }
+      } else if (row.invoice_id || row.invoice_write_started_at || row.payment_write_started_at || row.payment_id) {
         return res.status(409).json({
           error: 'An invoice or payment write was already started in Xero. Verify Xero before retrying so no duplicate invoice is created.',
         });
@@ -158,21 +178,24 @@ export function createEventInvoiceRetryHandler(deps = {}) {
       }
 
       if (row.status === 'needs_review') {
-        const { data: released, error: releaseErr } = await db.rpc('event_invoice_recovery_release_review', {
+        const rpcName = isPaymentReview
+          ? 'event_invoice_recovery_release_payment_review'
+          : 'event_invoice_recovery_release_review';
+        const { data: released, error: releaseErr } = await db.rpc(rpcName, {
           p_id: row.id,
           p_tenant_id: ctx.tenantId,
         });
         if (releaseErr) {
           if (['42883', 'PGRST202'].includes(releaseErr.code)) {
             return res.status(503).json({
-              error: 'Self-service retry is waiting on the database release RPC migration (event_invoice_recovery_release_review).',
+              error: `Self-service retry is waiting on the database release RPC migration (${rpcName}).`,
             });
           }
           return res.status(503).json({ error: 'Could not release invoice job for retry. Please try again.' });
         }
         if (!released?.id) {
           return res.status(409).json({
-            error: 'This invoice job could not be released for retry — it may already be running or have started a Xero write.',
+            error: 'This invoice job could not be released for retry — it may already be running or have changed state.',
           });
         }
       }
@@ -195,7 +218,7 @@ export function createEventInvoiceRetryHandler(deps = {}) {
         .eq('tenant_id', ctx.tenantId)
         .maybeSingle();
 
-      if (updated?.invoice_id || updated?.status === 'complete') {
+      if (updated?.status === 'complete' || (!isPaymentReview && updated?.invoice_id)) {
         return res.status(200).json({
           ok: true,
           invoiceId: updated.invoice_id || null,

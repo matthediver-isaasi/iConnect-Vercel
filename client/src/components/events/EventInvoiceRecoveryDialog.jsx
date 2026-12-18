@@ -175,6 +175,7 @@ export default function EventInvoiceRecoveryDialog({ target, open, onOpenChange,
   const hasInvoiceNow = Boolean(diagnosis?.record?.invoiceId || diagnosis?.record?.invoiceNumber);
   const recovery = diagnosis?.eventInvoiceRecovery || null;
   const xero = diagnosis?.xeroCheck || null;
+  const xeroInvoice = diagnosis?.xeroInvoiceCheck || null;
   const xeroBadge = xero ? xeroStatusMeta(xero.status) : null;
   const addressCandidates = Array.isArray(diagnosis?.addressCandidates) ? diagnosis.addressCandidates : [];
   const selectedCandidate = addressCandidates.find((c) => `${c.kind}:${c.id}` === selectedAddressKey) || null;
@@ -522,6 +523,48 @@ export default function EventInvoiceRecoveryDialog({ target, open, onOpenChange,
                   )}
                 </div>
               </div>
+
+              {/* Live Xero invoice check (for payment_creation_ambiguous / existing invoice recovery) */}
+              {xeroInvoice && (
+                <div className="rounded-md border p-3.5 space-y-2" data-testid="card-xero-invoice-check">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="text-xs font-semibold text-foreground">
+                      Live Xero invoice check{xeroInvoice.invoiceNumber ? ` (${xeroInvoice.invoiceNumber})` : ''}
+                    </div>
+                    <Badge
+                      className={
+                        xeroInvoice.status === 'unpaid_safe_to_pay' || xeroInvoice.status === 'already_paid'
+                          ? 'bg-emerald-100 text-emerald-800 hover:bg-emerald-100'
+                          : xeroInvoice.status === 'voided_or_deleted' || xeroInvoice.status === 'mismatch'
+                            ? 'bg-red-100 text-red-800 hover:bg-red-100'
+                            : 'bg-slate-100 text-slate-800 hover:bg-slate-100'
+                      }
+                    >
+                      {xeroInvoice.xeroStatus || xeroInvoice.status.replace(/_/g, ' ')}
+                    </Badge>
+                  </div>
+                  {xeroInvoice.summary && <p className="text-xs text-muted-foreground">{xeroInvoice.summary}</p>}
+                  {Number.isFinite(xeroInvoice.total) && (
+                    <div className="flex flex-wrap gap-x-5 gap-y-1 text-xs text-foreground">
+                      <span>Total: <strong>{xeroInvoice.currency ? `${xeroInvoice.currency} ` : ''}{Number(xeroInvoice.total).toFixed(2)}</strong></span>
+                      <span>Paid: <strong>{Number(xeroInvoice.amountPaid || 0).toFixed(2)}</strong></span>
+                      <span>Due: <strong>{Number(xeroInvoice.amountDue || 0).toFixed(2)}</strong></span>
+                    </div>
+                  )}
+                  {Array.isArray(xeroInvoice.payments) && xeroInvoice.payments.length > 0 && (
+                    <div className="rounded bg-muted/50 p-2 text-xs space-y-1">
+                      {xeroInvoice.payments.map((p, i) => (
+                        <div key={p.paymentId || i} className="flex flex-wrap justify-between gap-2">
+                          <span className="font-medium">Payment {Number(p.amount || 0).toFixed(2)} ({p.status})</span>
+                          <span className="text-muted-foreground">
+                            {[p.date, p.reference].filter(Boolean).join(' · ') || 'No reference'}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )}
 
               {/* Live Xero contact check */}
               {xero && (
