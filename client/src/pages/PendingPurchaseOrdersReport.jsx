@@ -368,7 +368,10 @@ export default function PendingPurchaseOrdersReport() {
   };
 
   const handleDownloadInvoice = async (transaction) => {
-    if (!transaction.xero_invoice_pdf_uri) {
+    const uri = typeof transaction.xero_invoice_pdf_uri === 'string'
+      ? transaction.xero_invoice_pdf_uri.trim()
+      : '';
+    if (!uri) {
       toast({
         title: "No Invoice PDF",
         description: "No invoice PDF is available for this transaction.",
@@ -377,14 +380,19 @@ export default function PendingPurchaseOrdersReport() {
       return;
     }
 
+    if (/^https?:\/\//i.test(uri) || uri.startsWith('/')) {
+      window.open(uri, '_blank', 'noopener,noreferrer');
+      return;
+    }
+
     try {
       const response = await base44.integrations.Core.CreateFileSignedUrl({
-        file_uri: transaction.xero_invoice_pdf_uri,
+        file_uri: uri,
         expires_in: 300
       });
       
       if (response?.signed_url) {
-        window.open(response.signed_url, '_blank');
+        window.open(response.signed_url, '_blank', 'noopener,noreferrer');
       }
     } catch (error) {
       toast({
