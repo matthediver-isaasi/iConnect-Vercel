@@ -2,6 +2,7 @@ import { supabase } from './database.js';
 import { getSession } from './session.js';
 import { getTenantContext } from './tenantContext.js';
 import { isResourceExcluded } from './roleVisibility.js';
+import { canReadOrganisationDirectory } from './organisationDirectoryPublication.js';
 import {
   MOBILE_DESTINATION_DISABLED,
   readTenantMobileNavigationRow,
@@ -25,6 +26,10 @@ export const MOBILE_RESOURCES_FEATURE = 'content.resources';
 export const MOBILE_RESOURCES_DENIED = 'MOBILE_RESOURCES_ACCESS_FORBIDDEN';
 export const MOBILE_JOB_BOARD_FEATURE = 'jobs.job-board';
 export const MOBILE_JOB_BOARD_DENIED = 'MOBILE_JOB_BOARD_ACCESS_FORBIDDEN';
+export const MOBILE_ORG_DIRECTORY_FEATURE = 'membership.organisation-directory';
+export const MOBILE_MEMBER_DIRECTORY_FEATURE = 'membership.member-directory';
+export const MOBILE_MEMBER_DIRECTORY_BIO_FEATURE = 'membership.member-directory.view-biography';
+export const MOBILE_DIRECTORIES_DENIED = 'MOBILE_DIRECTORIES_ACCESS_FORBIDDEN';
 export { MOBILE_DESTINATION_DISABLED };
 
 export function mobileAccessHeaders(res) {
@@ -76,6 +81,7 @@ export async function loadMobileAccess(req, {
   let blogsAllowed = false;
   let resourcesAllowed = false;
   let jobBoardAllowed = false;
+  let directoriesAllowed = false;
   let conferenceAllowed = false;
   let announcementsAllowed = false;
   if (context.tenantUserId) {
@@ -88,6 +94,7 @@ export async function loadMobileAccess(req, {
     blogsAllowed = true;
     resourcesAllowed = true;
     jobBoardAllowed = true;
+    directoriesAllowed = true;
     conferenceAllowed = true;
     announcementsAllowed = true;
   } else if (context.roleId) {
@@ -110,6 +117,21 @@ export async function loadMobileAccess(req, {
         blogsAllowed = !isResourceExcluded(exclusions, MOBILE_BLOGS_FEATURE);
         resourcesAllowed = !isResourceExcluded(exclusions, MOBILE_RESOURCES_FEATURE);
         jobBoardAllowed = !isResourceExcluded(exclusions, MOBILE_JOB_BOARD_FEATURE);
+        const orgDirAllowed = !isResourceExcluded(exclusions, MOBILE_ORG_DIRECTORY_FEATURE);
+        const memberDirAllowed = !isResourceExcluded(exclusions, MOBILE_MEMBER_DIRECTORY_FEATURE);
+        if (orgDirAllowed || memberDirAllowed) {
+          directoriesAllowed = true;
+        } else {
+          const { data: dynamicDirs, error: dynamicDirError } = await db
+            .from('dynamic_directory')
+            .select('id,allowed_role_ids,is_active')
+            .eq('tenant_id', context.tenantId)
+            .eq('is_active', true);
+          if (!dynamicDirError && Array.isArray(dynamicDirs)) {
+            directoriesAllowed = dynamicDirs.some((dir) =>
+              canReadOrganisationDirectory(dir, context, context.tenantId));
+          }
+        }
       }
       const myTicketsAllowed = !isResourceExcluded(exclusions, 'events.my-tickets');
       conferenceAllowed = myTicketsAllowed;
@@ -136,6 +158,7 @@ export async function loadMobileAccess(req, {
       blogs: blogsAllowed,
       resources: resourcesAllowed,
       job_board: jobBoardAllowed,
+      directories: directoriesAllowed,
       checkin_desk: allowed,
     },
     readiness: {
@@ -147,6 +170,7 @@ export async function loadMobileAccess(req, {
       blogs: true,
       resources: true,
       job_board: true,
+      directories: true,
       checkin_desk: configured,
     },
   });
@@ -158,6 +182,7 @@ export async function loadMobileAccess(req, {
   const blogsEnabled = isMobileDestinationEnabledInConfig(mergedConfig, 'blogs');
   const resourcesEnabled = isMobileDestinationEnabledInConfig(mergedConfig, 'resources');
   const jobBoardEnabled = isMobileDestinationEnabledInConfig(mergedConfig, 'job_board');
+  const directoriesEnabled = isMobileDestinationEnabledInConfig(mergedConfig, 'directories');
 
   return {
     mobileAccessV1: true,
@@ -171,6 +196,7 @@ export async function loadMobileAccess(req, {
       blogs: blogsAllowed,
       resources: resourcesAllowed,
       jobBoard: jobBoardAllowed,
+      directories: directoriesAllowed,
     },
     destinations: {
       checkInDesk: allowed && checkinDeskEnabled,
@@ -181,6 +207,7 @@ export async function loadMobileAccess(req, {
       blogs: blogsAllowed && blogsEnabled,
       resources: resourcesAllowed && resourcesEnabled,
       jobBoard: jobBoardAllowed && jobBoardEnabled,
+      directories: directoriesAllowed && directoriesEnabled,
     },
     navigation,
     ...(!allowed ? { reason: configured ? 'permission_denied' : 'setup_required' } : {}),
