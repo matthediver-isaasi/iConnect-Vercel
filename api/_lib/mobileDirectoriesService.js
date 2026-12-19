@@ -1,9 +1,11 @@
 import { organizationDisplayName } from '../../shared/organizationDisplayName.js';
 import { projectOrganisationCoreValues } from '../../shared/organisationDirectoryCore.js';
+import { matchesDirectoryExpression } from '../../shared/directoryExpression.js';
 import {
   directoryEligibleIds,
   revalidateDirectoryInclusion,
   readDirectoryPages,
+  validateDirectoryConfiguration,
 } from './directoryExpression.js';
 import {
   canReadOrganisationDirectory,
@@ -170,6 +172,119 @@ function isCustomFieldVisibleOnSide(field, side, globalCustomFields = null) {
   return side === 'back';
 }
 
+function parseBooleanParam(raw, fallback = true) {
+  if (raw === undefined || raw === null || raw === '') return fallback;
+  const normalized = String(raw).trim().toLowerCase();
+  if (['0', 'false', 'no'].includes(normalized)) return false;
+  if (['1', 'true', 'yes'].includes(normalized)) return true;
+  return fallback;
+}
+
+function sanitizePostgrestIlike(raw) {
+  return String(raw || '').replace(/[,()*%\\]/g, ' ').trim();
+}
+
+/**
+ * Fast eligibility resolver for dynamic directories.
+ * For simple single-field equality rules (no multi-clause filter_expression), queries
+ * `${entity}_preference_value` directly by `field_id` + `ilike` instead of scanning all
+ * tenant entities in sequential 100-ID chunks, while still validating the field config
+ * and verifying exact semantic equality via `matchesDirectoryExpression`.
+ */
+async function resolveDirectoryEligibleIdsFast(db, tenantId, directory, candidateIds = null) {
+  if (!directory) return candidateIds;
+  const hasSimpleSingleField = !directory.filter_expression
+    && typeof directory.filter_field_id === 'string'
+    && directory.filter_field_id.trim()
+    && directory.filter_value !== null
+    && directory.filter_value !== undefined
+    && String(directory.filter_value).trim() !== '';
+
+  if (!hasSimpleSingleField) {
+    return directoryEligibleIds(db, tenantId, directory, candidateIds);
+  }
+
+  const expression = await validateDirectoryConfiguration(db, tenantId, directory);
+  if (!expression) return candidateIds;
+
+  const entity = directory.entity_type;
+  const idCol = `${entity}_id`;
+  const fieldId = directory.filter_field_id.trim();
+  const targetVal = String(directory.filter_value).trim();
+  const escaped = targetVal.replace(/[%_\\]/g, '\\$&');
+
+  const rows = await readDirectoryPages(() => db
+    .from(`${entity}_preference_value`)
+    .select(`${idCol}, field_id, value`)
+    .eq('field_id', fieldId)
+    .ilike('value', `%${escaped}%`)
+    .order('id'));
+
+  const byEntity = new Map();
+  for (const row of rows) {
+    const id = row[idCol];
+    if (!id) continue;
+    let map = byEntity.get(id);
+    if (!map) {
+      map = new Map();
+      byEntity.set(id, map);
+    }
+    const existing = map.get(row.field_id) || [];
+    existing.push(row.value);
+    map.set(row.field_id, existing);
+  }
+
+  const candidateSet = Array.isArray(candidateIds) ? new Set(candidateIds) : null;
+  const matched = [];
+  for (const [id, map] of byEntity.entries()) {
+    if (candidateSet && !candidateSet.has(id)) continue;
+    if (matchesDirectoryExpression(expression, map)) matched.push(id);
+  }
+  return matched;
+}
+
+/**
+ * Resolve member IDs matching all active custom-field filters directly in SQL.
+ * Returns null if no active custom-field filters were supplied.
+ */
+async function resolveCustomFilteredMemberIds(db, filtersObj) {
+  const entries = Object.entries(filtersObj || {})
+    .map(([fieldId, rawExpected]) => {
+      const expectedList = Array.isArray(rawExpected)
+        ? rawExpected.map((v) => String(v ?? '').trim()).filter((v) => v && v.toLowerCase() !== 'all')
+        : [String(rawExpected ?? '').trim()].filter((v) => v && v.toLowerCase() !== 'all');
+      return [fieldId, expectedList];
+    })
+    .filter(([, list]) => list.length > 0);
+
+  if (entries.length === 0) return null;
+
+  const perFieldSets = await Promise.all(entries.map(async ([fieldId, expectedList]) => {
+    const rows = await readDirectoryPages(() => db
+      .from('member_preference_value')
+      .select('member_id, value')
+      .eq('field_id', fieldId)
+      .order('id'));
+    const expectedLower = expectedList.map((v) => v.toLowerCase());
+    const matched = new Set();
+    for (const row of rows) {
+      if (!row?.member_id) continue;
+      const vals = normalizeCustomValue(row.value).map((v) => v.toLowerCase());
+      if (expectedLower.some((exp) => vals.includes(exp))) {
+        matched.add(row.member_id);
+      }
+    }
+    return matched;
+  }));
+
+  let intersection = perFieldSets[0];
+  for (let i = 1; i < perFieldSets.length; i += 1) {
+    const next = perFieldSets[i];
+    intersection = new Set([...intersection].filter((id) => next.has(id)));
+  }
+  return [...intersection];
+}
+
 function buildShareUrl(shareBaseUrl, path) {
   if (!shareBaseUrl) return null;
   return `${shareBaseUrl.replace(/\/+$/, '')}${path}`;
@@ -202,6 +317,24 @@ async function countVisibleOrgMembers(db, tenantId, organizationIds, viewMembers
     }
   }
   return counts;
+}
+
+async function fetchPreferenceValuesForPage(db, table, idColumn, ids, fieldIds = null) {
+  if (!ids.length) return [];
+  let query = db
+    .from(table)
+    .select(`${idColumn}, field_id, value`)
+    .in(idColumn, ids)
+    .order('id')
+    .limit(1000);
+  if (Array.isArray(fieldIds) && fieldIds.length > 0) {
+    query = query.in('field_id', fieldIds);
+  }
+  const { data, error } = await query;
+  if (error) throw mobileDirectoriesUnavailable(error);
+  const rows = data || [];
+  if (rows.length < 1000) return rows;
+  return fetchPreferenceValuesChunked(db, table, idColumn, ids, fieldIds);
 }
 
 async function fetchPreferenceValuesChunked(db, table, idColumn, ids, fieldIds = null) {
@@ -590,34 +723,36 @@ async function listDynamicOrganizationDirectory(db, viewer, target, query, { sha
 
   let organizations = orgRows || [];
   const allOrgIds = organizations.map((o) => o.id);
-  const eligible = await directoryEligibleIds(db, viewer.tenantId, directory, allOrgIds);
+  const eligible = await resolveDirectoryEligibleIdsFast(db, viewer.tenantId, directory, allOrgIds);
   if (eligible !== null) {
     const eligibleSet = new Set(eligible);
     organizations = organizations.filter((o) => eligibleSet.has(o.id));
   }
 
   const eligibleIds = organizations.map((o) => o.id);
-  const [prefRows, memberCountMap, publicationValid, inclusionValid] = await Promise.all([
-    fetchPreferenceValuesChunked(db, 'organization_preference_value', 'organization_id', eligibleIds, visibleFieldIds),
-    showMemberCount && eligibleIds.length > 0
-      ? countVisibleOrgMembers(db, viewer.tenantId, eligibleIds, viewMembersRoleIds)
-        .catch(() => new Map())
-      : Promise.resolve(new Map()),
+  const hasCustomFilter = Object.values(filters || {}).some((val) => {
+    const list = Array.isArray(val) ? val : [val];
+    return list.some((v) => String(v ?? '').trim() && String(v ?? '').trim().toLowerCase() !== 'all');
+  });
+  const needsAllPrefValues = (hasCustomFilter || Boolean(searchLower)) && visibleFieldIds.length > 0;
+
+  const [allPrefRows, publicationValid] = await Promise.all([
+    needsAllPrefValues
+      ? fetchPreferenceValuesChunked(db, 'organization_preference_value', 'organization_id', eligibleIds, visibleFieldIds)
+      : Promise.resolve(null),
     revalidateOrganisationPublication({ db, tenantId: viewer.tenantId, directory, settings: displaySettings, context: viewer.context })
-      .catch(() => true),
-    revalidateDirectoryInclusion(db, viewer.tenantId, directory, eligibleIds)
       .catch(() => true),
   ]);
 
-  if (!publicationValid || !inclusionValid) {
+  if (!publicationValid) {
     throw mobileDirectoriesError(409, 'Directory configuration changed; please retry.', MOBILE_DIRECTORIES_ERROR_CODES.CONFLICT);
   }
 
-  const valuesByOrg = groupValuesByEntity(prefRows, 'organization_id');
+  let valuesByOrg = allPrefRows ? groupValuesByEntity(allPrefRows, 'organization_id') : new Map();
 
   const filtered = organizations.filter((org) => {
     const valueMap = valuesByOrg.get(org.id);
-    if (!matchesCustomFilters(valueMap, filters)) return false;
+    if (hasCustomFilter && !matchesCustomFilters(valueMap, filters)) return false;
     if (!searchLower) return true;
     const displayName = organizationDisplayName(org).toLowerCase();
     if (displayName.includes(searchLower)) return true;
@@ -640,7 +775,24 @@ async function listDynamicOrganizationDirectory(db, viewer, target, query, { sha
   const total = filtered.length;
   const totalPages = total === 0 ? 0 : Math.ceil(total / pageSize);
   const start = (page - 1) * pageSize;
-  const pageItems = filtered.slice(start, start + pageSize).map((org) => {
+  const pageOrgs = filtered.slice(start, start + pageSize);
+  const pageOrgIds = pageOrgs.map((o) => o.id);
+
+  // Hydrate preference values (if not already loaded) and member counts ONLY for the requested page
+  const [pagePrefRows, memberCountMap] = await Promise.all([
+    !needsAllPrefValues && visibleFieldIds.length > 0 && pageOrgIds.length > 0
+      ? fetchPreferenceValuesForPage(db, 'organization_preference_value', 'organization_id', pageOrgIds, visibleFieldIds)
+      : Promise.resolve(null),
+    showMemberCount && pageOrgIds.length > 0
+      ? countVisibleOrgMembers(db, viewer.tenantId, pageOrgIds, viewMembersRoleIds)
+        .catch(() => new Map())
+      : Promise.resolve(new Map()),
+  ]);
+  if (pagePrefRows) {
+    valuesByOrg = groupValuesByEntity(pagePrefRows, 'organization_id');
+  }
+
+  const pageItems = pageOrgs.map((org) => {
     const projected = projectOrganisationCoreValues(org, displaySettings.corePublication, directory.core_field_visibility);
     const valueMap = valuesByOrg.get(org.id);
     return {
@@ -781,6 +933,99 @@ function projectMemberCard(member, {
   return base;
 }
 
+const MEMBER_LIST_COLUMNS = 'id, first_name, last_name, email, job_title, profile_photo_url, linkedin_url, biography, role_id, organization_id, organization_group_id, show_in_directory, login_enabled';
+const SQL_IN_LIMIT = 400;
+
+async function queryPaginatedDirectoryMembers(db, tenantId, {
+  eligibleIds = null,
+  organizationId = null,
+  roleIds = null,
+  search = '',
+  showJobTitle = false,
+  showEmail = false,
+  matchingOrgIds = [],
+  sort = 'name-asc',
+  page = 1,
+  pageSize = DEFAULT_PAGE_SIZE,
+} = {}) {
+  if (Array.isArray(eligibleIds) && eligibleIds.length === 0) {
+    return { members: [], total: 0 };
+  }
+
+  const ascending = sort !== 'name-desc';
+  const offset = (page - 1) * pageSize;
+
+  // Single-query SQL pagination when eligibleIds is null or fits comfortably in a URL IN clause.
+  if (eligibleIds === null || eligibleIds.length <= SQL_IN_LIMIT) {
+    let query = db
+      .from('member')
+      .select(MEMBER_LIST_COLUMNS, { count: 'exact' })
+      .eq('tenant_id', tenantId)
+      .or('show_in_directory.is.null,show_in_directory.neq.false')
+      .or('login_enabled.is.null,login_enabled.neq.false')
+      .not('email', 'ilike', 'deleted_%@deleted.local');
+
+    if (organizationId) query = query.eq('organization_id', organizationId);
+    if (Array.isArray(roleIds) && roleIds.length > 0) query = query.in('role_id', roleIds);
+    if (Array.isArray(eligibleIds)) query = query.in('id', eligibleIds);
+
+    const safeSearch = sanitizePostgrestIlike(search);
+    if (safeSearch) {
+      const pattern = `%${safeSearch}%`;
+      const orClauses = [
+        `first_name.ilike.${pattern}`,
+        `last_name.ilike.${pattern}`,
+      ];
+      if (showJobTitle) orClauses.push(`job_title.ilike.${pattern}`);
+      if (showEmail) orClauses.push(`email.ilike.${pattern}`);
+      if (Array.isArray(matchingOrgIds) && matchingOrgIds.length > 0) {
+        orClauses.push(`organization_id.in.(${matchingOrgIds.slice(0, 200).join(',')})`);
+      }
+      query = query.or(orClauses.join(','));
+    }
+
+    query = query
+      .order('first_name', { ascending })
+      .order('last_name', { ascending })
+      .order('id', { ascending })
+      .range(offset, offset + pageSize - 1);
+
+    const { data, count, error } = await query;
+    if (error) throw mobileDirectoriesUnavailable(error);
+    const members = data || [];
+    const total = typeof count === 'number' ? count : members.length;
+    return { members, total };
+  }
+
+  // Fallback for very large explicit ID subsets (> 400 IDs)
+  const all = await fetchActiveDirectoryMembers(db, tenantId, {
+    eligibleIds,
+    organizationId,
+    roleIds,
+  });
+  const searchLower = search.trim().toLowerCase();
+  const orgIdSet = new Set(matchingOrgIds || []);
+  const filtered = !searchLower ? all : all.filter((m) => {
+    const fullName = `${m.first_name || ''} ${m.last_name || ''}`.trim().toLowerCase();
+    if (fullName.includes(searchLower)) return true;
+    if (showJobTitle && (m.job_title || '').toLowerCase().includes(searchLower)) return true;
+    if (showEmail && (m.email || '').toLowerCase().includes(searchLower)) return true;
+    if (m.organization_id && orgIdSet.has(m.organization_id)) return true;
+    return false;
+  });
+  filtered.sort((a, b) => {
+    const aName = `${a.first_name || ''} ${a.last_name || ''}`.trim();
+    const bName = `${b.first_name || ''} ${b.last_name || ''}`.trim();
+    const cmp = aName.localeCompare(bName, undefined, { sensitivity: 'base' })
+      || String(a.id).localeCompare(String(b.id));
+    return ascending ? cmp : -cmp;
+  });
+  return {
+    members: filtered.slice(offset, offset + pageSize),
+    total: filtered.length,
+  };
+}
+
 async function listMemberDirectory(db, viewer, target, query, { shareBaseUrl }) {
   const sort = parseSort(query.sort);
   const page = parsePositiveInt(query.page, 1, null);
@@ -789,26 +1034,46 @@ async function listMemberDirectory(db, viewer, target, query, { shareBaseUrl }) 
     throw mobileDirectoriesError(400, 'page and pageSize must be positive integers.', MOBILE_DIRECTORIES_ERROR_CODES.INVALID_REQUEST);
   }
   const search = typeof (query.q ?? query.search) === 'string' ? (query.q ?? query.search).trim() : '';
-  const searchLower = search.toLowerCase();
   const organizationIdFilter = typeof query.organizationId === 'string' && query.organizationId.trim()
     ? query.organizationId.trim()
     : null;
   const filters = parseJsonObjectParam(query.filters, 'filters');
+  const includeFilters = parseBooleanParam(query.includeFilters, true);
 
   const isDynamic = target.kind === 'dynamic_member';
   const dirId = isDynamic ? target.id : 'main';
+  const hasCustomFilters = Object.values(filters || {}).some((val) => {
+    const list = Array.isArray(val) ? val : [val];
+    return list.some((v) => String(v ?? '').trim() && String(v ?? '').trim().toLowerCase() !== 'all');
+  });
+  const canPrefetchCorePage = !isDynamic && !search && !hasCustomFilters;
 
-  const [baseDisplaySettings, roles, { memberCustomFields, directoryCustomFields }, orgRows, eligibleIds] = await Promise.all([
+  const [
+    baseDisplaySettings,
+    roles,
+    { memberCustomFields, directoryCustomFields },
+    dynamicEligibleIds,
+    customFilteredIds,
+    prefetchedCorePage,
+  ] = await Promise.all([
     fetchMemberDisplaySettings(db, viewer.tenantId),
     fetchRoles(db, viewer.tenantId),
     fetchMemberFields(db, viewer.tenantId, dirId),
-    readDirectoryPages(() => db
-      .from('organization')
-      .select('id, name, directory_name, organization_group_id')
-      .eq('tenant_id', viewer.tenantId)
-      .order('id')),
     isDynamic
-      ? directoryEligibleIds(db, viewer.tenantId, target.row)
+      ? resolveDirectoryEligibleIdsFast(db, viewer.tenantId, target.row)
+      : Promise.resolve(null),
+    hasCustomFilters
+      ? resolveCustomFilteredMemberIds(db, filters)
+      : Promise.resolve(null),
+    canPrefetchCorePage
+      ? queryPaginatedDirectoryMembers(db, viewer.tenantId, {
+        eligibleIds: null,
+        organizationId: organizationIdFilter,
+        search: '',
+        sort,
+        page,
+        pageSize,
+      })
       : Promise.resolve(null),
   ]);
 
@@ -816,61 +1081,88 @@ async function listMemberDirectory(db, viewer, target, query, { shareBaseUrl }) 
     ? applyCoreFieldVisibility(baseDisplaySettings, target.row.core_field_visibility)
     : baseDisplaySettings;
 
-  const members = await fetchActiveDirectoryMembers(db, viewer.tenantId, {
-    eligibleIds,
-    organizationId: organizationIdFilter,
-  });
-
-  const memberIds = members.map((m) => m.id);
-  const neededFieldIds = Array.from(new Set([
-    ...directoryCustomFields.map((f) => f.id),
-    ...Object.keys(filters),
-  ]));
-
-  const orgById = new Map((orgRows || []).map((o) => [o.id, o]));
-  const roleById = new Map((roles || []).map((r) => [r.id, r]));
-
-  const [prefRows, orgGroupByMemberId] = await Promise.all([
-    neededFieldIds.length > 0 && memberIds.length > 0
-      ? fetchPreferenceValuesChunked(db, 'member_preference_value', 'member_id', memberIds, neededFieldIds)
-      : Promise.resolve([]),
-    isMemberFieldVisibleOnFront(displaySettings, 'show_organization_group')
-      ? resolveMemberOrganizationGroupNames(db, viewer.tenantId, members, orgById).catch(() => new Map())
-      : Promise.resolve(new Map()),
-  ]);
-
-  const valuesByMember = groupValuesByEntity(prefRows, 'member_id');
   const showEmailFront = isMemberFieldVisibleOnFront(displaySettings, 'show_email');
   const showJobTitleFront = isMemberFieldVisibleOnFront(displaySettings, 'show_job_title');
   const showOrgFront = isMemberFieldVisibleOnFront(displaySettings, 'show_organization');
 
-  const filtered = members.filter((m) => {
-    const valueMap = valuesByMember.get(m.id);
-    if (!matchesCustomFilters(valueMap, filters)) return false;
-    if (!searchLower) return true;
-    const fullName = `${m.first_name || ''} ${m.last_name || ''}`.trim().toLowerCase();
-    if (fullName.includes(searchLower)) return true;
-    if (showJobTitleFront && (m.job_title || '').toLowerCase().includes(searchLower)) return true;
-    if (showEmailFront && (m.email || '').toLowerCase().includes(searchLower)) return true;
-    if (showOrgFront && m.organization_id) {
-      const org = orgById.get(m.organization_id);
-      if (org && organizationDisplayName(org).toLowerCase().includes(searchLower)) return true;
+  let pageMembers;
+  let total;
+  if (prefetchedCorePage) {
+    pageMembers = prefetchedCorePage.members;
+    total = prefetchedCorePage.total;
+  } else {
+    let eligibleIds = dynamicEligibleIds;
+    if (customFilteredIds !== null) {
+      if (eligibleIds === null) {
+        eligibleIds = customFilteredIds;
+      } else {
+        const customSet = new Set(customFilteredIds);
+        eligibleIds = eligibleIds.filter((id) => customSet.has(id));
+      }
     }
-    return false;
-  });
 
-  filtered.sort((a, b) => {
-    const aName = `${a.first_name || ''} ${a.last_name || ''}`.trim();
-    const bName = `${b.first_name || ''} ${b.last_name || ''}`.trim();
-    const cmp = aName.localeCompare(bName, undefined, { sensitivity: 'base' })
-      || String(a.id).localeCompare(String(b.id));
-    return sort === 'name-desc' ? -cmp : cmp;
-  });
+    // Only query matching org IDs when searching by text and orgs are visible on front
+    let matchingOrgIds = [];
+    const safeSearch = sanitizePostgrestIlike(search);
+    if (safeSearch && showOrgFront) {
+      const pattern = `%${safeSearch}%`;
+      const { data: matchedOrgs } = await db
+        .from('organization')
+        .select('id')
+        .eq('tenant_id', viewer.tenantId)
+        .or(`name.ilike.${pattern},directory_name.ilike.${pattern}`)
+        .limit(200);
+      matchingOrgIds = (matchedOrgs || []).map((o) => o.id).filter(Boolean);
+    }
 
-  const total = filtered.length;
+    const queried = await queryPaginatedDirectoryMembers(db, viewer.tenantId, {
+      eligibleIds,
+      organizationId: organizationIdFilter,
+      search,
+      showJobTitle: showJobTitleFront,
+      showEmail: showEmailFront,
+      matchingOrgIds,
+      sort,
+      page,
+      pageSize,
+    });
+    pageMembers = queried.members;
+    total = queried.total;
+  }
+
+  // Hydrate organisations, custom field values, and org groups ONLY for the 12-50 members on this page
+  const pageMemberIds = pageMembers.map((m) => m.id);
+  const pageOrgIds = [...new Set(pageMembers.map((m) => m.organization_id).filter(Boolean))];
+  const frontCustomFieldIds = directoryCustomFields
+    .filter((f) => isCustomFieldVisibleOnSide(f, 'front', displaySettings?.custom_fields))
+    .map((f) => f.id);
+
+  const [pageOrgRows, prefRows] = await Promise.all([
+    pageOrgIds.length > 0 && (showOrgFront || isMemberFieldVisibleOnFront(displaySettings, 'show_organization_group'))
+      ? (async () => {
+        const { data } = await db
+          .from('organization')
+          .select('id, name, directory_name, organization_group_id')
+          .eq('tenant_id', viewer.tenantId)
+          .in('id', pageOrgIds);
+        return data || [];
+      })()
+      : Promise.resolve([]),
+    frontCustomFieldIds.length > 0 && pageMemberIds.length > 0
+      ? fetchPreferenceValuesForPage(db, 'member_preference_value', 'member_id', pageMemberIds, frontCustomFieldIds)
+      : Promise.resolve([]),
+  ]);
+
+  const orgById = new Map((pageOrgRows || []).map((o) => [o.id, o]));
+  const roleById = new Map((roles || []).map((r) => [r.id, r]));
+  const orgGroupByMemberId = isMemberFieldVisibleOnFront(displaySettings, 'show_organization_group') && pageMembers.length > 0
+    ? await resolveMemberOrganizationGroupNames(db, viewer.tenantId, pageMembers, orgById).catch(() => new Map())
+    : new Map();
+
+  const valuesByMember = groupValuesByEntity(prefRows, 'member_id');
+
   const totalPages = total === 0 ? 0 : Math.ceil(total / pageSize);
-  const start = (page - 1) * pageSize;
-  const pageItems = filtered.slice(start, start + pageSize).map((m) => projectMemberCard(m, {
+  const pageItems = pageMembers.map((m) => projectMemberCard(m, {
     side: 'front',
     displaySettings,
     roleById,
@@ -903,7 +1195,7 @@ async function listMemberDirectory(db, viewer, target, query, { shareBaseUrl }) 
       totalPages,
       hasMore: page < totalPages,
     },
-    availableFilters: memberCustomFields.map(serializeFilterableField),
+    ...(includeFilters ? { availableFilters: memberCustomFields.map(serializeFilterableField) } : {}),
     displaySettings: {
       showProfilePhoto: isMemberFieldVisibleOnFront(displaySettings, 'show_profile_photo'),
       showRole: isMemberFieldVisibleOnFront(displaySettings, 'show_role'),
@@ -1247,36 +1539,33 @@ export async function listMobileDirectoryOrgMembers(db, viewer, query = {}) {
     departmentMemberIds = await resolveDepartmentMemberIds(db, viewer.tenantId, requestedDeptIds);
   }
 
-  const members = await fetchActiveDirectoryMembers(db, viewer.tenantId, {
+  const showEmailFront = isMemberFieldVisibleOnFront(memberDisplaySettings, 'show_email');
+  const showJobTitleFront = isMemberFieldVisibleOnFront(memberDisplaySettings, 'show_job_title');
+
+  const { members: pageSlice, total } = await queryPaginatedDirectoryMembers(db, viewer.tenantId, {
     eligibleIds: departmentMemberIds,
     organizationId: org.id,
     roleIds: viewMembersRoleIds,
+    search,
+    showJobTitle: showJobTitleFront,
+    showEmail: showEmailFront,
+    sort: 'name-asc',
+    page,
+    pageSize,
   });
 
   const orgById = new Map([[org.id, org]]);
   const roleById = new Map((roles || []).map((r) => [r.id, r]));
-  const orgGroupByMemberId = isMemberFieldVisibleOnFront(memberDisplaySettings, 'show_organization_group')
-    ? await resolveMemberOrganizationGroupNames(db, viewer.tenantId, members, orgById).catch(() => new Map())
-    : new Map();
+  const [orgGroupByMemberId, enrichedSlice] = await Promise.all([
+    isMemberFieldVisibleOnFront(memberDisplaySettings, 'show_organization_group') && pageSlice.length > 0
+      ? resolveMemberOrganizationGroupNames(db, viewer.tenantId, pageSlice, orgById).catch(() => new Map())
+      : Promise.resolve(new Map()),
+    pageSlice.length > 0
+      ? enrichMembersWithDepartments(db, viewer.tenantId, pageSlice).catch(() => pageSlice)
+      : Promise.resolve([]),
+  ]);
 
-  const showEmailFront = isMemberFieldVisibleOnFront(memberDisplaySettings, 'show_email');
-  const showJobTitleFront = isMemberFieldVisibleOnFront(memberDisplaySettings, 'show_job_title');
-
-  const filtered = members.filter((m) => {
-    if (!searchLower) return true;
-    const fullName = `${m.first_name || ''} ${m.last_name || ''}`.trim().toLowerCase();
-    if (fullName.includes(searchLower)) return true;
-    if (showJobTitleFront && (m.job_title || '').toLowerCase().includes(searchLower)) return true;
-    if (showEmailFront && (m.email || '').toLowerCase().includes(searchLower)) return true;
-    return false;
-  });
-
-  const total = filtered.length;
   const totalPages = total === 0 ? 0 : Math.ceil(total / pageSize);
-  const start = (page - 1) * pageSize;
-  const pageSlice = filtered.slice(start, start + pageSize);
-
-  const enrichedSlice = await enrichMembersWithDepartments(db, viewer.tenantId, pageSlice).catch(() => pageSlice);
 
   const items = enrichedSlice.map((m) => ({
     ...projectMemberCard(m, {

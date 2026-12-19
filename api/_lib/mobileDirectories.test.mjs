@@ -39,8 +39,10 @@ function createFakeDb(tables) {
       const orderings = [];
       let limitCount = null;
       let rangeBounds = null;
+      let wantsCount = false;
       const query = {
-        select(cols) {
+        select(cols, opts = {}) {
+          if (opts?.count === 'exact') wantsCount = true;
           if (table === 'dynamic_directory' && typeof cols === 'string' && cols !== '*') {
             const allowed = new Set(directorySchema.dynamic_directory.split(' '));
             for (const col of cols.split(',').map((c) => c.trim()).filter(Boolean)) {
@@ -60,6 +62,11 @@ function createFakeDb(tables) {
           filters.push((row) => regex.test(String(row[col] ?? '')));
           return query;
         },
+        ilike(col, pattern) {
+          const regex = new RegExp(`^${String(pattern).replace(/%/g, '.*')}$`, 'i');
+          filters.push((row) => regex.test(String(row[col] ?? '')));
+          return query;
+        },
         not(col, op, pattern) {
           if (op === 'ilike') {
             const regex = new RegExp(`^${String(pattern).replace(/%/g, '.*')}$`, 'i');
@@ -70,9 +77,14 @@ function createFakeDb(tables) {
         or(expr) {
           const clauses = String(expr).split(',').map((s) => s.trim());
           filters.push((row) => clauses.some((clause) => {
-            const [col, op, val] = clause.split('.');
+            const [col, op, ...rest] = clause.split('.');
+            const val = rest.join('.');
             if (op === 'is' && val === 'null') return row[col] === null || row[col] === undefined;
             if (op === 'neq' && val === 'false') return row[col] !== false;
+            if (op === 'ilike') {
+              const regex = new RegExp(`^${val.replace(/%/g, '.*')}$`, 'i');
+              return regex.test(String(row[col] ?? ''));
+            }
             return true;
           }));
           return query;
@@ -87,6 +99,7 @@ function createFakeDb(tables) {
         then(resolve, reject) {
           try {
             let list = (tables[table] || []).filter((row) => filters.every((fn) => fn(row)));
+            const totalCount = list.length;
             if (orderings.length > 0) {
               list = [...list].sort((a, b) => {
                 for (const { col, ascending } of orderings) {
@@ -100,7 +113,7 @@ function createFakeDb(tables) {
             }
             if (rangeBounds) list = list.slice(rangeBounds[0], rangeBounds[1] + 1);
             if (limitCount !== null) list = list.slice(0, limitCount);
-            resolve({ data: list, error: null });
+            resolve({ data: list, error: null, ...(wantsCount ? { count: totalCount } : {}) });
           } catch (err) {
             reject(err);
           }
@@ -474,6 +487,13 @@ test('core_member enforces opt-out/disabled/deleted filtering, front/back email 
   assert.equal(res.body.data.items[0].email, null);
   assert.equal(res.body.data.items[0].organizationName, 'Alpha Partners');
   assert.equal(res.body.data.items[0].linkedinUrl, 'https://linkedin.com/in/alice-green');
+  assert.ok(Array.isArray(res.body.data.availableFilters));
+
+  // Optional includeFilters=false omits availableFilters for faster subsequent pages
+  res = createResponse();
+  await handler({ method: 'GET', query: { action: 'list', kind: 'core_member', includeFilters: 'false' } }, res, deps);
+  assert.equal(res.statusCode, 200);
+  assert.equal(res.body.data.availableFilters, undefined);
 
   // Detail: email visible on back (show_email.back = true) and biography visible
   res = createResponse();

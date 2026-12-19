@@ -176,6 +176,7 @@ Authorization: Bearer <token>
 | `sort` | enum | `"name-asc"` | `"name-asc"` or `"name-desc"`. |
 | `page` | integer >= 1 | `1` | 1-based page index. |
 | `pageSize` | integer 1..50 | `12` | Items per page (clamped at 50). |
+| `includeFilters` | boolean (`true`/`false`/`0`/`1`) | `true` | Optional; pass `includeFilters=false` on subsequent pages (`page > 1`) for `core_member` / `dynamic_member` to omit `availableFilters` and trim response payload. |
 
 **Server-enforced privacy & eligibility rules:**
 - **Organisation directories** apply `organizationDisplayName` (preferring `directory_name` over legal `name`), excluded-org lists, dynamic directory inclusion expressions, `core_field_visibility`, and `org_directory_show_logo` / `org_directory_show_member_count`.

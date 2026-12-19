@@ -74,12 +74,15 @@ export async function resolveMobileDirectoriesViewer(req, {
     if (!member.role_id) {
       throw mobileDirectoriesError(403, 'Directory access denied', MOBILE_DIRECTORIES_ERROR_CODES.ACCESS_FORBIDDEN);
     }
-    const { data: role, error: roleError } = await db
-      .from('role')
-      .select('id,tenant_id,excluded_features,is_admin')
-      .eq('tenant_id', tenantId)
-      .eq('id', member.role_id)
-      .maybeSingle();
+    const [{ data: role, error: roleError }] = await Promise.all([
+      db
+        .from('role')
+        .select('id,tenant_id,excluded_features,is_admin')
+        .eq('tenant_id', tenantId)
+        .eq('id', member.role_id)
+        .maybeSingle(),
+      assertMobileDestinationEnabled(db, tenantId, 'directories', session),
+    ]);
     if (roleError) throw mobileDirectoriesUnavailable(roleError);
 
     if (
@@ -95,8 +98,6 @@ export async function resolveMobileDirectoriesViewer(req, {
       ...(role.excluded_features || []),
       ...(Array.isArray(member.member_excluded_features) ? member.member_excluded_features : []),
     ];
-
-    await assertMobileDestinationEnabled(db, tenantId, 'directories', session);
 
     const canAccessOrgDirectory = !isResourceExcluded(exclusions, MOBILE_ORG_DIRECTORY_FEATURE);
     const canAccessMemberDirectory = !isResourceExcluded(exclusions, MOBILE_MEMBER_DIRECTORY_FEATURE);
