@@ -198,6 +198,41 @@ async function buildAdminPayload(db, tenantId, { env = process.env, announcement
         status: announcementsState.status || 'not_installed',
         message: 'Event announcements backend is not installed yet; hidden from mobile users until ready.',
       },
+    about_me: {
+      ready: true,
+      status: 'ready',
+      message: 'Ready for members with About Me access in Role Management.',
+    },
+    news: {
+      ready: true,
+      status: 'ready',
+      message: 'Ready for members with News access in Role Management.',
+    },
+    blogs: {
+      ready: true,
+      status: 'ready',
+      message: 'Ready for members with Articles / Blogs access in Role Management.',
+    },
+    resources: {
+      ready: true,
+      status: 'ready',
+      message: 'Ready for members with Resources access in Role Management.',
+    },
+    job_board: {
+      ready: true,
+      status: 'ready',
+      message: 'Ready for members with Job Board access in Role Management.',
+    },
+    directories: {
+      ready: true,
+      status: 'ready',
+      message: 'Ready for members with Directory access in Role Management.',
+    },
+    inbox: {
+      ready: true,
+      status: 'ready',
+      message: 'Ready for members with Inbox access in Role Management.',
+    },
     checkin_desk: checkinDeskReady
       ? {
         ready: true,
