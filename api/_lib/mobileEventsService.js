@@ -16,6 +16,7 @@ import { projectPublicShoppingAvailability } from './eventFunnelAvailability.js'
 import { scopeEventFunnelDiscovery } from './eventFunnelDiscovery.js';
 import { findFunnelEntry, listRoutedTickets } from './eventFunnelPublic.js';
 import { loadEventPaymentPolicy } from './eventPaymentPolicy.js';
+import { assertCreditRoleAllowed } from './complexEventCreditQuote.js';
 import { getStripeCredentials } from './stripeCredentials.js';
 import {
   MOBILE_EVENTS_ERROR_CODES,
@@ -133,9 +134,9 @@ export async function getMobileEventsCapabilities(db, _env, viewer) {
     },
     paymentPolicy: {
       cardEnabled: Boolean(publishableKey),
-      invoicePoEnabled: paymentPolicy ? paymentPolicy.invoicePoAllowed !== false : true,
-      vouchersEnabled: paymentPolicy ? paymentPolicy.vouchersAllowed !== false : true,
-      trainingFundsEnabled: paymentPolicy ? paymentPolicy.trainingFundsAllowed !== false : true,
+      invoicePoEnabled: true,
+      vouchersEnabled: paymentPolicy ? paymentPolicy.allowVoucherPayment !== false : true,
+      trainingFundsEnabled: paymentPolicy ? paymentPolicy.allowTrainingFundPayment !== false : true,
     },
   };
 }
@@ -434,9 +435,14 @@ async function loadMemberRegistrationContext(db, viewer, eventKind, eventId) {
 
   const bookingTable = eventKind === 'complex' ? 'complex_event_booking' : 'booking';
 
-  const [orgRes, vouchersRes, existingBookingsRes, waitingListRes, consentRes] = await Promise.all([
+  const [orgRes, vouchersRes, existingBookingsRes, waitingListRes, consentRes, paymentPolicy] = await Promise.all([
     prefill.organizationId
-      ? db.from('organization').select('id, name, directory_name').eq('id', prefill.organizationId).maybeSingle()
+      ? db
+        .from('organization')
+        .select('id, name, directory_name, training_fund_balance, training_fund_allowed_role_ids')
+        .eq('id', prefill.organizationId)
+        .eq('tenant_id', viewer.tenantId)
+        .maybeSingle()
       : Promise.resolve({ data: null, error: null }),
     viewer.memberId
       ? db
@@ -470,10 +476,37 @@ async function loadMemberRegistrationContext(db, viewer, eventKind, eventId) {
       .select('setting_key, setting_value')
       .eq('tenant_id', viewer.tenantId)
       .in('setting_key', ['event_code_of_conduct_enabled', 'event_code_of_conduct_text', 'event_code_of_conduct_version']),
+    loadEventPaymentPolicy(db, viewer.tenantId).catch(() => null),
   ]);
 
   if (orgRes.data) {
     prefill.organizationName = orgRes.data.directory_name || orgRes.data.name || prefill.organizationName;
+  }
+
+  let trainingFund = null;
+  if (orgRes.data) {
+    const policyAllowsTrainingFund = paymentPolicy ? paymentPolicy.allowTrainingFundPayment !== false : true;
+    let roleAllowsTrainingFund = true;
+    try {
+      assertCreditRoleAllowed(
+        orgRes.data.training_fund_allowed_role_ids,
+        viewer.roleId,
+        'the training fund',
+      );
+    } catch {
+      roleAllowsTrainingFund = false;
+    }
+    const rawBalance = Number(orgRes.data.training_fund_balance ?? 0);
+    const eligibleBalance = (policyAllowsTrainingFund && roleAllowsTrainingFund && Number.isFinite(rawBalance) && rawBalance > 0)
+      ? Math.round(rawBalance * 100) / 100
+      : 0;
+    trainingFund = {
+      available: eligibleBalance > 0,
+      remainingBalance: eligibleBalance,
+      currency: 'GBP',
+      organizationId: orgRes.data.id,
+      organizationName: orgRes.data.directory_name || orgRes.data.name || null,
+    };
   }
 
   const vouchers = (vouchersRes.data || [])
@@ -496,6 +529,7 @@ async function loadMemberRegistrationContext(db, viewer, eventKind, eventId) {
     credits: {
       vouchers,
       voucherCount: vouchers.length,
+      trainingFund,
     },
     existingBookings: (existingBookingsRes.data || []).map((b) => ({
       id: b.id,

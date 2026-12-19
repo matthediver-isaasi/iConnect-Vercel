@@ -236,7 +236,14 @@ Returns everything needed to render the event detail screen and prefill the regi
           "expiresAt": "2027-12-31T00:00:00.000Z"
         }
       ],
-      "voucherCount": 1
+      "voucherCount": 1,
+      "trainingFund": {
+        "available": true,
+        "remainingBalance": 500,
+        "currency": "GBP",
+        "organizationId": "<uuid>",
+        "organizationName": "Acme Health"
+      }
     },
     "existingBookings": [],
     "waitingList": {
@@ -256,6 +263,7 @@ Returns everything needed to render the event detail screen and prefill the regi
 **Important UI rules:**
 - If `event.membersCanRegisterOthers === false`, lock the attendee form to the signed-in member only (1 attendee, prefilled with `prefill.email`, no "Add another attendee" button).
 - If `consent.required === true`, require an explicit unchecked-by-default checkbox before submitting, and send `code_of_conduct_accepted: true` and `code_of_conduct_version: consent.version` in PaymentIntent and Booking payloads.
+- Show the Training Fund input **only** when `credits.trainingFund?.available === true` and `credits.trainingFund.remainingBalance > 0`, and cap the user's entered amount at `Math.min(credits.trainingFund.remainingBalance, orderTotal)`. When the member has no organisation, `credits.trainingFund` is `null`; when their organisation has £0 balance, their role is not permitted by `training_fund_allowed_role_ids`, or tenant policy disables training funds, `available` is `false` and `remainingBalance` is `0`.
 - If a ticket has `confirmation` (non-null `{ explainer, positiveLabel, negativeLabel }`), present the confirmation prompt before allowing selection.
 - If `ticket.routesToFunnel === true` (or `funnel.routed && funnel.routingMode === "event"`), launch **Phase 3 (Event Funnel)** instead of direct booking.
 

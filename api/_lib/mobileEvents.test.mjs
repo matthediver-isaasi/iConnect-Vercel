@@ -244,6 +244,63 @@ test('getMobileEventDetail returns full tickets, funnel routing, prefill, vouche
   assert.equal(detail.prefill.organizationName, 'Acme Health');
   assert.equal(detail.credits.voucherCount, 1);
   assert.equal(detail.credits.vouchers[0].remainingAmount, 50);
+  assert.equal(detail.credits.trainingFund, null);
   assert.equal(detail.consent.required, true);
   assert.equal(detail.consent.version, 'v2');
+});
+
+test('getMobileEventDetail returns organization trainingFund balance when eligible and hides balance when role or policy forbids it', async () => {
+  const ORG1 = randomUUID();
+  const R_OTHER = randomUUID();
+  const baseEvent = {
+    id: E_SIMPLE, tenant_id: T, title: 'Autumn Webinar', slug: 'autumn-webinar',
+    summary: 'Live Q&A', description: '<p>Details</p>',
+    start_date: '2027-01-15T10:00:00.000Z', end_date: '2027-01-15T11:30:00.000Z',
+    status: 'published', event_state: 'active', is_complex: false, is_training: false,
+    pricing_config: { ticket_classes: [{ id: 't1', name: 'Member', price: 100, currency: 'GBP' }] },
+  };
+  const viewerWithOrg = makeViewer({
+    memberRecord: {
+      id: M1, first_name: 'Jane', last_name: 'Doe', email: 'jane@example.org',
+      organization_id: ORG1,
+    },
+  });
+
+  // 1. Eligible organisation with positive balance
+  const dbOk = createMockDb({
+    event: [baseEvent],
+    organization: [{ id: ORG1, tenant_id: T, name: 'Acme Health Ltd', directory_name: 'Acme Health', training_fund_balance: 500, training_fund_allowed_role_ids: [R1] }],
+  });
+  const okDetail = await getMobileEventDetail(dbOk, viewerWithOrg, { eventKind: 'simple', id: E_SIMPLE });
+  assert.deepEqual(okDetail.credits.trainingFund, {
+    available: true,
+    remainingBalance: 500,
+    currency: 'GBP',
+    organizationId: ORG1,
+    organizationName: 'Acme Health',
+  });
+
+  // 2. Role not permitted -> available: false, remainingBalance: 0
+  const dbForbiddenRole = createMockDb({
+    event: [baseEvent],
+    organization: [{ id: ORG1, tenant_id: T, name: 'Acme Health Ltd', directory_name: null, training_fund_balance: 500, training_fund_allowed_role_ids: [R_OTHER] }],
+  });
+  const forbiddenDetail = await getMobileEventDetail(dbForbiddenRole, viewerWithOrg, { eventKind: 'simple', id: E_SIMPLE });
+  assert.deepEqual(forbiddenDetail.credits.trainingFund, {
+    available: false,
+    remainingBalance: 0,
+    currency: 'GBP',
+    organizationId: ORG1,
+    organizationName: 'Acme Health Ltd',
+  });
+
+  // 3. Tenant policy disables training fund payments -> available: false, remainingBalance: 0
+  const dbPolicyOff = createMockDb({
+    event: [baseEvent],
+    organization: [{ id: ORG1, tenant_id: T, name: 'Acme Health', directory_name: null, training_fund_balance: 500, training_fund_allowed_role_ids: [] }],
+    system_settings: [{ tenant_id: T, setting_key: 'event_allow_training_fund_payment', setting_value: 'false' }],
+  });
+  const policyOffDetail = await getMobileEventDetail(dbPolicyOff, viewerWithOrg, { eventKind: 'simple', id: E_SIMPLE });
+  assert.equal(policyOffDetail.credits.trainingFund.available, false);
+  assert.equal(policyOffDetail.credits.trainingFund.remainingBalance, 0);
 });
