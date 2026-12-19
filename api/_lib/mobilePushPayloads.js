@@ -1,0 +1,204 @@
+// Rich APNs alert payload builders for mobile push notifications.
+// Every payload populates aps.alert.{ title, subtitle?, body } with clean plain text
+// and versioned top-level routing keys for deep linking in the iOS app.
+
+export const ALERT_TITLE_MAX_CHARS = 100;
+export const ALERT_SUBTITLE_MAX_CHARS = 100;
+export const ALERT_BODY_MAX_CHARS = 160;
+const DEFAULT_ALERT_TITLE = 'iConnect';
+
+export function normalizeAlertText(raw, maxChars) {
+  if (typeof raw !== 'string') return '';
+  const plain = raw
+    .replace(/<style[\s\S]*?<\/style>/gi, ' ')
+    .replace(/<script[\s\S]*?<\/script>/gi, ' ')
+    .replace(/<[^>]*>/g, ' ')
+    .replace(/&nbsp;/gi, ' ')
+    .replace(/&amp;/gi, '&')
+    .replace(/&lt;/gi, '<')
+    .replace(/&gt;/gi, '>')
+    .replace(/&quot;/gi, '"')
+    .replace(/&#39;|&apos;/gi, "'")
+    .replace(/\s+/g, ' ')
+    .trim();
+  if (!plain || plain.length <= maxChars) return plain;
+  const slice = plain.slice(0, maxChars - 1);
+  const lastSpace = slice.lastIndexOf(' ');
+  const cut = lastSpace >= Math.floor(maxChars * 0.6) ? slice.slice(0, lastSpace) : slice;
+  return `${cut.trimEnd()}…`;
+}
+
+function buildAlert({ title, subtitle, body, fallbackTitle = DEFAULT_ALERT_TITLE, fallbackBody }) {
+  const cleanTitle = normalizeAlertText(title, ALERT_TITLE_MAX_CHARS) || fallbackTitle;
+  const cleanSubtitle = normalizeAlertText(subtitle, ALERT_SUBTITLE_MAX_CHARS);
+  const cleanBody = normalizeAlertText(body, ALERT_BODY_MAX_CHARS) || fallbackBody;
+
+  const alert = { title: cleanTitle };
+  if (cleanSubtitle && cleanSubtitle.toLowerCase() !== cleanTitle.toLowerCase()) {
+    alert.subtitle = cleanSubtitle;
+  }
+  alert.body = cleanBody;
+  return alert;
+}
+
+/**
+ * Inbox communication push payload (campaign, transactional, or project mention).
+ */
+export function buildInboxPushPayload({
+  messageId,
+  source = 'campaign',
+  subject = '',
+  fromName = '',
+  label = '',
+  preheader = '',
+  bodyHtml = '',
+}) {
+  const subtitle = fromName && label && fromName.toLowerCase() !== label.toLowerCase()
+    ? `${fromName} · ${label}`
+    : (fromName || label || 'Inbox');
+  const preview = preheader || bodyHtml;
+  const alert = buildAlert({
+    title: subject,
+    subtitle,
+    body: preview,
+    fallbackTitle: 'New inbox message',
+    fallbackBody: 'You have a new message in your inbox.',
+  });
+
+  return {
+    aps: { alert, sound: 'default' },
+    kind: 'inbox',
+    version: 1,
+    messageId: String(messageId),
+    source,
+  };
+}
+
+/**
+ * News article push payload.
+ */
+export function buildNewsPushPayload({
+  postId,
+  slug = null,
+  title = '',
+  summary = '',
+  content = '',
+  subcategory = '',
+}) {
+  const subtitle = subcategory ? `News · ${subcategory}` : 'News';
+  const alert = buildAlert({
+    title,
+    subtitle,
+    body: summary || content,
+    fallbackTitle: 'New article',
+    fallbackBody: 'A new news article has been published.',
+  });
+
+  return {
+    aps: { alert, sound: 'default' },
+    kind: 'news',
+    version: 1,
+    postId: String(postId),
+    ...(slug ? { slug: String(slug) } : {}),
+  };
+}
+
+/**
+ * Blog / Article push payload.
+ */
+export function buildBlogPushPayload({
+  postId,
+  slug = null,
+  title = '',
+  summary = '',
+  content = '',
+  displayName = 'Blogs',
+  authorName = '',
+}) {
+  const section = typeof displayName === 'string' && displayName.trim() ? displayName.trim() : 'Blogs';
+  const subtitle = authorName ? `${section} · ${authorName}` : section;
+  const alert = buildAlert({
+    title,
+    subtitle,
+    body: summary || content,
+    fallbackTitle: `New ${section.toLowerCase()} post`,
+    fallbackBody: 'A new post has been published.',
+  });
+
+  return {
+    aps: { alert, sound: 'default' },
+    kind: 'blogs',
+    version: 1,
+    postId: String(postId),
+    ...(slug ? { slug: String(slug) } : {}),
+  };
+}
+
+/**
+ * Job Board push payload.
+ */
+export function buildJobPushPayload({
+  jobId,
+  title = '',
+  companyName = '',
+  location = '',
+  salaryRange = '',
+  jobType = '',
+  description = '',
+}) {
+  const subtitleParts = [companyName, location].map((s) => (typeof s === 'string' ? s.trim() : '')).filter(Boolean);
+  const subtitle = subtitleParts.length > 0 ? subtitleParts.join(' · ') : 'Job Board';
+
+  const metaParts = [salaryRange, jobType].map((s) => (typeof s === 'string' ? s.trim() : '')).filter(Boolean);
+  const cleanDesc = normalizeAlertText(description, ALERT_BODY_MAX_CHARS);
+  const rawBody = metaParts.length > 0
+    ? (cleanDesc ? `${metaParts.join(' · ')} — ${cleanDesc}` : metaParts.join(' · '))
+    : cleanDesc;
+
+  const alert = buildAlert({
+    title,
+    subtitle,
+    body: rawBody,
+    fallbackTitle: 'New job opportunity',
+    fallbackBody: 'A new vacancy has been posted on the Job Board.',
+  });
+
+  return {
+    aps: { alert, sound: 'default' },
+    kind: 'jobs',
+    version: 1,
+    jobId: String(jobId),
+  };
+}
+
+/**
+ * Resource push payload (sent only for categories matching the member's areas of interest).
+ */
+export function buildResourcePushPayload({
+  resourceId,
+  title = '',
+  description = '',
+  matchedCategory = '',
+  resourceType = '',
+}) {
+  const subtitle = matchedCategory ? `Resources · ${matchedCategory}` : 'Resources';
+  const fallbackBody = resourceType
+    ? `A new ${resourceType} resource has been added in your areas of interest.`
+    : 'A new resource has been added in your areas of interest.';
+
+  const alert = buildAlert({
+    title,
+    subtitle,
+    body: description,
+    fallbackTitle: 'New resource',
+    fallbackBody,
+  });
+
+  return {
+    aps: { alert, sound: 'default' },
+    kind: 'resources',
+    version: 1,
+    resourceId: String(resourceId),
+    ...(matchedCategory ? { matchedCategory: String(matchedCategory) } : {}),
+  };
+}

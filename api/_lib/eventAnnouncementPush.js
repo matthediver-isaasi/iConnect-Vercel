@@ -147,14 +147,14 @@ export function createApnsHttp2Sender(config, { connect = http2.connect, connect
     return session;
   }
 
-  async function send({ token, announcementId, title, eventTitle, body: messageBody }) {
+  async function send({ token, announcementId, title, eventTitle, body: messageBody, payload: explicitPayload }) {
     const normalizedToken = typeof token === 'string' ? token.toLowerCase() : '';
     if (!APNS_DEVICE_TOKEN_PATTERN.test(normalizedToken)) {
       return { status: 400, reason: 'BadDeviceToken', apnsId: '' };
     }
     const jwt = getApnsJwt(config, now);
     const expiration = Math.floor(now() / 1000) + 3600;
-    const payload = announcementPushPayload(announcementId, { title, eventTitle, body: messageBody });
+    const payload = explicitPayload || announcementPushPayload(announcementId, { title, eventTitle, body: messageBody });
     const body = Buffer.from(JSON.stringify(payload));
     const client = ensureSession();
 
@@ -290,6 +290,33 @@ async function resolveAnnouncementContent(db, identity, announcementId, cache) {
   }
 }
 
+async function isEventAnnouncementPushOptedIn(db, tenantId, userId, prefCache) {
+  if (!db || typeof db.from !== 'function' || !tenantId || !userId) return true;
+  const key = `${tenantId}:${userId}`;
+  if (prefCache.has(key)) return prefCache.get(key);
+  try {
+    const { data, error } = await db
+      .from('mobile_push_preference')
+      .select('all_enabled, event_announcements')
+      .eq('tenant_id', tenantId)
+      .eq('user_id', String(userId))
+      .maybeSingle();
+    if (error) {
+      // Missing table before migration is installed: preserve existing opt-in behavior.
+      if (['42P01', 'PGRST205'].includes(error.code)) {
+        prefCache.set(key, true);
+        return true;
+      }
+      return true;
+    }
+    const allowed = !data || (data.all_enabled !== false && data.event_announcements !== false);
+    prefCache.set(key, allowed);
+    return allowed;
+  } catch {
+    return true;
+  }
+}
+
 export async function runAnnouncementPush({
   db,
   env = process.env,
@@ -307,6 +334,7 @@ export async function runAnnouncementPush({
 
   const sender = sendApns ? { send: sendApns, close() {} } : createApnsHttp2Sender(config, { now });
   const contentCache = new Map();
+  const prefCache = new Map();
   let processed = 0;
 
   try {
@@ -332,6 +360,8 @@ export async function runAnnouncementPush({
         eligible = false;
       }
       if (!eligible) { await rpc('complete', { ...claim, status: 'cancelled', errorCode: 'ACCESS_REVOKED' }); continue; }
+      const optedIn = await isEventAnnouncementPushOptedIn(db, context.tenantId, context.userId, prefCache);
+      if (!optedIn) { await rpc('complete', { ...claim, status: 'cancelled', errorCode: 'USER_OPTED_OUT' }); continue; }
       const content = await resolveAnnouncementContent(db, identity, context.announcementId, contentCache);
       // Final consent/revision/session fence after the asynchronous authority reads.
       context = await rpc('context', claim);

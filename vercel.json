@@ -8,6 +8,7 @@
       "includeFiles": "shared/badgeRenderer/**"
     },
     "api/cron/event-announcements.js": { "maxDuration": 60 },
+    "api/cron/mobile-push-notifications.js": { "maxDuration": 60 },
     "api/email-campaigns/process-scheduled.js": { "maxDuration": 300 },
     "api/event-emails/[eventId]/resend.js": { "maxDuration": 300 },
     "api/cron/send-event-reminders.js": { "maxDuration": 300 },
@@ -90,6 +91,7 @@
   "crons": [
     { "path": "/api/cron/native-survey-receipts", "schedule": "17 3 * * *" },
     { "path": "/api/cron/event-announcements", "schedule": "* * * * *" },
+    { "path": "/api/cron/mobile-push-notifications", "schedule": "* * * * *" },
     { "path": "/api/cron/event-funnel-recovery", "schedule": "* * * * *" },
     { "path": "/api/cron/event-funnel-reversals", "schedule": "* * * * *" },
     {
