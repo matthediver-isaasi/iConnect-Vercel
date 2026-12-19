@@ -1,6 +1,6 @@
 import { createHash, sign as cryptoSign, timingSafeEqual } from 'node:crypto';
 import http2 from 'node:http2';
-import { announcementIdentity, pushConfiguration, unavailable } from './eventAnnouncements.js';
+import { announcementIdentity, announcementRpc, pushConfiguration, unavailable } from './eventAnnouncements.js';
 import { conferenceOwnBookings } from './conferenceService.js';
 
 const APNS_JWT_TTL_MS = 45 * 60 * 1000;
@@ -68,19 +68,57 @@ export async function pushWorkerRpc(db, config, action, data = {}) {
   return result.data;
 }
 
-export function genericPush(announcementId) {
+const ALERT_TITLE_MAX_CHARS = 100;
+const ALERT_SUBTITLE_MAX_CHARS = 100;
+const ALERT_BODY_MAX_CHARS = 160;
+const DEFAULT_ALERT_TITLE = 'iConnect';
+const DEFAULT_ALERT_BODY = 'You have a new event announcement.';
+
+function normalizeAlertText(raw, maxChars) {
+  if (typeof raw !== 'string') return '';
+  const plain = raw
+    .replace(/<style[\s\S]*?<\/style>/gi, ' ')
+    .replace(/<script[\s\S]*?<\/script>/gi, ' ')
+    .replace(/<[^>]*>/g, ' ')
+    .replace(/&nbsp;/gi, ' ')
+    .replace(/&amp;/gi, '&')
+    .replace(/&lt;/gi, '<')
+    .replace(/&gt;/gi, '>')
+    .replace(/&quot;/gi, '"')
+    .replace(/&#39;/gi, "'")
+    .replace(/\s+/g, ' ')
+    .trim();
+  if (!plain || plain.length <= maxChars) return plain;
+  const slice = plain.slice(0, maxChars - 1);
+  const lastSpace = slice.lastIndexOf(' ');
+  const cut = lastSpace >= Math.floor(maxChars * 0.6) ? slice.slice(0, lastSpace) : slice;
+  return `${cut.trimEnd()}…`;
+}
+
+export function announcementPushPayload(announcementId, content = null) {
+  const title = normalizeAlertText(content?.title, ALERT_TITLE_MAX_CHARS) || DEFAULT_ALERT_TITLE;
+  const subtitle = normalizeAlertText(content?.eventTitle, ALERT_SUBTITLE_MAX_CHARS);
+  const body = normalizeAlertText(content?.body, ALERT_BODY_MAX_CHARS) || DEFAULT_ALERT_BODY;
+
+  const alert = { title };
+  if (subtitle && subtitle.toLowerCase() !== title.toLowerCase()) {
+    alert.subtitle = subtitle;
+  }
+  alert.body = body;
+
   return {
     aps: {
-      alert: {
-        title: 'iConnect',
-        body: 'You have a new event announcement.',
-      },
+      alert,
       sound: 'default',
     },
     kind: 'event_announcement',
     version: 1,
     announcementId,
   };
+}
+
+export function genericPush(announcementId) {
+  return announcementPushPayload(announcementId);
 }
 
 function safeApnsReason(reason, status) {
@@ -109,14 +147,15 @@ export function createApnsHttp2Sender(config, { connect = http2.connect, connect
     return session;
   }
 
-  async function send({ token, announcementId }) {
+  async function send({ token, announcementId, title, eventTitle, body: messageBody }) {
     const normalizedToken = typeof token === 'string' ? token.toLowerCase() : '';
     if (!APNS_DEVICE_TOKEN_PATTERN.test(normalizedToken)) {
       return { status: 400, reason: 'BadDeviceToken', apnsId: '' };
     }
     const jwt = getApnsJwt(config, now);
     const expiration = Math.floor(now() / 1000) + 3600;
-    const body = Buffer.from(JSON.stringify(genericPush(announcementId)));
+    const payload = announcementPushPayload(announcementId, { title, eventTitle, body: messageBody });
+    const body = Buffer.from(JSON.stringify(payload));
     const client = ensureSession();
 
     return new Promise((resolve, reject) => {
@@ -230,9 +269,25 @@ function classifyApnsResponse(response) {
 async function eligibleContext(context, db, deps) {
   const req = { headers: { authorization: `Bearer ${context.sessionId}` } };
   const identity = await (deps.identity || announcementIdentity)(req, { ...deps, db });
-  if (identity.scope.tenantId !== context.tenantId || identity.scope.userId !== context.userId || !identity.viewer) return false;
+  if (identity.scope.tenantId !== context.tenantId || identity.scope.userId !== context.userId || !identity.viewer) {
+    return { eligible: false, identity: null };
+  }
   const bookings = await (deps.ownBookings || conferenceOwnBookings)(db, identity.viewer, context.eventType, { eventId: context.eventId });
-  return bookings.some(b => b.status === 'confirmed');
+  return { eligible: bookings.some(b => b.status === 'confirmed'), identity };
+}
+
+async function resolveAnnouncementContent(db, identity, announcementId, cache) {
+  if (!announcementId || !identity) return null;
+  if (cache.has(announcementId)) return cache.get(announcementId);
+  try {
+    const detail = await announcementRpc(db, 'detail', identity, { announcementId });
+    const a = detail?.announcement;
+    const content = a ? { title: a.title || '', eventTitle: a.eventTitle || '', body: a.body || '' } : null;
+    cache.set(announcementId, content);
+    return content;
+  } catch {
+    return null;
+  }
 }
 
 export async function runAnnouncementPush({
@@ -251,6 +306,7 @@ export async function runAnnouncementPush({
   if (!Array.isArray(claims)) throw unavailable();
 
   const sender = sendApns ? { send: sendApns, close() {} } : createApnsHttp2Sender(config, { now });
+  const contentCache = new Map();
   let processed = 0;
 
   try {
@@ -262,9 +318,13 @@ export async function runAnnouncementPush({
       }
       let context = await rpc('context', claim);
       if (!context) continue;
-      let eligible;
-      try { eligible = await eligibleContext(context, db, deps); }
-      catch (error) {
+      let eligible = false;
+      let identity = null;
+      try {
+        const checked = await eligibleContext(context, db, deps);
+        eligible = checked.eligible;
+        identity = checked.identity;
+      } catch (error) {
         if (![401, 403, 404].includes(error.status)) {
           await rpc('complete', { ...claim, status: 'queued', errorCode: 'AUTHORITY_UNAVAILABLE' });
           continue;
@@ -272,6 +332,7 @@ export async function runAnnouncementPush({
         eligible = false;
       }
       if (!eligible) { await rpc('complete', { ...claim, status: 'cancelled', errorCode: 'ACCESS_REVOKED' }); continue; }
+      const content = await resolveAnnouncementContent(db, identity, context.announcementId, contentCache);
       // Final consent/revision/session fence after the asynchronous authority reads.
       context = await rpc('context', claim);
       if (!context) continue;
@@ -282,6 +343,9 @@ export async function runAnnouncementPush({
         const response = await sender.send({
           token: context.token,
           announcementId: context.announcementId,
+          title: content?.title,
+          eventTitle: content?.eventTitle,
+          body: content?.body,
           config,
         });
         const classified = classifyApnsResponse(response);

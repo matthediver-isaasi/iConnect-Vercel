@@ -8,7 +8,7 @@ import {
   DEFAULT_APNS_BUNDLE_ID, APNS_PRODUCTION_HOST, APNS_SANDBOX_HOST,
 } from './eventAnnouncements.js';
 import {
-  createAnnouncementPushHandler, runAnnouncementPush, genericPush,
+  createAnnouncementPushHandler, runAnnouncementPush, genericPush, announcementPushPayload,
   getApnsJwt, clearApnsJwtCache, createApnsHttp2Sender,
 } from './eventAnnouncementPush.js';
 import { __setRoleAccessOverlayForTests } from './roleVisibility.js';
@@ -451,6 +451,76 @@ test('generic APNs payload contains only generic alert and kind/version/announce
     version: 1,
     announcementId: A,
   });
+});
+
+test('announcementPushPayload populates title, optional subtitle, and truncated plain-text body while preserving routing keys', () => {
+  const longBody = '<p>Welcome delegates! &amp; please head to <strong>Main Hall A</strong> for the keynote session starting in 10 minutes. Refreshments are available on the mezzanine level before doors close promptly at 09:00.</p>';
+  const payload = announcementPushPayload(A, {
+    title: 'Keynote starting soon',
+    eventTitle: 'GFI Annual Conference 2026',
+    body: longBody,
+  });
+  assert.equal(payload.kind, 'event_announcement');
+  assert.equal(payload.version, 1);
+  assert.equal(payload.announcementId, A);
+  assert.equal(payload.aps.sound, 'default');
+  assert.equal(payload.aps.alert.title, 'Keynote starting soon');
+  assert.equal(payload.aps.alert.subtitle, 'GFI Annual Conference 2026');
+  assert.ok(payload.aps.alert.body.length <= 160);
+  assert.ok(payload.aps.alert.body.endsWith('…'));
+  assert.ok(!payload.aps.alert.body.includes('<p>'));
+  assert.match(payload.aps.alert.body, /Welcome delegates! & please head to Main Hall A/);
+
+  // Omits subtitle when empty or identical to title
+  const sameTitle = announcementPushPayload(A, { title: 'Summit', eventTitle: 'Summit', body: 'Doors open now.' });
+  assert.equal(sameTitle.aps.alert.subtitle, undefined);
+  assert.equal(sameTitle.aps.alert.body, 'Doors open now.');
+});
+
+test('runAnnouncementPush resolves announcement detail via event_announcement_store and passes title/subtitle/body to APNs sender', async () => {
+  const sent = [];
+  const claim = { id: randomUUID(), claimId: randomUUID() };
+  const db = {
+    rpc: async (name, args) => {
+      if (name === 'event_announcement_store' && args.p_action === 'detail') {
+        return {
+          error: null,
+          data: {
+            announcement: {
+              id: A,
+              title: 'Room change for Track B',
+              eventTitle: 'GFI Annual Conference',
+              body: 'Track B has moved to Auditorium 2 on the ground floor.',
+            },
+          },
+        };
+      }
+      const action = args.p_action;
+      return {
+        error: null,
+        data: action === 'claim' ? [claim]
+          : action === 'context' ? {
+            ...claim, announcementId: A, tenantId: T, userId: U, eventId: E, eventType: 'complex',
+            sessionId: 'synthetic-session', token: HEX_TOKEN_LOWER,
+          }
+          : {},
+      };
+    },
+  };
+  await runAnnouncementPush({
+    db,
+    env: enabledEnv,
+    sendApns: async (args) => {
+      sent.push(args);
+      return { status: 200, apnsId: randomUUID(), reason: '' };
+    },
+    identity: async () => identity,
+    ownBookings: async () => [{ status: 'confirmed' }],
+  });
+  assert.equal(sent.length, 1);
+  assert.equal(sent[0].title, 'Room change for Track B');
+  assert.equal(sent[0].eventTitle, 'GFI Annual Conference');
+  assert.equal(sent[0].body, 'Track B has moved to Auditorium 2 on the ground floor.');
 });
 
 test('worker does not call APNs without complete configuration', async () => {
