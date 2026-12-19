@@ -387,7 +387,7 @@ export function getMobileDirectoriesCapabilities(viewer) {
 export async function listMobileDirectoryCatalog(db, viewer, { shareBaseUrl = null } = {}) {
   const { data: dynamicRows, error } = await db
     .from('dynamic_directory')
-    .select('id,name,slug,description,entity_type,is_active,allowed_role_ids')
+    .select('id,name,slug,entity_type,is_active,allowed_role_ids')
     .eq('tenant_id', viewer.tenantId)
     .eq('is_active', true);
   if (error) throw mobileDirectoriesUnavailable(error);

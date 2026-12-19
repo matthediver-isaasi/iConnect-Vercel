@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url';
 import esbuild from 'esbuild';
 import handler from '../mobile/directories/index.js';
 import { MOBILE_DIRECTORIES_ERROR_CODES } from './mobileDirectoriesAccess.js';
+import { directorySchema } from '../public/directory-schema-contract.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = path.resolve(__dirname, '../..');
@@ -39,7 +40,17 @@ function createFakeDb(tables) {
       let limitCount = null;
       let rangeBounds = null;
       const query = {
-        select() { return query; },
+        select(cols) {
+          if (table === 'dynamic_directory' && typeof cols === 'string' && cols !== '*') {
+            const allowed = new Set(directorySchema.dynamic_directory.split(' '));
+            for (const col of cols.split(',').map((c) => c.trim()).filter(Boolean)) {
+              if (!allowed.has(col)) {
+                throw new Error(`column dynamic_directory.${col} does not exist`);
+              }
+            }
+          }
+          return query;
+        },
         eq(col, val) { filters.push((row) => row[col] === val); return query; },
         in(col, vals) { filters.push((row) => vals.includes(row[col])); return query; },
         is(col, val) { filters.push((row) => (val === null ? (row[col] === null || row[col] === undefined) : row[col] === val)); return query; },
