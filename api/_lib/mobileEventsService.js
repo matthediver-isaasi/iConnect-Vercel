@@ -111,7 +111,7 @@ export async function getMobileEventsCapabilities(db, _env, viewer) {
   const [paymentPolicy, stripeCreds, funnelReadyRes] = await Promise.all([
     loadEventPaymentPolicy(db, viewer.tenantId).catch(() => null),
     getStripeCredentials(viewer.tenantId, { feature: 'events' }).catch(() => null),
-    db.rpc('event_funnel_readiness').catch(() => ({ data: null, error: null })),
+    Promise.resolve(db.rpc('event_funnel_readiness')).catch(() => ({ data: null, error: null })),
   ]);
 
   const publishableKey = stripeCreds?.publishableKey || stripeCreds?.publishable_key || null;
@@ -234,7 +234,7 @@ export async function listMobileEvents(db, viewer, query = {}, { now = new Date(
       ? db.from('member_group').select('id, name').eq('tenant_id', viewer.tenantId).in('id', groupIds)
       : Promise.resolve({ data: [], error: null }),
     complexIds.length > 0
-      ? db.from('complex_event_ticket_class').select('id, complex_event_id, price, currency, is_free, is_public, visibility_mode, audience_mode, organization_type_enabled, role_ids, member_group_ids, close_at, close_timezone').eq('tenant_id', viewer.tenantId).in('complex_event_id', complexIds)
+      ? db.from('complex_event_ticket_class').select('id, complex_event_id, price, is_free, visibility_mode, audience_mode, organization_type_enabled, role_ids, member_group_ids, close_at, close_timezone').eq('tenant_id', viewer.tenantId).in('complex_event_id', complexIds)
       : Promise.resolve({ data: [], error: null }),
     complexIds.length > 0
       ? db.from('complex_event_session').select('complex_event_id, start_time').eq('tenant_id', viewer.tenantId).in('complex_event_id', complexIds)
@@ -441,7 +441,7 @@ async function loadMemberRegistrationContext(db, viewer, eventKind, eventId) {
     viewer.memberId
       ? db
         .from('voucher')
-        .select('id, code, name, amount, remaining_amount, currency, status, expires_at, voucher_type')
+        .select('id, code, description, value, currency, status, expires_at, funding_source')
         .eq('tenant_id', viewer.tenantId)
         .eq('member_id', viewer.memberId)
         .eq('status', 'active')
@@ -455,13 +455,14 @@ async function loadMemberRegistrationContext(db, viewer, eventKind, eventId) {
         .ilike('attendee_email', viewer.email)
         .in('status', ['confirmed', 'pending'])
       : Promise.resolve({ data: [], error: null }),
-    viewer.email
+    viewer.memberId
       ? db
-        .from('event_waiting_list')
-        .select('id, status, created_at')
+        .from('event_waiting_registration')
+        .select('id, created_at')
         .eq('tenant_id', viewer.tenantId)
         .eq('event_id', eventId)
-        .ilike('email', viewer.email)
+        .eq('event_kind', eventKind === 'complex' ? 'complex' : 'simple')
+        .eq('booker_member_id', viewer.memberId)
         .maybeSingle()
       : Promise.resolve({ data: null, error: null }),
     db
@@ -476,14 +477,14 @@ async function loadMemberRegistrationContext(db, viewer, eventKind, eventId) {
   }
 
   const vouchers = (vouchersRes.data || [])
-    .filter((v) => Number(v.remaining_amount ?? v.amount ?? 0) > 0)
+    .filter((v) => Number(v.value ?? 0) > 0)
     .map((v) => ({
       id: v.id,
       code: v.code || null,
-      name: v.name || 'Voucher',
-      remainingAmount: Number(v.remaining_amount ?? v.amount ?? 0),
+      name: v.description || 'Voucher',
+      remainingAmount: Number(v.value ?? 0),
       currency: v.currency || 'GBP',
-      voucherType: v.voucher_type || 'standard',
+      voucherType: v.funding_source || 'standard',
       expiresAt: v.expires_at || null,
     }));
 
@@ -506,7 +507,7 @@ async function loadMemberRegistrationContext(db, viewer, eventKind, eventId) {
     waitingList: {
       isOnWaitingList: Boolean(waitingListRes.data?.id),
       entryId: waitingListRes.data?.id || null,
-      status: waitingListRes.data?.status || null,
+      status: waitingListRes.data?.id ? 'waiting' : null,
     },
     consent: {
       required: consentRequired,
@@ -561,7 +562,7 @@ export async function getMobileEventDetail(db, viewer, query = {}, { now = new D
         'total_capacity, is_unlimited_registration, show_seat_count, timezone, event_state, registration_closes_at, ' +
         'is_complex, is_training, cta_override_url, cta_override_mode, cta_button_label, replace_booking_elements, ' +
         'booking_replacement_title, booking_replacement_message, booking_replacement_cta_label, ' +
-        'member_group_id, group_event_public, is_private, dietary_options, allergy_options, accessibility_options, custom_fields',
+        'member_group_id, group_event_public, is_private, dietary_options, allergy_options, accessibility_options',
       )
       .eq('tenant_id', viewer.tenantId)
       .eq('id', id)
@@ -574,8 +575,7 @@ export async function getMobileEventDetail(db, viewer, query = {}, { now = new D
 
     const actualKind = event.is_training ? 'training' : 'simple';
     const pricing = parsePricingConfig(event.pricing_config);
-    const commercial = await getEventCommercialCapacity(db, viewer.tenantId, 'simple', event.id).catch(() => null);
-    const projectedCap = projectSimpleEventCapacity(event, commercial);
+    const [projectedCap] = await projectSimpleEventCapacity(db, [event]).catch(() => [event]);
     const visibleTickets = filterViewerTickets(pricing.ticket_classes || [], privateViewer, viewer.tenantId)
       .map((t) => ({
         id: t.id,
@@ -603,7 +603,7 @@ export async function getMobileEventDetail(db, viewer, query = {}, { now = new D
         ? db.from('member_group').select('id, name').eq('id', event.member_group_id).maybeSingle()
         : Promise.resolve({ data: null }),
       actualKind === 'training' && !isImmediateEvent(event)
-        ? db.from('event_agenda_item').select('id, title, start_date, end_date, start_time, end_time, item_type, description, sort_order').eq('tenant_id', viewer.tenantId).eq('event_id', event.id).order('start_date', { ascending: true }).order('sort_order', { ascending: true })
+        ? db.from('event_agenda_item').select('id, start_date, end_date, start_time, end_time, item_type, description, location, sort_order').eq('tenant_id', viewer.tenantId).eq('event_id', event.id).order('start_date', { ascending: true }).order('sort_order', { ascending: true })
         : Promise.resolve({ data: [] }),
     ]);
 
@@ -640,7 +640,6 @@ export async function getMobileEventDetail(db, viewer, query = {}, { now = new D
         memberGroupId: event.member_group_id || null,
         memberGroupName: groupRow?.data?.name || null,
         isMemberOfGroup: event.member_group_id ? memberGroupSet.has(event.member_group_id) : true,
-        customFields: Array.isArray(event.custom_fields) ? event.custom_fields : [],
         dietaryOptions: event.dietary_options || null,
         allergyOptions: event.allergy_options || null,
         accessibilityOptions: event.accessibility_options || null,
@@ -674,8 +673,8 @@ export async function getMobileEventDetail(db, viewer, query = {}, { now = new D
 
   const [ticketsRes, tracksRes, sessionsRes, memberCtx, groupRow, commercial] = await Promise.all([
     db.from('complex_event_ticket_class').select('*').eq('tenant_id', viewer.tenantId).eq('complex_event_id', event.id).order('display_order', { ascending: true }),
-    db.from('complex_event_track').select('id, name, color, description, display_order').eq('tenant_id', viewer.tenantId).eq('complex_event_id', event.id).order('display_order', { ascending: true }),
-    db.from('complex_event_session').select('id, title, track_id, start_time, end_time, room, description').eq('tenant_id', viewer.tenantId).eq('complex_event_id', event.id).order('start_time', { ascending: true }),
+    db.from('complex_event_track').select('id, name, colour, description, display_order').eq('tenant_id', viewer.tenantId).eq('complex_event_id', event.id).order('display_order', { ascending: true }),
+    db.from('complex_event_session').select('id, title, complex_event_track_id, start_time, end_time, location, description').eq('tenant_id', viewer.tenantId).eq('complex_event_id', event.id).order('start_time', { ascending: true }),
     loadMemberRegistrationContext(db, viewer, 'complex', event.id),
     event.member_group_id
       ? db.from('member_group').select('id, name').eq('id', event.member_group_id).maybeSingle()
@@ -683,9 +682,15 @@ export async function getMobileEventDetail(db, viewer, query = {}, { now = new D
     getEventCommercialCapacity(db, viewer.tenantId, 'complex', event.id).catch(() => null),
   ]);
 
-  const mergedTcs = commercial
-    ? mergeTicketCommercialCapacity(ticketsRes.data || [], commercial)
-    : (ticketsRes.data || []);
+  const mergedTcs = (ticketsRes.data || []).map((t) => {
+    const tcCommercial = commercial instanceof Map ? commercial.get(t.id) : (commercial?.[t.id] || null);
+    if (!tcCommercial) return t;
+    const cap = mergeTicketCommercialCapacity(t, tcCommercial);
+    return {
+      ...t,
+      ...(cap.true_available !== null && cap.true_available !== undefined ? { available_count: cap.true_available } : {}),
+    };
+  });
 
   const visibleTickets = filterViewerTickets(mergedTcs, privateViewer, viewer.tenantId)
     .map((t) => ({
@@ -746,8 +751,22 @@ export async function getMobileEventDetail(db, viewer, query = {}, { now = new D
       isMemberOfGroup: event.member_group_id ? memberGroupSet.has(event.member_group_id) : true,
     },
     tickets: visibleTickets,
-    tracks: tracksRes.data || [],
-    sessions: sessionsRes.data || [],
+    tracks: (tracksRes.data || []).map((tr) => ({
+      id: tr.id,
+      name: tr.name,
+      color: tr.colour || null,
+      description: tr.description || null,
+      displayOrder: tr.display_order ?? null,
+    })),
+    sessions: (sessionsRes.data || []).map((s) => ({
+      id: s.id,
+      title: s.title,
+      trackId: s.complex_event_track_id || null,
+      startTime: s.start_time || null,
+      endTime: s.end_time || null,
+      room: s.location || null,
+      description: s.description || null,
+    })),
     funnel,
     ...memberCtx,
   };

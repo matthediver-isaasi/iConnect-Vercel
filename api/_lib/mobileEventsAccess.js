@@ -161,6 +161,9 @@ export async function resolveMobileEventsViewer(req, {
 
 export function sendMobileEventsError(res, error) {
   const status = [400, 401, 403, 404, 405].includes(error?.status) ? error.status : 503;
+  if (status === 503) {
+    console.error('[MobileEvents] 503 error:', error?.cause || error);
+  }
   return res.status(status).json({
     error: status === 503
       ? 'Events could not be verified. Please retry.'

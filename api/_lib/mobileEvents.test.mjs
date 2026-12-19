@@ -33,7 +33,7 @@ function createMockDb(tables = {}, rpcImpl = null) {
     member_group: [],
     organization: [],
     voucher: [],
-    event_waiting_list: [],
+    event_waiting_registration: [],
     system_settings: [],
     ...tables,
   };
@@ -214,10 +214,10 @@ test('getMobileEventDetail returns full tickets, funnel routing, prefill, vouche
         is_free: false, is_public: true, all_tracks: true, all_days: true, display_order: 1,
       },
     ],
-    complex_event_track: [{ id: TRACK1, complex_event_id: E_COMPLEX, tenant_id: T, name: 'Main Hall', display_order: 1 }],
-    complex_event_session: [{ id: SESS1, complex_event_id: E_COMPLEX, tenant_id: T, title: 'Keynote', track_id: TRACK1, start_time: '2027-03-01T09:00:00.000Z' }],
+    complex_event_track: [{ id: TRACK1, complex_event_id: E_COMPLEX, tenant_id: T, name: 'Main Hall', colour: '#123456', display_order: 1 }],
+    complex_event_session: [{ id: SESS1, complex_event_id: E_COMPLEX, tenant_id: T, title: 'Keynote', complex_event_track_id: TRACK1, location: 'Hall A', start_time: '2027-03-01T09:00:00.000Z' }],
     voucher: [
-      { id: randomUUID(), tenant_id: T, member_id: M1, code: 'VOUCH50', name: 'Member Credit', remaining_amount: 50, currency: 'GBP', status: 'active' },
+      { id: randomUUID(), tenant_id: T, member_id: M1, code: 'VOUCH50', description: 'Member Credit', value: 50, currency: 'GBP', funding_source: 'standard', status: 'active' },
     ],
     system_settings: [
       { tenant_id: T, setting_key: 'event_code_of_conduct_enabled', setting_value: 'true' },
