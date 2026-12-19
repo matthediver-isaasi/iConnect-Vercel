@@ -3,6 +3,7 @@ import { getSession } from './session.js';
 import { getTenantContext } from './tenantContext.js';
 import { isResourceExcluded } from './roleVisibility.js';
 import { canReadOrganisationDirectory } from './organisationDirectoryPublication.js';
+import { resolveLinkedMemberForTenantUser } from './mobileLinkedMember.js';
 import {
   MOBILE_DESTINATION_DISABLED,
   readTenantMobileNavigationRow,
@@ -90,7 +91,8 @@ export async function loadMobileAccess(req, {
   if (context.tenantUserId) {
     // Only freshly validated tenant-user authority retains the existing bypass.
     // Member-role admins must still pass the dedicated capability below.
-    // Inbox is strictly member-scoped, so tenant-user sessions without a memberId do not have an inbox.
+    // Inbox is strictly member-scoped: grant when the session already has a memberId
+    // or when the unified-identity tenant_user has an active linked member record in this tenant.
     if (configured) allowed = true;
     memberGroupsAllowed = true;
     aboutMeAllowed = true;
@@ -99,7 +101,30 @@ export async function loadMobileAccess(req, {
     resourcesAllowed = true;
     jobBoardAllowed = true;
     directoriesAllowed = true;
-    inboxAllowed = context.memberId !== null && context.memberId !== undefined;
+    if (context.memberId !== null && context.memberId !== undefined) {
+      inboxAllowed = true;
+    } else {
+      let identityId = session.data.identityId || null;
+      let userEmail = typeof session.data.tenantUserEmail === 'string' && session.data.tenantUserEmail.trim()
+        ? session.data.tenantUserEmail.trim()
+        : null;
+      if (!identityId && !userEmail) {
+        const tenantUser = await readOne(
+          db.from('tenant_user').select('id,email,identity_id').eq('id', context.tenantUserId),
+        );
+        identityId = tenantUser?.identity_id || null;
+        userEmail = typeof tenantUser?.email === 'string' && tenantUser.email.trim()
+          ? tenantUser.email.trim()
+          : null;
+      }
+      const linkedMember = await resolveLinkedMemberForTenantUser(db, {
+        tenantId: context.tenantId,
+        identityId,
+        membershipId: session.data.membershipId || null,
+        email: userEmail,
+      });
+      inboxAllowed = Boolean(linkedMember?.id);
+    }
     conferenceAllowed = true;
     announcementsAllowed = true;
   } else if (context.roleId) {

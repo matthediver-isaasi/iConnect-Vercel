@@ -86,6 +86,19 @@ function createFakeDb(tables) {
           filters.push((row) => (val === null ? (getNested(row, col) === null || getNested(row, col) === undefined) : getNested(row, col) === val));
           return query;
         },
+        not(col, op, val) {
+          if (op === 'is' && val === null) {
+            filters.push((row) => getNested(row, col) !== null && getNested(row, col) !== undefined);
+          }
+          return query;
+        },
+        filter(col, op, pattern) {
+          if (op === 'imatch') {
+            const re = new RegExp(pattern, 'i');
+            filters.push((row) => re.test(String(getNested(row, col) ?? '')));
+          }
+          return query;
+        },
         order(col, opts = {}) { orderings.push({ col, ascending: opts.ascending !== false }); return query; },
         limit(n) { limitCount = n; return query; },
         range(from, to) { rangeBounds = [from, to]; return query; },
@@ -319,15 +332,30 @@ test('access gates: unauthenticated (401), tenant-user without member (403), com
   assert.equal(res.statusCode, 401);
   assert.equal(res.body.code, 'AUTHENTICATION_REQUIRED');
 
-  // 403 tenant user without member
+  // 403 tenant user without linked member record
   res = createResponse();
   await handler({ method: 'GET', query: { action: 'list' } }, res, {
     ...deps,
     readMember: async () => null,
-    readUser: async () => ({ id: 'u1', tenant_id: TENANT_ID }),
+    readUser: async () => ({ id: 'u1', tenant_id: TENANT_ID, email: 'unlinked@example.com' }),
   });
   assert.equal(res.statusCode, 403);
   assert.equal(res.body.code, 'MOBILE_INBOX_ACCESS_FORBIDDEN');
+
+  // 200 unified-identity tenant user WITH linked member record in the active tenant
+  res = createResponse();
+  await handler({ method: 'GET', query: { action: 'unread-count' } }, res, {
+    ...deps,
+    readSession: async () => ({
+      id: 'sess-tu',
+      data: { tenantId: TENANT_ID, authMethod: 'bearer', userType: 'tenant_user', tenantUserId: 'u1', identityId: IDENTITY_ID },
+    }),
+    readMember: async () => null,
+    readUser: async () => ({ id: 'u1', _sessionTenantId: TENANT_ID, tenant_id: OTHER_TENANT, identity_id: IDENTITY_ID, email: 'alice@example.com' }),
+  });
+  assert.equal(res.statusCode, 200);
+  assert.equal(res.body.data.scope.memberId, MEMBER_ID);
+  assert.equal(res.body.data.unreadCount, 3);
 
   // 403 tenant mismatch
   res = createResponse();

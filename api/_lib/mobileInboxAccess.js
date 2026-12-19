@@ -2,6 +2,7 @@ import { getSession, getSessionMember, getSessionTenantUser } from './session.js
 import { isResourceExcluded } from './roleVisibility.js';
 import { MOBILE_INBOX_FEATURE, MOBILE_INBOX_DENIED } from './mobileAccess.js';
 import { assertMobileDestinationEnabled, MOBILE_DESTINATION_DISABLED } from './mobileNavigation.js';
+import { resolveLinkedMemberForTenantUser } from './mobileLinkedMember.js';
 
 export const MOBILE_INBOX_ERROR_CODES = {
   AUTHENTICATION_REQUIRED: 'AUTHENTICATION_REQUIRED',
@@ -55,7 +56,52 @@ export async function resolveMobileInboxViewer(req, {
     if (!user) {
       throw mobileInboxError(401, 'Authentication required', MOBILE_INBOX_ERROR_CODES.AUTHENTICATION_REQUIRED);
     }
-    throw mobileInboxError(403, 'Member session required to access the inbox.', MOBILE_INBOX_ERROR_CODES.ACCESS_FORBIDDEN);
+    const tenantId = user._sessionTenantId || user.tenant_id || null;
+    if (!tenantId || tenantId !== session.data.tenantId) {
+      throw mobileInboxError(403, 'Inbox access denied', MOBILE_INBOX_ERROR_CODES.ACCESS_FORBIDDEN);
+    }
+    if (!db) throw mobileInboxUnavailable();
+
+    const userEmail = (typeof user.email === 'string' && user.email.trim())
+      || (typeof session.data.tenantUserEmail === 'string' && session.data.tenantUserEmail.trim())
+      || null;
+
+    const resolveLinkedMember = resolveLinkedMemberForTenantUser;
+    const [, linkedMember] = await Promise.all([
+      assertMobileDestinationEnabled(db, tenantId, 'inbox', session),
+      resolveLinkedMember(db, {
+        tenantId,
+        identityId: session.data.identityId || user.identity_id || null,
+        membershipId: session.data.membershipId || null,
+        email: userEmail,
+      }).catch((err) => {
+        throw mobileInboxUnavailable(err);
+      }),
+    ]);
+
+    if (!linkedMember?.id) {
+      throw mobileInboxError(403, 'Member session required to access the inbox.', MOBILE_INBOX_ERROR_CODES.ACCESS_FORBIDDEN);
+    }
+
+    const linkedEmail = (typeof linkedMember.email === 'string' && linkedMember.email.trim()) || userEmail;
+    return {
+      tenantId,
+      memberId: linkedMember.id,
+      roleId: linkedMember.role_id || null,
+      email: linkedEmail,
+      isTenantUser: true,
+      context: {
+        isAuthenticated: true,
+        tenantId,
+        tenantMismatch: false,
+        tenantUserId: String(user.id || session.data.tenantUserId || ''),
+        memberId: linkedMember.id,
+        roleId: linkedMember.role_id || null,
+        memberExcludedFeatures: Array.isArray(linkedMember.member_excluded_features)
+          ? linkedMember.member_excluded_features
+          : [],
+      },
+    };
   }
 
   const tenantId = member.tenant_id || member.organization?.tenant_id || null;
