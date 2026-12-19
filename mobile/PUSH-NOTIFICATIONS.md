@@ -24,7 +24,7 @@ Preferences are persisted per `(tenantId, userId)` on the backend and enforced b
 ## Rollout Status
 
 - **Backend source & unit tests:** Implemented and passing locally (`api/mobile/notifications/index.js`, `api/_lib/mobileNotificationsAccess.js`, `api/_lib/mobileNotificationsService.js`, `api/_lib/mobilePushPayloads.js`, `api/_lib/mobilePushWorker.js`, `api/cron/mobile-push-notifications.js`, `api/_lib/eventAnnouncementPush.js`).
-- **Database migration:** `supabase/migrations/202801150016_mobile_push_notifications.sql` is ready for owner approval and installation on shared DEST. Until installed, `GET /api/mobile/notifications?action=capabilities` returns `pushNotificationsV1: false` and `preferences` / device endpoints return `503` with `code: "MOBILE_NOTIFICATIONS_NOT_READY"`.
+- **Database migration:** **Installed on shared DEST (`lvmzliemqnieeoruhkik`) on 2026-12-19 as managed version `20261219132538` (`mobile_push_notifications`).** All 4 private RLS tables and `public.mobile_push_active_devices` are live. Backend deployment is required to expose `/api/mobile/notifications` and start `/api/cron/mobile-push-notifications`.
 - **Zero historical spam:** On first run after migration + deployment, the cron worker (`/api/cron/mobile-push-notifications`, scheduled every minute) initializes per-source watermarks to `now()` so previously published items are never pushed retroactively.
 
 ---
