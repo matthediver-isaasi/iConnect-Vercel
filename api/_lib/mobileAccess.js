@@ -33,6 +33,8 @@ export const MOBILE_MEMBER_DIRECTORY_BIO_FEATURE = 'membership.member-directory.
 export const MOBILE_DIRECTORIES_DENIED = 'MOBILE_DIRECTORIES_ACCESS_FORBIDDEN';
 export const MOBILE_INBOX_FEATURE = 'communication.inbox';
 export const MOBILE_INBOX_DENIED = 'MOBILE_INBOX_ACCESS_FORBIDDEN';
+export const MOBILE_EVENTS_FEATURE = 'events.browse-events';
+export const MOBILE_EVENTS_DENIED = 'MOBILE_EVENTS_ACCESS_FORBIDDEN';
 export { MOBILE_DESTINATION_DISABLED };
 
 export function mobileAccessHeaders(res) {
@@ -86,6 +88,7 @@ export async function loadMobileAccess(req, {
   let jobBoardAllowed = false;
   let directoriesAllowed = false;
   let inboxAllowed = false;
+  let eventsAllowed = false;
   let conferenceAllowed = false;
   let announcementsAllowed = false;
   if (context.tenantUserId) {
@@ -101,6 +104,7 @@ export async function loadMobileAccess(req, {
     resourcesAllowed = true;
     jobBoardAllowed = true;
     directoriesAllowed = true;
+    eventsAllowed = true;
     if (context.memberId !== null && context.memberId !== undefined) {
       inboxAllowed = true;
     } else {
@@ -148,6 +152,7 @@ export async function loadMobileAccess(req, {
         resourcesAllowed = !isResourceExcluded(exclusions, MOBILE_RESOURCES_FEATURE);
         jobBoardAllowed = !isResourceExcluded(exclusions, MOBILE_JOB_BOARD_FEATURE);
         inboxAllowed = !isResourceExcluded(exclusions, MOBILE_INBOX_FEATURE);
+        eventsAllowed = !isResourceExcluded(exclusions, MOBILE_EVENTS_FEATURE);
         const orgDirAllowed = !isResourceExcluded(exclusions, MOBILE_ORG_DIRECTORY_FEATURE);
         const memberDirAllowed = !isResourceExcluded(exclusions, MOBILE_MEMBER_DIRECTORY_FEATURE);
         if (orgDirAllowed || memberDirAllowed) {
@@ -197,6 +202,7 @@ export async function loadMobileAccess(req, {
       job_board: jobBoardAllowed,
       directories: directoriesAllowed,
       inbox: inboxAllowed,
+      events: eventsAllowed,
       checkin_desk: allowed,
     },
     readiness: {
@@ -210,6 +216,7 @@ export async function loadMobileAccess(req, {
       job_board: true,
       directories: true,
       inbox: true,
+      events: true,
       checkin_desk: configured,
     },
   });
@@ -223,6 +230,7 @@ export async function loadMobileAccess(req, {
   const jobBoardEnabled = isMobileDestinationEnabledInConfig(mergedConfig, 'job_board');
   const directoriesEnabled = isMobileDestinationEnabledInConfig(mergedConfig, 'directories');
   const inboxEnabled = isMobileDestinationEnabledInConfig(mergedConfig, 'inbox');
+  const eventsEnabled = isMobileDestinationEnabledInConfig(mergedConfig, 'events');
 
   return {
     mobileAccessV1: true,
@@ -238,6 +246,7 @@ export async function loadMobileAccess(req, {
       jobBoard: jobBoardAllowed,
       directories: directoriesAllowed,
       inbox: inboxAllowed,
+      events: eventsAllowed,
     },
     destinations: {
       checkInDesk: allowed && checkinDeskEnabled,
@@ -250,6 +259,7 @@ export async function loadMobileAccess(req, {
       jobBoard: jobBoardAllowed && jobBoardEnabled,
       directories: directoriesAllowed && directoriesEnabled,
       inbox: inboxAllowed && inboxEnabled,
+      events: eventsAllowed && eventsEnabled,
     },
     navigation,
     ...(!allowed ? { reason: configured ? 'permission_denied' : 'setup_required' } : {}),

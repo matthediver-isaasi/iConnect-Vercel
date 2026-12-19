@@ -4,6 +4,7 @@ import { isPrivateTicket, isPrivateTicketEligible } from '../../shared/ticketAud
 import { ticketOrganizationTypeAllowed } from '../../shared/ticketOrganizationType.js';
 import { loadTicketOrganizationTypes } from './ticketOrganizationType.js';
 import { isTicketAccessibleToMember, getMemberGroupIdsForMember } from './ticketAccess.js';
+import { resolveLinkedMemberForTenantUser } from './mobileLinkedMember.js';
 
 export class PrivateTicketAccessError extends Error {
   constructor(message = 'You do not have access to this ticket class', statusCode = 403) {
@@ -16,7 +17,16 @@ export class PrivateTicketAccessError extends Error {
 export async function loadPrivateTicketViewer(req, tenantId, db) {
   if (!req || !tenantId) return null;
   const session = await getSession(req);
-  const memberId = session?.data?.memberId;
+  let memberId = session?.data?.memberId || null;
+  if (!memberId && session?.data?.tenantUserId && session?.data?.tenantId === tenantId) {
+    const linked = await resolveLinkedMemberForTenantUser(db, {
+      tenantId,
+      identityId: session.data.identityId || null,
+      membershipId: session.data.membershipId || null,
+      email: typeof session.data.tenantUserEmail === 'string' ? session.data.tenantUserEmail : null,
+    }).catch(() => null);
+    if (linked?.id) memberId = linked.id;
+  }
   if (!memberId || !tenantId) return null;
   const { data: member, error } = await db.from('member')
     .select('id,tenant_id,role_id,login_enabled,membership_paused,email')
