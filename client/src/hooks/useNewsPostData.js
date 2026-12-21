@@ -2,7 +2,11 @@ import { useQuery } from '@tanstack/react-query';
 import { base44 } from '../api/base44Client';
 import { publicClient } from '../api/publicClient';
 import { useLayoutContext } from '../contexts/LayoutContext';
-import { fetchNewsPostBySlug } from '../lib/newsPostLookup';
+import {
+  fetchNewsPostBySlug,
+  isNewsPostPubliclyVisible,
+  isNewsPostVisibleInListing,
+} from '../lib/newsPostLookup';
 
 /**
  * Hybrid hook for fetching news posts data.
@@ -19,25 +23,26 @@ import { fetchNewsPostBySlug } from '../lib/newsPostLookup';
  * @param {boolean} options.forcePublic - Force using public API even if authenticated
  * @returns {Object} Query result with news posts data
  */
-export function useNewsPostsData({ forcePublic = false } = {}) {
+export function useNewsPostsData({ forcePublic = false, includeArchived = false } = {}) {
   const { memberInfo, forcePublicLayout, sessionValidated } = useLayoutContext();
   
   const isAuthenticated = !!memberInfo && !!sessionValidated && !forcePublicLayout && !forcePublic;
+  const shouldIncludeArchived = isAuthenticated && Boolean(includeArchived);
   
   return useQuery({
-    queryKey: ['news-posts', isAuthenticated ? 'authenticated' : 'public'],
+    queryKey: ['news-posts', isAuthenticated ? 'authenticated' : 'public', shouldIncludeArchived ? 'with-archived' : 'active'],
     queryFn: async () => {
       try {
         if (isAuthenticated) {
           const data = await base44.entities.NewsPost.list('-published_date');
           const now = new Date();
-          return (data || []).filter(n => 
-            n.status === 'published' && 
-            (!n.published_date || new Date(n.published_date) <= now)
+          return (data || []).filter((n) =>
+            isNewsPostVisibleInListing(n, { includeArchived: shouldIncludeArchived, now })
           );
         } else {
           const data = await publicClient.listNews();
-          return data || [];
+          const now = new Date();
+          return (data || []).filter((n) => isNewsPostPubliclyVisible(n, now));
         }
       } catch (error) {
         console.error('[useNewsPostsData] Error loading news posts:', error);
@@ -45,7 +50,8 @@ export function useNewsPostsData({ forcePublic = false } = {}) {
           console.log('[useNewsPostsData] Falling back to public API');
           try {
             const publicData = await publicClient.listNews();
-            return publicData || [];
+            const now = new Date();
+            return (publicData || []).filter((n) => isNewsPostPubliclyVisible(n, now));
           } catch (fallbackError) {
             console.error('[useNewsPostsData] Fallback also failed:', fallbackError);
             throw fallbackError;
@@ -115,13 +121,13 @@ export function useNewsPostData(newsId, { forcePublic = false } = {}) {
           const post = await base44.entities.NewsPost.get(newsId);
           if (!post) return null;
           const now = new Date();
-          if (post.status !== 'published' || (post.published_date && new Date(post.published_date) > now)) {
+          if (!isNewsPostPubliclyVisible(post, now)) {
             return null;
           }
           return post;
         } else {
           const data = await publicClient.getNewsPost(newsId);
-          return data;
+          return isNewsPostPubliclyVisible(data, new Date()) ? data : null;
         }
       } catch (error) {
         console.error('[useNewsPostData] Error loading news post:', error);

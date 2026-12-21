@@ -111,6 +111,7 @@ export function isChunkVisibleToMember(chunk, ctx) {
   if (type === 'news_post') {
     if (chunk.status !== 'published') return false;
     if (chunk.published_date && new Date(chunk.published_date) > now) return false;
+    if (chunk.expiry_date && new Date(chunk.expiry_date) <= now) return false;
     return true;
   }
 

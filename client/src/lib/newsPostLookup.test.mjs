@@ -7,6 +7,9 @@ const SLUG = 'graduate-futures-institute-welcomes-three-new-board-members';
 
 const published = { id: 'pub', slug: SLUG, status: 'published', published_date: '2026-11-26T12:13:06Z', title: 'Board' };
 const draftTwin = { id: 'draft', slug: SLUG, status: 'draft', published_date: '2026-11-25T14:22:35Z' };
+const expiredTwin = { id: 'exp-twin', slug: SLUG, status: 'published', published_date: '2026-11-28T12:00:00Z', expiry_date: '2026-11-29T12:00:00Z' };
+const expired = { id: 'exp', slug: 'expired-post', status: 'published', published_date: '2026-11-01T00:00:00Z', expiry_date: '2026-11-30T12:00:00Z' };
+const archived = { id: 'arch', slug: 'archived-post', status: 'archived', published_date: '2026-11-01T00:00:00Z' };
 const future = { id: 'future', slug: 'future-post', status: 'published', published_date: '2026-12-25T00:00:00Z' };
 const draft = { id: 'd2', slug: 'draft-post', status: 'draft', published_date: null };
 
@@ -87,8 +90,8 @@ test('falls back to the public endpoint when the logged-in request fails', async
   }
 });
 
-test('draft and future-dated posts stay hidden when logged in and logged out', async () => {
-  for (const hidden of [draft, future]) {
+test('draft, archived, expired, and future-dated posts stay hidden when logged in and logged out', async () => {
+  for (const hidden of [draft, archived, expired, future]) {
     // Entity API that ignores filters entirely (worst case) still must not leak.
     const leakyEntity = { async list() { return [hidden]; } };
     const leakyPublic = { calls: [], async getNewsPostBySlug() { return hidden; } };
@@ -98,6 +101,13 @@ test('draft and future-dated posts stay hidden when logged in and logged out', a
     assert.equal(await fetchNewsPostBySlug({ slug: hidden.slug, isAuthenticated: true, newsEntity: fakeEntity([hidden]), publicApi: fakePublic(), now: NOW }), null);
     assert.equal(await fetchNewsPostBySlug({ slug: hidden.slug, isAuthenticated: false, newsEntity: fakeEntity([]), publicApi: fakePublic(), now: NOW }), null);
   }
+});
+
+test('logged-in slug lookup skips an expired row sharing the slug of a live published post', async () => {
+  const entity = fakeEntity([expiredTwin, published]);
+  const post = await fetchNewsPostBySlug({ slug: SLUG, isAuthenticated: true, newsEntity: entity, publicApi: fakePublic(), now: NOW });
+  assert.equal(post?.id, 'pub');
+  assert.equal(pickVisibleNewsPost([expiredTwin, published], SLUG, NOW)?.id, 'pub');
 });
 
 test('logged-out lookup uses the public endpoint only', async () => {
@@ -116,6 +126,9 @@ test('non-404 public errors still surface', async () => {
 test('visibility rule matches the public endpoint', () => {
   assert.equal(isNewsPostPubliclyVisible(published, NOW), true);
   assert.equal(isNewsPostPubliclyVisible({ ...published, published_date: null }, NOW), true);
+  assert.equal(isNewsPostPubliclyVisible({ ...published, expiry_date: '2026-12-05T00:00:00Z' }, NOW), true);
+  assert.equal(isNewsPostPubliclyVisible(expired, NOW), false);
+  assert.equal(isNewsPostPubliclyVisible(archived, NOW), false);
   assert.equal(isNewsPostPubliclyVisible(draftTwin, NOW), false);
   assert.equal(isNewsPostPubliclyVisible(future, NOW), false);
   assert.equal(isNewsPostPubliclyVisible(null, NOW), false);

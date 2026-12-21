@@ -4,6 +4,7 @@ import { ChevronRight } from "lucide-react";
 import { Link } from "react-router-dom";
 import { createPageUrl } from "@/utils";
 import { base44 } from "@/api/base44Client";
+import { isNewsPostEligibleForTicker } from "@/lib/newsPostLookup";
 
 export default function NewsTickerBar() {
   const [currentIndex, setCurrentIndex] = useState(0);
@@ -82,18 +83,12 @@ export default function NewsTickerBar() {
     enabled: tickerEnabled,
     queryFn: async () => {
       try {
-        const nowIso = new Date().toISOString();
+        const now = new Date();
         const allNews = await base44.entities.NewsPost.list() || [];
         
-        // Filter for published news with published_date <= now
+        // Filter for published, non-expired news eligible for the ticker
         const publishedNews = allNews
-          .filter(news => 
-            news.status === 'published' && 
-            news.published_date && 
-            news.published_date <= nowIso &&
-            // Exclude articles whose ticker expiry has passed (missing/empty = never expires)
-            (!news.ticker_expiry_date || new Date(news.ticker_expiry_date).toISOString() > nowIso)
-          )
+          .filter((news) => isNewsPostEligibleForTicker(news, now))
           .sort((a, b) => new Date(b.published_date) - new Date(a.published_date))
           .slice(0, tickerCount);
         

@@ -9,6 +9,7 @@ import {
 import { resolveTenantFromRequest } from '../_lib/tenantResolver.js';
 import { getArticleUrlConfig } from '../_lib/articleUrlPaths.js';
 import { listActiveMicrosites } from '../_lib/microsites.js';
+import { isNewsPostPubliclyVisible } from '../../shared/newsPostVisibility.js';
 
 // Shared resolver (React-free): never emits 'guest' for member-authored
 // articles without a handle — those fall back to the 'member' placeholder,
@@ -124,7 +125,7 @@ return async function handler(req, res) {
 
       supabase
         .from('news_post')
-        .select('id, slug, published_date')
+        .select('id, slug, status, published_date, expiry_date')
         .eq('tenant_id', tenant.id)
         .eq('status', 'published')
         .order('published_date', { ascending: false }),
@@ -143,6 +144,17 @@ return async function handler(req, res) {
         .eq('status', 'published')
         .in('layout_type', ['public', 'hybrid'])
     ]);
+
+    if (newsResult.error && newsResult.error.code === '42703') {
+      const retry = await supabase
+        .from('news_post')
+        .select('id, slug, status, published_date')
+        .eq('tenant_id', tenant.id)
+        .eq('status', 'published')
+        .order('published_date', { ascending: false });
+      newsResult.data = retry.data;
+      newsResult.error = retry.error;
+    }
 
     // Task #2426: legacy-tolerant — if microsite_id doesn't exist yet
     // (42703), retry the pages query without it.
@@ -223,7 +235,9 @@ return async function handler(req, res) {
     }
 
     if (newsResult.data) {
+      const sitemapNow = new Date();
       for (const news of newsResult.data) {
+        if (!isNewsPostPubliclyVisible(news, sitemapNow)) continue;
         const path = `/NewsView?slug=${encodeURIComponent(news.slug || news.id)}`;
         urls.push({
           loc: baseUrl + path,

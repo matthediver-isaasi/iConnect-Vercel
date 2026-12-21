@@ -9,6 +9,7 @@ import { toast } from "sonner";
 import { createPageUrl } from "@/utils";
 import { useMemberAccess } from "@/hooks/useMemberAccess";
 import { useArticleUrl } from "@/contexts/ArticleUrlContext";
+import { isNewsPostPubliclyVisible } from "@/lib/newsPostLookup";
 
 export default function SiteMapPage() {
   const { isFeatureExcluded, isAccessReady } = useMemberAccess();
@@ -38,7 +39,8 @@ export default function SiteMapPage() {
     queryKey: ['published-news'],
     queryFn: async () => {
       const allNews = await base44.entities.NewsPost.list();
-      return allNews.filter(n => n.status === 'published' && new Date(n.published_date) <= new Date());
+      const now = new Date();
+      return allNews.filter((n) => isNewsPostPubliclyVisible(n, now));
     }
   });
 

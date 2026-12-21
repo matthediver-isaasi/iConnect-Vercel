@@ -1,5 +1,6 @@
 import { createClient } from '@supabase/supabase-js';
 import { resolveTenantFromRequest } from '../../_lib/tenantResolver.js';
+import { isNewsPostPubliclyVisible } from '../../../shared/newsPostVisibility.js';
 
 export default async function handler(req, res) {
   res.setHeader('Access-Control-Allow-Origin', '*');
@@ -30,9 +31,10 @@ export default async function handler(req, res) {
       return res.status(404).json({ error: 'Tenant not found' });
     }
 
-    const now = new Date().toISOString();
+    const nowDate = new Date();
+    const now = nowDate.toISOString();
 
-    const { data: news, error } = await supabase
+    let { data: news, error } = await supabase
       .from('news_post')
       .select(`
         id,
@@ -42,6 +44,7 @@ export default async function handler(req, res) {
         feature_image_url,
         feature_image_focal_point,
         published_date,
+        expiry_date,
         status,
         subcategories,
         tags
@@ -49,14 +52,39 @@ export default async function handler(req, res) {
       .eq('tenant_id', tenant.id)
       .eq('status', 'published')
       .lte('published_date', now)
+      .or(`expiry_date.is.null,expiry_date.gt.${now}`)
       .order('published_date', { ascending: false });
+
+    if (error && error.code === '42703') {
+      const retry = await supabase
+        .from('news_post')
+        .select(`
+          id,
+          title,
+          slug,
+          summary,
+          feature_image_url,
+          feature_image_focal_point,
+          published_date,
+          status,
+          subcategories,
+          tags
+        `)
+        .eq('tenant_id', tenant.id)
+        .eq('status', 'published')
+        .lte('published_date', now)
+        .order('published_date', { ascending: false });
+      news = retry.data;
+      error = retry.error;
+    }
 
     if (error) {
       console.error('[Public News] Query error:', error);
       return res.status(500).json({ error: 'Failed to fetch news' });
     }
 
-    res.json(news || []);
+    const visibleNews = (news || []).filter((item) => isNewsPostPubliclyVisible(item, nowDate));
+    res.json(visibleNews);
   } catch (error) {
     console.error('[Public News] Error:', error);
     res.status(500).json({ error: 'Failed to fetch news' });

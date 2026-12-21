@@ -250,8 +250,8 @@ export async function resolveIEditDynamic({
     const lists = {};
     for (const kind of new Set(cards.map(card => card.contentType))) {
       if (kind === 'resources') lists[kind] = await publicResources();
-      if (kind === 'news') lists[kind] = (await read('news_post', 'title,summary,status,published_date',
-        { status: 'published' }, [['published_date', false]])).filter(r => r.published_date && time(r.published_date) <= Date.now());
+      if (kind === 'news') lists[kind] = (await read('news_post', 'title,summary,status,published_date,expiry_date',
+        { status: 'published' }, [['published_date', false]])).filter(r => r.published_date && time(r.published_date) <= Date.now() && (!r.expiry_date || time(r.expiry_date) > Date.now()));
       if (kind === 'articles') lists[kind] = await read('blog_post', 'title,summary,status,published_date,author_id,guest_writer_id',
         { status: 'published' }, [['published_date', false]]);
       if (kind === 'articles') lists[kind] = lists[kind].filter(r => !r.published_date || time(r.published_date) <= Date.now());

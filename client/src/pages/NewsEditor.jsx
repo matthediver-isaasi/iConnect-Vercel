@@ -7,7 +7,7 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
-import { ArrowLeft, Save, Trash2, Upload, X, Loader2, CheckCircle2, Clock, Share2, Copy, Check, Crosshair, Eye, EyeOff } from "lucide-react";
+import { ArrowLeft, Save, Trash2, Upload, X, Loader2, CheckCircle2, Clock, Share2, Copy, Check, Crosshair, Eye, EyeOff, Archive, AlertCircle } from "lucide-react";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import { createPageUrl } from "@/utils";
 import { Link } from "react-router-dom";
@@ -21,6 +21,15 @@ import SubcategorySelector from "../components/blog/SubcategorySelector";
 import StatusSelector from "../components/blog/StatusSelector";
 import SEOSettings from "../components/blog/SEOSettings";
 import { useMemberAccess } from "@/hooks/useMemberAccess";
+import { isNewsPostExpired, validateNewsPostExpiryDate } from "@/lib/newsPostLookup";
+
+function formatDateTimeLocal(value) {
+  if (!value) return '';
+  const d = new Date(value);
+  if (Number.isNaN(d.getTime())) return '';
+  const pad = (n) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
 
 export default function NewsEditorPage() {
   const { memberInfo, isFeatureExcluded, isAccessReady } = useMemberAccess();
@@ -43,6 +52,7 @@ export default function NewsEditorPage() {
   const [seoDescription, setSeoDescription] = useState("");
   const [ogImageUrl, setOgImageUrl] = useState("");
   const [publishedDate, setPublishedDate] = useState(new Date().toISOString());
+  const [expiryDate, setExpiryDate] = useState("");
   const [tickerExpiryDate, setTickerExpiryDate] = useState("");
   const [uploadingImage, setUploadingImage] = useState(false);
   const [autoSaving, setAutoSaving] = useState(false);
@@ -105,6 +115,7 @@ export default function NewsEditorPage() {
       setTags(news.tags || []);
       setStatus(news.status || "draft");
       setPublishedDate(news.published_date || new Date().toISOString());
+      setExpiryDate(news.expiry_date || "");
       setTickerExpiryDate(news.ticker_expiry_date || "");
       setSeoTitle(news.seo_title || "");
       setSeoDescription(news.seo_description || "");
@@ -127,9 +138,21 @@ export default function NewsEditorPage() {
     }
   }, [title, isEditing]);
 
+  const expiryValidation = useMemo(
+    () => validateNewsPostExpiryDate({ expiry_date: expiryDate || null, published_date: publishedDate }),
+    [expiryDate, publishedDate]
+  );
+  const expiryError = expiryValidation.valid ? null : expiryValidation.error;
+  const expiryMinDateTime = useMemo(() => {
+    if (!publishedDate) return undefined;
+    const ms = Date.parse(publishedDate);
+    if (!Number.isFinite(ms)) return undefined;
+    return formatDateTimeLocal(new Date(ms + 60_000));
+  }, [publishedDate]);
+
   // Auto-save functionality
   useEffect(() => {
-    if (!memberInfo || !title || !currentMember) return;
+    if (!memberInfo || !title || !currentMember || !expiryValidation.valid) return;
 
     const autoSaveTimer = setTimeout(async () => {
       if (isEditing) {
@@ -146,6 +169,7 @@ export default function NewsEditorPage() {
             tags,
             status,
             published_date: publishedDate,
+            expiry_date: expiryDate || null,
             ticker_expiry_date: tickerExpiryDate || null,
             seo_title: seoTitle,
             seo_description: seoDescription,
@@ -161,12 +185,15 @@ export default function NewsEditorPage() {
     }, 3000);
 
     return () => clearTimeout(autoSaveTimer);
-  }, [title, slug, summary, content, featureImage, focalPoint, subcategories, tags, status, publishedDate, tickerExpiryDate, seoTitle, seoDescription, ogImageUrl, isEditing, newsId, memberInfo, currentMember]);
+  }, [title, slug, summary, content, featureImage, focalPoint, subcategories, tags, status, publishedDate, expiryDate, expiryValidation.valid, tickerExpiryDate, seoTitle, seoDescription, ogImageUrl, isEditing, newsId, memberInfo, currentMember]);
 
   const saveMutation = useMutation({
     mutationFn: async ({ publishNow }) => {
       if (!memberInfo || !currentMember) {
         throw new Error('Member information not available');
+      }
+      if (!expiryValidation.valid) {
+        throw new Error(expiryValidation.error);
       }
 
       const newsData = {
@@ -182,6 +209,7 @@ export default function NewsEditorPage() {
         tags,
         status: publishNow ? 'published' : status,
         published_date: publishedDate,
+        expiry_date: expiryDate || null,
         ticker_expiry_date: tickerExpiryDate || null,
         seo_title: seoTitle,
         seo_description: seoDescription,
@@ -413,7 +441,7 @@ export default function NewsEditorPage() {
             
             <Button
               onClick={() => saveMutation.mutate({ publishNow: false })}
-              disabled={saveMutation.isPending || !title || !slug}
+              disabled={saveMutation.isPending || !title || !slug || !expiryValidation.valid}
               className="bg-blue-600 hover:bg-blue-700 gap-2"
               data-testid="button-save-news"
             >
@@ -599,15 +627,12 @@ export default function NewsEditorPage() {
                   <Input
                     id="published-date"
                     type="datetime-local"
-                    value={publishedDate ? (() => {
-                      const d = new Date(publishedDate);
-                      const pad = (n) => String(n).padStart(2, '0');
-                      return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
-                    })() : ''}
+                    value={formatDateTimeLocal(publishedDate)}
                     onChange={(e) => {
                       const dateValue = e.target.value ? new Date(e.target.value).toISOString() : new Date().toISOString();
                       setPublishedDate(dateValue);
                     }}
+                    data-testid="input-published-date"
                   />
                   {publishedDate && new Date(publishedDate) > new Date() && (
                     <div className="flex items-center gap-2 p-3 bg-purple-50 rounded-lg border border-purple-200">
@@ -620,15 +645,72 @@ export default function NewsEditorPage() {
                 </div>
 
                 <div className="space-y-2">
+                  <div className="flex items-center justify-between">
+                    <Label htmlFor="expiry-date">Expiry Date & Time (optional)</Label>
+                    {expiryDate && (
+                      <button
+                        type="button"
+                        onClick={() => setExpiryDate("")}
+                        className="text-xs text-slate-500 hover:text-slate-700 underline"
+                        data-testid="button-clear-expiry-date"
+                      >
+                        Clear
+                      </button>
+                    )}
+                  </div>
+                  <Input
+                    id="expiry-date"
+                    type="datetime-local"
+                    min={expiryMinDateTime}
+                    value={formatDateTimeLocal(expiryDate)}
+                    onChange={(e) => {
+                      setExpiryDate(e.target.value ? new Date(e.target.value).toISOString() : "");
+                    }}
+                    aria-invalid={Boolean(expiryError)}
+                    className={expiryError ? "border-red-500 focus-visible:ring-red-500" : undefined}
+                    data-testid="input-expiry-date"
+                  />
+                  {expiryError ? (
+                    <div
+                      role="alert"
+                      className="flex items-start gap-2 p-3 bg-red-50 rounded-lg border border-red-200"
+                      data-testid="error-expiry-date"
+                    >
+                      <AlertCircle className="w-4 h-4 text-red-600 shrink-0 mt-0.5" />
+                      <p className="text-sm text-red-800">{expiryError}</p>
+                    </div>
+                  ) : expiryDate && isNewsPostExpired({ expiry_date: expiryDate }) ? (
+                    <div
+                      className="flex items-center gap-2 p-3 bg-amber-50 rounded-lg border border-amber-200"
+                      data-testid="status-expiry-archived"
+                    >
+                      <Archive className="w-4 h-4 text-amber-700 shrink-0" />
+                      <p className="text-sm text-amber-900">
+                        Archived — expired on {format(new Date(expiryDate), 'MMM d, yyyy h:mm a')}
+                      </p>
+                    </div>
+                  ) : expiryDate ? (
+                    <div
+                      className="flex items-center gap-2 p-3 bg-slate-50 rounded-lg border border-slate-200"
+                      data-testid="status-expiry-scheduled"
+                    >
+                      <Clock className="w-4 h-4 text-slate-600 shrink-0" />
+                      <p className="text-sm text-slate-700">
+                        Will archive on {format(new Date(expiryDate), 'MMM d, yyyy h:mm a')}
+                      </p>
+                    </div>
+                  ) : null}
+                  <p className="text-xs text-slate-500">
+                    After this date and time the article is automatically treated as archived and hidden from front-end displays. Must be after the published date & time. Leave blank to never expire.
+                  </p>
+                </div>
+
+                <div className="space-y-2">
                   <Label htmlFor="ticker-expiry-date">Ticker Expiry Date (optional)</Label>
                   <Input
                     id="ticker-expiry-date"
                     type="datetime-local"
-                    value={tickerExpiryDate ? (() => {
-                      const d = new Date(tickerExpiryDate);
-                      const pad = (n) => String(n).padStart(2, '0');
-                      return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
-                    })() : ''}
+                    value={formatDateTimeLocal(tickerExpiryDate)}
                     onChange={(e) => {
                       setTickerExpiryDate(e.target.value ? new Date(e.target.value).toISOString() : "");
                     }}

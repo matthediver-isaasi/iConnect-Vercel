@@ -341,6 +341,66 @@ test('detail resolves published copy when a draft shares the same slug, and retu
   assert.equal(restrictedRes.body.code, 'MOBILE_NEWS_NOT_FOUND');
 });
 
+test('expired news posts are excluded from mobile list and detail endpoints', async () => {
+  const { deps } = createFixture({
+    news_post: [
+      {
+        id: 'n-live',
+        tenant_id: TENANT_ID,
+        title: 'Live Article',
+        slug: 'shared-slug',
+        summary: 'Still active',
+        content: '<p>Active</p>',
+        subcategories: ['Announcements'],
+        tags: [],
+        status: 'published',
+        published_date: '2026-12-10T09:00:00.000Z',
+        expiry_date: '2026-12-25T09:00:00.000Z',
+      },
+      {
+        id: 'n-expired',
+        tenant_id: TENANT_ID,
+        title: 'Expired Article',
+        slug: 'expired-only',
+        summary: 'Expired',
+        content: '<p>Expired</p>',
+        subcategories: ['Announcements'],
+        tags: [],
+        status: 'published',
+        published_date: '2026-12-01T09:00:00.000Z',
+        expiry_date: '2026-12-18T12:00:00.000Z',
+      },
+      {
+        id: 'n-expired-dup',
+        tenant_id: TENANT_ID,
+        title: 'Expired Duplicate Slug',
+        slug: 'shared-slug',
+        summary: 'Expired dup',
+        content: '<p>Expired dup</p>',
+        subcategories: ['Announcements'],
+        tags: [],
+        status: 'published',
+        published_date: '2026-12-15T09:00:00.000Z',
+        expiry_date: '2026-12-17T09:00:00.000Z',
+      },
+    ],
+  });
+
+  const listRes = createResponse();
+  await handler({ method: 'GET', query: { action: 'list' } }, listRes, deps);
+  assert.equal(listRes.statusCode, 200);
+  assert.deepEqual(listRes.body.data.items.map((item) => item.id), ['n-live']);
+
+  const expiredDetailRes = createResponse();
+  await handler({ method: 'GET', query: { action: 'detail', slug: 'expired-only' } }, expiredDetailRes, deps);
+  assert.equal(expiredDetailRes.statusCode, 404);
+
+  const dupDetailRes = createResponse();
+  await handler({ method: 'GET', query: { action: 'detail', slug: 'shared-slug' } }, dupDetailRes, deps);
+  assert.equal(dupDetailRes.statusCode, 200);
+  assert.equal(dupDetailRes.body.data.article.id, 'n-live');
+});
+
 test('api/mobile/news/index.js bundles cleanly for Vercel serverless deployment', async () => {
   const result = await esbuild.build({
     entryPoints: ['api/mobile/news/index.js'],

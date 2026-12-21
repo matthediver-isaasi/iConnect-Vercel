@@ -1,6 +1,7 @@
 import { createClient } from '@supabase/supabase-js';
 import { resolveTenantFromRequest } from '../../_lib/tenantResolver.js';
 import { isValidUuid } from '../../../shared/uuid.js';
+import { isNewsPostPubliclyVisible } from '../../../shared/newsPostVisibility.js';
 
 export default async function handler(req, res) {
   res.setHeader('Access-Control-Allow-Origin', '*');
@@ -43,7 +44,8 @@ export default async function handler(req, res) {
       return res.status(404).json({ error: 'News post not found' });
     }
 
-    const now = new Date().toISOString();
+    const nowDate = new Date();
+    const now = nowDate.toISOString();
 
     console.log('[Public NewsPost] Query params:', {
       tenantId: tenant.id,
@@ -53,39 +55,10 @@ export default async function handler(req, res) {
       now
     });
 
-    // Debug: Check if post exists without filters (server-side logging only)
-    let debugQuery = supabase
-      .from('news_post')
-      .select('id, slug, status, published_date')
-      .eq('tenant_id', tenant.id);
-    
-    if (newsId) {
-      debugQuery = debugQuery.eq('id', newsId);
-    } else if (newsSlug) {
-      debugQuery = debugQuery.eq('slug', newsSlug);
-    }
-    
-    const { data: debugPost } = await debugQuery.maybeSingle();
-    
-    if (debugPost) {
-      console.log('[Public NewsPost] Post found in DB (pre-filter):', {
-        id: debugPost.id,
-        slug: debugPost.slug,
-        status: debugPost.status,
-        published_date: debugPost.published_date,
-        statusMatch: debugPost.status === 'published',
-        dateMatch: !debugPost.published_date || debugPost.published_date <= now
-      });
-    } else {
-      console.log('[Public NewsPost] Post not found in DB for tenant/slug');
-    }
-
     // Production query with proper security filters
     // Select only columns that exist in the news_post table (verified from schema)
     // Note: share_password is intentionally excluded from public API for security
-    let query = supabase
-      .from('news_post')
-      .select(`
+    const baseColumns = `
         id,
         title,
         slug,
@@ -103,38 +76,37 @@ export default async function handler(req, res) {
         seo_description,
         og_image_url,
         tenant_id
-      `)
-      .eq('tenant_id', tenant.id)
-      .eq('status', 'published');
+      `;
 
-    if (newsId) {
-      query = query.eq('id', newsId);
-    } else if (newsSlug) {
-      query = query.eq('slug', newsSlug);
+    const runQuery = (includeExpiry) => {
+      let q = supabase
+        .from('news_post')
+        .select(includeExpiry ? `${baseColumns}, expiry_date` : baseColumns)
+        .eq('tenant_id', tenant.id)
+        .eq('status', 'published');
+
+      if (newsId) {
+        q = q.eq('id', newsId).limit(1);
+      } else if (newsSlug) {
+        q = q.eq('slug', newsSlug).order('published_date', { ascending: false, nullsFirst: false });
+      }
+      return q;
+    };
+
+    let { data: rows, error } = await runQuery(true);
+    if (error && error.code === '42703') {
+      const retry = await runQuery(false);
+      rows = retry.data;
+      error = retry.error;
     }
 
-    const { data: newsPost, error } = await query.single();
+    const newsPost = (rows || []).find((row) => isNewsPostPubliclyVisible(row, nowDate)) || null;
 
     if (error || !newsPost) {
-      // Log detailed info server-side for debugging
-      console.log('[Public NewsPost] Query failed:', {
-        error: error?.message || 'No error message',
+      console.log('[Public NewsPost] Query failed or post hidden:', {
+        error: error?.message || 'No visible post found',
         errorCode: error?.code,
-        errorDetails: error?.details,
-        errorHint: error?.hint,
-        hasData: !!newsPost,
-        debugPostExists: !!debugPost,
-        debugStatus: debugPost?.status
-      });
-      return res.status(404).json({ error: 'News post not found' });
-    }
-    
-    // Check published_date in JavaScript to avoid Supabase query encoding issues
-    // Post is accessible if: no published_date set OR published_date is in the past
-    if (newsPost.published_date && new Date(newsPost.published_date) > new Date(now)) {
-      console.log('[Public NewsPost] Post has future published_date, blocking access:', {
-        published_date: newsPost.published_date,
-        now
+        rowCount: (rows || []).length,
       });
       return res.status(404).json({ error: 'News post not found' });
     }

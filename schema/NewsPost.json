@@ -61,6 +61,11 @@
         "format": "date-time",
         "description": "When the news was/will be published"
       },
+      "expiry_date": {
+        "type": "string",
+        "format": "date-time",
+        "description": "Optional: after this date/time the article is treated as archived and hidden from front-end displays (must be strictly after published_date)"
+      },
       "ticker_expiry_date": {
         "type": "string",
         "format": "date-time",

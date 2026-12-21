@@ -1,6 +1,7 @@
 import { supabase } from '../../_lib/database.js';
 import { readEventFunnelDiscovery } from '../../_lib/eventFunnelDiscovery.js';
 import { articlePublicationDateFilter } from '../../../shared/articlePublication.js';
+import { isNewsPostPubliclyVisible } from '../../../shared/newsPostVisibility.js';
 import { homepageRoute } from '../../_lib/homepage.js';
 import { FAVICON_LINKS } from '../../../shared/tenantFavicon.js';
 import { applyResourceReleaseFilter } from '../../../shared/resourceRelease.js';
@@ -302,14 +303,27 @@ async function renderArticlePage(supabaseClient, tenant, authorHandle, articleSl
 async function renderNewsPage(supabaseClient, tenant, newsSlug, baseUrl) {
   if (!newsSlug) return null;
 
-  const { data: news } = await supabaseClient
+  const now = new Date();
+  let { data: rows, error } = await supabaseClient
     .from('news_post')
-    .select('id, title, slug, summary, content, feature_image_url, published_date')
+    .select('id, title, slug, summary, content, feature_image_url, status, published_date, expiry_date')
     .eq('tenant_id', tenant.id)
     .eq('slug', newsSlug)
     .eq('status', 'published')
-    .single();
+    .order('published_date', { ascending: false, nullsFirst: false });
 
+  if (error && error.code === '42703') {
+    const retry = await supabaseClient
+      .from('news_post')
+      .select('id, title, slug, summary, content, feature_image_url, status, published_date')
+      .eq('tenant_id', tenant.id)
+      .eq('slug', newsSlug)
+      .eq('status', 'published')
+      .order('published_date', { ascending: false, nullsFirst: false });
+    rows = retry.data;
+  }
+
+  const news = (rows || []).find((row) => isNewsPostPubliclyVisible(row, now));
   if (!news) return null;
 
   const desc = truncate(stripHtml(news.summary || news.content));
@@ -1333,14 +1347,27 @@ async function renderListPage(supabaseClient, tenant, pageType, baseUrl, now) {
       title: `News | ${tenant.name}`,
       description: `Latest news from ${tenant.name}`,
       query: async () => {
-        const { data } = await supabaseClient
+        const now = new Date();
+        let { data, error } = await supabaseClient
           .from('news_post')
-          .select('id, title, summary, published_date')
+          .select('id, title, summary, status, published_date, expiry_date')
           .eq('tenant_id', tenant.id)
           .eq('status', 'published')
           .order('published_date', { ascending: false })
           .limit(50);
-        return (data || []).map(n => `<li><strong>${escapeHtml(n.title)}</strong>${n.published_date ? ` - ${escapeHtml(new Date(n.published_date).toLocaleDateString('en-US', { dateStyle: 'long' }))}` : ''}</li>`).join('\n');
+        if (error && error.code === '42703') {
+          const retry = await supabaseClient
+            .from('news_post')
+            .select('id, title, summary, status, published_date')
+            .eq('tenant_id', tenant.id)
+            .eq('status', 'published')
+            .order('published_date', { ascending: false })
+            .limit(50);
+          data = retry.data;
+        }
+        return (data || [])
+          .filter(n => isNewsPostPubliclyVisible(n, now))
+          .map(n => `<li><strong>${escapeHtml(n.title)}</strong>${n.published_date ? ` - ${escapeHtml(new Date(n.published_date).toLocaleDateString('en-US', { dateStyle: 'long' }))}` : ''}</li>`).join('\n');
       }
     },
     'JobBoard': {

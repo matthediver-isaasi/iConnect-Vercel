@@ -1,6 +1,7 @@
 import { createClient } from '@supabase/supabase-js';
 import { readEventFunnelDiscovery } from '../../_lib/eventFunnelDiscovery.js';
 import { articlePublicationDateFilter } from '../../../shared/articlePublication.js';
+import { isNewsPostPubliclyVisible } from '../../../shared/newsPostVisibility.js';
 import { applyResourceReleaseFilter } from '../../../shared/resourceRelease.js';
 import { resolveTenantFromRequest } from '../../_lib/tenantResolver.js';
 import { stripHtml } from '../../_lib/searchTextBuilder.js';
@@ -158,7 +159,7 @@ export default async function handler(req, res) {
       
       contentQuery(supabase
         .from('news_post')
-        .select('id, title, summary, content, feature_image_url, feature_image_focal_point, published_date, slug, search_text')
+        .select('id, title, summary, content, feature_image_url, feature_image_focal_point, status, published_date, expiry_date, slug, search_text')
         .eq('tenant_id', tenant.id)
         .or(`title.ilike.${searchPattern},summary.ilike.${searchPattern},search_text.ilike.${searchPattern}`)
         .eq('status', 'published')
@@ -228,7 +229,7 @@ export default async function handler(req, res) {
     }
 
     if (newsResult.data) {
-      newsResult.data.forEach(news => {
+      newsResult.data.filter(news => isNewsPostPubliclyVisible(news, now)).forEach(news => {
         const titleMatch = news.title?.toLowerCase().includes(searchTerm.toLowerCase());
         const summaryMatch = news.summary?.toLowerCase().includes(searchTerm.toLowerCase());
         let description;

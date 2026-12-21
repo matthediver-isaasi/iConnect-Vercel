@@ -5,15 +5,23 @@
  * directly with fake entity and public clients.
  */
 
-/**
- * A post is visible to readers when it is published and its published_date
- * (if any) is not in the future. Mirrors api/public/news-post.js.
- */
-export function isNewsPostPubliclyVisible(post, now = new Date()) {
-  if (!post || post.status !== 'published') return false;
-  if (post.published_date && new Date(post.published_date) > now) return false;
-  return true;
-}
+import {
+  isNewsPostArchived,
+  isNewsPostEligibleForTicker,
+  isNewsPostExpired,
+  isNewsPostPubliclyVisible,
+  isNewsPostVisibleInListing,
+  validateNewsPostExpiryDate,
+} from '../../../shared/newsPostVisibility.js';
+
+export {
+  isNewsPostArchived,
+  isNewsPostEligibleForTicker,
+  isNewsPostExpired,
+  isNewsPostPubliclyVisible,
+  isNewsPostVisibleInListing,
+  validateNewsPostExpiryDate,
+};
 
 /**
  * From candidate rows sharing a slug, pick the visible one. Slugs are not

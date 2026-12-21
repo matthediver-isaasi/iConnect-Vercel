@@ -6,7 +6,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { PaginationPageButton } from "@/components/ui/PaginationPageButton";
 import { Input } from "@/components/ui/input";
-import { FileQuestion, Search, X, Filter, User, Plus, ArrowLeft } from "lucide-react";
+import { FileQuestion, Search, X, Filter, User, Plus, ArrowLeft, Archive } from "lucide-react";
 import { Link } from "react-router-dom";
 import NewsCard from "../components/news/NewsCard";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -17,6 +17,7 @@ import { createPageUrl } from "@/utils";
 import { toast } from "sonner";
 import { useLayoutContext } from "@/contexts/LayoutContext";
 import { useNewsPostsData } from "@/hooks/useNewsPostData";
+import { isNewsPostArchived, isNewsPostExpired, isNewsPostVisibleInListing } from "@/lib/newsPostLookup";
 import { useTenantBranding } from "@/contexts/TenantBrandingContext";
 import { resolveNewsCardDesign } from "@/lib/newsCardDesign";
 
@@ -33,7 +34,8 @@ export default function NewsPage() {
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
   const [newsToDelete, setNewsToDelete] = useState(null);
   const [showMyNewsOnly, setShowMyNewsOnly] = useState(false);
-  const [statusFilter, setStatusFilter] = useState("all"); // 'all', 'published', 'draft'
+  const [showArchived, setShowArchived] = useState(false);
+  const [statusFilter, setStatusFilter] = useState("all"); // 'all', 'published', 'draft', 'archived'
 
   const queryClient = useQueryClient();
 
@@ -41,6 +43,8 @@ export default function NewsPage() {
   // Edit also requires access to the news-editor page
   const hasAdminEditPermission = !isFeatureExcluded('content.news.edit') && !isFeatureExcluded('content.news-editor');
   const hasAdminDeletePermission = !isFeatureExcluded('content.news.delete');
+  const canToggleArchived = Boolean(memberInfo) && (hasAdminEditPermission || hasAdminDeletePermission);
+  const effectiveShowArchived = canToggleArchived && showArchived;
 
   // Fetch current user's preferences
   const { data: currentMember } = useQuery({
@@ -84,16 +88,17 @@ export default function NewsPage() {
   );
 
   // Fetch published news (for general view) - uses hybrid hook for public/authenticated routing
-  const { data: rawPublishedNews = [], isLoading: publishedNewsLoading } = useNewsPostsData();
+  const { data: rawPublishedNews = [], isLoading: publishedNewsLoading } = useNewsPostsData({
+    includeArchived: effectiveShowArchived,
+  });
   
-  // Filter to published news with valid dates (public API already filters, but authenticated may return all)
+  // Filter to published news with valid dates (and archived items when authorized toggle is enabled)
   const publishedNews = useMemo(() => {
     const now = new Date();
-    return rawPublishedNews.filter(n => 
-      n.status === 'published' && 
-      (!n.published_date || new Date(n.published_date) <= now)
+    return rawPublishedNews.filter(n =>
+      isNewsPostVisibleInListing(n, { includeArchived: effectiveShowArchived, now })
     );
-  }, [rawPublishedNews]);
+  }, [rawPublishedNews, effectiveShowArchived]);
 
   // Fetch user's own news (including drafts) for "My News" view
   const { data: myNews = [], isLoading: myNewsLoading } = useQuery({
@@ -210,7 +215,13 @@ export default function NewsPage() {
         (item.subcategories && item.subcategories.some(sub => selectedSubcategories.includes(sub)));
       
       // Status filter only applies in "My News" view
-      const matchesStatus = !showMyNewsOnly || statusFilter === 'all' || item.status === statusFilter;
+      const matchesStatus = !showMyNewsOnly || statusFilter === 'all' || (
+        statusFilter === 'archived'
+          ? isNewsPostArchived(item)
+          : statusFilter === 'published'
+            ? (item.status === 'published' && !isNewsPostExpired(item))
+            : item.status === statusFilter
+      );
       
       return matchesSearch && matchesSubcategory && matchesStatus;
     });
@@ -291,7 +302,7 @@ export default function NewsPage() {
 
   useEffect(() => {
     setCurrentPage(1);
-  }, [searchQuery, selectedSubcategories, sortBy, itemsPerPage, showMyNewsOnly, statusFilter]);
+  }, [searchQuery, selectedSubcategories, sortBy, itemsPerPage, showMyNewsOnly, statusFilter, effectiveShowArchived]);
 
   // Reset status filter when leaving "My News" view
   useEffect(() => {
@@ -383,6 +394,20 @@ export default function NewsPage() {
               </div>
               
               <div className="flex items-center gap-2 flex-wrap">
+                {canToggleArchived && !showMyNewsOnly && (
+                  <Button
+                    variant={showArchived ? "default" : "outline"}
+                    size="sm"
+                    onClick={() => setShowArchived((prev) => !prev)}
+                    className="gap-2"
+                    aria-pressed={showArchived}
+                    data-testid="button-toggle-archived-news"
+                  >
+                    <Archive className="w-4 h-4" />
+                    {showArchived ? 'Hide Archived' : 'Show Archived'}
+                  </Button>
+                )}
+
                 {memberInfo && hasAdminEditPermission && (
                   <Button
                     variant={showMyNewsOnly ? "default" : "outline"}
@@ -405,6 +430,7 @@ export default function NewsPage() {
                       <SelectItem value="all">All Status</SelectItem>
                       <SelectItem value="published">Published</SelectItem>
                       <SelectItem value="draft">Draft</SelectItem>
+                      <SelectItem value="archived">Archived</SelectItem>
                     </SelectContent>
                   </Select>
                 )}
@@ -556,6 +582,7 @@ export default function NewsPage() {
                   showImage={showImage}
                   showAuthor={showAuthor}
                   showDraftBadge={showMyNewsOnly}
+                  showArchivedBadge={effectiveShowArchived || showMyNewsOnly}
                   cardDesign={newsCardDesign}
                 />
               ))}

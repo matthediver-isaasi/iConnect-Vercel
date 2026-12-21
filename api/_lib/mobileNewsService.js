@@ -10,13 +10,14 @@ import {
   mobileNewsError,
   mobileNewsUnavailable,
 } from './mobileNewsAccess.js';
+import { isNewsPostPubliclyVisible } from '../../shared/newsPostVisibility.js';
 
 export const ALLOWED_NEWS_SORTS = Object.freeze(['newest', 'oldest', 'title-asc', 'title-desc']);
 const DEFAULT_PAGE_SIZE = 12;
 const MAX_PAGE_SIZE = 50;
 const NEWS_PAGE_BATCH_SIZE = 500;
 
-const LIST_COLUMNS = 'id,title,slug,author_name,summary,feature_image_url,feature_image_focal_point,subcategories,tags,status,published_date';
+const LIST_COLUMNS = 'id,title,slug,author_name,summary,feature_image_url,feature_image_focal_point,subcategories,tags,status,published_date,expiry_date';
 const DETAIL_COLUMNS = `${LIST_COLUMNS},content`;
 
 function viewerScope(viewer) {
@@ -38,11 +39,7 @@ function normalizeFocalPoint(raw) {
 }
 
 function isPublishedAndLive(post, now) {
-  if (!post || post.status !== 'published') return false;
-  if (!post.published_date) return true;
-  const publishedTime = Date.parse(post.published_date);
-  if (Number.isNaN(publishedTime)) return false;
-  return publishedTime <= now.getTime();
+  return isNewsPostPubliclyVisible(post, now);
 }
 
 function parsePositiveInt(raw, fallback, max) {

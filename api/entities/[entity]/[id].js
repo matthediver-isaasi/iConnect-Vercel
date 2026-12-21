@@ -144,6 +144,7 @@ import { validateFutureDateFields } from '../../../shared/formFutureDates.js';
 import { validateFormWidthPayload } from '../../../shared/formWidth.js';
 import { isEventPaymentPolicyKey } from '../../../shared/eventPaymentPolicy.js';
 import { validateEventDisplayModePayload } from '../../../shared/eventDisplayMode.js';
+import { validateNewsPostExpiryDate } from '../../../shared/newsPostVisibility.js';
 import { validateFormMutationAccessSave } from '../../../shared/formMutationContract.js';
 import { GROUP_FIELDS_KEY } from '../../../shared/memberGroupCustomFields.js';
 import { validateGroupValueWrite, projectGroupCustomFields } from '../../_lib/memberGroupCustomFields.js';
@@ -1450,6 +1451,41 @@ export default async function handler(req, res, dependencies = {}) {
       if (entityNormalized === 'event' || entityNormalized === 'complexevent') {
         const displayModeError = validateEventDisplayModePayload(sanitizedBody);
         if (displayModeError) return res.status(422).json(displayModeError);
+      }
+      if (entityNormalized === 'newspost' && sanitizedBody && (
+        Object.prototype.hasOwnProperty.call(sanitizedBody, 'expiry_date')
+        || Object.prototype.hasOwnProperty.call(sanitizedBody, 'published_date')
+      )) {
+        const hasExpiryInBody = Object.prototype.hasOwnProperty.call(sanitizedBody, 'expiry_date');
+        const hasPublishedInBody = Object.prototype.hasOwnProperty.call(sanitizedBody, 'published_date');
+        let existingNews = null;
+        if (!hasExpiryInBody || !hasPublishedInBody) {
+          let existingNewsQuery = requestDatabase
+            .from('news_post')
+            .select('published_date, expiry_date')
+            .eq('id', id);
+          if (shouldApplyTenantFilter && tenantCtx.tenantId) {
+            existingNewsQuery = existingNewsQuery.eq('tenant_id', tenantCtx.tenantId);
+          }
+          const { data: existingRow, error: existingErr } = await existingNewsQuery.maybeSingle();
+          if (existingErr) {
+            console.error('[Entity PATCH] NewsPost expiry validation lookup failed:', existingErr);
+            return res.status(500).json({ error: 'Failed to validate news post expiry date' });
+          }
+          existingNews = existingRow;
+        }
+        const effectiveExpiry = hasExpiryInBody ? sanitizedBody.expiry_date : existingNews?.expiry_date;
+        const effectivePublished = hasPublishedInBody ? sanitizedBody.published_date : existingNews?.published_date;
+        const expiryValidation = validateNewsPostExpiryDate({
+          expiry_date: effectiveExpiry,
+          published_date: effectivePublished,
+        });
+        if (!expiryValidation.valid) {
+          return res.status(400).json({ error: expiryValidation.error });
+        }
+        if (hasExpiryInBody) {
+          sanitizedBody.expiry_date = expiryValidation.normalizedExpiryDate;
+        }
       }
       // The organisation member-login kill switch has one audited write path.
       // Generic entity mutation must never become an unscoped bypass.

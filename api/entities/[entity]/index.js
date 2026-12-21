@@ -139,6 +139,7 @@ import {
 import { validateFormWidthPayload } from '../../../shared/formWidth.js';
 import { isEventPaymentPolicyKey } from '../../../shared/eventPaymentPolicy.js';
 import { validateEventDisplayModePayload } from '../../../shared/eventDisplayMode.js';
+import { validateNewsPostExpiryDate } from '../../../shared/newsPostVisibility.js';
 import { validateFormMutationAccessSave } from '../../../shared/formMutationContract.js';
 import {
   applyGuestWriterListQuery,
@@ -1706,6 +1707,21 @@ export default async function handler(req, res) {
       if (entityNorm === 'event' || entityNorm === 'complexevent') {
         const displayModeError = validateEventDisplayModePayload(sanitizedBody);
         if (displayModeError) return res.status(422).json(displayModeError);
+      }
+      if (entityNorm === 'newspost') {
+        const records = Array.isArray(sanitizedBody) ? sanitizedBody : [sanitizedBody];
+        for (const record of records) {
+          if (record && Object.prototype.hasOwnProperty.call(record, 'expiry_date')) {
+            const expiryValidation = validateNewsPostExpiryDate({
+              expiry_date: record.expiry_date,
+              published_date: record.published_date,
+            });
+            if (!expiryValidation.valid) {
+              return res.status(400).json({ error: expiryValidation.error });
+            }
+            record.expiry_date = expiryValidation.normalizedExpiryDate;
+          }
+        }
       }
       if (entityNorm === 'organization' && (
         Object.prototype.hasOwnProperty.call(sanitizedBody, 'member_login_blocked')

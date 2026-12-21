@@ -9,6 +9,7 @@ import { Link } from "react-router-dom";
 import TenantCtaButton from "@/components/common/TenantCtaButton";
 import { useTenantBranding } from "@/contexts/TenantBrandingContext";
 import { resolveCardAccentBar } from "@/lib/cardAccentBar";
+import { isNewsPostArchived } from "@/lib/newsPostLookup";
 
 export default function NewsCard({ 
   article, 
@@ -20,11 +21,13 @@ export default function NewsCard({
   showImage = true,
   showAuthor = true,
   showDraftBadge = false,
+  showArchivedBadge = false,
   cardDesign = null,
 }) {
   const articleUrl = `${createPageUrl('NewsView')}?slug=${article.slug}`;
   const accentBar = resolveCardAccentBar(useTenantBranding()?.branding);
   const divider = cardDesign?.divider || { ...accentBar, weight: 3 };
+  const isArchived = isNewsPostArchived(article);
 
   // Check if current user is the author of this article
   const isAuthor = currentMemberId && article.author_id === currentMemberId;
@@ -106,6 +109,15 @@ export default function NewsCard({
             {showDraftBadge && article.status === 'draft' && (
               <Badge variant="secondary" className="bg-warning/10 text-warning border-warning/30">
                 Draft
+              </Badge>
+            )}
+            {(showArchivedBadge || showDraftBadge) && isArchived && (
+              <Badge
+                variant="secondary"
+                className="bg-slate-200 text-slate-700 border-slate-300"
+                data-testid={`badge-archived-news-${article.id}`}
+              >
+                Archived
               </Badge>
             )}
           </div>

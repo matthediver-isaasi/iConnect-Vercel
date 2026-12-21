@@ -13,6 +13,7 @@ import { projectCanvasDesignForGuest } from '../../shared/canvasMemberOnly.js';
 import { isPublicLibraryResource } from './publicResourceProjection.js';
 import { fetchCategoriesWithAccess, computeHiddenSubcategories, isResourceHiddenByCategories } from './resourceCategoryAccess.js';
 import { isValidUuid } from '../../shared/uuid.js';
+import { isNewsPostPubliclyVisible } from '../../shared/newsPostVisibility.js';
 
 function stripHtml(html) {
   if (!html) return '';
@@ -224,13 +225,25 @@ async function resolveBlogPostBySlug(tenantId, slug, authorHandle, articleBasePa
 
 async function resolveNews(tenantId, slug) {
   if (!supabase || !slug) return null;
-  const { data } = await supabase
+  const now = new Date();
+  let { data: rows, error } = await supabase
     .from('news_post')
-    .select('id, title, slug, summary, content, feature_image_url, seo_title, seo_description, og_image_url')
+    .select('id, title, slug, summary, content, feature_image_url, seo_title, seo_description, og_image_url, status, published_date, expiry_date')
     .eq('tenant_id', tenantId)
     .eq('slug', slug)
     .eq('status', 'published')
-    .maybeSingle();
+    .order('published_date', { ascending: false, nullsFirst: false });
+  if (error && error.code === '42703') {
+    const retry = await supabase
+      .from('news_post')
+      .select('id, title, slug, summary, content, feature_image_url, seo_title, seo_description, og_image_url, status, published_date')
+      .eq('tenant_id', tenantId)
+      .eq('slug', slug)
+      .eq('status', 'published')
+      .order('published_date', { ascending: false, nullsFirst: false });
+    rows = retry.data;
+  }
+  const data = (rows || []).find((row) => isNewsPostPubliclyVisible(row, now));
   if (!data) return null;
   return {
     title: data.seo_title?.trim() || data.title,
