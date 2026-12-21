@@ -7,12 +7,16 @@ import {
   buildBlogPushPayload,
   buildJobPushPayload,
   buildResourcePushPayload,
+  buildForumPushPayload,
 } from './mobilePushPayloads.js';
 import {
   getMobileNotificationPreferences,
   updateMobileNotificationPreferences,
   registerMobilePushDevice,
   unregisterMobilePushDevice,
+  getMobileForumThreadPreferences,
+  setMobileForumThreadPreference,
+  bulkSetMobileForumThreadPreferences,
 } from './mobileNotificationsService.js';
 import {
   matchResourceToMemberInterests,
@@ -62,6 +66,7 @@ function makeViewer(overrides = {}) {
       blogs: true,
       jobs: true,
       resources: true,
+      forums: true,
     },
     ...overrides,
   };
@@ -72,6 +77,7 @@ function createMockDb(tables = {}, rpcImpl = null) {
   const store = {
     mobile_push_device: [],
     mobile_push_preference: [],
+    mobile_push_forum_thread_preference: [],
     mobile_push_cursor: [],
     mobile_push_delivery: [],
     member_resource_category: [],
@@ -87,6 +93,11 @@ function createMockDb(tables = {}, rpcImpl = null) {
     blog_post: [],
     job_posting: [],
     resource: [],
+    forum_category: [],
+    forum_thread: [],
+    forum_post: [],
+    member_group: [],
+    member_group_assignment: [],
     ...tables,
   };
 
@@ -99,6 +110,7 @@ function createMockDb(tables = {}, rpcImpl = null) {
     let pendingInsert = null;
     let pendingUpsert = null;
     let pendingUpdate = null;
+    let pendingDelete = false;
     let limitN = null;
 
     const q = {
@@ -131,6 +143,7 @@ function createMockDb(tables = {}, rpcImpl = null) {
       insert(rows) { pendingInsert = Array.isArray(rows) ? rows : [rows]; return q; },
       upsert(rows, opts = {}) { pendingUpsert = { rows: Array.isArray(rows) ? rows : [rows], onConflict: opts.onConflict || '' }; return q; },
       update(patch) { pendingUpdate = patch; return q; },
+      delete() { pendingDelete = true; return q; },
       async maybeSingle() {
         const res = await exec();
         if (res.error) return res;
@@ -186,6 +199,13 @@ function createMockDb(tables = {}, rpcImpl = null) {
       if (pendingUpdate) {
         const matched = filterRows(table, filters);
         for (const row of matched) Object.assign(row, pendingUpdate);
+        return { data: matched, error: null };
+      }
+
+      if (pendingDelete) {
+        const matched = filterRows(table, filters);
+        const matchSet = new Set(matched);
+        store[table] = (store[table] || []).filter((r) => !matchSet.has(r));
         return { data: matched, error: null };
       }
 
@@ -554,4 +574,200 @@ test('runAnnouncementPush respects mobile_push_preference all_enabled=false / ev
   assert.equal(completed.length, 1);
   assert.equal(completed[0].status, 'cancelled');
   assert.equal(completed[0].errorCode, 'USER_OPTED_OUT');
+});
+
+test('buildForumPushPayload produces rich APNs alert and forum deep-link keys', () => {
+  const threadId = randomUUID();
+  const postId = randomUUID();
+  const categoryId = randomUUID();
+  const groupId = randomUUID();
+  const p = buildForumPushPayload({
+    threadId,
+    postId,
+    categoryId,
+    groupId,
+    threadTitle: '<b>Annual Conference Ideas</b>',
+    forumName: 'Scotland Community',
+    authorName: 'Gina Black',
+    content: '<p>Great point — let us include a workshop track.</p>',
+  });
+
+  assert.equal(p.kind, 'forums');
+  assert.equal(p.version, 1);
+  assert.equal(p.threadId, threadId);
+  assert.equal(p.postId, postId);
+  assert.equal(p.categoryId, categoryId);
+  assert.equal(p.groupId, groupId);
+  assert.equal(p.aps.alert.title, 'Annual Conference Ideas');
+  assert.equal(p.aps.alert.subtitle, 'Scotland Community · Gina Black');
+  assert.equal(p.aps.alert.body, 'Great point — let us include a workshop track.');
+});
+
+test('per-thread forum push preference mute, unmute, reset, list, and bulk clearAllMuted', async () => {
+  const groupId = randomUUID();
+  const catId = randomUUID();
+  const th1 = randomUUID();
+  const th2 = randomUUID();
+  const otherTenantThread = randomUUID();
+
+  const db = createMockDb({
+    member_group: [{ id: groupId, tenant_id: T, name: 'Scotland Community' }],
+    forum_category: [{ id: catId, tenant_id: T, name: 'General', group_id: groupId, is_active: true }],
+    forum_thread: [
+      { id: th1, tenant_id: T, category_id: catId, title: 'Thread One', is_hidden: false, last_post_at: '2026-12-21T10:00:00Z' },
+      { id: th2, tenant_id: T, category_id: catId, title: 'Thread Two', is_hidden: false, last_post_at: '2026-12-21T11:00:00Z' },
+      { id: otherTenantThread, tenant_id: randomUUID(), category_id: catId, title: 'Other Tenant', is_hidden: false },
+    ],
+  });
+  const viewer = makeViewer();
+
+  // Cross-tenant thread is rejected with 404
+  await assert.rejects(
+    () => setMobileForumThreadPreference(db, viewer, { threadId: otherTenantThread, enabled: false }),
+    (err) => err.status === 404,
+  );
+
+  // Mute th1 via muted: true convenience alias
+  const mutedRes = await setMobileForumThreadPreference(db, viewer, { threadId: th1, muted: true });
+  assert.equal(mutedRes.muted, true);
+  assert.equal(mutedRes.enabled, false);
+  assert.equal(mutedRes.override, 'muted');
+  assert.equal(mutedRes.effectiveEnabled, false);
+  assert.equal(mutedRes.mutedForumThreadCount, 1);
+
+  // Default muted list returns th1 with enriched group/category metadata
+  const listRes = await getMobileForumThreadPreferences(db, viewer, {});
+  assert.equal(listRes.items.length, 1);
+  assert.equal(listRes.items[0].threadId, th1);
+  assert.equal(listRes.items[0].groupId, groupId);
+  assert.equal(listRes.items[0].groupName, 'Scotland Community');
+  assert.equal(listRes.items[0].muted, true);
+
+  // Batch lookup returns both th1 (muted) and th2 (default / effectiveEnabled true)
+  const batchLookup = await getMobileForumThreadPreferences(db, viewer, { threadIds: `${th1},${th2}` });
+  assert.equal(batchLookup.items.length, 2);
+  assert.equal(batchLookup.items.find((i) => i.threadId === th1).override, 'muted');
+  assert.equal(batchLookup.items.find((i) => i.threadId === th2).override, 'default');
+  assert.equal(batchLookup.items.find((i) => i.threadId === th2).effectiveEnabled, true);
+
+  // Bulk mute both threads
+  const bulkRes = await bulkSetMobileForumThreadPreferences(db, viewer, {
+    threadIds: [th1, th2],
+    enabled: false,
+  });
+  assert.equal(bulkRes.updatedCount, 2);
+  assert.equal(bulkRes.mutedForumThreadCount, 2);
+
+  // Clear all muted in one tap
+  const clearRes = await bulkSetMobileForumThreadPreferences(db, viewer, { clearAllMuted: true });
+  assert.equal(clearRes.clearedAllMuted, true);
+  assert.equal(clearRes.mutedForumThreadCount, 0);
+
+  // Preferences endpoint reflects mutedForumThreadCount = 0 and topics.forums = true
+  const prefs = await getMobileNotificationPreferences(db, ENABLED_ENV, viewer);
+  assert.equal(prefs.preferences.topics.forums, true);
+  assert.equal(prefs.mutedForumThreadCount, 0);
+});
+
+test('runMobilePushWorker dispatches forum replies, excludes author, enforces per-thread mute and group roles', async () => {
+  const M3 = randomUUID();
+  const M4 = randomUUID();
+  const G1 = randomUUID();
+  const FC1 = randomUUID();
+  const TH_MUTED = randomUUID();
+  const TH_OPEN = randomUUID();
+  const POST_ON_MUTED = randomUUID();
+  const POST_ON_OPEN = randomUUID();
+  const D1 = randomUUID();
+  const D2 = randomUUID();
+  const D3 = randomUUID();
+  const D4 = randomUUID();
+  const past = new Date(Date.now() - 60_000).toISOString();
+  const nowIso = new Date().toISOString();
+
+  const db = createMockDb({
+    role: [{ id: R1, tenant_id: T, excluded_features: [], is_admin: false }],
+    member: [
+      { id: M1, tenant_id: T, role_id: R1, first_name: 'Alice', last_name: 'Author', member_excluded_features: [] },
+      { id: M2, tenant_id: T, role_id: R1, first_name: 'Bob', last_name: 'Muted', member_excluded_features: [] },
+      { id: M3, tenant_id: T, role_id: R1, first_name: 'Carol', last_name: 'Outsider', member_excluded_features: [] },
+      { id: M4, tenant_id: T, role_id: R1, first_name: 'Dan', last_name: 'ForumsOff', member_excluded_features: [] },
+    ],
+    mobile_push_preference: [
+      { tenant_id: T, user_id: M1, all_enabled: true, forums: true },
+      { tenant_id: T, user_id: M2, all_enabled: true, forums: true },
+      { tenant_id: T, user_id: M3, all_enabled: true, forums: true },
+      { tenant_id: T, user_id: M4, all_enabled: true, forums: false },
+    ],
+    mobile_push_forum_thread_preference: [
+      // M2 silenced TH_MUTED, but did NOT silence TH_OPEN
+      { tenant_id: T, user_id: M2, member_id: M2, thread_id: TH_MUTED, enabled: false },
+    ],
+    mobile_push_cursor: [
+      { tenant_id: T, source_key: 'inbox_campaign', last_checked_at: past },
+      { tenant_id: T, source_key: 'inbox_transactional', last_checked_at: past },
+      { tenant_id: T, source_key: 'inbox_project', last_checked_at: past },
+      { tenant_id: T, source_key: 'news', last_checked_at: past },
+      { tenant_id: T, source_key: 'blogs', last_checked_at: past },
+      { tenant_id: T, source_key: 'jobs', last_checked_at: past },
+      { tenant_id: T, source_key: 'resources', last_checked_at: past },
+      { tenant_id: T, source_key: 'forums', last_checked_at: past },
+    ],
+    member_group: [
+      { id: G1, tenant_id: T, name: 'Leaders Group', is_active: true, forum_enabled: true, access_closes_at: null },
+    ],
+    member_group_assignment: [
+      { tenant_id: T, group_id: G1, member_id: M1, guest_id: null, group_role: 'Chair', expires_at: null },
+      { tenant_id: T, group_id: G1, member_id: M2, guest_id: null, group_role: 'Chair', expires_at: null },
+      // M3 is NOT in G1
+      { tenant_id: T, group_id: G1, member_id: M4, guest_id: null, group_role: 'Chair', expires_at: null },
+    ],
+    forum_category: [
+      { id: FC1, tenant_id: T, name: 'Chairs Forum', group_id: G1, is_active: true, allowed_group_roles: ['Chair'] },
+    ],
+    forum_thread: [
+      { id: TH_MUTED, tenant_id: T, category_id: FC1, title: 'Noisy Thread', is_hidden: false },
+      { id: TH_OPEN, tenant_id: T, category_id: FC1, title: 'Important Thread', is_hidden: false },
+    ],
+    forum_post: [
+      { id: POST_ON_MUTED, tenant_id: T, thread_id: TH_MUTED, content: 'Reply on muted thread', created_by: M1, created_by_type: 'member', is_hidden: false, is_deleted: false, created_at: nowIso },
+      { id: POST_ON_OPEN, tenant_id: T, thread_id: TH_OPEN, content: 'Reply on open thread', created_by: M1, created_by_type: 'member', is_hidden: false, is_deleted: false, created_at: nowIso },
+    ],
+  }, async (name) => {
+    if (name === 'mobile_push_active_devices') {
+      return {
+        data: [
+          { id: D1, tenant_id: T, user_id: M1, member_id: M1, token: TOKEN1, platform: 'ios' },
+          { id: D2, tenant_id: T, user_id: M2, member_id: M2, token: TOKEN2, platform: 'ios' },
+          { id: D3, tenant_id: T, user_id: M3, member_id: M3, token: 'c'.repeat(64), platform: 'ios' },
+          { id: D4, tenant_id: T, user_id: M4, member_id: M4, token: 'd'.repeat(64), platform: 'ios' },
+        ],
+        error: null,
+      };
+    }
+    return { data: [], error: null };
+  });
+
+  const sent = [];
+  const res = await runMobilePushWorker({
+    db,
+    env: ENABLED_ENV,
+    sendApns: async ({ token, payload }) => {
+      sent.push({ token, payload });
+      return { status: 200, apnsId: randomUUID(), reason: '' };
+    },
+  });
+
+  assert.equal(res.sent, 1);
+  // Only M2 receives ONLY POST_ON_OPEN:
+  // - M1 is the author (excluded)
+  // - M2 muted TH_MUTED (excluded for POST_ON_MUTED, delivered for POST_ON_OPEN)
+  // - M3 is not a member of G1 (excluded)
+  // - M4 disabled topics.forums (excluded)
+  assert.equal(sent.length, 1);
+  assert.equal(sent[0].token, TOKEN2);
+  assert.equal(sent[0].payload.kind, 'forums');
+  assert.equal(sent[0].payload.threadId, TH_OPEN);
+  assert.equal(sent[0].payload.postId, POST_ON_OPEN);
+  assert.equal(sent[0].payload.groupId, G1);
 });

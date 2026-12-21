@@ -9,6 +9,7 @@ import {
   buildBlogPushPayload,
   buildJobPushPayload,
   buildResourcePushPayload,
+  buildForumPushPayload,
 } from './mobilePushPayloads.js';
 import {
   MOBILE_INBOX_FEATURE,
@@ -16,6 +17,7 @@ import {
   MOBILE_BLOGS_FEATURE,
   MOBILE_JOB_BOARD_FEATURE,
   MOBILE_RESOURCES_FEATURE,
+  MOBILE_MEMBER_GROUPS_FEATURE,
 } from './mobileAccess.js';
 import { isResourceExcluded } from './roleVisibility.js';
 import {
@@ -41,6 +43,7 @@ const SOURCE_KEYS = Object.freeze([
   'blogs',
   'jobs',
   'resources',
+  'forums',
 ]);
 
 function isSchemaMissing(error) {
@@ -150,9 +153,19 @@ async function loadTenantContext(db, tenantId, devices) {
     readTenantMobileNavigationRow(db, tenantId),
     db
       .from('mobile_push_preference')
-      .select('user_id, all_enabled, event_announcements, inbox, news, blogs, jobs, resources')
+      .select('user_id, all_enabled, event_announcements, inbox, news, blogs, jobs, resources, forums')
       .eq('tenant_id', tenantId)
-      .in('user_id', userIds),
+      .in('user_id', userIds)
+      .then((res) => {
+        if (res.error && ['42703', 'PGRST204'].includes(res.error.code)) {
+          return db
+            .from('mobile_push_preference')
+            .select('user_id, all_enabled, event_announcements, inbox, news, blogs, jobs, resources')
+            .eq('tenant_id', tenantId)
+            .in('user_id', userIds);
+        }
+        return res;
+      }),
     memberIds.length > 0
       ? db
         .from('member')
@@ -255,6 +268,7 @@ async function loadTenantContext(db, tenantId, devices) {
         blogs: canTopic('blogs', 'blogs', MOBILE_BLOGS_FEATURE, false),
         jobs: canTopic('jobs', 'job_board', MOBILE_JOB_BOARD_FEATURE, false),
         resources: canTopic('resources', 'resources', MOBILE_RESOURCES_FEATURE, false),
+        forums: canTopic('forums', 'member_groups', MOBILE_MEMBER_GROUPS_FEATURE, false),
       },
     };
   });
@@ -707,6 +721,213 @@ export async function runMobilePushWorker({
             }
           }
           await advanceCursor(db, tenantId, 'resources', nowIso);
+        }
+      }
+
+      // 6. Forums (respects module-level topics.forums AND per-thread mute overrides)
+      const forumDevices = ctx.devices.filter((d) => d.eligible.forums);
+      if (forumDevices.length > 0 && now() < deadline) {
+        let forumSince = null;
+        try {
+          forumSince = await getOrInitCursor(db, tenantId, 'forums', nowIso);
+        } catch (cursorErr) {
+          // Tolerate pre-migration CHECK constraint before 'forums' is installed on mobile_push_cursor
+          if (!['23514', '42P01', 'PGRST205'].includes(cursorErr?.code)) throw cursorErr;
+        }
+        if (forumSince) {
+          const { data: posts } = await db
+            .from('forum_post')
+            .select('id, thread_id, content, created_by, created_by_type, is_hidden, is_deleted, created_at')
+            .eq('tenant_id', tenantId)
+            .gte('created_at', forumSince)
+            .order('created_at', { ascending: false })
+            .limit(MAX_ITEMS_PER_SOURCE);
+
+          const visiblePosts = (posts || []).filter(
+            (p) => p.is_hidden !== true && p.is_deleted !== true,
+          );
+
+          if (visiblePosts.length > 0) {
+            const threadIds = [...new Set(visiblePosts.map((p) => p.thread_id).filter(Boolean))];
+            const forumUserIds = [...new Set(forumDevices.map((d) => String(d.user_id)))];
+            const authorMemberIds = [...new Set(
+              visiblePosts
+                .filter((p) => p.created_by && p.created_by_type !== 'tenant_user')
+                .map((p) => p.created_by),
+            )];
+
+            const [threadsRes, threadPrefsRes, authorsRes] = await Promise.all([
+              db
+                .from('forum_thread')
+                .select('id, category_id, title, is_hidden')
+                .eq('tenant_id', tenantId)
+                .in('id', threadIds),
+              db
+                .from('mobile_push_forum_thread_preference')
+                .select('user_id, thread_id, enabled')
+                .eq('tenant_id', tenantId)
+                .in('thread_id', threadIds)
+                .in('user_id', forumUserIds),
+              authorMemberIds.length > 0
+                ? db
+                  .from('member')
+                  .select('id, first_name, last_name')
+                  .eq('tenant_id', tenantId)
+                  .in('id', authorMemberIds)
+                : Promise.resolve({ data: [], error: null }),
+            ]);
+
+            const threadsById = new Map(
+              (threadsRes.data || [])
+                .filter((t) => t.is_hidden !== true)
+                .map((t) => [t.id, t]),
+            );
+
+            // Map<"userId:threadId", boolean>
+            const threadPrefByUserThread = new Map();
+            if (!threadPrefsRes.error) {
+              for (const row of threadPrefsRes.data || []) {
+                if (typeof row.enabled === 'boolean') {
+                  threadPrefByUserThread.set(`${row.user_id}:${row.thread_id}`, row.enabled);
+                }
+              }
+            }
+
+            const authorNameById = new Map();
+            for (const m of authorsRes.data || []) {
+              const name = [m.first_name, m.last_name].filter(Boolean).join(' ').trim();
+              if (name) authorNameById.set(m.id, name);
+            }
+
+            const catIds = [...new Set(
+              [...threadsById.values()].map((t) => t.category_id).filter(Boolean),
+            )];
+            const catsById = new Map();
+            const groupIds = new Set();
+
+            if (catIds.length > 0) {
+              const { data: cats } = await db
+                .from('forum_category')
+                .select('id, name, group_id, is_active, allowed_group_roles')
+                .eq('tenant_id', tenantId)
+                .in('id', catIds);
+              for (const c of cats || []) {
+                if (c.is_active === false) continue;
+                catsById.set(c.id, c);
+                if (c.group_id) groupIds.add(c.group_id);
+              }
+            }
+
+            const groupsById = new Map();
+            const assignmentsByGroupMember = new Map();
+            const forumMemberIds = [...new Set(forumDevices.map((d) => d.member_id).filter(Boolean))];
+            if (groupIds.size > 0) {
+              const groupIdList = [...groupIds];
+              const [groupsRes, assignRes] = await Promise.all([
+                db
+                  .from('member_group')
+                  .select('id, name, is_active, forum_enabled, access_closes_at')
+                  .eq('tenant_id', tenantId)
+                  .in('id', groupIdList),
+                forumMemberIds.length > 0
+                  ? db
+                    .from('member_group_assignment')
+                    .select('group_id, member_id, guest_id, group_role, expires_at')
+                    .eq('tenant_id', tenantId)
+                    .in('group_id', groupIdList)
+                    .in('member_id', forumMemberIds)
+                  : Promise.resolve({ data: [], error: null }),
+              ]);
+              for (const g of groupsRes.data || []) {
+                groupsById.set(g.id, g);
+              }
+              const nowMs = nowDate.getTime();
+              for (const a of assignRes.data || []) {
+                if (a.guest_id) continue;
+                if (a.expires_at) {
+                  const exp = Date.parse(a.expires_at);
+                  if (Number.isFinite(exp) && exp <= nowMs) continue;
+                }
+                const key = `${a.group_id}:${a.member_id}`;
+                let list = assignmentsByGroupMember.get(key);
+                if (!list) {
+                  list = [];
+                  assignmentsByGroupMember.set(key, list);
+                }
+                list.push(a);
+              }
+            }
+
+            const nowMs = nowDate.getTime();
+            for (const post of visiblePosts) {
+              if (now() >= deadline) break;
+              const thread = threadsById.get(post.thread_id);
+              if (!thread) continue;
+              const category = catsById.get(thread.category_id);
+              if (!category) continue;
+
+              const group = category.group_id ? (groupsById.get(category.group_id) || null) : null;
+              if (category.group_id) {
+                if (!group || group.is_active === false || group.forum_enabled === false) continue;
+                if (group.access_closes_at) {
+                  const closesMs = Date.parse(group.access_closes_at);
+                  if (Number.isFinite(closesMs) && closesMs <= nowMs) continue;
+                }
+              }
+
+              const allowedRoles = Array.isArray(category.allowed_group_roles)
+                ? category.allowed_group_roles.filter((r) => typeof r === 'string' && r.trim())
+                : [];
+              const authorName = authorNameById.get(post.created_by)
+                || (post.created_by_type === 'tenant_user' ? 'Moderator' : '');
+              const forumName = group?.name || category.name || 'Forum';
+
+              const payload = buildForumPushPayload({
+                threadId: thread.id,
+                postId: post.id,
+                categoryId: category.id,
+                groupId: category.group_id || null,
+                threadTitle: thread.title,
+                forumName,
+                authorName,
+                content: post.content,
+              });
+
+              for (const device of forumDevices) {
+                if (now() >= deadline) break;
+
+                // Never push a post to its own author.
+                if (
+                  post.created_by
+                  && (post.created_by === device.member_id || String(post.created_by) === String(device.user_id))
+                ) {
+                  continue;
+                }
+
+                // Enforce per-thread mute override.
+                const threadOverride = threadPrefByUserThread.get(`${device.user_id}:${thread.id}`);
+                if (threadOverride === false) continue;
+
+                // Enforce group membership & allowed_group_roles for group-linked forums.
+                if (category.group_id && !device.isPrivileged) {
+                  if (!device.member_id) continue;
+                  const activeAssignments = assignmentsByGroupMember.get(`${category.group_id}:${device.member_id}`) || [];
+                  if (activeAssignments.length === 0) continue;
+                  if (allowedRoles.length > 0) {
+                    const hasAllowedRole = activeAssignments.some(
+                      (a) => a.group_role && allowedRoles.includes(a.group_role),
+                    );
+                    if (!hasAllowedRole) continue;
+                  }
+                }
+
+                trackOutcome(await deliverPush({
+                  db, sender, tenantId, topic: 'forums', sourceId: post.id, device, payload, now,
+                }));
+              }
+            }
+          }
+          await advanceCursor(db, tenantId, 'forums', nowIso);
         }
       }
     }

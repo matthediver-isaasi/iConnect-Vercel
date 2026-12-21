@@ -17,6 +17,7 @@ export const TOPIC_TO_COLUMN = Object.freeze({
   blogs: 'blogs',
   jobs: 'jobs',
   resources: 'resources',
+  forums: 'forums',
 });
 
 export const DEFAULT_PREFERENCES = Object.freeze({
@@ -28,11 +29,16 @@ export const DEFAULT_PREFERENCES = Object.freeze({
     blogs: true,
     jobs: true,
     resources: true,
+    forums: true,
   }),
 });
 
 function isMissingTable(error) {
   return Boolean(error && ['42P01', 'PGRST205'].includes(error.code));
+}
+
+function isMissingColumn(error) {
+  return Boolean(error && ['42703', 'PGRST204'].includes(error.code));
 }
 
 function sessionIdOf(session) {
@@ -63,6 +69,7 @@ export function formatPreferenceRow(row) {
       blogs: row.blogs !== false,
       jobs: row.jobs !== false,
       resources: row.resources !== false,
+      forums: row.forums !== false,
     },
     updatedAt: row.updated_at || null,
   };
@@ -158,14 +165,26 @@ export async function loadMemberResourceInterests(db, tenantId, memberId) {
 export async function getMobileNotificationsCapabilities(db, env, viewer) {
   const config = pushConfiguration(env);
   let schemaReady = true;
-  const { error } = await db
-    .from('mobile_push_preference')
-    .select('tenant_id')
-    .eq('tenant_id', viewer.tenantId)
-    .limit(1);
+  let forumThreadPreferencesV1 = true;
+  const [{ error }, { error: threadPrefErr }] = await Promise.all([
+    db
+      .from('mobile_push_preference')
+      .select('tenant_id')
+      .eq('tenant_id', viewer.tenantId)
+      .limit(1),
+    db
+      .from('mobile_push_forum_thread_preference')
+      .select('tenant_id')
+      .eq('tenant_id', viewer.tenantId)
+      .limit(1),
+  ]);
   if (error) {
     if (isMissingTable(error)) schemaReady = false;
     else throw mobileNotificationsUnavailable(error);
+  }
+  if (threadPrefErr) {
+    if (isMissingTable(threadPrefErr)) forumThreadPreferencesV1 = false;
+    else throw mobileNotificationsUnavailable(threadPrefErr);
   }
 
   const pushReady = Boolean(schemaReady && config.configured);
@@ -173,10 +192,42 @@ export async function getMobileNotificationsCapabilities(db, env, viewer) {
     scope: viewerScope(viewer),
     pushNotificationsV1: schemaReady,
     pushRegistrationV1: pushReady,
+    forumThreadPreferencesV1,
     ...(pushReady ? { pushTransport: config.transport, appEnvironment: config.environment } : {}),
     supportedTopics: [...PUSH_TOPICS],
     availableTopics: viewer.availableTopics,
   };
+}
+
+async function countMutedForumThreads(db, tenantId, userId) {
+  const { data, error } = await db
+    .from('mobile_push_forum_thread_preference')
+    .select('thread_id')
+    .eq('tenant_id', tenantId)
+    .eq('user_id', userId)
+    .eq('enabled', false);
+  if (error) {
+    if (isMissingTable(error)) return 0;
+    throw mobileNotificationsUnavailable(error);
+  }
+  return Array.isArray(data) ? data.length : 0;
+}
+
+async function readUserPreferenceRow(db, tenantId, userId) {
+  const full = await db
+    .from('mobile_push_preference')
+    .select('all_enabled, event_announcements, inbox, news, blogs, jobs, resources, forums, updated_at')
+    .eq('tenant_id', tenantId)
+    .eq('user_id', userId)
+    .maybeSingle();
+  if (!full.error || !isMissingColumn(full.error)) return full;
+  // Pre-migration fallback before `forums` column is installed
+  return db
+    .from('mobile_push_preference')
+    .select('all_enabled, event_announcements, inbox, news, blogs, jobs, resources, updated_at')
+    .eq('tenant_id', tenantId)
+    .eq('user_id', userId)
+    .maybeSingle();
 }
 
 export async function getMobileNotificationPreferences(db, env, viewer, { installationId } = {}) {
@@ -190,14 +241,10 @@ export async function getMobileNotificationPreferences(db, env, viewer, { instal
     );
   }
 
-  const [{ data: prefRow, error: prefErr }, resourceInterests] = await Promise.all([
-    db
-      .from('mobile_push_preference')
-      .select('all_enabled, event_announcements, inbox, news, blogs, jobs, resources, updated_at')
-      .eq('tenant_id', viewer.tenantId)
-      .eq('user_id', viewer.userId)
-      .maybeSingle(),
+  const [{ data: prefRow, error: prefErr }, resourceInterests, mutedForumThreadCount] = await Promise.all([
+    readUserPreferenceRow(db, viewer.tenantId, viewer.userId),
     loadMemberResourceInterests(db, viewer.tenantId, viewer.memberId),
+    countMutedForumThreads(db, viewer.tenantId, viewer.userId),
   ]);
 
   if (prefErr) {
@@ -246,6 +293,7 @@ export async function getMobileNotificationPreferences(db, env, viewer, { instal
     preferences: formatPreferenceRow(prefRow),
     availableTopics: viewer.availableTopics,
     resourceInterests,
+    mutedForumThreadCount,
   };
 }
 
@@ -308,12 +356,11 @@ export async function updateMobileNotificationPreferences(db, viewer, input) {
   }
 
   // Load current row so partial updates preserve unmodified flags.
-  const { data: existing, error: readErr } = await db
-    .from('mobile_push_preference')
-    .select('all_enabled, event_announcements, inbox, news, blogs, jobs, resources')
-    .eq('tenant_id', viewer.tenantId)
-    .eq('user_id', viewer.userId)
-    .maybeSingle();
+  const { data: existing, error: readErr } = await readUserPreferenceRow(
+    db,
+    viewer.tenantId,
+    viewer.userId,
+  );
 
   if (readErr) {
     if (isMissingTable(readErr)) {
@@ -337,25 +384,46 @@ export async function updateMobileNotificationPreferences(db, viewer, input) {
     blogs: existing ? existing.blogs !== false : true,
     jobs: existing ? existing.jobs !== false : true,
     resources: existing ? existing.resources !== false : true,
+    forums: existing ? existing.forums !== false : true,
     ...patch,
     updated_at: new Date().toISOString(),
   };
 
-  const { data: saved, error: upsertErr } = await db
+  let { data: saved, error: upsertErr } = await db
     .from('mobile_push_preference')
     .upsert(merged, { onConflict: 'tenant_id,user_id' })
-    .select('all_enabled, event_announcements, inbox, news, blogs, jobs, resources, updated_at')
+    .select('all_enabled, event_announcements, inbox, news, blogs, jobs, resources, forums, updated_at')
     .single();
+
+  if (upsertErr && isMissingColumn(upsertErr)) {
+    if (Object.prototype.hasOwnProperty.call(patch, 'forums')) {
+      throw mobileNotificationsError(
+        503,
+        'Forum push preferences are not installed yet.',
+        MOBILE_NOTIFICATIONS_ERROR_CODES.NOT_READY,
+      );
+    }
+    const { forums: _unusedForums, ...legacyMerged } = merged;
+    ({ data: saved, error: upsertErr } = await db
+      .from('mobile_push_preference')
+      .upsert(legacyMerged, { onConflict: 'tenant_id,user_id' })
+      .select('all_enabled, event_announcements, inbox, news, blogs, jobs, resources, updated_at')
+      .single());
+  }
 
   if (upsertErr) throw mobileNotificationsUnavailable(upsertErr);
 
-  const resourceInterests = await loadMemberResourceInterests(db, viewer.tenantId, viewer.memberId);
+  const [resourceInterests, mutedForumThreadCount] = await Promise.all([
+    loadMemberResourceInterests(db, viewer.tenantId, viewer.memberId),
+    countMutedForumThreads(db, viewer.tenantId, viewer.userId),
+  ]);
 
   return {
     scope: viewerScope(viewer),
     preferences: formatPreferenceRow(saved),
     availableTopics: viewer.availableTopics,
     resourceInterests,
+    mutedForumThreadCount,
   };
 }
 
@@ -631,5 +699,528 @@ export async function unregisterMobilePushDevice(db, env, viewer, input) {
     scope: viewerScope(viewer),
     pushEnabled: false,
     deviceRevision: input.deviceRevision,
+  };
+}
+
+const MAX_BULK_THREAD_IDS = 100;
+const MAX_QUERY_THREAD_IDS = 50;
+
+function formatThreadOverrideState(enabledVal, { allEnabled, forumsTopicEnabled }) {
+  const override = enabledVal === false
+    ? 'muted'
+    : (enabledVal === true ? 'enabled' : 'default');
+  const muted = enabledVal === false;
+  const effectiveEnabled = Boolean(allEnabled && forumsTopicEnabled && !muted);
+  return {
+    enabled: enabledVal === undefined ? null : enabledVal,
+    muted,
+    override,
+    effectiveEnabled,
+  };
+}
+
+function parseThreadEnabledInput(input) {
+  const hasEnabled = Object.prototype.hasOwnProperty.call(input, 'enabled');
+  const hasMuted = Object.prototype.hasOwnProperty.call(input, 'muted');
+  if (!hasEnabled && !hasMuted) {
+    throw mobileNotificationsError(
+      400,
+      'Provide enabled (boolean or null) or muted (boolean).',
+      MOBILE_NOTIFICATIONS_ERROR_CODES.INVALID_REQUEST,
+    );
+  }
+  if (hasEnabled) {
+    if (input.enabled !== null && typeof input.enabled !== 'boolean') {
+      throw mobileNotificationsError(
+        400,
+        'enabled must be a boolean or null',
+        MOBILE_NOTIFICATIONS_ERROR_CODES.INVALID_REQUEST,
+      );
+    }
+    return input.enabled;
+  }
+  if (typeof input.muted !== 'boolean') {
+    throw mobileNotificationsError(
+      400,
+      'muted must be a boolean',
+      MOBILE_NOTIFICATIONS_ERROR_CODES.INVALID_REQUEST,
+    );
+  }
+  return input.muted ? false : true;
+}
+
+/**
+ * Best-effort lookup of a viewer's saved per-thread overrides for a set of thread IDs.
+ * Returns a Map<threadId, boolean> (missing key = default/inherited).
+ * Tolerates pre-migration 42P01/PGRST205 by returning an empty Map.
+ */
+export async function loadViewerForumThreadPreferenceMap(db, tenantId, userId, threadIds = []) {
+  const map = new Map();
+  if (!db || !tenantId || !userId || !Array.isArray(threadIds) || threadIds.length === 0) {
+    return map;
+  }
+  const uniqueIds = [...new Set(threadIds.filter((id) => typeof id === 'string' && UUID_RE.test(id)))];
+  if (uniqueIds.length === 0) return map;
+
+  const { data, error } = await db
+    .from('mobile_push_forum_thread_preference')
+    .select('thread_id, enabled')
+    .eq('tenant_id', tenantId)
+    .eq('user_id', String(userId))
+    .in('thread_id', uniqueIds);
+
+  if (error) {
+    if (isMissingTable(error)) return map;
+    throw mobileNotificationsUnavailable(error);
+  }
+  for (const row of data || []) {
+    if (row?.thread_id && typeof row.enabled === 'boolean') {
+      map.set(row.thread_id, row.enabled);
+    }
+  }
+  return map;
+}
+
+async function enrichForumThreadMetadata(db, tenantId, threadIds) {
+  const metaByThreadId = new Map();
+  if (!threadIds || threadIds.length === 0) return metaByThreadId;
+
+  const { data: threads, error: tErr } = await db
+    .from('forum_thread')
+    .select('id, title, category_id, is_hidden, last_post_at, created_at')
+    .eq('tenant_id', tenantId)
+    .in('id', threadIds);
+  if (tErr) throw mobileNotificationsUnavailable(tErr);
+
+  const catIds = [...new Set((threads || []).map((t) => t.category_id).filter(Boolean))];
+  const catById = new Map();
+  const groupIds = new Set();
+
+  if (catIds.length > 0) {
+    const { data: cats, error: cErr } = await db
+      .from('forum_category')
+      .select('id, name, group_id, is_active')
+      .eq('tenant_id', tenantId)
+      .in('id', catIds);
+    if (cErr) throw mobileNotificationsUnavailable(cErr);
+    for (const c of cats || []) {
+      catById.set(c.id, c);
+      if (c.group_id) groupIds.add(c.group_id);
+    }
+  }
+
+  const groupById = new Map();
+  if (groupIds.size > 0) {
+    const { data: groups, error: gErr } = await db
+      .from('member_group')
+      .select('id, name')
+      .eq('tenant_id', tenantId)
+      .in('id', [...groupIds]);
+    if (gErr) throw mobileNotificationsUnavailable(gErr);
+    for (const g of groups || []) {
+      groupById.set(g.id, g);
+    }
+  }
+
+  for (const t of threads || []) {
+    if (t.is_hidden === true) continue;
+    const cat = catById.get(t.category_id) || null;
+    const group = cat?.group_id ? (groupById.get(cat.group_id) || null) : null;
+    metaByThreadId.set(t.id, {
+      threadId: t.id,
+      title: t.title || '',
+      categoryId: t.category_id || null,
+      categoryName: cat?.name || null,
+      groupId: cat?.group_id || null,
+      groupName: group?.name || null,
+      lastPostAt: t.last_post_at || t.created_at || null,
+    });
+  }
+  return metaByThreadId;
+}
+
+/**
+ * List or look up per-thread forum push notification preferences for the current user.
+ *
+ * Query params:
+ * - threadId=<uuid>              Look up a single thread (returns default state if no override exists)
+ * - threadIds=<uuid>,<uuid>,...  Batch look up up to 50 threads
+ * - groupId=<uuid>               Filter saved overrides to a specific member group's forum
+ * - filter=muted|all             When listing saved overrides (no threadId/threadIds), default 'muted'
+ */
+export async function getMobileForumThreadPreferences(db, viewer, query = {}) {
+  const { data: prefRow, error: prefErr } = await readUserPreferenceRow(
+    db,
+    viewer.tenantId,
+    viewer.userId,
+  );
+  if (prefErr && !isMissingTable(prefErr)) {
+    throw mobileNotificationsUnavailable(prefErr);
+  }
+  const formattedPrefs = formatPreferenceRow(prefRow);
+  const allEnabled = formattedPrefs.allEnabled;
+  const forumsTopicEnabled = formattedPrefs.topics.forums;
+
+  const cleanThreadId = typeof query.threadId === 'string' && query.threadId.trim()
+    ? query.threadId.trim()
+    : null;
+  if (cleanThreadId && !UUID_RE.test(cleanThreadId)) {
+    throw mobileNotificationsError(
+      400,
+      'threadId must be a valid UUID',
+      MOBILE_NOTIFICATIONS_ERROR_CODES.INVALID_REQUEST,
+    );
+  }
+
+  let requestedIds = null;
+  if (cleanThreadId) {
+    requestedIds = [cleanThreadId];
+  } else if (typeof query.threadIds === 'string' && query.threadIds.trim()) {
+    const parts = query.threadIds.split(',').map((s) => s.trim()).filter(Boolean);
+    if (parts.length > MAX_QUERY_THREAD_IDS) {
+      throw mobileNotificationsError(
+        400,
+        `At most ${MAX_QUERY_THREAD_IDS} threadIds may be requested at once.`,
+        MOBILE_NOTIFICATIONS_ERROR_CODES.INVALID_REQUEST,
+      );
+    }
+    for (const id of parts) {
+      if (!UUID_RE.test(id)) {
+        throw mobileNotificationsError(
+          400,
+          'All threadIds must be valid UUIDs',
+          MOBILE_NOTIFICATIONS_ERROR_CODES.INVALID_REQUEST,
+        );
+      }
+    }
+    requestedIds = [...new Set(parts)];
+  }
+
+  const cleanGroupId = typeof query.groupId === 'string' && query.groupId.trim()
+    ? query.groupId.trim()
+    : null;
+  if (cleanGroupId && !UUID_RE.test(cleanGroupId)) {
+    throw mobileNotificationsError(
+      400,
+      'groupId must be a valid UUID',
+      MOBILE_NOTIFICATIONS_ERROR_CODES.INVALID_REQUEST,
+    );
+  }
+
+  const filter = query.filter === 'all' ? 'all' : 'muted';
+
+  let prefQuery = db
+    .from('mobile_push_forum_thread_preference')
+    .select('thread_id, enabled, updated_at')
+    .eq('tenant_id', viewer.tenantId)
+    .eq('user_id', viewer.userId);
+
+  if (requestedIds) {
+    prefQuery = prefQuery.in('thread_id', requestedIds);
+  } else if (filter === 'muted') {
+    prefQuery = prefQuery.eq('enabled', false);
+  }
+
+  const { data: rows, error: rowsErr } = await prefQuery;
+  if (rowsErr) {
+    if (isMissingTable(rowsErr)) {
+      throw mobileNotificationsError(
+        503,
+        'Forum thread push preferences are not installed yet.',
+        MOBILE_NOTIFICATIONS_ERROR_CODES.NOT_READY,
+      );
+    }
+    throw mobileNotificationsUnavailable(rowsErr);
+  }
+
+  const rowByThreadId = new Map();
+  for (const r of rows || []) {
+    rowByThreadId.set(r.thread_id, r);
+  }
+
+  const idsToLoad = requestedIds || [...rowByThreadId.keys()];
+  const metaMap = await enrichForumThreadMetadata(db, viewer.tenantId, idsToLoad);
+
+  const items = [];
+  for (const tid of idsToLoad) {
+    const meta = metaMap.get(tid);
+    if (!meta) continue;
+    if (cleanGroupId && meta.groupId !== cleanGroupId) continue;
+    const saved = rowByThreadId.get(tid) || null;
+    const state = formatThreadOverrideState(saved ? saved.enabled : null, {
+      allEnabled,
+      forumsTopicEnabled,
+    });
+    items.push({
+      ...meta,
+      ...state,
+      updatedAt: saved?.updated_at || null,
+    });
+  }
+
+  if (!requestedIds) {
+    items.sort((a, b) => (b.updatedAt || '').localeCompare(a.updatedAt || ''));
+  }
+
+  return {
+    scope: viewerScope(viewer),
+    allEnabled,
+    forumsTopicEnabled,
+    items,
+  };
+}
+
+/**
+ * Silence, explicitly enable, or reset (null) push notifications for one forum thread.
+ */
+export async function setMobileForumThreadPreference(db, viewer, input) {
+  if (!input || typeof input !== 'object' || Array.isArray(input)) {
+    throw mobileNotificationsError(
+      400,
+      'Request body must be a JSON object',
+      MOBILE_NOTIFICATIONS_ERROR_CODES.INVALID_REQUEST,
+    );
+  }
+
+  const threadId = typeof input.threadId === 'string' ? input.threadId.trim() : '';
+  if (!UUID_RE.test(threadId)) {
+    throw mobileNotificationsError(
+      400,
+      'threadId must be a valid UUID',
+      MOBILE_NOTIFICATIONS_ERROR_CODES.INVALID_REQUEST,
+    );
+  }
+
+  const enabled = parseThreadEnabledInput(input);
+
+  // Verify the thread exists in this tenant and is visible.
+  const { data: thread, error: threadErr } = await db
+    .from('forum_thread')
+    .select('id, title, category_id, is_hidden')
+    .eq('tenant_id', viewer.tenantId)
+    .eq('id', threadId)
+    .maybeSingle();
+
+  if (threadErr) throw mobileNotificationsUnavailable(threadErr);
+  if (!thread || thread.is_hidden === true) {
+    throw mobileNotificationsError(
+      404,
+      'Forum thread not found',
+      MOBILE_NOTIFICATIONS_ERROR_CODES.INVALID_REQUEST,
+    );
+  }
+
+  const nowIso = new Date().toISOString();
+  let updatedAt = null;
+
+  if (enabled === null) {
+    const { error: delErr } = await db
+      .from('mobile_push_forum_thread_preference')
+      .delete()
+      .eq('tenant_id', viewer.tenantId)
+      .eq('user_id', viewer.userId)
+      .eq('thread_id', threadId);
+    if (delErr) {
+      if (isMissingTable(delErr)) {
+        throw mobileNotificationsError(
+          503,
+          'Forum thread push preferences are not installed yet.',
+          MOBILE_NOTIFICATIONS_ERROR_CODES.NOT_READY,
+        );
+      }
+      throw mobileNotificationsUnavailable(delErr);
+    }
+  } else {
+    const { data: saved, error: upsertErr } = await db
+      .from('mobile_push_forum_thread_preference')
+      .upsert(
+        {
+          tenant_id: viewer.tenantId,
+          user_id: viewer.userId,
+          member_id: viewer.memberId || null,
+          thread_id: threadId,
+          enabled,
+          updated_at: nowIso,
+        },
+        { onConflict: 'tenant_id,user_id,thread_id' },
+      )
+      .select('thread_id, enabled, updated_at')
+      .single();
+
+    if (upsertErr) {
+      if (isMissingTable(upsertErr)) {
+        throw mobileNotificationsError(
+          503,
+          'Forum thread push preferences are not installed yet.',
+          MOBILE_NOTIFICATIONS_ERROR_CODES.NOT_READY,
+        );
+      }
+      throw mobileNotificationsUnavailable(upsertErr);
+    }
+    updatedAt = saved?.updated_at || nowIso;
+  }
+
+  const [{ data: prefRow }, mutedForumThreadCount] = await Promise.all([
+    readUserPreferenceRow(db, viewer.tenantId, viewer.userId),
+    countMutedForumThreads(db, viewer.tenantId, viewer.userId),
+  ]);
+  const formattedPrefs = formatPreferenceRow(prefRow);
+  const state = formatThreadOverrideState(enabled, {
+    allEnabled: formattedPrefs.allEnabled,
+    forumsTopicEnabled: formattedPrefs.topics.forums,
+  });
+
+  return {
+    scope: viewerScope(viewer),
+    threadId,
+    title: thread.title || '',
+    categoryId: thread.category_id || null,
+    allEnabled: formattedPrefs.allEnabled,
+    forumsTopicEnabled: formattedPrefs.topics.forums,
+    ...state,
+    mutedForumThreadCount,
+    updatedAt,
+  };
+}
+
+/**
+ * Bulk-update per-thread forum push preferences, or clear all muted threads in one tap.
+ */
+export async function bulkSetMobileForumThreadPreferences(db, viewer, input) {
+  if (!input || typeof input !== 'object' || Array.isArray(input)) {
+    throw mobileNotificationsError(
+      400,
+      'Request body must be a JSON object',
+      MOBILE_NOTIFICATIONS_ERROR_CODES.INVALID_REQUEST,
+    );
+  }
+
+  if (input.clearAllMuted === true) {
+    const { error: delErr } = await db
+      .from('mobile_push_forum_thread_preference')
+      .delete()
+      .eq('tenant_id', viewer.tenantId)
+      .eq('user_id', viewer.userId)
+      .eq('enabled', false);
+
+    if (delErr) {
+      if (isMissingTable(delErr)) {
+        throw mobileNotificationsError(
+          503,
+          'Forum thread push preferences are not installed yet.',
+          MOBILE_NOTIFICATIONS_ERROR_CODES.NOT_READY,
+        );
+      }
+      throw mobileNotificationsUnavailable(delErr);
+    }
+
+    const mutedForumThreadCount = await countMutedForumThreads(db, viewer.tenantId, viewer.userId);
+    return {
+      scope: viewerScope(viewer),
+      clearedAllMuted: true,
+      updatedCount: null,
+      mutedForumThreadCount,
+    };
+  }
+
+  if (!Array.isArray(input.threadIds) || input.threadIds.length === 0) {
+    throw mobileNotificationsError(
+      400,
+      'Provide clearAllMuted: true or a non-empty threadIds array.',
+      MOBILE_NOTIFICATIONS_ERROR_CODES.INVALID_REQUEST,
+    );
+  }
+  if (input.threadIds.length > MAX_BULK_THREAD_IDS) {
+    throw mobileNotificationsError(
+      400,
+      `At most ${MAX_BULK_THREAD_IDS} threadIds may be updated at once.`,
+      MOBILE_NOTIFICATIONS_ERROR_CODES.INVALID_REQUEST,
+    );
+  }
+  const uniqueIds = [...new Set(input.threadIds.map((id) => (typeof id === 'string' ? id.trim() : '')))];
+  for (const id of uniqueIds) {
+    if (!UUID_RE.test(id)) {
+      throw mobileNotificationsError(
+        400,
+        'All threadIds must be valid UUIDs',
+        MOBILE_NOTIFICATIONS_ERROR_CODES.INVALID_REQUEST,
+      );
+    }
+  }
+
+  const enabled = parseThreadEnabledInput(input);
+
+  // Restrict to visible threads belonging to this tenant.
+  const { data: validThreads, error: tErr } = await db
+    .from('forum_thread')
+    .select('id, is_hidden')
+    .eq('tenant_id', viewer.tenantId)
+    .in('id', uniqueIds);
+  if (tErr) throw mobileNotificationsUnavailable(tErr);
+
+  const validIds = (validThreads || [])
+    .filter((t) => t.is_hidden !== true)
+    .map((t) => t.id);
+
+  if (validIds.length === 0) {
+    const mutedForumThreadCount = await countMutedForumThreads(db, viewer.tenantId, viewer.userId);
+    return {
+      scope: viewerScope(viewer),
+      updatedThreadIds: [],
+      updatedCount: 0,
+      mutedForumThreadCount,
+    };
+  }
+
+  if (enabled === null) {
+    const { error: delErr } = await db
+      .from('mobile_push_forum_thread_preference')
+      .delete()
+      .eq('tenant_id', viewer.tenantId)
+      .eq('user_id', viewer.userId)
+      .in('thread_id', validIds);
+    if (delErr) {
+      if (isMissingTable(delErr)) {
+        throw mobileNotificationsError(
+          503,
+          'Forum thread push preferences are not installed yet.',
+          MOBILE_NOTIFICATIONS_ERROR_CODES.NOT_READY,
+        );
+      }
+      throw mobileNotificationsUnavailable(delErr);
+    }
+  } else {
+    const nowIso = new Date().toISOString();
+    const rows = validIds.map((threadId) => ({
+      tenant_id: viewer.tenantId,
+      user_id: viewer.userId,
+      member_id: viewer.memberId || null,
+      thread_id: threadId,
+      enabled,
+      updated_at: nowIso,
+    }));
+    const { error: upsertErr } = await db
+      .from('mobile_push_forum_thread_preference')
+      .upsert(rows, { onConflict: 'tenant_id,user_id,thread_id' });
+    if (upsertErr) {
+      if (isMissingTable(upsertErr)) {
+        throw mobileNotificationsError(
+          503,
+          'Forum thread push preferences are not installed yet.',
+          MOBILE_NOTIFICATIONS_ERROR_CODES.NOT_READY,
+        );
+      }
+      throw mobileNotificationsUnavailable(upsertErr);
+    }
+  }
+
+  const mutedForumThreadCount = await countMutedForumThreads(db, viewer.tenantId, viewer.userId);
+  return {
+    scope: viewerScope(viewer),
+    updatedThreadIds: validIds,
+    updatedCount: validIds.length,
+    enabled,
+    muted: enabled === false,
+    mutedForumThreadCount,
   };
 }

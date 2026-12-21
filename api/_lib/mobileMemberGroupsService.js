@@ -6,6 +6,7 @@ import {
 import { loadGroupDefinitions } from './memberGroupCustomFields.js';
 import { groupDisplayValues } from '../../shared/memberGroupCustomFields.js';
 import { loadMemberGroupSponsors } from './memberGroupSponsors.js';
+import { loadViewerForumThreadPreferenceMap } from './mobileNotificationsService.js';
 import {
   LINKED_EVENT_TYPES,
   loadMemberGroupLinkedAgendas,
@@ -1641,7 +1642,15 @@ export async function listMobileGroupForumThreads(db, viewer, query = {}, now = 
     return true;
   });
 
-  const authorMap = await resolveForumAuthorMap(db, viewer.tenantId, visible);
+  const [authorMap, threadPushPrefMap] = await Promise.all([
+    resolveForumAuthorMap(db, viewer.tenantId, visible),
+    loadViewerForumThreadPreferenceMap(
+      db,
+      viewer.tenantId,
+      viewer.userId || viewer.memberId,
+      visible.map((t) => t.id),
+    ).catch(() => new Map()),
+  ]);
 
   const sortFn = (a, b) => {
     if (sort === 'newest') {
@@ -1655,18 +1664,24 @@ export async function listMobileGroupForumThreads(db, viewer, query = {}, now = 
 
   const pinned = visible.filter((t) => t.is_pinned === true).sort(sortFn);
   const unpinned = visible.filter((t) => t.is_pinned !== true).sort(sortFn);
-  const ordered = [...pinned, ...unpinned].map((t) => ({
-    id: t.id,
-    title: t.title || '',
-    isPinned: t.is_pinned === true,
-    isLocked: t.is_locked === true,
-    postCount: Number(t.post_count) || 0,
-    viewCount: Number(t.view_count) || 0,
-    createdAt: t.created_at || null,
-    lastPostAt: t.last_post_at || t.created_at || null,
-    authorName: authorMap.get(t.created_by)
-      || (t.created_by_type === 'tenant_user' ? 'Group moderator' : 'Group member'),
-  }));
+  const ordered = [...pinned, ...unpinned].map((t) => {
+    const prefVal = threadPushPrefMap.has(t.id) ? threadPushPrefMap.get(t.id) : null;
+    const pushPreference = prefVal === false ? 'muted' : (prefVal === true ? 'enabled' : 'default');
+    return {
+      id: t.id,
+      title: t.title || '',
+      isPinned: t.is_pinned === true,
+      isLocked: t.is_locked === true,
+      postCount: Number(t.post_count) || 0,
+      viewCount: Number(t.view_count) || 0,
+      createdAt: t.created_at || null,
+      lastPostAt: t.last_post_at || t.created_at || null,
+      authorName: authorMap.get(t.created_by)
+        || (t.created_by_type === 'tenant_user' ? 'Group moderator' : 'Group member'),
+      pushMuted: prefVal === false,
+      pushPreference,
+    };
+  });
 
   const paged = paginateArray(ordered, pagination);
   return {
@@ -1719,7 +1734,19 @@ export async function listMobileGroupForumPosts(db, viewer, query = {}, now = ne
       return cmp !== 0 ? cmp : a.id.localeCompare(b.id);
     });
 
-  const authorMap = await resolveForumAuthorMap(db, viewer.tenantId, [thread, ...visiblePosts]);
+  const [authorMap, threadPushPrefMap] = await Promise.all([
+    resolveForumAuthorMap(db, viewer.tenantId, [thread, ...visiblePosts]),
+    loadViewerForumThreadPreferenceMap(
+      db,
+      viewer.tenantId,
+      viewer.userId || viewer.memberId,
+      [thread.id],
+    ).catch(() => new Map()),
+  ]);
+  const threadPrefVal = threadPushPrefMap.has(thread.id) ? threadPushPrefMap.get(thread.id) : null;
+  const threadPushPreference = threadPrefVal === false
+    ? 'muted'
+    : (threadPrefVal === true ? 'enabled' : 'default');
 
   const projected = visiblePosts.map((p) => ({
     id: p.id,
@@ -1747,6 +1774,8 @@ export async function listMobileGroupForumPosts(db, viewer, query = {}, now = ne
       lastPostAt: thread.last_post_at || thread.created_at || null,
       authorName: authorMap.get(thread.created_by)
         || (thread.created_by_type === 'tenant_user' ? 'Group moderator' : 'Group member'),
+      pushMuted: threadPrefVal === false,
+      pushPreference: threadPushPreference,
     },
     permissions: {
       canReply: Boolean(viewer.memberId && viewer.canReplyForumThread && thread.is_locked !== true),

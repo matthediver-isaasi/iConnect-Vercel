@@ -12,10 +12,19 @@ import {
   updateMobileNotificationPreferences,
   registerMobilePushDevice,
   unregisterMobilePushDevice,
+  getMobileForumThreadPreferences,
+  setMobileForumThreadPreference,
+  bulkSetMobileForumThreadPreferences,
 } from '../../_lib/mobileNotificationsService.js';
 
-const GET_ACTIONS = new Set(['capabilities', 'preferences']);
-const POST_ACTIONS = new Set(['update-preferences', 'register-device', 'unregister-device']);
+const GET_ACTIONS = new Set(['capabilities', 'preferences', 'forum-thread-preferences']);
+const POST_ACTIONS = new Set([
+  'update-preferences',
+  'register-device',
+  'unregister-device',
+  'set-forum-thread-preference',
+  'bulk-set-forum-thread-preferences',
+]);
 
 export default async function handler(req, res, deps = {}) {
   mobileNotificationsHeaders(res);
@@ -67,6 +76,12 @@ export default async function handler(req, res, deps = {}) {
       data = await registerMobilePushDevice(db, env, viewer, input);
     } else if (action === 'unregister-device') {
       data = await unregisterMobilePushDevice(db, env, viewer, input);
+    } else if (action === 'forum-thread-preferences') {
+      data = await getMobileForumThreadPreferences(db, viewer, input);
+    } else if (action === 'set-forum-thread-preference') {
+      data = await setMobileForumThreadPreference(db, viewer, input);
+    } else if (action === 'bulk-set-forum-thread-preferences') {
+      data = await bulkSetMobileForumThreadPreferences(db, viewer, input);
     }
 
     return res.status(200).json({ data });

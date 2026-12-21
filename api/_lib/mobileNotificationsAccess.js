@@ -7,6 +7,7 @@ import {
   MOBILE_RESOURCES_FEATURE,
   MOBILE_JOB_BOARD_FEATURE,
   MOBILE_INBOX_FEATURE,
+  MOBILE_MEMBER_GROUPS_FEATURE,
 } from './mobileAccess.js';
 import {
   readTenantMobileNavigationRow,
@@ -34,6 +35,7 @@ export const PUSH_TOPICS = Object.freeze([
   'blogs',
   'jobs',
   'resources',
+  'forums',
 ]);
 
 export function mobileNotificationsHeaders(res) {
@@ -150,6 +152,7 @@ export async function resolveMobileNotificationsViewer(req, {
       blogs: hasRole && !isResourceExcluded(exclusions, MOBILE_BLOGS_FEATURE) && isNavEnabled('blogs'),
       jobs: hasRole && !isResourceExcluded(exclusions, MOBILE_JOB_BOARD_FEATURE) && isNavEnabled('job_board'),
       resources: hasRole && !isResourceExcluded(exclusions, MOBILE_RESOURCES_FEATURE) && isNavEnabled('resources'),
+      forums: hasRole && !isResourceExcluded(exclusions, MOBILE_MEMBER_GROUPS_FEATURE) && isNavEnabled('member_groups'),
     };
   } else {
     isTenantUser = true;
@@ -184,6 +187,7 @@ export async function resolveMobileNotificationsViewer(req, {
       blogs: isNavEnabled('blogs'),
       jobs: isNavEnabled('job_board'),
       resources: isNavEnabled('resources'),
+      forums: isNavEnabled('member_groups'),
     };
   }
 

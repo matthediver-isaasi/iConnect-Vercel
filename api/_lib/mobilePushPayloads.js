@@ -202,3 +202,41 @@ export function buildResourcePushPayload({
     ...(matchedCategory ? { matchedCategory: String(matchedCategory) } : {}),
   };
 }
+
+/**
+ * Forum thread reply / new post push payload.
+ */
+export function buildForumPushPayload({
+  threadId,
+  postId,
+  categoryId = null,
+  groupId = null,
+  threadTitle = '',
+  forumName = '',
+  authorName = '',
+  content = '',
+}) {
+  const cleanForum = typeof forumName === 'string' ? forumName.trim() : '';
+  const cleanAuthor = typeof authorName === 'string' ? authorName.trim() : '';
+  const subtitle = cleanForum && cleanAuthor
+    ? `${cleanForum} · ${cleanAuthor}`
+    : (cleanAuthor || cleanForum || 'Forum');
+
+  const alert = buildAlert({
+    title: threadTitle,
+    subtitle,
+    body: content,
+    fallbackTitle: 'New forum reply',
+    fallbackBody: 'A new reply has been posted in a forum thread.',
+  });
+
+  return {
+    aps: { alert, sound: 'default' },
+    kind: 'forums',
+    version: 1,
+    threadId: String(threadId),
+    postId: String(postId),
+    ...(categoryId ? { categoryId: String(categoryId) } : {}),
+    ...(groupId ? { groupId: String(groupId) } : {}),
+  };
+}
