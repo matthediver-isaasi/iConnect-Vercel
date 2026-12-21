@@ -56,6 +56,7 @@ function createMockDb(options = {}) {
     existingDocLink: options.existingDocLink || null,
     queuedRequest: options.queuedRequest || null,
     customerMapping: options.customerMapping || null,
+    liveOrganization: options.liveOrganization || null,
     claimResult: options.claimResult || { state: 'claimed', attemptId: 'attempt-1', providerIdempotencyKey: 'si_key' },
     insertError: options.insertError || null,
     insertedLinks: [],
@@ -82,6 +83,7 @@ function createMockDb(options = {}) {
           if (table === 'sales_quote_version') return { data: state.version, error: null };
           if (table === 'accounting_request_queue') return { data: state.queuedRequest, error: null };
           if (table === 'sales_accounting_customer_mapping') return { data: state.customerMapping, error: null };
+          if (table === 'organization') return { data: state.liveOrganization, error: null };
           if (table === 'sales_accounting_invoice_link') {
             if (filters.provider_invoice_id) return { data: state.existingDocLink, error: null };
             return { data: state.existingSaleLink, error: null };
@@ -289,6 +291,21 @@ test('linkSalesInvoice succeeds with mapped customer ID and with case-insensitiv
     { invoiceNumber: 'INV-1042' }, { getAccountingProvider: async () => providerUnmapped });
   assert.equal(unmappedResult.invoice.status, 'paid');
   assert.equal(dbUnmapped.state.insertedLinks.length, 1);
+
+  // 3. No mapping: renamed live organisation record matches provider invoice even when frozen snapshot still holds old name
+  const dbRenamed = createMockDb({
+    version: baseVersion({ organisation_snapshot: { id: ORG_ID, name: 'Symplicity' } }),
+    liveOrganization: { id: ORG_ID, name: 'Symplicity Corporation' },
+  });
+  const renamedResult = await linkSalesInvoice(dbRenamed, TENANT_ID, { actorId: 'actor-1' }, SALE_ID,
+    { invoiceNumber: 'INV-2026' }, {
+      getAccountingProvider: async () => ({
+        name: 'xero',
+        findSalesInvoiceByNumber: async () => baseExternalInvoice({ number: 'INV-2026', customerName: 'Symplicity Corporation' }),
+      }),
+    });
+  assert.equal(renamedResult.invoice.invoiceNumber, 'INV-2026');
+  assert.equal(dbRenamed.state.insertedLinks.length, 1);
 });
 
 test('linkSalesInvoice blocks every invalid or mismatched condition with clear explanations', async () => {

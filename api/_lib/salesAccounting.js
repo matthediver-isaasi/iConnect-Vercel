@@ -810,14 +810,30 @@ export async function linkSalesInvoice(db, tenantId, actor, saleId, command = {}
     } else {
       const expectedNorm = String(customer.name || '').trim().toLowerCase();
       const foundNorm = String(external.customerName || '').trim().toLowerCase();
-      if (!foundNorm || foundNorm !== expectedNorm) {
+      let liveOrgName = null;
+      if (foundNorm && foundNorm !== expectedNorm && customer.organisationId) {
+        const { data: liveOrg, error: liveOrgError } = await db.from('organization')
+          .select('name')
+          .eq('tenant_id', tenantId)
+          .eq('id', customer.organisationId)
+          .maybeSingle();
+        if (liveOrgError) throw liveOrgError;
+        liveOrgName = typeof liveOrg?.name === 'string' && liveOrg.name.trim() ? liveOrg.name.trim() : null;
+      }
+      const liveNorm = liveOrgName ? liveOrgName.toLowerCase() : '';
+      const matched = Boolean(foundNorm && (foundNorm === expectedNorm || (liveNorm && foundNorm === liveNorm)));
+      if (!matched) {
         const foundAccount = external.customerName || external.customerId || 'an unknown account';
+        const expectedLabel = liveOrgName && liveNorm !== expectedNorm
+          ? `"${liveOrgName}" (or proposal snapshot "${customer.name}")`
+          : `"${customer.name}"`;
         const mismatch = new SalesHttpError(422,
-          `Invoice "${resolvedNumber}" belongs to "${foundAccount}" in ${providerLabel}, which does not match this proposal's organisation "${customer.name}". Update the invoice contact in ${providerLabel} and try again.`);
+          `Invoice "${resolvedNumber}" belongs to "${foundAccount}" in ${providerLabel}, which does not match this proposal's organisation ${expectedLabel}. Update the invoice contact in ${providerLabel} and try again.`);
         mismatch.code = 'ACCOUNTING_INVOICE_CUSTOMER_MISMATCH';
         mismatch.details = {
           provider: provider.name,
-          expectedOrganisationName: customer.name,
+          expectedOrganisationName: liveOrgName || customer.name,
+          snapshotOrganisationName: customer.name,
           foundCustomerId: external.customerId || null,
           foundCustomerName: external.customerName || null,
         };
