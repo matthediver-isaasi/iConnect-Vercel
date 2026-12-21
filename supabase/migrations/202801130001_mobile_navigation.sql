@@ -19,7 +19,21 @@ CREATE TABLE IF NOT EXISTS public.tenant_mobile_navigation (
   updated_by_label text NULL,
   CONSTRAINT tenant_mobile_navigation_items_is_array CHECK (jsonb_typeof(items) = 'array'),
   CONSTRAINT tenant_mobile_navigation_default_key_check CHECK (
-    default_key IS NULL OR default_key IN ('conference', 'member_groups', 'announcements', 'checkin_desk')
+    default_key IS NULL OR default_key IN (
+      'conference',
+      'member_groups',
+      'announcements',
+      'about_me',
+      'news',
+      'blogs',
+      'resources',
+      'job_board',
+      'directories',
+      'inbox',
+      'events',
+      'learning',
+      'checkin_desk'
+    )
   ),
   CONSTRAINT tenant_mobile_navigation_updated_by_type_check CHECK (
     updated_by_type IS NULL OR updated_by_type IN ('tenant_user', 'member')
