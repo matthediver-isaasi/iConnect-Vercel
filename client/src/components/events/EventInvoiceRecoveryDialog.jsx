@@ -158,7 +158,9 @@ export default function EventInvoiceRecoveryDialog({ target, open, onOpenChange,
         const invNum = data.invoiceNumber || data.accounting_invoice_number || data.xero_invoice_number;
         setFeedback({
           type: 'success',
-          message: invNum ? `Invoice ${invNum} created and linked.` : 'Invoice created and linked.',
+          message: data.linkedExistingPaid
+            ? (invNum ? `Existing paid invoice ${invNum} verified and linked.` : 'Existing paid invoice verified and linked.')
+            : (invNum ? `Invoice ${invNum} created and linked.` : 'Invoice created and linked.'),
         });
         setCheckTick((t) => t + 1);
         onResolved?.();
@@ -505,9 +507,11 @@ export default function EventInvoiceRecoveryDialog({ target, open, onOpenChange,
                     </Button>
                   ) : (
                     <span className="text-xs text-muted-foreground">
-                      {recovery?.writeStarted
-                        ? 'A Xero write was already started — verify Xero before taking manual action.'
-                        : 'Automatic recovery will retry once any blocker below is cleared.'}
+                      {xeroInvoice
+                        ? 'Review the live Xero invoice check below, resolve any discrepancy in Xero, then click Re-check Xero & status.'
+                        : recovery?.writeStarted
+                          ? 'A Xero write was already started — verify Xero before taking manual action.'
+                          : 'Automatic recovery will retry once any blocker below is cleared.'}
                     </span>
                   )}
 

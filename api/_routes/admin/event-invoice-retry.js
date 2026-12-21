@@ -70,17 +70,63 @@ export function createEventInvoiceRetryHandler(deps = {}) {
         && !row.payment_id
         && row.payment_write_started_at,
       );
+      const isSettlementReview = Boolean(
+        row.status === 'needs_review'
+        && row.reason_code === 'invoice_settlement_mismatch'
+        && row.invoice_id
+        && !row.payment_id
+        && !row.payment_write_started_at,
+      );
+      const isExistingInvoiceReview = isPaymentReview || isSettlementReview;
 
-      if (isPaymentReview) {
-        const xeroInvoiceCheck = await (deps.inspectInvoice || inspectXeroRecoveryInvoice)({
+      let verifiedXeroInvoice = null;
+      if (isExistingInvoiceReview) {
+        verifiedXeroInvoice = await (deps.inspectInvoice || inspectXeroRecoveryInvoice)({
           invoiceId: row.invoice_id,
           expectedAmount: row.snapshot?.amount ?? null,
           tenantId: ctx.tenantId,
           xeroDeps: deps.xero,
         });
-        if (!xeroInvoiceCheck || !['unpaid_safe_to_pay', 'already_paid'].includes(xeroInvoiceCheck.status)) {
+        if (!verifiedXeroInvoice || !['unpaid_safe_to_pay', 'already_paid'].includes(verifiedXeroInvoice.status)) {
           return res.status(409).json({
-            error: xeroInvoiceCheck?.summary || 'Could not verify the existing Xero invoice state. Check Xero before taking action.',
+            error: verifiedXeroInvoice?.summary || 'Could not verify the existing Xero invoice state. Check Xero before taking action.',
+          });
+        }
+
+        // If Xero confirms the exact invoice is already PAID in full for the expected amount,
+        // link the verified existing invoice directly without posting a duplicate payment.
+        if (verifiedXeroInvoice.status === 'already_paid') {
+          const verifiedPaymentId = verifiedXeroInvoice.payments?.[0]?.paymentId || null;
+          if (!verifiedPaymentId) {
+            return res.status(409).json({
+              error: 'Xero reports this invoice as PAID without an active payment record. Verify Xero before linking.',
+            });
+          }
+          const { data: linked, error: linkErr } = await db.rpc('event_invoice_recovery_link_verified_paid_invoice', {
+            p_id: row.id,
+            p_tenant_id: ctx.tenantId,
+            p_invoice_id: row.invoice_id,
+            p_invoice_number: verifiedXeroInvoice.invoiceNumber || row.invoice_number || null,
+            p_payment_id: verifiedPaymentId,
+          });
+          if (linkErr) {
+            if (['42883', 'PGRST202'].includes(linkErr.code)) {
+              return res.status(503).json({
+                error: 'Linking a verified paid invoice is waiting on the database RPC migration (event_invoice_recovery_link_verified_paid_invoice).',
+              });
+            }
+            return res.status(503).json({ error: 'Could not link the verified paid invoice. Please try again.' });
+          }
+          if (!linked?.id) {
+            return res.status(409).json({
+              error: 'This invoice job could not be linked — it may already have changed state or have a conflicting booking invoice.',
+            });
+          }
+          return res.status(200).json({
+            ok: true,
+            linkedExistingPaid: true,
+            invoiceId: linked.invoice_id || row.invoice_id,
+            invoiceNumber: linked.invoice_number || verifiedXeroInvoice.invoiceNumber || row.invoice_number || null,
           });
         }
       } else if (row.invoice_id || row.invoice_write_started_at || row.payment_write_started_at || row.payment_id) {
@@ -180,7 +226,9 @@ export function createEventInvoiceRetryHandler(deps = {}) {
       if (row.status === 'needs_review') {
         const rpcName = isPaymentReview
           ? 'event_invoice_recovery_release_payment_review'
-          : 'event_invoice_recovery_release_review';
+          : isSettlementReview
+            ? 'event_invoice_recovery_release_settlement_review'
+            : 'event_invoice_recovery_release_review';
         const { data: released, error: releaseErr } = await db.rpc(rpcName, {
           p_id: row.id,
           p_tenant_id: ctx.tenantId,
@@ -218,7 +266,7 @@ export function createEventInvoiceRetryHandler(deps = {}) {
         .eq('tenant_id', ctx.tenantId)
         .maybeSingle();
 
-      if (updated?.status === 'complete' || (!isPaymentReview && updated?.invoice_id)) {
+      if (updated?.status === 'complete' || (!isExistingInvoiceReview && updated?.invoice_id)) {
         return res.status(200).json({
           ok: true,
           invoiceId: updated.invoice_id || null,

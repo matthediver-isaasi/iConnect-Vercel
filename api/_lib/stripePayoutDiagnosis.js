@@ -202,15 +202,34 @@ export function formatEventInvoiceReason(code, { contact = null, hasMember = fal
       summary: 'The Xero invoice was created, but recording the card payment against it did not return a confirmed response. Recovery paused to avoid double-posting a payment.',
       steps: [
         'Review the live Xero invoice check below to confirm whether the invoice is still unpaid or already paid in Xero.',
-        'If Xero confirms the invoice is unpaid (Amount Paid £0) or already paid in full, use the button below to finish recording and linking the invoice.',
+        'If Xero confirms the invoice is unpaid (Amount Paid £0) or already paid in full, use the action button below to finish recording and linking the invoice.',
+      ],
+    };
+  }
+  if (raw === 'invoice_settlement_mismatch') {
+    return {
+      summary: 'The Xero invoice already exists, but its paid or due balance in Xero did not match the expected card settlement (for example, it was already paid manually or edited in Xero). Recovery paused to avoid posting a duplicate payment.',
+      steps: [
+        'Review the live Xero invoice check below to see the invoice number, Xero status, and any payments already recorded.',
+        'If Xero confirms it is already paid in full for the exact amount, click Confirm paid & link invoice. If it is now unpaid for the full amount, click Record payment & link invoice.',
+        'If the invoice is voided, part-paid, or has a different total in Xero, reconcile it in Xero first and then click Re-check Xero & status.',
+      ],
+    };
+  }
+  if (raw === 'invoice_evidence_mismatch') {
+    return {
+      summary: 'A matching Xero invoice already exists, but its contact, currency, or total in Xero did not match the original booking snapshot.',
+      steps: [
+        'Review the live Xero invoice check below and compare the invoice details in Xero against this booking.',
+        'If the invoice was edited or voided in Xero, reconcile it in Xero and click Re-check Xero & status.',
       ],
     };
   }
   return {
     summary: `Invoice recovery paused (${raw.replace(/_/g, ' ')}).`,
     steps: [
-      'Review the Xero contact check below and confirm no duplicate invoice exists in Xero.',
-      'Once any blocker is resolved, click Retry invoice now.',
+      'Review the Xero checks below and confirm whether an invoice already exists in Xero.',
+      'Once any blocker is resolved, click Re-check Xero & status.',
     ],
   };
 }
@@ -753,9 +772,7 @@ export async function diagnoseMissingInvoice({ db, tenantId, source, reference, 
       !invoiceId
       && eventRecoveryRow
       && eventRecoveryRow.status === 'needs_review'
-      && eventRecoveryRow.reason_code === 'payment_creation_ambiguous'
       && eventRecoveryRow.invoice_id
-      && !eventRecoveryRow.payment_id
       && groupRef
     ) {
       xeroInvoiceCheck = await inspectXeroRecoveryInvoice({
@@ -764,17 +781,28 @@ export async function diagnoseMissingInvoice({ db, tenantId, source, reference, 
         tenantId,
         xeroDeps,
       });
-      if (xeroInvoiceCheck?.status === 'unpaid_safe_to_pay') {
+      const canRecoverExistingInvoice = Boolean(
+        !eventRecoveryRow.payment_id
+        && (
+          (eventRecoveryRow.reason_code === 'payment_creation_ambiguous' && eventRecoveryRow.payment_write_started_at)
+          || (eventRecoveryRow.reason_code === 'invoice_settlement_mismatch' && !eventRecoveryRow.payment_write_started_at)
+        ),
+      );
+      if (canRecoverExistingInvoice && xeroInvoiceCheck?.status === 'unpaid_safe_to_pay') {
         retryAction = {
           endpoint: '/api/admin/event-invoice-retry',
           body: { source, bookingGroupReference: groupRef },
           label: 'Record payment & link invoice',
         };
-      } else if (xeroInvoiceCheck?.status === 'already_paid') {
+      } else if (
+        canRecoverExistingInvoice
+        && xeroInvoiceCheck?.status === 'already_paid'
+        && xeroInvoiceCheck.payments?.[0]?.paymentId
+      ) {
         retryAction = {
           endpoint: '/api/admin/event-invoice-retry',
-          body: { source, bookingGroupReference: groupRef },
-          label: 'Verify payment & link invoice',
+          body: { source, bookingGroupReference: groupRef, mode: 'link_paid' },
+          label: 'Confirm paid & link invoice',
         };
       }
     }
