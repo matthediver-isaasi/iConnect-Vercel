@@ -7,6 +7,7 @@ import {
   evaluateMemberPortalLoginGate,
   evaluateMemberOrganisationLoginAccess,
 } from '../../_lib/organisationLoginGate.js';
+import { backfillMissingIdentityNames } from '../../_lib/syncMemberTenantIdentity.js';
 
 export default async function handler(req, res) {
   res.setHeader('Access-Control-Allow-Credentials', 'true');
@@ -70,9 +71,9 @@ export default async function handler(req, res) {
     // Get identity for this email
     const { data: identity } = await supabase
       .from('tenant_identity')
-      .select('id')
+      .select('id, first_name, last_name')
       .eq('email', email.toLowerCase())
-      .single();
+      .maybeSingle();
 
     let tenantCredsRecord = null;
 
@@ -190,6 +191,18 @@ export default async function handler(req, res) {
       }
       identityId = newIdentity.id;
       console.log('[Auth] Created new identity for:', email);
+    } else if (!identity.first_name || !identity.last_name) {
+      const { data: fullMemberData } = await supabase
+        .from('member')
+        .select('first_name, last_name')
+        .eq('id', member.id)
+        .maybeSingle();
+      if (fullMemberData) {
+        await backfillMissingIdentityNames(supabase, identity, {
+          firstName: fullMemberData.first_name,
+          lastName: fullMemberData.last_name,
+        });
+      }
     }
 
     // Save password to tenant_membership_credentials (per-tenant password isolation)

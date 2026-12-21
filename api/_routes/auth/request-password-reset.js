@@ -2,6 +2,7 @@ import crypto from 'crypto';
 import { sendEmail } from '../../_lib/emailService.js';
 import { supabase } from '../../_lib/database.js';
 import { resolveTenantFromRequest } from '../../_lib/tenantResolver.js';
+import { backfillMissingIdentityNames } from '../../_lib/syncMemberTenantIdentity.js';
 
 export default async function handler(req, res) {
   res.setHeader('Access-Control-Allow-Credentials', 'true');
@@ -49,7 +50,7 @@ export default async function handler(req, res) {
 
     const { data: members, error: memberError } = await supabase
       .from('member')
-      .select('id, email, first_name, tenant_id')
+      .select('id, email, first_name, last_name, tenant_id')
       .ilike('email', normalizedEmail)
       .eq('tenant_id', tenantFromHost.id)
       .limit(1);
@@ -75,12 +76,16 @@ export default async function handler(req, res) {
     let identity = null;
     const { data: existingIdentity } = await supabase
       .from('tenant_identity')
-      .select('id, email')
+      .select('id, email, first_name, last_name')
       .eq('email', normalizedEmail)
-      .single();
+      .maybeSingle();
 
     if (existingIdentity) {
       identity = existingIdentity;
+      await backfillMissingIdentityNames(supabase, existingIdentity, {
+        firstName: member.first_name,
+        lastName: member.last_name,
+      });
     } else {
       // Create tenant_identity if it doesn't exist
       console.log('[Password Reset] Creating tenant_identity for:', normalizedEmail);
@@ -88,6 +93,8 @@ export default async function handler(req, res) {
         .from('tenant_identity')
         .insert({
           email: normalizedEmail,
+          first_name: member.first_name || null,
+          last_name: member.last_name || null,
           is_temporary: true
         })
         .select()

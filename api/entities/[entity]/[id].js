@@ -16,6 +16,7 @@ import { validatePublicTicketMemberPolicyWrite } from '../../_lib/publicTicketMe
 import {validateRegistrationAssociationConfig} from '../../_lib/eventRegistrationAssociations.js';
 import { triggerWorkflows, triggerPreferenceWorkflows } from '../../_lib/workflows.js';
 import { triggerZohoCrmSync, awaitZohoCrmSyncForResponse } from '../../_lib/zohoCrmSync.js';
+import { syncMemberToTenantIdentity } from '../../_lib/syncMemberTenantIdentity.js';
 import {
   invalidateMemberSessions,
   invalidateOrganizationMemberSessions,
@@ -2587,6 +2588,20 @@ export default async function handler(req, res, dependencies = {}) {
           });
         }
         return res.status(500).json({ error: error.message });
+      }
+
+      if (entityNormalized === 'member' && data?.identity_id) {
+        const changedFields = Object.keys(sanitizedBody);
+        if (changedFields.some((f) => f === 'email' || f === 'first_name' || f === 'last_name')) {
+          await syncMemberToTenantIdentity(supabase, {
+            memberId: data.id,
+            identityId: data.identity_id,
+            firstName: data.first_name,
+            lastName: data.last_name,
+            email: data.email,
+            changedFields,
+          });
+        }
       }
 
       // Group roles are canonical references in form access policies. A group
