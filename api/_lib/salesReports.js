@@ -541,6 +541,63 @@ function dashboardProposalRows(data, filters) {
 const dashboardTotal = (items) => items.some((row) => row.netValueMinor == null)
   ? null : items.reduce((sum, row) => sum + row.netValueMinor, 0);
 
+function buildInvoicedStageEntry(data, eligibleOpportunities) {
+  const eligibleById = new Map(eligibleOpportunities.map((row) => [String(row.id), row]));
+  const salesById = byId(data.sales);
+  const versionsById = byId(data.versions);
+  const quotesById = byId(data.quotes);
+  const schedulesById = byId(data.schedules);
+  const totalOppIds = new Set();
+  const byCurrency = new Map();
+  for (const invoice of data.invoices || []) {
+    if (!invoice) continue;
+    const status = String(invoice.provider_status || '').toLowerCase();
+    if (status === 'voided' || status === 'deleted') continue;
+    const sale = salesById.get(String(invoice.sale_id));
+    if (!sale) continue;
+    const quote = quotesById.get(String(sale.quote_id));
+    const oppId = String(sale.opportunity_id || quote?.opportunity_id || '');
+    const opp = eligibleById.get(oppId);
+    if (!opp) continue;
+    const version = versionsById.get(String(invoice.quote_version_id || sale.quote_version_id));
+    const schedule = invoice.schedule_id ? schedulesById.get(String(invoice.schedule_id)) : null;
+    const currency = schedule?.snapshot?.currency || version?.currency || opp.currency || null;
+    if (!currency) continue;
+    const amount = invoice.schedule_id
+      ? netMinor(schedule?.snapshot?.netMinor)
+      : netMinor(version?.net_minor);
+    totalOppIds.add(oppId);
+    if (!byCurrency.has(currency)) {
+      byCurrency.set(currency, { currency, oppIds: new Set(), unavailableCount: 0, valueMinor: 0 });
+    }
+    const bucket = byCurrency.get(currency);
+    bucket.oppIds.add(oppId);
+    if (amount === null) bucket.unavailableCount += 1;
+    else bucket.valueMinor += amount;
+  }
+  const currencies = [...byCurrency.values()]
+    .sort((a, b) => a.currency.localeCompare(b.currency))
+    .map((bucket) => ({
+      currency: bucket.currency,
+      count: bucket.oppIds.size,
+      unavailableCount: bucket.unavailableCount,
+      unavailable: bucket.unavailableCount > 0,
+      valueMinor: bucket.unavailableCount > 0 ? null : bucket.valueMinor,
+    }));
+  return {
+    stageId: 'invoiced',
+    id: 'invoiced',
+    name: 'Invoiced',
+    color: '#059669',
+    position: null,
+    isWon: false,
+    isLost: false,
+    isVirtual: true,
+    count: totalOppIds.size,
+    currencies,
+  };
+}
+
 export function buildSalesDashboard(data, result, filters = {}) {
   const now = Date.now();
   const closeFrom = filters.expectedCloseFrom || (filters.expectedCloseTo ? null : new Date(now).toISOString().slice(0, 10));
@@ -579,6 +636,7 @@ export function buildSalesDashboard(data, result, filters = {}) {
         currencies: stageNetCurrencies(rows),
       };
     });
+  pipelineStages.push(buildInvoicedStageEntry(data, eligibleOpportunities));
   const proposalRows = dashboardProposalRows(data, filters);
   const proposalsByStatus = Object.fromEntries(DASHBOARD_PROPOSAL_STATUSES.map((status) => [status,
     proposalRows.filter((row) => row.status === status)]));
@@ -756,7 +814,8 @@ export async function loadSalesReportData(db, tenantId, filters = {}) {
     opportunities: 'opportunity', stages: 'opportunity_stage', lossReasons: 'opportunity_loss_reason',
     organisations: 'organization', quotes: 'sales_quote', versions: 'sales_quote_version',
     lines: 'sales_quote_line', sales: 'sales_commercial_sale',
-    invoices: 'sales_accounting_invoice_link', allocations: 'sales_commercial_allocation_totals',
+    invoices: 'sales_accounting_invoice_link', schedules: 'sales_invoice_schedule',
+    allocations: 'sales_commercial_allocation_totals',
     tasks: 'opportunity_task', activities: 'opportunity_activity', events: 'event',
     complexEvents: 'complex_event', complexTickets: 'complex_event_ticket_class',
     bookings: 'booking', complexBookings: 'complex_event_booking',
@@ -766,6 +825,7 @@ export async function loadSalesReportData(db, tenantId, filters = {}) {
   const needed = new Set(core);
   if (filters.mode === 'dashboard') {
     commercial.forEach((key) => needed.add(key));
+    needed.add('schedules');
   } else if (filters.mode === 'organisation' || filters.mode === 'organization') {
     commercial.forEach((key) => needed.add(key));
   } else if (filters.mode === 'event' || filters.report === 'events') {

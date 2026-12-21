@@ -583,8 +583,8 @@ test('dashboard pipelineStages orders active stages, excludes inactive/archived,
   const dashboard = buildSalesDashboard(data, buildSalesReport(data, query), query);
   assert.deepEqual(
     dashboard.pipelineStages.map(stage => stage.stageId),
-    ['s-tie-a', 's-tie-b', 's-empty', 's-late', 's-won'],
-    'active stages follow pipeline order (position, created_at, id) and exclude inactive stages',
+    ['s-tie-a', 's-tie-b', 's-empty', 's-late', 's-won', 'invoiced'],
+    'active stages follow pipeline order (position, created_at, id), exclude inactive stages, and append Invoiced',
   );
   const qualifiedA = dashboard.pipelineStages[0];
   assert.equal(qualifiedA.count, 2);
@@ -611,5 +611,66 @@ test('dashboard pipelineStages orders active stages, excludes inactive/archived,
   assert.equal(wonStage.count, 1);
   assert.deepEqual(wonStage.currencies, [
     { currency: 'GBP', count: 1, unavailableCount: 0, unavailable: false, valueMinor: 20000 },
+  ]);
+  const invoicedStage = dashboard.pipelineStages[5];
+  assert.equal(invoicedStage.name, 'Invoiced');
+  assert.equal(invoicedStage.isVirtual, true);
+  assert.equal(invoicedStage.count, 0);
+  assert.deepEqual(invoicedStage.currencies, []);
+});
+
+test('dashboard pipelineStages Invoiced option sums active whole-sale and scheduled invoices separately from Won', () => {
+  const data = {
+    stages: [
+      { id: 's-won', name: 'Won', is_active: true, is_won: true, is_lost: false, position: 1 },
+    ],
+    opportunities: [
+      { id: 'o-whole', name: 'Whole invoiced', organization_id: 'org-1', owner_id: 'u-1', stage_id: 's-won', currency: 'GBP', value_minor: 100000 },
+      { id: 'o-sched', name: 'Partial scheduled', organization_id: 'org-1', owner_id: 'u-1', stage_id: 's-won', currency: 'GBP', value_minor: 1500000 },
+      { id: 'o-uninvoiced', name: 'Won not invoiced', organization_id: 'org-1', owner_id: 'u-1', stage_id: 's-won', currency: 'GBP', value_minor: 50000 },
+      { id: 'o-void', name: 'Voided invoice only', organization_id: 'org-1', owner_id: 'u-1', stage_id: 's-won', currency: 'GBP', value_minor: 20000 },
+      { id: 'o-arch', name: 'Archived invoiced', organization_id: 'org-1', owner_id: 'u-1', stage_id: 's-won', currency: 'GBP', value_minor: 80000, archived_at: '2026-03-01T00:00:00Z' },
+    ],
+    quotes: [
+      { id: 'q-whole', quote_number: 'Q1', opportunity_id: 'o-whole', current_version: 1 },
+      { id: 'q-sched', quote_number: 'Q2', opportunity_id: 'o-sched', current_version: 1 },
+      { id: 'q-uninvoiced', quote_number: 'Q3', opportunity_id: 'o-uninvoiced', current_version: 1 },
+      { id: 'q-void', quote_number: 'Q4', opportunity_id: 'o-void', current_version: 1 },
+      { id: 'q-arch', quote_number: 'Q5', opportunity_id: 'o-arch', current_version: 1 },
+    ],
+    versions: [
+      { id: 'v-whole', quote_id: 'q-whole', version_number: 1, status: 'converted', currency: 'GBP', net_minor: 100000, tax_minor: 20000, gross_minor: 120000 },
+      { id: 'v-sched', quote_id: 'q-sched', version_number: 1, status: 'converted', currency: 'GBP', net_minor: 1500000, tax_minor: 300000, gross_minor: 1800000 },
+      { id: 'v-uninvoiced', quote_id: 'q-uninvoiced', version_number: 1, status: 'converted', currency: 'GBP', net_minor: 50000, tax_minor: 10000, gross_minor: 60000 },
+      { id: 'v-void', quote_id: 'q-void', version_number: 1, status: 'converted', currency: 'GBP', net_minor: 20000, tax_minor: 4000, gross_minor: 24000 },
+      { id: 'v-arch', quote_id: 'q-arch', version_number: 1, status: 'converted', currency: 'GBP', net_minor: 80000, tax_minor: 16000, gross_minor: 96000 },
+    ],
+    sales: [
+      { id: 'sale-whole', quote_id: 'q-whole', quote_version_id: 'v-whole', opportunity_id: 'o-whole', created_at: '2026-02-10T00:00:00Z' },
+      { id: 'sale-sched', quote_id: 'q-sched', quote_version_id: 'v-sched', opportunity_id: 'o-sched', created_at: '2026-02-11T00:00:00Z' },
+      { id: 'sale-uninvoiced', quote_id: 'q-uninvoiced', quote_version_id: 'v-uninvoiced', opportunity_id: 'o-uninvoiced', created_at: '2026-02-12T00:00:00Z' },
+      { id: 'sale-void', quote_id: 'q-void', quote_version_id: 'v-void', opportunity_id: 'o-void', created_at: '2026-02-13T00:00:00Z' },
+      { id: 'sale-arch', quote_id: 'q-arch', quote_version_id: 'v-arch', opportunity_id: 'o-arch', created_at: '2026-02-14T00:00:00Z' },
+    ],
+    schedules: [
+      { id: 'sch-1', sale_id: 'sale-sched', quote_version_id: 'v-sched', snapshot: { currency: 'GBP', netMinor: 750000, taxMinor: 150000, grossMinor: 900000 } },
+      { id: 'sch-2', sale_id: 'sale-sched', quote_version_id: 'v-sched', snapshot: { currency: 'GBP', netMinor: 750000, taxMinor: 150000, grossMinor: 900000 } },
+    ],
+    invoices: [
+      { id: 'inv-whole', sale_id: 'sale-whole', quote_version_id: 'v-whole', schedule_id: null, provider: 'xero', provider_status: 'paid' },
+      { id: 'inv-sched-1', sale_id: 'sale-sched', quote_version_id: 'v-sched', schedule_id: 'sch-1', provider: 'xero', provider_status: 'authorised' },
+      { id: 'inv-void', sale_id: 'sale-void', quote_version_id: 'v-void', schedule_id: null, provider: 'xero', provider_status: 'voided' },
+      { id: 'inv-arch', sale_id: 'sale-arch', quote_version_id: 'v-arch', schedule_id: null, provider: 'xero', provider_status: 'paid' },
+    ],
+  };
+  const query = parseSalesReportQuery({ view: 'dashboard' });
+  const dashboard = buildSalesDashboard(data, buildSalesReport(data, query), query);
+  const won = dashboard.pipelineStages.find(s => s.stageId === 's-won');
+  const invoiced = dashboard.pipelineStages.find(s => s.stageId === 'invoiced');
+  assert.equal(won.count, 4);
+  assert.equal(won.currencies[0].valueMinor, 1670000);
+  assert.equal(invoiced.count, 2);
+  assert.deepEqual(invoiced.currencies, [
+    { currency: 'GBP', count: 2, unavailableCount: 0, unavailable: false, valueMinor: 850000 },
   ]);
 });
