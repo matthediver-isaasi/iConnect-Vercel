@@ -1190,7 +1190,7 @@ export default function BriefManagementPage() {
 
   return (
     <div className="min-h-screen p-4 md:p-8">
-      <div className="max-w-7xl mx-auto">
+      <div className="max-w-[1600px] mx-auto">
         <div className="mb-8">
           <div className="flex items-center justify-between gap-3 flex-wrap mb-2">
             <div className="flex items-center gap-3">
@@ -1429,7 +1429,7 @@ export default function BriefManagementPage() {
         </Card>
 
         <Card>
-          <ScrollArea className="w-full">
+          <div className="w-full overflow-x-auto">
             <Table>
               <TableHeader>
                 <TableRow>
@@ -1613,7 +1613,7 @@ export default function BriefManagementPage() {
                 )}
               </TableBody>
             </Table>
-          </ScrollArea>
+          </div>
         </Card>
 
         <div className="flex flex-wrap items-center justify-between gap-3 mt-4" data-testid="pagination-controls">
@@ -1665,7 +1665,7 @@ export default function BriefManagementPage() {
           className="sticky bottom-0 left-0 right-0 z-50 mt-4"
           data-testid="bulk-action-bar"
         >
-          <div className="max-w-7xl mx-auto px-4 pb-4">
+          <div className="max-w-[1600px] mx-auto px-4 pb-4">
             <Card className="shadow-lg">
               <CardContent className="py-3 px-4 flex flex-wrap items-center justify-between gap-3">
                 <div className="flex items-center gap-2">
