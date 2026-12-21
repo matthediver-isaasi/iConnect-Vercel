@@ -142,7 +142,22 @@ export function parsePublicationWorkbook(buffer, { fileName, sheetName } = {}) {
   check(sheets.includes(sheetName), 'Select a valid data worksheet');
   const sheet = wb.Sheets[sheetName];
   check(sheet['!ref'], 'Worksheet is empty');
-  const range = XLSX.utils.decode_range(sheet['!ref']);
+  let minR = Infinity;
+  let minC = Infinity;
+  let maxR = -1;
+  let maxC = -1;
+  for (const [key, cell] of Object.entries(sheet)) {
+    if (key.startsWith('!')) continue;
+    const pos = XLSX.utils.decode_cell(key);
+    const isEmpty = cell?.v === undefined || cell?.v === null || (typeof cell.v === 'string' && cell.v.trim() === '');
+    if (isEmpty && pos.r > 0) continue;
+    if (pos.r < minR) minR = pos.r;
+    if (pos.c < minC) minC = pos.c;
+    if (pos.r > maxR) maxR = pos.r;
+    if (pos.c > maxC) maxC = pos.c;
+  }
+  check(maxR >= 0 && maxC >= 0, 'Worksheet is empty');
+  const range = { s: { r: minR, c: minC }, e: { r: maxR, c: maxC } };
   check(range.s.r === 0 && range.s.c === 0 && range.e.r <= 100 && range.e.c < PUBLICATION_HEADERS.length,
     'Data worksheet exceeds 100 rows or 18 columns, or does not start at A1');
   const headers = [];

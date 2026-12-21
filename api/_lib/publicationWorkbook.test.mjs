@@ -75,6 +75,16 @@ test('file format, compressed size, dimensions and row limits are enforced', () 
   assert.throws(() => parsePublicationWorkbook(workbook(), { fileName: 'book.xls' }), /\.xlsx/);
   assert.throws(() => parsePublicationWorkbook(workbook(Array.from({ length: 101 }, (_, i) => [`Title ${i}`]))), /100 rows/);
   assert.throws(() => parsePublicationWorkbook(workbook([], { edit: s => { s['!ref'] = 'A1:CV1001'; } })), /dimensions/);
+  // Trailing empty columns/rows in Excel's declared !ref should not trigger false rejections
+  const inflated = parsePublicationWorkbook(workbook([['Valid Title']], {
+    edit: s => { s['!ref'] = 'A1:S150'; s.S2 = { t: 's', v: '   ' }; },
+  }));
+  assert.equal(inflated.records.length, 1);
+  assert.equal(inflated.records[0].values.Title, 'Valid Title');
+  // Actual non-empty content in column 19 (S) must still be rejected
+  assert.throws(() => parsePublicationWorkbook(workbook([['Valid Title']], {
+    edit: s => { s['!ref'] = 'A1:S2'; s.S2 = { t: 's', v: 'extra' }; },
+  })), /18 columns/);
 });
 
 test('actual ZIP expansion is checked before XLSX parsing', () => {
