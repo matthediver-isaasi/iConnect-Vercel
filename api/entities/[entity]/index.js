@@ -2947,6 +2947,25 @@ export default async function handler(req, res) {
         }
       }
 
+      if (entityNorm === 'resourceview' && sanitizedBody.resource_id && sanitizedBody.user_identifier) {
+        const { data: viewRow, error: viewError } = await supabase
+          .from(tableName)
+          .upsert(sanitizedBody, { onConflict: 'resource_id,user_identifier', ignoreDuplicates: true })
+          .select()
+          .maybeSingle();
+
+        if (viewError) {
+          console.error(`Error inserting into ${tableName}:`, viewError);
+          return res.status(500).json({ error: viewError.message });
+        }
+
+        return res.status(viewRow ? 201 : 200).json(viewRow || {
+          resource_id: sanitizedBody.resource_id,
+          user_identifier: sanitizedBody.user_identifier,
+          duplicate: true,
+        });
+      }
+
       const { data, error } = await supabase
         .from(tableName)
         .insert(sanitizedBody)
