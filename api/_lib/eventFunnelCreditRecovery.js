@@ -7,6 +7,31 @@ export async function recoverFunnelInvoiceCredits({db,context,deadlineAt=Date.no
   const {order,operation}=context||{};
   if(!order?.id||!order.tenant_id||operation?.order_id!==order.id||operation.tenant_id!==order.tenant_id)
     throw new Error('Original credit scope missing');
+  const invoicedAllocations = Array.isArray(operation.allocations)
+    ? operation.allocations.filter((item) => Number(item?.invoiceMinor) > 0 && item?.id && item?.source)
+    : [];
+  if (invoicedAllocations.length > 0 && typeof db?.rpc === 'function') {
+    let report = null;
+    try {
+      report = await db.rpc('event_funnel_invoice_report', {
+        p_tenant: order.tenant_id,
+        p_bookings: invoicedAllocations.map((item) => ({ id: item.id, source: item.source })),
+      });
+    } catch {
+      report = null;
+    }
+    if (report && !report.error && Array.isArray(report.data) && report.data.length > 0) {
+      const notReady = invoicedAllocations.some((alloc) => {
+        const row = report.data.find(
+          (entry) => String(entry?.bookingId) === String(alloc.id) && entry?.bookingSource === alloc.source,
+        );
+        return row && (row.status !== 'complete' || !row.invoiceId);
+      });
+      if (notReady) {
+        return { status: 'retry', outcomes: [] };
+      }
+    }
+  }
   const result=await db.rpc('event_funnel_credit_prepare',{p_tenant:order.tenant_id,p_order:order.id,p_reversal:operation.id});
   if(result.error||!Array.isArray(result.data))throw new Error('Original invoice credit evidence requires recovery');
   if(Array.isArray(operation.allocations)){

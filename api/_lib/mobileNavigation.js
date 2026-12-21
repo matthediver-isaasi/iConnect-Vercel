@@ -324,12 +324,21 @@ export function mergeTenantNavigationConfig(savedRow) {
   };
 }
 
+const missingNavTableUntil = new WeakMap();
+const MISSING_TABLE_CACHE_TTL_MS = 5 * 60 * 1000;
+const isLiveSupabaseClient = (db) => Boolean(db && typeof db === 'object' && typeof db.rest?.url === 'string');
+
 export async function readTenantMobileNavigationRow(db, tenantId) {
   if (!db) {
     throw Object.assign(new Error('Mobile navigation configuration unavailable'), {
       status: 503,
       code: 'MOBILE_NAVIGATION_UNAVAILABLE',
     });
+  }
+  const cacheable = isLiveSupabaseClient(db);
+  const missingUntil = cacheable ? missingNavTableUntil.get(db) : null;
+  if (missingUntil && missingUntil > Date.now()) {
+    return { row: null, tableReady: false };
   }
   const { data, error } = await db
     .from('tenant_mobile_navigation')
@@ -339,6 +348,7 @@ export async function readTenantMobileNavigationRow(db, tenantId) {
 
   if (error) {
     if (isTableMissingError(error)) {
+      if (cacheable) missingNavTableUntil.set(db, Date.now() + MISSING_TABLE_CACHE_TTL_MS);
       return { row: null, tableReady: false };
     }
     throw Object.assign(new Error('Mobile navigation configuration unavailable'), {
@@ -348,6 +358,7 @@ export async function readTenantMobileNavigationRow(db, tenantId) {
     });
   }
 
+  if (cacheable) missingNavTableUntil.delete(db);
   return { row: data || null, tableReady: true };
 }
 

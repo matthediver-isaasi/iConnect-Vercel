@@ -100,9 +100,10 @@ export async function handlePublicForm(req, res, dependencies = {}) {
       .eq('slug', slug)
       .eq('tenant_id', tenant.id)
       // Archived forms retain their slug for history; only live records own
-      // the public URL. Keep single() so conflicting live records fail closed.
+      // the public URL. maybeSingle() avoids 406 on 0 rows while still failing
+      // closed with PGRST116 if conflicting live records share a slug.
       .is('archived_at', null)
-      .single();
+      .maybeSingle();
 
     if (error) {
       if (error.code === 'PGRST116') {

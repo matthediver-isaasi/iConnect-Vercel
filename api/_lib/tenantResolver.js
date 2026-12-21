@@ -43,7 +43,7 @@ export async function resolveTenantFromHost(hostname, { fresh = false } = {}) {
       const { data, error } = await selectTenantWithFooterFallback(supabase, query => query
         .eq('id', cached.tenant.id)
         .eq('status', 'active')
-        .single());
+        .maybeSingle());
       if (error || !data) throw new Error('Failed to load current tenant branding');
       return data;
     }
@@ -106,7 +106,7 @@ export async function resolveTenantFromHost(hostname, { fresh = false } = {}) {
       const { data, error } = await selectTenantWithFooterFallback(supabase, (query) => query
         .eq('slug', slug)
         .eq('status', 'active')
-        .single());
+        .maybeSingle());
 
       if (error) {
         if (fresh && error.code !== 'PGRST116') throw new Error('Failed to load current tenant branding');
@@ -121,7 +121,7 @@ export async function resolveTenantFromHost(hostname, { fresh = false } = {}) {
       const { data, error } = await selectTenantWithFooterFallback(supabase, (query) => query
         .eq('domain', customDomain)
         .eq('status', 'active')
-        .single());
+        .maybeSingle());
 
       if (error) {
         if (fresh && error.code !== 'PGRST116') throw new Error('Failed to load current tenant branding');
@@ -192,7 +192,7 @@ export async function resolveTenantFromRequest(req, options = {}) {
     const { data: bySlug, error: slugError } = await selectTenantWithFooterFallback(supabase, (query) => query
       .eq('slug', tenantParam)
       .eq('status', 'active')
-      .single());
+      .maybeSingle());
     
     if (bySlug) {
       console.log('[TenantResolver] Found by slug param:', bySlug.slug);
@@ -207,7 +207,7 @@ export async function resolveTenantFromRequest(req, options = {}) {
     const { data: byDomain, error: domainError } = await selectTenantWithFooterFallback(supabase, (query) => query
       .eq('domain', tenantParam)
       .eq('status', 'active')
-      .single());
+      .maybeSingle());
     
     if (byDomain) {
       console.log('[TenantResolver] Found by domain param:', byDomain.slug);
@@ -225,7 +225,7 @@ export async function resolveTenantFromRequest(req, options = {}) {
     const { data: byDomain, error } = await selectTenantWithFooterFallback(supabase, (query) => query
       .eq('domain', domainParam)
       .eq('status', 'active')
-      .single());
+      .maybeSingle());
     
     if (byDomain) {
       console.log('[TenantResolver] Found by domain param:', byDomain.slug);

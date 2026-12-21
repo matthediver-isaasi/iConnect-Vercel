@@ -66,7 +66,7 @@ export default async function handler(req, res) {
       .select('setting_value')
       .eq('setting_key', 'submission_stats_allowed_roles')
       .eq('tenant_id', tenantId)
-      .single();
+      .maybeSingle();
     
     let allowedRoles = [];
     if (allowedRolesSetting?.setting_value) {
@@ -83,7 +83,7 @@ export default async function handler(req, res) {
       .select('setting_value')
       .eq('setting_key', 'submission_stats_included_form_ids')
       .eq('tenant_id', tenantId)
-      .single();
+      .maybeSingle();
 
     let includedFormIds = [];
     if (includedFormsSetting?.setting_value) {
@@ -103,7 +103,7 @@ export default async function handler(req, res) {
       .select('setting_value')
       .eq('setting_key', 'submission_stats_card_styles')
       .eq('tenant_id', tenantId)
-      .single();
+      .maybeSingle();
 
     let cardStyles = {};
     if (cardStylesSetting?.setting_value) {

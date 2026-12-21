@@ -6,10 +6,23 @@ import { executeLifecycleTransition } from './memberLifecycleExecution.js';
 import { lifecycleStableDetail } from './memberLifecycleSnapshot.js';
 import { queueLifecycleNotice } from './memberLifecycleNotifications.js';
 
+const missingLifecycleRpcUntil = new WeakMap();
+const MISSING_LIFECYCLE_RPC_TTL_MS = 5 * 60 * 1000;
+const isLiveSupabaseClient = (db) => Boolean(db && typeof db === 'object' && typeof db.rest?.url === 'string');
+
 export async function lifecycleRuntimeReady(db) {
+  const cacheable = isLiveSupabaseClient(db);
+  const missingUntil = cacheable ? missingLifecycleRpcUntil.get(db) : null;
+  if (missingUntil && missingUntil > Date.now()) return false;
   const { data, error } = await db.rpc('member_lifecycle_runtime_ready');
-  if (error && ['PGRST202', '42883'].includes(error.code)) return false;
+  if (error && ['PGRST202', '42883'].includes(error.code)) {
+    if (cacheable) {
+      missingLifecycleRpcUntil.set(db, Date.now() + MISSING_LIFECYCLE_RPC_TTL_MS);
+    }
+    return false;
+  }
   if (error) throw error;
+  if (cacheable) missingLifecycleRpcUntil.delete(db);
   return data === true;
 }
 
