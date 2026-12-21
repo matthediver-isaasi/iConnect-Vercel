@@ -18,6 +18,7 @@ export const TOPIC_TO_COLUMN = Object.freeze({
   jobs: 'jobs',
   resources: 'resources',
   forums: 'forums',
+  learning: 'learning',
 });
 
 export const DEFAULT_PREFERENCES = Object.freeze({
@@ -30,6 +31,7 @@ export const DEFAULT_PREFERENCES = Object.freeze({
     jobs: true,
     resources: true,
     forums: true,
+    learning: true,
   }),
 });
 
@@ -70,6 +72,7 @@ export function formatPreferenceRow(row) {
       jobs: row.jobs !== false,
       resources: row.resources !== false,
       forums: row.forums !== false,
+      learning: row.learning !== false,
     },
     updatedAt: row.updated_at || null,
   };
@@ -216,12 +219,19 @@ async function countMutedForumThreads(db, tenantId, userId) {
 async function readUserPreferenceRow(db, tenantId, userId) {
   const full = await db
     .from('mobile_push_preference')
-    .select('all_enabled, event_announcements, inbox, news, blogs, jobs, resources, forums, updated_at')
+    .select('all_enabled, event_announcements, inbox, news, blogs, jobs, resources, forums, learning, updated_at')
     .eq('tenant_id', tenantId)
     .eq('user_id', userId)
     .maybeSingle();
   if (!full.error || !isMissingColumn(full.error)) return full;
-  // Pre-migration fallback before `forums` column is installed
+  // Pre-migration fallback before `learning` / `forums` columns are installed
+  const withForums = await db
+    .from('mobile_push_preference')
+    .select('all_enabled, event_announcements, inbox, news, blogs, jobs, resources, forums, updated_at')
+    .eq('tenant_id', tenantId)
+    .eq('user_id', userId)
+    .maybeSingle();
+  if (!withForums.error || !isMissingColumn(withForums.error)) return withForums;
   return db
     .from('mobile_push_preference')
     .select('all_enabled, event_announcements, inbox, news, blogs, jobs, resources, updated_at')
@@ -385,6 +395,7 @@ export async function updateMobileNotificationPreferences(db, viewer, input) {
     jobs: existing ? existing.jobs !== false : true,
     resources: existing ? existing.resources !== false : true,
     forums: existing ? existing.forums !== false : true,
+    learning: existing ? existing.learning !== false : true,
     ...patch,
     updated_at: new Date().toISOString(),
   };
@@ -392,10 +403,17 @@ export async function updateMobileNotificationPreferences(db, viewer, input) {
   let { data: saved, error: upsertErr } = await db
     .from('mobile_push_preference')
     .upsert(merged, { onConflict: 'tenant_id,user_id' })
-    .select('all_enabled, event_announcements, inbox, news, blogs, jobs, resources, forums, updated_at')
+    .select('all_enabled, event_announcements, inbox, news, blogs, jobs, resources, forums, learning, updated_at')
     .single();
 
   if (upsertErr && isMissingColumn(upsertErr)) {
+    if (Object.prototype.hasOwnProperty.call(patch, 'learning')) {
+      throw mobileNotificationsError(
+        503,
+        'Learning push preferences are not installed yet.',
+        MOBILE_NOTIFICATIONS_ERROR_CODES.NOT_READY,
+      );
+    }
     if (Object.prototype.hasOwnProperty.call(patch, 'forums')) {
       throw mobileNotificationsError(
         503,
@@ -403,7 +421,7 @@ export async function updateMobileNotificationPreferences(db, viewer, input) {
         MOBILE_NOTIFICATIONS_ERROR_CODES.NOT_READY,
       );
     }
-    const { forums: _unusedForums, ...legacyMerged } = merged;
+    const { forums: _unusedForums, learning: _unusedLearning, ...legacyMerged } = merged;
     ({ data: saved, error: upsertErr } = await db
       .from('mobile_push_preference')
       .upsert(legacyMerged, { onConflict: 'tenant_id,user_id' })

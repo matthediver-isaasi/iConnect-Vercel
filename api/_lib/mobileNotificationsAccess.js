@@ -8,6 +8,8 @@ import {
   MOBILE_JOB_BOARD_FEATURE,
   MOBILE_INBOX_FEATURE,
   MOBILE_MEMBER_GROUPS_FEATURE,
+  MOBILE_LEARNING_CATALOGUE_FEATURE,
+  MOBILE_LEARNING_MY_LEARNING_FEATURE,
 } from './mobileAccess.js';
 import {
   readTenantMobileNavigationRow,
@@ -36,6 +38,7 @@ export const PUSH_TOPICS = Object.freeze([
   'jobs',
   'resources',
   'forums',
+  'learning',
 ]);
 
 export function mobileNotificationsHeaders(res) {
@@ -153,6 +156,10 @@ export async function resolveMobileNotificationsViewer(req, {
       jobs: hasRole && !isResourceExcluded(exclusions, MOBILE_JOB_BOARD_FEATURE) && isNavEnabled('job_board'),
       resources: hasRole && !isResourceExcluded(exclusions, MOBILE_RESOURCES_FEATURE) && isNavEnabled('resources'),
       forums: hasRole && !isResourceExcluded(exclusions, MOBILE_MEMBER_GROUPS_FEATURE) && isNavEnabled('member_groups'),
+      learning: hasRole
+        && (!isResourceExcluded(exclusions, MOBILE_LEARNING_CATALOGUE_FEATURE)
+          || !isResourceExcluded(exclusions, MOBILE_LEARNING_MY_LEARNING_FEATURE))
+        && isNavEnabled('learning'),
     };
   } else {
     isTenantUser = true;
@@ -188,6 +195,7 @@ export async function resolveMobileNotificationsViewer(req, {
       jobs: isNavEnabled('job_board'),
       resources: isNavEnabled('resources'),
       forums: isNavEnabled('member_groups'),
+      learning: Boolean(memberId) && isNavEnabled('learning'),
     };
   }
 

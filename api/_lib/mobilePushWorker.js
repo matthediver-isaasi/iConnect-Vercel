@@ -10,6 +10,7 @@ import {
   buildJobPushPayload,
   buildResourcePushPayload,
   buildForumPushPayload,
+  buildLearningPushPayload,
 } from './mobilePushPayloads.js';
 import {
   MOBILE_INBOX_FEATURE,
@@ -18,6 +19,8 @@ import {
   MOBILE_JOB_BOARD_FEATURE,
   MOBILE_RESOURCES_FEATURE,
   MOBILE_MEMBER_GROUPS_FEATURE,
+  MOBILE_LEARNING_CATALOGUE_FEATURE,
+  MOBILE_LEARNING_MY_LEARNING_FEATURE,
 } from './mobileAccess.js';
 import { isResourceExcluded } from './roleVisibility.js';
 import {
@@ -44,6 +47,8 @@ const SOURCE_KEYS = Object.freeze([
   'jobs',
   'resources',
   'forums',
+  'learning_drip',
+  'learning_assessment',
 ]);
 
 function isSchemaMissing(error) {
@@ -153,14 +158,14 @@ async function loadTenantContext(db, tenantId, devices) {
     readTenantMobileNavigationRow(db, tenantId),
     db
       .from('mobile_push_preference')
-      .select('user_id, all_enabled, event_announcements, inbox, news, blogs, jobs, resources, forums')
+      .select('user_id, all_enabled, event_announcements, inbox, news, blogs, jobs, resources, forums, learning')
       .eq('tenant_id', tenantId)
       .in('user_id', userIds)
       .then((res) => {
         if (res.error && ['42703', 'PGRST204'].includes(res.error.code)) {
           return db
             .from('mobile_push_preference')
-            .select('user_id, all_enabled, event_announcements, inbox, news, blogs, jobs, resources')
+            .select('user_id, all_enabled, event_announcements, inbox, news, blogs, jobs, resources, forums')
             .eq('tenant_id', tenantId)
             .in('user_id', userIds);
         }
@@ -269,6 +274,15 @@ async function loadTenantContext(db, tenantId, devices) {
         jobs: canTopic('jobs', 'job_board', MOBILE_JOB_BOARD_FEATURE, false),
         resources: canTopic('resources', 'resources', MOBILE_RESOURCES_FEATURE, false),
         forums: canTopic('forums', 'member_groups', MOBILE_MEMBER_GROUPS_FEATURE, false),
+        learning: Boolean(
+          allEnabled
+          && (!pref || pref.learning !== false)
+          && isMobileDestinationEnabledInConfig(navConfig, 'learning')
+          && member
+          && hasMemberRole
+          && (!isResourceExcluded(exclusions, MOBILE_LEARNING_CATALOGUE_FEATURE)
+            || !isResourceExcluded(exclusions, MOBILE_LEARNING_MY_LEARNING_FEATURE)),
+        ),
       },
     };
   });
@@ -928,6 +942,143 @@ export async function runMobilePushWorker({
             }
           }
           await advanceCursor(db, tenantId, 'forums', nowIso);
+        }
+      }
+
+      // 7. Learning (LMS drip unlocks + marked assessments)
+      const learningDevices = ctx.devices.filter((d) => d.eligible.learning && d.member_id);
+      if (learningDevices.length > 0 && now() < deadline) {
+        const learningByMember = new Map();
+        for (const d of learningDevices) {
+          let list = learningByMember.get(d.member_id);
+          if (!list) {
+            list = [];
+            learningByMember.set(d.member_id, list);
+          }
+          list.push(d);
+        }
+        const learningMemberIds = [...learningByMember.keys()];
+
+        // 7a. Drip content unlocks
+        let dripSince = null;
+        try {
+          dripSince = await getOrInitCursor(db, tenantId, 'learning_drip', nowIso);
+        } catch (cursorErr) {
+          if (!['23514', '42P01', 'PGRST205'].includes(cursorErr?.code)) throw cursorErr;
+        }
+        if (dripSince && now() < deadline) {
+          const { data: drips } = await db
+            .from('lms_drip_notification_log')
+            .select('id, course_id, member_id, target_type, target_id, status, sent_at, created_at')
+            .eq('tenant_id', tenantId)
+            .eq('status', 'sent')
+            .in('member_id', learningMemberIds)
+            .gte('sent_at', dripSince)
+            .order('sent_at', { ascending: false })
+            .limit(MAX_ITEMS_PER_SOURCE);
+
+          if ((drips || []).length > 0) {
+            const courseIds = [...new Set(drips.map((r) => r.course_id).filter(Boolean))];
+            const lessonIds = [...new Set(drips.filter((r) => r.target_type === 'lesson').map((r) => r.target_id).filter(Boolean))];
+            const moduleIds = [...new Set(drips.filter((r) => r.target_type === 'module').map((r) => r.target_id).filter(Boolean))];
+            const [coursesRes, lessonsRes, modulesRes] = await Promise.all([
+              courseIds.length > 0
+                ? db.from('lms_course').select('id, title').eq('tenant_id', tenantId).in('id', courseIds)
+                : Promise.resolve({ data: [] }),
+              lessonIds.length > 0
+                ? db.from('lms_lesson').select('id, title').eq('tenant_id', tenantId).in('id', lessonIds)
+                : Promise.resolve({ data: [] }),
+              moduleIds.length > 0
+                ? db.from('lms_module').select('id, title').eq('tenant_id', tenantId).in('id', moduleIds)
+                : Promise.resolve({ data: [] }),
+            ]);
+            const courseTitles = new Map((coursesRes.data || []).map((c) => [c.id, c.title]));
+            const lessonTitles = new Map((lessonsRes.data || []).map((l) => [l.id, l.title]));
+            const moduleTitles = new Map((modulesRes.data || []).map((m) => [m.id, m.title]));
+
+            for (const drip of drips) {
+              if (now() >= deadline) break;
+              const targetTitle = drip.target_type === 'lesson'
+                ? (lessonTitles.get(drip.target_id) || 'New lesson unlocked')
+                : (moduleTitles.get(drip.target_id) || 'New module unlocked');
+              const payload = buildLearningPushPayload({
+                eventType: 'drip_unlock',
+                courseId: drip.course_id,
+                courseTitle: courseTitles.get(drip.course_id) || '',
+                lessonId: drip.target_type === 'lesson' ? drip.target_id : null,
+                moduleId: drip.target_type === 'module' ? drip.target_id : null,
+                targetTitle,
+              });
+              for (const device of learningByMember.get(drip.member_id) || []) {
+                if (now() >= deadline) break;
+                trackOutcome(await deliverPush({
+                  db, sender, tenantId, topic: 'learning', sourceId: `drip:${drip.id}`, device, payload, now,
+                }));
+              }
+            }
+          }
+          await advanceCursor(db, tenantId, 'learning_drip', nowIso);
+        }
+
+        // 7b. Marked / graded assessments
+        let assessSince = null;
+        try {
+          assessSince = await getOrInitCursor(db, tenantId, 'learning_assessment', nowIso);
+        } catch (cursorErr) {
+          if (!['23514', '42P01', 'PGRST205'].includes(cursorErr?.code)) throw cursorErr;
+        }
+        if (assessSince && now() < deadline) {
+          const { data: attempts } = await db
+            .from('lms_assessment_attempt')
+            .select('id, assessment_id, member_id, status, passed, score_percent, marked_at')
+            .eq('tenant_id', tenantId)
+            .in('member_id', learningMemberIds)
+            .gte('marked_at', assessSince)
+            .order('marked_at', { ascending: false })
+            .limit(MAX_ITEMS_PER_SOURCE);
+
+          const markedAttempts = (attempts || []).filter(
+            (a) => a.marked_at && ['graded', 'passed', 'failed'].includes(String(a.status || '').toLowerCase()),
+          );
+
+          if (markedAttempts.length > 0) {
+            const assessmentIds = [...new Set(markedAttempts.map((a) => a.assessment_id).filter(Boolean))];
+            const { data: assessments } = await db
+              .from('lms_assessment')
+              .select('id, course_id, lesson_id, title')
+              .eq('tenant_id', tenantId)
+              .in('id', assessmentIds);
+            const assessById = new Map((assessments || []).map((a) => [a.id, a]));
+            const courseIds = [...new Set((assessments || []).map((a) => a.course_id).filter(Boolean))];
+            const { data: courses } = courseIds.length > 0
+              ? await db.from('lms_course').select('id, title').eq('tenant_id', tenantId).in('id', courseIds)
+              : { data: [] };
+            const courseTitles = new Map((courses || []).map((c) => [c.id, c.title]));
+
+            for (const att of markedAttempts) {
+              if (now() >= deadline) break;
+              const assessment = assessById.get(att.assessment_id);
+              if (!assessment) continue;
+              const payload = buildLearningPushPayload({
+                eventType: 'assessment_marked',
+                courseId: assessment.course_id,
+                courseTitle: courseTitles.get(assessment.course_id) || '',
+                lessonId: assessment.lesson_id || null,
+                assessmentId: assessment.id,
+                attemptId: att.id,
+                targetTitle: assessment.title || 'Assessment marked',
+                passed: att.passed,
+                scorePercent: att.score_percent,
+              });
+              for (const device of learningByMember.get(att.member_id) || []) {
+                if (now() >= deadline) break;
+                trackOutcome(await deliverPush({
+                  db, sender, tenantId, topic: 'learning', sourceId: `assessment:${att.id}`, device, payload, now,
+                }));
+              }
+            }
+          }
+          await advanceCursor(db, tenantId, 'learning_assessment', nowIso);
         }
       }
     }

@@ -129,11 +129,23 @@ export const MOBILE_DESTINATIONS = Object.freeze([
     ]),
   }),
   Object.freeze({
+    key: 'learning',
+    defaultLabel: 'Learning',
+    defaultSection: 'member',
+    defaultEnabled: true,
+    defaultOrder: 11,
+    description: 'Browse the course catalogue, enrol in courses, watch lessons, complete assessments, and download certificates.',
+    roleManagementGates: Object.freeze([
+      Object.freeze({ key: 'learning.catalogue', label: 'Course Catalogue (Learning)' }),
+      Object.freeze({ key: 'learning.my-learning', label: 'My Learning (Learning)' }),
+    ]),
+  }),
+  Object.freeze({
     key: 'checkin_desk',
     defaultLabel: 'Check-In Desk',
     defaultSection: 'staff',
     defaultEnabled: true,
-    defaultOrder: 11,
+    defaultOrder: 12,
     description: 'Staff QR scanning, attendee check-in, analytics, and badge printing.',
     roleManagementGates: Object.freeze([
       Object.freeze({ key: 'events.mobile-checkin-desk', label: 'Mobile Check-In Desk (Events)' }),

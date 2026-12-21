@@ -240,3 +240,65 @@ export function buildForumPushPayload({
     ...(groupId ? { groupId: String(groupId) } : {}),
   };
 }
+
+/**
+ * LMS learning push payload (drip lesson/module unlocked, or assessment marked).
+ */
+export function buildLearningPushPayload({
+  eventType = 'drip_unlock',
+  courseId,
+  courseTitle = '',
+  lessonId = null,
+  moduleId = null,
+  assessmentId = null,
+  attemptId = null,
+  targetTitle = '',
+  passed = null,
+  scorePercent = null,
+}) {
+  const isAssessment = eventType === 'assessment_marked';
+  let title;
+  let subtitle;
+  let body;
+
+  if (isAssessment) {
+    title = targetTitle || 'Assessment marked';
+    subtitle = courseTitle ? `Learning · ${courseTitle}` : 'Learning';
+    const scorePart = scorePercent !== null && scorePercent !== undefined && Number.isFinite(Number(scorePercent))
+      ? ` (${Math.round(Number(scorePercent))}%)`
+      : '';
+    if (passed === true) {
+      body = `Your submission has been marked — you passed${scorePart}. Tap to view your feedback.`;
+    } else if (passed === false) {
+      body = `Your submission has been marked${scorePart}. Tap to review your feedback.`;
+    } else {
+      body = 'Your assessment has been marked. Tap to view your results and feedback.';
+    }
+  } else {
+    title = targetTitle || 'New content unlocked';
+    subtitle = courseTitle ? `Learning · ${courseTitle}` : 'Learning';
+    body = 'New course content is now available in your learning dashboard.';
+  }
+
+  const alert = buildAlert({
+    title,
+    subtitle,
+    body,
+    fallbackTitle: isAssessment ? 'Assessment marked' : 'New lesson unlocked',
+    fallbackBody: isAssessment
+      ? 'Your assessment has been marked.'
+      : 'New course content is now available.',
+  });
+
+  return {
+    aps: { alert, sound: 'default' },
+    kind: 'learning',
+    version: 1,
+    eventType: isAssessment ? 'assessment_marked' : 'drip_unlock',
+    courseId: String(courseId),
+    ...(lessonId ? { lessonId: String(lessonId) } : {}),
+    ...(moduleId ? { moduleId: String(moduleId) } : {}),
+    ...(assessmentId ? { assessmentId: String(assessmentId) } : {}),
+    ...(attemptId ? { attemptId: String(attemptId) } : {}),
+  };
+}

@@ -35,6 +35,9 @@ export const MOBILE_INBOX_FEATURE = 'communication.inbox';
 export const MOBILE_INBOX_DENIED = 'MOBILE_INBOX_ACCESS_FORBIDDEN';
 export const MOBILE_EVENTS_FEATURE = 'events.browse-events';
 export const MOBILE_EVENTS_DENIED = 'MOBILE_EVENTS_ACCESS_FORBIDDEN';
+export const MOBILE_LEARNING_CATALOGUE_FEATURE = 'learning.catalogue';
+export const MOBILE_LEARNING_MY_LEARNING_FEATURE = 'learning.my-learning';
+export const MOBILE_LEARNING_DENIED = 'MOBILE_LEARNING_ACCESS_FORBIDDEN';
 export { MOBILE_DESTINATION_DISABLED };
 
 export function mobileAccessHeaders(res) {
@@ -89,6 +92,7 @@ export async function loadMobileAccess(req, {
   let directoriesAllowed = false;
   let inboxAllowed = false;
   let eventsAllowed = false;
+  let learningAllowed = false;
   let conferenceAllowed = false;
   let announcementsAllowed = false;
   if (context.tenantUserId) {
@@ -105,6 +109,7 @@ export async function loadMobileAccess(req, {
     jobBoardAllowed = true;
     directoriesAllowed = true;
     eventsAllowed = true;
+    learningAllowed = true;
     if (context.memberId !== null && context.memberId !== undefined) {
       inboxAllowed = true;
     } else {
@@ -153,6 +158,8 @@ export async function loadMobileAccess(req, {
         jobBoardAllowed = !isResourceExcluded(exclusions, MOBILE_JOB_BOARD_FEATURE);
         inboxAllowed = !isResourceExcluded(exclusions, MOBILE_INBOX_FEATURE);
         eventsAllowed = !isResourceExcluded(exclusions, MOBILE_EVENTS_FEATURE);
+        learningAllowed = !isResourceExcluded(exclusions, MOBILE_LEARNING_CATALOGUE_FEATURE)
+          || !isResourceExcluded(exclusions, MOBILE_LEARNING_MY_LEARNING_FEATURE);
         const orgDirAllowed = !isResourceExcluded(exclusions, MOBILE_ORG_DIRECTORY_FEATURE);
         const memberDirAllowed = !isResourceExcluded(exclusions, MOBILE_MEMBER_DIRECTORY_FEATURE);
         if (orgDirAllowed || memberDirAllowed) {
@@ -203,6 +210,7 @@ export async function loadMobileAccess(req, {
       directories: directoriesAllowed,
       inbox: inboxAllowed,
       events: eventsAllowed,
+      learning: learningAllowed,
       checkin_desk: allowed,
     },
     readiness: {
@@ -217,6 +225,7 @@ export async function loadMobileAccess(req, {
       directories: true,
       inbox: true,
       events: true,
+      learning: true,
       checkin_desk: configured,
     },
   });
@@ -231,6 +240,7 @@ export async function loadMobileAccess(req, {
   const directoriesEnabled = isMobileDestinationEnabledInConfig(mergedConfig, 'directories');
   const inboxEnabled = isMobileDestinationEnabledInConfig(mergedConfig, 'inbox');
   const eventsEnabled = isMobileDestinationEnabledInConfig(mergedConfig, 'events');
+  const learningEnabled = isMobileDestinationEnabledInConfig(mergedConfig, 'learning');
 
   return {
     mobileAccessV1: true,
@@ -247,6 +257,7 @@ export async function loadMobileAccess(req, {
       directories: directoriesAllowed,
       inbox: inboxAllowed,
       events: eventsAllowed,
+      learning: learningAllowed,
     },
     destinations: {
       checkInDesk: allowed && checkinDeskEnabled,
@@ -260,6 +271,7 @@ export async function loadMobileAccess(req, {
       directories: directoriesAllowed && directoriesEnabled,
       inbox: inboxAllowed && inboxEnabled,
       events: eventsAllowed && eventsEnabled,
+      learning: learningAllowed && learningEnabled,
     },
     navigation,
     ...(!allowed ? { reason: configured ? 'permission_denied' : 'setup_required' } : {}),
