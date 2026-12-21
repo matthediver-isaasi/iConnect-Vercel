@@ -24,7 +24,7 @@ Members can now manage push notifications for **Forums** at two levels:
 ## Rollout Status
 
 - **Backend & unit tests:** Implemented and passing locally (`api/mobile/notifications/index.js`, `api/_lib/mobileNotificationsAccess.js`, `api/_lib/mobileNotificationsService.js`, `api/_lib/mobilePushPayloads.js`, `api/_lib/mobilePushWorker.js`, `api/_lib/mobileMemberGroupsService.js`).
-- **Database migration:** `supabase/migrations/202801150017_mobile_push_forum_threads.sql` is ready for owner-approved installation on shared DEST (`lvmzliemqnieeoruhkik`). Until installed, `GET /api/mobile/notifications?action=capabilities` returns `forumThreadPreferencesV1: false` and forum thread list/detail responses gracefully return `pushMuted: false, pushPreference: "default"`.
+- **Database migration:** **Installed on shared DEST (`lvmzliemqnieeoruhkik`) on 2026-12-21 as managed version `20261221105035` (`mobile_push_forum_threads`).** `mobile_push_preference.forums`, expanded `mobile_push_cursor`/`mobile_push_delivery` CHECK constraints, and private RLS table `public.mobile_push_forum_thread_preference` are live with PostgREST schema reloaded. Backend deployment is required to expose the new `/api/mobile/notifications` actions and start forum push dispatch.
 
 ---
 
