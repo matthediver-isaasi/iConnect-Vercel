@@ -144,13 +144,30 @@ export function validateAccountingRequestResult(row, kind, record) {
     };
     actualFields = { ...actualFields, Date: calendarDate(record.Date), DueDate: calendarDate(record.DueDate) };
   }
+  // Xero silently strips unconfigured Tracking options to [] while still creating
+  // the invoice. Do not treat a stripped empty Tracking array as a financial
+  // mismatch (a mismatched non-empty Tracking value still fails validation).
+  let expectedFields = e.expected.fields;
+  if (xero && !payment && Array.isArray(expectedFields.LineItems) && Array.isArray(actualFields?.LineItems)
+      && expectedFields.LineItems.length === actualFields.LineItems.length) {
+    const stripped = expectedFields.LineItems.map((expLine, idx) => {
+      const actLine = actualFields.LineItems[idx];
+      if (Array.isArray(expLine?.Tracking) && expLine.Tracking.length > 0
+          && Array.isArray(actLine?.Tracking) && actLine.Tracking.length === 0) {
+        const { Tracking: _ignored, ...rest } = expLine;
+        return rest;
+      }
+      return expLine;
+    });
+    expectedFields = { ...expectedFields, LineItems: stripped };
+  }
   // An explicitly cleaned legacy invoice is still authoritative only by its
   // already persisted successful ID. Never use a plain PO to discover/adopt it.
   const cleanedLegacy = xero && !payment && !e.markerField && row.invoice_status === 'done'
     && row.invoice_result?.id === id && record.Reference === String(e.payload.Reference || '').split('\n').filter(line => line !== e.marker).join('\n');
   if (!nonempty(id) || (!hasMarker(record, e) && !cleanedLegacy)
       || contact !== e.expected.contactId || currency !== e.expected.currency
-      || minor(amount) !== e.expected.totalMinor || !subset(actualFields, e.expected.fields)
+      || minor(amount) !== e.expected.totalMinor || !subset(actualFields, expectedFields)
       || record?.HasErrors || record?.ValidationErrors?.length
       || ['VOIDED', 'DELETED'].includes(record?.Status)) {
     fail('PROVIDER_RESULT_MISMATCH', { permanent: true });

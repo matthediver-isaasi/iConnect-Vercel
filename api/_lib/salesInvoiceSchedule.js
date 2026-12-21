@@ -74,8 +74,10 @@ export function scheduleInvoiceLines(snapshot) {
       throw failure('ACCOUNTING_GROUP_TOTAL_MISMATCH', 'Frozen group totals do not reconcile', 422);
     }
   }
+  const AUTO_COPY_CODE = /^COPY-[0-9A-F]{16,}$/i;
   return entries.map((line, index) => {
-    const code = normalizeMembershipProjectCode(line.internalCode);
+    const rawCode = normalizeMembershipProjectCode(line.internalCode);
+    const code = rawCode && !AUTO_COPY_CODE.test(rawCode) ? rawCode : null;
     return {
       description: line.description ?? line.name ?? snapshot.name, quantity: '1', quoted_unit_price_minor: line.netMinor,
       discount_bps: 0, tax_rate_bps: line.taxRateBps, net_minor: line.netMinor,

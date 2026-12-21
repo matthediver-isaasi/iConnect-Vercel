@@ -420,10 +420,12 @@ export async function buildInvoice(db, tenantId, sale, version, lines, providerN
     const salesSettings = await getSalesSettings(db, tenantId);
     includeProjectCode = salesSettings.showInternalCode === true;
   }
+  const AUTO_COPY_CODE = /^COPY-[0-9A-F]{16,}$/i;
   const resolveLineProjectCode = (line) => {
     if (!includeProjectCode) return null;
     if (line.catalogue_kind && line.catalogue_kind !== 'product' && line.catalogue_kind !== 'bundle') return null;
-    return normalizeMembershipProjectCode(line.catalogue_snapshot?.code);
+    const code = normalizeMembershipProjectCode(line.catalogue_snapshot?.code);
+    return code && !AUTO_COPY_CODE.test(code) ? code : null;
   };
   const { issueDate, dueDate } = resolveSalesInvoiceDates(version);
   let purchaseOrderReference = typeof version.purchase_order_reference === 'string'

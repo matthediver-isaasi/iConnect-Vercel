@@ -817,11 +817,29 @@ test('Xero sales invoices attach catalogue Internal code as Projects tracking wh
   };
   const queueRow = { provider: 'xero', source_type: 'sales_commercial_sale', snapshot: { invoice: { envelope } } };
   assert.equal(validateAccountingRequestResult(queueRow, 'invoice', xeroReadback).id, 'inv-tracked');
+  // Xero silently drops unconfigured Tracking options to [] while still creating the invoice
+  const xeroDroppedTracking = {
+    ...xeroReadback,
+    LineItems: xeroReadback.LineItems.map(item => ({ ...item, Tracking: [] })),
+  };
+  assert.equal(validateAccountingRequestResult(queueRow, 'invoice', xeroDroppedTracking).id, 'inv-tracked');
   assert.throws(() => validateAccountingRequestResult(queueRow, 'invoice', {
     ...xeroReadback,
     LineItems: xeroReadback.LineItems.map((item, idx) => idx === 0
       ? { ...item, Tracking: [{ Name: 'Projects', Option: 'WRONG-CODE' }] } : item),
   }), /PROVIDER_RESULT_MISMATCH/);
+
+  // Auto-generated duplicate COPY-* internal codes are omitted from Xero Projects tracking
+  const copyLines = [
+    {
+      catalogue_kind: 'bundle', description: 'Copied bundle', quantity: '1',
+      quoted_unit_price_minor: 100, discount_bps: 0, tax_rate_bps: 0, net_minor: 100, tax_minor: 0, gross_minor: 100,
+      catalogue_snapshot: { code: 'COPY-12ED0DF36DC342999CC0D74E2991BB5A', tax_code: { provider: 'xero', id: 'NONE', rateBps: 0 } },
+    },
+  ];
+  const copyVersion = { currency: 'GBP', net_minor: 100, tax_minor: 0, gross_minor: 100 };
+  const xeroCopy = await buildInvoice(dbWithSettings(true), 'tenant', {}, copyVersion, copyLines, 'xero', 'contact');
+  assert.equal('projectCode' in xeroCopy.lines[0], false);
 
   // Xero with show_internal_code disabled
   const xeroDisabled = await buildInvoice(dbWithSettings(false), 'tenant', {}, version, makeLines('xero'), 'xero', 'contact');
