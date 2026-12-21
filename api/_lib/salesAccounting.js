@@ -330,13 +330,8 @@ async function resolveCustomer(db, provider, tenantId, actor, customer, command)
   }
 }
 
-const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
-
 export function resolveSalesInvoiceDates(version, now = new Date()) {
-  const rawIssue = version?.issue_date ? String(version.issue_date).slice(0, 10) : '';
-  const issueDate = ISO_DATE.test(rawIssue) && Number.isFinite(Date.parse(`${rawIssue}T00:00:00Z`))
-    ? rawIssue
-    : now.toISOString().slice(0, 10);
+  const issueDate = now.toISOString().slice(0, 10);
   const terms = String(version?.payment_terms || '').trim();
   let days = 30;
   if (/\b(due\s+on\s+receipt|on\s+receipt|upon\s+receipt|immediate)\b/i.test(terms)) {

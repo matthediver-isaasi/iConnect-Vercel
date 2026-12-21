@@ -712,27 +712,27 @@ test('both provider creates use provider-supported idempotency and fields', asyn
   assert.match(xero, /Invoices\?unitdp=4/);
 });
 
-test('whole-sale invoice date resolution populates Xero Date and DueDate from quote version', async () => {
+test('whole-sale invoice date resolution raises Xero Date on today with DueDate from payment terms', async () => {
   const { resolveSalesInvoiceDates } = await import('./salesAccounting.js');
   const now = new Date('2026-12-14T08:00:00Z');
-  assert.deepEqual(resolveSalesInvoiceDates({ issue_date: '2026-12-01', payment_terms: '30 days' }, now), {
-    issueDate: '2026-12-01', dueDate: '2026-12-31',
+  assert.deepEqual(resolveSalesInvoiceDates({ issue_date: '2026-11-25', payment_terms: '30 days' }, now), {
+    issueDate: '2026-12-14', dueDate: '2027-01-13',
   });
-  assert.deepEqual(resolveSalesInvoiceDates({ issue_date: '2026-12-01', payment_terms: 'Net 14' }, now), {
-    issueDate: '2026-12-01', dueDate: '2026-12-15',
+  assert.deepEqual(resolveSalesInvoiceDates({ issue_date: '2026-11-25', payment_terms: 'Net 14' }, now), {
+    issueDate: '2026-12-14', dueDate: '2026-12-28',
   });
-  assert.deepEqual(resolveSalesInvoiceDates({ issue_date: '2026-12-01', payment_terms: 'Due on receipt' }, now), {
-    issueDate: '2026-12-01', dueDate: '2026-12-01',
+  assert.deepEqual(resolveSalesInvoiceDates({ issue_date: '2026-11-25', payment_terms: 'Due on receipt' }, now), {
+    issueDate: '2026-12-14', dueDate: '2026-12-14',
   });
   assert.deepEqual(resolveSalesInvoiceDates({ issue_date: null, payment_terms: null }, now), {
     issueDate: '2026-12-14', dueDate: '2027-01-13',
   });
   const xeroPayload = buildXeroSalesInvoicePayload({
-    customerId: 'contact', currency: 'GBP', ...resolveSalesInvoiceDates({ issue_date: '2026-12-01', payment_terms: '30 days' }, now),
+    customerId: 'contact', currency: 'GBP', ...resolveSalesInvoiceDates({ issue_date: '2026-11-25', payment_terms: '30 days' }, now),
     lines: [{ description: 'Unpacked Sponsor', quantity: '1', unitPriceMinor: 275000, netMinor: 275000, taxMinor: 55000, grossMinor: 330000, discountBps: 0, accountCode: '4200', taxCode: 'OUTPUT2' }],
   });
-  assert.equal(xeroPayload.Invoices[0].Date, '2026-12-01');
-  assert.equal(xeroPayload.Invoices[0].DueDate, '2026-12-31');
+  assert.equal(xeroPayload.Invoices[0].Date, '2026-12-14');
+  assert.equal(xeroPayload.Invoices[0].DueDate, '2027-01-13');
 });
 
 test('Xero sales invoices attach catalogue Internal code as Projects tracking when enabled and omit for free-text, disabled setting, or QBO', async () => {
