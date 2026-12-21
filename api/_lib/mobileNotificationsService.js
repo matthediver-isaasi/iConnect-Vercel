@@ -35,6 +35,10 @@ function isMissingTable(error) {
   return Boolean(error && ['42P01', 'PGRST205'].includes(error.code));
 }
 
+function sessionIdOf(session) {
+  return session?.id || session?.sid || '';
+}
+
 function viewerScope(viewer) {
   return {
     tenantId: viewer.tenantId,
@@ -210,7 +214,7 @@ export async function getMobileNotificationPreferences(db, env, viewer, { instal
   let deviceRegistered = false;
   let deviceRevision = null;
   if (cleanInstallId) {
-    const sessionHash = hashSessionId(viewer.session.sid);
+    const sessionHash = hashSessionId(sessionIdOf(viewer.session));
     const { data: dev, error: devErr } = await db
       .from('mobile_push_device')
       .select('active, revision, tenant_id, user_id, session_hash')
@@ -356,13 +360,14 @@ export async function updateMobileNotificationPreferences(db, viewer, input) {
 }
 
 async function bestEffortSyncEventAnnouncementDevice(db, config, viewer, action, params) {
-  if (!viewer.email) return;
+  const sid = sessionIdOf(viewer.session);
+  if (!viewer.email || !sid || viewer.session?.data?.authMethod !== 'bearer') return;
   try {
     const identity = {
       scope: { tenantId: viewer.tenantId, userId: viewer.userId },
       memberId: viewer.memberId || null,
       email: viewer.email,
-      sessionHash: hashSessionId(viewer.session.sid),
+      sessionHash: hashSessionId(sid),
     };
     await announcementRpc(db, action, identity, {
       appEnvironment: config.environment,
@@ -423,7 +428,7 @@ export async function registerMobilePushDevice(db, env, viewer, input) {
   }
 
   const normalizedToken = input.devicePushToken.toLowerCase();
-  const sessionHash = hashSessionId(viewer.session.sid);
+  const sessionHash = hashSessionId(sessionIdOf(viewer.session));
 
   const { data: existing, error: readErr } = await db
     .from('mobile_push_device')
@@ -557,7 +562,7 @@ export async function unregisterMobilePushDevice(db, env, viewer, input) {
     );
   }
 
-  const sessionHash = hashSessionId(viewer.session.sid);
+  const sessionHash = hashSessionId(sessionIdOf(viewer.session));
   const { data: existing, error: readErr } = await db
     .from('mobile_push_device')
     .select('id, revision, tenant_id, user_id, session_hash, active')

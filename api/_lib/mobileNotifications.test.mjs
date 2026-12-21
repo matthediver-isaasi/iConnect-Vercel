@@ -52,7 +52,7 @@ function makeViewer(overrides = {}) {
     isPrivileged: false,
     isTenantUser: false,
     session: {
-      sid: 'sid-mobile-1',
+      id: 'sid-mobile-1',
       data: { authMethod: 'bearer', tenantId: T, memberId: M1 },
     },
     availableTopics: {
