@@ -17,7 +17,7 @@ This document specifies the complete backend contract for bringing the **LMS Lea
 ## Rollout Status
 
 - **Core LMS schema:** All 21 `lms_*` / `video_*` tables are **already live** on shared DEST (`lvmzliemqnieeoruhkik`). **No migration is required for the core learner experience.**
-- **Learning Push Notifications migration:** `supabase/migrations/202801150018_mobile_push_learning.sql` adds `mobile_push_preference.learning`, expands `mobile_push_cursor` (`learning_drip`, `learning_assessment`), and expands `mobile_push_delivery` (`learning`). Ready for owner-approved installation on DEST.
+- **Learning Push Notifications migration:** `supabase/migrations/202801150018_mobile_push_learning.sql` is **already live** on shared DEST (`lvmzliemqnieeoruhkik`, installed 2026-12-21 as managed `20261221120432` / `mobile_push_learning`), adding `mobile_push_preference.learning`, expanding `mobile_push_cursor` (`learning_drip`, `learning_assessment`), and expanding `mobile_push_delivery` (`learning`).
 - **Backend deployment:** Deploying the backend exposes `/api/mobile/learning`, registers `"learning"` in `/api/auth/mobile-access` (`permissions.learning`, `destinations.learning`, `navigation`), and adds the `"learning"` topic to `/api/mobile/notifications` and `/api/cron/mobile-push-notifications`.
 
 ---
