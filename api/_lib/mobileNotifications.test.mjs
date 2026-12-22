@@ -462,7 +462,7 @@ test('runMobilePushWorker initializes cursors without historical spam, delivers 
     ],
     // Historical news post before t0
     news_post: [
-      { id: 'old-news', tenant_id: T, title: 'Old News', slug: 'old-news', summary: 'Old', status: 'published', published_date: '2026-12-18T10:00:00.000Z', created_date: '2026-12-18T10:00:00.000Z', subcategories: [] },
+      { id: 'old-news', tenant_id: T, title: 'Old News', slug: 'old-news', summary: 'Old', status: 'published', published_date: '2026-12-18T10:00:00.000Z', subcategories: [] },
     ],
   });
 
@@ -488,11 +488,11 @@ test('runMobilePushWorker initializes cursors without historical spam, delivers 
   });
   db.store.news_post.push({
     id: 'new-news', tenant_id: T, title: 'Breaking Update', slug: 'breaking-update',
-    summary: 'Important sector news.', status: 'published', published_date: newTime, created_date: newTime, subcategories: ['Imaging'],
+    summary: 'Important sector news.', status: 'published', published_date: newTime, subcategories: ['Imaging'],
   });
   db.store.blog_post.push({
     id: 'new-blog', tenant_id: T, title: 'Deep Dive Blog', slug: 'deep-dive',
-    summary: 'Insights from our members.', status: 'published', published_date: newTime, created_date: newTime, subcategories: [],
+    summary: 'Insights from our members.', status: 'published', published_date: newTime, subcategories: [],
   });
   db.store.job_posting.push({
     id: 'new-job', tenant_id: T, title: 'Lead Physicist', company_name: 'City Hospital',
@@ -501,8 +501,8 @@ test('runMobilePushWorker initializes cursors without historical spam, delivers 
   });
   // Two resources: one matches M1's 'Imaging' interest, one is 'Billing' (does NOT match M1)
   db.store.resource.push(
-    { id: 'res-match', tenant_id: T, title: 'Imaging Protocol v2', description: 'Updated imaging guide.', subcategories: ['Imaging'], resource_type: 'pdf', release_date: newTime, created_date: newTime, is_public: true, status: 'active' },
-    { id: 'res-nomatch', tenant_id: T, title: 'Billing FAQ', description: 'Billing guide.', subcategories: ['Billing'], resource_type: 'pdf', release_date: newTime, created_date: newTime, is_public: true, status: 'active' },
+    { id: 'res-match', tenant_id: T, title: 'Imaging Protocol v2', description: 'Updated imaging guide.', subcategories: ['Imaging'], resource_type: 'pdf', release_date: newTime, is_public: true, status: 'active' },
+    { id: 'res-nomatch', tenant_id: T, title: 'Billing FAQ', description: 'Billing guide.', subcategories: ['Billing'], resource_type: 'pdf', release_date: newTime, is_public: true, status: 'active' },
   );
 
   // Tick 2 (t1): delivers new items

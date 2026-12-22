@@ -556,47 +556,51 @@ export async function runMobilePushWorker({
       if (newsDevices.length > 0 && now() < deadline) {
         const newsSince = await getOrInitCursor(db, tenantId, 'news', nowIso);
         if (newsSince) {
-          const { data: posts } = await db
+          const { data: posts, error: newsError } = await db
             .from('news_post')
-            .select('id, title, slug, summary, content, subcategories, status, published_date, created_date')
+            .select('id, title, slug, summary, content, subcategories, status, published_date')
             .eq('tenant_id', tenantId)
             .eq('status', 'published')
-            .or(`published_date.gte.${newsSince},created_date.gte.${newsSince}`)
+            .gte('published_date', newsSince)
             .order('published_date', { ascending: false, nullsFirst: false })
             .limit(MAX_ITEMS_PER_SOURCE);
 
-          const livePosts = (posts || []).filter((p) => {
-            if (!p.published_date) return true;
-            const ts = Date.parse(p.published_date);
-            return Number.isFinite(ts) && ts <= nowDate.getTime();
-          });
+          if (newsError) {
+            console.error('[mobile-push] news_post query failed:', newsError.message || newsError);
+          } else {
+            const livePosts = (posts || []).filter((p) => {
+              if (!p.published_date) return true;
+              const ts = Date.parse(p.published_date);
+              return Number.isFinite(ts) && ts <= nowDate.getTime();
+            });
 
-          for (const post of livePosts) {
-            if (now() >= deadline) break;
-            for (const device of newsDevices) {
+            for (const post of livePosts) {
               if (now() >= deadline) break;
-              const hidden = computeHiddenSubcategories(ctx.categories.news, {
-                roleId: device.roleId,
-                isGuest: false,
-                isPrivileged: device.isPrivileged,
-              });
-              if (isResourceHiddenByCategories(post.subcategories, hidden)) continue;
-              const visibleSubs = (Array.isArray(post.subcategories) ? post.subcategories : [])
-                .filter((s) => typeof s === 'string' && s.trim() && !hidden.has(s));
-              const payload = buildNewsPushPayload({
-                postId: post.id,
-                slug: post.slug,
-                title: post.title,
-                summary: post.summary,
-                content: post.content,
-                subcategory: visibleSubs[0] || '',
-              });
-              trackOutcome(await deliverPush({
-                db, sender, tenantId, topic: 'news', sourceId: post.id, device, payload, now,
-              }));
+              for (const device of newsDevices) {
+                if (now() >= deadline) break;
+                const hidden = computeHiddenSubcategories(ctx.categories.news, {
+                  roleId: device.roleId,
+                  isGuest: false,
+                  isPrivileged: device.isPrivileged,
+                });
+                if (isResourceHiddenByCategories(post.subcategories, hidden)) continue;
+                const visibleSubs = (Array.isArray(post.subcategories) ? post.subcategories : [])
+                  .filter((s) => typeof s === 'string' && s.trim() && !hidden.has(s));
+                const payload = buildNewsPushPayload({
+                  postId: post.id,
+                  slug: post.slug,
+                  title: post.title,
+                  summary: post.summary,
+                  content: post.content,
+                  subcategory: visibleSubs[0] || '',
+                });
+                trackOutcome(await deliverPush({
+                  db, sender, tenantId, topic: 'news', sourceId: post.id, device, payload, now,
+                }));
+              }
             }
+            await advanceCursor(db, tenantId, 'news', nowIso);
           }
-          await advanceCursor(db, tenantId, 'news', nowIso);
         }
       }
 
@@ -605,41 +609,45 @@ export async function runMobilePushWorker({
       if (blogDevices.length > 0 && now() < deadline) {
         const blogSince = await getOrInitCursor(db, tenantId, 'blogs', nowIso);
         if (blogSince) {
-          const { data: posts } = await db
+          const { data: posts, error: blogError } = await db
             .from('blog_post')
-            .select('id, title, slug, summary, content, subcategories, status, published_date, created_date')
+            .select('id, title, slug, summary, content, subcategories, status, published_date')
             .eq('tenant_id', tenantId)
             .eq('status', 'published')
-            .or(`published_date.gte.${blogSince},created_date.gte.${blogSince}`)
+            .gte('published_date', blogSince)
             .order('published_date', { ascending: false, nullsFirst: false })
             .limit(MAX_ITEMS_PER_SOURCE);
 
-          const livePosts = (posts || []).filter((p) => isArticlePublished(p, nowDate));
+          if (blogError) {
+            console.error('[mobile-push] blog_post query failed:', blogError.message || blogError);
+          } else {
+            const livePosts = (posts || []).filter((p) => isArticlePublished(p, nowDate));
 
-          for (const post of livePosts) {
-            if (now() >= deadline) break;
-            for (const device of blogDevices) {
+            for (const post of livePosts) {
               if (now() >= deadline) break;
-              const hidden = computeHiddenSubcategories(ctx.categories.blogs, {
-                roleId: device.roleId,
-                isGuest: false,
-                isPrivileged: device.isPrivileged,
-              });
-              if (isResourceHiddenByCategories(post.subcategories, hidden)) continue;
-              const payload = buildBlogPushPayload({
-                postId: post.id,
-                slug: post.slug,
-                title: post.title,
-                summary: post.summary,
-                content: post.content,
-                displayName: ctx.articleDisplayName,
-              });
-              trackOutcome(await deliverPush({
-                db, sender, tenantId, topic: 'blogs', sourceId: post.id, device, payload, now,
-              }));
+              for (const device of blogDevices) {
+                if (now() >= deadline) break;
+                const hidden = computeHiddenSubcategories(ctx.categories.blogs, {
+                  roleId: device.roleId,
+                  isGuest: false,
+                  isPrivileged: device.isPrivileged,
+                });
+                if (isResourceHiddenByCategories(post.subcategories, hidden)) continue;
+                const payload = buildBlogPushPayload({
+                  postId: post.id,
+                  slug: post.slug,
+                  title: post.title,
+                  summary: post.summary,
+                  content: post.content,
+                  displayName: ctx.articleDisplayName,
+                });
+                trackOutcome(await deliverPush({
+                  db, sender, tenantId, topic: 'blogs', sourceId: post.id, device, payload, now,
+                }));
+              }
             }
+            await advanceCursor(db, tenantId, 'blogs', nowIso);
           }
-          await advanceCursor(db, tenantId, 'blogs', nowIso);
         }
       }
 
@@ -686,55 +694,59 @@ export async function runMobilePushWorker({
       if (resourceDevices.length > 0 && now() < deadline) {
         const resSince = await getOrInitCursor(db, tenantId, 'resources', nowIso);
         if (resSince) {
-          const { data: resources } = await db
+          const { data: resources, error: resError } = await db
             .from('resource')
-            .select('id, title, description, subcategories, resource_type, release_date, created_date, is_public, allowed_role_ids, status, linked_events, member_group_id')
+            .select('id, title, description, subcategories, resource_type, release_date, is_public, allowed_role_ids, status, linked_events, member_group_id')
             .eq('tenant_id', tenantId)
             .eq('status', 'active')
-            .or(`release_date.gte.${resSince},created_date.gte.${resSince}`)
+            .gte('release_date', resSince)
             .order('release_date', { ascending: false, nullsFirst: false })
             .limit(MAX_ITEMS_PER_SOURCE);
 
-          const liveResources = (resources || []).filter((r) => isResourceReleased(r, nowDate));
+          if (resError) {
+            console.error('[mobile-push] resource query failed:', resError.message || resError);
+          } else {
+            const liveResources = (resources || []).filter((r) => isResourceReleased(r, nowDate));
 
-          for (const resource of liveResources) {
-            if (now() >= deadline) break;
-            for (const device of resourceDevices) {
+            for (const resource of liveResources) {
               if (now() >= deadline) break;
-              // Skip private group-scoped or event-locked resources for non-privileged viewers.
-              if (!device.isPrivileged) {
-                if (resource.member_group_id) continue;
-                if (Array.isArray(resource.linked_events) && resource.linked_events.length > 0) continue;
-                if (!resource.is_public) {
-                  const allowedRoles = Array.isArray(resource.allowed_role_ids) ? resource.allowed_role_ids : [];
-                  if (allowedRoles.length > 0 && (!device.roleId || !allowedRoles.includes(device.roleId))) {
-                    continue;
+              for (const device of resourceDevices) {
+                if (now() >= deadline) break;
+                // Skip private group-scoped or event-locked resources for non-privileged viewers.
+                if (!device.isPrivileged) {
+                  if (resource.member_group_id) continue;
+                  if (Array.isArray(resource.linked_events) && resource.linked_events.length > 0) continue;
+                  if (!resource.is_public) {
+                    const allowedRoles = Array.isArray(resource.allowed_role_ids) ? resource.allowed_role_ids : [];
+                    if (allowedRoles.length > 0 && (!device.roleId || !allowedRoles.includes(device.roleId))) {
+                      continue;
+                    }
                   }
                 }
+                const hidden = computeHiddenSubcategories(ctx.categories.resources, {
+                  roleId: device.roleId,
+                  isGuest: false,
+                  isPrivileged: device.isPrivileged,
+                });
+                if (isResourceHiddenByCategories(resource.subcategories, hidden)) continue;
+
+                const matchedCategory = matchResourceToMemberInterests(resource, device.interests, hidden);
+                if (!matchedCategory) continue;
+
+                const payload = buildResourcePushPayload({
+                  resourceId: resource.id,
+                  title: resource.title,
+                  description: resource.description,
+                  matchedCategory,
+                  resourceType: resource.resource_type,
+                });
+                trackOutcome(await deliverPush({
+                  db, sender, tenantId, topic: 'resources', sourceId: resource.id, device, payload, now,
+                }));
               }
-              const hidden = computeHiddenSubcategories(ctx.categories.resources, {
-                roleId: device.roleId,
-                isGuest: false,
-                isPrivileged: device.isPrivileged,
-              });
-              if (isResourceHiddenByCategories(resource.subcategories, hidden)) continue;
-
-              const matchedCategory = matchResourceToMemberInterests(resource, device.interests, hidden);
-              if (!matchedCategory) continue;
-
-              const payload = buildResourcePushPayload({
-                resourceId: resource.id,
-                title: resource.title,
-                description: resource.description,
-                matchedCategory,
-                resourceType: resource.resource_type,
-              });
-              trackOutcome(await deliverPush({
-                db, sender, tenantId, topic: 'resources', sourceId: resource.id, device, payload, now,
-              }));
             }
+            await advanceCursor(db, tenantId, 'resources', nowIso);
           }
-          await advanceCursor(db, tenantId, 'resources', nowIso);
         }
       }
 
