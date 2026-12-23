@@ -29,7 +29,7 @@ test('lifecycle routes deny anonymous, non-admin and mismatched tenant without p
   ]) {
     for (const action of ['archive', 'restore', 'delete']) {
       let calls = 0;
-      const handler = await route('./[id].js', {
+      const handler = await route('../_routes/email-campaigns/[id].js', {
         getTenantContext: async () => context, hasAdminAccess: async ctx => !!ctx.tenantUserId,
         campaignLifecycle: async () => { calls++; }, deleteCampaign: async () => { calls++; },
         supabase: {},
@@ -45,7 +45,7 @@ test('lifecycle routes deny anonymous, non-admin and mismatched tenant without p
 test('authorized archive and restore use session tenant and return conflicts truthfully', async () => {
   for (const action of ['archive', 'restore']) {
     let args;
-    const handler = await route('./[id].js', {
+    const handler = await route('../_routes/email-campaigns/[id].js', {
       getTenantContext: async () => admin, hasAdminAccess: async () => true,
       supabase: {},
       campaignLifecycle: async (...values) => { args = values; return { success: false, statusCode: 409, error: 'Stop and reconcile delivery first.' }; },
@@ -61,7 +61,7 @@ test('authorized archive and restore use session tenant and return conflicts tru
 test('permanent delete returns protected/not-found/schema failures, not success', async () => {
   for (const statusCode of [404, 409, 503]) {
     let args;
-    const handler = await route('./[id].js', {
+    const handler = await route('../_routes/email-campaigns/[id].js', {
       getTenantContext: async () => admin, hasAdminAccess: async () => true,
       deleteCampaign: async (...values) => { args = values; return { success: false, statusCode, error: 'No changes made' }; },
     });
@@ -86,7 +86,7 @@ test('removal discovery requires tenant admin and uses session scope; database e
   for (const [context,isAdmin,expected] of [[admin,true,200],[admin,false,403],
     [{...admin,isAuthenticated:false},true,401],[{...admin,tenantMismatch:true},true,403]]) {
     const calls=[];
-    const handler=await route('./[id].js',{
+    const handler=await route('../_routes/email-campaigns/[id].js',{
       getTenantContext:async()=>context,hasAdminAccess:async()=>isAdmin,
       campaignLifecycleError,
       supabase:{rpc:async(...args)=>{calls.push(args);return {data:{archiveAllowed:true,deleteAllowed:true,queued:1,processing:0}}}},
@@ -97,7 +97,7 @@ test('removal discovery requires tenant admin and uses session scope; database e
     assert.deepEqual(calls,expected===200?[['campaign_removal_eligibility',{p_campaign:'campaign',p_tenant:'tenant-a'}]]:[]);
   }
   for(const error of [{code:'PGRST202'},{code:'P0002'},{code:'XX000'}]) {
-    const handler=await route('./[id].js',{
+    const handler=await route('../_routes/email-campaigns/[id].js',{
       getTenantContext:async()=>admin,hasAdminAccess:async()=>true,campaignLifecycleError,
       supabase:{rpc:async()=>({error})},
     });
@@ -122,7 +122,7 @@ test('missing migration fails closed; protected FKs provide Archive guidance', a
 test('summary is session-tenant-wide and independent of list filter, limit and status', async () => {
   let seen;
   const totals = { totalSent: 20, totalOpened: 5, avgOpenRate: 25 };
-  const handler = await route('./index.js', {
+  const handler = await route('../_routes/email-campaigns/index.js', {
     getTenantContext: async () => admin, hasAdminAccess: async () => true, supabase: {},
     campaignSummary: async (...args) => { seen = args; return { success: true, summary: totals }; },
     getCampaigns: async () => { throw new Error('Summary must not use filtered list'); },
@@ -135,7 +135,7 @@ test('summary is session-tenant-wide and independent of list filter, limit and s
 
 test('list supports explicit archive views and rejects malformed filters/limits', async () => {
   let seen;
-  const handler = await route('./index.js', {
+  const handler = await route('../_routes/email-campaigns/index.js', {
     getTenantContext: async () => admin, hasAdminAccess: async () => true,
     getCampaigns: async (...args) => { seen = args; return { success: true, campaigns: [] }; },
   });

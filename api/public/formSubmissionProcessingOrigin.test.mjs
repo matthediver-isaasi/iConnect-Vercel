@@ -2,9 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 
-const source = await readFile(new URL('./form-submission.js', import.meta.url), 'utf8');
+const source = await readFile(new URL('../_routes/public/form-submission.js', import.meta.url), 'utf8');
 const payloadSource = await readFile(new URL('../_lib/publicFormProcessingPayload.js', import.meta.url), 'utf8');
-const processorSource = await readFile(new URL('../forms/process-application.js', import.meta.url), 'utf8');
+const processorSource = await readFile(new URL('../_routes/forms/process-application.js', import.meta.url), 'utf8');
 
 test('no-action submissions do not require an internal processing origin', () => {
   const actionGate = source.indexOf('if ((hasEntityPipelines || hasCurrentSetProcessing) && !surveyIsAnonymous)');

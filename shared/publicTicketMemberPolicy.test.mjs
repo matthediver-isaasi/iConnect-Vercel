@@ -29,7 +29,7 @@ for (const visibility of ['public_only', 'members_and_public']) {
   test(`${visibility}: public API to selected ticket to free checkout retains contact policy`, () => {
     const saved = { id: 'ticket', price: 0, visibility_mode: visibility,
       create_member_records: true, new_member_role_id: 'contact-role' };
-    for (const path of ['api/public/event.js', 'api/public/events.js']) {
+    for (const path of ['api/_routes/public/event.js', 'api/_routes/public/events.js']) {
       const publicTicket = projection(path)(saved, visibility, publicTicketMemberPolicy, ticketMemberPolicy);
       const selected = projection('client/src/pages/EventDetails.jsx')(
         publicTicket, visibility, publicTicketMemberPolicy, ticketMemberPolicy);
@@ -51,7 +51,7 @@ test('private and disabled ticket policies never expose a provisioning role', ()
 });
 
 test('complex event reads and projects both checkout policy fields', () => {
-  const source = readFileSync('api/public/complex-event.js', 'utf8');
+  const source = readFileSync('api/_routes/public/complex-event.js', 'utf8');
   assert.match(source, /\.select\('[^']*create_member_records, new_member_role_id, auto_create_guest_accounts[^']*'\)/);
   assert.match(source, /\.\.\.publicTicketMemberPolicy\(tc\)/);
 });

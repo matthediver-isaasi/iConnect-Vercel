@@ -7,7 +7,7 @@ import { complexEventInvoiceLines } from './eventInvoiceProducer.js';
 import { refundBookingVoucherCredit } from './voucherCreditService.js';
 
 test('complex checkout maps account/invoice/PO to liabilities, not nonexistent stored credit', () => {
-  const source=readFileSync(new URL('../public/complex-event-booking.js',import.meta.url),'utf8');
+  const source=readFileSync(new URL('../_routes/public/complex-event-booking.js',import.meta.url),'utf8');
   assert.match(source,/Stored account credit is unavailable/);
   assert.doesNotMatch(source,/org\.account_balance|actualAccountBalanceApplied/);
   assert.doesNotMatch(source,/\.select\('[^']*\baccount_balance\b/);

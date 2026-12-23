@@ -45,7 +45,7 @@ for(const type of ['simple','complex']) test(`${type} duplication copies indepen
     ],
     event_sponsor_assignment:[{id:'a',tenant_id:'tenant',event_id:'event-a',event_type:type,sponsor_id:'s',category_id:'gold',sponsorship_detail:'Lunch'}],
   });
-  const fn=await handler(`../${type==='simple'?'events':'complex-events'}/[id]/duplicate.js`,{
+  const fn=await handler(`../${type==='simple'?'_routes/events':'complex-events'}/[id]/duplicate.js`,{
     supabase:db,randomUUID,duplicateSponsorCategories,
     getTenantContext:async()=>({isAuthenticated:true,tenantId:'tenant',tenantUserId:'admin'}),
     hasAdminAccess:async()=>true,authorizeGroupAdminEventAction:async()=>({ok:true}),
@@ -72,14 +72,14 @@ test('public sponsors expose event categories, never linked organisation or lega
       {id:'wrong',tenant_id:'tenant',event_id:'other',event_type:'simple',name:'Gold'},
     ]
   });
-  const fn=await handler('../public/event-sponsors.js',{
+  const fn=await handler('../_routes/public/event-sponsors.js',{
     createClient:()=>db,resolveTenantFromRequest:async()=>({id:'tenant'}),
     process:{env:{SUPABASE_URL:'fixture',SUPABASE_SERVICE_KEY:'fixture'}},console,
   });
   const res=response();await fn({method:'GET',query:{event_id:'e',event_type:'simple'}},res);
   assert.equal(res.code,200);assert.equal(res.body.categories.length,1);
   assert.equal(res.body.categories[0].name,'Bronze');
-  const source=await readFile(new URL('../public/event-sponsors.js',import.meta.url),'utf8');
+  const source=await readFile(new URL('../_routes/public/event-sponsors.js',import.meta.url),'utf8');
   assert.match(source,/select\('id, name, logo_url, website_url, description'\)/);
   assert.doesNotMatch(source,/select\('[^']*organization/);
 });
@@ -108,7 +108,7 @@ for(const eventType of ['simple','complex']) test(`public event-sponsors serves 
       return baseDb.from(table);
     },
   };
-  const fn=await handler('../public/event-sponsors.js',{
+  const fn=await handler('../_routes/public/event-sponsors.js',{
     createClient:()=>db,resolveTenantFromRequest:async()=>({id:'tenant'}),
     process:{env:{SUPABASE_URL:'fixture',SUPABASE_SERVICE_KEY:'fixture'}},console,
   });

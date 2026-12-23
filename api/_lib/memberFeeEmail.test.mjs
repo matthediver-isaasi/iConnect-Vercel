@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 
-const endpoint = fs.readFileSync(new URL('../membership/email-fees.js', import.meta.url), 'utf8');
+const endpoint = fs.readFileSync(new URL('../_routes/membership/email-fees.js', import.meta.url), 'utf8');
 const tokenHelper = fs.readFileSync(new URL('./membershipFeeTokenEmail.js', import.meta.url), 'utf8');
 const memberTab = fs.readFileSync(
   new URL('../../client/src/components/MemberMembershipTab.jsx', import.meta.url),

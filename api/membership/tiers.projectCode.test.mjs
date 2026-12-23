@@ -38,7 +38,7 @@ function fixture() {
     };
     return q;
   } };
-  const source = readFileSync(new URL('./tiers.js', import.meta.url), 'utf8')
+  const source = readFileSync(new URL('../_routes/membership/tiers.js', import.meta.url), 'utf8')
     .replace(/^import .*;\n/gm, '')
     .replace(/export default /g, '').replace(/export /g, '');
   const handler = new Function('supabase', 'getTenantContext', 'hasAdminAccess', 'normalizeMembershipProjectCode',

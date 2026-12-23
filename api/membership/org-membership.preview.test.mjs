@@ -72,7 +72,7 @@ function readOnlyDb({ org = { id: 'org', name: 'Organisation', tenant_id: 'tenan
 async function isolatedRoute({ db = readOnlyDb(), simulation = async (_tenant, _org, { targetYear }) => success(targetYear),
   tenantContext = { tenantId: 'tenant' }, resolveConfig = async () => config,
   currentWindow = () => windows.current, nextWindow = () => windows.next } = {}) {
-  const source = await readFile(new URL('./org-membership.js', import.meta.url), 'utf8');
+  const source = await readFile(new URL('../_routes/membership/org-membership.js', import.meta.url), 'utf8');
   const deps = {
     attachLinkedHistoryStructureNames, attachMembershipInvoiceAvailability,
     organisationImmediateMembershipView,
@@ -311,7 +311,7 @@ test('config resolution errors remain 500 rather than presenting no membership s
 });
 
 test('approving fees cannot persist approval when calculation fails or resolves a different year', async () => {
-  const source = await readFile(new URL('./org-membership-invoicing.js', import.meta.url), 'utf8');
+  const source = await readFile(new URL('../_routes/membership/org-membership-invoicing.js', import.meta.url), 'utf8');
   for (const quote of [
     review,
     { ...success('2026'), membershipYear: { label: '2026' } },
@@ -423,7 +423,7 @@ test('future scheduled structure with a different start month keeps the next pre
   assert.equal(previewResponse.body.nextYearPreview?.membershipYear, nextYear.label,
     JSON.stringify(previewResponse.body.previewWarnings));
 
-  const source = await readFile(new URL('./org-membership-invoicing.js', import.meta.url), 'utf8');
+  const source = await readFile(new URL('../_routes/membership/org-membership-invoicing.js', import.meta.url), 'utf8');
   const deps = {
     supabase: db, getTenantContext: async () => ({ tenantId: 'tenant' }),
     getConfigForOrganisation: resolver.getConfigForOrganisation,
@@ -533,7 +533,7 @@ test('real simulator and organisation endpoint show both years before recording,
     }
     assert.equal(res.body.previewWarnings.nextYear, null);
 
-    const approvalSource = await readFile(new URL('./org-membership-invoicing.js', import.meta.url), 'utf8');
+    const approvalSource = await readFile(new URL('../_routes/membership/org-membership-invoicing.js', import.meta.url), 'utf8');
     const deps = {
       supabase: db, getTenantContext: async () => ({ tenantId: 'tenant' }),
       getConfigForOrganisation: async () => joining,

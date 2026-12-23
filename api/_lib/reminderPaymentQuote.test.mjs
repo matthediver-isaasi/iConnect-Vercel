@@ -186,7 +186,7 @@ test('event booking benefit: add-on-only reminder payment keeps its provenance t
   assert.deepEqual(prepared.costBreakdown.funnelMembership, funnelMembership);
 
   // The saved token rebuilds the same history evidence at payment time.
-  const source = readFileSync(new URL('../public/membership-fees/[token].js', import.meta.url), 'utf8');
+  const source = readFileSync(new URL('../_routes/public/membership-fees/[token].js', import.meta.url), 'utf8');
   const renewal = source.slice(source.indexOf('export function simulationFromRenewalQuote'), source.indexOf('export function publicFeeBreakdown'));
   const saved = new Function('simulationFromFeeCommitment', `${renewal.replace('export function', 'function')}; return savedFeeSimulation;`)(() => null);
   const sim = saved({ id: 'token', membership_year: '2026/2027', final_cost: 30, currency: 'GBP', cost_breakdown: prepared.costBreakdown });

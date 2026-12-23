@@ -29,9 +29,9 @@ const [
   { processScheduledCampaigns },
   { supabase },
 ] = await Promise.all([
-  import('../email-campaigns/test-send.js?entry-point-fixture'),
-  import('../member-campaigns/test-send.js?entry-point-fixture'),
-  import('../email-campaigns/send.js?entry-point-fixture'),
+  import('../_routes/email-campaigns/test-send.js?entry-point-fixture'),
+  import('../_routes/member-campaigns/test-send.js?entry-point-fixture'),
+  import('../_routes/email-campaigns/send.js?entry-point-fixture'),
   import('./campaignService.js'),
   import('./database.js'),
 ]);

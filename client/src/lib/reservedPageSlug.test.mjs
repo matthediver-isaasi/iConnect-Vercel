@@ -118,6 +118,6 @@ test('server update path enforces reserved + duplicate slugs (microsite exempt)'
 });
 
 test('doc-import slug minting dodges reserved roots', () => {
-  const src = readApi('admin/canvas-from-doc.js');
+  const src = readApi('_routes/admin/canvas-from-doc.js');
   assert.match(src, /isReservedPageSlug\(slug\)/);
 });

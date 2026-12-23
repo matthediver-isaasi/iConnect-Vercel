@@ -242,7 +242,7 @@ test('generic forms retain their configured Direct Debit provider', () => {
 // ---------- source contracts ----------
 
 test('server form-payment endpoint wires the quote action through the shared resolver', () => {
-  const src = readFileSync(join(repoRoot, 'api', 'public', 'form-payment.js'), 'utf8');
+  const src = readFileSync(join(repoRoot, 'api', '_routes', 'public', 'form-payment.js'), 'utf8');
   const normalization = src.indexOf('prefill_organization_id: normalizeFormPrefillOrganizationId(');
   const routing = src.indexOf("if (action === 'create')");
   assert.ok(normalization > -1 && normalization < routing,
@@ -260,7 +260,7 @@ test('server form-payment endpoint wires the quote action through the shared res
 });
 
 test('quote and payment creation retain the same authoritative relationship validation', () => {
-  const src = readFileSync(join(repoRoot, 'api', 'public', 'form-payment.js'), 'utf8');
+  const src = readFileSync(join(repoRoot, 'api', '_routes', 'public', 'form-payment.js'), 'utf8');
   const quote = src.slice(src.indexOf('async function handleQuote'), src.indexOf('async function handleCreateMonthlyCard'));
   const monthly = src.slice(src.indexOf('async function handleCreateMonthlyCard'), src.indexOf('async function handleCreate('));
   const create = src.slice(src.indexOf('async function handleCreate('), src.indexOf('async function handleConfirm'));
@@ -273,7 +273,7 @@ test('quote and payment creation retain the same authoritative relationship vali
 });
 
 test('handleCreate checks submit-control BEFORE resolving the charge (pre-existing ordering)', () => {
-  const src = readFileSync(join(repoRoot, 'api', 'public', 'form-payment.js'), 'utf8');
+  const src = readFileSync(join(repoRoot, 'api', '_routes', 'public', 'form-payment.js'), 'utf8');
   const createBody = src.slice(src.indexOf('async function handleCreate'));
   const submitIdx = createBody.indexOf('resolveSubmitControl(');
   const chargeIdx = createBody.indexOf('resolvePayableCharge(');
@@ -350,7 +350,7 @@ test('existing one-off card and Direct Debit choices remain wired', () => {
 });
 
 test('membership Direct Debit is rejected after authoritative quote resolution and before pending writes', () => {
-  const src = readFileSync(join(repoRoot, 'api', 'public', 'form-payment.js'), 'utf8');
+  const src = readFileSync(join(repoRoot, 'api', '_routes', 'public', 'form-payment.js'), 'utf8');
   const create = src.slice(src.indexOf('async function handleCreate('), src.indexOf('async function handleConfirm'));
   const resolution = create.indexOf('resolvePayableCharge(');
   const rejection = create.indexOf('MEMBERSHIP_DIRECT_DEBIT_NOT_ALLOWED');
@@ -394,7 +394,7 @@ test('hosted and embedded forms render payment in a separate full-width action r
 });
 
 test('server monthly checkout re-derives membership terms and uses durable idempotency', () => {
-  const src = readFileSync(join(repoRoot, 'api', 'public', 'form-payment.js'), 'utf8');
+  const src = readFileSync(join(repoRoot, 'api', '_routes', 'public', 'form-payment.js'), 'utf8');
   const monthly = src.slice(src.indexOf('async function handleCreateMonthlyCard'), src.indexOf('async function handleCreate('));
   assert.match(monthly, /resolvePayableCharge/, 'checkout must re-resolve answers and membership server-side');
   assert.doesNotMatch(monthly, /req\.body[^\n]*amount/, 'checkout must not accept a browser price');
@@ -406,7 +406,7 @@ test('server monthly checkout re-derives membership terms and uses durable idemp
 });
 
 test('monthly checkout prevents duplicate member-year plans before Stripe can charge', () => {
-  const src = readFileSync(join(repoRoot, 'api', 'public', 'form-payment.js'), 'utf8');
+  const src = readFileSync(join(repoRoot, 'api', '_routes', 'public', 'form-payment.js'), 'utf8');
   const monthly = src.slice(src.indexOf('async function handleCreateMonthlyCard'), src.indexOf('async function handleCreate('));
   const identityKey = monthly.indexOf('formMonthlyCardApplicantAgreementKey');
   const crossAttemptGuard = monthly.indexOf('MEMBERSHIP_PAYMENT_IN_PROGRESS');
@@ -420,7 +420,7 @@ test('monthly checkout prevents duplicate member-year plans before Stripe can ch
 });
 
 test('server confirm securely retrieves and replays a monthly-card checkout', () => {
-  const src = readFileSync(join(repoRoot, 'api', 'public', 'form-payment.js'), 'utf8');
+  const src = readFileSync(join(repoRoot, 'api', '_routes', 'public', 'form-payment.js'), 'utf8');
   const confirm = src.slice(src.indexOf('async function handleConfirm'));
   assert.match(confirm, /payment_provider === 'stripe_monthly_card'/);
   assert.match(

@@ -28,7 +28,7 @@ test('purchaser contact is allowlisted, never raw snapshot metadata', () => {
 // Execute the actual route with deterministic auth/DB seams. No live credentials,
 // network access or database writes are involved.
 async function runRoute(context, admin, feature, { fixtures = {}, query = {}, failTable = null, publicPoOnly = false, maxIds = Infinity } = {}) {
-  let source = await readFile(new URL('./event-registration-report.js', import.meta.url), 'utf8');
+  let source = await readFile(new URL('../_routes/reports/event-registration-report.js', import.meta.url), 'utf8');
   source = source.replace(/^import .*;\r?$/gm, '');
   const prelude = `
     import { readWaitingListReport } from ${JSON.stringify(new URL('./_waitingList.js', import.meta.url).href)};

@@ -37,7 +37,7 @@ test('editor validates before either new or existing organisation save',()=>{
 });
 
 test('secondary admin endpoint validates names before building the update', () => {
-  const source = readFileSync(new URL('../api/admin/organizations/[id].js', import.meta.url), 'utf8');
+  const source = readFileSync(new URL('../api/_routes/admin/organizations/[id].js', import.meta.url), 'utf8');
   const gate = source.indexOf('organizationNameError(rawUpdates)');
   assert.ok(gate > 0 && gate < source.indexOf('.update(updates)'));
   assert.ok(source.includes('if (nameError) return res.status(400).json({ error: nameError });'));

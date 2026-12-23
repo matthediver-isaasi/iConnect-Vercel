@@ -9,7 +9,7 @@ import {
 } from '../../_lib/allocationPaymentBinding.js';
 
 test('mixed complex checkout prices exactly one allocated ticket and stamps safe binding metadata', async () => {
-  const source = await readFile(fileURLToPath(new URL('../complex-event-payment-intent.js', import.meta.url)), 'utf8');
+  const source = await readFile(fileURLToPath(new URL('../../_routes/public/complex-event-payment-intent.js', import.meta.url)), 'utf8');
   assert.match(source, /resolveAllocationInvitation/);
   assert.match(source, /allocationCovered \? 0 : ticket\.price/);
   assert.match(source, /covered\.length !== 1 \|\| covered\[0\]\.attendee_count !== 1/);
@@ -18,7 +18,7 @@ test('mixed complex checkout prices exactly one allocated ticket and stamps safe
 });
 
 test('complex booking rejects mismatched binding without refunding it', async () => {
-  const source = await readFile(fileURLToPath(new URL('../complex-event-booking.js', import.meta.url)), 'utf8');
+  const source = await readFile(fileURLToPath(new URL('../../_routes/public/complex-event-booking.js', import.meta.url)), 'utf8');
   assert.match(source, /paymentIntentMatchesAllocation\(paymentIntent, allocationContext\)/);
   assert.doesNotMatch(source, /if \(!allocationMetadataMatches\) \{[\s\S]{0,100}refundInvalidIntent/);
   assert.match(source, /\|\| !cardPaymentAuthorizedForCompensation/);
@@ -68,7 +68,7 @@ test('ordinary card compensation runs only after authoritative verification', as
   assert.equal(await runAuthorizedCardCompensation(true, refund), true);
   assert.equal(refunds, 1);
 
-  const booking = await readFile(fileURLToPath(new URL('../complex-event-booking.js', import.meta.url)), 'utf8');
+  const booking = await readFile(fileURLToPath(new URL('../../_routes/public/complex-event-booking.js', import.meta.url)), 'utf8');
   assert.ok(booking.indexOf("if (intentCurrency !== firstCurrency.toLowerCase())")
     < booking.indexOf('cardPaymentAuthorizedForCompensation = !allocationContext'));
   assert.ok(booking.indexOf('const piEventId = paymentIntent.metadata?.event_id')

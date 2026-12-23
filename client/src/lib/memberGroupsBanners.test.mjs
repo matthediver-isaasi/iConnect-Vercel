@@ -77,7 +77,7 @@ test('actual layout filters match only assigned banners and preserve ordering an
   ];
   // Both existing data sources filter active rows before layout matching.
   assert.match(portal, /filter: \{ is_active: true \}/);
-  assert.match(read('../../../api/public/banners.js'), /\.eq\('is_active', true\)/);
+  assert.match(read('../../../api/_routes/public/banners.js'), /\.eq\('is_active', true\)/);
   const active = banners.filter(b => b.is_active).sort((a, b) => a.display_order - b.display_order);
   const portalFilter = portal.slice(portal.indexOf('const matchingBanners ='), portal.indexOf("console.log('[Layout] Matched banners"));
   const publicFilter = publicLayout.slice(publicLayout.indexOf('const pageBanners ='), publicLayout.indexOf("console.log('[PublicLayout] Matched banners:"));

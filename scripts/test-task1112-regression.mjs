@@ -5,12 +5,12 @@
  * (no DB / no Stripe required, so this is safe to run in CI and from
  * this Replit workspace):
  *
- * 1. `api/public/membership-fees/[token].js` no longer flips the fee
+ * 1. `api/_routes/public/membership-fees/[token].js` no longer flips the fee
  *    token to status='paid' BEFORE the history row is inserted.
  * 2. The same file handles `simResult.success === false` explicitly
  *    (auto-refund + 500 response).
  * 3. Accounting-provider failures in both that file AND
- *    `api/forms/membership-payment.js` persist `accounting_sync_status`
+ *    `api/_routes/forms/membership-payment.js` persist `accounting_sync_status`
  *    + `accounting_sync_error` on the history row (not silently
  *    swallowed).
  * 4. The stuck-paid-token idempotency probe returns 409, not silent
@@ -36,7 +36,7 @@ function assert(cond, msg) {
 console.log('Task #1112 regression checks');
 
 // ----- public/membership-fees/[token].js -----
-const tokenFile = read('api/public/membership-fees/[token].js');
+const tokenFile = read('api/_routes/public/membership-fees/[token].js');
 
 console.log('\n[public/membership-fees/[token].js]');
 
@@ -86,7 +86,7 @@ assert(
 );
 
 // ----- forms/membership-payment.js -----
-const formsFile = read('api/forms/membership-payment.js');
+const formsFile = read('api/_routes/forms/membership-payment.js');
 
 console.log('\n[forms/membership-payment.js]');
 
@@ -108,7 +108,7 @@ assert(
 );
 
 // ----- admin retry endpoint -----
-const retryFile = read('api/admin/membership-invoice-retry.js');
+const retryFile = read('api/_routes/admin/membership-invoice-retry.js');
 
 console.log('\n[admin/membership-invoice-retry.js]');
 

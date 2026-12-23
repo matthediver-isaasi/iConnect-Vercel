@@ -68,8 +68,8 @@ test('paid workflow delivery uses a deterministic history-row key', () => {
 
 test('zero-due endpoint retries require a settled row and confirmed workflow delivery', () => {
   for (const endpoint of [
-    new URL('../forms/membership-payment.js', import.meta.url),
-    new URL('../membership/member-fees.js', import.meta.url),
+    new URL('../_routes/forms/membership-payment.js', import.meta.url),
+    new URL('../_routes/membership/member-fees.js', import.meta.url),
   ]) {
     const source = fs.readFileSync(endpoint, 'utf8');
     if (endpoint.pathname.endsWith('/forms/membership-payment.js')) {
@@ -88,8 +88,8 @@ test('zero-due endpoint retries require a settled row and confirmed workflow del
 
 test('payment GET and POST paths prefer durable existing totals after pricing changes', () => {
   for (const endpoint of [
-    new URL('../forms/membership-payment.js', import.meta.url),
-    new URL('../membership/member-fees.js', import.meta.url),
+    new URL('../_routes/forms/membership-payment.js', import.meta.url),
+    new URL('../_routes/membership/member-fees.js', import.meta.url),
   ]) {
     const source = fs.readFileSync(endpoint, 'utf8');
     assert.match(source, /existingRecord\s*\?\s*isZeroDueExistingMembership\(existingRecord\)/);
@@ -101,8 +101,8 @@ test('payment GET and POST paths prefer durable existing totals after pricing ch
 test('admin and cron existing-record retries classify the durable row', () => {
   for (const endpoint of [
     new URL('./workflows.js', import.meta.url),
-    new URL('../membership/member-membership-invoicing.js', import.meta.url),
-    new URL('../membership/org-membership-invoicing.js', import.meta.url),
+    new URL('../_routes/membership/member-membership-invoicing.js', import.meta.url),
+    new URL('../_routes/membership/org-membership-invoicing.js', import.meta.url),
     new URL('../cron/process-membership-renewals.js', import.meta.url),
   ]) {
     const source = fs.readFileSync(endpoint, 'utf8');
@@ -122,8 +122,8 @@ test('admin and cron existing-record retries classify the durable row', () => {
 
 test('invoicing zero-due callers use retryable durable delivery sources', () => {
   const callers = [
-    new URL('../membership/org-membership-invoicing.js', import.meta.url),
-    new URL('../membership/member-membership-invoicing.js', import.meta.url),
+    new URL('../_routes/membership/org-membership-invoicing.js', import.meta.url),
+    new URL('../_routes/membership/member-membership-invoicing.js', import.meta.url),
     new URL('../cron/process-membership-renewals.js', import.meta.url),
   ];
   for (const endpoint of callers) {

@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
 import { fromZonedTime } from 'date-fns-tz';
 
-const source = readFileSync(new URL('./[id]/index.js', import.meta.url), 'utf8')
+const source = readFileSync(new URL('../../_routes/zoom/meetings/[id]/index.js', import.meta.url), 'utf8')
   .replace(/^import .*;\n/gm, '')
   .replace('export default async function handler', 'async function handler');
 

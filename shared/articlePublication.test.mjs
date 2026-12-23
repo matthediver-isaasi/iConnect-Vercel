@@ -45,8 +45,8 @@ test('authors and admins retain preview access while other members retain the ti
 
 test('every public blog query includes the release predicate, including crawler and search queries', () => {
   for (const path of [
-    '../api/public/articles.js', '../api/public/article.js', '../api/_lib/articleSlugLookup.js',
-    '../api/public/search.js', '../api/public/sitemap.xml.js', '../api/public/prerender.js',
+    '../api/_routes/public/articles.js', '../api/_routes/public/article.js', '../api/_lib/articleSlugLookup.js',
+    '../api/_routes/public/search.js', '../api/public/sitemap.xml.js', '../api/_routes/public/prerender.js',
     '../api/_lib/entityMeta.js',
   ]) {
     const source = readFileSync(new URL(path, import.meta.url), 'utf8');

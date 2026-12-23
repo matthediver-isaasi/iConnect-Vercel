@@ -29,7 +29,7 @@ test('missing or cross-tenant organization fails closed', async () => {
   assert.equal(await resolveFormPaymentOrganization({}, 'tenant', '__form_not_listed__'), null);
 });
 test('creation uses normalized validated target for quote and new insert only', async () => {
-  const source = await readFile(new URL('../public/form-payment.js', import.meta.url), 'utf8');
+  const source = await readFile(new URL('../_routes/public/form-payment.js', import.meta.url), 'utf8');
   assert.match(source, /organizationId = await resolveFormPaymentOrganization\(supabase, tenantData.id, prefill_organization_id\)/);
   assert.match(source, /simulateMembershipForOrg\(tenantData.id, organizationId,/);
   assert.match(source, /if \(!submissionRow\)[\s\S]*const insertRecord[\s\S]*organization_id: resolved.organizationId/);

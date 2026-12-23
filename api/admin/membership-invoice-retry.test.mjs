@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 
-const source = await readFile(new URL('./membership-invoice-retry.js', import.meta.url), 'utf8');
+const source = await readFile(new URL('../_routes/admin/membership-invoice-retry.js', import.meta.url), 'utf8');
 
 test('paid Stripe form memberships are identified from both payment and history linkage', () => {
   assert.match(source, /\.eq\('tenant_id', appTenantId\)/);

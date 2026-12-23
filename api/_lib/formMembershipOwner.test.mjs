@@ -55,7 +55,7 @@ test('unaffiliated members stay individual and database failures cannot silently
   await assert.rejects(resolveFormMembershipOrganizationId(db, 'foreign', member), /tenant/);
 });
 test('form quote, reservation and start paths share resolved ownership while confirmation keeps saved ownership', async () => {
-  const source = await readFile(new URL('../forms/membership-payment.js', import.meta.url), 'utf8');
+  const source = await readFile(new URL('../_routes/forms/membership-payment.js', import.meta.url), 'utf8');
   assert.equal((source.match(/await resolveFormMembershipOrganizationId\(supabase, tenantId, member, req\)/g) || []).length, 2);
   assert.equal((source.match(/await renewalContext\(tenantId, member, organizationId, req, fieldOverrides\)/g) || []).length, 5);
   assert.equal((source.match(/await renewalContext\(tenantId, member, organizationId\)/g) || []).length, 1);

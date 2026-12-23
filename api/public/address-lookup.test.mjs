@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { readFile } from 'node:fs/promises';
 
-const source = await readFile(new URL('./address-lookup.js', import.meta.url), 'utf8');
+const source = await readFile(new URL('../_routes/public/address-lookup.js', import.meta.url), 'utf8');
 const migration = await readFile(
   new URL('../../supabase/migrations/20260903_ideal_postcodes_rate_limit.sql', import.meta.url),
   'utf8',

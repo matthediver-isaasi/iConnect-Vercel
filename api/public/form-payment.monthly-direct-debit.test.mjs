@@ -96,7 +96,7 @@ test('monthly DD idempotency follows saved collection terms, not annual totals',
 });
 
 test('public route keeps monthly mandate-only and generic one-off GoCardless branches distinct', async () => {
-  const source = await readFile(new URL('./form-payment.js', import.meta.url), 'utf8');
+  const source = await readFile(new URL('../_routes/public/form-payment.js', import.meta.url), 'utf8');
   const monthlyStart = source.indexOf('async function handleCreateMonthlyDirectDebit');
   const confirmStart = source.indexOf('async function handleConfirm', monthlyStart);
   const monthly = source.slice(monthlyStart, confirmStart);

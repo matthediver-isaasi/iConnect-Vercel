@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import test from 'node:test';
 
-const source = await readFile(new URL('./event-click.js', import.meta.url), 'utf8');
+const source = await readFile(new URL('../_routes/public/event-click.js', import.meta.url), 'utf8');
 
 test('public event click endpoint validates opaque browser input and resolves tenant server-side', () => {
   assert.match(source, /getTenantContext/);

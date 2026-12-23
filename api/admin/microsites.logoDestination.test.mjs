@@ -10,7 +10,7 @@ import {
 // Evaluate the actual route implementation while supplying every imported
 // effect explicitly. This exercises its create/update normalization and write
 // paths without loading the configured database client or making network calls.
-const routeSource = readFileSync(new URL('./microsites.js', import.meta.url), 'utf8');
+const routeSource = readFileSync(new URL('../_routes/admin/microsites.js', import.meta.url), 'utf8');
 const implementation = routeSource
   .slice(routeSource.indexOf('async function getTenantHeaderConfig'))
   .replace('export default async function handler', 'async function handler');

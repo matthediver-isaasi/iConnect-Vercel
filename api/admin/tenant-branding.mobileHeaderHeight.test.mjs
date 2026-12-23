@@ -10,7 +10,7 @@ import {
 
 // Evaluate the real route while explicitly supplying imported effects. This
 // exercises validation and JSONB merge/reset behavior without a database.
-const routeSource = readFileSync(new URL('./tenant-branding.js', import.meta.url), 'utf8');
+const routeSource = readFileSync(new URL('../_routes/admin/tenant-branding.js', import.meta.url), 'utf8');
 const implementation = routeSource
   .replace(/^import .*;$/gm, '')
   .replace('export default async function handler', 'async function handler');

@@ -92,7 +92,7 @@ test('destination diff only changes rows supplied for that category', () => {
 
 test('persistence validates active categories in the authoritative tenant and scopes legacy fallback', async () => {
   const source = await readFile(
-    path.join(path.dirname(fileURLToPath(import.meta.url)), 'process-application.js'),
+    path.join(path.dirname(fileURLToPath(import.meta.url)), '../_routes/forms/process-application.js'),
     'utf8',
   );
   const mappedBlock = source.slice(
@@ -113,7 +113,7 @@ test('persistence validates active categories in the authoritative tenant and sc
 
 test('mapped persistence is applied to primary and additional member pipelines', async () => {
   const source = await readFile(
-    path.join(path.dirname(fileURLToPath(import.meta.url)), 'process-application.js'),
+    path.join(path.dirname(fileURLToPath(import.meta.url)), '../_routes/forms/process-application.js'),
     'utf8',
   );
   assert.match(source, /const configuredTopLevelCategoryMappings = \(field_mappings \|\| \[\]\)[\s\S]*?\.filter\(isMemberResourceCategoryMapping\)/);

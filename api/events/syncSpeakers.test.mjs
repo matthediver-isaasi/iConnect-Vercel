@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { buildSpeakerSyncReport } from '../_lib/zoomSpeakerSync.js';
 
-const source = readFileSync(new URL('./[id]/sync-speakers.js', import.meta.url), 'utf8')
+const source = readFileSync(new URL('../_routes/events/[id]/sync-speakers.js', import.meta.url), 'utf8')
   .replace(/import[\s\S]*?from\s+['"][^'"]+['"];?/g, '')
   .replace('export default async function handler', 'return async function handler');
 

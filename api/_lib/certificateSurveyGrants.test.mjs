@@ -452,14 +452,14 @@ test('SQL enforces transactional locked completion, scope and role lockdown', ()
 test('invitation remains confined to assignment routes and disappears before analytics starts', () => {
   const page = readFileSync(new URL('../../client/index.html', import.meta.url), 'utf8');
   const formView = readFileSync(new URL('../../client/src/pages/FormView.jsx', import.meta.url), 'utf8');
-  const slugRoute = readFileSync(new URL('../public/form/[slug].js', import.meta.url), 'utf8');
+  const slugRoute = readFileSync(new URL('../_routes/public/form/[slug].js', import.meta.url), 'utf8');
   assert.ok(page.indexOf("location.hash.startsWith('#certificate_grant=')") < page.indexOf('type="module"'));
   assert.match(page, /history\.replaceState\(history\.state/);
   assert.match(page, /name="referrer" content="no-referrer"/);
   assert.match(formView, /certificate_survey_grant: certificateGrant/);
   assert.match(formView, /getSurveyAssignment\(assignmentToken, certificateGrant\)/);
   assert.doesNotMatch(slugRoute, /certificate_survey_grant/);
-  const submission = readFileSync(new URL('../public/form-submission.js', import.meta.url), 'utf8');
+  const submission = readFileSync(new URL('../_routes/public/form-submission.js', import.meta.url), 'utf8');
   assert.match(submission, /resolveCertificateSurveyGrant/);
   assert.match(submission, /create_certificate_survey_submission/);
   assert.match(submission, /certificateInvitation\?\.grant\.recipient_email \|\| sessionMemberEmail/);
@@ -493,7 +493,7 @@ test('head strips fragment but keeps per-tab capability through refresh and rese
   assert.doesNotMatch(initializer, /removeItem/);
   assert.match(formView, /payload\.invitation_completed/);
   assert.match(formView, /certificate-survey-completed:/);
-  const route = readFileSync(new URL('../public/survey-assignment/[token].js', import.meta.url), 'utf8');
+  const route = readFileSync(new URL('../_routes/public/survey-assignment/[token].js', import.meta.url), 'utf8');
   assert.match(route, /invitation_completed: true/);
 });
 test('dedupe public assignments without an email field ask signed-out visitors to sign in before releasing questions', async () => {
@@ -591,9 +591,9 @@ test('dedupe public assignments without an email field ask signed-out visitors t
 });
 
 test('submission guard and public survey endpoints share the respondent sign-in policy helper', () => {
-  const submission = readFileSync(new URL('../public/form-submission.js', import.meta.url), 'utf8');
-  const assignmentRoute = readFileSync(new URL('../public/survey-assignment/[token].js', import.meta.url), 'utf8');
-  const slugRoute = readFileSync(new URL('../public/form/[slug].js', import.meta.url), 'utf8');
+  const submission = readFileSync(new URL('../_routes/public/form-submission.js', import.meta.url), 'utf8');
+  const assignmentRoute = readFileSync(new URL('../_routes/public/survey-assignment/[token].js', import.meta.url), 'utf8');
+  const slugRoute = readFileSync(new URL('../_routes/public/form/[slug].js', import.meta.url), 'utf8');
   assert.match(submission, /enhancedAnonymousCompletion && !certificateInvitation && !sessionMemberId\s*&& requiresVerifiedRespondentIdentity\(snapshotSettings\)/);
   assert.match(assignmentRoute, /surveySignInPolicy\(snapshot\.survey_settings, snapshot\.fields\)/);
   assert.match(slugRoute, /surveySignInPolicy\(form\.survey_settings, form\.fields\)/);

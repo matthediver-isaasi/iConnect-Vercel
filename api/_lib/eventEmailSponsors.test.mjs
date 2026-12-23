@@ -182,7 +182,7 @@ test('actual send adapter resolves current sponsors before tracking, rejects sta
 });
 
 test('actual preview endpoint allows tenant admin or authorized group admin only and resolves sponsors without surveys', async () => {
-  const source = (await readFile(new URL('../email-campaigns/preview-survey.js', import.meta.url), 'utf8'))
+  const source = (await readFile(new URL('../_routes/email-campaigns/preview-survey.js', import.meta.url), 'utf8'))
     .replace(/import\s+[\s\S]*?\s+from\s+['"][^'"]+['"];?/g, '')
     .replace('export default async function handler', 'async function handler');
   for (const mode of ['admin', 'group', 'wrong-group', 'wrong-tenant', 'anonymous']) {

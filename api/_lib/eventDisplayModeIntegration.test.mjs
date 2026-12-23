@@ -6,10 +6,10 @@ const source = relative => readFileSync(new URL(`../${relative}`, import.meta.ur
 
 test('all public event projections select and return both display modes', () => {
   for (const file of [
-    'public/event.js',
-    'public/events.js',
-    'public/complex-event.js',
-    'public/complex-events.js',
+    '_routes/public/event.js',
+    '_routes/public/events.js',
+    '_routes/public/complex-event.js',
+    '_routes/public/complex-events.js',
   ]) {
     const contents = source(file);
     assert.match(contents, /speaker_display_mode/);
@@ -20,7 +20,7 @@ test('all public event projections select and return both display modes', () => 
 });
 
 test('both event duplication paths preserve display modes', () => {
-  for (const file of ['events/[id]/duplicate.js', 'complex-events/[id]/duplicate.js']) {
+  for (const file of ['_routes/events/[id]/duplicate.js', 'complex-events/[id]/duplicate.js']) {
     const contents = source(file);
     assert.match(contents, /'speaker_display_mode'/);
     assert.match(contents, /'sponsor_display_mode'/);

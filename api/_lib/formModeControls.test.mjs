@@ -23,7 +23,7 @@ test('survey simple and training event contexts come only from resolved assignme
     {survey_assignment_id:'b',complex_event_id:'training'});
 });
 test('real submission handler uses mode guards while retaining published survey dedupe',()=>{
-  const source=readFileSync(new URL('../public/form-submission.js',import.meta.url),'utf8');
+  const source=readFileSync(new URL('../_routes/public/form-submission.js',import.meta.url),'utf8');
   assert.match(source,/usesStandardEmailLimit\(form\) && canonicalSubmitterEmail/);
   assert.match(source,/\.\.\.submissionEventContext\(form, surveyAssignment\)/);
   assert.match(source,/snapshotSettings\.one_submission_per_respondent === true/);

@@ -18,11 +18,11 @@ test('retry migration keeps automatic accounting separate and tenant-auditable',
 
 test('all retry entry points use the shared safe service', async () => {
   const [admin, member, webhook, cron, integrationApi, adminUi, retryService, retryPipeline] = await Promise.all([
-    readFile(new URL('../admin/gocardless-dd.js', import.meta.url), 'utf8'),
-    readFile(new URL('../membership/dd-self-service.js', import.meta.url), 'utf8'),
+    readFile(new URL('../_routes/admin/gocardless-dd.js', import.meta.url), 'utf8'),
+    readFile(new URL('../_routes/membership/dd-self-service.js', import.meta.url), 'utf8'),
     readFile(new URL('./gocardlessWebhookProcessor.js', import.meta.url), 'utf8'),
     readFile(new URL('../cron/gocardless-auto-retries.js', import.meta.url), 'utf8'),
-    readFile(new URL('../admin/integrations.js', import.meta.url), 'utf8'),
+    readFile(new URL('../_routes/admin/integrations.js', import.meta.url), 'utf8'),
     readFile(new URL('../../client/src/pages/DirectDebitAdmin.jsx', import.meta.url), 'utf8'),
     readFile(new URL('./gocardlessAutoRetry.js', import.meta.url), 'utf8'),
     readFile(new URL('./directDebitRetryPipeline.js', import.meta.url), 'utf8'),

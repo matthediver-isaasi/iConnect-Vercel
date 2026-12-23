@@ -143,7 +143,7 @@ test('loader exports group and organisation levels when Department schema is abs
 
 test('endpoint enforces authenticated admin feature access and never accepts a tenant parameter', async () => {
   const source = await readFile(
-    new URL('../admin/organisation-groups/export-hierarchy-csv.js', import.meta.url),
+    new URL('../_routes/admin/organisation-groups/export-hierarchy-csv.js', import.meta.url),
     'utf8',
   );
   assert.match(source, /getTenantContext\(req\)/);

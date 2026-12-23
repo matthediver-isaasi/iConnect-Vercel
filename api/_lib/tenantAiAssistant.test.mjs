@@ -202,7 +202,7 @@ test('tenant read failures refuse access, and disabled admin preview is denied',
 });
 
 test('admin PATCH merges assistant fields, preserves unrelated nested settings and rejects invalid payloads', async () => {
-  const source = readFileSync(new URL('../admin/tenant.js', import.meta.url), 'utf8')
+  const source = readFileSync(new URL('../_routes/admin/tenant.js', import.meta.url), 'utf8')
     .replace(/^import .*;$/gm, '')
     .replace('export default async function handler', 'async function handler');
   const state = {

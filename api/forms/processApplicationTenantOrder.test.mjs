@@ -15,7 +15,7 @@ import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 
 const src = await readFile(
-  path.join(path.dirname(fileURLToPath(import.meta.url)), 'process-application.js'),
+  path.join(path.dirname(fileURLToPath(import.meta.url)), '../_routes/forms/process-application.js'),
   'utf8'
 );
 

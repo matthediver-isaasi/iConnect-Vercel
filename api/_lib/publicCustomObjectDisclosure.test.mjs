@@ -4,12 +4,12 @@ import test from 'node:test';
 
 const readRoute = (path) => readFile(new URL(path, import.meta.url), 'utf8');
 
-const customFieldRoute = await readRoute('../public/custom-field/[id].js');
+const customFieldRoute = await readRoute('../_routes/public/custom-field/[id].js');
 const organizationValuesRoute = await readRoute(
-  '../public/organisation/[id]/preference-values.js',
+  '../_routes/public/organisation/[id]/preference-values.js',
 );
-const prefillMemberRoute = await readRoute('../public/form/prefill-member.js');
-const prefillBookingRoute = await readRoute('../public/form/prefill-booking.js');
+const prefillMemberRoute = await readRoute('../_routes/public/form/prefill-member.js');
+const prefillBookingRoute = await readRoute('../_routes/public/form/prefill-booking.js');
 
 const PUBLIC_SCOPE_FILTER = /entity_scope\.is\.null,entity_scope\.neq\.custom_object/;
 

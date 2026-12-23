@@ -33,7 +33,7 @@ test('save/reload, disable and duplication retain the configured responses', () 
 });
 
 test('all public event projections explicitly carry confirmation configuration', () => {
-  for (const path of ['api/public/event.js', 'api/public/events.js', 'api/public/complex-event.js', 'api/public/complex-events.js']) {
+  for (const path of ['api/_routes/public/event.js', 'api/_routes/public/events.js', 'api/_routes/public/complex-event.js', 'api/_routes/public/complex-events.js']) {
     const source = fs.readFileSync(path, 'utf8');
     assert.match(source, /\.\.\.ticketConfirmation\(tc\)/, path);
     // Execute the actual object projection, not a duplicate fixture projection.
@@ -70,7 +70,7 @@ test('both schema formats and the additive migration expose matching fields', ()
 });
 
 test('standard event duplication copies the settings while assigning new ticket identities', () => {
-  const source = fs.readFileSync('api/events/[id]/duplicate.js', 'utf8');
+  const source = fs.readFileSync('api/_routes/events/[id]/duplicate.js', 'utf8');
   const ast = ts.createSourceFile('duplicate.js', source, ts.ScriptTarget.Latest, true);
   const fn = ast.statements.find(node => ts.isFunctionDeclaration(node) && node.name?.text === 'rewriteTicketClasses');
   const duplicate = new Function('randomUUID', `${fn.getText(ast)}; return rewriteTicketClasses;`)(() => 'new-ticket-id');

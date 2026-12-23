@@ -46,7 +46,7 @@ test('all public form runtimes preserve and lock source content behind the share
 });
 
 test('transition endpoint reloads persisted action and mappings server-side', async () => {
-  const endpoint = await read('../../../api/public/form-transition.js');
+  const endpoint = await read('../../../api/_routes/public/form-transition.js');
   assert.match(endpoint, /findPersistedOpenFormAction/);
   assert.match(endpoint, /persisted\.action\.destination_form_id/);
   assert.match(endpoint, /normalizeFormTransitionMappings/);

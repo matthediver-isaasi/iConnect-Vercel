@@ -24,10 +24,10 @@ test('when off, only a single self attendee (case-insensitive email) is accepted
 
 test('every member booking path and editor wires the setting', () => {
   const read = path => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8');
-  const fn = read('api/functions/[functionName].js');
+  const fn = read('api/_routes/functions/[functionName].js');
   assert.match(fn, /if \(registerOthersError\) throw registerOthersError;/);
   assert.match(fn, /programSelfOnlyError = memberSelfOnlyViolation\(event, attendees/);
-  const complex = read('api/public/complex-event-booking.js');
+  const complex = read('api/_routes/public/complex-event-booking.js');
   assert.match(complex, /members_can_register_others'\)/);
   assert.match(complex, /if \(registerOthersError\) throw registerOthersError;/);
   assert.match(read('api/_lib/groupAdminEventWrite.js'), /delete out\.members_can_register_others/);

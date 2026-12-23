@@ -117,7 +117,7 @@ test('preview, direct, bulk, confirm, scheduled and public routes block paid/voi
       assert.equal(result.statusCode, status === 'UNVERIFIED' ? 503 : 409, JSON.stringify(result.body));
     }
     for (const method of ['GET', 'POST']) {
-      const result = await request('../public/pending-po/[token].js', f.dependencies, {
+      const result = await request('../_routes/public/pending-po/[token].js', f.dependencies, {
         method, query: { token: 'preview-token' }, body: { action: 'submit_po', poNumber: 'PO-fixture' },
       });
       assert.equal(result.statusCode, status === 'UNVERIFIED' ? 503 : 409);
@@ -155,7 +155,7 @@ test('preview-confirm and direct delivery share exact HTML, greeting and verifie
   assert.match(f.sends[0].html, /£375.00/);
   assert.match(f.sends[0].html, /Dear Fixture Booker,/);
   assert.equal(f.writes.filter(w => w.table === 'pending_po_token').length, 1);
-  const publicPage = await request('../public/pending-po/[token].js', f.dependencies, { method: 'GET', query: { token: preview.body.token } });
+  const publicPage = await request('../_routes/public/pending-po/[token].js', f.dependencies, { method: 'GET', query: { token: preview.body.token } });
   assert.equal(publicPage.statusCode, 200);
   assert.equal(publicPage.body.invoice.totalCost, 375);
   const direct = fixture('AUTHORISED', { allowWrites: true });

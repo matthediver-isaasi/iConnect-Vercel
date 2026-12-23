@@ -14,7 +14,7 @@ const response = () => ({
 // Execute the real route body with explicit dependencies, never importing its
 // live database, session or email-provider dependency graph.
 async function route(deps = {}) {
-  const source = (await readFile(new URL('./[id].js', import.meta.url), 'utf8'))
+  const source = (await readFile(new URL('../_routes/email-campaigns/[id].js', import.meta.url), 'utf8'))
     .replace(/^import[\s\S]*?;\n/gm, '')
     .replace('export default async function handler', 'return async function handler');
   const dependencies = {

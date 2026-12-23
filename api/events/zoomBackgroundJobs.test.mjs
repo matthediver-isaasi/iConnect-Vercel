@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
 async function run({ kind = 'event', admin = true, authenticated = true, method = 'POST', foreign = false, status = false } = {}) {
-  const file = kind === 'event' ? './[id]/change-zoom.js' : '../complex-event-sessions/[id]/change-zoom.js';
+  const file = kind === 'event' ? '../_routes/events/[id]/change-zoom.js' : '../complex-event-sessions/[id]/change-zoom.js';
   const source = readFileSync(new URL(file, import.meta.url), 'utf8')
     .replace(/import[\s\S]*?from\s+['"][^'"]+['"];?/g, '').replace('export default async function handler', 'return async function handler');
   const bookings = Array.from({ length: 43 }, (_, i) => ({ id: `booking-${i}`, attendee_email: 'test@example.invalid' }));

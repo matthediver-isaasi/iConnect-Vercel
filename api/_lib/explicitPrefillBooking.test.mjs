@@ -56,7 +56,7 @@ test('malformed ids are not found; other lookup errors are reported', async () =
 });
 
 test('public endpoint applies the shared whitelist and the booking\'s own event table', () => {
-  const source = readFileSync(new URL('../public/form/prefill-booking.js', import.meta.url), 'utf8');
+  const source = readFileSync(new URL('../_routes/public/form/prefill-booking.js', import.meta.url), 'utf8');
   assert.match(source, /findExplicitPrefillBooking\(supabase, \{ tenantId, bookingId: booking_id \}\)/);
   assert.match(source, /buildPrefillPayload\(supabase, tenantId, booking, eventTable\)/);
   assert.match(source, /for \(const field of WHITELISTED_BOOKING_FIELDS\)/);

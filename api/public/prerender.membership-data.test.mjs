@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
 
-const source = readFileSync(new URL('./prerender.js', import.meta.url), 'utf8');
+const source = readFileSync(new URL('../_routes/public/prerender.js', import.meta.url), 'utf8');
 const start = source.indexOf('function renderCanvasBlockHtml(');
 const end = source.indexOf('// Resolve the landmark wrapper', start);
 const render = vm.runInNewContext(`${source.slice(start, end)}; renderCanvasBlockHtml`);

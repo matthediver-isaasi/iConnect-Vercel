@@ -162,7 +162,7 @@ test('lost enqueue response instructs advance callers to retain genuine history'
     connectionId: 'connection', companyId: 'company', sourceType: row.source_type,
     sourceId: row.source_id, invoiceEnvelope: envelope(), linkage: row.snapshot.linkage }),
   error => error.accountingSourceRetained === true);
-  const handler = readFileSync(new URL('../membership/org-membership-invoicing.js', import.meta.url), 'utf8');
+  const handler = readFileSync(new URL('../_routes/membership/org-membership-invoicing.js', import.meta.url), 'utf8');
   assert.ok(handler.indexOf('if (xeroErr.accountingSourceRetained)') < handler.indexOf(".delete()"));
 });
 
@@ -305,7 +305,7 @@ test('facade payment evidence is retained independently from invoice completion'
 });
 
 test('advance accepted pending branch precedes destructive legacy rollback', () => {
-  const code = readFileSync(new URL('../membership/org-membership-invoicing.js', import.meta.url), 'utf8');
+  const code = readFileSync(new URL('../_routes/membership/org-membership-invoicing.js', import.meta.url), 'utf8');
   const advance = code.slice(code.indexOf('// Strict: the whole point'));
   assert.ok(advance.indexOf('accounting_pending') < advance.indexOf(".delete()"));
 });

@@ -5,7 +5,7 @@ import path from 'node:path';
 import test from 'node:test';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
-const source = readFileSync(path.join(here, 'relationship-display-labels.js'), 'utf8');
+const source = readFileSync(path.join(here, '../_routes/admin/relationship-display-labels.js'), 'utf8');
 
 test('tenant dashboard users proceed without a member role after authenticated tenant validation', () => {
   assert.match(source, /import \{ getTenantContext \}/);

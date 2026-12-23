@@ -5,7 +5,7 @@ import test from 'node:test';
 test('all send, schedule, resume, worker and manual recovery paths enforce category review', async () => {
   const [service, recovery] = await Promise.all([
     readFile(new URL('../_lib/campaignService.js', import.meta.url), 'utf8'),
-    readFile(new URL('./resume-graftas.js', import.meta.url), 'utf8'),
+    readFile(new URL('../_routes/email-campaigns/resume-graftas.js', import.meta.url), 'utf8'),
   ]);
   assert.match(service, /scheduleCampaign[\s\S]*campaign\.category_review_required/);
   assert.match(service, /resumeCampaign[\s\S]*campaign\.category_review_required/);
@@ -42,8 +42,8 @@ test('generic category delete is one authorized atomic RPC with retryable confli
 
 test('campaign endpoints validate direct audience-list payloads and expose replacement instructions', async () => {
   const [collection, detail, editor] = await Promise.all([
-    readFile(new URL('./index.js', import.meta.url), 'utf8'),
-    readFile(new URL('./[id].js', import.meta.url), 'utf8'),
+    readFile(new URL('../_routes/email-campaigns/index.js', import.meta.url), 'utf8'),
+    readFile(new URL('../_routes/email-campaigns/[id].js', import.meta.url), 'utf8'),
     readFile(new URL('../../client/src/pages/EmailCampaignEdit.jsx', import.meta.url), 'utf8'),
   ]);
   assert.match(collection, /createCampaign\(campaignData, tenantId, memberId\)/);

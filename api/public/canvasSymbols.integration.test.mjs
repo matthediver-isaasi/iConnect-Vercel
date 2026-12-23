@@ -20,8 +20,8 @@ const ADMIN = {
 const paths = {
   record: '../canvas-symbols/[id].js',
   collection: '../canvas-symbols/index.js',
-  page: './page/[slug].js',
-  fallback: './canvas-symbols.js',
+  page: '../_routes/public/page/[slug].js',
+  fallback: '../_routes/public/canvas-symbols.js',
   viewer: '../_lib/canvasMemberOnly.js',
 };
 const sources = Object.fromEntries(await Promise.all(

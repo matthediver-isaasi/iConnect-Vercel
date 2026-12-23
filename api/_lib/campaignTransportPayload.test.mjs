@@ -182,8 +182,8 @@ test('member-campaign visual Unsub test-send retains rendered markup and skips t
 test('all campaign send call sites explicitly opt out of transactional preference resolution', async () => {
   const fixtures = [
     ['campaign production', new URL('./campaignService.js', import.meta.url)],
-    ['email campaign test-send', new URL('../email-campaigns/test-send.js', import.meta.url)],
-    ['member campaign test-send', new URL('../member-campaigns/test-send.js', import.meta.url)],
+    ['email campaign test-send', new URL('../_routes/email-campaigns/test-send.js', import.meta.url)],
+    ['member campaign test-send', new URL('../_routes/member-campaigns/test-send.js', import.meta.url)],
   ];
 
   for (const [name, url] of fixtures) {
@@ -396,8 +396,8 @@ test('non-campaign transport remains unchanged when campaign preferences are abs
 test('live, scheduled, tenant-test and group-test paths share the campaign transport contract', async () => {
   const sources = new Map(await Promise.all([
     ['live and scheduled worker', new URL('./campaignService.js', import.meta.url)],
-    ['tenant test-send', new URL('../email-campaigns/test-send.js', import.meta.url)],
-    ['group test-send', new URL('../member-campaigns/test-send.js', import.meta.url)],
+    ['tenant test-send', new URL('../_routes/email-campaigns/test-send.js', import.meta.url)],
+    ['group test-send', new URL('../_routes/member-campaigns/test-send.js', import.meta.url)],
   ].map(async ([name, url]) => [name, await readFile(url, 'utf8')])));
 
   const worker = sources.get('live and scheduled worker');

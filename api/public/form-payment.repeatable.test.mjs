@@ -9,7 +9,7 @@ import {
 } from '../_routes/public/form-payment.js';
 
 test('paid create, monthly-card, and quote paths validate repeatable rows before charge resolution', async () => {
-  const source = await readFile(new URL('./form-payment.js', import.meta.url), 'utf8');
+  const source = await readFile(new URL('../_routes/public/form-payment.js', import.meta.url), 'utf8');
   assert.match(source, /import \{ validateRepeatableRowSubmission \} from '\.\.\/_lib\/formRepeatableRowValidation\.js';/);
   const quoteStart = source.indexOf('async function handleQuote');
   const monthlyStart = source.indexOf('async function handleCreateMonthlyCard');
@@ -28,7 +28,7 @@ test('paid create, monthly-card, and quote paths validate repeatable rows before
 });
 
 test('paid paths pass persisted form configuration and submitted answers to the shared row validator', async () => {
-  const source = await readFile(new URL('./form-payment.js', import.meta.url), 'utf8');
+  const source = await readFile(new URL('../_routes/public/form-payment.js', import.meta.url), 'utf8');
   const start = source.indexOf('export async function validatePaymentRelationships');
   const end = source.indexOf('\nasync function ', start);
   const validationHelper = source.slice(start, end);
@@ -41,7 +41,7 @@ test('paid paths pass persisted form configuration and submitted answers to the 
 });
 
 test('paid paths reuse one LMIC visibility context for validation and charge resolution', async () => {
-  const source = await readFile(new URL('./form-payment.js', import.meta.url), 'utf8');
+  const source = await readFile(new URL('../_routes/public/form-payment.js', import.meta.url), 'utf8');
   for (const name of ['handleQuote', 'handleCreateMonthlyCard', 'handleCreate']) {
     const start = source.indexOf(`async function ${name}`);
     const end = source.indexOf('\nasync function ', start + 1);
@@ -60,7 +60,7 @@ test('paid paths reuse one LMIC visibility context for validation and charge res
 });
 
 test('payment idempotency race winners recheck answers before reusing the row', async () => {
-  const source = await readFile(new URL('./form-payment.js', import.meta.url), 'utf8');
+  const source = await readFile(new URL('../_routes/public/form-payment.js', import.meta.url), 'utf8');
   const monthlyRace = source.slice(
     source.indexOf("if (error?.code === '23505' && idemKey)"),
     source.indexOf('\n  if (submission.payment_provider', source.indexOf("if (error?.code === '23505' && idemKey)")),
@@ -130,7 +130,7 @@ test('paid create retry returns terminal completion attention without provider r
 });
 
 test('one-off create discovered success queues before paid CAS and never uses alreadyPaid', async () => {
-  const source = await readFile(new URL('./form-payment.js', import.meta.url), 'utf8');
+  const source = await readFile(new URL('../_routes/public/form-payment.js', import.meta.url), 'utf8');
   const create = source.slice(source.indexOf('async function handleCreate('));
   const discovered = create.slice(create.indexOf("if (prior.kind === 'succeeded')"), create.indexOf("if (prior.kind === 'reusable')"));
   assert.ok(discovered.indexOf('succeededStripeIntentMatchesSubmission') >= 0);
@@ -651,7 +651,7 @@ test('payment confirmation retry skips date revalidation for an already accepted
 });
 
 test('payment confirm callback does not re-run form answer validation after provider confirmation', async () => {
-  const source = await readFile(new URL('./form-payment.js', import.meta.url), 'utf8');
+  const source = await readFile(new URL('../_routes/public/form-payment.js', import.meta.url), 'utf8');
   const start = source.indexOf('async function handleConfirm');
   const end = source.indexOf('\nasync function ', start + 1);
   const confirmSection = source.slice(start, end < 0 ? source.length : end);
@@ -660,7 +660,7 @@ test('payment confirm callback does not re-run form answer validation after prov
 });
 
 test('provider discovery validates payment purpose and selects matching Stripe credentials', async () => {
-  const source = await readFile(new URL('./form-payment-providers.js', import.meta.url), 'utf8');
+  const source = await readFile(new URL('../_routes/public/form-payment-providers.js', import.meta.url), 'utf8');
   assert.match(source, /const purpose = req\.query\?\.purpose \|\| 'forms'/);
   assert.match(source, /!\['forms', 'membership'\]\.includes\(purpose\)/);
   assert.match(source, /getStripeCredentials\(tenantData\.id, purpose\)/);

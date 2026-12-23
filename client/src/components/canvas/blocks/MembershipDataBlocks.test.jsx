@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { JSDOM } from 'jsdom';
-import { createCanvasSummaryHandler } from '../../../../../api/membership/canvas-summary.js';
+import { createCanvasSummaryHandler } from '../../../../../api/_routes/membership/canvas-summary.js';
 import { correctPortalDesign, BLOCK, DESTINATION } from '../../../../../scripts/correct-bnms-portal-renewal-link.mjs';
 
 const dom = new JSDOM('<!doctype html><html><body></body></html>', { url: 'https://tenant.test/' });

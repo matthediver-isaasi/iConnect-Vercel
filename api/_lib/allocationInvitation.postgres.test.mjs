@@ -43,8 +43,8 @@ test('all delegate SECURITY DEFINER RPCs are service-role only', () => {
 test('allocation claims are delayed until after ordinary booking capacity verification', async () => {
   const { readFile } = await import('node:fs/promises');
   const { fileURLToPath } = await import('node:url');
-  const simple = await readFile(fileURLToPath(new URL('../functions/[functionName].js', import.meta.url)), 'utf8');
-  const complex = await readFile(fileURLToPath(new URL('../public/complex-event-booking.js', import.meta.url)), 'utf8');
+  const simple = await readFile(fileURLToPath(new URL('../_routes/functions/[functionName].js', import.meta.url)), 'utf8');
+  const complex = await readFile(fileURLToPath(new URL('../_routes/public/complex-event-booking.js', import.meta.url)), 'utf8');
   assert.ok(simple.indexOf("check_oneoff_ticket_capacity") < simple.lastIndexOf("claimAllocationInvitation"));
   assert.ok(complex.indexOf("rollbackFinancialDeductions") < complex.lastIndexOf("claimAllocationInvitation"));
   assert.match(complex, /await rollbackFinancialDeductions\(\);[\s\S]*await rollbackBookingsAndSeats\(\);[\s\S]*await refundCardPayment\(\)/);

@@ -120,7 +120,7 @@ test('all destructive paths gate before side effects; UI requires successful fre
   const source = name => readFileSync(new URL(name, import.meta.url), 'utf8');
   const anon = source('./memberAnonymize.js');
   assert.ok(anon.indexOf('if (!billingSafety.success)') < anon.indexOf('const sessionResult'));
-  const merge = source('../admin/members/merge.js');
+  const merge = source('../_routes/admin/members/merge.js');
   assert.ok(merge.indexOf('if (!safety.success)') < merge.indexOf('const requestedCore'));
   const entity = source('../entities/[entity]/[id].js');
   assert.ok(entity.indexOf('const orgSafety') < entity.indexOf('Invalidating sessions for'));

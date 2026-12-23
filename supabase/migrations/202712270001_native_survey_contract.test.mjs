@@ -11,7 +11,7 @@ import { NATIVE_SURVEY_CONTRACT } from '../../shared/nativeSurveyContract.js';
 
 // Prevent any ambient session/provider/database access. Real PostgreSQL and real
 // published/assigned fixtures are used below; only HTTP authentication is injected.
-const compiled = await build({ entryPoints: ['api/_lib/nativeSurvey.js', 'api/public/survey-assignment/[token].js',
+const compiled = await build({ entryPoints: ['api/_lib/nativeSurvey.js', 'api/_routes/public/survey-assignment/[token].js',
   'api/mobile/survey-attempt.js'], bundle: true, write: false, outdir: '/tmp/native-survey-bundles',
   platform: 'node', format: 'esm', packages: 'external',
   plugins: [{ name: 'no-ambient-services', setup(p) {

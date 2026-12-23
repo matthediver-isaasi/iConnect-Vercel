@@ -10,7 +10,7 @@ import fs from 'node:fs';
 // false, silently dropping every dated config from activeConfigs while
 // history (which calls it correctly) still reports them active.
 
-const tiersSrc = fs.readFileSync(new URL('../membership/tiers.js', import.meta.url), 'utf8');
+const tiersSrc = fs.readFileSync(new URL('../_routes/membership/tiers.js', import.meta.url), 'utf8');
 
 test('date-aware config helpers are never passed bare to array methods', () => {
   for (const helper of ['isConfigInEffect', 'configLifecycleStatus']) {

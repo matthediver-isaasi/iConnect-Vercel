@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 
 test('a successful calculation for another year never becomes an actionable preview', async () => {
-  const source = await readFile(new URL('./org-membership.js', import.meta.url), 'utf8');
+  const source = await readFile(new URL('../_routes/membership/org-membership.js', import.meta.url), 'utf8');
   const start = source.indexOf('  async function preview(');
   const end = source.indexOf('\n  {\n', start);
   for (const key of ['currentYear', 'nextYear']) {

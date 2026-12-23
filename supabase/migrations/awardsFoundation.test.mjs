@@ -931,11 +931,11 @@ test('isolated awards foundation: tenant ownership, grants, immutability and tra
     const journey=await prepareNativeJourney(db,id(1),id(20));
     const gateway=await startAwardsPostgrest(root,port);
     try{
-      const {default:externalHandler}=await import('../../api/awards/external-application.js');
-      const {default:publicHandler}=await import('../../api/public/awards.js');
+      const {default:externalHandler}=await import('../../api/_routes/awards/external-application.js');
+      const {default:publicHandler}=await import('../../api/_routes/public/awards.js');
       const response=()=>({statusCode:200,headers:{},setHeader(key,value){this.headers[key]=value;},
         status(code){this.statusCode=code;return this;},json(data){this.body=data;return this;}});
-      const {default:panelHandler}=await import('../../api/judging/panel.js');
+      const {default:panelHandler}=await import('../../api/_routes/judging/panel.js');
       for(const person of [id(167),id(999)]){
         const res=response();
         await panelHandler({method:'GET',headers:{},query:{}},res,{

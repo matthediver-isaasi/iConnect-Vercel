@@ -6,7 +6,7 @@ const fixtureSlot = '__sendOriginalDdOwnerFixture';
 
 async function loadHandler() {
   const result = await build({
-    entryPoints: [new URL('./send-original.js', import.meta.url).pathname],
+    entryPoints: [new URL('../_routes/contracts/send-original.js', import.meta.url).pathname],
     bundle: true,
     write: false,
     platform: 'node',

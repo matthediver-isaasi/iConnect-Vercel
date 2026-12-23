@@ -45,7 +45,7 @@ test('generic reads reject virtual field projections and writes reject before pe
 });
 
 test('alternate owner allowlists reject virtual writes and anonymization never writes nonexistent owner columns', () => {
-  for (const file of ['../admin/organizations/[id].js', '../admin/members/[memberId]/index.js']) {
+  for (const file of ['../_routes/admin/organizations/[id].js', '../_routes/admin/members/[memberId]/index.js']) {
     const source = fs.readFileSync(new URL(file, import.meta.url), 'utf8');
     assert.doesNotMatch(source, /\.\.\.INVOICING_ADDRESS_KEYS/);
     assert.match(source, /if \(writesAddress\).*\/api\/invoicing-address/);

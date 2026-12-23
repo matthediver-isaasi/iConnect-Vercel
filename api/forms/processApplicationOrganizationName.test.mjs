@@ -659,7 +659,7 @@ test('processor dependency defaults retain the production integration bindings',
 });
 
 test('production workflow default performs its real empty-list lookup with controlled transport', () => {
-  const moduleUrl = new URL('./process-application.js', import.meta.url).href;
+  const moduleUrl = new URL('../_routes/forms/process-application.js', import.meta.url).href;
   const script = `
     const requests = [];
     globalThis.fetch = async (input, init = {}) => {

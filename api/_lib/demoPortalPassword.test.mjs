@@ -9,7 +9,7 @@ import fs from 'node:fs';
 
 const engineSrc = fs.readFileSync(new URL('../../demo-seeds/engine.mjs', import.meta.url), 'utf8');
 const operateSrc = fs.readFileSync(new URL('../platform/demo-tenants/operate.js', import.meta.url), 'utf8');
-const indexSrc = fs.readFileSync(new URL('../platform/demo-tenants/index.js', import.meta.url), 'utf8');
+const indexSrc = fs.readFileSync(new URL('../_routes/platform/demo-tenants/index.js', import.meta.url), 'utf8');
 
 // ---------------------------------------------------------------------------
 // Behavioral: persona list derived from the definition, not hardcoded UI data

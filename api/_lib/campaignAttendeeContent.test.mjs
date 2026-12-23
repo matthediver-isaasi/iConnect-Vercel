@@ -127,7 +127,7 @@ test('ordinary no-source content is unchanged and recipient data cannot inject t
 
 test('real and selected-source sends use the same resolver before tracking; no-source test validates before transport', async () => {
   const service = await readFile(new URL('./campaignService.js', import.meta.url), 'utf8');
-  const route = await readFile(new URL('../email-campaigns/test-send.js', import.meta.url), 'utf8');
+  const route = await readFile(new URL('../_routes/email-campaigns/test-send.js', import.meta.url), 'utf8');
   assert.match(service, /resolveCampaignAttendeeContent\(recipientDb, \{ \.\.\.campaign, html_content: html, subject \}, tenantId, recipient\)/);
   assert.match(route, /sendToRecipient\(sourceRecipient, campaign, tenantId, tenantSlug, requestHost, composition, valid\[i\]\)/);
   assert.match(route, /await resolveCampaignAttendeeContent\(supabase, campaign, tenantId, null\)/);

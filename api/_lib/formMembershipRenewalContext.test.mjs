@@ -89,7 +89,7 @@ test('first membership quote preserves its purchased dates on confirmation witho
 
 test('monthly providers consume the same server-selected first-membership quote rather than repricing', async () => {
   for (const filename of ['direct-debit.js', 'monthly-card.js']) {
-    const source = readFileSync(new URL(`../membership/${filename}`, import.meta.url), 'utf8');
+    const source = readFileSync(new URL(`../_routes/membership/${filename}`, import.meta.url), 'utf8');
     const start = source.indexOf('  const simResult =');
     const end = source.indexOf('\n  if (!simResult.success)', start);
     const simulation = { success: true, config: { id: 'selected-schedule' }, totalWithVat: 71 };
@@ -277,7 +277,7 @@ for (const method of ['monthly_card', 'direct_debit']) {
       payment_status: 'unpaid', membership_successor_election_id: election.id, billing_agreement_id: 'agreement' });
     f.tables.membership_billing_agreements.push({ id: 'agreement', tenant_id: 'tenant', member_id: 'member',
       status: 'payment_setup_required', membership_successor_election_id: election.id });
-    const api = readFileSync(new URL('../forms/membership-payment.js', import.meta.url), 'utf8');
+    const api = readFileSync(new URL('../_routes/forms/membership-payment.js', import.meta.url), 'utf8');
     const start = api.indexOf('async function handlePost(');
     const handler = api.slice(start, api.indexOf('\nasync function ', start + 1)).replaceAll('import(', '__import(');
     for (const date of ['2027-01-01', '2027-01-12']) {
@@ -448,7 +448,7 @@ test('actual form create request charges the full successor while current paid h
   const f = fixture();
   const resolved = await loadFormMembershipRenewalContext(f.db, f.options);
   const before = structuredClone(f.predecessor);
-  const api = readFileSync(new URL('../forms/membership-payment.js', import.meta.url), 'utf8');
+  const api = readFileSync(new URL('../_routes/forms/membership-payment.js', import.meta.url), 'utf8');
   const start = api.indexOf('async function handlePost(');
   const handler = api.slice(start, api.indexOf('\nasync function ', start + 1)).replaceAll('import(', '__import(');
   let saved, charged;

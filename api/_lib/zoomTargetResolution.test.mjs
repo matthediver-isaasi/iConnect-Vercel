@@ -52,7 +52,7 @@ test('missing API IDs, unknown formats and lookup failures are explicit', async 
 });
 
 test('cron worker and manual sync paths use the dual-convention resolver for sessions', () => {
-  for (const file of ['../zoom/attendance-auto-sync.js', '../zoom/sync-attendance.js', './zoomAttendanceService.js']) {
+  for (const file of ['../zoom/attendance-auto-sync.js', '../_routes/zoom/sync-attendance.js', './zoomAttendanceService.js']) {
     const source = fs.readFileSync(new URL(file, import.meta.url), 'utf8');
     assert.match(source, /import \{ resolveZoomApiId \} from '[^']*zoomTargetResolution\.js'/, file);
     assert.doesNotMatch(source, /\.from\(tableName\)/, `${file} must not hand-roll the local-PK lookup`);

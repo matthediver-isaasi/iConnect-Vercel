@@ -38,17 +38,17 @@ test('configuration failures never silently disable required acceptance',async()
 });
 test('guards precede checkout side effects and keep policy publicly readable',()=>{
   const load=p=>readFileSync(new URL(p,import.meta.url),'utf8');
-  const functions=load('../functions/[functionName].js');
+  const functions=load('../_routes/functions/[functionName].js');
   assert.match(functions,/\['createBooking', 'createOneOffEventBooking'\]\.includes\(functionName\)[\s\S]*?functionName === 'createStripePaymentIntent' && req\.body\?\.metadata\?\.event_id/);
   assert.match(functions,/req\.body\?\.metadata\?\.payment_type !== 'donation'/);
   const fnGuard=functions.lastIndexOf('await assertEventCodeOfConduct');
   assert(fnGuard<functions.lastIndexOf('await runBookingCreditAttempt'));
-  const complex=load('../public/complex-event-booking.js');
+  const complex=load('../_routes/public/complex-event-booking.js');
   assert(complex.indexOf('await assertEventCodeOfConduct')<complex.indexOf('await handleBookingWithCredits(req, capture)'));
-  const payment=load('../public/complex-event-payment-intent.js');
+  const payment=load('../_routes/public/complex-event-payment-intent.js');
   assert(payment.indexOf('await assertEventCodeOfConduct')<payment.indexOf('stripe.paymentIntents.create'));
   const wait=load('../member/event-waiting-list.js');
   assert.doesNotMatch(wait, /assertEventCodeOfConduct/);
   assert.match(wait, /const request = normalizeWaitingRequest/);
-  assert.match(load('../public/system-settings.js'),/'event_code_of_conduct'/);
+  assert.match(load('../_routes/public/system-settings.js'),/'event_code_of_conduct'/);
 });

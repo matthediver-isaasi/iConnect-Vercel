@@ -4,9 +4,9 @@ import test from 'node:test';
 import { parseMemberListFilters } from '../../_lib/memberListFilters.js';
 
 const read = (relative) => fs.readFileSync(new URL(relative, import.meta.url), 'utf8');
-const paginated = read('./paginated.js');
-const exported = read('./export-csv.js');
-const options = read('./departments.js');
+const paginated = read('../../_routes/admin/members/paginated.js');
+const exported = read('../../_routes/admin/members/export-csv.js');
+const options = read('../../_routes/admin/members/departments.js');
 const directory = read('../../dynamic-directory/members.js');
 const entityById = read('../../entities/[entity]/[id].js');
 

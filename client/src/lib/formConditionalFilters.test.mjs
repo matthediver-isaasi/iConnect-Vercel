@@ -512,12 +512,12 @@ test('organization filter options use configured custom-field choices', () => {
 });
 
 test('organization field-value endpoint is admin-only and flattens custom arrays', async () => {
-  const endpoint = await import('../../../api/public/organisation-field-values.js');
+  const endpoint = await import('../../../api/_routes/public/organisation-field-values.js');
   assert.deepEqual(endpoint.normalizePreferenceValues(
     JSON.stringify(['first', { value: 'second' }, ['third']]),
   ), ['first', 'second', 'third']);
   const source = readFileSync(
-    new URL('../../../api/public/organisation-field-values.js', import.meta.url),
+    new URL('../../../api/_routes/public/organisation-field-values.js', import.meta.url),
     'utf8',
   );
   assert.match(source, /getTenantContext\(req\)/);

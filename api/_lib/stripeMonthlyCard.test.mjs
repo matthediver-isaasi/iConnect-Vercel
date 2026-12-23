@@ -2187,15 +2187,15 @@ const migrationSource = readFileSync(
   'utf8',
 );
 const formPaymentSource = readFileSync(
-  resolve(dirname(fileURLToPath(import.meta.url)), '../public/form-payment.js'),
+  resolve(dirname(fileURLToPath(import.meta.url)), '../_routes/public/form-payment.js'),
   'utf8',
 );
 const memberMonthlyCardSource = readFileSync(
-  resolve(dirname(fileURLToPath(import.meta.url)), '../membership/monthly-card.js'),
+  resolve(dirname(fileURLToPath(import.meta.url)), '../_routes/membership/monthly-card.js'),
   'utf8',
 );
 const publicFeeSource = readFileSync(
-  resolve(dirname(fileURLToPath(import.meta.url)), '../public/membership-fees/[token].js'),
+  resolve(dirname(fileURLToPath(import.meta.url)), '../_routes/public/membership-fees/[token].js'),
   'utf8',
 );
 

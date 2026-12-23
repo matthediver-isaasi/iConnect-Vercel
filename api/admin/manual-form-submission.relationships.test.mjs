@@ -25,7 +25,7 @@ import { validateFutureDateFields } from '../../shared/formFutureDates.js';
 import { resolveFormBundle, FormBundleError } from '../_lib/formBundles.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
-const source = readFileSync(path.join(here, 'manual-form-submission.js'), 'utf8');
+const source = readFileSync(path.join(here, '../_routes/admin/manual-form-submission.js'), 'utf8');
 
 test('manual handler accepts retained hidden Not-listed rows and rejects visible missing text before writing', async () => {
   // Execute the unchanged handler body, injecting only its closed-over module

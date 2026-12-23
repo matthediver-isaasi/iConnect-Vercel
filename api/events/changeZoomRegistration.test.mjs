@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { validZoomConfirmationOperation } from '../_lib/zoomConfirmationDelivery.js';
 import { isWebinarsPlusWebinar } from '../_lib/zoomWebinarsPlus.js';
-const source = readFileSync(new URL('./[id]/change-zoom.js', import.meta.url),'utf8')
+const source = readFileSync(new URL('../_routes/events/[id]/change-zoom.js', import.meta.url),'utf8')
   .replace(/import[\s\S]*?from\s+['"][^'"]+['"];?/g,'').replace('export default async function handler','return async function handler');
 const helperSource = readFileSync(new URL('../_lib/eventZoomRegistration.js', import.meta.url),'utf8')
   .replace(/import[\s\S]*?from\s+['"][^'"]+['"];?/g,'').replaceAll('export async function', 'async function');

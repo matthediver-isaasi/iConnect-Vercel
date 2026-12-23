@@ -56,7 +56,7 @@ test('AI always hydrates tenant-scoped live release fields before ranking', () =
 });
 
 test('prerender resource-list applies release filtering before its limit', async () => {
-  const source = read('../public/prerender.js');
+  const source = read('../_routes/public/prerender.js');
   const start = source.indexOf('async function renderCanvasDynamicBlock(');
   const end = source.indexOf('async function renderCustomPage(', start);
   const render = vm.runInNewContext(`${source.slice(start, end)}; renderCanvasDynamicBlock`, {
@@ -75,7 +75,7 @@ test('prerender resource-list applies release filtering before its limit', async
 });
 
 test('secondary outputs use release filters and private cache policies', () => {
-  for (const path of ['../public/search.js', '../bookmarks/enriched.js', '../resources/view-counts.js']) {
+  for (const path of ['../_routes/public/search.js', '../bookmarks/enriched.js', '../_routes/resources/view-counts.js']) {
     const source = read(path);
     assert.match(source, /const now = Date.now\(\)/);
     assert.match(source, /applyResourceReleaseFilter\(/);

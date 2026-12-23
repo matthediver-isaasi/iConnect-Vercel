@@ -83,7 +83,7 @@ test('authenticated and public setting arrays resolve to the same News card desi
 
 test('public settings endpoint exposes every News design key through its tenant-scoped whitelist', () => {
   const source = readFileSync(
-    new URL('../../../api/public/system-settings.js', import.meta.url),
+    new URL('../../../api/_routes/public/system-settings.js', import.meta.url),
     'utf8',
   );
 

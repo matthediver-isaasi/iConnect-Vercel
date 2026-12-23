@@ -82,7 +82,7 @@ test('sales linkage rejects a conflicting provider invoice without completing cl
 });
 
 test('OFF rollout preserves producers and card accounting while legacy endpoint requires admin authority', () => {
-  const source = readFileSync(new URL('../functions/[functionName].js', import.meta.url), 'utf8');
+  const source = readFileSync(new URL('../_routes/functions/[functionName].js', import.meta.url), 'utf8');
   const purchase = source.slice(source.indexOf('async createTrainingFundPurchase('), source.indexOf('async confirmTrainingFundPurchasePayment('));
   assert.ok(!purchase.includes('requireProductAccountingQueue'));
   assert.ok(!purchase.includes('.delete()'));

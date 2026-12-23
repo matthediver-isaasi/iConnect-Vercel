@@ -62,7 +62,7 @@ test('counts active people, not registrations, across both event kinds and compl
       entry(id(3), 'complex'), entry(id(3), 'complex'), entry(id(3), 'complex', 'withdrawn'),
     ],
   });
-  const handler = await loadHandler('../admin/events/attendee-counts.js', dependencies(db, { admin: true }));
+  const handler = await loadHandler('../_routes/admin/events/attendee-counts.js', dependencies(db, { admin: true }));
   const res = response();
   await handler({ method: 'POST', body: { simpleEventIds: simple.map(e => e.id), complexEventIds: complex.map(e => e.id) } }, res);
   assert.equal(res.statusCode, 200);
@@ -71,7 +71,7 @@ test('counts active people, not registrations, across both event kinds and compl
 });
 test('count failures are errors, not genuine zero', async () => {
   const db = database({ event: [event(1, { waiting_list_enabled: true })] }, 'event_waiting_entry');
-  const handler = await loadHandler('../admin/events/attendee-counts.js', dependencies(db, { admin: true }));
+  const handler = await loadHandler('../_routes/admin/events/attendee-counts.js', dependencies(db, { admin: true }));
   const res = response();
   await handler({ method: 'POST', body: { simpleEventIds: [id(1)] } }, res);
   assert.equal(res.statusCode, 500);
@@ -110,7 +110,7 @@ for (const kind of ['simple', 'complex']) {
         event(1, { member_group_id: 'own', tenant_id: scenario.foreign ? 'other' : tenantId }),
       ] });
       let reads = 0;
-      const handler = await loadHandler('../admin/event-waiting-list.js', {
+      const handler = await loadHandler('../_routes/admin/event-waiting-list.js', {
         ...dependencies(db, scenario),
         validWaitingId: value => value === id(1),
         listWaitingEntries: async (_, tenant, scope) => {

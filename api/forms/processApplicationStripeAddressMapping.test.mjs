@@ -7,7 +7,7 @@ import { finalizeFormSubmission } from '../_lib/formPaymentFinalize.js';
 import { buildFormProcessingHeaders } from '../_lib/formProcessingAuth.js';
 import { buildStripeAddressTargetResolution } from '../../shared/formStripeAddressMappings.js';
 
-const source = await readFile(new URL('./process-application.js', import.meta.url), 'utf8');
+const source = await readFile(new URL('../_routes/forms/process-application.js', import.meta.url), 'utf8');
 const structuredActionsSource = await readFile(new URL('../_lib/formStructuredActions.js', import.meta.url), 'utf8');
 
 test('Stripe address mappings run after normal and related-record mappings', () => {

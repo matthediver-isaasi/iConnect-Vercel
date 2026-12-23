@@ -120,7 +120,7 @@ test('unnamed forms still identify note provenance and preserve multiline answer
 });
 
 test('processor loads and passes the persisted form name for CRM notes', () => {
-  const source = readFileSync(new URL('../forms/process-application.js', import.meta.url), 'utf8');
+  const source = readFileSync(new URL('../_routes/forms/process-application.js', import.meta.url), 'utf8');
   assert.match(source, /from\('form'\)\.select\('id, name, tenant_id/);
   assert.match(source, /formName: persistedForm\.name/);
 });

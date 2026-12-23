@@ -39,7 +39,7 @@ test('missing or invalid stored payment amounts are rejected', () => {
 
 test('PaymentIntent creation ignores browser amounts and tenant-scopes the pending posting', () => {
   const source = readFileSync(
-    new URL('../functions/[functionName].js', import.meta.url),
+    new URL('../_routes/functions/[functionName].js', import.meta.url),
     'utf8',
   );
   const handlerSource = source.slice(
@@ -59,7 +59,7 @@ test('PaymentIntent creation ignores browser amounts and tenant-scopes the pendi
 
 test('payment confirmation requires the stored intent and a conditional pending-state transition', () => {
   const source = readFileSync(
-    new URL('../functions/[functionName].js', import.meta.url),
+    new URL('../_routes/functions/[functionName].js', import.meta.url),
     'utf8',
   );
   const handlerSource = source.slice(
@@ -75,7 +75,7 @@ test('payment confirmation requires the stored intent and a conditional pending-
 
 test('public settings expose only the new price key through the existing tenant-scoped endpoint', () => {
   const source = readFileSync(
-    new URL('../public/system-settings.js', import.meta.url),
+    new URL('../_routes/public/system-settings.js', import.meta.url),
     'utf8',
   );
 

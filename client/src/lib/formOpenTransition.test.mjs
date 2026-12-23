@@ -6,7 +6,7 @@ import {
   firstMatchingOpenFormTransition,
   openFormTriggerFieldIds,
 } from './formOpenTransition.js';
-import { ruleMatches as serverRuleMatches } from '../../../api/public/form-transition.js';
+import { ruleMatches as serverRuleMatches } from '../../../api/_routes/public/form-transition.js';
 import { FORM_NO_RELATIONSHIP_VALUE } from '../../../shared/formNoRelationshipChoice.js';
 
 const openAction = {

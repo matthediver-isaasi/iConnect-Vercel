@@ -101,5 +101,5 @@ test('generic routes close definition CRUD/rename and alias projection bypasses;
   const byId = readFileSync(new URL('../entities/[entity]/[id].js', import.meta.url), 'utf8');
   assert.match(byId, /DEDICATED_ORGANISATION_DIRECTORY_SETTINGS.has\(directorySetting/);
   for (const select of [PUBLIC_DIRECTORY_GROUP_SELECT, PUBLIC_SELECTED_GROUP_SELECT]) assert.doesNotMatch(select, /custom_field_values|\*/);
-  assert.doesNotMatch(readFileSync(new URL('../public/system-settings.js', import.meta.url), 'utf8'), /['"]member_group_custom_fields['"]/);
+  assert.doesNotMatch(readFileSync(new URL('../_routes/public/system-settings.js', import.meta.url), 'utf8'), /['"]member_group_custom_fields['"]/);
 });

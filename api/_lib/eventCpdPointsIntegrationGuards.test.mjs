@@ -5,7 +5,7 @@ import { readFile } from 'node:fs/promises';
 const read = path => readFile(new URL(path, import.meta.url), 'utf8');
 
 test('admin points API serializes database numerics as text on GET and PUT', async () => {
-  const source = await read('../admin/event-cpd-points-rules.js');
+  const source = await read('../_routes/admin/event-cpd-points-rules.js');
   const conversions = source.match(/points_value: rule\.points_value == null \? null : String\(rule\.points_value\)/g) || [];
   assert.equal(conversions.length, 2);
   assert.match(source, /\[1-9\]\\d\{0,13\}/);
@@ -25,7 +25,7 @@ test('workflow, badge and points processors are started in one independent settl
 });
 
 test('controlled replay route requires report permission, signed review, reason and bounded selected scope', async () => {
-  const source = await read('../admin/event-cpd-points-replay.js');
+  const source = await read('../_routes/admin/event-cpd-points-replay.js');
   assert.match(source, /hasAdminAccess/);
   assert.match(source, /hasFeatureAccess/);
   assert.match(source, /makeCpdPointsReplayHandler/);
@@ -39,7 +39,7 @@ test('controlled replay route requires report permission, signed review, reason 
 });
 
 test('badge replay route is admin-only, tenant scoped and delegates eligibility to the database', async () => {
-  const source = await read('../admin/event-cpd-badge-replay.js');
+  const source = await read('../_routes/admin/event-cpd-badge-replay.js');
   assert.match(source, /hasAdminAccess/);
   assert.match(source, /context\.tenantId/);
   assert.match(source, /enqueue_event_cpd_badge_replay/);
@@ -48,7 +48,7 @@ test('badge replay route is admin-only, tenant scoped and delegates eligibility 
 });
 
 test('badge replay status is refreshable without starting another replay', async () => {
-  const source = await read('../admin/event-cpd-badge-replay.js');
+  const source = await read('../_routes/admin/event-cpd-badge-replay.js');
   assert.match(source, /\['GET', 'POST'\]\.includes\(req\.method\)/);
   assert.match(source, /get_latest_event_cpd_badge_replay_status/);
   assert.match(source, /p_tenant_id: context\.tenantId/);

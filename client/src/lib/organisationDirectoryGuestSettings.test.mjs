@@ -40,7 +40,7 @@ test('rejects unsafe or malformed guest links', () => {
 });
 
 test('public settings expose only the new guest presentation key and remain tenant scoped', async () => {
-  const source = await readFile(new URL('../../../api/public/system-settings.js', import.meta.url), 'utf8');
+  const source = await readFile(new URL('../../../api/_routes/public/system-settings.js', import.meta.url), 'utf8');
   const whitelist = source.match(/const PUBLIC_SETTINGS_WHITELIST = \[([\s\S]*?)\];/)[1];
   assert.match(whitelist, /'org_directory_guest_join_link'/);
   assert.doesNotMatch(whitelist, /org_directory_guest_join_action_id/);

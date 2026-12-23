@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
 import { changeRenewalPaymentMethod, RenewalSwitchError } from './renewalPaymentSwitch.js';
 
-const source = readFileSync(new URL('../forms/membership-payment.js', import.meta.url),'utf8');
+const source = readFileSync(new URL('../_routes/forms/membership-payment.js', import.meta.url),'utf8');
 const handler = source.slice(source.indexOf('export default async function handler('),
   source.indexOf('\nasync function getMemberById')).replace('export default ','');
 const postStart = source.indexOf('async function handlePost(');

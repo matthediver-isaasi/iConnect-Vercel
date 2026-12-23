@@ -90,7 +90,7 @@ test('whole-filter pennies are stable across pages and filtered attendee subsets
 
 test('actual client summary and API summary share the contract after attachment, without touching Stripe', () => {
   const client = readFileSync(new URL('../client/src/pages/EventRegistrationReport.jsx', import.meta.url), 'utf8');
-  const api = readFileSync(new URL('../api/reports/event-registration-report.js', import.meta.url), 'utf8');
+  const api = readFileSync(new URL('../api/_routes/reports/event-registration-report.js', import.meta.url), 'utf8');
   const block = client.slice(client.indexOf('  const filteredSummary = useMemo('), client.indexOf('  const totalPages ='));
   const groups = [group(), group('complex')];
   const result = new Function('useMemo', 'filteredGroups', 'totalAttendees',

@@ -556,10 +556,10 @@ test('booker label supports guest names and never invents identity from an atten
 });
 
 test('both checkout handlers have exactly one durable producer and no competing raw invoice/payment writer', async () => {
-  const simpleFile = await readFile(new URL('../functions/[functionName].js', import.meta.url), 'utf8');
+  const simpleFile = await readFile(new URL('../_routes/functions/[functionName].js', import.meta.url), 'utf8');
   const simple = simpleFile.slice(simpleFile.indexOf('async createOneOffEventBooking('), simpleFile.indexOf('async createOneOffEventBooking(') + 140000);
   const simpleCheckout = simple.slice(0, simple.indexOf('\n  async ', 10));
-  const complex = await readFile(new URL('../public/complex-event-booking.js', import.meta.url), 'utf8');
+  const complex = await readFile(new URL('../_routes/public/complex-event-booking.js', import.meta.url), 'utf8');
   assert.match(simpleCheckout, /booker: isGuestBooking \? guestInfo : bookingSessionMember/);
   assert.match(complex, /booker: authenticatedMember \|\| purchaserInfo/);
   for (const source of [simpleCheckout, complex]) {

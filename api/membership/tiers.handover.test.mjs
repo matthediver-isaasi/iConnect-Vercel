@@ -25,7 +25,7 @@ function fixture({ error, admin = true } = {}) {
       return error ? { error, data: null } : { data: { ...args.p_config,id:args.p_config_id || 'new',effective_to:null },error:null };
     },
   };
-  const src = readFileSync(new URL('./tiers.js',import.meta.url),'utf8')
+  const src = readFileSync(new URL('../_routes/membership/tiers.js',import.meta.url),'utf8')
     .replace(/^import .*;\n/gm,'').replace(/export default /g,'').replace(/export /g,'');
   const handler = new Function('supabase','getTenantContext','hasAdminAccess','normalizeMembershipProjectCode',
     'parseFlatMembershipCost','normalizeInvoiceRecipients','validateInvoiceRecipientsShape',
@@ -71,7 +71,7 @@ test('non-admin requests and missing dates never reach the save operation', asyn
   assert.equal(invalid.calls.length,0);
 });
 test('API lifecycle classifies capped future rows as Scheduled and honors inclusive handover', () => {
-  const src=readFileSync(new URL('./tiers.js',import.meta.url),'utf8');
+  const src=readFileSync(new URL('../_routes/membership/tiers.js',import.meta.url),'utf8');
   const helpers=src.slice(src.indexOf('function todayStr()'),src.indexOf('export default async function'));
   const lifecycle=new Function(`${helpers};return configLifecycleStatus;`)();
   const old={effective_from:'2026-08-01',effective_to:'2026-11-18'};

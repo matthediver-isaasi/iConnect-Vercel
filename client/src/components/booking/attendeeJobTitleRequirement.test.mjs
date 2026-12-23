@@ -60,7 +60,7 @@ test('checkout transformations keep titles and member lookup is not expanded pub
   assert.match(complex, /ci\.attendees\.map\(a => \(\{ \.\.\.purchaseIdentity\(a\), job_title: a\.job_title/);
   assert.match(payment, /attendees: attendees\.filter\(a => a\.isValid\)\.map\(a => \(\{ \.\.\.a, \.\.\.purchaseIdentity\(a\) \}\)\)/);
   assert.match(complex, /job_title: \(a\.job_title \|\| ''\)\.trim\(\)/);
-  assert.match(read('api/public/system-settings.js'), /'require_attendee_job_title'/);
+  assert.match(read('api/_routes/public/system-settings.js'), /'require_attendee_job_title'/);
   const settings = read('client/src/pages/EventSettings.jsx');
   assert.match(settings, /setRequireJobTitle\(settings\.find/);
   assert.match(settings, /setting_value: String\(requireJobTitle\)/);

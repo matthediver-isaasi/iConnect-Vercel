@@ -172,7 +172,7 @@ test('category tenant mismatch is not discoverable through public subscription',
 
 test('donation booking member opt-in is gated before its preference write', async () => {
   const source = await readFile(
-    path.join(path.dirname(fileURLToPath(import.meta.url)), '../functions/[functionName].js'),
+    path.join(path.dirname(fileURLToPath(import.meta.url)), '../_routes/functions/[functionName].js'),
     'utf8',
   );
   const bookingStart = source.indexOf('// Subscribe donor to email communication list');

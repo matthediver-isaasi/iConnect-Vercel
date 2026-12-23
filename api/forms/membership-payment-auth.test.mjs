@@ -4,7 +4,7 @@ import vm from 'node:vm';
 import { readFileSync } from 'node:fs';
 
 // Exercise the actual request boundary with no database/provider imports.
-const source = readFileSync(new URL('./membership-payment.js', import.meta.url), 'utf8');
+const source = readFileSync(new URL('../_routes/forms/membership-payment.js', import.meta.url), 'utf8');
 const handlerSource = source.slice(source.indexOf('export default async function handler'), source.indexOf('async function getMemberById'))
   .replace('export default ', '');
 

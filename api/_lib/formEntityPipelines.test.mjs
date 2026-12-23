@@ -517,7 +517,7 @@ test('durable address-mapping 409 remains a retryable partial, not attention', a
 });
 
 test('public and embedded submissions surface incomplete structured actions without deleting retry state', () => {
-  const source = read('../public/form-submission.js');
+  const source = read('../_routes/public/form-submission.js');
   const incompleteStart = source.indexOf("if (result.structured_actions?.success === false)");
   const finalSuccess = source.indexOf("return res.status(201).json({");
   assert.ok(incompleteStart > 0 && incompleteStart < finalSuccess);
@@ -598,7 +598,7 @@ test('pipeline runner fails loudly when baseUrl is missing (source contract)', (
 });
 
 test('paid creation and every async finalizer preserve the verified submitter identity', () => {
-  const payment = read('../public/form-payment.js');
+  const payment = read('../_routes/public/form-payment.js');
   const persistedIdentityWrites = payment.match(
     /verified_submitter_member_id:\s*access\.verifiedSubmitterMemberId\s*\|\|\s*null/g,
   ) || [];
@@ -842,6 +842,6 @@ test('only trusted internal processing accepts the terminal monthly-card payment
   assert.equal(canProcessPersistedPaymentStatus('setup_complete'), false);
   assert.equal(canProcessPersistedPaymentStatus('setup_complete', { trustedInternal: true }), true);
   assert.equal(canProcessPersistedPaymentStatus('pending', { trustedInternal: true }), false);
-  const handler = read('../forms/process-application.js');
+  const handler = read('../_routes/forms/process-application.js');
   assert.match(handler, /canProcessPersistedPaymentStatus\(persistedSubmission\.payment_status, \{ trustedInternal \}\)/);
 });

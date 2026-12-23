@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 
-const endpointUrl = new URL('./external-contacts.js', import.meta.url);
+const endpointUrl = new URL('../_routes/audience-lists/external-contacts.js', import.meta.url);
 const migrationUrl = new URL(
   '../../supabase/migrations/20260828_audience_list_external_contacts.sql',
   import.meta.url,
@@ -40,10 +40,10 @@ test('campaign resolution, previews, and preferences share the normal recipient 
   const [campaignSource, listsSource, previewSource, countsSource, preferencesSource, unsubscribeSource] = await Promise.all([
     readFile(new URL('../_lib/campaignService.js', import.meta.url), 'utf8'),
     readFile(new URL('../audience-lists.js', import.meta.url), 'utf8'),
-    readFile(new URL('./preview.js', import.meta.url), 'utf8'),
-    readFile(new URL('./counts.js', import.meta.url), 'utf8'),
+    readFile(new URL('../_routes/audience-lists/preview.js', import.meta.url), 'utf8'),
+    readFile(new URL('../_routes/audience-lists/counts.js', import.meta.url), 'utf8'),
     readFile(new URL('../email-preferences/index.js', import.meta.url), 'utf8'),
-    readFile(new URL('../email-campaigns/unsubscribe.js', import.meta.url), 'utf8'),
+    readFile(new URL('../_routes/email-campaigns/unsubscribe.js', import.meta.url), 'utf8'),
   ]);
 
   assert.match(campaignSource, /\.from\('audience_list_external_contact'\)/);

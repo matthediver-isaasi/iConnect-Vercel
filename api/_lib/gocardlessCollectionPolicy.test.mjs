@@ -64,7 +64,7 @@ test('DD quotation preserves finite plans and rejects unknown policy or a next c
 });
 
 test('voucher endpoint uses the shared DD consent guard, retaining the full-count card guard before persistence', () => {
-  const source=readFileSync(new URL('../public/membership-fees/[token].js',import.meta.url),'utf8');
+  const source=readFileSync(new URL('../_routes/public/membership-fees/[token].js',import.meta.url),'utf8');
   const quote=source.slice(source.indexOf("if (action === 'quote_vouchers')"),source.indexOf("if (formVoucherElection && !['quote_vouchers'"));
   assert.match(quote,/if \(paymentMode === 'direct_debit'\)[\s\S]*assertDdConsentScheduleWithinTerm\(monthlySnapshot\);[\s\S]*else[\s\S]*assertMonthlyCollectionsWithinTerm/);
   assert.ok(quote.indexOf('assertDdConsentScheduleWithinTerm(monthlySnapshot)')<quote.indexOf('await persistMembershipVoucherQuote'));
@@ -193,10 +193,10 @@ test('dynamic consent needs a future eligible collection, not a fictitious fixed
 
 test('all new monthly mandate entrypoints reject impossible terms before creating a provider request', () => {
   for (const [path, marker] of [
-    ['../membership/direct-debit.js', 'let snapshot ='],
-    ['../membership/org-direct-debit.js', 'let snapshot ='],
-    ['../public/membership-fees/[token].js', 'let snapshot = unstartedAgreement?.metadata?.dd'],
-    ['../public/form-payment.js', 'async function handleCreateMonthlyDirectDebit('],
+    ['../_routes/membership/direct-debit.js', 'let snapshot ='],
+    ['../_routes/membership/org-direct-debit.js', 'let snapshot ='],
+    ['../_routes/public/membership-fees/[token].js', 'let snapshot = unstartedAgreement?.metadata?.dd'],
+    ['../_routes/public/form-payment.js', 'async function handleCreateMonthlyDirectDebit('],
   ]) {
     const source = readFileSync(new URL(path, import.meta.url), 'utf8');
     const start = source.indexOf(marker);

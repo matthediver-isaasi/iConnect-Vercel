@@ -234,9 +234,9 @@ test('member API does not lock independently verified later paid membership behi
 });
 
 test('invoice retry and public payment reject before queue/provider handling; UI uses explicit label', async () => {
-  const retry = await readFile(new URL('../admin/membership-invoice-retry.js', import.meta.url), 'utf8');
+  const retry = await readFile(new URL('../_routes/admin/membership-invoice-retry.js', import.meta.url), 'utf8');
   assert.ok(retry.indexOf("row.payment_status === 'unverified'") < retry.indexOf('const queued = await resumeAccountingSource'));
-  const token = await readFile(new URL('../public/membership-fees/[token].js', import.meta.url), 'utf8');
+  const token = await readFile(new URL('../_routes/public/membership-fees/[token].js', import.meta.url), 'utf8');
   assert.ok(token.indexOf("historicalPayment?.payment_status === 'unverified'") < token.indexOf('const invoiceReference = await resolveFeeTokenInvoiceReference'));
   const ui = await readFile(new URL('../../client/src/components/MemberMembershipTab.jsx', import.meta.url), 'utf8');
   assert.match(ui, /unverified: 'Payment unverified'/);

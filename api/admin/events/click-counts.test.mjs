@@ -2,8 +2,8 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import test from 'node:test';
 
-const source = await readFile(new URL('./click-counts.js', import.meta.url), 'utf8');
-const attendeeSource = await readFile(new URL('./attendee-counts.js', import.meta.url), 'utf8');
+const source = await readFile(new URL('../../_routes/admin/events/click-counts.js', import.meta.url), 'utf8');
+const attendeeSource = await readFile(new URL('../../_routes/admin/events/attendee-counts.js', import.meta.url), 'utf8');
 
 test('click counts reuse attendee authorization and keep simple/complex namespaces separate', () => {
   assert.match(source, /filterCountableEvents/);

@@ -76,7 +76,7 @@ test('formats GoCardless statuses for display', () => {
 
 test('admin endpoint enforces member-management authorization and tenant scoping', async () => {
   const source = await readFile(
-    new URL('../admin/members/[memberId]/gocardless-mandate.js', import.meta.url),
+    new URL('../_routes/admin/members/[memberId]/gocardless-mandate.js', import.meta.url),
     'utf8',
   );
   assert.match(source, /hasAdminAccess\(context\)/);

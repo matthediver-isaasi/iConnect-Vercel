@@ -64,7 +64,7 @@ test('anonymous directory pages never expose non-public galleries even when poli
 });
 
 test('directory endpoint batches policy evaluation and fetches covers after page selection', () => {
-  const source = readFileSync(new URL('../public/gallery-directory.js', import.meta.url), 'utf8');
+  const source = readFileSync(new URL('../_routes/public/gallery-directory.js', import.meta.url), 'utf8');
   assert.match(source, /evaluateGalleryAccessPolicies/);
   assert.doesNotMatch(source, /for \(const gallery[\s\S]*gallery_photo/);
   const pageSelection = source.indexOf('const pageRows = visible.slice');

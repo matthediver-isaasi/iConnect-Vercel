@@ -39,7 +39,7 @@ test('primary auth-url endpoint requests exactly the granular scope set', () => 
 });
 
 test('legacy getXeroAuthUrl requests the same granular scope set', () => {
-  const src = read('../functions/[functionName].js');
+  const src = read('../_routes/functions/[functionName].js');
   const idx = src.indexOf('async getXeroAuthUrl');
   assert.ok(idx > -1, 'legacy getXeroAuthUrl exists');
   const scopes = scopesFromSource(src.slice(idx, idx + 3000));
@@ -47,7 +47,7 @@ test('legacy getXeroAuthUrl requests the same granular scope set', () => {
 });
 
 test('no auth path requests deprecated broad scopes', () => {
-  for (const rel of ['../xero/auth-url.js', '../functions/[functionName].js', '../xero/callback.js', './xero.js']) {
+  for (const rel of ['../xero/auth-url.js', '../_routes/functions/[functionName].js', '../xero/callback.js', './xero.js']) {
     const src = read(rel);
     for (const line of src.split('\n')) {
       if (line.trim().startsWith('//')) continue;

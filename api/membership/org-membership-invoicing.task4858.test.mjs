@@ -82,7 +82,7 @@ before(async () => {
     'proposalMembershipEntitlements.js', 'salesBillingConfiguration.js',
     'salesContracts.js', 'salesNaming.js', 'unverifiedMembershipHistory.js',
   ]) await cp(new URL(`../../shared/${file}`, import.meta.url), path.join(root, 'shared', file));
-  await cp(new URL('./org-membership-invoicing.js', import.meta.url), path.join(root, 'api/membership/handler.js'));
+  await cp(new URL('../_routes/membership/org-membership-invoicing.js', import.meta.url), path.join(root, 'api/membership/handler.js'));
   const stubs = {
     'database.js': 'export const supabase = globalThis.__task4858.db;',
     'tenantContext.js': `export const getTenantContext = async () => globalThis.__task4858.state.authorized ? {tenantId:"tenant"} : null;

@@ -3,7 +3,7 @@ import { readFile } from 'node:fs/promises';
 import vm from 'node:vm';
 import test from 'node:test';
 
-const source = await readFile(new URL('./member-content-reindex.js',import.meta.url),'utf8');
+const source = await readFile(new URL('../_routes/platform/member-content-reindex.js',import.meta.url),'utf8');
 const ui = await readFile(new URL('../../client/src/pages/platform/HelpArticlesEditor.jsx',import.meta.url),'utf8');
 const TENANT='fd82da65-aab7-4a5c-85b8-b2febeb2003d';
 const RUN='10000000-0000-4000-8000-000000000001';

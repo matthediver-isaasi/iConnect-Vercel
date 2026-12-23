@@ -9,7 +9,7 @@ import {
 
 const read = (relative) => fs.readFileSync(new URL(relative, import.meta.url), 'utf8');
 const list = read('../../client/src/pages/OrganisationsList.jsx');
-const exported = read('../admin/organisations/export-csv.js');
+const exported = read('../_routes/admin/organisations/export-csv.js');
 
 test('organisation export count contract rejects empty and mismatched POST results', () => {
   assert.equal(parseExpectedOrganisationExportTotal('POST', 925), 925);
@@ -30,7 +30,7 @@ test('ordinary and filtered organisation exports carry the displayed total', () 
 });
 
 test('select-all count excludes the visible but non-selectable primary organisation', () => {
-  const paginated = read('../admin/organizations/paginated.js');
+  const paginated = read('../_routes/admin/organizations/paginated.js');
   assert.match(paginated, /applyFilters\(selectableCountQuery\)\.neq\('is_primary', true\)/);
   assert.match(paginated, /selectableTotal: selectableCount \|\| 0/);
   assert.match(list, /Export CSV \{selectAllFiltered \? `\(\$\{selectableTotal\}\)`/);

@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import { fromZonedTime } from 'date-fns-tz';
 import { parseISO } from 'date-fns';
 
-const source = readFileSync(new URL('./check-clashes.js', import.meta.url), 'utf8')
+const source = readFileSync(new URL('../_routes/events/check-clashes.js', import.meta.url), 'utf8')
   .replace(/import[\s\S]*?from\s+['"][^'"]+['"];?/g, '')
   .replace('export default async function handler', 'return async function handler');
 

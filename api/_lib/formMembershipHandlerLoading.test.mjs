@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
 
-const source = readFileSync(new URL('../forms/membership-payment.js', import.meta.url), 'utf8');
+const source = readFileSync(new URL('../_routes/forms/membership-payment.js', import.meta.url), 'utf8');
 const start = source.indexOf("  if (['start_direct_debit', 'start_monthly_card'].includes(action))");
 const end = source.indexOf("\n  if (action === 'create_payment')", start);
 const block = source.slice(start, end);

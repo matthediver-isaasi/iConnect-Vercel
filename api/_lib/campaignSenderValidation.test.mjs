@@ -51,8 +51,8 @@ test('real send and scheduling validate before campaign mutation', async () => {
 
 test('both campaign test-send handlers validate the stored sender before submission', async () => {
   const sources = await Promise.all([
-    readFile(new URL('../email-campaigns/test-send.js', import.meta.url), 'utf8'),
-    readFile(new URL('../member-campaigns/test-send.js', import.meta.url), 'utf8'),
+    readFile(new URL('../_routes/email-campaigns/test-send.js', import.meta.url), 'utf8'),
+    readFile(new URL('../_routes/member-campaigns/test-send.js', import.meta.url), 'utf8'),
   ]);
 
   for (const [index, source] of sources.entries()) {

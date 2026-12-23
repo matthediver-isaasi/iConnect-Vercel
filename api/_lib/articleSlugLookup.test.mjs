@@ -90,7 +90,7 @@ test('future exact and legacy-slug articles cannot resolve through fallback', as
 
 test('source contract: prerender, entityMeta and the public article API all wire the shared fallback', async () => {
   const fs = await import('node:fs');
-  for (const rel of ['../public/prerender.js', './entityMeta.js', '../public/article.js']) {
+  for (const rel of ['../_routes/public/prerender.js', './entityMeta.js', '../_routes/public/article.js']) {
     const src = fs.readFileSync(new URL(rel, import.meta.url), 'utf8');
     assert.match(src, /findPublishedArticleBySlug\(/, `${rel} must use the shared tolerant slug lookup`);
   }

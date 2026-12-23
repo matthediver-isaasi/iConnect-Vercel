@@ -421,7 +421,7 @@ test('anonymous member prefill inherits the tenant-scoped group from its linked 
 });
 
 test('public organisation prefill scopes the organisation query to the tenant', () => {
-  const source = readFileSync(new URL('../public/organisation/[id].js', import.meta.url), 'utf8');
+  const source = readFileSync(new URL('../_routes/public/organisation/[id].js', import.meta.url), 'utf8');
   assert.match(
     source,
     /\.from\('organization'\)[\s\S]*?\.eq\('id', id\)[\s\S]*?\.eq\('tenant_id', tenantId\)[\s\S]*?\.single\(\)/,

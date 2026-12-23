@@ -10,7 +10,7 @@ import {
 } from '../../_routes/admin/members/export-csv.js';
 import { escapeCsvCell } from '../../_lib/csvCell.js';
 
-const source = fs.readFileSync(new URL('./export-csv.js', import.meta.url), 'utf8');
+const source = fs.readFileSync(new URL('../../_routes/admin/members/export-csv.js', import.meta.url), 'utf8');
 
 test('member CSV formats boolean and checkbox custom fields like member details', () => {
   for (const fieldType of ['boolean', 'checkbox']) {

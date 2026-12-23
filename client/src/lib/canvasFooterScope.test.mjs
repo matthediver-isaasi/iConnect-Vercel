@@ -69,7 +69,7 @@ test('database migration creates an atomic, tenant-validated assignment path', (
 
 test('server requires microsite-management access before assigning a scoped footer', () => {
   const endpoint = fs.readFileSync(
-    new URL('../../../api/admin/canvas-footers/index.js', import.meta.url),
+    new URL('../../../api/_routes/admin/canvas-footers/index.js', import.meta.url),
     'utf8',
   );
   assert.match(endpoint, /hasFeatureAccess\(context\.roleId, 'site-builder\.micro-sites'\)/);

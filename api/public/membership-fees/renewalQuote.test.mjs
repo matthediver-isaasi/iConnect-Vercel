@@ -11,7 +11,7 @@ import { loadMembershipVoucherSettlement, claimMembershipFeePayment, createGuard
 
 // Evaluate the actual handler with all imported effects supplied explicitly.
 // No configured DB, Stripe account, accounting system or mailer is reachable.
-const source = readFileSync(new URL('./[token].js', import.meta.url), 'utf8')
+const source = readFileSync(new URL('../../_routes/public/membership-fees/[token].js', import.meta.url), 'utf8')
   .replace(/^import .*;\r?$/gm, '')
   .replace(/export default async function handler/, 'async function handler')
   .replace(/^export default createPublicMembershipFeeHandler\(\);$/m, '')

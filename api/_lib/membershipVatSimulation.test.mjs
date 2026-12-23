@@ -190,7 +190,7 @@ let renewalHandler;
 before(async () => {
   temporaryRoot = await mkdtemp(path.join(os.tmpdir(), 'membership-vat-4358-'));
   const libRoot = path.join(temporaryRoot, 'api', '_lib');
-  const membershipRoot = path.join(temporaryRoot, 'api', 'membership');
+  const membershipRoot = path.join(temporaryRoot, 'api', '_routes', 'membership');
   await cp(new URL('./membershipSimulation.js', import.meta.url), path.join(libRoot, 'membershipSimulation.js'), { recursive: true });
   await cp(new URL('../../shared/rollingMembershipTerm.js', import.meta.url), path.join(temporaryRoot, 'shared', 'rollingMembershipTerm.js'), { recursive: true });
   await cp(new URL('../../shared/unverifiedMembershipHistory.js', import.meta.url), path.join(temporaryRoot, 'shared', 'unverifiedMembershipHistory.js'));
@@ -235,7 +235,7 @@ before(async () => {
     `export async function getTenantContext() { return { tenantId: ${JSON.stringify(TENANT_ID)} }; }\n`,
   );
   await cp(
-    new URL('../membership/simulate-renewal.js', import.meta.url),
+    new URL('../_routes/membership/simulate-renewal.js', import.meta.url),
     path.join(membershipRoot, 'simulate-renewal.js'),
   );
 

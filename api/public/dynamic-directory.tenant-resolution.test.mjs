@@ -36,7 +36,7 @@ globalThis.fetch = async (requestUrl) => {
   });
 };
 
-const { dynamicDirectoryHandler } = await import('./dynamic-directory.js?tenant-resolution-regression');
+const { dynamicDirectoryHandler } = await import('../_routes/public/dynamic-directory.js?tenant-resolution-regression');
 
 function database(seed, calls) {
   class Query {

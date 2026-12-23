@@ -155,12 +155,12 @@ async function isolatedRoute(file, overrides = {}) {
 }
 
 for (const [file, body] of [
-  ['./org-membership.js', { organizationId: 'org', membershipYear: '2027' }],
-  ['./org-membership-invoicing.js', { organizationId: 'org', membershipYear: '2027' }],
-  ['./org-membership-invoicing.js', { organizationId: 'org', membershipYear: '2027', advance: true }],
-  ['./member-membership-invoicing.js', { memberId: 'member', membershipYear: '2027' }],
-  ['./email-fees.js', { organizationId: 'org', membershipYear: '2027' }],
-  ['./email-fees.js', { memberId: 'member', membershipYear: '2027' }],
+  ['../_routes/membership/org-membership.js', { organizationId: 'org', membershipYear: '2027' }],
+  ['../_routes/membership/org-membership-invoicing.js', { organizationId: 'org', membershipYear: '2027' }],
+  ['../_routes/membership/org-membership-invoicing.js', { organizationId: 'org', membershipYear: '2027', advance: true }],
+  ['../_routes/membership/member-membership-invoicing.js', { memberId: 'member', membershipYear: '2027' }],
+  ['../_routes/membership/email-fees.js', { organizationId: 'org', membershipYear: '2027' }],
+  ['../_routes/membership/email-fees.js', { memberId: 'member', membershipYear: '2027' }],
 ]) {
   test(`${file} ${JSON.stringify(body)} blocks unproven incentive before side effects`, async () => {
     const handler = await isolatedRoute(file);
@@ -173,7 +173,7 @@ for (const [file, body] of [
 }
 
 test('tab mapping keeps Y1 and Y2 discounts distinct and preserves original evidence', async () => {
-  const source = await readFile(new URL('./org-membership.js', import.meta.url), 'utf8');
+  const source = await readFile(new URL('../_routes/membership/org-membership.js', import.meta.url), 'utf8');
   const start = source.indexOf('function mapSimResultToYearData(');
   const end = source.indexOf('\n}', start) + 2;
   const map = new Function(`${source.slice(start, end)}; return mapSimResultToYearData;`)();
@@ -187,7 +187,7 @@ test('tab mapping keeps Y1 and Y2 discounts distinct and preserves original evid
 test('fee email breakdown passes the original evidence and explicit Y2 credit unchanged', async () => {
   const incentiveRollover = { source: 'commitment_snapshot', originalEntitlement: 400, usedInYear1: 100, remainingEntitlement: 300, appliedDiscount: 300, unit: 'percent' };
   let sent;
-  const handler = await isolatedRoute('./email-fees.js', {
+  const handler = await isolatedRoute('../_routes/membership/email-fees.js', {
     supabase: { from() { return { select() { return this; }, eq() { return this; }, maybeSingle: async () => ({ data: null }), insert: async () => ({}) }; } },
     simulateMembershipForOrg: async () => ({ success: true, org: { name: 'Organisation' },
       membershipYear: { label: '2027' }, config: {}, yearNumber: 2, finalCost: 900,

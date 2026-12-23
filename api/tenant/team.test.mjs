@@ -16,12 +16,12 @@ function sessionFunction(...parameters) {
   return (...args) => factory(...args, boundedSessionLookup);
 }
 
-const source = fs.readFileSync(new URL('./team.js', import.meta.url), 'utf8')
+const source = fs.readFileSync(new URL('../_routes/tenant/team.js', import.meta.url), 'utf8')
   .replace(/^import .*;\n/gm, '')
   .replace('export default async function handler', 'async function handler');
 const makeHandler = new Function('supabase', 'getSessionTenantUser', 'sendEmail', 'crypto',
   `${source}; return handler;`);
-const resendSource = fs.readFileSync(new URL('./team/[id]/resend-invite.js', import.meta.url), 'utf8')
+const resendSource = fs.readFileSync(new URL('../_routes/tenant/team/[id]/resend-invite.js', import.meta.url), 'utf8')
   .replace(/^import .*;\n/gm, '').replace('export default async function handler', 'async function handler');
 const makeResendHandler = new Function('supabase', 'getSessionTenantUser', 'sendEmail', 'crypto',
   `${resendSource}; return handler;`);
@@ -232,7 +232,7 @@ test('deleting an already-inactive linked team row cannot restore tenant-switch 
   assert.equal(db.tables.tenant_membership[0].membership_type, 'member');
   assert.equal(db.tables.tenant_membership[0].status, 'inactive');
 
-  const switchSource = fs.readFileSync(new URL('../auth/tenant-switch.js', import.meta.url), 'utf8');
+  const switchSource = fs.readFileSync(new URL('../_routes/auth/tenant-switch.js', import.meta.url), 'utf8');
   const switchFn = switchSource.slice(switchSource.indexOf('export default async function handler'))
     .replace('export default async function handler', 'async function handler');
   let sessionsCreated = 0;
@@ -263,7 +263,7 @@ test('linked team removal and inactivation revoke legacy admin fallback for fres
   const sessionFn = sessionSource.slice(sessionSource.indexOf('export async function getSessionTenantUser'),
     sessionSource.indexOf('/**\n * Invalidate all sessions', sessionSource.indexOf('export async function getSessionTenantUser')))
     .replace('export async function getSessionTenantUser', 'async function getSessionTenantUser');
-  const loginSource = fs.readFileSync(new URL('../auth/tenant-identity-login.js', import.meta.url), 'utf8');
+  const loginSource = fs.readFileSync(new URL('../_routes/auth/tenant-identity-login.js', import.meta.url), 'utf8');
   const loginFn = loginSource.slice(loginSource.indexOf('export default async function handler'),
     loginSource.indexOf('async function handleLegacyLogin')).replace('export default async function handler', 'async function handler');
   for (const method of ['DELETE', 'PATCH']) {
@@ -470,7 +470,7 @@ test('portal member resolver retains member linkage after promotion, and session
 });
 
 test('admin login accepts promoted roles with tenant-specific or shared hash, preserving correct precedence', async () => {
-  const loginSource = fs.readFileSync(new URL('../auth/tenant-identity-login.js', import.meta.url), 'utf8');
+  const loginSource = fs.readFileSync(new URL('../_routes/auth/tenant-identity-login.js', import.meta.url), 'utf8');
   const fn = loginSource.slice(loginSource.indexOf('export default async function handler'),
     loginSource.indexOf('async function handleLegacyLogin')).replace('export default async function handler', 'async function handler');
   for (const role of ['admin', 'billing', 'viewer']) {

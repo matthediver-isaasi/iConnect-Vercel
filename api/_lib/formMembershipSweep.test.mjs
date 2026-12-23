@@ -107,7 +107,7 @@ test('sweep retries unresolved-entity submissions indefinitely, re-running the p
   assert.match(finalizeSrc, /select\('created_member_id, organization_id'\)/);
 });
 
-const paymentSrc = fs.readFileSync(new URL('../public/form-payment.js', import.meta.url), 'utf8');
+const paymentSrc = fs.readFileSync(new URL('../_routes/public/form-payment.js', import.meta.url), 'utf8');
 
 test('payment-create validates scope-to-pipeline BEFORE any charge exists', () => {
   const blockAt = paymentSrc.indexOf('Scope-to-pipeline validation');

@@ -584,10 +584,10 @@ test('mandate activation creates one subscription containing every accepted coll
 
 test('all membership setup routes share the snapshotted monthly request contract', async () => {
   const routes = await Promise.all([
-    readFile(new URL('../membership/direct-debit.js', import.meta.url), 'utf8'),
-    readFile(new URL('../membership/org-direct-debit.js', import.meta.url), 'utf8'),
-    readFile(new URL('../public/dd-invitations/[token].js', import.meta.url), 'utf8'),
-    readFile(new URL('../public/membership-fees/[token].js', import.meta.url), 'utf8'),
+    readFile(new URL('../_routes/membership/direct-debit.js', import.meta.url), 'utf8'),
+    readFile(new URL('../_routes/membership/org-direct-debit.js', import.meta.url), 'utf8'),
+    readFile(new URL('../_routes/public/dd-invitations/[token].js', import.meta.url), 'utf8'),
+    readFile(new URL('../_routes/public/membership-fees/[token].js', import.meta.url), 'utf8'),
     readFile(new URL('../../client/src/components/forms/MembershipPaymentField.jsx', import.meta.url), 'utf8'),
     readFile(new URL('../../client/src/pages/MembershipFeePage.jsx', import.meta.url), 'utf8'),
     readFile(new URL('../../client/src/pages/DirectDebitInvitationPage.jsx', import.meta.url), 'utf8'),

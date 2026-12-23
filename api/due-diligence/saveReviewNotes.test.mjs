@@ -6,7 +6,7 @@ import { isDeepStrictEqual } from 'node:util';
 import { effectiveReviewSubmissionValues } from './_reviewSubmissionValues.js';
 import { FormRelationshipError } from '../_lib/formRelationshipOptions.js';
 
-const source = readFileSync(new URL('./save-review.js', import.meta.url), 'utf8');
+const source = readFileSync(new URL('../_routes/due-diligence/save-review.js', import.meta.url), 'utf8');
 async function save(body, { stored = {}, invalid = false, tenant = 'tenant', missing = false } = {}) {
   const writes = [];
   const validations = [];

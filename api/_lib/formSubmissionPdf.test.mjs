@@ -312,7 +312,7 @@ test('scoped label loader uses only saved relationship fields and ID-first value
 });
 
 test('contract and vacancy PDF paths explicitly supply tenant-scoped labels', () => {
-  const contract = readFileSync(new URL('../contracts/generate-pdf.js', import.meta.url), 'utf8');
+  const contract = readFileSync(new URL('../_routes/contracts/generate-pdf.js', import.meta.url), 'utf8');
   const vacancy = readFileSync(new URL('../member-groups/vacancy-application-pdf.js', import.meta.url), 'utf8');
 
   for (const source of [contract, vacancy]) {

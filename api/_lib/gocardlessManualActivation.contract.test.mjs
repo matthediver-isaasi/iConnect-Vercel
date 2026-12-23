@@ -4,7 +4,7 @@ import { readFile } from 'node:fs/promises';
 
 test('manual activation route is tenant-scoped, terminal-safe, and audited', async () => {
   const [source, migration] = await Promise.all([
-    readFile(new URL('../admin/gocardless-dd.js', import.meta.url), 'utf8'),
+    readFile(new URL('../_routes/admin/gocardless-dd.js', import.meta.url), 'utf8'),
     readFile(new URL('../../supabase/migrations/20260902_atomic_manual_dd_activation.sql', import.meta.url), 'utf8'),
   ]);
   assert.match(source, /loadPlanForAction\(tenantId, planId, res, db\)/);

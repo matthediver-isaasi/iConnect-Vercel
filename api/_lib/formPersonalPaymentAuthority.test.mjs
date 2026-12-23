@@ -49,7 +49,7 @@ test('organisation-owned and unverified simulations retain the original restrict
 
 for (const file of ['direct-debit.js', 'monthly-card.js']) {
   test(`${file} retains auth and tenant checks while accepting verified personal checkout`, async () => {
-    const text = readFileSync(new URL(`../membership/${file}`, import.meta.url), 'utf8');
+    const text = readFileSync(new URL(`../_routes/membership/${file}`, import.meta.url), 'utf8');
     const start = text.indexOf('async function loadMember(');
     const code = text.slice(start, text.indexOf('\nasync function ', start + 1));
     let authorized = true;

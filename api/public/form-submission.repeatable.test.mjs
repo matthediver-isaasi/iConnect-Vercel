@@ -782,14 +782,14 @@ test('public member signup slug admission allows fresh/owner but rejects forged,
 });
 
 test('ordinary submissions load persisted visibility context for repeatable validation', async () => {
-  const source = await readFile(new URL('./form-submission.js', import.meta.url), 'utf8');
+  const source = await readFile(new URL('../_routes/public/form-submission.js', import.meta.url), 'utf8');
   assert.match(source, /\.select\('[^']*\bfields, pages, visibility_rules\b[^']*'\)/);
   assert.match(source, /const hiddenRelationshipFieldIds = await computeAuthoritativeHiddenFieldIds\(/);
   assert.match(source, /validateRepeatableRowSubmission\(\{[\s\S]*?visibilityOptions: submissionVisibilityOptions,/);
 });
 
 test('ordinary submissions validate persisted row-source answers before the first submission write', async () => {
-  const source = await readFile(new URL('./form-submission.js', import.meta.url), 'utf8');
+  const source = await readFile(new URL('../_routes/public/form-submission.js', import.meta.url), 'utf8');
   const validation = source.indexOf('await validateRepeatableRowSubmission({');
   const insert = source.indexOf('.insert(finalSubmissionRecord)');
   assert.ok(validation > -1, 'shared repeatable row-source validator is invoked');
@@ -801,7 +801,7 @@ test('ordinary submissions validate persisted row-source answers before the firs
 });
 
 test('Department current-set submissions are authenticated, preflighted, and processed without generic pipelines', async () => {
-  const source = await readFile(new URL('./form-submission.js', import.meta.url), 'utf8');
+  const source = await readFile(new URL('../_routes/public/form-submission.js', import.meta.url), 'utf8');
   const preflight = source.indexOf('assertCurrentSetFormValues({');
   const insert = source.indexOf('.insert(finalSubmissionRecord)');
   assert.ok(preflight > -1, 'current-set metadata is validated');
@@ -812,7 +812,7 @@ test('Department current-set submissions are authenticated, preflighted, and pro
 });
 
 test('current-set retries retain the durable submission and replay processing before success', async () => {
-  const source = await readFile(new URL('./form-submission.js', import.meta.url), 'utf8');
+  const source = await readFile(new URL('../_routes/public/form-submission.js', import.meta.url), 'utf8');
   // Affiliation submissions share the durable retry lifecycle; their additional
   // guard must not make this current-set contract expect the older condition.
   assert.match(source, /if \(hasCurrentSetProcessing \|\| hasMemberAffiliations \|\| applicantGrant\) \{[\s\S]*?retry processing failed/);
@@ -1191,7 +1191,7 @@ test('submission email diagnostics normalize token-bearing paths and ignore unkn
 });
 
 test('survey submissions validate repeatable rows against the published visibility snapshot', async () => {
-  const source = await readFile(new URL('./form-submission.js', import.meta.url), 'utf8');
+  const source = await readFile(new URL('../_routes/public/form-submission.js', import.meta.url), 'utf8');
   assert.match(source, /const relationshipForm = isSurvey \? \{[\s\S]*?fields: surveyVersion\?\.fields \|\| \[\],[\s\S]*?pages: surveyVersion\?\.pages \|\| \[\],[\s\S]*?visibility_rules: surveyVersion\?\.visibility_rules \|\| \[\]/);
   const validationStart = source.indexOf('await validateRepeatableRowSubmission({');
   const validationEnd = source.indexOf('});', validationStart);
@@ -1611,7 +1611,7 @@ test('anonymous survey retries after republish use the original redaction snapsh
 });
 
 test('public submissions normalize not-listed organisation targets before UUID-backed use', async () => {
-  const source = await readFile(new URL('./form-submission.js', import.meta.url), 'utf8');
+  const source = await readFile(new URL('../_routes/public/form-submission.js', import.meta.url), 'utf8');
   const normalization = source.indexOf(
     'let prefill_organization_id = normalizeFormPrefillOrganizationId(requestedPrefillOrganizationId)',
   );
@@ -1666,7 +1666,7 @@ test('public pipeline handoff preserves persisted fields, mappings, sentinel, an
   assert.equal(payload.form_values.organisation, FORM_NOT_LISTED_VALUE);
   assert.equal(payload.form_values[FORM_NOT_LISTED_TEXT_KEY].organisation, 'Runtime Organisation Ltd');
 
-  const source = await readFile(new URL('./form-submission.js', import.meta.url), 'utf8');
+  const source = await readFile(new URL('../_routes/public/form-submission.js', import.meta.url), 'utf8');
   assert.match(source, /JSON\.stringify\(buildPublicFormProcessingPayload\(\{/);
   assert.match(source, /buildPublicFormProcessingPayload\(\{[\s\S]*?form,[\s\S]*?submission,[\s\S]*?tenantId:/);
 });
@@ -2025,7 +2025,7 @@ test('a public idempotency key cannot recover a row for altered answers', async 
 });
 
 test('public idempotency race winners recheck the submitted payload before replay', async () => {
-  const source = await readFile(new URL('./form-submission.js', import.meta.url), 'utf8');
+  const source = await readFile(new URL('../_routes/public/form-submission.js', import.meta.url), 'utf8');
   const raceStart = source.indexOf("if (insertError && insertError.code === '23505' && idemKey)");
   const raceBlock = source.slice(raceStart, raceStart + 1400);
   assert.match(raceBlock, /if \(winner\)/);

@@ -76,7 +76,7 @@ test('claim storage failure is fail closed; identity includes tenant, session, b
 });
 
 for (const scope of ['event','session']) {
-  const path = scope === 'event' ? '../events/[id]/change-zoom.js' : '../complex-event-sessions/[id]/change-zoom.js';
+  const path = scope === 'event' ? '../_routes/events/[id]/change-zoom.js' : '../complex-event-sessions/[id]/change-zoom.js';
   const source = readFileSync(new URL(path,import.meta.url),'utf8')
     .replace(/import[\s\S]*?from\s+['"][^'"]+['"];?/g,'')
     .replace('export default async function handler','return async function handler');

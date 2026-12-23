@@ -34,9 +34,9 @@ export async function runNativeJourney({db,client,tenant,admin,approver,formId,e
   __setRoleAccessOverlayForTests([]);
   const handlers={};
   for(const path of ['awards/index','awards/rounds','awards/applications','awards/allocation','awards/shortlist','awards/invitations','awards/moderation','awards/outcomes','awards/publications','awards/advance','awards/events','awards/certificates','awards/communications','judging/index','judging/assessment','judging/conflict','judging/session','judging/attachment'])
-    handlers[path]=(await import(`../../api/${path}.js`)).default;
-  handlers['awards/assessment-history']=(await import('../../api/awards/assessment-history.js')).default;
-  handlers['public/awards-event']=(await import('../../api/public/awards-event.js')).default;
+    handlers[path]=(await import(`../../api/_routes/${path}.js`)).default;
+  handlers['awards/assessment-history']=(await import('../../api/_routes/awards/assessment-history.js')).default;
+  handlers['public/awards-event']=(await import('../../api/_routes/public/awards-event.js')).default;
   async function call(path,body,member=admin,query={}){
     const external=typeof member==='object';
     const response={statusCode:200,headers:{},setHeader(key,value){this.headers[key]=value;},status(code){this.statusCode=code;return this;},json(value){this.body=value;return this;},send(value){this.body=value;return this;}};

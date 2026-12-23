@@ -570,7 +570,7 @@ test('agreement lookup does not fall back to metadata when the legacy key query 
 });
 
 test('create retry repairs submission linkage before returning a prior Checkout URL', () => {
-  const source = readFileSync(new URL('../public/form-payment.js', import.meta.url), 'utf8');
+  const source = readFileSync(new URL('../_routes/public/form-payment.js', import.meta.url), 'utf8');
   const create = source.slice(
     source.indexOf('async function handleCreateMonthlyCard'),
     source.indexOf('async function handleCreate('),
@@ -581,7 +581,7 @@ test('create retry repairs submission linkage before returning a prior Checkout 
 });
 
 test('create retry claims applicant agreement transactionally before Stripe work', () => {
-  const source = readFileSync(new URL('../public/form-payment.js', import.meta.url), 'utf8');
+  const source = readFileSync(new URL('../_routes/public/form-payment.js', import.meta.url), 'utf8');
   const create = source.slice(
     source.indexOf('async function handleCreateMonthlyCard'),
     source.indexOf('async function handleCreate('),
@@ -617,7 +617,7 @@ test('applicant agreement claim migration serializes and prefers a matching live
 });
 
 test('form monthly-card Checkout disables Managed Payments and preserves subscription setup', () => {
-  const source = readFileSync(new URL('../public/form-payment.js', import.meta.url), 'utf8');
+  const source = readFileSync(new URL('../_routes/public/form-payment.js', import.meta.url), 'utf8');
   const create = source.slice(
     source.indexOf('async function handleCreateMonthlyCard'),
     source.indexOf('async function handleCreate('),
@@ -642,7 +642,7 @@ test('form monthly-card Checkout disables Managed Payments and preserves subscri
 });
 
 test('browser confirm and reconciliation can find an agreement when submission linkage was interrupted', () => {
-  const endpoint = readFileSync(new URL('../public/form-payment.js', import.meta.url), 'utf8');
+  const endpoint = readFileSync(new URL('../_routes/public/form-payment.js', import.meta.url), 'utf8');
   const reconciliation = readFileSync(new URL('./formPaymentReconciliation.js', import.meta.url), 'utf8');
   assert.match(endpoint, /findFormMonthlyCardAgreement/);
   assert.match(reconciliation, /findFormMonthlyCardAgreement/);

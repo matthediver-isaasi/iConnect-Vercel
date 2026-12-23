@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
-const source = readFileSync(path.join(here, 'init-submission.js'), 'utf8');
+const source = readFileSync(path.join(here, '../_routes/due-diligence/init-submission.js'), 'utf8');
 
 test('due-diligence initialization validates authoritative submission values before durable claim', () => {
   assert.match(

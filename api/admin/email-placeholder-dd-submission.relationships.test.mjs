@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { buildDdSubmissionFieldValues } from '../_routes/admin/email-placeholder-dd-submission.js';
 import { FORM_NOT_LISTED_VALUE } from '../../shared/formNotListedChoice.js';
 
-const source = readFileSync(fileURLToPath(new URL('./email-placeholder-dd-submission.js', import.meta.url)), 'utf8');
+const source = readFileSync(fileURLToPath(new URL('../_routes/admin/email-placeholder-dd-submission.js', import.meta.url)), 'utf8');
 
 const currentId = '33333333-3333-4333-8333-333333333333';
 const missingId = '44444444-4444-4444-8444-444444444444';

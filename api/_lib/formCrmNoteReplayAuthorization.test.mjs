@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import test from 'node:test';
 
-const processorPath = new URL('../forms/process-application.js', import.meta.url);
+const processorPath = new URL('../_routes/forms/process-application.js', import.meta.url);
 const migrationPath = new URL('../../migrations/add_form_crm_note_idempotency.sql', import.meta.url);
 
 test('additional-member CRM-note retries use persisted pipeline evidence, never submitted email discovery', async () => {

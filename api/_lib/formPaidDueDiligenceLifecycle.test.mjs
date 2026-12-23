@@ -1125,7 +1125,7 @@ test('monthly finalizers initialize after their completed-checkout stamp and can
 
 test('paid-DD reconciliation is independent from provider sweeps and paid form projections include DD configuration', () => {
   const reconciliation = source('formPaymentReconciliation.js');
-  const publicPayment = source('../public/form-payment.js');
+  const publicPayment = source('../_routes/public/form-payment.js');
   const gcWebhook = source('gocardlessWebhookProcessor.js');
 
   assert.match(reconciliation, /import\s*\{\s*reconcilePaidFormDueDiligence\s*\}\s*from '\.\/formDueDiligence\.js'/);
@@ -1147,7 +1147,7 @@ test('paid-DD reconciliation is independent from provider sweeps and paid form p
 
 test('completion attention is terminal and every paid retry surface excludes it', () => {
   const reconciliation = source('formPaymentReconciliation.js');
-  const payment = source('../public/form-payment.js');
+  const payment = source('../_routes/public/form-payment.js');
   const migration = source('../../supabase/migrations/20261028_form_payment_completion_retry_and_pipeline_operation.sql');
   assert.match(payment, /status !== 'paid' && !requiresAttention/);
   assert.match(reconciliation, /claim_form_payment_reconciliation_work/);

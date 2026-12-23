@@ -107,7 +107,7 @@ test('SQL selection filters precede limit and retain stable oldest-first orderin
 });
 
 test('creation snapshots exact client in new insert, reused rows are not retrofitted', async () => {
-  const source = await readFile(new URL('../public/form-payment.js', import.meta.url), 'utf8');
+  const source = await readFile(new URL('../_routes/public/form-payment.js', import.meta.url), 'utf8');
   assert.match(source, /const creationGc = provider === 'gocardless'[\s\S]*if \(!submissionRow\)[\s\S]*gc_provider_context: creationGc.providerContext/);
   assert.match(source, /const gc = creationGc/);
   assert.match(source, /validateGocardlessProviderContext\(existingOrigin, gc.providerContext\)/);

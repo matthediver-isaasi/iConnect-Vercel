@@ -261,7 +261,7 @@ test('new adoption requires explicit continuation and excludes separate settleme
 
 test('all manual producers hand off successful queue completions before legacy email/add-on/note code', () => {
   for (const file of ['member', 'org']) {
-    const text = readFileSync(new URL(`../membership/${file}-membership-invoicing.js`, import.meta.url), 'utf8');
+    const text = readFileSync(new URL(`../_routes/membership/${file}-membership-invoicing.js`, import.meta.url), 'utf8');
     const branches = text.match(/if \(xeroInvoice\?\.accounting_request_id\) \{[\s\S]*?\n\s*\}/g);
     assert.equal(branches.length, file === 'org' ? 2 : 1);
     for (const branch of branches) {

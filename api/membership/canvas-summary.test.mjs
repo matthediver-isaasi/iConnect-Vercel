@@ -915,7 +915,7 @@ test('history query projections respect each owner schema and avoid unsupported 
   for (const table of ['member_membership_history', 'organisation_membership_history']) {
     assert.match(settlement, new RegExp(`ALTER TABLE ${table}\\s+ADD COLUMN IF NOT EXISTS payment_status`));
   }
-  const existingHistory = readFileSync(new URL('./member-history.js', import.meta.url), 'utf8');
+  const existingHistory = readFileSync(new URL('../_routes/membership/member-history.js', import.meta.url), 'utf8');
   const personalSelect = existingHistory.match(/const PERSONAL_COLUMNS = \[([\s\S]*?)\]\.join/)[1];
   const orgSelect = existingHistory.match(/const ORGANISATION_COLUMNS = \[([\s\S]*?)\]\.join/)[1];
   // Server-only attestation fields are intentionally absent from the public

@@ -173,7 +173,7 @@ test('workflow refuses annual invoice for existing monthly commitment, including
 });
 
 test('provider setup is after durable reservation and finite boundary in fee/org routes', () => {
-  const publicCode = readFileSync(new URL('../public/membership-fees/[token].js', import.meta.url), 'utf8');
+  const publicCode = readFileSync(new URL('../_routes/public/membership-fees/[token].js', import.meta.url), 'utf8');
   const upfrontStart = publicCode.indexOf("if (action === 'create_payment')");
   const upfrontEnd = publicCode.indexOf("if (action === 'confirm_payment')", upfrontStart);
   assert.ok(upfrontStart >= 0 && upfrontEnd > upfrontStart, 'inspect the annual create/confirm branch, not the earlier funded confirmation branch');
@@ -192,7 +192,7 @@ test('provider setup is after durable reservation and finite boundary in fee/org
   const monthly = publicCode.slice(publicCode.indexOf("if (action === 'start_monthly_card')"));
   assert.ok(monthly.indexOf('reserveRollingMonthlyHistory') < monthly.indexOf('stripe.checkout.sessions.create'));
   assert.match(monthly, /snapshot\.commitment\.membership_renewal_date/);
-  const org = readFileSync(new URL('../membership/org-direct-debit.js', import.meta.url), 'utf8');
+  const org = readFileSync(new URL('../_routes/membership/org-direct-debit.js', import.meta.url), 'utf8');
   assert.ok(org.indexOf('existingHistory = await reserveRollingMonthlyHistory') < org.indexOf('await client.createBillingRequest'));
 });
 

@@ -24,7 +24,7 @@ test('wizard input and API save path both use the strict flat-cost contract', ()
     'utf8',
   );
   const apiSource = fs.readFileSync(
-    new URL('../api/membership/tiers.js', import.meta.url),
+    new URL('../api/_routes/membership/tiers.js', import.meta.url),
     'utf8',
   );
 

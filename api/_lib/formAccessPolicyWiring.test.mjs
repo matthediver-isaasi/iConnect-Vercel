@@ -16,11 +16,11 @@ function assertOrdered(source, earlier, later, label) {
 }
 
 test('single-form and survey reads authorize before releasing public content', () => {
-  const single = read('../public/form/[slug].js');
+  const single = read('../_routes/public/form/[slug].js');
   assertOrdered(single, 'const access = await resolveFormAccess', 'const publicForm = {}', 'single form');
   assertOrdered(single, 'if (!access.allowed) return sendFormAccessDenied', 'const publicForm = {}', 'single form');
 
-  const survey = read('../public/survey-assignment/[token].js');
+  const survey = read('../_routes/public/survey-assignment/[token].js');
   assert.match(survey, /import \{ isFormScheduleAvailable \}/);
   assertOrdered(survey, 'if (!isFormScheduleAvailable(form))', 'const access = await resolveFormAccess', 'survey assignment');
   assertOrdered(survey, 'const access = await resolveFormAccess', 'const baseResponse = {', 'survey assignment');
@@ -28,20 +28,20 @@ test('single-form and survey reads authorize before releasing public content', (
 });
 
 test('public form lists omit denied records rather than returning partial metadata', () => {
-  const source = read('../public/forms.js');
+  const source = read('../_routes/public/forms.js');
   assert.match(source, /availableForms = \(forms \|\| \[\]\)\.filter\(\(form\) => isFormScheduleAvailable\(form\)\)/);
   assert.match(source, /if \(!access\.allowed\) return null/);
   assert.match(source, /\.filter\(Boolean\)/);
 });
 
 test('submission authorization runs before form submission processing', () => {
-  const source = read('../public/form-submission.js');
+  const source = read('../_routes/public/form-submission.js');
   assertOrdered(source, 'const formAccess = await resolveFormAccess', 'let surveyAssignment = null', 'submission');
   assertOrdered(source, 'if (!formAccess.allowed) return sendFormAccessDenied', 'let surveyAssignment = null', 'submission');
 });
 
 test('all draft operations resolve policy before reading or mutating draft content', () => {
-  const source = read('../public/form-draft.js');
+  const source = read('../_routes/public/form-draft.js');
   assert.match(source, /import \{ isFormScheduleAvailable \}/);
   assert.equal((source.match(/resolveFormAccess\(\{/g) || []).length, 3);
   assert.equal((source.match(/sendFormAccessDenied\(res, access\)/g) || []).length, 3);
@@ -57,7 +57,7 @@ test('all draft operations resolve policy before reading or mutating draft conte
 });
 
 test('payment quote and create actions require live access while proven return legs can finalize', () => {
-  const source = read('../public/form-payment.js');
+  const source = read('../_routes/public/form-payment.js');
   assert.match(source, /async function authorizePaymentStart/);
   assert.equal((source.match(/await authorizePaymentStart\(req, res, supabase, tenantData, form\)/g) || []).length, 4);
   assert.match(source, /withFormPaymentAccessProof/);
@@ -67,7 +67,7 @@ test('payment quote and create actions require live access while proven return l
 });
 
 test('payment creates validate saved relationship selections before submission reads and writes', () => {
-  const source = read('../public/form-payment.js');
+  const source = read('../_routes/public/form-payment.js');
   assert.match(source, /import \{ createFormRelationshipService, FormRelationshipError \} from '\.\.\/_lib\/formRelationshipOptions\.js'/);
   assert.match(source, /tenantId: tenantData\.id/);
   assert.match(source, /service\.validateSubmission\(\{[\s\S]*?form, submissionData: values, hiddenFieldIds, visibilityOptions: evalOptions,[\s\S]*?\}\)/);

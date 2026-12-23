@@ -7,7 +7,7 @@ import { awardSourceLabel, resolveBadgeActor } from './memberBadgeAttribution.js
 import { badgeDatabase } from './memberBadgeEvents.fixtures.mjs';
 
 const migration = await readFile(new URL('../../supabase/migrations/20260826_member_badge_history.sql', import.meta.url), 'utf8');
-const route = await readFile(new URL('../admin/members/[memberId]/badges.js', import.meta.url), 'utf8');
+const route = await readFile(new URL('../_routes/admin/members/[memberId]/badges.js', import.meta.url), 'utf8');
 const speakerAwards = await readFile(new URL('./speakerAwards.js', import.meta.url), 'utf8');
 const entityRoute = await readFile(new URL('../entities/[entity]/[id].js', import.meta.url), 'utf8');
 const cpdMigration = await readFile(new URL('../../supabase/migrations/20261011_event_cpd_badge_awards.sql', import.meta.url), 'utf8');

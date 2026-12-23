@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import vm from 'node:vm';
 import { readFileSync } from 'node:fs';
 import { deferredCardCheckoutOptions } from '../_lib/stripeDeferredCardTerms.js';
-const source = readFileSync(new URL('./monthly-card.js', import.meta.url), 'utf8');
+const source = readFileSync(new URL('../_routes/membership/monthly-card.js', import.meta.url), 'utf8');
 const body = source.slice(source.indexOf('async function handlePost('))
   .replace("const Stripe = (await import('stripe')).default;", 'const Stripe = StripeStub;');
 

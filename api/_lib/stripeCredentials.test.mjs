@@ -178,8 +178,8 @@ test('required membership customer returns a stable provider error while legacy 
 
 test('both annual form-membership routes require the prepared Customer on PaymentIntent creation', async () => {
   const [embeddedFieldRoute, publicFormRoute] = await Promise.all([
-    readFile(new URL('../forms/membership-payment.js', import.meta.url), 'utf8'),
-    readFile(new URL('../public/form-payment.js', import.meta.url), 'utf8'),
+    readFile(new URL('../_routes/forms/membership-payment.js', import.meta.url), 'utf8'),
+    readFile(new URL('../_routes/public/form-payment.js', import.meta.url), 'utf8'),
   ]);
 
   for (const source of [embeddedFieldRoute, publicFormRoute]) {

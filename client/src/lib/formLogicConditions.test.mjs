@@ -256,7 +256,7 @@ test('the runtime sentinel is stripped only from relationship draft values', () 
 });
 
 test('draft endpoint sanitizes synthetic relationship values before writes and reads', () => {
-  const source = readFileSync(new URL('../../../api/public/form-draft.js', import.meta.url), 'utf8');
+  const source = readFileSync(new URL('../../../api/_routes/public/form-draft.js', import.meta.url), 'utf8');
   assert.match(source, /\.select\('id, tenant_id, access_policy, deactivate_at, fields'\)/);
   assert.match(source, /const safeDraftData = stripFormNoRelationshipValues\(draft_data, form\.fields\)/);
   assert.match(source, /draft_data: safeDraftData/g);

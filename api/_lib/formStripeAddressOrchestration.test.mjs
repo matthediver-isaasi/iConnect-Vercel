@@ -174,7 +174,7 @@ test('ordinary mapped customerless PaymentIntent persists its immutable snapshot
 });
 
 test('successful charge queues completion before paid-marking and leaves address capture to recovery', () => {
-  const source = readFileSync(new URL('../public/form-payment.js', import.meta.url), 'utf8');
+  const source = readFileSync(new URL('../_routes/public/form-payment.js', import.meta.url), 'utf8');
   const handlerStart = source.indexOf('async function handleConfirm');
   const stripeBranchStart = source.indexOf("if (row.payment_provider === 'stripe')", handlerStart);
   const oneOffStripeStart = source.indexOf('const piId = payment_intent_id', stripeBranchStart);

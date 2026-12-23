@@ -27,7 +27,7 @@ function fixture() {
   } };
   const getUser = async () => state.tenantId ? { tenant_id: state.tenantId, role: state.role } : null;
   const patch = new Function('getSessionTenantUser', 'supabase', 'clearTenantCache', 'clearTenantEmailCache', 'validateMemberAiAssistant', 'validateMemberCpdPresentation',
-    `${source('./admin/tenant.js')}; return handler;`)(getUser, db, () => {}, () => {}, () => {}, validateMemberCpdPresentation);
+    `${source('./_routes/admin/tenant.js')}; return handler;`)(getUser, db, () => {}, () => {}, () => {}, validateMemberCpdPresentation);
   const read = new Function('supabase', 'getTenantContext', 'memberBalancesVisible', 'memberCpdPresentation',
     `${source('./member-record-preferences.js')}; return handler;`)(
     db, async () => ({ isAuthenticated: !!state.tenantId, tenantId: state.tenantId, tenantMismatch: state.mismatch }), memberBalancesVisible, memberCpdPresentation);

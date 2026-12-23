@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
 const source = readFileSync(
-  new URL('../admin/gocardless-dd.js', import.meta.url),
+  new URL('../_routes/admin/gocardless-dd.js', import.meta.url),
   'utf8',
 );
 

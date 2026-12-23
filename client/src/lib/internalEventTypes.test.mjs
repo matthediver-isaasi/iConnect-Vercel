@@ -49,9 +49,9 @@ test("group administrators cannot set the private classification", () => {
 
 test("public settings and event endpoints never expose internal classifications", () => {
   for (const path of [
-    "api/public/system-settings.js",
-    "api/public/event.js",
-    "api/public/complex-event.js",
+    "api/_routes/public/system-settings.js",
+    "api/_routes/public/event.js",
+    "api/_routes/public/complex-event.js",
   ]) {
     assert.doesNotMatch(read(path), /internal_event_type|internal_event_types/, `${path} must remain private`);
   }

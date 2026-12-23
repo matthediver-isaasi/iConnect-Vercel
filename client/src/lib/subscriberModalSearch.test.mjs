@@ -321,11 +321,11 @@ test('campaign, admin, and Zoho paths all use explicit-true subscription semanti
     'utf8'
   );
   const zohoSource = readFileSync(
-    new URL('../../../api/zoho-campaigns/sync.js', import.meta.url),
+    new URL('../../../api/_routes/zoho-campaigns/sync.js', import.meta.url),
     'utf8'
   );
   const zohoJobSource = readFileSync(
-    new URL('../../../api/zoho-campaigns/sync-job.js', import.meta.url),
+    new URL('../../../api/_routes/zoho-campaigns/sync-job.js', import.meta.url),
     'utf8'
   );
 

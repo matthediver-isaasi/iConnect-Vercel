@@ -47,7 +47,7 @@ test('payment URLs override duplicate outcome keys and require a usable trusted 
 });
 
 test('every hosted form provider builds returns through the same origin-checked helper', () => {
-  const source = readFileSync(new URL('../public/form-payment.js', import.meta.url), 'utf8');
+  const source = readFileSync(new URL('../_routes/public/form-payment.js', import.meta.url), 'utf8');
   assert.match(source, /import \{ buildFormPaymentReturnUrl \}/);
   assert.equal((source.match(/buildFormPaymentReturnUrl\(/g) || []).length, 4);
   assert.doesNotMatch(source, /function sanitizeReturnPath|new URL\((?:safeReturnPath|returnPath),/);

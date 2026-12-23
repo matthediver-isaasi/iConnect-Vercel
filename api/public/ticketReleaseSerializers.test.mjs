@@ -114,7 +114,7 @@ const scheduled = {
   early_bird_enabled: true, early_bird_price: 55, early_bird_deadline: '2035-08-01T00:00:00Z',
 };
 
-for (const file of ['./event.js','./events.js']) {
+for (const file of ['../_routes/public/event.js','../_routes/public/events.js']) {
   test(`${file} returns derived aggregate event capacity without exposing bookings`, async () => {
     const capacity = {capacity_mode:'total',total_capacity:146,available_seats:999,
       fixture_confirmed:118,fixture_cancelled:19};
@@ -131,7 +131,7 @@ for (const file of ['./event.js','./events.js']) {
   });
 }
 
-for (const file of ['./event.js', './complex-event.js']) {
+for (const file of ['../_routes/public/event.js', '../_routes/public/complex-event.js']) {
   for (const flag of [true, false, undefined, 'true']) {
     test(`${file} projects stored group audience strictly: ${String(flag)}`, async () => {
       const payload = await invoke(file, [scheduled], {}, { member_group_id: 'group-a', group_event_public: flag });
@@ -141,7 +141,7 @@ for (const file of ['./event.js', './complex-event.js']) {
   }
 }
 
-for (const file of ['./event.js', './events.js', './complex-event.js', './complex-events.js']) {
+for (const file of ['../_routes/public/event.js', '../_routes/public/events.js', '../_routes/public/complex-event.js', '../_routes/public/complex-events.js']) {
   test(`${file}: closed tickets disappear without creating a legacy free fallback`, async () => {
     const closed = {...scheduled,release_at:null,release_timezone:null,close_at:'2000-01-01T00:00:00Z',close_timezone:'UTC'};
     const payload = await invoke(file,[closed]);
@@ -176,12 +176,12 @@ for (const file of ['./event.js', './events.js', './complex-event.js', './comple
     const ids = payload.pricing_config.ticket_classes.map(ticket => ticket.id);
     // Complex detail deliberately returns all classes for downstream audience
     // handling; list endpoints and simple detail filter members-only classes.
-    assert.deepEqual(ids, file === './complex-event.js' ? ['scheduled', 'members'] : ['scheduled']);
+    assert.deepEqual(ids, file === '../_routes/public/complex-event.js' ? ['scheduled', 'members'] : ['scheduled']);
   });
 }
 
 test('simple detail retains allowGuestsToViewAllTickets for scheduled members-only tickets', async () => {
-  const payload = await invoke('./event.js', [{ ...scheduled, visibility_mode: 'members_only' }], { allowGuestsToViewAllTickets: true });
+  const payload = await invoke('../_routes/public/event.js', [{ ...scheduled, visibility_mode: 'members_only' }], { allowGuestsToViewAllTickets: true });
   assert.equal(payload.pricing_config.ticket_classes[0].release_at, release.release_at);
 });
 
@@ -191,7 +191,7 @@ const privateTicket = {
   audience_mode: 'selected_members', selected_member_ids: [listedMember],
   is_unlimited_tickets: true,
 };
-for (const file of ['./event.js', './events.js', './complex-event.js', './complex-events.js']) {
+for (const file of ['../_routes/public/event.js', '../_routes/public/events.js', '../_routes/public/complex-event.js', '../_routes/public/complex-events.js']) {
   test(`${file}: private tickets never become guest teasers or affect cheapest price`, async () => {
     const payload = await invoke(file, [privateTicket, scheduled], { allowGuestsToViewAllTickets: true });
     assert.deepEqual(payload.pricing_config.ticket_classes.map(t => t.id), ['scheduled']);
@@ -221,7 +221,7 @@ for (const file of ['./event.js', './events.js', './complex-event.js', './comple
   });
 }
 
-for (const file of ['./event.js', './events.js']) {
+for (const file of ['../_routes/public/event.js', '../_routes/public/events.js']) {
   test(`${file}: hidden configured tickets cannot leak a legacy price fallback`, async () => {
     const payload = await invoke(file, [privateTicket], { ticket_price: 1, allowGuestsToViewAllTickets: true });
     assert.equal(payload.cheapest_price, null);

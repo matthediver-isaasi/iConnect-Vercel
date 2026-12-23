@@ -6,7 +6,7 @@ import path from 'node:path';
 import { authorizeManualContractOverride } from '../_routes/contracts/manual-override.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
-const source = readFileSync(path.join(here, 'manual-override.js'), 'utf8');
+const source = readFileSync(path.join(here, '../_routes/contracts/manual-override.js'), 'utf8');
 
 test('manual override requires admin authorization before reading request data or contracts', () => {
   assert.match(source, /import \{ getTenantContext, hasAdminAccess \}/);

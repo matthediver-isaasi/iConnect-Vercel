@@ -6,12 +6,12 @@ function read(relativePath) {
   return fs.readFileSync(new URL(relativePath, import.meta.url), 'utf8');
 }
 
-const loginSource = read('../auth/login.js');
-const googleSource = read('../auth/google/callback.js');
-const setPasswordSource = read('../auth/set-password.js');
-const portalSsoSource = read('../auth/portal-sso.js');
-const mobileSource = read('../auth/mobile-login.js');
-const tenantSwitchSource = read('../auth/tenant-switch.js');
+const loginSource = read('../_routes/auth/login.js');
+const googleSource = read('../_routes/auth/google/callback.js');
+const setPasswordSource = read('../_routes/auth/set-password.js');
+const portalSsoSource = read('../_routes/auth/portal-sso.js');
+const mobileSource = read('../_routes/auth/mobile-login.js');
+const tenantSwitchSource = read('../_routes/auth/tenant-switch.js');
 
 test('direct member login routes return the shared unavailable response before issuing a session', () => {
   const directRoutes = [

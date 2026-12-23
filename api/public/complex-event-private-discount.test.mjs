@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 const memberId = '11111111-1111-4111-8111-111111111111';
 const slot = '__privateTicketDiscount';
 const bundled = await build({
-  entryPoints: [fileURLToPath(new URL('./complex-event-validate-discount.js', import.meta.url))],
+  entryPoints: [fileURLToPath(new URL('../_routes/public/complex-event-validate-discount.js', import.meta.url))],
   bundle: true, write: false, platform: 'node', format: 'esm',
   plugins: [{
     name: 'private-discount-fixture',
