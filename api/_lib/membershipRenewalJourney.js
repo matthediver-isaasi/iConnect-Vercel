@@ -1,4 +1,5 @@
 import { resolveRenewalException } from './membershipRenewalExceptions.js';
+import { buildFormAiJourneyEntryHref, isFormAiJourneyEnabled } from '../../shared/formAiJourney.js';
 export const DEFAULT_RENEWAL_JOURNEY = Object.freeze({ mode: 'same_schedule', form_id: null, post_grace_form_id: null, revision: 0 });
 
 export async function readRenewalJourney(db, tenantId) {
@@ -29,13 +30,23 @@ export async function applyRenewalJourney(db, tenantId, renewal, memberId = null
     if (!restartForm && setting.mode === 'same_schedule') return renewal;
     const formId = restartForm || setting.form_id;
     if ((!restartForm && setting.mode !== 'questionnaire') || !formId) throw new Error('Invalid renewal journey');
-    const { data: form, error } = await db.from('form').select('id,tenant_id,slug,form_type,is_active,require_authentication,archived_at,deactivate_at')
+    let { data: form, error } = await db.from('form').select('id,tenant_id,slug,form_type,is_active,require_authentication,archived_at,deactivate_at,ai_journey_settings')
       .eq('tenant_id', tenantId).eq('id', formId).maybeSingle();
+    if (['42703', 'PGRST204'].includes(error?.code)) {
+      ({ data: form, error } = await db.from('form').select('id,tenant_id,slug,form_type,is_active,require_authentication,archived_at,deactivate_at')
+        .eq('tenant_id', tenantId).eq('id', formId).maybeSingle());
+    }
     if (error || !form || form.tenant_id !== tenantId || !form.slug || !form.is_active || !form.require_authentication
       || form.archived_at || (form.deactivate_at && (!Number.isFinite(Date.parse(form.deactivate_at)) || Date.parse(form.deactivate_at) <= Date.now()))
       || ![null,undefined,'standard'].includes(form.form_type)) throw new Error('Renewal entry unavailable');
     const { price, priceState, ...rest } = renewal;
-    return { ...rest, journeyMode: exception?.route || 'questionnaire', entryHref: `/FormView?slug=${encodeURIComponent(form.slug)}` };
+    const aiJourney = isFormAiJourneyEnabled(form);
+    return {
+      ...rest,
+      journeyMode: exception?.route || 'questionnaire',
+      entryHref: buildFormAiJourneyEntryHref(form.slug, form.ai_journey_settings),
+      ...(aiJourney ? { aiJourney: true } : {}),
+    };
   } catch {
     // Never silently fall back to a previous schedule on a configuration/read error.
     return { ...renewal, eligible: false, journeyUnavailable: true };

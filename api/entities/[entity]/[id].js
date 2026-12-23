@@ -1,5 +1,6 @@
 import { projectSimpleEventCapacity } from '../../_lib/simpleEventCapacity.js';
 import { rejectGenericBiographyHelperWrite } from '../../_lib/biographyHelperEntityBoundary.js';
+import { isFormEligibleForAiJourney, normalizeFormAiJourneySettings } from '../../../shared/formAiJourney.js';
 import { validateSurveyCompletionUpdate } from '../../_lib/surveyCompletionConfiguration.js';
 import { validateBundleConfiguration, FormBundleError } from '../../_lib/formBundles.js';
 import { rejectGenericAffiliationWrite } from '../../_lib/profileAffiliationEntityBoundary.js';
@@ -1783,6 +1784,14 @@ export default async function handler(req, res, dependencies = {}) {
         }
         const policyErrors = await validateSurveyCompletionUpdate(supabase, policyForm, { ...policyForm, ...sanitizedBody });
         if (policyErrors.length) return res.status(400).json({ error: policyErrors.join(' '), details: policyErrors });
+        if (Object.prototype.hasOwnProperty.call(sanitizedBody, 'ai_journey_settings')) {
+          const normalizedAi = normalizeFormAiJourneySettings(sanitizedBody.ai_journey_settings);
+          const candidateForm = { ...policyForm, ...sanitizedBody };
+          if (normalizedAi.enabled && !isFormEligibleForAiJourney(candidateForm)) {
+            return res.status(400).json({ error: 'AI Journey mode can only be enabled on standard forms.' });
+          }
+          sanitizedBody.ai_journey_settings = normalizedAi;
+        }
         const hadAuditKey = Object.prototype.hasOwnProperty.call(sanitizedBody, 'survey_audit_log');
         delete sanitizedBody.survey_audit_log;
         if (hadAuditKey && Object.keys(sanitizedBody).length === 0) {

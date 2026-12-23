@@ -11719,7 +11719,8 @@ function FormBuilderEditor() {
         communication_category_id: existingForm.communication_category_id || null,
         form_type: existingForm.form_type || 'standard',
         survey_settings: existingForm.survey_settings || {},
-        survey_audit_log: Array.isArray(existingForm.survey_audit_log) ? existingForm.survey_audit_log : []
+        survey_audit_log: Array.isArray(existingForm.survey_audit_log) ? existingForm.survey_audit_log : [],
+        ai_journey_settings: existingForm.ai_journey_settings || {},
       };
       editorBaseline.current = captureFormEditorBaseline(existingForm, hydratedForm);
       setFormData(hydratedForm);

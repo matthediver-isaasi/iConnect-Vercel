@@ -26,9 +26,11 @@ import { publicClient } from "@/api/publicClient";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
-import { Loader2, ChevronLeft, ChevronRight, CheckCircle2, Save, Copy, Check, AlertTriangle, Printer } from "lucide-react";
+import { Loader2, ChevronLeft, ChevronRight, CheckCircle2, Save, Copy, Check, AlertTriangle, Printer, Sparkles } from "lucide-react";
 import FormRenderer, { RepeatableAvailabilityProbe } from "../components/forms/PositionedFormRenderer";
 import FormPaymentSubmit from "../components/forms/FormPaymentSubmit";
+import FormAiJourneyView, { clearSavedAiJourneyState } from "../components/forms/FormAiJourneyView";
+import { isFormAiJourneyEnabled, normalizeFormAiJourneySettings } from "../../../shared/formAiJourney.js";
 import MemberChangeFormLink from "@/components/MemberChangeFormLink";
 import { useFormPaymentReturn, FormPaymentReturnScreen } from "../components/forms/FormPaymentReturn";
 import { toast } from "sonner";
@@ -296,6 +298,8 @@ function StandardFormViewPage({ slug: slugProp = null, assignmentToken = null })
   const briefId = urlParams.get('brief_id');
   const vacancyId = urlParams.get('vacancy_id');
   const currentSetDepartmentParam = urlParams.get('department_id');
+  const urlModeParam = urlParams.get('mode');
+  const [aiJourneyViewOverride, setAiJourneyViewOverride] = useState(null);
   const [selectedCurrentSetDepartment, setSelectedCurrentSetDepartment] = useState(currentSetDepartmentParam);
   const selectCurrentSetDepartment = useCallback((departmentId) => {
     if (!departmentId) return;
@@ -3310,6 +3314,182 @@ function StandardFormViewPage({ slug: slugProp = null, assignmentToken = null })
   // Use memberRecord (full data) if available, otherwise fallback to memberInfo
   const memberData = certificateGrant ? null : (memberRecord || memberInfo);
 
+  const rootAiJourneyEnabled = isFormAiJourneyEnabled(loadedForm);
+  const rootAiJourneySettings = normalizeFormAiJourneySettings(loadedForm?.ai_journey_settings);
+  const showAiJourneyView = rootAiJourneyEnabled
+    && !paymentReturn.active
+    && !submitted
+    && !assignmentToken
+    && (
+      aiJourneyViewOverride === 'ai'
+      || (
+        aiJourneyViewOverride !== 'standard'
+        && (urlModeParam === 'ai' || (urlModeParam !== 'standard' && rootAiJourneySettings.default_mode === 'ai'))
+      )
+    );
+
+  if (showAiJourneyView) {
+    const visibleMembershipPaymentField = filterVisibleFields(form.fields).find(
+      (f) => f.type === 'membership_payment',
+    ) || null;
+
+    const renderAiJourneyField = (field) => (
+      <SessionSurveyAnswerBoundary key={field.id} readOnly={sessionReadOnly}>
+        <FormRenderer
+          departmentPlacement={{ form, hiddenIds: hiddenFieldIds, firstPage: currentPageIndex === 0, state: departmentCurrentSet, blockedReason: departmentCurrentSetBlocked }}
+          groupInitialSelectionReady={groupInitialSelectionReady}
+          membershipPaymentMemberId={applicantContinuationToken ? null : prefillMemberId}
+          field={field}
+          onCartChange={handleFieldChange}
+          value={formValues[field.id]}
+          onChange={(value) => handleFieldChange(field.id, value)}
+          onFormNotListedTextChange={(text) => handleFormNotListedTextChange(field.id, text)}
+          memberInfo={memberData}
+          organizationInfo={effectiveOrganizationInfo}
+          selectedOrgGuestAccess={selectedOrgGuestAccess}
+          disabled={sessionReadOnly || disabledFieldIds.has(field.id)}
+          onValidityChange={handleValidityChange}
+          onRelationshipEmptyStateChange={handleRelationshipEmptyStateChange}
+          onRecordSelectionOptionsChange={handleRecordSelectionOptionsChange}
+          onRepeatableVisibilityChange={handleRepeatableVisibilityChange}
+          formId={form?.id}
+          formSlug={form?.slug}
+          formMemberRoleId={prefillMember?.role_id || memberData?.role_id || communicationCreationRoleId}
+          communicationMemberContext={communicationMemberContext}
+          communicationAccess={communicationAccess}
+          communicationEligibilityError={communicationEligibilityError}
+          communicationEligibilityReady={communicationEligibilityReady}
+          allFormValues={formValues}
+          prefillData={prefillData}
+          currentSetOptionLabels={departmentCurrentSet.currentSet.optionLabels}
+          currentSetExistingBlankFieldsByRow={field.id === departmentCurrentSet.sectionIds.equipment ? departmentCurrentSet.existingBlankRequiredFieldsByRow : null}
+          preserveValueWhenUnavailable={memberAffiliations.managedFieldIds.includes(field.id)}
+          allFields={form?.fields || []}
+          hiddenFieldIds={effectiveHiddenFieldIds}
+          membershipFeeQuote={membershipFeeQuote}
+          suppressPaymentSummary={field.id === visiblePaymentField?.id}
+        />
+      </SessionSurveyAnswerBoundary>
+    );
+
+    const renderAiJourneyPaymentSection = () => {
+      if (visiblePaymentField) {
+        return (
+          <FormPaymentSubmit
+            field={visiblePaymentField}
+            formValues={formValues}
+            buildPayload={buildSubmissionPayload}
+            idempotencyKey={getIdempotencyKey()}
+            onNewAttempt={rotateIdempotencyKey}
+            disabled={sessionReadOnly || submitControl.disabled || !!departmentCurrentSetBlocked || !!applicantContinuationError || (applicantVerificationActive && applicantVerification.isPending)}
+            disabledMessage={departmentCurrentSetBlocked || submitControl.message}
+            busy={submitFormMutation.isPending}
+            onPaid={() => { clearSavedAiJourneyState(loadedForm?.slug); rotateIdempotencyKey(); setSubmitted(true); }}
+            onInvoiceConfirmed={() => { clearSavedAiJourneyState(loadedForm?.slug); setInvoiceOrderConfirmed(true); rotateIdempotencyKey(); setSubmitted(true); }}
+            onPaymentAccepted={({ submissionId, provider, status, paymentSucceeded }) => {
+              clearSavedAiJourneyState(loadedForm?.slug);
+              rotateIdempotencyKey();
+              paymentReturn.adoptPaymentAcceptance({
+                submissionId, provider, status, paymentSucceeded,
+              });
+            }}
+            onSetupComplete={(setup) => {
+              clearSavedAiJourneyState(loadedForm?.slug);
+              rotateIdempotencyKey();
+              paymentReturn.adoptCompletion(
+                typeof setup === 'string'
+                  ? { submissionId: setup, provider: 'gocardless' }
+                  : setup,
+              );
+            }}
+            onNormalSubmit={async () => {
+              clearSavedAiJourneyState(loadedForm?.slug);
+              await handleSubmit();
+            }}
+            submitLabel={form.submit_button_text}
+            membershipQuote={membershipFeeQuote}
+            cartViewPresent={form.fields.some(f => f.type === 'sales_cart_view' && !effectiveHiddenFieldIds.has(f.id))}
+            continueHref={memberInfo ? '/Dashboard' : '/'}
+            continueLabel={memberInfo ? 'Go to member area' : 'Continue to site'}
+            showFieldDescriptions
+          />
+        );
+      }
+
+      if (visibleMembershipPaymentField) {
+        return (
+          <div className="space-y-4">
+            {renderAiJourneyField(visibleMembershipPaymentField)}
+            {!membershipAwaitingPayment && (
+              <Button
+                type="button"
+                className="w-full"
+                disabled={submitFormMutation.isPending || submitControl.disabled}
+                onClick={async () => {
+                  clearSavedAiJourneyState(loadedForm?.slug);
+                  await handleSubmit();
+                }}
+                data-testid="ai-journey-submit-button"
+              >
+                {submitFormMutation.isPending ? (
+                  <><Loader2 className="w-4 h-4 mr-2 animate-spin" />Submitting…</>
+                ) : (
+                  form.submit_button_text || 'Submit application'
+                )}
+              </Button>
+            )}
+          </div>
+        );
+      }
+
+      return (
+        <Button
+          type="button"
+          className="w-full"
+          disabled={submitFormMutation.isPending || submitControl.disabled || !!departmentCurrentSetBlocked || !!applicantContinuationError}
+          onClick={async () => {
+            clearSavedAiJourneyState(loadedForm?.slug);
+            await handleSubmit();
+          }}
+          data-testid="ai-journey-submit-button"
+        >
+          {submitFormMutation.isPending ? (
+            <><Loader2 className="w-4 h-4 mr-2 animate-spin" />Submitting…</>
+          ) : (
+            form.submit_button_text || 'Submit application'
+          )}
+        </Button>
+      );
+    };
+
+    return withManagementReturn(
+      <FormAiJourneyView
+        rootForm={loadedForm}
+        activeForm={form}
+        formValues={formValues}
+        fieldValidity={fieldValidity}
+        onApplyAnswers={(answers) => {
+          for (const [fid, val] of Object.entries(answers || {})) {
+            handleFieldChange(fid, val);
+          }
+        }}
+        onSwitchToStandardForm={
+          rootAiJourneySettings.allow_standard_fallback
+            ? () => setAiJourneyViewOverride('standard')
+            : null
+        }
+        renderField={renderAiJourneyField}
+        renderPaymentSection={renderAiJourneyPaymentSection}
+        visiblePaymentField={visiblePaymentField || visibleMembershipPaymentField}
+        submitControl={submitControl}
+        isTransitioning={isTransitioning}
+        transitionError={transitionError}
+        submissionError={submissionError}
+        membershipFeeQuote={membershipFeeQuote}
+      />
+    );
+  }
+
   if (form.layout_type === 'card_swipe') {
     // Filter visible fields for card swipe layout
     const visibleCardFields = filterVisibleFields(form.fields);
@@ -3671,7 +3851,21 @@ function StandardFormViewPage({ slug: slugProp = null, assignmentToken = null })
           <CardHeader>
             <div className="flex items-start justify-between gap-3">
               <CardTitle className="min-w-0 break-words">{form.name}</CardTitle>
-              <FormCartCount form={form} values={formValues} navigation={{ fields: filterVisibleFields(form.fields), pages: visiblePages, layout: form.layout_type, setPage: setCurrentPageIndex, setStep: setCurrentStep }} />
+              <div className="flex items-center gap-2 shrink-0">
+                {rootAiJourneyEnabled && form?.id === loadedForm?.id && (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() => setAiJourneyViewOverride('ai')}
+                    data-testid="button-switch-to-ai-journey"
+                  >
+                    <Sparkles className="w-3.5 h-3.5 mr-1.5 text-blue-600" aria-hidden="true" />
+                    Guided AI chat
+                  </Button>
+                )}
+                <FormCartCount form={form} values={formValues} navigation={{ fields: filterVisibleFields(form.fields), pages: visiblePages, layout: form.layout_type, setPage: setCurrentPageIndex, setStep: setCurrentStep }} />
+              </div>
             </div>
             {form.description && <CardDescription className="whitespace-pre-line">{form.description}</CardDescription>}
             <SessionSurveyNotice feedback={sessionFeedback} sessionTitle={assignmentMeta?.session?.title} />

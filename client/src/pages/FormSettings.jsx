@@ -8,7 +8,8 @@ import { Textarea } from "@/components/ui/textarea";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Input } from "@/components/ui/input";
-import { Loader2, Save, ClipboardList, Mail, FileText, Users, Palette, RotateCcw, Briefcase, XCircle } from "lucide-react";
+import { Switch } from "@/components/ui/switch";
+import { Loader2, Save, ClipboardList, Mail, FileText, Users, Palette, RotateCcw, Briefcase, XCircle, Sparkles } from "lucide-react";
 import { toast } from "sonner";
 import { useMemberAccess } from "@/hooks/useMemberAccess";
 import { createPageUrl } from "@/utils";
@@ -16,6 +17,7 @@ import { getReadableTextColor } from "@/components/RoleBadge";
 import { publicClient } from "@/api/publicClient";
 import { FORM_PRIVACY_SETTINGS_KEY, safeFormPrivacyUrl } from "../../../shared/formConsentSettings.js";
 import { FORM_SUBMISSION_LINK_EXPIRY_KEY as LINK_EXPIRY_KEY, isValidLinkExpiry, normalizeLinkExpiry } from "@/lib/formSubmissionLinkExpiry";
+import { isFormEligibleForAiJourney, normalizeFormAiJourneySettings } from "../../../shared/formAiJourney.js";
 
 const STATS_CARD_DEFS = [
   { key: 'submissions', defaultLabel: 'Submissions', defaultColour: '#dbeafe', Icon: FileText },
@@ -40,6 +42,8 @@ export default function FormSettingsPage() {
   const [linkExpiryDays, setLinkExpiryDays] = useState("7");
   const [linkExpiryError, setLinkExpiryError] = useState("");
   const linkExpiryDirty = useRef(false);
+  const [selectedAiFormId, setSelectedAiFormId] = useState("");
+  const [aiJourneyDraft, setAiJourneyDraft] = useState(() => normalizeFormAiJourneySettings(null));
 
   const queryClient = useQueryClient();
 
@@ -387,6 +391,32 @@ export default function FormSettingsPage() {
   };
 
   const activeRoles = (roles || []).filter(r => r.is_active !== false);
+  const eligibleAiForms = (activeForms || []).filter(f => isFormEligibleForAiJourney(f));
+  const selectedAiForm = eligibleAiForms.find(f => f.id === selectedAiFormId) || null;
+
+  useEffect(() => {
+    if (selectedAiForm) {
+      setAiJourneyDraft(normalizeFormAiJourneySettings(selectedAiForm.ai_journey_settings));
+    } else {
+      setAiJourneyDraft(normalizeFormAiJourneySettings(null));
+    }
+  }, [selectedAiForm?.id, selectedAiForm?.ai_journey_settings]);
+
+  const saveAiJourneyMutation = useMutation({
+    mutationFn: async ({ formId, settings }) => {
+      const normalized = normalizeFormAiJourneySettings(settings);
+      return await base44.entities.Form.update(formId, {
+        ai_journey_settings: normalized,
+      });
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['active-forms-list'] });
+      toast.success('AI Journey settings saved');
+    },
+    onError: (error) => {
+      toast.error(error?.message || 'Failed to save AI Journey settings');
+    },
+  });
 
   if (!accessChecked || isLoading) {
     return (
@@ -677,6 +707,139 @@ export default function FormSettingsPage() {
               <div className="flex items-center gap-2 text-sm text-slate-500">
                 <Loader2 className="w-3 h-3 animate-spin" />
                 Saving...
+              </div>
+            )}
+          </CardContent>
+        </Card>
+
+        <Card data-testid="ai-journey-settings-card" className="mb-6">
+          <CardHeader>
+            <div className="flex items-center gap-2">
+              <Sparkles className="w-5 h-5 text-blue-600" />
+              <CardTitle>AI Membership Journey</CardTitle>
+            </div>
+            <CardDescription>
+              Enable conversational AI Journey mode on any active standard routing form.
+              Applicants can answer questions in natural language, see live membership rates from your active tier configurations, complete specialised form widgets inline, and pay without leaving the chat.
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-4">
+            <div className="space-y-2">
+              <Label htmlFor="ai-journey-form-select">Select a form to configure</Label>
+              <Select
+                value={selectedAiFormId}
+                onValueChange={setSelectedAiFormId}
+                disabled={formsLoading || saveAiJourneyMutation.isPending}
+              >
+                <SelectTrigger id="ai-journey-form-select" data-testid="select-ai-journey-form">
+                  <SelectValue placeholder="Choose an active standard form..." />
+                </SelectTrigger>
+                <SelectContent>
+                  {eligibleAiForms.map((form) => {
+                    const enabled = normalizeFormAiJourneySettings(form.ai_journey_settings).enabled;
+                    return (
+                      <SelectItem key={form.id} value={form.id}>
+                        {form.name}{enabled ? ' (AI Journey enabled)' : ''}
+                      </SelectItem>
+                    );
+                  })}
+                </SelectContent>
+              </Select>
+            </div>
+
+            {selectedAiForm && (
+              <div className="space-y-4 rounded-md border border-slate-200 bg-slate-50/70 p-4" data-testid="ai-journey-form-config">
+                <div className="flex items-center justify-between gap-4">
+                  <div className="space-y-0.5">
+                    <Label htmlFor="ai-journey-enabled" className="text-sm font-medium">
+                      Enable AI Journey mode
+                    </Label>
+                    <p className="text-xs text-slate-500">
+                      Allows applicants on this form (and eligible portal Payment Details links pointing to it) to use the guided AI chat.
+                    </p>
+                  </div>
+                  <Switch
+                    id="ai-journey-enabled"
+                    checked={aiJourneyDraft.enabled}
+                    onCheckedChange={(checked) => setAiJourneyDraft((prev) => ({ ...prev, enabled: checked }))}
+                    data-testid="switch-ai-journey-enabled"
+                  />
+                </div>
+
+                {aiJourneyDraft.enabled && (
+                  <>
+                    <div className="space-y-2">
+                      <Label htmlFor="ai-journey-default-mode">Default presentation</Label>
+                      <Select
+                        value={aiJourneyDraft.default_mode}
+                        onValueChange={(value) => setAiJourneyDraft((prev) => ({ ...prev, default_mode: value }))}
+                      >
+                        <SelectTrigger id="ai-journey-default-mode" data-testid="select-ai-journey-default-mode">
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="ai">Open in AI Journey chat by default</SelectItem>
+                          <SelectItem value="standard">Open in standard form (with AI chat option)</SelectItem>
+                        </SelectContent>
+                      </Select>
+                    </div>
+
+                    <div className="flex items-center justify-between gap-4">
+                      <div className="space-y-0.5">
+                        <Label htmlFor="ai-journey-fallback" className="text-sm font-medium">
+                          Allow switching to standard form
+                        </Label>
+                        <p className="text-xs text-slate-500">
+                          Shows a button in the chat header so applicants can switch to the traditional form view without losing their answers.
+                        </p>
+                      </div>
+                      <Switch
+                        id="ai-journey-fallback"
+                        checked={aiJourneyDraft.allow_standard_fallback}
+                        onCheckedChange={(checked) => setAiJourneyDraft((prev) => ({ ...prev, allow_standard_fallback: checked }))}
+                        data-testid="switch-ai-journey-fallback"
+                      />
+                    </div>
+
+                    <div className="space-y-2">
+                      <Label htmlFor="ai-journey-assistant-name">Assistant name (optional)</Label>
+                      <Input
+                        id="ai-journey-assistant-name"
+                        value={aiJourneyDraft.assistant_name}
+                        onChange={(e) => setAiJourneyDraft((prev) => ({ ...prev, assistant_name: e.target.value }))}
+                        placeholder="e.g., Membership Assistant"
+                        maxLength={100}
+                        data-testid="input-ai-journey-assistant-name"
+                      />
+                    </div>
+
+                    <div className="space-y-2">
+                      <Label htmlFor="ai-journey-welcome-message">Custom welcome message (optional)</Label>
+                      <Textarea
+                        id="ai-journey-welcome-message"
+                        value={aiJourneyDraft.welcome_message}
+                        onChange={(e) => setAiJourneyDraft((prev) => ({ ...prev, welcome_message: e.target.value }))}
+                        placeholder="Leave blank to use an automatic welcome prompt based on the form."
+                        rows={3}
+                        maxLength={1000}
+                        data-testid="input-ai-journey-welcome-message"
+                      />
+                    </div>
+                  </>
+                )}
+
+                <Button
+                  type="button"
+                  onClick={() => saveAiJourneyMutation.mutate({ formId: selectedAiForm.id, settings: aiJourneyDraft })}
+                  disabled={saveAiJourneyMutation.isPending}
+                  data-testid="button-save-ai-journey-settings"
+                >
+                  {saveAiJourneyMutation.isPending ? (
+                    <><Loader2 className="w-4 h-4 mr-2 animate-spin" />Saving...</>
+                  ) : (
+                    <><Save className="w-4 h-4 mr-2" />Save AI Journey Settings</>
+                  )}
+                </Button>
               </div>
             )}
           </CardContent>

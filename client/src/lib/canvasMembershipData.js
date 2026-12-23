@@ -291,7 +291,8 @@ export function normalizeCanvasMembershipSummary(value) {
     joining: { eligible: joining.eligible === true,
       recovery: joining.recovery === true,
       needsReview: joining.needsReview === true,
-      entryHref: typeof joining.entryHref === 'string' && /^\/FormView\?slug=[^&\s]+$/.test(joining.entryHref) ? joining.entryHref : '' },
+      ...(joining.aiJourney === true && joining.recovery !== true ? { aiJourney: true } : {}),
+      entryHref: typeof joining.entryHref === 'string' && /^\/FormView\?slug=[^&\s]+(?:&mode=ai)?$/.test(joining.entryHref) ? joining.entryHref : '' },
     // Only the authenticated server response can establish renewal eligibility.
     // A retained payment, signup quote or current collection is not a renewal quote.
     // Server-decided only. Unknown or malformed eligibility never enables the action.
@@ -315,7 +316,8 @@ export function normalizeCanvasMembershipSummary(value) {
     renewal: { eligible: renewal.eligible === true,
       ...(['questionnaire','same_schedule'].includes(renewal.journeyMode) ? {
         journeyMode: renewal.journeyMode,
-        entryHref: typeof renewal.entryHref === 'string' && /^\/FormView\?slug=[^&\s]+$/.test(renewal.entryHref) ? renewal.entryHref : '',
+        ...(renewal.aiJourney === true ? { aiJourney: true } : {}),
+        entryHref: typeof renewal.entryHref === 'string' && /^\/FormView\?slug=[^&\s]+(?:&mode=ai)?$/.test(renewal.entryHref) ? renewal.entryHref : '',
       } : {}),
       ...(renewal.journeyUnavailable === true ? { journeyUnavailable: true } : {}),
       ...(renewal.state === 'post_grace_renewal' ? { state: renewal.state } : {}),

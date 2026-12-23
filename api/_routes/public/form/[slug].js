@@ -14,6 +14,7 @@ import {
   supportsApplicantContinuationIssuance,
 } from '../../../../shared/formMutationContract.js';
 import { surveySignInPolicy } from '../../../../shared/surveyCompletionPolicy.js';
+import { normalizeFormAiJourneySettings, isFormEligibleForAiJourney } from '../../../../shared/formAiJourney.js';
 
 const PUBLIC_FORM_FIELDS = [
   'member_affiliation_enabled',
@@ -274,6 +275,9 @@ export async function handlePublicForm(req, res, dependencies = {}) {
       }
     }
     publicForm.form_width = getPublicFormWidth(form);
+    if (isFormEligibleForAiJourney(form) && form.ai_journey_settings) {
+      publicForm.ai_journey_settings = normalizeFormAiJourneySettings(form.ai_journey_settings);
+    }
     publicForm.access_policy_required = access.restricted;
     publicForm.access = access;
     // Public clients need only the safe classification, not privileged mapping

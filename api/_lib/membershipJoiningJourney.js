@@ -1,3 +1,5 @@
+import { buildFormAiJourneyEntryHref, isFormAiJourneyEnabled } from '../../shared/formAiJourney.js';
+
 export async function readJoiningJourney(db, tenantId) {
   const { data, error } = await db.from('membership_joining_journey')
     .select('form_id,revision').eq('tenant_id', tenantId).maybeSingle();
@@ -14,8 +16,14 @@ export async function loadJoiningJourney(db, { tenantId, owner }) {
   try {
     const settings = await readJoiningJourney(db, tenantId);
     if (!settings.form_id) return hidden;
-    const { data: form, error } = await db.from('form')
-      .select('id,tenant_id,slug,is_active,form_type,archived_at,deactivate_at').eq('tenant_id', tenantId).eq('id', settings.form_id).maybeSingle();
+    let { data: form, error } = await db.from('form')
+      .select('id,tenant_id,slug,is_active,form_type,archived_at,deactivate_at,ai_journey_settings')
+      .eq('tenant_id', tenantId).eq('id', settings.form_id).maybeSingle();
+    if (['42703', 'PGRST204'].includes(error?.code)) {
+      ({ data: form, error } = await db.from('form')
+        .select('id,tenant_id,slug,is_active,form_type,archived_at,deactivate_at')
+        .eq('tenant_id', tenantId).eq('id', settings.form_id).maybeSingle());
+    }
     if (error || !form || form.tenant_id !== tenantId || !form.slug || !form.is_active
       || form.archived_at || (form.deactivate_at && (!Number.isFinite(Date.parse(form.deactivate_at)) || Date.parse(form.deactivate_at) <= Date.now()))
       || ![null,undefined,'standard'].includes(form.form_type)) return hidden;
@@ -65,6 +73,11 @@ export async function loadJoiningJourney(db, { tenantId, owner }) {
       }
       if (tokens.data.length < 100) break;
     }
-    return { eligible: true, entryHref: `/FormView?slug=${encodeURIComponent(form.slug)}` };
+    const aiJourney = isFormAiJourneyEnabled(form);
+    return {
+      eligible: true,
+      entryHref: buildFormAiJourneyEntryHref(form.slug, form.ai_journey_settings),
+      ...(aiJourney ? { aiJourney: true } : {}),
+    };
   } catch { return hidden; }
 }
