@@ -410,4 +410,144 @@ test('evaluateSetValueRules converges multi-step static and field-copy rules det
   const result = evaluateSetValueRules(form, { a: 'yes' }, []);
   assert.equal(result.b, 'yes');
   assert.equal(result.c, true);
+
+  // Regression: 2-letter non-country answers like "No" must never be expanded as ISO-2 "Norway"
+  const nmcForm = {
+    fields: [
+      { id: 'f_country', type: 'country' },
+      { id: 'f_nmc', type: 'select', options: ['Yes', 'No'] },
+      { id: 'f_class', type: 'radio', options: ['Full', 'Full with NMC'] },
+    ],
+    visibility_rules: [
+      {
+        logic: 'and',
+        conditions: [
+          { field_id: 'f_country', operator: 'equals', value: 'United Kingdom' },
+          { field_id: 'f_nmc', operator: 'equals', value: 'No' },
+        ],
+        actions: [
+          { action_type: 'set_value', target_field_id: 'f_class', set_value_source: 'static', set_value: 'Full' },
+        ],
+      },
+    ],
+  };
+  const nmcResult = evaluateSetValueRules(nmcForm, { f_country: 'GB', f_nmc: 'No' }, []);
+  assert.equal(nmcResult.f_class, 'Full');
+});
+
+test('graph traversal permits due_diligence_required destination forms, treats organisation_dropdown as inline widget, seeds scalar defaults, and quotes date_membership_config_id', async () => {
+  const DEST_DD_ID = '88888888-8888-4888-8888-888888888888';
+  const DEST_STUDENT_ID = '99999999-9999-4999-8999-999999999999';
+  const CONFIG_STUDENT_ID = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+
+  const rootForm = {
+    id: ROOT_ID,
+    tenant_id: TENANT_ID,
+    name: 'Getting Started with BNMS',
+    slug: 'getting-started-with-bnms',
+    is_active: true,
+    require_authentication: false,
+    form_type: 'standard',
+    ai_journey_settings: { enabled: true, default_mode: 'ai', allow_standard_fallback: true },
+    fields: [
+      { id: 'q_path', label: 'Which applies?', type: 'radio', required: true, options: ['Trainee', 'Student'] },
+    ],
+    visibility_rules: [
+      {
+        id: 'r_trainee',
+        conditions: [{ field_id: 'q_path', operator: 'equals', value: 'Trainee' }],
+        actions: [{ id: 'a_trainee', action_type: 'open_form', destination_form_id: DEST_DD_ID, mappings: [] }],
+      },
+      {
+        id: 'r_student',
+        conditions: [{ field_id: 'q_path', operator: 'equals', value: 'Student' }],
+        actions: [{ id: 'a_student', action_type: 'open_form', destination_form_id: DEST_STUDENT_ID, mappings: [] }],
+      },
+    ],
+  };
+
+  const traineeDest = {
+    id: DEST_DD_ID,
+    tenant_id: TENANT_ID,
+    name: 'Trainee join',
+    slug: 'trainee-join',
+    is_active: true,
+    require_authentication: false,
+    form_type: 'standard',
+    due_diligence_required: true,
+    fields: [
+      { id: 'f_org', label: 'Hospital', type: 'organisation_dropdown', required: true },
+      { id: 'f_addr', label: 'Delivery address', type: 'address_lookup', required: true, default_value: 'true' },
+      { id: 'f_class', label: 'Member class', type: 'radio', required: false, starts_hidden: true, default_value: 'Trainee', options: ['Trainee'] },
+    ],
+    visibility_rules: [],
+  };
+
+  const studentDest = {
+    id: DEST_STUDENT_ID,
+    tenant_id: TENANT_ID,
+    name: 'Student join',
+    slug: 'student-join',
+    is_active: true,
+    require_authentication: false,
+    form_type: 'standard',
+    due_diligence_required: true,
+    date_membership_config_id: CONFIG_STUDENT_ID,
+    fields: [{ id: 'f_email', label: 'Email', type: 'email', required: true }],
+    visibility_rules: [],
+  };
+
+  const loaded = await loadFormJourneyGraph({
+    db: createDb([rootForm, traineeDest, studentDest]),
+    tenantId: TENANT_ID,
+    rootFormId: ROOT_ID,
+    isAuthenticated: false,
+    loadLmicCodes: async () => [],
+    loadActiveConfigs: async () => [],
+  });
+
+  assert.equal(loaded.ok, true);
+  assert.equal(loaded.graph.formsById.has(DEST_DD_ID), true);
+  assert.equal(loaded.graph.formsById.has(DEST_STUDENT_ID), true);
+
+  const traineeState = evaluateFormGraphState({
+    graph: loaded.graph,
+    rootAnswers: { q_path: 'Trainee' },
+  });
+  assert.equal(traineeState.transitioned, true);
+  assert.equal(traineeState.activeFormId, DEST_DD_ID);
+  assert.equal(traineeState.activeValues.f_class, 'Trainee');
+  // address_lookup default_value='true' must NOT be seeded as a completed answer
+  assert.equal(traineeState.activeValues.f_addr, undefined);
+  assert.ok(traineeState.missingRequiredFields.some((f) => f.id === 'f_addr'));
+
+  const { rejected } = validateExtractedAnswers({
+    form: traineeDest,
+    hiddenFieldIds: new Set(['f_class']),
+    extracted: { f_org: 'St Thomas Hospital' },
+  });
+  assert.ok(rejected.some((r) => r.fieldId === 'f_org' && r.reason === 'inline_widget_required'));
+
+  const studentQuote = await resolveJourneyLiveQuote({
+    tenantId: TENANT_ID,
+    form: studentDest,
+    formValues: {},
+    lmicCodes: [],
+    quoteNewApplicant: async ({ configId }) => ({
+      success: configId === CONFIG_STUDENT_ID,
+      quote: {
+        config_id: CONFIG_STUDENT_ID,
+        config_name: '2026-2027 Student',
+        tier_label: 'Student',
+        currency: 'GBP',
+        annual_cost: 0,
+        final_cost: 0,
+        vat_amount: 0,
+        total_with_vat: 0,
+      },
+    }),
+  });
+  assert.equal(studentQuote.matched, true);
+  assert.equal(studentQuote.quote.total_with_vat, 0);
+  assert.equal(studentQuote.quote.is_free, true);
 });

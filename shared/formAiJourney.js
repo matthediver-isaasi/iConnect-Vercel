@@ -48,6 +48,7 @@ export const QUICK_REPLY_FIELD_TYPES = new Set([
  */
 export const INLINE_STRUCTURED_FIELD_TYPES = new Set([
   'organization_dropdown',
+  'organisation_dropdown',
   'organisation_group_dropdown',
   'relationship_dropdown',
   'address_lookup',
@@ -100,14 +101,15 @@ export function normalizeFormAiJourneySettings(raw) {
 }
 
 /**
- * AI Journey is only eligible on standard (non-survey, non-contract,
- * non-due-diligence) forms with `ai_journey_settings.enabled === true`.
+ * AI Journey is only eligible on standard (non-survey, non-contract) forms with
+ * `ai_journey_settings.enabled === true`. Standard membership application forms
+ * that trigger post-submission Due Diligence (`due_diligence_required: true`)
+ * remain eligible.
  */
 export function isFormEligibleForAiJourney(form) {
   if (!form || typeof form !== 'object') return false;
   if (![null, undefined, 'standard'].includes(form.form_type)) return false;
   if (form.is_contract === true) return false;
-  if (form.due_diligence_required === true) return false;
   return true;
 }
 

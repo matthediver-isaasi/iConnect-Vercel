@@ -51,13 +51,14 @@ const COUNTRY_NAME_BY_CODE = new Map(
  * Evaluate a single condition against live answers using the exact same
  * semantics as `api/_routes/public/form-transition.js` and `FormView`.
  */
-export function evaluateGraphCondition(answers, condition, lmicCodes) {
+export function evaluateGraphCondition(answers, condition, lmicCodes, fieldsById = null) {
   if (!condition?.field_id) return false;
   let triggerValue = answers?.[condition.field_id];
   const relationshipEmpty = triggerValue === FORM_NO_RELATIONSHIP_VALUE;
   const lmic = evaluateLmicCondition(triggerValue, condition.operator, lmicCodes);
   if (lmic !== undefined) return lmic;
-  if (typeof triggerValue === 'string' && /^[A-Z]{2}$/.test(triggerValue.trim().toUpperCase())) {
+  const field = fieldsById?.get(String(condition.field_id));
+  if (field?.type === 'country' && typeof triggerValue === 'string' && /^[A-Z]{2}$/.test(triggerValue.trim().toUpperCase())) {
     const code = triggerValue.trim().toUpperCase();
     triggerValue = COUNTRY_NAME_BY_CODE.get(code) || triggerValue;
   }
@@ -68,11 +69,11 @@ export function evaluateGraphCondition(answers, condition, lmicCodes) {
   });
 }
 
-export function evaluateGraphRule(answers, rule, lmicCodes) {
+export function evaluateGraphRule(answers, rule, lmicCodes, fieldsById = null) {
   if (!rule) return false;
   if (Array.isArray(rule.conditions) && rule.conditions.length > 0) {
     const results = rule.conditions.map((condition) =>
-      evaluateGraphCondition(answers, condition, lmicCodes));
+      evaluateGraphCondition(answers, condition, lmicCodes, fieldsById));
     return String(rule.logic || 'and').toLowerCase() === 'or'
       ? results.some(Boolean)
       : results.every(Boolean);
@@ -82,7 +83,7 @@ export function evaluateGraphRule(answers, rule, lmicCodes) {
       field_id: rule.trigger_field_id,
       operator: rule.operator,
       value: rule.value,
-    }, lmicCodes);
+    }, lmicCodes, fieldsById);
   }
   return false;
 }
@@ -114,7 +115,7 @@ export function evaluateSetValueRules(form, formValues, lmicCodes = []) {
       if (!rule.trigger_field_id && !(Array.isArray(rule.conditions) && rule.conditions.length > 0)) {
         continue;
       }
-      if (!evaluateGraphRule(next, rule, lmicCodes)) continue;
+      if (!evaluateGraphRule(next, rule, lmicCodes, fieldsById)) continue;
 
       if (Array.isArray(rule.actions) && rule.actions.length > 0) {
         for (const action of rule.actions) {
@@ -187,12 +188,40 @@ function extractRuleConditionFieldIds(rule) {
 }
 
 function formHasMembershipRules(form) {
+  if (form?.date_membership_config_id) return true;
   for (const rule of Array.isArray(form?.visibility_rules) ? form.visibility_rules : []) {
     if (Array.isArray(rule?.actions) && rule.actions.some(isMembershipStructureAction)) {
       return true;
     }
   }
   return (form?.fields || []).some((f) => f?.type === 'membership_payment');
+}
+
+const SCALAR_DEFAULT_FIELD_TYPES = new Set([
+  'radio',
+  'select',
+  'text',
+  'textarea',
+  'hidden',
+  'number',
+  'currency',
+  'country',
+  'boolean',
+]);
+
+function applyScalarFieldDefaults(form, values) {
+  const next = { ...(values || {}) };
+  for (const field of Array.isArray(form?.fields) ? form.fields : []) {
+    if (!field?.id || !SCALAR_DEFAULT_FIELD_TYPES.has(field.type)) continue;
+    const existing = next[field.id];
+    const isEmpty = existing === undefined || existing === null || existing === '';
+    if (!isEmpty) continue;
+    const def = field.default_value;
+    if (def !== undefined && def !== null && def !== '') {
+      next[field.id] = coerceSetValue(field, def);
+    }
+  }
+  return next;
 }
 
 async function fetchFormRow(db, tenantId, formId) {
@@ -365,7 +394,11 @@ export function evaluateFormGraphState({
   const lmicCodes = graph.lmicCodes || [];
   let currentFormId = graph.rootFormId;
   let currentForm = graph.formsById.get(currentFormId);
-  let currentValues = evaluateSetValueRules(currentForm, rootAnswers, lmicCodes);
+  let currentValues = evaluateSetValueRules(
+    currentForm,
+    applyScalarFieldDefaults(currentForm, rootAnswers),
+    lmicCodes,
+  );
   const visited = new Set([currentFormId]);
   const traversalPath = [{ formId: currentFormId, slug: currentForm.slug, name: currentForm.name }];
   let transitioned = false;
@@ -374,7 +407,8 @@ export function evaluateFormGraphState({
 
   for (let hop = 0; hop < MAX_FORM_TRANSITIONS; hop += 1) {
     const edges = graph.edgesBySourceId.get(currentFormId) || [];
-    const matchedEdge = edges.find((edge) => evaluateGraphRule(currentValues, edge.rule, lmicCodes));
+    const currentFieldsById = new Map((currentForm?.fields || []).map((f) => [String(f?.id), f]));
+    const matchedEdge = edges.find((edge) => evaluateGraphRule(currentValues, edge.rule, lmicCodes, currentFieldsById));
     if (!matchedEdge) break;
 
     if (matchedEdge.requiresAuthentication && !graph.isAuthenticated) {
@@ -400,9 +434,7 @@ export function evaluateFormGraphState({
     currentFormId = matchedEdge.targetFormId;
     currentForm = nextForm;
     transitioned = true;
-    // Merge mapped values from source form with any non-empty answers already
-    // collected on the destination form (empty defaults never clobber mapped values).
-    const merged = { ...mapped };
+    const merged = applyScalarFieldDefaults(currentForm, mapped);
     for (const [k, v] of Object.entries(destinationAnswers || {})) {
       if (v !== undefined && v !== null && v !== '' && !(Array.isArray(v) && v.length === 0)) {
         merged[k] = v;
@@ -553,7 +585,26 @@ export async function resolveJourneyLiveQuote({
 }) {
   const action = resolveMembershipAction(form?.visibility_rules, formValues, { lmicCodes });
   if (!action) {
-    return { matched: false, quote: null, error: null };
+    const dateConfigId = typeof form?.date_membership_config_id === 'string'
+      ? form.date_membership_config_id.trim()
+      : '';
+    if (!dateConfigId) {
+      return { matched: false, quote: null, error: null };
+    }
+    const result = await quoteNewApplicant({
+      tenantId,
+      configId: dateConfigId,
+      fieldOverrides: {},
+      now,
+    });
+    if (!result?.success || !result.quote) {
+      return { matched: true, quote: null, error: result?.error || 'Membership fee could not be calculated yet' };
+    }
+    return {
+      matched: true,
+      quote: shapeAuthoritativeQuote(result.quote),
+      error: null,
+    };
   }
 
   const fieldOverrides = buildMembershipFieldOverrides(action.fieldMappings, formValues);
@@ -604,6 +655,9 @@ export async function buildGraphRateCatalog({
 }) {
   const configIds = new Set();
   for (const form of graph.formsById.values()) {
+    if (form?.date_membership_config_id) {
+      configIds.add(String(form.date_membership_config_id).trim());
+    }
     for (const rule of Array.isArray(form.visibility_rules) ? form.visibility_rules : []) {
       for (const action of Array.isArray(rule?.actions) ? rule.actions : []) {
         if (isMembershipStructureAction(action) && action.config_id) {
