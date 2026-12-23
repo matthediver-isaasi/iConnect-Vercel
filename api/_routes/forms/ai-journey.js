@@ -39,7 +39,8 @@ import {
 } from '../../_lib/formAiJourneyUsage.js';
 import { isInlineStructuredField } from '../../../shared/formAiJourney.js';
 
-const DEFAULT_MODEL = process.env.FORM_AI_JOURNEY_MODEL || 'gpt-6.1-sol';
+const DEFAULT_MODEL = process.env.FORM_AI_JOURNEY_MODEL
+  || (process.env.AI_INTEGRATIONS_OPENAI_BASE_URL ? 'gpt-6.1-sol' : 'gpt-4o-mini');
 const MAX_MESSAGE_LEN = 1500;
 const MAX_ANSWERS_BYTES = 128 * 1024;
 const REQUEST_TIMEOUT_MS = 25_000;

@@ -580,8 +580,12 @@ export default function FormAiJourneyView({
             </div>
           )}
 
-          {/* Submit control disabled notice */}
+          {/* Submit control disabled notice (hide default no-message disable on unanswered routing forms) */}
           {effectiveSubmitControl?.disabled && (
+            !journeyState?.active_form?.is_routing_form
+            || journeyState?.transitioned
+            || Boolean(effectiveSubmitControl.message)
+          ) && (
             <div
               className="rounded-lg border border-amber-200 bg-amber-50 p-3 flex items-start gap-2 text-sm text-amber-900"
               role="alert"
