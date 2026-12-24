@@ -2,9 +2,10 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 import {
-  computeEffectiveAccess, diffAccess, unmetDependencies, validateLimits, withDependencies,
+  assessLoss, computeEffectiveAccess, diffAccess, unmetDependencies, validateLimits, withDependencies,
 } from '../../shared/packageAccess.js';
 import { getTenantAccess, loadTenantPackage, effectiveQuotas } from './packageAccess.js';
+import { USAGE_SIGNALS, loadTenantUsage } from './packageUsage.js';
 import { createPlatformPackagesHandler } from '../_routes/platform/packages.js';
 
 const core = { code: 'starter', name: 'Core', features: ['forms', 'standard-events'], quotas: { members: 250 } };
@@ -117,4 +118,48 @@ test('before the database update is installed the screen is told so', async () =
   const res = await call(handler, 'GET');
   assert.equal(res.statusCode, 503);
   assert.equal(res.body.code, 'PACKAGES_NOT_INSTALLED');
+});
+
+test('the loss report separates live items, unchecked and quiet features and respects limits', () => {
+  const report = assessLoss(core, { added_features: ['sales'] }, {
+    signals: [
+      { feature: 'surveys', label: 'Active surveys', count: 3 },
+      { feature: 'job-boards', label: 'Jobs', count: null },
+      { feature: 'fundraising', label: 'Campaigns', count: 0 },
+    ],
+    usage: { members: 300, storage_mb: null },
+  });
+  const byKey = Object.fromEntries(report.lost.map((f) => [f.key, f]));
+  assert.equal(byKey.forms, undefined);
+  assert.equal(byKey.sales, undefined, 'tenant addition is kept');
+  assert.equal(byKey.surveys.live[0].count, 3);
+  assert.equal(byKey['job-boards'].unchecked, true);
+  assert.equal(byKey.fundraising.unchecked, false);
+  assert.deepEqual(report.limits.map((l) => [l.key, l.used]), [['members', 300]]);
+  assert.deepEqual(assessLoss({ is_full_access: true }, null, { signals: [], usage: { members: 9 } }), { lost: [], limits: [] });
+});
+
+test('only the conference app lacks a usage check and a failed count is never zero', async () => {
+  const covered = new Set(USAGE_SIGNALS.map((s) => s.feature));
+  assert.deepEqual(computeEffectiveAccess({ is_full_access: true }).features.filter((k) => k !== 'foundation' && !covered.has(k)), ['conference-app']);
+  const chain = new Proxy({}, {
+    get: (_, key) => key === 'then'
+      ? (resolve) => resolve({ count: null, data: null, error: { code: 'XX000' } })
+      : () => chain,
+  });
+  const usage = await loadTenantUsage({ from: () => chain }, 't');
+  assert.ok(usage.signals.every((s) => s.count === null));
+  assert.deepEqual(usage.usage, { members: null, storage_mb: null });
+});
+
+test('the usage report is owner only and needs a valid tenant', async () => {
+  const anonymous = createPlatformPackagesHandler({ db: fakeDb({}), getOwner: async () => null });
+  const signedIn = createPlatformPackagesHandler({ db: fakeDb({}), getOwner: async () => owner });
+  const run = async (handler, usageTenant) => {
+    const res = { setHeader() {}, status(c) { this.statusCode = c; return this; }, json() { return this; } };
+    await handler({ method: 'GET', query: { usageTenant }, headers: {} }, res);
+    return res.statusCode;
+  };
+  assert.equal(await run(anonymous, tenantId), 401);
+  assert.equal(await run(signedIn, 'x'), 400);
 });

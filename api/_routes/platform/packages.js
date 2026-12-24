@@ -1,11 +1,13 @@
 /**
  * Platform-owner management of packages and tenant package access (Stage 2).
+ * GET ?usageTenant= -> live usage for the report-only loss view (Stage 3).
  *
  * GET  -> packages, tenants with their changes, recent history
  * POST { action: 'save_package' | 'save_tenant', ... }
  */
 import { supabase } from '../../_lib/database.js';
 import { getSessionPlatformOwner } from '../../_lib/platformSession.js';
+import { loadTenantUsage } from '../../_lib/packageUsage.js';
 import {
   computeEffectiveAccess, describeDependencyProblem, unmetDependencies,
   validateFeatureList, validateLimits,
@@ -120,7 +122,12 @@ export function createPlatformPackagesHandler({ db, getOwner }) {
     if (!owner) return bad(res, 'Platform owner authentication required', 401);
     res.setHeader('Cache-Control', 'no-store');
     try {
-      if (req.method === 'GET') return await listAll(db, res);
+      if (req.method === 'GET') {
+        const usageTenant = req.query?.usageTenant;
+        if (usageTenant === undefined) return await listAll(db, res);
+        if (!UUID.test(usageTenant)) return bad(res, 'Choose a tenant');
+        return res.status(200).json(await loadTenantUsage(db, usageTenant));
+      }
       const body = req.body || {};
       if (body.action === 'save_package') return await savePackage(db, owner, body, res);
       if (body.action === 'save_tenant') return await saveTenant(db, owner, body, res);

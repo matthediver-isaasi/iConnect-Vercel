@@ -13,7 +13,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { useToast } from '@/components/ui/use-toast';
 import { Loader2 } from 'lucide-react';
 import {
-  LIMIT_KEYS, SELECTABLE_FEATURES, computeEffectiveAccess, describeDependencyProblem,
+  LIMIT_KEYS, SELECTABLE_FEATURES, assessLoss, computeEffectiveAccess, describeDependencyProblem,
   diffAccess, featureName, unmetDependencies, withDependencies,
 } from '@shared/packageAccess.js';
 
@@ -288,6 +288,98 @@ function TenantAccessEditor({ tenant, plans, onSave, saving }) {
   );
 }
 
+function LossReport({ plans, tenants }) {
+  const [compare, setCompare] = useState('');
+  const [usage, setUsage] = useState(null);
+  const [progress, setProgress] = useState('');
+
+  const run = async () => {
+    const results = {};
+    setUsage(null);
+    for (const [index, tenant] of tenants.entries()) {
+      setProgress(`Checking ${index + 1} of ${tenants.length}`);
+      try {
+        const response = await fetch(`/api/platform/packages?usageTenant=${tenant.id}`, { credentials: 'include' });
+        results[tenant.id] = response.ok ? await response.json() : null;
+      } catch {
+        results[tenant.id] = null;
+      }
+    }
+    setUsage(results);
+    setProgress('');
+  };
+
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>What would be lost (report only)</CardTitle>
+        <CardDescription>
+          Nothing is blocked and nothing changes. This shows what each organisation would be without if features were restricted,
+          with any live items found. Finding nothing does not prove a feature is unused.
+        </CardDescription>
+      </CardHeader>
+      <CardContent className="space-y-4">
+        <div className="flex flex-wrap items-end gap-2">
+          <div className="space-y-1">
+            <Label htmlFor="loss-compare">Compare against</Label>
+            <select id="loss-compare" data-testid="select-loss-compare" className={`${selectClass} block`}
+              value={compare} onChange={(e) => setCompare(e.target.value)}>
+              <option value="">Each tenant's current package</option>
+              {plans.filter((p) => !p.is_full_access).map((p) => <option key={p.code} value={p.code}>Everyone on {p.name}</option>)}
+            </select>
+          </div>
+          <Button data-testid="button-run-loss-report" onClick={run} disabled={Boolean(progress)}>
+            {progress && <Loader2 className="w-4 h-4 mr-2 animate-spin" />}{progress || 'Run report'}
+          </Button>
+        </div>
+        {usage && (
+          <ul className="space-y-3" data-testid="list-loss-report">
+            {tenants.map((tenant) => (
+              <TenantLoss key={tenant.id} tenant={tenant} usage={usage[tenant.id]}
+                plan={plans.find((p) => p.code === (compare || tenant.plan_code))} />
+            ))}
+          </ul>
+        )}
+      </CardContent>
+    </Card>
+  );
+}
+
+function TenantLoss({ tenant, plan, usage }) {
+  if (!plan || !usage) {
+    return (
+      <li className="rounded-md border p-3 text-sm">
+        <div className="font-medium">{tenant.name}</div>
+        <p className="text-destructive">Could not be checked. Run the report again.</p>
+      </li>
+    );
+  }
+  const { lost, limits } = assessLoss(plan, tenant.override, usage);
+  const inUse = lost.filter((f) => f.live.length);
+  const unchecked = lost.filter((f) => !f.live.length && f.unchecked);
+  const quiet = lost.filter((f) => !f.live.length && !f.unchecked);
+  const names = (items) => items.map((f) => f.name).join(', ');
+  return (
+    <li className="rounded-md border p-3 text-sm space-y-1">
+      <div className="font-medium">{tenant.name} <span className="font-normal text-muted-foreground">on {plan.name}</span></div>
+      {!lost.length && !limits.length && <p className="text-muted-foreground">Nothing would be lost.</p>}
+      {inUse.map((feature) => (
+        <p key={feature.key} className="text-destructive">
+          <strong>{feature.name}:</strong> {feature.live.map((s) => `${s.label.toLowerCase()} ${s.count.toLocaleString()}`).join(', ')}
+          {feature.unchecked && ' (some counts could not be read)'}
+        </p>
+      ))}
+      {limits.map((limit) => (
+        <p key={limit.key} className="text-destructive">
+          <strong>{limit.label}:</strong> {limit.used === null ? 'usage could not be read' : `${limit.used.toLocaleString()} used`}, limit {limit.limit.toLocaleString()}
+        </p>
+      ))}
+      {unchecked.length > 0 && <p>Usage not checked: {names(unchecked)}</p>}
+      {quiet.length > 0 && <p className="text-muted-foreground">Would lose, no live items found: {names(quiet)}</p>}
+    </li>
+  );
+}
+
 function historyText(entry, tenantName, planName) {
   if (entry.action === 'package_saved') return `Package "${entry.after_state?.name || planName(entry.plan_code)}" saved`;
   if (entry.action === 'migration_full_access') return `${tenantName(entry.tenant_id)} moved to full access`;
@@ -383,6 +475,8 @@ export default function PackageManagement() {
           {tenant && <TenantAccessEditor key={tenant.id} tenant={tenant} plans={data.plans} onSave={save} saving={saving} />}
         </CardContent>
       </Card>
+
+      <LossReport plans={data.plans} tenants={data.tenants} />
 
       <Card>
         <CardHeader><CardTitle>Recent changes</CardTitle></CardHeader>

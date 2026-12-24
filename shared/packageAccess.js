@@ -101,6 +101,30 @@ export function validateFeatureList(keys) {
   return unknown.length ? `Unknown feature(s): ${unknown.join(', ')}` : null;
 }
 
+/**
+ * Report only: what a tenant would be without under `plan`, with their own
+ * tenant changes kept. Nothing is blocked from this.
+ */
+export function assessLoss(plan, override, { signals, usage }) {
+  const access = computeEffectiveAccess(plan, override);
+  const lost = SELECTABLE_FEATURES.filter((f) => !access.features.includes(f.key)).map((f) => {
+    const own = signals.filter((s) => s.feature === f.key);
+    return {
+      key: f.key,
+      name: f.name,
+      live: own.filter((s) => s.count > 0),
+      unchecked: own.length === 0 || own.some((s) => s.count === null),
+    };
+  });
+  const limits = LIMIT_KEYS.flatMap(({ key, label }) => {
+    const limit = access.limits[key];
+    if (limit === null || !(key in usage)) return [];
+    if (usage[key] === null) return [{ key, label, limit, used: null }];
+    return usage[key] > limit ? [{ key, label, limit, used: usage[key] }] : [];
+  });
+  return { lost, limits };
+}
+
 /** What one tenant gains and loses between two effective-access results. */
 export function diffAccess(before, after) {
   const limitChanges = LIMIT_KEYS
