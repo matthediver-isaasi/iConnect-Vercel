@@ -2469,3 +2469,17 @@ mtime_ms = 1797357589050
 storage_uri = "gcs://replit-rams-assets-picard/rams/assets/repl:51721687-13aa-4a89-b774-fd4b2602af8d/804b97d0-7979-4009-baee-8946984c4cd6/db43afc7-5d8c-49fa-bf03-fe2ea79f3d7f"
 storage_version_token = "1797357589611268"
 content_type = "application/pdf"
+
+[[outputs]]
+id = "i_1W_cmkwPs05YQzxFjEb"
+uri = "file://docs/package-features/package-feature-list.pdf"
+type = "pdf"
+title = "Package feature list"
+description = "Updated wording: Included in every level"
+logical_id = "70e3c30d-709c-4610-a9fe-f0e5bd464a78"
+content_hash = "sha256:4378d4d7e8a5b8bf40b4e461f85cbfcdfb8c54eaa39336a762fdb841b7fdf113"
+size = 113063
+mtime_ms = 1798099780476
+storage_uri = "gcs://replit-rams-assets-picard/rams/assets/repl:51721687-13aa-4a89-b774-fd4b2602af8d/70e3c30d-709c-4610-a9fe-f0e5bd464a78/f2f0f36c-4eb0-44df-8a52-e441d1e16c88"
+storage_version_token = "1798099783730336"
+content_type = "application/pdf"
