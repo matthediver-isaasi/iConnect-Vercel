@@ -148,6 +148,7 @@ test('package access reports nothing while blocking is off', async () => {
   const run = async (enabled) => {
     const handler = createPackageAccessHandler({
       gate: setup({ enabled }).gate, getContext: async () => ({ tenantId: 't' }), isAdmin: async () => true,
+      getLevels: async () => ({}),
     });
     const res = { setHeader() {}, status() { return this; }, json(body) { this.body = body; return this; } };
     await handler({ method: 'GET' }, res);

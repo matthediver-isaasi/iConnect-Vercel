@@ -15,14 +15,16 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogDescription } from "@/components/ui/dialog";
 import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
-import { Shield, Plus, Pencil, Trash2, Copy, AlertCircle, Mail, Upload, X, Loader2, Award, Settings, Building2, ChevronRight, ChevronDown, Calendar, CreditCard, Users, FileText, Briefcase, Layout, ClipboardList, HelpCircle, MailIcon, Cog } from "lucide-react";
+import { Shield, Plus, Pencil, Trash2, Copy, AlertCircle, Mail, Upload, X, Loader2, Award, Settings, Building2, ChevronRight, ChevronDown,  Users,  Layout, } from "lucide-react";
 import { toast } from "sonner";
 import { createPageUrl } from "@/utils";
 import { useMemberAccess } from "@/hooks/useMemberAccess";
 import { PAGE_NAMES } from "./pageRegistry.js";
 import { useNavigate } from "react-router-dom";
 import { ROLE_ACCESS_MAP, migrateLegacyExcludedFeatures } from "@/lib/roleAccessMap";
-import { isResourceExcluded, getModuleExclusionState, getPageExclusionState, toggleResourceExclusion } from "@/lib/roleVisibility";
+import FeaturePermissions from "@/components/roles/FeaturePermissions";
+import { usePackageAccess } from "@/hooks/usePackageAccess";
+import { accessState, buildFeatureGroups } from "@/lib/roleFeatureGroups";
 import { SALES_DEFAULT_ROLE_EXCLUSIONS } from "@shared/salesContracts.js";
 import { validateRoleMemberGroupPolicy } from "@shared/roleMemberGroupPolicy.js";
 import CopyRoleSettingsDialog from "@/components/CopyRoleSettingsDialog";
@@ -51,25 +53,6 @@ async function uploadImageToSupabase(file, bucket, folderPrefix = "") {
 
   return publicData.publicUrl;
 }
-
-const MODULE_ICONS = {
-  "user": Users,
-  "events": Calendar,
-  "commerce": CreditCard,
-  "membership": Users,
-  "organisation": Building2,
-  "content": FileText,
-  "forum": Users,
-  "jobs": Briefcase,
-  "site-builder": Layout,
-  "forms": ClipboardList,
-  "support": HelpCircle,
-  "communication": MailIcon,
-  "admin": Shield,
-  "system": Cog,
-  "projects": ClipboardList,
-  "crm": Users
-};
 
 export default function RoleManagementPage() {
   const navigationScope = usePortalNavigationScope();
@@ -225,6 +208,13 @@ export default function RoleManagementPage() {
   const visibleAccessMap = React.useMemo(
     () => filterNmcRoleAccessMap(accessMap, branding?.id),
     [accessMap, branding?.id],
+  );
+
+  // Features the organisation has, for the summary on each role card.
+  const { lacks } = usePackageAccess();
+  const summaryGroups = React.useMemo(
+    () => buildFeatureGroups(visibleAccessMap).filter((group) => !lacks(group.key)),
+    [visibleAccessMap, lacks],
   );
 
   // Fetch organization-scoped preference fields for segmentation options
@@ -773,25 +763,6 @@ export default function RoleManagementPage() {
     }
   };
 
-  const toggleResourceAccess = (resourceId, hasAccess) => {
-    const excluded = editingRole.excluded_features || [];
-    // When hasAccess=true, we remove from exclusions (exclude=false)
-    // When hasAccess=false, we add to exclusions (exclude=true)
-    const newExcluded = toggleResourceExclusion(excluded, resourceId, !hasAccess, accessMap);
-    setEditingRole({ ...editingRole, excluded_features: newExcluded });
-  };
-
-  const [expandedModules, setExpandedModules] = useState({});
-  const [expandedPages, setExpandedPages] = useState({});
-
-  const toggleModuleExpanded = (moduleId) => {
-    setExpandedModules(prev => ({ ...prev, [moduleId]: !prev[moduleId] }));
-  };
-
-  const togglePageExpanded = (pageId) => {
-    setExpandedPages(prev => ({ ...prev, [pageId]: !prev[pageId] }));
-  };
-
   // Show loading state while determining access
   if (!accessChecked) {
     return (
@@ -945,22 +916,22 @@ export default function RoleManagementPage() {
                       let partial = 0;
                       let blocked = 0;
                       
-                      accessMap.forEach(module => {
-                        const state = getModuleExclusionState(excluded, module.id, accessMap);
-                        if (state === 'none') fullAccess++;
-                        else if (state === 'some') partial++;
+                      summaryGroups.forEach(group => {
+                        const state = accessState(excluded, [...group.use, ...group.manage].map(row => row.id), accessMap);
+                        if (state === 'full') fullAccess++;
+                        else if (state === 'partial') partial++;
                         else blocked++;
                       });
                       
                       if (blocked === 0 && partial === 0) {
                         return <div className="text-sm text-green-600 flex items-center gap-1.5">
                           <span className="w-2 h-2 rounded-full bg-green-500"></span>
-                          Full access to all modules
+                          Full access to all features
                         </div>;
-                      } else if (blocked === accessMap.length) {
+                      } else if (blocked === summaryGroups.length) {
                         return <div className="text-sm text-red-600 flex items-center gap-1.5">
                           <span className="w-2 h-2 rounded-full bg-red-500"></span>
-                          No module access
+                          No feature access
                         </div>;
                       } else {
                         return <div className="flex gap-3 text-xs">
@@ -1510,175 +1481,16 @@ export default function RoleManagementPage() {
                     </p>
                     <Label className="text-base">Access Control</Label>
                     <p className="text-sm text-slate-500 mt-1 mb-2">
-                      Control which modules, pages, and features this role can access.
+                      Choose what this role can use and manage, feature by feature. Open a feature for the detailed permissions.
                     </p>
-                    <div className="flex items-center gap-4 text-xs text-slate-600 mb-4">
-                      <span className="flex items-center gap-1.5">
-                        <span className="w-3 h-3 rounded-full bg-green-500"></span>
-                        Full Access
-                      </span>
-                      <span className="flex items-center gap-1.5">
-                        <span className="w-3 h-3 rounded-full bg-warning"></span>
-                        Partial Access
-                      </span>
-                      <span className="flex items-center gap-1.5">
-                        <span className="w-3 h-3 rounded-full bg-red-500"></span>
-                        Blocked
-                      </span>
-                    </div>
                   </div>
 
-                  <div className="space-y-2 border rounded-lg p-3 bg-slate-50/50">
-                    {visibleAccessMap.map((module) => {
-                      const ModuleIcon = MODULE_ICONS[module.id] || Shield;
-                      const moduleExclusionState = getModuleExclusionState(editingRole.excluded_features || [], module.id, accessMap);
-                      const isModuleExpanded = expandedModules[module.id];
-                      
-                      return (
-                        <div key={module.id} className="border rounded-lg bg-white overflow-hidden">
-                          <div className="flex items-center gap-2 p-3 bg-slate-100/50">
-                            <button
-                              type="button"
-                              onClick={() => toggleModuleExpanded(module.id)}
-                              className="p-1 hover:bg-slate-200 rounded transition-colors"
-                              data-testid={`button-expand-module-${module.id}`}
-                            >
-                              {isModuleExpanded ? (
-                                <ChevronDown className="w-4 h-4 text-slate-500" />
-                              ) : (
-                                <ChevronRight className="w-4 h-4 text-slate-500" />
-                              )}
-                            </button>
-                            <ModuleIcon className="w-4 h-4 text-blue-600" />
-                            <span className="font-medium text-slate-800 flex-1">{module.label}</span>
-                            <div className="flex items-center gap-2">
-                              {moduleExclusionState === 'none' && (
-                                <Badge variant="outline" className="text-xs bg-green-50 text-green-700 border-green-200">
-                                  Full Access
-                                </Badge>
-                              )}
-                              {moduleExclusionState === 'some' && (
-                                <Badge variant="outline" className="text-xs bg-warning/10 text-warning border-warning/30">
-                                  Partial
-                                </Badge>
-                              )}
-                              {moduleExclusionState === 'all' && (
-                                <Badge variant="outline" className="text-xs bg-red-50 text-red-700 border-red-200">
-                                  Blocked
-                                </Badge>
-                              )}
-                              <Switch
-                                checked={moduleExclusionState !== 'all'}
-                                onCheckedChange={(checked) => toggleResourceAccess(module.id, checked)}
-                                className={
-                                  moduleExclusionState === 'none' 
-                                    ? '[&[data-state=checked]]:bg-green-500' 
-                                    : moduleExclusionState === 'some'
-                                    ? '[&[data-state=checked]]:bg-warning'
-                                    : ''
-                                }
-                                data-testid={`switch-module-${module.id}`}
-                              />
-                            </div>
-                          </div>
-
-                          {isModuleExpanded && (
-                            <div className="p-2 pl-8 space-y-1 border-t bg-slate-50/30">
-                              {module.pages.map((page) => {
-                                const pageExclusionState = getPageExclusionState(editingRole.excluded_features || [], page.id, accessMap);
-                                const isPageDisabled = (editingRole.excluded_features || []).includes(module.id);
-                                const hasFeatures = page.features && page.features.length > 0;
-                                const isPageExpanded = expandedPages[page.id];
-                                
-                                return (
-                                  <div key={page.id} className={`rounded-md ${isPageDisabled ? 'opacity-50' : ''}`}>
-                                    <div className="flex items-center gap-2 p-2 hover:bg-slate-100 rounded-md transition-colors">
-                                      {hasFeatures ? (
-                                        <button
-                                          type="button"
-                                          onClick={() => togglePageExpanded(page.id)}
-                                          className="p-0.5 hover:bg-slate-200 rounded transition-colors"
-                                          disabled={isPageDisabled}
-                                          data-testid={`button-expand-page-${page.id}`}
-                                        >
-                                          {isPageExpanded ? (
-                                            <ChevronDown className="w-3 h-3 text-slate-400" />
-                                          ) : (
-                                            <ChevronRight className="w-3 h-3 text-slate-400" />
-                                          )}
-                                        </button>
-                                      ) : (
-                                        <div className="w-4" />
-                                      )}
-                                      <span className="text-sm text-slate-700 flex-1">{page.label}</span>
-                                      <div className="flex items-center gap-2">
-                                        {pageExclusionState === 'none' && !isPageDisabled && (
-                                          <Badge variant="outline" className="text-xs bg-green-50 text-green-600 border-green-200">
-                                            Full
-                                          </Badge>
-                                        )}
-                                        {pageExclusionState === 'some' && !isPageDisabled && (
-                                          <Badge variant="outline" className="text-xs bg-warning/10 text-warning border-warning/30">
-                                            Partial
-                                          </Badge>
-                                        )}
-                                        {pageExclusionState === 'all' && !isPageDisabled && (
-                                          <Badge variant="outline" className="text-xs bg-red-50 text-red-600 border-red-200">
-                                            Blocked
-                                          </Badge>
-                                        )}
-                                        <Switch
-                                          checked={pageExclusionState !== 'all'}
-                                          onCheckedChange={(checked) => toggleResourceAccess(page.id, checked)}
-                                          disabled={isPageDisabled}
-                                          className={`scale-90 ${
-                                            pageExclusionState === 'none' 
-                                              ? '[&[data-state=checked]]:bg-green-500' 
-                                              : pageExclusionState === 'some'
-                                              ? '[&[data-state=checked]]:bg-warning'
-                                              : ''
-                                          }`}
-                                          data-testid={`switch-page-${page.id}`}
-                                        />
-                                      </div>
-                                    </div>
-
-                                    {hasFeatures && isPageExpanded && !isPageDisabled && (
-                                      <div className="pl-6 py-1 space-y-1">
-                                        {page.features.map((feature) => {
-                                          const isFeatureDisabled = isResourceExcluded(editingRole.excluded_features, page.id, accessMap);
-                                          
-                                          return (
-                                            <div
-                                              key={feature.id}
-                                              className={`flex items-center gap-2 p-2 pl-4 hover:bg-slate-100 rounded-md transition-colors ${isFeatureDisabled ? 'opacity-50' : ''}`}
-                                            >
-                                              <span className="text-xs text-slate-600 flex-1">{feature.label}</span>
-                                              <Switch
-                                                checked={!isResourceExcluded(editingRole.excluded_features, feature.id, accessMap)}
-                                                onCheckedChange={(checked) => toggleResourceAccess(feature.id, checked)}
-                                                disabled={isFeatureDisabled}
-                                                className={`scale-75 ${
-                                                  !isResourceExcluded(editingRole.excluded_features, feature.id, accessMap)
-                                                    ? '[&[data-state=checked]]:bg-green-500'
-                                                    : ''
-                                                }`}
-                                                data-testid={`switch-feature-${feature.id}`}
-                                              />
-                                            </div>
-                                          );
-                                        })}
-                                      </div>
-                                    )}
-                                  </div>
-                                );
-                              })}
-                            </div>
-                          )}
-                        </div>
-                      );
-                    })}
-                  </div>
+                  <FeaturePermissions
+                    excluded={editingRole.excluded_features || []}
+                    accessMap={accessMap}
+                    visibleAccessMap={visibleAccessMap}
+                    onChange={(next) => setEditingRole({ ...editingRole, excluded_features: next })}
+                  />
 
                   {/* Task #3306: per-role resource category access */}
                   <div className="pt-2">

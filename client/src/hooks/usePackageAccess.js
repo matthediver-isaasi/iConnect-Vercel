@@ -22,5 +22,6 @@ export function usePackageAccess() {
     const feature = featureForScreen(url);
     return feature && data.missing.includes(feature) ? feature : null;
   }, [data]);
-  return { isLocked, lacks, isAdmin: data.isAdmin === true };
+  const levelFor = useCallback((feature) => data.levels?.[feature] || null, [data]);
+  return { isLocked, lacks, levelFor, isAdmin: data.isAdmin === true };
 }

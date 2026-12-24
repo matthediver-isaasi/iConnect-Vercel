@@ -152,6 +152,7 @@ export const PERMISSIONS = {
     system.admin-setup system.role-access-config system.portal-navigation system.mobile-navigation
     system.portal-menu system.tours system.team-invite system.team-settings system.dashboard
     system.lmic-countries dashboard.view dashboard.shared-widgets.manage dashboard.personal-widgets.manage
+    membership.my-organisation membership.organisation-preferences
   `),
   membership: words(`
     commerce.membership-payment-report commerce.gocardless-dd commerce.membership
@@ -285,6 +286,49 @@ export const PERMISSIONS = {
 };
 
 /**
+ * Permissions that are about members and the public using a feature. Every other
+ * permission is staff managing it. The role screen's Use and Manage controls
+ * follow this; it changes nothing about who can do what.
+ */
+export const USE_PERMISSIONS = words(`
+  user.about-me user.about-me.edit-profile user.about-me.change-password
+  user.about-me.communication-preferences user.about-me.additional-info user.about-me.engagement-stats
+  user.about-me.professional-biography user.about-me.outlook user.about-me.show-in-directory
+  user.about-me.groups user.about-me.membership-badges user.about-me.engagement-awards
+  user.about-me.awards user.about-me.booking user.about-me.booking-availability
+  user.my-bookings user.my-award-applications
+  organisation.my-organisation membership.my-organisation membership.organisation-preferences
+  membership.team membership.team.invite-member membership.team.login-access-toggle
+  membership.team.edit-member membership.team.view-inactive-accounts
+  support.help support.docs support.member-ai
+  communication.inbox communication.preferences communication.preferences.edit-biography
+  commerce.balances commerce.balances.training-fund-card commerce.balances.training-vouchers-card
+  commerce.balances.program-tickets-card commerce.balances.vouchers-list commerce.balances.buy-funds
+  commerce.history commerce.history.access-invoices
+  commerce.buy-tickets commerce.buy-tickets.use-vouchers commerce.buy-tickets.use-training-fund
+  commerce.bookings commerce.bookings.access-invoices
+  commerce.membership commerce.membership.submit-po commerce.membership.pay-online
+  membership.member-directory membership.member-directory.view-biography
+  membership.organisation-directory
+  directory.alumni-directory directory.freelancer-directory directory.partner-directory
+  site-builder.floaters.display system.news-ticker.display
+  content.articles content.my-articles content.article-editor content.articles.follow-author
+  content.articles.comments content.articles.show-count content.news content.news.my-news
+  content.resources content.resources.show-count content.nmc-journal
+  content.gallery content.gallery.directory
+  events.browse-events events.browse-events.search-filters
+  events.event-details events.event-details.self-registration events.event-details.add-colleagues
+  events.event-details.register-external events.event-details.available-seats
+  events.event-details.use-vouchers events.event-details.use-training-fund events.my-tickets
+  forum forum.browse forum.browse.search forum.threads forum.threads.create forum.threads.reply
+  forum.threads.edit-own forum.threads.delete-own forum.threads.react forum.threads.report
+  forum.threads.upload-media
+  jobs jobs.job-board jobs.post-job jobs.post-job.post-on-behalf jobs.my-postings
+  jobs.my-postings.post-for-others jobs.volunteer-board
+  learning.catalogue learning.my-learning cpd.member_cpd
+`);
+
+/**
  * Module headings whose pages span several features. They are groupings, not
  * features. Blocking one in a role still blocks everything under it, as today.
  */
@@ -296,6 +340,7 @@ export const MIXED_PERMISSION_MODULES = words(`
 export const DATABASE_ONLY_PERMISSIONS = words(`
   directory.alumni-directory directory.freelancer-directory directory.partner-directory
   membership.members-list membership.organisations-list membership.team-engagement
+  membership.my-organisation membership.organisation-preferences
 `);
 
 /**

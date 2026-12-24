@@ -2497,3 +2497,17 @@ mtime_ms = 1798120014188
 storage_uri = "gcs://replit-rams-assets-picard/rams/assets/repl:51721687-13aa-4a89-b774-fd4b2602af8d/ae79baf7-a6a8-482b-b890-80b4c458334e/b8050daf-e564-40b5-9931-63221573da53"
 storage_version_token = "1798120033746605"
 content_type = "text/markdown"
+
+[[outputs]]
+id = "KM7cKAL_pPcP0rdEJQJlY"
+uri = "file://docs/package-features/stage-4-access-comparison.md"
+type = "text"
+title = "Role screen access comparison"
+description = "All 50 live roles: enforced access against what the new screen shows"
+logical_id = "31bbd4b6-aba9-4f7c-b2b9-ca8becc873e5"
+content_hash = "sha256:de4297a9f8a0123c972f5bba2f3993191dfe60bedcd0d0e3ef642734b19484e4"
+size = 3148
+mtime_ms = 1798127839739
+storage_uri = "gcs://replit-rams-assets-picard/rams/assets/repl:51721687-13aa-4a89-b774-fd4b2602af8d/31bbd4b6-aba9-4f7c-b2b9-ca8becc873e5/cc344816-dfdc-408a-9840-67d30ff598d4"
+storage_version_token = "1798127904976656"
+content_type = "text/markdown"

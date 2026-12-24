@@ -504,30 +504,33 @@ test("RoleManagement renders the NMC Journal Content page and enforces direct, p
 
   const dialog = page.getByRole("dialog", { name: "Edit Role" });
   await expect(dialog).toBeVisible();
-  await expect(dialog.getByText("Content", { exact: true })).toBeVisible();
-  await expect(dialog.getByTestId("switch-module-content")).toBeChecked();
-  await expect(dialog.getByTestId("switch-module-content").locator("xpath=..")).toContainText("Partial");
+  const use = dialog.getByTestId("switch-use-news-resources-blogs");
+  const journal = dialog.getByTestId("switch-permission-content.nmc-journal");
+  const resources = dialog.getByTestId("switch-permission-content.resources");
+  await expect(use).toBeChecked();
+  await expect(use.locator("xpath=..")).toContainText("Partial");
 
-  await dialog.getByTestId("button-expand-module-content").click();
-  await expect(dialog.getByTestId("switch-page-content.nmc-journal")).not.toBeChecked();
-  await expect(dialog.getByTestId("switch-page-content.resources")).toBeChecked();
+  await dialog.getByTestId("button-expand-feature-news-resources-blogs").click();
+  await expect(journal).not.toBeChecked();
+  await expect(resources).toBeChecked();
 
-  await dialog.getByTestId("switch-module-content").click();
-  await expect(dialog.getByTestId("switch-module-content")).not.toBeChecked();
-  await expect(dialog.getByTestId("switch-page-content.nmc-journal")).toBeDisabled();
-  await expect(dialog.getByTestId("switch-page-content.resources")).toBeDisabled();
-  await dialog.getByTestId("switch-module-content").click();
-  await expect(dialog.getByTestId("switch-module-content")).toBeChecked();
-  await expect(dialog.getByTestId("switch-page-content.nmc-journal")).toBeEnabled();
-  await expect(dialog.getByTestId("switch-page-content.nmc-journal")).toBeChecked();
-  await expect(dialog.getByTestId("switch-page-content.resources")).toBeChecked();
+  // A partly allowed feature switches fully on first, then off.
+  await use.click();
+  await expect(journal).toBeChecked();
+  await expect(use.locator("xpath=..")).toContainText("Full");
+  await use.click();
+  await expect(journal).not.toBeChecked();
+  await expect(resources).not.toBeChecked();
+  await expect(dialog.getByTestId("switch-permission-content.articles")).not.toBeChecked();
+  await resources.click();
+  await expect(resources).toBeChecked();
+  await expect(journal).not.toBeChecked();
 
-  await dialog.getByTestId("button-expand-module-admin").click();
-  await expect(dialog.getByTestId("switch-page-admin.role-management")).toBeVisible();
-  await expect(dialog.getByTestId("switch-page-admin.role-management")).toBeChecked();
-  await dialog.getByTestId("switch-page-admin.role-management").click();
-  await expect(dialog.getByTestId("switch-page-admin.role-management")).not.toBeChecked();
-  await expect(dialog.getByTestId("switch-module-admin").locator("xpath=..")).toContainText("Blocked");
+  await dialog.getByTestId("button-expand-feature-foundation").click();
+  const roles = dialog.getByTestId("switch-permission-admin.role-management");
+  await expect(roles).toBeChecked();
+  await roles.click();
+  await expect(roles).not.toBeChecked();
 });
 
 test("production sidebar filters NMC Journal for non-admin canonical, legacy, and Content-parent exclusions", async ({ page }) => {
