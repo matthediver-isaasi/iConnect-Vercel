@@ -12,6 +12,7 @@ import {
   computeEffectiveAccess, describeDependencyProblem, unmetDependencies,
   validateFeatureList, validateLimits,
 } from '../../../shared/packageAccess.js';
+import { readRequest, writeRequest } from '../../_lib/packageRequest.js';
 
 const NOT_INSTALLED = new Set(['42P01', '42703', 'PGRST202', 'PGRST204', 'PGRST205', '42883']);
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -31,7 +32,7 @@ function sendDbError(res, error) {
 async function listAll(db, res) {
   const results = await Promise.all([
     db.from('plan').select('code, name, description, features, quotas, is_full_access, is_offered, revision, display_order').order('display_order'),
-    db.from('tenant').select('id, name, slug, plan_code').order('name'),
+    db.from('tenant').select('id, name, slug, plan_code, settings').order('name'),
     db.from('tenant_package_override').select('tenant_id, added_features, removed_features, quota_overrides, revision'),
     db.from('tenant_subscription').select('tenant_id, status, stripe_subscription_id'),
     db.from('package_audit_log').select('id, action, plan_code, tenant_id, actor_email, before_state, after_state, created_at').order('created_at', { ascending: false }).limit(50),
@@ -52,7 +53,7 @@ async function listAll(db, res) {
   return res.status(200).json({
     enforcement: { installed: !masterError && !!master, enabled: master?.enabled === true },
     plans,
-    tenants: tenants.map((t) => ({ ...t, override: overrideBy.get(t.id) || null, has_paid_subscription: paid.has(t.id) })),
+    tenants: tenants.map(({ settings, ...t }) => ({ ...t, request: readRequest({ ...t, settings }), override: overrideBy.get(t.id) || null, has_paid_subscription: paid.has(t.id) })),
     history,
   });
 }
@@ -117,7 +118,41 @@ async function saveTenant(db, owner, body, res) {
     p_actor_email: owner.email,
   });
   if (error) return sendDbError(res, error);
+  // A level change answers any request, so an old one cannot resurface later.
+  if (planCode !== currentPlanCode) {
+    try { await writeRequest(db, tenantId, null); } catch (clearError) {
+      console.warn('[Platform Packages] could not clear the level request:', clearError.message);
+    }
+  }
   return res.status(200).json({ access });
+}
+
+async function answerRequest(db, owner, body, res) {
+  const { tenantId, planCode, approve } = body;
+  if (!UUID.test(tenantId || '') || typeof approve !== 'boolean') return bad(res, 'Choose a request');
+  const { data: tenant, error } = await db
+    .from('tenant').select('plan_code, settings').eq('id', tenantId).maybeSingle();
+  if (error) return sendDbError(res, error);
+  const request = tenant && readRequest(tenant);
+  if (request?.status !== 'pending' || request.planCode !== planCode) {
+    return bad(res, 'That request has changed. Reload and try again.', 409);
+  }
+  if (!approve) {
+    await writeRequest(db, tenantId, { plan_code: planCode, status: 'declined' });
+    return res.status(200).json({ declined: true });
+  }
+  const { data: override, error: overrideError } = await db
+    .from('tenant_package_override').select('*').eq('tenant_id', tenantId).maybeSingle();
+  if (overrideError) return sendDbError(res, overrideError);
+  return saveTenant(db, owner, {
+    tenantId,
+    revision: override?.revision || 0,
+    currentPlanCode: tenant.plan_code,
+    planCode,
+    added: override?.added_features || [],
+    removed: override?.removed_features || [],
+    quotaOverrides: override?.quota_overrides || {},
+  }, res);
 }
 
 async function setEnforcement(db, owner, body, res) {
@@ -146,6 +181,7 @@ export function createPlatformPackagesHandler({ db, getOwner }) {
       const body = req.body || {};
       if (body.action === 'save_package') return await savePackage(db, owner, body, res);
       if (body.action === 'save_tenant') return await saveTenant(db, owner, body, res);
+      if (body.action === 'answer_request') return await answerRequest(db, owner, body, res);
       if (body.action === 'set_enforcement') return await setEnforcement(db, owner, body, res);
       return bad(res, 'Unknown action');
     } catch (error) {

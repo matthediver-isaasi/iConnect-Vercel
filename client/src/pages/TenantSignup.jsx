@@ -6,6 +6,7 @@ import { Card, CardContent, CardHeader, CardTitle, CardDescription, CardFooter }
 import { Label } from "@/components/ui/label";
 import { Loader2, Building2, CheckCircle2, AlertCircle, Mail } from "lucide-react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
+import LevelCards from "@/components/packages/LevelCards";
 
 // Self-serve signup is now a two-step email-verification flow:
 //   1. This page collects the org/admin details and POSTs to /api/public/signup-start
@@ -37,6 +38,16 @@ export default function TenantSignup() {
   const [submitted, setSubmitted] = useState(false);
   const [slugAvailable, setSlugAvailable] = useState(null);
   const [checkingSlug, setCheckingSlug] = useState(false);
+  const [levels, setLevels] = useState([]);
+  const [level, setLevel] = useState(searchParams.get("level") || "");
+
+  // Signup still works if the levels cannot be loaded.
+  useEffect(() => {
+    fetch("/api/public/package-levels")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((json) => setLevels(json?.levels || []))
+      .catch(() => {});
+  }, []);
 
   useEffect(() => {
     const oauthError = searchParams.get("error");
@@ -80,6 +91,8 @@ export default function TenantSignup() {
       setError("Please complete the captcha."); return;
     }
 
+    if (levels.length && !levels.some((item) => item.code === level)) { setError("Please choose a level."); return; }
+
     setLoading(true);
     try {
       const resp = await fetch("/api/public/signup-start", {
@@ -93,6 +106,7 @@ export default function TenantSignup() {
           adminLastName: formData.adminLastName,
           password: formData.password,
           captchaToken: captchaToken || undefined,
+          level: level || undefined,
         }),
       });
       const data = await resp.json();
@@ -130,13 +144,13 @@ export default function TenantSignup() {
 
   return (
     <div className="min-h-screen flex items-center justify-center bg-background p-4">
-      <Card className="w-full max-w-md">
+      <Card className={`w-full ${levels.length ? "max-w-4xl" : "max-w-md"}`}>
         <CardHeader className="text-center">
           <div className="mx-auto w-12 h-12 rounded-full bg-primary/10 flex items-center justify-center">
             <Building2 className="w-6 h-6 text-primary" />
           </div>
           <CardTitle>Create your workspace</CardTitle>
-          <CardDescription>Free to start — verify your email and we'll set it up.</CardDescription>
+          <CardDescription>Choose a level, then verify your email and we'll set it up.</CardDescription>
         </CardHeader>
         <form onSubmit={handleSubmit}>
           <CardContent className="space-y-4">
@@ -147,6 +161,27 @@ export default function TenantSignup() {
               </Alert>
             )}
 
+            {levels.length > 0 && (
+              <fieldset className="space-y-2">
+                <legend className="text-sm font-medium">Your level</legend>
+                <p className="text-sm text-muted-foreground">
+                  We review your choice before it applies. Until then your workspace has the Free level's
+                  smaller limits. Nothing is charged.
+                </p>
+                <LevelCards
+                  levels={levels}
+                  renderAction={(item) => (
+                    <Button type="button" className="w-full" variant={level === item.code ? "default" : "outline"}
+                      aria-pressed={level === item.code} onClick={() => setLevel(item.code)}
+                      data-testid={`button-choose-${item.code}`}>
+                      {level === item.code ? "Selected" : `Choose ${item.name}`}
+                    </Button>
+                  )}
+                />
+              </fieldset>
+            )}
+
+            <div className={`space-y-4 ${levels.length ? "max-w-md mx-auto" : ""}`}>
             <div className="space-y-2">
               <Label htmlFor="tenantName">Organisation name</Label>
               <Input id="tenantName" placeholder="Acme Corporation" value={formData.tenantName}
@@ -212,8 +247,9 @@ export default function TenantSignup() {
                 <p className="text-xs text-muted-foreground">Captcha widget integration ({CAPTCHA_PROVIDER}) — configure in your provider's docs.</p>
               </div>
             )}
+            </div>
           </CardContent>
-          <CardFooter className="flex flex-col gap-4">
+          <CardFooter className={`flex flex-col gap-4 ${levels.length ? "max-w-md mx-auto" : ""}`}>
             <Button type="submit" className="w-full"
               disabled={loading || slugAvailable === false}
               data-testid="button-create-workspace">

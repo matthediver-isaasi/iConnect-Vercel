@@ -110,60 +110,61 @@ import h105 from '../_routes/admin/organizations/[id].js';
 import h106 from '../_routes/admin/organizations/[id]/login-access.js';
 import h107 from '../_routes/admin/organizations/[id]/notes/index.js';
 import h108 from '../_routes/admin/outlook-sync-settings.js';
-import h109 from '../_routes/admin/page-management-meta.js';
-import h110 from '../_routes/admin/pending-scheduled-jobs.js';
-import h111 from '../_routes/admin/plan-checkout.js';
-import h112 from '../_routes/admin/plan-usage.js';
-import h113 from '../_routes/admin/portal-session.js';
-import h114 from '../_routes/admin/public-invoice-po-billing.js';
-import h115 from '../_routes/admin/public-ticket-members.js';
-import h116 from '../_routes/admin/quickbooks-test-connection.js';
-import h117 from '../_routes/admin/relationship-display-labels.js';
-import h118 from '../_routes/admin/roles/index.js';
-import h119 from '../_routes/admin/roles/copy-settings.js';
-import h120 from '../_routes/admin/roles/duplicate.js';
-import h121 from '../_routes/admin/sample-content.js';
-import h122 from '../_routes/admin/scheduled-task-logs.js';
-import h123 from '../_routes/admin/seed-bnms-timeline.js';
-import h124 from '../_routes/admin/seed-fundraising-test.js';
-import h125 from '../_routes/admin/seed-video-template.js';
-import h126 from '../_routes/admin/settings/country-data-quality.js';
-import h127 from '../_routes/admin/settings/lmic-countries.js';
-import h128 from '../_routes/admin/speaker-award-eligibility.js';
-import h129 from '../_routes/admin/speaker-award-grants.js';
-import h130 from '../_routes/admin/speaker-award-reconcile.js';
-import h131 from '../_routes/admin/speaker-awards/reconcile.js';
-import h132 from '../_routes/admin/speakers/awards.js';
-import h133 from '../_routes/admin/speakers/certificate-templates.js';
-import h134 from '../_routes/admin/speakers/paginated.js';
-import h135 from '../_routes/admin/stripe-membership-webhooks.js';
-import h136 from '../_routes/admin/tenant.js';
-import h137 from '../_routes/admin/tenant-branding.js';
-import h138 from '../_routes/admin/training-fund-transactions/adjust.js';
-import h139 from '../_routes/admin/training-fund-transactions/by-organization.js';
-import h140 from '../_routes/admin/training-fund-transactions/drift-summary.js';
-import h141 from '../_routes/admin/training-fund-transactions/export-csv.js';
-import h142 from '../_routes/admin/training-fund-transactions/resync.js';
-import h143 from '../_routes/admin/update-submission-field.js';
-import h144 from '../_routes/admin/voucher-award-origins.js';
-import h145 from '../_routes/admin/voucher-members.js';
-import h146 from '../_routes/admin/voucher-monthly-report/index.js';
-import h147 from '../_routes/admin/voucher-monthly-report/export.js';
-import h148 from '../_routes/admin/voucher-monthly-rollup.js';
-import h149 from '../_routes/admin/voucher-transactions/index.js';
-import h150 from '../_routes/admin/voucher-transactions/export-csv.js';
-import h151 from '../_routes/admin/wp-sync-settings.js';
-import h152 from '../_routes/admin/xero-status.js';
-import h153 from '../_routes/admin/zoho-crm-sync/import-members.js';
-import h154 from '../_routes/admin/zoho-crm-sync/import-organisations.js';
-import h155 from '../_routes/admin/zoho-crm-sync/import-single-record.js';
-import h156 from '../_routes/admin/zoho-crm-sync/invalidate-mapping-cache.js';
-import h157 from '../_routes/admin/zoho-crm-sync/logs.js';
-import h158 from '../_routes/admin/zoho-crm-sync/mappings.js';
-import h159 from '../_routes/admin/zoho-crm-sync/metadata.js';
-import h160 from '../_routes/admin/zoho-crm-sync/relink-organisations.js';
-import h161 from '../_routes/admin/zoho-crm-sync/remediate-picklist-dashes.js';
-import h162 from '../_routes/admin/zoho-crm-sync/webhook-url.js';
+import h109 from '../_routes/admin/package-request.js';
+import h110 from '../_routes/admin/page-management-meta.js';
+import h111 from '../_routes/admin/pending-scheduled-jobs.js';
+import h112 from '../_routes/admin/plan-checkout.js';
+import h113 from '../_routes/admin/plan-usage.js';
+import h114 from '../_routes/admin/portal-session.js';
+import h115 from '../_routes/admin/public-invoice-po-billing.js';
+import h116 from '../_routes/admin/public-ticket-members.js';
+import h117 from '../_routes/admin/quickbooks-test-connection.js';
+import h118 from '../_routes/admin/relationship-display-labels.js';
+import h119 from '../_routes/admin/roles/index.js';
+import h120 from '../_routes/admin/roles/copy-settings.js';
+import h121 from '../_routes/admin/roles/duplicate.js';
+import h122 from '../_routes/admin/sample-content.js';
+import h123 from '../_routes/admin/scheduled-task-logs.js';
+import h124 from '../_routes/admin/seed-bnms-timeline.js';
+import h125 from '../_routes/admin/seed-fundraising-test.js';
+import h126 from '../_routes/admin/seed-video-template.js';
+import h127 from '../_routes/admin/settings/country-data-quality.js';
+import h128 from '../_routes/admin/settings/lmic-countries.js';
+import h129 from '../_routes/admin/speaker-award-eligibility.js';
+import h130 from '../_routes/admin/speaker-award-grants.js';
+import h131 from '../_routes/admin/speaker-award-reconcile.js';
+import h132 from '../_routes/admin/speaker-awards/reconcile.js';
+import h133 from '../_routes/admin/speakers/awards.js';
+import h134 from '../_routes/admin/speakers/certificate-templates.js';
+import h135 from '../_routes/admin/speakers/paginated.js';
+import h136 from '../_routes/admin/stripe-membership-webhooks.js';
+import h137 from '../_routes/admin/tenant.js';
+import h138 from '../_routes/admin/tenant-branding.js';
+import h139 from '../_routes/admin/training-fund-transactions/adjust.js';
+import h140 from '../_routes/admin/training-fund-transactions/by-organization.js';
+import h141 from '../_routes/admin/training-fund-transactions/drift-summary.js';
+import h142 from '../_routes/admin/training-fund-transactions/export-csv.js';
+import h143 from '../_routes/admin/training-fund-transactions/resync.js';
+import h144 from '../_routes/admin/update-submission-field.js';
+import h145 from '../_routes/admin/voucher-award-origins.js';
+import h146 from '../_routes/admin/voucher-members.js';
+import h147 from '../_routes/admin/voucher-monthly-report/index.js';
+import h148 from '../_routes/admin/voucher-monthly-report/export.js';
+import h149 from '../_routes/admin/voucher-monthly-rollup.js';
+import h150 from '../_routes/admin/voucher-transactions/index.js';
+import h151 from '../_routes/admin/voucher-transactions/export-csv.js';
+import h152 from '../_routes/admin/wp-sync-settings.js';
+import h153 from '../_routes/admin/xero-status.js';
+import h154 from '../_routes/admin/zoho-crm-sync/import-members.js';
+import h155 from '../_routes/admin/zoho-crm-sync/import-organisations.js';
+import h156 from '../_routes/admin/zoho-crm-sync/import-single-record.js';
+import h157 from '../_routes/admin/zoho-crm-sync/invalidate-mapping-cache.js';
+import h158 from '../_routes/admin/zoho-crm-sync/logs.js';
+import h159 from '../_routes/admin/zoho-crm-sync/mappings.js';
+import h160 from '../_routes/admin/zoho-crm-sync/metadata.js';
+import h161 from '../_routes/admin/zoho-crm-sync/relink-organisations.js';
+import h162 from '../_routes/admin/zoho-crm-sync/remediate-picklist-dashes.js';
+import h163 from '../_routes/admin/zoho-crm-sync/webhook-url.js';
 
 export const routes = [
   { pattern: [{"static":"accessibility-audits"}], handler: h0 },
@@ -275,60 +276,61 @@ export const routes = [
   { pattern: [{"static":"organizations"},{"param":"id"},{"static":"login-access"}], handler: h106 },
   { pattern: [{"static":"organizations"},{"param":"id"},{"static":"notes"}], handler: h107 },
   { pattern: [{"static":"outlook-sync-settings"}], handler: h108 },
-  { pattern: [{"static":"page-management-meta"}], handler: h109 },
-  { pattern: [{"static":"pending-scheduled-jobs"}], handler: h110 },
-  { pattern: [{"static":"plan-checkout"}], handler: h111 },
-  { pattern: [{"static":"plan-usage"}], handler: h112 },
-  { pattern: [{"static":"portal-session"}], handler: h113 },
-  { pattern: [{"static":"public-invoice-po-billing"}], handler: h114 },
-  { pattern: [{"static":"public-ticket-members"}], handler: h115 },
-  { pattern: [{"static":"quickbooks-test-connection"}], handler: h116 },
-  { pattern: [{"static":"relationship-display-labels"}], handler: h117 },
-  { pattern: [{"static":"roles"}], handler: h118 },
-  { pattern: [{"static":"roles"},{"static":"copy-settings"}], handler: h119 },
-  { pattern: [{"static":"roles"},{"static":"duplicate"}], handler: h120 },
-  { pattern: [{"static":"sample-content"}], handler: h121 },
-  { pattern: [{"static":"scheduled-task-logs"}], handler: h122 },
-  { pattern: [{"static":"seed-bnms-timeline"}], handler: h123 },
-  { pattern: [{"static":"seed-fundraising-test"}], handler: h124 },
-  { pattern: [{"static":"seed-video-template"}], handler: h125 },
-  { pattern: [{"static":"settings"},{"static":"country-data-quality"}], handler: h126 },
-  { pattern: [{"static":"settings"},{"static":"lmic-countries"}], handler: h127 },
-  { pattern: [{"static":"speaker-award-eligibility"}], handler: h128 },
-  { pattern: [{"static":"speaker-award-grants"}], handler: h129 },
-  { pattern: [{"static":"speaker-award-reconcile"}], handler: h130 },
-  { pattern: [{"static":"speaker-awards"},{"static":"reconcile"}], handler: h131 },
-  { pattern: [{"static":"speakers"},{"static":"awards"}], handler: h132 },
-  { pattern: [{"static":"speakers"},{"static":"certificate-templates"}], handler: h133 },
-  { pattern: [{"static":"speakers"},{"static":"paginated"}], handler: h134 },
-  { pattern: [{"static":"stripe-membership-webhooks"}], handler: h135 },
-  { pattern: [{"static":"tenant"}], handler: h136 },
-  { pattern: [{"static":"tenant-branding"}], handler: h137 },
-  { pattern: [{"static":"training-fund-transactions"},{"static":"adjust"}], handler: h138 },
-  { pattern: [{"static":"training-fund-transactions"},{"static":"by-organization"}], handler: h139 },
-  { pattern: [{"static":"training-fund-transactions"},{"static":"drift-summary"}], handler: h140 },
-  { pattern: [{"static":"training-fund-transactions"},{"static":"export-csv"}], handler: h141 },
-  { pattern: [{"static":"training-fund-transactions"},{"static":"resync"}], handler: h142 },
-  { pattern: [{"static":"update-submission-field"}], handler: h143 },
-  { pattern: [{"static":"voucher-award-origins"}], handler: h144 },
-  { pattern: [{"static":"voucher-members"}], handler: h145 },
-  { pattern: [{"static":"voucher-monthly-report"}], handler: h146 },
-  { pattern: [{"static":"voucher-monthly-report"},{"static":"export"}], handler: h147 },
-  { pattern: [{"static":"voucher-monthly-rollup"}], handler: h148 },
-  { pattern: [{"static":"voucher-transactions"}], handler: h149 },
-  { pattern: [{"static":"voucher-transactions"},{"static":"export-csv"}], handler: h150 },
-  { pattern: [{"static":"wp-sync-settings"}], handler: h151 },
-  { pattern: [{"static":"xero-status"}], handler: h152 },
-  { pattern: [{"static":"zoho-crm-sync"},{"static":"import-members"}], handler: h153 },
-  { pattern: [{"static":"zoho-crm-sync"},{"static":"import-organisations"}], handler: h154 },
-  { pattern: [{"static":"zoho-crm-sync"},{"static":"import-single-record"}], handler: h155 },
-  { pattern: [{"static":"zoho-crm-sync"},{"static":"invalidate-mapping-cache"}], handler: h156 },
-  { pattern: [{"static":"zoho-crm-sync"},{"static":"logs"}], handler: h157 },
-  { pattern: [{"static":"zoho-crm-sync"},{"static":"mappings"}], handler: h158 },
-  { pattern: [{"static":"zoho-crm-sync"},{"static":"metadata"}], handler: h159 },
-  { pattern: [{"static":"zoho-crm-sync"},{"static":"relink-organisations"}], handler: h160 },
-  { pattern: [{"static":"zoho-crm-sync"},{"static":"remediate-picklist-dashes"}], handler: h161 },
-  { pattern: [{"static":"zoho-crm-sync"},{"static":"webhook-url"}], handler: h162 },
+  { pattern: [{"static":"package-request"}], handler: h109 },
+  { pattern: [{"static":"page-management-meta"}], handler: h110 },
+  { pattern: [{"static":"pending-scheduled-jobs"}], handler: h111 },
+  { pattern: [{"static":"plan-checkout"}], handler: h112 },
+  { pattern: [{"static":"plan-usage"}], handler: h113 },
+  { pattern: [{"static":"portal-session"}], handler: h114 },
+  { pattern: [{"static":"public-invoice-po-billing"}], handler: h115 },
+  { pattern: [{"static":"public-ticket-members"}], handler: h116 },
+  { pattern: [{"static":"quickbooks-test-connection"}], handler: h117 },
+  { pattern: [{"static":"relationship-display-labels"}], handler: h118 },
+  { pattern: [{"static":"roles"}], handler: h119 },
+  { pattern: [{"static":"roles"},{"static":"copy-settings"}], handler: h120 },
+  { pattern: [{"static":"roles"},{"static":"duplicate"}], handler: h121 },
+  { pattern: [{"static":"sample-content"}], handler: h122 },
+  { pattern: [{"static":"scheduled-task-logs"}], handler: h123 },
+  { pattern: [{"static":"seed-bnms-timeline"}], handler: h124 },
+  { pattern: [{"static":"seed-fundraising-test"}], handler: h125 },
+  { pattern: [{"static":"seed-video-template"}], handler: h126 },
+  { pattern: [{"static":"settings"},{"static":"country-data-quality"}], handler: h127 },
+  { pattern: [{"static":"settings"},{"static":"lmic-countries"}], handler: h128 },
+  { pattern: [{"static":"speaker-award-eligibility"}], handler: h129 },
+  { pattern: [{"static":"speaker-award-grants"}], handler: h130 },
+  { pattern: [{"static":"speaker-award-reconcile"}], handler: h131 },
+  { pattern: [{"static":"speaker-awards"},{"static":"reconcile"}], handler: h132 },
+  { pattern: [{"static":"speakers"},{"static":"awards"}], handler: h133 },
+  { pattern: [{"static":"speakers"},{"static":"certificate-templates"}], handler: h134 },
+  { pattern: [{"static":"speakers"},{"static":"paginated"}], handler: h135 },
+  { pattern: [{"static":"stripe-membership-webhooks"}], handler: h136 },
+  { pattern: [{"static":"tenant"}], handler: h137 },
+  { pattern: [{"static":"tenant-branding"}], handler: h138 },
+  { pattern: [{"static":"training-fund-transactions"},{"static":"adjust"}], handler: h139 },
+  { pattern: [{"static":"training-fund-transactions"},{"static":"by-organization"}], handler: h140 },
+  { pattern: [{"static":"training-fund-transactions"},{"static":"drift-summary"}], handler: h141 },
+  { pattern: [{"static":"training-fund-transactions"},{"static":"export-csv"}], handler: h142 },
+  { pattern: [{"static":"training-fund-transactions"},{"static":"resync"}], handler: h143 },
+  { pattern: [{"static":"update-submission-field"}], handler: h144 },
+  { pattern: [{"static":"voucher-award-origins"}], handler: h145 },
+  { pattern: [{"static":"voucher-members"}], handler: h146 },
+  { pattern: [{"static":"voucher-monthly-report"}], handler: h147 },
+  { pattern: [{"static":"voucher-monthly-report"},{"static":"export"}], handler: h148 },
+  { pattern: [{"static":"voucher-monthly-rollup"}], handler: h149 },
+  { pattern: [{"static":"voucher-transactions"}], handler: h150 },
+  { pattern: [{"static":"voucher-transactions"},{"static":"export-csv"}], handler: h151 },
+  { pattern: [{"static":"wp-sync-settings"}], handler: h152 },
+  { pattern: [{"static":"xero-status"}], handler: h153 },
+  { pattern: [{"static":"zoho-crm-sync"},{"static":"import-members"}], handler: h154 },
+  { pattern: [{"static":"zoho-crm-sync"},{"static":"import-organisations"}], handler: h155 },
+  { pattern: [{"static":"zoho-crm-sync"},{"static":"import-single-record"}], handler: h156 },
+  { pattern: [{"static":"zoho-crm-sync"},{"static":"invalidate-mapping-cache"}], handler: h157 },
+  { pattern: [{"static":"zoho-crm-sync"},{"static":"logs"}], handler: h158 },
+  { pattern: [{"static":"zoho-crm-sync"},{"static":"mappings"}], handler: h159 },
+  { pattern: [{"static":"zoho-crm-sync"},{"static":"metadata"}], handler: h160 },
+  { pattern: [{"static":"zoho-crm-sync"},{"static":"relink-organisations"}], handler: h161 },
+  { pattern: [{"static":"zoho-crm-sync"},{"static":"remediate-picklist-dashes"}], handler: h162 },
+  { pattern: [{"static":"zoho-crm-sync"},{"static":"webhook-url"}], handler: h163 },
 ];
 
 export function matchRoute(segments) {

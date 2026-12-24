@@ -380,6 +380,34 @@ function TenantLoss({ tenant, plan, usage }) {
   );
 }
 
+function LevelRequests({ plans, tenants, onSave, saving }) {
+  const waiting = tenants.filter((t) => t.request?.status === 'pending');
+  if (!waiting.length) return null;
+  const planName = (code) => plans.find((p) => p.code === code)?.name || code;
+  const answer = (tenant, approve) => onSave({
+    action: 'answer_request', tenantId: tenant.id, planCode: tenant.request.planCode, approve,
+  });
+  return (
+    <Card data-testid="card-level-requests">
+      <CardHeader>
+        <CardTitle>Levels waiting for your approval ({waiting.length})</CardTitle>
+        <CardDescription>Approving changes what the organisation has straight away. Nothing is billed.</CardDescription>
+      </CardHeader>
+      <CardContent className="space-y-2">
+        {waiting.map((tenant) => (
+          <div key={tenant.id} className="flex flex-wrap items-center justify-between gap-2 rounded-md border p-3 text-sm">
+            <span><strong>{tenant.name}</strong>: {planName(tenant.plan_code)} → {planName(tenant.request.planCode)}</span>
+            <span className="flex gap-2">
+              <Button size="sm" disabled={saving} data-testid={`button-approve-${tenant.id}`} onClick={() => answer(tenant, true)}>Approve</Button>
+              <Button size="sm" variant="outline" disabled={saving} data-testid={`button-decline-${tenant.id}`} onClick={() => answer(tenant, false)}>Decline</Button>
+            </span>
+          </div>
+        ))}
+      </CardContent>
+    </Card>
+  );
+}
+
 function EnforcementSwitch({ enforcement, onSave, saving }) {
   const [confirming, setConfirming] = useState(false);
   const { installed, enabled } = enforcement || {};
@@ -485,6 +513,8 @@ export default function PackageManagement() {
 
   return (
     <div className="space-y-6">
+      <LevelRequests plans={data.plans} tenants={data.tenants} onSave={save} saving={saving} />
+
       <EnforcementSwitch enforcement={data.enforcement} onSave={save} saving={saving} />
 
       <Card>

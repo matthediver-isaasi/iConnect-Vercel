@@ -112,31 +112,32 @@ import h107 from '../_routes/public/organisation/[id]/preference-values.js';
 import h108 from '../_routes/public/organisation-field-values.js';
 import h109 from '../_routes/public/organisation-groups.js';
 import h110 from '../_routes/public/organisations.js';
-import h111 from '../_routes/public/page/[slug].js';
-import h112 from '../_routes/public/pending-po/[token].js';
-import h113 from '../_routes/public/platform-defaults.js';
-import h114 from '../_routes/public/portal-branding.js';
-import h115 from '../_routes/public/prerender.js';
-import h116 from '../_routes/public/resource/[identifier].js';
-import h117 from '../_routes/public/resource-author-settings.js';
-import h118 from '../_routes/public/resource-categories.js';
-import h119 from '../_routes/public/resources.js';
-import h120 from '../_routes/public/role/[id]/capacity.js';
-import h121 from '../_routes/public/roles.js';
-import h122 from '../_routes/public/sales-ticket-registration.js';
-import h123 from '../_routes/public/search.js';
-import h124 from '../_routes/public/signup-start.js';
-import h125 from '../_routes/public/signup-verify.js';
-import h126 from '../_routes/public/social-icon.js';
-import h127 from '../_routes/public/speakers.js';
-import h128 from '../_routes/public/subscribe.js';
-import h129 from '../_routes/public/survey-assignment/[token].js';
-import h130 from '../_routes/public/system-settings.js';
-import h131 from '../_routes/public/team-invites/[token].js';
-import h132 from '../_routes/public/tenant-branding.js';
-import h133 from '../_routes/public/tenant-redirect.js';
-import h134 from '../_routes/public/typography-styles.js';
-import h135 from '../_routes/public/wall-of-fame.js';
+import h111 from '../_routes/public/package-levels.js';
+import h112 from '../_routes/public/page/[slug].js';
+import h113 from '../_routes/public/pending-po/[token].js';
+import h114 from '../_routes/public/platform-defaults.js';
+import h115 from '../_routes/public/portal-branding.js';
+import h116 from '../_routes/public/prerender.js';
+import h117 from '../_routes/public/resource/[identifier].js';
+import h118 from '../_routes/public/resource-author-settings.js';
+import h119 from '../_routes/public/resource-categories.js';
+import h120 from '../_routes/public/resources.js';
+import h121 from '../_routes/public/role/[id]/capacity.js';
+import h122 from '../_routes/public/roles.js';
+import h123 from '../_routes/public/sales-ticket-registration.js';
+import h124 from '../_routes/public/search.js';
+import h125 from '../_routes/public/signup-start.js';
+import h126 from '../_routes/public/signup-verify.js';
+import h127 from '../_routes/public/social-icon.js';
+import h128 from '../_routes/public/speakers.js';
+import h129 from '../_routes/public/subscribe.js';
+import h130 from '../_routes/public/survey-assignment/[token].js';
+import h131 from '../_routes/public/system-settings.js';
+import h132 from '../_routes/public/team-invites/[token].js';
+import h133 from '../_routes/public/tenant-branding.js';
+import h134 from '../_routes/public/tenant-redirect.js';
+import h135 from '../_routes/public/typography-styles.js';
+import h136 from '../_routes/public/wall-of-fame.js';
 
 export const routes = [
   { pattern: [{"static":"address-lookup"}], handler: h0 },
@@ -250,31 +251,32 @@ export const routes = [
   { pattern: [{"static":"organisation-field-values"}], handler: h108 },
   { pattern: [{"static":"organisation-groups"}], handler: h109 },
   { pattern: [{"static":"organisations"}], handler: h110 },
-  { pattern: [{"static":"page"},{"param":"slug"}], handler: h111 },
-  { pattern: [{"static":"pending-po"},{"param":"token"}], handler: h112 },
-  { pattern: [{"static":"platform-defaults"}], handler: h113 },
-  { pattern: [{"static":"portal-branding"}], handler: h114 },
-  { pattern: [{"static":"prerender"}], handler: h115 },
-  { pattern: [{"static":"resource"},{"param":"identifier"}], handler: h116 },
-  { pattern: [{"static":"resource-author-settings"}], handler: h117 },
-  { pattern: [{"static":"resource-categories"}], handler: h118 },
-  { pattern: [{"static":"resources"}], handler: h119 },
-  { pattern: [{"static":"role"},{"param":"id"},{"static":"capacity"}], handler: h120 },
-  { pattern: [{"static":"roles"}], handler: h121 },
-  { pattern: [{"static":"sales-ticket-registration"}], handler: h122 },
-  { pattern: [{"static":"search"}], handler: h123 },
-  { pattern: [{"static":"signup-start"}], handler: h124 },
-  { pattern: [{"static":"signup-verify"}], handler: h125 },
-  { pattern: [{"static":"social-icon"}], handler: h126 },
-  { pattern: [{"static":"speakers"}], handler: h127 },
-  { pattern: [{"static":"subscribe"}], handler: h128 },
-  { pattern: [{"static":"survey-assignment"},{"param":"token"}], handler: h129 },
-  { pattern: [{"static":"system-settings"}], handler: h130 },
-  { pattern: [{"static":"team-invites"},{"param":"token"}], handler: h131 },
-  { pattern: [{"static":"tenant-branding"}], handler: h132 },
-  { pattern: [{"static":"tenant-redirect"}], handler: h133 },
-  { pattern: [{"static":"typography-styles"}], handler: h134 },
-  { pattern: [{"static":"wall-of-fame"}], handler: h135 },
+  { pattern: [{"static":"package-levels"}], handler: h111 },
+  { pattern: [{"static":"page"},{"param":"slug"}], handler: h112 },
+  { pattern: [{"static":"pending-po"},{"param":"token"}], handler: h113 },
+  { pattern: [{"static":"platform-defaults"}], handler: h114 },
+  { pattern: [{"static":"portal-branding"}], handler: h115 },
+  { pattern: [{"static":"prerender"}], handler: h116 },
+  { pattern: [{"static":"resource"},{"param":"identifier"}], handler: h117 },
+  { pattern: [{"static":"resource-author-settings"}], handler: h118 },
+  { pattern: [{"static":"resource-categories"}], handler: h119 },
+  { pattern: [{"static":"resources"}], handler: h120 },
+  { pattern: [{"static":"role"},{"param":"id"},{"static":"capacity"}], handler: h121 },
+  { pattern: [{"static":"roles"}], handler: h122 },
+  { pattern: [{"static":"sales-ticket-registration"}], handler: h123 },
+  { pattern: [{"static":"search"}], handler: h124 },
+  { pattern: [{"static":"signup-start"}], handler: h125 },
+  { pattern: [{"static":"signup-verify"}], handler: h126 },
+  { pattern: [{"static":"social-icon"}], handler: h127 },
+  { pattern: [{"static":"speakers"}], handler: h128 },
+  { pattern: [{"static":"subscribe"}], handler: h129 },
+  { pattern: [{"static":"survey-assignment"},{"param":"token"}], handler: h130 },
+  { pattern: [{"static":"system-settings"}], handler: h131 },
+  { pattern: [{"static":"team-invites"},{"param":"token"}], handler: h132 },
+  { pattern: [{"static":"tenant-branding"}], handler: h133 },
+  { pattern: [{"static":"tenant-redirect"}], handler: h134 },
+  { pattern: [{"static":"typography-styles"}], handler: h135 },
+  { pattern: [{"static":"wall-of-fame"}], handler: h136 },
 ];
 
 export function matchRoute(segments) {

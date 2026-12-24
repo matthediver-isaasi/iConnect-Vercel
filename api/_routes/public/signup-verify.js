@@ -15,13 +15,14 @@ import {
   provisionTenant,
   getTenantPortalUrl,
 } from '../../_lib/provisionTenantService.js';
+import { LEVEL_CODES, writeRequest } from '../../_lib/packageRequest.js';
 import { createSession } from '../../_lib/session.js';
 
 export default async function handler(req, res) {
   if (req.method !== 'POST') return res.status(405).json({ error: 'Method not allowed' });
   if (!supabase) return res.status(503).json({ error: 'Database not configured' });
 
-  const { token, email } = req.body || {};
+  const { token, email, level } = req.body || {};
   if (!token || !email) return res.status(400).json({ error: 'Token and email are required' });
 
   const { data: signup, error: lookupError } = await supabase
@@ -120,6 +121,15 @@ export default async function handler(req, res) {
         provisioned_tenant_id: result.tenant.id,
       })
       .eq('id', signup.id);
+
+    // The level chosen at signup waits for approval; they start on Free.
+    if (LEVEL_CODES.includes(level)) {
+      try {
+        await writeRequest(supabase, result.tenant.id, { plan_code: level, status: 'pending' });
+      } catch (requestErr) {
+        console.error('[signup-verify] could not record the chosen level:', requestErr.message);
+      }
+    }
 
     // Create a session so the user lands directly in the wizard
     try {

@@ -13,6 +13,8 @@
 import { supabase } from '../../_lib/database.js';
 import { getTenantContext, hasAdminAccess } from '../../_lib/tenantContext.js';
 import { effectiveQuotas, loadTenantPackage } from '../../_lib/packageAccess.js';
+import { LEVEL_CODES, featureList, loadLevels, readRequest } from '../../_lib/packageRequest.js';
+import { SELECTABLE_FEATURES, computeEffectiveAccess } from '../../../shared/packageAccess.js';
 
 async function countRows(tenantId, table, extraFilter) {
   let q = supabase.from(table).select('id', { count: 'exact', head: true }).eq('tenant_id', tenantId);
@@ -32,7 +34,7 @@ export default async function handler(req, res) {
   const tenantId = ctx.tenantId;
 
   const { data: tenant } = await supabase
-    .from('tenant').select('id, name, plan_code, storage_used_bytes').eq('id', tenantId).single();
+    .from('tenant').select('id, name, plan_code, storage_used_bytes, settings').eq('id', tenantId).single();
   if (!tenant) return res.status(404).json({ error: 'Tenant not found' });
 
   const loaded = await loadTenantPackage(supabase, tenantId);
@@ -91,7 +93,31 @@ export default async function handler(req, res) {
     emails_per_month: null,  // Not metered in plan-usage yet
   };
 
+  const access = computeEffectiveAccess(loaded.plan, loaded.override);
+  let levels = [];
+  try {
+    levels = await loadLevels(supabase);
+  } catch (error) {
+    console.warn('[plan-usage] could not load the levels:', error.message);
+  }
+  const notIncluded = featureList(SELECTABLE_FEATURES.map((f) => f.key).filter((key) => !access.features.includes(key)))
+    .map((feature) => ({
+      ...feature,
+      level: levels.find((level) => level.features.some((f) => f.key === feature.key))?.name || null,
+    }));
+  // Levels they can ask for: anything above what they have.
+  const current = tenant.plan_code || 'free';
+  const rank = LEVEL_CODES.indexOf(current);
+  const upgrades = access.fullAccess || (current !== 'free' && rank === -1)
+    ? []
+    : levels.filter((level) => LEVEL_CODES.indexOf(level.code) > rank);
+
   return res.status(200).json({
+    fullAccess: access.fullAccess,
+    features: { included: featureList(access.features), notIncluded },
+    upgrades,
+    levels,
+    request: readRequest(tenant),
     tenant: { id: tenant.id, name: tenant.name },
     plan,
     usage,

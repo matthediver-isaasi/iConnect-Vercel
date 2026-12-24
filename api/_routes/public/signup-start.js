@@ -17,6 +17,7 @@ import crypto from 'crypto';
 import { supabase } from '../../_lib/database.js';
 import { sendEmail } from '../../_lib/emailService.js';
 import { verifyCaptcha } from '../../_lib/captcha.js';
+import { LEVEL_CODES } from '../../_lib/packageRequest.js';
 import { checkSignupRateLimit, extractClientIp } from '../../_lib/signupRateLimit.js';
 import { validateProvisionInput, checkSlugAvailability } from '../../_lib/provisionTenantService.js';
 
@@ -35,7 +36,7 @@ export default async function handler(req, res) {
   }
 
   const {
-    tenantName, slug, adminEmail, adminFirstName, adminLastName, password, captchaToken,
+    tenantName, slug, adminEmail, adminFirstName, adminLastName, password, captchaToken, level,
   } = req.body || {};
 
   const errors = await validateProvisionInput({
@@ -86,7 +87,7 @@ export default async function handler(req, res) {
     return res.status(500).json({ error: 'Could not start signup. Please try again.' });
   }
 
-  const verifyUrl = `${appBaseUrl()}/signup-verify?token=${encodeURIComponent(verificationToken)}&email=${encodeURIComponent(adminEmail.toLowerCase())}`;
+  const verifyUrl = `${appBaseUrl()}/signup-verify?token=${encodeURIComponent(verificationToken)}&email=${encodeURIComponent(adminEmail.toLowerCase())}${LEVEL_CODES.includes(level) ? `&level=${level}` : ''}`;
   try {
     // Signup verification is a platform→prospective-owner system message —
     // there isn't even a tenant yet — so always send from mail.iconn.app.

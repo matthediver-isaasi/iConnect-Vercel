@@ -9,6 +9,7 @@ export default function SignupVerify() {
   const [params] = useSearchParams();
   const token = params.get("token");
   const email = params.get("email");
+  const level = params.get("level");
   const [state, setState] = useState("loading");
   const [error, setError] = useState("");
   const [tenant, setTenant] = useState(null);
@@ -25,7 +26,7 @@ export default function SignupVerify() {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           credentials: "include",
-          body: JSON.stringify({ token, email }),
+          body: JSON.stringify({ token, email, level: level || undefined }),
         });
         const data = await resp.json();
         if (!resp.ok) {
@@ -40,7 +41,7 @@ export default function SignupVerify() {
         setError("Network error. Please try again.");
       }
     })();
-  }, [token, email]);
+  }, [token, email, level]);
 
   return (
     <div className="min-h-screen flex items-center justify-center bg-background p-4">

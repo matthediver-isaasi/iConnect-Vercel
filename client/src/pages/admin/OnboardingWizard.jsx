@@ -9,6 +9,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Loader2, CheckCircle2, ArrowLeft, ArrowRight } from "lucide-react";
+import { ONBOARDING_INTEGRATIONS, ONBOARDING_MODULES, filterOnboarding, isOffered } from "@shared/onboardingOptions.js";
 
 const PERSONAS = [
   { code: "gym", label: "Gym / fitness club" },
@@ -21,29 +22,13 @@ const PERSONAS = [
   { code: "other", label: "Something else" },
 ];
 
-const MODULES = [
-  { code: "events", label: "Events" },
-  { code: "memberships", label: "Memberships" },
-  { code: "resources", label: "Resources" },
-  { code: "articles", label: "Articles / blog" },
-  { code: "fundraising", label: "Fundraising" },
-  { code: "forum", label: "Discussion forum" },
-];
-
-const INTEGRATIONS = [
-  { code: "stripe", label: "Stripe (payments)" },
-  { code: "xero", label: "Xero (accounting)" },
-  { code: "quickbooks", label: "QuickBooks (accounting)" },
-  { code: "zoom", label: "Zoom (online events)" },
-];
-
 const INTENT_OPTIONS = [
   { value: "connect_now", label: "I want to connect this now" },
   { value: "maybe_later", label: "Maybe later" },
   { value: "not_needed", label: "Not needed" },
 ];
 
-const STEPS = ["Persona", "Modules", "Integrations", "Branding", "Custom domain"];
+const ALL_STEPS = ["Persona", "Modules", "Integrations", "Branding", "Custom domain"];
 
 export default function OnboardingWizard() {
   const navigate = useNavigate();
@@ -52,6 +37,7 @@ export default function OnboardingWizard() {
   const [submitting, setSubmitting] = useState(false);
   const [tenant, setTenant] = useState(null);
   const [step, setStep] = useState(0);
+  const [access, setAccess] = useState(null);
   const [error, setError] = useState("");
   const [data, setData] = useState({
     persona: "",
@@ -70,6 +56,7 @@ export default function OnboardingWizard() {
           return;
         }
         const json = await resp.json();
+        setAccess(json?.access || null);
         if (json?.tenant) {
           setTenant(json.tenant);
           if (json.tenant.onboarding_status === "complete") {
@@ -102,12 +89,18 @@ export default function OnboardingWizard() {
     }
   };
 
+  const modules = ONBOARDING_MODULES.filter(m => isOffered(access, m.feature));
+  const integrations = ONBOARDING_INTEGRATIONS.filter(i => isOffered(access, i.feature));
+  const unavailable = ONBOARDING_MODULES.filter(m => !isOffered(access, m.feature));
+  // The domain step is last, so leaving it out keeps the other step numbers.
+  const steps = access && !access.customDomain ? ALL_STEPS.slice(0, -1) : ALL_STEPS;
+
   const handleNext = async () => {
     setError("");
     if (step === 0 && !data.persona) { setError("Please pick the option that best fits your group."); return; }
-    if (step === 1 && data.modules.length === 0) { setError("Please pick at least one module."); return; }
-    await persistPartial(data);
-    setStep(s => Math.min(STEPS.length - 1, s + 1));
+    if (step === 1 && !modules.some(m => data.modules.includes(m.code))) { setError("Please pick at least one module."); return; }
+    await persistPartial(filterOnboarding(data, access));
+    setStep(s => Math.min(steps.length - 1, s + 1));
   };
 
   const handleBack = () => setStep(s => Math.max(0, s - 1));
@@ -120,7 +113,7 @@ export default function OnboardingWizard() {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         credentials: "include",
-        body: JSON.stringify(data),
+        body: JSON.stringify(filterOnboarding(data, access)),
       });
       const json = await resp.json();
       if (!resp.ok) {
@@ -160,13 +153,13 @@ export default function OnboardingWizard() {
             <p className="text-sm text-muted-foreground">Let's get your workspace set up — it'll take a couple of minutes.</p>
           </div>
           <div className="text-sm text-muted-foreground" data-testid="text-wizard-progress">
-            Step {step + 1} of {STEPS.length}
+            Step {step + 1} of {steps.length}
           </div>
         </div>
 
         <Card>
           <CardHeader>
-            <CardTitle>{STEPS[step]}</CardTitle>
+            <CardTitle>{steps[step]}</CardTitle>
             <CardDescription>
               {step === 0 && "Which best describes your organisation? This shapes the sample content we'll set up for you."}
               {step === 1 && "Pick the modules you expect to use. You can switch any of these on or off later."}
@@ -201,7 +194,7 @@ export default function OnboardingWizard() {
 
             {step === 1 && (
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                {MODULES.map(m => (
+                {modules.map(m => (
                   <Label
                     key={m.code}
                     htmlFor={`module-${m.code}`}
@@ -219,9 +212,15 @@ export default function OnboardingWizard() {
               </div>
             )}
 
+            {step === 1 && unavailable.length > 0 && (
+              <p className="text-sm text-muted-foreground" data-testid="text-modules-unavailable">
+                Not in your {access.planName} level: {unavailable.map(m => m.label).join(", ")}. You can request an upgrade from Plan & usage.
+              </p>
+            )}
+
             {step === 2 && (
               <div className="space-y-4">
-                {INTEGRATIONS.map(intg => (
+                {integrations.map(intg => (
                   <div key={intg.code} className="space-y-2">
                     <div className="text-sm font-medium">{intg.label}</div>
                     <RadioGroup
@@ -334,7 +333,7 @@ export default function OnboardingWizard() {
             >
               <ArrowLeft className="w-4 h-4 mr-1" /> Back
             </Button>
-            {step < STEPS.length - 1 ? (
+            {step < steps.length - 1 ? (
               <Button onClick={handleNext} disabled={saving || submitting} data-testid="button-wizard-next">
                 Next <ArrowRight className="w-4 h-4 ml-1" />
               </Button>

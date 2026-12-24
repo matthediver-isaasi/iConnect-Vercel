@@ -12,6 +12,9 @@ import { supabase } from '../../_lib/database.js';
 import { getTenantContext, hasAdminAccess } from '../../_lib/tenantContext.js';
 import { runOnboardingSeeder } from '../../_lib/onboardingSeeder.js';
 import { isValidPersona } from '../../_lib/personaSeedPacks.js';
+import { effectiveQuotas, loadTenantPackage } from '../../_lib/packageAccess.js';
+import { computeEffectiveAccess } from '../../../shared/packageAccess.js';
+import { filterOnboarding } from '../../../shared/onboardingOptions.js';
 
 async function loadTenant(tenantId) {
   const { data, error } = await supabase
@@ -21,6 +24,20 @@ async function loadTenant(tenantId) {
     .single();
   if (error) return null;
   return data;
+}
+
+/** Null when the package cannot be read: the wizard then offers everything. */
+async function loadAccess(tenantId) {
+  try {
+    const loaded = await loadTenantPackage(supabase, tenantId);
+    const access = computeEffectiveAccess(loaded.plan, loaded.override);
+    if (!loaded.plan.features) return null;
+    const customDomain = access.fullAccess || effectiveQuotas(loaded).custom_domain !== false;
+    return { features: access.features, planName: access.planName, customDomain };
+  } catch (error) {
+    console.warn('[onboarding] could not read the package:', error.message);
+    return null;
+  }
 }
 
 export default async function handler(req, res) {
@@ -39,7 +56,7 @@ export default async function handler(req, res) {
   if (req.method === 'GET') {
     const tenant = await loadTenant(tenantId);
     if (!tenant) return res.status(404).json({ error: 'Tenant not found' });
-    return res.status(200).json({ tenant });
+    return res.status(200).json({ tenant, access: await loadAccess(tenantId) });
   }
 
   if (req.method === 'PATCH') {
@@ -62,7 +79,10 @@ export default async function handler(req, res) {
     const tenant = await loadTenant(tenantId);
     if (!tenant) return res.status(404).json({ error: 'Tenant not found' });
 
-    const payload = { ...(tenant.onboarding_data || {}), ...(req.body || {}) };
+    const payload = filterOnboarding(
+      { ...(tenant.onboarding_data || {}), ...(req.body || {}) },
+      await loadAccess(tenantId),
+    );
     if (payload.persona && !isValidPersona(payload.persona)) {
       return res.status(400).json({ error: 'Invalid persona' });
     }

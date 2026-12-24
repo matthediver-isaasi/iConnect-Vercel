@@ -159,7 +159,7 @@ test('Layer 1 & 2: all 11 consolidated domain routers import cleanly and every m
     assert.ok(seenHandlers.size >= mod.routes.length - 2, `Unexpected handler collision in ${domain.name}: ${seenHandlers.size} unique for ${mod.routes.length} routes`);
   }
 
-  assert.equal(totalRoutesChecked, 672, `Expected 672 consolidated routes across 31 domains, got ${totalRoutesChecked}`);
+  assert.equal(totalRoutesChecked, 674, `Expected 674 consolidated routes across 31 domains, got ${totalRoutesChecked}`);
 });
 
 test('Layer 1: domain router strips internal rewrite param, blocks param spoofing, and returns 404/400 safely', async () => {

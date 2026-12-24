@@ -118,6 +118,9 @@ export default function FeaturePermissions({ excluded, accessMap, visibleAccessM
                   </span>
                 </li>
               ))}
+              <li className="pt-2 text-sm">
+                <a href="/admin/plan-usage" className="text-primary underline" data-testid="link-upgrade-options">See upgrade options</a>
+              </li>
             </ul>
           )}
         </div>
