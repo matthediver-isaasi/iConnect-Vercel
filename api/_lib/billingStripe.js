@@ -2,8 +2,8 @@
 import Stripe from 'stripe';
 import { LIVE_STATUSES, priceFor, saveTenantBilling } from './billing.js';
 
-export const stripeConfigured = () => !!process.env.STRIPE_SECRET_KEY && !!process.env.STRIPE_PLAN_WEBHOOK_SECRET;
-export const platformStripe = () => (process.env.STRIPE_SECRET_KEY ? new Stripe(process.env.STRIPE_SECRET_KEY) : null);
+export const stripeConfigured = () => !!process.env.PLATFORM_STRIPE_SECRET_KEY && !!process.env.PLATFORM_STRIPE_PLAN_WEBHOOK_SECRET;
+export const platformStripe = () => (process.env.PLATFORM_STRIPE_SECRET_KEY ? new Stripe(process.env.PLATFORM_STRIPE_SECRET_KEY) : null);
 
 const iso = (seconds) => (seconds ? new Date(seconds * 1000).toISOString() : null);
 export const periodEnd = (sub) => sub.current_period_end ?? sub.items?.data?.[0]?.current_period_end ?? null;

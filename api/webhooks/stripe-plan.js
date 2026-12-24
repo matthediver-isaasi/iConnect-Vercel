@@ -1,8 +1,8 @@
 /**
  * POST /api/webhooks/stripe-plan
  *
- * The platform's own Stripe account (`STRIPE_SECRET_KEY` and
- * `STRIPE_PLAN_WEBHOOK_SECRET`). Listens for checkout.session.completed and
+ * The platform's own Stripe account (`PLATFORM_STRIPE_SECRET_KEY` and
+ * `PLATFORM_STRIPE_PLAN_WEBHOOK_SECRET`). Listens for checkout.session.completed and
  * customer.subscription.created, updated and deleted; each one re-reads the
  * subscription from Stripe. A cancelled organisation is paused, not moved to
  * the old Free level.
@@ -16,8 +16,8 @@ import { syncSubscription } from '../_lib/billingStripe.js';
 
 export const config = { api: { bodyParser: false } };
 
-const PLATFORM_STRIPE_KEY = process.env.STRIPE_SECRET_KEY;
-const WEBHOOK_SECRET = process.env.STRIPE_PLAN_WEBHOOK_SECRET;
+const PLATFORM_STRIPE_KEY = process.env.PLATFORM_STRIPE_SECRET_KEY;
+const WEBHOOK_SECRET = process.env.PLATFORM_STRIPE_PLAN_WEBHOOK_SECRET;
 
 async function readRawBody(req) {
   return await new Promise((resolve, reject) => {
@@ -32,7 +32,7 @@ export default async function handler(req, res) {
   if (req.method !== 'POST') return res.status(405).json({ error: 'Method not allowed' });
   if (!supabase) return res.status(503).json({ error: 'Database not configured' });
   if (!PLATFORM_STRIPE_KEY || !WEBHOOK_SECRET) {
-    console.error('[stripe-plan webhook] Missing STRIPE_SECRET_KEY or STRIPE_PLAN_WEBHOOK_SECRET');
+    console.error('[stripe-plan webhook] Missing PLATFORM_STRIPE_SECRET_KEY or PLATFORM_STRIPE_PLAN_WEBHOOK_SECRET');
     return res.status(503).json({ error: 'Webhook not configured' });
   }
 
