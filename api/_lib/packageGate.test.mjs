@@ -1,4 +1,7 @@
 import test from 'node:test';
+import crypto from 'node:crypto';
+import { findPackageRecord } from './packageRecords.js';
+import { bodyRequirements } from '../../shared/packageApiRules.js';
 import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -154,4 +157,33 @@ test('package access reports nothing while blocking is off', async () => {
   const on = await run(true);
   assert.equal(on.isAdmin, true);
   assert.ok(on.missing.includes('sales') && !on.missing.includes('forms'));
+});
+
+test('saving a Multi-Day event or a session survey needs Enhanced Events', () => {
+  const post = (body) => ({ method: 'POST', body });
+  assert.deepEqual(bodyRequirements('entities/Event', post({ is_training: true })), ['enhanced-events']);
+  assert.deepEqual(bodyRequirements('entities/Event/abc', { method: 'PATCH', body: { is_training: true } }), ['enhanced-events']);
+  assert.deepEqual(bodyRequirements('entities/Event/abc', post({ is_training: false })), []);
+  assert.deepEqual(bodyRequirements('surveys/event-assignments', post({ session_ids: ['x'] })), ['enhanced-events']);
+  assert.deepEqual(bodyRequirements('mobile/conference', post({ action: 'set-session-intention' })), ['enhanced-events']);
+});
+
+test('a link on a shared address is checked against the organisation its record names', async () => {
+  const seen = [];
+  const db = {
+    from(table) {
+      const query = {
+        select: () => query,
+        eq: (column, value) => { seen.push([table, column, value]); return query; },
+        maybeSingle: async () => ({ data: { tenant_id: 'linked', session_id: 's1' }, error: null }),
+      };
+      return query;
+    },
+  };
+  const record = await findPackageRecord(db, 'public/survey-assignment/tok', { query: {} });
+  assert.deepEqual(record, { tenantId: 'linked', needs: 'enhanced-events' });
+  assert.deepEqual(seen[0], ['event_survey_assignment', 'token', 'tok']);
+  await findPackageRecord(db, 'public/sales-quote/abc', { query: {} });
+  assert.equal(seen[1][2], `\\x${crypto.createHash('sha256').update('abc').digest('hex')}`);
+  assert.equal(await findPackageRecord(db, 'sales/quotes', { query: {} }), null);
 });

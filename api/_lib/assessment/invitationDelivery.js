@@ -1,3 +1,4 @@
+import { packageGate } from '../packageGate.js';
 import {sendEmail} from '../emailService.js';
 import {getTenantTrustedBaseUrl} from '../publicBaseUrl.js';
 import {openInvitation} from './deliveryCredentials.js';
@@ -16,6 +17,8 @@ export async function deliverAwardsInvitations(db,{send=sendEmail,deadline=Date.
       outcomes.push({id:delivery.id,state:action});
     };
     if(Date.now()>deadline-10000){await finish('retry');continue;}
+    // Cancelled rather than held, so an upgrade never sends it out of date.
+    if(!(await packageGate.allows(delivery.tenant_id,'awards-judging',{db}))){await finish('cancelled');continue;}
     let started=false;
     try{
       const context=delivery.recipient_context;

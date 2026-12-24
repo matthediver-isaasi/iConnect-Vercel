@@ -169,3 +169,23 @@ export function isSatisfied(needs, features) {
   if (Array.isArray(needs)) return needs.every((key) => features.includes(key));
   return needs.any.some((key) => features.includes(key));
 }
+
+const writes = new Set(['POST', 'PUT', 'PATCH']);
+
+/**
+ * Finer rules that depend on what is being saved, on top of the path rule.
+ * Returns a list of extra requirements.
+ */
+export function bodyRequirements(path, req) {
+  const clean = String(path || '').replace(/^\/+|\/+$/g, '');
+  const body = req?.body;
+  if (!writes.has(req?.method) || !body || typeof body !== 'object') return [];
+  const rows = Array.isArray(body) ? body : [body];
+  // Multi-Day events, including switching a standard event to Multi-Day.
+  if (/^entities\/event(\/|$)/i.test(clean) && rows.some((row) => row?.is_training === true)) return ['enhanced-events'];
+  // Surveys attached to sessions.
+  if (/^surveys\/event-assignments/.test(clean) && body.session_ids !== undefined) return ['enhanced-events'];
+  // The conference app's personal agenda is for Multi-Session events.
+  if (/^mobile\/conference(\/|$)/.test(clean) && body.action === 'set-session-intention') return ['enhanced-events'];
+  return [];
+}

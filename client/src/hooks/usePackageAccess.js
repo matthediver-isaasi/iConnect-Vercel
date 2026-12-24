@@ -1,5 +1,6 @@
 import { useCallback } from 'react';
 import { useQuery } from '@tanstack/react-query';
+import { publicClient } from '@/api/publicClient';
 import { featureForScreen } from '@shared/packageScreens.js';
 
 const NONE = { missing: [], isAdmin: false };
@@ -8,14 +9,18 @@ export function usePackageAccess() {
   const { data = NONE } = useQuery({
     queryKey: ['package-access'],
     queryFn: async () => {
-      const response = await fetch('/api/tenant/package-access', { credentials: 'include' });
-      return response.ok ? response.json() : NONE;
+      // Visitors on a shared address name their organisation this way.
+      const slug = publicClient.getTenantSlug?.();
+      const response = await fetch(`/api/tenant/package-access${slug ? `?tenant=${encodeURIComponent(slug)}` : ''}`, { credentials: 'include' });
+      const body = response.ok ? await response.json() : null;
+      return Array.isArray(body?.missing) ? body : NONE;
     },
     staleTime: 60 * 1000,
   });
+  const lacks = useCallback((feature) => data.missing.includes(feature), [data]);
   const isLocked = useCallback((url) => {
     const feature = featureForScreen(url);
     return feature && data.missing.includes(feature) ? feature : null;
   }, [data]);
-  return { isLocked, isAdmin: data.isAdmin === true };
+  return { isLocked, lacks, isAdmin: data.isAdmin === true };
 }

@@ -1,3 +1,4 @@
+import { packageGate } from './packageGate.js';
 import { supabase } from './database.js';
 import { getZoomAccessTokenForTenant } from './zoomClient.js';
 import { reconcileZoomSpeakers, resolveCreatedZoomPanelist } from './zoomSpeakerSync.js';
@@ -37,6 +38,10 @@ async function runZoomSpeakerSyncImpl({ tenantId = null, webinarId = null, db = 
     }
     return true;
   };
+  if (!(await packageGate.allows(job.tenant_id, ['speakers-sponsors', 'integrations'], { db }))) {
+    await checkpoint({ status: 'attention', error: 'Speaker synchronisation is not included in your package.' });
+    return true;
+  }
   let token;
   const api = async (suffix = '', options = {}) => {
     token ||= await getZoomAccessTokenForTenant(job.tenant_id);

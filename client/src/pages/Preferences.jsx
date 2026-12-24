@@ -1,3 +1,4 @@
+import { usePackageAccess } from "@/hooks/usePackageAccess";
 import React, { useState, useEffect, useMemo, useRef } from "react";
 import BadgeInstructionsHelpLink from "@/components/BadgeInstructionsHelpLink";
 import BiographyHelperText from "@/components/BiographyHelperText";
@@ -252,6 +253,15 @@ async function uploadImageToSupabase(file, bucket, folderPrefix = "") {
   return publicData.publicUrl;
 }
 
+const SECTION_FEATURES = {
+  booking_availability: 'meeting-booking',
+  engagement_awards: 'membership-badges',
+  membership_badges: 'membership-badges',
+  awards: 'membership-badges',
+  groups: 'member-groups',
+  resource_interests: 'news-resources-blogs',
+};
+
 export default function PreferencesPage() {
   // Get hasBanner from layout context (since props don't work through React Router)
   const { hasBanner } = useLayoutContext();
@@ -394,6 +404,7 @@ export default function PreferencesPage() {
 
   // Use useMemberAccess hook to check both role-level and member-level feature exclusions
   const { isFeatureExcluded } = useMemberAccess();
+  const { lacks } = usePackageAccess();
 
   // Fetch organization field permissions for current role (controls Directory Name editing on /about-me)
   const { data: orgFieldPermissions = {} } = useQuery({
@@ -1736,6 +1747,8 @@ export default function PreferencesPage() {
 
   // --- Render section by ID for dynamic ordering ---
   const renderSection = (sectionId) => {
+    // Each optional About Me section follows its own package feature.
+    if (lacks(SECTION_FEATURES[sectionId])) return null;
     switch (sectionId) {
       case 'profile_information':
         return (

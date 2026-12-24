@@ -1,3 +1,4 @@
+import { packageGate } from '../packageGate.js';
 import {sendEmail} from '../emailService.js';
 import {getTenantTrustedBaseUrl} from '../publicBaseUrl.js';
 import {renderAwardMessage} from './messageTemplates.js';
@@ -92,6 +93,8 @@ export async function deliverAwardMessages(db,{send=sendEmail,deadline=Date.now(
     };
     try{
       if(Date.now()>deadline-10000){await finish('retry');continue;}
+      // Cancelled rather than held, so an upgrade never sends it out of date.
+      if(!(await packageGate.allows(delivery.tenant_id,'awards-judging',{db}))){await finish('cancelled');continue;}
       const content=await resolveAwardMessage(db,delivery,{secret});
       const marker=await db.rpc('awards_delivery_result',{p_tenant:delivery.tenant_id,p_id:delivery.id,p_claim:delivery.claim_token,p_action:'starting',p_provider_id:null});
       if(marker.error)throw marker.error;

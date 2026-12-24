@@ -1,3 +1,4 @@
+import { packageGate } from './packageGate.js';
 import { supabase } from './database.js';
 
 export function resolveEffectiveCpdRule(rules, ticketId, triggerType) {
@@ -185,7 +186,11 @@ export async function processCpdBadgeAward(input, { db = supabase } = {}) {
           tenantId, bookingType, bookingId, evidence,
         });
       }
-      evidenceDecision = decideAttendanceEvidence(evidence);
+      // Without Check-In and Badge Printing only online attendance counts.
+      evidenceDecision = evidence?.type === 'qr_checkin'
+        && !(await packageGate.allows(tenantId, 'check-in-badge-printing', { db }))
+        ? { state: 'final', qualifies: false, reason: 'checkin_not_in_package' }
+        : decideAttendanceEvidence(evidence);
       if (evidenceDecision.state === 'pending') status = 'pending_evidence';
       else if (evidenceDecision.state === 'error') status = 'error';
       else if (!evidenceDecision.qualifies) status = 'skipped_not_qualifying';

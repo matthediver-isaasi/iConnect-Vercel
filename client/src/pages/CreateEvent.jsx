@@ -1,3 +1,4 @@
+import { usePackageAccess } from '@/hooks/usePackageAccess';
 import TicketConfirmationFields from "@/components/events/TicketConfirmationFields";
 import { eventEmailAudienceError } from "../../../shared/eventEmailAudience.js";
 import { serializeTicketConfirmation, validateTicketConfirmations } from "@shared/ticketConfirmation.js";
@@ -176,6 +177,7 @@ const createEmptyTicketClass = (isDefault = false, defaultVatRate = null) => ({
 
 export default function CreateEvent() {
   const { memberInfo, isAccessReady, isFeatureExcluded } = useMemberAccess();
+  const { lacks } = usePackageAccess();
   const location = useLocation();
   const queryClient = useQueryClient();
   const { singular: speakerSingular, plural: speakerPlural } = useSpeakerModuleName();
@@ -212,6 +214,8 @@ export default function CreateEvent() {
   // Declare this before deriving Immediate eligibility to avoid a TDZ render error.
   // ?training=1 preselects the toggle (Multi-Day Event card in Create New Event modal)
   const [isTraining, setIsTraining] = useState(() => groupSearchParams.get('training') === '1');
+  const multiDayUnavailable = lacks('enhanced-events');
+  useEffect(() => { if (multiDayUnavailable) setIsTraining(false); }, [multiDayUnavailable]);
 
   const [eventTiming, setEventTiming] = useState("published"); // published, tbc, or immediate
   const [waitingListEnabled, setWaitingListEnabled] = useState(false);
@@ -1881,8 +1885,12 @@ export default function CreateEvent() {
                       }
                     }}
                     data-testid="switch-is-training"
+                    disabled={!isTraining && lacks('enhanced-events')}
                   />
                 </div>
+                {lacks('enhanced-events') && (
+                  <p className="text-sm text-muted-foreground">Multi-Day events are not included in your package. Upgrade to use them.</p>
+                )}
                 {!isTraining && (
                   <p className="text-sm text-slate-500">
                     You can also add an optional agenda to any event — it renders in confirmation and reminder emails via the {'{{agenda_schedule}}'} placeholder.

@@ -1,3 +1,4 @@
+import { usePackageAccess } from '@/hooks/usePackageAccess';
 import TicketConfirmationFields from "@/components/events/TicketConfirmationFields";
 import { ticketConfirmation, serializeTicketConfirmation, validateTicketConfirmations } from "@shared/ticketConfirmation.js";
 import BadgePrintingSettings from "@/components/print-stations/BadgePrintingSettings";
@@ -197,6 +198,7 @@ const TAB_PANEL_CLASS = "mt-0 data-[state=inactive]:hidden";
 
 export default function EditEvent() {
   const { memberInfo, isAccessReady, isFeatureExcluded } = useMemberAccess();
+  const { lacks } = usePackageAccess();
   const queryClient = useQueryClient();
   const { singular: speakerSingular, plural: speakerPlural } = useSpeakerModuleName();
   const { eventTypes } = useEventTypes();
@@ -2649,8 +2651,12 @@ export default function EditEvent() {
                       }
                     }}
                     data-testid="switch-is-training"
+                    disabled={!isTraining && lacks('enhanced-events')}
                   />
                 </div>
+                {lacks('enhanced-events') && (
+                  <p className="text-sm text-muted-foreground">Multi-Day events are not included in your package. Upgrade to use them.</p>
+                )}
                 {!isTraining && (
                   <p className="text-sm text-slate-500">
                     You can also add an optional agenda to any event — it renders in confirmation and reminder emails via the {'{{agenda_schedule}}'} placeholder.

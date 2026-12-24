@@ -1,3 +1,4 @@
+import PackageWidget from "@/components/PackageWidget";
 import React from "react";
 import IEditHeroElement from "./elements/IEditHeroElement";
 import IEditTextBlockElement from "./elements/IEditTextBlockElement";
@@ -27,6 +28,16 @@ import { IEditVideoElementRenderer } from "./elements/IEditVideoElement";
 import { IEditTimelineElementRenderer } from "./elements/IEditTimelineElement";
 import { IEditHeroCarouselElementRenderer } from "./elements/IEditHeroCarouselElement";
 import { IEditGalleryElementRenderer } from "./elements/IEditGalleryElement";
+
+const ELEMENT_FEATURES = {
+  form: 'forms',
+  showcase: 'news-resources-blogs',
+  resources_showcase: 'news-resources-blogs',
+  gallery: 'news-resources-blogs',
+  event_spotlight: 'standard-events',
+  featured_job: 'job-boards',
+  organisation_directory: 'directories',
+};
 
 export default function IEditElementRenderer({ element, memberInfo, organizationInfo, isFirst, previewViewport }) {
   // Map element types to their corresponding components
@@ -92,14 +103,14 @@ export default function IEditElementRenderer({ element, memberInfo, organization
   if (fullWidth) {
     return (
       <div style={paddingStyle} className="w-full overflow-hidden">
-        <Component 
+        <PackageWidget feature={ELEMENT_FEATURES[element.element_type]}><Component 
           element={element}
           content={element.content} 
           variant={element.style_variant}
           settings={element.settings}
           isFirst={isFirst}
           previewViewport={previewViewport}
-        />
+        /></PackageWidget>
       </div>
     );
   }
@@ -108,14 +119,14 @@ export default function IEditElementRenderer({ element, memberInfo, organization
   return (
     <div style={paddingStyle}>
       <div className="max-w-7xl mx-auto px-4">
-        <Component 
+        <PackageWidget feature={ELEMENT_FEATURES[element.element_type]}><Component 
           element={element}
           content={element.content} 
           variant={element.style_variant}
           settings={element.settings}
           isFirst={isFirst}
           previewViewport={previewViewport}
-        />
+        /></PackageWidget>
       </div>
     </div>
   );

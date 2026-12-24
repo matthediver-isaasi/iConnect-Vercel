@@ -8,7 +8,8 @@
  */
 import { supabase } from './database.js';
 import { getTenantAccess } from './packageAccess.js';
-import { apiRequirement, isSatisfied, ALWAYS } from '../../shared/packageApiRules.js';
+import { apiRequirement, bodyRequirements, isSatisfied, ALWAYS } from '../../shared/packageApiRules.js';
+import { findPackageRecord } from './packageRecords.js';
 
 const TTL_MS = 30 * 1000;
 const NOT_INSTALLED = new Set(['42P01', 'PGRST205']);
@@ -19,7 +20,9 @@ async function resolveTenantId(req) {
   return context?.tenantMismatch ? null : context?.tenantId || null;
 }
 
-export function createPackageGate({ db, resolveTenant = resolveTenantId, getAccess = getTenantAccess, now = Date.now }) {
+export function createPackageGate({
+  db, resolveTenant = resolveTenantId, getAccess = getTenantAccess, findRecord = findPackageRecord, now = Date.now,
+}) {
   let master = { value: false, until: 0 };
   const access = new Map();
 
@@ -52,13 +55,18 @@ export function createPackageGate({ db, resolveTenant = resolveTenantId, getAcce
   async function check(req, path) {
     if (req?.method === 'OPTIONS') return null;
     const needs = apiRequirement(path);
-    if (!needs || needs === ALWAYS) return null;
+    const required = [needs === ALWAYS ? null : needs, ...bodyRequirements(path, req)].filter(Boolean);
+    const clean = String(path || '').replace(/^\/+|\/+$/g, '');
+    if (!required.length && !/^events\/[^/]+\/duplicate$/.test(clean)) return null;
     if (!(await isEnforced())) return null;
     try {
-      const tenantId = await resolveTenant(req);
+      const record = await findRecord(db, clean, req);
+      // The linked record names the organisation even on a shared address.
+      const tenantId = record?.tenantId || await resolveTenant(req);
       if (!tenantId) return null;
+      if (record?.needs) required.push(record.needs);
       const features = await tenantFeatures(tenantId);
-      if (!features || isSatisfied(needs, features)) return null;
+      if (!features || required.every((item) => isSatisfied(item, features))) return null;
     } catch (error) {
       console.warn('[packageGate] check failed, allowing request:', error.message);
       return null;

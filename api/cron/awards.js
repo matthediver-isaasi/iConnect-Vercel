@@ -1,5 +1,6 @@
 import {timingSafeEqual} from 'node:crypto';
 import {supabase} from '../_lib/database.js';
+import {packageGate} from '../_lib/packageGate.js';
 import {deliverAwardsInvitations} from '../_lib/assessment/invitationDelivery.js';
 import {deliverAwardMessages} from '../_lib/assessment/messageDelivery.js';
 export default async function handler(req,res,dependencies={}){

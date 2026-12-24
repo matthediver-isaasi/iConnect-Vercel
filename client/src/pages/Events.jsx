@@ -1,3 +1,4 @@
+import { usePackageAccess } from '@/hooks/usePackageAccess';
 import React, { useState, useEffect, useMemo, useCallback } from "react";
 import { SharedCheckoutPreviewNotice, SharedCheckoutOutcomeList, sharedCheckoutToastSuffix } from '@/components/events/EventDeletionSharedCheckout';
 import { hasUnlimitedEventCapacity } from "@shared/simpleEventCapacity.js";
@@ -184,6 +185,7 @@ export default function EventsPage({
     isFeatureExcluded: hookIsFeatureExcluded,
     memberRole: hookMemberRole,
   } = useMemberAccess();
+  const { lacks } = usePackageAccess();
   // Use prop memberRole if available, otherwise fall back to hook
   const resolvedMemberRole = memberRole || hookMemberRole;
   // Derive admin status from feature exclusion - admins can create/manage events
@@ -2841,6 +2843,7 @@ export default function EventsPage({
               type="button"
               className="flex items-start gap-4 p-4 rounded-lg border border-slate-200 text-left hover-elevate transition-colors"
               data-testid="button-create-multiday-event"
+              disabled={lacks('enhanced-events')}
               onClick={() => {
                 setShowCreateEventModal(false);
                 window.location.href = `${createPageUrl('CreateEvent')}?training=1`;
@@ -2852,7 +2855,9 @@ export default function EventsPage({
               <div>
                 <p className="font-semibold text-sm">Multi-Day Event</p>
                 <p className="text-xs text-muted-foreground mt-1">
-                  A single event spanning multiple days with a per-day agenda, such as a training course or residential programme booked as one event.
+                  {lacks('enhanced-events')
+                    ? 'Not included in your package. Upgrade to create Multi-Day events.'
+                    : 'A single event spanning multiple days with a per-day agenda, such as a training course or residential programme booked as one event.'}
                 </p>
               </div>
             </button>

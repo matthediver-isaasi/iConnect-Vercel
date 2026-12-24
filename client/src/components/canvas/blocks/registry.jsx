@@ -1,3 +1,4 @@
+import PackageWidget from "@/components/PackageWidget";
 import { useCookieConsent } from '../../../hooks/useCookieConsent.js';
 import { Fragment, useMemo, useState, useEffect, useLayoutEffect, useRef, lazy, Suspense, useCallback } from 'react';
 import {
@@ -10814,6 +10815,31 @@ const REGISTRY = {
   [BLOCK_TYPES.SYMBOL]:       { label: 'Symbol',         icon: ComponentIcon,  category: 'advanced', Editor: SymbolRender,       Renderer: SymbolRender,       Inspector: SymbolInspector, paletteHidden: true, allowOverflow: true },
   ...DYNAMIC_BLOCK_DEFINITIONS,
 };
+
+// Widgets showing another feature's content also need that feature.
+const WIDGET_FEATURES = {
+  'standard-events': ['EVENT_LIST', 'EVENT_TEASER', 'EVENT_REGISTRATION', 'EVENT_CAROUSEL'],
+  'enhanced-events': ['EVENT_SESSIONS'],
+  'speakers-sponsors': ['SPEAKER_CAROUSEL', 'SPEAKER_GRID', 'SPONSOR_GRID', 'SPONSOR_CAROUSEL'],
+  directories: ['DIRECTORY_CAROUSEL', 'MEMBER_DIRECTORY_EMBED', 'DYNAMIC_DIRECTORY_EMBED'],
+  'news-resources-blogs': ['ARTICLE_LIST', 'RESOURCE_LIST', 'RESOURCE_SHOWCASE', 'GALLERY'],
+  'job-boards': ['FEATURED_JOB'],
+  forms: ['FORM_EMBED'],
+  fundraising: ['CAMPAIGN_EMBED'],
+  'member-groups': ['MEMBER_GROUP', 'MEMBER_GROUP_CARDS'],
+};
+for (const [feature, names] of Object.entries(WIDGET_FEATURES)) {
+  for (const name of names) {
+    const definition = REGISTRY[BLOCK_TYPES[name]];
+    if (!definition) continue;
+    const wrap = (Component) => function PackagedBlock(props) {
+      return <PackageWidget feature={feature}><Component {...props} /></PackageWidget>;
+    };
+    REGISTRY[BLOCK_TYPES[name]] = {
+      ...definition, Renderer: wrap(definition.Renderer), Editor: wrap(definition.Editor),
+    };
+  }
+}
 
 export const BLOCK_CATEGORIES = [
   { id: 'content',  label: 'Content' },

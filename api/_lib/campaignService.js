@@ -3176,8 +3176,11 @@ export async function processScheduledCampaigns(options = {}) {
         // Leave a preparation margin; recipient resolution/insert is not
         // safely interruptible once this campaign claims 'preparing'.
         if (deadline - Date.now() < 10_000) break;
-        // Left scheduled while the tenant's package does not include campaigns.
-        if (!(await packageGate.allows(campaign.tenant_id, { any: ['email-campaigns', 'member-groups'] }, { db: supabase }))) continue;
+        // Back to draft, so an upgrade never sends a campaign that is by then out of date.
+        if (!(await packageGate.allows(campaign.tenant_id, { any: ['email-campaigns', 'member-groups'] }, { db: supabase }))) {
+          await returnScheduledCampaignToDraft(campaign.id, campaign.tenant_id);
+          continue;
+        }
         console.log(`[Campaign Service] Processing scheduled campaign: ${campaign.id} (${campaign.name})`);
         const result = await sendCampaign(campaign.id, campaign.tenant_id, null, {
           expectedStatus: 'scheduled',

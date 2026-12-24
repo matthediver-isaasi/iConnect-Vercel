@@ -1,3 +1,4 @@
+import { packageGate } from './packageGate.js';
 import { createHash, sign as cryptoSign, timingSafeEqual } from 'node:crypto';
 import http2 from 'node:http2';
 import { announcementIdentity, announcementRpc, pushConfiguration, unavailable } from './eventAnnouncements.js';
@@ -346,6 +347,10 @@ export async function runAnnouncementPush({
       }
       let context = await rpc('context', claim);
       if (!context) continue;
+      if (!(await packageGate.allows(context.tenantId, 'conference-app', { db }))) {
+        await rpc('complete', { ...claim, status: 'cancelled', errorCode: 'ACCESS_REVOKED' });
+        continue;
+      }
       let eligible = false;
       let identity = null;
       try {

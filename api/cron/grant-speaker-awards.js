@@ -1,6 +1,7 @@
 // Recover assignment/start/end speaker rewards using locked live scopes.
 // Per-reward state, not a shared parent completion marker, owns pending work.
 
+import { packageGate } from '../_lib/packageGate.js';
 import { supabase } from '../_lib/database.js';
 import { grantSpeakerAwardsForEvent } from '../_lib/speakerAwards.js';
 import { sendPendingSpeakerAwardNotifications } from '../_lib/speakerAwardEmails.js';
@@ -84,6 +85,7 @@ export function createGrantSpeakerAwardsHandler({
         const attempt = await db.from('event').update({ speaker_scope_attempted_at: nowIso })
           .eq('id', event.id).eq('tenant_id', event.tenant_id);
         if (attempt.error) throw attempt.error;
+        if (!(await packageGate.allows(event.tenant_id, 'speakers-sponsors', { db }))) continue;
         const results = await processTrainingSpeakerAwards(db, { tenantId: event.tenant_id, eventId: event.id });
         summary.errors.push(...results.filter(result => result.error).map(result => ({ eventId: event.id, ...result })));
       } catch (error) { summary.errors.push({ eventId: event.id, error: error.message }); }
@@ -96,6 +98,8 @@ export function createGrantSpeakerAwardsHandler({
           .eq('id', event.id).eq('tenant_id', event.tenant_id);
         if (attempted.error) throw attempted.error;
         if (!event.tenant_id) throw new Error('Speaker award event has no tenant');
+        // Left unstamped: the awards are still owed if the package returns.
+        if (!(await packageGate.allows(event.tenant_id, 'speakers-sponsors', { db }))) continue;
 
         const speakerIds = await collectSpeakerIds(db, eventType, event);
         let speakers = [];

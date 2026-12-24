@@ -1,3 +1,4 @@
+import { packageGate } from './packageGate.js';
 import { createHash } from 'node:crypto';
 import { signatureResolver } from './cpdCertificateImages.js';
 import { renderCpdCertificatePdf } from './cpdCertificatePdf.js';
@@ -166,6 +167,7 @@ async function processSpeakerRecognitionImpl(db, { limit = 20, now = new Date(),
     .order('speaker_scope_attempted_at', { ascending: true, nullsFirst: true }).order('id').limit(limit);
   if (training.error) throw training.error;
   for (const event of training.data || []) {
+    if (!(await packageGate.allows(event.tenant_id, 'speakers-sponsors', { db }))) continue;
     await syncSpeakerRecognition(db, { tenantId: event.tenant_id, eventType: 'event', eventId: event.id });
     summary.events++;
   }
@@ -195,6 +197,7 @@ async function processSpeakerRecognitionImpl(db, { limit = 20, now = new Date(),
       if (seenIds.has(event.id)) continue;
       seenIds.add(event.id);
       try {
+        if (!(await packageGate.allows(event.tenant_id, 'speakers-sponsors', { db }))) continue;
         await syncSpeakerRecognition(db, { tenantId: event.tenant_id, eventType, eventId: event.id });
         summary.events++;
       } catch (error) {
