@@ -7,6 +7,7 @@ import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Loader2, Check, Lock } from "lucide-react";
 import LevelCards from "@/components/packages/LevelCards";
+import BillingSection from "./BillingSection";
 
 function fmt(n) {
   if (n === null || n === undefined) return "—";
@@ -110,14 +111,14 @@ export default function PlanUsage() {
 
         {data && (
           <>
-            {request?.status === "pending" && requestedName && (
+            {!data.billing && request?.status === "pending" && requestedName && (
               <Alert data-testid="alert-request-pending">
                 <AlertDescription>
                   You asked for {requestedName}. It is waiting for approval, and you stay on {data.plan.name} until then.
                 </AlertDescription>
               </Alert>
             )}
-            {request?.status === "declined" && (
+            {!data.billing && request?.status === "declined" && (
               <Alert data-testid="alert-request-declined">
                 <AlertDescription>
                   Your level request was not approved. <a href="mailto:hello@iconn.app" className="underline">Get in touch</a> to talk it through.
@@ -165,7 +166,11 @@ export default function PlanUsage() {
               </CardContent>
             </Card>
 
-            {upgrades.length > 0 && (
+            {data.billing && (
+              <BillingSection billing={data.billing} levels={data.levels} planName={data.plan.name} onChanged={loadData} />
+            )}
+
+            {!data.billing && upgrades.length > 0 && (
               <section className="space-y-3" id="upgrade">
                 <div>
                   <h2 className="text-lg font-semibold">Upgrade</h2>

@@ -13,6 +13,8 @@ import {
   validateFeatureList, validateLimits,
 } from '../../../shared/packageAccess.js';
 import { readRequest, writeRequest } from '../../_lib/packageRequest.js';
+import { BillingInputError, extendTrial, loadBillingOverview, saveBillingSettings } from '../../_lib/billingOwner.js';
+import { platformStripe, stripeConfigured } from '../../_lib/billingStripe.js';
 
 const NOT_INSTALLED = new Set(['42P01', '42703', 'PGRST202', 'PGRST204', 'PGRST205', '42883']);
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -50,10 +52,19 @@ async function listAll(db, res) {
     .from('package_enforcement').select('enabled').eq('id', true).maybeSingle();
   if (masterError && !NOT_INSTALLED.has(masterError.code)) return sendDbError(res, masterError);
 
+  let billing = { installed: false, stripeReady: stripeConfigured(), settings: null, prices: {}, tenants: new Map() };
+  try {
+    billing = await loadBillingOverview(db, stripeConfigured());
+  } catch (error) {
+    console.warn('[Platform Packages] billing could not be read:', error.message);
+  }
+  const { tenants: billed, ...billingPanel } = billing;
+
   return res.status(200).json({
+    billing: billingPanel,
     enforcement: { installed: !masterError && !!master, enabled: master?.enabled === true },
     plans,
-    tenants: tenants.map(({ settings, ...t }) => ({ ...t, request: readRequest({ ...t, settings }), override: overrideBy.get(t.id) || null, has_paid_subscription: paid.has(t.id) })),
+    tenants: tenants.map(({ settings, ...t }) => ({ ...t, request: readRequest({ ...t, settings }), billing: billed.get(t.id) || null, override: overrideBy.get(t.id) || null, has_paid_subscription: paid.has(t.id) })),
     history,
   });
 }
@@ -182,9 +193,19 @@ export function createPlatformPackagesHandler({ db, getOwner }) {
       if (body.action === 'save_package') return await savePackage(db, owner, body, res);
       if (body.action === 'save_tenant') return await saveTenant(db, owner, body, res);
       if (body.action === 'answer_request') return await answerRequest(db, owner, body, res);
+      if (body.action === 'save_billing') {
+        await saveBillingSettings(db, body, { stripeReady: stripeConfigured(), by: owner.email });
+        return res.status(200).json({ saved: true });
+      }
+      if (body.action === 'extend_trial') {
+        if (!UUID.test(body.tenantId || '')) return bad(res, 'Choose a tenant');
+        const trialEndsAt = await extendTrial(db, platformStripe(), body, { by: owner.email });
+        return res.status(200).json({ trialEndsAt });
+      }
       if (body.action === 'set_enforcement') return await setEnforcement(db, owner, body, res);
       return bad(res, 'Unknown action');
     } catch (error) {
+      if (error instanceof BillingInputError) return bad(res, error.message);
       return sendDbError(res, error);
     }
   };

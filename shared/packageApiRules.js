@@ -17,9 +17,8 @@ export const ALWAYS = 'always';
 
 const rule = (needs, ...patterns) => patterns.map((p) => [new RegExp(`^(?:${p})(?:/|$)`), needs]);
 
-export const API_RULES = [
-  // ---- Commitments already made, and platform plumbing ----
-  ...rule(ALWAYS,
+// Commitments already made, and platform plumbing.
+const COMMITMENT_RULES = rule(ALWAYS,
     'webhooks', 'cron', 'platform', 'health',
     'booking-invoice', 'booking-credit-note', 'membership-invoice', 'training-fund-invoice',
     'form-submission-invoice', 'my-tickets', 'booking-cancellation-requests', 'booking-transfer-requests',
@@ -31,7 +30,21 @@ export const API_RULES = [
     'admin/members/[^/]+/gocardless-mandate', 'event-funnels/(?:reversals|invoices)',
     'xero/(?:callback|disconnect)', 'quickbooks/(?:callback|disconnect)',
     // Zoho sync is to be retired and is not sold.
-    'zoho-crm', 'zoho-campaigns', 'admin/zoho-crm-sync', 'stage-zoho-crm-actions'),
+    'zoho-crm', 'zoho-campaigns', 'admin/zoho-crm-sync', 'stage-zoho-crm-actions');
+
+// What an organisation paused for non-payment can still change: signing in,
+// paying, and the commitments above.
+const WHILE_PAUSED = rule(ALWAYS,
+  'auth', 'tenant', 'public/signup-start', 'public/signup-verify',
+  'admin/(?:plan-checkout|billing-manage|package-request|portal-session)', 'entities/booking');
+
+export function allowedWhilePaused(path) {
+  const clean = String(path || '').replace(/^\/+|\/+$/g, '').replace(/^api\//, '').toLowerCase();
+  return [...COMMITMENT_RULES, ...WHILE_PAUSED].some(([pattern]) => pattern.test(clean));
+}
+
+export const API_RULES = [
+  ...COMMITMENT_RULES,
 
   // ---- Membership ----
   ...rule('membership', 'membership', 'forms/membership-payment', 'public/membership-fees',
@@ -115,7 +128,7 @@ export const API_RULES = [
     'my-member-field-permissions', 'my-organization', 'my-organization-field-permissions',
     'mobile/(?:about-me|inbox|notifications)',
     'public/(?:address-lookup|ai-help-persona|button-styles|check-member-email|communication-categories|custom-field|favicon|favicon-url|manifest|robots\\.txt|sitemap\\.xml|cookie-consent|google-fonts|gsf-map|homepage-route|installed-fonts|navigation-items|organisation|organisation-groups|package-levels|page|platform-defaults|portal-branding|prerender|role|roles|search|signup-start|signup-verify|social-icon|subscribe|system-settings|team-invites|tenant-branding|tenant-redirect|typography-styles)',
-    'admin/(?:backfill-[^/]+|cookie-consent|delete-tenant|email-placeholder-[^/]+|fix-blog-handles|init-[^/]+|member-notes|members|migrate-fundraising-registration|mobile-navigation|navigation-diagnostics|onboarding|onboarding-checklist|organisation-groups|organisations|organization-notes|organizations|outlook-sync-settings|package-request|plan-checkout|plan-usage|portal-session|relationship-display-labels|roles|sample-content|scheduled-task-logs|stripe-payout-report|seed-[^/]+|settings|tenant|tenant-branding|training-fund-transactions|voucher-[^/]+|wp-sync-settings)',
+    'admin/(?:backfill-[^/]+|cookie-consent|delete-tenant|email-placeholder-[^/]+|fix-blog-handles|init-[^/]+|member-notes|members|migrate-fundraising-registration|mobile-navigation|navigation-diagnostics|onboarding|onboarding-checklist|organisation-groups|organisations|organization-notes|organizations|outlook-sync-settings|package-request|billing-manage|plan-checkout|plan-usage|portal-session|relationship-display-labels|roles|sample-content|scheduled-task-logs|stripe-payout-report|seed-[^/]+|settings|tenant|tenant-branding|training-fund-transactions|voucher-[^/]+|wp-sync-settings)',
     'reports/(?:activity-stats|application-funnel-stats|decisions-stats|export|member-org-type-stats|member-stats|new-org-stats|org-type-stats|public-invoice-po|reconcile-booking-credits|verification-stats)',
     'member'),
 ];

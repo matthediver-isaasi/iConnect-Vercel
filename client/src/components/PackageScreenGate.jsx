@@ -4,12 +4,59 @@ import { Button } from '@/components/ui/button';
 import { usePackageAccess } from '@/hooks/usePackageAccess';
 import { featureName } from '@shared/packageAccess.js';
 
+// Signing in, paying, and tickets or invoices already issued stay reachable.
+const OPEN_WHILE_PAUSED = /^\/(admin\/(login|plan-usage)|login|signup|signup-verify|forgot|reset|set-password|auth|verify|my-?tickets|bookings|history|platform)/i;
+
+function Paused({ isAdmin }) {
+  return (
+    <div className="min-h-screen flex items-center justify-center p-6 bg-background" data-testid="panel-billing-paused">
+      <div className="max-w-md text-center space-y-3">
+        <Lock className="w-8 h-8 mx-auto text-muted-foreground" />
+        <h1 className="text-xl font-semibold">{isAdmin ? 'Your workspace is paused' : 'This site is temporarily unavailable'}</h1>
+        {isAdmin && (
+          <p className="text-sm text-muted-foreground">
+            Your trial or subscription is not active. Your information has been kept.
+          </p>
+        )}
+        <div className="flex justify-center gap-2">
+          {isAdmin
+            ? <Button asChild><a href="/admin/plan-usage">Choose a level</a></Button>
+            : <Button asChild variant="outline"><a href="/login">Sign in</a></Button>}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function BillingNotice({ billing }) {
+  const text = billing.state === 'trial' ? `Trial: ${billing.daysLeft} day${billing.daysLeft === 1 ? '' : 's'} left`
+    : billing.state === 'grace' ? 'A payment failed' : null;
+  if (!text) return null;
+  return (
+    <a
+      href="/admin/plan-usage"
+      className="fixed bottom-3 left-3 z-50 rounded-full border bg-card px-4 py-2 text-sm shadow-md hover-elevate"
+      data-testid="link-billing-notice"
+    >
+      {text}
+    </a>
+  );
+}
+
 /** Replaces a screen that is outside the organisation's package. */
 export default function PackageScreenGate({ children }) {
   const { pathname } = useLocation();
-  const { isLocked, isAdmin } = usePackageAccess();
+  const { isLocked, isAdmin, paused, billing } = usePackageAccess();
+  if (paused && !OPEN_WHILE_PAUSED.test(pathname)) return <Paused isAdmin={isAdmin} />;
   const feature = isLocked(pathname);
-  if (!feature) return children;
+  if (!feature) {
+    return (
+      <>
+        {children}
+        {isAdmin && billing && pathname.toLowerCase() !== '/admin/plan-usage' && <BillingNotice billing={billing} />}
+      </>
+    );
+  }
   return (
     <div className="min-h-screen flex items-center justify-center p-6 bg-background" data-testid="panel-package-locked">
       <div className="max-w-md text-center space-y-3">

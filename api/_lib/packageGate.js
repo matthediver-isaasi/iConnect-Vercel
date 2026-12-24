@@ -8,7 +8,8 @@
  */
 import { supabase } from './database.js';
 import { getTenantAccess } from './packageAccess.js';
-import { apiRequirement, bodyRequirements, isSatisfied, ALWAYS } from '../../shared/packageApiRules.js';
+import { loadBillingSummary } from './billing.js';
+import { apiRequirement, allowedWhilePaused, bodyRequirements, isSatisfied, ALWAYS } from '../../shared/packageApiRules.js';
 import { findPackageRecord } from './packageRecords.js';
 
 const TTL_MS = 30 * 1000;
@@ -21,10 +22,28 @@ async function resolveTenantId(req) {
 }
 
 export function createPackageGate({
-  db, resolveTenant = resolveTenantId, getAccess = getTenantAccess, findRecord = findPackageRecord, now = Date.now,
+  db, resolveTenant = resolveTenantId, getAccess = getTenantAccess, findRecord = findPackageRecord, loadBilling = loadBillingSummary,
+  now = Date.now,
 }) {
   let master = { value: false, until: 0 };
   const access = new Map();
+  const NOBODY = { managed: new Set(), paused: new Set() };
+  let billed = { value: NOBODY, until: 0 };
+
+  // Billed organisations have their level enforced whatever the master switch
+  // says, and are paused when nothing is paid. Unreadable means nobody.
+  async function billing(source = db) {
+    if (!source) return NOBODY;
+    if (now() < billed.until) return billed.value;
+    let value = NOBODY;
+    try {
+      value = await loadBilling(source, now());
+    } catch (error) {
+      console.warn('[packageGate] billing read failed:', error.message);
+    }
+    billed = { value, until: now() + TTL_MS };
+    return value;
+  }
 
   async function isEnforced(source = db) {
     if (!source) return false;
@@ -42,6 +61,8 @@ export function createPackageGate({
   }
 
   async function tenantFeatures(tenantId, source = db) {
+    // A paused organisation keeps only what cannot be taken away.
+    if ((await billing(source)).paused.has(tenantId)) return ['foundation'];
     const cached = access.get(tenantId);
     if (cached && now() < cached.until) return cached.features;
     const result = await getAccess(source, tenantId);
@@ -51,19 +72,28 @@ export function createPackageGate({
     return result.features;
   }
 
+  const refusal = (code, error) => ({ status: 403, body: { error, code } });
+
   /** The blocked response for this request, or null to carry on. */
   async function check(req, path) {
     if (req?.method === 'OPTIONS') return null;
     const needs = apiRequirement(path);
     const required = [needs === ALWAYS ? null : needs, ...bodyRequirements(path, req)].filter(Boolean);
     const clean = String(path || '').replace(/^\/+|\/+$/g, '');
-    if (!required.length && !/^events\/[^/]+\/duplicate$/.test(clean)) return null;
-    if (!(await isEnforced())) return null;
+    const gated = required.length > 0 || /^events\/[^/]+\/duplicate$/.test(clean);
+    const isWrite = ['POST', 'PUT', 'PATCH', 'DELETE'].includes(req?.method);
+    const { managed, paused } = gated || isWrite ? await billing() : NOBODY;
+    // Nothing is looked up unless someone could actually be refused.
+    const mayPause = isWrite && paused.size > 0 && !allowedWhilePaused(clean);
+    const enforced = gated && await isEnforced();
+    if (!mayPause && !enforced && !(gated && managed.size > 0)) return null;
     try {
       const record = await findRecord(db, clean, req);
       // The linked record names the organisation even on a shared address.
       const tenantId = record?.tenantId || await resolveTenant(req);
       if (!tenantId) return null;
+      if (mayPause && paused.has(tenantId)) return refusal('BILLING_PAUSED', 'This organisation\u2019s subscription is not active.');
+      if (!gated || (!enforced && !managed.has(tenantId))) return null;
       if (record?.needs) required.push(record.needs);
       const features = await tenantFeatures(tenantId);
       if (!features || required.every((item) => isSatisfied(item, features))) return null;
@@ -71,13 +101,7 @@ export function createPackageGate({
       console.warn('[packageGate] check failed, allowing request:', error.message);
       return null;
     }
-    return {
-      status: 403,
-      body: {
-        error: 'This feature is not included in your organisation\u2019s package.',
-        code: 'PACKAGE_FEATURE_UNAVAILABLE',
-      },
-    };
+    return refusal('PACKAGE_FEATURE_UNAVAILABLE', 'This feature is not included in your organisation\u2019s package.');
   }
 
   /**
@@ -86,7 +110,8 @@ export function createPackageGate({
    */
   async function allows(tenantId, needs, { db: source = db } = {}) {
     try {
-      if (!tenantId || !(await isEnforced(source))) return true;
+      if (!tenantId) return true;
+      if (!(await billing(source)).managed.has(tenantId) && !(await isEnforced(source))) return true;
       const features = await tenantFeatures(tenantId, source);
       return !features || isSatisfied(needs, features);
     } catch (error) {
@@ -95,7 +120,7 @@ export function createPackageGate({
     }
   }
 
-  return { check, isEnforced, tenantFeatures, allows };
+  return { check, isEnforced, billing, tenantFeatures, allows };
 }
 
 export const packageGate = createPackageGate({ db: supabase });

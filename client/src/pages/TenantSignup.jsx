@@ -6,7 +6,7 @@ import { Card, CardContent, CardHeader, CardTitle, CardDescription, CardFooter }
 import { Label } from "@/components/ui/label";
 import { Loader2, Building2, CheckCircle2, AlertCircle, Mail } from "lucide-react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
-import LevelCards from "@/components/packages/LevelCards";
+import LevelCards, { IntervalToggle } from "@/components/packages/LevelCards";
 
 // Self-serve signup is now a two-step email-verification flow:
 //   1. This page collects the org/admin details and POSTs to /api/public/signup-start
@@ -39,13 +39,15 @@ export default function TenantSignup() {
   const [slugAvailable, setSlugAvailable] = useState(null);
   const [checkingSlug, setCheckingSlug] = useState(false);
   const [levels, setLevels] = useState([]);
+  const [billing, setBilling] = useState(null);
+  const [interval, setInterval] = useState("month");
   const [level, setLevel] = useState(searchParams.get("level") || "");
 
   // Signup still works if the levels cannot be loaded.
   useEffect(() => {
     fetch("/api/public/package-levels")
       .then((r) => (r.ok ? r.json() : null))
-      .then((json) => setLevels(json?.levels || []))
+      .then((json) => { setLevels(json?.levels || []); setBilling(json?.billing || null); })
       .catch(() => {});
   }, []);
 
@@ -91,7 +93,7 @@ export default function TenantSignup() {
       setError("Please complete the captcha."); return;
     }
 
-    if (levels.length && !levels.some((item) => item.code === level)) { setError("Please choose a level."); return; }
+    if (!billing && levels.length && !levels.some((item) => item.code === level)) { setError("Please choose a level."); return; }
 
     setLoading(true);
     try {
@@ -150,7 +152,11 @@ export default function TenantSignup() {
             <Building2 className="w-6 h-6 text-primary" />
           </div>
           <CardTitle>Create your workspace</CardTitle>
-          <CardDescription>Choose a level, then verify your email and we'll set it up.</CardDescription>
+          <CardDescription>
+            {billing
+              ? `${billing.trialDays} days of ${billing.trialPlanName} free. No card needed.`
+              : "Choose a level, then verify your email and we'll set it up."}
+          </CardDescription>
         </CardHeader>
         <form onSubmit={handleSubmit}>
           <CardContent className="space-y-4">
@@ -161,7 +167,17 @@ export default function TenantSignup() {
               </Alert>
             )}
 
-            {levels.length > 0 && (
+            {levels.length > 0 && billing && (
+              <section className="space-y-3">
+                <p className="text-sm text-muted-foreground text-center">
+                  Choose and pay for a level any time before your trial ends.
+                </p>
+                <IntervalToggle interval={interval} onChange={setInterval} discount={billing.annualDiscount} />
+                <LevelCards levels={levels} currency={billing.currency} interval={interval} />
+              </section>
+            )}
+
+            {levels.length > 0 && !billing && (
               <fieldset className="space-y-2">
                 <legend className="text-sm font-medium">Your level</legend>
                 <p className="text-sm text-muted-foreground">

@@ -89,6 +89,7 @@
     }
   },
   "crons": [
+    { "path": "/api/cron/billing-trials", "schedule": "23 8 * * *" },
     { "path": "/api/cron/native-survey-receipts", "schedule": "17 3 * * *" },
     { "path": "/api/cron/event-announcements", "schedule": "* * * * *" },
     { "path": "/api/cron/mobile-push-notifications", "schedule": "* * * * *" },

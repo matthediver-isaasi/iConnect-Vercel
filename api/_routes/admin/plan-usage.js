@@ -13,7 +13,9 @@
 import { supabase } from '../../_lib/database.js';
 import { getTenantContext, hasAdminAccess } from '../../_lib/tenantContext.js';
 import { effectiveQuotas, loadTenantPackage } from '../../_lib/packageAccess.js';
-import { LEVEL_CODES, featureList, loadLevels, readRequest } from '../../_lib/packageRequest.js';
+import { LEVEL_CODES, featureList, loadLevels, readRequest, withPrices } from '../../_lib/packageRequest.js';
+import { LIVE_STATUSES, loadTenantBilling } from '../../_lib/billing.js';
+import { platformStripe, stripeConfigured, subscriptionFacts } from '../../_lib/billingStripe.js';
 import { SELECTABLE_FEATURES, computeEffectiveAccess } from '../../../shared/packageAccess.js';
 
 async function countRows(tenantId, table, extraFilter) {
@@ -21,6 +23,16 @@ async function countRows(tenantId, table, extraFilter) {
   if (extraFilter) q = extraFilter(q);
   const { count } = await q;
   return count || 0;
+}
+
+/** How often they pay, and whether a downgrade is waiting. Only Stripe knows. */
+async function liveDetails(sub) {
+  try {
+    const live = await platformStripe().subscriptions.retrieve(sub.stripe_subscription_id);
+    return { interval: subscriptionFacts(live).interval, pendingChange: !!live.schedule };
+  } catch {
+    return { interval: null, pendingChange: false };
+  }
 }
 
 export default async function handler(req, res) {
@@ -105,6 +117,34 @@ export default async function handler(req, res) {
       ...feature,
       level: levels.find((level) => level.features.some((f) => f.key === feature.key))?.name || null,
     }));
+  // Once billing is on, every level can be bought, with its price.
+  let billing = null;
+  let priced = null;
+  try {
+    const position = await loadTenantBilling(supabase, tenantId);
+    if (position && stripeConfigured() && tenant.plan_code !== 'unlimited') {
+      priced = await withPrices(supabase, levels, position.settings);
+      const sub = position.subscription?.stripe_subscription_id && LIVE_STATUSES.has(position.subscription.status)
+        ? position.subscription : null;
+      billing = {
+        ...priced.billing,
+        state: position.state,
+        daysLeft: position.daysLeft,
+        trialEndsAt: position.billing?.trial_ends_at || null,
+        hasCustomer: !!position.subscription?.stripe_customer_id,
+        subscription: sub && {
+          planCode: sub.plan_code,
+          ...(await liveDetails(sub)),
+          status: sub.status,
+          currentPeriodEnd: sub.current_period_end,
+          cancelAtPeriodEnd: sub.cancel_at_period_end,
+        },
+      };
+    }
+  } catch (error) {
+    console.warn('[plan-usage] could not load billing:', error.message);
+  }
+
   // Levels they can ask for: anything above what they have.
   const current = tenant.plan_code || 'free';
   const rank = LEVEL_CODES.indexOf(current);
@@ -116,7 +156,8 @@ export default async function handler(req, res) {
     fullAccess: access.fullAccess,
     features: { included: featureList(access.features), notIncluded },
     upgrades,
-    levels,
+    levels: priced?.levels || levels,
+    billing,
     request: readRequest(tenant),
     tenant: { id: tenant.id, name: tenant.name },
     plan,

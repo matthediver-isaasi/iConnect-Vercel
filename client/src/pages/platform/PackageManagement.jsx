@@ -10,6 +10,7 @@ import {
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
+import BillingPanel from './BillingPanel';
 import { useToast } from '@/components/ui/use-toast';
 import { Loader2 } from 'lucide-react';
 import {
@@ -514,6 +515,8 @@ export default function PackageManagement() {
   return (
     <div className="space-y-6">
       <LevelRequests plans={data.plans} tenants={data.tenants} onSave={save} saving={saving} />
+
+      {data.billing && <BillingPanel billing={data.billing} plans={data.plans} tenants={data.tenants} onSave={save} saving={saving} />}
 
       <EnforcementSwitch enforcement={data.enforcement} onSave={save} saving={saving} />
 

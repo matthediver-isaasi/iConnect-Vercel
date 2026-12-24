@@ -5,6 +5,7 @@
  */
 import { FEATURES } from '../../shared/featureCatalogue.js';
 import { LIMIT_KEYS } from '../../shared/packageAccess.js';
+import { priceFor } from './billing.js';
 
 /** Lowest first. */
 export const LEVEL_CODES = ['starter', 'growth', 'enterprise'];
@@ -28,6 +29,28 @@ export async function loadLevels(db) {
         .map(({ key, label }) => ({ key, label, value: plan.quotas?.[key] ?? null })),
     }];
   });
+}
+
+/** The levels with their prices before tax, once billing is on. */
+export async function withPrices(db, levels, settings) {
+  const { data, error } = await db.from('plan').select('*').in('code', LEVEL_CODES);
+  if (error) throw error;
+  const plans = new Map(data.map((plan) => [plan.code, plan]));
+  return {
+    levels: levels.map((level) => ({
+      ...level,
+      prices: {
+        month: priceFor(plans.get(level.code), 'month', settings),
+        year: priceFor(plans.get(level.code), 'year', settings),
+      },
+    })),
+    billing: {
+      currency: settings.currency,
+      annualDiscount: settings.annual_discount_percent,
+      trialDays: settings.trial_days,
+      trialPlanName: plans.get(settings.trial_plan_code)?.name || null,
+    },
+  };
 }
 
 /** `{ planCode, status: 'pending' | 'declined' }`, or null when nothing is outstanding. */

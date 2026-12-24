@@ -16,6 +16,8 @@ import {
   getTenantPortalUrl,
 } from '../../_lib/provisionTenantService.js';
 import { LEVEL_CODES, writeRequest } from '../../_lib/packageRequest.js';
+import { loadBillingSettings, startTrial } from '../../_lib/billing.js';
+import { stripeConfigured } from '../../_lib/billingStripe.js';
 import { createSession } from '../../_lib/session.js';
 
 export default async function handler(req, res) {
@@ -58,6 +60,16 @@ export default async function handler(req, res) {
     }
   }
 
+  // With billing on, new organisations start a trial instead of the Free level.
+  let billing = null;
+  try {
+    const settings = await loadBillingSettings(supabase);
+    if (settings?.enabled && stripeConfigured()) billing = settings;
+  } catch (err) {
+    console.error('[signup-verify] could not read billing settings:', err.message);
+    return res.status(503).json({ error: 'We could not finish your signup just now. Please try the link again.' });
+  }
+
   try {
     const result = await provisionTenant({
       tenantName: signup.tenant_name,
@@ -82,7 +94,7 @@ export default async function handler(req, res) {
       isPlatformProvision: false,
       generateSetupToken: false,
       existingIdentity,
-      planCode: 'free',
+      planCode: billing ? billing.trial_plan_code : 'free',
       onboardingStatus: 'pending',
     });
 
@@ -122,8 +134,16 @@ export default async function handler(req, res) {
       })
       .eq('id', signup.id);
 
-    // The level chosen at signup waits for approval; they start on Free.
-    if (LEVEL_CODES.includes(level)) {
+    // Without billing, the level chosen at signup waits for approval.
+    if (billing) {
+      try {
+        await startTrial(supabase, result.tenant.id, billing);
+      } catch (trialErr) {
+        // Without a trial record the level would never end, so fall back to Free.
+        console.error('[signup-verify] could not start the trial:', trialErr.message);
+        await supabase.from('tenant').update({ plan_code: 'free' }).eq('id', result.tenant.id);
+      }
+    } else if (LEVEL_CODES.includes(level)) {
       try {
         await writeRequest(supabase, result.tenant.id, { plan_code: level, status: 'pending' });
       } catch (requestErr) {

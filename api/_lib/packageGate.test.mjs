@@ -91,7 +91,7 @@ test('with the switch off nothing is blocked and the tenant is not even looked u
   const { gate, reads } = setup({ enabled: false });
   assert.equal(await gate.check({ method: 'GET' }, 'sales/quotes'), null);
   assert.equal(await gate.check({ method: 'GET' }, 'sales/quotes'), null);
-  assert.deepEqual(reads, ['package_enforcement']);
+  assert.deepEqual(reads, ['billing_settings', 'package_enforcement']);
 });
 
 test('with the switch on only features outside the package are blocked', async () => {
