@@ -84,7 +84,7 @@ export const FEATURES = [
     'Speaker and sponsor records and their use on events and member groups.',
     { costs: [COST.email, COST.storage] }),
   feature(15, 'membership-badges', 'Membership Badges', 'growth',
-    'Badge library, manual and event-based awards and profile display. Separate from event name badges.'),
+    'Badge library, manual and event-based badges, recognition awards (Award Management) and profile display. Separate from event name badges.'),
   feature(16, 'meeting-booking', 'Meeting Booking and Scheduling', 'growth',
     'Booking agents, availability and public booking links.', { costs: [COST.email, COST.meetings] }),
   feature(17, 'enhanced-events', 'Enhanced Events', 'pro',
@@ -103,7 +103,7 @@ export const FEATURES = [
     'Online courses, assessments, learner progress, CPD points and certificates.',
     { costs: [COST.storage, 'Video hosting (Mux)', COST.email] }),
   feature(22, 'awards-judging', 'Awards and judging', 'pro',
-    'Award programmes, applications, judging, results, certificates and member awards.',
+    'Award programmes, applications, judging, results and certificates.',
     { costs: [COST.email, COST.storage] }),
   feature(23, 'sales', 'Sales and proposals', 'pro',
     'Pipeline, opportunities, quotes, catalogue, bundles, allocations, sales tasks and reports.',
@@ -235,7 +235,8 @@ export const PERMISSIONS = {
   fundraising: words(`fundraising fundraising.fundraising-management`),
   'speakers-sponsors': words(`events.speakers events.sponsors`),
   'membership-badges': words(`
-    user.about-me.membership-badges user.about-me.engagement-awards admin.badges
+    user.about-me.membership-badges user.about-me.engagement-awards user.about-me.awards
+    membership.awards admin.badges
   `),
   'meeting-booking': words(`
     calendar calendar.agents user.about-me.booking user.about-me.booking-availability
@@ -257,7 +258,7 @@ export const PERMISSIONS = {
     cpd cpd.member_cpd cpd.certificate-templates cpd.points-corrections
   `),
   'awards-judging': words(`
-    user.my-award-applications user.about-me.awards membership.awards
+    user.my-award-applications
     awards.management awards.management.configure awards.management.applications
     awards.management.assign awards.management.assess awards.management.moderate
     awards.management.approve awards.management.publish awards.management.communicate
@@ -377,7 +378,7 @@ export const SCREENS = {
     /fundraiser/login /fundraiser/dashboard
   `),
   'speakers-sponsors': words(`/SpeakerManagement /SponsorManagement`),
-  'membership-badges': words(`/BadgeManagement`),
+  'membership-badges': words(`/BadgeManagement /AwardManagement`),
   'meeting-booking': words(`/booking-agents /book/:slug`),
   'enhanced-events': words(`
     /CreateComplexEvent /CreateEvent?training=1 /session-events/:eventSlug /ComplexEventDetail
@@ -397,7 +398,7 @@ export const SCREENS = {
     /my-learning/courses/:courseId/lessons/:lessonId /CpdPoints
   `),
   'awards-judging': words(`
-    /AwardManagement /award-applications /awards /award-application /award-certificate /judging
+    /award-applications /awards /award-application /award-certificate /judging
   `),
   sales: words(`
     /sales /sales/* /sales/:destination /sales/:destination/:id /sales/dashboard /sales/pipeline
@@ -518,20 +519,22 @@ export const SHARED_ITEMS = [
   ['Event lists, event pages, tickets, registration reports and event permissions', 'Tagged Standard Events. Enhanced Events builds on them and requires Standard Events.'],
   ['Form builder, form list, settings and submissions', 'Tagged Forms. Surveys are built there, so Surveys requires Forms. Due Diligence submissions also use them.'],
   ['Events > Zoom Webinar Provisioning permission', 'Tagged Accounting and Zoom integrations, although it sits under Events in the menu.'],
-  ['Event Check-In permission', 'Also controls Events Messaging (/EventsMessaging), which the agreed list puts in the Mobile Conference App. Stage 3 needs a separate check for messaging, without moving the permission.'],
+  ['Event Check-In permission', 'Also controls Events Messaging (/EventsMessaging), which the agreed list puts in the Mobile Conference App. Stage 3 checks the Mobile Conference App package for messaging, leaving role permissions as they are.'],
   ['Event Registration Report permission', 'Also controls the Complimentary Membership Report, which belongs to Membership.'],
   ['About Me page', 'Always included. Its groups, badges, awards, booking and directory sections each follow their own feature.'],
   ['Session surveys', 'Need both Surveys and Enhanced Events. Multi-Day events take event-wide surveys only.'],
   ['Personal agenda in the conference app', 'Applies to Multi-Session events, so needs Mobile Conference App and Enhanced Events.'],
-  ['Event-linked groups in the conference app', 'Proposed: forum, connections and one-to-one chat work with the Mobile Conference App alone, without opening the wider Member Groups area.'],
-  ['Project boards inside a member group (/GroupProjects)', 'Proposed: needs both Member Groups and Forum and Project Boards.'],
+  ['Event-linked groups in the conference app', 'Forum, connections and one-to-one chat work with the Mobile Conference App alone, without opening the wider Member Groups area.'],
+  ['Project boards inside a member group (/GroupProjects)', 'Needs both Member Groups and Forum and Project Boards.'],
+  ['Outlook email integration on About Me', 'Included in every level.'],
+  ['Attendance-based badges without Check-In and Badge Printing', 'Online (Zoom or Teams) attendance counts. Marking in-person attendance needs Check-In and Badge Printing.'],
   ['Stripe, Mailgun and accounting plumbing', 'Shared by several features. Turning a feature off must never stop payments or invoices already committed.'],
 ];
 
 /** What happens where one feature displays another's content (applied in Stage 3). */
 export const CONTENT_BOUNDARY_RULES = [
   'Website Builder widgets (showcase, resources, event spotlight, featured job, form and their Canvas equivalents) need the feature that owns the content as well as Website Builder.',
-  'Proposed: if that feature is off, visitors see nothing in that spot and editors see a locked notice. The saved widget is kept.',
+  'If that feature is off, visitors see nothing in that spot and editors see a locked notice. The saved widget is kept.',
   'News, Resources and Blogs without Website Builder: the standard news, article and resource screens keep working; custom pages cannot be built.',
   'Website Builder without News, Resources and Blogs: pages work; news and resource widgets follow the rule above.',
 ];

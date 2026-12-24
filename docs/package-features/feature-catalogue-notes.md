@@ -1,13 +1,16 @@
-## For your decision
+## Agreed decisions (24 December 2026)
 
-1. **Growth organisations and in-person attendance.** Marking someone as attended, by QR code or by hand, is only on the check-in screens (Pro). So on Growth, attendance-based badges work for online (Zoom or Teams) events only; registration-based badges work for all. Accept this, or move simple attendance marking to a lower level?
-2. **Award Management.** The `/AwardManagement` screen gives recognition awards to members, which is close to Membership Badges (Growth). The agreed list puts it under Awards and judging (Pro). It is kept there for now.
-3. **Events Messaging.** It shares its permission with Event Check-In. Proposed: Stage 3 checks the Mobile Conference App package for messaging, leaving role permissions as they are.
-4. **Project boards inside a member group.** Proposed: need both Member Groups and Forum and Project Boards.
-5. **Event-linked groups in the conference app.** Proposed: work with the Mobile Conference App alone.
-6. **Widgets for a feature that is off.** Proposed: hidden from visitors, locked notice for editors.
-7. **Outlook email integration** on About Me is treated as always included.
-8. **Member app release status.** Which member and conference app screens are released and can be advertised? The delegate app's code is not in this project, so this cannot be checked here.
+1. On Growth, attendance-based badges work from online (Zoom or Teams) attendance only. Marking in-person attendance stays with Check-In and Badge Printing.
+2. Recognition awards (`/AwardManagement` and the About Me awards) belong to Membership Badges (Growth), not Awards and judging.
+3. Events Messaging keeps its current role permission; Stage 3 checks the Mobile Conference App package for it.
+4. Project boards inside a member group need both Member Groups and Forum and Project Boards.
+5. Event-linked groups in the conference app work with the Mobile Conference App alone.
+6. A website widget for a feature that is off is hidden from visitors, with a locked notice for editors.
+7. Outlook email integration is included in every level.
+
+## Still to confirm
+
+Which member and conference app screens are released and can be advertised? The delegate app's code is not in this project, so this cannot be checked here.
 
 ## The three pages previously marked "?"
 
