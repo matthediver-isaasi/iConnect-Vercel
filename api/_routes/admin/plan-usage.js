@@ -12,6 +12,7 @@
 
 import { supabase } from '../../_lib/database.js';
 import { getTenantContext, hasAdminAccess } from '../../_lib/tenantContext.js';
+import { effectiveQuotas, loadTenantPackage } from '../../_lib/packageAccess.js';
 
 async function countRows(tenantId, table, extraFilter) {
   let q = supabase.from(table).select('id', { count: 'exact', head: true }).eq('tenant_id', tenantId);
@@ -34,15 +35,24 @@ export default async function handler(req, res) {
     .from('tenant').select('id, name, plan_code, storage_used_bytes').eq('id', tenantId).single();
   if (!tenant) return res.status(404).json({ error: 'Tenant not found' });
 
-  const { data: plan } = await supabase
-    .from('plan').select('code, name, quotas, display_price, description').eq('code', tenant.plan_code || 'free').single();
+  const loaded = await loadTenantPackage(supabase, tenantId);
+  const plan = {
+    code: loaded.plan.code,
+    name: loaded.plan.name,
+    display_price: loaded.plan.display_price,
+    description: loaded.plan.description,
+    quotas: effectiveQuotas(loaded),
+  };
 
   const { data: allPlans } = await supabase
     .from('plan')
-    .select('code, name, quotas, display_price, description, stripe_price_id, is_self_serve, display_order')
+    .select('*')
     .order('display_order', { ascending: true });
 
-  const availablePlans = (allPlans || []).map((p) => ({
+  // The full-access arrangement is not offered to anyone who is not already on it.
+  const availablePlans = (allPlans || [])
+    .filter((p) => p.is_offered !== false || p.code === tenant.plan_code)
+    .map((p) => ({
     code: p.code,
     name: p.name,
     quotas: p.quotas || {},
@@ -83,7 +93,7 @@ export default async function handler(req, res) {
 
   return res.status(200).json({
     tenant: { id: tenant.id, name: tenant.name },
-    plan: plan || { code: tenant.plan_code, name: tenant.plan_code, quotas: {} },
+    plan,
     usage,
     available_plans: availablePlans,
     subscription: subscription || null,

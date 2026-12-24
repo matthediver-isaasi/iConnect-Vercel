@@ -18,6 +18,7 @@
 
 import { supabase } from './database.js';
 import { getTenantStorageBytes } from './tenantStorageUsage.js';
+import { effectiveQuotas, loadTenantPackage } from './packageAccess.js';
 
 const UPGRADE_PATH = '/admin/plan-usage';
 
@@ -28,20 +29,11 @@ const QUOTA_LABELS = {
   emails_per_month: 'emails this month',
 };
 
+// The plan with this tenant's limit changes (platform admin) applied.
 async function getTenantPlan(tenantId) {
   if (!tenantId || !supabase) return null;
-  const { data: tenant } = await supabase
-    .from('tenant')
-    .select('plan_code')
-    .eq('id', tenantId)
-    .single();
-  const planCode = tenant?.plan_code || 'free';
-  const { data: plan } = await supabase
-    .from('plan')
-    .select('code, name, quotas')
-    .eq('code', planCode)
-    .single();
-  return plan || { code: planCode, name: planCode, quotas: {} };
+  const loaded = await loadTenantPackage(supabase, tenantId);
+  return { ...loaded.plan, quotas: effectiveQuotas(loaded) };
 }
 
 function monthStartIso() {

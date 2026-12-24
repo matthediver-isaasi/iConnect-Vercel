@@ -144,12 +144,12 @@ export default function PlanUsage() {
                 <div>
                   <CardTitle data-testid="text-plan-name">{data.plan.name} plan</CardTitle>
                   <CardDescription>
-                    You're on the {data.plan.code} plan
+                    You're on the {data.plan.name} plan
                     {subscription?.cancel_at_period_end ? " — cancels at end of period." : "."}
                   </CardDescription>
                 </div>
                 <div className="flex items-center gap-2">
-                  <Badge variant="secondary">{data.plan.code}</Badge>
+                  <Badge variant="secondary">{data.plan.name}</Badge>
                   {upgradablePlans.length > 0 && (
                     <Button
                       onClick={() => setSelectorOpen(true)}

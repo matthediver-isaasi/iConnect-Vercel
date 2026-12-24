@@ -1,0 +1,134 @@
+/**
+ * Platform-owner management of packages and tenant package access (Stage 2).
+ *
+ * GET  -> packages, tenants with their changes, recent history
+ * POST { action: 'save_package' | 'save_tenant', ... }
+ */
+import { supabase } from '../../_lib/database.js';
+import { getSessionPlatformOwner } from '../../_lib/platformSession.js';
+import {
+  computeEffectiveAccess, describeDependencyProblem, unmetDependencies,
+  validateFeatureList, validateLimits,
+} from '../../../shared/packageAccess.js';
+
+const NOT_INSTALLED = new Set(['42P01', '42703', 'PGRST202', 'PGRST204', 'PGRST205', '42883']);
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+const bad = (res, error, status = 400) => res.status(status).json({ error });
+
+function sendDbError(res, error) {
+  if (error.code === 'PT409') return bad(res, `${error.message}. Reload and try again.`, 409);
+  if (error.code === 'PT404') return bad(res, error.message, 404);
+  if (NOT_INSTALLED.has(error.code)) {
+    return res.status(503).json({ error: 'The package database update has not been installed yet.', code: 'PACKAGES_NOT_INSTALLED' });
+  }
+  console.error('[Platform Packages]', error);
+  return bad(res, 'Could not complete the package request.', 500);
+}
+
+async function listAll(db, res) {
+  const results = await Promise.all([
+    db.from('plan').select('code, name, description, features, quotas, is_full_access, is_offered, revision, display_order').order('display_order'),
+    db.from('tenant').select('id, name, slug, plan_code').order('name'),
+    db.from('tenant_package_override').select('tenant_id, added_features, removed_features, quota_overrides, revision'),
+    db.from('tenant_subscription').select('tenant_id, status, stripe_subscription_id'),
+    db.from('package_audit_log').select('id, action, plan_code, tenant_id, actor_email, before_state, after_state, created_at').order('created_at', { ascending: false }).limit(50),
+  ]);
+  const failed = results.find((r) => r.error);
+  if (failed) return sendDbError(res, failed.error);
+  const [plans, tenants, overrides, subscriptions, history] = results.map((r) => r.data || []);
+
+  const overrideBy = new Map(overrides.map((o) => [o.tenant_id, o]));
+  const paid = new Set(subscriptions
+    .filter((s) => s.stripe_subscription_id && ['active', 'trialing', 'past_due'].includes(s.status))
+    .map((s) => s.tenant_id));
+  return res.status(200).json({
+    plans,
+    tenants: tenants.map((t) => ({ ...t, override: overrideBy.get(t.id) || null, has_paid_subscription: paid.has(t.id) })),
+    history,
+  });
+}
+
+async function savePackage(db, owner, body, res) {
+  const { code, revision, name, description, features, quotas, tenantIds } = body;
+  if (typeof code !== 'string' || !Number.isInteger(revision)) return bad(res, 'Package code and revision are required');
+  const trimmed = typeof name === 'string' ? name.trim() : '';
+  if (!trimmed || trimmed.length > 60) return bad(res, 'Name must be between 1 and 60 characters');
+  if (description != null && (typeof description !== 'string' || description.length > 1000)) {
+    return bad(res, 'Description must be 1000 characters or fewer');
+  }
+  const problem = validateFeatureList(features) || validateLimits(quotas);
+  if (problem) return bad(res, problem);
+  const unmet = unmetDependencies(features);
+  if (unmet.length) return bad(res, describeDependencyProblem(unmet));
+  if (!Array.isArray(tenantIds) || !tenantIds.every((id) => UUID.test(id))) {
+    return bad(res, 'Confirm the affected tenants before saving');
+  }
+
+  const { data, error } = await db.rpc('platform_save_package', {
+    p_code: code,
+    p_expected_revision: revision,
+    p_name: trimmed,
+    p_description: description?.trim() || null,
+    p_features: [...new Set(features)],
+    p_quotas: quotas,
+    p_expected_tenants: tenantIds,
+    p_actor_id: owner.id,
+    p_actor_email: owner.email,
+  });
+  if (error) return sendDbError(res, error);
+  return res.status(200).json({ plan: data });
+}
+
+async function saveTenant(db, owner, body, res) {
+  const { tenantId, revision, currentPlanCode, planCode, added, removed, quotaOverrides } = body;
+  if (!UUID.test(tenantId || '') || !Number.isInteger(revision)) return bad(res, 'Tenant and revision are required');
+  if (typeof planCode !== 'string') return bad(res, 'Choose a package');
+  const problem = validateFeatureList(added) || validateFeatureList(removed) || validateLimits(quotaOverrides);
+  if (problem) return bad(res, problem);
+  if (added.some((key) => removed.includes(key))) return bad(res, 'A feature cannot be both added and removed');
+
+  const { data: plan, error: planError } = await db
+    .from('plan').select('code, name, features, quotas, is_full_access').eq('code', planCode).maybeSingle();
+  if (planError) return sendDbError(res, planError);
+  if (!plan) return bad(res, 'Package not found', 404);
+
+  const override = { added_features: added, removed_features: removed, quota_overrides: quotaOverrides };
+  const access = computeEffectiveAccess(plan, override);
+  if (access.inactive.length) return bad(res, describeDependencyProblem(access.inactive));
+
+  const { error } = await db.rpc('platform_save_tenant_package', {
+    p_tenant: tenantId,
+    p_expected_revision: revision,
+    p_expected_plan: currentPlanCode ?? null,
+    p_plan: planCode,
+    p_added: [...new Set(added)],
+    p_removed: [...new Set(removed)],
+    p_quota_overrides: quotaOverrides,
+    p_actor_id: owner.id,
+    p_actor_email: owner.email,
+  });
+  if (error) return sendDbError(res, error);
+  return res.status(200).json({ access });
+}
+
+export function createPlatformPackagesHandler({ db, getOwner }) {
+  return async function handler(req, res) {
+    if (!['GET', 'POST'].includes(req.method)) return bad(res, 'Method not allowed', 405);
+    if (!db) return bad(res, 'Database not configured', 503);
+    const owner = await getOwner(req);
+    if (!owner) return bad(res, 'Platform owner authentication required', 401);
+    res.setHeader('Cache-Control', 'no-store');
+    try {
+      if (req.method === 'GET') return await listAll(db, res);
+      const body = req.body || {};
+      if (body.action === 'save_package') return await savePackage(db, owner, body, res);
+      if (body.action === 'save_tenant') return await saveTenant(db, owner, body, res);
+      return bad(res, 'Unknown action');
+    } catch (error) {
+      return sendDbError(res, error);
+    }
+  };
+}
+
+export default createPlatformPackagesHandler({ db: supabase, getOwner: getSessionPlatformOwner });

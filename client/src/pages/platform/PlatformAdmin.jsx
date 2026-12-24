@@ -4,7 +4,7 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { useToast } from '@/components/ui/use-toast';
-import { Loader2, LogOut, Shield, Settings, Users, Building2, Sliders, LifeBuoy, DatabaseBackup, FlaskConical, Video } from 'lucide-react';
+import { Loader2, LogOut, Shield, Settings, Users, Building2, Sliders, LifeBuoy, DatabaseBackup, FlaskConical, Video, Package } from 'lucide-react';
 import RoleTemplatesEditor from './RoleTemplatesEditor';
 import TenantManagement from './TenantManagement';
 import TenantProvisioning from './TenantProvisioning';
@@ -14,6 +14,7 @@ import HelpAiPersonaEditor from './HelpAiPersonaEditor';
 import BackupManagement from './BackupManagement';
 import DemoTenants from './DemoTenants';
 import VideoUsageManagement from './VideoUsageManagement';
+import PackageManagement from './PackageManagement';
 
 export default function PlatformAdmin() {
   const navigate = useNavigate();
@@ -96,6 +97,10 @@ export default function PlatformAdmin() {
               <Building2 className="w-4 h-4 mr-2" />
               Tenants
             </TabsTrigger>
+            <TabsTrigger value="packages" data-testid="tab-packages">
+              <Package className="w-4 h-4 mr-2" />
+              Packages
+            </TabsTrigger>
             <TabsTrigger value="roles" data-testid="tab-roles">
               <Users className="w-4 h-4 mr-2" />
               Default Roles
@@ -128,6 +133,10 @@ export default function PlatformAdmin() {
 
           <TabsContent value="tenants">
             <TenantManagement />
+          </TabsContent>
+
+          <TabsContent value="packages">
+            <PackageManagement />
           </TabsContent>
 
           <TabsContent value="roles">

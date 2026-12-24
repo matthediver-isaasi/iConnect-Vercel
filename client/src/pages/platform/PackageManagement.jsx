@@ -1,0 +1,403 @@
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { Alert, AlertDescription } from '@/components/ui/alert';
+import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Checkbox } from '@/components/ui/checkbox';
+import {
+  Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle,
+} from '@/components/ui/dialog';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { Textarea } from '@/components/ui/textarea';
+import { useToast } from '@/components/ui/use-toast';
+import { Loader2 } from 'lucide-react';
+import {
+  LIMIT_KEYS, SELECTABLE_FEATURES, computeEffectiveAccess, describeDependencyProblem,
+  diffAccess, featureName, unmetDependencies, withDependencies,
+} from '@shared/packageAccess.js';
+
+const selectClass = 'h-9 rounded-md border border-input bg-background px-2 text-sm';
+const limitText = (value) => (value === null || value === undefined ? 'Unlimited' : Number(value).toLocaleString());
+const toInput = (value) => (value === null || value === undefined ? '' : String(value));
+const fromInput = (value) => (value.trim() === '' ? null : Number(value));
+
+function ChangeList({ diff }) {
+  if (!diff.gained.length && !diff.lost.length && !diff.limitChanges.length) {
+    return <span className="text-muted-foreground">No change to what they have</span>;
+  }
+  return (
+    <ul className="space-y-1">
+      {diff.gained.length > 0 && <li><strong>Gains:</strong> {diff.gained.map(featureName).join(', ')}</li>}
+      {diff.lost.length > 0 && <li className="text-destructive"><strong>Loses:</strong> {diff.lost.map(featureName).join(', ')}</li>}
+      {diff.limitChanges.map((change) => (
+        <li key={change.key}>{change.label}: {limitText(change.from)} → {limitText(change.to)}</li>
+      ))}
+    </ul>
+  );
+}
+
+function PackageEditor({ plan, tenants, onSave, saving }) {
+  const [draft, setDraft] = useState(null);
+  const [confirming, setConfirming] = useState(false);
+
+  useEffect(() => {
+    setDraft({
+      name: plan.name,
+      description: plan.description || '',
+      features: plan.features || [],
+      limits: Object.fromEntries(LIMIT_KEYS.map(({ key }) => [key, toInput(plan.quotas?.[key])])),
+    });
+    setConfirming(false);
+  }, [plan]);
+
+  if (!draft) return null;
+  const locked = plan.is_full_access;
+  const onPlan = tenants.filter((t) => t.plan_code === plan.code);
+  const quotas = Object.fromEntries(LIMIT_KEYS.map(({ key }) => [key, fromInput(draft.limits[key])]));
+  const next = { ...plan, features: draft.features, quotas: { ...plan.quotas, ...quotas } };
+  const badLimit = Object.values(quotas).some((v) => v !== null && !(Number.isSafeInteger(v) && v >= 0));
+  const unmet = unmetDependencies(draft.features);
+
+  const toggle = (key, checked) => {
+    const features = checked
+      ? withDependencies([...draft.features, key])
+      : draft.features.filter((item) => item !== key);
+    setDraft({ ...draft, features });
+  };
+
+  return (
+    <div className="space-y-4">
+      <div className="grid gap-3 md:grid-cols-2">
+        <div className="space-y-1">
+          <Label htmlFor="package-name">Name</Label>
+          <Input id="package-name" data-testid="input-package-name" maxLength={60} value={draft.name}
+            onChange={(e) => setDraft({ ...draft, name: e.target.value })} />
+        </div>
+        <div className="space-y-1">
+          <Label htmlFor="package-description">Description</Label>
+          <Textarea id="package-description" rows={2} maxLength={1000} value={draft.description}
+            onChange={(e) => setDraft({ ...draft, description: e.target.value })} />
+        </div>
+      </div>
+
+      {locked ? (
+        <Alert><AlertDescription>Full access: every feature, no limits. It can be renamed but not narrowed, and it is not offered to new customers.</AlertDescription></Alert>
+      ) : (
+        <>
+          <fieldset className="space-y-2">
+            <legend className="font-medium">Features <span className="text-muted-foreground font-normal">({draft.features.length} of {SELECTABLE_FEATURES.length}, plus what every level includes)</span></legend>
+            <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+              {SELECTABLE_FEATURES.map((feature) => {
+                const needs = feature.requires.map(featureName).join(', ');
+                return (
+                  <label key={feature.key} className="flex items-start gap-2 text-sm">
+                    <Checkbox data-testid={`checkbox-feature-${feature.key}`}
+                      checked={draft.features.includes(feature.key)}
+                      onCheckedChange={(checked) => toggle(feature.key, checked === true)} />
+                    <span>{feature.number}. {feature.name}
+                      {needs && <span className="block text-xs text-muted-foreground">Needs {needs}</span>}
+                    </span>
+                  </label>
+                );
+              })}
+            </div>
+          </fieldset>
+          <fieldset className="space-y-2">
+            <legend className="font-medium">Usage limits <span className="text-muted-foreground font-normal">(blank = unlimited)</span></legend>
+            <div className="grid gap-3 sm:grid-cols-3 lg:grid-cols-5">
+              {LIMIT_KEYS.map(({ key, label, enforced }) => (
+                <div key={key} className="space-y-1">
+                  <Label htmlFor={`limit-${key}`}>{label}</Label>
+                  <Input id={`limit-${key}`} type="number" min="0" step="1" value={draft.limits[key]}
+                    onChange={(e) => setDraft({ ...draft, limits: { ...draft.limits, [key]: e.target.value } })} />
+                  {!enforced && <span className="text-xs text-muted-foreground">Recorded, not yet enforced</span>}
+                </div>
+              ))}
+            </div>
+          </fieldset>
+        </>
+      )}
+
+      {unmet.length > 0 && <p className="text-sm text-destructive">{describeDependencyProblem(unmet)}</p>}
+      <Button data-testid="button-review-package" onClick={() => setConfirming(true)}
+        disabled={saving || badLimit || unmet.length > 0 || !draft.name.trim()}>
+        Review and save
+      </Button>
+
+      <Dialog open={confirming} onOpenChange={setConfirming}>
+        <DialogContent className="max-w-2xl max-h-[80vh] overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle>Save {draft.name}?</DialogTitle>
+            <DialogDescription>
+              {onPlan.length === 0
+                ? 'No tenants are on this package.'
+                : `${onPlan.length} tenant${onPlan.length === 1 ? ' is' : 's are'} on this package.`}
+              {' '}Limits apply straight away. Features are recorded but not yet restricted.
+            </DialogDescription>
+          </DialogHeader>
+          <ul className="space-y-3 text-sm" data-testid="list-affected-tenants">
+            {onPlan.map((tenant) => (
+              <li key={tenant.id} className="rounded-md border p-2">
+                <div className="font-medium">{tenant.name}</div>
+                <ChangeList diff={diffAccess(
+                  computeEffectiveAccess(plan, tenant.override),
+                  computeEffectiveAccess(next, tenant.override),
+                )} />
+              </li>
+            ))}
+          </ul>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setConfirming(false)}>Cancel</Button>
+            <Button data-testid="button-confirm-package" disabled={saving} onClick={() => onSave({
+              action: 'save_package',
+              code: plan.code,
+              revision: plan.revision,
+              name: draft.name,
+              description: draft.description,
+              features: draft.features,
+              quotas: locked ? {} : quotas,
+              tenantIds: onPlan.map((t) => t.id),
+            })}>
+              {saving && <Loader2 className="w-4 h-4 mr-2 animate-spin" />}Save package
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </div>
+  );
+}
+
+function TenantAccessEditor({ tenant, plans, onSave, saving }) {
+  const [draft, setDraft] = useState(null);
+
+  useEffect(() => {
+    const override = tenant.override;
+    setDraft({
+      planCode: tenant.plan_code,
+      added: override?.added_features || [],
+      removed: override?.removed_features || [],
+      // Absent = follow the package; '' = unlimited for this tenant.
+      limits: Object.fromEntries(Object.entries(override?.quota_overrides || {}).map(([k, v]) => [k, toInput(v)])),
+    });
+  }, [tenant]);
+
+  if (!draft) return null;
+  const plan = plans.find((p) => p.code === draft.planCode);
+  const currentPlan = plans.find((p) => p.code === tenant.plan_code);
+  const quotaOverrides = Object.fromEntries(Object.entries(draft.limits).map(([k, v]) => [k, fromInput(v)]));
+  const override = { added_features: draft.added, removed_features: draft.removed, quota_overrides: quotaOverrides };
+  const access = computeEffectiveAccess(plan, override);
+  const badLimit = Object.values(quotaOverrides).some((v) => v !== null && !(Number.isSafeInteger(v) && v >= 0));
+  const inPlan = (key) => plan?.is_full_access || (plan?.features || []).includes(key);
+
+  const choose = (key, choice) => {
+    let added = draft.added.filter((k) => k !== key);
+    let removed = draft.removed.filter((k) => k !== key);
+    if (choice === 'add') added = [...added, key];
+    if (choice === 'remove') removed = [...removed, key];
+    setDraft({ ...draft, added, removed });
+  };
+  const setLimit = (key, value) => {
+    const limits = { ...draft.limits };
+    if (value === undefined) delete limits[key]; else limits[key] = value;
+    setDraft({ ...draft, limits });
+  };
+
+  return (
+    <div className="space-y-4">
+      {tenant.has_paid_subscription && (
+        <Alert><AlertDescription>This tenant has a paid subscription. A change here does not change what they are billed, and Stripe may set their package back.</AlertDescription></Alert>
+      )}
+      <div className="space-y-1">
+        <Label htmlFor="tenant-package">Package</Label>
+        <select id="tenant-package" data-testid="select-tenant-package" className={`${selectClass} block`}
+          value={draft.planCode || ''} onChange={(e) => setDraft({ ...draft, planCode: e.target.value })}>
+          {!plan && <option value={draft.planCode || ''}>Unknown ({draft.planCode})</option>}
+          {plans.map((p) => <option key={p.code} value={p.code}>{p.name}</option>)}
+        </select>
+      </div>
+
+      <fieldset className="space-y-2">
+        <legend className="font-medium">Features for this tenant</legend>
+        <div className="grid gap-2 md:grid-cols-2">
+          {SELECTABLE_FEATURES.map((feature) => {
+            const choice = draft.added.includes(feature.key) ? 'add'
+              : draft.removed.includes(feature.key) ? 'remove' : 'package';
+            const has = access.features.includes(feature.key);
+            return (
+              <div key={feature.key} className="flex items-center justify-between gap-2 text-sm">
+                <span className={has ? '' : 'text-muted-foreground'}>{has ? '✓' : '–'} {feature.name}</span>
+                <select aria-label={`${feature.name} for this tenant`} className={selectClass} value={choice}
+                  data-testid={`select-override-${feature.key}`}
+                  onChange={(e) => choose(feature.key, e.target.value)}>
+                  <option value="package">As package ({inPlan(feature.key) ? 'included' : 'not included'})</option>
+                  <option value="add">Add</option>
+                  <option value="remove">Remove</option>
+                </select>
+              </div>
+            );
+          })}
+        </div>
+      </fieldset>
+
+      <fieldset className="space-y-2">
+        <legend className="font-medium">Limits for this tenant</legend>
+        {LIMIT_KEYS.map(({ key, label, enforced }) => {
+          const custom = key in draft.limits;
+          return (
+            <div key={key} className="flex flex-wrap items-center gap-2 text-sm">
+              <label className="flex items-center gap-2 w-64">
+                <Checkbox checked={custom} onCheckedChange={(checked) => setLimit(key, checked === true ? toInput(plan?.quotas?.[key]) : undefined)} />
+                Custom {label.toLowerCase()}
+              </label>
+              {custom
+                ? <Input aria-label={label} className="w-32" type="number" min="0" step="1" placeholder="Unlimited"
+                    value={draft.limits[key]} onChange={(e) => setLimit(key, e.target.value)} />
+                : <span className="text-muted-foreground">Package: {limitText(access.limits[key])}</span>}
+              {!enforced && <span className="text-xs text-muted-foreground">Recorded, not yet enforced</span>}
+            </div>
+          );
+        })}
+      </fieldset>
+
+      <div className="rounded-md border p-3 text-sm space-y-2" data-testid="panel-effective-access">
+        <div className="font-medium">
+          Resulting access: {access.fullAccess && !draft.removed.length
+            ? 'everything'
+            : `${access.features.length - 1} of ${SELECTABLE_FEATURES.length} features, plus what every level includes`}
+        </div>
+        <ChangeList diff={diffAccess(computeEffectiveAccess(currentPlan, tenant.override), access)} />
+        {access.inactive.length > 0 && <p className="text-destructive">{describeDependencyProblem(access.inactive)}</p>}
+      </div>
+
+      <Button data-testid="button-save-tenant-access" disabled={saving || badLimit || !plan || access.inactive.length > 0}
+        onClick={() => onSave({
+          action: 'save_tenant',
+          tenantId: tenant.id,
+          revision: tenant.override?.revision || 0,
+          currentPlanCode: tenant.plan_code,
+          planCode: draft.planCode,
+          added: draft.added,
+          removed: draft.removed,
+          quotaOverrides,
+        })}>
+        {saving && <Loader2 className="w-4 h-4 mr-2 animate-spin" />}Save tenant
+      </Button>
+    </div>
+  );
+}
+
+function historyText(entry, tenantName, planName) {
+  if (entry.action === 'package_saved') return `Package "${entry.after_state?.name || planName(entry.plan_code)}" saved`;
+  if (entry.action === 'migration_full_access') return `${tenantName(entry.tenant_id)} moved to full access`;
+  return `${tenantName(entry.tenant_id)} access saved (${planName(entry.plan_code)})`;
+}
+
+export default function PackageManagement() {
+  const { toast } = useToast();
+  const [data, setData] = useState(null);
+  const [error, setError] = useState('');
+  const [saving, setSaving] = useState(false);
+  const [planCode, setPlanCode] = useState('');
+  const [tenantId, setTenantId] = useState('');
+
+  const load = useCallback(async () => {
+    try {
+      const response = await fetch('/api/platform/packages', { credentials: 'include' });
+      const json = await response.json();
+      if (!response.ok) throw new Error(json.error || 'Could not load packages');
+      setData(json);
+      setError('');
+      setPlanCode((current) => current || json.plans.find((p) => !p.is_full_access)?.code || json.plans[0]?.code || '');
+    } catch (err) {
+      setError(err.message);
+    }
+  }, []);
+
+  useEffect(() => { load(); }, [load]);
+
+  const save = async (body) => {
+    setSaving(true);
+    try {
+      const response = await fetch('/api/platform/packages', {
+        method: 'POST',
+        credentials: 'include',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+      });
+      const json = await response.json();
+      if (!response.ok) throw new Error(json.error || 'Could not save');
+      toast({ title: 'Saved' });
+      await load();
+    } catch (err) {
+      toast({ title: 'Not saved', description: err.message, variant: 'destructive' });
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const plan = useMemo(() => data?.plans.find((p) => p.code === planCode), [data, planCode]);
+  const tenant = useMemo(() => data?.tenants.find((t) => t.id === tenantId), [data, tenantId]);
+  const tenantName = (id) => data.tenants.find((t) => t.id === id)?.name || 'A deleted tenant';
+  const planName = (code) => data.plans.find((p) => p.code === code)?.name || code;
+
+  if (error) return <Alert variant="destructive"><AlertDescription>{error}</AlertDescription></Alert>;
+  if (!data) return <Loader2 className="w-6 h-6 animate-spin" />;
+
+  return (
+    <div className="space-y-6">
+      <Card>
+        <CardHeader>
+          <CardTitle>Packages</CardTitle>
+          <CardDescription>Choose what each level includes. Changing a package never changes any role's settings.</CardDescription>
+        </CardHeader>
+        <CardContent className="space-y-4">
+          <div className="flex flex-wrap gap-2">
+            {data.plans.map((p) => (
+              <Button key={p.code} size="sm" variant={p.code === planCode ? 'default' : 'outline'}
+                data-testid={`button-package-${p.code}`} onClick={() => setPlanCode(p.code)}>
+                {p.name}
+                <Badge variant="secondary" className="ml-2">{data.tenants.filter((t) => t.plan_code === p.code).length}</Badge>
+              </Button>
+            ))}
+          </div>
+          {plan && <PackageEditor plan={plan} tenants={data.tenants} onSave={save} saving={saving} />}
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle>Tenant access</CardTitle>
+          <CardDescription>Assign a package and add or remove individual features or limits.</CardDescription>
+        </CardHeader>
+        <CardContent className="space-y-4">
+          <div className="space-y-1">
+            <Label htmlFor="tenant-picker">Tenant</Label>
+            <select id="tenant-picker" data-testid="select-tenant" className={`${selectClass} block`}
+              value={tenantId} onChange={(e) => setTenantId(e.target.value)}>
+              <option value="">Choose a tenant</option>
+              {data.tenants.map((t) => <option key={t.id} value={t.id}>{t.name} ({planName(t.plan_code)})</option>)}
+            </select>
+          </div>
+          {tenant && <TenantAccessEditor key={tenant.id} tenant={tenant} plans={data.plans} onSave={save} saving={saving} />}
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader><CardTitle>Recent changes</CardTitle></CardHeader>
+        <CardContent>
+          {data.history.length === 0 ? <p className="text-sm text-muted-foreground">No changes yet.</p> : (
+            <ul className="space-y-1 text-sm">
+              {data.history.map((entry) => (
+                <li key={entry.id}>
+                  {new Date(entry.created_at).toLocaleString()} · {historyText(entry, tenantName, planName)} · {entry.actor_email}
+                </li>
+              ))}
+            </ul>
+          )}
+        </CardContent>
+      </Card>
+    </div>
+  );
+}
