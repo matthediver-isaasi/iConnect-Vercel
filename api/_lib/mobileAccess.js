@@ -1,4 +1,6 @@
 import { supabase } from './database.js';
+import { packageGate } from './packageGate.js';
+import { MOBILE_DESTINATION_FEATURES } from '../../shared/featureCatalogue.js';
 import { getSession } from './session.js';
 import { getTenantContext } from './tenantContext.js';
 import { isResourceExcluded } from './roleVisibility.js';
@@ -196,6 +198,10 @@ export async function loadMobileAccess(req, {
   ]);
 
   const mergedConfig = mergeTenantNavigationConfig(navRow);
+  // Destinations outside the tenant's package are hidden while blocking is on.
+  const inPackage = Object.fromEntries(await Promise.all(Object.entries(MOBILE_DESTINATION_FEATURES)
+    .map(async ([key, feature]) => [key, await packageGate.allows(context.tenantId,
+      key === 'member_groups' ? { any: [feature, 'conference-app'] } : feature, { db })])));
   const navigation = resolveMobileNavigation({
     config: mergedConfig,
     rbac: {
@@ -213,7 +219,7 @@ export async function loadMobileAccess(req, {
       learning: learningAllowed,
       checkin_desk: allowed,
     },
-    readiness: {
+    readiness: Object.fromEntries(Object.entries({
       conference: true,
       member_groups: true,
       announcements: announcementsState.ready === true,
@@ -227,7 +233,7 @@ export async function loadMobileAccess(req, {
       events: true,
       learning: true,
       checkin_desk: configured,
-    },
+    }).map(([key, ready]) => [key, ready && inPackage[key] !== false])),
   });
 
   const checkinDeskEnabled = isMobileDestinationEnabledInConfig(mergedConfig, 'checkin_desk');

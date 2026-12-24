@@ -36,12 +36,13 @@
  * membership-only getTenantIdFromSession).
  */
 
+import { packageGated } from '../_lib/packageGate.js';
 import { supabase } from '../_lib/database.js';
 import { getTenantContext, hasAdminAccess } from '../_lib/tenantContext.js';
 import { runScheduledWorkflow, getChangeBasedConditionOperators } from '../_lib/workflows.js';
 import { getPublicBaseUrl } from '../_lib/publicBaseUrl.js';
 
-export default async function handler(req, res) {
+async function handler(req, res) {
   if (req.method === 'OPTIONS') {
     return res.status(200).end();
   }
@@ -129,3 +130,5 @@ export default async function handler(req, res) {
     return res.status(500).json({ error: error.message });
   }
 }
+
+export default packageGated(handler);

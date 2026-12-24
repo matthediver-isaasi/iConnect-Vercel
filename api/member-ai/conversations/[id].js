@@ -9,6 +9,7 @@
 // method before any message read/write, so a member can never touch another
 // member's (or another tenant's) conversation.
 
+import { packageGated } from '../../_lib/packageGate.js';
 import { supabase } from '../../_lib/database.js';
 import {
   resolveMemberScope,
@@ -17,7 +18,7 @@ import {
   MAX_MESSAGES,
 } from '../../_lib/memberAiHistory.js';
 
-export default async function handler(req, res) {
+async function handler(req, res) {
   if (!supabase) {
     return res.status(503).json({ error: 'Database not configured' });
   }
@@ -140,3 +141,5 @@ export default async function handler(req, res) {
       .json({ error: 'Something went wrong with chat history.' });
   }
 }
+
+export default packageGated(handler);

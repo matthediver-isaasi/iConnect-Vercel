@@ -1,8 +1,9 @@
+import { packageGated } from '../../_lib/packageGate.js';
 import { supabase } from '../../_lib/database.js';
 import { getZoomAccessTokenForTenant } from '../../_lib/zoomClient.js';
 import { getTenantContext } from '../../_lib/tenantContext.js';
 
-export default async function handler(req, res) {
+async function handler(req, res) {
   res.setHeader('Access-Control-Allow-Origin', '*');
   res.setHeader('Access-Control-Allow-Methods', 'POST, OPTIONS');
   res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
@@ -110,3 +111,5 @@ export default async function handler(req, res) {
     return res.status(500).json({ error: error.message || 'Failed to sync session' });
   }
 }
+
+export default packageGated(handler);

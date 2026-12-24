@@ -14,6 +14,7 @@
 //     resume cursor (already-stored images are never regenerated).
 // Any failure leaves the page and any existing composition untouched.
 
+import { packageGated } from '../_lib/packageGate.js';
 import OpenAI from 'openai';
 import { supabase } from '../_lib/database.js';
 import { getTenantContext } from '../_lib/tenantContext.js';
@@ -268,7 +269,7 @@ async function updateJob(jobId, tenantId, patch) {
 // function limit even at 60s (see task #2866 / serverless time-budget rule).
 const ASSETS_CHUNK_BUDGET_MS = 35 * 1000;
 
-export default async function handler(req, res) {
+async function handler(req, res) {
   const invocationStart = Date.now();
   if (!supabase) return res.status(503).json({ error: 'Database not configured' });
   if (req.method !== 'POST') {
@@ -831,3 +832,5 @@ export default async function handler(req, res) {
     return fail(err);
   }
 }
+
+export default packageGated(handler);

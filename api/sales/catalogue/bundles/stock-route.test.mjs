@@ -8,12 +8,13 @@ test('deployed stock entry delegates to the protected catalogue handler', async 
   assert.match(source, /import \{ createSalesCatalogueHandler \} from '\.\.\/\.\.\/\[\.\.\.path\]\.js'/);
   let forwarded;
   const context = vm.createContext({
+    packageGated: (handler) => handler,
     createSalesCatalogueHandler: () => (req, res) => {
       forwarded = { req, res };
       return 'handled';
     },
   });
-  vm.runInContext(source.replace(/^import .*;\n/m, '').replace('export default', 'globalThis.route ='), context);
+  vm.runInContext(source.replace(/^import .*;\n/gm, '').replace('export default', 'globalThis.route ='), context);
   for (const remaining of [1, 0, null]) {
     const req = {
       method: 'PATCH',

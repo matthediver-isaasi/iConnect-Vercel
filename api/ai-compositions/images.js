@@ -13,6 +13,7 @@
 // replace_asset patch — the LLM is never involved here. Editors only;
 // 404 (not 403) so composition existence never leaks.
 
+import { packageGated } from '../_lib/packageGate.js';
 import OpenAI from 'openai';
 import { supabase } from '../_lib/database.js';
 import { getTenantContext } from '../_lib/tenantContext.js';
@@ -122,7 +123,7 @@ async function saveVersion({ comp, version, tenantId, memberId, doc, summary }) 
   return inserted.id;
 }
 
-export default async function handler(req, res) {
+async function handler(req, res) {
   if (!supabase) return res.status(503).json({ error: 'Database not configured' });
   if (req.method !== 'POST') {
     res.setHeader('Allow', 'POST');
@@ -335,3 +336,5 @@ export default async function handler(req, res) {
     });
   }
 }
+
+export default packageGated(handler);

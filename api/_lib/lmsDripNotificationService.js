@@ -12,6 +12,7 @@
  *   duplicate unlock emails.
  */
 
+import { packageGate } from './packageGate.js';
 import {
   isAmbiguousDeliveryFailure,
   sendEmail as defaultSendEmail,
@@ -115,7 +116,12 @@ export async function processLmsDripNotifications(
   const settingsByTenant = new Map((settingsRows || []).map((s) => [s.tenant_id, s]));
 
   // Filter to courses opted in to drip notifications
+  const unavailable = new Set();
+  for (const tenantId of tenantIds) {
+    if (!(await packageGate.allows(tenantId, 'learning-cpd', { db }))) unavailable.add(tenantId);
+  }
   const optedInCourses = courses.filter((course) => {
+    if (unavailable.has(course.tenant_id)) return false;
     const tenantDefaults = settingsByTenant.get(course.tenant_id) || {};
     const rules = normalizeCompletionRules(course.completion_rules, course, tenantDefaults);
     return rules.drip_notifications_enabled === true;

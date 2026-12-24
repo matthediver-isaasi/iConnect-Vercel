@@ -1,4 +1,5 @@
 import { supabase as rawSupabase } from './database.js';
+import { packageGate } from './packageGate.js';
 import { validateAudienceOrganizationGroups, matchOrganizationGroupMembers } from './audienceOrganizationGroups.js';
 import { buildOptionValueOrConditions } from './prefValueOptionFilter.js';
 import { campaignLifecycle, archivedCampaignConflict, campaignLifecycleError } from './campaignLifecycle.js';
@@ -3175,6 +3176,8 @@ export async function processScheduledCampaigns(options = {}) {
         // Leave a preparation margin; recipient resolution/insert is not
         // safely interruptible once this campaign claims 'preparing'.
         if (deadline - Date.now() < 10_000) break;
+        // Left scheduled while the tenant's package does not include campaigns.
+        if (!(await packageGate.allows(campaign.tenant_id, { any: ['email-campaigns', 'member-groups'] }, { db: supabase }))) continue;
         console.log(`[Campaign Service] Processing scheduled campaign: ${campaign.id} (${campaign.name})`);
         const result = await sendCampaign(campaign.id, campaign.tenant_id, null, {
           expectedStatus: 'scheduled',

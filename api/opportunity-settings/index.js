@@ -1,3 +1,4 @@
+import { packageGated } from '../_lib/packageGate.js';
 import { supabase } from '../_lib/database.js';
 import { getTenantContext, hasAdminAccess } from '../_lib/tenantContext.js';
 import { requireSalesContext } from '../_lib/salesAccess.js';
@@ -129,4 +130,6 @@ export function createOpportunitySettingsHandler(dependencies = {}) {
   };
 }
 
-export default createOpportunitySettingsHandler();
+const packageHandler = createOpportunitySettingsHandler();
+
+export default packageGated(packageHandler);

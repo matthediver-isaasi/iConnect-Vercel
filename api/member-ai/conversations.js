@@ -10,6 +10,7 @@
 // for how context is resolved (mirrors api/member-ai/ask.js) and why
 // authenticated non-member users get 403 'not_member'.
 
+import { packageGated } from '../_lib/packageGate.js';
 import { supabase } from '../_lib/database.js';
 import {
   resolveMemberScope,
@@ -20,7 +21,7 @@ import {
 
 const LIST_LIMIT = 50;
 
-export default async function handler(req, res) {
+async function handler(req, res) {
   if (!supabase) {
     return res.status(503).json({ error: 'Database not configured' });
   }
@@ -99,3 +100,5 @@ export default async function handler(req, res) {
       .json({ error: 'Something went wrong with chat history.' });
   }
 }
+
+export default packageGated(handler);

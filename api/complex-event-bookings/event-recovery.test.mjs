@@ -4,7 +4,7 @@ import { readFile } from 'node:fs/promises';
 
 test('member complex API preserves safe recovery/linkage fields but strips provider diagnostics', async () => {
   let source = await readFile(new URL('./index.js', import.meta.url), 'utf8');
-  source = source.replace(/^import .*;\r?$/gm, '').replace('export default async function handler', 'async function handler');
+  source = source.replace(/^import .*;\r?$/gm, '').replace('export default async function handler', 'async function handler').replace(/^export default packageGated\(\w+\);$/m, '');
   const booking = {
     id: 'booking', tenant_id: 'tenant', member_id: 'member', event_id: 'event',
     accounting_provider: 'xero', accounting_invoice_id: 'generic', xero_invoice_id: 'legacy',

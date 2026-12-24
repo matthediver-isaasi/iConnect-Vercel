@@ -1,3 +1,4 @@
+import { packageGated } from '../_lib/packageGate.js';
 import { supabase } from '../_lib/database.js';
 import { getTenantContext } from '../_lib/tenantContext.js';
 import { authorizeFormSubmissionDelete } from '../_lib/formSubmissionDeleteAccess.js';
@@ -26,7 +27,7 @@ async function forwardingOrganization(db, tenantId) {
   return result.data[0].id;
 }
 
-export default async function handler(req, res, overrides = {}) {
+async function handler(req, res, overrides = {}) {
   const deps = { db: supabase, getTenantContext, authorize: authorizeFormSubmissionDelete,
     sendEmail, project: projectFormAlertCapability, ...overrides };
   res.setHeader('Cache-Control', 'private, no-store');
@@ -163,3 +164,5 @@ async function singleTenant(db,tenantId) {
   if (!r.data) throw problem('Tenant unavailable',404);
   return r.data;
 }
+
+export default packageGated(handler);

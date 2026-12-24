@@ -1,3 +1,4 @@
+import { packageGated } from '../../_lib/packageGate.js';
 import { supabase } from '../../_lib/database.js';
 import { getTenantContext } from '../../_lib/tenantContext.js';
 import { requireSalesContext, SalesHttpError } from '../../_lib/salesAccess.js';
@@ -31,4 +32,6 @@ export function createCatalogueTaxOptionsHandler(dependencies = {}) {
     }
   };
 }
-export default createCatalogueTaxOptionsHandler();
+const packageHandler = createCatalogueTaxOptionsHandler();
+
+export default packageGated(packageHandler);

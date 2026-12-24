@@ -8,10 +8,11 @@
  * The endpoint NEVER touches is_guest / guest_expires_at / n / n_at on the
  * provisioned member — those belong to the separate org-guest-access feature.
  */
+import { packageGated } from '../_lib/packageGate.js';
 import { supabase } from '../_lib/database.js';
 import { getTenantContext, hasAdminAccess } from '../_lib/tenantContext.js';
 
-export default async function handler(req, res) {
+async function handler(req, res) {
   if (req.method !== 'POST' && req.method !== 'PATCH') {
     return res.status(405).json({ error: 'Method not allowed' });
   }
@@ -270,3 +271,5 @@ async function handleUpdate(req, res, tenantId) {
 
   return res.json(updatedGuest);
 }
+
+export default packageGated(handler);

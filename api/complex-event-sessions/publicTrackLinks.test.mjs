@@ -7,7 +7,7 @@ import { buildSessionTrackLinks, sessionsCoveredByAnyTicket } from '../../shared
 
 const source = readFileSync(new URL('./public.js', import.meta.url), 'utf8')
   .replace(/import[\s\S]*?from\s+['"][^'"]+['"];?/g, '')
-  .replace('export default async function handler', 'return async function handler');
+  .replace('export default async function handler', 'return async function handler').replace(/^export default packageGated\((\w+)\);$/m, 'return $1;');
 
 const MR1 = 'mr1', MR2 = 'mr2', DUP = 'mr1-annex';
 const tables = {

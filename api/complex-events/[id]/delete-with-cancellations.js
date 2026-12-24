@@ -2,12 +2,13 @@
 // but operates on the complex_event table + complex_event_booking pipeline.
 // See api/_lib/eventDeletion.js for full behaviour notes (task-700).
 
+import { packageGated } from '../../_lib/packageGate.js';
 import { supabase } from '../../_lib/database.js';
 import { getTenantContext, hasAdminAccess, hasFeatureAccess } from '../../_lib/tenantContext.js';
 import { deleteEventWithCancellations } from '../../_lib/eventDeletion.js';
 import { authorizeGroupAdminEventDelete } from '../../_lib/groupAdminEventWrite.js';
 
-export default async function handler(req, res) {
+async function handler(req, res) {
   res.setHeader('Access-Control-Allow-Credentials', 'true');
   res.setHeader('Access-Control-Allow-Origin', req.headers.origin || '*');
   res.setHeader('Access-Control-Allow-Methods', 'POST, OPTIONS');
@@ -59,3 +60,5 @@ export default async function handler(req, res) {
   if (result.status === 'deleted') return res.json(result);
   return res.status(result.httpStatus || 409).json(result);
 }
+
+export default packageGated(handler);

@@ -1,3 +1,4 @@
+import { packageGated } from '../_lib/packageGate.js';
 import { getTenantContext, hasFeatureAccess } from '../_lib/tenantContext.js';
 import { organizationDisplayName } from '../../shared/organizationDisplayName.js';
 import { directoryEligibleIds, revalidateDirectoryInclusion } from '../_lib/directoryExpression.js';
@@ -15,7 +16,7 @@ import {
 } from '../_lib/directoryConfig.js';
 import { resolveDepartmentMemberIds, enrichMembersWithDepartments, listDepartmentOptions, MemberDepartmentError } from '../_lib/memberDepartments.js';
 
-export default async function handler(req, res, dependencies = {}) {
+async function handler(req, res, dependencies = {}) {
   const supabase = dependencies.supabase || defaultDb;
   res.setHeader('Cache-Control', 'private, no-store, max-age=0');
   if (req.method !== 'GET') {
@@ -510,3 +511,5 @@ function toBoolCanonical(v) {
   if (BOOL_FALSE.has(s)) return 'false';
   return null;
 }
+
+export default packageGated(handler);

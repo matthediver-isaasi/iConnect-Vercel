@@ -1,3 +1,6 @@
+import { packageGated } from '../../_lib/packageGate.js';
 import { createCustomObjectRouteHandler } from '../../_lib/customObjectRoute.js';
 
-export default createCustomObjectRouteHandler('resource');
+const packageHandler = createCustomObjectRouteHandler('resource');
+
+export default packageGated(packageHandler);

@@ -1,7 +1,8 @@
+import { packageGated } from '../_lib/packageGate.js';
 import { getSessionTenantUser } from '../_lib/session.js';
 import { getXeroCredentials } from '../_lib/xeroCredentials.js';
 
-export default async function handler(req, res) {
+async function handler(req, res) {
   res.setHeader('Access-Control-Allow-Credentials', 'true');
   res.setHeader('Access-Control-Allow-Origin', req.headers.origin || '*');
   res.setHeader('Access-Control-Allow-Methods', 'POST, OPTIONS');
@@ -67,3 +68,5 @@ export default async function handler(req, res) {
     res.status(500).json({ error: error.message || 'Failed to generate auth URL' });
   }
 }
+
+export default packageGated(handler);

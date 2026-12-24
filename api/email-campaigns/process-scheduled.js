@@ -1,7 +1,8 @@
+import { packageGated } from '../_lib/packageGate.js';
 import { processScheduledCampaigns } from '../_lib/campaignService.js';
 import { createHeartbeatReporter, HEARTBEAT_ENV_VARS } from '../_lib/heartbeat.js';
 
-export default async function handler(req, res) {
+async function handler(req, res) {
   // vercel.json sets maxDuration=300s; stop starting new sends at 240s so
   // in-flight Mailgun calls and DB status writes finish cleanly with 60s margin.
   const deadline = Date.now() + 240_000;
@@ -33,3 +34,5 @@ export default async function handler(req, res) {
     return res.status(500).json({ error: error.message });
   }
 }
+
+export default packageGated(handler);

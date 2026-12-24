@@ -1,3 +1,4 @@
+import { packageGated } from '../_lib/packageGate.js';
 import { supabase } from '../_lib/database.js';
 import {
   getCallerProjectsAccess,
@@ -12,7 +13,7 @@ import {
  * 'owner', seeds default labels, then runs the sync helper so all qualifying
  * members are added as 'member'.
  */
-export default async function handler(req, res) {
+async function handler(req, res) {
   if (req.method !== 'POST') {
     return res.status(405).json({ error: 'Method not allowed' });
   }
@@ -90,3 +91,5 @@ export default async function handler(req, res) {
 
   return res.status(201).json({ board: { ...board, user_role: 'owner' } });
 }
+
+export default packageGated(handler);

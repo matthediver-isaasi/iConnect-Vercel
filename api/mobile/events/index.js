@@ -1,3 +1,4 @@
+import { packageGated } from '../../_lib/packageGate.js';
 import { supabase } from '../../_lib/database.js';
 import {
   MOBILE_EVENTS_ERROR_CODES,
@@ -12,7 +13,7 @@ import {
   getMobileEventDetail,
 } from '../../_lib/mobileEventsService.js';
 
-export default async function handler(req, res, deps = {}) {
+async function handler(req, res, deps = {}) {
   mobileEventsHeaders(res);
 
   if (req.method !== 'GET') {
@@ -47,3 +48,5 @@ export default async function handler(req, res, deps = {}) {
     return sendMobileEventsError(res, error);
   }
 }
+
+export default packageGated(handler);

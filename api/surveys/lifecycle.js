@@ -1,7 +1,8 @@
+import { packageGated } from '../_lib/packageGate.js';
 import { supabase } from '../_lib/database.js';
 import { getTenantContext, hasAdminAccess } from '../_lib/tenantContext.js';
 
-export default async function handler(req, res) {
+async function handler(req, res) {
   if (!['GET', 'POST'].includes(req.method)) return res.status(405).json({ error: 'Method not allowed' });
   const ctx = await getTenantContext(req);
   if (!ctx.isAuthenticated || !ctx.tenantId) return res.status(401).json({ error: 'Authentication required' });
@@ -28,3 +29,5 @@ export default async function handler(req, res) {
   }
   return res.status(200).json(data);
 }
+
+export default packageGated(handler);

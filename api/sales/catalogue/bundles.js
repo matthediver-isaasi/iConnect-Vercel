@@ -1,4 +1,7 @@
+import { packageGated } from '../../_lib/packageGate.js';
 import { createSalesCatalogueHandler } from './[...path].js';
 
 const handler = createSalesCatalogueHandler();
-export default (req, res) => ((req.query = { ...req.query, path: ['bundles'] }), handler(req, res));
+const packageHandler = (req, res) => ((req.query = { ...req.query, path: ['bundles'] }), handler(req, res));
+
+export default packageGated(packageHandler);

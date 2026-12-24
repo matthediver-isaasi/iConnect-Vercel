@@ -1,3 +1,4 @@
+import { packageGated } from '../../_lib/packageGate.js';
 import { createClient } from '@supabase/supabase-js';
 import { Document, Packer } from 'docx';
 import {
@@ -586,7 +587,7 @@ async function runPackagingPhase(jobId, job, origin) {
 
 // --- Handler -------------------------------------------------------------
 
-export default async function handler(req, res) {
+async function handler(req, res) {
   if (req.method !== 'POST') return res.status(405).json({ error: 'Method not allowed' });
   if (!supabase) return res.status(503).json({ error: 'Database not configured' });
 
@@ -677,3 +678,5 @@ export const config = {
   },
   maxDuration: 300,
 };
+
+export default packageGated(handler);

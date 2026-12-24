@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import { loadEventTimezones, selectWithTicketDays } from '../_lib/complexTicketScope.js';
 import { ticketCoversSession } from '../../shared/complexTicketSessionScope.js';
 const source = readFileSync(new URL('./[id]/change-zoom.js',import.meta.url),'utf8')
-  .replace(/import[\s\S]*?from\s+['"][^'"]+['"];?/g,'').replace('export default async function handler','return async function handler');
+  .replace(/import[\s\S]*?from\s+['"][^'"]+['"];?/g,'').replace('export default async function handler','return async function handler').replace(/^export default packageGated\((\w+)\);$/m, 'return $1;');
 async function run({same=true,afterBookingId=null,registerNew=true,cancelOld=true,resendConfirmations=false}={}) {
   const writes=[];let cancelled=0,registered=0;
   const rows=Array.from({length:51},(_,i)=>({id:String(i).padStart(3,'0'),attendee_email:`test${i}@example.invalid`}));

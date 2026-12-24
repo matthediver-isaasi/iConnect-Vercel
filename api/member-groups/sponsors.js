@@ -1,3 +1,4 @@
+import { packageGated } from '../_lib/packageGate.js';
 import { supabase } from '../_lib/database.js';
 import { getTenantContext, hasAdminAccess } from '../_lib/tenantContext.js';
 import { loadMemberGroupSponsors } from '../_lib/memberGroupSponsors.js';
@@ -91,4 +92,6 @@ export function createMemberGroupSponsorsHandler({
   };
 }
 
-export default createMemberGroupSponsorsHandler();
+const packageHandler = createMemberGroupSponsorsHandler();
+
+export default packageGated(packageHandler);

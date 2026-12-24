@@ -1,3 +1,4 @@
+import { packageGated } from '../../_lib/packageGate.js';
 import { supabase } from '../../_lib/database.js';
 import { getTenantBaseUrl } from '../../_lib/tenantBaseUrl.js';
 import {
@@ -31,7 +32,7 @@ async function defaultResolveShareBaseUrl(db, req, tenantId) {
   }
 }
 
-export default async function handler(req, res, deps = {}) {
+async function handler(req, res, deps = {}) {
   mobileDirectoriesHeaders(res);
 
   if (req.method !== 'GET') {
@@ -79,3 +80,5 @@ export default async function handler(req, res, deps = {}) {
     return sendMobileDirectoriesError(res, error);
   }
 }
+
+export default packageGated(handler);

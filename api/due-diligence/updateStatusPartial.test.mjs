@@ -59,7 +59,7 @@ function fixture({ sameStage = false, actionError, actionResults = [], updateErr
     fetch: async () => { webhooks++; return { ok: true }; },
     console: { error() {} },
   });
-  vm.runInContext(source.replace(/^import .*;\n/gm, '').replace('export default async function handler', 'async function handler'), context);
+  vm.runInContext(source.replace(/^import .*;\n/gm, '').replace('export default async function handler', 'async function handler').replace(/^export default packageGated\(\w+\);$/m, ''), context);
   return {
     row, filters,
     counts: () => ({ writes, actions, webhooks }),

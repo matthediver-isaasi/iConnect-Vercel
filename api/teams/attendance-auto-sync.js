@@ -1,3 +1,4 @@
+import { packageGated } from '../_lib/packageGate.js';
 import { supabase } from '../_lib/database.js';
 import { syncTeamsAttendanceBinding } from '../_lib/teamsAttendanceService.js';
 
@@ -5,7 +6,7 @@ const AUTO_SYNC_SECRET = process.env.ATTENDANCE_AUTO_SYNC_SECRET
   || process.env.CRON_SECRET
   || process.env.ZOOM_AUTO_SYNC_SECRET;
 
-export default async function handler(req, res) {
+async function handler(req, res) {
   if (req.method !== 'POST' && req.method !== 'GET') {
     return res.status(405).json({ error: 'Method not allowed' });
   }
@@ -54,3 +55,5 @@ export default async function handler(req, res) {
     return res.status(500).json({ error: error.message || 'Teams attendance auto-sync failed' });
   }
 }
+
+export default packageGated(handler);

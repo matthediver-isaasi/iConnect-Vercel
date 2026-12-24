@@ -10,6 +10,7 @@
 // the `site-builder.page-editor` feature (or tenant admins) — same gate
 // used by canvas-versions.
 
+import { packageGated } from '../_lib/packageGate.js';
 import { supabase } from '../_lib/database.js';
 import { getTenantContext, hasFeatureAccess } from '../_lib/tenantContext.js';
 
@@ -91,7 +92,7 @@ function summarizeIssuesByView(issues, viewsAudited, failedViews) {
   return out;
 }
 
-export default async function handler(req, res) {
+async function handler(req, res) {
   if (!supabase) return res.status(503).json({ error: 'Database not configured' });
   const { pageId } = req.query;
   if (!pageId || typeof pageId !== 'string') return res.status(400).json({ error: 'pageId required' });
@@ -201,3 +202,5 @@ export default async function handler(req, res) {
   res.setHeader('Allow', 'GET, POST');
   return res.status(405).json({ error: 'Method not allowed' });
 }
+
+export default packageGated(handler);

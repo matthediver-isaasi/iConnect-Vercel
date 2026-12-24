@@ -1,3 +1,4 @@
+import { packageGated } from '../_lib/packageGate.js';
 import { randomUUID } from 'node:crypto';
 import { supabase } from '../_lib/database.js';
 import { getSessionMember } from '../_lib/session.js';
@@ -6,7 +7,7 @@ import { resolveMemberExclusions, makeFeatureAccessChecker } from '../_lib/membe
 import { executeStageActions } from './_stageActions.js';
 import { getPublicBaseUrl } from '../_lib/publicBaseUrl.js';
 
-export default async function handler(req, res) {
+async function handler(req, res) {
   if (req.method !== 'POST') {
     return res.status(405).json({ error: 'Method not allowed' });
   }
@@ -450,3 +451,4 @@ async function addHistoryLogEntry(submissionId, tenantId, eventType, userEmail, 
   }
 }
 
+export default packageGated(handler);

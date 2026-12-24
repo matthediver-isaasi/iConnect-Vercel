@@ -1,3 +1,4 @@
+import { packageGated } from './_lib/packageGate.js';
 import { renderTenantHtml } from './_lib/renderHtml.js';
 
 function pickAttr(html, regex) {
@@ -38,7 +39,7 @@ function parseMeta(html) {
   return { title, description, image, url, siteName };
 }
 
-export default async function handler(req, res) {
+async function handler(req, res) {
   try {
     const rawPath = typeof req.query?.path === 'string' ? req.query.path : '/';
     let safePath = rawPath || '/';
@@ -70,3 +71,5 @@ export default async function handler(req, res) {
     return res.status(200).json({ title: '', description: '', image: '', url: '', siteName: '' });
   }
 }
+
+export default packageGated(handler);

@@ -1,3 +1,4 @@
+import { packageGate } from '../_lib/packageGate.js';
 import videosIndexHandler from '../_lib/videoRoutes/index.js';
 import uploadUrlHandler from '../_lib/videoRoutes/upload-url.js';
 import videoDetailHandler from '../_lib/videoRoutes/[id].js';
@@ -61,6 +62,9 @@ export default async function handler(req, res) {
   const nextQuery = { ...(req.query || {}) };
   delete nextQuery.__videoPath;
   req.query = { ...nextQuery, ...matched.params };
+
+  const blocked = await packageGate.check(req, ['videos', ...segments].join('/'));
+  if (blocked) return res.status(blocked.status).json(blocked.body);
 
   return matched.handler(req, res);
 }

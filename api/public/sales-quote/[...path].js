@@ -1,3 +1,4 @@
+import { packageGated } from '../../_lib/packageGate.js';
 import { supabase } from '../../_lib/database.js';
 import { hashQuoteToken } from '../../_lib/salesQuoteDelivery.js';
 import { buildBrandedSalesQuotePdf } from '../../_lib/salesQuotePdf.js';
@@ -243,4 +244,6 @@ export function createPublicSalesQuoteHandler(dependencies = {}) {
     }
   };
 }
-export default createPublicSalesQuoteHandler();
+const packageHandler = createPublicSalesQuoteHandler();
+
+export default packageGated(packageHandler);

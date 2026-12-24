@@ -1,3 +1,4 @@
+import { packageGated } from '../_lib/packageGate.js';
 import { getCallerGroupMembershipIds } from '../_lib/memberGroupEventsAccess.js';
 
 /**
@@ -7,7 +8,7 @@ import { getCallerGroupMembershipIds } from '../_lib/memberGroupEventsAccess.js'
  * visibility of group-only events (group_event_public = false). Anonymous /
  * non-member callers get an empty list.
  */
-export default async function handler(req, res) {
+async function handler(req, res) {
   if (req.method !== 'GET') {
     return res.status(405).json({ error: 'Method not allowed' });
   }
@@ -20,3 +21,5 @@ export default async function handler(req, res) {
     return res.json({ success: true, groupIds: [] });
   }
 }
+
+export default packageGated(handler);

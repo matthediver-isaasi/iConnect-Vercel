@@ -204,7 +204,7 @@ test('tenant read failures refuse access, and disabled admin preview is denied',
 test('admin PATCH merges assistant fields, preserves unrelated nested settings and rejects invalid payloads', async () => {
   const source = readFileSync(new URL('../_routes/admin/tenant.js', import.meta.url), 'utf8')
     .replace(/^import .*;$/gm, '')
-    .replace('export default async function handler', 'async function handler');
+    .replace('export default async function handler', 'async function handler').replace(/^export default packageGated\(\w+\);$/m, '');
   const state = {
     settingsByTenant: {
       'tenant-a': {
@@ -318,7 +318,7 @@ test('admin PATCH merges assistant fields, preserves unrelated nested settings a
 test('config requires authenticated tenant context and refuses setting-read failures', async () => {
   const source = readFileSync(new URL('../member-ai/config.js', import.meta.url), 'utf8')
     .replace(/^import .*;$/gm, '')
-    .replace('export default async function handler', 'async function handler');
+    .replace('export default async function handler', 'async function handler').replace(/^export default packageGated\(\w+\);$/m, '');
   const make = (ctx, db, read, tenantUser = null) => new Function('supabase', 'getTenantContext',
     'getSessionTenantUser', 'loadTenantAiAssistantConfig', `${source}\nreturn handler;`)(
       db, async () => ctx, async () => tenantUser, read);
@@ -365,7 +365,7 @@ test('ask and conversation scope stop at disabled tenant for members and admin p
     .replace(/^import [\s\S]*? from .*?;\s*$/gm, '')
     .replace(/^export \{.*?;\s*$/gm, '')
     .replace(/^export (async )?function /gm, '$1function ')
-    .replace('export default async function handler', 'async function handler');
+    .replace('export default async function handler', 'async function handler').replace(/^export default packageGated\(\w+\);$/m, '');
   const deny = async (_tenant, res) => {
     res.status(403).json({ code: 'assistant_disabled' });
     return false;
@@ -396,7 +396,7 @@ test('enabled assistant still respects excluded-member RBAC in ask and history',
     .replace(/^import [\s\S]*? from .*?;\s*$/gm, '')
     .replace(/^export \{.*?;\s*$/gm, '')
     .replace(/^export (async )?function /gm, '$1function ')
-    .replace('export default async function handler', 'async function handler');
+    .replace('export default async function handler', 'async function handler').replace(/^export default packageGated\(\w+\);$/m, '');
   const ctx = async () => ({ isAuthenticated: true, tenantId: 'tenant-a' });
   const member = async () => ({ id: 'member-a', role_id: 'role-a', member_excluded_features: [] });
   const excludes = async () => ['support.member-ai'];
@@ -487,7 +487,7 @@ test('disabling blocks existing history; re-enabling exposes unchanged owned con
   const route = path => {
     const source = readFileSync(new URL(path, import.meta.url), 'utf8')
       .replace(/^import [\s\S]*? from .*?;\s*$/gm, '')
-      .replace('export default async function handler', 'async function handler');
+      .replace('export default async function handler', 'async function handler').replace(/^export default packageGated\(\w+\);$/m, '');
     const history = new Function('supabase', 'revalidateMemberContentCandidates',
       `${historySource}\nreturn redactRevokedHistoryMessages;`)(db, async ({ candidates }) => {
         assert.deepEqual(candidates, [], 'user-only history has no source evidence to revalidate');

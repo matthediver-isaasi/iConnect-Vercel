@@ -13,6 +13,7 @@
 // failure cannot block the rest of the batch.
 
 import { supabase } from '../_lib/database.js';
+import { packageGate } from '../_lib/packageGate.js';
 import { runScheduledWorkflow, isScheduledWorkflowDue } from '../_lib/workflows.js';
 import { createHeartbeatReporter, HEARTBEAT_ENV_VARS } from '../_lib/heartbeat.js';
 
@@ -68,6 +69,7 @@ export default async function handler(req, res) {
     results.workflows_total = workflows?.length || 0;
 
     for (const workflow of workflows || []) {
+      if (!(await packageGate.allows(workflow.tenant_id, 'email-campaigns'))) continue;
       if (!isScheduledWorkflowDue(workflow, now)) continue;
       results.workflows_due++;
 

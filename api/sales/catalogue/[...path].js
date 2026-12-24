@@ -1,3 +1,4 @@
+import { packageGated } from '../../_lib/packageGate.js';
 import { supabase } from '../../_lib/database.js';
 import { listProposalMembershipSchedules } from '../../_lib/proposalMembershipCatalogue.js';
 import { listQuoteEventOptions } from '../../_lib/salesQuoteEventOptions.js';
@@ -122,4 +123,6 @@ export function createSalesCatalogueHandler(dependencies = {}) {
   };
 }
 
-export default createSalesCatalogueHandler();
+const packageHandler = createSalesCatalogueHandler();
+
+export default packageGated(packageHandler);

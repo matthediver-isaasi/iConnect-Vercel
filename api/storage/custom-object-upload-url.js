@@ -1,3 +1,4 @@
+import { packageGated } from '../_lib/packageGate.js';
 import { randomUUID } from 'node:crypto';
 import { supabase } from '../_lib/database.js';
 import { getTenantContext, hasAdminAccess } from '../_lib/tenantContext.js';
@@ -151,4 +152,6 @@ export function createCustomObjectUploadUrlHandler({
   };
 }
 
-export default createCustomObjectUploadUrlHandler({ db: supabase });
+const packageHandler = createCustomObjectUploadUrlHandler({ db: supabase });
+
+export default packageGated(packageHandler);

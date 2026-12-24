@@ -1,3 +1,4 @@
+import { packageGated } from '../_lib/packageGate.js';
 import { supabase } from '../_lib/database.js';
 import { getSessionMember } from '../_lib/session.js';
 import { jobAlertState } from '../_lib/jobAlerts.js';
@@ -37,4 +38,5 @@ export async function handleJobAlerts(req, res, deps = {}) {
     return res.status(503).json({ error: 'Job alert preferences are unavailable. Please try again.' });
   }
 }
-export default handleJobAlerts;
+
+export default packageGated(handleJobAlerts);

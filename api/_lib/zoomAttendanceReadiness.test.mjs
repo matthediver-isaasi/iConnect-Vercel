@@ -184,7 +184,7 @@ test('disabled attendance makes no provider requests or writes', async () => {
 });
 
 const scheduler = fs.readFileSync(new URL('../zoom/attendance-auto-sync.js', import.meta.url), 'utf8')
-  .replace(/^import .*;\n/gm, '').replace('export default ', '');
+  .replace(/^import .*;\n/gm, '').replace('export default ', '').replace(/^packageGated\(\w+\);$/m, '');
 for (const [method, bearer, env, status] of [
   ['GET', 'cron', { CRON_SECRET: 'cron', ZOOM_AUTO_SYNC_SECRET: 'legacy' }, 200],
   ['POST', 'legacy', { CRON_SECRET: 'cron', ZOOM_AUTO_SYNC_SECRET: 'legacy' }, 200],

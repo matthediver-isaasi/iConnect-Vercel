@@ -1,3 +1,4 @@
+import { packageGated } from '../../_lib/packageGate.js';
 import { createClient } from '@supabase/supabase-js';
 import { resolveTenantFromRequest } from '../../_lib/tenantResolver.js';
 
@@ -87,7 +88,7 @@ async function parseMultipartForm(req) {
   });
 }
 
-export default async function handler(req, res) {
+async function handler(req, res) {
   const supabaseUrl = process.env.SUPABASE_URL;
   const supabaseServiceKey = process.env.SUPABASE_SERVICE_KEY;
 
@@ -221,3 +222,5 @@ export default async function handler(req, res) {
 
   return res.status(405).json({ error: 'Method not allowed' });
 }
+
+export default packageGated(handler);

@@ -79,7 +79,7 @@ for (const scope of ['event','session']) {
   const path = scope === 'event' ? '../_routes/events/[id]/change-zoom.js' : '../complex-event-sessions/[id]/change-zoom.js';
   const source = readFileSync(new URL(path,import.meta.url),'utf8')
     .replace(/import[\s\S]*?from\s+['"][^'"]+['"];?/g,'')
-    .replace('export default async function handler','return async function handler');
+    .replace('export default async function handler','return async function handler').replace(/^export default packageGated\((\w+)\);$/m, 'return $1;');
   function fixture(registrationRequired = false) {
     const store = ledger(); let sends = 0, hold;
     const booking = {id:'booking',attendee_email:'test@example.invalid'};

@@ -1,12 +1,13 @@
 // Admin preview endpoint for the safe-delete flow (task-700) — complex variant.
 // See api/events/[id]/delete-preview.js for behaviour.
 
+import { packageGated } from '../../_lib/packageGate.js';
 import { supabase } from '../../_lib/database.js';
 import { getTenantContext, hasAdminAccess } from '../../_lib/tenantContext.js';
 import { previewEventDeletion } from '../../_lib/eventDeletion.js';
 import { authorizeGroupAdminEventDelete } from '../../_lib/groupAdminEventWrite.js';
 
-export default async function handler(req, res) {
+async function handler(req, res) {
   res.setHeader('Access-Control-Allow-Credentials', 'true');
   res.setHeader('Access-Control-Allow-Origin', req.headers.origin || '*');
   res.setHeader('Access-Control-Allow-Methods', 'GET, OPTIONS');
@@ -31,3 +32,5 @@ export default async function handler(req, res) {
   if (!result.found) return res.status(404).json(result);
   return res.json(result);
 }
+
+export default packageGated(handler);

@@ -14,7 +14,7 @@ async function route(file, deps) {
   let source = await readFile(new URL(file, import.meta.url), 'utf8');
   source = source.replace(/^import[\s\S]*?;\n/gm, '');
   const names = Object.keys(deps);
-  return new Function(...names, source.replace('export default async function handler', 'return async function handler'))(...Object.values(deps));
+  return new Function(...names, source.replace('export default async function handler', 'return async function handler').replace(/^export default packageGated\((\w+)\);$/m, 'return $1;'))(...Object.values(deps));
 }
 const admin = { tenantId: 'tenant-a', isAuthenticated: true, tenantUserId: 'admin' };
 function response() {

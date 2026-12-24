@@ -5,6 +5,7 @@
 // day-grouped session schedule for complex events — with clearly-labelled
 // sample attendee/booking values. Render-only: no send, no token generation.
 
+import { packageGated } from '../../_lib/packageGate.js';
 import { supabase } from '../../_lib/database.js';
 import { getTenantContext, hasAdminAccess } from '../../_lib/tenantContext.js';
 import { renderEventEmailPreview } from '../../_lib/eventConfirmationEmail.js';
@@ -13,7 +14,7 @@ import { renderFollowUp } from '../../_lib/eventFollowUpRendering.js';
 import { validateFollowUpConfig } from '../../_lib/eventFollowUpTargets.js';
 import { listPreviewAttendees, loadPreviewBooking } from '../../_lib/eventEmailPreviewAttendees.js';
 
-export default async function handler(req, res) {
+async function handler(req, res) {
   res.setHeader('Cache-Control', 'private, no-store');
   res.setHeader('Referrer-Policy', 'no-referrer');
   res.setHeader('Access-Control-Allow-Credentials', 'true');
@@ -104,3 +105,5 @@ export default async function handler(req, res) {
     return res.status(500).json({ error: 'Failed to render preview' });
   }
 }
+
+export default packageGated(handler);

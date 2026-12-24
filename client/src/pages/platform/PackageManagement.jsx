@@ -133,7 +133,7 @@ function PackageEditor({ plan, tenants, onSave, saving }) {
               {onPlan.length === 0
                 ? 'No tenants are on this package.'
                 : `${onPlan.length} tenant${onPlan.length === 1 ? ' is' : 's are'} on this package.`}
-              {' '}Limits apply straight away. Features are recorded but not yet restricted.
+              {' '}Limits apply straight away. Features are restricted only while package blocking is on.
             </DialogDescription>
           </DialogHeader>
           <ul className="space-y-3 text-sm" data-testid="list-affected-tenants">
@@ -380,7 +380,53 @@ function TenantLoss({ tenant, plan, usage }) {
   );
 }
 
+function EnforcementSwitch({ enforcement, onSave, saving }) {
+  const [confirming, setConfirming] = useState(false);
+  const { installed, enabled } = enforcement || {};
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle className="flex items-center gap-2">
+          Package blocking
+          <Badge variant={enabled ? 'destructive' : 'secondary'} data-testid="badge-enforcement">{enabled ? 'On' : 'Off'}</Badge>
+        </CardTitle>
+        <CardDescription>
+          {enabled
+            ? 'Organisations cannot use features outside their package.'
+            : 'Nothing is blocked. Run the report below before turning this on.'}
+          {!installed && ' The switch is unavailable until its database update is installed.'}
+        </CardDescription>
+      </CardHeader>
+      <CardContent>
+        <Button data-testid="button-enforcement" variant={enabled ? 'default' : 'destructive'}
+          disabled={!installed || saving} onClick={() => setConfirming(true)}>
+          Turn blocking {enabled ? 'off' : 'on'}
+        </Button>
+        <Dialog open={confirming} onOpenChange={setConfirming}>
+          <DialogContent>
+            <DialogHeader>
+              <DialogTitle>Turn package blocking {enabled ? 'off' : 'on'}?</DialogTitle>
+              <DialogDescription>
+                This applies to every organisation and takes effect within a minute.
+                {!enabled && ' Anyone not on full access loses the features outside their package.'}
+              </DialogDescription>
+            </DialogHeader>
+            <DialogFooter>
+              <Button variant="outline" onClick={() => setConfirming(false)}>Cancel</Button>
+              <Button data-testid="button-confirm-enforcement" disabled={saving}
+                onClick={async () => { await onSave({ action: 'set_enforcement', enabled: !enabled }); setConfirming(false); }}>
+                Turn {enabled ? 'off' : 'on'}
+              </Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
+      </CardContent>
+    </Card>
+  );
+}
+
 function historyText(entry, tenantName, planName) {
+  if (entry.action === 'enforcement_changed') return `Package blocking turned ${entry.after_state?.enabled ? 'on' : 'off'}`;
   if (entry.action === 'package_saved') return `Package "${entry.after_state?.name || planName(entry.plan_code)}" saved`;
   if (entry.action === 'migration_full_access') return `${tenantName(entry.tenant_id)} moved to full access`;
   return `${tenantName(entry.tenant_id)} access saved (${planName(entry.plan_code)})`;
@@ -439,6 +485,8 @@ export default function PackageManagement() {
 
   return (
     <div className="space-y-6">
+      <EnforcementSwitch enforcement={data.enforcement} onSave={save} saving={saving} />
+
       <Card>
         <CardHeader>
           <CardTitle>Packages</CardTitle>

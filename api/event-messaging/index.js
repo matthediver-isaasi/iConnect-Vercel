@@ -1,4 +1,7 @@
+import { packageGated } from '../_lib/packageGate.js';
 import { supabase } from '../_lib/database.js';
 import { createEventMessagingHandler } from '../_lib/eventMessagingApi.js';
 
-export default createEventMessagingHandler({ db: supabase });
+const packageHandler = createEventMessagingHandler({ db: supabase });
+
+export default packageGated(packageHandler);

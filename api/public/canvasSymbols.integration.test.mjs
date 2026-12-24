@@ -28,7 +28,7 @@ const sources = Object.fromEntries(await Promise.all(
   Object.entries(paths).map(async ([key, path]) => [
     key,
     (await readFile(new URL(path, import.meta.url), 'utf8'))
-      .replace(/^import\b[\s\S]*?;\r?$/gm, '')
+      .replace(/^import\b[\s\S]*?;\r?$/gm, '').replace(/^export default packageGated\(\w+\);$/m, '')
       .replace(/^export (?:default )?/gm, ''),
   ])
 ));

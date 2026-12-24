@@ -1,3 +1,4 @@
+import { packageGated } from '../../_lib/packageGate.js';
 import { supabase } from '../../_lib/database.js';
 import {
   MOBILE_LEARNING_ERROR_CODES,
@@ -45,7 +46,7 @@ const POST_ACTIONS = new Set([
   'submit-assessment',
 ]);
 
-export default async function handler(req, res, deps = {}) {
+async function handler(req, res, deps = {}) {
   mobileLearningHeaders(res);
 
   try {
@@ -137,3 +138,5 @@ export default async function handler(req, res, deps = {}) {
     return sendMobileLearningError(res, error);
   }
 }
+
+export default packageGated(handler);

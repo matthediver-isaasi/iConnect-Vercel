@@ -1,3 +1,4 @@
+import { packageGated } from '../../_lib/packageGate.js';
 import { supabase } from '../../_lib/database.js';
 import { getTenantBaseUrl } from '../../_lib/tenantBaseUrl.js';
 import {
@@ -12,7 +13,7 @@ import {
   getMobileJobDetail,
 } from '../../_lib/mobileJobBoardService.js';
 
-export default async function handler(req, res, deps = {}) {
+async function handler(req, res, deps = {}) {
   mobileJobBoardHeaders(res);
 
   if (req.method !== 'GET') {
@@ -62,3 +63,5 @@ export default async function handler(req, res, deps = {}) {
     return sendMobileJobBoardError(res, error);
   }
 }
+
+export default packageGated(handler);

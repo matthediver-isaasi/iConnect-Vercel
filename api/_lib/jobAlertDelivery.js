@@ -1,3 +1,4 @@
+import { packageGate } from './packageGate.js';
 import { jobAlertSettings, jobBoardEligible, jobStillOpen, jobAlertContent } from './jobAlerts.js';
 import { isActiveCommunicationMember } from '../../shared/communicationCategoryMembership.js';
 import { getTenantProductionBaseUrl } from './publicBaseUrl.js';
@@ -57,7 +58,9 @@ export async function processJobAlert(db, delivery, { send, req, deadlineAt, res
     .eq('id', delivery.id).eq('lease_id', delivery.lease_id).eq('status', status).select('id'));
   let sending = false;
   try {
-    const content = await resolve(db, delivery, req);
+    const content = await packageGate.allows(delivery.tenant_id, 'job-boards', { db })
+      ? await resolve(db, delivery, req)
+      : null;
     if (!content) {
       await update({ status: 'skipped', last_error: 'No longer eligible for job alerts' }, 'claimed');
       return 'skipped';

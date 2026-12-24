@@ -1,7 +1,8 @@
+import { packageGated } from '../_lib/packageGate.js';
 import { createClient } from '@supabase/supabase-js';
 import { resolveTenantFromRequest } from '../_lib/tenantResolver.js';
 import { nativeSurveyPrincipal, nativeAttemptScope, nativeReceipt, nativeAttemptHTTP } from '../_lib/nativeSurvey.js';
-export default async function handler(req, res, deps = {}) {
+async function handler(req, res, deps = {}) {
   res.setHeader('Cache-Control', 'private, no-store');
   res.setHeader('Vary', 'Cookie, Authorization, Host');
   res.setHeader('Referrer-Policy', 'no-referrer');
@@ -27,3 +28,5 @@ export default async function handler(req, res, deps = {}) {
         ...(e.status === 503 && { outcome: 'unresolved' }) });
   }
 }
+
+export default packageGated(handler);

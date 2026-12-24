@@ -1,3 +1,4 @@
+import { packageGated } from '../../_lib/packageGate.js';
 import { getTenantContext, hasAdminAccess } from '../../_lib/tenantContext.js';
 import { supabase } from '../../_lib/database.js';
 import { addTenantStorageBytes } from '../../_lib/tenantStorageUsage.js';
@@ -17,7 +18,7 @@ async function getStorageObjectSize(bucket, storagePath) {
   }
 }
 
-export default async function handler(req, res) {
+async function handler(req, res) {
   if (req.method !== 'DELETE') {
     return res.status(405).json({ error: 'Method not allowed' });
   }
@@ -78,3 +79,5 @@ export default async function handler(req, res) {
     return res.status(500).json({ error: 'Failed to delete document' });
   }
 }
+
+export default packageGated(handler);

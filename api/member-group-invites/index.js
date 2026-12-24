@@ -1,3 +1,4 @@
+import { packageGated } from '../_lib/packageGate.js';
 import crypto from 'crypto';
 import { supabase } from '../_lib/database.js';
 import { getCallerGroupManageAccess, canManageGroup } from '../_lib/memberGroupAdminAccess.js';
@@ -88,7 +89,7 @@ async function dispatchInvite({ tenant, group, member, role, token }) {
   });
 }
 
-export default async function handler(req, res) {
+async function handler(req, res) {
   const access = await getCallerGroupManageAccess(req);
   if (access.error) {
     return res.status(access.status).json({ error: access.error });
@@ -353,3 +354,5 @@ export default async function handler(req, res) {
 
   return res.status(405).json({ error: 'Method not allowed' });
 }
+
+export default packageGated(handler);

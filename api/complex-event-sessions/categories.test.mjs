@@ -43,7 +43,7 @@ function fixture() {
   function handler(file) {
     const source = readFileSync(new URL(file, import.meta.url), 'utf8')
       .replace(/import[\s\S]*?from\s+['"][^'"]+['"];?/g, '')
-      .replace('export default async function handler', 'return async function handler');
+      .replace('export default async function handler', 'return async function handler').replace(/^export default packageGated\((\w+)\);$/m, 'return $1;');
     const deps = {
       ...categories, buildSessionTrackLinks, supabase: db,
       getTenantContext: async req => ({ isAuthenticated: req.auth !== false, tenantId: 'tenant', tenantUserId: req.roleId ? null : 'admin', roleId: req.roleId }),

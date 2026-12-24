@@ -1,4 +1,5 @@
 import { refreshRoleSettingsQueries, subscribeRoleSettingsCopy } from "@/lib/roleSettingsCopy";
+import { usePackageAccess } from "@/hooks/usePackageAccess";
 import { canAccessReportAwareMenuItem } from "@/lib/internalReportNavigation";
 import { MainLandmarkContext } from "@/contexts/MainLandmarkContext";
 import PopupRuntime from "@/components/popups/PopupRuntime";
@@ -1796,6 +1797,7 @@ useEffect(() => {
 
   // Helper function to check if a feature is excluded for the current member
   // Uses the new hierarchical role visibility system
+  const packageAccess = usePackageAccess();
   const isFeatureExcluded = React.useCallback((featureId) => {
     if (migrateLegacyFeatureId(featureId) === NMC_REPORT_FEATURE
       && (!isBnmsTenant || !sessionValidated || memberInfo?.tenant_id !== BNMS_TENANT_ID
@@ -2887,6 +2889,8 @@ useEffect(() => {
     return !isNmcReportDestination(item) || !isFeatureExcluded(NMC_REPORT_FEATURE);
   };
   const filterNavTree = (items) => items.flatMap((item) => {
+    // Members never see unavailable areas; administrators see them and get the locked screen.
+    if (!packageAccess.isAdmin && !item.isExternal && packageAccess.isLocked(item.url)) return [];
     if (item.url === createPageUrl("EventsMessaging")) return eventMessagingAvailable ? [item] : [];
     if (!canDiscoverReportDestination(item)) return [];
     if (!item.subItems) return [item];

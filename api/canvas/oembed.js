@@ -1,3 +1,4 @@
+import { packageGated } from '../_lib/packageGate.js';
 // Server-side oEmbed proxy for the Canvas Builder video block.
 //
 // Supported providers: YouTube and Vimeo (both expose public oEmbed JSON
@@ -41,7 +42,7 @@ const PROVIDERS = [
   },
 ];
 
-export default async function handler(req, res) {
+async function handler(req, res) {
   if (req.method !== 'GET') {
     res.setHeader('Allow', 'GET');
     return res.status(405).json({ error: 'Method not allowed' });
@@ -102,3 +103,5 @@ export default async function handler(req, res) {
     return res.status(502).json({ error: 'oEmbed fetch failed', detail: String(err && err.message || err) });
   }
 }
+
+export default packageGated(handler);

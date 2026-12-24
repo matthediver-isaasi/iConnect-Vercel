@@ -1,3 +1,4 @@
+import { packageGated } from '../_lib/packageGate.js';
 import { supabase } from '../_lib/database.js';
 import { resolveTenantFromRequest } from '../_lib/tenantResolver.js';
 import { resolveBlogPostAuthorsForPosts } from '../_lib/blogPostAuthors.js';
@@ -7,7 +8,7 @@ import { resolveBlogPostAuthorsForPosts } from '../_lib/blogPostAuthors.js';
 // Returns { authors: { [blogPostId]: [authorCard, ...] } } where the array is
 // the FULL ordered author list (primary first). The caller filters out the
 // primary author for display. Tenant-scoped and public-safe (read-only).
-export default async function handler(req, res) {
+async function handler(req, res) {
   res.setHeader('Access-Control-Allow-Origin', '*');
   res.setHeader('Access-Control-Allow-Methods', 'GET, OPTIONS');
   res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
@@ -66,3 +67,5 @@ export default async function handler(req, res) {
     return res.status(500).json({ error: 'Failed to fetch co-authors' });
   }
 }
+
+export default packageGated(handler);

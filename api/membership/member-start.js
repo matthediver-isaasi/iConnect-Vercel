@@ -1,3 +1,4 @@
+import { packageGated } from '../_lib/packageGate.js';
 import { supabase } from '../_lib/database.js';
 import { getTenantContext, hasAdminAccess, hasFeatureAccess } from '../_lib/tenantContext.js';
 import { createMemberStartService } from '../_lib/memberStart.js';
@@ -59,4 +60,6 @@ export function createMemberStartHandler({ db = supabase, getContext = getTenant
     }
   };
 }
-export default createMemberStartHandler();
+const packageHandler = createMemberStartHandler();
+
+export default packageGated(packageHandler);

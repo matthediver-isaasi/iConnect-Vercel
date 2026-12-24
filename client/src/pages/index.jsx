@@ -4,6 +4,7 @@ import { getSalesDestination } from "@/lib/salesNavigation";
 import { useEffect, useLayoutEffect, useRef, lazy, Suspense } from 'react';
 import { syncExternalAwardApplicantRoute } from '@/lib/externalAwardApplicantAccess';
 import Layout from "./Layout.jsx";
+import PackageScreenGate from "@/components/PackageScreenGate";
 import { BUILTIN_ARTICLE_ALIASES } from "@shared/articleAliases.js";
 import { BUILTIN_MEMBER_ALIASES } from "@shared/memberAliases.js";
 
@@ -1838,7 +1839,9 @@ function AppRouteBoundary() {
     const location = useLocation();
     return (
         <RouteLoadingBoundary resetKey={location.pathname}>
-            <AppRoutes />
+            <PackageScreenGate>
+                <AppRoutes />
+            </PackageScreenGate>
         </RouteLoadingBoundary>
     );
 }

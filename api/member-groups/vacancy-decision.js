@@ -17,6 +17,7 @@
 //
 // This is a tenant->recipient email, so it does NOT set systemEmail.
 
+import { packageGated } from '../_lib/packageGate.js';
 import { getSessionMember } from '../_lib/session.js';
 import { sendEmail, replacePlaceholders } from '../_lib/emailService.js';
 import { buildInboxDelivery } from '../_lib/transactionalInbox.js';
@@ -36,7 +37,7 @@ const supabase = supabaseUrl && supabaseServiceKey
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
-export default async function handler(req, res) {
+async function handler(req, res) {
   res.setHeader('Access-Control-Allow-Credentials', 'true');
   res.setHeader('Access-Control-Allow-Origin', req.headers.origin || '*');
   res.setHeader('Access-Control-Allow-Methods', 'POST, OPTIONS');
@@ -358,3 +359,5 @@ export default async function handler(req, res) {
 
   return res.status(200).json({ success: true, record });
 }
+
+export default packageGated(handler);

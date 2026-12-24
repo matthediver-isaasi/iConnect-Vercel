@@ -1,3 +1,4 @@
+import { packageGated } from '../_lib/packageGate.js';
 import { createClient } from '@supabase/supabase-js';
 import { getTenantContext } from '../_lib/tenantContext.js';
 import {
@@ -141,4 +142,6 @@ export function createStageFieldMappingActionHandler(dependencies = {}) {
   };
 }
 
-export default createStageFieldMappingActionHandler();
+const packageHandler = createStageFieldMappingActionHandler();
+
+export default packageGated(packageHandler);

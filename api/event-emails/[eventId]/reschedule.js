@@ -1,8 +1,9 @@
+import { packageGated } from '../../_lib/packageGate.js';
 import { supabase } from '../../_lib/database.js';
 import { scheduleRemindersForEvent } from '../../_lib/scheduleReminders.js';
 import { getTenantContext, hasAdminAccess } from '../../_lib/tenantContext.js';
 
-export default async function handler(req, res) {
+async function handler(req, res) {
   if (!supabase) {
     return res.status(500).json({ error: 'Database not configured' });
   }
@@ -47,3 +48,5 @@ export default async function handler(req, res) {
     return res.status(500).json({ error: err.message || 'Internal server error' });
   }
 }
+
+export default packageGated(handler);

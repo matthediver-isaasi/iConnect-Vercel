@@ -1,3 +1,4 @@
+import { packageGated } from '../_lib/packageGate.js';
 import { supabase } from '../_lib/database.js';
 import { getTenantContext, hasFeatureAccess } from '../_lib/tenantContext.js';
 import { makeFeatureAccessChecker, resolveMemberExclusions } from '../_lib/memberFeatureAccess.js';
@@ -69,4 +70,6 @@ export function createHandler(dependencies = {}) {
   };
 }
 
-export default createHandler();
+const packageHandler = createHandler();
+
+export default packageGated(packageHandler);

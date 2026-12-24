@@ -1,10 +1,11 @@
+import { packageGated } from './_lib/packageGate.js';
 import { supabase } from './_lib/database.js';
 import { getTenantContext } from './_lib/tenantContext.js';
 import { eventAddressContext } from './_lib/eventInvoiceAddressPolicy.js';
 import { unifiedBookingReady, unifiedBookingChoices } from './_lib/unifiedBookingContract.js';
 import { resolveTenantFromRequest } from './_lib/tenantResolver.js';
 
-export default async function handler(req, res, dependencies = {}) {
+async function handler(req, res, dependencies = {}) {
   res.setHeader('Cache-Control', 'private, no-store');
   if (req.method !== 'POST') return res.status(405).json({ error: 'Method not allowed' });
   try {
@@ -38,3 +39,5 @@ export default async function handler(req, res, dependencies = {}) {
     return res.status(error.statusCode || 503).json({ error: error.message, code: 'EVENT_INVOICE_POLICY_UNAVAILABLE' });
   }
 }
+
+export default packageGated(handler);

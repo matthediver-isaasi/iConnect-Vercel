@@ -1,3 +1,4 @@
+import { packageGated } from '../_lib/packageGate.js';
 import { supabase } from '../_lib/database.js';
 import { getTenantContext } from '../_lib/tenantContext.js';
 import * as parser from '../_lib/publicationWorkbook.js';
@@ -5,7 +6,7 @@ import { createPublicationImportService } from '../_lib/publicationImportService
 
 export const config = { api: { bodyParser: { sizeLimit: '2mb' } } };
 
-export default async function handler(req, res) {
+async function handler(req, res) {
   res.setHeader('Cache-Control', 'no-store');
   if (!['GET', 'POST'].includes(req.method)) {
     res.setHeader('Allow', 'GET, POST');
@@ -32,3 +33,5 @@ export default async function handler(req, res) {
       ...(error.rows ? { rows: error.rows } : {}) });
   }
 }
+
+export default packageGated(handler);

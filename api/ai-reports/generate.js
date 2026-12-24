@@ -1,3 +1,4 @@
+import { packageGated } from '../_lib/packageGate.js';
 import OpenAI from 'openai';
 import { supabase } from '../_lib/database.js';
 import { getTenantContext, hasAdminAccess } from '../_lib/tenantContext.js';
@@ -460,7 +461,7 @@ async function executeSupabaseQuery(queryDef, tenantId) {
   return data || [];
 }
 
-export default async function handler(req, res) {
+async function handler(req, res) {
   if (req.method !== 'POST') {
     return res.status(405).json({ error: 'Method not allowed' });
   }
@@ -680,3 +681,5 @@ If the user's request is unclear or cannot be answered with the available data, 
     return res.status(500).json({ error: error.message || 'An unexpected error occurred' });
   }
 }
+
+export default packageGated(handler);

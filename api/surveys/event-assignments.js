@@ -1,3 +1,4 @@
+import { packageGated } from '../_lib/packageGate.js';
 import { supabase } from '../_lib/database.js';
 import { getTenantContext, hasAdminAccess } from '../_lib/tenantContext.js';
 import { generateAssignmentToken } from '../_lib/surveyAssignment.js';
@@ -19,7 +20,7 @@ import { sessionSurveysReady } from '../_lib/sessionSurveys.js';
  * PATCH  { id, opens_at?, closes_at?, access_mode?, status? }
  * DELETE { id }
  */
-export default async function handler(req, res) {
+async function handler(req, res) {
   res.setHeader('Cache-Control', 'private, no-store');
   if (!['GET', 'POST', 'PATCH', 'DELETE'].includes(req.method)) {
     return res.status(405).json({ error: 'Method not allowed' });
@@ -368,3 +369,5 @@ async function deleteAssignment(req, res, tenantId, actor) {
   console.log(`[Event Survey Assignments] AUDIT delete assignment ${id} form=${row.form_id} by=${actor || 'unknown'}`);
   return res.status(200).json({ success: true });
 }
+
+export default packageGated(handler);

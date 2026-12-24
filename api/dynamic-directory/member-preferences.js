@@ -1,10 +1,11 @@
+import { packageGated } from '../_lib/packageGate.js';
 import { getTenantContext } from '../_lib/tenantContext.js';
 import { supabase as defaultDb } from '../_lib/database.js';
 import { canReadOrganisationDirectory } from '../_lib/organisationDirectoryPublication.js';
 import { directoryEligibleIds } from '../_lib/directoryExpression.js';
 import { fetchMemberFields } from '../_lib/directoryConfig.js';
 
-export default async function handler(req, res, dependencies = {}) {
+async function handler(req, res, dependencies = {}) {
   const supabase = dependencies.supabase || defaultDb;
   res.setHeader('Cache-Control', 'private, no-store, max-age=0');
   if (req.method !== 'GET') {
@@ -88,3 +89,5 @@ export default async function handler(req, res, dependencies = {}) {
     return res.status(500).json({ error: 'Failed to fetch member preferences' });
   }
 }
+
+export default packageGated(handler);

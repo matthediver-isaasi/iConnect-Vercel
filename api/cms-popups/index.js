@@ -1,3 +1,4 @@
+import { packageGated } from '../_lib/packageGate.js';
 import { supabase } from '../_lib/database.js';
 import { getTenantContext } from '../_lib/tenantContext.js';
 import { popupPortalAccess } from '../_lib/popupPortalAccess.js';
@@ -107,4 +108,6 @@ export function createPopupDeliveryHandler({ db = supabase, resolveTenant = reso
     }
   };
 }
-export default createPopupDeliveryHandler();
+const packageHandler = createPopupDeliveryHandler();
+
+export default packageGated(packageHandler);

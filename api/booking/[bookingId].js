@@ -1,9 +1,10 @@
+import { packageGated } from '../_lib/packageGate.js';
 import { supabase } from '../_lib/database.js';
 import { getSession } from '../_lib/session.js';
 import { deleteCalendarEvent, getOutlookConnectionForIdentity } from '../outlook/calendar.js';
 import { deleteZoomMeeting } from '../_lib/zoomClient.js';
 
-export default async function handler(req, res) {
+async function handler(req, res) {
   res.setHeader('Access-Control-Allow-Credentials', 'true');
   res.setHeader('Access-Control-Allow-Origin', req.headers.origin || '*');
   res.setHeader('Access-Control-Allow-Methods', 'GET, PATCH, DELETE, OPTIONS');
@@ -148,3 +149,5 @@ export default async function handler(req, res) {
     return res.status(500).json({ error: 'Server error' });
   }
 }
+
+export default packageGated(handler);

@@ -1,3 +1,4 @@
+import { packageGated } from '../_lib/packageGate.js';
 import { supabase } from '../_lib/database.js';
 import { resolveTenantFromRequest } from '../_lib/tenantResolver.js';
 import { resolveBlogPostAuthors } from '../_lib/blogPostAuthors.js';
@@ -6,7 +7,7 @@ import { resolveBlogPostAuthors } from '../_lib/blogPostAuthors.js';
 // Tenant-scoped via the request host; read-only and public-safe. Used by the
 // article editor to rehydrate the co-author selectors and by the authenticated
 // article view to render an author card per author.
-export default async function handler(req, res) {
+async function handler(req, res) {
   res.setHeader('Access-Control-Allow-Origin', '*');
   res.setHeader('Access-Control-Allow-Methods', 'GET, OPTIONS');
   res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
@@ -53,3 +54,5 @@ export default async function handler(req, res) {
     return res.status(500).json({ error: 'Failed to fetch authors' });
   }
 }
+
+export default packageGated(handler);

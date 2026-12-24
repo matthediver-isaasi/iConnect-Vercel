@@ -1,3 +1,4 @@
+import { packageGated } from '../../_lib/packageGate.js';
 import { supabase } from '../../_lib/database.js';
 import { exhibitionError } from '../../_lib/salesExhibition.js';
 import { getTenantContext } from '../../_lib/tenantContext.js';
@@ -393,4 +394,6 @@ export function createSalesQuotesHandler(dependencies = {}) {
   };
 }
 
-export default createSalesQuotesHandler();
+const packageHandler = createSalesQuotesHandler();
+
+export default packageGated(packageHandler);

@@ -1,8 +1,9 @@
+import { packageGated } from './_lib/packageGate.js';
 import { supabase } from './_lib/database.js';
 import { getTenantContext } from './_lib/tenantContext.js';
 import { loadActiveSelfBadges } from './_lib/selfMemberBadges.js';
 
-export default async function handler(req, res) {
+async function handler(req, res) {
   if (!supabase) return res.status(503).json({ error: 'Database not configured' });
   if (req.method !== 'GET') return res.status(405).json({ error: 'Method not allowed' });
 
@@ -15,3 +16,5 @@ export default async function handler(req, res) {
     return res.status(500).json({ error: 'Failed to load badges' });
   }
 }
+
+export default packageGated(handler);

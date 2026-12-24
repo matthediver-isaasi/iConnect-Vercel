@@ -12,6 +12,7 @@
 // Legacy message-only applications get a simple synthetic field layout
 // (applicant name/email, application date, message, status).
 
+import { packageGated } from '../_lib/packageGate.js';
 import { createClient } from '@supabase/supabase-js';
 import {
   getCallerGroupManageAccess,
@@ -46,7 +47,7 @@ function sanitizeFilePart(text, fallback) {
   return cleaned || fallback;
 }
 
-export default async function handler(req, res) {
+async function handler(req, res) {
   if (req.method !== 'GET') {
     return res.status(405).json({ error: 'Method not allowed' });
   }
@@ -497,3 +498,5 @@ export default async function handler(req, res) {
   }
 }
 */
+
+export default packageGated(handler);

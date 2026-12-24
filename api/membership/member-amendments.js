@@ -1,3 +1,4 @@
+import { packageGated } from '../_lib/packageGate.js';
 import { supabase } from '../_lib/database.js';
 import { getTenantContext, hasAdminAccess, hasFeatureAccess } from '../_lib/tenantContext.js';
 import { AMENDMENT_UUID, createMemberAmendmentsService } from '../_lib/memberAmendments.js';
@@ -225,4 +226,6 @@ export function createMemberAmendmentsHandler({
   };
 }
 
-export default createMemberAmendmentsHandler();
+const packageHandler = createMemberAmendmentsHandler();
+
+export default packageGated(packageHandler);

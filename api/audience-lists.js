@@ -1,3 +1,4 @@
+import { packageGated } from './_lib/packageGate.js';
 import { getTenantContext, hasAdminAccess } from './_lib/tenantContext.js';
 import { validateAudienceCustomObjects } from './_lib/audienceCustomObjects.js';
 import { supabase as defaultDatabase } from './_lib/database.js';
@@ -6,7 +7,7 @@ import { validateSpeakerAudienceSegments } from './_lib/eventSpeakerAudience.js'
 import { readAudienceListPage } from './_lib/audienceListPages.js';
 import { validateAudienceOrganizationGroups } from './_lib/audienceOrganizationGroups.js';
 
-export default async function handler(req, res, dependencies = {}) {
+async function handler(req, res, dependencies = {}) {
   const supabase = dependencies.supabase || defaultDatabase;
   const tenantContext = await (dependencies.getTenantContext || getTenantContext)(req);
   if (!tenantContext.isAuthenticated || !tenantContext.tenantId || tenantContext.tenantMismatch) {
@@ -175,3 +176,5 @@ export default async function handler(req, res, dependencies = {}) {
 
   return res.status(405).json({ error: 'Method not allowed' });
 }
+
+export default packageGated(handler);

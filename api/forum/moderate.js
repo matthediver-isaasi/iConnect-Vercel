@@ -1,7 +1,8 @@
+import { packageGated } from '../_lib/packageGate.js';
 import { supabase } from '../_lib/database.js';
 import { getTenantContext } from '../_lib/tenantContext.js';
 
-export default async function handler(req, res) {
+async function handler(req, res) {
   if (!supabase) {
     return res.status(503).json({ error: 'Database not configured' });
   }
@@ -62,3 +63,5 @@ export default async function handler(req, res) {
     return res.status(500).json({ error: error.message });
   }
 }
+
+export default packageGated(handler);

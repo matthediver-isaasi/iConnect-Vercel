@@ -1,3 +1,4 @@
+import { packageGated } from '../../_lib/packageGate.js';
 import { projectSimpleEventCapacity } from '../../_lib/simpleEventCapacity.js';
 import { isValidUuid } from '../../../shared/uuid.js';
 import { rejectGenericBiographyHelperWrite } from '../../_lib/biographyHelperEntityBoundary.js';
@@ -451,7 +452,7 @@ const isDeletedMember = (member) => {
 
 import { hasGenericCommitmentFields } from '../../_lib/rollingCommitmentEntityBoundary.js';
 
-export default async function handler(req, res) {
+async function handler(req, res) {
   const requestNow = Date.now();
   const { entity } = req.query;
   if (typeof entity !== 'string') {
@@ -3383,3 +3384,5 @@ export default async function handler(req, res) {
 const entityTableByNormalizedName = new Map(
   Object.entries(entityToTable).map(([entity, table]) => [normalizeEntityName(entity), table]),
 );
+
+export default packageGated(handler);

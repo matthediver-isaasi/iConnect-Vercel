@@ -3,7 +3,7 @@
  * GET ?usageTenant= -> live usage for the report-only loss view (Stage 3).
  *
  * GET  -> packages, tenants with their changes, recent history
- * POST { action: 'save_package' | 'save_tenant', ... }
+ * POST { action: 'save_package' | 'save_tenant' | 'set_enforcement', ... }
  */
 import { supabase } from '../../_lib/database.js';
 import { getSessionPlatformOwner } from '../../_lib/platformSession.js';
@@ -44,7 +44,13 @@ async function listAll(db, res) {
   const paid = new Set(subscriptions
     .filter((s) => s.stripe_subscription_id && ['active', 'trialing', 'past_due'].includes(s.status))
     .map((s) => s.tenant_id));
+  // Its own read: before migration 202801170001 the switch is simply unavailable.
+  const { data: master, error: masterError } = await db
+    .from('package_enforcement').select('enabled').eq('id', true).maybeSingle();
+  if (masterError && !NOT_INSTALLED.has(masterError.code)) return sendDbError(res, masterError);
+
   return res.status(200).json({
+    enforcement: { installed: !masterError && !!master, enabled: master?.enabled === true },
     plans,
     tenants: tenants.map((t) => ({ ...t, override: overrideBy.get(t.id) || null, has_paid_subscription: paid.has(t.id) })),
     history,
@@ -114,6 +120,15 @@ async function saveTenant(db, owner, body, res) {
   return res.status(200).json({ access });
 }
 
+async function setEnforcement(db, owner, body, res) {
+  if (typeof body.enabled !== 'boolean') return bad(res, 'Choose on or off');
+  const { error } = await db.rpc('platform_set_package_enforcement', {
+    p_enabled: body.enabled, p_actor_id: owner.id, p_actor_email: owner.email,
+  });
+  if (error) return sendDbError(res, error);
+  return res.status(200).json({ enabled: body.enabled });
+}
+
 export function createPlatformPackagesHandler({ db, getOwner }) {
   return async function handler(req, res) {
     if (!['GET', 'POST'].includes(req.method)) return bad(res, 'Method not allowed', 405);
@@ -131,6 +146,7 @@ export function createPlatformPackagesHandler({ db, getOwner }) {
       const body = req.body || {};
       if (body.action === 'save_package') return await savePackage(db, owner, body, res);
       if (body.action === 'save_tenant') return await saveTenant(db, owner, body, res);
+      if (body.action === 'set_enforcement') return await setEnforcement(db, owner, body, res);
       return bad(res, 'Unknown action');
     } catch (error) {
       return sendDbError(res, error);

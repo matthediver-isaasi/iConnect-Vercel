@@ -1,3 +1,4 @@
+import { packageGated } from '../_lib/packageGate.js';
 import { getCallerGroupEventsAccess } from '../_lib/memberGroupEventsAccess.js';
 import { supabase } from '../_lib/database.js';
 
@@ -10,7 +11,7 @@ import { supabase } from '../_lib/database.js';
  * member_group_id. The bespoke RSVP system is retired (T010), so no RSVP data
  * is surfaced here; group events are real events that live on /Events.
  */
-export default async function handler(req, res) {
+async function handler(req, res) {
   if (req.method !== 'GET') {
     return res.status(405).json({ error: 'Method not allowed' });
   }
@@ -79,3 +80,5 @@ export default async function handler(req, res) {
     })),
   });
 }
+
+export default packageGated(handler);

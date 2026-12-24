@@ -1,3 +1,4 @@
+import { packageGated } from '../_lib/packageGate.js';
 import { supabase } from '../_lib/database.js';
 import { getTenantContext, hasAdminAccess } from '../_lib/tenantContext.js';
 import { resolveEventEmailSurvey, usesEventSurvey } from '../_lib/campaignEventSurvey.js';
@@ -57,7 +58,7 @@ function detectScheduledEmailChanges(existingEmails, savedEmails, idsToDelete) {
   return { followUpChanged, reminderChanged };
 }
 
-export default async function handler(req, res) {
+async function handler(req, res) {
   if (!supabase) {
     return res.status(500).json({ error: 'Database not configured' });
   }
@@ -329,3 +330,5 @@ export default async function handler(req, res) {
 
   return res.status(405).json({ error: 'Method not allowed' });
 }
+
+export default packageGated(handler);

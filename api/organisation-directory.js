@@ -1,10 +1,11 @@
+import { packageGated } from './_lib/packageGate.js';
 import filtersHandler from './organisation-directory/filters.js';
 
 /**
  * Legacy GET compatibility surface. Use the same authenticated, tenant-scoped
  * authority as the main directory rather than returning raw organisation rows.
  */
-export default async function handler(req, res) {
+async function handler(req, res) {
   if (req.method !== 'GET') {
     res.setHeader('Allow', 'GET');
     return res.status(405).json({ error: 'Method not allowed' });
@@ -39,3 +40,5 @@ export default async function handler(req, res) {
     },
   }, response);
 }
+
+export default packageGated(handler);

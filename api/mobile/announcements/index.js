@@ -1,2 +1,5 @@
+import { packageGated } from '../../_lib/packageGate.js';
 import { createAnnouncementsHandler } from '../../_lib/eventAnnouncementsApi.js';
-export default createAnnouncementsHandler({ mobile: true });
+const packageHandler = createAnnouncementsHandler({ mobile: true });
+
+export default packageGated(packageHandler);

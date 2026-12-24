@@ -1,3 +1,4 @@
+import { packageGated } from '../../_lib/packageGate.js';
 import { supabase } from '../../_lib/database.js';
 import { getTenantBaseUrl } from '../../_lib/tenantBaseUrl.js';
 import {
@@ -12,7 +13,7 @@ import {
   getMobileNewsDetail,
 } from '../../_lib/mobileNewsService.js';
 
-export default async function handler(req, res, deps = {}) {
+async function handler(req, res, deps = {}) {
   mobileNewsHeaders(res);
 
   if (req.method !== 'GET') {
@@ -60,3 +61,5 @@ export default async function handler(req, res, deps = {}) {
     return sendMobileNewsError(res, error);
   }
 }
+
+export default packageGated(handler);

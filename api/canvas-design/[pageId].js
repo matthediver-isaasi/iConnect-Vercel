@@ -12,6 +12,7 @@
 // `tenant_id`. Cross-tenant access is impossible because the page must
 // match both `id` and the caller's tenant_id.
 
+import { packageGated } from '../_lib/packageGate.js';
 import { supabase } from '../_lib/database.js';
 import { getTenantContext, hasFeatureAccess } from '../_lib/tenantContext.js';
 import { reindexMemberContentEntitySafe } from '../_lib/memberContentReindexHook.js';
@@ -21,7 +22,7 @@ function badRequest(res, message) {
   return res.status(400).json({ error: message });
 }
 
-export default async function handler(req, res) {
+async function handler(req, res) {
   if (!supabase) {
     return res.status(503).json({ error: 'Database not configured' });
   }
@@ -160,3 +161,5 @@ export default async function handler(req, res) {
   res.setHeader('Allow', 'GET, PUT, PATCH');
   return res.status(405).json({ error: 'Method not allowed' });
 }
+
+export default packageGated(handler);

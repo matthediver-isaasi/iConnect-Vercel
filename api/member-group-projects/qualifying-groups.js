@@ -1,3 +1,4 @@
+import { packageGated } from '../_lib/packageGate.js';
 import { getCallerProjectsAccess, syncProjectBoardMembersForGroup } from '../_lib/memberGroupProjectsAccess.js';
 import { supabase } from '../_lib/database.js';
 
@@ -11,7 +12,7 @@ import { supabase } from '../_lib/database.js';
  * Returns 200 with empty list when the caller is a valid member but doesn't
  * qualify — the page polls this before deciding whether to redirect.
  */
-export default async function handler(req, res) {
+async function handler(req, res) {
   if (req.method !== 'GET') {
     return res.status(405).json({ error: 'Method not allowed' });
   }
@@ -58,3 +59,5 @@ export default async function handler(req, res) {
     })),
   });
 }
+
+export default packageGated(handler);

@@ -1,9 +1,10 @@
+import { packageGated } from '../_lib/packageGate.js';
 import { supabase } from '../_lib/database.js';
 import { resolveTenantFromRequest } from '../_lib/tenantResolver.js';
 import { resolveSessionCategories, PUBLIC_SESSION_FIELDS, projectPublicSession } from '../_lib/sessionSubcategories.js';
 import { buildSessionTrackLinks } from '../../shared/complexTicketSessionScope.js';
 
-export default async function handler(req, res) {
+async function handler(req, res) {
   res.setHeader('Cache-Control', 'no-store');
   res.setHeader('Access-Control-Allow-Origin', '*');
   res.setHeader('Access-Control-Allow-Methods', 'GET, OPTIONS');
@@ -116,3 +117,5 @@ export default async function handler(req, res) {
     return res.status(500).json({ error: error.message || 'Failed to list sessions' });
   }
 }
+
+export default packageGated(handler);

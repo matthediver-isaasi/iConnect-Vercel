@@ -1,3 +1,4 @@
+import { packageGated } from '../../_lib/packageGate.js';
 import { supabase } from '../../_lib/database.js';
 import { getTenantContext } from '../../_lib/tenantContext.js';
 import {
@@ -150,4 +151,6 @@ export function createSalesAccountingHandler(dependencies = {}) {
     }
   };
 }
-export default createSalesAccountingHandler();
+const packageHandler = createSalesAccountingHandler();
+
+export default packageGated(packageHandler);

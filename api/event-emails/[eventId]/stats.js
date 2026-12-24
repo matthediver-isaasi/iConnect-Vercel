@@ -1,3 +1,4 @@
+import { packageGated } from '../../_lib/packageGate.js';
 import { supabase } from '../../_lib/database.js';
 import { getTenantContext, hasAdminAccess } from '../../_lib/tenantContext.js';
 import { loadEventEmailStats, loadEventEmailRecipients, isDeliveryId, RECIPIENT_STATUS_FILTERS } from '../../_lib/eventEmailDelivery.js';
@@ -51,4 +52,6 @@ export function createStatsHandler({ db = supabase, getContext = getTenantContex
   };
 }
 
-export default createStatsHandler();
+const packageHandler = createStatsHandler();
+
+export default packageGated(packageHandler);

@@ -1,2 +1,5 @@
+import { packageGated } from '../_lib/packageGate.js';
 import { createInternalReportHandler } from '../_lib/internalCustomObjectReports.js';
-export default createInternalReportHandler();
+const packageHandler = createInternalReportHandler();
+
+export default packageGated(packageHandler);

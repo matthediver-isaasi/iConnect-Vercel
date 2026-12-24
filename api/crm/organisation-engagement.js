@@ -1,3 +1,4 @@
+import { packageGated } from '../_lib/packageGate.js';
 import { supabase } from '../_lib/database.js';
 import { sortEngagementMembers, orderEngagementCategory } from '../_lib/organisationEngagementOrdering.js';
 import { getTenantContext, hasAdminAccess } from '../_lib/tenantContext.js';
@@ -150,4 +151,6 @@ export function createOrganisationEngagementHandler(deps = {}) {
   };
 }
 
-export default createOrganisationEngagementHandler();
+const packageHandler = createOrganisationEngagementHandler();
+
+export default packageGated(packageHandler);

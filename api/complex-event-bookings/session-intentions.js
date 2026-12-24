@@ -1,3 +1,4 @@
+import { packageGated } from '../_lib/packageGate.js';
 import { supabase } from '../_lib/database.js';
 import { conferenceViewer } from '../_lib/conferenceAccess.js';
 import {
@@ -20,7 +21,7 @@ import {
  * GET  /api/complex-event-bookings/session-intentions?eventId=<uuid>
  * POST /api/complex-event-bookings/session-intentions { eventId, sessionId, attending }
  */
-export default async function handler(req, res, deps = {}) {
+async function handler(req, res, deps = {}) {
   return conferenceRequest(res, () => handleRequest(req, res, deps));
 }
 
@@ -105,3 +106,5 @@ async function handleRequest(req, res, deps) {
     });
   }
 }
+
+export default packageGated(handler);

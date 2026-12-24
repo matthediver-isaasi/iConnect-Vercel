@@ -1,3 +1,4 @@
+import { packageGated } from '../_lib/packageGate.js';
 import { supabase } from '../_lib/database.js';
 import { supportsOrganisationDirectoryFilterMode } from '../../shared/organisationDirectoryFilters.js';
 import {
@@ -99,4 +100,6 @@ export function createHandler(dependencies = {}) {
   };
 }
 
-export default createHandler();
+const packageHandler = createHandler();
+
+export default packageGated(packageHandler);

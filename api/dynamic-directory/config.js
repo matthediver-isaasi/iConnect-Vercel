@@ -1,3 +1,4 @@
+import { packageGated } from '../_lib/packageGate.js';
 import { getTenantContext } from '../_lib/tenantContext.js';
 import { directoryEligibleIds, projectDirectoryInclusion, revalidateDirectoryInclusion, readDirectoryPages } from '../_lib/directoryExpression.js';
 import { supabase } from '../_lib/database.js';
@@ -30,7 +31,7 @@ import {
  * for unauthenticated visitors on tenant subdomains. Inactive/missing
  * directories return 404 exactly like the authenticated path.
  */
-export default async function handler(req, res, dependencies = {}) {
+async function handler(req, res, dependencies = {}) {
   const db = dependencies.supabase || supabase;
   res.setHeader('Cache-Control', 'private, no-store, max-age=0');
   if (req.method !== 'GET') {
@@ -246,3 +247,5 @@ async function fetchOrgPreferenceValues(orgIds, supabase) {
   }
   return results;
 }
+
+export default packageGated(handler);

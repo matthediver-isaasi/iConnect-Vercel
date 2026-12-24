@@ -9,6 +9,7 @@
 //
 // Tenant hard-fail on every request — version data is authoring-only.
 
+import { packageGated } from '../_lib/packageGate.js';
 import { supabase } from '../_lib/database.js';
 import { getTenantContext, hasFeatureAccess } from '../_lib/tenantContext.js';
 
@@ -67,7 +68,7 @@ async function loadCanvasPage(pageId, tenantId) {
   return { page: data };
 }
 
-export default async function handler(req, res) {
+async function handler(req, res) {
   if (!supabase) return res.status(503).json({ error: 'Database not configured' });
   const { pageId } = req.query;
   if (!pageId || typeof pageId !== 'string') return res.status(400).json({ error: 'pageId required' });
@@ -261,3 +262,5 @@ export default async function handler(req, res) {
   res.setHeader('Allow', 'GET, POST');
   return res.status(405).json({ error: 'Method not allowed' });
 }
+
+export default packageGated(handler);

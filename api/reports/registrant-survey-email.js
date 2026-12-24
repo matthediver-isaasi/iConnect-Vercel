@@ -1,3 +1,4 @@
+import { packageGated } from '../_lib/packageGate.js';
 import { supabase } from '../_lib/database.js';
 import { getTenantContext, hasAdminAccess, hasFeatureAccess } from '../_lib/tenantContext.js';
 import { sendEmail, resolveDefaultSender, MAILGUN_FALLBACK_DOMAIN } from '../_lib/emailService.js';
@@ -143,4 +144,5 @@ export async function handleRegistrantSurveyEmail(req, res, deps = {}) {
     return res.status(409).json({ error: error.message || 'Survey invitation could not be prepared.' });
   }
 }
-export default handleRegistrantSurveyEmail;
+
+export default packageGated(handleRegistrantSurveyEmail);

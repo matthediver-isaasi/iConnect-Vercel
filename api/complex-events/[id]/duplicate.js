@@ -1,3 +1,4 @@
+import { packageGated } from '../../_lib/packageGate.js';
 import { cloneEventRegistrationCommunication } from '../../_lib/eventRegistrationConsent.js';
 import { duplicateSponsorCategories } from '../../_lib/duplicateSponsorCategories.js';
 import { randomUUID } from 'crypto';
@@ -53,7 +54,7 @@ async function rollback(newEventId, tenantId) {
   try { await supabase.from('complex_event').delete().eq('id', newEventId).eq('tenant_id', tenantId); } catch {}
 }
 
-export default async function handler(req, res) {
+async function handler(req, res) {
   if (req.method === 'OPTIONS') return res.status(200).end();
   if (req.method !== 'POST') return res.status(405).json({ error: 'Method not allowed' });
 
@@ -223,3 +224,5 @@ export default async function handler(req, res) {
     return res.status(500).json({ error: err.message || 'Failed to duplicate complex event' });
   }
 }
+
+export default packageGated(handler);

@@ -1,3 +1,4 @@
+import { packageGated } from '../_lib/packageGate.js';
 import { supabase } from '../_lib/database.js';
 import { syncAttendanceForMeeting, syncAttendanceForAgendaItem } from '../_lib/zoomAttendanceService.js';
 import { resolveZoomApiId } from '../_lib/zoomTargetResolution.js';
@@ -6,7 +7,7 @@ import { resolveZoomApiId } from '../_lib/zoomTargetResolution.js';
 // POST integration secret without allowing it to override cron authentication.
 const AUTO_SYNC_SECRET = process.env.ZOOM_AUTO_SYNC_SECRET;
 
-export default async function handler(req, res) {
+async function handler(req, res) {
   res.setHeader('Access-Control-Allow-Origin', '*');
   res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
   res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
@@ -162,3 +163,5 @@ export default async function handler(req, res) {
     return res.status(500).json({ error: error.message || 'Auto-sync failed' });
   }
 }
+
+export default packageGated(handler);

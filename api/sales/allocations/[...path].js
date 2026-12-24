@@ -1,3 +1,4 @@
+import { packageGated } from '../../_lib/packageGate.js';
 import { supabase } from '../../_lib/database.js';
 import { getTenantContext } from '../../_lib/tenantContext.js';
 import { getTrustedBaseUrlForTenant } from '../../_lib/publicBaseUrl.js';
@@ -168,4 +169,6 @@ export function createSalesAllocationsHandler(dependencies = {}) {
   };
 }
 
-export default createSalesAllocationsHandler();
+const packageHandler = createSalesAllocationsHandler();
+
+export default packageGated(packageHandler);

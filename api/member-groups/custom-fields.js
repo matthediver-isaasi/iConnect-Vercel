@@ -1,10 +1,11 @@
+import { packageGated } from '../_lib/packageGate.js';
 import { randomUUID } from 'node:crypto';
 import { supabase } from '../_lib/database.js';
 import { getTenantContext, hasAdminAccess } from '../_lib/tenantContext.js';
 import { loadGroupDefinitions, groupCustomFieldsAvailable } from '../_lib/memberGroupCustomFields.js';
 import { validateGroupDefinitions } from '../../shared/memberGroupCustomFields.js';
 
-export default async function handler(req, res, deps = {}) {
+async function handler(req, res, deps = {}) {
   res.setHeader('Cache-Control', 'no-store');
   const db = deps.supabase || supabase;
   try {
@@ -41,3 +42,5 @@ export default async function handler(req, res, deps = {}) {
     return res.status(error.status || 500).json({ error: error.status ? error.message : 'Unable to load or save custom fields.' });
   }
 }
+
+export default packageGated(handler);

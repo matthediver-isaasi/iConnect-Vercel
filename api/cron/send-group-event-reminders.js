@@ -1,4 +1,5 @@
 import { supabase } from '../_lib/database.js';
+import { packageGate } from '../_lib/packageGate.js';
 import { sendEmail } from '../_lib/emailService.js';
 import { buildInboxDelivery } from '../_lib/transactionalInbox.js';
 
@@ -40,6 +41,7 @@ export default async function handler(req, res) {
   let processed = 0;
 
   for (const ev of events) {
+    if (!(await packageGate.allows(ev.tenant_id, 'member-groups'))) continue;
     processed++;
     const { data: rsvps } = await supabase
       .from('event_rsvp')

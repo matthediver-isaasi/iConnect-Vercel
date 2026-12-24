@@ -1,3 +1,4 @@
+import { packageGated } from '../_lib/packageGate.js';
 import { supabase } from '../_lib/database.js';
 import { getTenantContext } from '../_lib/tenantContext.js';
 import { resolveWallOfFameTitlePrefixes } from '../_lib/wallOfFameTitlePrefix.js';
@@ -5,7 +6,7 @@ import { resolveWallOfFameTitlePrefixes } from '../_lib/wallOfFameTitlePrefix.js
 // Authenticated endpoint that resolves the title/honorific prefix for every
 // Wall of Fame person in the tenant, using the same resolution path as the
 // public display so the admin management list matches what visitors see.
-export default async function handler(req, res) {
+async function handler(req, res) {
   if (req.method !== 'GET') {
     return res.status(405).json({ error: 'Method not allowed' });
   }
@@ -48,3 +49,5 @@ export default async function handler(req, res) {
     return res.status(500).json({ error: 'Internal server error' });
   }
 }
+
+export default packageGated(handler);

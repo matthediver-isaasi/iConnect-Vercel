@@ -18,6 +18,7 @@ test('tenant packages migration', { timeout: 120000 }, async () => {
     assert.equal(result.status, 0, result.stderr);
   };
   const migration = readFileSync(new URL('../../supabase/migrations/202801160001_tenant_packages.sql', import.meta.url), 'utf8');
+  const enforcement = readFileSync(new URL('../../supabase/migrations/202801170001_package_enforcement.sql', import.meta.url), 'utf8');
   let started = false;
   let db;
   try {
@@ -93,6 +94,22 @@ test('tenant packages migration', { timeout: 120000 }, async () => {
     const audit = (await db.query("SELECT actor_email, action FROM package_audit_log WHERE action <> 'migration_full_access'")).rows;
     assert.equal(audit.length, 4);
     assert.ok(audit.every((row) => row.actor_email === 'owner@example.test'));
+    await db.query('RESET ROLE');
+
+    await db.query(enforcement);
+    assert.equal((await db.query('SELECT enabled FROM package_enforcement')).rows[0].enabled, false, 'installs off');
+    for (const role of ['anon', 'authenticated']) {
+      await db.query(`SET ROLE ${role}`);
+      await assert.rejects(db.query('SELECT * FROM package_enforcement'), /permission denied/);
+      await assert.rejects(db.query("SELECT platform_set_package_enforcement(true,null,'x')"), /permission denied/);
+      await db.query('RESET ROLE');
+    }
+    await db.query('SET ROLE service_role');
+    await assert.rejects(db.query('UPDATE package_enforcement SET enabled = true'), /permission denied/);
+    const flip = (on) => db.query('SELECT platform_set_package_enforcement($1,$2,$3)', [on, id(9), 'owner@example.test']);
+    await flip(true); await flip(true);
+    assert.equal((await db.query('SELECT enabled FROM package_enforcement')).rows[0].enabled, true);
+    assert.equal((await db.query("SELECT count(*)::int n FROM package_audit_log WHERE action='enforcement_changed'")).rows[0].n, 1);
     await db.query('RESET ROLE');
   } finally {
     await db?.end();

@@ -4,6 +4,7 @@
 // tokens via GET with a Host header — we resolve tenant by host first, then
 // fall back to authenticated context so admin previews keep working.
 
+import { packageGated } from '../_lib/packageGate.js';
 import { supabase } from '../_lib/database.js';
 import { getTenantContext } from '../_lib/tenantContext.js';
 import { resolveTenantFromRequest } from '../_lib/tenantResolver.js';
@@ -14,7 +15,7 @@ const EMPTY_THEME = {
   spacing: {},
 };
 
-export default async function handler(req, res) {
+async function handler(req, res) {
   if (!supabase) return res.status(503).json({ error: 'Database not configured' });
 
   if (req.method === 'GET') {
@@ -72,3 +73,5 @@ export default async function handler(req, res) {
   res.setHeader('Allow', 'GET, PUT, PATCH');
   return res.status(405).json({ error: 'Method not allowed' });
 }
+
+export default packageGated(handler);

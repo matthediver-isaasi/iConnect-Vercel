@@ -159,7 +159,7 @@ test('Layer 1 & 2: all 11 consolidated domain routers import cleanly and every m
     assert.ok(seenHandlers.size >= mod.routes.length - 2, `Unexpected handler collision in ${domain.name}: ${seenHandlers.size} unique for ${mod.routes.length} routes`);
   }
 
-  assert.equal(totalRoutesChecked, 671, `Expected 671 consolidated routes across 31 domains, got ${totalRoutesChecked}`);
+  assert.equal(totalRoutesChecked, 672, `Expected 672 consolidated routes across 31 domains, got ${totalRoutesChecked}`);
 });
 
 test('Layer 1: domain router strips internal rewrite param, blocks param spoofing, and returns 404/400 safely', async () => {
@@ -167,6 +167,8 @@ test('Layer 1: domain router strips internal rewrite param, blocks param spoofin
   const router = createDomainRouter({
     prefix: 'projects',
     queryParam: '__projectsPath',
+    // Package blocking has its own tests; keep this one away from the database.
+    gate: { check: async () => null },
     routes: [
       {
         pattern: [{ static: 'cards' }, { param: 'cardId' }],

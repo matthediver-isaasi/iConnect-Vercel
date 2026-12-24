@@ -5,7 +5,7 @@ import { sendSessionUnavailable, SessionUnavailableError } from '../_lib/session
 
 const source = readFileSync(new URL('./[id].js', import.meta.url), 'utf8')
   .replace(/import[\s\S]*?from\s+['"][^'"]+['"];?/g, '')
-  .replace('export default async function handler', 'return async function handler');
+  .replace('export default async function handler', 'return async function handler').replace(/^export default packageGated\((\w+)\);$/m, 'return $1;');
 
 async function request(error) {
   let dbCalls = 0;

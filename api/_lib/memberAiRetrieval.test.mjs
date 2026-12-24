@@ -80,7 +80,7 @@ function handler(dependencies) {
     .replace(/^export \{.*?;\s*$/gm, '')
     .replace(/^export async function /gm, 'async function ')
     .replace(/^export function /gm, 'function ')
-    .replace('export default async function handler', 'async function handler');
+    .replace('export default async function handler', 'async function handler').replace(/^export default packageGated\(\w+\);$/m, '');
   const injected = {
     ...contentAccess, ...answerHelpers,
     fetchCategoriesWithAccess, computeHiddenSubcategories,

@@ -1,7 +1,8 @@
+import { packageGated } from '../_lib/packageGate.js';
 import { getSessionMember } from '../_lib/session.js';
 import { supabase } from '../_lib/database.js';
 
-export default async function handler(req, res) {
+async function handler(req, res) {
   if (!supabase) {
     return res.status(503).json({ error: 'Supabase not configured' });
   }
@@ -48,3 +49,5 @@ export default async function handler(req, res) {
     return res.status(500).json({ error: 'Failed to process request' });
   }
 }
+
+export default packageGated(handler);

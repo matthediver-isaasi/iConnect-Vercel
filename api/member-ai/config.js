@@ -1,9 +1,10 @@
+import { packageGated } from '../_lib/packageGate.js';
 import { supabase } from '../_lib/database.js';
 import { getTenantContext } from '../_lib/tenantContext.js';
 import { getSessionTenantUser } from '../_lib/session.js';
 import { loadTenantAiAssistantConfig } from '../_lib/tenantAiAssistant.js';
 
-export default async function handler(req, res) {
+async function handler(req, res) {
   res.setHeader('Cache-Control', 'private, no-store');
   if (req.method !== 'GET') return res.status(405).json({ error: 'Method not allowed' });
   if (!supabase) return res.status(503).json({ error: 'Database not configured' });
@@ -27,3 +28,5 @@ export default async function handler(req, res) {
     return res.status(503).json({ error: 'Assistant settings are unavailable.' });
   }
 }
+
+export default packageGated(handler);

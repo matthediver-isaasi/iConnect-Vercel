@@ -1,3 +1,4 @@
+import { packageGated } from '../../_lib/packageGate.js';
 import { supabase } from '../../_lib/database.js';
 import { getTenantBaseUrl } from '../../_lib/tenantBaseUrl.js';
 import {
@@ -13,7 +14,7 @@ import {
   getMobileResourceDownload,
 } from '../../_lib/mobileResourcesService.js';
 
-export default async function handler(req, res, deps = {}) {
+async function handler(req, res, deps = {}) {
   mobileResourcesHeaders(res);
 
   if (req.method !== 'GET') {
@@ -67,3 +68,5 @@ export default async function handler(req, res, deps = {}) {
     return sendMobileResourcesError(res, error);
   }
 }
+
+export default packageGated(handler);

@@ -1,3 +1,4 @@
+import { packageGated } from '../_lib/packageGate.js';
 import { supabase } from '../_lib/database.js';
 import { getTenantContext, hasAdminAccess } from '../_lib/tenantContext.js';
 import {
@@ -5,7 +6,7 @@ import {
   upsertTeamsAttendanceBinding,
 } from '../_lib/teamsAttendanceService.js';
 
-export default async function handler(req, res) {
+async function handler(req, res) {
   res.setHeader('Access-Control-Allow-Credentials', 'true');
   res.setHeader('Access-Control-Allow-Origin', req.headers.origin || '*');
   res.setHeader('Access-Control-Allow-Methods', 'POST, OPTIONS');
@@ -97,3 +98,5 @@ export default async function handler(req, res) {
     return res.status(status).json({ error: error.message, code: error.code || null });
   }
 }
+
+export default packageGated(handler);

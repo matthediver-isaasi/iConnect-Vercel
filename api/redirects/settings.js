@@ -1,3 +1,4 @@
+import { packageGated } from '../_lib/packageGate.js';
 import { supabase } from '../_lib/database.js';
 import { getSessionTenantUser } from '../_lib/session.js';
 import { getTenantContext, hasAdminAccess } from '../_lib/tenantContext.js';
@@ -146,4 +147,6 @@ export function createRedirectSettingsHandler(overrides = {}) {
   };
 }
 
-export default createRedirectSettingsHandler();
+const packageHandler = createRedirectSettingsHandler();
+
+export default packageGated(packageHandler);

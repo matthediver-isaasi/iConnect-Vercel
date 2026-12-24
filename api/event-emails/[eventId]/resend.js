@@ -1,3 +1,4 @@
+import { packageGated } from '../../_lib/packageGate.js';
 import { supabase } from '../../_lib/database.js';
 import { eventEmailBookingEligible } from '../../_lib/eventEmailAudience.js';
 import { getTenantContext, hasAdminAccess } from '../../_lib/tenantContext.js';
@@ -204,4 +205,6 @@ export function createResendHandler({
   };
 }
 
-export default createResendHandler();
+const packageHandler = createResendHandler();
+
+export default packageGated(packageHandler);

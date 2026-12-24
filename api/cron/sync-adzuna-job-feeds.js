@@ -1,4 +1,5 @@
 import { supabase } from '../_lib/database.js';
+import { packageGate } from '../_lib/packageGate.js';
 import { syncAdzunaFeed } from '../_lib/adzunaFeed.js';
 
 const BATCH_SIZE = 100;
@@ -58,6 +59,10 @@ export default async function handler(req, res) {
   const start = Date.now();
   let lastProcessedTenantId = afterTenantId;
   for (const { tenant_id } of rows) {
+    if (!(await packageGate.allows(tenant_id, 'job-boards'))) {
+      lastProcessedTenantId = tenant_id;
+      continue;
+    }
     if (Date.now() - start > TIME_BUDGET_MS) break;
     try {
       results.push({ tenantId: tenant_id, ...(await syncAdzunaFeed(tenant_id)) });

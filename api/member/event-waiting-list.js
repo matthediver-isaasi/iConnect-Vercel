@@ -1,8 +1,9 @@
+import { packageGated } from '../_lib/packageGate.js';
 import { supabase } from '../_lib/database.js';
 import { getSessionMember } from '../_lib/session.js';
 import { waitingListAccess, normalizeWaitingRequest, buildWaitingEntries, listWaitingEntries, validWaitingId } from '../_lib/eventWaitingList.js';
 
-export default async function handler(req, res) {
+async function handler(req, res) {
   res.setHeader('Cache-Control','private, no-store');
   if (!['GET','POST','PATCH'].includes(req.method)) return res.status(405).json({ error:'Method not allowed' });
   try {
@@ -49,3 +50,5 @@ export default async function handler(req, res) {
     return res.status(error.statusCode || 503).json({ error:error.statusCode ? error.message : 'Waiting lists are temporarily unavailable. Please retry the same registration.' });
   }
 }
+
+export default packageGated(handler);

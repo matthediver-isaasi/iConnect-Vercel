@@ -24,6 +24,7 @@
  *     - Returns { status, syncStatus, inserted, deleted, matchCount, hasMore }.
  */
 
+import { packageGated } from '../_lib/packageGate.js';
 import { supabase } from '../_lib/database.js';
 import { getTenantContext, hasAdminAccess } from '../_lib/tenantContext.js';
 import {
@@ -84,7 +85,7 @@ const GROUP_GET_COLS = [
   'automatic_membership_generation',
 ].join(', ');
 
-export default async function handler(req, res) {
+async function handler(req, res) {
   const tenantCtx = await getTenantContext(req);
   if (!tenantCtx.tenantId) {
     return res.status(401).json({ error: 'Unauthorized - tenant required' });
@@ -463,3 +464,5 @@ async function buildFieldCatalog(tenantId) {
     },
   };
 }
+
+export default packageGated(handler);

@@ -1,3 +1,4 @@
+import { packageGated } from '../_lib/packageGate.js';
 import { supabase } from '../_lib/database.js';
 import { resolveTenantFromRequest } from '../_lib/tenantResolver.js';
 
@@ -6,7 +7,7 @@ import { resolveTenantFromRequest } from '../_lib/tenantResolver.js';
 // GET /api/articles/co-authored-post-ids?type=member|guest_writer&id=<uuid>
 // Returns { postIds: [...] }. Used by the author listing page so a member's
 // page also surfaces articles they only co-authored. Tenant-scoped, read-only.
-export default async function handler(req, res) {
+async function handler(req, res) {
   res.setHeader('Access-Control-Allow-Origin', '*');
   res.setHeader('Access-Control-Allow-Methods', 'GET, OPTIONS');
   res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
@@ -58,3 +59,5 @@ export default async function handler(req, res) {
     return res.status(500).json({ error: 'Failed to fetch co-authored posts' });
   }
 }
+
+export default packageGated(handler);

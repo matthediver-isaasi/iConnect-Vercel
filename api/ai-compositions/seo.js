@@ -1,3 +1,4 @@
+import { packageGated } from '../_lib/packageGate.js';
 import OpenAI from 'openai';
 import { createHash } from 'node:crypto';
 import { supabase } from '../_lib/database.js';
@@ -65,7 +66,7 @@ export function createSeoHandler(deps) {
   };
 }
 
-export default createSeoHandler({
+const packageHandler = createSeoHandler({
   db: supabase, getTenantContext, canUseAiFeature, loadStudioSettings,
   checkAiUsageAllowance, recordAiUsageEvent, generate: generateSeoSuggestions,
   getClient: () => {
@@ -74,3 +75,5 @@ export default createSeoHandler({
     return apiKey ? new OpenAI({ apiKey, ...(baseURL && { baseURL }), timeout: 25000, maxRetries: 0 }) : null;
   },
 });
+
+export default packageGated(packageHandler);

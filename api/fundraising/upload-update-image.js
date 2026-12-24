@@ -1,3 +1,4 @@
+import { packageGated } from '../_lib/packageGate.js';
 import { getTenantContext } from '../_lib/tenantContext.js';
 import { createClient } from '@supabase/supabase-js';
 
@@ -83,7 +84,7 @@ async function parseMultipartForm(req) {
 const ALLOWED_TYPES = ['image/jpeg', 'image/png', 'image/gif', 'image/webp'];
 const MAX_SIZE = 5 * 1024 * 1024;
 
-export default async function handler(req, res) {
+async function handler(req, res) {
   if (req.method !== 'POST') {
     return res.status(405).json({ error: 'Method not allowed' });
   }
@@ -143,3 +144,5 @@ export default async function handler(req, res) {
     return res.status(500).json({ error: 'Internal server error' });
   }
 }
+
+export default packageGated(handler);

@@ -1,3 +1,4 @@
+import { packageGated } from './_lib/packageGate.js';
 import { supabase } from './_lib/database.js';
 import { getTenantContext, hasAdminAccess } from './_lib/tenantContext.js';
 import { createBadgeInstructionsService, publicConfig, failure, HELP_PATH } from './_lib/badgeInstructions.js';
@@ -77,4 +78,6 @@ export function createHandler({ db = supabase, contextFor = getTenantContext, ad
   };
 }
 
-export default createHandler();
+const packageHandler = createHandler();
+
+export default packageGated(packageHandler);

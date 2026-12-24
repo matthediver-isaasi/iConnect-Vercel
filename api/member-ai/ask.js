@@ -22,6 +22,7 @@
 // isChunkVisibleToMember before it can reach the model, and recency re-ranking
 // happens strictly AFTER that filter.
 
+import { packageGated } from '../_lib/packageGate.js';
 import OpenAI from 'openai';
 import { supabase } from '../_lib/database.js';
 import { getSessionMember, getSessionTenantUser } from '../_lib/session.js';
@@ -910,6 +911,8 @@ export async function handleMemberAiAsk(req, res, { publicOnly = false } = {}) {
   }
 }
 
-export default async function handler(req, res) {
+async function handler(req, res) {
   return handleMemberAiAsk(req, res);
 }
+
+export default packageGated(handler);

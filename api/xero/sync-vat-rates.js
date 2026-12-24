@@ -1,9 +1,10 @@
+import { packageGated } from '../_lib/packageGate.js';
 import { supabase } from "../_lib/database.js";
 import { xeroRateLimitedFetch as fetch } from '../_lib/xeroRateLimit.js';
 import { getAccountingProvider } from "../_lib/accountingProvider.js";
 import { getSessionTenantUser, getSessionMember } from "../_lib/session.js";
 
-export default async function handler(req, res) {
+async function handler(req, res) {
   res.setHeader('Access-Control-Allow-Credentials', 'true');
   res.setHeader('Access-Control-Allow-Origin', req.headers.origin || '*');
   res.setHeader('Access-Control-Allow-Methods', 'POST, OPTIONS');
@@ -156,3 +157,5 @@ export default async function handler(req, res) {
     });
   }
 }
+
+export default packageGated(handler);

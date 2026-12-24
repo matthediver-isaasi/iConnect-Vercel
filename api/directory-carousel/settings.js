@@ -1,3 +1,4 @@
+import { packageGated } from '../_lib/packageGate.js';
 import { supabase } from '../_lib/database.js';
 import { getTenantContext, hasAdminAccess } from '../_lib/tenantContext.js';
 import { PRIMARY_CAROUSEL_SETTINGS } from '../_lib/directoryCarouselConsent.js';
@@ -44,4 +45,6 @@ export function createHandler(dependencies = {}) {
   };
 }
 
-export default createHandler();
+const packageHandler = createHandler();
+
+export default packageGated(packageHandler);

@@ -8,6 +8,7 @@
  *  - Overlays matched URL path params onto req.query so caller query strings
  *    can never override path-derived parameters.
  */
+import { packageGate } from './packageGate.js';
 
 export function resolveDomainSegments(req, prefix, queryParam) {
   const rawUrl = typeof req?.url === 'string' ? req.url : '';
@@ -96,7 +97,7 @@ export function matchRouteTable(routes, segments) {
   return null;
 }
 
-export function createDomainRouter({ prefix, queryParam, routes, notFoundMessage = 'Endpoint not found' }) {
+export function createDomainRouter({ prefix, queryParam, routes, notFoundMessage = 'Endpoint not found', gate = packageGate }) {
   return async function domainRouterHandler(req, res) {
     const segments = resolveDomainSegments(req, prefix, queryParam);
     if (segments === null) {
@@ -111,6 +112,9 @@ export function createDomainRouter({ prefix, queryParam, routes, notFoundMessage
     const nextQuery = { ...(req.query || {}) };
     delete nextQuery[queryParam];
     req.query = { ...nextQuery, ...matched.params };
+
+    const blocked = await gate.check(req, [prefix, ...segments].join('/'));
+    if (blocked) return res.status(blocked.status).json(blocked.body);
 
     return matched.handler(req, res);
   };

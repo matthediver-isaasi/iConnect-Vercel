@@ -5,7 +5,7 @@ import vm from 'node:vm';
 
 const source = (await readFile(new URL('./[pageId].js', import.meta.url), 'utf8'))
   .replace(/^import .*;\r?$/gm, '')
-  .replace('export default async function handler', 'async function handler');
+  .replace('export default async function handler', 'async function handler').replace(/^export default packageGated\(\w+\);$/m, '');
 
 const metadata = {
   meta_title: 'Meta title',

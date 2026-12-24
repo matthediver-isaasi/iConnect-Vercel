@@ -12,6 +12,7 @@
  * that require authentication.
  */
 
+import { packageGated } from '../_lib/packageGate.js';
 import { supabase } from '../_lib/database.js';
 import { getTenantContext, hasFeatureAccess } from '../_lib/tenantContext.js';
 
@@ -87,7 +88,7 @@ async function migratePhoto(photo, targetBucket) {
   return { migrated: true };
 }
 
-export default async function handler(req, res) {
+async function handler(req, res) {
   res.setHeader('Access-Control-Allow-Origin', '*');
   res.setHeader('Access-Control-Allow-Methods', 'POST, OPTIONS');
   res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
@@ -238,3 +239,5 @@ export default async function handler(req, res) {
       .json({ error: 'Migration failed: ' + (error.message || 'Unknown error') });
   }
 }
+
+export default packageGated(handler);

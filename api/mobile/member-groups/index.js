@@ -1,3 +1,4 @@
+import { packageGated } from '../../_lib/packageGate.js';
 import { supabase } from '../../_lib/database.js';
 import {
   MEMBER_GROUPS_ERROR_CODES,
@@ -35,7 +36,7 @@ import {
   setMobileGroupConnectionVisibility,
 } from '../../_lib/mobileMemberGroupsService.js';
 
-export default async function handler(req, res, deps = {}) {
+async function handler(req, res, deps = {}) {
   mobileMemberGroupsHeaders(res);
 
   if (!['GET', 'POST'].includes(req.method)) {
@@ -126,3 +127,5 @@ export default async function handler(req, res, deps = {}) {
     return sendMemberGroupsError(res, error);
   }
 }
+
+export default packageGated(handler);

@@ -1,3 +1,4 @@
+import { packageGated } from '../../_lib/packageGate.js';
 import { projectSimpleEventCapacity } from '../../_lib/simpleEventCapacity.js';
 import { rejectGenericBiographyHelperWrite } from '../../_lib/biographyHelperEntityBoundary.js';
 import { isFormEligibleForAiJourney, normalizeFormAiJourneySettings } from '../../../shared/formAiJourney.js';
@@ -321,7 +322,7 @@ import {
 } from '../../_lib/campaignLifecycle.js';
 import { isValidUuid } from '../../../shared/uuid.js';
 
-export default async function handler(req, res, dependencies = {}) {
+async function handler(req, res, dependencies = {}) {
   const requestNow = Date.now();
   const { entity, id } = req.query;
   console.log(`[Entity ${req.method}] Incoming request: entity="${entity}", id="${id}"`);
@@ -3969,3 +3970,5 @@ export default async function handler(req, res, dependencies = {}) {
     return res.status(500).json({ error: 'Failed to process request' });
   }
 }
+
+export default packageGated(handler);

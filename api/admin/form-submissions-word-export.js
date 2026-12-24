@@ -1,3 +1,4 @@
+import { packageGated } from '../_lib/packageGate.js';
 import { getSessionMember } from '../_lib/session.js';
 import { createClient } from '@supabase/supabase-js';
 import { Document, Packer } from 'docx';
@@ -202,7 +203,7 @@ function buildServerResolvers(maps, origin) {
   };
 }
 
-export default async function handler(req, res) {
+async function handler(req, res) {
   res.setHeader('Access-Control-Allow-Credentials', 'true');
   res.setHeader('Access-Control-Allow-Origin', req.headers.origin || '*');
   res.setHeader('Access-Control-Allow-Methods', 'POST, OPTIONS');
@@ -485,3 +486,5 @@ export const config = {
     bodyParser: { sizeLimit: '5mb' },
   },
 };
+
+export default packageGated(handler);

@@ -7,8 +7,9 @@ import h2 from '../_routes/tenant/auth/google-signup.js';
 import h3 from '../_routes/tenant/auth/google-signup/callback.js';
 import h4 from '../_routes/tenant/auth/google-signup/data.js';
 import h5 from '../_routes/tenant/email-logs.js';
-import h6 from '../_routes/tenant/team.js';
-import h7 from '../_routes/tenant/team/[id]/resend-invite.js';
+import h6 from '../_routes/tenant/package-access.js';
+import h7 from '../_routes/tenant/team.js';
+import h8 from '../_routes/tenant/team/[id]/resend-invite.js';
 
 export const routes = [
   { pattern: [{"static":"auth"},{"static":"google"}], handler: h0 },
@@ -17,8 +18,9 @@ export const routes = [
   { pattern: [{"static":"auth"},{"static":"google-signup"},{"static":"callback"}], handler: h3 },
   { pattern: [{"static":"auth"},{"static":"google-signup"},{"static":"data"}], handler: h4 },
   { pattern: [{"static":"email-logs"}], handler: h5 },
-  { pattern: [{"static":"team"}], handler: h6 },
-  { pattern: [{"static":"team"},{"param":"id"},{"static":"resend-invite"}], handler: h7 },
+  { pattern: [{"static":"package-access"}], handler: h6 },
+  { pattern: [{"static":"team"}], handler: h7 },
+  { pattern: [{"static":"team"},{"param":"id"},{"static":"resend-invite"}], handler: h8 },
 ];
 
 export function matchRoute(segments) {

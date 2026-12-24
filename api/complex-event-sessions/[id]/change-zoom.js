@@ -1,3 +1,4 @@
+import { packageGated } from '../../_lib/packageGate.js';
 import { supabase } from '../../_lib/database.js';
 import { getTenantContext, hasAdminAccess } from '../../_lib/tenantContext.js';
 import {
@@ -93,7 +94,7 @@ async function resolveSessionScopedBookings(session, tenantId) {
   return bookings;
 }
 
-export default async function handler(req, res) {
+async function handler(req, res) {
   if (req.method === 'OPTIONS') return res.status(200).end();
 
   const { id } = req.query;
@@ -348,3 +349,5 @@ export default async function handler(req, res) {
     return res.status(500).json({ error: err.message || 'Failed to change Zoom link' });
   }
 }
+
+export default packageGated(handler);

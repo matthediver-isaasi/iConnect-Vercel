@@ -8,6 +8,7 @@
  * the `forum.management` feature.
  */
 
+import { packageGated } from '../_lib/packageGate.js';
 import { supabase } from '../_lib/database.js';
 import {
   getTenantContext,
@@ -235,4 +236,6 @@ export function createMemberGroupForumsHandler({
   };
 }
 
-export default createMemberGroupForumsHandler();
+const packageHandler = createMemberGroupForumsHandler();
+
+export default packageGated(packageHandler);

@@ -1,3 +1,4 @@
+import { packageGate } from '../_lib/packageGate.js';
 import settingsHandler from '../_lib/lmsRoutes/settings.js';
 import eventsHandler from '../_lib/lmsRoutes/events.js';
 import overviewHandler from '../_lib/lmsRoutes/overview.js';
@@ -119,6 +120,9 @@ export default async function handler(req, res) {
   const nextQuery = { ...(req.query || {}) };
   delete nextQuery.__lmsPath;
   req.query = { ...nextQuery, ...matched.params };
+
+  const blocked = await packageGate.check(req, ['lms', ...segments].join('/'));
+  if (blocked) return res.status(blocked.status).json(blocked.body);
 
   return matched.handler(req, res);
 }

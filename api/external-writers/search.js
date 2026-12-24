@@ -1,7 +1,8 @@
+import { packageGated } from '../_lib/packageGate.js';
 import { getTenantContext, hasAdminAccess } from '../_lib/tenantContext.js';
 import { supabase } from '../_lib/database.js';
 
-export default async function handler(req, res) {
+async function handler(req, res) {
   if (req.method !== 'GET') {
     return res.status(405).json({ error: 'Method not allowed' });
   }
@@ -44,3 +45,5 @@ export default async function handler(req, res) {
     return res.status(500).json({ error: 'Failed to search external writers' });
   }
 }
+
+export default packageGated(handler);
