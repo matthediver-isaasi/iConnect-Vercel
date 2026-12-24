@@ -25,8 +25,8 @@ const groups = [
 const foundation = {
   id: 0,
   name: 'Included in every level',
-  staff: list('/admin, /admin/dashboard, /admin/settings, /admin/branding, /admin/domains, /DomainSettings, /admin/team, /admin/onboarding, /admin/plan-usage, /admin/email-logs, /admin/scheduled-tasks, /admin/lmic-countries, /AdminSetup, /MembersList, /AdminMemberEdit, /organisations, /OrganisationGroups, /TeamMemberManagement, /TeamSettings, /TeamInviteSettings, /TeamEngagementReport, /RoleManagement, /RoleAccessConfigManagement, /MemberRoleAssignment, /MemberRoleReport, /PreferenceSettings, /MemberPreferences, /OrganisationPreferences, /CustomFieldsAdmin, /MemberHandleManagement, /EmailTemplateManagement, /EmailPlaceholders, /PortalMenuManagement, /PortalNavigationManagement, /TourManagement, /SupportManagement, /ImportManager, /DataExport, /FileManagement, /ReportsDashboard, /DiscountCodeManagement, /VoucherManagement, /TrainingFundManagement, /PendingPurchaseOrdersReport, /PublicInvoicePoReport, /MonthlyFinanceReport, /StripePayoutReport'),
-  users: list('/login, /auth/login, /admin/login, /reset-password, /Dashboard, /about-me, /preferences, /MyOrganisation, /inbox, /email-preferences, /Support, /Help, /help/:slug, /search, /team-invite/:token, /guest-approval/:token ?, /Balances, /History'),
+  staff: list('/admin, /admin/dashboard, /admin/settings, /admin/branding, /admin/domains, /DomainSettings, /admin/team, /admin/onboarding, /admin/plan-usage, /admin/email-logs, /admin/scheduled-tasks, /admin/lmic-countries, /AdminSetup, /admin/login, /MembersList, /AdminMemberEdit, /organisations, /OrganisationGroups, /TeamMemberManagement, /TeamSettings, /TeamInviteSettings, /TeamEngagementReport, /RoleManagement, /RoleAccessConfigManagement, /MemberRoleAssignment, /MemberRoleReport, /PreferenceSettings, /MemberPreferences, /OrganisationPreferences, /CustomFieldsAdmin, /MemberHandleManagement, /EmailTemplateManagement, /EmailPlaceholders, /PortalMenuManagement, /PortalNavigationManagement, /TourManagement, /SupportManagement, /ImportManager, /DataExport, /FileManagement, /ReportsDashboard, /DiscountCodeManagement, /VoucherManagement, /TrainingFundManagement, /PendingPurchaseOrdersReport, /PublicInvoicePoReport, /MonthlyFinanceReport, /StripePayoutReport'),
+  users: list('/login, /auth/login, /reset-password, /Dashboard, /about-me, /preferences, /MyOrganisation, /inbox, /email-preferences, /Support, /Help, /help/:slug, /search, /team-invite/:token, /guest-approval/:token, /Balances, /History'),
   both: ['/Team'],
   note: 'Member and organisation records, portal, roles, custom fields, shared finance.',
 };
@@ -64,7 +64,7 @@ const features = [
     both: list('/ProjectBoards, /ProjectBoard/:id') },
   { id: 8, name: 'Standard Events', line: 'Run single-session events with ticketing and online bookings.',
     staff: list('/CreateEvent, /EditEvent, /EventSettings, /EventFunnels, /EventRegistrationReport, /EventBudgetReport, /CancellationRequests, /TicketSalesAnalytics'),
-    users: list('/events/:slug, /EventDetails, /PublicEvents, /embed/event/:id, /EventReservation, /BuyProgramTickets, /group-booking/:token, /submit-po/:token, /waitingList, /waiting-list-removal/:token, /MyTickets, /MyBookings, /Bookings ?'),
+    users: list('/events/:slug, /EventDetails, /PublicEvents, /embed/event/:id, /EventReservation, /BuyProgramTickets, /group-booking/:token, /submit-po/:token, /waitingList, /waiting-list-removal/:token, /MyTickets, /MyBookings, /Bookings'),
     both: ['/Events'] },
   { id: 9, name: 'Accounting and Zoom integrations', line: 'Connect your accounting software and Zoom to cut down on double entry and set-up work.',
     staff: list('/admin/integrations, /ZoomWebinarProvisioning') },
@@ -112,7 +112,7 @@ const features = [
     staff: ['/CustomObjectsAdmin and its record pages', '/OrganisationEngagementReport', '/internal-reports/...'],
     users: ['/shared-reports/:token'] },
   { id: 25, name: 'Publications and external writers', line: 'Manage article briefs and work with external and guest writers.',
-    staff: list('/BriefManagement, /BriefSettings, /external-writers, /GuestWriterManagement'), both: ['/BriefDetail ?'] },
+    staff: list('/BriefManagement, /BriefSettings, /external-writers, /GuestWriterManagement'), both: ['/BriefDetail'] },
   { id: 26, name: 'AI tools', line: 'Use AI to help with reporting and page design. Usage limits apply.',
     note: 'With usage limits (limits not yet set).', staff: list('/AIReports, /admin/ai-design-studio') },
 ];
@@ -150,7 +150,7 @@ ${features.map((f) => {
 <tr class="total"><td>Numbered features</td>${counts.map((c) => `<td class="lv">${c}</td>`).join('')}</tr>
 </tbody></table>`;
 
-const pathItem = (p) => `<li>${esc(p).replace(/ \?$/, ' <em>?</em>').replace(/\/(?=:)/g, '<wbr>/')}</li>`;
+const pathItem = (p) => `<li>${esc(p).replace(/\/(?=:)/g, '<wbr>/')}</li>`;
 const reference = (f) => {
   const level = f.id === 0 ? 0 : groups.find((g) => g.ids.includes(f.id)).level;
   const rows = [['Staff', f.staff], ['Users', f.users], ['Both', f.both]].filter(([, p]) => p);
@@ -193,7 +193,7 @@ table{width:100%;border-collapse:collapse;table-layout:fixed} tr{break-inside:av
 .ref .who{font-weight:bold;background:#eef4ff} .ref .who.Users{background:#ecfdf3} .ref .who.Both{background:#f4ebff}
 .ref .warn{background:#fffaeb;color:#7a2e0e}
 .ref ul{list-style:none;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.6mm 3mm}
-.ref li{overflow-wrap:anywhere} .ref em{font-style:normal;font-weight:bold;background:#fec84b;border-radius:3px;padding:0 1.2mm}
+.ref li{overflow-wrap:anywhere}
 </style></head><body>
 
 <section>
@@ -219,9 +219,8 @@ table{width:100%;border-collapse:collapse;table-layout:fixed} tr{break-inside:av
 <span class="draft">INTERNAL WORKING REFERENCE · DRAFT</span>
 <h2>Part 2: Page reference by feature</h2>
 <div class="about">
-<p>This draft was built from the application’s routes and menu permissions. <b>The pages have not been tested one by one.</b> It is for review before any package build, and is not for customers.</p>
+<p>This draft was built from the application’s routes, menu permissions and code. <b>The pages have not been opened and tested one by one in a browser.</b> It is for review before any package build, and is not for customers.</p>
 <p><b>Staff</b> = used by the organisation’s administrators or team. <b>Users</b> = used by members or the public. <b>Both</b> = used by both.</p>
-<p><em style="font-style:normal;font-weight:bold;background:#fec84b;border-radius:3px;padding:0 1.2mm">?</em> = not settled from routes and menu permissions; confirm before build.</p>
 <p>Signup and platform-owner pages are not sold to tenants and are excluded.</p>
 </div>
 ${[foundation, memberApp, ...features].map(reference).join('')}
