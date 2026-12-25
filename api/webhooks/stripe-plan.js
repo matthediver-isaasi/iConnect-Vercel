@@ -2,9 +2,10 @@
  * POST /api/webhooks/stripe-plan
  *
  * The platform's own Stripe account (`PLATFORM_STRIPE_SECRET_KEY` and
- * `PLATFORM_STRIPE_PLAN_WEBHOOK_SECRET`). Listens for checkout.session.completed and
- * customer.subscription.created, updated and deleted; each one re-reads the
- * subscription from Stripe. A cancelled organisation is paused, not moved to
+ * `PLATFORM_STRIPE_PLAN_WEBHOOK_SECRET`). Listens for checkout.session.completed,
+ * customer.subscription.created, updated and deleted, and invoice.paid (which
+ * lifts trial limits); each one re-reads the subscription from Stripe. A
+ * cancelled organisation is paused, not moved to
  * the old Free level.
  *
  * Body parsing is disabled so the signature can be checked against the raw body.
@@ -50,9 +51,14 @@ export default async function handler(req, res) {
 
   try {
     const object = event.data.object;
-    const subscriptionId = event.type === 'checkout.session.completed'
-      ? object.mode === 'subscription' && object.subscription
-      : event.type.startsWith('customer.subscription.') && object.id;
+    let subscriptionId = null;
+    if (event.type === 'checkout.session.completed') {
+      subscriptionId = object.mode === 'subscription' && object.subscription;
+    } else if (event.type.startsWith('customer.subscription.')) {
+      subscriptionId = object.id;
+    } else if (event.type === 'invoice.paid') {
+      subscriptionId = object.subscription || object.parent?.subscription_details?.subscription;
+    }
     if (subscriptionId) await syncSubscription(supabase, stripe, subscriptionId);
   } catch (err) {
     console.error('[stripe-plan webhook] handler error:', err);

@@ -1,4 +1,6 @@
 import { supabase } from '../_lib/database.js';
+import { checkTrialUpload } from '../_lib/trialUploads.js';
+import { addTenantStorageBytes } from '../_lib/tenantStorageUsage.js';
 
 const STORAGE_BUCKET = 'file-repository';
 
@@ -119,7 +121,11 @@ export default async function handler(req, res) {
     
     const sanitizedName = sanitizeFileName(file.originalname);
     const uniqueId = `${Date.now()}-${Math.random().toString(36).substring(2, 9)}`;
-    const storagePath = `uploads/${uniqueId}-${sanitizedName}`;
+    const trial = await checkTrialUpload(req, file.size);
+    if (trial.refusal) return res.status(trial.refusal.status).json(trial.refusal.body);
+    // Trial files are kept by organisation so their storage can be counted.
+    const folder = trial.tenantId ? `uploads/trial/${trial.tenantId}` : 'uploads';
+    const storagePath = `${folder}/${uniqueId}-${sanitizedName}`;
     
     const { data, error } = await supabase.storage
       .from(STORAGE_BUCKET)
@@ -134,6 +140,8 @@ export default async function handler(req, res) {
       return res.status(500).json({ error: 'Failed to upload file: ' + error.message });
     }
     
+    if (trial.tenantId) await addTenantStorageBytes(trial.tenantId, file.size);
+
     const { data: publicUrlData } = supabase.storage
       .from(STORAGE_BUCKET)
       .getPublicUrl(storagePath);

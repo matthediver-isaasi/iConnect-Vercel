@@ -31,12 +31,15 @@ function Settings({ billing, plans, onSave, saving }) {
       trialPlan: s.trial_plan_code,
       graceDays: String(s.grace_days),
       automaticTax: s.automatic_tax,
+      trialEmails: String(s.trial_email_limit ?? ''),
+      trialStorage: String(s.trial_storage_mb ?? ''),
       prices: Object.fromEntries(LEVELS.map((code) => [code, billing.prices[code] ? String(billing.prices[code] / 100) : ''])),
     });
   }, [billing]);
   if (!draft) return null;
   const name = (code) => plans.find((p) => p.code === code)?.name || code;
   const set = (values) => setDraft({ ...draft, ...values });
+  const limitsInstalled = billing.settings.trial_email_limit !== undefined;
 
   return (
     <div className="space-y-4">
@@ -63,7 +66,20 @@ function Settings({ billing, plans, onSave, saving }) {
         </div>
         <Field id="grace-days" label="Days to fix a failed payment" type="number" min="0" max="90"
           value={draft.graceDays} onChange={(e) => set({ graceDays: e.target.value })} />
+        {limitsInstalled && (
+          <>
+            <Field id="trial-emails" label="Emails per trial" type="number" min="0"
+              value={draft.trialEmails} onChange={(e) => set({ trialEmails: e.target.value })} />
+            <Field id="trial-storage" label="Trial storage (MB)" type="number" min="0"
+              value={draft.trialStorage} onChange={(e) => set({ trialStorage: e.target.value })} />
+          </>
+        )}
       </div>
+      <p className="text-sm text-muted-foreground">
+        {limitsInstalled
+          ? 'Email and storage limits apply until an organisation’s first payment is taken.'
+          : 'Trial email and storage limits need their database update before billing can be turned on.'}
+      </p>
       <label className="flex items-center gap-2 text-sm">
         <Checkbox checked={draft.automaticTax} onCheckedChange={(v) => set({ automaticTax: v === true })} />
         Add tax on top using Stripe Tax (it must be set up in Stripe)
@@ -82,6 +98,8 @@ function Settings({ billing, plans, onSave, saving }) {
         trialPlan: draft.trialPlan,
         graceDays: Number(draft.graceDays),
         automaticTax: draft.automaticTax,
+        trialEmailLimit: Number(draft.trialEmails),
+        trialStorageMb: Number(draft.trialStorage),
         prices: Object.fromEntries(LEVELS.map((code) => [code, Math.round(Number(draft.prices[code]) * 100)])),
       })}>
         Save billing settings
@@ -100,6 +118,9 @@ function Trial({ tenant, onSave, saving }) {
         <strong>{tenant.name}</strong>{' '}
         <Badge variant={state === 'paused' ? 'destructive' : 'secondary'}>{STATES[state] || 'Not billed'}</Badge>
         {ends && <span className="text-muted-foreground"> trial end: {new Date(ends).toLocaleDateString('en-GB')}</span>}
+        {tenant.billing?.trialEmailsSent != null && (
+          <span className="text-muted-foreground">, trial emails used: {tenant.billing.trialEmailsSent}</span>
+        )}
       </span>
       {!['active', 'grace'].includes(state) && (
         <span className="flex items-center gap-2">

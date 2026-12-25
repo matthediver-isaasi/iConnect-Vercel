@@ -10,6 +10,7 @@ import {
 } from './transactionalPreferences.js';
 import { recordTransactionalInboxMessage } from './transactionalInbox.js';
 import { wrapEmailFooter } from './emailFooterLayout.js';
+import { claimTrialEmails, definitelyRejected } from './trialLimits.js';
 import {
   campaignPreferenceFallback,
   resolveCampaignPreferenceTokens,
@@ -273,6 +274,10 @@ export async function deliverMailgunMessage(client, domain, messageData) {
   return client.messages.create(domain, messageData);
 }
 
+// An injected provider client never reaches the platform's Mailgun account.
+const trialClaim = (dependencies) => dependencies.claimTrialEmails
+  || (dependencies.client ? async () => ({ ok: true, release: async () => {} }) : claimTrialEmails);
+
 async function beforeMailgunSubmission(dependencies, messageData) {
   if (!dependencies.beforeSubmit) return;
   try {
@@ -294,9 +299,12 @@ export async function sendPreparedCampaignBatch(campaignId, messages, deadline, 
   if (deadline != null && deadline - Date.now() < 15000) {
     return { success: false, notSubmitted: true };
   }
+  let trial;
   try {
     const client = dependencies.client || getMailgunClient(5000);
     if (!client) return { success: false, notSubmitted: true };
+    trial = await trialClaim(dependencies)(dependencies.tenantId, envelope.messageData);
+    if (!trial.ok) return { success: false, error: trial.error };
     await beforeMailgunSubmission(dependencies, envelope.messageData);
     const response = await deliverMailgunMessage(client, envelope.domain, envelope.messageData);
     if (!response?.id) return { success: false, ambiguousEffect: true };
@@ -306,6 +314,7 @@ export async function sendPreparedCampaignBatch(campaignId, messages, deadline, 
       return { success: false, notSubmitted: true, provenanceError: true, error: error.message };
     }
     const status = Number(error?.status || error?.statusCode || error?.response?.status);
+    if (definitelyRejected(error)) await trial?.release?.();
     // Never retry a timeout or server failure as an individual send.
     return { success: false, rateLimited: status === 429,
       ambiguousEffect: isAmbiguousDeliveryFailure(error) || !status || status >= 500,
@@ -570,6 +579,11 @@ export async function sendEmail({ to, subject, html, text, from, replyTo, cc, bc
       });
     };
 
+    const trial = await trialClaim(dependencies)(tenantId, messageData, { systemEmail });
+    if (!trial.ok) {
+      return { success: false, error: trial.error, code: 'TRIAL_EMAIL_LIMIT', provider: 'mailgun' };
+    }
+
     // Try sending with the tenant domain first
     try {
       if (campaignDeadlineAt != null && campaignDeadlineAt - Date.now() < campaignTimeout * 2 + 2000) {
@@ -623,6 +637,7 @@ export async function sendEmail({ to, subject, html, text, from, replyTo, cc, bc
       }
       
       // Re-throw if not an auth error or already using default domain
+      if (definitelyRejected(primaryError) && !isAmbiguousDeliveryFailure(primaryError)) await trial.release();
       throw primaryError;
     }
   } catch (error) {

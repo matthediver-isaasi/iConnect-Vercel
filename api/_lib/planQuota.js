@@ -19,6 +19,7 @@
 import { supabase } from './database.js';
 import { getTenantStorageBytes } from './tenantStorageUsage.js';
 import { effectiveQuotas, loadTenantPackage } from './packageAccess.js';
+import { loadTrialLimits } from './trialLimits.js';
 
 const UPGRADE_PATH = '/admin/plan-usage';
 
@@ -184,7 +185,11 @@ export async function checkEmailQuota(tenantId, { addingCount = 0 } = {}) {
  */
 export async function checkStorageQuota(tenantId, { fileSizeBytes = 0 } = {}) {
   const plan = await getTenantPlan(tenantId);
-  const limitMb = readQuota(plan, 'storage_mb');
+  let limitMb = readQuota(plan, 'storage_mb');
+  // An unpaid trial is held to the owner's trial limit, whatever its level.
+  const trial = await loadTrialLimits(supabase, tenantId);
+  const onTrialLimit = !!trial && (limitMb === null || trial.storageMb < limitMb);
+  if (onTrialLimit) limitMb = trial.storageMb;
   if (limitMb === null) return { ok: true };
   const limitBytes = limitMb * 1024 * 1024;
 
@@ -193,21 +198,15 @@ export async function checkStorageQuota(tenantId, { fileSizeBytes = 0 } = {}) {
 
   if (projectedBytes > limitBytes) {
     const currentMb = Math.round((currentBytes / (1024 * 1024)) * 10) / 10;
-    return {
-      ok: false,
-      status: 402,
-      body: buildOverLimitBody(
-        'storage_mb',
-        plan,
-        currentMb,
-        limitMb,
-        {
-          attempted_bytes: fileSizeBytes,
-          current_bytes: currentBytes,
-          limit_bytes: limitBytes,
-        }
-      ),
-    };
+    const body = buildOverLimitBody('storage_mb', plan, currentMb, limitMb, {
+      attempted_bytes: fileSizeBytes,
+      current_bytes: currentBytes,
+      limit_bytes: limitBytes,
+    });
+    if (onTrialLimit) {
+      body.error = `Free trials are limited to ${limitMb} MB of storage. The limit lifts once your first payment is taken.`;
+    }
+    return { ok: false, status: 402, body };
   }
   return { ok: true };
 }

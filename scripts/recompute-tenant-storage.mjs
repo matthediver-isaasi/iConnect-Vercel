@@ -82,6 +82,7 @@ async function recomputeForTenant(tenantId) {
     total += await listAllRecursive(bucket, tenantId);
   }
   total += await listAllRecursive(PROJECT_ATTACHMENTS_BUCKET, `project-attachments/${tenantId}`);
+  total += await listAllRecursive(PROJECT_ATTACHMENTS_BUCKET, `uploads/trial/${tenantId}`);
   return total;
 }
 

@@ -37,6 +37,7 @@ function fakeDb(rows) {
       const chain = {
         select: () => chain,
         in: () => chain,
+        is: () => chain,
         eq: (column, value) => { if (column === 'code') code = value; return chain; },
         update: (value) => { patch = value; return chain; },
         upsert: (value) => { inserted = value; return chain; },

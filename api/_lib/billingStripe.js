@@ -50,7 +50,7 @@ export function subscriptionFacts(sub) {
  * so late or repeated webhooks cannot move it backwards.
  */
 export async function syncSubscription(db, stripe, subscriptionId) {
-  const sub = await stripe.subscriptions.retrieve(subscriptionId);
+  const sub = await stripe.subscriptions.retrieve(subscriptionId, { expand: ['latest_invoice'] });
   const tenantId = sub.metadata?.tenant_id;
   const { planCode, priceId } = subscriptionFacts(sub);
   if (!tenantId || !planCode) return null;
@@ -83,6 +83,15 @@ export async function syncSubscription(db, stripe, subscriptionId) {
   await saveTenantBilling(db, tenantId, {
     past_due_since: sub.status === 'past_due' ? billing.data?.past_due_since || new Date().toISOString() : null,
   });
+
+  // Trial limits lift only once money has been taken. A trial's opening invoice
+  // is for nothing, and "active" can arrive before the first charge succeeds.
+  if (sub.status === 'active' && sub.latest_invoice?.status === 'paid' && sub.latest_invoice.amount_paid > 0) {
+    const { error: paidError } = await db.from('tenant_billing')
+      .update({ paid_at: new Date().toISOString() }).eq('tenant_id', tenantId).is('paid_at', null);
+    // Before the trial limits database update there is nothing to record.
+    if (paidError && !['42703', 'PGRST204'].includes(paidError.code)) throw paidError;
+  }
 
   // The level changes only once Stripe says it is paid for. While the first
   // charge waits for the end of the trial, the trial level stays.

@@ -1,8 +1,12 @@
-/** Daily: tells organisations their trial is about to end, or has. */
+/**
+ * Daily: tells organisations their trial is about to end, or has. Also re-reads
+ * paying subscriptions with no payment recorded, in case a webhook was missed.
+ */
 import { supabase } from '../_lib/database.js';
 import { sendEmail } from '../_lib/emailService.js';
 import { LIVE_STATUSES, daysLeft, loadBillingSettings, saveTenantBilling } from '../_lib/billing.js';
 import { tenantBaseUrl } from '../_routes/admin/plan-checkout.js';
+import { platformStripe, syncSubscription } from '../_lib/billingStripe.js';
 
 const WEEK = 7 * 24 * 60 * 60 * 1000;
 
@@ -28,7 +32,7 @@ function message(key, tenant, row) {
   return { subject, html: `<p>${body}</p><p><a href="${url}">Choose a level</a></p>`, text: `${body}\n\n${url}` };
 }
 
-export function createBillingTrialsHandler({ db, send, secret = () => process.env.CRON_SECRET }) {
+export function createBillingTrialsHandler({ db, send, sync = null, secret = () => process.env.CRON_SECRET }) {
   return async function handler(req, res) {
     if (!secret()) return res.status(503).json({ error: 'Cron secret not configured' });
     if (req.headers.authorization !== `Bearer ${secret()}`) return res.status(401).json({ error: 'Unauthorized' });
@@ -47,6 +51,16 @@ export function createBillingTrialsHandler({ db, send, secret = () => process.en
         .filter((s) => s.stripe_subscription_id && LIVE_STATUSES.has(s.status)).map((s) => s.tenant_id));
 
       for (const row of billing.data) {
+        const active = row.paid_at === null && subscriptions.data
+          .find((s) => s.tenant_id === row.tenant_id && s.status === 'active' && s.stripe_subscription_id);
+        if (active && sync) {
+          try {
+            await sync(active.stripe_subscription_id);
+          } catch (error) {
+            results.errors += 1;
+            console.error('[billing-trials] payment check failed:', row.tenant_id, error.message);
+          }
+        }
         const key = paying.has(row.tenant_id) ? null : dueReminder(row);
         if (!key) continue;
         try {
@@ -71,4 +85,11 @@ export function createBillingTrialsHandler({ db, send, secret = () => process.en
   };
 }
 
-export default createBillingTrialsHandler({ db: supabase, send: sendEmail });
+export default createBillingTrialsHandler({
+  db: supabase,
+  send: sendEmail,
+  sync: async (subscriptionId) => {
+    const stripe = platformStripe();
+    if (stripe) await syncSubscription(supabase, stripe, subscriptionId);
+  },
+});

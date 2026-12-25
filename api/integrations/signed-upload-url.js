@@ -1,4 +1,6 @@
 import { supabase } from '../_lib/database.js';
+import { checkTrialUpload } from '../_lib/trialUploads.js';
+import { addTenantStorageBytes } from '../_lib/tenantStorageUsage.js';
 
 const STORAGE_BUCKET = 'file-repository';
 const MAX_FILE_SIZE = 25 * 1024 * 1024; // 25MB in bytes
@@ -48,7 +50,11 @@ export default async function handler(req, res) {
 
     const sanitizedName = sanitizeFileName(fileName);
     const uniqueId = `${Date.now()}-${Math.random().toString(36).substring(2, 9)}`;
-    const storagePath = `uploads/${uniqueId}-${sanitizedName}`;
+    const trial = await checkTrialUpload(req, fileSize);
+    if (trial.refusal) return res.status(trial.refusal.status).json(trial.refusal.body);
+    // Trial files are kept by organisation so their storage can be counted.
+    const folder = trial.tenantId ? `uploads/trial/${trial.tenantId}` : 'uploads';
+    const storagePath = `${folder}/${uniqueId}-${sanitizedName}`;
 
     const { data, error } = await supabase.storage
       .from(STORAGE_BUCKET)
@@ -58,6 +64,8 @@ export default async function handler(req, res) {
       console.error('Supabase signed URL error:', error);
       return res.status(500).json({ error: 'Failed to generate upload URL: ' + error.message });
     }
+
+    if (trial.tenantId) await addTenantStorageBytes(trial.tenantId, fileSize);
 
     const { data: publicUrlData } = supabase.storage
       .from(STORAGE_BUCKET)

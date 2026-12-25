@@ -4673,6 +4673,7 @@ export async function sendBatch(campaignId, tenantId, campaign, tenantSlug, requ
           },
           release,
           submit: entries => (options.submitBulk || sendPreparedCampaignBatch)(campaignId, entries.map(e => e.prepared), options.deadline, {
+            tenantId,
             beforeSubmit: async messageData => {
               await persistCampaignDeliveryProvenance(supabase, campaignId, entries, messageData);
               await transitionCampaignClaims(supabase, entries.map(e => e.recipient), 'submit');

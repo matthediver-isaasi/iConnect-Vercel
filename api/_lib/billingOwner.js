@@ -30,6 +30,8 @@ export async function loadBillingOverview(db, stripeReady) {
     tenants: new Map(billing.data.map((row) => [row.tenant_id, {
       state: billingState({ billing: row, subscription: bySub.get(row.tenant_id), settings }),
       trialEndsAt: row.trial_ends_at,
+      // Only an unpaid organisation is held to the trial limits.
+      trialEmailsSent: row.paid_at === null ? row.trial_emails_sent : null,
     }])),
   };
 }
@@ -39,7 +41,9 @@ export async function saveBillingSettings(db, body, { stripeReady, by }) {
   if (!current) fail('The billing database update has not been installed yet.');
   const {
     enabled, currency, annualDiscount, trialDays, trialPlan, graceDays, automaticTax, prices,
+    trialEmailLimit, trialStorageMb,
   } = body;
+  const limitsInstalled = current.trial_email_limit !== undefined;
   if (typeof enabled !== 'boolean' || typeof automaticTax !== 'boolean') fail('Choose on or off');
   if (!['gbp', 'eur', 'usd'].includes(currency)) fail('Choose a currency');
   if (!whole(annualDiscount, 0, 90)) fail('Annual discount must be 0 to 90');
@@ -48,6 +52,13 @@ export async function saveBillingSettings(db, body, { stripeReady, by }) {
   if (!LEVEL_CODES.includes(trialPlan)) fail('Choose the trial level');
   if (!prices || !LEVEL_CODES.every((code) => whole(prices[code], 100, 100000000))) fail('Enter a monthly price for every level');
   if (enabled && !stripeReady) fail('Stripe keys are not set up, so billing cannot be turned on yet.');
+
+  if (limitsInstalled) {
+    if (!whole(trialEmailLimit, 0, 1000000)) fail('Trial emails must be 0 to 1,000,000');
+    if (!whole(trialStorageMb, 0, 1000000)) fail('Trial storage must be 0 to 1,000,000 MB');
+  } else if (enabled && !current.enabled) {
+    fail('Install the trial limits database update before turning billing on.');
+  }
 
   for (const code of LEVEL_CODES) {
     const { error } = await db.from('plan').update({ monthly_price_minor: prices[code] }).eq('code', code);
@@ -61,6 +72,7 @@ export async function saveBillingSettings(db, body, { stripeReady, by }) {
     trial_plan_code: trialPlan,
     grace_days: graceDays,
     automatic_tax: automaticTax,
+    ...(limitsInstalled ? { trial_email_limit: trialEmailLimit, trial_storage_mb: trialStorageMb } : {}),
     updated_by_email: by,
     updated_at: new Date().toISOString(),
   }).eq('id', true);

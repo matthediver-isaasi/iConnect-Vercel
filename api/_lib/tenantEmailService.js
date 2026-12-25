@@ -4,6 +4,7 @@ import { supabase } from './database.js';
 import { isAmbiguousDeliveryFailure } from './emailService.js';
 import { recordTransactionalInboxMessage } from './transactionalInbox.js';
 import { resolveTransactionalPreferenceTokens } from './transactionalPreferences.js';
+import { claimTrialEmails, definitelyRejected } from './trialLimits.js';
 
 const MAILGUN_API_KEY = process.env.MAILGUN_API_KEY;
 const MAILGUN_REGION = process.env.MAILGUN_REGION || 'eu';
@@ -130,6 +131,7 @@ export async function sendTenantEmail({
   }
 
   let providerAttempted = false;
+  let trial;
   try {
     let finalHtml = html || '';
     if (footer) {
@@ -166,6 +168,10 @@ export async function sendTenantEmail({
       messageData.bcc = Array.isArray(bcc) ? bcc : [bcc];
     }
 
+    // An injected provider client never reaches the platform's Mailgun account.
+    trial = injectedMailgunClient ? { ok: true, release: async () => {} } : await claimTrialEmails(tenantId, messageData);
+    if (!trial.ok) return { success: false, error: trial.error, ambiguousEffect: false };
+
     providerAttempted = true;
     const response = await client.messages.create(domain, messageData);
 
@@ -196,6 +202,7 @@ export async function sendTenantEmail({
 
   } catch (error) {
     console.error('[Tenant Email] Failed to send email:', error.message || error);
+    if (providerAttempted && definitelyRejected(error)) await trial.release();
     return {
       success: false,
       error: error.message || 'Unknown error sending email',

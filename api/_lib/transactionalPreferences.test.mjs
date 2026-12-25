@@ -32,6 +32,10 @@ resolverSource = resolverSource
     export const generateMemberPreferencesToken = (tenant, member) => 'signed-' + tenant + '-' + member;
   `)));
 const resolverUrl = moduleUrl(resolverSource);
+const trialLimitsUrl = moduleUrl(`
+  export async function claimTrialEmails() { return { ok: true, release: async () => {} }; }
+  export function definitelyRejected() { return false; }
+`);
 const footerLayoutUrl = moduleUrl(
   await readFile(new URL('./emailFooterLayout.js', import.meta.url), 'utf8'),
 );
@@ -49,6 +53,7 @@ serviceSource = serviceSource
   `)))
   .replace("'form-data'", JSON.stringify(moduleUrl('export default class FormData {}')))
   .replace("'./database.js'", JSON.stringify(dbUrl))
+  .replace("'./trialLimits.js'", JSON.stringify(trialLimitsUrl))
   .replace("'./transactionalPreferences.js'", JSON.stringify(resolverUrl))
   .replace("'./transactionalInbox.js'", JSON.stringify(moduleUrl('export async function recordTransactionalInboxMessage() {}')))
   .replace("'./emailFooterLayout.js'", JSON.stringify(footerLayoutUrl))
@@ -62,6 +67,7 @@ tenantServiceSource = tenantServiceSource
   .replace("'form-data'", JSON.stringify(moduleUrl('export default class FormData {}')))
   .replace("'./database.js'", JSON.stringify(dbUrl))
   .replace("'./emailService.js'", JSON.stringify(serviceUrl))
+  .replace("'./trialLimits.js'", JSON.stringify(trialLimitsUrl))
   .replace("'./transactionalPreferences.js'", JSON.stringify(resolverUrl))
   .replace("'./transactionalInbox.js'", JSON.stringify(moduleUrl('export async function recordTransactionalInboxMessage() {}')));
 const { sendTenantEmail } = await import(moduleUrl(tenantServiceSource));

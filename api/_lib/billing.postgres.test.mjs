@@ -28,6 +28,7 @@ test('package billing migration', { timeout: 120000 }, async () => {
       GRANT USAGE ON SCHEMA public TO anon, authenticated, service_role;
       CREATE TABLE tenant (id uuid PRIMARY KEY);
       CREATE TABLE plan (code text PRIMARY KEY);
+      CREATE TABLE tenant_subscription (tenant_id uuid, status text, stripe_subscription_id text);
       INSERT INTO plan VALUES ('free'), ('starter'), ('growth'), ('enterprise'), ('unlimited');
     `);
     await db.query(migration);
@@ -55,6 +56,27 @@ test('package billing migration', { timeout: 120000 }, async () => {
     await db.query('UPDATE billing_settings SET trial_days = 45');
     await assert.rejects(db.query('UPDATE billing_settings SET annual_discount_percent = 100'), /check constraint/);
     await assert.rejects(db.query('DELETE FROM billing_settings'), /permission denied/);
+
+    // Trial limits: anyone already paying is marked paid, and claims cannot overshoot.
+    await db.query('RESET ROLE');
+    const paying = '00000000-0000-4000-8000-000000000002';
+    await db.query(`INSERT INTO tenant VALUES ('${paying}');
+      INSERT INTO tenant_billing (tenant_id) VALUES ('${paying}');
+      INSERT INTO tenant_subscription VALUES ('${paying}', 'active', 'sub')`);
+    await db.query(readFileSync(new URL('../../supabase/migrations/202801180002_trial_limits.sql', import.meta.url), 'utf8'));
+    const rows = (await db.query('SELECT paid_at FROM tenant_billing ORDER BY tenant_id')).rows;
+    assert.deepEqual(rows.map((r) => !!r.paid_at), [false, true]);
+    const claim = async (count) => (await db.query(
+      'SELECT claim_trial_emails($1, $2, 5) ok', ['00000000-0000-4000-8000-000000000001', count])).rows[0].ok;
+    await db.query('SET ROLE service_role');
+    assert.equal(await claim(4), true);
+    assert.equal(await claim(2), false);
+    assert.equal(await claim(1), true);
+    assert.equal(await claim(-1), true);
+    assert.equal(await claim(1), true);
+    await db.query('RESET ROLE');
+    await db.query('SET ROLE authenticated');
+    await assert.rejects(claim(1), /permission denied/);
   } finally {
     await db?.end().catch(() => {});
     if (started) spawnSync('pg_ctl', ['-D', h.data, '-m', 'immediate', '-w', 'stop']);
