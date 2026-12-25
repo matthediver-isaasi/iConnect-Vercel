@@ -13,7 +13,7 @@ import { loadBillingSettings } from './billing.js';
 export const DEFAULT_TRIAL_EMAIL_LIMIT = 500;
 export const DEFAULT_TRIAL_STORAGE_MB = 500;
 
-/** `{ emails, storageMb, billingEmail }` for a limited organisation, else null. */
+/** `{ emails, emailsUsed, storageMb, billingEmail }` for a limited organisation, else null. */
 export async function loadTrialLimits(db, tenantId) {
   if (!db || !tenantId) return null;
   try {
@@ -33,6 +33,7 @@ export async function loadTrialLimits(db, tenantId) {
     }
     return {
       emails: settings.trial_email_limit ?? DEFAULT_TRIAL_EMAIL_LIMIT,
+      emailsUsed: billing.data.trial_emails_sent ?? 0,
       storageMb: settings.trial_storage_mb ?? DEFAULT_TRIAL_STORAGE_MB,
       billingEmail: tenant.data?.billing_email || null,
     };
@@ -40,6 +41,16 @@ export async function loadTrialLimits(db, tenantId) {
     console.warn('[trialLimits] could not read the trial position:', error.message);
     return null;
   }
+}
+
+/** What to tell someone before a campaign that will not fit in the trial allowance, else null. */
+export async function trialSendWarning(db, tenantId, emailCount) {
+  const limits = await loadTrialLimits(db, tenantId);
+  if (!limits) return null;
+  const left = Math.max(0, limits.emails - limits.emailsUsed);
+  if (!(emailCount > left)) return null;
+  return `Free trial: this campaign would email ${emailCount} ${emailCount === 1 ? 'person' : 'people'}, but only ${left} of the ${limits.emails} trial emails are left. `
+    + 'Emails that do not fit will fail until the first payment is taken.';
 }
 
 /** Every address in a Mailgun message, however the lists were written. */

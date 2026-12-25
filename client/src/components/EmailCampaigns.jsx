@@ -3,6 +3,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "react-router-dom";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
+import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import RecipientDeliveryStatus from "@/components/communications/RecipientDeliveryStatus";
 import RecipientDeliveryOutcomeFilter from "@/components/communications/RecipientDeliveryOutcomeFilter";
@@ -1806,6 +1807,12 @@ export default function EmailCampaigns() {
                   <p className="text-sm mt-2" role="status">{previewData.eligibilityMessage}</p>
                 )}
               </div>
+
+              {previewData.trialWarning && (
+                <Alert variant="destructive" data-testid="alert-trial-allowance">
+                  <AlertDescription>{previewData.trialWarning}</AlertDescription>
+                </Alert>
+              )}
 
               {previewData.recipients && previewData.recipients.length > 0 && (
                 <div className="max-h-48 overflow-y-auto border rounded-md">

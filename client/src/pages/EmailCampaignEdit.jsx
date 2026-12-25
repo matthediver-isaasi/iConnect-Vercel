@@ -239,6 +239,7 @@ export default function EmailCampaignEdit() {
   const [loadingServerCount, setLoadingServerCount] = useState(false);
   const [serverCountError, setServerCountError] = useState(null);
   const [recipientCountMismatch, setRecipientCountMismatch] = useState(false);
+  const [trialWarning, setTrialWarning] = useState(null);
   const [recipientPage, setRecipientPage] = useState(1);
   const RECIPIENTS_PER_PAGE = 50;
 
@@ -761,6 +762,7 @@ export default function EmailCampaignEdit() {
     setServerChannelStats(null);
     setServerCountError(null);
     setRecipientCountMismatch(false);
+    setTrialWarning(null);
     try {
       const response = await fetch('/api/email-campaigns/send', {
         method: 'POST',
@@ -772,6 +774,7 @@ export default function EmailCampaignEdit() {
         const data = await response.json();
         setServerRecipientCount(data.recipientCount);
         setServerChannelStats(data.stats || null);
+        setTrialWarning(data.trialWarning || null);
         if (recipientPreviewCount !== null && data.recipientCount !== recipientPreviewCount) {
           setRecipientCountMismatch(true);
         }
@@ -1745,6 +1748,12 @@ export default function EmailCampaignEdit() {
               <AlertDescription>
                 Test mode setting has unsaved changes. The saved campaign has test mode <strong>{campaign?.is_test_mode ? 'enabled' : 'disabled'}</strong>, but your current form has it <strong>{formData.is_test_mode ? 'enabled' : 'disabled'}</strong>. Please save your changes first.
               </AlertDescription>
+            </Alert>
+          )}
+          {trialWarning && (
+            <Alert variant="destructive" data-testid="alert-trial-allowance">
+              <AlertTriangle className="h-4 w-4" />
+              <AlertDescription>{trialWarning}</AlertDescription>
             </Alert>
           )}
           {serverCountError && (

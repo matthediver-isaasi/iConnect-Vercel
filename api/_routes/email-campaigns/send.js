@@ -3,6 +3,7 @@ import { sendCampaign, getTargetRecipients, getCampaign, scheduleCampaign } from
 import { getHostFromRequest } from '../../_lib/tenantResolver.js';
 import { supabase } from '../../_lib/database.js';
 import { resolveCampaignEventSurvey } from '../../_lib/campaignEventSurvey.js';
+import { trialSendWarning } from '../../_lib/trialLimits.js';
 import { campaignAudienceFeedback } from '../../../shared/campaignAudienceFeedback.js';
 
 export default async function handler(req, res) {
@@ -90,6 +91,8 @@ export default async function handler(req, res) {
       recipientCount: recipientsResult.recipients.length,
       stats: recipientsResult.stats || null,
       eligibilityMessage: campaignAudienceFeedback(recipientsResult.stats),
+      trialWarning: await trialSendWarning(supabase, tenantId,
+        recipientsResult.stats?.emailEligible ?? recipientsResult.recipients.length),
       sampleRecipients: recipientsResult.recipients.slice(0, 10).map(r => ({
         email: r.email,
         firstName: r.first_name,

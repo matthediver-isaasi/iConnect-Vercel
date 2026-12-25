@@ -498,10 +498,26 @@ export default function GroupEmailManager({ group, heading = "Email campaigns", 
     if (saved) toast.success("Draft saved");
   };
 
+  // A free trial organisation may not have enough emails left for this campaign.
+  const fetchTrialWarning = async (campaignId) => {
+    try {
+      const res = await fetch("/api/member-campaigns/send", {
+        method: "POST",
+        credentials: "include",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ campaignId, preview: true }),
+      });
+      return res.ok ? (await res.json()).trialWarning || null : null;
+    } catch {
+      return null;
+    }
+  };
+
   const handleSendNow = async () => {
     const saved = await saveDraft();
     if (!saved) return;
-    if (!confirm(`Send to ${recipientPreview?.recipientCount ?? "all qualifying"} recipients?`)) return;
+    const warning = await fetchTrialWarning(saved.id);
+    if (!confirm(`${warning ? `${warning}\n\n` : ""}Send to ${recipientPreview?.recipientCount ?? "all qualifying"} recipients?`)) return;
     setSending(true);
     try {
       const res = await fetch("/api/member-campaigns/send", {
@@ -532,6 +548,8 @@ export default function GroupEmailManager({ group, heading = "Email campaigns", 
     }
     const saved = await saveDraft();
     if (!saved) return;
+    const warning = await fetchTrialWarning(saved.id);
+    if (warning && !confirm(`${warning}\n\nSchedule it anyway?`)) return;
     setScheduling(true);
     try {
       const res = await fetch("/api/member-campaigns/send", {

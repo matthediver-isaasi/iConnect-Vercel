@@ -126,6 +126,19 @@ export default function PlanUsage() {
               </Alert>
             )}
 
+            {data.trial && (
+              <Card data-testid="card-trial-allowance">
+                <CardHeader>
+                  <CardTitle>Free trial allowance</CardTitle>
+                  <CardDescription>These limits lift once your first payment is taken.</CardDescription>
+                </CardHeader>
+                <CardContent className="space-y-5">
+                  <Row label="Trial emails used" used={data.trial.emailsUsed} limit={data.trial.emailLimit} />
+                  <Row label="Storage (MB)" used={usage.storage_mb} limit={data.trial.storageLimitMb} />
+                </CardContent>
+              </Card>
+            )}
+
             <Card>
               <CardHeader className="flex flex-row items-center justify-between gap-4 space-y-0">
                 <CardTitle data-testid="text-plan-name">{data.plan.name} level</CardTitle>
@@ -133,7 +146,7 @@ export default function PlanUsage() {
               </CardHeader>
               <CardContent className="space-y-5">
                 <Row label="Members" used={usage.members} limit={quotas.members} />
-                <Row label="Storage (MB)" used={usage.storage_mb} limit={quotas.storage_mb} />
+                {!data.trial && <Row label="Storage (MB)" used={usage.storage_mb} limit={quotas.storage_mb} />}
                 <Row label="Emails this month" used={usage.emails_per_month} limit={quotas.emails_per_month} />
               </CardContent>
             </Card>

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { claimTrialEmails, countRecipients, loadTrialLimits } from './trialLimits.js';
+import { claimTrialEmails, countRecipients, loadTrialLimits, trialSendWarning } from './trialLimits.js';
 import { sendEmail, sendPreparedCampaignBatch } from './emailService.js';
 import { syncSubscription } from './billingStripe.js';
 import { saveBillingSettings } from './billingOwner.js';
@@ -28,12 +28,19 @@ function fakeDb({ billing = { paid_at: null }, plan = 'enterprise', on = setting
 
 test('only an unpaid billed organisation is limited', async () => {
   assert.deepEqual(await loadTrialLimits(fakeDb(), T),
-    { emails: 3, storageMb: 10, billingEmail: 'owner@example.test' });
+    { emails: 3, emailsUsed: 0, storageMb: 10, billingEmail: 'owner@example.test' });
   assert.equal(await loadTrialLimits(fakeDb({ billing: null }), T), null);
   assert.equal(await loadTrialLimits(fakeDb({ billing: { paid_at: '2027-01-01' } }), T), null);
   assert.equal(await loadTrialLimits(fakeDb({ plan: 'unlimited' }), T), null);
   assert.equal(await loadTrialLimits(fakeDb({ on: { ...settings, enabled: false } }), T), null);
   assert.equal(await loadTrialLimits(fakeDb(), null), null);
+});
+
+test('a campaign bigger than what is left is warned about, only on trial', async () => {
+  const db = fakeDb({ billing: { paid_at: null, trial_emails_sent: 2 } });
+  assert.equal(await trialSendWarning(db, T, 1), null);
+  assert.match(await trialSendWarning(db, T, 2), /email 2 people, but only 1 of the 3/);
+  assert.equal(await trialSendWarning(fakeDb({ billing: { paid_at: '2027-01-01' } }), T, 99), null);
 });
 
 test('every recipient counts, and the signup owner can still get system mail', async () => {

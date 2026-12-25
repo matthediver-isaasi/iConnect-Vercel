@@ -1,6 +1,7 @@
 import { supabase } from '../../_lib/database.js';
 import { getCallerEmsAccess, requireGroupAccess, normalizeAudienceRoles, validateStoredMemberCampaign } from '../../_lib/memberGroupEmsAccess.js';
 import { sendCampaign, getTargetRecipients, scheduleCampaign } from '../../_lib/campaignService.js';
+import { trialSendWarning } from '../../_lib/trialLimits.js';
 import { getHostFromRequest } from '../../_lib/tenantResolver.js';
 
 /**
@@ -82,6 +83,8 @@ export default async function handler(req, res) {
       success: true,
       preview: true,
       recipientCount: recipientsResult.recipients.length,
+      trialWarning: await trialSendWarning(supabase, access.tenantContext.tenantId,
+        recipientsResult.stats?.emailEligible ?? recipientsResult.recipients.length),
       sampleRecipients: recipientsResult.recipients.slice(0, 10).map((r) => ({
         email: r.email, firstName: r.first_name, lastName: r.last_name,
       })),

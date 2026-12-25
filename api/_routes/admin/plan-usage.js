@@ -14,6 +14,7 @@ import { supabase } from '../../_lib/database.js';
 import { getTenantContext, hasAdminAccess } from '../../_lib/tenantContext.js';
 import { effectiveQuotas, loadTenantPackage } from '../../_lib/packageAccess.js';
 import { LEVEL_CODES, featureList, loadLevels, readRequest, withPrices } from '../../_lib/packageRequest.js';
+import { loadTrialLimits } from '../../_lib/trialLimits.js';
 import { LIVE_STATUSES, loadTenantBilling } from '../../_lib/billing.js';
 import { platformStripe, stripeConfigured, subscriptionFacts } from '../../_lib/billingStripe.js';
 import { SELECTABLE_FEATURES, computeEffectiveAccess } from '../../../shared/packageAccess.js';
@@ -105,6 +106,14 @@ export default async function handler(req, res) {
     emails_per_month: null,  // Not metered in plan-usage yet
   };
 
+  // Null unless this is an unpaid trial. Storage is held to the lower of the two limits.
+  const limits = await loadTrialLimits(supabase, tenantId);
+  const trial = limits && {
+    emailsUsed: limits.emailsUsed,
+    emailLimit: limits.emails,
+    storageLimitMb: Math.min(limits.storageMb, plan.quotas.storage_mb ?? Infinity),
+  };
+
   const access = computeEffectiveAccess(loaded.plan, loaded.override);
   let levels = [];
   try {
@@ -162,6 +171,7 @@ export default async function handler(req, res) {
     tenant: { id: tenant.id, name: tenant.name },
     plan,
     usage,
+    trial,
     available_plans: availablePlans,
     subscription: subscription || null,
   });
