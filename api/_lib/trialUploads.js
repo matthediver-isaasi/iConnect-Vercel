@@ -7,14 +7,7 @@ import { supabase } from './database.js';
 import { loadTrialLimits } from './trialLimits.js';
 
 /** `{ tenantId }` for a trial organisation (with `refusal` when full), else `{}`. */
-export async function checkTrialUpload(req, fileSizeBytes) {
-  let tenantId = null;
-  try {
-    const { getTenantContext } = await import('./tenantContext.js');
-    tenantId = (await getTenantContext(req))?.tenantId || null;
-  } catch (error) {
-    console.warn('[trialUploads] could not resolve the organisation:', error.message);
-  }
+export async function checkTrialUpload(tenantId, fileSizeBytes) {
   if (!(await loadTrialLimits(supabase, tenantId))) return {};
   const { checkStorageQuota } = await import('./planQuota.js');
   const check = await checkStorageQuota(tenantId, { fileSizeBytes });

@@ -1,5 +1,6 @@
 import { supabase } from '../_lib/database.js';
 import { checkTrialUpload } from '../_lib/trialUploads.js';
+import { requireUploadSession } from '../_lib/uploadSession.js';
 import { addTenantStorageBytes } from '../_lib/tenantStorageUsage.js';
 
 const STORAGE_BUCKET = 'file-repository';
@@ -29,6 +30,9 @@ export default async function handler(req, res) {
     return res.status(503).json({ error: 'Supabase not configured' });
   }
 
+  const context = await requireUploadSession(req, res);
+  if (!context) return;
+
   try {
     const { fileName, fileSize, mimeType } = req.body;
 
@@ -50,7 +54,7 @@ export default async function handler(req, res) {
 
     const sanitizedName = sanitizeFileName(fileName);
     const uniqueId = `${Date.now()}-${Math.random().toString(36).substring(2, 9)}`;
-    const trial = await checkTrialUpload(req, fileSize);
+    const trial = await checkTrialUpload(context.tenantId, fileSize);
     if (trial.refusal) return res.status(trial.refusal.status).json(trial.refusal.body);
     // Trial files are kept by organisation so their storage can be counted.
     const folder = trial.tenantId ? `uploads/trial/${trial.tenantId}` : 'uploads';
