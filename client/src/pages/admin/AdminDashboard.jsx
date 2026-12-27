@@ -1,10 +1,9 @@
 import { useState, useEffect } from "react";
-import { useNavigate, Link } from "react-router-dom";
+import { useNavigate } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { useToast } from "@/components/ui/use-toast";
-import { Loader2, ChevronRight, ExternalLink } from "lucide-react";
+import { Loader2, ExternalLink } from "lucide-react";
 import OnboardingChecklist from "@/components/dashboard/OnboardingChecklist";
-import { ADMIN_SECTIONS } from "@/components/admin/adminSections";
 import { setActiveTenantId } from "@/api/base44Client";
 import { adminFetch } from "@/lib/adminFetch";
 
@@ -106,31 +105,6 @@ export default function AdminDashboard() {
         </div>
 
         <OnboardingChecklist />
-
-        {ADMIN_SECTIONS.map((section) => (
-          <section key={section.title}>
-            <h2 className="mb-3 text-sm font-semibold text-muted-foreground">{section.title}</h2>
-            <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-              {section.items.map((item) => (
-                <Link
-                  key={item.href}
-                  to={item.href}
-                  className="group flex items-center gap-3 rounded-xl border bg-card p-4 hover-elevate"
-                  data-testid={`link-${item.title.toLowerCase().replace(/\s+/g, '-')}`}
-                >
-                  <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">
-                    <item.icon className="h-5 w-5" />
-                  </span>
-                  <span className="min-w-0 flex-1">
-                    <span className="block font-semibold leading-snug">{item.title}</span>
-                    <span className="mt-0.5 block text-sm text-muted-foreground">{item.description}</span>
-                  </span>
-                  <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground" />
-                </Link>
-              ))}
-            </div>
-          </section>
-        ))}
     </div>
   );
 }
