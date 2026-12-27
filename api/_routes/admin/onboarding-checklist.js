@@ -5,7 +5,8 @@
  *   ?view=preview-members who "Preview member experience" can use
  *   ?view=progress        the step count for the portal's setup banner; null
  *                         for tenants that never ran the setup wizard
- * POST                    skip, unskip, minimise or dismiss in the guide
+ * POST                    skip, unskip, minimise or dismiss in the guide, or
+ *                         { action: 'not_needed', key, value } on a connection step
  *
  * Returns a small set of "first thing" milestones the dashboard checklist
  * card renders. Each item carries a status flag and (when relevant) a deep
@@ -18,6 +19,7 @@ import { getTenantAccess } from '../../_lib/packageAccess.js';
 import { hasDetails } from '../../../shared/organisationDetails.js';
 import { isOffered, offeredPriorities } from '../../../shared/onboardingOptions.js';
 import { getSession } from '../../_lib/session.js';
+import { OPTIONAL_STEPS, isNotNeeded, setupProgress } from '../../../shared/setupSteps.js';
 import { GUIDE_MARKER, GuideError, loadGuide, previewOptions, updateGuide } from '../../_lib/gettingStarted.js';
 
 async function handleGuide(req, res, ctx) {
@@ -43,6 +45,21 @@ async function handleGuide(req, res, ctx) {
     console.error('[onboarding-checklist] guide error:', error.message);
     return res.status(503).json({ error: 'Getting started could not be loaded. Please try again.' });
   }
+}
+
+const CHOICES = 'setup_not_needed';
+
+async function saveNotNeeded(req, res, tenantId) {
+  const { key, value } = req.body || {};
+  if (!OPTIONAL_STEPS.includes(key) || typeof value !== 'boolean') return res.status(400).json({ error: 'Invalid step' });
+  if ((await getSession(req))?.data?.isMasquerading) return res.status(403).json({ error: 'Return to admin first' });
+  const { data, error } = await supabase.from('tenant').select('settings').eq('id', tenantId).single();
+  // Never write settings back from a failed read: that would erase them.
+  if (error || !data) return res.status(503).json({ error: 'Could not save. Please try again.' });
+  const settings = { ...data.settings, [CHOICES]: { ...data.settings?.[CHOICES], [key]: value } };
+  const { error: saveError } = await supabase.from('tenant').update({ settings }).eq('id', tenantId);
+  if (saveError) return res.status(503).json({ error: 'Could not save. Please try again.' });
+  return res.status(200).json({ ok: true });
 }
 
 async function tableCount(tenantId, table, extraFilter) {
@@ -88,6 +105,8 @@ export default async function handler(req, res) {
 
   const tenantId = ctx.tenantId;
 
+  if (req.method === 'POST' && req.body?.action === 'not_needed') return saveNotNeeded(req, res, tenantId);
+
   const progressOnly = req.method === 'GET' && req.query?.view === 'progress';
   if (req.method === 'POST' || (req.query?.view && !progressOnly)) return handleGuide(req, res, ctx);
 
@@ -124,6 +143,8 @@ export default async function handler(req, res) {
   const branding = brandingRow.data || {};
   const brandingDone = Boolean(branding.primary_color && branding.logo_url);
 
+  // The wizard answers, for services the intent table does not record.
+  const wizard = branding.onboarding_data?.integration_intent || {};
   const checklist = [
     {
       key: 'branding',
@@ -165,21 +186,21 @@ export default async function handler(req, res) {
       key: 'connect_payments',
       label: 'Connect Stripe for payments',
       done: enabled.has('stripe'),
-      intent: intentByType.stripe?.intent || null,
+      intent: intentByType.stripe?.intent || wizard.stripe || null,
       link: '/admin/integrations',
     },
     {
       key: 'connect_accounting',
       label: 'Connect accounting (Xero or QuickBooks)',
       done: enabled.has('xero') || enabled.has('quickbooks'),
-      intent: intentByType.xero?.intent || intentByType.quickbooks?.intent || null,
+      intent: intentByType.xero?.intent || intentByType.quickbooks?.intent || wizard.xero || wizard.quickbooks || null,
       link: '/admin/integrations',
     },
     {
       key: 'connect_zoom',
       label: 'Connect Zoom for online events',
       done: enabled.has('zoom'),
-      intent: intentByType.zoom?.intent || null,
+      intent: intentByType.zoom?.intent || wizard.zoom || null,
       link: '/admin/integrations',
     },
   ];
@@ -215,11 +236,15 @@ export default async function handler(req, res) {
     || (await tableCount(tenantId, 'resource', q => q.eq('is_sample', true))) > 0
     || (await tableCount(tenantId, 'blog_post', q => q.eq('is_sample', true))) > 0;
 
-  const counted = items.filter((item) => item.tracked !== false);
-  const progress = { done: counted.filter((item) => item.done).length, total: counted.length };
+  const steps = items.map((item) => ({
+    ...item,
+    optional: OPTIONAL_STEPS.includes(item.key),
+    notNeeded: isNotNeeded(item, branding.settings?.[CHOICES]),
+  }));
+  const progress = setupProgress(steps);
   if (progressOnly) return res.status(200).json({ progress });
   return res.status(200).json({
-    checklist: items,
+    checklist: steps,
     progress,
     sample_content_present: sampleContentPresent,
   });
