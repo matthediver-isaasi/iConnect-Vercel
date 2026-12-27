@@ -18,6 +18,7 @@ function fakeDb(tables, { missing = [] } = {}) {
       upsert: (value, opts) => { op = 'upsert'; payload = [value].flat(); conflict = opts.onConflict.split(','); return q; },
       eq: (c, v) => { filters.push((r) => r[c] === v); return q; },
       match: (m) => { Object.entries(m).forEach(([c, v]) => filters.push((r) => r[c] === v)); return q; },
+      neq: (c, v) => { filters.push((r) => r[c] !== v); return q; },
       in: (c, v) => { filters.push((r) => v.includes(r[c])); return q; },
       not: (c) => { filters.push((r) => r[c] != null); return q; },
       or: () => q,
@@ -155,6 +156,27 @@ describe('checklist', () => {
     db = fakeDb({ tenant: [enrolled()] }, { missing: ['tenant_getting_started_task'] });
     assert.equal(await loadGuide(db, T, 'a'), null);
   });
+});
+
+describe('older dashboard card: invite your first real member', () => {
+  const invited = async (tables) => {
+    db = world({ tenant: [enrolled({ onboarding_data: {} })], ...tables });
+    ctx = { tenantId: T, tenantUserId: 'u', isAuthenticated: true };
+    const res = await call(checklist);
+    return res.body.checklist.find((item) => item.key === 'invite_real_member').done;
+  };
+  const member = (id, over = {}) => ({ id, tenant_id: T, is_sample: false, email: `${id}@example.invalid`, ...over });
+  const byMembership = { tenant_membership: [{ tenant_id: T, role: 'owner', member_id: 'admin' }] };
+  const byEmail = { tenant_user: [{ tenant_id: T, role: 'owner', email: 'Admin@example.invalid' }] };
+
+  for (const [name, owner] of [['owner membership', byMembership], ['owner email', byEmail]]) {
+    it(`ignores the provisioned administrator, found by ${name}`, async () => {
+      const seed = [member('admin'), member('sample', { is_sample: true })];
+      assert.equal(await invited({ ...owner, member: seed }), false);
+      assert.equal(await invited({ ...owner, member: [...seed, member('invited')] }), true);
+      assert.equal(await invited({ ...owner, member: [member('invited')] }), true);
+    });
+  }
 });
 
 describe('skip, minimise, dismiss', () => {

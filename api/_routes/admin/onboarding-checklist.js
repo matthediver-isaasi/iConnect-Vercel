@@ -50,6 +50,32 @@ async function tableCount(tenantId, table, extraFilter) {
   return count || 0;
 }
 
+/**
+ * The member created for the administrator at provisioning: the earliest owner
+ * membership or, where that was never written, the earliest owner's email.
+ */
+async function provisionedAdminIds(tenantId) {
+  const { data: memberships } = await supabase.from('tenant_membership').select('member_id')
+    .eq('tenant_id', tenantId).eq('role', 'owner').not('member_id', 'is', null)
+    .order('created_at').limit(1);
+  if (memberships?.length) return [memberships[0].member_id];
+
+  const { data: owners } = await supabase.from('tenant_user').select('email')
+    .eq('tenant_id', tenantId).eq('role', 'owner').order('created_at').limit(1);
+  if (!owners?.[0]?.email) return [];
+  const { data: members } = await supabase.from('member').select('id')
+    .eq('tenant_id', tenantId).eq('email', owners[0].email.toLowerCase());
+  return (members || []).map((member) => member.id);
+}
+
+/** Members who are neither sample data nor the provisioned administrator. */
+async function addedMemberCount(tenantId) {
+  const adminIds = await provisionedAdminIds(tenantId);
+  return tableCount(tenantId, 'member', (q) => adminIds.reduce(
+    (query, id) => query.neq('id', id), q.eq('is_sample', false),
+  ));
+}
+
 export default async function handler(req, res) {
   if (req.method !== 'GET' && req.method !== 'POST') return res.status(405).json({ error: 'Method not allowed' });
   if (!supabase) return res.status(503).json({ error: 'Database not configured' });
@@ -68,10 +94,10 @@ export default async function handler(req, res) {
   }
 
   const [
-    realMembers, sampleMembers, realEvents, realResources, realPosts,
+    addedMembers, sampleMembers, realEvents, realResources, realPosts,
     integrationsRow, intentRows, brandingRow,
   ] = await Promise.all([
-    tableCount(tenantId, 'member', q => q.eq('is_sample', false)),
+    addedMemberCount(tenantId),
     tableCount(tenantId, 'member', q => q.eq('is_sample', true)),
     tableCount(tenantId, 'event', q => q.eq('is_sample', false)),
     tableCount(tenantId, 'resource', q => q.eq('is_sample', false)),
@@ -105,7 +131,7 @@ export default async function handler(req, res) {
     {
       key: 'invite_real_member',
       label: 'Invite your first real member',
-      done: realMembers > 0,
+      done: addedMembers > 0,
       link: '/MemberRoleAssignment',
     },
     {
