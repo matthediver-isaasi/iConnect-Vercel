@@ -25,6 +25,7 @@ export async function loadLevels(db) {
       code,
       name: plan.name,
       features: featureList(plan.features || []),
+      customDomain: plan.quotas?.custom_domain !== false,
       limits: LIMIT_KEYS.filter((item) => item.enforced)
         .map(({ key, label }) => ({ key, label, value: plan.quotas?.[key] ?? null })),
     }];

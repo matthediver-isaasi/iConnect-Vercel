@@ -69,6 +69,11 @@ const PlanComparison = forwardRef(function PlanComparison(
                   <dt className="text-muted-foreground">Users</dt>
                   <dd className="font-semibold">Unlimited</dd>
                 </div>
+                {/* Set per plan in platform admin. */}
+                <div className="flex justify-between gap-3">
+                  <dt className="text-muted-foreground">Custom domain</dt>
+                  <dd className="font-semibold">{level.customDomain ? "Included" : "Not included"}</dd>
+                </div>
                 {level.limits.map((limit) => (
                   <div key={limit.key} className="flex justify-between gap-3">
                     <dt className="text-muted-foreground">{limitName(limit)}</dt>
