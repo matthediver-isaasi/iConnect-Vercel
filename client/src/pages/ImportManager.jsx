@@ -72,8 +72,6 @@ export default function ImportManager() {
   const [dedupeExcludeRoles, setDedupeExcludeRoles] = useState([]);
   const [dedupePreview, setDedupePreview] = useState(null);
   const [isPreviewingDedupe, setIsPreviewingDedupe] = useState(false);
-  const [isExecutingDedupe, setIsExecutingDedupe] = useState(false);
-  const [dedupeResult, setDedupeResult] = useState(null);
   
   const DATE_FORMAT_OPTIONS = [
     { value: 'dd/mm/yyyy', label: 'DD/MM/YYYY (31/12/2024)' },
@@ -239,7 +237,6 @@ export default function ImportManager() {
   const handleDedupePreview = async () => {
     setIsPreviewingDedupe(true);
     setDedupePreview(null);
-    setDedupeResult(null);
     
     try {
       const response = await fetch('/api/admin/members/dedupe', {
@@ -260,7 +257,7 @@ export default function ImportManager() {
       
       const data = await response.json();
       setDedupePreview(data);
-      toast.success(`Found ${data.summary?.totalToDelete || 0} duplicate members to remove`);
+      toast.success(`Found ${data.summary?.totalToDelete || 0} duplicate members`);
     } catch (error) {
       toast.error(error.message || 'Failed to preview duplicates');
     } finally {
@@ -268,46 +265,8 @@ export default function ImportManager() {
     }
   };
 
-  const handleDedupeExecute = async () => {
-    if (!dedupePreview?.summary?.totalToDelete) {
-      toast.error('No duplicates to remove. Run preview first.');
-      return;
-    }
-    
-    setIsExecutingDedupe(true);
-    
-    try {
-      const response = await fetch('/api/admin/members/dedupe', {
-        method: 'POST',
-        credentials: 'include',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          mode: 'execute',
-          excludeOrganizationIds: dedupeExcludeOrgs,
-          excludeRoleIds: dedupeExcludeRoles
-        })
-      });
-      
-      if (!response.ok) {
-        const error = await response.json();
-        throw new Error(error.error || 'Failed to remove duplicates');
-      }
-      
-      const data = await response.json();
-      setDedupeResult(data);
-      setDedupePreview(null);
-      toast.success(`Successfully removed ${data.deleted || 0} duplicate members`);
-      queryClient.invalidateQueries({ queryKey: ['/api/admin/members'] });
-    } catch (error) {
-      toast.error(error.message || 'Failed to remove duplicates');
-    } finally {
-      setIsExecutingDedupe(false);
-    }
-  };
-
   const resetDedupe = () => {
     setDedupePreview(null);
-    setDedupeResult(null);
     setDedupeExcludeOrgs([]);
     setDedupeExcludeRoles([]);
   };
@@ -1392,14 +1351,13 @@ export default function ImportManager() {
                     <div>
                       <CardTitle className="flex items-center gap-2">
                         <Users className="w-5 h-5" />
-                        Deduplicate Members
+                        Duplicate Members
                       </CardTitle>
                       <CardDescription>
-                        Remove duplicate member records based on email address. 
-                        The member with a role assigned will be kept.
+                        Find member records that share an email address. 
                       </CardDescription>
                     </div>
-                    {(dedupePreview || dedupeResult) && (
+                    {dedupePreview && (
                       <Button variant="outline" size="sm" onClick={resetDedupe} data-testid="button-reset-dedupe">
                         <RefreshCw className="w-4 h-4 mr-2" />
                         Start Over
@@ -1410,7 +1368,6 @@ export default function ImportManager() {
                 
                 <CardContent className="space-y-6">
                   {/* Filters Section */}
-                  {!dedupeResult && (
                     <div className="space-y-4">
                       <div className="bg-slate-50 p-4 rounded-lg space-y-4">
                         <div className="flex items-center gap-2 text-slate-700 font-medium">
@@ -1542,7 +1499,6 @@ export default function ImportManager() {
                         {isPreviewingDedupe ? 'Scanning for duplicates...' : 'Preview Duplicates'}
                       </Button>
                     </div>
-                  )}
                   
                   {/* Preview Results */}
                   {dedupePreview && (
@@ -1550,7 +1506,7 @@ export default function ImportManager() {
                       <Alert className="border-warning/30 bg-warning/10">
                         <AlertCircle className="w-4 h-4 text-warning" />
                         <AlertDescription className="text-warning">
-                          Found <strong>{dedupePreview.summary?.totalToDelete || 0}</strong> duplicate members to remove.
+                          Found <strong>{dedupePreview.summary?.totalToDelete || 0}</strong> duplicate members.
                           <strong> {dedupePreview.summary?.totalKeepers || 0}</strong> unique email addresses with duplicates.
                         </AlertDescription>
                       </Alert>
@@ -1561,8 +1517,8 @@ export default function ImportManager() {
                             <TableHeader>
                               <TableRow>
                                 <TableHead>Email</TableHead>
-                                <TableHead>Keeper</TableHead>
-                                <TableHead>Duplicates to Remove</TableHead>
+                                <TableHead>First record</TableHead>
+                                <TableHead>Matching records</TableHead>
                               </TableRow>
                             </TableHeader>
                             <TableBody>
@@ -1601,94 +1557,18 @@ export default function ImportManager() {
                         </div>
                       )}
                       
-                      <div className="flex gap-3">
-                        <Button 
-                          variant="outline" 
-                          onClick={resetDedupe}
-                          className="flex-1"
-                          data-testid="button-cancel-dedupe"
-                        >
-                          Cancel
-                        </Button>
-                        <Button 
-                          onClick={handleDedupeExecute}
-                          disabled={isExecutingDedupe || !dedupePreview.summary?.totalToDelete}
-                          className="flex-1 bg-red-600 hover:bg-red-700"
-                          data-testid="button-execute-dedupe"
-                        >
-                          {isExecutingDedupe ? (
-                            <Loader2 className="w-4 h-4 mr-2 animate-spin" />
-                          ) : (
-                            <Trash2 className="w-4 h-4 mr-2" />
-                          )}
-                          {isExecutingDedupe ? 'Removing duplicates...' : `Remove ${dedupePreview.summary?.totalToDelete || 0} Duplicates`}
-                        </Button>
-                      </div>
-                    </div>
-                  )}
-                  
-                  {/* Execution Result */}
-                  {dedupeResult && (
-                    <div className="space-y-4">
-                      <Alert className="border-green-200 bg-green-50">
-                        <Check className="w-4 h-4 text-green-600" />
-                        <AlertDescription className="text-green-800">
-                          Successfully removed <strong>{dedupeResult.deleted || 0}</strong> duplicate member records.
-                        </AlertDescription>
-                      </Alert>
-                      
-                      <div className="grid grid-cols-2 gap-4">
-                        <Card className="bg-green-50 border-green-200">
-                          <CardContent className="p-4 text-center">
-                            <p className="text-2xl font-bold text-green-700">{dedupeResult.deleted || 0}</p>
-                            <p className="text-sm text-green-600">Duplicates Removed</p>
-                          </CardContent>
-                        </Card>
-                        <Card className="bg-blue-50 border-blue-200">
-                          <CardContent className="p-4 text-center">
-                            <p className="text-2xl font-bold text-blue-700">{dedupeResult.summary?.totalDuplicateEmails || 0}</p>
-                            <p className="text-sm text-blue-600">Unique Members Kept</p>
-                          </CardContent>
-                        </Card>
-                      </div>
-                      
-                      {dedupeResult.errors?.length > 0 && (
-                        <Alert variant="destructive">
-                          <AlertCircle className="w-4 h-4" />
-                          <AlertDescription>
-                            Some errors occurred during deduplication:
-                            <ul className="list-disc pl-4 mt-2">
-                              {dedupeResult.errors.map((err, i) => (
-                                <li key={i}>Batch {err.batch}: {err.error}</li>
-                              ))}
-                            </ul>
-                          </AlertDescription>
-                        </Alert>
-                      )}
-                      
-                      <Button onClick={resetDedupe} className="w-full" data-testid="button-new-dedupe">
-                        <RefreshCw className="w-4 h-4 mr-2" />
-                        Run Another Deduplication
+                      <p className="text-sm text-slate-600" data-testid="text-dedupe-removal-off">
+                        Removing duplicates in bulk is switched off. Use member merge for individual records.
+                      </p>
+                      <Button variant="outline" onClick={resetDedupe} data-testid="button-cancel-dedupe">
+                        Close
                       </Button>
                     </div>
                   )}
+                  
                 </CardContent>
               </Card>
               
-              {/* Help Card */}
-              <Card className="mt-4 border-blue-200 bg-blue-50">
-                <CardContent className="p-4">
-                  <div className="text-sm text-blue-800 space-y-2">
-                    <p className="font-medium">How Deduplication Works:</p>
-                    <ul className="list-disc pl-5 space-y-1">
-                      <li><strong>Matching:</strong> Members are matched by email address (case-insensitive)</li>
-                      <li><strong>Priority:</strong> Members with a role assigned are kept over those without</li>
-                      <li><strong>Tiebreaker:</strong> If both/neither have roles, the older record is kept</li>
-                      <li><strong>Exclusions:</strong> Members in excluded organisations or with excluded roles are skipped</li>
-                    </ul>
-                  </div>
-                </CardContent>
-              </Card>
             </div>
           </TabsContent>
         </Tabs>
