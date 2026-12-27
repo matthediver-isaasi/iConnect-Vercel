@@ -2,6 +2,11 @@ import { sendEmail } from '../_lib/emailService.js';
 import { supabase } from '../_lib/database.js';
 import { resolveDdOwnerForSubmission } from '../_lib/ddOwner.js';
 import { buildContractBracketPlaceholders, replaceContractBracketPlaceholders } from '../_lib/contractPlaceholders.js';
+import { getTenantBaseUrl } from '../_lib/tenantBaseUrl.js';
+import { packageGate } from '../_lib/packageGate.js';
+import {
+  loadContractState, planContractNotifications, getTimeoutStartAt, MAX_SENDS_PER_RUN, RUN_BUDGET_MS,
+} from '../_lib/contractNotifications.js';
 import crypto from 'crypto';
 
 // Fetch organization name from a contract instance
@@ -44,95 +49,26 @@ export default async function handler(req, res) {
     return res.status(500).json({ error: 'Database not configured' });
   }
 
+  const startedAt = Date.now();
   try {
     const now = new Date();
-    
-    const { data: contractInstances, error: instancesError } = await supabase
-      .from('contract_instance')
-      .select(`
-        *,
-        form:form_id (
-          id,
-          name,
-          slug,
-          tenant_id,
-          contract_settings
-        )
-      `)
-      .in('status', ['out_for_signing', 'pending', 'expired']);
-
-    if (instancesError) {
-      if (instancesError.code === '42P01') {
-        console.log('[cron/send-contract-timeout-notifications] contract_instance table not found - migration pending');
-        return res.status(200).json({ message: 'Migration pending', processed: 0 });
-      }
-      console.error('[cron/send-contract-timeout-notifications] Instances fetch error:', instancesError);
-      return res.status(500).json({ error: 'Failed to fetch contract instances' });
-    }
-
-    if (!contractInstances || contractInstances.length === 0) {
-      console.log('[cron/send-contract-timeout-notifications] No contract instances found');
-      return res.status(200).json({ message: 'No contracts to check', processed: 0 });
-    }
-
-    console.log(`[cron/send-contract-timeout-notifications] Checking ${contractInstances.length} contract instances`);
+    const timeoutStartAt = await getTimeoutStartAt(supabase, now);
+    const state = await loadContractState(supabase);
+    const { timeouts } = planContractNotifications({ ...state, now, timeoutStartAt });
 
     let notificationsSent = 0;
     let contractsSkipped = 0;
-    let contractsExpired = 0;
-    
+    const byTenant = {};
     const tenantCache = {};
     const tokenSecret = process.env.ALTERNATIVE_SIGNER_TOKEN_SECRET || process.env.SESSION_SECRET || 'default-secret';
 
-    for (const instance of contractInstances) {
+    for (const { instance, signer, expiryAt } of timeouts) {
+      if (notificationsSent + contractsSkipped >= MAX_SENDS_PER_RUN || Date.now() - startedAt > RUN_BUDGET_MS) break;
+      const form = instance.form;
       try {
-        const form = instance.form;
-        if (!form) {
-          console.log(`[cron/send-contract-timeout-notifications] Instance ${instance.id} has no linked form, skipping`);
-          continue;
-        }
-
+        if (!(await packageGate.allows(form.tenant_id, 'forms'))) continue;
         const contractSettings = form.contract_settings || {};
-        
-        if (!contractSettings.timeout_email_template_id) {
-          continue;
-        }
-
-        const signers = instance.signers || [];
-        const timeoutDays = instance.timeout_days || contractSettings.timeout_days || 30;
-        const sentAt = instance.sent_at;
-
-        if (!sentAt) {
-          continue;
-        }
-
-        const sentDate = new Date(sentAt);
-        const expiryDate = new Date(sentDate);
-        expiryDate.setDate(expiryDate.getDate() + timeoutDays);
-
-        if (now <= expiryDate) {
-          continue;
-        }
-
-        const hasWinner = signers.some(s => s.status === 'received' || s.signed_at);
-        if (hasWinner) {
-          continue;
-        }
-
-        if (instance.timeout_notification_sent_at) {
-          const lastNotification = new Date(instance.timeout_notification_sent_at);
-          const hoursSinceNotification = (now - lastNotification) / (1000 * 60 * 60);
-          if (hoursSinceNotification < 24) {
-            continue;
-          }
-        }
-
-        contractsExpired++;
-
-        if (!instance.form_submission_id) {
-          console.log(`[cron/send-contract-timeout-notifications] Instance ${instance.id} has no source submission, skipping notification`);
-          continue;
-        }
+        const timeoutDays = Math.round((expiryAt - new Date(instance.sent_at)) / (1000 * 60 * 60 * 24));
 
         const { data: sourceSubmission, error: submissionError } = await supabase
           .from('form_submission')
@@ -209,22 +145,19 @@ export default async function handler(req, res) {
         }
 
         if (!tenantCache[form.tenant_id]) {
-          const { data: tenant } = await supabase
-            .from('tenant')
-            .select('id, slug, name, contact_email, sender_email, sender_name')
-            .eq('id', form.tenant_id)
-            .single();
-          tenantCache[form.tenant_id] = tenant;
+          const { data, error } = await supabase.from('tenant').select('*').eq('id', form.tenant_id).single();
+          if (error) throw error;
+          tenantCache[form.tenant_id] = data;
         }
         const tenant = tenantCache[form.tenant_id];
-        const tenantSlug = tenant?.slug || 'app';
+        const tenantSlug = tenant.slug;
 
         const currentRound = instance.timeout_notification_round || 0;
         const token = generateToken(instance.id, currentRound.toString(), tokenSecret);
-        const alternativeSignerLink = `https://${tenantSlug}.iconn.app/embed/alternative-signer?contract=${instance.id}&token=${token}&tenant=${tenantSlug}&round=${currentRound}`;
+        const alternativeSignerLink = `${getTenantBaseUrl(tenantSlug)}/embed/alternative-signer?contract=${instance.id}&token=${token}&tenant=${tenantSlug}&round=${currentRound}`;
 
-        // Get first signer info for signer placeholders (reuse signers from above)
-        const firstSigner = signers[0] || {};
+        // Signer placeholders describe the signer who has not responded.
+        const firstSigner = signer;
         const signerName = firstSigner.name || `${firstSigner.first_name || ''} ${firstSigner.last_name || ''}`.trim() || '';
         const signerFirstName = firstSigner.first_name || (signerName ? signerName.split(' ')[0] : '');
         const signerLastName = firstSigner.last_name || (signerName ? signerName.split(' ').slice(1).join(' ') : '');
@@ -297,33 +230,50 @@ export default async function handler(req, res) {
         emailSubject = replaceContractBracketPlaceholders(emailSubject, doubleBracketPlaceholders);
         emailBody = replaceContractBracketPlaceholders(emailBody, doubleBracketPlaceholders);
 
-        const senderEmail = tenant?.sender_email || tenant?.contact_email || 'noreply@iconn.app';
-        const senderName = tenant?.sender_name || tenant?.name || 'Contracts';
+        // Claim before sending so overlapping runs cannot both notify.
+        const { data: claimed, error: claimError } = await supabase
+          .from('contract_instance')
+          .update({ timeout_notification_sent_at: now.toISOString() })
+          .eq('id', instance.id)
+          .is('timeout_notification_sent_at', null)
+          .select('id');
+        if (claimError) throw claimError;
+        if (!claimed?.length) continue;
 
-        console.log(`[cron/send-contract-timeout-notifications] Sending timeout notification for instance ${instance.id} to ${applicantEmail}`);
-
-        await sendEmail({
+        const result = await sendEmail({
           to: applicantEmail,
-          from: `${senderName} <${senderEmail}>`,
+          from: emailTemplate.from_email || undefined,
+          replyTo: emailTemplate.reply_to || undefined,
           subject: emailSubject,
           html: emailBody,
           tenantId: form.tenant_id
         });
 
-        const { error: updateError } = await supabase
-          .from('contract_instance')
-          .update({
-            timeout_notification_sent_at: now.toISOString(),
-            status: 'expired',
-            updated_at: now.toISOString()
-          })
-          .eq('id', instance.id);
-
-        if (updateError) {
-          console.warn(`[cron/send-contract-timeout-notifications] Failed to update instance ${instance.id}:`, updateError);
+        const counts = byTenant[form.tenant_id] ||= { sent: 0, failed: 0 };
+        if (!result?.success) {
+          // Release the claim only when the email certainly did not leave.
+          if (!result?.ambiguousEffect) {
+            const { error } = await supabase
+              .from('contract_instance')
+              .update({ timeout_notification_sent_at: null })
+              .eq('id', instance.id);
+            if (error) console.error('[cron/send-contract-timeout-notifications] Could not release claim:', error);
+          }
+          contractsSkipped++;
+          counts.failed++;
+          console.error(`[cron/send-contract-timeout-notifications] Delivery failed for instance ${instance.id}: ${result?.error || 'unknown'}`);
+          continue;
         }
 
         notificationsSent++;
+        counts.sent++;
+        const { error: updateError } = await supabase
+          .from('contract_instance')
+          .update({ status: 'expired', updated_at: now.toISOString() })
+          .eq('id', instance.id);
+        if (updateError) {
+          console.warn(`[cron/send-contract-timeout-notifications] Failed to update instance ${instance.id}:`, updateError);
+        }
         console.log(`[cron/send-contract-timeout-notifications] Sent timeout notification for instance ${instance.id}`);
 
       } catch (instanceError) {
@@ -332,57 +282,33 @@ export default async function handler(req, res) {
       }
     }
 
-    console.log(`[cron/send-contract-timeout-notifications] Complete: ${notificationsSent} notifications sent, ${contractsExpired} expired contracts found, ${contractsSkipped} skipped`);
+    console.log(`[cron/send-contract-timeout-notifications] Complete: ${notificationsSent} sent, ${timeouts.length} were due, ${contractsSkipped} failed`);
 
-    const endTime = Date.now();
-    const durationMs = endTime - now.getTime();
-
-    const tenantsSeen = [...new Set(contractInstances.filter(i => i.form?.tenant_id).map(i => i.form.tenant_id))];
-    
-    for (const tenantId of tenantsSeen) {
-      const tenantInstances = contractInstances.filter(i => i.form?.tenant_id === tenantId);
-      const tenantNotifications = tenantInstances.filter(i => i._notificationSent).length;
-      
-      await supabase.from('scheduled_task_log').insert({
+    const tenantIds = [...new Set(state.instances.filter(i => i.form).map(i => i.form.tenant_id))];
+    for (const tenantId of tenantIds) {
+      const { sent = 0, failed = 0 } = byTenant[tenantId] || {};
+      const checked = state.instances.filter(i => i.form?.tenant_id === tenantId).length;
+      const { error: logError } = await supabase.from('scheduled_task_log').insert({
         tenant_id: tenantId,
         task_name: 'contract_timeout_notifications',
         task_display_name: 'Contract Timeout Notifications',
-        status: contractsSkipped > 0 ? 'partial' : (notificationsSent > 0 ? 'success' : 'no_action'),
-        summary: notificationsSent > 0 
-          ? `Sent ${notificationsSent} timeout notification${notificationsSent !== 1 ? 's' : ''}` 
-          : 'No contracts required timeout notifications',
-        details: {
-          contracts_checked: contractInstances.length,
-          notifications_sent: notificationsSent,
-          contracts_expired: contractsExpired,
-          contracts_skipped: contractsSkipped
-        },
-        items_processed: contractInstances.length,
-        items_succeeded: notificationsSent,
-        items_failed: contractsSkipped,
-        duration_ms: durationMs
+        status: failed > 0 ? 'partial' : (sent > 0 ? 'success' : 'no_action'),
+        summary: sent > 0
+          ? `Sent ${sent} timeout notification${sent !== 1 ? 's' : ''}`
+          : 'No timeout notifications sent',
+        details: { contracts_checked: checked, notifications_sent: sent, notifications_failed: failed },
+        items_processed: checked,
+        items_succeeded: sent,
+        items_failed: failed,
+        duration_ms: Date.now() - startedAt
       });
-    }
-
-    if (tenantsSeen.length === 0) {
-      await supabase.from('scheduled_task_log').insert({
-        tenant_id: null,
-        task_name: 'contract_timeout_notifications',
-        task_display_name: 'Contract Timeout Notifications',
-        status: 'no_action',
-        summary: 'No contracts to check',
-        details: { contracts_checked: 0 },
-        items_processed: 0,
-        items_succeeded: 0,
-        items_failed: 0,
-        duration_ms: durationMs
-      });
+      if (logError) console.error('[cron/send-contract-timeout-notifications] Failed to write task log:', logError);
     }
 
     return res.status(200).json({
       message: 'Timeout notification check complete',
       notifications_sent: notificationsSent,
-      contracts_expired: contractsExpired,
+      due: timeouts.length,
       contracts_skipped: contractsSkipped
     });
 

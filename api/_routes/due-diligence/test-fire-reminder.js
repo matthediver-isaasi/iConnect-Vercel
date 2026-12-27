@@ -352,8 +352,8 @@ export default async function handler(req, res) {
     const tenantSlug = tenant?.slug || '';
     const appUrl = getPublicBaseUrl(req);
     const signingUrl = tenantSlug 
-      ? `https://${tenantSlug}.iconn.app/form/${form.slug}?contract_instance=${instance.id}&signer_email=${encodeURIComponent(signer.email)}`
-      : `${appUrl}/form/${form.slug}?contract_instance=${instance.id}&signer_email=${encodeURIComponent(signer.email)}`;
+      ? `https://${tenantSlug}.iconn.app/FormView?slug=${form.slug}&contract_instance=${instance.id}&signer_email=${encodeURIComponent(signer.email)}`
+      : `${appUrl}/FormView?slug=${form.slug}&contract_instance=${instance.id}&signer_email=${encodeURIComponent(signer.email)}`;
 
     const signerName = signer.first_name 
       ? `${signer.first_name} ${signer.last_name || ''}`.trim()
@@ -447,7 +447,7 @@ export default async function handler(req, res) {
       await sendEmail({
         to: signer.email,
         subject: emailSubject,
-        body: emailBody,
+        html: emailBody,
         tenantId,
         tenant
       });
@@ -456,7 +456,7 @@ export default async function handler(req, res) {
         .from('contract_reminder_log')
         .insert({
           reminder_key: reminderKey,
-          contract_instance_id: instance.id,
+          form_id: form.id,
           signer_email: signer.email,
           sent_at: now.toISOString(),
           tenant_id: tenantId

@@ -3,6 +3,10 @@ import { supabase } from '../_lib/database.js';
 import { resolveDdOwnerForSubmission } from '../_lib/ddOwner.js';
 import { buildContractBracketPlaceholders, replaceContractBracketPlaceholders } from '../_lib/contractPlaceholders.js';
 import { getTenantBaseUrl } from '../_lib/tenantBaseUrl.js';
+import { packageGate } from '../_lib/packageGate.js';
+import {
+  loadContractState, planContractNotifications, MAX_SENDS_PER_RUN, RUN_BUDGET_MS,
+} from '../_lib/contractNotifications.js';
 
 // Fetch organization name from a contract instance
 async function getOrganizationName(formSubmissionId) {
@@ -39,323 +43,190 @@ export default async function handler(req, res) {
     return res.status(500).json({ error: 'Database not configured' });
   }
 
+  const startedAt = Date.now();
   try {
     const now = new Date();
-    
-    // Fetch active contract instances that are out for signing
-    const { data: contractInstances, error: instancesError } = await supabase
-      .from('contract_instance')
-      .select(`
-        *,
-        form:form_id (
-          id,
-          name,
-          slug,
-          tenant_id,
-          contract_settings
-        )
-      `)
-      .eq('status', 'out_for_signing');
-
-    if (instancesError) {
-      // Handle case where table doesn't exist yet
-      if (instancesError.code === '42P01') {
-        console.log('[cron/send-contract-reminders] contract_instance table not found - migration pending');
-        return res.status(200).json({ message: 'Migration pending', processed: 0 });
-      }
-      console.error('[cron/send-contract-reminders] Instances fetch error:', instancesError);
-      return res.status(500).json({ error: 'Failed to fetch contract instances' });
-    }
-
-    if (!contractInstances || contractInstances.length === 0) {
-      console.log('[cron/send-contract-reminders] No active contract instances found');
-      return res.status(200).json({ message: 'No active contracts', processed: 0 });
-    }
-
-    console.log(`[cron/send-contract-reminders] Processing ${contractInstances.length} contract instances`);
+    const state = await loadContractState(supabase);
+    const { reminders } = planContractNotifications({ ...state, now });
 
     let remindersSent = 0;
-    let contractsSkipped = 0;
-    
-    // Cache tenant slugs to avoid repeated queries
-    const tenantSlugCache = {};
+    let remindersFailed = 0;
+    const byTenant = {};
+    const tenantCache = {};
 
-    for (const instance of contractInstances) {
+    for (const { instance, signer, reminder, expiryAt, reminderKey } of reminders) {
+      if (remindersSent + remindersFailed >= MAX_SENDS_PER_RUN || Date.now() - startedAt > RUN_BUDGET_MS) break;
+      const form = instance.form;
       try {
-        const form = instance.form;
-        if (!form) {
-          console.log(`[cron/send-contract-reminders] Instance ${instance.id} has no linked form, skipping`);
-          continue;
+        if (!(await packageGate.allows(form.tenant_id, 'forms'))) continue;
+        if (!tenantCache[form.tenant_id]) {
+          const { data, error } = await supabase.from('tenant').select('*').eq('id', form.tenant_id).single();
+          if (error) throw error;
+          tenantCache[form.tenant_id] = data;
         }
-        
-        // Cache tenant slug for this instance
-        if (form.tenant_id && !tenantSlugCache[form.tenant_id]) {
-          tenantSlugCache[form.tenant_id] = await getTenantSlug(form.tenant_id);
-        }
-        const tenantSlug = tenantSlugCache[form.tenant_id] || '';
-
+        const tenant = tenantCache[form.tenant_id];
         const contractSettings = form.contract_settings || {};
-        const reminders = contractSettings.reminders || [];
-        const signers = instance.signers || [];
-        const timeoutDays = instance.timeout_days || contractSettings.timeout_days || 30;
-        const sentAt = instance.sent_at;
+        const daysSinceSent = Math.floor((now - new Date(instance.sent_at)) / (1000 * 60 * 60 * 24));
+        const daysUntilExpiry = Math.ceil((expiryAt - now) / (1000 * 60 * 60 * 24));
+        let fromAddress;
+        let replyTo;
 
-        if (reminders.length === 0 || signers.length === 0) {
-          continue;
-        }
+        const signerName = signer.first_name 
+          ? `${signer.first_name} ${signer.last_name || ''}`.trim()
+          : signer.name || 'Signer';
 
-        if (!sentAt) {
-          console.log(`[cron/send-contract-reminders] Instance ${instance.id} has not been sent yet, skipping`);
-          continue;
-        }
+        // Build signing URL using the tenant slug. getTenantBaseUrl
+        // resolves {slug}.{APP_DOMAIN} for the tenant, falling back to
+        // the configured public app URL when no slug is known (Task #3385).
+        const appUrl = getTenantBaseUrl(tenant.slug || null);
+        const signingUrl = `${appUrl}/FormView?slug=${form.slug}&contract_instance=${instance.id}&signer_email=${encodeURIComponent(signer.email)}`;
 
-        const sentDate = new Date(sentAt);
-        const expiryDate = new Date(sentDate);
-        expiryDate.setDate(expiryDate.getDate() + timeoutDays);
+        let emailSubject = `Reminder: Please sign ${form.name}`;
+        let emailBody = `
+          <p>Dear ${signerName},</p>
+          <p>This is a reminder that you have a pending contract to sign: <strong>${form.name}</strong></p>
+          <p>The contract will expire in ${daysUntilExpiry} day(s).</p>
+          <p>Please click the link below to sign the contract:</p>
+          <p><a href="${signingUrl}">Sign Contract</a></p>
+          <p>Thank you.</p>
+        `;
 
-        if (now > expiryDate) {
-          console.log(`[cron/send-contract-reminders] Instance ${instance.id} has expired`);
-          continue;
-        }
+        if (reminder.email_template_id) {
+          const { data: template, error: templateError } = await supabase
+            .from('email_template')
+            .select('*')
+            .eq('id', reminder.email_template_id)
+            .single();
+          if (templateError && templateError.code !== 'PGRST116') throw templateError;
 
-        // Get submissions linked to this contract instance
-        const { data: submissions, error: subError } = await supabase
-          .from('form_submission')
-          .select('*')
-          .eq('contract_instance_id', instance.id);
-
-        if (subError && subError.code !== '42703') {
-          console.error(`[cron/send-contract-reminders] Submissions fetch error for instance ${instance.id}:`, subError);
-          continue;
-        }
-
-        // Determine which signers have already completed the form
-        const signedEmails = new Set();
-        (submissions || []).forEach(sub => {
-          const data = sub.submission_data || sub.data;
-          if (data) {
-            const email = data.signer_email || data.email || sub.submitted_by_email;
-            if (email) signedEmails.add(email.toLowerCase());
-          }
-        });
-
-        const unsignedSigners = signers.filter(s => 
-          !signedEmails.has((s.email || '').toLowerCase())
-        );
-
-        if (unsignedSigners.length === 0) {
-          console.log(`[cron/send-contract-reminders] All signers have signed instance ${instance.id}`);
-          contractsSkipped++;
-          continue;
-        }
-
-        const daysSinceSent = Math.floor((now - sentDate) / (1000 * 60 * 60 * 24));
-        const daysUntilExpiry = Math.ceil((expiryDate - now) / (1000 * 60 * 60 * 24));
-
-        for (const reminder of reminders) {
-          // Support both old 'days_before_timeout' and new 'days' field
-          const reminderDays = reminder.days || reminder.days_before_timeout || 7;
-          const timingType = reminder.timing_type || 'before_timeout';
-          
-          let shouldSendReminder = false;
-          
-          if (timingType === 'before_timeout') {
-            // Send X days before timeout
-            shouldSendReminder = daysUntilExpiry <= reminderDays && daysUntilExpiry > (reminderDays - 1);
-          } else if (timingType === 'after_first_send') {
-            // Send X days after first send
-            shouldSendReminder = daysSinceSent >= reminderDays && daysSinceSent < (reminderDays + 1);
-          }
-
-          if (!shouldSendReminder) {
-            continue;
-          }
-
-          for (const signer of unsignedSigners) {
-            if (!signer.email) continue;
-
-            const signerIdentifier = signer.id || signer.email;
-            const reminderKey = `${instance.id}_${signerIdentifier}_${reminder.id}_${now.toISOString().split('T')[0]}`;
-            
-            // Check if reminder was already sent today
-            const { data: existingReminder } = await supabase
-              .from('contract_reminder_log')
-              .select('id')
-              .eq('reminder_key', reminderKey)
-              .single();
-
-            if (existingReminder) {
-              continue;
-            }
-
-            const signerName = signer.first_name 
-              ? `${signer.first_name} ${signer.last_name || ''}`.trim()
-              : signer.name || 'Signer';
-
-            // Build signing URL using cached tenant slug. getTenantBaseUrl
-            // resolves {slug}.{APP_DOMAIN} for the tenant, falling back to
-            // the configured public app URL when no slug is known (Task #3385).
-            const appUrl = getTenantBaseUrl(tenantSlug || null);
-            const signingUrl = `${appUrl}/form/${form.slug}?contract_instance=${instance.id}&signer_email=${encodeURIComponent(signer.email)}`;
-
-            let emailSubject = `Reminder: Please sign ${form.name}`;
-            let emailBody = `
-              <p>Dear ${signerName},</p>
-              <p>This is a reminder that you have a pending contract to sign: <strong>${form.name}</strong></p>
-              <p>The contract will expire in ${daysUntilExpiry} day(s).</p>
-              <p>Please click the link below to sign the contract:</p>
-              <p><a href="${signingUrl}">Sign Contract</a></p>
-              <p>Thank you.</p>
-            `;
-
-            if (reminder.email_template_id) {
-              const { data: template } = await supabase
-                .from('email_template')
-                .select('*')
-                .eq('id', reminder.email_template_id)
-                .single();
-
-              if (template) {
-                const ddOwnerForReminder = await resolveDdOwnerForSubmission({
-                  supabase,
-                  tenantId: form.tenant_id,
-                  formSubmissionId: instance.form_submission_id,
-                  formId: contractSettings.source_dd_form_id || null,
-                });
-
-                emailSubject = template.subject
-                  .replace(/{{contract_name}}/g, form.name)
-                  .replace(/{{signer_name}}/g, signerName)
-                  .replace(/{{signer_first_name}}/g, signer.first_name || signerName)
-                  .replace(/{{signer_last_name}}/g, signer.last_name || '')
-                  .replace(/{{days_remaining}}/g, daysUntilExpiry.toString())
-                  .replace(/{{days_since_sent}}/g, daysSinceSent.toString())
-                  .replace(/\{\{\s*dd_owner\s*\}\}/gi, ddOwnerForReminder.ownerName)
-                  .replace(/\{\{\s*dd_owner_email\s*\}\}/gi, ddOwnerForReminder.ownerEmail);
-
-                emailBody = template.body
-                  .replace(/{{contract_name}}/g, form.name)
-                  .replace(/{{signer_name}}/g, signerName)
-                  .replace(/{{signer_first_name}}/g, signer.first_name || signerName)
-                  .replace(/{{signer_last_name}}/g, signer.last_name || '')
-                  .replace(/{{days_remaining}}/g, daysUntilExpiry.toString())
-                  .replace(/{{days_since_sent}}/g, daysSinceSent.toString())
-                  .replace(/{{sign_url}}/g, signingUrl)
-                  .replace(/{{signing_url}}/g, signingUrl)
-                  .replace(/\{\{\s*dd_owner\s*\}\}/gi, ddOwnerForReminder.ownerName)
-                  .replace(/\{\{\s*dd_owner_email\s*\}\}/gi, ddOwnerForReminder.ownerEmail);
-              }
-            }
-
-            // Fetch organization name for [[organization.name]] placeholder
-            const organizationName = await getOrganizationName(instance.form_submission_id);
-
-            const { data: tenant } = await supabase
-              .from('tenant')
-              .select('*')
-              .eq('id', form.tenant_id)
-              .single();
-
-            // Resolve dd_owner once for the [[...]] map (cheap re-resolve; safe if no submission)
-            const ddOwnerForBracket = await resolveDdOwnerForSubmission({
+          if (template) {
+            fromAddress = template.from_email || undefined;
+            replyTo = template.reply_to || undefined;
+            const ddOwnerForReminder = await resolveDdOwnerForSubmission({
               supabase,
               tenantId: form.tenant_id,
               formSubmissionId: instance.form_submission_id,
-              formId: form.contract_settings?.source_dd_form_id || null,
+              formId: contractSettings.source_dd_form_id || null,
             });
 
-            // Replace [[...]] style placeholders (e.g., [[organization.name]])
-            // via the shared contract helper so every send path resolves the same set.
-            const doubleBracketPlaceholders = await buildContractBracketPlaceholders({
-              supabase,
-              tenantId: form.tenant_id,
-              organizationName,
-              tenantName: tenant?.name || '',
-              signer: { name: signerName, first_name: signer.first_name, last_name: signer.last_name, email: signer.email },
-              contractName: form.name,
-              ownerName: ddOwnerForBracket.ownerName,
-            });
-            emailSubject = replaceContractBracketPlaceholders(emailSubject, doubleBracketPlaceholders);
-            emailBody = replaceContractBracketPlaceholders(emailBody, doubleBracketPlaceholders);
+            emailSubject = template.subject
+              .replace(/{{contract_name}}/g, form.name)
+              .replace(/{{signer_name}}/g, signerName)
+              .replace(/{{signer_first_name}}/g, signer.first_name || signerName)
+              .replace(/{{signer_last_name}}/g, signer.last_name || '')
+              .replace(/{{days_remaining}}/g, daysUntilExpiry.toString())
+              .replace(/{{days_since_sent}}/g, daysSinceSent.toString())
+              .replace(/\{\{\s*dd_owner\s*\}\}/gi, ddOwnerForReminder.ownerName)
+              .replace(/\{\{\s*dd_owner_email\s*\}\}/gi, ddOwnerForReminder.ownerEmail);
 
-            try {
-              await sendEmail({
-                to: signer.email,
-                subject: emailSubject,
-                body: emailBody,
-                tenantId: form.tenant_id,
-                tenant
-              });
-
-              await supabase
-                .from('contract_reminder_log')
-                .insert({
-                  reminder_key: reminderKey,
-                  contract_instance_id: instance.id,
-                  signer_email: signer.email,
-                  sent_at: now.toISOString(),
-                  tenant_id: form.tenant_id
-                });
-
-              remindersSent++;
-              console.log(`[cron/send-contract-reminders] Sent reminder for instance ${instance.id} to ${signer.email} (${timingType}: ${reminderDays} days)`);
-            } catch (emailError) {
-              console.error(`[cron/send-contract-reminders] Failed to send email to ${signer.email}:`, emailError);
-            }
+            emailBody = template.body
+              .replace(/{{contract_name}}/g, form.name)
+              .replace(/{{signer_name}}/g, signerName)
+              .replace(/{{signer_first_name}}/g, signer.first_name || signerName)
+              .replace(/{{signer_last_name}}/g, signer.last_name || '')
+              .replace(/{{days_remaining}}/g, daysUntilExpiry.toString())
+              .replace(/{{days_since_sent}}/g, daysSinceSent.toString())
+              .replace(/{{sign_url}}/g, signingUrl)
+              .replace(/{{signing_url}}/g, signingUrl)
+              .replace(/\{\{\s*dd_owner\s*\}\}/gi, ddOwnerForReminder.ownerName)
+              .replace(/\{\{\s*dd_owner_email\s*\}\}/gi, ddOwnerForReminder.ownerEmail);
           }
         }
+
+        // Fetch organization name for [[organization.name]] placeholder
+        const organizationName = await getOrganizationName(instance.form_submission_id);
+
+        // Resolve dd_owner once for the [[...]] map (cheap re-resolve; safe if no submission)
+        const ddOwnerForBracket = await resolveDdOwnerForSubmission({
+          supabase,
+          tenantId: form.tenant_id,
+          formSubmissionId: instance.form_submission_id,
+          formId: form.contract_settings?.source_dd_form_id || null,
+        });
+
+        // Replace [[...]] style placeholders (e.g., [[organization.name]])
+        // via the shared contract helper so every send path resolves the same set.
+        const doubleBracketPlaceholders = await buildContractBracketPlaceholders({
+          supabase,
+          tenantId: form.tenant_id,
+          organizationName,
+          tenantName: tenant?.name || '',
+          signer: { name: signerName, first_name: signer.first_name, last_name: signer.last_name, email: signer.email },
+          contractName: form.name,
+          ownerName: ddOwnerForBracket.ownerName,
+        });
+        emailSubject = replaceContractBracketPlaceholders(emailSubject, doubleBracketPlaceholders);
+        emailBody = replaceContractBracketPlaceholders(emailBody, doubleBracketPlaceholders);
+
+        // Claim before sending: reminder_key is unique, so overlapping runs
+        // cannot both send, and a send is never left unrecorded.
+        const { error: claimError } = await supabase
+          .from('contract_reminder_log')
+          .insert({
+            reminder_key: reminderKey,
+            form_id: form.id,
+            signer_email: signer.email,
+            sent_at: now.toISOString(),
+            tenant_id: form.tenant_id
+          });
+        if (claimError?.code === '23505') continue;
+        if (claimError) throw claimError;
+
+        const result = await sendEmail({
+          to: signer.email,
+          subject: emailSubject,
+          html: emailBody,
+          from: fromAddress,
+          replyTo,
+          tenantId: form.tenant_id
+        });
+
+        const counts = byTenant[form.tenant_id] ||= { sent: 0, failed: 0 };
+        if (result?.success) {
+          remindersSent++;
+          counts.sent++;
+          continue;
+        }
+        remindersFailed++;
+        counts.failed++;
+        console.error(`[cron/send-contract-reminders] Delivery failed for instance ${instance.id}: ${result?.error || 'unknown'}`);
+        // Release the claim only when the email certainly did not leave.
+        if (!result?.ambiguousEffect) {
+          const { error } = await supabase.from('contract_reminder_log').delete().eq('reminder_key', reminderKey);
+          if (error) console.error('[cron/send-contract-reminders] Could not release claim:', error);
+        }
       } catch (instanceError) {
+        remindersFailed++;
         console.error(`[cron/send-contract-reminders] Error processing instance ${instance.id}:`, instanceError);
       }
     }
 
-    console.log(`[cron/send-contract-reminders] Completed. Sent ${remindersSent} reminders, skipped ${contractsSkipped} completed contracts`);
+    console.log(`[cron/send-contract-reminders] Sent ${remindersSent}, failed ${remindersFailed}, ${reminders.length} were due`);
 
-    const endTime = Date.now();
-    const durationMs = endTime - now.getTime();
-
-    const tenantsSeen = [...new Set(contractInstances.filter(i => i.form?.tenant_id).map(i => i.form.tenant_id))];
-    
-    for (const tenantId of tenantsSeen) {
-      await supabase.from('scheduled_task_log').insert({
+    const tenantIds = [...new Set(state.instances.filter(i => i.form).map(i => i.form.tenant_id))];
+    for (const tenantId of tenantIds) {
+      const { sent = 0, failed = 0 } = byTenant[tenantId] || {};
+      const checked = state.instances.filter(i => i.form?.tenant_id === tenantId).length;
+      const { error: logError } = await supabase.from('scheduled_task_log').insert({
         tenant_id: tenantId,
         task_name: 'contract_reminders',
         task_display_name: 'Contract Reminders',
-        status: remindersSent > 0 ? 'success' : 'no_action',
-        summary: remindersSent > 0 
-          ? `Sent ${remindersSent} reminder${remindersSent !== 1 ? 's' : ''}` 
-          : 'No reminders needed at this time',
-        details: {
-          contracts_checked: contractInstances.length,
-          reminders_sent: remindersSent,
-          contracts_skipped: contractsSkipped
-        },
-        items_processed: contractInstances.length,
-        items_succeeded: remindersSent,
-        items_failed: 0,
-        duration_ms: durationMs
+        status: failed > 0 ? 'partial' : (sent > 0 ? 'success' : 'no_action'),
+        summary: sent > 0 ? `Sent ${sent} reminder${sent !== 1 ? 's' : ''}` : 'No reminders sent',
+        details: { contracts_checked: checked, reminders_sent: sent, reminders_failed: failed },
+        items_processed: checked,
+        items_succeeded: sent,
+        items_failed: failed,
+        duration_ms: Date.now() - startedAt
       });
+      if (logError) console.error('[cron/send-contract-reminders] Failed to write task log:', logError);
     }
 
-    if (tenantsSeen.length === 0) {
-      await supabase.from('scheduled_task_log').insert({
-        tenant_id: null,
-        task_name: 'contract_reminders',
-        task_display_name: 'Contract Reminders',
-        status: 'no_action',
-        summary: 'No active contracts to check',
-        details: { contracts_checked: 0 },
-        items_processed: 0,
-        items_succeeded: 0,
-        items_failed: 0,
-        duration_ms: durationMs
-      });
-    }
-    
-    return res.status(200).json({ 
+    return res.status(200).json({
       message: 'Contract reminders processed',
       sent: remindersSent,
-      skipped: contractsSkipped
+      failed: remindersFailed,
+      due: reminders.length
     });
 
   } catch (error) {
@@ -378,18 +249,5 @@ export default async function handler(req, res) {
     }
     
     return res.status(500).json({ error: 'Internal server error' });
-  }
-}
-
-async function getTenantSlug(tenantId) {
-  try {
-    const { data: tenant } = await supabase
-      .from('tenant')
-      .select('slug')
-      .eq('id', tenantId)
-      .single();
-    return tenant?.slug || '';
-  } catch {
-    return '';
   }
 }

@@ -135,8 +135,7 @@
 - [About-me Job Title](about-me-job-title.md) — never show a placeholder in the Job Title input.
 - [Homepage canonical authority](homepage-canonical-authority.md) — explicit clearing beats legacy fallback; mutable selections cannot create cached permanent aliases.
 - [Crawler semantic content](crawler-semantic-content.md) — unstyled crawler responses must retain complete public content and semantic headings, not flattened excerpts.
-- [Public bookmark query loops](public-bookmark-query-loop.md) — guest-only 401 loops can clear shared queries and blank unrelated public carousels.
-- [Public branding boundaries](public-branding-freshness.md) — fresh authority across serverless readers; linked favicon normalization and rollout constraints.
+- [Public bookmark loops](public-bookmark-query-loop.md) / [branding](public-branding-freshness.md) — guest 401s can blank carousels; fresh authority across serverless readers.
 - [Membership amendment policy](membership-amendment-policy.md) — approved mid-term changes cover collection, credit and refund, preserving purchase evidence and expiry by default.
 - [Badge instructions lifecycle](badge-instructions-lifecycle.md) — removal retains private guidance; failed deletion requires recoverable, fenced storage disposal.
 - [Individual training funds](individual-training-fund-terminology.md) — member-owned vouchers, not legacy organisation funds; valid for all membership renewal types.
@@ -197,3 +196,4 @@
 - [Manual meetings](manual-meeting-policy.md) — staff CRM only; recorder, attendees and Projects access remain independent, including masqueraded recording.
 - [Paid course access under package blocking](package-blocking-course-access.md) — settle before LMS goes live; only test courses existed when blocking was built.
 - [New portal routes](new-portal-route-registration.md) — a fixed route can shadow a tenant's public page; register slug reservation and feature catalogue.
+- [Contract signature evidence](contract-signature-evidence.md) — status/signer flags can read unsigned after signing; owner backlog policy for reminders and timeout notices.

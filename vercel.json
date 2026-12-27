@@ -296,6 +296,14 @@
       "schedule": "23 3 * * *"
     },
     {
+      "path": "/api/cron/send-contract-reminders",
+      "schedule": "0 9-17 * * *"
+    },
+    {
+      "path": "/api/cron/send-contract-timeout-notifications",
+      "schedule": "30 9-17 * * *"
+    },
+    {
       "path": "/api/cron/lms-drip-notifications",
       "schedule": "*/15 * * * *"
     }
