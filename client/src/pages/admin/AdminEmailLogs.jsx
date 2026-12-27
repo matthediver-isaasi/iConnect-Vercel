@@ -1,6 +1,6 @@
 import { withoutProviderName } from "@shared/emailProviderWording.js";
 import { useState, useEffect } from "react";
-import { useNavigate, Link } from "react-router-dom";
+import { useNavigate } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
@@ -22,19 +22,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { 
-  Building2, 
-  ArrowLeft,
-  Loader2,
-  Mail,
-  Send,
-  CheckCircle2,
-  XCircle,
-  AlertTriangle,
-  MousePointer,
-  Eye,
-  RefreshCw
-} from "lucide-react";
+import { Building2, Loader2, Mail, Send, CheckCircle2, XCircle, AlertTriangle, MousePointer, Eye, RefreshCw } from "lucide-react";
 import { useQuery } from "@tanstack/react-query";
 
 export default function AdminEmailLogs() {
@@ -136,7 +124,7 @@ export default function AdminEmailLogs() {
 
   if (loading) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-slate-900">
+      <div className="min-h-full flex items-center justify-center bg-slate-900">
         <Loader2 className="h-8 w-8 animate-spin text-slate-400" />
       </div>
     );
@@ -145,18 +133,11 @@ export default function AdminEmailLogs() {
   const stats = statsData?.stats || {};
 
   return (
-    <div className="min-h-screen bg-slate-900">
+    <div className="min-h-full bg-slate-900">
       <header className="border-b border-slate-800 bg-slate-900/80 backdrop-blur sticky top-0 z-50">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="flex justify-between items-center h-16">
             <div className="flex items-center gap-3">
-              <Link 
-                to="/admin" 
-                className="text-slate-400 hover:text-white transition-colors"
-                data-testid="link-back-dashboard"
-              >
-                <ArrowLeft className="h-5 w-5" />
-              </Link>
               <div className="w-10 h-10 bg-primary/10 rounded-lg flex items-center justify-center">
                 <Mail className="h-5 w-5 text-primary" />
               </div>

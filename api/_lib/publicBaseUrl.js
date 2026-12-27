@@ -175,7 +175,7 @@ export function getTenantTrustedBaseUrl(req, tenant) {
 // (example.org.uk, example.co.uk). A domain of exactly that shape is an apex.
 const CC_SECOND_LEVEL = new Set(['co', 'org', 'ac', 'gov', 'net', 'ltd', 'plc', 'me', 'com', 'edu', 'nhs', 'sch']);
 
-function isApexDomain(hostname) {
+export function isApexDomain(hostname) {
   const labels = hostname.split('.');
   if (labels.length === 2) return true;
   return labels.length === 3 && labels[2].length === 2 && CC_SECOND_LEVEL.has(labels[1]);

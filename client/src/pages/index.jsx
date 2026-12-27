@@ -436,6 +436,7 @@ import SignupVerify from "./SignupVerify";
 import DomainSettings from "./DomainSettings";
 
 import AdminLogin from "./admin/AdminLogin";
+import AdminShell from "@/components/admin/AdminShell";
 const AdminDashboard = lazy(() => import("./admin/AdminDashboard"));
 const AdminSettings = lazy(() => import("./admin/AdminSettings"));
 const OnboardingWizard = lazy(() => import("./admin/OnboardingWizard"));
@@ -1682,28 +1683,35 @@ function StandaloneRoutes() {
     );
 }
 
-function AdminRoutes() {
+// Login and the setup wizard are full screen; every other page sits in AdminShell.
+function adminRoutes() {
     return (
-        <Routes>
+        <>
             <Route path="/admin/login" element={<AdminLogin />} />
             <Route path="/admin/setup-password" element={<AdminLogin />} />
-            <Route path="/admin/dashboard" element={<AdminDashboard />} />
-            <Route path="/admin/settings" element={<AdminSettings />} />
-            <Route path="/admin/branding" element={<AdminBranding />} />
-            <Route path="/admin/lmic-countries" element={<AdminLmicCountries />} />
-            <Route path="/admin/domains" element={<AdminDomains />} />
-            <Route path="/admin/team" element={<AdminTeam />} />
-            <Route path="/admin/email-logs" element={<AdminEmailLogs />} />
-            <Route path="/admin/scheduled-tasks" element={<AdminScheduledTasks />} />
-            <Route path="/admin/integrations" element={<AdminIntegrations />} />
-            <Route path="/admin/zoho-crm-sync" element={<AdminZohoCrmSync />} />
             <Route path="/admin/onboarding" element={<OnboardingWizard />} />
-            <Route path="/admin/plan-usage" element={<PlanUsage />} />
-            <Route path="/admin/organisation-details" element={<OrganisationDetails />} />
-            <Route path="/admin/ai-design-studio" element={<AiDesignStudio />} />
-            <Route path="/admin" element={<AdminDashboard />} />
-        </Routes>
+            <Route element={<AdminShell />}>
+                <Route path="/admin/dashboard" element={<AdminDashboard />} />
+                <Route path="/admin/settings" element={<AdminSettings />} />
+                <Route path="/admin/branding" element={<AdminBranding />} />
+                <Route path="/admin/lmic-countries" element={<AdminLmicCountries />} />
+                <Route path="/admin/domains" element={<AdminDomains />} />
+                <Route path="/admin/team" element={<AdminTeam />} />
+                <Route path="/admin/email-logs" element={<AdminEmailLogs />} />
+                <Route path="/admin/scheduled-tasks" element={<AdminScheduledTasks />} />
+                <Route path="/admin/integrations" element={<AdminIntegrations />} />
+                <Route path="/admin/zoho-crm-sync" element={<AdminZohoCrmSync />} />
+                <Route path="/admin/plan-usage" element={<PlanUsage />} />
+                <Route path="/admin/organisation-details" element={<OrganisationDetails />} />
+                <Route path="/admin/ai-design-studio" element={<AiDesignStudio />} />
+                <Route path="/admin" element={<AdminDashboard />} />
+            </Route>
+        </>
     );
+}
+
+function AdminRoutes() {
+    return <Routes>{adminRoutes()}</Routes>;
 }
 
 function PlatformRoutes() {
@@ -1730,19 +1738,7 @@ function SaasRoutes() {
     return (
         <Routes>
             <Route path="/" element={<SaasLanding />} />
-            <Route path="/admin/login" element={<AdminLogin />} />
-            <Route path="/admin/setup-password" element={<AdminLogin />} />
-            <Route path="/admin/dashboard" element={<AdminDashboard />} />
-            <Route path="/admin/settings" element={<AdminSettings />} />
-            <Route path="/admin/branding" element={<AdminBranding />} />
-            <Route path="/admin/lmic-countries" element={<AdminLmicCountries />} />
-            <Route path="/admin/domains" element={<AdminDomains />} />
-            <Route path="/admin/team" element={<AdminTeam />} />
-            <Route path="/admin/email-logs" element={<AdminEmailLogs />} />
-            <Route path="/admin/scheduled-tasks" element={<AdminScheduledTasks />} />
-            <Route path="/admin/integrations" element={<AdminIntegrations />} />
-            <Route path="/admin/zoho-crm-sync" element={<AdminZohoCrmSync />} />
-            <Route path="/admin" element={<AdminDashboard />} />
+            {adminRoutes()}
             <Route path="/platform/setup" element={<PlatformSetup />} />
             <Route path="/platform/login" element={<PlatformLogin />} />
             <Route path="/platform/admin" element={<PlatformAdmin />} />
@@ -1751,10 +1747,6 @@ function SaasRoutes() {
             <Route path="/register" element={<TenantSignup />} />
             <Route path="/signup-verify" element={<SignupVerify />} />
             <Route path="/login" element={<Navigate to="/admin/login" replace />} />
-            <Route path="/admin/onboarding" element={<OnboardingWizard />} />
-            <Route path="/admin/plan-usage" element={<PlanUsage />} />
-            <Route path="/admin/organisation-details" element={<OrganisationDetails />} />
-            <Route path="/admin/ai-design-studio" element={<AiDesignStudio />} />
             <Route path="*" element={<SaasLanding />} />
         </Routes>
     );

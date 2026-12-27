@@ -6,28 +6,7 @@ import { Label } from "@/components/ui/label";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
-import { 
-  ArrowLeft, 
-  Loader2,
-  Save,
-  Upload,
-  LogOut,
-  Image,
-  Trash2,
-  Calendar,
-  Mail,
-  ExternalLink,
-  CheckCircle2,
-  AlertTriangle,
-  RefreshCw,
-  Database,
-  Users,
-  Building2,
-  Menu,
-  Eye,
-  Shield,
-  Search
-} from "lucide-react";
+import { Loader2, Save, Upload, Image, Trash2, Calendar, Mail, ExternalLink, CheckCircle2, AlertTriangle, RefreshCw, Database, Users, Building2, Menu, Eye, Shield, Search } from "lucide-react";
 import { useToast } from "@/components/ui/use-toast";
 import { format } from "date-fns";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
@@ -578,19 +557,11 @@ export default function AdminSettings() {
     }
   };
 
-  const handleLogout = async () => {
-    try {
-      await adminFetch('/api/auth/logout', { method: 'POST', credentials: 'include' });
-    } catch (err) {}
-    localStorage.removeItem('saas_admin');
-    navigate('/admin/login');
-  };
-
   const isXeroAuthenticated = xeroTokens.length > 0;
 
   if (loading) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-slate-900">
+      <div className="min-h-full flex items-center justify-center bg-slate-900">
         <Loader2 className="h-8 w-8 animate-spin text-slate-400" />
       </div>
     );
@@ -600,32 +571,16 @@ export default function AdminSettings() {
     : formData.settings.logo_height === 'large' ? '80px' : '60px';
 
   return (
-    <div className="min-h-screen bg-slate-900">
+    <div className="min-h-full bg-slate-900">
       <header className="border-b border-slate-800 bg-slate-900/80 backdrop-blur sticky top-0 z-50">
         <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="flex justify-between items-center h-16">
             <div className="flex items-center gap-3">
-              <Link 
-                to="/admin/dashboard"
-                className="w-10 h-10 bg-slate-800 hover:bg-slate-700 rounded-lg flex items-center justify-center transition-colors"
-                data-testid="button-back"
-              >
-                <ArrowLeft className="h-5 w-5 text-slate-400" />
-              </Link>
               <div>
                 <h1 className="text-lg font-semibold text-white">Tenant Settings</h1>
                 <p className="text-xs text-slate-400">{tenant?.name}</p>
               </div>
             </div>
-            <Button 
-              variant="ghost" 
-              size="sm" 
-              onClick={handleLogout}
-              className="text-slate-400 hover:text-white hover:bg-slate-800"
-              data-testid="button-logout"
-            >
-              <LogOut className="h-4 w-4" />
-            </Button>
           </div>
         </div>
       </header>

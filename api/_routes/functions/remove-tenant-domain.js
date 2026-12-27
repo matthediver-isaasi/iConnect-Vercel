@@ -1,7 +1,8 @@
 import { supabase } from '../../_lib/database.js';
 import { getTenantContext } from '../../_lib/tenantContext.js';
 import { getSessionTenantUser } from '../../_lib/session.js';
-import { isPlatformOwnedDomain } from '../../_lib/vercelDomains.js';
+import { isPlatformOwnedDomain, detachDomainFromProject } from '../../_lib/vercelDomains.js';
+import { webHosts } from '../../_lib/domainDnsStatus.js';
 
 const VERCEL_TOKEN = process.env.VERCEL_API_TOKEN;
 const VERCEL_PROJECT_ID = process.env.VERCEL_PROJECT_ID;
@@ -78,24 +79,14 @@ export default async function handler(req, res) {
     if (isPlatformDomain) {
       console.warn(`[Remove Domain] Clearing tenant reference without detaching platform-owned domain ${domain}`);
     } else if (VERCEL_TOKEN && VERCEL_PROJECT_ID) {
-      try {
-        const vercelUrl = VERCEL_TEAM_ID 
-          ? `https://api.vercel.com/v9/projects/${VERCEL_PROJECT_ID}/domains/${domain}?teamId=${VERCEL_TEAM_ID}`
-          : `https://api.vercel.com/v9/projects/${VERCEL_PROJECT_ID}/domains/${domain}`;
-        
-        const response = await fetch(vercelUrl, {
-          method: 'DELETE',
-          headers: {
-            'Authorization': `Bearer ${VERCEL_TOKEN}`,
-          },
-        });
-
-        if (!response.ok) {
-          const vercelResponse = await response.json();
-          console.error('[Remove Domain] Vercel API error:', vercelResponse);
+      const config = { token: VERCEL_TOKEN, projectId: VERCEL_PROJECT_ID, teamId: VERCEL_TEAM_ID };
+      for (const host of webHosts(domain)) {
+        try {
+          const response = await detachDomainFromProject(config, host);
+          if (!response.ok) console.error('[Remove Domain] Vercel API error:', host, response.json);
+        } catch (vercelErr) {
+          console.error('[Remove Domain] Vercel API error:', host, vercelErr);
         }
-      } catch (vercelErr) {
-        console.error('[Remove Domain] Vercel API error:', vercelErr);
       }
     }
 

@@ -115,8 +115,7 @@ test('add-domain handler saves only after successful safe registration', async (
   await handler(request(), res);
 
   assert.equal(res.statusCode, 200);
-  assert.equal(registrations.length, 1);
-  assert.equal(registrations[0].domain, 'example.org');
+  assert.deepEqual(registrations.map((item) => item.domain), ['example.org', 'www.example.org']);
   assert.equal(registrations[0].config.projectId, 'prj_target');
   assert.equal(database.writes.length, 1);
   assert.deepEqual(database.writes[0], { domain: 'example.org' });
@@ -235,5 +234,23 @@ test('add-domain handler does not suggest moving an unverified existing domain',
   assert.match(res.body.error, /could not be verified/i);
   assert.match(res.body.error, /no existing attachment was changed/i);
   assert.doesNotMatch(res.body.error, /transfer|moved/i);
+  assert.equal(database.writes.length, 0);
+});
+test('add-domain handler saves nothing and undoes the bare domain when www cannot be added', async () => {
+  const database = createDatabase();
+  const detached = [];
+  const handler = createAddTenantDomainHandler(dependencies(database, {
+    registerDomainSafely: async (config, domain) => (domain.startsWith('www.')
+      ? { ok: false, reason: 'cross_project_conflict' }
+      : { ok: true, status: 'attached' }),
+    detachDomainFromProject: async (config, domain) => { detached.push(domain); return { ok: true }; },
+  }));
+  const res = createResponse();
+
+  await handler(request(), res);
+
+  assert.equal(res.statusCode, 400);
+  assert.match(res.body.error, /^www\.example\.org: /);
+  assert.deepEqual(detached, ['example.org']);
   assert.equal(database.writes.length, 0);
 });

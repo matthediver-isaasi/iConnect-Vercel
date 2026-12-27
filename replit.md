@@ -1,3 +1,7 @@
+- **Admin frame:** every `/admin` page except login and the setup wizard renders inside `components/admin/AdminShell.jsx` (header, left menu from `adminSections.js`, scrolling content). Pages draw no header back link or log-out of their own; add new pages to `adminRoutes()` and `ADMIN_SECTIONS`. Several pages still use the old navy style.
+
+- **Custom web domains:** Bare domains are registered with `www.` too (`webHosts`), and both must work. Vercel `verified` only proves ownership. `api/_lib/domainDnsStatus.js` also reads the DNS config, fails closed, and supplies the per-domain records both domain screens show.
+
 - **Setup steps not needed:** connection steps can be marked Not needed (`tenant.settings.setup_not_needed`, defaulting to the wizard answer; rules in `shared/setupSteps.js`) and then leave the count.
 
 - **Portal setup banner:** `SetupProgressBanner` shows administrators (tenant-user link) the `/admin` step count until every step is done; only tenants with `onboarding_data.getting_started`, and not those with the guided workspace.

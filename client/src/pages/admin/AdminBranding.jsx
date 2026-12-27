@@ -8,22 +8,7 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { 
-  ArrowLeft, 
-  Loader2,
-  Save,
-  Upload,
-  Image,
-  Trash2,
-  Palette,
-  Type,
-  LayoutTemplate,
-  Plus,
-  X,
-  Shield,
-  User,
-  Search
-} from "lucide-react";
+import { Loader2, Save, Upload, Image, Trash2, Palette, Type, LayoutTemplate, Plus, X, Shield, User, Search } from "lucide-react";
 import { Switch } from "@/components/ui/switch";
 import { useToast } from "@/components/ui/use-toast";
 import { setActiveTenantId } from "@/api/base44Client";
@@ -1215,22 +1200,17 @@ export default function AdminBranding() {
 
   if (loading) {
     return (
-      <div className="min-h-screen bg-slate-900 flex items-center justify-center">
+      <div className="min-h-full bg-slate-900 flex items-center justify-center">
         <Loader2 className="h-8 w-8 animate-spin text-purple-500" />
       </div>
     );
   }
 
   return (
-    <div className="min-h-screen bg-slate-900">
+    <div className="min-h-full bg-slate-900">
       <div className="max-w-4xl mx-auto px-4 py-8">
         <div className="flex items-center justify-between mb-8">
           <div className="flex items-center gap-4">
-            <Link to="/admin/dashboard">
-              <Button variant="ghost" size="icon" className="text-slate-400 hover:text-white" data-testid="button-back">
-                <ArrowLeft className="h-5 w-5" />
-              </Button>
-            </Link>
             <div>
               <h1 className="text-2xl font-bold text-white flex items-center gap-2">
                 <Palette className="w-6 h-6 text-purple-400" />

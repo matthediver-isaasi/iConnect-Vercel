@@ -1,12 +1,12 @@
 import { useEffect, useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { useNavigate } from "react-router-dom";
 import { adminFetch } from "@/lib/adminFetch";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Alert, AlertDescription } from "@/components/ui/alert";
-import { ArrowLeft, Loader2 } from "lucide-react";
+import { Loader2 } from "lucide-react";
 import { COUNTRIES } from "@shared/countries.js";
 
 const ENDPOINT = "/api/admin/organisation-details";
@@ -62,12 +62,9 @@ export default function OrganisationDetails() {
   );
 
   return (
-    <div className="min-h-screen bg-background px-4 py-8">
+    <div className="min-h-full bg-background px-4 py-8">
       <div className="mx-auto max-w-2xl space-y-6">
         <div>
-          <Button asChild variant="ghost" size="sm" className="mb-2">
-            <Link to="/admin/dashboard"><ArrowLeft className="mr-1 h-4 w-4" /> Dashboard</Link>
-          </Button>
           <h1 className="text-2xl font-semibold">Organisation details</h1>
           <p className="text-sm text-muted-foreground">
             Your legal details. Sales quotes show them, and your name and address are used when you set up payment for your plan.

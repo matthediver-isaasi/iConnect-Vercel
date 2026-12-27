@@ -1,5 +1,6 @@
 import { supabase } from '../../_lib/database.js';
 import { getTenantContext } from '../../_lib/tenantContext.js';
+import { getDomainDnsStatus } from '../../_lib/domainDnsStatus.js';
 
 export default async function handler(req, res) {
   if (req.method !== 'GET') {
@@ -31,7 +32,7 @@ export default async function handler(req, res) {
     if (tenant.domain) {
       domains.push({
         name: tenant.domain,
-        verified: true,
+        ...await getDomainDnsStatus(tenant.domain),
         type: 'primary'
       });
     }

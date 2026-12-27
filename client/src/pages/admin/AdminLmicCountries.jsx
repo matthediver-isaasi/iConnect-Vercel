@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { useNavigate, Link } from "react-router-dom";
+import { useNavigate } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
@@ -8,7 +8,7 @@ import { Badge } from "@/components/ui/badge";
 import { useToast } from "@/components/ui/use-toast";
 import { setActiveTenantId } from "@/api/base44Client";
 import { adminFetch } from "@/lib/adminFetch";
-import { ArrowLeft, Loader2, Save, RotateCcw, Globe, ExternalLink, AlertTriangle, RefreshCw, CheckCircle2 } from "lucide-react";
+import { Loader2, Save, RotateCcw, Globe, ExternalLink, AlertTriangle, RefreshCw, CheckCircle2 } from "lucide-react";
 import { COUNTRIES } from "@/data/countries";
 import { WORLD_BANK_LMIC_SOURCE } from "@shared/lmicCountries.js";
 
@@ -178,9 +178,6 @@ export default function AdminLmicCountries() {
     <div className="container mx-auto p-6 space-y-6 max-w-4xl">
       <div className="flex items-center justify-between gap-4">
         <div className="flex items-center gap-3">
-          <Button variant="ghost" size="icon" asChild data-testid="button-back-admin">
-            <Link to="/admin/dashboard"><ArrowLeft /></Link>
-          </Button>
           <div>
             <h1 className="text-2xl font-semibold flex items-center gap-2">
               <Globe className="h-5 w-5" /> LMIC Country List

@@ -1,6 +1,6 @@
 import { SampleMark } from "@/components/common/useSampleRecords";
 import { useState, useEffect } from "react";
-import { useNavigate, Link } from "react-router-dom";
+import { useNavigate } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
@@ -28,23 +28,7 @@ import {
   TabsList,
   TabsTrigger,
 } from "@/components/ui/tabs";
-import { 
-  Building2, 
-  ArrowLeft,
-  Loader2,
-  Clock,
-  CheckCircle2,
-  XCircle,
-  AlertTriangle,
-  RefreshCw,
-  Timer,
-  Minus,
-  Bell,
-  Hourglass,
-  Mail,
-  User,
-  FileText
-} from "lucide-react";
+import { Building2, Loader2, Clock, CheckCircle2, XCircle, AlertTriangle, RefreshCw, Timer, Minus, Bell, Hourglass, Mail, User, FileText } from "lucide-react";
 import { useQuery } from "@tanstack/react-query";
 import RenewalExecutionDetails from "@/components/admin/RenewalExecutionDetails";
 import { renewalExecutionLog } from "@/lib/renewalExecutionLog";
@@ -166,23 +150,18 @@ export default function AdminScheduledTasks() {
 
   if (loading) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-slate-900">
+      <div className="min-h-full flex items-center justify-center bg-slate-900">
         <Loader2 className="w-8 h-8 animate-spin text-slate-400" />
       </div>
     );
   }
 
   return (
-    <div className="min-h-screen bg-slate-900">
+    <div className="min-h-full bg-slate-900">
       <div className="bg-slate-900/80 backdrop-blur border-b border-slate-800 sticky top-0 z-50">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="flex items-center justify-between h-16">
             <div className="flex items-center gap-4">
-              <Link to="/admin">
-                <Button variant="ghost" size="icon" className="text-slate-400 hover:text-white hover:bg-slate-800" data-testid="button-back-admin">
-                  <ArrowLeft className="w-5 h-5" />
-                </Button>
-              </Link>
               <div className="flex items-center gap-2">
                 <Clock className="w-5 h-5 text-slate-400" />
                 <h1 className="text-xl font-semibold text-white">Scheduled Tasks</h1>

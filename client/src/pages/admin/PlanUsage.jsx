@@ -81,7 +81,7 @@ export default function PlanUsage() {
 
   if (loading) {
     return (
-      <div className="min-h-screen flex items-center justify-center">
+      <div className="min-h-full flex items-center justify-center">
         <Loader2 className="w-8 h-8 animate-spin text-primary" />
       </div>
     );
@@ -96,7 +96,7 @@ export default function PlanUsage() {
   const notIncluded = data?.features?.notIncluded || [];
 
   return (
-    <div className="min-h-screen bg-background py-8 px-4">
+    <div className="min-h-full bg-background py-8 px-4">
       <div className="max-w-4xl mx-auto space-y-6">
         <div>
           <h1 className="text-2xl font-semibold">Plan & usage</h1>

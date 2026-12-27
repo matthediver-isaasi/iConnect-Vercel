@@ -1,5 +1,5 @@
 import { useState, useEffect } from "react";
-import { useNavigate, Link } from "react-router-dom";
+import { useNavigate } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -7,29 +7,7 @@ import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/com
 import { Switch } from "@/components/ui/switch";
 import { Badge } from "@/components/ui/badge";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
-import { 
-  ArrowLeft, 
-  Loader2,
-  Save,
-  LogOut,
-  Video,
-  CheckCircle2,
-  AlertTriangle,
-  ExternalLink,
-  Eye,
-  EyeOff,
-  RefreshCw,
-  Plug,
-  Mail,
-  Copy,
-  Check,
-  FileText,
-  Unplug,
-  CreditCard,
-  TestTube2,
-  BarChart3,
-  Building2
-} from "lucide-react";
+import { Loader2, Save, Video, CheckCircle2, AlertTriangle, ExternalLink, Eye, EyeOff, RefreshCw, Plug, Mail, Copy, Check, FileText, Unplug, CreditCard, TestTube2, BarChart3, Building2 } from "lucide-react";
 import { loadStripe } from "@stripe/stripe-js";
 import { Elements, CardElement } from "@stripe/react-stripe-js";
 import {
@@ -721,19 +699,6 @@ export default function AdminIntegrations() {
       });
       setZohoConnecting(false);
     }
-  };
-
-  const handleLogout = async () => {
-    try {
-      await adminFetch('/api/auth/logout', { 
-        method: 'POST', 
-        credentials: 'include' 
-      });
-    } catch (err) {
-      console.log('Logout error:', err);
-    }
-    localStorage.removeItem('saas_admin');
-    navigate('/admin/login');
   };
 
   const handleSaveZoom = async () => {
@@ -1698,25 +1663,18 @@ export default function AdminIntegrations() {
 
   if (loading) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-slate-900">
+      <div className="min-h-full flex items-center justify-center bg-slate-900">
         <Loader2 className="h-8 w-8 animate-spin text-slate-400" />
       </div>
     );
   }
 
   return (
-    <div className="min-h-screen bg-slate-900">
+    <div className="min-h-full bg-slate-900">
       <header className="border-b border-slate-800 bg-slate-900/80 backdrop-blur sticky top-0 z-50">
         <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="flex justify-between items-center h-16">
             <div className="flex items-center gap-3">
-              <Link 
-                to="/admin/dashboard"
-                className="text-slate-400 hover:text-white transition-colors"
-                data-testid="link-back"
-              >
-                <ArrowLeft className="h-5 w-5" />
-              </Link>
               <div>
                 <h1 className="text-lg font-semibold text-white" data-testid="text-page-title">
                   Integrations
@@ -1727,25 +1685,6 @@ export default function AdminIntegrations() {
               </div>
             </div>
 
-            <div className="flex items-center gap-4">
-              <div className="text-right hidden sm:block">
-                <p className="text-sm text-white" data-testid="text-user-name">
-                  {tenantUser?.first_name} {tenantUser?.last_name}
-                </p>
-                <p className="text-xs text-slate-400" data-testid="text-user-email">
-                  {tenantUser?.email}
-                </p>
-              </div>
-              <Button 
-                variant="ghost" 
-                size="sm" 
-                onClick={handleLogout}
-                className="text-slate-400 hover:text-white hover:bg-slate-800"
-                data-testid="button-logout"
-              >
-                <LogOut className="h-4 w-4" />
-              </Button>
-            </div>
           </div>
         </div>
       </header>

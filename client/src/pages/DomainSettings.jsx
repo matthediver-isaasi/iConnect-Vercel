@@ -6,7 +6,6 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
-import { Separator } from "@/components/ui/separator";
 import { 
   Globe, 
   Plus, 
@@ -111,11 +110,13 @@ export default function DomainSettings() {
       queryClient.invalidateQueries({ queryKey: ['tenant-domains'] });
       if (data.verified) {
         toast.success("Domain verified", {
-          description: "Your domain is now active and SSL certificate has been issued.",
+          description: "Your DNS is pointing to us. The security certificate can take a few minutes.",
         });
       } else {
         toast.info("Verification pending", {
-          description: "DNS records not yet detected. This can take up to 48 hours.",
+          description: data.checked === false
+            ? "We could not check the domain just now. Please try again."
+            : "DNS records not yet detected. This can take up to 48 hours.",
         });
       }
     },
@@ -374,7 +375,7 @@ export default function DomainSettings() {
                   <div className="flex items-center gap-3">
                     <Globe className="w-4 h-4 text-muted-foreground" />
                     <span className="font-mono text-sm">{domain.name}</span>
-                    {getStatusBadge(domain.verified ? 'verified' : 'pending')}
+                    {domain.checked === false ? <Badge variant="outline"><Clock className="w-3 h-3 mr-1" /> Not checked</Badge> : getStatusBadge(domain.verified ? 'verified' : 'pending')}
                   </div>
                   <div className="flex items-center gap-2">
                     <Button
@@ -572,47 +573,23 @@ export default function DomainSettings() {
               </AlertDescription>
             </Alert>
 
-            <div className="space-y-4">
-              <div className="space-y-2">
-                <Label>For root domain (example.com):</Label>
-                <div className="flex items-center gap-2 p-3 bg-muted rounded-lg font-mono text-sm">
-                  <div className="flex-1">
-                    <span className="text-muted-foreground">Type:</span> A<br />
-                    <span className="text-muted-foreground">Name:</span> @<br />
-                    <span className="text-muted-foreground">Value:</span> 76.76.21.21
+            {domains.filter((domain) => !domain.verified).map((domain) => (
+              <div key={domain.name} className="space-y-2">
+                <Label>{domain.name}</Label>
+                {domain.records?.map((record, index) => (
+                  <div key={`${record.type}-${index}`} className="flex items-center gap-2 p-3 bg-muted rounded-lg font-mono text-sm">
+                    <div className="flex-1 break-all">
+                      <span className="text-muted-foreground">Type:</span> {record.type}<br />
+                      <span className="text-muted-foreground">Name:</span> {record.name}<br />
+                      <span className="text-muted-foreground">Value:</span> {record.value}
+                    </div>
+                    <Button size="icon" variant="ghost" onClick={() => copyToClipboard(record.value)} data-testid={`button-copy-record-${index}`}>
+                      <Copy className="w-4 h-4" />
+                    </Button>
                   </div>
-                  <Button 
-                    size="icon" 
-                    variant="ghost"
-                    onClick={() => copyToClipboard("76.76.21.21")}
-                    data-testid="button-copy-a-record"
-                  >
-                    <Copy className="w-4 h-4" />
-                  </Button>
-                </div>
+                ))}
               </div>
-
-              <Separator />
-
-              <div className="space-y-2">
-                <Label>For subdomain (www.example.com):</Label>
-                <div className="flex items-center gap-2 p-3 bg-muted rounded-lg font-mono text-sm">
-                  <div className="flex-1">
-                    <span className="text-muted-foreground">Type:</span> CNAME<br />
-                    <span className="text-muted-foreground">Name:</span> www<br />
-                    <span className="text-muted-foreground">Value:</span> cname.vercel-dns.com
-                  </div>
-                  <Button 
-                    size="icon" 
-                    variant="ghost"
-                    onClick={() => copyToClipboard("cname.vercel-dns.com")}
-                    data-testid="button-copy-cname"
-                  >
-                    <Copy className="w-4 h-4" />
-                  </Button>
-                </div>
-              </div>
-            </div>
+            ))}
           </CardContent>
         </Card>
       )}

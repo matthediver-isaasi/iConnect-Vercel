@@ -80,7 +80,7 @@ export default function OnboardingChecklist() {
         </div>
         <RemoveSampleContent present={sample_content_present} />
       </div>
-      <ul className="grid gap-2 p-3 sm:grid-cols-2 lg:grid-cols-4">
+      <ul className="grid gap-2 p-3 sm:grid-cols-2 xl:grid-cols-4">
         {items.map((item) => {
           const StatusIcon = opening === item.key ? Loader2
             : item.done ? CheckCircle2

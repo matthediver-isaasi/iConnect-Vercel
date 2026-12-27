@@ -157,12 +157,14 @@ export default function AdminDomains() {
       if (data.verified) {
         toast({
           title: "Domain verified",
-          description: "Your domain is now active and SSL certificate has been issued."
+          description: "Your DNS is pointing to us. The security certificate can take a few minutes."
         });
       } else {
         toast({
           title: "Verification pending",
-          description: "DNS records not yet detected. This can take up to 48 hours."
+          description: data.checked === false
+            ? "We could not check the domain just now. Please try again."
+            : "DNS records not yet detected. This can take up to 48 hours."
         });
       }
       fetchDomainData();
@@ -310,7 +312,6 @@ export default function AdminDomains() {
       unchecked: ['Not checked yet', false], pending_domain: ['Waiting for verification', false],
     }[webhookDisplay.state]],
   ];
-  const unverified = domains.some((domain) => !domain.verified);
 
   const copyRow = (type, name, value, testId) => (
     <div className="flex items-center gap-3 rounded-lg border bg-muted/40 p-3 text-sm" key={testId}>
@@ -371,39 +372,33 @@ export default function AdminDomains() {
           )}
 
           {domains.map((domain) => (
-            <div key={domain.name} className="flex flex-wrap items-center gap-3 rounded-lg border p-3" data-testid={`domain-item-${domain.name}`}>
-              <span className="w-full min-w-0 break-all text-sm font-semibold sm:w-auto sm:flex-1">{domain.name}</span>
-              {getStatusBadge(domain.verified ? 'verified' : 'pending')}
-              <Button size="sm" variant="outline" onClick={() => handleVerifyDomain(domain.name)}
-                disabled={actionLoading[`verify-${domain.name}`]} data-testid={`button-verify-${domain.name}`}>
-                <RefreshCw className={`mr-1 h-4 w-4 ${actionLoading[`verify-${domain.name}`] ? 'animate-spin' : ''}`} />
-                Verify
-              </Button>
-              <Button size="icon" variant="ghost" onClick={() => handleRemoveDomain(domain.name)} aria-label={`Remove ${domain.name}`}
-                disabled={actionLoading[`remove-${domain.name}`]} className="text-destructive" data-testid={`button-remove-${domain.name}`}>
-                <Trash2 className="h-4 w-4" />
-              </Button>
+            <div key={domain.name} className="space-y-2">
+              <div className="flex flex-wrap items-center gap-3 rounded-lg border p-3" data-testid={`domain-item-${domain.name}`}>
+                <span className="w-full min-w-0 break-all text-sm font-semibold sm:w-auto sm:flex-1">{domain.name}</span>
+                {domain.checked === false ? <Badge variant="outline"><Clock className="w-3 h-3 mr-1" /> Not checked</Badge> : getStatusBadge(domain.verified ? 'verified' : 'pending')}
+                <Button size="sm" variant="outline" onClick={() => handleVerifyDomain(domain.name)}
+                  disabled={actionLoading[`verify-${domain.name}`]} data-testid={`button-verify-${domain.name}`}>
+                  <RefreshCw className={`mr-1 h-4 w-4 ${actionLoading[`verify-${domain.name}`] ? 'animate-spin' : ''}`} />
+                  Verify
+                </Button>
+                <Button size="icon" variant="ghost" onClick={() => handleRemoveDomain(domain.name)} aria-label={`Remove ${domain.name}`}
+                  disabled={actionLoading[`remove-${domain.name}`]} className="text-destructive" data-testid={`button-remove-${domain.name}`}>
+                  <Trash2 className="h-4 w-4" />
+                </Button>
+              </div>
+              {!domain.verified && domain.records?.length > 0 && (
+                <div className="space-y-2 rounded-lg border border-primary/30 bg-primary/5 p-4" data-testid={`dns-required-${domain.name}`}>
+                  <p className="text-sm">
+                    <span className="font-semibold">
+                      {domain.records.length > 1 ? 'Add these records' : 'Add this record'} at your domain registrar, then press Verify.
+                    </span>{" "}
+                    <span className="text-muted-foreground">Changes can take up to 48 hours.</span>
+                  </p>
+                  {domain.records.map((record, index) => copyRow(record.type, record.name, record.value, `button-copy-record-${index}`))}
+                </div>
+              )}
             </div>
           ))}
-
-          {unverified && (
-            <div className="space-y-3 rounded-lg border border-primary/30 bg-primary/5 p-4">
-              <p className="text-sm">
-                <span className="font-semibold">Add one of these records at your domain registrar, then press Verify.</span>{" "}
-                <span className="text-muted-foreground">Changes can take up to 48 hours.</span>
-              </p>
-              <div className="grid gap-3 md:grid-cols-2">
-                <div className="space-y-1">
-                  <p className="text-xs font-semibold">Root domain (example.com)</p>
-                  {copyRow('A', '@', '76.76.21.21', 'button-copy-a-record')}
-                </div>
-                <div className="space-y-1">
-                  <p className="text-xs font-semibold">Subdomain (www.example.com)</p>
-                  {copyRow('CNAME', 'www', 'cname.vercel-dns.com', 'button-copy-cname')}
-                </div>
-              </div>
-            </div>
-          )}
 
           {addingDomain ? (
             <form onSubmit={handleAddDomain} className="space-y-3">

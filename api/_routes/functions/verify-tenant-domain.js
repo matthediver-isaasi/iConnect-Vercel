@@ -1,10 +1,8 @@
 import { supabase } from '../../_lib/database.js';
 import { getTenantContext } from '../../_lib/tenantContext.js';
 import { getSessionTenantUser } from '../../_lib/session.js';
-
-const VERCEL_TOKEN = process.env.VERCEL_API_TOKEN;
-const VERCEL_PROJECT_ID = process.env.VERCEL_PROJECT_ID;
-const VERCEL_TEAM_ID = process.env.VERCEL_TEAM_ID;
+import { getDomainDnsStatus, webHosts } from '../../_lib/domainDnsStatus.js';
+import { registerDomainSafely, isPlatformOwnedDomain } from '../../_lib/vercelDomains.js';
 
 async function isAdministrator(ctx, req) {
   if (ctx.isSuperAdmin) return true;
@@ -72,43 +70,18 @@ export default async function handler(req, res) {
       return res.status(404).json({ error: 'Domain not found for this workspace' });
     }
 
-    let verified = false;
-    let vercelData = null;
-
-    if (VERCEL_TOKEN && VERCEL_PROJECT_ID) {
-      try {
-        const vercelUrl = VERCEL_TEAM_ID 
-          ? `https://api.vercel.com/v9/projects/${VERCEL_PROJECT_ID}/domains/${domain}?teamId=${VERCEL_TEAM_ID}`
-          : `https://api.vercel.com/v9/projects/${VERCEL_PROJECT_ID}/domains/${domain}`;
-        
-        const response = await fetch(vercelUrl, {
-          method: 'GET',
-          headers: {
-            'Authorization': `Bearer ${VERCEL_TOKEN}`,
-          },
-        });
-
-        if (response.ok) {
-          vercelData = await response.json();
-          verified = vercelData.verified === true;
-        }
-      } catch (vercelErr) {
-        console.error('[Verify Domain] Vercel API error:', vercelErr);
+    // Domains added before www was registered are repaired here. This never
+    // moves a domain that is attached somewhere else.
+    const { VERCEL_API_TOKEN: token, VERCEL_PROJECT_ID: projectId, VERCEL_TEAM_ID: teamId } = process.env;
+    if (token && projectId) {
+      for (const host of webHosts(domain).filter((name) => !isPlatformOwnedDomain(name, process.env.APP_DOMAIN))) {
+        const registration = await registerDomainSafely({ token, projectId, teamId }, host);
+        if (!registration.ok) console.warn('[Verify Domain] Could not attach', host, registration.reason);
       }
-    } else {
-      verified = true;
     }
 
-    return res.status(200).json({
-      success: true,
-      domain,
-      verified,
-      vercelData: vercelData ? {
-        verified: vercelData.verified,
-        verification: vercelData.verification,
-        configuredBy: vercelData.configuredBy,
-      } : null
-    });
+    const status = await getDomainDnsStatus(domain);
+    return res.status(200).json({ success: true, domain, ...status });
 
   } catch (err) {
     console.error('[Verify Domain] Error:', err);

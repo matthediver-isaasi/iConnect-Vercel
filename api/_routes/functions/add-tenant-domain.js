@@ -1,7 +1,8 @@
 import { supabase } from '../../_lib/database.js';
 import { getTenantContext } from '../../_lib/tenantContext.js';
 import { getSessionTenantUser } from '../../_lib/session.js';
-import { registerDomainSafely, friendlyVercelError, isPlatformOwnedDomain } from '../../_lib/vercelDomains.js';
+import { webHosts } from '../../_lib/domainDnsStatus.js';
+import { registerDomainSafely, friendlyVercelError, isPlatformOwnedDomain, detachDomainFromProject } from '../../_lib/vercelDomains.js';
 
 const VERCEL_TOKEN = process.env.VERCEL_API_TOKEN;
 const VERCEL_PROJECT_ID = process.env.VERCEL_PROJECT_ID;
@@ -47,6 +48,7 @@ export function createAddTenantDomainHandler(dependencies = {}) {
   const vercelProjectId = dependencies.vercelProjectId ?? VERCEL_PROJECT_ID;
   const vercelTeamId = dependencies.vercelTeamId ?? VERCEL_TEAM_ID;
   const platformDomain = dependencies.platformDomain || PLATFORM_DOMAIN;
+  const detachDomain = dependencies.detachDomainFromProject || detachDomainFromProject;
 
   return async function handler(req, res) {
   if (req.method !== 'POST') {
@@ -112,17 +114,24 @@ export function createAddTenantDomainHandler(dependencies = {}) {
     }
 
     if (vercelToken && vercelProjectId) {
-      const registration = await registerDomain({
+      const config = {
         token: vercelToken,
         projectId: vercelProjectId,
         teamId: vercelTeamId,
         platformDomain,
-      }, cleanDomain);
-      if (!registration.ok) {
-        console.error('[Add Domain] Safe Vercel registration failed:', registration.reason, registration.error || registration.response?.json);
-        return res.status(400).json({
-          error: friendlyVercelError(registration.response?.json?.error, registration.reason),
-        });
+      };
+      const attached = [];
+      for (const host of webHosts(cleanDomain)) {
+        const registration = await registerDomain(config, host);
+        if (!registration.ok) {
+          console.error('[Add Domain] Safe Vercel registration failed:', host, registration.reason, registration.error || registration.response?.json);
+          // Undo only what this request attached, so nothing is left half added.
+          for (const done of attached) await detachDomain(config, done);
+          return res.status(400).json({
+            error: `${host}: ${friendlyVercelError(registration.response?.json?.error, registration.reason)}`,
+          });
+        }
+        if (registration.status === 'attached') attached.push(host);
       }
     } else {
       console.log('[Add Domain] Vercel API not configured, skipping domain registration');

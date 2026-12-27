@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { useNavigate, Link } from "react-router-dom";
+import { useNavigate } from "react-router-dom";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -39,22 +39,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
-import { 
-  Users, 
-  ArrowLeft, 
-  Plus, 
-  MoreHorizontal, 
-  Shield, 
-  Mail, 
-  Loader2,
-  UserPlus,
-  Trash2,
-  Edit,
-  Crown,
-  Eye,
-  CreditCard,
-  Send
-} from "lucide-react";
+import { Users, Plus, MoreHorizontal, Shield, Mail, Loader2, UserPlus, Trash2, Edit, Crown, Eye, CreditCard, Send } from "lucide-react";
 import { toast } from "sonner";
 import { formatDistanceToNow } from "date-fns";
 
@@ -210,21 +195,16 @@ export default function AdminTeam() {
 
   if (isLoading) {
     return (
-      <div className="min-h-screen flex items-center justify-center">
+      <div className="min-h-full flex items-center justify-center">
         <Loader2 className="w-8 h-8 animate-spin text-muted-foreground" />
       </div>
     );
   }
 
   return (
-    <div className="min-h-screen bg-background">
+    <div className="min-h-full bg-background">
       <div className="max-w-4xl mx-auto p-6">
         <div className="flex items-center gap-4 mb-6">
-          <Link to="/admin/dashboard">
-            <Button variant="ghost" size="icon" data-testid="button-back">
-              <ArrowLeft className="w-5 h-5" />
-            </Button>
-          </Link>
           <div className="flex-1">
             <h1 className="text-2xl font-bold" data-testid="text-page-title">Team</h1>
             <p className="text-muted-foreground">Manage who has access to this admin portal</p>
