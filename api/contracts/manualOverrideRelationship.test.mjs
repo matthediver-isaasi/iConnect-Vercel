@@ -58,7 +58,7 @@ test('manual override validation dominates the contract answer-data insert', () 
   const validation = source.indexOf(
     '.validateSubmission({',
   );
-  const answerInsert = source.indexOf('const { data: newSubmission, error: submissionError }');
+  const answerInsert = source.indexOf('await saveManualContractOverride(');
   assert.ok(fullData > -1 && validation > fullData, 'full submission data must exist before validation');
   assert.ok(answerInsert > validation, 'validation must complete before the answer-data insert');
   assert.match(

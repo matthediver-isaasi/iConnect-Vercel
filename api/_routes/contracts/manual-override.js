@@ -5,6 +5,7 @@ import { computeAuthoritativeHiddenFieldIds } from '../../_lib/formFieldVisibili
 import { rulesUseLmicOperators } from '../../_lib/formLmicConditions.js';
 import { loadTenantLmicCodes } from '../../_lib/tenantLmicCodes.js';
 import { validateFutureDateFields } from '../../../shared/formFutureDates.js';
+import { saveManualContractOverride } from '../../_lib/contractManualOverrideSave.js';
 
 export async function authorizeManualContractOverride(
   tenantContext,
@@ -224,32 +225,8 @@ export default async function handler(req, res) {
       manual_override: true
     };
 
-    if (!contractInstance) {
-      const { data: newInstance, error: createError } = await supabase
-        .from('contract_instance')
-        .insert({
-          tenant_id: tenantContext.tenantId,
-          form_id: contractFormId,
-          form_submission_id: formSubmissionId,
-          organization_id: formSubmission.organization_id,
-          source_contact_field_id: fieldId,
-          signers: [signerData],
-          status: 'received',
-          timeout_days: timeoutDays,
-          sent_at: effectiveDateISO,
-          created_at: effectiveDateISO,
-          updated_at: new Date().toISOString()
-        })
-        .select()
-        .single();
-
-      if (createError || !newInstance) {
-        console.error('[contracts/manual-override] Create error:', createError);
-        return res.status(500).json({ error: 'Failed to create contract instance' });
-      }
-
-      contractInstance = newInstance;
-    } else {
+    let contractChanges;
+    if (contractInstance) {
       const existingSigners = contractInstance.signers || [];
       const signerIndex = existingSigners.findIndex(
         s => (s.email || '').toLowerCase() === signer.email.toLowerCase()
@@ -268,54 +245,60 @@ export default async function handler(req, res) {
         updatedSigners = [...existingSigners, signerData];
       }
 
-      const updateData = {
+      contractChanges = {
         signers: updatedSigners,
         status: 'received',
         updated_at: new Date().toISOString()
       };
 
       if (!contractInstance.sent_at) {
-        updateData.sent_at = effectiveDateISO;
-      }
-
-      const { error: updateError } = await supabase
-        .from('contract_instance')
-        .update(updateData)
-        .eq('id', contractInstance.id);
-
-      if (updateError) {
-        console.error('[contracts/manual-override] Update error:', updateError);
-        return res.status(500).json({ error: 'Failed to update contract instance' });
+        contractChanges.sent_at = effectiveDateISO;
       }
     }
 
-    const { data: newSubmission, error: submissionError } = await supabase
-      .from('form_submission')
-      .insert({
+    const saved = await saveManualContractOverride(supabase, {
+      tenantId: tenantContext.tenantId,
+      existingContract: contractInstance,
+      contractChanges,
+      newContract: {
+        tenant_id: tenantContext.tenantId,
+        form_id: contractFormId,
+        form_submission_id: formSubmissionId,
+        organization_id: formSubmission.organization_id,
+        source_contact_field_id: fieldId,
+        signers: [signerData],
+        status: 'received',
+        timeout_days: timeoutDays,
+        sent_at: effectiveDateISO,
+        created_at: effectiveDateISO,
+        updated_at: new Date().toISOString()
+      },
+      submission: {
         tenant_id: tenantContext.tenantId,
         form_id: contractFormId,
         organization_id: formSubmission.organization_id,
-        contract_instance_id: contractInstance.id,
-        source: 'synthetic_contract_override',
         submission_data: fullSubmissionData,
         created_date: effectiveDateISO,
         status: 'submitted'
-      })
-      .select()
-      .single();
+      },
+    });
 
-    if (submissionError) {
-      console.error('[contracts/manual-override] Submission create error:', submissionError);
-      return res.status(500).json({ error: 'Failed to create contract submission' });
+    if (saved.failed) {
+      console.error(`[contracts/manual-override] Failed to save ${saved.failed}:`, saved.error);
+      if (saved.undoError) {
+        console.error(`[contracts/manual-override] Undo failed for contract ${saved.contractId}, submission ${saved.submissionId}:`, saved.undoError);
+        return res.status(500).json({ error: 'The signature was only partly saved. Please contact support.' });
+      }
+      return res.status(500).json({ error: 'The signature was not saved. Please try again.' });
     }
 
-    console.log(`[contracts/manual-override] Manual override completed for ${signer.email} on contract ${contractInstance.id}, submission ${newSubmission.id}`);
+    console.log(`[contracts/manual-override] Manual override completed for ${signer.email} on contract ${saved.contractId}, submission ${saved.submissionId}`);
 
     return res.status(200).json({ 
       success: true,
       message: 'Manual contract override completed successfully',
-      contractInstanceId: contractInstance.id,
-      submissionId: newSubmission.id
+      contractInstanceId: saved.contractId,
+      submissionId: saved.submissionId
     });
 
   } catch (error) {
