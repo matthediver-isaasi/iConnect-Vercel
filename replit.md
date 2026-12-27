@@ -1,3 +1,5 @@
+- **Contract reminder and timeout crons are not scheduled:** `api/cron/send-contract-reminders.js` and `send-contract-timeout-notifications.js` are absent from `vercel.json` and have no run history. Do not switch them on without checking the backlog with the owner (GSF has hundreds awaiting signature). `/admin/scheduled-tasks` shows run history only.
+
 - **Email logs are per sending domain:** `/admin/email-logs` reads the provider's domain-wide log, so it must only ever read a workspace's own verified domain (`api/_lib/ownSendingDomain.js`); never fall back to the shared `mail.iconn.app`, which carries every organisation's mail.
 
 - **Zoho is being retired (owner decision, 2026-12-27):** do not build on it. `/admin/integrations` shows its card only to workspaces that already have it. Removal is not done: GSF still has Zoho CRM sync configured, so check with the owner before removing or disabling anything.

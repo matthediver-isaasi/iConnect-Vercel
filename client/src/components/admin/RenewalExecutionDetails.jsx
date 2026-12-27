@@ -6,14 +6,14 @@ export default function RenewalExecutionDetails({ log }) {
   if (data.unavailable) return 'Renewal details could not be read';
   return (
     <details className="min-w-64 max-w-xl whitespace-normal">
-      <summary className="cursor-pointer text-slate-200">{data.summary}</summary>
+      <summary className="cursor-pointer text-foreground">{data.summary}</summary>
       <div className="mt-2 space-y-2 text-sm">
         <p>Processing: {data.outcome || 'Not recorded'}. Worker: {
           data.workerAvailable === null ? 'Not recorded in this older log'
             : data.workerAvailable ? 'Running' : 'Failed or stalled'
         }.</p>
         {data.reviewCount > 0 && (
-          <p className="text-amber-300">
+          <p className="text-amber-800">
             Needs review: {data.reviewCount}. Independent renewals can continue.
             Failed billing records are held, not automatically retried. Reconcile membership
             and provider evidence before arranging recovery; do not repeat an uncertain payment.
