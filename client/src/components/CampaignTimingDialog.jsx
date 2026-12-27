@@ -1,3 +1,4 @@
+import { withoutProviderName } from "@shared/emailProviderWording.js";
 import { useState } from 'react';
 import { Clock, Loader2, RefreshCw } from 'lucide-react';
 import { useQueryClient } from '@tanstack/react-query';
@@ -117,7 +118,7 @@ export default function CampaignTimingDialog({ campaign, open, onOpenChange, onI
                 data-testid="button-reconcile-mailgun"
               >
                 {reconciling ? <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" /> : <RefreshCw className="mr-1.5 h-3.5 w-3.5" />}
-                Check Mailgun now
+                Check delivery records
               </Button>
               {reconcileResult && (reconcileResult.verifiedUnacceptedCount ?? 0) > 0 && (
                 <>
@@ -155,7 +156,7 @@ export default function CampaignTimingDialog({ campaign, open, onOpenChange, onI
                   ? `Re-queued ${reconcileResult.requeued} unsent recipient${reconcileResult.requeued === 1 ? '' : 's'} — delivery will resume automatically.`
                   : reconcileResult.markedFailed > 0
                     ? `Marked ${reconcileResult.markedFailed} unsent recipient${reconcileResult.markedFailed === 1 ? '' : 's'} as failed.`
-                    : `Mailgun check complete: ${reconcileResult.mailgunConfirmed} confirmed sent, ${reconcileResult.verifiedUnacceptedCount ?? reconcileResult.remainingProcessing} confirmed never sent${reconcileResult.remainingUnchecked > 0 ? ` (${reconcileResult.remainingUnchecked} still to check — click Check Mailgun now again)` : ''}.`}
+                    : `Delivery check complete: ${reconcileResult.mailgunConfirmed} confirmed sent, ${reconcileResult.verifiedUnacceptedCount ?? reconcileResult.remainingProcessing} confirmed never sent${reconcileResult.remainingUnchecked > 0 ? ` (${reconcileResult.remainingUnchecked} still to check — click Check delivery records again)` : ''}.`}
               </p>
             )}
           </div>
@@ -165,7 +166,7 @@ export default function CampaignTimingDialog({ campaign, open, onOpenChange, onI
             {canRetryFailed && (
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <p className="text-muted-foreground">
-                  Re-queue only failed recipients with no recorded Mailgun send; already-sent recipients will not be emailed again.
+                  Re-queue only failed recipients with no recorded send; already-sent recipients will not be emailed again.
                 </p>
                 <Button
                   type="button"
@@ -214,7 +215,7 @@ export default function CampaignTimingDialog({ campaign, open, onOpenChange, onI
       </div>}
       {error && <div role="alert" className="rounded-lg border border-destructive/30 p-4 text-sm">
         <p className="font-medium">Timings could not be loaded</p>
-        <p className="mt-1 text-muted-foreground">{error.message}</p>
+        <p className="mt-1 text-muted-foreground">{withoutProviderName(error.message)}</p>
         <Button type="button" variant="outline" size="sm" className="mt-3" onClick={() => refetch()} disabled={isFetching}>Try again</Button>
       </div>}
       {timings && !error && <section aria-label="Recorded campaign timings" className="space-y-4 text-sm">
@@ -238,7 +239,7 @@ export default function CampaignTimingDialog({ campaign, open, onOpenChange, onI
           </div>)}
         </dl>
         <div className="space-y-2 text-xs leading-relaxed text-muted-foreground">
-          <p>Successful-send timestamps are application-recorded recipient sent_at values, not independently verified Mailgun acceptance or delivery times. The last recorded email is not the campaign finish.</p>
+          <p>Successful-send timestamps are application-recorded recipient sent_at values, not independently verified acceptance or delivery times. The last recorded email is not the campaign finish.</p>
           <p>Send duration and overall duration both measure the first to the last recorded successful send, including any gaps between them. Preparation and time after the last successful send are excluded, even if the campaign is paused or cancelled.</p>
           {timings.notes?.map((note, index) => <p key={index}>{note}</p>)}
           {['sending', 'preparing'].includes(current?.status) && <p role="status">Refreshes every 5 seconds while this dialog is open.</p>}

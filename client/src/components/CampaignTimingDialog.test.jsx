@@ -126,7 +126,7 @@ test('loads only on open, shows recorded evidence and timezone, opens statistics
     assert.ok(calls[0].options.signal);
     assert.match(document.body.textContent, /All times in/);
     assert.match(document.body.textContent, /2m 25s/);
-    assert.match(document.body.textContent, /not independently verified Mailgun/);
+    assert.match(document.body.textContent, /not independently verified acceptance/);
     assert.match(document.body.textContent, /Preparation completion was not recorded/);
     await click('Open statistics');
     assert.deepEqual(changes, [false]);

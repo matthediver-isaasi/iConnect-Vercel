@@ -1,3 +1,4 @@
+import { withoutProviderName } from "@shared/emailProviderWording.js";
 import { useToast } from "@/components/ui/use-toast";
 import {
   Toast,
@@ -17,9 +18,9 @@ export function Toaster() {
         return (
           <Toast key={id} {...props}>
             <div className="grid gap-1">
-              {title && <ToastTitle>{title}</ToastTitle>}
+              {title && <ToastTitle>{withoutProviderName(title)}</ToastTitle>}
               {description && (
-                <ToastDescription>{description}</ToastDescription>
+                <ToastDescription>{withoutProviderName(description)}</ToastDescription>
               )}
             </div>
             {action}

@@ -1,3 +1,4 @@
+import { withoutProviderName } from "@shared/emailProviderWording.js";
 import { withSample } from "@/components/common/SampleBadge";
 import React, { useState, useMemo, useEffect } from "react";
 import { bundleSubmissionLabel } from "@/lib/formBundles";
@@ -2938,7 +2939,7 @@ export default function FormSubmissionsPage() {
                                 {e.to || '(no recipient)'}
                               </span>
                               <span className="text-xs text-slate-500">
-                                {e.skipped ? (e.reason || 'Skipped') : e.success ? 'Delivered to Mailgun' : (e.error || 'Failed')}
+                                {e.skipped ? (withoutProviderName(e.reason) || 'Skipped') : e.success ? 'Sent' : (withoutProviderName(e.error) || 'Failed')}
                               </span>
                             </div>
                           ))}

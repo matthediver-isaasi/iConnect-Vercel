@@ -1,3 +1,4 @@
+import { withoutProviderName } from "@shared/emailProviderWording.js";
 import { useState, useEffect, useRef, useSyncExternalStore } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { getActiveTenantId, subscribeToActiveTenantId } from '@/api/base44Client';
@@ -67,7 +68,7 @@ export async function loadAuthenticatedTenant(intentTenantId, signal) {
 
 export function memberEmailProviderLabel(email) {
   const provider = String(email?.email_provider || '').trim().toLowerCase();
-  if (provider === 'mailgun') return 'Mailgun';
+  if (provider === 'mailgun') return 'iConnect';
   if (provider === 'outlook' || provider === 'microsoft_graph' || provider === 'graph') return 'Outlook';
   return null;
 }
@@ -302,7 +303,7 @@ export default function MemberEmails({ memberId, memberEmail, memberName }) {
             <AlertTriangle className="h-8 w-8 text-muted-foreground" />
             <div>
               <p className="font-medium">Unable to load emails</p>
-              <p className="text-sm text-muted-foreground">{error.message}</p>
+              <p className="text-sm text-muted-foreground">{withoutProviderName(error.message)}</p>
             </div>
             <div className="flex gap-2">
               <Button variant="outline" onClick={() => refetch()} data-testid="button-retry-emails">

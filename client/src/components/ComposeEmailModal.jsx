@@ -199,15 +199,15 @@ export default function ComposeEmailModal({
         setDeliveryUncertain(true);
         toast({
           title: 'Acceptance Status Unknown',
-          description: 'Mailgun may have accepted this email, but acceptance could not be confirmed. To avoid a duplicate, do not send this draft again; refresh email history before composing another message.',
+          description: 'This email may have been accepted, but acceptance could not be confirmed. To avoid a duplicate, do not send this draft again; refresh email history before composing another message.',
           variant: 'destructive',
         });
       } else if (response.ok) {
         toast({
           title: 'Email Accepted',
           description: data.warning
-            ? `Mailgun accepted the email to ${recipient} for delivery. Acceptance does not guarantee delivery. ${data.warning}`
-            : `Mailgun accepted the email to ${recipient} for delivery. Acceptance does not guarantee delivery.`,
+            ? `The email to ${recipient} was accepted for delivery. Acceptance does not guarantee delivery. ${data.warning}`
+            : `The email to ${recipient} was accepted for delivery. Acceptance does not guarantee delivery.`,
         });
         // Provider acceptance is confirmed, so the pending-request dismissal fence can
         // be released before deliberately closing the successful draft.
@@ -234,7 +234,7 @@ export default function ComposeEmailModal({
       setDeliveryUncertain(true);
       toast({
         title: 'Acceptance Status Unknown',
-        description: 'The connection ended before Mailgun acceptance could be confirmed. To avoid a duplicate, do not send this draft again; refresh email history before composing another message.',
+        description: 'The connection ended before acceptance could be confirmed. To avoid a duplicate, do not send this draft again; refresh email history before composing another message.',
         variant: 'destructive',
       });
     } finally {
@@ -274,7 +274,7 @@ export default function ComposeEmailModal({
         <DialogHeader>
           <DialogTitle>Compose Email</DialogTitle>
           <DialogDescription>
-            Review the exact recipients before sending{memberName ? ` to ${memberName}` : ''}. Mailgun uses this organisation&apos;s verified sender domain, or the ICONN fallback sender when none is verified.
+            Review the exact recipients before sending{memberName ? ` to ${memberName}` : ''}. It is sent from this organisation&apos;s verified sender domain, or the ICONN fallback sender when none is verified.
           </DialogDescription>
         </DialogHeader>
 
@@ -325,7 +325,7 @@ export default function ComposeEmailModal({
             {recipientError && <p className="mt-2 text-destructive" role="alert">{recipientError}</p>}
             {deliveryUncertain && (
               <p className="mt-2 text-destructive" role="alert">
-                Mailgun acceptance could not be confirmed. Refresh email history before composing another message.
+                Acceptance could not be confirmed. Refresh email history before composing another message.
               </p>
             )}
           </div>

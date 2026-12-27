@@ -1,3 +1,5 @@
+- **Never name the email provider to tenants:** no "Mailgun" in tenant-visible wording; pass server or stored messages through `withoutProviderName` (`shared/emailProviderWording.js`; the toaster already does, sonner does not). DNS record values (mailgun.org) must stay, tenants have to copy them. `/admin/*` pages being restyled use `components/admin/AdminPageShell.jsx`.
+
 - **Admin home (`/admin/dashboard`):** iConnect light theme (`ICONNECT_BRAND`), grouped compact cards; individual `/admin/*` pages still use the old navy style. There is no `/admin/billing` route (billing is in Plan & usage). Portal pages must be opened with `openWorkspace({ landing })`, since on iconn.app they fall to the sales page.
 
 - **Signup stays on its environment:** verification emails, portal redirects and the Admin Dashboard link take `dev.iconn.app` (and other test copies) from the request via `shared/platformHost.js`, not `APP_URL`/`APP_DOMAIN`. Cron emails (trial reminders) and password resets are not covered.

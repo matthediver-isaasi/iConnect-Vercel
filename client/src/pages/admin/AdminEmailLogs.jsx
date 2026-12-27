@@ -1,3 +1,4 @@
+import { withoutProviderName } from "@shared/emailProviderWording.js";
 import { useState, useEffect } from "react";
 import { useNavigate, Link } from "react-router-dom";
 import { Button } from "@/components/ui/button";
@@ -196,7 +197,7 @@ export default function AdminEmailLogs() {
             <Card className="bg-slate-800/50 border-slate-700">
               <CardContent className="py-8 text-center">
                 <AlertTriangle className="h-8 w-8 text-warning mx-auto mb-2" />
-                <p className="text-slate-400">{statsData.error}</p>
+                <p className="text-slate-400">{withoutProviderName(statsData.error)}</p>
               </CardContent>
             </Card>
           ) : (
@@ -288,7 +289,7 @@ export default function AdminEmailLogs() {
           <Card className="bg-slate-800/50 border-slate-700">
             <CardContent className="py-8 text-center">
               <AlertTriangle className="h-8 w-8 text-warning mx-auto mb-2" />
-              <p className="text-slate-400">{eventsData.error}</p>
+              <p className="text-slate-400">{withoutProviderName(eventsData.error)}</p>
             </CardContent>
           </Card>
         ) : (

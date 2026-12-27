@@ -258,7 +258,7 @@ test('failed tenant refetch blocks a previously ready composer', async () => {
 });
 
 test('history provider labels only use persisted provider metadata', () => {
-  assert.equal(memberEmailProviderLabel({ email_provider: 'mailgun' }), 'Mailgun');
+  assert.equal(memberEmailProviderLabel({ email_provider: 'mailgun' }), 'iConnect');
   assert.equal(memberEmailProviderLabel({ email_provider: 'microsoft_graph' }), 'Outlook');
   assert.equal(memberEmailProviderLabel({ provider: 'mailgun' }), null);
   assert.equal(memberEmailProviderLabel({}), null);

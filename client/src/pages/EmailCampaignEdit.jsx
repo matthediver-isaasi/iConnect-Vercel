@@ -1,3 +1,4 @@
+import { withoutProviderName } from "@shared/emailProviderWording.js";
 import EventAudiencePicker from "@/components/EventAudiencePicker";
 import { useState, useEffect, useRef, useCallback, lazy, Suspense } from "react";
 import { resolveEventEmailPreview } from '@/lib/eventEmailPreview';
@@ -669,7 +670,7 @@ export default function EmailCampaignEdit() {
       }
       return true;
     } catch (error) {
-      toast.error(error.message);
+      toast.error(withoutProviderName(error.message));
       return false;
     } finally {
       saveBusy.current = false;
@@ -727,7 +728,7 @@ export default function EmailCampaignEdit() {
       } else if (succeeded > 0 && failed > 0) {
         const failedList = (result.failures || []).map((f) => f.email).join(', ');
         toast.warning(
-          `Sent to ${succeeded} of ${succeeded + failed} recipients. Failed: ${failedList}`
+          `Sent to ${succeeded} of ${succeeded + failed} recipients. Failed: ${withoutProviderName(failedList)}`
         );
       } else {
         const failedList = (result.failures || []).map((f) => f.email).join(', ');
@@ -736,7 +737,7 @@ export default function EmailCampaignEdit() {
 
       setShowTestEmailDialog(false);
     } catch (error) {
-      toast.error(error.message);
+      toast.error(withoutProviderName(error.message));
     } finally {
       setTestSending(false);
     }
@@ -847,7 +848,7 @@ export default function EmailCampaignEdit() {
       queryClient.invalidateQueries({ queryKey: ['email-campaign', id] });
       leaveGuard.withoutBlocking(() => navigate('/CommunicationsManagement'));
     } catch (error) {
-      toast.error(error.message);
+      toast.error(withoutProviderName(error.message));
     } finally {
       setSending(false);
     }
@@ -1443,7 +1444,7 @@ export default function EmailCampaignEdit() {
               <div>
                 <div className="font-medium">Enable test mode</div>
                 <div className="text-sm text-muted-foreground">
-                  When enabled, the full sending pipeline runs (recipients queued, batches processed, statuses updated) but Mailgun will not deliver the emails. Use this to safely validate campaign setup and audience targeting.
+                  When enabled, the full sending pipeline runs (recipients queued, batches processed, statuses updated) but the emails will not be delivered. Use this to safely validate campaign setup and audience targeting.
                 </div>
               </div>
             </label>
@@ -1738,7 +1739,7 @@ export default function EmailCampaignEdit() {
             <Alert className="border-blue-200 bg-blue-50 dark:border-blue-800 dark:bg-blue-950">
               <TestTube2 className="h-4 w-4 text-blue-600" />
               <AlertDescription className="text-blue-800 dark:text-blue-200">
-                <strong>Test Mode</strong> — No emails will be delivered. The full pipeline will run but Mailgun will not send any messages.
+                <strong>Test Mode</strong> — No emails will be delivered. The full pipeline will run but no messages will be sent.
               </AlertDescription>
             </Alert>
           )}

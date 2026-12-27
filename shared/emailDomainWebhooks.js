@@ -116,7 +116,7 @@ export function getEmailDomainWebhookDisplayState({ webhooks, emailStatus } = {}
     failedEvents: normalized.failed_events,
     badgeLabel,
     summary: normalized.summary,
-    error: normalized.error || 'Some Mailgun delivery/open webhooks are not registered. Click "Verify Status" or "Register Webhooks" to reconcile.',
+    error: normalized.error || 'Delivery reports are not fully set up. Check the status again to repair them.',
     checkedAt: normalized.checked_at,
   };
 }

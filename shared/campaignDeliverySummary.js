@@ -42,7 +42,7 @@ export function campaignReconciliationAlert(campaign, processing, now = Date.now
       count,
       basis: 'stale_claim',
       oldestClaimedAt: oldest,
-      message: `${count} recipient${count === 1 ? '' : 's'} are being verified with Mailgun and will finish automatically. You can also run a manual check below.`,
+      message: `${count} recipient${count === 1 ? '' : 's'} are being verified and will finish automatically. You can also run a manual check below.`,
     };
   }
   const start = Date.parse(campaign.sent_at);

@@ -1,33 +1,19 @@
 import { useState, useEffect } from "react";
-import { useNavigate, Link } from "react-router-dom";
+import { useNavigate } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
-import { Separator } from "@/components/ui/separator";
-import { 
-  ArrowLeft, 
-  Loader2,
-  Globe,
-  Plus,
-  Trash2,
-  RefreshCw,
-  CheckCircle2,
-  AlertCircle,
-  Clock,
-  Copy,
-  ExternalLink,
-  Info,
-  Mail,
-  Settings,
-  Webhook
-} from "lucide-react";
+import { Loader2, Globe, Plus, Trash2, RefreshCw, CheckCircle2, AlertCircle, Clock, Copy, ExternalLink, Mail } from "lucide-react";
 import { useToast } from "@/components/ui/use-toast";
 import { setActiveTenantId } from "@/api/base44Client";
 import { adminFetch } from "@/lib/adminFetch";
+import AdminPageShell from "@/components/admin/AdminPageShell";
 import { getEmailDomainWebhookDisplayState } from "@shared/emailDomainWebhooks.js";
+import { withoutProviderName } from "@shared/emailProviderWording.js";
+import { platformDomain } from "@shared/platformHost.js";
 
 async function apiRequest(url, options = {}) {
   const response = await adminFetch(url, {
@@ -40,7 +26,7 @@ async function apiRequest(url, options = {}) {
   
   if (!response.ok) {
     const error = await response.json().catch(() => ({ error: 'Request failed' }));
-    throw new Error(error.error || error.message || 'Request failed');
+    throw new Error(withoutProviderName(error.error || error.message || 'Request failed'));
   }
   
   return response.json();
@@ -50,7 +36,6 @@ export default function AdminDomains() {
   const navigate = useNavigate();
   const { toast } = useToast();
   const [loading, setLoading] = useState(true);
-  const [tenantUser, setTenantUser] = useState(null);
   const [tenant, setTenant] = useState(null);
   const [domains, setDomains] = useState([]);
   const [newDomain, setNewDomain] = useState("");
@@ -67,7 +52,6 @@ export default function AdminDomains() {
         if (response.ok) {
           const data = await response.json();
           if (data.authenticated && data.tenantUser) {
-            setTenantUser(data.tenantUser);
             setTenant(data.tenant);
             setActiveTenantId(data.tenant?.id);
             fetchDomainData();
@@ -140,6 +124,7 @@ export default function AdminDomains() {
   };
 
   const handleRemoveDomain = async (domain) => {
+    if (!window.confirm(`Remove ${domain}? Visitors will no longer reach your workspace at this address.`)) return;
     setActionLoading(prev => ({ ...prev, [`remove-${domain}`]: true }));
     try {
       await apiRequest('/api/functions/remove-tenant-domain', {
@@ -207,7 +192,7 @@ export default function AdminDomains() {
         title: "Email domain provisioned",
         description: result.is_custom 
           ? "Email domain created. Please configure the required DNS records at your domain registrar."
-          : "Mailgun domain and DNS records have been created. Verification may take a few minutes."
+          : "Your email domain has been created. Verification may take a few minutes."
       });
       fetchDomainData();
     } catch (err) {
@@ -254,18 +239,18 @@ export default function AdminDomains() {
       if (isVerified && data.tracking_tls_ready && webhookDisplay.allRegistered) {
         toast({
           title: "Email domain verified",
-          description: "Your sending domain, HTTPS click tracking, and all 6 Mailgun webhooks are ready."
+          description: "Sending, link tracking and delivery reports are all ready."
         });
       } else if (isVerified && webhookDisplay.state === 'error') {
         toast({
-          title: "Sending domain verified — webhook issue",
-          description: webhookDisplay.error,
+          title: "Sending domain verified, delivery reports not ready",
+          description: "Try Check status again in a few minutes.",
           variant: "destructive"
         });
       } else if (isVerified) {
         toast({
           title: "Sending domain verified",
-          description: data.tracking_tls_action || "HTTPS click tracking is still waiting for its certificate.",
+          description: withoutProviderName(data.tracking_tls_action) || "Secure link tracking is still waiting for its certificate.",
         });
       } else {
         toast({
@@ -285,72 +270,6 @@ export default function AdminDomains() {
     }
   };
 
-  const handleRegisterWebhooks = async () => {
-    setActionLoading(prev => ({ ...prev, registerWebhooks: true }));
-    try {
-      const data = await apiRequest('/api/functions/backfill-mailgun-webhooks', {
-        method: 'POST',
-      });
-      const result = data.results?.[0];
-      if (result?.webhooks) {
-        setLatestWebhookStatus(result.webhooks);
-      }
-      if (result?.status === 'success') {
-        toast({
-          title: "Webhooks registered",
-          description: result.summary || data.message || "Mailgun webhooks have been registered for your email domain."
-        });
-      } else if (result?.status === 'skipped') {
-        toast({
-          title: "No email domain configured",
-          description: result.reason || "Provision an email domain first."
-        });
-      } else {
-        toast({
-          title: "Webhook registration failed",
-          description: result?.error || result?.summary || "Some webhooks could not be registered.",
-          variant: "destructive"
-        });
-      }
-      fetchDomainData();
-    } catch (err) {
-      toast({
-        title: "Webhook registration failed",
-        description: err.message || "Please try again later.",
-        variant: "destructive"
-      });
-    } finally {
-      setActionLoading(prev => ({ ...prev, registerWebhooks: false }));
-    }
-  };
-
-  const handleReconcileTrackingHttps = async () => {
-    setActionLoading(prev => ({ ...prev, trackingHttps: true }));
-    try {
-      const data = await apiRequest('/api/functions/backfill-mailgun-tracking-https', {
-        method: 'POST',
-        body: JSON.stringify({}),
-      });
-      const result = data.results?.[0];
-      toast({
-        title: result?.tracking_tls_ready ? "HTTPS tracking ready" : "HTTPS tracking needs attention",
-        description: result?.tracking_tls_ready
-          ? `${result.domain} now uses HTTPS tracking.`
-          : (result?.action_required || result?.error || "Verify the domain's tracking DNS and certificate."),
-        variant: result?.tracking_tls_ready ? undefined : "destructive",
-      });
-      fetchDomainData();
-    } catch (err) {
-      toast({
-        title: "HTTPS tracking reconciliation failed",
-        description: err.message || "Please try again later.",
-        variant: "destructive",
-      });
-    } finally {
-      setActionLoading(prev => ({ ...prev, trackingHttps: false }));
-    }
-  };
-
   const copyToClipboard = (text) => {
     navigator.clipboard.writeText(text);
     toast({ title: "Copied to clipboard" });
@@ -360,9 +279,9 @@ export default function AdminDomains() {
     switch (status) {
       case 'verified':
       case 'active':
-        return <Badge variant="secondary" className="bg-green-100 text-green-800 dark:bg-green-900 dark:text-green-200"><CheckCircle2 className="w-3 h-3 mr-1" /> Active</Badge>;
+        return <Badge variant="secondary" className="bg-green-100 text-green-800"><CheckCircle2 className="w-3 h-3 mr-1" /> Active</Badge>;
       case 'pending':
-        return <Badge variant="secondary" className="bg-warning/10 text-warning dark:bg-warning/20 dark:text-warning"><Clock className="w-3 h-3 mr-1" /> Pending DNS</Badge>;
+        return <Badge variant="secondary" className="bg-amber-100 text-amber-800"><Clock className="w-3 h-3 mr-1" /> Pending DNS</Badge>;
       case 'error':
         return <Badge variant="destructive"><AlertCircle className="w-3 h-3 mr-1" /> Error</Badge>;
       default:
@@ -370,15 +289,7 @@ export default function AdminDomains() {
     }
   };
 
-  if (loading) {
-    return (
-      <div className="min-h-screen flex items-center justify-center bg-slate-900">
-        <Loader2 className="h-8 w-8 animate-spin text-slate-400" />
-      </div>
-    );
-  }
-
-  const defaultDomain = tenant?.slug ? `${tenant.slug}.iconn.app` : null;
+  const defaultDomain = tenant?.slug ? `${tenant.slug}.${platformDomain(window.location.hostname)}` : null;
   const emailDomain = tenant?.settings?.email_domain;
   const emailStatus = emailDomain?.status;
   const emailDomainName = emailDomain?.domain;
@@ -390,534 +301,202 @@ export default function AdminDomains() {
     emailStatus,
   });
 
+  const needsSetup = !emailDomain || emailStatus === 'pending_setup' || !emailDomainName;
+  const checks = [
+    ['Sending', emailStatus === 'verified' ? 'Verified' : 'Waiting for DNS', emailStatus === 'verified'],
+    ['Secure link tracking', trackingReady ? 'Ready' : 'Not ready', trackingReady],
+    ['Delivery reports', ...{
+      ready: ['Ready', true], error: ['Needs attention', false],
+      unchecked: ['Not checked yet', false], pending_domain: ['Waiting for verification', false],
+    }[webhookDisplay.state]],
+  ];
+  const unverified = domains.some((domain) => !domain.verified);
+
+  const copyRow = (type, name, value, testId) => (
+    <div className="flex items-center gap-3 rounded-lg border bg-muted/40 p-3 text-sm" key={testId}>
+      <div className="grid min-w-0 flex-1 grid-cols-[4rem_minmax(0,1fr)] gap-x-2 font-mono text-xs">
+        <span className="text-muted-foreground">Type</span><span>{type}</span>
+        <span className="text-muted-foreground">Name</span><span className="break-all">{name}</span>
+        <span className="text-muted-foreground">Value</span><span className="break-all">{value}</span>
+      </div>
+      <Button size="icon" variant="ghost" onClick={() => copyToClipboard(value)} aria-label="Copy value" data-testid={testId}>
+        <Copy className="h-4 w-4" />
+      </Button>
+    </div>
+  );
+
+  const emailForm = (
+    <form onSubmit={handleSubmitEmailDomain} className="space-y-3">
+      <div className="space-y-2">
+        <Label htmlFor="email-domain">{needsSetup ? 'Your own email domain (optional)' : 'New email domain (optional)'}</Label>
+        <Input id="email-domain" placeholder="mail.example.com" value={newEmailDomain}
+          onChange={(e) => setNewEmailDomain(e.target.value)} data-testid="input-email-domain" />
+        <p className="text-xs text-muted-foreground">
+          Leave blank to use the address we provide. With your own domain, you add the DNS records yourself.
+        </p>
+      </div>
+      <div className="flex flex-wrap gap-2">
+        <Button type="submit" disabled={actionLoading.provisionEmail} data-testid="button-submit-email-domain">
+          {actionLoading.provisionEmail && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+          {newEmailDomain.trim() ? 'Use my domain' : 'Use the provided address'}
+        </Button>
+        {!needsSetup && (
+          <Button type="button" variant="outline" data-testid="button-cancel-email-domain"
+            onClick={() => { setConfiguringEmailDomain(false); setNewEmailDomain(""); }}>
+            Cancel
+          </Button>
+        )}
+      </div>
+    </form>
+  );
+
   return (
-    <div className="min-h-screen bg-slate-900">
-      <header className="border-b border-slate-800 bg-slate-900/80 backdrop-blur sticky top-0 z-50">
-        <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="flex items-center h-16 gap-4">
-            <Link 
-              to="/admin/dashboard"
-              className="flex items-center gap-2 text-slate-400 hover:text-white transition-colors"
-              data-testid="link-back"
-            >
-              <ArrowLeft className="h-4 w-4" />
-              <span className="hidden sm:inline">Back to Dashboard</span>
-            </Link>
-            <div className="flex-1">
-              <h1 className="text-lg font-semibold text-white" data-testid="text-page-title">Domain Management</h1>
-            </div>
-          </div>
-        </div>
-      </header>
-
-      <main className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-6">
-        <Card className="bg-slate-800/50 border-slate-700">
-          <CardHeader>
-            <CardTitle className="flex items-center gap-2 text-white">
-              <Globe className="w-5 h-5" />
-              Default Domain
-            </CardTitle>
-            <CardDescription className="text-slate-400">
-              Your workspace is always accessible at this subdomain
-            </CardDescription>
-          </CardHeader>
-          <CardContent>
-            {defaultDomain ? (
-              <div className="flex items-center justify-between gap-2 p-3 bg-slate-700/50 rounded-lg">
-                <div className="flex items-center gap-2">
-                  <Globe className="w-4 h-4 text-slate-400" />
-                  <span className="font-mono text-sm text-white" data-testid="text-default-domain">{defaultDomain}</span>
-                </div>
-                <div className="flex items-center gap-2">
-                  <Badge variant="secondary" className="bg-green-900 text-green-200">
-                    <CheckCircle2 className="w-3 h-3 mr-1" /> Active
-                  </Badge>
-                  <Button 
-                    size="icon" 
-                    variant="ghost"
-                    onClick={() => window.open(`https://${defaultDomain}`, '_blank')}
-                    className="text-slate-400 hover:text-white"
-                    data-testid="button-open-default-domain"
-                  >
-                    <ExternalLink className="w-4 h-4" />
-                  </Button>
-                </div>
-              </div>
-            ) : (
-              <div className="text-center py-4 text-slate-400">
-                <AlertCircle className="w-8 h-8 mx-auto mb-2 opacity-50" />
-                <p>No default domain configured</p>
-              </div>
-            )}
-          </CardContent>
-        </Card>
-
-        <Card className="bg-slate-800/50 border-slate-700">
-          <CardHeader>
-            <CardTitle className="flex items-center gap-2 text-white">
-              <Globe className="w-5 h-5" />
-              Custom Domains
-            </CardTitle>
-            <CardDescription className="text-slate-400">
-              Add your own domains to access your workspace
-            </CardDescription>
-          </CardHeader>
-          <CardContent className="space-y-4">
-            {addingDomain ? (
-              <form onSubmit={handleAddDomain} className="space-y-4">
-                <div className="space-y-2">
-                  <Label className="text-white">Domain Name</Label>
-                  <Input
-                    placeholder="example.com"
-                    value={newDomain}
-                    onChange={(e) => setNewDomain(e.target.value)}
-                    className="bg-slate-700 border-slate-600 text-white"
-                    data-testid="input-new-domain"
-                  />
-                </div>
-                <div className="flex gap-2">
-                  <Button 
-                    type="submit" 
-                    disabled={actionLoading.addDomain}
-                    data-testid="button-add-domain-submit"
-                  >
-                    {actionLoading.addDomain && <Loader2 className="w-4 h-4 mr-2 animate-spin" />}
-                    Add Domain
-                  </Button>
-                  <Button 
-                    type="button" 
-                    variant="outline" 
-                    onClick={() => setAddingDomain(false)}
-                    className="border-slate-600 text-slate-300"
-                    data-testid="button-cancel-add-domain"
-                  >
-                    Cancel
-                  </Button>
-                </div>
-              </form>
-            ) : (
-              <Button 
-                variant="outline" 
-                onClick={() => setAddingDomain(true)}
-                className="w-full border-slate-600 text-slate-300 hover:bg-slate-700"
-                data-testid="button-add-domain"
-              >
-                <Plus className="w-4 h-4 mr-2" />
-                Add Custom Domain
+    <AdminPageShell title="Domains" intro="Where people find your workspace, and the address your emails come from." loading={loading}>
+      <Card>
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2"><Globe className="h-5 w-5 text-primary" />Web address</CardTitle>
+          <CardDescription>Your iConnect address always works. You can also add your own domain.</CardDescription>
+        </CardHeader>
+        <CardContent className="space-y-3">
+          {defaultDomain && (
+            <div className="flex flex-wrap items-center gap-3 rounded-lg border p-3">
+              <span className="w-full min-w-0 break-all text-sm font-semibold sm:w-auto sm:flex-1" data-testid="text-default-domain">{defaultDomain}</span>
+              <Badge variant="outline">iConnect address</Badge>
+              {getStatusBadge('active')}
+              <Button size="icon" variant="ghost" aria-label="Open in a new tab" data-testid="button-open-default-domain"
+                onClick={() => window.open(`https://${defaultDomain}`, '_blank')}>
+                <ExternalLink className="h-4 w-4" />
               </Button>
-            )}
+            </div>
+          )}
 
-            {domains.length > 0 && (
-              <div className="space-y-2">
-                {domains.map((domain) => (
-                  <div 
-                    key={domain.name} 
-                    className="flex items-center justify-between gap-2 p-3 border border-slate-600 rounded-lg"
-                    data-testid={`domain-item-${domain.name}`}
-                  >
-                    <div className="flex items-center gap-3">
-                      <Globe className="w-4 h-4 text-slate-400" />
-                      <span className="font-mono text-sm text-white">{domain.name}</span>
-                      {getStatusBadge(domain.verified ? 'verified' : 'pending')}
-                    </div>
-                    <div className="flex items-center gap-2">
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        onClick={() => handleVerifyDomain(domain.name)}
-                        disabled={actionLoading[`verify-${domain.name}`]}
-                        className="border-slate-600 text-slate-300"
-                        data-testid={`button-verify-${domain.name}`}
-                      >
-                        <RefreshCw className={`w-4 h-4 mr-1 ${actionLoading[`verify-${domain.name}`] ? 'animate-spin' : ''}`} />
-                        Verify
-                      </Button>
-                      <Button
-                        size="sm"
-                        variant="ghost"
-                        onClick={() => handleRemoveDomain(domain.name)}
-                        disabled={actionLoading[`remove-${domain.name}`]}
-                        className="text-red-400 hover:text-red-300"
-                        data-testid={`button-remove-${domain.name}`}
-                      >
-                        <Trash2 className="w-4 h-4" />
-                      </Button>
-                    </div>
+          {domains.map((domain) => (
+            <div key={domain.name} className="flex flex-wrap items-center gap-3 rounded-lg border p-3" data-testid={`domain-item-${domain.name}`}>
+              <span className="w-full min-w-0 break-all text-sm font-semibold sm:w-auto sm:flex-1">{domain.name}</span>
+              {getStatusBadge(domain.verified ? 'verified' : 'pending')}
+              <Button size="sm" variant="outline" onClick={() => handleVerifyDomain(domain.name)}
+                disabled={actionLoading[`verify-${domain.name}`]} data-testid={`button-verify-${domain.name}`}>
+                <RefreshCw className={`mr-1 h-4 w-4 ${actionLoading[`verify-${domain.name}`] ? 'animate-spin' : ''}`} />
+                Verify
+              </Button>
+              <Button size="icon" variant="ghost" onClick={() => handleRemoveDomain(domain.name)} aria-label={`Remove ${domain.name}`}
+                disabled={actionLoading[`remove-${domain.name}`]} className="text-destructive" data-testid={`button-remove-${domain.name}`}>
+                <Trash2 className="h-4 w-4" />
+              </Button>
+            </div>
+          ))}
+
+          {unverified && (
+            <div className="space-y-3 rounded-lg border border-primary/30 bg-primary/5 p-4">
+              <p className="text-sm">
+                <span className="font-semibold">Add one of these records at your domain registrar, then press Verify.</span>{" "}
+                <span className="text-muted-foreground">Changes can take up to 48 hours.</span>
+              </p>
+              <div className="grid gap-3 md:grid-cols-2">
+                <div className="space-y-1">
+                  <p className="text-xs font-semibold">Root domain (example.com)</p>
+                  {copyRow('A', '@', '76.76.21.21', 'button-copy-a-record')}
+                </div>
+                <div className="space-y-1">
+                  <p className="text-xs font-semibold">Subdomain (www.example.com)</p>
+                  {copyRow('CNAME', 'www', 'cname.vercel-dns.com', 'button-copy-cname')}
+                </div>
+              </div>
+            </div>
+          )}
+
+          {addingDomain ? (
+            <form onSubmit={handleAddDomain} className="space-y-3">
+              <Label htmlFor="new-domain">Domain name</Label>
+              <div className="flex flex-wrap gap-2">
+                <Input id="new-domain" className="min-w-48 flex-1" placeholder="members.example.org" value={newDomain}
+                  onChange={(e) => setNewDomain(e.target.value)} data-testid="input-new-domain" />
+                <Button type="submit" disabled={actionLoading.addDomain} data-testid="button-add-domain-submit">
+                  {actionLoading.addDomain && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+                  Add domain
+                </Button>
+                <Button type="button" variant="outline" onClick={() => setAddingDomain(false)} data-testid="button-cancel-add-domain">
+                  Cancel
+                </Button>
+              </div>
+            </form>
+          ) : (
+            <Button variant="outline" onClick={() => setAddingDomain(true)} data-testid="button-add-domain">
+              <Plus className="mr-2 h-4 w-4" /> Add your own domain
+            </Button>
+          )}
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2"><Mail className="h-5 w-5 text-primary" />Email sending</CardTitle>
+          <CardDescription>The domain your workspace sends email from.</CardDescription>
+        </CardHeader>
+        <CardContent className="space-y-4">
+          {needsSetup ? emailForm : (
+            <>
+              <div className="flex flex-wrap items-center gap-3 rounded-lg border p-3">
+                <div className="w-full min-w-0 sm:w-auto sm:flex-1">
+                  <span className="block break-all text-sm font-semibold" data-testid="text-email-domain">{emailDomainName}</span>
+                  {fromEmail && <span className="block break-all text-xs text-muted-foreground">Sends from {fromEmail}</span>}
+                </div>
+                {emailDomain?.is_custom && <Badge variant="outline" data-testid="badge-email-custom">Your domain</Badge>}
+                <Button variant="outline" size="sm" onClick={handleVerifyEmailDomain} disabled={actionLoading.verifyEmail} data-testid="button-verify-email-domain">
+                  <RefreshCw className={`mr-1 h-4 w-4 ${actionLoading.verifyEmail ? 'animate-spin' : ''}`} />
+                  Check status
+                </Button>
+                {!configuringEmailDomain && (
+                  <Button variant="ghost" size="sm" onClick={() => setConfiguringEmailDomain(true)} data-testid="button-change-email-domain">
+                    Change domain
+                  </Button>
+                )}
+              </div>
+
+              <div className="grid gap-3 sm:grid-cols-3" data-testid="tracking-readiness-states">
+                {checks.map(([label, value, ok]) => (
+                  <div key={label} className="flex items-center gap-2 rounded-lg border p-3">
+                    {ok ? <CheckCircle2 className="h-4 w-4 shrink-0 text-green-600" /> : <Clock className="h-4 w-4 shrink-0 text-muted-foreground" />}
+                    <span className="text-sm">
+                      <span className="block font-semibold">{label}</span>
+                      <span className="block text-muted-foreground">{value}</span>
+                    </span>
                   </div>
                 ))}
               </div>
-            )}
-          </CardContent>
-        </Card>
 
-        <Card className="bg-slate-800/50 border-slate-700">
-          <CardHeader>
-            <CardTitle className="flex items-center gap-2 text-white">
-              <Mail className="w-5 h-5" />
-              Email Domain
-            </CardTitle>
-            <CardDescription className="text-slate-400">
-              Configure your email sending domain for outbound emails
-            </CardDescription>
-          </CardHeader>
-          <CardContent className="space-y-4">
-            {(!emailDomain || emailStatus === 'pending_setup' || !emailDomainName) ? (
-              <div className="space-y-4">
-                {configuringEmailDomain ? (
-                  <form onSubmit={handleSubmitEmailDomain} className="space-y-4">
-                    <div className="space-y-2">
-                      <Label className="text-white">Email Domain (Optional)</Label>
-                      <Input
-                        placeholder="mail.example.com (leave blank for default)"
-                        value={newEmailDomain}
-                        onChange={(e) => setNewEmailDomain(e.target.value)}
-                        className="bg-slate-700 border-slate-600 text-white"
-                        data-testid="input-email-domain"
-                      />
-                      <p className="text-xs text-slate-400">
-                        Enter your custom domain for emails, or leave blank to use the default subdomain. 
-                        Custom domains require you to configure DNS records yourself.
-                      </p>
-                    </div>
-                    <div className="flex gap-2">
-                      <Button 
-                        type="submit" 
-                        disabled={actionLoading.provisionEmail}
-                        data-testid="button-submit-email-domain"
-                      >
-                        {actionLoading.provisionEmail && <Loader2 className="w-4 h-4 mr-2 animate-spin" />}
-                        {newEmailDomain.trim() ? 'Set Custom Domain' : 'Use Default Domain'}
-                      </Button>
-                      <Button 
-                        type="button" 
-                        variant="outline" 
-                        onClick={() => { setConfiguringEmailDomain(false); setNewEmailDomain(""); }}
-                        className="border-slate-600 text-slate-300"
-                        data-testid="button-cancel-email-domain"
-                      >
-                        Cancel
-                      </Button>
-                    </div>
-                  </form>
-                ) : (
-                  <>
-                    <div className="text-center py-6 text-slate-400">
-                      <Mail className="w-12 h-12 mx-auto mb-4 opacity-50" />
-                      <p>Email domain not configured</p>
-                      <p className="text-sm">Set up a dedicated email domain for this workspace</p>
-                    </div>
-                    <Button
-                      onClick={() => setConfiguringEmailDomain(true)}
-                      className="w-full"
-                      data-testid="button-configure-email-domain"
-                    >
-                      <Settings className="w-4 h-4 mr-2" />
-                      Configure Email Domain
-                    </Button>
-                  </>
-                )}
-              </div>
-            ) : (
-              <div className="space-y-4">
-                {configuringEmailDomain ? (
-                  <form onSubmit={handleSubmitEmailDomain} className="space-y-4">
-                    <div className="p-3 bg-slate-700/50 rounded-lg">
-                      <div className="flex items-center gap-2 text-sm text-slate-400 mb-2">
-                        <span>Current domain:</span>
-                        <span className="font-mono text-white">{emailDomainName}</span>
-                      </div>
-                    </div>
-                    <div className="space-y-2">
-                      <Label className="text-white">New Email Domain (Optional)</Label>
-                      <Input
-                        placeholder="mail.example.com (leave blank for default)"
-                        value={newEmailDomain}
-                        onChange={(e) => setNewEmailDomain(e.target.value)}
-                        className="bg-slate-700 border-slate-600 text-white"
-                        data-testid="input-new-email-domain"
-                      />
-                      <p className="text-xs text-slate-400">
-                        Enter your custom domain for emails, or leave blank to use the default subdomain. 
-                        Custom domains require you to configure DNS records yourself.
-                      </p>
-                    </div>
-                    <div className="flex gap-2">
-                      <Button 
-                        type="submit" 
-                        disabled={actionLoading.provisionEmail}
-                        data-testid="button-submit-new-email-domain"
-                      >
-                        {actionLoading.provisionEmail && <Loader2 className="w-4 h-4 mr-2 animate-spin" />}
-                        {newEmailDomain.trim() ? 'Set Custom Domain' : 'Use Default Domain'}
-                      </Button>
-                      <Button 
-                        type="button" 
-                        variant="outline" 
-                        onClick={() => { setConfiguringEmailDomain(false); setNewEmailDomain(""); }}
-                        className="border-slate-600 text-slate-300"
-                        data-testid="button-cancel-new-email-domain"
-                      >
-                        Cancel
-                      </Button>
-                    </div>
-                  </form>
-                ) : (
-                  <>
-                    <div className="flex items-center justify-between gap-2 p-3 bg-slate-700/50 rounded-lg">
-                      <div className="flex items-center gap-2">
-                        <Mail className="w-4 h-4 text-slate-400" />
-                        <span className="font-mono text-sm text-white" data-testid="text-email-domain">{emailDomainName}</span>
-                        {emailDomain?.is_custom && (
-                          <Badge variant="outline" className="border-slate-500 text-slate-400 text-xs" data-testid="badge-email-custom">Custom</Badge>
-                        )}
-                      </div>
-                      <div className="flex items-center gap-2">
-                        {emailStatus === 'verified' ? (
-                          <Badge variant="secondary" className="bg-green-900 text-green-200">
-                            <CheckCircle2 className="w-3 h-3 mr-1" /> Sending verified
-                          </Badge>
-                        ) : (
-                          <Badge variant="warning">
-                            <Clock className="w-3 h-3 mr-1" /> Pending Verification
-                          </Badge>
-                        )}
-                      </div>
-                    </div>
-                    
-                    {fromEmail && (
-                      <div className="flex items-center gap-2 text-sm text-slate-400">
-                        <span>Sending from:</span>
-                        <span className="font-mono">{fromEmail}</span>
-                      </div>
-                    )}
+              {configuringEmailDomain && emailForm}
 
-                    <div className="flex items-center gap-2 text-sm text-slate-400">
-                      <span>Click tracking:</span>
-                      <Badge variant={trackingReady ? "secondary" : "destructive"} data-testid="badge-tracking-https">
-                        {trackingReady ? 'HTTPS ready' : `${(emailDomain?.tracking_scheme || 'unknown').toUpperCase()} — action required`}
-                      </Badge>
-                    </div>
-                    {emailDomain?.tracking_hostname && (
-                      <div className="flex items-center gap-2 text-sm text-slate-400">
-                        <span>Tracking hostname:</span>
-                        <span className="font-mono text-white" data-testid="text-tracking-hostname">{emailDomain.tracking_hostname}</span>
-                      </div>
-                    )}
-                    <div className="grid gap-2 sm:grid-cols-3 text-sm text-slate-400" data-testid="tracking-readiness-states">
-                      <div>Tracking DNS: <strong className={emailDomain?.tracking_dns_valid ? "text-green-300" : "text-warning"}>{emailDomain?.tracking_dns_valid ? 'Valid' : 'Pending'}</strong></div>
-                      <div>HTTPS scheme: <strong className={emailDomain?.tracking_scheme === 'https' ? "text-green-300" : "text-warning"}>{emailDomain?.tracking_scheme === 'https' ? 'Enabled' : 'Pending'}</strong></div>
-                      <div>Certificate: <strong className={emailDomain?.tracking_certificate_ready ? "text-green-300" : "text-warning"}>{emailDomain?.tracking_certificate_ready ? 'Browser valid' : 'Pending'}</strong></div>
-                    </div>
+              {emailStatus !== 'verified' && emailDomain?.is_custom && emailDomain?.required_dns_records && (
+                <div className="space-y-2" data-testid="alert-dns-records">
+                  <p className="text-sm font-semibold">Add these records at your domain registrar</p>
+                  {emailDomain.required_dns_records.map((record, idx) => copyRow(
+                    record.priority ? `${record.type} (priority ${record.priority})` : record.type,
+                    record.name, record.value, `button-copy-dns-${idx}`,
+                  ))}
+                </div>
+              )}
 
-                    <div className="flex items-center gap-2 text-sm text-slate-400">
-                      <span>Mailgun webhooks:</span>
-                      <Badge
-                        variant={webhookDisplay.state === 'ready' ? "secondary" : webhookDisplay.state === 'error' ? "destructive" : "outline"}
-                        className={webhookDisplay.state === 'ready' ? "bg-green-900 text-green-200" : webhookDisplay.state === 'unchecked' ? "border-warning/50 text-warning" : webhookDisplay.state === 'pending_domain' ? "border-slate-500 text-slate-300" : undefined}
-                        data-testid="badge-webhooks-status"
-                      >
-                        {webhookDisplay.state === 'ready' && <CheckCircle2 className="w-3 h-3 mr-1" />}
-                        {webhookDisplay.state === 'error' && <AlertCircle className="w-3 h-3 mr-1" />}
-                        {(webhookDisplay.state === 'unchecked' || webhookDisplay.state === 'pending_domain') && <Clock className="w-3 h-3 mr-1" />}
-                        {webhookDisplay.badgeLabel}
-                      </Badge>
-                    </div>
-                    
-                    <div className="flex gap-2 flex-wrap">
-                      <Button
-                        variant="outline"
-                        onClick={handleReconcileTrackingHttps}
-                        disabled={actionLoading.trackingHttps}
-                        className="border-slate-600 text-slate-300"
-                        data-testid="button-reconcile-tracking-https"
-                      >
-                        {actionLoading.trackingHttps ? (
-                          <Loader2 className="w-4 h-4 mr-2 animate-spin" />
-                        ) : (
-                          <RefreshCw className="w-4 h-4 mr-2" />
-                        )}
-                        Reconcile HTTPS Tracking
-                      </Button>
-                      <Button
-                        variant="outline"
-                        onClick={handleVerifyEmailDomain}
-                        disabled={actionLoading.verifyEmail}
-                        className="border-slate-600 text-slate-300"
-                        data-testid="button-verify-email-domain"
-                      >
-                        <RefreshCw className={`w-4 h-4 mr-2 ${actionLoading.verifyEmail ? 'animate-spin' : ''}`} />
-                        Verify Status
-                      </Button>
-                      <Button
-                        variant="outline"
-                        onClick={handleRegisterWebhooks}
-                        disabled={actionLoading.registerWebhooks}
-                        className="border-slate-600 text-slate-300"
-                        data-testid="button-register-webhooks"
-                      >
-                        {actionLoading.registerWebhooks ? (
-                          <Loader2 className="w-4 h-4 mr-2 animate-spin" />
-                        ) : (
-                          <Webhook className="w-4 h-4 mr-2" />
-                        )}
-                        Register Webhooks
-                      </Button>
-                      <Button
-                        variant="outline"
-                        onClick={() => setConfiguringEmailDomain(true)}
-                        className="border-slate-600 text-slate-300"
-                        data-testid="button-change-email-domain"
-                      >
-                        <Settings className="w-4 h-4 mr-2" />
-                        Change Domain
-                      </Button>
-                    </div>
-                  </>
-                )}
-                
-                {emailStatus !== 'verified' && emailDomain?.is_custom && emailDomain?.required_dns_records && (
-                  <Alert className="bg-slate-700/50 border-slate-600" data-testid="alert-dns-records">
-                    <AlertCircle className="h-4 w-4 text-warning" />
-                    <AlertTitle className="text-white">DNS Configuration Required</AlertTitle>
-                    <AlertDescription className="text-slate-300">
-                      <p className="mb-2">Add the following DNS records at your domain registrar:</p>
-                      <div className="space-y-2 font-mono text-xs overflow-x-auto">
-                        {emailDomain.required_dns_records.map((record, idx) => (
-                          <div key={idx} className="p-2 bg-slate-800/50 rounded flex flex-col gap-1" data-testid={`dns-record-${idx}`}>
-                            <div className="flex items-center gap-2">
-                              <span className="text-slate-400 w-12">{record.type}</span>
-                              <span className="text-white">{record.name}</span>
-                            </div>
-                            <div className="flex items-center gap-2 pl-14">
-                              <span className="text-slate-400">Value:</span>
-                              <span className="text-green-400 break-all">{record.value}</span>
-                              {record.priority && (
-                                <>
-                                  <span className="text-slate-400 ml-2">Priority:</span>
-                                  <span className="text-warning">{record.priority}</span>
-                                </>
-                              )}
-                            </div>
-                            <Button
-                              size="sm"
-                              variant="ghost"
-                              className="self-end text-slate-400 hover:text-white h-6 px-2"
-                              onClick={() => copyToClipboard(record.value)}
-                              data-testid={`button-copy-dns-${idx}`}
-                            >
-                              <Copy className="w-3 h-3 mr-1" />
-                              Copy
-                            </Button>
-                          </div>
+              {(!trackingReady || emailStatus !== 'verified') && (
+                <Alert>
+                  <AlertCircle className="h-4 w-4" />
+                  <AlertTitle>{emailStatus !== 'verified' ? 'Verification in progress' : 'Link tracking is not ready'}</AlertTitle>
+                  <AlertDescription>
+                    {withoutProviderName(emailDomain?.tracking_tls_action) || 'This usually takes a few minutes to a few hours. Press "Check status" to update.'}
+                    {emailDomain?.tracking_tls_dns_records?.length > 0 && (
+                      <ul className="mt-2 list-disc break-all pl-5 font-mono text-xs">
+                        {emailDomain.tracking_tls_dns_records.map((record, index) => (
+                          <li key={`${record.type}-${record.name}-${index}`}>{record.type} {record.name}</li>
                         ))}
-                      </div>
-                    </AlertDescription>
-                  </Alert>
-                )}
-                
-                {webhookDisplay.state === 'error' && (
-                  <Alert variant="destructive" className="bg-red-950/40 border-red-800 text-red-100" data-testid="alert-webhooks-error">
-                    <AlertCircle className="h-4 w-4 text-red-400" />
-                    <AlertTitle className="text-red-100">Mailgun Webhooks Not Fully Registered</AlertTitle>
-                    <AlertDescription className="text-red-200 space-y-1">
-                      <p>{webhookDisplay.error}</p>
-                      {webhookDisplay.failedEvents.length > 0 && (
-                        <p className="font-mono text-xs">
-                          Missing or failed events: {webhookDisplay.failedEvents.join(', ')}
-                        </p>
-                      )}
-                    </AlertDescription>
-                  </Alert>
-                )}
-
-                {(!trackingReady || emailStatus !== 'verified') && (
-                  <Alert className="bg-slate-700/50 border-slate-600">
-                    <AlertCircle className="h-4 w-4 text-warning" />
-                    <AlertTitle className="text-white">{!trackingReady ? 'HTTPS Tracking Not Ready' : 'Verification In Progress'}</AlertTitle>
-                    <AlertDescription className="text-slate-300">
-                      {emailDomain?.tracking_tls_action || 'DNS records have been created. Verification typically completes within a few minutes to a few hours. Click "Verify Status" to check the current state.'}
-                      {emailDomain?.tracking_tls_dns_records?.length > 0 && (
-                        <ul className="mt-2 list-disc pl-5 font-mono text-xs">
-                          {emailDomain.tracking_tls_dns_records.map((record, index) => (
-                            <li key={`${record.type}-${record.name}-${index}`}>{record.type} {record.name}</li>
-                          ))}
-                        </ul>
-                      )}
-                    </AlertDescription>
-                  </Alert>
-                )}
-              </div>
-            )}
-          </CardContent>
-        </Card>
-
-        {domains.some(d => !d.verified) && (
-          <Card className="bg-slate-800/50 border-slate-700">
-            <CardHeader>
-              <CardTitle className="flex items-center gap-2 text-white">
-                <Info className="w-5 h-5" />
-                DNS Configuration
-              </CardTitle>
-              <CardDescription className="text-slate-400">
-                Configure these DNS records at your domain registrar
-              </CardDescription>
-            </CardHeader>
-            <CardContent className="space-y-4">
-              <Alert className="bg-slate-700/50 border-slate-600">
-                <AlertCircle className="h-4 w-4 text-warning" />
-                <AlertTitle className="text-white">Action Required</AlertTitle>
-                <AlertDescription className="text-slate-300">
-                  Add the following DNS records to verify your domain. DNS changes can take up to 48 hours to propagate.
-                </AlertDescription>
-              </Alert>
-
-              <div className="space-y-4">
-                <div className="space-y-2">
-                  <Label className="text-white">For root domain (example.com):</Label>
-                  <div className="flex items-center gap-2 p-3 bg-slate-700/50 rounded-lg font-mono text-sm text-white">
-                    <div className="flex-1">
-                      <span className="text-slate-400">Type:</span> A<br />
-                      <span className="text-slate-400">Name:</span> @<br />
-                      <span className="text-slate-400">Value:</span> 76.76.21.21
-                    </div>
-                    <Button 
-                      size="icon" 
-                      variant="ghost"
-                      onClick={() => copyToClipboard("76.76.21.21")}
-                      className="text-slate-400 hover:text-white"
-                      data-testid="button-copy-a-record"
-                    >
-                      <Copy className="w-4 h-4" />
-                    </Button>
-                  </div>
-                </div>
-
-                <Separator className="bg-slate-700" />
-
-                <div className="space-y-2">
-                  <Label className="text-white">For subdomain (www.example.com):</Label>
-                  <div className="flex items-center gap-2 p-3 bg-slate-700/50 rounded-lg font-mono text-sm text-white">
-                    <div className="flex-1">
-                      <span className="text-slate-400">Type:</span> CNAME<br />
-                      <span className="text-slate-400">Name:</span> www<br />
-                      <span className="text-slate-400">Value:</span> cname.vercel-dns.com
-                    </div>
-                    <Button 
-                      size="icon" 
-                      variant="ghost"
-                      onClick={() => copyToClipboard("cname.vercel-dns.com")}
-                      className="text-slate-400 hover:text-white"
-                      data-testid="button-copy-cname"
-                    >
-                      <Copy className="w-4 h-4" />
-                    </Button>
-                  </div>
-                </div>
-              </div>
-            </CardContent>
-          </Card>
-        )}
-      </main>
-    </div>
+                      </ul>
+                    )}
+                  </AlertDescription>
+                </Alert>
+              )}
+            </>
+          )}
+        </CardContent>
+      </Card>
+    </AdminPageShell>
   );
 }

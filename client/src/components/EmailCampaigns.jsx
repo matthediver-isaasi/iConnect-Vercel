@@ -1,3 +1,4 @@
+import { withoutProviderName } from "@shared/emailProviderWording.js";
 import { SampleMark } from "@/components/common/useSampleRecords";
 import { useState, useMemo, useEffect, useRef, useCallback, Fragment } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -55,7 +56,7 @@ export default function EmailCampaigns() {
       await downloadCampaignPdf(campaign.id);
       toast.success('Campaign PDF downloaded. This is a generic saved preview, not a recipient-specific delivery archive.');
     } catch (error) {
-      toast.error(error.message || 'PDF download failed. Please retry.');
+      toast.error(withoutProviderName(error.message) || 'PDF download failed. Please retry.');
     } finally {
       pdfBusy.current.delete(campaign.id);
       setPdfDownloads(new Set(pdfBusy.current));
@@ -268,7 +269,7 @@ export default function EmailCampaigns() {
       setCampaignToDelete(null);
     } catch (error) {
       setLifecycleError(error.message);
-      toast.error(error.message);
+      toast.error(withoutProviderName(error.message));
     } finally {
       lifecycleBusy.current = false;
       setIsDeleting(false);
@@ -299,7 +300,7 @@ export default function EmailCampaigns() {
       queryClient.invalidateQueries({ queryKey: ['email-campaigns'] });
       navigate(`/EmailCampaignEdit/${newCampaign.id}`);
     } catch (error) {
-      toast.error(error.message);
+      toast.error(withoutProviderName(error.message));
     } finally {
       setDuplicating(null);
     }
@@ -352,7 +353,7 @@ export default function EmailCampaigns() {
       toast.success(`Campaign stopped. ${result.alreadySent} emails already sent, ${result.cancelledRecipients} cancelled.`);
       queryClient.invalidateQueries({ queryKey: ['email-campaigns'] });
     } catch (error) {
-      toast.error(error.message);
+      toast.error(withoutProviderName(error.message));
     } finally {
       setCancelling(null);
       setCampaignToCancel(null);
@@ -375,7 +376,7 @@ export default function EmailCampaigns() {
       toast.success(`Campaign paused. ${data.pendingCount} recipients still queued — click Resume to continue.`);
       queryClient.invalidateQueries({ queryKey: ['email-campaigns'] });
     } catch (error) {
-      toast.error(error.message);
+      toast.error(withoutProviderName(error.message));
     } finally {
       setPausing(null);
     }
@@ -422,7 +423,7 @@ export default function EmailCampaigns() {
       );
       queryClient.invalidateQueries({ queryKey: ['email-campaigns'] });
     } catch (error) {
-      toast.error(error.message);
+      toast.error(withoutProviderName(error.message));
     } finally {
       setResuming(null);
       setCampaignToResume(null);
@@ -448,7 +449,7 @@ export default function EmailCampaigns() {
       setPreviewData({ campaign, ...data });
       setShowPreviewDialog(true);
     } catch (error) {
-      toast.error(error.message);
+      toast.error(withoutProviderName(error.message));
     }
   };
 
@@ -481,15 +482,15 @@ export default function EmailCampaigns() {
         toast.success(data.message || `Test email sent to ${succeeded} recipient${succeeded > 1 ? 's' : ''}`);
       } else if (succeeded > 0 && failed > 0) {
         const failedList = (data.failures || []).map((f) => f.email).join(', ');
-        toast.warning(`Sent to ${succeeded} of ${succeeded + failed} recipients. Failed: ${failedList}`);
+        toast.warning(`Sent to ${succeeded} of ${succeeded + failed} recipients. Failed: ${withoutProviderName(failedList)}`);
       } else {
         const failedList = (data.failures || []).map((f) => f.email).join(', ');
-        toast.error(data.message || `Failed to send test email${failedList ? ` to ${failedList}` : ''}`);
+        toast.error(withoutProviderName(data.message) || `Failed to send test email${failedList ? ` to ${failedList}` : ''}`);
       }
 
       setShowTestEmailDialog(false);
     } catch (error) {
-      toast.error(error.message);
+      toast.error(withoutProviderName(error.message));
     } finally {
       setTestSending(false);
     }
@@ -524,7 +525,7 @@ export default function EmailCampaigns() {
       queryClient.invalidateQueries({ queryKey: ['email-campaigns'] });
       setShowPreviewDialog(false);
     } catch (error) {
-      toast.error(error.message);
+      toast.error(withoutProviderName(error.message));
     } finally {
       setSending(false);
     }
@@ -561,7 +562,7 @@ export default function EmailCampaigns() {
       setScheduleMode(false);
       setScheduleDateTime('');
     } catch (error) {
-      toast.error(error.message);
+      toast.error(withoutProviderName(error.message));
     } finally {
       setSending(false);
     }
@@ -866,7 +867,7 @@ export default function EmailCampaigns() {
       });
       setShowStatsDialog(true);
     } catch (error) {
-      toast.error(error.message);
+      toast.error(withoutProviderName(error.message));
     }
   };
 
@@ -886,7 +887,7 @@ export default function EmailCampaigns() {
       setStatsLinkFilter(null);
       setExpandedRecipients(new Set());
     } catch (error) {
-      toast.error(error.message);
+      toast.error(withoutProviderName(error.message));
     } finally {
       setLoadingRecipients(false);
     }
@@ -1048,7 +1049,7 @@ export default function EmailCampaigns() {
       }
       queryClient.invalidateQueries({ queryKey: ['email-campaigns'] });
     } catch (error) {
-      toast.error(error.message);
+      toast.error(withoutProviderName(error.message));
     } finally {
       setSyncingStats(false);
     }
@@ -1847,7 +1848,7 @@ export default function EmailCampaigns() {
                 <div className="rounded-lg border border-blue-200 bg-blue-50 dark:border-blue-800 dark:bg-blue-950 p-3 flex items-start gap-2">
                   <TestTube2 className="w-4 h-4 mt-0.5 text-blue-600 shrink-0" />
                   <div className="text-sm text-blue-800 dark:text-blue-200">
-                    <span className="font-semibold">Test Mode</span> — No emails will be delivered. The full pipeline will run but Mailgun will not send any messages.
+                    <span className="font-semibold">Test Mode</span> — No emails will be delivered. The full pipeline will run but nothing will be sent any messages.
                   </div>
                 </div>
               )}
@@ -2041,7 +2042,7 @@ export default function EmailCampaigns() {
                 </p>
                 <p className="text-muted-foreground">
                   Counts retained iConnect link requests, including repeat requests. Unique recipients
-                  counts each campaign recipient once. Mailgun click events are kept separately and
+                  counts each campaign recipient once. Provider click events are kept separately and
                   are not added to these totals. Automated scanners may be included; these are not
                   exact human-click counts. Historical coverage may be incomplete.
                 </p>
@@ -2055,7 +2056,7 @@ export default function EmailCampaigns() {
                       {statsData.sent_only} provider-accepted emails do not yet have delivery confirmation.
                     </span>
                     <span className="text-warning dark:text-warning ml-1">
-                      This may indicate delayed or missing webhook data from Mailgun. Use "Resync delivery status" to check missing events. No emails will be resent.
+                      This may indicate delayed or missing delivery reports. Use "Resync delivery status" to check missing events. No emails will be resent.
                     </span>
                   </div>
                 </div>
@@ -2093,7 +2094,7 @@ export default function EmailCampaigns() {
                     <span className="font-medium">{statsData.pending} recipient{statsData.pending === 1 ? '' : 's'} pending.</span>
                     <span className="text-muted-foreground ml-1">
                       {statsData.queued} queued and {statsData.processing} awaiting reconciliation. Uncertain deliveries must not be retried.
-                      {' '}Resync delivery status checks Mailgun for proof of sending; recipients without evidence remain awaiting reconciliation.
+                      {' '}Resync delivery status checks delivery records for proof of sending; recipients without evidence remain awaiting reconciliation.
                     </span>
                   </div>
                 </div>

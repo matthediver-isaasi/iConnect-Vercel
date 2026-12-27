@@ -1130,7 +1130,7 @@ export default function AdminSetupPage() {
                   data-testid="input-welcome-email-from-address"
                 />
                 <p className="text-xs text-slate-500">
-                  Must be a verified sender address in your Mailgun domain
+                  Must be a verified sender address on your email domain
                 </p>
               </div>
             </div>

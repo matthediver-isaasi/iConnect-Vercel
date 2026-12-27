@@ -82,6 +82,6 @@ export default async function handler(req, res) {
     });
   } catch (error) {
     console.error('[Sync Mailgun Events] Error:', error);
-    return res.status(503).json({ error: 'Delivery status could not be fully checked. No emails were resent. Please retry or ask an administrator to check Mailgun Events access.' });
+    return res.status(503).json({ error: 'Delivery status could not be fully checked. No emails were resent. Please retry, or contact support if it keeps happening.' });
   }
 }

@@ -319,7 +319,7 @@ test('locks the draft when Mailgun reports an ambiguous acceptance effect', asyn
     await settle();
     assert.equal(fetchCount, 1);
     assert.equal(view.successCount, 0);
-    assert.match(document.body.textContent, /Mailgun acceptance could not be confirmed/i);
+    assert.match(document.body.textContent, /Acceptance could not be confirmed/i);
     assert.equal(document.querySelector('[data-testid="button-send-email"]').disabled, true);
   } finally {
     await view.cleanup();

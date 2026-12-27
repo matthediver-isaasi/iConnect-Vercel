@@ -20,12 +20,12 @@ import {
   Loader2,
   Info,
   Mail,
-  Settings,
-  Webhook
+  Settings
 } from "lucide-react";
 import { toast } from "sonner";
 import { useMemberAccess } from "@/hooks/useMemberAccess";
 import { getEmailDomainWebhookDisplayState } from "@shared/emailDomainWebhooks.js";
+import { withoutProviderName } from "@shared/emailProviderWording.js";
 
 async function apiRequest(url, options = {}) {
   const response = await fetch(url, {
@@ -75,7 +75,7 @@ export default function DomainSettings() {
     },
     onError: (error) => {
       toast.error("Failed to add domain", {
-        description: error.message || "Please try again.",
+        description: withoutProviderName(error.message) || "Please try again.",
       });
     },
   });
@@ -95,7 +95,7 @@ export default function DomainSettings() {
     },
     onError: (error) => {
       toast.error("Failed to remove domain", {
-        description: error.message || "Please try again.",
+        description: withoutProviderName(error.message) || "Please try again.",
       });
     },
   });
@@ -121,7 +121,7 @@ export default function DomainSettings() {
     },
     onError: (error) => {
       toast.error("Verification failed", {
-        description: error.message || "Please check your DNS settings.",
+        description: withoutProviderName(error.message) || "Please check your DNS settings.",
       });
     },
   });
@@ -136,45 +136,12 @@ export default function DomainSettings() {
       setLatestWebhookStatus(undefined);
       queryClient.invalidateQueries({ queryKey: ['tenant-domains'] });
       toast.success("Email domain provisioned", {
-        description: "Mailgun domain and DNS records have been created. Verification may take a few minutes.",
+        description: "Your email domain has been created. Verification may take a few minutes.",
       });
     },
     onError: (error) => {
       toast.error("Failed to provision email domain", {
-        description: error.message || "Please try again.",
-      });
-    },
-  });
-
-  const registerWebhooksMutation = useMutation({
-    mutationFn: async () => {
-      return apiRequest('/api/functions/backfill-mailgun-webhooks', {
-        method: 'POST',
-      });
-    },
-    onSuccess: (data) => {
-      queryClient.invalidateQueries({ queryKey: ['tenant-domains'] });
-      const result = data.results?.[0];
-      if (result?.webhooks) {
-        setLatestWebhookStatus(result.webhooks);
-      }
-      if (result?.status === 'success') {
-        toast.success("Webhooks registered", {
-          description: `${result.summary} for ${result.domain}`,
-        });
-      } else if (result?.status === 'skipped') {
-        toast.info("No email domain configured", {
-          description: "Provision an email domain first.",
-        });
-      } else {
-        toast.error("Webhook registration had issues", {
-          description: result?.error || result?.summary || "Some webhooks may not have been registered.",
-        });
-      }
-    },
-    onError: (error) => {
-      toast.error("Failed to register webhooks", {
-        description: error.message || "Please try again.",
+        description: withoutProviderName(error.message) || "Please try again.",
       });
     },
   });
@@ -195,15 +162,15 @@ export default function DomainSettings() {
       });
       if (isVerified && data.tracking_tls_ready && webhookDisplay.allRegistered) {
         toast.success("Email domain verified", {
-          description: "Your sending domain, HTTPS click tracking, and all 6 Mailgun webhooks are ready.",
+          description: "Sending, link tracking and delivery reports are all ready.",
         });
       } else if (isVerified && webhookDisplay.state === 'error') {
-        toast.error("Sending domain verified — webhook issue", {
-          description: webhookDisplay.error,
+        toast.error("Sending domain verified, delivery reports not ready", {
+          description: "Try checking the status again in a few minutes.",
         });
       } else if (isVerified) {
         toast.info("Sending domain verified", {
-          description: data.tracking_tls_action || "HTTPS click tracking is still waiting for its certificate.",
+          description: withoutProviderName(data.tracking_tls_action) || "HTTPS click tracking is still waiting for its certificate.",
         });
       } else {
         toast.info("Verification pending", {
@@ -213,7 +180,7 @@ export default function DomainSettings() {
     },
     onError: (error) => {
       toast.error("Verification failed", {
-        description: error.message || "Please try again later.",
+        description: withoutProviderName(error.message) || "Please try again later.",
       });
     },
   });
@@ -532,16 +499,9 @@ export default function DomainSettings() {
                 </div>
 
                 <div className="flex items-center gap-2 text-sm">
-                  <span className="text-muted-foreground">Mailgun webhooks:</span>
-                  <Badge
-                    variant={webhookDisplay.state === 'ready' ? "secondary" : webhookDisplay.state === 'error' ? "destructive" : "outline"}
-                    className={webhookDisplay.state === 'ready' ? "bg-green-100 text-green-800 dark:bg-green-900 dark:text-green-200" : webhookDisplay.state === 'unchecked' ? "border-warning/50 text-warning" : undefined}
-                    data-testid="badge-webhooks-status"
-                  >
-                    {webhookDisplay.state === 'ready' && <CheckCircle2 className="w-3 h-3 mr-1" />}
-                    {webhookDisplay.state === 'error' && <AlertCircle className="w-3 h-3 mr-1" />}
-                    {(webhookDisplay.state === 'unchecked' || webhookDisplay.state === 'pending_domain') && <Clock className="w-3 h-3 mr-1" />}
-                    {webhookDisplay.badgeLabel}
+                  <span className="text-muted-foreground">Delivery reports:</span>
+                  <Badge variant={webhookDisplay.state === 'ready' ? "secondary" : "outline"} data-testid="badge-webhooks-status">
+                    {{ ready: 'Ready', error: 'Needs attention', unchecked: 'Not checked yet', pending_domain: 'Waiting for verification' }[webhookDisplay.state]}
                   </Badge>
                 </div>
                 
@@ -568,42 +528,14 @@ export default function DomainSettings() {
                     )}
                     Re-provision Domain
                   </Button>
-                  <Button
-                    variant="outline"
-                    onClick={() => registerWebhooksMutation.mutate()}
-                    disabled={registerWebhooksMutation.isPending}
-                    data-testid="button-register-webhooks"
-                  >
-                    {registerWebhooksMutation.isPending ? (
-                      <Loader2 className="w-4 h-4 mr-2 animate-spin" />
-                    ) : (
-                      <Webhook className="w-4 h-4 mr-2" />
-                    )}
-                    Register Webhooks
-                  </Button>
                 </div>
                 
-                {webhookDisplay.state === 'error' && (
-                  <Alert variant="destructive" data-testid="alert-webhooks-error">
-                    <AlertCircle className="h-4 w-4" />
-                    <AlertTitle>Mailgun Webhooks Not Fully Registered</AlertTitle>
-                    <AlertDescription className="space-y-1">
-                      <p>{webhookDisplay.error}</p>
-                      {webhookDisplay.failedEvents.length > 0 && (
-                        <p className="font-mono text-xs">
-                          Missing or failed events: {webhookDisplay.failedEvents.join(', ')}
-                        </p>
-                      )}
-                    </AlertDescription>
-                  </Alert>
-                )}
-
                 {(!trackingReady || status !== 'verified') && (
                   <Alert>
                     <AlertCircle className="h-4 w-4" />
                     <AlertTitle>{!trackingReady ? 'HTTPS Tracking Not Ready' : 'Verification In Progress'}</AlertTitle>
                     <AlertDescription>
-                      {emailDomain?.tracking_tls_action || 'DNS records have been created. Verification typically completes within a few minutes to a few hours. Click "Verify Status" to check the current state.'}
+                      {withoutProviderName(emailDomain?.tracking_tls_action) || 'DNS records have been created. Verification typically completes within a few minutes to a few hours. Click "Verify Status" to check the current state.'}
                       {emailDomain?.tracking_tls_dns_records?.length > 0 && (
                         <ul className="mt-2 list-disc pl-5 font-mono text-xs">
                           {emailDomain.tracking_tls_dns_records.map((record, index) => (
