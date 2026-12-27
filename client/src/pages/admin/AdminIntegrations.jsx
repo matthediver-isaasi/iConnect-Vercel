@@ -1678,7 +1678,7 @@ export default function AdminIntegrations() {
           <TabsTrigger value="payments" data-testid="tab-integrations-payments">Payments</TabsTrigger>
           <TabsTrigger value="accounting" data-testid="tab-integrations-accounting">Accounting</TabsTrigger>
           <TabsTrigger value="meetings" data-testid="tab-integrations-meetings">Meetings</TabsTrigger>
-          <TabsTrigger value="email" data-testid="tab-integrations-email">Email and marketing</TabsTrigger>
+          <TabsTrigger value="email" data-testid="tab-integrations-email">Email sync</TabsTrigger>
           <TabsTrigger value="website" data-testid="tab-integrations-website">Website</TabsTrigger>
           <TabsTrigger value="data" data-testid="tab-integrations-data">Forms and jobs</TabsTrigger>
         </TabsList>
