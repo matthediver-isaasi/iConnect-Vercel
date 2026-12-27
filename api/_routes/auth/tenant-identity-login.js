@@ -85,15 +85,39 @@ export default async function handler(req, res) {
       return res.status(401).json({ success: false, error: 'Account temporarily locked. Please try again later.' });
     }
 
-    if (!passwordHash) {
+    let isValid = Boolean(passwordHash) && await bcrypt.compare(password, passwordHash);
+
+    // The shared admin address names no organisation, and self-serve signup
+    // saves the password against the organisation only. Try those passwords,
+    // granting just the organisations whose password this is.
+    let matchedTenantIds = null;
+    let hasOrganisationPassword = false;
+    if (!tenantId && !isValid) {
+      const { data: rows, error: rowsError } = await supabase
+        .from('tenant_membership_credentials')
+        .select('tenant_id, password_hash, locked_until')
+        .eq('identity_id', identity.id);
+      if (rowsError) throw rowsError;
+      const matched = [];
+      for (const row of rows || []) {
+        if (!row.password_hash) continue;
+        hasOrganisationPassword = true;
+        if (row.locked_until && new Date(row.locked_until) > new Date()) continue;
+        if (await bcrypt.compare(password, row.password_hash)) matched.push(row.tenant_id);
+      }
+      if (matched.length) {
+        matchedTenantIds = new Set(matched);
+        isValid = true;
+      }
+    }
+
+    if (!passwordHash && !hasOrganisationPassword) {
       return res.status(401).json({ 
         success: false, 
         error: 'Password not set', 
         needsPasswordSetup: true
       });
     }
-
-    const isValid = await bcrypt.compare(password, passwordHash);
     
     if (!isValid) {
       const newFailedAttempts = (credSource.failed_attempts || 0) + 1;
@@ -160,13 +184,17 @@ export default async function handler(req, res) {
       }
     }
 
-    const { data: memberships, error: membershipError } = await supabase
+    const { data: allMemberships, error: membershipError } = await supabase
       .from('tenant_membership')
       .select('*, tenant:tenant_id(*)')
       .eq('identity_id', identity.id)
       .eq('status', 'active')
       .order('is_default', { ascending: false })
       .order('last_accessed', { ascending: false, nullsFirst: false });
+
+    const memberships = matchedTenantIds
+      ? (allMemberships || []).filter(m => matchedTenantIds.has(m.tenant_id))
+      : allMemberships;
 
     if (membershipError || !memberships || memberships.length === 0) {
       console.log('[Tenant Identity] No active memberships for:', email);
