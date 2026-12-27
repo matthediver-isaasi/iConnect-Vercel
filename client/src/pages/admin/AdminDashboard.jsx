@@ -3,7 +3,6 @@ import { useState, useEffect } from "react";
 import { useNavigate, Link, useLocation } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { useToast } from "@/components/ui/use-toast";
 import {
   DropdownMenu,
@@ -13,13 +12,12 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { 
-  Building2, 
-  Settings, 
-  Globe, 
-  CreditCard, 
-  Users, 
-  LogOut, 
+import {
+  Building2,
+  Settings,
+  Globe,
+  Users,
+  LogOut,
   Loader2,
   ChevronRight,
   Palette,
@@ -30,11 +28,42 @@ import {
   Mail,
   Clock,
   Plug,
-  BarChart3
+  BarChart3,
+  Earth,
 } from "lucide-react";
 import OnboardingChecklist from "@/components/dashboard/OnboardingChecklist";
 import { setActiveTenantId } from "@/api/base44Client";
 import { adminFetch } from "@/lib/adminFetch";
+import { ICONNECT_BRAND, ICONNECT_LOGO } from "@/lib/iconnectBrand";
+
+// Billing lives inside Plan & usage.
+const SECTIONS = [
+  {
+    title: "Your organisation",
+    items: [
+      { title: "Organisation details", description: "Registered name, address and VAT number", icon: Building2, href: "/admin/organisation-details" },
+      { title: "Branding", description: "Colours, fonts and styling", icon: Palette, href: "/admin/branding" },
+      { title: "Domains", description: "Custom domains and subdomains", icon: Globe, href: "/admin/domains" },
+      { title: "Workspace settings", description: "Name, logo and basic configuration", icon: Settings, href: "/admin/settings" },
+    ],
+  },
+  {
+    title: "Team and plan",
+    items: [
+      { title: "Team", description: "Manage your administrators", icon: Users, href: "/admin/team" },
+      { title: "Plan & billing", description: "Your plan, usage and payments", icon: BarChart3, href: "/admin/plan-usage" },
+    ],
+  },
+  {
+    title: "Connections and activity",
+    items: [
+      { title: "Integrations", description: "Payments, accounting, Zoom and more", icon: Plug, href: "/admin/integrations" },
+      { title: "Email logs", description: "Delivery and statistics", icon: Mail, href: "/admin/email-logs" },
+      { title: "Scheduled tasks", description: "History of automated tasks", icon: Clock, href: "/admin/scheduled-tasks" },
+      { title: "LMIC country list", description: "Low and middle income countries for dashboard filters", icon: Earth, href: "/admin/lmic-countries" },
+    ],
+  },
+];
 
 export default function AdminDashboard() {
   const navigate = useNavigate();
@@ -187,287 +216,156 @@ export default function AdminDashboard() {
 
   if (loading) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-slate-900">
-        <Loader2 className="h-8 w-8 animate-spin text-slate-400" />
+      <div className="min-h-screen flex items-center justify-center bg-muted/40" style={ICONNECT_BRAND}>
+        <Loader2 className="h-8 w-8 animate-spin text-primary" />
       </div>
     );
   }
 
-  const menuItems = [
-    {
-      title: "Tenant Settings",
-      description: "Name, logo, and basic configuration",
-      icon: Settings,
-      href: "/admin/settings",
-      color: "text-blue-400"
-    },
-    {
-      title: "Domain Management",
-      description: "Custom domains and subdomains",
-      icon: Globe,
-      href: "/admin/domains",
-      color: "text-green-400"
-    },
-    {
-      title: "Organisation details",
-      description: "Registered name, address and tax numbers",
-      icon: Building2,
-      href: "/admin/organisation-details",
-      color: "text-blue-400"
-    },
-    {
-      title: "Branding",
-      description: "Colors, fonts, and styling",
-      icon: Palette,
-      href: "/admin/branding",
-      color: "text-purple-400"
-    },
-    {
-      title: "Billing",
-      description: "Subscription and payment settings",
-      icon: CreditCard,
-      href: "/admin/billing",
-      color: "text-warning"
-    },
-    {
-      title: "Team",
-      description: "Manage tenant administrators",
-      icon: Users,
-      href: "/admin/team",
-      color: "text-pink-400"
-    },
-    {
-      title: "Email Logs",
-      description: "View email delivery and statistics",
-      icon: Mail,
-      href: "/admin/email-logs",
-      color: "text-cyan-400"
-    },
-    {
-      title: "Scheduled Tasks",
-      description: "View automated task history",
-      icon: Clock,
-      href: "/admin/scheduled-tasks",
-      color: "text-violet-400"
-    },
-    {
-      title: "Integrations",
-      description: "Connect Zoom and other services",
-      icon: Plug,
-      href: "/admin/integrations",
-      color: "text-warning"
-    },
-    {
-      title: "Plan & usage",
-      description: "Current plan, quotas, and how much you've used",
-      icon: BarChart3,
-      href: "/admin/plan-usage",
-      color: "text-indigo-400"
-    },
-    {
-      title: "LMIC Country List",
-      description: "Curate countries flagged as low/middle income for dashboard filtering",
-      icon: Globe,
-      href: "/admin/lmic-countries",
-      color: "text-emerald-400"
-    }
-  ];
+  const platform = platformDomain(window.location.hostname);
+  const address = tenant?.domain || `${tenant?.slug}.${platform}`;
+  const canSwitch = hasMultipleTenants && availableTenants.length > 1;
+
+  const workspace = (
+    <>
+      <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border bg-card">
+        {tenant?.logo_url ? (
+          <img src={tenant.logo_url} alt="" className="h-7 w-7 rounded object-contain" />
+        ) : (
+          <Building2 className="h-4 w-4 text-primary" />
+        )}
+      </span>
+      <span className="min-w-0 text-left">
+        <span className="block truncate text-sm font-semibold" data-testid="text-tenant-name">
+          {tenant?.name || 'Your workspace'}
+        </span>
+        <span className="block truncate text-xs text-muted-foreground" data-testid="text-tenant-domain">{address}</span>
+      </span>
+    </>
+  );
 
   return (
-    <div className="min-h-screen bg-slate-900">
-      <header className="border-b border-slate-800 bg-slate-900/80 backdrop-blur sticky top-0 z-50">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="flex justify-between items-center h-16">
-            <div className="flex items-center gap-3">
-              {hasMultipleTenants && availableTenants.length > 1 ? (
-                <DropdownMenu>
-                  <DropdownMenuTrigger asChild>
-                    <button 
-                      className="flex items-center gap-3 hover:bg-slate-800 rounded-lg p-2 -m-2 transition-colors"
-                      disabled={switchingTenant}
-                      data-testid="button-tenant-switcher"
-                    >
-                      <div className="w-10 h-10 bg-primary/10 rounded-lg flex items-center justify-center">
-                        {tenant?.logo_url ? (
-                          <img src={tenant.logo_url} alt={tenant.name} className="w-8 h-8 rounded object-cover" />
-                        ) : (
-                          <Building2 className="h-5 w-5 text-primary" />
-                        )}
-                      </div>
-                      <div className="text-left">
-                        <h1 className="text-lg font-semibold text-white" data-testid="text-tenant-name">
-                          {tenant?.name || 'Tenant Admin'}
-                        </h1>
-                        <p className="text-xs text-slate-400" data-testid="text-tenant-domain">
-                          {tenant?.domain || tenant?.slug + '.' + platformDomain(window.location.hostname)}
-                        </p>
-                      </div>
-                      {switchingTenant ? (
-                        <Loader2 className="h-4 w-4 text-slate-400 animate-spin ml-1" />
-                      ) : (
-                        <ChevronDown className="h-4 w-4 text-slate-400 ml-1" />
-                      )}
-                    </button>
-                  </DropdownMenuTrigger>
-                  <DropdownMenuContent align="start" className="w-64 bg-slate-800 border-slate-700">
-                    <DropdownMenuLabel className="text-slate-400 text-xs font-normal">
-                      Switch Workspace
-                    </DropdownMenuLabel>
-                    <DropdownMenuSeparator className="bg-slate-700" />
-                    {availableTenants.map((t) => (
-                      <DropdownMenuItem
-                        key={t.id}
-                        onClick={() => handleSwitchTenant(t.id)}
-                        className="flex items-center gap-3 cursor-pointer hover:bg-slate-700 focus:bg-slate-700"
-                        data-testid={`menu-item-tenant-${t.id}`}
-                      >
-                        <div className="w-8 h-8 bg-primary/10 rounded flex items-center justify-center flex-shrink-0">
-                          {t.logo_url ? (
-                            <img src={t.logo_url} alt={t.name} className="w-6 h-6 rounded object-cover" />
-                          ) : (
-                            <Building2 className="h-4 w-4 text-primary" />
-                          )}
-                        </div>
-                        <div className="flex-1 min-w-0">
-                          <div className="flex items-center gap-2">
-                            <p className="text-sm text-white truncate">{t.name}</p>
-                            <Badge 
-                              variant={t.membership_type === 'owner' ? 'default' : 'outline'}
-                              className="text-[10px] px-1.5 py-0"
-                            >
-                              {t.membership_type === 'owner' ? 'Owner' : 'Member'}
-                            </Badge>
-                          </div>
-                          <p className="text-xs text-slate-400">{t.slug}.{platformDomain(window.location.hostname)}</p>
-                        </div>
-                        {t.id === tenant?.id && (
-                          <Check className="h-4 w-4 text-primary" />
-                        )}
-                      </DropdownMenuItem>
-                    ))}
-                    <DropdownMenuSeparator className="bg-slate-700" />
-                    <DropdownMenuItem
-                      onClick={() => window.open('/signup', '_blank')}
-                      className="flex items-center gap-3 cursor-pointer hover:bg-slate-700 focus:bg-slate-700 text-slate-400"
-                      data-testid="menu-item-create-workspace"
-                    >
-                      <Plus className="h-4 w-4" />
-                      <span>Create New Workspace</span>
-                    </DropdownMenuItem>
-                  </DropdownMenuContent>
-                </DropdownMenu>
-              ) : (
-                <>
-                  <div className="w-10 h-10 bg-primary/10 rounded-lg flex items-center justify-center">
-                    <Building2 className="h-5 w-5 text-primary" />
-                  </div>
-                  <div>
-                    <h1 className="text-lg font-semibold text-white" data-testid="text-tenant-name">
-                      {tenant?.name || 'Tenant Admin'}
-                    </h1>
-                    <p className="text-xs text-slate-400" data-testid="text-tenant-domain">
-                      {tenant?.domain || tenant?.slug + '.' + platformDomain(window.location.hostname)}
-                    </p>
-                  </div>
-                </>
-              )}
-            </div>
+    <div className="min-h-screen bg-muted/40 text-foreground" style={ICONNECT_BRAND}>
+      <header className="sticky top-0 z-50 border-b bg-background">
+        <div className="mx-auto flex h-16 max-w-7xl items-center gap-4 px-4">
+          <div className="flex shrink-0 items-center gap-2">
+            <img src={ICONNECT_LOGO} alt="iConnect" className="h-8 w-8" />
+            <span className="hidden text-xl font-bold sm:inline">iConnect</span>
+          </div>
+          <div className="h-8 w-px bg-border" />
+          {canSwitch ? (
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <button
+                  className="flex min-w-0 items-center gap-3 rounded-lg p-1 hover-elevate"
+                  disabled={switchingTenant}
+                  data-testid="button-tenant-switcher"
+                >
+                  {workspace}
+                  {switchingTenant
+                    ? <Loader2 className="h-4 w-4 shrink-0 animate-spin text-muted-foreground" />
+                    : <ChevronDown className="h-4 w-4 shrink-0 text-muted-foreground" />}
+                </button>
+              </DropdownMenuTrigger>
+              {/* Menus render outside the page, so they need the brand colours too. */}
+              <DropdownMenuContent align="start" className="w-72" style={ICONNECT_BRAND}>
+                <DropdownMenuLabel className="text-xs font-normal text-muted-foreground">Switch workspace</DropdownMenuLabel>
+                <DropdownMenuSeparator />
+                {availableTenants.map((t) => (
+                  <DropdownMenuItem
+                    key={t.id}
+                    onClick={() => handleSwitchTenant(t.id)}
+                    className="flex cursor-pointer items-center gap-3"
+                    data-testid={`menu-item-tenant-${t.id}`}
+                  >
+                    <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded border">
+                      {t.logo_url
+                        ? <img src={t.logo_url} alt="" className="h-6 w-6 rounded object-contain" />
+                        : <Building2 className="h-4 w-4 text-primary" />}
+                    </span>
+                    <span className="min-w-0 flex-1">
+                      <span className="flex items-center gap-2">
+                        <span className="truncate text-sm">{t.name}</span>
+                        <Badge variant={t.membership_type === 'owner' ? 'default' : 'outline'} className="px-1.5 py-0 text-[10px]">
+                          {t.membership_type === 'owner' ? 'Owner' : 'Member'}
+                        </Badge>
+                      </span>
+                      <span className="block truncate text-xs text-muted-foreground">{t.slug}.{platform}</span>
+                    </span>
+                    {t.id === tenant?.id && <Check className="h-4 w-4 text-primary" />}
+                  </DropdownMenuItem>
+                ))}
+                <DropdownMenuSeparator />
+                <DropdownMenuItem
+                  onClick={() => window.open('/signup', '_blank')}
+                  className="flex cursor-pointer items-center gap-3"
+                  data-testid="menu-item-create-workspace"
+                >
+                  <Plus className="h-4 w-4" />
+                  <span>Create new workspace</span>
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
+          ) : (
+            <div className="flex min-w-0 items-center gap-3">{workspace}</div>
+          )}
 
-            <div className="flex items-center gap-4">
-              <div className="text-right hidden sm:block">
-                <p className="text-sm text-white" data-testid="text-user-name">
-                  {tenantUser?.first_name} {tenantUser?.last_name}
-                </p>
-                <p className="text-xs text-slate-400" data-testid="text-user-email">
-                  {tenantUser?.email}
-                </p>
-              </div>
-              <Button 
-                variant="ghost" 
-                size="sm" 
-                onClick={handleLogout}
-                className="text-slate-400 hover:text-white hover:bg-slate-800"
-                data-testid="button-logout"
-              >
-                <LogOut className="h-4 w-4" />
-              </Button>
+          <div className="ml-auto flex shrink-0 items-center gap-3">
+            <div className="hidden text-right md:block">
+              <p className="text-sm font-medium" data-testid="text-user-name">
+                {tenantUser?.first_name} {tenantUser?.last_name}
+              </p>
+              <p className="text-xs text-muted-foreground" data-testid="text-user-email">{tenantUser?.email}</p>
             </div>
+            <Button variant="ghost" size="icon" onClick={handleLogout} aria-label="Log out" title="Log out" data-testid="button-logout">
+              <LogOut className="h-4 w-4" />
+            </Button>
           </div>
         </div>
       </header>
 
-      <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
-        <div className="mb-8">
-          <h2 className="text-2xl font-bold text-white" data-testid="text-dashboard-title">
-            Dashboard
-          </h2>
-          <p className="text-slate-400 mt-1">
-            Manage your tenant settings and configuration
-          </p>
-        </div>
-
-        <div className="mb-6">
-          <OnboardingChecklist />
-        </div>
-
-        <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
-          {menuItems.map((item) => (
-            <Link 
-              key={item.href} 
-              to={item.href}
-              className="group"
-              data-testid={`link-${item.title.toLowerCase().replace(/\s+/g, '-')}`}
-            >
-              <Card className="bg-slate-800/50 border-slate-700 hover:border-slate-600 hover:bg-slate-800 transition-all cursor-pointer h-full">
-                <CardHeader className="pb-2">
-                  <div className="flex items-center justify-between">
-                    <div className={`w-10 h-10 rounded-lg bg-slate-700/50 flex items-center justify-center ${item.color}`}>
-                      <item.icon className="h-5 w-5" />
-                    </div>
-                    <ChevronRight className="h-5 w-5 text-slate-600 group-hover:text-slate-400 transition-colors" />
-                  </div>
-                </CardHeader>
-                <CardContent>
-                  <CardTitle className="text-lg text-white mb-1">
-                    {item.title}
-                  </CardTitle>
-                  <CardDescription className="text-slate-400">
-                    {item.description}
-                  </CardDescription>
-                </CardContent>
-              </Card>
-            </Link>
-          ))}
-        </div>
-
-        <div className="mt-8 p-4 rounded-lg bg-slate-800/30 border border-slate-700">
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-3">
-              <div className="w-10 h-10 rounded-lg bg-primary/10 flex items-center justify-center">
-                <ExternalLink className="h-5 w-5 text-primary" />
-              </div>
-              <div>
-                <p className="text-sm font-medium text-white">Access Member Portal</p>
-                <p className="text-xs text-slate-400">
-                  {tenant?.domain || (tenant?.slug + '.' + platformDomain(window.location.hostname))}
-                </p>
-              </div>
-            </div>
-            <Button
-              onClick={handleAccessPortal}
-              disabled={portalLoading}
-              className="bg-primary hover:bg-primary/90"
-              data-testid="button-access-portal"
-            >
-              {portalLoading ? (
-                <Loader2 className="h-4 w-4 animate-spin mr-2" />
-              ) : (
-                <ExternalLink className="h-4 w-4 mr-2" />
-              )}
-              Open Portal
-            </Button>
+      <main className="mx-auto max-w-7xl space-y-8 px-4 py-8">
+        <div className="flex flex-wrap items-end justify-between gap-4">
+          <div>
+            <h1 className="text-3xl font-bold tracking-tight" data-testid="text-dashboard-title">
+              {tenantUser?.first_name ? `Welcome, ${tenantUser.first_name}` : 'Welcome'}
+            </h1>
+            <p className="mt-2 text-muted-foreground">Set up and manage your workspace.</p>
           </div>
+          <Button size="lg" onClick={handleAccessPortal} disabled={portalLoading} data-testid="button-access-portal">
+            {portalLoading
+              ? <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+              : <ExternalLink className="mr-2 h-4 w-4" />}
+            Open member portal
+          </Button>
         </div>
+
+        <OnboardingChecklist />
+
+        {SECTIONS.map((section) => (
+          <section key={section.title}>
+            <h2 className="mb-3 text-sm font-semibold text-muted-foreground">{section.title}</h2>
+            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+              {section.items.map((item) => (
+                <Link
+                  key={item.href}
+                  to={item.href}
+                  className="group flex items-center gap-3 rounded-xl border bg-card p-4 hover-elevate"
+                  data-testid={`link-${item.title.toLowerCase().replace(/\s+/g, '-')}`}
+                >
+                  <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">
+                    <item.icon className="h-5 w-5" />
+                  </span>
+                  <span className="min-w-0 flex-1">
+                    <span className="block font-semibold leading-snug">{item.title}</span>
+                    <span className="mt-0.5 block text-sm text-muted-foreground">{item.description}</span>
+                  </span>
+                  <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground" />
+                </Link>
+              ))}
+            </div>
+          </section>
+        ))}
       </main>
     </div>
   );

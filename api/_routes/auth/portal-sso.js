@@ -316,9 +316,11 @@ export default async function handler(req, res) {
         sessionData.preservedTenantUserId ? `with preserved admin context for tenant_user ${sessionData.preservedTenantUserId}` : '(no admin context)');
     }
 
-    // Finishing setup asks for the application home rather than the role's page.
-    const landingPage = req.query.landing === 'Dashboard'
-      ? 'Dashboard'
+    // Setup and the admin checklist ask for a page. Plain page paths only, so
+    // the redirect can never leave this site.
+    const requested = String(req.query.landing || '');
+    const landingPage = /^[A-Za-z][A-Za-z0-9-]*(\/[A-Za-z0-9-]+)*$/.test(requested)
+      ? requested
       : member.role?.default_landing_page || 'Dashboard';
     
     console.log(`[Portal SSO] Successfully logged in member ${member.id} from SSO token`);

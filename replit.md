@@ -1,3 +1,5 @@
+- **Admin home (`/admin/dashboard`):** iConnect light theme (`ICONNECT_BRAND`), grouped compact cards; individual `/admin/*` pages still use the old navy style. There is no `/admin/billing` route (billing is in Plan & usage). Portal pages must be opened with `openWorkspace({ landing })`, since on iconn.app they fall to the sales page.
+
 - **Signup stays on its environment:** verification emails, portal redirects and the Admin Dashboard link take `dev.iconn.app` (and other test copies) from the request via `shared/platformHost.js`, not `APP_URL`/`APP_DOMAIN`. Cron emails (trial reminders) and password resets are not covered.
 
 - **Duplicate session cookies:** a browser can send a host-only `iconnect.sid` beside the `.iconn.app` one; `getSession` uses the first live one and logout clears both. Always pass `{ req }` to `createSession`, or the cookie is host-only.
