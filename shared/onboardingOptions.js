@@ -9,15 +9,15 @@ export const MAX_PRIORITIES = 3;
 const priority = (group, code, feature, label, link, table, match) => ({ group, code, feature, label, link, table, match });
 
 export const ONBOARDING_PRIORITIES = [
-  priority('Membership', 'membership', 'membership', 'Set up membership joining and renewals', '/MembershipTierManagement', 'membership_tier_config'),
+  priority('Membership', 'membership', 'membership', 'Set up joining and renewals', '/MembershipTierManagement', 'membership_tier_config'),
   priority('Membership', 'directory', 'directories', 'Publish a member directory', '/MemberDirectorySettings'),
   priority('Website and content', 'website', 'website-builder', 'Build your website', '/IEditPageManagement', 'i_edit_page'),
   priority('Website and content', 'content', 'news-resources-blogs', 'Publish news and resources', '/ResourceManagement', 'resource', { is_sample: false }),
   priority('Website and content', 'forms', 'forms', 'Collect information with forms', '/FormManagement', 'form'),
-  priority('Events', 'events', 'standard-events', 'Run an event', '/CreateEvent', 'event', { is_sample: false }),
-  priority('Events', 'conferences', 'enhanced-events', 'Run a conference or training programme', '/CreateComplexEvent', 'event', { is_complex: true }),
-  priority('Events', 'check-in', 'check-in-badge-printing', 'Check in attendees and print badges', '/EventCheckInDashboard'),
-  priority('Events', 'conference-app', 'conference-app', 'Use the mobile conference app', '/EventAnnouncements'),
+  priority('Events and conferences', 'events', 'standard-events', 'Run an event', '/CreateEvent', 'event', { is_sample: false }),
+  priority('Events and conferences', 'conferences', 'enhanced-events', 'Run a conference or training programme', '/CreateComplexEvent', 'event', { is_complex: true }),
+  priority('Events and conferences', 'check-in', 'check-in-badge-printing', 'Check in attendees and print badges', '/EventCheckInDashboard'),
+  priority('Events and conferences', 'conference-app', 'conference-app', 'Use the mobile conference app', '/EventAnnouncements'),
   priority('Community', 'email', 'email-campaigns', 'Email your members', '/CommunicationsManagement', 'email_campaign'),
   priority('Community', 'groups', 'member-groups', 'Start member groups and forums', '/MemberGroupManagement', 'member_group'),
   priority('Community', 'jobs', 'job-boards', 'Open a job or volunteer board', '/JobPostingManagement', 'job_posting'),

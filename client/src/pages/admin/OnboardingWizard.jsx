@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { Card, CardContent, CardHeader, CardTitle, CardDescription, CardFooter } from "@/components/ui/card";
+import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
+import PriorityStep from "@/components/onboarding/PriorityStep";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -9,8 +10,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Loader2, CheckCircle2, ArrowLeft, ArrowRight } from "lucide-react";
-import { MAX_PRIORITIES, ONBOARDING_INTEGRATIONS, ONBOARDING_PRIORITIES, filterOnboarding, isOffered, offeredPriorities } from "@shared/onboardingOptions.js";
-import { featureName } from "@shared/packageAccess.js";
+import { ONBOARDING_INTEGRATIONS, filterOnboarding, isOffered, offeredPriorities } from "@shared/onboardingOptions.js";
 
 const PERSONAS = [
   { code: "gym", label: "Gym / fitness club" },
@@ -30,6 +30,10 @@ const INTENT_OPTIONS = [
 ];
 
 const ALL_STEPS = ["Persona", "Priorities", "Integrations", "Branding", "Custom domain"];
+const STEP_NAMES = ["Your organisation", "Your priorities", "Connections", "Branding", "Custom domain"];
+
+// iConnect colours for this screen only (#5C0085), not the new organisation's.
+const BRAND = { "--primary": "282 100% 26%", "--primary-foreground": "0 0% 100%", "--ring": "282 100% 26%" };
 
 export default function OnboardingWizard() {
   const navigate = useNavigate();
@@ -90,12 +94,6 @@ export default function OnboardingWizard() {
     }
   };
 
-  const offered = ONBOARDING_PRIORITIES.filter(p => isOffered(access, p.feature));
-  const chosen = offeredPriorities(data.priorities, access).map(p => p.code);
-  const groups = [...new Set(offered.map(p => p.group))];
-  const alsoIncluded = (access?.features || [])
-    .filter(key => key !== "foundation" && !offered.some(p => p.feature === key))
-    .map(featureName);
   const integrations = ONBOARDING_INTEGRATIONS.filter(i => isOffered(access, i.feature));
   // The domain step is last, so leaving it out keeps the other step numbers.
   const steps = access && !access.customDomain ? ALL_STEPS.slice(0, -1) : ALL_STEPS;
@@ -103,7 +101,6 @@ export default function OnboardingWizard() {
   const handleNext = async () => {
     setError("");
     if (step === 0 && !data.persona) { setError("Please pick the option that best fits your group."); return; }
-    if (step === 1 && !chosen.length) { setError("Please pick at least one thing to try first."); return; }
     await persistPartial(filterOnboarding(data, access));
     setStep(s => Math.min(steps.length - 1, s + 1));
   };
@@ -144,47 +141,29 @@ export default function OnboardingWizard() {
     integration_intent: { ...d.integration_intent, [type]: intent },
   }));
 
-  const togglePriority = (code) => setData(d => {
-    const current = offeredPriorities(d.priorities, access).map(p => p.code);
-    if (current.includes(code)) return { ...d, priorities: current.filter(c => c !== code) };
-    return current.length < MAX_PRIORITIES ? { ...d, priorities: [...current, code] } : d;
-  });
-
-  return (
-    <div className="min-h-screen bg-background py-8 px-4">
-      <div className="max-w-2xl mx-auto">
-        <div className="mb-6 flex items-center justify-between gap-4">
-          <div>
-            <h1 className="text-2xl font-semibold">Welcome{tenant?.name ? `, ${tenant.name}` : ""}</h1>
-            <p className="text-sm text-muted-foreground">Let's get your workspace set up — it'll take a couple of minutes.</p>
-          </div>
-          <div className="text-sm text-muted-foreground" data-testid="text-wizard-progress">
-            Step {step + 1} of {steps.length}
-          </div>
-        </div>
-
+  const trialEnds = access?.trialEndsAt
+    ? new Date(access.trialEndsAt).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" })
+    : null;
+  const chosenCount = offeredPriorities(data.priorities, access).length;
+  const errorAlert = error && (
+    <Alert variant="destructive">
+      <AlertDescription data-testid="text-wizard-error">{error}</AlertDescription>
+    </Alert>
+  );
+  const stepBody = (
+      <div className="mx-auto w-full max-w-2xl">
+        <h1 className="mb-4 text-2xl font-bold">Welcome{tenant?.name ? `, ${tenant.name}` : ""}</h1>
         <Card>
           <CardHeader>
-            <CardTitle data-testid="text-step-title">
-              {step !== 1 ? steps[step]
-                : access?.trialEndsAt ? `Your ${access.planName} trial: what do you want to try first?`
-                : "What do you want to try first?"}
-            </CardTitle>
+            <CardTitle data-testid="text-step-title">{STEP_NAMES[step]}</CardTitle>
             <CardDescription>
               {step === 0 && "Which best describes your organisation? This shapes the sample content we'll set up for you."}
-              {step === 1 && `Pick up to ${MAX_PRIORITIES}. They go to the top of your Getting started list; everything else in your level stays available.`}
               {step === 2 && "Tell us which third-party tools you plan to connect. We'll guide you through them after."}
               {step === 3 && "Add your colour and (optionally) a logo and tagline. You can refine these any time."}
               {step === 4 && "Will you want a custom domain (like members.your-domain.com) for your portal?"}
             </CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">
-            {error && (
-              <Alert variant="destructive">
-                <AlertDescription>{error}</AlertDescription>
-              </Alert>
-            )}
-
             {step === 0 && (
               <RadioGroup value={data.persona} onValueChange={v => setData(d => ({ ...d, persona: v }))}>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
@@ -200,53 +179,6 @@ export default function OnboardingWizard() {
                   ))}
                 </div>
               </RadioGroup>
-            )}
-
-            {step === 1 && (
-              <div className="space-y-4">
-                {access?.trialEndsAt && (
-                  <p className="text-sm text-muted-foreground" data-testid="text-trial-ends">
-                    Your trial ends on {new Date(access.trialEndsAt).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" })}.
-                  </p>
-                )}
-                {groups.map(group => (
-                  <div key={group} className="space-y-2">
-                    <div className="text-sm font-medium">{group}</div>
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                      {offered.filter(p => p.group === group).map(p => {
-                        const checked = chosen.includes(p.code);
-                        const full = !checked && chosen.length >= MAX_PRIORITIES;
-                        return (
-                          <Label
-                            key={p.code}
-                            htmlFor={`priority-${p.code}`}
-                            className={`flex items-center gap-2 rounded-md border p-3 ${full ? "opacity-50" : "hover-elevate cursor-pointer"}`}
-                          >
-                            <Checkbox
-                              id={`priority-${p.code}`}
-                              checked={checked}
-                              disabled={full}
-                              onCheckedChange={() => togglePriority(p.code)}
-                              data-testid={`checkbox-priority-${p.code}`}
-                            />
-                            <span>{p.label}</span>
-                          </Label>
-                        );
-                      })}
-                    </div>
-                  </div>
-                ))}
-                {alsoIncluded.length > 0 && (
-                  <p className="text-sm text-muted-foreground" data-testid="text-also-included">
-                    Also included: {alsoIncluded.join(", ")}.
-                  </p>
-                )}
-                {access?.nextLevel && (
-                  <p className="text-sm text-muted-foreground" data-testid="text-next-level">
-                    {access.nextLevel.name} adds {access.nextLevel.adds.join(", ")}. See Plan &amp; usage.
-                  </p>
-                )}
-              </div>
             )}
 
             {step === 2 && (
@@ -355,27 +287,77 @@ export default function OnboardingWizard() {
               </div>
             )}
           </CardContent>
-          <CardFooter className="flex justify-between gap-2">
-            <Button
-              variant="outline"
-              onClick={handleBack}
-              disabled={step === 0 || submitting}
-              data-testid="button-wizard-back"
-            >
-              <ArrowLeft className="w-4 h-4 mr-1" /> Back
-            </Button>
+        </Card>
+      </div>
+  );
+
+  return (
+    <div className="flex min-h-screen flex-col bg-muted/40 text-foreground" style={BRAND}>
+      <header className="border-b bg-background">
+        <div className="mx-auto grid w-full max-w-7xl grid-cols-2 items-center gap-3 px-4 py-3 md:grid-cols-3">
+          <div className="flex items-center gap-2">
+            <img src="/favicon-192.png" alt="" className="h-8 w-8 rounded-md" />
+            <span className="text-xl font-bold">iConnect</span>
+          </div>
+          <div className="order-last col-span-2 md:order-none md:col-span-1 md:text-center">
+            <p className="text-xs font-semibold" data-testid="text-wizard-progress">
+              Step {step + 1} of {steps.length} &middot; {STEP_NAMES[step]}
+            </p>
+            <div className="mt-2 flex justify-center gap-1" aria-hidden="true">
+              {steps.map((name, index) => (
+                <span key={name} className={`h-1 flex-1 rounded-full md:w-6 md:flex-none ${index <= step ? "bg-primary" : "bg-border"}`} />
+              ))}
+            </div>
+          </div>
+          <div className="text-right text-xs">
+            {trialEnds && (
+              <p data-testid="text-trial-ends">
+                <span className="font-semibold">{access.planName} trial</span>
+                <span className="block text-muted-foreground sm:inline sm:border-l sm:ml-2 sm:pl-2">Ends {trialEnds}</span>
+              </p>
+            )}
+          </div>
+        </div>
+      </header>
+
+      <main className="mx-auto w-full max-w-7xl flex-1 space-y-4 px-4 py-6">
+        {errorAlert}
+        {step === 1
+          ? <PriorityStep access={access} value={data.priorities} onChange={(priorities) => setData(d => ({ ...d, priorities }))} />
+          : stepBody}
+      </main>
+
+      {/* Above the empty toast area (z-100), which otherwise swallows clicks on Continue. */}
+      <footer className="sticky bottom-0 z-[101] border-t bg-background">
+        <div className="mx-auto flex w-full max-w-7xl items-center justify-between gap-3 px-4 py-3">
+          <Button
+            variant="outline"
+            size="lg"
+            onClick={handleBack}
+            disabled={step === 0 || submitting}
+            data-testid="button-wizard-back"
+          >
+            <ArrowLeft className="w-4 h-4 mr-1" /> Back
+          </Button>
+          <div className="flex items-center gap-4">
+            {step === 1 && (
+              <>
+                <span className="text-xs font-semibold lg:hidden">{chosenCount} of 3 chosen</span>
+                <span className="hidden text-sm text-muted-foreground lg:inline">You can explore everything else later.</span>
+              </>
+            )}
             {step < steps.length - 1 ? (
-              <Button onClick={handleNext} disabled={saving || submitting} data-testid="button-wizard-next">
-                Next <ArrowRight className="w-4 h-4 ml-1" />
+              <Button size="lg" onClick={handleNext} disabled={saving || submitting} data-testid="button-wizard-next">
+                Continue <ArrowRight className="w-4 h-4 ml-2" />
               </Button>
             ) : (
-              <Button onClick={handleFinish} disabled={submitting} data-testid="button-wizard-finish">
+              <Button size="lg" onClick={handleFinish} disabled={submitting} data-testid="button-wizard-finish">
                 {submitting ? (<><Loader2 className="w-4 h-4 mr-2 animate-spin" />Finishing…</>) : (<><CheckCircle2 className="w-4 h-4 mr-2" />Finish setup</>)}
               </Button>
             )}
-          </CardFooter>
-        </Card>
-      </div>
+          </div>
+        </div>
+      </footer>
     </div>
   );
 }
