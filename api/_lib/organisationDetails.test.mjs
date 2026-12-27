@@ -36,3 +36,32 @@ test('documents label the numbers and completeness needs a name and address', ()
   assert.equal(hasDetails(details), true);
   assert.equal(hasDetails({ registeredName: 'Org Ltd' }), false);
 });
+
+test('address search is for administrators, UK postcodes only, limited and never leaks failures', async () => {
+  const calls = [];
+  const make = (overrides = {}) => createOrganisationDetailsHandler({
+    db: { from: () => ({ select: () => ({ eq: () => ({ single: async () => ({ data: { name: 'Org' }, error: null }) }) }) }) },
+    getContext: async () => ({ tenantId: 't1', isAuthenticated: true }), isAdmin: async () => true,
+    apiKey: () => 'secret-key', lookup: async (postcode) => { calls.push(postcode); return [{ line_1: '1 High St' }]; },
+    ...overrides,
+  });
+  const post = async (handler, postcode = 'sw1a1aa') => {
+    const res = { status(code) { this.code = code; return this; }, json(value) { this.body = value; return this; } };
+    await handler({ method: 'POST', body: { postcode } }, res);
+    return res;
+  };
+
+  const handler = make();
+  assert.deepEqual((await post(handler)).body, { addresses: [{ line_1: '1 High St' }] });
+  assert.deepEqual(calls, ['SW1A 1AA']);
+  assert.equal((await post(handler, 'not a postcode')).code, 400);
+  assert.equal((await post(make({ isAdmin: async () => false }))).code, 403);
+  assert.equal((await post(make({ apiKey: () => '' }))).code, 503);
+  for (let i = 0; i < 9; i += 1) await post(handler);
+  assert.equal((await post(handler)).code, 429);
+  assert.equal(calls.length, 10);
+
+  const failed = await post(make({ lookup: async () => { throw new Error('secret-key refused'); } }));
+  assert.equal(failed.code, 502);
+  assert.doesNotMatch(failed.body.error, /secret-key/);
+});

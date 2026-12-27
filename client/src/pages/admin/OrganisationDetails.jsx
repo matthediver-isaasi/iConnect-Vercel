@@ -8,6 +8,7 @@ import { Label } from "@/components/ui/label";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Loader2 } from "lucide-react";
 import { COUNTRIES } from "@shared/countries.js";
+import UkAddressSearch from "@/components/admin/UkAddressSearch";
 
 const ENDPOINT = "/api/admin/organisation-details";
 
@@ -25,7 +26,7 @@ export default function OrganisationDetails() {
         if (response.status === 401 || response.status === 403) { navigate("/admin/login"); return; }
         const json = await response.json();
         if (!response.ok) setLoadError(json.error || "Could not load your details.");
-        else setDetails(json.details);
+        else setDetails({ ...json.details, country: json.details.country || "GB" });
       } catch {
         setLoadError("Could not load your details.");
       }
@@ -79,23 +80,29 @@ export default function OrganisationDetails() {
             <Card>
               <CardContent className="space-y-4 pt-6">
                 {field("registeredName", "Registered name", "organization")}
+                <div className="space-y-1.5">
+                  <Label htmlFor="country">Country</Label>
+                  <select id="country" value={details.country || ""} data-testid="select-country"
+                    onChange={(e) => { setMessage(null); setDetails((d) => ({ ...d, country: e.target.value })); }}
+                    className="flex h-9 w-full rounded-md border border-input bg-background px-3 text-sm">
+                    <option value="">Choose a country</option>
+                    {COUNTRIES.map((country) => <option key={country.code} value={country.code}>{country.name}</option>)}
+                  </select>
+                </div>
+                {details.country === "GB" && (
+                  <UkAddressSearch endpoint={ENDPOINT} onSelect={(address) => {
+                    setMessage(null);
+                    setDetails((d) => ({ ...d, ...address }));
+                  }} />
+                )}
                 {field("addressLine1", "Billing address", "address-line1")}
                 {field("addressLine2", "Address line 2 (optional)", "address-line2")}
                 <div className="grid gap-4 sm:grid-cols-2">
                   {field("city", "Town or city", "address-level2")}
                   {field("region", "County or state (optional)", "address-level1")}
                   {field("postcode", "Postcode", "postal-code")}
-                  <div className="space-y-1.5">
-                    <Label htmlFor="country">Country</Label>
-                    <select id="country" value={details.country || ""} data-testid="select-country"
-                      onChange={(e) => { setMessage(null); setDetails((d) => ({ ...d, country: e.target.value })); }}
-                      className="flex h-9 w-full rounded-md border border-input bg-background px-3 text-sm">
-                      <option value="">Choose a country</option>
-                      {COUNTRIES.map((country) => <option key={country.code} value={country.code}>{country.name}</option>)}
-                    </select>
-                  </div>
                   {field("companyNumber", "Company or charity number (optional)")}
-                  {field("vatNumber", "VAT/tax number (optional)")}
+                  {field("vatNumber", "VAT number (optional)")}
                 </div>
               </CardContent>
             </Card>

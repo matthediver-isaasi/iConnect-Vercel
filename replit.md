@@ -22,7 +22,7 @@
 
 - **Sales page (iconn.app front page):** `client/src/pages/admin/SaasLanding.jsx` with `client/src/components/landing/`; wording in `shared/salesSite.js` (also sent to search engines by `api/_lib/salesPrerender.js`); prices, allowances, trial terms and features come from `/api/public/package-levels`. Product pictures are illustrative HTML pending real screenshots. No unconfirmed app, testimonial or policy claims; there are no Terms or Privacy pages yet. Preview it at `/saas` in the workspace preview or on dev.iconn.app.
 
-- **Organisation details:** `/admin/organisation-details` saves legal name, address, company and VAT numbers in `tenant.settings.business_details` (`shared/organisationDetails.js`); sales quote PDFs print them, plan checkout uses name and address for a new Stripe customer, and the Getting started list asks for them. No database change.
+- **Organisation details:** `/admin/organisation-details` saves legal name, address, company and VAT numbers in `tenant.settings.business_details` (`shared/organisationDetails.js`); sales quote PDFs print them, plan checkout uses name and address for a new Stripe customer, and the Getting started list asks for them. No database change. Country defaults to United Kingdom, where administrators can search by postcode (POST on the same endpoint, platform `IDEAL_POSTCODES_API_KEY`, no tenant integration needed; the key is not set in the workspace).
 
 - **Self-serve signup page:** `/signup` shows the form, a trial panel and an expandable plan comparison (`client/src/components/signup/`); prices, allowances and trial limits come from `/api/public/package-levels`, and no plan is chosen there. Reserved workspace addresses are in `shared/reservedSlugs.js`.
 
