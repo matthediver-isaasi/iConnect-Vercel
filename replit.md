@@ -1,3 +1,5 @@
+- **Duplicate session cookies:** a browser can send a host-only `iconnect.sid` beside the `.iconn.app` one; `getSession` uses the first live one and logout clears both. Always pass `{ req }` to `createSession`, or the cookie is host-only.
+
 - **Admin login and signup passwords:** signup stores the password per organisation (`tenant_membership_credentials`), so `/api/auth/tenant-identity-login` without a tenant also tries those, granting only the matching organisations. `APP_URL` is `https://dev.iconn.app` while new portals are `<slug>.iconn.app`, which the production branch serves: until it is released, a test signup finishes on older live code.
 
 - **Launch Partnership on the sales page:** shown (section, nav link, card blocks, details, FAQs; `client/src/components/landing/Partnership.jsx`, wording in `shared/salesSite.js`) only when the public feed has a published package; otherwise the page keeps the three-step section. The workshop button is an email to `ENQUIRY_EMAIL` until the enquiry form is specified. Signup and in-app touchpoints are not built.

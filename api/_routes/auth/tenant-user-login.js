@@ -97,7 +97,7 @@ export default async function handler(req, res) {
       tenantUserEmail: tenantUser.email,
       tenantId: tenantUser.tenant_id,
       userType: 'tenant_user'
-    });
+    }, { req });
 
     console.log('[Tenant Auth] Success for:', email);
     

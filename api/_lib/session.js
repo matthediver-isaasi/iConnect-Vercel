@@ -146,6 +146,18 @@ export function isolateMasqueradeSession(data) {
   return memberOnly;
 }
 
+/**
+ * Every valid session id among the session cookies. A browser can hold two: a
+ * host-only one left on a single address beside the `.iconn.app` one. It sends
+ * both, oldest first, so reading only the first lets a dead cookie hide a live one.
+ */
+export function getCookieSessionIds(req) {
+  const values = String(req?.headers?.cookie || '').split(';')
+    .map((part) => parse(part)[SESSION_COOKIE_NAME])
+    .filter(Boolean);
+  return [...new Set(values.map(unsignSessionId).filter(Boolean))];
+}
+
 export async function getSession(req) {
   return boundedSessionLookup(() => readSession(req), 5000, 'session_lookup');
 }
@@ -156,31 +168,30 @@ async function readSession(req) {
     throw sessionUnavailable();
   }
   
-  const cookies = parse(req.headers.cookie || '');
-  const signedSessionId = cookies[SESSION_COOKIE_NAME];
+  const hasCookie = Boolean(parse(req.headers.cookie || '')[SESSION_COOKIE_NAME]);
   
   // The web cookie path is the unchanged default and is resolved first. Only
   // when no cookie session id can be derived do we fall back to an opaque
   // bearer token. This keeps behaviour byte-for-byte identical for any request
   // that does not carry a bearer token.
-  let sessionId = null;
+  let sessionIds = [];
   let viaBearer = false;
   
-  if (signedSessionId) {
-    sessionId = unsignSessionId(signedSessionId);
-    if (!sessionId) {
+  if (hasCookie) {
+    sessionIds = getCookieSessionIds(req);
+    if (!sessionIds.length) {
       console.log('[Session] Invalid session signature');
       return null;
     }
   } else {
     const bearer = getBearerToken(req);
     if (bearer) {
-      sessionId = bearer;
+      sessionIds = [bearer];
       viaBearer = true;
     }
   }
   
-  if (!sessionId) {
+  if (!sessionIds.length) {
     console.log('[Session] getSession: No session cookie or bearer token found');
     return null;
   }
@@ -188,26 +199,34 @@ async function readSession(req) {
   console.log('[Session] getSession: Looking up session', viaBearer ? '(bearer)' : '(cookie)');
   
   try {
-    const { data, error } = await supabase
-      .from('session')
-      .select('sess, expire')
-      .eq('sid', sessionId)
-      .maybeSingle();
-    
-    if (error) {
-      console.log('[Session] getSession: Database error:', error.message);
-      throw sessionUnavailable(error);
+    let sessionId = null;
+    let data = null;
+    for (const candidate of sessionIds) {
+      const { data: row, error } = await supabase
+        .from('session')
+        .select('sess, expire')
+        .eq('sid', candidate)
+        .maybeSingle();
+      
+      if (error) {
+        console.log('[Session] getSession: Database error:', error.message);
+        throw sessionUnavailable(error);
+      }
+      if (!row) continue;
+      
+      // Check if session expired
+      if (new Date(row.expire) < new Date()) {
+        console.log('[Session] getSession: Session expired');
+        await supabase.from('session').delete().eq('sid', candidate);
+        continue;
+      }
+      sessionId = candidate;
+      data = row;
+      break;
     }
     
     if (!data) {
       console.log('[Session] getSession: Session not found in database');
-      return null;
-    }
-    
-    // Check if session expired
-    if (new Date(data.expire) < new Date()) {
-      console.log('[Session] getSession: Session expired');
-      await supabase.from('session').delete().eq('sid', sessionId);
       return null;
     }
     
@@ -631,13 +650,8 @@ export async function updateSession(sessionId, sessionData) {
 export async function destroySession(req, res, options = {}) {
   if (!supabase) return;
   
-  const cookies = parse(req.headers.cookie || '');
-  const signedSessionId = cookies[SESSION_COOKIE_NAME];
-  
-  // Unsign the session ID
-  const sessionId = unsignSessionId(signedSessionId);
-  
-  if (sessionId) {
+  // All of them, or signing out could leave another one signed in.
+  for (const sessionId of getCookieSessionIds(req)) {
     try {
       await supabase.from('session').delete().eq('sid', sessionId);
     } catch (err) {
@@ -666,7 +680,9 @@ export async function destroySession(req, res, options = {}) {
   
   const cookie = serialize(SESSION_COOKIE_NAME, '', cookieOptions);
   
-  res.setHeader('Set-Cookie', cookie);
+  // Also clear any host-only cookie, which the domain one does not replace.
+  const { domain: _domain, ...hostOnly } = cookieOptions;
+  res.setHeader('Set-Cookie', domain ? [cookie, serialize(SESSION_COOKIE_NAME, '', hostOnly)] : cookie);
 }
 
 /**
