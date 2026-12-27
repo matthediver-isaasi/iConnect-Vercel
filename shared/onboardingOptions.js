@@ -49,7 +49,6 @@ export const ONBOARDING_PRIORITIES = [
   extra('Events and conferences', 'speakers-sponsors', 'speakers-sponsors', 'Manage speakers and sponsors', '/SpeakerManagement', 'speaker'),
   extra('Community', 'surveys', 'surveys', 'Survey your members', '/SurveyReports'),
   extra('Website and content', 'publications', 'publications', 'Work with guest writers', '/ExternalWriters', 'guest_writer'),
-  extra('Website and content', 'ai-tools', 'ai-tools', 'Use AI design and reporting tools', '/AIReports'),
   extra('Operations', 'meetings', 'meeting-booking', 'Offer meeting bookings', '/booking-agents'),
   extra('Operations', 'due-diligence', 'due-diligence', 'Run due diligence reviews', '/DueDiligenceDashboard'),
   extra('Operations', 'custom-records', 'advanced-crm', 'Build custom records and reports', '/CustomObjectsAdmin', 'custom_object_definition'),
