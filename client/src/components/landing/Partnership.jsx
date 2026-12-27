@@ -1,0 +1,138 @@
+import { ArrowRight, Check, X } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { money } from "@/components/packages/LevelCards";
+import { trackSalesEvent } from "@/lib/salesEvents";
+import { annualOnly, deliveryText, durationText, ENQUIRY_EMAIL, SELF_SERVICE, workshopLength } from "@shared/salesSite.js";
+import { TrialCta } from "./shared";
+
+const Tick = ({ children, className = "text-primary" }) => (
+  <li className="flex items-start gap-2"><Check aria-hidden="true" className={`mt-0.5 h-4 w-4 shrink-0 ${className}`} />{children}</li>
+);
+
+// An email, not a booking: nothing is stored or committed by asking.
+function enquiryLink(partnership) {
+  const subject = encodeURIComponent("Discovery workshop enquiry");
+  const body = encodeURIComponent(`Hello,\n\nWe would like to ask about a discovery workshop for the ${partnership.name}.\n\nOrganisation:\nYour name:\nPhone (optional):\nWhat we are looking to do:\n`);
+  return `mailto:${ENQUIRY_EMAIL}?subject=${subject}&body=${body}`;
+}
+
+export function WorkshopCta({ partnership, placement, className = "" }) {
+  return (
+    <Button asChild size="lg" variant="outline" className={`bg-white text-primary ${className}`}>
+      <a href={enquiryLink(partnership)} data-testid={`link-workshop-${placement}`} onClick={() => trackSalesEvent("workshop_enquiry_click", { placement })}>
+        Request a discovery workshop
+      </a>
+    </Button>
+  );
+}
+
+/** "Get started your way": on your own, or with our team. */
+export default function GetStarted({ partnership, trial, onExplore }) {
+  return (
+    <section id="launch-partnership" tabIndex={-1} className="scroll-mt-16 py-16 outline-none" aria-labelledby="start-title">
+      <div className="mx-auto max-w-6xl px-4">
+        <h2 id="start-title" className="text-3xl font-bold tracking-tight md:text-4xl">Get started your way.</h2>
+        <p className="mt-2 text-slate-600">A workspace built around your organisation. Set it up independently, or bring our experienced team into your project.</p>
+        <div className="mt-8 grid gap-4 md:grid-cols-2">
+          <article className="flex flex-col rounded-xl border p-6">
+            <p className="text-sm font-bold text-primary">Self-service</p>
+            <h3 className="mt-1 text-2xl font-bold">Launch independently.</h3>
+            <p className="mt-3 text-slate-600">Explore iConnect with a personalised trial and build your workspace at your own pace.</p>
+            <ul className="mt-4 flex-1 space-y-2 text-sm">{SELF_SERVICE.map((item) => <Tick key={item}>{item}</Tick>)}</ul>
+            <div className="mt-6">
+              <TrialCta placement="self-service" variant="outline" />
+              {trial && <p className="mt-2 text-xs text-slate-500">{trial.days} days of {trial.plan} · No payment details required</p>}
+            </div>
+          </article>
+          <article className="flex flex-col rounded-xl bg-[#2b1a33] p-6 text-white" data-testid="card-partnership">
+            <p className="text-sm font-bold text-pink-300">{partnership.name}</p>
+            <h3 className="mt-1 text-2xl font-bold">Your project. Our team.</h3>
+            <p className="mt-3 text-white/80">{partnership.shortDescription}</p>
+            <ul className="mt-4 flex-1 space-y-2 text-sm">
+              {[...partnership.includedServices, durationText(partnership.packages)].map((item) => <Tick key={item} className="text-pink-300">{item}</Tick>)}
+            </ul>
+            <div className="mt-6">
+              <Button type="button" size="lg" onClick={onExplore} data-testid="button-explore-packages">
+                Explore Launch packages <ArrowRight className="ml-2 h-4 w-4" />
+              </Button>
+              {annualOnly(partnership) && <p className="mt-2 text-xs text-white/70">Available with annual subscriptions</p>}
+            </div>
+          </article>
+        </div>
+        <div className="mt-4 flex flex-wrap items-center justify-between gap-4 rounded-xl border border-primary/20 bg-primary/5 p-6">
+          <div className="max-w-2xl">
+            <p className="text-sm font-bold text-primary">Complimentary for eligible trial customers</p>
+            <h3 className="mt-1 text-xl font-bold">Let’s plan your launch together.</h3>
+            <p className="mt-2 text-sm text-slate-600">
+              Request a {partnership.workshop.name.toLowerCase()} to explore your requirements, migration and project plan, {deliveryText(partnership)}.
+              An enquiry is not a booking and commits you to nothing.
+            </p>
+          </div>
+          <WorkshopCta partnership={partnership} placement="section" />
+        </div>
+      </div>
+    </section>
+  );
+}
+
+const fee = (pkg) => `${pkg.pricePresentation === "from" ? "From " : ""}${money(pkg.feeMinor, pkg.currency)}`;
+
+/** The managed implementation shown at the foot of a plan card. */
+export function CardPackage({ pkg, open, onToggle }) {
+  return (
+    <div className="-mx-5 -mb-5 mt-4 rounded-b-xl border-t border-primary/20 bg-primary/5 p-5" data-testid={`card-package-${pkg.planCode}`}>
+      <p className="text-xs font-semibold text-slate-500">Optional managed implementation</p>
+      <p className="font-bold text-primary">{pkg.name} · {pkg.durationDays} {pkg.durationType === "working" ? "working " : ""}days</p>
+      <p className="mt-1">
+        {pkg.pricePresentation === "from" && <span className="mr-2 text-sm text-slate-500">From</span>}
+        <span className="text-2xl font-bold">{money(pkg.feeMinor, pkg.currency)}</span>
+        <span className="text-sm text-slate-500"> + VAT</span>
+      </p>
+      <p className="mt-1 text-xs text-slate-500">One-off project fee. Complimentary {workshopLength(pkg.workshop.durationDays)} workshop and staged payments.</p>
+      <button type="button" className="mt-2 min-h-9 text-left text-sm font-semibold text-primary underline-offset-2 hover:underline"
+        aria-expanded={open} aria-controls="package-details" onClick={onToggle} data-testid={`button-package-details-${pkg.planCode}`}>
+        {open ? "Hide" : "View"} Launch Partnership details
+      </button>
+    </div>
+  );
+}
+
+export function PackageDetails({ partnership, pkg, onClose }) {
+  return (
+    <div className="mt-4 rounded-xl border border-primary/30 p-5 md:p-6" data-testid="panel-package-details">
+      <div className="flex items-start justify-between gap-3">
+        <div>
+          <h3 id="package-details-title" tabIndex={-1} className="scroll-mt-20 text-2xl font-bold outline-none">{pkg.name}</h3>
+          <p className="text-sm text-slate-600">
+            {fee(pkg)} + VAT, one-off · {pkg.durationDays} {pkg.durationType} days target implementation
+            {pkg.annualBillingEligible ? " · with an annual subscription" : ""}
+          </p>
+        </div>
+        <Button type="button" variant="outline" size="icon" aria-label="Close details" onClick={onClose}><X className="h-4 w-4" /></Button>
+      </div>
+      <p className="mt-3 whitespace-pre-line text-sm text-slate-600">{partnership.fullDescription}</p>
+      <div className="mt-5 grid gap-6 md:grid-cols-2">
+        <div>
+          <h4 className="font-bold">Included services</h4>
+          <ul className="mt-2 space-y-2 text-sm">{partnership.includedServices.map((item) => <Tick key={item}>{item}</Tick>)}</ul>
+          <h4 className="mt-5 font-bold">Complimentary {workshopLength(pkg.workshop.durationDays)} {partnership.workshop.name.toLowerCase()}</h4>
+          <p className="mt-1 whitespace-pre-line text-sm text-slate-600">{partnership.workshop.description}</p>
+          <p className="mt-1 text-sm text-slate-600">Held {deliveryText(partnership)}.</p>
+        </div>
+        <div>
+          <h4 className="font-bold">Staged payments</h4>
+          <ol className="mt-2 divide-y border-y text-sm">
+            {pkg.paymentStages.map((stage, index) => (
+              <li key={index} className="flex justify-between gap-4 py-2">
+                <span><span className="block font-semibold">{stage.name}</span><span className="text-slate-500">{stage.milestone}</span></span>
+                <span className="whitespace-nowrap text-right"><span className="block font-semibold">{money(stage.amountMinor, pkg.currency)}</span><span className="text-slate-500">{stage.percentage}%</span></span>
+              </li>
+            ))}
+          </ol>
+          <p className="mt-2 text-xs text-slate-500">Amounts exclude VAT. Project scope, timescales and payment terms are agreed before work begins.</p>
+          <WorkshopCta partnership={partnership} placement="details" className="mt-4" />
+        </div>
+      </div>
+    </div>
+  );
+}

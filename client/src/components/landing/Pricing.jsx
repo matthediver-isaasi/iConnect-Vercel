@@ -3,7 +3,8 @@ import { Check, ChevronDown, ChevronUp, Minus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { money } from "@/components/packages/LevelCards";
 import { trackSalesEvent } from "@/lib/salesEvents";
-import { EVERY_PLAN } from "@shared/salesSite.js";
+import { annualOnly, EVERY_PLAN } from "@shared/salesSite.js";
+import { CardPackage, PackageDetails } from "./Partnership";
 import { scrollToSection, TrialCta } from "./shared";
 
 const TAGLINES = { starter: "Membership essentials", growth: "Deepen member engagement", enterprise: "Your complete platform" };
@@ -80,15 +81,22 @@ function Comparison({ levels }) {
   );
 }
 
-/** Plans, prices and the full comparison. `open` is held by the page so the FAQ can open it. */
-export default function Pricing({ plans, open, onOpenChange }) {
-  const { loaded, levels, billing } = plans;
-  const [interval, setInterval] = useState("month");
+/** Plans, prices and the full comparison. `open` and `interval` are held by the page so links can set them. */
+export default function Pricing({ plans, open, onOpenChange, interval, onIntervalChange }) {
+  const { loaded, levels, billing, partnership } = plans;
+  const [details, setDetails] = useState("");
+  // Without a billing switch there is nothing to select, so packages always show.
+  const offered = (partnership?.packages || []).filter((p) => !billing || interval === "year" || !p.annualBillingEligible);
+  const shown = offered.find((p) => p.planCode === details);
   const count = levels.length ? levels[levels.length - 1].features.length : 0;
 
   useEffect(() => {
     if (open && levels.length) scrollToSection("feature-comparison-title");
   }, [open, levels.length]);
+
+  useEffect(() => {
+    if (shown) scrollToSection("package-details-title");
+  }, [shown?.planCode]);
 
   return (
     <section id="pricing" tabIndex={-1} className="scroll-mt-16 bg-white py-16 outline-none" aria-labelledby="pricing-title">
@@ -107,7 +115,7 @@ export default function Pricing({ plans, open, onOpenChange }) {
               {[["month", "Monthly"], ["year", billing.annualDiscount ? `Annual · Save ${billing.annualDiscount}%` : "Annual"]].map(([value, label]) => (
                 <Button key={value} type="button" size="sm" variant={interval === value ? "default" : "ghost"} aria-pressed={interval === value}
                   data-testid={`button-interval-${value}`}
-                  onClick={() => { setInterval(value); trackSalesEvent("pricing_billing_toggle", { interval: value }); }}>
+                  onClick={() => { onIntervalChange(value); trackSalesEvent("pricing_billing_toggle", { interval: value }); }}>
                   {label}
                 </Button>
               ))}
@@ -124,8 +132,9 @@ export default function Pricing({ plans, open, onOpenChange }) {
             const before = new Set(levels[index - 1]?.features.map((f) => f.key));
             const added = new Set(level.features.filter((f) => !before.has(f.key)).map((f) => f.key));
             const price = billing && level.prices?.[interval];
+            const pkg = offered.find((p) => p.planCode === level.code);
             return (
-              <article key={level.code} className="rounded-xl border p-5 shadow-sm" data-testid={`card-plan-${level.code}`}>
+              <article key={level.code} className={`flex flex-col rounded-xl border p-5 shadow-sm ${billing?.trialPlanName === level.name ? "border-primary/50" : ""}`} data-testid={`card-plan-${level.code}`}>
                 <div className="flex items-center justify-between gap-2">
                   <h3 className="text-xl font-bold">{level.name}</h3>
                   {billing?.trialPlanName === level.name && (
@@ -136,11 +145,11 @@ export default function Pricing({ plans, open, onOpenChange }) {
                 {price && (
                   <div className="mt-3" data-testid={`text-price-${level.code}`}>
                     <p>
-                      <span className="text-4xl font-bold">{money(interval === "year" ? Math.round(price / 12) : price, billing.currency)}</span>
-                      <span className="text-sm text-slate-500"> per month + VAT</span>
+                      <span className="text-4xl font-bold">{money(price, billing.currency)}</span>
+                      <span className="text-sm text-slate-500"> / {interval} + VAT</span>
                     </p>
                     <p className="min-h-5 text-xs text-slate-500">
-                      {interval === "year" ? `${money(price, billing.currency)} + VAT, billed once a year` : ""}
+                      {interval === "year" ? `Equivalent to ${money(Math.round(price / 12), billing.currency)} per month` : ""}
                     </p>
                   </div>
                 )}
@@ -156,7 +165,7 @@ export default function Pricing({ plans, open, onOpenChange }) {
                     </div>
                   ))}
                 </dl>
-                <ul className="mt-3 space-y-2 text-sm">
+                <ul className="mt-3 flex-1 space-y-2 text-sm">
                   {[
                     ...(index ? [`Everything in ${levels[index - 1].name}`] : []),
                     ...HIGHLIGHTS.filter(([key]) => added.has(key)).map(([, text]) => text),
@@ -164,11 +173,29 @@ export default function Pricing({ plans, open, onOpenChange }) {
                     <li key={text} className="flex items-start gap-2"><Check aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0 text-primary" />{text}</li>
                   ))}
                 </ul>
+                {pkg && <CardPackage pkg={pkg} open={details === level.code} onToggle={() => setDetails(details === level.code ? "" : level.code)} />}
               </article>
             );
           })}
         </div>
 
+        <div id="package-details">
+          {shown && <PackageDetails partnership={partnership} pkg={shown} onClose={() => { setDetails(""); scrollToSection("pricing"); }} />}
+        </div>
+        {partnership && billing && interval === "month" && partnership.packages.some((p) => p.annualBillingEligible) && (
+          <p className="mt-4 rounded-lg border border-primary/20 bg-primary/5 p-3 text-sm" data-testid="text-partnership-monthly">
+            Want our team to run your implementation? The {partnership.name} is available
+            {annualOnly(partnership) ? " exclusively" : ""} with annual billing.{" "}
+            <button type="button" className="font-semibold text-primary underline" onClick={() => onIntervalChange("year")} data-testid="button-show-annual">See annual pricing</button>
+          </p>
+        )}
+        {offered.length > 0 && (
+          <p className="mt-4 text-xs text-slate-500">
+            {annualOnly(partnership) && "Launch Partnership is available with annual billing only. "}
+            {offered.some((p) => p.pricePresentation === "from") && "Launch fees are indicative. "}
+            Project scope, timescales and payment terms are agreed before work begins.
+          </p>
+        )}
         <p className="mt-4 text-xs text-slate-500">Included in every plan: {EVERY_PLAN.join(", ").toLowerCase()}.</p>
         <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
           {levels.length > 0 ? (
