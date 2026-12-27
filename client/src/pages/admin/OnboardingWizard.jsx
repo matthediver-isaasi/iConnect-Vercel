@@ -115,10 +115,7 @@ export default function OnboardingWizard() {
     );
   }
 
-  const setIntent = (type, intent) => setData(d => ({
-    ...d,
-    integration_intent: { ...d.integration_intent, [type]: intent },
-  }));
+  const setIntents = (integration_intent) => setData(d => ({ ...d, integration_intent }));
 
   const trialEnds = access?.trialEndsAt
     ? new Date(access.trialEndsAt).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" })
@@ -133,7 +130,7 @@ export default function OnboardingWizard() {
   const stepBody = [
     <OrganisationStep value={data.persona} onChange={(persona) => { setError(""); setData(d => ({ ...d, persona })); }} />,
     <PriorityStep access={access} value={data.priorities} onChange={(priorities) => setData(d => ({ ...d, priorities }))} />,
-    <ConnectionsStep integrations={integrations} intent={data.integration_intent} onChange={setIntent} />,
+    <ConnectionsStep integrations={integrations} intent={data.integration_intent} onChange={setIntents} />,
     <BrandingStep branding={data.branding} name={tenant?.name} onChange={(patch) => setData(d => ({ ...d, branding: { ...d.branding, ...patch } }))} />,
     <DomainStep value={data.custom_domain} slug={tenant?.slug} onChange={(patch) => setData(d => ({ ...d, custom_domain: { ...d.custom_domain, ...patch } }))} />,
   ][step];

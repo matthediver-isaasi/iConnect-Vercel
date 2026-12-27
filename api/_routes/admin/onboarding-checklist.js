@@ -10,7 +10,7 @@
 import { supabase } from '../../_lib/database.js';
 import { getTenantContext, hasAdminAccess } from '../../_lib/tenantContext.js';
 import { getTenantAccess } from '../../_lib/packageAccess.js';
-import { offeredPriorities } from '../../../shared/onboardingOptions.js';
+import { isOffered, offeredPriorities } from '../../../shared/onboardingOptions.js';
 
 async function tableCount(tenantId, table, extraFilter) {
   let q = supabase.from(table).select('id', { count: 'exact', head: true }).eq('tenant_id', tenantId);
@@ -116,6 +116,17 @@ export default async function handler(req, res) {
     tracked: Boolean(item.table),
     done: item.table ? await tableCount(tenantId, item.table, (q) => (item.match ? q.match(item.match) : q)) > 0 : false,
   })));
+  // Direct Debit collects membership fees. The setup answer is read from
+  // onboarding_data: tenant_integration_intent does not accept this type.
+  if (isOffered(access, 'membership')) {
+    checklist.splice(checklist.findIndex((item) => item.key === 'connect_payments'), 0, {
+      key: 'connect_direct_debit',
+      label: 'Set up Direct Debit with GoCardless',
+      done: enabled.has('gocardless'),
+      intent: branding.onboarding_data?.integration_intent?.gocardless || null,
+      link: '/admin/integrations',
+    });
+  }
   // Do not list the same job twice.
   const covered = new Set(chosen.map((item) => ({ events: 'first_event', content: 'first_resource' })[item.code]));
   const items = [...priorities, ...checklist.filter((item) => !covered.has(item.key))];

@@ -55,6 +55,7 @@ export const ONBOARDING_PRIORITIES = [
 ];
 
 export const ONBOARDING_INTEGRATIONS = [
+  { code: 'gocardless', label: 'Direct Debit (GoCardless)', feature: 'membership' },
   { code: 'stripe', label: 'Stripe (payments)', feature: 'foundation' },
   { code: 'xero', label: 'Xero (accounting)', feature: 'integrations' },
   { code: 'quickbooks', label: 'QuickBooks (accounting)', feature: 'integrations' },
