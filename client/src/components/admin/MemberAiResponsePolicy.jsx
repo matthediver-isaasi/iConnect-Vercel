@@ -12,9 +12,9 @@ const LIMITS = {
   escalationInstructions: 1000, escalationName: 120, escalationUrl: 2048, escalationEmail: 254,
 };
 const CONTROL = /[\x00-\x08\x0b\x0c\x0e-\x1f\x7f-\x9f]/;
-const selectClass = "h-10 w-full rounded-md border border-slate-600 bg-slate-900/50 px-3 text-sm text-white";
-const fieldClass = "bg-slate-900/50 border-slate-600 text-white placeholder:text-slate-500";
-const outlineClass = "!border-slate-600 !bg-slate-800 !text-slate-100 hover:!bg-slate-700";
+const selectClass = "h-10 w-full rounded-md border border-input bg-background px-3 text-sm";
+const fieldClass = "";
+const outlineClass = "!border-border !bg-muted/40 !text-foreground hover:!bg-muted";
 
 export function normalizePolicy(value) {
   const source = value && typeof value === "object" && !Array.isArray(value) ? value : {};
@@ -75,40 +75,40 @@ export default function MemberAiResponsePolicy({ value, onChange, disabled }) {
   const update = (key, next) => onChange({ ...value, [key]: next });
   const updatePair = (index, key, next) => update("terminology", value.terminology.map((pair, i) => i === index ? { ...pair, [key]: next } : pair));
   return (
-    <section className="space-y-5 border-t border-slate-600 pt-6" aria-label="AI response policy">
+    <section className="space-y-5 border-t border-border pt-6" aria-label="AI response policy">
       <div>
-        <h3 className="font-semibold text-slate-100">Response policy</h3>
-        <p className="mt-1 text-sm text-slate-400">Preferences guide answers grounded in accessible published portal content; they are not guarantees and cannot change access permissions or available sources.</p>
+        <h3 className="font-semibold text-foreground">Response policy</h3>
+        <p className="mt-1 text-sm text-muted-foreground">Preferences guide answers grounded in accessible published portal content; they are not guarantees and cannot change access permissions or available sources.</p>
       </div>
       {fields.slice(0, 2).map(([key, label, placeholder, rows]) => (
         <div className="space-y-2" key={key}>
-          <Label htmlFor={`ai-policy-${key}`} className="text-slate-200">{label}</Label>
+          <Label htmlFor={`ai-policy-${key}`} className="text-foreground">{label}</Label>
           <Textarea id={`ai-policy-${key}`} value={value[key]} onChange={event => update(key, event.target.value)} rows={rows} maxLength={LIMITS[key]} disabled={disabled} placeholder={placeholder} className={fieldClass} data-testid={`input-ai-policy-${key}`} />
         </div>
       ))}
       <div className="grid gap-4 sm:grid-cols-2">
         <div className="space-y-2">
-          <Label htmlFor="ai-policy-answerLength" className="text-slate-200">Answer length</Label>
+          <Label htmlFor="ai-policy-answerLength" className="text-foreground">Answer length</Label>
           <select id="ai-policy-answerLength" value={value.answerLength} disabled={disabled} onChange={event => update("answerLength", event.target.value)} className={selectClass} data-testid="select-ai-policy-answerLength">
             <option value="concise">Concise</option><option value="balanced">Balanced</option><option value="detailed">Detailed</option>
           </select>
         </div>
         <div className="space-y-2">
-          <Label htmlFor="ai-policy-clarification" className="text-slate-200">Clarifying questions</Label>
+          <Label htmlFor="ai-policy-clarification" className="text-foreground">Clarifying questions</Label>
           <select id="ai-policy-clarification" value={value.clarification} disabled={disabled} onChange={event => update("clarification", event.target.value)} className={selectClass} data-testid="select-ai-policy-clarification">
             <option value="when_needed">When needed</option><option value="ask_first">Ask first</option><option value="answer_directly">Answer directly where possible</option>
           </select>
         </div>
       </div>
       {[["multipleApproaches", "Offer multiple approaches"], ["nextSteps", "Include next steps"]].map(([key, label]) => (
-        <div key={key} className="flex items-center justify-between gap-4 rounded-lg border border-slate-600 bg-slate-900/50 p-3">
-          <Label htmlFor={`ai-policy-${key}`} className="text-slate-200">{label}</Label>
+        <div key={key} className="flex items-center justify-between gap-4 rounded-lg border border-border bg-muted/40 p-3">
+          <Label htmlFor={`ai-policy-${key}`} className="text-foreground">{label}</Label>
           <Switch id={`ai-policy-${key}`} checked={value[key]} disabled={disabled} onCheckedChange={next => update(key, next)} />
         </div>
       ))}
       <div className="space-y-3">
-        <Label className="text-slate-200">Preferred terminology</Label>
-        <p className="text-xs text-slate-400">Up to 30 pairs. Both fields are required for each pair.</p>
+        <Label className="text-foreground">Preferred terminology</Label>
+        <p className="text-xs text-muted-foreground">Up to 30 pairs. Both fields are required for each pair.</p>
         {value.terminology.map((pair, index) => (
           <div className="flex flex-wrap items-center gap-2" key={index}>
             <Input aria-label={`Term ${index + 1}`} value={pair.term} maxLength={100} disabled={disabled} onChange={event => updatePair(index, "term", event.target.value)} placeholder="Term" className={`min-w-32 flex-1 ${fieldClass}`} />
@@ -120,7 +120,7 @@ export default function MemberAiResponsePolicy({ value, onChange, disabled }) {
       </div>
       {fields.slice(2).map(([key, label, placeholder, rows]) => (
         <div className="space-y-2" key={key}>
-          <Label htmlFor={`ai-policy-${key}`} className="text-slate-200">{label}</Label>
+          <Label htmlFor={`ai-policy-${key}`} className="text-foreground">{label}</Label>
           {rows ? <Textarea id={`ai-policy-${key}`} value={value[key]} onChange={event => update(key, event.target.value)} rows={rows} maxLength={LIMITS[key]} disabled={disabled} placeholder={placeholder} className={fieldClass} data-testid={`input-ai-policy-${key}`} /> :
             <Input id={`ai-policy-${key}`} value={value[key]} onChange={event => update(key, event.target.value)} maxLength={LIMITS[key]} disabled={disabled} placeholder={placeholder} className={fieldClass} data-testid={`input-ai-policy-${key}`} />}
         </div>

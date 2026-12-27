@@ -19,7 +19,7 @@ const HEX_COLOR = /^#[0-9a-fA-F]{6}$/;
 const MAX_DESCRIPTION_LENGTH = 500;
 const DEFAULT_DESCRIPTION = "Your AI guide to everything in the member portal.";
 const validDescription = value => value.length <= MAX_DESCRIPTION_LENGTH && !/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/.test(value);
-const outlineButtonClass = "!border-slate-600 !bg-slate-800 !text-slate-100 hover:!border-slate-500 hover:!bg-slate-700 hover:!text-white disabled:!border-slate-700 disabled:!bg-slate-800 disabled:!text-slate-400";
+const outlineButtonClass = "";
 
 function normalizeOverrides(value) {
   return {
@@ -107,14 +107,14 @@ export function MemberAiSourceSettings({ tenantId }) {
     }
   };
   return (
-    <section className="space-y-3 rounded-lg border border-slate-600 bg-slate-900/50 p-4" aria-labelledby="ai-knowledge-sources">
-      <h3 id="ai-knowledge-sources" className="font-medium text-slate-200">Knowledge sources</h3>
-      <p className="text-sm text-slate-400">Choose the content the assistant can use. Sources still follow each visitor's access permissions. Save these choices separately.</p>
-      {loading ? <p className="text-sm text-slate-400" role="status">Loading knowledge sources...</p> : settings && (
+    <section className="space-y-3 rounded-lg border border-border bg-muted/40 p-4" aria-labelledby="ai-knowledge-sources">
+      <h3 id="ai-knowledge-sources" className="font-medium text-foreground">Knowledge sources</h3>
+      <p className="text-sm text-muted-foreground">Choose the content the assistant can use. Sources still follow each visitor's access permissions. Save these choices separately.</p>
+      {loading ? <p className="text-sm text-muted-foreground" role="status">Loading knowledge sources...</p> : settings && (
         <>
           <div className="grid gap-3 sm:grid-cols-2">
             {MEMBER_AI_SOURCE_OPTIONS.map(([type, label]) => (
-              <label key={type} className="flex items-center gap-2 text-sm text-slate-200">
+              <label key={type} className="flex items-center gap-2 text-sm text-foreground">
                 <input type="checkbox" checked={selected.includes(type)} disabled={saving}
                   onChange={event => {
                     const checked = event.target.checked;
@@ -127,17 +127,17 @@ export function MemberAiSourceSettings({ tenantId }) {
               </label>
             ))}
           </div>
-          {!selected.length && <p className="text-sm text-rose-300" role="alert">Choose at least one knowledge source.</p>}
+          {!selected.length && <p className="text-sm text-destructive" role="alert">Choose at least one knowledge source.</p>}
           <Button type="button" variant="outline" className={outlineButtonClass}
             disabled={!dirty || !selected.length || saving} onClick={save}>
             {saving ? "Saving..." : "Save knowledge sources"}
           </Button>
         </>
       )}
-      {error && <p className="text-sm text-rose-300" role="alert">{error}</p>}
+      {error && <p className="text-sm text-destructive" role="alert">{error}</p>}
       {!loading && !settings && <Button type="button" variant="outline" className={outlineButtonClass}
         onClick={() => setReloadKey(value => value + 1)}>Retry knowledge sources</Button>}
-      {success && <p className="text-sm text-emerald-300" role="status">{success}</p>}
+      {success && <p className="text-sm text-green-700" role="status">{success}</p>}
     </section>
   );
 }
@@ -300,61 +300,61 @@ export default function MemberAiAssistantSettings({ tenantId }) {
   const dirty = draft && saved && JSON.stringify(draft) !== JSON.stringify(saved);
 
   return (
-    <Card className="bg-slate-800/50 border-slate-700" data-testid="card-member-ai-assistant">
+    <Card data-testid="card-member-ai-assistant">
       <CardHeader>
-        <CardTitle className="text-white flex items-center gap-2"><Bot className="w-5 h-5 text-sky-400" /> AI Assistant</CardTitle>
-        <CardDescription className="text-slate-400">
+        <CardTitle className="flex items-center gap-2"><Bot className="w-5 h-5 text-primary" /> AI Assistant</CardTitle>
+        <CardDescription className="text-muted-foreground">
           Choose how the assistant appears in the member portal. Changes here are saved separately from other tenant settings.
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-6">
         {loading ? (
           <div className="space-y-3 animate-pulse" aria-label="Loading assistant settings">
-            <div className="h-16 rounded-lg bg-slate-700/60" />
-            <div className="h-10 w-2/3 rounded-lg bg-slate-700/60" />
-            <div className="h-20 rounded-lg bg-slate-700/60" />
+            <div className="h-16 rounded-lg bg-muted" />
+            <div className="h-10 w-2/3 rounded-lg bg-muted" />
+            <div className="h-20 rounded-lg bg-muted" />
           </div>
         ) : loadError ? (
-          <div className="rounded-lg border border-rose-700/50 bg-rose-950/30 p-4 text-sm text-rose-200" role="alert">
+          <div className="rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-800" role="alert">
             <p>{loadError}</p>
             <Button type="button" variant="outline" size="sm" className={`mt-3 ${outlineButtonClass}`} onClick={() => setReloadKey(key => key + 1)}>Try again</Button>
           </div>
         ) : draft && (
           <>
-            <div className="flex items-center justify-between gap-4 rounded-lg border border-slate-600 bg-slate-900/50 p-4">
+            <div className="flex items-center justify-between gap-4 rounded-lg border border-border bg-muted/40 p-4">
               <div className="space-y-1">
-                <Label htmlFor="ai-assistant-enabled" className="text-slate-200 font-medium">Show AI Assistant to members</Label>
-                <p className="text-sm text-slate-400">Switching this off keeps your name, description, image and colour for later.</p>
+                <Label htmlFor="ai-assistant-enabled" className="text-foreground font-medium">Show AI Assistant to members</Label>
+                <p className="text-sm text-muted-foreground">Switching this off keeps your name, description, image and colour for later.</p>
               </div>
               <Switch id="ai-assistant-enabled" checked={draft.enabled} disabled={saving || uploading} onCheckedChange={value => update("enabled", value)} data-testid="switch-ai-assistant-enabled" />
             </div>
 
             <div className="space-y-2">
-              <Label htmlFor="ai-assistant-name" className="text-slate-200">Assistant name</Label>
+              <Label htmlFor="ai-assistant-name" className="text-foreground">Assistant name</Label>
               <Input id="ai-assistant-name" value={draft.name} onChange={event => update("name", event.target.value)} maxLength={80} disabled={saving || uploading}
-                placeholder={!saved?.name ? (config?.name || "Dougal") : "Dougal"} className="bg-slate-900/50 border-slate-600 text-white placeholder:text-slate-500" data-testid="input-ai-assistant-name" />
-              <p className="text-xs text-slate-400">Leave blank to use the default name.</p>
+                placeholder={!saved?.name ? (config?.name || "Dougal") : "Dougal"} data-testid="input-ai-assistant-name" />
+              <p className="text-xs text-muted-foreground">Leave blank to use the default name.</p>
             </div>
 
             <div className="space-y-2">
-              <Label htmlFor="ai-assistant-description" className="text-slate-200">Description</Label>
+              <Label htmlFor="ai-assistant-description" className="text-foreground">Description</Label>
               <Textarea id="ai-assistant-description" value={draft.description}
                 onChange={event => update("description", event.target.value)}
                 maxLength={MAX_DESCRIPTION_LENGTH} rows={3} disabled={saving || uploading}
                 placeholder={DEFAULT_DESCRIPTION} aria-invalid={!descriptionValid}
                 aria-describedby="ai-assistant-description-help"
-                className="bg-slate-900/50 border-slate-600 text-white placeholder:text-slate-500"
+               
                 data-testid="input-ai-assistant-description" />
-              <p id="ai-assistant-description-help" className="text-xs text-slate-400">
+              <p id="ai-assistant-description-help" className="text-xs text-muted-foreground">
                 Introductory text in your member assistant modal. Plain text, up to 500 characters. Leave blank to use the neutral default shown below. This does not change the Help Center assistant.
               </p>
-              {!descriptionValid && <p className="text-xs text-rose-300" role="alert">Use plain text up to 500 characters, without control characters.</p>}
+              {!descriptionValid && <p className="text-xs text-destructive" role="alert">Use plain text up to 500 characters, without control characters.</p>}
             </div>
 
             <div className="space-y-3">
-              <Label className="text-slate-200">Assistant image</Label>
-              <div className="flex flex-wrap items-center gap-4 rounded-lg border border-slate-600 bg-slate-900/50 p-4">
-                <div className="flex h-14 w-14 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-slate-700 text-slate-300">
+              <Label className="text-foreground">Assistant image</Label>
+              <div className="flex flex-wrap items-center gap-4 rounded-lg border border-border bg-muted/40 p-4">
+                <div className="flex h-14 w-14 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-muted text-foreground">
                   <img src={effectiveAvatar} alt="Assistant avatar preview" className="h-full w-full object-cover" />
                 </div>
                 <div className="flex flex-wrap gap-2">
@@ -367,63 +367,63 @@ export default function MemberAiAssistantSettings({ tenantId }) {
                   {draft.avatarUrl && <Button type="button" variant="outline" size="sm" disabled={uploading || saving} onClick={() => update("avatarUrl", "")} className={outlineButtonClass}><Trash2 className="mr-2 h-4 w-4" /> Remove</Button>}
                 </div>
               </div>
-              <p className="text-xs text-slate-400">PNG, JPEG or WebP, up to 5 MB. Removing an image restores the default.</p>
+              <p className="text-xs text-muted-foreground">PNG, JPEG or WebP, up to 5 MB. Removing an image restores the default.</p>
             </div>
 
             <div className="grid gap-4 md:grid-cols-2">
             <div className="space-y-2">
-              <Label htmlFor="ai-assistant-color" className="text-slate-200">Background colour</Label>
+              <Label htmlFor="ai-assistant-color" className="text-foreground">Background colour</Label>
               <div className="flex flex-wrap items-center gap-2">
                 <input type="color" value={effectiveColor || "#334155"} disabled={saving || uploading} onChange={event => update("backgroundColor", event.target.value.toUpperCase())}
-                  aria-label="Pick assistant background colour" className="h-10 w-12 cursor-pointer rounded border border-slate-600 bg-slate-900 p-1" />
+                  aria-label="Pick assistant background colour" className="h-10 w-12 cursor-pointer rounded border border-border bg-muted/40 p-1" />
                 <Input id="ai-assistant-color" value={draft.backgroundColor} disabled={saving || uploading} onChange={event => update("backgroundColor", event.target.value)}
                   placeholder={!saved?.backgroundColor ? (config?.backgroundColor || "#334155") : "#334155"} maxLength={7} aria-invalid={!colorValid}
-                  className="w-40 bg-slate-900/50 border-slate-600 text-white placeholder:text-slate-500 font-mono" data-testid="input-ai-assistant-color" />
+                  className="w-40 font-mono" data-testid="input-ai-assistant-color" />
                 <Button type="button" variant="outline" size="sm" disabled={!draft.backgroundColor || saving || uploading} onClick={() => update("backgroundColor", "")} className={outlineButtonClass}><RotateCcw className="mr-2 h-4 w-4" /> Use default</Button>
               </div>
-              <p className="text-xs text-slate-400">Use a six-digit hex colour, or leave blank to inherit.</p>
-              {!colorValid && <p className="text-xs text-rose-300" role="alert">Enter a colour in #RRGGBB format.</p>}
+              <p className="text-xs text-muted-foreground">Use a six-digit hex colour, or leave blank to inherit.</p>
+              {!colorValid && <p className="text-xs text-destructive" role="alert">Enter a colour in #RRGGBB format.</p>}
             </div>
             <div className="space-y-2">
-              <Label htmlFor="ai-assistant-text-color" className="text-slate-200">Text colour</Label>
+              <Label htmlFor="ai-assistant-text-color" className="text-foreground">Text colour</Label>
               <div className="flex flex-wrap items-center gap-2">
                 <input type="color" value={previewStyle?.color || "#ffffff"} disabled={saving || uploading}
                   onChange={event => update("textColor", event.target.value.toUpperCase())}
-                  aria-label="Pick assistant text colour" className="h-10 w-12 cursor-pointer rounded border border-slate-600 bg-slate-900 p-1" />
+                  aria-label="Pick assistant text colour" className="h-10 w-12 cursor-pointer rounded border border-border bg-muted/40 p-1" />
                 <Input id="ai-assistant-text-color" value={draft.textColor} disabled={saving || uploading}
                   onChange={event => update("textColor", event.target.value)} placeholder="Automatic" maxLength={7}
-                  aria-invalid={!textColorValid} className="w-40 bg-slate-900/50 border-slate-600 text-white placeholder:text-slate-500 font-mono"
+                  aria-invalid={!textColorValid} className="w-40 font-mono"
                   data-testid="input-ai-assistant-text-color" />
                 <Button type="button" variant="outline" size="sm" disabled={!draft.textColor || saving || uploading}
                   onClick={() => update("textColor", "")} className={outlineButtonClass}><RotateCcw className="mr-2 h-4 w-4" /> Automatic</Button>
               </div>
-              <p className="text-xs text-slate-400">Use #RRGGBB, or Automatic to restore contrast/default text.</p>
-              {!textColorValid && <p className="text-xs text-rose-300" role="alert">Enter a colour in #RRGGBB format.</p>}
+              <p className="text-xs text-muted-foreground">Use #RRGGBB, or Automatic to restore contrast/default text.</p>
+              {!textColorValid && <p className="text-xs text-destructive" role="alert">Enter a colour in #RRGGBB format.</p>}
             </div>
             </div>
 
-            <div className="rounded-xl border border-slate-600 bg-slate-900/60 p-4">
-              <p className="mb-3 text-xs font-medium uppercase tracking-wider text-slate-400">Member preview {draft.enabled ? "" : "· hidden while disabled"}</p>
+            <div className="rounded-xl border border-border bg-muted/40 p-4">
+              <p className="mb-3 text-xs font-medium uppercase tracking-wider text-muted-foreground">Member preview {draft.enabled ? "" : "· hidden while disabled"}</p>
               <div className="flex items-center gap-3">
                 <div className="flex h-11 w-11 shrink-0 items-center justify-center overflow-hidden rounded-xl text-white" style={{ backgroundColor: effectiveColor }}>
                   <img src={effectiveAvatar} alt="" className="h-full w-full object-cover" />
                 </div>
-                <span className="text-sm font-medium text-slate-200">{effectiveName}</span>
+                <span className="text-sm font-medium text-foreground">{effectiveName}</span>
                 <Button type="button" data-testid="ai-assistant-launcher-preview"
                   className={`ml-auto ${previewStyle?.["--ai-bg"] ? "bg-[var(--ai-bg)] hover:bg-[var(--ai-hover)] focus-visible:bg-[var(--ai-hover)]" : ""}`}
                   style={previewStyle}>Ask {effectiveName}</Button>
               </div>
-              <p className="mt-3 whitespace-pre-wrap break-words text-sm text-slate-300" data-testid="text-ai-assistant-description-preview">{draft.description.trim() || DEFAULT_DESCRIPTION}</p>
+              <p className="mt-3 whitespace-pre-wrap break-words text-sm text-foreground" data-testid="text-ai-assistant-description-preview">{draft.description.trim() || DEFAULT_DESCRIPTION}</p>
             </div>
 
             <MemberAiSourceSettings key={tenantId} tenantId={tenantId} />
             <MemberAiResponsePolicy value={draft.responsePolicy ?? DEFAULT_RESPONSE_POLICY} onChange={updatePolicy} disabled={saving || uploading} />
-            {policyError && <p className="text-sm text-rose-300" role="alert">{policyError}</p>}
+            {policyError && <p className="text-sm text-destructive" role="alert">{policyError}</p>}
 
-            {error && <p className="text-sm text-rose-300" role="alert">{error}</p>}
-            {success && <p className="flex items-center gap-2 text-sm text-emerald-300" role="status"><CheckCircle2 className="h-4 w-4" /> {success}</p>}
+            {error && <p className="text-sm text-destructive" role="alert">{error}</p>}
+            {success && <p className="flex items-center gap-2 text-sm text-green-700" role="status"><CheckCircle2 className="h-4 w-4" /> {success}</p>}
             <div className="flex items-center justify-end gap-3">
-              {dirty && <span className="text-xs text-slate-400">Unsaved changes</span>}
+              {dirty && <span className="text-xs text-muted-foreground">Unsaved changes</span>}
               <Button type="button" onClick={save} disabled={!dirty || !colorValid || !textColorValid || !descriptionValid || !!policyError || saving || uploading} data-testid="button-save-ai-assistant">
                 {saving ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Save className="mr-2 h-4 w-4" />}
                 {saving ? "Saving..." : "Save AI Assistant"}

@@ -1,5 +1,8 @@
 import { useState, useEffect, useRef } from "react";
-import { useNavigate, Link } from "react-router-dom";
+import { flushSync } from "react-dom";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import AdminPageShell from "@/components/admin/AdminPageShell";
+import { useNavigate } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -35,6 +38,8 @@ const DATE_FORMAT_OPTIONS = [
   { value: 'MMMM dd, yyyy', label: 'Month DD, YYYY (December 31, 2024)' },
   { value: 'dd MMMM yyyy', label: 'DD Month YYYY (31 December 2024)' },
 ];
+
+const FORM_TABS = ['general', 'logo', 'email', 'access'];
 
 export default function AdminSettings() {
   const queryClient = useQueryClient();
@@ -100,6 +105,7 @@ export default function AdminSettings() {
   });
   
   const [saving, setSaving] = useState(false);
+  const [tab, setTab] = useState('general');
   const [uploadingLogo, setUploadingLogo] = useState(false);
   const [uploadingFavicon, setUploadingFavicon] = useState(false);
   
@@ -387,7 +393,7 @@ export default function AdminSettings() {
         } else {
           toast({
             title: "Settings saved",
-            description: "Your tenant settings have been updated."
+            description: "Your workspace settings have been updated."
           });
         }
       } else {
@@ -529,7 +535,7 @@ export default function AdminSettings() {
 
   const handleNavBackfill = async () => {
     if (!tenant?.id) {
-      toast({ title: "Error", description: "No tenant selected", variant: "destructive" });
+      toast({ title: "Error", description: "No workspace selected", variant: "destructive" });
       return;
     }
     
@@ -559,85 +565,182 @@ export default function AdminSettings() {
 
   const isXeroAuthenticated = xeroTokens.length > 0;
 
-  if (loading) {
-    return (
-      <div className="min-h-full flex items-center justify-center bg-slate-900">
-        <Loader2 className="h-8 w-8 animate-spin text-slate-400" />
-      </div>
-    );
-  }
-
   const logoHeightPx = formData.settings.logo_height === 'small' ? '40px' 
     : formData.settings.logo_height === 'large' ? '80px' : '60px';
 
-  return (
-    <div className="min-h-full bg-slate-900">
-      <header className="border-b border-slate-800 bg-slate-900/80 backdrop-blur sticky top-0 z-50">
-        <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="flex justify-between items-center h-16">
-            <div className="flex items-center gap-3">
-              <div>
-                <h1 className="text-lg font-semibold text-white">Tenant Settings</h1>
-                <p className="text-xs text-slate-400">{tenant?.name}</p>
-              </div>
-            </div>
-          </div>
-        </div>
-      </header>
+  // A browser cannot point at an invalid field on a hidden tab, so open that tab first.
+  const showInvalidField = (e) => {
+    const owner = e.target.closest?.('[data-settings-tab]')?.dataset.settingsTab;
+    if (!owner || owner === tab) return;
+    const field = e.target;
+    flushSync(() => setTab(owner));
+    field.reportValidity();
+  };
 
-      <main className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
-        <form onSubmit={handleSubmit} className="space-y-6">
-          <Card className="bg-slate-800/50 border-slate-700">
+  return (
+    <AdminPageShell title="Workspace settings" intro="Your workspace name, logo, email sender and member options." loading={loading}>
+      <Tabs value={tab} onValueChange={setTab} className="space-y-6">
+        <TabsList className="h-auto flex-wrap justify-start">
+          <TabsTrigger value="general" data-testid="tab-settings-general">General</TabsTrigger>
+          <TabsTrigger value="logo" data-testid="tab-settings-logo">Logo &amp; favicon</TabsTrigger>
+          <TabsTrigger value="email" data-testid="tab-settings-email">Email</TabsTrigger>
+          <TabsTrigger value="access" data-testid="tab-settings-access">Member access</TabsTrigger>
+          <TabsTrigger value="membership" data-testid="tab-settings-membership">Membership</TabsTrigger>
+          <TabsTrigger value="features" data-testid="tab-settings-features">Features</TabsTrigger>
+          <TabsTrigger value="connections" data-testid="tab-settings-connections">Connections</TabsTrigger>
+          <TabsTrigger value="maintenance" data-testid="tab-settings-maintenance">Maintenance</TabsTrigger>
+        </TabsList>
+
+        {/* The first four tabs are one form with one Save button. The rest save themselves. */}
+        <form onSubmit={handleSubmit} onInvalidCapture={showInvalidField} className="space-y-6">
+            {/* General */}
+            <TabsContent value="general" forceMount data-settings-tab="general" className="mt-0 space-y-6 data-[state=inactive]:hidden">
+          <Card>
             <CardHeader>
-              <CardTitle className="text-white">Basic Information</CardTitle>
-              <CardDescription className="text-slate-400">
-                Update your tenant's basic details
+              <CardTitle >Basic Information</CardTitle>
+              <CardDescription className="text-muted-foreground">
+                Your workspace name and billing contact
               </CardDescription>
             </CardHeader>
             <CardContent className="space-y-4">
               <div className="space-y-2">
-                <Label htmlFor="name" className="text-slate-200">Tenant Name</Label>
+                <Label htmlFor="name" className="text-foreground">Workspace name</Label>
                 <Input
                   id="name"
                   value={formData.name}
                   onChange={(e) => setFormData({ ...formData, name: e.target.value })}
-                  className="bg-slate-900/50 border-slate-600 text-white"
+                 
                   data-testid="input-tenant-name"
                 />
               </div>
               <div className="space-y-2">
-                <Label htmlFor="billing_email" className="text-slate-200">Billing Email</Label>
+                <Label htmlFor="billing_email" className="text-foreground">Billing Email</Label>
                 <Input
                   id="billing_email"
                   type="email"
                   value={formData.billing_email}
                   onChange={(e) => setFormData({ ...formData, billing_email: e.target.value })}
                   placeholder="billing@company.com"
-                  className="bg-slate-900/50 border-slate-600 text-white placeholder:text-slate-500"
+                 
                   data-testid="input-billing-email"
                 />
               </div>
             </CardContent>
           </Card>
 
-          <Card className="bg-slate-800/50 border-slate-700">
+          <Card>
             <CardHeader>
-              <CardTitle className="text-white flex items-center gap-2">
+              <CardTitle className="flex items-center gap-2">
+                <Calendar className="w-5 h-5" />
+                Date Display Format
+              </CardTitle>
+              <CardDescription className="text-muted-foreground">
+                Configure how dates are displayed across the portal
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              <div className="space-y-2">
+                <Label htmlFor="date-format" className="text-foreground">Date Format</Label>
+                <Select 
+                  value={formData.settings.date_display_format} 
+                  onValueChange={(value) => setFormData({
+                    ...formData,
+                    settings: { ...formData.settings, date_display_format: value }
+                  })}
+                >
+                  <SelectTrigger data-testid="select-date-format">
+                    <SelectValue placeholder="Select date format" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {DATE_FORMAT_OPTIONS.map((opt) => (
+                      <SelectItem key={opt.value} value={opt.value}>{opt.label}</SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+              <div className="p-4 bg-muted/40 rounded-lg border border-border">
+                <p className="text-sm text-muted-foreground mb-1">Preview:</p>
+                <p className="text-lg font-medium">
+                  {format(new Date(), formData.settings.date_display_format)}
+                </p>
+              </div>
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardHeader>
+              <CardTitle className="flex items-center gap-2">
+                <Image className="w-5 h-5" />
+                Photo Galleries & Resources
+              </CardTitle>
+              <CardDescription className="text-muted-foreground">
+                Configure upload limits for the photo gallery and resources modules
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              <div className="grid gap-4 sm:grid-cols-2">
+                <div className="space-y-2">
+                  <Label htmlFor="photo-gallery-max-mb" className="text-foreground">
+                    Photo gallery max upload size (MB)
+                  </Label>
+                  <Input
+                    id="photo-gallery-max-mb"
+                    type="number"
+                    min={1}
+                    max={500}
+                    step={1}
+                    value={photoGalleryMaxMb}
+                    onChange={(e) => setPhotoGalleryMaxMb(e.target.value === '' ? '' : Number(e.target.value))}
+                    className="max-w-xs"
+                    data-testid="input-photo-gallery-max-mb"
+                  />
+                  <p className="text-xs text-muted-foreground">
+                    Applies to both public and members-only galleries. Defaults to 5MB.
+                  </p>
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="resource-max-mb" className="text-foreground">
+                    Resource max upload size (MB)
+                  </Label>
+                  <Input
+                    id="resource-max-mb"
+                    type="number"
+                    min={1}
+                    max={500}
+                    step={1}
+                    value={resourceMaxMb}
+                    onChange={(e) => setResourceMaxMb(e.target.value === '' ? '' : Number(e.target.value))}
+                    className="max-w-xs"
+                    data-testid="input-resource-max-mb"
+                  />
+                  <p className="text-xs text-muted-foreground">
+                    Applies to files uploaded via Resources / File Management. Defaults to 25MB.
+                  </p>
+                </div>
+              </div>
+            </CardContent>
+          </Card>
+            </TabsContent>
+            {/* Logo & favicon */}
+            <TabsContent value="logo" forceMount data-settings-tab="logo" className="mt-0 space-y-6 data-[state=inactive]:hidden">
+          <Card>
+            <CardHeader>
+              <CardTitle className="flex items-center gap-2">
                 <Image className="w-5 h-5" />
                 Portal Logo
               </CardTitle>
-              <CardDescription className="text-slate-400">
+              <CardDescription className="text-muted-foreground">
                 Upload a custom logo to display in the portal navigation
               </CardDescription>
             </CardHeader>
             <CardContent className="space-y-6">
               <div className="space-y-2">
-                <Label className="text-slate-200">Current Logo</Label>
-                <div className="border-2 border-dashed border-slate-600 rounded-lg p-4 bg-slate-900/50">
+                <Label className="text-foreground">Current Logo</Label>
+                <div className="border-2 border-dashed border-border rounded-lg p-4 bg-muted/40">
                   {formData.logo_url ? (
                     <div className="flex items-center gap-4">
                       <div 
-                        className="bg-white border border-slate-600 rounded-lg p-2 flex items-center justify-center"
+                        className="bg-white border border-border rounded-lg p-2 flex items-center justify-center"
                         style={{ width: '200px', height: logoHeightPx }}
                       >
                         <img 
@@ -651,7 +754,7 @@ export default function AdminSettings() {
                         variant="outline" 
                         size="sm"
                         onClick={() => setFormData({ ...formData, logo_url: '' })}
-                        className="text-red-400 hover:text-red-300 border-slate-600"
+                        className="text-destructive hover:text-red-300 border-border"
                         data-testid="button-remove-logo"
                       >
                         <Trash2 className="w-4 h-4 mr-1" />
@@ -660,15 +763,15 @@ export default function AdminSettings() {
                     </div>
                   ) : (
                     <div className="text-center py-4">
-                      <Image className="w-12 h-12 text-slate-500 mx-auto mb-2" />
-                      <p className="text-sm text-slate-400">No logo uploaded</p>
+                      <Image className="w-12 h-12 text-muted-foreground mx-auto mb-2" />
+                      <p className="text-sm text-muted-foreground">No logo uploaded</p>
                     </div>
                   )}
                 </div>
               </div>
 
               <div className="space-y-2">
-                <Label className="text-slate-200">Upload New Logo</Label>
+                <Label className="text-foreground">Upload New Logo</Label>
                 <input
                   ref={logoInputRef}
                   type="file"
@@ -679,24 +782,24 @@ export default function AdminSettings() {
                 />
                 <div 
                   onClick={() => !uploadingLogo && logoInputRef.current?.click()}
-                  className="flex items-center justify-center gap-2 px-4 py-3 border-2 border-dashed border-slate-600 rounded-lg cursor-pointer hover:border-blue-500 hover:bg-slate-800 transition-colors"
+                  className="flex items-center justify-center gap-2 px-4 py-3 border-2 border-dashed border-border rounded-lg cursor-pointer hover:border-primary hover:bg-muted transition-colors"
                 >
                   {uploadingLogo ? (
                     <>
-                      <Loader2 className="w-5 h-5 animate-spin text-blue-400" />
-                      <span className="text-sm text-blue-400">Uploading...</span>
+                      <Loader2 className="w-5 h-5 animate-spin text-primary" />
+                      <span className="text-sm text-primary">Uploading...</span>
                     </>
                   ) : (
                     <>
-                      <Upload className="w-5 h-5 text-slate-400" />
-                      <span className="text-sm text-slate-300">Click to upload image</span>
+                      <Upload className="w-5 h-5 text-muted-foreground" />
+                      <span className="text-sm text-foreground">Click to upload image</span>
                     </>
                   )}
                 </div>
               </div>
 
               <div className="space-y-2">
-                <Label htmlFor="logo-height" className="text-slate-200">Logo Height</Label>
+                <Label htmlFor="logo-height" className="text-foreground">Logo Height</Label>
                 <Select 
                   value={formData.settings.logo_height} 
                   onValueChange={(value) => setFormData({
@@ -704,7 +807,7 @@ export default function AdminSettings() {
                     settings: { ...formData.settings, logo_height: value }
                   })}
                 >
-                  <SelectTrigger className="bg-slate-900/50 border-slate-600 text-white" data-testid="select-logo-height">
+                  <SelectTrigger data-testid="select-logo-height">
                     <SelectValue placeholder="Select height" />
                   </SelectTrigger>
                   <SelectContent>
@@ -716,7 +819,7 @@ export default function AdminSettings() {
               </div>
 
               <div className="space-y-2">
-                <Label htmlFor="logo-link" className="text-slate-200">Logo Click Link (optional)</Label>
+                <Label htmlFor="logo-link" className="text-foreground">Logo Click Link (optional)</Label>
                 <Input
                   id="logo-link"
                   type="url"
@@ -726,34 +829,34 @@ export default function AdminSettings() {
                     ...formData,
                     settings: { ...formData.settings, logo_link: e.target.value }
                   })}
-                  className="bg-slate-900/50 border-slate-600 text-white placeholder:text-slate-500"
+                 
                   data-testid="input-logo-link"
                 />
-                <p className="text-xs text-slate-400">
+                <p className="text-xs text-muted-foreground">
                   When clicked, the logo will navigate to this URL. Leave empty to link to Events page.
                 </p>
               </div>
             </CardContent>
           </Card>
 
-          <Card className="bg-slate-800/50 border-slate-700">
+          <Card>
             <CardHeader>
-              <CardTitle className="text-white flex items-center gap-2">
+              <CardTitle className="flex items-center gap-2">
                 <Image className="w-5 h-5" />
                 Site Favicon
               </CardTitle>
-              <CardDescription className="text-slate-400">
+              <CardDescription className="text-muted-foreground">
                 Upload a custom favicon (browser tab icon)
               </CardDescription>
             </CardHeader>
             <CardContent className="space-y-6">
               <div className="space-y-2">
-                <Label className="text-slate-200">Current Favicon</Label>
-                <div className="border-2 border-dashed border-slate-600 rounded-lg p-4 bg-slate-900/50">
+                <Label className="text-foreground">Current Favicon</Label>
+                <div className="border-2 border-dashed border-border rounded-lg p-4 bg-muted/40">
                   {formData.favicon_url ? (
                     <div className="flex items-center gap-4">
                       <div 
-                        className="bg-white border border-slate-600 rounded-lg p-2 flex items-center justify-center"
+                        className="bg-white border border-border rounded-lg p-2 flex items-center justify-center"
                         style={{ width: '64px', height: '64px' }}
                       >
                         <img 
@@ -764,15 +867,15 @@ export default function AdminSettings() {
                         />
                       </div>
                       <div className="flex-1">
-                        <p className="text-sm font-medium text-slate-200">Favicon uploaded</p>
-                        <p className="text-xs text-slate-400">Preview at 64x64 pixels</p>
+                        <p className="text-sm font-medium text-foreground">Favicon uploaded</p>
+                        <p className="text-xs text-muted-foreground">Preview at 64x64 pixels</p>
                       </div>
                       <Button 
                         type="button"
                         variant="outline" 
                         size="sm"
                         onClick={() => setFormData({ ...formData, favicon_url: '' })}
-                        className="text-red-400 hover:text-red-300 border-slate-600"
+                        className="text-destructive hover:text-red-300 border-border"
                         data-testid="button-remove-favicon"
                       >
                         <Trash2 className="w-4 h-4 mr-1" />
@@ -781,15 +884,15 @@ export default function AdminSettings() {
                     </div>
                   ) : (
                     <div className="text-center py-4">
-                      <Image className="w-12 h-12 text-slate-500 mx-auto mb-2" />
-                      <p className="text-sm text-slate-400">No favicon uploaded</p>
+                      <Image className="w-12 h-12 text-muted-foreground mx-auto mb-2" />
+                      <p className="text-sm text-muted-foreground">No favicon uploaded</p>
                     </div>
                   )}
                 </div>
               </div>
 
               <div className="space-y-2">
-                <Label className="text-slate-200">Upload New Favicon</Label>
+                <Label className="text-foreground">Upload New Favicon</Label>
                 <input
                   ref={faviconInputRef}
                   type="file"
@@ -800,25 +903,25 @@ export default function AdminSettings() {
                 />
                 <div 
                   onClick={() => !uploadingFavicon && faviconInputRef.current?.click()}
-                  className="flex items-center justify-center gap-2 px-4 py-3 border-2 border-dashed border-slate-600 rounded-lg cursor-pointer hover:border-blue-500 hover:bg-slate-800 transition-colors"
+                  className="flex items-center justify-center gap-2 px-4 py-3 border-2 border-dashed border-border rounded-lg cursor-pointer hover:border-primary hover:bg-muted transition-colors"
                 >
                   {uploadingFavicon ? (
                     <>
-                      <Loader2 className="w-5 h-5 animate-spin text-blue-400" />
-                      <span className="text-sm text-blue-400">Uploading...</span>
+                      <Loader2 className="w-5 h-5 animate-spin text-primary" />
+                      <span className="text-sm text-primary">Uploading...</span>
                     </>
                   ) : (
                     <>
-                      <Upload className="w-5 h-5 text-slate-400" />
-                      <span className="text-sm text-slate-300">Click to upload favicon</span>
+                      <Upload className="w-5 h-5 text-muted-foreground" />
+                      <span className="text-sm text-foreground">Click to upload favicon</span>
                     </>
                   )}
                 </div>
               </div>
 
-              <div className="p-4 bg-blue-900/30 rounded-lg border border-blue-800">
-                <h4 className="text-sm font-medium text-blue-300 mb-2">Recommended Specifications</h4>
-                <ul className="text-xs text-blue-200 space-y-1">
+              <div className="p-4 bg-blue-50 rounded-lg border border-blue-200">
+                <h4 className="text-sm font-medium text-blue-900 mb-2">Recommended Specifications</h4>
+                <ul className="text-xs text-blue-800 space-y-1">
                   <li><strong>Size:</strong> 32x32 pixels (or 16x16, 48x48, 64x64)</li>
                   <li><strong>Format:</strong> PNG (recommended), ICO, or SVG</li>
                   <li><strong>Background:</strong> Transparent PNG works best</li>
@@ -826,137 +929,46 @@ export default function AdminSettings() {
               </div>
             </CardContent>
           </Card>
-
-          <Card className="bg-slate-800/50 border-slate-700">
+            </TabsContent>
+            {/* Email */}
+            <TabsContent value="email" forceMount data-settings-tab="email" className="mt-0 space-y-6 data-[state=inactive]:hidden">
+          <Card>
             <CardHeader>
-              <CardTitle className="text-white flex items-center gap-2">
-                <Calendar className="w-5 h-5" />
-                Date Display Format
-              </CardTitle>
-              <CardDescription className="text-slate-400">
-                Configure how dates are displayed across the portal
-              </CardDescription>
-            </CardHeader>
-            <CardContent className="space-y-4">
-              <div className="space-y-2">
-                <Label htmlFor="date-format" className="text-slate-200">Date Format</Label>
-                <Select 
-                  value={formData.settings.date_display_format} 
-                  onValueChange={(value) => setFormData({
-                    ...formData,
-                    settings: { ...formData.settings, date_display_format: value }
-                  })}
-                >
-                  <SelectTrigger className="bg-slate-900/50 border-slate-600 text-white" data-testid="select-date-format">
-                    <SelectValue placeholder="Select date format" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {DATE_FORMAT_OPTIONS.map((opt) => (
-                      <SelectItem key={opt.value} value={opt.value}>{opt.label}</SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
-              <div className="p-4 bg-slate-900/50 rounded-lg border border-slate-600">
-                <p className="text-sm text-slate-400 mb-1">Preview:</p>
-                <p className="text-lg font-medium text-white">
-                  {format(new Date(), formData.settings.date_display_format)}
-                </p>
-              </div>
-            </CardContent>
-          </Card>
-
-          <Card className="bg-slate-800/50 border-slate-700">
-            <CardHeader>
-              <CardTitle className="text-white flex items-center gap-2">
-                <Image className="w-5 h-5" />
-                Photo Galleries & Resources
-              </CardTitle>
-              <CardDescription className="text-slate-400">
-                Configure upload limits for the photo gallery and resources modules
-              </CardDescription>
-            </CardHeader>
-            <CardContent className="space-y-4">
-              <div className="grid gap-4 sm:grid-cols-2">
-                <div className="space-y-2">
-                  <Label htmlFor="photo-gallery-max-mb" className="text-slate-200">
-                    Photo gallery max upload size (MB)
-                  </Label>
-                  <Input
-                    id="photo-gallery-max-mb"
-                    type="number"
-                    min={1}
-                    max={500}
-                    step={1}
-                    value={photoGalleryMaxMb}
-                    onChange={(e) => setPhotoGalleryMaxMb(e.target.value === '' ? '' : Number(e.target.value))}
-                    className="bg-slate-900/50 border-slate-600 text-white max-w-xs"
-                    data-testid="input-photo-gallery-max-mb"
-                  />
-                  <p className="text-xs text-slate-400">
-                    Applies to both public and members-only galleries. Defaults to 5MB.
-                  </p>
-                </div>
-                <div className="space-y-2">
-                  <Label htmlFor="resource-max-mb" className="text-slate-200">
-                    Resource max upload size (MB)
-                  </Label>
-                  <Input
-                    id="resource-max-mb"
-                    type="number"
-                    min={1}
-                    max={500}
-                    step={1}
-                    value={resourceMaxMb}
-                    onChange={(e) => setResourceMaxMb(e.target.value === '' ? '' : Number(e.target.value))}
-                    className="bg-slate-900/50 border-slate-600 text-white max-w-xs"
-                    data-testid="input-resource-max-mb"
-                  />
-                  <p className="text-xs text-slate-400">
-                    Applies to files uploaded via Resources / File Management. Defaults to 25MB.
-                  </p>
-                </div>
-              </div>
-            </CardContent>
-          </Card>
-
-          <Card className="bg-slate-800/50 border-slate-700">
-            <CardHeader>
-              <CardTitle className="text-white flex items-center gap-2">
+              <CardTitle className="flex items-center gap-2">
                 <Mail className="w-5 h-5" />
                 Email Settings
               </CardTitle>
-              <CardDescription className="text-slate-400">
+              <CardDescription className="text-muted-foreground">
                 Configure your outgoing email domain and sender details
               </CardDescription>
             </CardHeader>
             <CardContent className="space-y-6">
               {tenant?.settings?.email_domain && (
-                <div className="space-y-4 p-4 bg-slate-900/50 rounded-lg border border-slate-600">
+                <div className="space-y-4 p-4 bg-muted/40 rounded-lg border border-border">
                   <div className="flex items-center justify-between">
-                    <h4 className="text-sm font-medium text-slate-200">Email Sending Domain</h4>
+                    <h4 className="text-sm font-medium text-foreground">Email Sending Domain</h4>
                     {tenant.settings.email_domain.status === 'verified' ? (
-                      <span className="flex items-center gap-1 text-xs text-green-400">
+                      <span className="flex items-center gap-1 text-xs text-green-700">
                         <CheckCircle2 className="w-3 h-3" />
                         Verified
                       </span>
                     ) : tenant.settings.email_domain.status === 'pending' ? (
-                      <span className="flex items-center gap-1 text-xs text-warning">
+                      <span className="flex items-center gap-1 text-xs text-amber-800">
                         <AlertTriangle className="w-3 h-3" />
                         Pending Verification
                       </span>
                     ) : (
-                      <span className="flex items-center gap-1 text-xs text-slate-400">
+                      <span className="flex items-center gap-1 text-xs text-muted-foreground">
                         <AlertTriangle className="w-3 h-3" />
                         {tenant.settings.email_domain.status || 'Not configured'}
                       </span>
                     )}
                   </div>
-                  <p className="text-sm text-slate-300 font-mono">
+                  <p className="text-sm text-foreground font-mono">
                     {tenant.settings.email_domain.domain}
                   </p>
                   {tenant.settings.email_domain.status === 'pending' && (
-                    <p className="text-xs text-warning">
+                    <p className="text-xs text-amber-800">
                       DNS records have been created. Verification can take up to 48 hours.
                     </p>
                   )}
@@ -964,7 +976,7 @@ export default function AdminSettings() {
               )}
 
               <div className="space-y-2">
-                <Label htmlFor="email-from-name" className="text-slate-200">Sender Name</Label>
+                <Label htmlFor="email-from-name" className="text-foreground">Sender Name</Label>
                 <Input
                   id="email-from-name"
                   value={formData.settings.email_from_name || ''}
@@ -976,16 +988,16 @@ export default function AdminSettings() {
                     }
                   })}
                   placeholder={tenant?.name || "Your Organization"}
-                  className="bg-slate-900/50 border-slate-600 text-white placeholder:text-slate-500"
+                 
                   data-testid="input-email-from-name"
                 />
-                <p className="text-xs text-slate-400">
+                <p className="text-xs text-muted-foreground">
                   This name will appear in the "From" field of all emails sent from your portal.
                 </p>
               </div>
 
               <div className="space-y-2">
-                <Label htmlFor="email-from-address" className="text-slate-200">Sender Email Address</Label>
+                <Label htmlFor="email-from-address" className="text-foreground">Sender Email Address</Label>
                 <Input
                   id="email-from-address"
                   type="email"
@@ -998,10 +1010,10 @@ export default function AdminSettings() {
                     }
                   })}
                   placeholder={tenant?.settings?.email_domain?.domain ? `noreply@${tenant.settings.email_domain.domain}` : "noreply@yourdomain.com"}
-                  className="bg-slate-900/50 border-slate-600 text-white placeholder:text-slate-500"
+                 
                   data-testid="input-email-from-address"
                 />
-                <p className="text-xs text-slate-400">
+                <p className="text-xs text-muted-foreground">
                   {tenant?.settings?.email_domain?.domain 
                     ? `Leave blank to use the default: noreply@${tenant.settings.email_domain.domain}`
                     : "The email address that will appear in the 'From' field of outgoing emails."}
@@ -1009,22 +1021,24 @@ export default function AdminSettings() {
               </div>
             </CardContent>
           </Card>
-
-          <Card className="bg-slate-800/50 border-slate-700">
+            </TabsContent>
+            {/* Member access */}
+            <TabsContent value="access" forceMount data-settings-tab="access" className="mt-0 space-y-6 data-[state=inactive]:hidden">
+          <Card>
             <CardHeader>
-              <CardTitle className="text-white flex items-center gap-2">
+              <CardTitle className="flex items-center gap-2">
                 <Shield className="w-5 h-5" />
                 Member Authentication
               </CardTitle>
-              <CardDescription className="text-slate-400">
+              <CardDescription className="text-muted-foreground">
                 Configure login options for portal members
               </CardDescription>
             </CardHeader>
             <CardContent className="space-y-4">
-              <div className="flex items-center justify-between gap-4 p-4 bg-slate-900/50 rounded-lg border border-slate-600">
+              <div className="flex items-center justify-between gap-4 p-4 bg-muted/40 rounded-lg border border-border">
                 <div className="space-y-1">
-                  <Label htmlFor="member-portal-login" className="text-slate-200 font-medium">Allow member portal login</Label>
-                  <p className="text-sm text-slate-400">
+                  <Label htmlFor="member-portal-login" className="text-foreground font-medium">Allow member portal login</Label>
+                  <p className="text-sm text-muted-foreground">
                     When disabled, only members of the primary organisation can start a portal session.
                     Admin login and existing member sessions are not affected.
                   </p>
@@ -1039,10 +1053,10 @@ export default function AdminSettings() {
                   data-testid="switch-member-portal-login"
                 />
               </div>
-              <div className="flex items-center justify-between gap-4 p-4 bg-slate-900/50 rounded-lg border border-slate-600">
+              <div className="flex items-center justify-between gap-4 p-4 bg-muted/40 rounded-lg border border-border">
                 <div className="space-y-1">
-                  <Label htmlFor="show-member-balances-tab" className="text-slate-200 font-medium">Show Balances tab on member records</Label>
-                  <p className="text-sm text-slate-400">Controls both member record views only. Saved balances, reports and the portal Balances page are unchanged.</p>
+                  <Label htmlFor="show-member-balances-tab" className="text-foreground font-medium">Show Balances tab on member records</Label>
+                  <p className="text-sm text-muted-foreground">Controls both member record views only. Saved balances, reports and the portal Balances page are unchanged.</p>
                 </div>
                 <Switch
                   id="show-member-balances-tab"
@@ -1059,15 +1073,15 @@ export default function AdminSettings() {
                   ...prev, settings: { ...prev.settings, ...updates }
                 }))} />
               {!formData.settings.member_portal_login_enabled && (
-                <div className="flex items-start gap-2 rounded-lg border border-amber-700/60 bg-amber-950/30 p-3 text-sm text-amber-200">
+                <div className="flex items-start gap-2 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
                   <AlertTriangle className="mt-0.5 h-4 w-4 flex-shrink-0" />
                   <p>Member portal access is paused for members outside the primary organisation.</p>
                 </div>
               )}
-              <div className="flex items-center justify-between p-4 bg-slate-900/50 rounded-lg border border-slate-600">
+              <div className="flex items-center justify-between p-4 bg-muted/40 rounded-lg border border-border">
                 <div className="space-y-1">
-                  <Label htmlFor="google-login" className="text-slate-200 font-medium">Allow Google Sign-In for Portal Members</Label>
-                  <p className="text-sm text-slate-400">
+                  <Label htmlFor="google-login" className="text-foreground font-medium">Allow Google Sign-In for Portal Members</Label>
+                  <p className="text-sm text-muted-foreground">
                     When disabled, portal members can only log in with email and password. 
                     This does not affect your admin account login or "Access Portal" SSO.
                   </p>
@@ -1085,21 +1099,21 @@ export default function AdminSettings() {
             </CardContent>
           </Card>
 
-          <Card className="bg-slate-800/50 border-slate-700">
+          <Card>
             <CardHeader>
-              <CardTitle className="text-white flex items-center gap-2">
+              <CardTitle className="flex items-center gap-2">
                 <Search className="w-5 h-5" />
                 Search Engine Indexing
               </CardTitle>
-              <CardDescription className="text-slate-400">
+              <CardDescription className="text-muted-foreground">
                 Control whether search engines can discover and index your site
               </CardDescription>
             </CardHeader>
             <CardContent className="space-y-4">
-              <div className="flex items-center justify-between p-4 bg-slate-900/50 rounded-lg border border-slate-600">
+              <div className="flex items-center justify-between p-4 bg-muted/40 rounded-lg border border-border">
                 <div className="space-y-1">
-                  <Label htmlFor="search-indexing" className="text-slate-200 font-medium">Allow Search Engine Indexing</Label>
-                  <p className="text-sm text-slate-400">
+                  <Label htmlFor="search-indexing" className="text-foreground font-medium">Allow Search Engine Indexing</Label>
+                  <p className="text-sm text-muted-foreground">
                     When disabled, search engines like Google and Bing will be instructed not to index your site. 
                     Keep this off for development and staging sites.
                   </p>
@@ -1115,93 +1129,97 @@ export default function AdminSettings() {
                 />
               </div>
               {!formData.settings.allow_search_indexing && (
-                <div className="flex items-start gap-3 p-3 bg-warning/30 border border-warning rounded-lg">
-                  <AlertTriangle className="w-4 h-4 text-warning shrink-0 mt-0.5" />
-                  <p className="text-sm text-warning">
+                <div className="flex items-start gap-3 p-3 bg-amber-50 border border-amber-200 rounded-lg">
+                  <AlertTriangle className="w-4 h-4 text-amber-800 shrink-0 mt-0.5" />
+                  <p className="text-sm text-amber-800">
                     Search engines will be blocked from indexing this site. Enable this when your site is ready for production.
                   </p>
                 </div>
               )}
             </CardContent>
           </Card>
+            </TabsContent>
 
-          <Card className="dark admin-dark-surface bg-slate-800/50 border-slate-700 text-slate-200">
-            <CardHeader><CardTitle className="text-white">Voucher schemes</CardTitle></CardHeader>
+          {FORM_TABS.includes(tab) && (
+            <div className="sticky bottom-0 z-10 -mx-4 flex items-center justify-end gap-3 border-t bg-background px-4 py-3">
+              <p className="text-sm text-muted-foreground">Saves General, Logo &amp; favicon, Email and Member access.</p>
+              <Button type="submit" disabled={saving} data-testid="button-save">
+                {saving
+                  ? <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                  : <Save className="mr-2 h-4 w-4" />}
+                Save settings
+              </Button>
+            </div>
+          )}
+        </form>
+
+            {/* Membership */}
+            <TabsContent value="membership" forceMount data-settings-tab="membership" className="mt-0 space-y-6 data-[state=inactive]:hidden">
+          <Card>
+            <CardHeader><CardTitle >Voucher schemes</CardTitle></CardHeader>
             <CardContent className="space-y-4">
-              {voucherSettingsError && <p role="alert" className="text-red-400">{voucherSettingsError}</p>}
+              {voucherSettingsError && <p role="alert" className="text-destructive">{voucherSettingsError}</p>}
               {voucherSettings && <>
                 <div className="flex items-center justify-between">
-                  <Label htmlFor="individual-vouchers-enabled" className="text-slate-200 font-medium">Enable individual member vouchers</Label>
+                  <Label htmlFor="individual-vouchers-enabled" className="text-foreground font-medium">Enable individual member vouchers</Label>
                   <Switch id="individual-vouchers-enabled" checked={voucherSettings.individual_vouchers_enabled.value === 'true'} onCheckedChange={checked => setVoucherSettings(previous => ({ ...previous, individual_vouchers_enabled: { ...previous.individual_vouchers_enabled, value: String(checked) } }))} />
                 </div>
-                <p className="text-sm text-slate-400">Turning this off prevents new personal issuance and spending; existing balances and history remain available.</p>
+                <p className="text-sm text-muted-foreground">Turning this off prevents new personal issuance and spending; existing balances and history remain available.</p>
                 {['organization', 'member'].map(owner => {
                   const key = `${owner}_voucher_display_name`;
                   return <div key={key} className="space-y-2">
-                    <Label htmlFor={key} className="text-slate-200">{owner === 'organization' ? 'Organisation' : 'Individual member'} display name</Label>
-                    <Input id={key} className="bg-slate-900/50 border-slate-600 text-white" value={voucherSettings[key].value} placeholder="Training Voucher" onChange={event => setVoucherSettings(previous => ({ ...previous, [key]: { ...previous[key], value: event.target.value } }))} />
-                    <p className="text-sm text-slate-400">Blank uses Training Voucher, independently of the other scheme.</p>
+                    <Label htmlFor={key} className="text-foreground">{owner === 'organization' ? 'Organisation' : 'Individual member'} display name</Label>
+                    <Input id={key} value={voucherSettings[key].value} placeholder="Training Voucher" onChange={event => setVoucherSettings(previous => ({ ...previous, [key]: { ...previous[key], value: event.target.value } }))} />
+                    <p className="text-sm text-muted-foreground">Blank uses Training Voucher, independently of the other scheme.</p>
                   </div>;
                 })}
                 <Button type="button" disabled={savingVoucherSettings} onClick={saveVoucherSettings}>{savingVoucherSettings ? 'Saving…' : 'Save voucher settings'}</Button>
               </>}
             </CardContent>
           </Card>
-          <div className="flex justify-end">
-            <Button 
-              type="submit" 
-              disabled={saving}
-              className="min-w-[140px]"
-              data-testid="button-save"
-            >
-              {saving ? (
-                <>
-                  <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                  Saving...
-                </>
-              ) : (
-                <>
-                  <Save className="mr-2 h-4 w-4" />
-                  Save All Settings
-                </>
-              )}
-            </Button>
-          </div>
-        </form>
 
-        <div className="mt-8 space-y-6">
-          <CookieConsentSettings key={`cookie-consent-${tenant?.id}`} tenantId={tenant?.id} />
           <MembershipChangePolicySettings key={`membership-change-policy-${tenant?.id}`} tenantId={tenant?.id} />
+
           <MembershipRenewalJourneySettings key={`membership-renewal-journey-${tenant?.id}`} tenantId={tenant?.id} />
+
           <MembershipRenewalJourneySettings key={`membership-joining-journey-${tenant?.id}`} tenantId={tenant?.id} joining />
+            </TabsContent>
+            {/* Features */}
+            <TabsContent value="features" forceMount data-settings-tab="features" className="mt-0 space-y-6 data-[state=inactive]:hidden">
+          <CookieConsentSettings key={`cookie-consent-${tenant?.id}`} tenantId={tenant?.id} />
+
           <JobAlertsSettings key={`job-alerts-${tenant?.id}`} tenantId={tenant?.id} />
+
           <MemberAiAssistantSettings key={tenant?.id} tenantId={tenant?.id} />
-          <Card className="bg-slate-800/50 border-slate-700">
+            </TabsContent>
+            {/* Connections */}
+            <TabsContent value="connections" forceMount data-settings-tab="connections" className="mt-0 space-y-6 data-[state=inactive]:hidden">
+          <Card>
             <CardHeader>
-              <CardTitle className="text-white">Xero Integration</CardTitle>
-              <CardDescription className="text-slate-400">
+              <CardTitle >Xero Integration</CardTitle>
+              <CardDescription className="text-muted-foreground">
                 Connect your Xero account for automatic invoice creation
               </CardDescription>
             </CardHeader>
             <CardContent className="space-y-4">
               {isXeroAuthenticated ? (
-                <div className="flex items-start gap-3 p-4 bg-green-900/30 border border-green-800 rounded-lg">
-                  <CheckCircle2 className="w-5 h-5 text-green-400 shrink-0 mt-0.5" />
+                <div className="flex items-start gap-3 p-4 bg-green-50 border border-green-200 rounded-lg">
+                  <CheckCircle2 className="w-5 h-5 text-green-700 shrink-0 mt-0.5" />
                   <div className="flex-1">
-                    <h3 className="font-semibold text-green-300 mb-1">Connected</h3>
-                    <p className="text-sm text-green-200">
+                    <h3 className="font-semibold text-green-700 mb-1">Connected</h3>
+                    <p className="text-sm text-green-800">
                       Your Xero account is connected and ready to create invoices.
                     </p>
                     {xeroTokens[0]?.tenant_name && (
-                      <p className="text-sm text-green-200 mt-1">
+                      <p className="text-sm text-green-800 mt-1">
                         <strong>Company:</strong> {xeroTokens[0].tenant_name}
                       </p>
                     )}
                   </div>
                 </div>
               ) : (
-                <div className="p-4 bg-warning/30 border border-warning rounded-lg">
-                  <p className="text-sm text-warning">
+                <div className="p-4 bg-amber-50 border border-amber-200 rounded-lg">
+                  <p className="text-sm text-amber-800">
                     <strong>Authentication Required</strong> - Connect to Xero to enable automatic invoice creation.
                   </p>
                 </div>
@@ -1234,23 +1252,23 @@ export default function AdminSettings() {
 
               {(isXeroAuthenticated || accountingProvider === 'quickbooks') && (
                 <>
-                  <div className="pt-4 border-t border-slate-700">
-                    <h4 className="text-sm font-medium text-slate-200 mb-3">VAT Rates</h4>
+                  <div className="pt-4 border-t border-border">
+                    <h4 className="text-sm font-medium text-foreground mb-3">VAT Rates</h4>
                     {vatSyncResult && (
                       <div className={`mb-3 flex items-start gap-2 p-3 rounded-lg ${
                         vatSyncResult.success 
-                          ? 'bg-green-900/30 border border-green-800' 
-                          : 'bg-red-900/30 border border-red-800'
+                          ? 'bg-green-50 border border-green-200' 
+                          : 'bg-red-50 border border-red-200'
                       }`}>
                         {vatSyncResult.success ? (
                           <>
-                            <CheckCircle2 className="w-4 h-4 text-green-400 mt-0.5" />
-                            <span className="text-sm text-green-200">Synced {vatSyncResult.count} VAT rates</span>
+                            <CheckCircle2 className="w-4 h-4 text-green-700 mt-0.5" />
+                            <span className="text-sm text-green-800">Synced {vatSyncResult.count} VAT rates</span>
                           </>
                         ) : (
                           <>
-                            <AlertTriangle className="w-4 h-4 text-red-400 mt-0.5" />
-                            <span className="text-sm text-red-200">{vatSyncResult.error}</span>
+                            <AlertTriangle className="w-4 h-4 text-destructive mt-0.5" />
+                            <span className="text-sm text-red-800">{vatSyncResult.error}</span>
                           </>
                         )}
                       </div>
@@ -1260,7 +1278,7 @@ export default function AdminSettings() {
                       variant="outline"
                       onClick={handleSyncVatRates}
                       disabled={vatSyncLoading}
-                      className="w-full border-slate-600 text-slate-200"
+                      className="w-full border-border text-foreground"
                       data-testid="button-sync-vat"
                     >
                       {vatSyncLoading ? (
@@ -1281,31 +1299,33 @@ export default function AdminSettings() {
             </CardContent>
           </Card>
 
-          <OutlookConnection tone="dark" />
-
-          <Card className="bg-slate-800/50 border-slate-700">
+          <OutlookConnection />
+            </TabsContent>
+            {/* Maintenance */}
+            <TabsContent value="maintenance" forceMount data-settings-tab="maintenance" className="mt-0 space-y-6 data-[state=inactive]:hidden">
+          <Card>
             <CardHeader>
-              <CardTitle className="text-white flex items-center gap-2">
+              <CardTitle className="flex items-center gap-2">
                 <Database className="w-5 h-5" />
                 Database Utilities
               </CardTitle>
-              <CardDescription className="text-slate-400">
+              <CardDescription className="text-muted-foreground">
                 Administrative tools for data maintenance
               </CardDescription>
             </CardHeader>
             <CardContent className="space-y-6">
               <div className="space-y-3">
-                <h4 className="text-sm font-medium text-slate-200 flex items-center gap-2">
+                <h4 className="text-sm font-medium text-foreground flex items-center gap-2">
                   <Building2 className="w-4 h-4" />
                   Backfill Organisation Created Dates
                 </h4>
-                <p className="text-xs text-slate-400">
+                <p className="text-xs text-muted-foreground">
                   Set a created date for organisations that don't have one.
                 </p>
                 <div className="flex gap-3">
                   <Popover>
                     <PopoverTrigger asChild>
-                      <Button variant="outline" className="border-slate-600 text-slate-200" data-testid="button-backfill-date">
+                      <Button variant="outline" className="border-border text-foreground" data-testid="button-backfill-date">
                         <Calendar className="w-4 h-4 mr-2" />
                         {format(backfillDate, 'dd MMM yyyy')}
                       </Button>
@@ -1324,7 +1344,7 @@ export default function AdminSettings() {
                     variant="outline"
                     onClick={handleBackfillOrgDates}
                     disabled={backfillLoading}
-                    className="border-slate-600 text-slate-200"
+                    className="border-border text-foreground"
                     data-testid="button-backfill-run"
                   >
                     {backfillLoading ? (
@@ -1339,7 +1359,7 @@ export default function AdminSettings() {
                 </div>
                 {backfillResult && (
                   <div className={`flex items-center gap-2 text-sm ${
-                    backfillResult.success ? 'text-green-400' : 'text-red-400'
+                    backfillResult.success ? 'text-green-700' : 'text-destructive'
                   }`}>
                     {backfillResult.success ? (
                       <>
@@ -1356,12 +1376,12 @@ export default function AdminSettings() {
                 )}
               </div>
 
-              <div className="border-t border-slate-700 pt-6 space-y-3">
-                <h4 className="text-sm font-medium text-slate-200 flex items-center gap-2">
+              <div className="border-t border-border pt-6 space-y-3">
+                <h4 className="text-sm font-medium text-foreground flex items-center gap-2">
                   <Users className="w-4 h-4" />
                   Fix Blog Author Handles
                 </h4>
-                <p className="text-xs text-slate-400">
+                <p className="text-xs text-muted-foreground">
                   Create member handles and fix blog author slugs for existing posts.
                 </p>
                 <Button
@@ -1369,7 +1389,7 @@ export default function AdminSettings() {
                   variant="outline"
                   onClick={handleFixBlogHandles}
                   disabled={fixBlogHandlesLoading}
-                  className="border-slate-600 text-slate-200"
+                  className="border-border text-foreground"
                   data-testid="button-fix-handles"
                 >
                   {fixBlogHandlesLoading ? (
@@ -1383,7 +1403,7 @@ export default function AdminSettings() {
                 </Button>
                 {fixBlogHandlesResult && (
                   <div className={`flex items-center gap-2 text-sm ${
-                    fixBlogHandlesResult.success ? 'text-green-400' : 'text-red-400'
+                    fixBlogHandlesResult.success ? 'text-green-700' : 'text-destructive'
                   }`}>
                     {fixBlogHandlesResult.success ? (
                       <>
@@ -1400,21 +1420,21 @@ export default function AdminSettings() {
                 )}
               </div>
 
-              <div className="border-t border-slate-700 pt-6 space-y-3">
-                <h4 className="text-sm font-medium text-slate-200 flex items-center gap-2">
+              <div className="border-t border-border pt-6 space-y-3">
+                <h4 className="text-sm font-medium text-foreground flex items-center gap-2">
                   <Menu className="w-4 h-4" />
                   Navigation Tenant Assignment
                 </h4>
-                <p className="text-xs text-slate-400">
+                <p className="text-xs text-muted-foreground">
                   View and fix tenant assignments for portal navigation items, menus, and navigation items.
                 </p>
-                <div className="flex gap-3">
+                <div className="flex flex-wrap gap-3">
                   <Button
                     type="button"
                     variant="outline"
                     onClick={handleNavDiagnostics}
                     disabled={navDiagnosticsLoading}
-                    className="border-slate-600 text-slate-200"
+                    className="border-border text-foreground"
                     data-testid="button-nav-diagnostics"
                   >
                     {navDiagnosticsLoading ? (
@@ -1434,7 +1454,7 @@ export default function AdminSettings() {
                     variant="outline"
                     onClick={handleNavBackfill}
                     disabled={navBackfillLoading}
-                    className="border-slate-600 text-slate-200"
+                    className="border-border text-foreground"
                     data-testid="button-nav-backfill"
                   >
                     {navBackfillLoading ? (
@@ -1452,7 +1472,7 @@ export default function AdminSettings() {
                 </div>
                 {navBackfillResult && (
                   <div className={`flex items-center gap-2 text-sm ${
-                    navBackfillResult.success ? 'text-green-400' : 'text-red-400'
+                    navBackfillResult.success ? 'text-green-700' : 'text-destructive'
                   }`}>
                     {navBackfillResult.success ? (
                       <>
@@ -1469,8 +1489,8 @@ export default function AdminSettings() {
                 )}
                 {navDiagnosticsResult && navDiagnosticsResult.success && (
                   <div className="mt-4 space-y-3">
-                    <div className="text-xs text-slate-400">
-                      <strong className="text-slate-200">Tenants:</strong>
+                    <div className="text-xs text-muted-foreground">
+                      <strong className="text-foreground">Tenants:</strong>
                       <ul className="mt-1 ml-4 list-disc">
                         {navDiagnosticsResult.tenants?.map(t => (
                           <li key={t.id}>{t.name} ({t.slug}) - {t.id}</li>
@@ -1478,13 +1498,13 @@ export default function AdminSettings() {
                       </ul>
                     </div>
                     {Object.entries(navDiagnosticsResult.navigation || {}).map(([table, info]) => (
-                      <div key={table} className="text-xs text-slate-400">
-                        <strong className="text-slate-200">{table}:</strong> {info.total || 0} records
+                      <div key={table} className="text-xs text-muted-foreground">
+                        <strong className="text-foreground">{table}:</strong> {info.total || 0} records
                         {info.byTenantId && (
                           <ul className="mt-1 ml-4 list-disc">
                             {Object.entries(info.byTenantId).map(([tid, items]) => (
                               <li key={tid}>
-                                tenant_id={tid === 'null' ? <span className="text-warning">NULL</span> : tid.substring(0, 8) + '...'}: {items.length} items
+                                tenant_id={tid === 'null' ? <span className="text-amber-800">NULL</span> : tid.substring(0, 8) + '...'}: {items.length} items
                               </li>
                             ))}
                           </ul>
@@ -1496,8 +1516,8 @@ export default function AdminSettings() {
               </div>
             </CardContent>
           </Card>
-        </div>
-      </main>
-    </div>
+            </TabsContent>
+      </Tabs>
+    </AdminPageShell>
   );
 }

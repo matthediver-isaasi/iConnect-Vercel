@@ -122,9 +122,9 @@ export default function CookieConsentSettings({ platform = false, tenantId }) {
     }
   };
 
-  const muted = platform ? 'text-muted-foreground' : 'text-slate-400';
-  const panel = platform ? 'border bg-muted/30' : 'border border-slate-700 bg-slate-900/40';
-  const control = platform ? '' : 'bg-slate-900/50 border-slate-600 text-slate-100';
+  const muted = 'text-muted-foreground';
+  const panel = 'border bg-muted/30';
+  const control = '';
   const fieldId = field => `${id}-${field}`;
   const inherited = field => !platform && (
     <span className={`text-xs font-normal ${muted}`}>
@@ -162,9 +162,9 @@ export default function CookieConsentSettings({ platform = false, tenantId }) {
   const filteredTenants = tenants.filter(tenant => tenant.name.toLowerCase().includes(search.toLowerCase()));
 
   return (
-    <Card id="cookie-consent-settings" className={platform ? '' : 'dark admin-dark-surface bg-slate-800/50 border-slate-700 text-slate-200'}>
+    <Card id="cookie-consent-settings" >
       <CardHeader>
-        <CardTitle className={`flex items-center gap-2 ${platform ? '' : 'text-white'}`}>
+        <CardTitle className={`flex items-center gap-2 `}>
           <Shield className="h-5 w-5" aria-hidden="true" /> Cookie consent
         </CardTitle>
         <CardDescription className={muted}>
@@ -173,13 +173,13 @@ export default function CookieConsentSettings({ platform = false, tenantId }) {
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-6" aria-busy={loading || saving}>
-        {error && <div role="alert" className={`rounded-lg border p-4 text-sm ${platform ? 'border-destructive/40 text-destructive' : 'border-red-800 text-red-300'}`}>
+        {error && <div role="alert" className={`rounded-lg border p-4 text-sm border-destructive/40 text-destructive`}>
           <p>{error}</p>
           {!data && <Button type="button" variant="outline" className="mt-3" onClick={() => load()}>Retry loading settings</Button>}
         </div>}
         {loading ? <div role="status" aria-label="Loading cookie consent settings" className="space-y-4 motion-safe:animate-pulse">
-          <div className={`h-16 rounded-lg ${platform ? 'bg-muted' : 'bg-slate-700/60'}`} />
-          <div className={`h-36 rounded-lg ${platform ? 'bg-muted' : 'bg-slate-700/60'}`} />
+          <div className="h-16 rounded-lg bg-muted" />
+          <div className="h-36 rounded-lg bg-muted" />
         </div> : data && <>
           <div className={`rounded-lg p-4 text-sm ${panel}`}>
             <p className="font-medium">{platform ? 'Platform defaults' : Object.keys(overrides).length ? 'This site has custom settings' : 'Following platform defaults'}</p>
@@ -262,7 +262,7 @@ export default function CookieConsentSettings({ platform = false, tenantId }) {
             {showPreview && <iframe id={fieldId('preview')} title="Cookie consent sandbox preview"
               src={`/cookie-consent-preview.html#${encodeURIComponent(JSON.stringify({ config: effective }))}`}
               sandbox="allow-scripts" referrerPolicy="no-referrer"
-              className="mt-4 h-[440px] w-full rounded-lg border border-slate-600" />}
+              className="mt-4 h-[440px] w-full rounded-lg border" />}
           </section>
           {confirmReset && <div role="alert" className={`space-y-3 rounded-lg p-4 ${panel}`}>
             <p className="text-sm">{platform ? 'Clear all platform overrides and restore built-in defaults?' : 'Remove all site overrides and use the current platform defaults?'} Unsaved edits will also be discarded.</p>
@@ -271,7 +271,7 @@ export default function CookieConsentSettings({ platform = false, tenantId }) {
               <Button type="button" variant="outline" disabled={saving} onClick={() => setConfirmReset(false)}>Cancel</Button>
             </div>
           </div>}
-          {notice && <p role="status" className={`text-sm ${platform ? 'text-emerald-700 dark:text-emerald-300' : 'text-emerald-300'}`}>{notice}</p>}
+          {notice && <p role="status" className="text-sm text-green-700">{notice}</p>}
           <div className="flex flex-wrap items-center justify-between gap-3 border-t border-current/10 pt-4">
             <Button type="button" variant="outline" disabled={saving || confirmReset || !Object.keys(overrides).length}
               onClick={() => setConfirmReset(true)}>

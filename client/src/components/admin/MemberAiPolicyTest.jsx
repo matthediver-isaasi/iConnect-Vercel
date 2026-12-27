@@ -60,26 +60,26 @@ export default function MemberAiPolicyTest({ tenantId, enabled, hasUnsavedChange
     }
   };
 
-  return <section className="space-y-4 border-t border-slate-600 pt-6" aria-label="Test saved assistant settings" data-testid="member-ai-policy-test">
+  return <section className="space-y-4 border-t border-border pt-6" aria-label="Test saved assistant settings" data-testid="member-ai-policy-test">
     <div>
-      <h3 className="font-semibold text-slate-100">Test saved settings</h3>
-      <p className="mt-1 text-sm text-slate-400">Saving makes changes live immediately. This test uses the normal assistant endpoint and your current session's access, not a member impersonation. Unsaved edits are not tested. What an admin sees does not prove what a member can see. Preferences guide responses but cannot guarantee wording.</p>
+      <h3 className="font-semibold text-foreground">Test saved settings</h3>
+      <p className="mt-1 text-sm text-muted-foreground">Saving makes changes live immediately. This test uses the normal assistant endpoint and your current session's access, not a member impersonation. Unsaved edits are not tested. What an admin sees does not prove what a member can see. Preferences guide responses but cannot guarantee wording.</p>
     </div>
-    {!enabled && <p className="text-sm text-slate-300">Save the assistant as enabled before testing.</p>}
-    {hasUnsavedChanges && <p className="text-sm text-amber-200" role="status">Save or discard unsaved changes to test the saved settings.</p>}
-    {turns.length > 0 && <div className="max-h-96 space-y-3 overflow-auto rounded-lg border border-slate-600 bg-slate-900/50 p-4" data-testid="member-ai-test-results">
-      {turns.map((turn, index) => <div key={index} className="text-sm text-slate-200">
+    {!enabled && <p className="text-sm text-foreground">Save the assistant as enabled before testing.</p>}
+    {hasUnsavedChanges && <p className="text-sm text-amber-900" role="status">Save or discard unsaved changes to test the saved settings.</p>}
+    {turns.length > 0 && <div className="max-h-96 space-y-3 overflow-auto rounded-lg border border-border bg-muted/40 p-4" data-testid="member-ai-test-results">
+      {turns.map((turn, index) => <div key={index} className="text-sm text-foreground">
         <p className="mb-1 font-semibold">{turn.role === "user" ? "Question" : "Answer"}</p>
         {turn.role === "user" ? <p className="whitespace-pre-wrap">{turn.content}</p> :
           <>
-            <AnswerWithCitations content={turn.content} sources={turn.sources} className="text-slate-200" />
+            <AnswerWithCitations content={turn.content} sources={turn.sources} className="text-foreground" />
             <EscalationNotice escalation={turn.escalation} />
             {turn.sources?.filter(source => !source?._memberAiAnswerKind).length > 0 && <div className="mt-3">
               <p className="font-semibold">Sources</p>
               {turn.sources.filter(source => !source?._memberAiAnswerKind).map((source, i) => <div key={i} className="mt-1">
                 {source.link ? <a href={source.link} className="underline" target="_blank" rel="noopener noreferrer">{source.citationId && `[${source.citationId}] `}{source.title}</a> :
                   <span>{source.citationId && `[${source.citationId}] `}{source.title}</span>}
-                {source.typeLabel && <span className="ml-2 text-xs text-slate-400">{source.typeLabel}</span>}
+                {source.typeLabel && <span className="ml-2 text-xs text-muted-foreground">{source.typeLabel}</span>}
                 <SourceDates dates={source.dates} />
               </div>)}
             </div>}
@@ -87,13 +87,13 @@ export default function MemberAiPolicyTest({ tenantId, enabled, hasUnsavedChange
       </div>)}
     </div>}
     <form onSubmit={ask} className="space-y-2">
-      <label htmlFor="ai-policy-test-question" className="text-sm text-slate-200">Question</label>
-      <Textarea id="ai-policy-test-question" value={question} onChange={event => setQuestion(event.target.value)} maxLength={1000} rows={2} disabled={!enabled || pending || saving || hasUnsavedChanges} className="bg-slate-900/50 border-slate-600 text-white" data-testid="input-ai-policy-test-question" />
+      <label htmlFor="ai-policy-test-question" className="text-sm text-foreground">Question</label>
+      <Textarea id="ai-policy-test-question" value={question} onChange={event => setQuestion(event.target.value)} maxLength={1000} rows={2} disabled={!enabled || pending || saving || hasUnsavedChanges} data-testid="input-ai-policy-test-question" />
       <div className="flex flex-wrap items-center gap-2">
         <Button type="submit" disabled={!enabled || pending || saving || hasUnsavedChanges || question.trim().length < 3} data-testid="button-ai-policy-test">{pending ? "Testing..." : "Ask using saved settings"}</Button>
-        {turns.length > 0 && <Button type="button" variant="outline" className="border-slate-600 text-slate-100" disabled={pending} onClick={() => { setTurns([]); setError(""); }}>Clear test history</Button>}
+        {turns.length > 0 && <Button type="button" variant="outline" className="border-border text-foreground" disabled={pending} onClick={() => { setTurns([]); setError(""); }}>Clear test history</Button>}
       </div>
     </form>
-    {error && <p role="alert" className="text-sm text-rose-300">{error}</p>}
+    {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
   </section>;
 }
