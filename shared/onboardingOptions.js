@@ -1,11 +1,31 @@
 /** What the setup wizard may offer, by the package feature each choice needs. */
-export const ONBOARDING_MODULES = [
-  { code: 'events', label: 'Events', feature: 'standard-events' },
-  { code: 'memberships', label: 'Memberships', feature: 'membership' },
-  { code: 'resources', label: 'Resources', feature: 'news-resources-blogs' },
-  { code: 'articles', label: 'Articles / blog', feature: 'news-resources-blogs' },
-  { code: 'fundraising', label: 'Fundraising', feature: 'fundraising' },
-  { code: 'forum', label: 'Discussion forum', feature: 'member-groups' },
+export const MAX_PRIORITIES = 3;
+
+/**
+ * What an organisation can choose to try first. `table` (with optional `match`)
+ * is how the dashboard checklist knows it has been done; without one the item is
+ * a shortcut and is not counted.
+ */
+const priority = (group, code, feature, label, link, table, match) => ({ group, code, feature, label, link, table, match });
+
+export const ONBOARDING_PRIORITIES = [
+  priority('Membership', 'membership', 'membership', 'Set up membership joining and renewals', '/MembershipTierManagement', 'membership_tier_config'),
+  priority('Membership', 'directory', 'directories', 'Publish a member directory', '/MemberDirectorySettings'),
+  priority('Website and content', 'website', 'website-builder', 'Build your website', '/IEditPageManagement', 'i_edit_page'),
+  priority('Website and content', 'content', 'news-resources-blogs', 'Publish news and resources', '/ResourceManagement', 'resource', { is_sample: false }),
+  priority('Website and content', 'forms', 'forms', 'Collect information with forms', '/FormManagement', 'form'),
+  priority('Events', 'events', 'standard-events', 'Run an event', '/CreateEvent', 'event', { is_sample: false }),
+  priority('Events', 'conferences', 'enhanced-events', 'Run a conference or training programme', '/CreateComplexEvent', 'event', { is_complex: true }),
+  priority('Events', 'check-in', 'check-in-badge-printing', 'Check in attendees and print badges', '/EventCheckInDashboard'),
+  priority('Events', 'conference-app', 'conference-app', 'Use the mobile conference app', '/EventAnnouncements'),
+  priority('Community', 'email', 'email-campaigns', 'Email your members', '/CommunicationsManagement', 'email_campaign'),
+  priority('Community', 'groups', 'member-groups', 'Start member groups and forums', '/MemberGroupManagement', 'member_group'),
+  priority('Community', 'jobs', 'job-boards', 'Open a job or volunteer board', '/JobPostingManagement', 'job_posting'),
+  priority('Community', 'fundraising', 'fundraising', 'Raise funds', '/FundraisingManagement', 'fundraising_campaign', { is_sample: false }),
+  priority('Learning and recognition', 'learning', 'learning-cpd', 'Offer courses and CPD', '/learning/overview', 'lms_course'),
+  priority('Learning and recognition', 'awards', 'awards-judging', 'Run awards and judging', '/awards', 'awards_programme'),
+  priority('Operations', 'projects', 'project-boards', 'Organise work on project boards', '/ProjectBoards', 'project_board'),
+  priority('Operations', 'sales', 'sales', 'Manage sales and proposals', '/sales/dashboard', 'opportunity'),
 ];
 
 export const ONBOARDING_INTEGRATIONS = [
@@ -18,6 +38,12 @@ export const ONBOARDING_INTEGRATIONS = [
 /** `access` null (could not be read) offers everything. */
 export const isOffered = (access, feature) => !access || feature === 'foundation' || access.features.includes(feature);
 
+/** The saved choices that still exist and are in the package, at most three. */
+export const offeredPriorities = (codes, access) => [...new Set(Array.isArray(codes) ? codes : [])]
+  .map((code) => ONBOARDING_PRIORITIES.find((item) => item.code === code))
+  .filter((item) => item && isOffered(access, item.feature))
+  .slice(0, MAX_PRIORITIES);
+
 /** Drop saved choices the package does not include. */
 export function filterOnboarding(payload, access) {
   if (!access) return payload;
@@ -26,7 +52,10 @@ export function filterOnboarding(payload, access) {
     const item = list.find((entry) => entry.code === code);
     return !item || isOffered(access, item.feature);
   };
-  if (Array.isArray(next.modules)) next.modules = next.modules.filter((code) => allowed(ONBOARDING_MODULES, code));
+  delete next.modules; // replaced by priorities
+  if (Array.isArray(next.priorities)) {
+    next.priorities = offeredPriorities(next.priorities, access).map((item) => item.code);
+  }
   if (next.integration_intent) {
     next.integration_intent = Object.fromEntries(Object.entries(next.integration_intent)
       .filter(([code]) => allowed(ONBOARDING_INTEGRATIONS, code)));

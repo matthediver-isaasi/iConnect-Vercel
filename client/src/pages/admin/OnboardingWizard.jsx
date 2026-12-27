@@ -9,7 +9,8 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Loader2, CheckCircle2, ArrowLeft, ArrowRight } from "lucide-react";
-import { ONBOARDING_INTEGRATIONS, ONBOARDING_MODULES, filterOnboarding, isOffered } from "@shared/onboardingOptions.js";
+import { MAX_PRIORITIES, ONBOARDING_INTEGRATIONS, ONBOARDING_PRIORITIES, filterOnboarding, isOffered, offeredPriorities } from "@shared/onboardingOptions.js";
+import { featureName } from "@shared/packageAccess.js";
 
 const PERSONAS = [
   { code: "gym", label: "Gym / fitness club" },
@@ -28,7 +29,7 @@ const INTENT_OPTIONS = [
   { value: "not_needed", label: "Not needed" },
 ];
 
-const ALL_STEPS = ["Persona", "Modules", "Integrations", "Branding", "Custom domain"];
+const ALL_STEPS = ["Persona", "Priorities", "Integrations", "Branding", "Custom domain"];
 
 export default function OnboardingWizard() {
   const navigate = useNavigate();
@@ -41,7 +42,7 @@ export default function OnboardingWizard() {
   const [error, setError] = useState("");
   const [data, setData] = useState({
     persona: "",
-    modules: ["events", "memberships"],
+    priorities: [],
     integration_intent: {},
     branding: { primary_color: "#2563eb", tagline: "", logo_url: "" },
     custom_domain: { intent: "maybe_later", domain: "" },
@@ -89,16 +90,20 @@ export default function OnboardingWizard() {
     }
   };
 
-  const modules = ONBOARDING_MODULES.filter(m => isOffered(access, m.feature));
+  const offered = ONBOARDING_PRIORITIES.filter(p => isOffered(access, p.feature));
+  const chosen = offeredPriorities(data.priorities, access).map(p => p.code);
+  const groups = [...new Set(offered.map(p => p.group))];
+  const alsoIncluded = (access?.features || [])
+    .filter(key => key !== "foundation" && !offered.some(p => p.feature === key))
+    .map(featureName);
   const integrations = ONBOARDING_INTEGRATIONS.filter(i => isOffered(access, i.feature));
-  const unavailable = ONBOARDING_MODULES.filter(m => !isOffered(access, m.feature));
   // The domain step is last, so leaving it out keeps the other step numbers.
   const steps = access && !access.customDomain ? ALL_STEPS.slice(0, -1) : ALL_STEPS;
 
   const handleNext = async () => {
     setError("");
     if (step === 0 && !data.persona) { setError("Please pick the option that best fits your group."); return; }
-    if (step === 1 && !modules.some(m => data.modules.includes(m.code))) { setError("Please pick at least one module."); return; }
+    if (step === 1 && !chosen.length) { setError("Please pick at least one thing to try first."); return; }
     await persistPartial(filterOnboarding(data, access));
     setStep(s => Math.min(steps.length - 1, s + 1));
   };
@@ -139,10 +144,11 @@ export default function OnboardingWizard() {
     integration_intent: { ...d.integration_intent, [type]: intent },
   }));
 
-  const toggleModule = (code) => setData(d => ({
-    ...d,
-    modules: d.modules.includes(code) ? d.modules.filter(c => c !== code) : [...d.modules, code],
-  }));
+  const togglePriority = (code) => setData(d => {
+    const current = offeredPriorities(d.priorities, access).map(p => p.code);
+    if (current.includes(code)) return { ...d, priorities: current.filter(c => c !== code) };
+    return current.length < MAX_PRIORITIES ? { ...d, priorities: [...current, code] } : d;
+  });
 
   return (
     <div className="min-h-screen bg-background py-8 px-4">
@@ -159,10 +165,14 @@ export default function OnboardingWizard() {
 
         <Card>
           <CardHeader>
-            <CardTitle>{steps[step]}</CardTitle>
+            <CardTitle data-testid="text-step-title">
+              {step !== 1 ? steps[step]
+                : access?.trialEndsAt ? `Your ${access.planName} trial: what do you want to try first?`
+                : "What do you want to try first?"}
+            </CardTitle>
             <CardDescription>
               {step === 0 && "Which best describes your organisation? This shapes the sample content we'll set up for you."}
-              {step === 1 && "Pick the modules you expect to use. You can switch any of these on or off later."}
+              {step === 1 && `Pick up to ${MAX_PRIORITIES}. They go to the top of your Getting started list; everything else in your level stays available.`}
               {step === 2 && "Tell us which third-party tools you plan to connect. We'll guide you through them after."}
               {step === 3 && "Add your colour and (optionally) a logo and tagline. You can refine these any time."}
               {step === 4 && "Will you want a custom domain (like members.your-domain.com) for your portal?"}
@@ -193,29 +203,50 @@ export default function OnboardingWizard() {
             )}
 
             {step === 1 && (
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                {modules.map(m => (
-                  <Label
-                    key={m.code}
-                    htmlFor={`module-${m.code}`}
-                    className="flex items-center gap-2 rounded-md border p-3 hover-elevate cursor-pointer"
-                  >
-                    <Checkbox
-                      id={`module-${m.code}`}
-                      checked={data.modules.includes(m.code)}
-                      onCheckedChange={() => toggleModule(m.code)}
-                      data-testid={`checkbox-module-${m.code}`}
-                    />
-                    <span>{m.label}</span>
-                  </Label>
+              <div className="space-y-4">
+                {access?.trialEndsAt && (
+                  <p className="text-sm text-muted-foreground" data-testid="text-trial-ends">
+                    Your trial ends on {new Date(access.trialEndsAt).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" })}.
+                  </p>
+                )}
+                {groups.map(group => (
+                  <div key={group} className="space-y-2">
+                    <div className="text-sm font-medium">{group}</div>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                      {offered.filter(p => p.group === group).map(p => {
+                        const checked = chosen.includes(p.code);
+                        const full = !checked && chosen.length >= MAX_PRIORITIES;
+                        return (
+                          <Label
+                            key={p.code}
+                            htmlFor={`priority-${p.code}`}
+                            className={`flex items-center gap-2 rounded-md border p-3 ${full ? "opacity-50" : "hover-elevate cursor-pointer"}`}
+                          >
+                            <Checkbox
+                              id={`priority-${p.code}`}
+                              checked={checked}
+                              disabled={full}
+                              onCheckedChange={() => togglePriority(p.code)}
+                              data-testid={`checkbox-priority-${p.code}`}
+                            />
+                            <span>{p.label}</span>
+                          </Label>
+                        );
+                      })}
+                    </div>
+                  </div>
                 ))}
+                {alsoIncluded.length > 0 && (
+                  <p className="text-sm text-muted-foreground" data-testid="text-also-included">
+                    Also included: {alsoIncluded.join(", ")}.
+                  </p>
+                )}
+                {access?.nextLevel && (
+                  <p className="text-sm text-muted-foreground" data-testid="text-next-level">
+                    {access.nextLevel.name} adds {access.nextLevel.adds.join(", ")}. See Plan &amp; usage.
+                  </p>
+                )}
               </div>
-            )}
-
-            {step === 1 && unavailable.length > 0 && (
-              <p className="text-sm text-muted-foreground" data-testid="text-modules-unavailable">
-                Not in your {access.planName} level: {unavailable.map(m => m.label).join(", ")}. You can request an upgrade from Plan & usage.
-              </p>
             )}
 
             {step === 2 && (

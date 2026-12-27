@@ -13,7 +13,8 @@ import { getTenantContext, hasAdminAccess } from '../../_lib/tenantContext.js';
 import { runOnboardingSeeder } from '../../_lib/onboardingSeeder.js';
 import { isValidPersona } from '../../_lib/personaSeedPacks.js';
 import { effectiveQuotas, loadTenantPackage } from '../../_lib/packageAccess.js';
-import { computeEffectiveAccess } from '../../../shared/packageAccess.js';
+import { computeEffectiveAccess, featureName } from '../../../shared/packageAccess.js';
+import { loadTenantBilling } from '../../_lib/billing.js';
 import { filterOnboarding } from '../../../shared/onboardingOptions.js';
 
 async function loadTenant(tenantId) {
@@ -26,6 +27,31 @@ async function loadTenant(tenantId) {
   return data;
 }
 
+/** The next level up that adds something, for one line on the setup screen. */
+async function nextLevel(plan, features) {
+  const { data, error } = await supabase.from('plan')
+    .select('name, features, display_order, is_offered, is_full_access')
+    .gt('display_order', plan.display_order ?? 0)
+    .order('display_order');
+  if (error) return null;
+  for (const level of data || []) {
+    if (!level.is_offered || level.is_full_access) continue;
+    const adds = (level.features || []).filter((key) => !features.includes(key));
+    if (adds.length) return { name: level.name, adds: adds.map(featureName) };
+  }
+  return null;
+}
+
+async function trialEnd(tenantId) {
+  try {
+    const billing = await loadTenantBilling(supabase, tenantId);
+    return billing?.state === 'trial' ? billing.billing.trial_ends_at : null;
+  } catch (error) {
+    console.warn('[onboarding] could not read billing:', error.message);
+    return null;
+  }
+}
+
 /** Null when the package cannot be read: the wizard then offers everything. */
 async function loadAccess(tenantId) {
   try {
@@ -33,7 +59,13 @@ async function loadAccess(tenantId) {
     const access = computeEffectiveAccess(loaded.plan, loaded.override);
     if (!loaded.plan.features) return null;
     const customDomain = access.fullAccess || effectiveQuotas(loaded).custom_domain !== false;
-    return { features: access.features, planName: access.planName, customDomain };
+    return {
+      features: access.features,
+      planName: access.planName,
+      customDomain,
+      trialEndsAt: await trialEnd(tenantId),
+      nextLevel: access.fullAccess ? null : await nextLevel(loaded.plan, access.features),
+    };
   } catch (error) {
     console.warn('[onboarding] could not read the package:', error.message);
     return null;

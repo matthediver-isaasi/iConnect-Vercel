@@ -1,10 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 
 import { loadLevels, readRequest } from './packageRequest.js';
 import { createPackageRequestHandler } from '../_routes/admin/package-request.js';
 import { createPlatformPackagesHandler } from '../_routes/platform/packages.js';
-import { filterOnboarding } from '../../shared/onboardingOptions.js';
+import { filterOnboarding, ONBOARDING_PRIORITIES } from '../../shared/onboardingOptions.js';
+import { isKnownFeature } from '../../shared/packageAccess.js';
 
 const TENANT = '11111111-1111-4111-8111-111111111111';
 const plans = [
@@ -98,11 +100,21 @@ test('declining leaves the level alone and tells the organisation', async () => 
 
 test('setup keeps only choices the package includes', () => {
   const payload = {
-    modules: ['events', 'forum'],
+    modules: ['events'],
+    priorities: ['awards', 'events', 'events', 'nonsense', 'forms', 'website', 'email'],
     integration_intent: { stripe: 'connect_now', xero: 'connect_now' },
     custom_domain: { intent: 'will_use' },
   };
-  const filtered = filterOnboarding(payload, { features: ['foundation', 'standard-events'], customDomain: false });
-  assert.deepEqual(filtered, { modules: ['events'], integration_intent: { stripe: 'connect_now' } });
+  const access = { features: ['foundation', 'standard-events', 'forms', 'website-builder', 'email-campaigns'], customDomain: false };
+  assert.deepEqual(filterOnboarding(payload, access),
+    { priorities: ['events', 'forms', 'website'], integration_intent: { stripe: 'connect_now' } });
   assert.equal(filterOnboarding(payload, null), payload);
+});
+
+test('every setup priority names a real feature and a real screen', () => {
+  const app = readFileSync(new URL('../../client/src/pages/index.jsx', import.meta.url), 'utf8');
+  for (const item of ONBOARDING_PRIORITIES) {
+    assert.ok(isKnownFeature(item.feature), item.feature);
+    assert.ok(app.includes(`path="${item.link}"`), item.link);
+  }
 });

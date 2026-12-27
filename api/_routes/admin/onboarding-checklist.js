@@ -9,6 +9,8 @@
 
 import { supabase } from '../../_lib/database.js';
 import { getTenantContext, hasAdminAccess } from '../../_lib/tenantContext.js';
+import { getTenantAccess } from '../../_lib/packageAccess.js';
+import { offeredPriorities } from '../../../shared/onboardingOptions.js';
 
 async function tableCount(tenantId, table, extraFilter) {
   let q = supabase.from(table).select('id', { count: 'exact', head: true }).eq('tenant_id', tenantId);
@@ -38,7 +40,7 @@ export default async function handler(req, res) {
     tableCount(tenantId, 'blog_post', q => q.eq('is_sample', false)),
     supabase.from('tenant_integrations').select('integration_type, is_enabled').eq('tenant_id', tenantId),
     supabase.from('tenant_integration_intent').select('integration_type, intent, configured_at').eq('tenant_id', tenantId),
-    supabase.from('tenant').select('primary_color, logo_url').eq('id', tenantId).single(),
+    supabase.from('tenant').select('primary_color, logo_url, onboarding_data').eq('id', tenantId).single(),
   ]);
 
   const enabled = new Set(
@@ -103,15 +105,30 @@ export default async function handler(req, res) {
     },
   ];
 
+  // What they chose to try first goes on top.
+  const access = await getTenantAccess(supabase, tenantId).catch(() => null);
+  const chosen = offeredPriorities(branding.onboarding_data?.priorities, access);
+  const priorities = await Promise.all(chosen.map(async (item) => ({
+    key: `priority_${item.code}`,
+    label: item.label,
+    link: item.link,
+    priority: true,
+    tracked: Boolean(item.table),
+    done: item.table ? await tableCount(tenantId, item.table, (q) => (item.match ? q.match(item.match) : q)) > 0 : false,
+  })));
+  // Do not list the same job twice.
+  const covered = new Set(chosen.map((item) => ({ events: 'first_event', content: 'first_resource' })[item.code]));
+  const items = [...priorities, ...checklist.filter((item) => !covered.has(item.key))];
+
   const sampleContentPresent = sampleMembers > 0
     || (await tableCount(tenantId, 'event', q => q.eq('is_sample', true))) > 0
     || (await tableCount(tenantId, 'resource', q => q.eq('is_sample', true))) > 0
     || (await tableCount(tenantId, 'blog_post', q => q.eq('is_sample', true))) > 0;
 
-  const done = checklist.filter(i => i.done).length;
+  const counted = items.filter((item) => item.tracked !== false);
   return res.status(200).json({
-    checklist,
-    progress: { done, total: checklist.length },
+    checklist: items,
+    progress: { done: counted.filter((item) => item.done).length, total: counted.length },
     sample_content_present: sampleContentPresent,
   });
 }

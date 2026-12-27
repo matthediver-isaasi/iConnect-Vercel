@@ -4,7 +4,7 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Progress } from "@/components/ui/progress";
 import { useToast } from "@/components/ui/use-toast";
-import { CheckCircle2, Circle, Loader2, Trash2 } from "lucide-react";
+import { ArrowRight, CheckCircle2, Circle, Loader2, Trash2 } from "lucide-react";
 
 export default function OnboardingChecklist() {
   const [loading, setLoading] = useState(true);
@@ -76,10 +76,15 @@ export default function OnboardingChecklist() {
             <div className="flex items-center gap-2 min-w-0">
               {item.done
                 ? <CheckCircle2 className="w-4 h-4 text-green-600 dark:text-green-400 flex-shrink-0" />
-                : <Circle className="w-4 h-4 text-muted-foreground flex-shrink-0" />}
+                : item.tracked === false
+                  ? <ArrowRight className="w-4 h-4 text-muted-foreground flex-shrink-0" />
+                  : <Circle className="w-4 h-4 text-muted-foreground flex-shrink-0" />}
               <span className={`text-sm truncate ${item.done ? "text-muted-foreground line-through" : ""}`}>
                 {item.label}
               </span>
+              {item.priority && (
+                <Badge variant="secondary" className="ml-2 flex-shrink-0">Your priority</Badge>
+              )}
               {item.intent === "not_needed" && !item.done && (
                 <Badge variant="outline" className="ml-2">skipped</Badge>
               )}
