@@ -1,3 +1,4 @@
+import { trackSalesEvent } from "@/lib/salesEvents";
 import { ICONNECT_BRAND, ICONNECT_LOGO } from "@/lib/iconnectBrand";
 import { useEffect, useState } from "react";
 import { useSearchParams } from "react-router-dom";
@@ -38,6 +39,7 @@ export default function SignupVerify() {
         }
         setTenant(data.tenant);
         setState("success");
+        trackSalesEvent("signup_completed");
       } catch (err) {
         setState("error");
         setError("Network error. Please try again.");

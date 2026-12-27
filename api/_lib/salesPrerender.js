@@ -1,0 +1,30 @@
+/** What search engines are sent for the front page of iconn.app, which belongs to no tenant. */
+import { getHostFromRequest } from './tenantResolver.js';
+import { AUDIENCES, faqs, HERO_TEXT, OUTCOMES, SALES_DESCRIPTION, SALES_TITLE, STEPS } from '../../shared/salesSite.js';
+
+const HOSTS = new Set(['iconn.app', 'www.iconn.app']);
+const escape = (value) => String(value).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const block = (tag, text) => `<${tag}>${escape(text)}</${tag}>`;
+
+export function isSalesPageRequest(req) {
+  const host = String(getHostFromRequest(req) || '').toLowerCase().split(':')[0];
+  const path = String(req.query?.path || '/').split('?')[0];
+  return HOSTS.has(host) && path === '/';
+}
+
+export function salesPageHtml() {
+  const sections = [
+    block('h1', 'One platform. A stronger member community.'), block('p', HERO_TEXT),
+    '<p><a href="https://iconn.app/signup">Start your free trial</a></p>',
+    block('h2', 'Built for member-led organisations'), `<ul>${AUDIENCES.map((a) => block('li', a)).join('')}</ul>`,
+    block('h2', 'Everything you do. Better connected.'), ...OUTCOMES.map((o) => block('h3', o.title) + block('p', o.text)),
+    block('h2', 'Get started in three simple steps.'), ...STEPS.map((s) => block('h3', s.title) + block('p', s.text)),
+    block('h2', 'Frequently asked questions'), ...faqs(null).map((f) => block('h3', f.q) + block('p', f.a)),
+  ];
+  return '<!DOCTYPE html><html lang="en"><head><meta charset="utf-8">'
+    + `${block('title', SALES_TITLE)}<meta name="description" content="${escape(SALES_DESCRIPTION)}">`
+    + '<meta name="viewport" content="width=device-width, initial-scale=1"><link rel="canonical" href="https://iconn.app/">'
+    + `<meta property="og:title" content="${escape(SALES_TITLE)}"><meta property="og:description" content="${escape(SALES_DESCRIPTION)}">`
+    + '<meta property="og:image" content="https://iconn.app/og-image.png"></head>'
+    + `<body><main>${sections.join('')}</main></body></html>`;
+}

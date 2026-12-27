@@ -23,7 +23,7 @@ function benefitsFor(levels, billing) {
 }
 
 /** What "during the trial" limits, in words; empty when nothing is capped. */
-function trialLimitText(billing) {
+export function trialLimitText(billing) {
   const parts = [];
   if (billing?.trialEmailLimit != null) parts.push(`${billing.trialEmailLimit.toLocaleString("en-GB")} email recipients`);
   if (billing?.trialStorageMb != null) parts.push(`${billing.trialStorageMb.toLocaleString("en-GB")} MB of storage`);

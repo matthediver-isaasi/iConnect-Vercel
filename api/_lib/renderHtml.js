@@ -11,12 +11,13 @@ import { buildGoogleFontsHref } from './installedFontsShared.js';
 import { homepageRoute } from './homepage.js';
 import { FAVICON_LINKS } from '../../shared/tenantFavicon.js';
 import { isSharedReportPage } from './reportShareHeaders.js';
+import { SALES_DESCRIPTION, SALES_TITLE } from '../../shared/salesSite.js';
 
 let cachedTemplate = null;
 
 const DEFAULTS = {
-  title: 'iConn — Membership platform for organisations',
-  description: 'iConn is a multi-tenant membership platform for events, communities, fundraising, and member engagement.',
+  title: SALES_TITLE,
+  description: SALES_DESCRIPTION,
   ogImage: 'https://iconn.app/og-image.png',
   favicon32: '/favicon-32.png',
   favicon192: '/favicon-192.png',

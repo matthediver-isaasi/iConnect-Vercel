@@ -1717,7 +1717,9 @@ function isRootDomain() {
     const hostname = window.location.hostname;
     return hostname === 'iconn.app' || 
            hostname === 'www.iconn.app' ||
-           hostname === 'localhost' && window.location.pathname.startsWith('/saas');
+           // Preview of the sales page away from the live domain.
+           (hostname === 'localhost' || hostname === 'dev.iconn.app' || hostname.endsWith('.replit.dev'))
+               && /^\/saas\/?$/i.test(window.location.pathname);
 }
 
 function SaasRoutes() {
@@ -1744,6 +1746,7 @@ function SaasRoutes() {
             <Route path="/signup" element={<TenantSignup />} />
             <Route path="/register" element={<TenantSignup />} />
             <Route path="/signup-verify" element={<SignupVerify />} />
+            <Route path="/login" element={<Navigate to="/admin/login" replace />} />
             <Route path="/admin/onboarding" element={<OnboardingWizard />} />
             <Route path="/admin/plan-usage" element={<PlanUsage />} />
             <Route path="/admin/organisation-details" element={<OrganisationDetails />} />
