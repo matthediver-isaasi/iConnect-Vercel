@@ -1,3 +1,4 @@
+import { SampleMark } from "@/components/common/useSampleRecords";
 import { useState, useMemo, useEffect, useRef, useCallback, Fragment } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "react-router-dom";
@@ -1826,7 +1827,7 @@ export default function EmailCampaigns() {
                     <TableBody>
                       {previewData.recipients.slice(0, 20).map((r, i) => (
                         <TableRow key={i}>
-                          <TableCell className="text-sm">{r.name}</TableCell>
+                          <TableCell className="text-sm">{r.name}<SampleMark id={r.member_id || r.id} /></TableCell>
                           <TableCell className="text-sm text-muted-foreground">{r.email}</TableCell>
                         </TableRow>
                       ))}

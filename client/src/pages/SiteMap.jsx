@@ -1,3 +1,4 @@
+import { withSample } from "@/components/common/SampleBadge";
 import React, { useMemo, useState, useEffect } from "react";
 import { base44 } from "@/api/base44Client";
 import { useQuery } from "@tanstack/react-query";
@@ -75,7 +76,7 @@ export default function SiteMapPage() {
     return articles.map(article => {
       const articleUrl = getArticleViewUrlFromArticle(article);
       return {
-        title: article.title,
+        title: withSample(article.title, article),
         url: articleUrl,
         fullUrl: `${appBaseUrl}${articleUrl}`,
         author: article.author_name,

@@ -1,3 +1,4 @@
+import { SampleMark } from "@/components/common/useSampleRecords";
 import { useState, useEffect } from "react";
 import { useNavigate, Link } from "react-router-dom";
 import { Button } from "@/components/ui/button";
@@ -286,7 +287,7 @@ export default function AdminScheduledTasks() {
                               </div>
                             </TableCell>
                             <TableCell className="text-slate-400">
-                              {job.organization_name || '-'}
+                              {job.organization_name || '-'}<SampleMark id={job.organization_id} />
                             </TableCell>
                             <TableCell>
                               <div className="flex flex-col gap-1">

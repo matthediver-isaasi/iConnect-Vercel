@@ -1,3 +1,4 @@
+import { useSampleRecords, SampleMark } from "@/components/common/useSampleRecords";
 
 import React, { useState, useMemo, useEffect } from "react";
 import { base44 } from "@/api/base44Client";
@@ -14,6 +15,7 @@ import { useMemberAccess } from "@/hooks/useMemberAccess";
 import { listOrganizationsForAdmin } from '@/lib/adminOrgList';
 
 export default function TicketSalesAnalyticsPage() {
+  const { sampleLabel } = useSampleRecords();
   const { memberInfo, isFeatureExcluded, isAccessReady } = useMemberAccess();
   const [accessChecked, setAccessChecked] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
@@ -158,7 +160,7 @@ export default function TicketSalesAnalyticsPage() {
   const handleExportCSV = () => {
     const headers = ['Organisation', 'Tickets Purchased', 'Tickets Used', 'Tickets Refunded', 'Net Tickets', 'Sales Value (£)', 'Programs', 'Transactions'];
     const rows = filteredAndSortedData.map(org => [
-      org.organization_name,
+      sampleLabel(org.organization_name, org.organization_id),
       org.total_tickets_purchased,
       org.total_tickets_used,
       org.total_tickets_refunded,
@@ -357,7 +359,7 @@ export default function TicketSalesAnalyticsPage() {
                         <td className="px-6 py-4 whitespace-nowrap">
                           <div className="flex items-center gap-2">
                             <Building2 className="w-4 h-4 text-slate-400" />
-                            <span className="font-medium text-slate-900">{org.organization_name}</span>
+                            <span className="font-medium text-slate-900">{org.organization_name}<SampleMark id={org.organization_id} /></span>
                           </div>
                         </td>
                         <td className="px-6 py-4 whitespace-nowrap text-right">

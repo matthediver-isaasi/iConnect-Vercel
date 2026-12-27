@@ -1,3 +1,4 @@
+import { SampleMark } from "@/components/common/useSampleRecords";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { AlertCircle, CreditCard, Download, Loader2, Search, X } from "lucide-react";
@@ -430,6 +431,7 @@ export default function MembershipPaymentReport() {
                               {row.name || "Unknown"}
                             </Link>
                           ) : row.name || "Unknown"}
+                          <SampleMark id={row.memberId} />
                         </td>
                         <td className="px-3 py-2">{row.email || "Unknown"}</td>
                         {!upfrontView && <td className="px-3 py-2">{row.tier || "Unknown"}</td>}

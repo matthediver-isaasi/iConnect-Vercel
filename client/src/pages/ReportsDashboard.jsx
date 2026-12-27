@@ -1,3 +1,4 @@
+import { SampleMark } from "@/components/common/useSampleRecords";
 import { useState, useEffect, useMemo } from "react";
 import { Link } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
@@ -838,7 +839,7 @@ function ArticleViewsReportCard({ period, onPeriodChange, demoMode }) {
               <div key={article.id} className="flex items-center justify-between p-2 rounded-lg bg-muted/30" data-testid={`row-top-article-${idx}`}>
                 <div className="flex items-center gap-3 min-w-0 flex-1">
                   <span className="text-sm font-medium text-muted-foreground w-5">{idx + 1}.</span>
-                  <span className="text-sm truncate" data-testid={`text-article-title-${idx}`}>{article.title}</span>
+                  <span className="text-sm truncate" data-testid={`text-article-title-${idx}`}>{article.title}<SampleMark id={article.id} /></span>
                 </div>
                 <Badge variant="secondary" data-testid={`badge-article-views-${idx}`}>
                   {article.views} views
@@ -1080,7 +1081,7 @@ function ResourceViewsReportCard({ period, onPeriodChange, demoMode }) {
                   <div className="flex items-center gap-3 min-w-0 flex-1">
                     <span className="text-sm font-medium text-muted-foreground w-5">{idx + 1}.</span>
                     <TypeIcon className="w-4 h-4 text-muted-foreground shrink-0" />
-                    <span className="text-sm truncate" data-testid={`text-resource-title-${idx}`}>{resource.title}</span>
+                    <span className="text-sm truncate" data-testid={`text-resource-title-${idx}`}>{resource.title}<SampleMark id={resource.id} /></span>
                   </div>
                   <Badge variant="secondary" data-testid={`badge-resource-views-${idx}`}>
                     {resource.views} views

@@ -1,3 +1,4 @@
+import { SampleMark } from "@/components/common/useSampleRecords";
 import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
@@ -83,7 +84,7 @@ function ActivityList({ title, rows, emptyText, controls, total, query, quoteRow
     {!list(rows).length ? <p className="py-5 text-center text-sm text-slate-500">{emptyText}</p> : list(rows).slice(0, 8).map((row, index) => {
       const opportunityId = row.opportunityId || row.opportunity_id || (row.type === "opportunity" ? id(row) : null);
       const quoteId = row.quoteId || row.quote_id || (quoteRows || row.type === "quote" ? id(row) : null);
-       const content = <div className="flex flex-wrap items-center justify-between gap-4 rounded-lg border p-3 hover:bg-slate-50"><div className="min-w-0"><p className="truncate text-sm font-medium text-slate-900">{label(row)}</p><p className="mt-0.5 truncate text-xs text-slate-500">{row.organizationName || row.organisation_name || row.description || row.status || "Sales activity"}</p></div><div className="shrink-0 text-right"><p className="text-sm font-semibold">{row.moneyBasis === "net" ? netMoney(row.value, row.currency, row.netValueSource) : row.value != null || row.amount != null ? currency(row.value ?? row.amount, row.currency, true) : ""}</p>{(row.date || row.createdAt || row.expectedCloseDate) && <p className="text-xs text-slate-500">{formatDashboardDate(row.date || row.createdAt || row.expectedCloseDate)}</p>}</div></div>;
+       const content = <div className="flex flex-wrap items-center justify-between gap-4 rounded-lg border p-3 hover:bg-slate-50"><div className="min-w-0"><p className="truncate text-sm font-medium text-slate-900">{label(row)}</p><p className="mt-0.5 truncate text-xs text-slate-500">{row.organizationName || row.organisation_name || row.description || row.status || "Sales activity"}<SampleMark id={row.organisationId || row.organizationId} /></p></div><div className="shrink-0 text-right"><p className="text-sm font-semibold">{row.moneyBasis === "net" ? netMoney(row.value, row.currency, row.netValueSource) : row.value != null || row.amount != null ? currency(row.value ?? row.amount, row.currency, true) : ""}</p>{(row.date || row.createdAt || row.expectedCloseDate) && <p className="text-xs text-slate-500">{formatDashboardDate(row.date || row.createdAt || row.expectedCloseDate)}</p>}</div></div>;
       const to = quoteId ? quotePath(naming, quoteId) : opportunityId ? `/sales/opportunities/${encodeURIComponent(opportunityId)}` : null;
       return to ? <Link key={id(row) || index} to={to}>{content}</Link> : <div key={id(row) || index}>{content}</div>;
     })}

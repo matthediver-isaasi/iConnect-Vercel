@@ -1,3 +1,4 @@
+import { SampleMark } from "@/components/common/useSampleRecords";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { updateTicketMemberField } from "@/utils/publicTicketMembers";
 import { getActiveTenantId, subscribeToActiveTenantId } from "@/api/base44Client";
@@ -47,10 +48,10 @@ export default function SelectedMemberAudience({ ticket, onChange, eventId, even
       {error && <p role="alert" className="text-sm text-red-600">{error}</p>}
       <ul>{ids.map(id => {
         const member = selected.find(m => String(m.id) === String(id));
-        return <li key={id} className="flex items-center justify-between py-1"><span>{member ? `${member.first_name || ""} ${member.last_name || ""} (${member.email || ""})` : "Selected member"}</span><button type="button" onClick={() => onChange({ selected_member_ids: ids.filter(value => value !== id) })}>Remove</button></li>;
+        return <li key={id} className="flex items-center justify-between py-1"><span>{member ? `${member.first_name || ""} ${member.last_name || ""} (${member.email || ""})` : "Selected member"}<SampleMark id={id} /></span><button type="button" onClick={() => onChange({ selected_member_ids: ids.filter(value => value !== id) })}>Remove</button></li>;
       })}</ul>
       {ids.length >= 100 && <p role="alert">A maximum of 100 members can be selected.</p>}
-      <ul>{members.filter(m => !ids.includes(m.id)).map(member => <li key={member.id}><button type="button" disabled={ids.length >= 100} className="w-full rounded p-2 text-left hover:bg-slate-100" onClick={() => onChange({ selected_member_ids: [...ids, member.id] })}>Add {member.first_name} {member.last_name} ({member.email})</button></li>)}</ul>
+      <ul>{members.filter(m => !ids.includes(m.id)).map(member => <li key={member.id}><button type="button" disabled={ids.length >= 100} className="w-full rounded p-2 text-left hover:bg-slate-100" onClick={() => onChange({ selected_member_ids: [...ids, member.id] })}>Add {member.first_name} {member.last_name}<SampleMark id={member.id} /> ({member.email})</button></li>)}</ul>
     </>}
   </div>;
 }

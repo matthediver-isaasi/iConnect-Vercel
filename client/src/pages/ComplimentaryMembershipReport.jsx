@@ -1,3 +1,4 @@
+import { SampleMark } from "@/components/common/useSampleRecords";
 import { useEffect, useId, useMemo, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Gift, RefreshCw, Search, Ban } from "lucide-react";
@@ -62,7 +63,7 @@ function EventSearch({ events, selected, onSelect }) {
         {choices.map((event, index) => <button type="button" role="option" id={`${listId}-${index + 1}`} key={event.id}
           aria-selected={active === index + 1} className="w-full rounded px-3 py-2 text-left text-sm hover:bg-accent aria-selected:bg-accent"
           onMouseDown={e => e.preventDefault()} onClick={() => choose(event)}>
-          <span className="block font-medium">{event.title}</span>
+          <span className="block font-medium">{event.title}<SampleMark id={event.id} /></span>
           {event.startDate && <span className="text-xs text-muted-foreground">{formatDate(event.startDate)}</span>}
         </button>)}
         {choices.length === 0 && <p className="px-3 py-2 text-sm text-muted-foreground">No events match.</p>}
@@ -206,7 +207,7 @@ export default function ComplimentaryMembershipReport() {
               {items.length ? "No complimentary memberships match these filters." : "No complimentary memberships have been awarded yet."}</td></tr>}
             {shown.map(item => <tr key={item.id} className="border-t align-top" data-testid="complimentary-row" data-state={item.state}>
               <td className="px-4 py-3">
-                <span className="block font-medium">{item.recipient.name || item.recipient.email || "—"}</span>
+                <span className="block font-medium">{item.recipient.name || item.recipient.email || "—"}<SampleMark id={item.recipient.id} /></span>
                 {item.recipient.name && item.recipient.email && <span className="block text-xs text-muted-foreground">{item.recipient.email}</span>}
                 {item.recipient.kind === "email" && <span className="block text-xs text-muted-foreground">No member record yet</span>}
                 {item.recipient.kind === "organization" && <span className="block text-xs text-muted-foreground">Organisation</span>}
@@ -216,7 +217,7 @@ export default function ComplimentaryMembershipReport() {
               <td className="px-4 py-3">
                 <span className="block">{formatDateTime(item.awardedAt)}</span>
                 <span className="block text-xs text-muted-foreground">{MODE_LABELS[item.award.recipientMode] || "Event booking offer"}{item.award.funnelName ? ` · ${item.award.funnelName}` : ""}</span>
-                {item.award.events.map(e => <span key={e.id} className="block text-xs">{e.title}</span>)}
+                {item.award.events.map(e => <span key={e.id} className="block text-xs">{e.title}<SampleMark id={e.id} /></span>)}
                 {item.award.purchaserEmail && item.award.purchaserEmail !== item.recipient.email && <span className="block text-xs text-muted-foreground">Booked by {item.award.purchaserEmail}</span>}
               </td>
               <td className="px-4 py-3">

@@ -136,6 +136,7 @@ function renderTable(policy, attendance = false, unavailable = false, legacy = f
     ...tooltips, ...financialComponents, registrationOrganisationName, registrationMemberHighlight,
     Badge: passthrough,
     PaymentMethodBadge: empty, ReportInvoice: empty, Layers: empty,
+    SampleMark: empty,
     renderActionIcons: empty, renderFlagBadges: empty, renderDesignationCell: empty,
     renderBuddyCell: empty, renderBadgeCell: empty, renderOptionsCell: empty, renderAttendanceCell: empty,
     formatCurrency: financialCurrency, isGrossSnapshotUnavailable: recordedFinancial.isGrossSnapshotUnavailable,

@@ -6,6 +6,7 @@ import { OpportunityHttpError, principalFromContext, parsePagination } from './o
 import { loadOpportunityAccess, enrichOpportunities } from './opportunityService.js';
 import { salesTaskAutomationRequest } from './salesTaskAutomation.js';
 import { resolveUnifiedSalesUser } from './salesPrincipals.js';
+import { loadSampleIds, sampleText } from './sampleMarker.js';
 
 const fail = (status, message) => { throw new OpportunityHttpError(status, message); };
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -17,6 +18,18 @@ async function result(query) {
   const { data, error } = await query;
   if (error) throw error;
   return data;
+}
+// The task RPC returns organisation names without ids.
+async function labelSampleTaskOrganisations(db, tenantId, data) {
+  if (!data?.items?.length) return data;
+  const sampleOrgIds = await loadSampleIds(db, tenantId, 'organization');
+  if (!sampleOrgIds.size) return data;
+  const { data: rows, error } = await db.from('opportunity').select('id')
+    .eq('tenant_id', tenantId).in('organization_id', [...sampleOrgIds]);
+  if (error) return data;
+  const sample = new Set((rows || []).map((row) => row.id));
+  return { ...data, items: data.items.map((item) => (sample.has(item.opportunityId)
+    ? { ...item, organizationName: sampleText(item.organizationName, true) } : item)) };
 }
 export async function projectFeature(context, feature, dependencies = {}) {
   if (context.tenantUserId) return true;
@@ -163,7 +176,8 @@ export async function salesProjectRequest(db, context, method, query, body, depe
   if (method === 'GET' && query.view === 'tasks') {
     const options = projectTaskOptions(query);
     if (options.source === 'project' && (!canViewProjects || !actor.p_identity)) fail(403, 'Project board access is required');
-    return result(db.rpc('list_sales_project_tasks', { ...actor, p_options: options }));
+    return labelSampleTaskOrganisations(db, context.tenantId,
+      await result(db.rpc('list_sales_project_tasks', { ...actor, p_options: options })));
   }
   if (method === 'GET' && query.view === 'create-options') {
     // Used by the New opportunity dialog before an opportunity exists.

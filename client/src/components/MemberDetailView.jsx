@@ -1,3 +1,4 @@
+import SampleBadge from "@/components/common/SampleBadge";
 import React, { useState, useEffect, useRef, useMemo, useCallback, startTransition } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
@@ -193,7 +194,7 @@ function OrganisationCombobox({ organizations = [], value, onChange, disabled = 
                   onSelect={() => { onChange(org.id); setOpen(false); setSearch(''); }}
                 >
                   <Check className={cn("mr-2 h-4 w-4", value === org.id ? "opacity-100" : "opacity-0")} />
-                  {org.name}
+                  {org.name}<SampleBadge record={org} />
                 </CommandItem>
               ))}
             </CommandGroup>
@@ -1408,7 +1409,7 @@ export default function MemberDetailView({
                           <Building2 className="w-4 h-4 text-blue-600" />
                         </div>
                         <div>
-                          <p className="font-medium text-slate-900 text-sm">{org.name}</p>
+                          <p className="font-medium text-slate-900 text-sm">{org.name}<SampleBadge record={org} /></p>
                           {org.website_url && (
                             <a 
                               href={org.website_url} 

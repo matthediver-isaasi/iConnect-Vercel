@@ -10,8 +10,8 @@ const section = source.slice(source.indexOf('function ReservedPlaces('), source.
 const compiled = await transform(section, { loader: 'jsx', format: 'cjs' });
 const wrapper = ({ children }) => React.createElement('div', null, children);
 const Button = ({ children, ...props }) => React.createElement('button', { type: props.type }, children);
-const ReservedPlaces = new Function('React', 'Card', 'CardHeader', 'CardTitle', 'CardContent', 'Button', 'UserPlus',
-  `${compiled.code}; return ReservedPlaces;`)(React, wrapper, wrapper, wrapper, wrapper, Button, () => null);
+const ReservedPlaces = new Function('React', 'Card', 'CardHeader', 'CardTitle', 'CardContent', 'Button', 'UserPlus', 'SampleMark',
+  `${compiled.code}; return ReservedPlaces;`)(React, wrapper, wrapper, wrapper, wrapper, Button, () => null, () => null);
 const render = (reservations, onSelect) => renderToStaticMarkup(React.createElement(ReservedPlaces, { reservations, onSelect }));
 
 test('reserved places render separately with all commercial details and totals explanation', () => {

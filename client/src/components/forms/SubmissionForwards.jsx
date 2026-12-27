@@ -1,3 +1,4 @@
+import { SampleMark } from "@/components/common/useSampleRecords";
 import { useEffect, useRef, useState } from "react";
 import { Forward, ShieldCheck } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -170,7 +171,7 @@ export default function SubmissionForwards({ scope, submissionId, listHistory })
                 {(members.data.members || []).map(candidate => <li key={candidate.id}>
                   <button type="button" className="w-full rounded px-3 py-2 text-left text-sm hover:bg-slate-100 disabled:opacity-50"
                     disabled={!candidate.email} onClick={() => setMember(candidate)}>
-                    <span className="block font-medium">{[candidate.first_name, candidate.last_name].filter(Boolean).join(" ") || candidate.email}</span>
+                    <span className="block font-medium">{[candidate.first_name, candidate.last_name].filter(Boolean).join(" ") || candidate.email}<SampleMark id={candidate.id} /></span>
                     <span className="block text-xs text-slate-500">{candidate.email || "No email address recorded"}</span>
                   </button>
                 </li>)}

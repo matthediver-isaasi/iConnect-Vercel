@@ -1,3 +1,4 @@
+import { SampleMark } from "@/components/common/useSampleRecords";
 import React, { useMemo, useState } from 'react';
 import {
   DndContext,
@@ -709,7 +710,7 @@ function EventWebinarBlockEditor({ block, onChange }) {
                   active ? 'bg-indigo-50 font-medium' : ''
                 }`}
               >
-                <span className="truncate">{evt.title}</span>
+                <span className="truncate">{evt.title}<SampleMark id={evt.id} /></span>
                 <span className="text-[11px] text-slate-400 shrink-0">
                   {evt.start_date ? new Date(evt.start_date).toLocaleDateString() : 'No date'}
                 </span>

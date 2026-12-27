@@ -1,3 +1,4 @@
+import { loadSampleIds, sampleText } from '../../../_lib/sampleMarker.js';
 import { supabase } from '../../../_lib/database.js';
 import { getTenantContext, hasAdminAccess } from '../../../_lib/tenantContext.js';
 import { loadVoucherOwnerPresentation } from '../../../_lib/voucherOwnerPresentation.js';
@@ -739,7 +740,8 @@ export default async function handler(req, res) {
         return res.status(500).json({ error: 'Failed to fetch organisations' });
       }
       const orgNameById = {};
-      (orgs || []).forEach(o => { orgNameById[o.id] = o.name || ''; });
+      const sampleOrgIds = await loadSampleIds(supabase, tenantId, 'organization');
+      (orgs || []).forEach(o => { orgNameById[o.id] = sampleText(o.name || '', sampleOrgIds.has(o.id)); });
 
       eligible.sort((a, b) => {
         const an = (orgNameById[a.organization_id] || '').toLowerCase();
@@ -840,8 +842,10 @@ export default async function handler(req, res) {
       console.error('[VoucherExportCSV] Organizations query error:', orgErr);
       return res.status(500).json({ error: 'Failed to fetch organisations' });
     }
+    const [sampleTxnOrgIds, sampleEventIds, sampleMemberIds] = await Promise.all(
+      ['organization', 'event', 'member'].map(table => loadSampleIds(supabase, tenantId, table)));
     const orgMap = {};
-    (organizations || []).forEach(o => { orgMap[o.id] = o; });
+    (organizations || []).forEach(o => { orgMap[o.id] = { ...o, name: sampleText(o.name, sampleTxnOrgIds.has(o.id)) }; });
 
     const voucherMap = {};
     // Column list driven by voucherColFlags (see applyVoucherColFallback
@@ -1326,10 +1330,10 @@ export default async function handler(req, res) {
           const v = t.event_id ? formatDate(eventDateByEventId[t.event_id]) : '';
           return escapeCSV(v);
         }
-        case 'event_title': return escapeCSV(t.event_title || '');
+        case 'event_title': return escapeCSV(sampleText(t.event_title || '', sampleEventIds.has(t.event_id)));
         case 'member': {
           const memberName = memberDisplayName(t.member_id ? memberMap[t.member_id] : null) || t.member_email || '';
-          return escapeCSV(memberName);
+          return escapeCSV(sampleText(memberName, sampleMemberIds.has(t.member_id)));
         }
         case 'voucher_valid_from': return escapeCSV(formatDateOnly(t.voucher_id ? voucherMap[t.voucher_id]?.valid_from : ''));
         case 'funding_source': return escapeCSV(t.voucher_id ? (voucherMap[t.voucher_id]?.funding_source || '') : '');

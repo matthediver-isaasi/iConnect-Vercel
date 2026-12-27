@@ -1,3 +1,4 @@
+import { withSample } from "@/components/common/SampleBadge";
 import React, { useState, useMemo, useEffect } from "react";
 import { bundleSubmissionLabel } from "@/lib/formBundles";
 import { formatCartReceipt } from "@/lib/formCart";
@@ -679,7 +680,7 @@ export default function FormSubmissionsPage() {
   const organisationNamesById = useMemo(() => {
     const map = {};
     organisationsForExport.forEach(org => {
-      if (org && org.id) map[org.id] = org.name || '';
+      if (org && org.id) map[org.id] = withSample(org.name || '', org);
     });
     return map;
   }, [organisationsForExport]);

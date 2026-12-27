@@ -1,3 +1,4 @@
+import { useSampleRecords } from "@/components/common/useSampleRecords";
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 
@@ -10,6 +11,7 @@ async function loadSurveys(params = "") {
 }
 
 export default function EventSurveyAudiencePicker({ onChange }) {
+  const { sampleLabel } = useSampleRecords();
   const [eventKey, setEventKey] = useState("");
   const [assignmentId, setAssignmentId] = useState("");
   const [received, setReceived] = useState("");
@@ -40,7 +42,7 @@ export default function EventSurveyAudiencePicker({ onChange }) {
         setEventKey(e.target.value); setAssignmentId(""); setReceived(""); onChange(null);
       }}>
         <option value="">Select an event</option>
-        {options.map(e => <option key={`${e.event_type}:${e.event_id}`} value={`${e.event_type}:${e.event_id}`}>{e.event_title} — {e.event_type === "complex_event" ? "Complex event" : "Event"}</option>)}
+        {options.map(e => <option key={`${e.event_type}:${e.event_id}`} value={`${e.event_type}:${e.event_id}`}>{sampleLabel(e.event_title, e.event_id)} — {e.event_type === "complex_event" ? "Complex event" : "Event"}</option>)}
       </select>
     </label>
     {events.isLoading && <p role="status">Loading events…</p>}

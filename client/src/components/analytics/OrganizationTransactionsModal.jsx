@@ -1,3 +1,4 @@
+import { SampleMark } from "@/components/common/useSampleRecords";
 
 import React, { useState } from "react";
 import { base44 } from "@/api/base44Client";
@@ -189,7 +190,7 @@ export default function OrganizationTransactionsModal({
         <DialogContent className="max-w-6xl max-h-[90vh] overflow-y-auto">
           <DialogHeader>
             <DialogTitle className="text-xl">
-              Transaction History - {organizationName}
+              Transaction History - {organizationName}<SampleMark id={organizationId} />
               {programNameFilter && programNameFilter !== 'all' && (
                 <span className="text-slate-500 font-normal ml-2">({programNameFilter})</span>
               )}
@@ -306,7 +307,7 @@ export default function OrganizationTransactionsModal({
                             {transaction.event_name && (
                               <div>
                                 <span className="text-slate-600">Event:</span>
-                                <span className="font-medium text-slate-900 ml-2">{transaction.event_name}</span>
+                                <span className="font-medium text-slate-900 ml-2">{transaction.event_name}<SampleMark id={transaction.event_id} /></span>
                               </div>
                             )}
 

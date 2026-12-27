@@ -17,6 +17,7 @@
 // RBAC: gated by the `forms.conversion-report` feature key. Admins bypass;
 // members whose effective exclusions include the key get 403.
 
+import { loadSampleIds, sampleText } from '../../_lib/sampleMarker.js';
 import { supabase } from '../../_lib/database.js';
 import { getTenantContext, hasAdminAccess } from '../../_lib/tenantContext.js';
 import { getSessionMember } from '../../_lib/session.js';
@@ -284,9 +285,12 @@ export default async function handler(req, res) {
         'Target submitted',
       ];
       const lines = [header.map(escapeCsvCell).join(',')];
+      // Email-matched rows stay unsuffixed: the cell is an address, not a name.
+      const sampleOrgIds = matchBy === 'organization'
+        ? await loadSampleIds(supabase, tenantId, 'organization') : new Set();
       for (const r of allRows) {
         const cols = [
-          r.name,
+          sampleText(r.name, sampleOrgIds.has(r.key)),
           ...(matchBy === 'organization' ? [r.key] : []),
           r.converted ? 'Converted' : 'Not converted',
           r.sourceDates.join('; '),

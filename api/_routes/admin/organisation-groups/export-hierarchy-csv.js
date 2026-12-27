@@ -1,3 +1,4 @@
+import { loadSampleIds, sampleText } from '../../../_lib/sampleMarker.js';
 import { supabase } from '../../../_lib/database.js';
 import { getTenantContext, hasAdminAccess, hasFeatureAccess } from '../../../_lib/tenantContext.js';
 import {
@@ -18,7 +19,9 @@ export default async function handler(req, res) {
   }
 
   try {
-    const rows = await loadOrganisationGroupHierarchy(supabase, context.tenantId);
+    const sampleIds = await loadSampleIds(supabase, context.tenantId, 'organization');
+    const rows = (await loadOrganisationGroupHierarchy(supabase, context.tenantId))
+      .map(row => ({ ...row, organisation: sampleText(row.organisation, sampleIds.has(row.organisationId)) }));
     const today = new Date().toISOString().slice(0, 10);
     res.setHeader('Content-Type', 'text/csv; charset=utf-8');
     res.setHeader('Content-Disposition', `attachment; filename="organisation_group_hierarchy_${today}.csv"`);

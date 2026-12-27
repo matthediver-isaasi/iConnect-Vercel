@@ -1,3 +1,4 @@
+import { useSampleRecords, SampleMark } from "@/components/common/useSampleRecords";
 import { useMemo, useState } from 'react';
 import { useEventWaitingList } from '@/hooks/useEventWaitingList';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from '@/components/ui/dialog';
@@ -8,6 +9,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 const PAGE_SIZE = 25;
 const sourceLabel = row => row.source === 'guest' || !row.booker_member_id ? 'Guest' : 'Member';
 export default function EventWaitingListModal({ event, memberInfo, open, onOpenChange }) {
+  const { sampleLabel } = useSampleRecords(open);
   const [search, setSearch] = useState('');
   const [page, setPage] = useState(1);
   const { data, isLoading, isError, refetch } = useEventWaitingList(memberInfo, {
@@ -22,7 +24,7 @@ export default function EventWaitingListModal({ event, memberInfo, open, onOpenC
   const exportCsv = () => {
     const cell = value => `"${String(value || '').replace(/^[=+@\-\t\r]/, "'$&").replace(/"/g, '""')}"`;
     const csv = [['Name', 'Job Title', 'Email', 'Ticket', 'Source'], ...filtered.map(row => [
-      `${row.first_name || ''} ${row.last_name || ''}`.trim(), row.job_title, row.email, row.ticket_name, sourceLabel(row),
+      sampleLabel(`${row.first_name || ''} ${row.last_name || ''}`.trim(), row.member_id), row.job_title, row.email, row.ticket_name, sourceLabel(row),
     ])].map(row => row.map(cell).join(',')).join('\r\n');
     const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8;' }));
     const link = document.createElement('a');
@@ -48,7 +50,7 @@ export default function EventWaitingListModal({ event, memberInfo, open, onOpenC
           {!filtered.length ? <p>{search ? 'No waiting-list entries match your search.' : 'No active waiting-list entries yet.'}</p>
             : <Table><TableHeader><TableRow><TableHead>Name</TableHead><TableHead>Job Title</TableHead><TableHead>Email</TableHead><TableHead>Ticket</TableHead><TableHead>Source</TableHead></TableRow></TableHeader>
               <TableBody>{filtered.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE).map(row => <TableRow key={row.id}>
-                <TableCell>{`${row.first_name || ''} ${row.last_name || ''}`.trim()}</TableCell>
+                <TableCell>{`${row.first_name || ''} ${row.last_name || ''}`.trim()}<SampleMark id={row.member_id} /></TableCell>
                 <TableCell>{row.job_title || '—'}</TableCell><TableCell>{row.email}</TableCell><TableCell>{row.ticket_name || '—'}</TableCell>
                 <TableCell>{sourceLabel(row)}</TableCell>
               </TableRow>)}</TableBody></Table>}

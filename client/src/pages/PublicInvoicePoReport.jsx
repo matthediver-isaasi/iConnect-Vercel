@@ -1,3 +1,4 @@
+import { SampleMark } from "@/components/common/useSampleRecords";
 import { useId, useMemo, useState } from "react";
 import { Navigate } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -62,7 +63,7 @@ function EventFilter({ events, selected, onSelect }) {
           {choices.map((event, index) => <button type="button" role="option" id={`${listId}-${index + 1}`} key={event.id} aria-selected={active === index + 1}
             className="w-full rounded px-3 py-2 text-left text-sm hover:bg-accent aria-selected:bg-accent"
             onMouseDown={event => event.preventDefault()} onClick={() => choose(event)}>
-            <span className="block font-medium">{event.title}</span>
+            <span className="block font-medium">{event.title}<SampleMark id={event.id} /></span>
             <span className="text-xs text-muted-foreground">{event.start_date ? new Date(event.start_date).toLocaleDateString() : "Date not recorded"}{event.isComplex ? " · Complex event" : ""}</span>
           </button>)}
           {choices.length === 0 && <p className="px-3 py-2 text-sm text-muted-foreground">No events match this title.</p>}

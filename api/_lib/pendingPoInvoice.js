@@ -1525,6 +1525,7 @@ export async function computePendingPoInvoices({ client = defaultSupabase, tenan
         organization_id: orgId,
         organization_display_name: displayName(b.member_id, b.organization_id, b.purchaser_context?.details),
         source_name: eventMap[b.event_id] || 'Event',
+        event_id: b.event_id || null,
         source_type: 'Event',
         xero_invoice_id: b.xero_invoice_id,
         xero_invoice_number: b.xero_invoice_number,

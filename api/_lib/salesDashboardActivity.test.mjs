@@ -212,6 +212,6 @@ test('dashboard handler emits the normalized minimal timeline and leaves expecte
   assert.deepEqual(first.summary, second.summary);
   assert.deepEqual(first.recentActivity, second.recentActivity);
   assert.deepEqual(Object.keys(first.recentActivity[0]).sort(),
-    ['id', 'kind', 'date', 'description', 'opportunityId', 'opportunityName', 'quoteId', 'quoteNumber', 'organizationName', 'actorName'].sort());
+    ['id', 'kind', 'date', 'description', 'opportunityId', 'opportunityName', 'quoteId', 'quoteNumber', 'organizationId', 'organizationName', 'actorName'].sort());
   assert.equal(first.recentActivity[0].actorName, 'Alex');
 });

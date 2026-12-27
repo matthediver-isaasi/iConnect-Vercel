@@ -1,3 +1,4 @@
+import { loadSampleIds, sampleText } from '../../../_lib/sampleMarker.js';
 import { supabase } from '../../../_lib/database.js';
 import { resolveMemberAmendmentReadOverlaysBatched } from '../../../_lib/membershipAmendmentReadOverlay.js';
 import { getTenantContext, hasAdminAccess, hasFeatureAccess } from '../../../_lib/tenantContext.js';
@@ -155,7 +156,9 @@ export function createMembershipPaymentReportHandler(deps = {}) {
       }));
       sortPaymentReportRows(rows, sortBy, sortDirection);
       if (format === 'csv') {
-        const csv = membershipPaymentReportCsv(rows, method);
+        const sampleIds = await loadSampleIds(db, tenantId, 'member');
+        const csv = membershipPaymentReportCsv(rows.map(row => (sampleIds.has(row.memberId)
+          ? { ...row, name: sampleText(row.name, true) } : row)), method);
         res.setHeader('Content-Type', 'text/csv; charset=utf-8');
         res.setHeader('Content-Disposition', `attachment; filename="membership-payment-report-${method}-${deps.today || new Date().toISOString().slice(0, 10)}.csv"`);
         res.setHeader('Cache-Control', 'private, no-store');

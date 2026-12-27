@@ -1,3 +1,4 @@
+import { markSampleRecords } from './sampleMarker.js';
 import { createHash } from 'node:crypto';
 import { lifecycleVisibilityInstalled } from './memberLifecycleVisibility.js';
 import { COUNTRIES, resolveCountryToIso2 } from '../../shared/countries.js';
@@ -1110,11 +1111,12 @@ export function createOrganisationDirectoryFilters({ db, context, isAdmin = fals
       const customFieldIds = inventory.fields
         .filter((field) => field._kind === 'custom').map((field) => field._field.id);
       const population = await loadEligiblePopulation(db, context, inventory, customFieldIds);
-      const organizations = [...population.organizations].sort((left, right) => (
-        String(left.name || '').localeCompare(String(right.name || ''), undefined, {
-          sensitivity: 'base',
-        }) || String(left.id).localeCompare(String(right.id))
-      ));
+      const organizations = await markSampleRecords(db, context.tenantId, 'organization',
+        [...population.organizations].sort((left, right) => (
+          String(left.name || '').localeCompare(String(right.name || ''), undefined, {
+            sensitivity: 'base',
+          }) || String(left.id).localeCompare(String(right.id))
+        )));
       const organizationIds = organizations.map((organization) => organization.id);
       // CSV exports are count-only.  In particular, never widen this query
       // to the role-scoped name columns just because the reverse card shows

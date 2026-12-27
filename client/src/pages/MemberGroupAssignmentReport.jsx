@@ -1,3 +1,4 @@
+import { SampleMark } from "@/components/common/useSampleRecords";
 import React, { useState, useMemo, useEffect } from "react";
 import { base44 } from "@/api/base44Client";
 import { useQuery } from "@tanstack/react-query";
@@ -379,7 +380,7 @@ export default function MemberGroupAssignmentReportPage() {
                     {paginatedAssignments.map((assignment) => (
                       <tr key={assignment.id} className="hover:bg-slate-50">
                         <td className="p-4">
-                          <div className="font-medium text-slate-900">{assignment.memberName}</div>
+                          <div className="font-medium text-slate-900">{assignment.memberName}<SampleMark id={assignment.memberId} /></div>
                           <div className="text-xs text-slate-500">{assignment.memberEmail}</div>
                         </td>
                         <td className="p-4">

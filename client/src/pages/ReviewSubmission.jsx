@@ -1,3 +1,4 @@
+import { SampleMark } from "@/components/common/useSampleRecords";
 import SampleBadge from "@/components/common/SampleBadge";
 import { formatCartReceipt } from "@/lib/formCart";
 import { useState, useEffect, useMemo, useCallback, useRef } from "react";
@@ -932,7 +933,7 @@ function ScheduleTab({ formSubmissionId }) {
                   <ScheduleEventIcon type={event.type} />
                 </div>
                 <div>
-                  <span className="font-medium text-sm">{event.name}</span>
+                  <span className="font-medium text-sm">{event.name}<SampleMark id={event.id} /></span>
                   <span className="text-xs text-muted-foreground ml-2">
                     {getEventTypeLabel(event.type)}
                   </span>

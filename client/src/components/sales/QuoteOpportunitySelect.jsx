@@ -1,3 +1,4 @@
+import { SampleMark } from "@/components/common/useSampleRecords";
 import { useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Check, ChevronsUpDown, ChevronLeft, ChevronRight } from "lucide-react";
@@ -42,7 +43,7 @@ export default function QuoteOpportunitySelect({ value, name, onChange, request 
               : !rows.length ? <div className="p-5 text-center text-sm text-slate-500">No active opportunities match this search. Try another name.</div>
                 : <CommandGroup>{rows.map((item) => <CommandItem key={item.id} value={String(item.id)} onSelect={() => { setSelection(item); onChange(String(item.id)); setOpen(false); }}>
                   <Check className={`h-4 w-4 shrink-0 ${String(value) === String(item.id) ? "opacity-100" : "opacity-0"}`} />
-                  <div className="min-w-0"><p className="truncate font-medium">{item.name}</p>{(item.organization?.name || item.stage?.name) && <p className="truncate text-xs text-slate-500">{[item.organization?.name, item.stage?.name].filter(Boolean).join(" · ")}</p>}</div>
+                  <div className="min-w-0"><p className="truncate font-medium">{item.name}</p>{(item.organization?.name || item.stage?.name) && <p className="truncate text-xs text-slate-500">{[item.organization?.name, item.stage?.name].filter(Boolean).join(" · ")}<SampleMark id={item.organization?.id} /></p>}</div>
                 </CommandItem>)}</CommandGroup>}
         </CommandList>
         <div className="flex items-center justify-between gap-2 border-t p-2">

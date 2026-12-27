@@ -1907,7 +1907,7 @@ export default function MemberDetail() {
                       </div>
                       <div>
                         <div className="flex items-center gap-1.5">
-                          <p className="font-medium text-slate-900 text-sm">{org.name}</p>
+                          <p className="font-medium text-slate-900 text-sm">{org.name}<SampleBadge record={org} /></p>
                           <Link to={`/organisations/${org.id}`} className="text-slate-400 hover:text-blue-600 transition-colors" data-testid="link-go-to-org">
                             <ExternalLink className="w-3.5 h-3.5" />
                           </Link>

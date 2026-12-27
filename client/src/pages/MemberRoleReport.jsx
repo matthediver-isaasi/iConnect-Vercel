@@ -1,4 +1,4 @@
-import SampleBadge from "@/components/common/SampleBadge";
+import SampleBadge, { withSample } from "@/components/common/SampleBadge";
 import React, { useState, useMemo, useEffect } from "react";
 import { base44 } from "@/api/base44Client";
 import { useQuery } from "@tanstack/react-query";
@@ -187,9 +187,9 @@ export default function MemberRoleReportPage() {
           csvRows.push([
             idx === 0 ? stat.role.name : '',
             idx === 0 ? stat.memberCount.toString() : '',
-            `${member.first_name || ''} ${member.last_name || ''}`.trim(),
+            withSample(`${member.first_name || ''} ${member.last_name || ''}`.trim(), member),
             member.email || '',
-            org?.name || ''
+            withSample(org?.name || '', org)
           ]);
         });
       }
@@ -420,7 +420,7 @@ export default function MemberRoleReportPage() {
                                       {member.email}
                                     </td>
                                     <td className="px-4 py-2 text-sm text-slate-600">
-                                      {org?.name || <span className="text-slate-400 italic">No organisation</span>}
+                                      {org?.name || <span className="text-slate-400 italic">No organisation</span>}<SampleBadge record={org} />
                                     </td>
                                   </tr>
                                 );

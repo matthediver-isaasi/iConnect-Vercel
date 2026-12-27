@@ -1,3 +1,4 @@
+import { SampleMark } from "@/components/common/useSampleRecords";
 import React, { useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -251,7 +252,7 @@ export default function CourseLearnersTab({ courseId }) {
                   {enrolments.map((item) => (
                     <tr key={item.id} className="hover:bg-slate-50/60" data-testid={`enrolment-row-${item.id}`}>
                       <td className="px-4 py-3">
-                        <div className="font-medium text-slate-900">{item.learner_name}</div>
+                        <div className="font-medium text-slate-900">{item.learner_name}<SampleMark id={item.member_id} /></div>
                         {item.learner_email && (
                           <div className="text-xs text-slate-500">{item.learner_email}</div>
                         )}

@@ -1,3 +1,4 @@
+import { SampleMark } from "@/components/common/useSampleRecords";
 import BillingPresetSettings from "./BillingPresetSettings";
 import OpportunitySilentMode from "./OpportunitySilentMode";
 import { useEffect, useMemo, useState } from "react";
@@ -200,7 +201,7 @@ export function OpportunityCard({ opportunity, onMove, stages, net = false }) {
   return <Card draggable onDragStart={(e) => e.dataTransfer.setData("text/opportunity-id", idOf(opportunity))} className="cursor-pointer hover:border-blue-300 hover:shadow-sm" onClick={() => navigate(`/sales/opportunities/${idOf(opportunity)}`)}>
     <CardContent className="p-4">
       <div className="flex items-start justify-between gap-2"><p className="font-semibold text-slate-900">{nameOf(opportunity)}</p><Badge variant="outline" className="capitalize">{opportunity.priority || "medium"}</Badge></div>
-      <p className="mt-1 truncate text-sm text-slate-500">{nameOf(opportunity.organization || { name: opportunity.organization_name })}</p>
+      <p className="mt-1 truncate text-sm text-slate-500">{nameOf(opportunity.organization || { name: opportunity.organization_name })}<SampleMark id={opportunity.organization?.id || opportunity.organization_id} /></p>
       <p className="mt-3 text-lg font-semibold">{net ? netMoney(opportunity.netValueMinor, opportunity.currency, opportunity.netValueSource) : money(opportunityValue(opportunity), opportunity.currency)}</p>
       <div className="mt-3 flex items-center justify-between text-xs text-slate-500"><span>{opportunity.probability ?? opportunity.stage?.probability ?? stages.find((s) => idOf(s) === stageId)?.probability ?? 0}%</span><span>{date(opportunity.expected_close_date || opportunity.expectedCloseDate)}</span></div>
     </CardContent>
@@ -310,7 +311,7 @@ export function OpportunitiesList({ destination }) {
                  <th className="px-4 py-3">{archived ? "Archived" : "Close date"}</th>
                </tr></thead>
                <tbody>{opportunities.map((item) => <tr key={idOf(item)} tabIndex={0} className="cursor-pointer border-t hover:bg-slate-50" onClick={() => navigate(`/sales/opportunities/${idOf(item)}`)} onKeyDown={(e) => { if (e.key === "Enter") navigate(`/sales/opportunities/${idOf(item)}`); }}>
-                 <td className="px-4 py-3 font-medium">{nameOf(item)}</td><td className="px-4 py-3">{nameOf(item.organization || { name: item.organization_name })}</td>
+                 <td className="px-4 py-3 font-medium">{nameOf(item)}</td><td className="px-4 py-3">{nameOf(item.organization || { name: item.organization_name })}<SampleMark id={item.organization?.id || item.organization_id} /></td>
                  <td className="px-4 py-3"><Badge variant="outline">{nameOf(item.stage || stages.find((s) => idOf(s) === (item.stage_id || item.stageId)))}</Badge></td>
                  <td className="px-4 py-3">{nameOf(item.owner || { name: item.owner_name })}</td>
                  <td className="px-4 py-3 text-right font-medium">{destination === "pipeline" ? netMoney(item.netValueMinor, item.currency, item.netValueSource) : netMoney(item.convertedValueMinor, item.currency, item.convertedValueSource)}</td>
@@ -620,7 +621,7 @@ function OpportunityDetail() {
   };
   return <div className="space-y-5">
     <div className="flex flex-wrap items-start justify-between gap-3">
-      <div className="flex items-start gap-3"><Button variant="outline" size="icon" aria-label="Back to opportunities" onClick={() => navigate("/sales/opportunities")}><ArrowLeft className="h-4 w-4" /></Button><div><div className="flex flex-wrap items-center gap-2"><h2 className="text-2xl font-bold text-slate-950">{nameOf(opportunity)}</h2><Badge className="capitalize" variant="outline">{opportunity.priority || "medium"}</Badge></div><div className="mt-1 flex flex-wrap gap-x-4 text-sm text-slate-500"><span>{nameOf(opportunity.organization || { name: opportunity.organization_name })}</span><span>{money(opportunityValue(opportunity), opportunity.currency)}</span><span>Close {date(opportunity.expected_close_date || opportunity.expectedCloseDate)}</span></div></div></div>
+      <div className="flex items-start gap-3"><Button variant="outline" size="icon" aria-label="Back to opportunities" onClick={() => navigate("/sales/opportunities")}><ArrowLeft className="h-4 w-4" /></Button><div><div className="flex flex-wrap items-center gap-2"><h2 className="text-2xl font-bold text-slate-950">{nameOf(opportunity)}</h2><Badge className="capitalize" variant="outline">{opportunity.priority || "medium"}</Badge></div><div className="mt-1 flex flex-wrap gap-x-4 text-sm text-slate-500"><span>{nameOf(opportunity.organization || { name: opportunity.organization_name })}<SampleMark id={opportunity.organization?.id || opportunity.organization_id} /></span><span>{money(opportunityValue(opportunity), opportunity.currency)}</span><span>Close {date(opportunity.expected_close_date || opportunity.expectedCloseDate)}</span></div></div></div>
       <div className="flex flex-wrap gap-2">
         {canManageLifecycle && (archived
           ? <><Button variant="outline" disabled={lifecycle.isPending} onClick={() => { setLifecycleError(""); lifecycle.mutate("restore"); }}><RotateCcw className="mr-2 h-4 w-4" />Restore</Button><Button variant="destructive" disabled={lifecycle.isPending} onClick={() => { setLifecycleError(""); setLifecycleDialog("delete"); }}><Trash2 className="mr-2 h-4 w-4" />Delete permanently</Button></>

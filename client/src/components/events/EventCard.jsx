@@ -1,3 +1,4 @@
+import { useSampleRecords, SampleMark } from "@/components/common/useSampleRecords";
 // v2.1.0 - Added non-member guest booking support
 import SampleBadge from "@/components/common/SampleBadge";
 import { SharedCheckoutPreviewNotice, SharedCheckoutOutcomeList, sharedCheckoutToastSuffix } from '@/components/events/EventDeletionSharedCheckout';
@@ -232,6 +233,7 @@ export default function EventCard({ event, organizationInfo, isFeatureExcluded, 
   const [showDeleteDialog, setShowDeleteDialog] = useState(false);
   const [deleteConfirmText, setDeleteConfirmText] = useState("");
   const [showAttendeesModal, setShowAttendeesModal] = useState(false);
+  const { sampleLabel } = useSampleRecords(showAttendeesModal);
   const [organizationFilter, setOrganizationFilter] = useState("all");
   const [searchFilter, setSearchFilter] = useState("");
   const [currentPage, setCurrentPage] = useState(1);
@@ -410,9 +412,9 @@ export default function EventCard({ event, organizationInfo, isFeatureExcluded, 
 
     const headers = ['Name', 'Job Title', 'Organisation', 'Email'];
     const rows = filteredAttendees.map(booking => [
-      `${booking.attendee_first_name || ''} ${booking.attendee_last_name || ''}`.trim(),
+      sampleLabel(`${booking.attendee_first_name || ''} ${booking.attendee_last_name || ''}`.trim(), booking.member_id),
       resolveAttendeeJobTitle(booking, memberInfoMap[booking.member_id]),
-      booking.organization_id ? (organizationMap[booking.organization_id] || '') : 'Non-member',
+      booking.organization_id ? sampleLabel(organizationMap[booking.organization_id] || '', booking.organization_id) : 'Non-member',
       booking.attendee_email || ''
     ]);
 
@@ -1494,7 +1496,7 @@ export default function EventCard({ event, organizationInfo, isFeatureExcluded, 
                       return (
                         <TableRow key={booking.id || index} data-testid={`row-attendee-${booking.id || index}`}>
                           <TableCell className="font-medium">
-                            {`${booking.attendee_first_name || ''} ${booking.attendee_last_name || ''}`.trim() || '-'}
+                            {`${booking.attendee_first_name || ''} ${booking.attendee_last_name || ''}`.trim() || '-'}<SampleMark id={booking.member_id} />
                           </TableCell>
                           <TableCell>
                             {resolveAttendeeJobTitle(booking, memberInfoMap[booking.member_id])
@@ -1503,7 +1505,7 @@ export default function EventCard({ event, organizationInfo, isFeatureExcluded, 
                           </TableCell>
                           <TableCell>
                             {booking.organization_id 
-                              ? (organizationMap[booking.organization_id] || '-')
+                              ? <>{organizationMap[booking.organization_id] || '-'}<SampleMark id={booking.organization_id} /></>
                               : <span className="text-muted-foreground italic">Non-member</span>
                             }
                           </TableCell>

@@ -1,3 +1,4 @@
+import { SampleMark } from "@/components/common/useSampleRecords";
 import { ArrowDown, ArrowUp, ArrowUpDown } from "lucide-react";
 
 export function EngagementMemberHeading({ field, label, sort, onSort }) {
@@ -22,7 +23,7 @@ export function EngagementGroupSections({ groups }) {
       </h4>
       <ul className="mt-3 space-y-2 text-sm">
         {(group.members || []).map(member => <li key={member.id} className="flex flex-col gap-1 rounded-md bg-slate-50 px-3 py-2 sm:flex-row sm:justify-between sm:gap-4">
-          <span className="font-medium text-slate-800">{member.name}</span>
+          <span className="font-medium text-slate-800">{member.name}<SampleMark id={member.id} /></span>
           <span className="text-slate-600">{member.detail || "Participant"}</span>
         </li>)}
       </ul>

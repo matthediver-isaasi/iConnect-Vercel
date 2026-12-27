@@ -1,3 +1,4 @@
+import { useSampleRecords } from "@/components/common/useSampleRecords";
 import React, { lazy, Suspense, useState } from 'react';
 import { funnelSimpleTickets } from '../../../../shared/eventFunnelCatalog.mjs';
 import { isFutureFunnelEvent, sortFunnelCatalog } from '../../../../shared/eventFunnelAuthoring.mjs';
@@ -15,6 +16,7 @@ import { Loader2, GitBranch, ArrowLeft } from 'lucide-react';
 const EventFunnelBuilder = lazy(() => import('./EventFunnelBuilder'));
 const request = eventFunnelRequest;
 export default function EventFunnelSettings({ standalone = false }) {
+  const { sampleLabel } = useSampleRecords();
   const { memberInfo, isAdmin, isAccessReady, isFeatureExcluded } = useMemberAccess();
   const [opened, setOpened] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -93,7 +95,7 @@ export default function EventFunnelSettings({ standalone = false }) {
             onChange={event => { setSelectedEvent(event.target.value); setSettingError(null); }}>
             <option value="">Choose an event</option>
             {catalog.data.filter(event => event.supported !== false).map(event =>
-              <option key={`${event.kind}:${event.id}`} value={`${event.kind}:${event.id}`}>{event.title} ({event.kind})</option>)}
+              <option key={`${event.kind}:${event.id}`} value={`${event.kind}:${event.id}`}>{sampleLabel(event.title, event.id)} ({event.kind})</option>)}
           </select>
         </label>
         {chosen && <label className="flex items-center gap-2">

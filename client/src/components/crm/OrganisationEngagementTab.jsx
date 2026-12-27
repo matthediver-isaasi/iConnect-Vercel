@@ -1,3 +1,4 @@
+import { SampleMark } from "@/components/common/useSampleRecords";
 import { useMemo, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Activity, AlertCircle, CalendarDays, ChevronLeft, ChevronRight, CircleHelp, Download, RefreshCw, Settings2, Users } from "lucide-react";
@@ -345,7 +346,7 @@ export function OrganisationEngagementPanel({ organizationId, tenantId, viewerId
         <p className="px-1 text-xs leading-5 text-slate-500">Currently linked members only; former affiliations are unavailable. Enabled account status is not a paid membership indicator. Missing historical records are shown as unavailable or not recorded, never as zero.</p>
       </div>
       {selectedMember && <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-teal-200 bg-teal-50 px-4 py-3">
-        <p className="text-sm text-teal-950">Member activity focus: <strong>{selectedMember.name}</strong></p>
+        <p className="text-sm text-teal-950">Member activity focus: <strong>{selectedMember.name}<SampleMark id={selectedMember.id} /></strong></p>
         <Button variant="outline" size="sm" onClick={() => resetFilters(() => setMemberId(""))}>Clear member focus</Button>
       </div>}
       <Card ref={membersPanel} className="scroll-mt-4 overflow-hidden border-slate-200/80 shadow-sm">
@@ -366,7 +367,7 @@ export function OrganisationEngagementPanel({ organizationId, tenantId, viewerId
             </tr></thead>
             <tbody className="divide-y divide-slate-100">{memberRows.map((member) => <tr key={member.id} className="hover:bg-[#f8faf9]">
               <td className="px-5 py-3">
-                <button type="button" onClick={() => onOpenMember?.(member.id)} className="font-medium text-teal-900 underline decoration-teal-300 underline-offset-2 hover:text-teal-950 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-800">{member.name || `Member ${member.id}`}</button>
+                <button type="button" onClick={() => onOpenMember?.(member.id)} className="font-medium text-teal-900 underline decoration-teal-300 underline-offset-2 hover:text-teal-950 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-800">{member.name || `Member ${member.id}`}<SampleMark id={member.id} /></button>
               </td>
               <td className="px-5 py-3"><Badge variant="outline" className={member.enabled ? "border-teal-300 bg-teal-50 text-teal-800" : "border-slate-300 bg-slate-100 text-slate-600"}>{member.enabled ? "Enabled" : "Disabled"}</Badge></td>
               <td className="px-5 py-3 text-slate-600">{formatDate(member.lastActivity)}</td>

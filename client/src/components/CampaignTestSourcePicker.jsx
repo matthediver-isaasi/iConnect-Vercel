@@ -1,3 +1,4 @@
+import { SampleMark } from "@/components/common/useSampleRecords";
 import { useEffect, useState } from 'react';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
@@ -60,7 +61,7 @@ export default function CampaignTestSourcePicker({ campaignId, value, onChange, 
         {results.map(r => <button key={r.email} type="button" disabled={disabled}
           aria-pressed={value === r.email} onClick={() => onChange(r.email)}
           className="block w-full text-left border-b p-2 text-sm hover:bg-muted">
-          {r.first_name} {r.last_name} — {r.email}
+          {r.first_name} {r.last_name}<SampleMark id={r.member_id || r.id} /> — {r.email}
         </button>)}
       </div>
         <div className="flex justify-between">

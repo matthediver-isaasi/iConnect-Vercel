@@ -1,3 +1,4 @@
+import { loadSampleIds } from '../../../_lib/sampleMarker.js';
 import { supabase } from '../../../_lib/database.js';
 import { lifecycleVisibilityInstalled } from '../../../_lib/memberLifecycleVisibility.js';
 import { getTenantContext } from '../../../_lib/tenantContext.js';
@@ -297,6 +298,10 @@ export default async function handler(req, res) {
     const coreHeaders = MEMBER_CSV_CORE_FIELDS.map(field => field.header);
     const customHeaders = buildCustomFieldHeaders(customFields);
     const allHeaders = [...coreHeaders, ...customHeaders];
+    // A trailing column, only for tenants with sample members, so real exports
+    // keep their shape and names stay re-importable.
+    const sampleIds = await loadSampleIds(supabase, tenantId, 'member');
+    if (sampleIds.size) allHeaders.push('sample');
     const headerRow = allHeaders.map(escapeCSV).join(',');
 
     const PAGE_SIZE = 1000;
@@ -316,7 +321,9 @@ export default async function handler(req, res) {
         return formatCustomFieldValueForCsv(rawValue, f);
       });
 
-      return [...coreValues, ...customValues].map(escapeCSV).join(',');
+      const sampleValue = sampleIds.size ? [sampleIds.has(member.id) ? 'Yes' : ''] : [];
+
+      return [...coreValues, ...customValues, ...sampleValue].map(escapeCSV).join(',');
     };
 
     // Fetch the first page before committing to a streamed 200 response so any

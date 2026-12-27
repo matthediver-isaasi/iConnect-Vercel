@@ -1,3 +1,4 @@
+import { SampleMark } from "@/components/common/useSampleRecords";
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { RefreshCw, FileBadge, Mail, Award } from "lucide-react";
@@ -205,7 +206,7 @@ export default function EventSpeakersSection({ appliedFilters, generated }) {
                   {speakers.map(row => (
                     <tr key={row.key} className="border-b last:border-b-0" data-testid={`speaker-row-${row.speaker_id}`}>
                       <td className="py-2.5 pr-4 align-top">
-                        <div className="font-medium">{row.event_title}</div>
+                        <div className="font-medium">{row.event_title}<SampleMark id={row.event_id} /></div>
                         {row.agenda_description && (
                           <div className="text-xs text-muted-foreground">{row.agenda_description}</div>
                         )}

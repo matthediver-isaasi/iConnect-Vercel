@@ -1,3 +1,4 @@
+import { SampleMark } from "@/components/common/useSampleRecords";
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
@@ -43,7 +44,7 @@ export default function ProjectBoardOpportunityPanel({ boardId }) {
         <Button asChild size="sm"><Link to={`/sales/opportunities/${opportunity.id}`}>Open opportunity</Link></Button>
       </div>
     </div>
-    <div className="flex flex-wrap gap-x-6 gap-y-2 text-sm"><span>{opportunity.organization?.name || "No organisation"}</span><span className="font-medium">{value}</span><span>Owner: {opportunity.owner?.name || "Unassigned"}</span><span>Expected close: {opportunity.expected_close_date ? new Date(opportunity.expected_close_date).toLocaleDateString() : "Not set"}</span></div>
+    <div className="flex flex-wrap gap-x-6 gap-y-2 text-sm"><span>{opportunity.organization?.name || "No organisation"}<SampleMark id={opportunity.organization?.id} /></span><span className="font-medium">{value}</span><span>Owner: {opportunity.owner?.name || "Unassigned"}</span><span>Expected close: {opportunity.expected_close_date ? new Date(opportunity.expected_close_date).toLocaleDateString() : "Not set"}</span></div>
     <div className="flex flex-wrap items-center gap-3"><Label>Sales pipeline stage</Label>
       <Select value={stageId || ""} disabled={!opportunity.permissions?.canEdit || move.isPending} onValueChange={(id) => {
         if (id === stageId) return;

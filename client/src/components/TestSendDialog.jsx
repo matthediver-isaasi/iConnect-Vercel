@@ -1,3 +1,4 @@
+import { SampleMark } from "@/components/common/useSampleRecords";
 import { useState, useEffect, useRef } from "react";
 import CampaignTestSourcePicker from "./CampaignTestSourcePicker";
 import {
@@ -262,7 +263,7 @@ export default function TestSendDialog({
                           <Users className="w-4 h-4 text-muted-foreground flex-shrink-0" />
                           <div className="min-w-0 flex-1">
                             <div className="font-medium truncate">
-                              {member.first_name} {member.last_name}
+                              {member.first_name} {member.last_name}<SampleMark id={member.id} />
                             </div>
                             <div className="text-sm text-muted-foreground truncate">
                               {member.email}
@@ -296,7 +297,7 @@ export default function TestSendDialog({
                           <Users className="w-4 h-4 text-muted-foreground flex-shrink-0" />
                           <div className="min-w-0 flex-1">
                             <div className="font-medium text-sm truncate">
-                              {member.first_name} {member.last_name}
+                              {member.first_name} {member.last_name}<SampleMark id={member.id} />
                             </div>
                             <div className="text-xs text-muted-foreground truncate">
                               {member.email}

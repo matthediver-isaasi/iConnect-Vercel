@@ -1,3 +1,4 @@
+import { SampleMark } from "@/components/common/useSampleRecords";
 import { useEffect, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
@@ -158,7 +159,7 @@ export default function GuestRegistrationMemberDialog({ bookingId, isComplex, te
                   <div aria-live="polite" aria-busy={searching} className="min-w-0 p-2 text-sm">
                     {searching ? <p role="status" className="p-2">Searching organisations and groups…</p> : search && organisationResults.isError ? <div role="alert" className="space-y-2 p-2"><p className="text-destructive">{organisationResults.error.message}</p><Button type="button" variant="outline" size="sm" onClick={() => organisationResults.refetch()}>Retry search</Button></div> : <ul className="max-h-48 overflow-y-auto space-y-2">
                       {!organisations.length && <li className="p-2 text-muted-foreground">No organisations or groups found. You can continue without selecting one.</li>}
-                      {organisations.map(org => <li key={`${org.type}:${org.id}`} className="min-w-0"><Button type="button" variant={organisation?.id === org.id && organisation?.type === org.type ? "secondary" : "outline"} className="h-auto w-full min-w-0 flex-col items-start justify-start gap-1 whitespace-normal break-words [overflow-wrap:anywhere] px-3 py-2 text-left" aria-pressed={organisation?.id === org.id && organisation?.type === org.type} onClick={() => setOrganisation(org)}><span className="min-w-0 w-full">{org.name}</span><span className="text-xs text-muted-foreground">{org.type === "organization_group" ? "Organisation Group" : "Organisation"}</span></Button></li>)}
+                      {organisations.map(org => <li key={`${org.type}:${org.id}`} className="min-w-0"><Button type="button" variant={organisation?.id === org.id && organisation?.type === org.type ? "secondary" : "outline"} className="h-auto w-full min-w-0 flex-col items-start justify-start gap-1 whitespace-normal break-words [overflow-wrap:anywhere] px-3 py-2 text-left" aria-pressed={organisation?.id === org.id && organisation?.type === org.type} onClick={() => setOrganisation(org)}><span className="min-w-0 w-full">{org.name}<SampleMark id={org.id} /></span><span className="text-xs text-muted-foreground">{org.type === "organization_group" ? "Organisation Group" : "Organisation"}</span></Button></li>)}
                     </ul>}
                   </div>
                 </section>

@@ -1,3 +1,4 @@
+import { SampleMark } from "@/components/common/useSampleRecords";
 import { Link } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -29,7 +30,7 @@ export function SalesRecentActivity({ rows = [], query }) {
                 </div>
                 <p className="mt-1 break-words text-sm text-slate-700">{record}</p>
                 {row.quoteId && row.opportunityName && <p className="mt-0.5 break-words text-xs text-slate-500">{row.opportunityName}</p>}
-                {row.organizationName && <p className="mt-0.5 break-words text-xs text-slate-500">{row.organizationName}</p>}
+                {row.organizationName && <p className="mt-0.5 break-words text-xs text-slate-500">{row.organizationName}<SampleMark id={row.organizationId} /></p>}
                 <p className="mt-1 break-words text-xs text-slate-500">Recorded by: {row.actorName || "Actor not recorded"}</p>
               </Link>;
             })}

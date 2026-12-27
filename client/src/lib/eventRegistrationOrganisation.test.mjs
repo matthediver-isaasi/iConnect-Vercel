@@ -33,7 +33,7 @@ test('empty or invalid values fall through without inferring membership', () => 
 test('report uses the same resolver for both row layouts, exports, search and sorting', () => {
   const page = readFileSync(new URL('../pages/EventRegistrationReport.jsx', import.meta.url), 'utf8');
   assert.equal((page.match(/const orgName = registrationOrganisationName\(attendee, organizations\)/g) || []).length, 2);
-  assert.match(page, /label: 'Organisation', get: \(\{ a \}\) => registrationOrganisationLabel\(a, organizations\)/);
+  assert.match(page, /label: 'Organisation', get: \(\{ a \}\) => sampleLabel\(registrationOrganisationLabel\(a, organizations\), a\.organization_id\)/);
   assert.match(page, /registrationOrganisationLabel\(a, organizations\)\.toLowerCase\(\)\.includes\(q\)/);
   assert.match(page, /registrationOrganisationLabel\(aFirst, organizations\)\.localeCompare/);
   assert.doesNotMatch(page, /isGuest \? 'Guest' : 'Non-member'/);

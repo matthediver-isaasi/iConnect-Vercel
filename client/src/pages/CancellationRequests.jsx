@@ -1,3 +1,4 @@
+import { SampleMark } from "@/components/common/useSampleRecords";
 import {funnelCancellationRecoveryNotice,funnelMembershipBenefitNotice} from '@/lib/eventFunnelCancellationNotice';
 import EventFunnelJourneyCheckouts from '@/components/booking/EventFunnelJourneyCheckouts';
 import CancellationSwapPanel, { canConfirmSwap } from '@/components/booking/CancellationSwapPanel';
@@ -723,7 +724,7 @@ export default function CancellationRequests() {
                       <div className="flex-1 min-w-0">
                         <div className="flex items-center gap-2 mb-1 flex-wrap">
                           <CardTitle className="text-lg truncate">
-                            {group.event?.title || 'Unknown Event'}
+                            {group.event?.title || 'Unknown Event'}<SampleMark id={group.event?.id} />
                           </CardTitle>
                           {isTransfer ? (
                             <Badge variant="outline" className="bg-blue-100 text-blue-700 border-blue-200">
@@ -760,7 +761,7 @@ export default function CancellationRequests() {
                           {group.member && (
                             <span className="flex items-center gap-1">
                               <User className="w-3 h-3" />
-                              {group.member.first_name} {group.member.last_name} ({group.member.email})
+                              {group.member.first_name} {group.member.last_name}<SampleMark id={group.member.id} /> ({group.member.email})
                             </span>
                           )}
                           <span className="flex items-center gap-1">
@@ -828,7 +829,7 @@ export default function CancellationRequests() {
                         <div className="flex items-center gap-2 p-2 bg-blue-50 rounded-md border border-blue-200">
                           <ArrowRightLeft className="w-4 h-4 text-blue-500 shrink-0" />
                           <div className="text-sm text-blue-800 min-w-0">
-                            <span>Transfer to: <span className="font-medium">{group.target_member.first_name} {group.target_member.last_name}</span> ({group.target_member.email})</span>
+                            <span>Transfer to: <span className="font-medium">{group.target_member.first_name} {group.target_member.last_name}<SampleMark id={group.target_member.id} /></span> ({group.target_member.email})</span>
                             {group.target_member.is_public && (
                               <div className="flex items-center gap-2 mt-1 flex-wrap">
                                 <Badge variant="outline" className="bg-warning/10 text-warning border-warning/30 text-xs">
@@ -981,7 +982,7 @@ export default function CancellationRequests() {
             {reviewDialog && (
               <div className="space-y-2">
                 <p className="text-sm font-medium" data-testid="text-review-event">
-                  {reviewDialog.event?.title || 'Unknown Event'}
+                  {reviewDialog.event?.title || 'Unknown Event'}<SampleMark id={reviewDialog.event?.id} />
                 </p>
                 {reviewDialog._type !== 'transfer' && funnelCheckoutSummaries(reviewDialog.items).map(summary => (
                   <EventFunnelJourneyCheckouts key={summary.orderId} summary={summary} testId="review-funnel-checkouts" />
@@ -1047,7 +1048,7 @@ export default function CancellationRequests() {
                     <ArrowRightLeft className="w-4 h-4 text-blue-500 shrink-0" />
                     <div className="text-blue-800 min-w-0">
                       <span className="truncate block">
-                        Transfer to: <span className="font-medium">{reviewDialog.target_member.first_name} {reviewDialog.target_member.last_name}</span> ({reviewDialog.target_member.email})
+                        Transfer to: <span className="font-medium">{reviewDialog.target_member.first_name} {reviewDialog.target_member.last_name}<SampleMark id={reviewDialog.target_member.id} /></span> ({reviewDialog.target_member.email})
                       </span>
                       {reviewDialog.target_member.is_public && (
                         <div className="flex items-center gap-2 mt-1 flex-wrap">

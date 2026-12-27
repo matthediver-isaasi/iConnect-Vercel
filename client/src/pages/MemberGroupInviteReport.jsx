@@ -1,3 +1,4 @@
+import { SampleMark } from "@/components/common/useSampleRecords";
 import React, { useState, useMemo, useEffect } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { apiRequest } from "@/lib/queryClient";
@@ -305,7 +306,7 @@ export default function MemberGroupInviteReportPage() {
                           <tr key={inv.id} className="hover:bg-slate-50" data-testid={`row-invite-${inv.id}`}>
                             <td className="p-4">
                               <div className="font-medium text-slate-900" data-testid={`text-member-name-${inv.id}`}>
-                                {inv.member_name || "Unknown"}
+                                {inv.member_name || "Unknown"}<SampleMark id={inv.member_id} />
                               </div>
                               <div className="text-xs text-slate-500">{inv.member_email || "-"}</div>
                             </td>

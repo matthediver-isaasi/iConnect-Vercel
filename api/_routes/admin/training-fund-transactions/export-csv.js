@@ -1,3 +1,4 @@
+import { loadSampleIds, sampleText } from '../../../_lib/sampleMarker.js';
 import { supabase } from '../../../_lib/database.js';
 import { getTenantContext, hasAdminAccess } from '../../../_lib/tenantContext.js';
 
@@ -334,7 +335,8 @@ export default async function handler(req, res) {
       return res.status(500).json({ error: 'Failed to fetch organisations' });
     }
     const orgMap = {};
-    (organizations || []).forEach(o => { orgMap[o.id] = o; });
+    const sampleOrgIds = await loadSampleIds(supabase, tenantId, 'organization');
+    (organizations || []).forEach(o => { orgMap[o.id] = { ...o, name: sampleText(o.name, sampleOrgIds.has(o.id)) }; });
 
     // ---- Look up creators (when 'created_by' column is included or sorted by) ----
     const memberMap = {};

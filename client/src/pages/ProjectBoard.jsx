@@ -1,3 +1,4 @@
+import { SampleMark } from "@/components/common/useSampleRecords";
 import React, { useState, useEffect, useCallback, useRef } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { DragDropContext, Droppable, Draggable } from "@hello-pangea/dnd";
@@ -1038,7 +1039,7 @@ export function BoardSettingsModal({ boardId, boardName, open, onOpenChange, mem
                     </Avatar>
                     <div className="flex-1 min-w-0">
                       <p className="text-sm font-medium truncate">
-                        {user.first_name} {user.last_name}
+                        {user.first_name} {user.last_name}<SampleMark id={user.id} />
                       </p>
                       <p className="text-xs text-muted-foreground truncate">{user.email}</p>
                     </div>
@@ -1064,7 +1065,7 @@ export function BoardSettingsModal({ boardId, boardName, open, onOpenChange, mem
                   </Avatar>
                   <div className="flex-1 min-w-0">
                     <p className="text-sm font-medium truncate">
-                      {member.first_name} {member.last_name}
+                      {member.first_name} {member.last_name}<SampleMark id={member.id} />
                     </p>
                     <p className="text-xs text-muted-foreground truncate">{member.email}</p>
                   </div>

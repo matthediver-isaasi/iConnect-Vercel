@@ -1,3 +1,4 @@
+import { SampleMark } from "@/components/common/useSampleRecords";
 
 import React, { useState, useEffect, useMemo, useRef } from "react";
 import { INVOICING_ADDRESS_FIELDS } from "../../../shared/invoicingAddress.js";
@@ -305,7 +306,7 @@ function LinkedEventCombobox({ eventOptions, value, onChange, includesPastEvents
               >
                 <Check className={cn("h-4 w-4 shrink-0", event.id === value ? "opacity-100" : "opacity-0")} />
                 <span className="truncate">
-                  {event.title}
+                  {event.title}<SampleMark id={event.id} />
                   {event.start_date ? ` — ${new Date(event.start_date).toLocaleDateString()}` : ''}
                 </span>
               </CommandItem>

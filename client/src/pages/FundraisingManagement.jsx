@@ -1,3 +1,4 @@
+import { SampleMark } from "@/components/common/useSampleRecords";
 import { useState, useMemo, useRef, useCallback } from "react";
 import { useNavigate } from "react-router-dom";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
@@ -318,7 +319,7 @@ function TeamMemberRow({ member, campaign, copiedToken, onCopyLink, onRemove }) 
           </Avatar>
           <div className="min-w-0">
             <p className="font-medium truncate">
-              {member.first_name} {member.last_name}
+              {member.first_name} {member.last_name}<SampleMark id={member.id} />
             </p>
             <div className="flex items-center gap-2 flex-wrap">
               {member.email && (
@@ -732,7 +733,7 @@ function CampaignDetail({ campaignId, onBack }) {
                                 </div>
                                 <div className="min-w-0">
                                   <p className="text-sm font-medium truncate flex items-center gap-1.5">
-                                    {member.first_name} {member.last_name}
+                                    {member.first_name} {member.last_name}<SampleMark id={member.id} />
                                     {isTop && <Award className="w-3.5 h-3.5 text-warning shrink-0" />}
                                   </p>
                                   <p className="text-xs text-muted-foreground">
@@ -1207,7 +1208,7 @@ function AddTeamMemberModal({ campaignId, onClose }) {
                         {m.first_name?.[0]}{m.last_name?.[0]}
                       </AvatarFallback>
                     </Avatar>
-                    <span>{m.first_name} {m.last_name}</span>
+                    <span>{m.first_name} {m.last_name}<SampleMark id={m.id} /></span>
                     {m.email && <span className="text-muted-foreground ml-auto text-xs">{m.email}</span>}
                   </button>
                 ))}

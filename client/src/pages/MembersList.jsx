@@ -1,3 +1,4 @@
+import { SampleMark } from "@/components/common/useSampleRecords";
 import SampleBadge from "@/components/common/SampleBadge";
 import { useState, useMemo, useEffect, useRef, useCallback } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
@@ -2245,7 +2246,7 @@ function MembersListPageInner({ access }) {
                               <p className="text-sm text-slate-500 truncate flex items-center gap-1">
                                 <Building2 className="w-3 h-3" />
                                 {org.name}
-                              </p>
+<SampleMark id={org.id} />                              </p>
                             )}
                             {formatMemberDepartments(member) && (
                               <p className="text-sm text-slate-500 truncate">

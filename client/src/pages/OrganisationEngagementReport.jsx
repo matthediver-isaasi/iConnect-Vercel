@@ -1,3 +1,4 @@
+import { useSampleRecords, SampleMark } from "@/components/common/useSampleRecords";
 import { useState, useMemo, useEffect } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
@@ -88,6 +89,7 @@ function shiftRange(preset, currentStart, direction) {
 }
 
 export default function OrganisationEngagementReport() {
+  const { sampleLabel } = useSampleRecords();
   const {
     isFeatureExcluded,
     isAccessReady,
@@ -290,7 +292,7 @@ export default function OrganisationEngagementReport() {
         const isActiveInPeriod = m.isActiveThisPeriod ?? m.isActiveThisWeek;
         rows.push([
           isFirst ? org.rank : '',
-          isFirst ? org.organizationName : '',
+          isFirst ? sampleLabel(org.organizationName, org.organizationId) : '',
           isFirst ? org.totalMembers : '',
           isFirst ? org.activeMembers : '',
           isFirst ? org.engagementRate : '',
@@ -299,7 +301,7 @@ export default function OrganisationEngagementReport() {
           isFirst ? (org.lastMeetingDate ? format(parseISO(org.lastMeetingDate), 'yyyy-MM-dd') : 'None') : '',
           isFirst ? (summary.learningAvailable === false ? 'Unavailable' : (org.learningEnrolments ?? 0)) : '',
           isFirst ? (summary.learningAvailable === false ? 'Unavailable' : (org.learningCompletions ?? 0)) : '',
-          m.name,
+          sampleLabel(m.name, m.id),
           m.email || '',
           m.lastActivity ? format(parseISO(m.lastActivity), 'yyyy-MM-dd HH:mm') : 'Never',
           isActiveInPeriod ? 'Yes' : 'No',
@@ -618,7 +620,7 @@ export default function OrganisationEngagementReport() {
 
                           <div className="flex-1 min-w-0">
                             <div className="flex items-center gap-2 flex-wrap">
-                              <span className="font-medium truncate">{org.organizationName}</span>
+                              <span className="font-medium truncate">{org.organizationName}<SampleMark id={org.organizationId} /></span>
                               {org.rank === 1 && org.activeMembers > 0 && (
                                 <Badge variant="default" className="text-[10px] px-1.5 py-0">Top</Badge>
                               )}
@@ -706,7 +708,7 @@ export default function OrganisationEngagementReport() {
                                         </AvatarFallback>
                                       </Avatar>
                                       <div className="flex-1 min-w-0">
-                                        <span className="text-sm font-medium">{m.name}</span>
+                                        <span className="text-sm font-medium">{m.name}<SampleMark id={m.id} /></span>
                                         <span className="text-xs text-muted-foreground ml-2 hidden sm:inline">{m.email}</span>
                                         {(m.learningEnrolments > 0 || m.learningCompletions > 0) && (
                                           <Badge variant="outline" className="ml-2 text-[10px]">
@@ -738,7 +740,7 @@ export default function OrganisationEngagementReport() {
                                         </AvatarFallback>
                                       </Avatar>
                                       <div className="flex-1 min-w-0">
-                                        <span className="text-sm">{m.name}</span>
+                                        <span className="text-sm">{m.name}<SampleMark id={m.id} /></span>
                                         <span className="text-xs text-muted-foreground ml-2 hidden sm:inline">{m.email}</span>
                                         {(m.learningEnrolments > 0 || m.learningCompletions > 0) && (
                                           <Badge variant="outline" className="ml-2 text-[10px]">

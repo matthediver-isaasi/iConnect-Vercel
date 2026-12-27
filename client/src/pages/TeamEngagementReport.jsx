@@ -1,3 +1,4 @@
+import SampleBadge, { withSample } from "@/components/common/SampleBadge";
 import React, { useState, useMemo } from "react";
 import { base44 } from "@/api/base44Client";
 import { useQuery } from "@tanstack/react-query";
@@ -149,6 +150,7 @@ export default function TeamEngagementReportPage() {
 
       return {
         id: member.id,
+        is_sample: member.is_sample,
         name: `${member.first_name || ''} ${member.last_name || ''}`.trim() || 'Unknown',
         email: member.email,
         profilePhoto: member.profile_photo_url,
@@ -238,7 +240,7 @@ export default function TeamEngagementReportPage() {
               <div key={item.eventId || idx} className="flex items-center gap-3 p-3 rounded-lg bg-green-50 dark:bg-green-950/20">
                 <Calendar className="w-4 h-4 text-green-600 shrink-0" />
                 <div className="min-w-0 flex-1">
-                  <div className="text-sm font-medium text-slate-900 dark:text-slate-100 truncate">{eventName}</div>
+                  <div className="text-sm font-medium text-slate-900 dark:text-slate-100 truncate">{eventName}<SampleBadge record={event} /></div>
                   <div className="text-xs text-slate-500">
                     {eventDate ? formatDate(eventDate) : ''}
                     {item.tickets > 1 ? `${eventDate ? ' — ' : ''}${item.tickets} tickets` : ''}
@@ -267,7 +269,7 @@ export default function TeamEngagementReportPage() {
             <div key={article.id || idx} className="flex items-center gap-3 p-3 rounded-lg bg-purple-50 dark:bg-purple-950/20">
               <FileText className="w-4 h-4 text-purple-600 shrink-0" />
               <div className="min-w-0 flex-1">
-                <div className="text-sm font-medium text-slate-900 dark:text-slate-100 truncate">{article.title || 'Untitled'}</div>
+                <div className="text-sm font-medium text-slate-900 dark:text-slate-100 truncate">{article.title || 'Untitled'}<SampleBadge record={article} /></div>
                 {(article.published_date || article.created_date) && (
                   <div className="text-xs text-slate-500">{formatDate(article.published_date || article.created_date)}</div>
                 )}
@@ -417,7 +419,7 @@ export default function TeamEngagementReportPage() {
                 Team Engagement Report
               </h1>
               <p className="text-slate-600">
-                {organizationInfo?.name && `${organizationInfo.name} - `}
+                {organizationInfo?.name && `${withSample(organizationInfo.name, organizationInfo)} - `}
                 {filteredAndSortedData.length} {filteredAndSortedData.length === 1 ? 'member' : 'members'}
               </p>
             </div>
@@ -568,7 +570,7 @@ export default function TeamEngagementReportPage() {
                             </div>
                             <div>
                               <div className="flex items-center gap-2">
-                                <span className={`font-medium ${member.isActive ? 'text-slate-900' : 'text-slate-500'}`}>{member.name}</span>
+                                <span className={`font-medium ${member.isActive ? 'text-slate-900' : 'text-slate-500'}`}>{member.name}<SampleBadge record={member} /></span>
                                 {!member.isActive && (
                                   <Badge variant="secondary" className="bg-slate-200 text-slate-600 text-xs">
                                     Inactive
@@ -660,7 +662,7 @@ export default function TeamEngagementReportPage() {
               <div className="flex items-center gap-2">
                 <typeConfig.icon className={`w-5 h-5 ${typeConfig.color}`} />
                 <DialogTitle className="text-lg">
-                  {selectedMember?.name} — {typeConfig.label}
+                  {selectedMember?.name}<SampleBadge record={selectedMember} /> — {typeConfig.label}
                 </DialogTitle>
               </div>
             )}

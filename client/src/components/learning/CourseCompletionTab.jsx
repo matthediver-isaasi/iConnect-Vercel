@@ -1,3 +1,4 @@
+import { SampleMark } from "@/components/common/useSampleRecords";
 import React, { useEffect, useMemo, useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -336,7 +337,7 @@ export default function CourseCompletionTab({
                         className="px-3 py-2 text-sm flex items-center justify-between gap-2"
                       >
                         <div className="min-w-0">
-                          <span className="font-medium text-slate-800">{ev.event_title}</span>
+                          <span className="font-medium text-slate-800">{ev.event_title}<SampleMark id={ev.event_id} /></span>
                           <span className="text-xs text-slate-500 ml-2">
                             in {ev.lesson_title}
                           </span>

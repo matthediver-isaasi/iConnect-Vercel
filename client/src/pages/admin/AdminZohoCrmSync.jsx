@@ -1,3 +1,4 @@
+import { SampleMark } from "@/components/common/useSampleRecords";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -2331,7 +2332,7 @@ export default function AdminZohoCrmSync() {
                           <TableBody>
                             {relinkSamples.map((s, i) => (
                               <TableRow key={`${s.org_id}-${i}`} data-testid={`row-relink-sample-${s.org_id}`}>
-                                <TableCell className="text-xs">{s.org_name || s.org_id?.slice(0, 8)}</TableCell>
+                                <TableCell className="text-xs">{s.org_name || s.org_id?.slice(0, 8)}<SampleMark id={s.org_id} /></TableCell>
                                 <TableCell className="text-xs font-mono break-all">{String(s.local_value ?? '')}</TableCell>
                                 <TableCell className="text-xs">
                                   {s.status === 'relinked' && <Badge className="bg-green-500/20 text-green-700 border-green-500/30">re-linked</Badge>}

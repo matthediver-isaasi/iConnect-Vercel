@@ -1,5 +1,6 @@
 import { getTenantContext, hasAdminAccess } from '../../_lib/tenantContext.js';
 import { supabase } from '../../_lib/database.js';
+import { loadSampleIds, sampleText } from '../../_lib/sampleMarker.js';
 import { getTargetRecipients } from '../../_lib/campaignService.js';
 
 export default async function handler(req, res, dependencies = {}) {
@@ -50,6 +51,7 @@ export default async function handler(req, res, dependencies = {}) {
       return res.status(500).json({ error: result.error });
     }
 
+    const sampleIds = await loadSampleIds(database, tenantId, 'member');
     const seen = new Set();
     const uniqueRecipients = [];
     for (const r of result.recipients) {
@@ -60,7 +62,7 @@ export default async function handler(req, res, dependencies = {}) {
         uniqueRecipients.push({
           email: r.email,
           first_name: r.first_name || '',
-          last_name: r.last_name || ''
+          last_name: sampleText(r.last_name || '', sampleIds.has(r.member_id || r.id))
         });
       }
     }

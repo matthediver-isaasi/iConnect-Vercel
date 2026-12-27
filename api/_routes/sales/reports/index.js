@@ -1,3 +1,4 @@
+import { loadSampleIds, sampleText } from '../../../_lib/sampleMarker.js';
 import { supabase } from '../../../_lib/database.js';
 import { getTenantContext } from '../../../_lib/tenantContext.js';
 import { requireSalesContext, SalesHttpError } from '../../../_lib/salesAccess.js';
@@ -91,7 +92,15 @@ export function createSalesReportsHandler(dependencies = {}) {
         })
         : result.details;
       if (filters.mode === 'export') {
-        const csv = salesReportCsv(reportRows);
+        const [sampleOrgIds, sampleEventIds] = await Promise.all(['organization', 'event']
+          .map((table) => loadSampleIds(db, context.tenantId, table)));
+        const csv = salesReportCsv(reportRows.map((row) => {
+          const labelled = { ...row };
+          if (labelled.organisationName) labelled.organisationName = sampleText(row.organisationName, sampleOrgIds.has(row.organisationId));
+          if (labelled.organizationName) labelled.organizationName = sampleText(row.organizationName, sampleOrgIds.has(row.organizationId));
+          if (labelled.name) labelled.name = sampleText(row.name, sampleOrgIds.has(row.id) || sampleEventIds.has(row.id));
+          return labelled;
+        }));
         res.setHeader('Content-Type', 'text/csv; charset=utf-8');
         res.setHeader('Content-Disposition', `attachment; filename="sales-${filters.report}.csv"`);
         res.setHeader('Cache-Control', 'private, no-store');

@@ -1,3 +1,4 @@
+import { SampleMark } from "@/components/common/useSampleRecords";
 import { useState, useEffect, useRef, useMemo } from "react";
 import { Link } from "react-router-dom";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
@@ -2738,7 +2739,7 @@ export default function OrganisationDetailView({
                               <Calendar className="w-5 h-5 text-blue-600" />
                             </div>
                             <div>
-                              <p className="font-medium text-slate-900 dark:text-slate-100">{booking.event_title || 'Event Booking'}</p>
+                              <p className="font-medium text-slate-900 dark:text-slate-100">{booking.event_title || 'Event Booking'}<SampleMark id={booking.event_id} /></p>
                               <p className="text-sm text-slate-500">
                                 {booking.created_date ? new Date(booking.created_date).toLocaleDateString('en-GB') : 'Unknown date'}
                               </p>

@@ -23,6 +23,7 @@
 // comments view) is suppressed until the survey's anonymity threshold is met.
 // Anonymous drilldowns use generated response references (hash of id).
 
+import { loadSampleIds, sampleText } from '../../_lib/sampleMarker.js';
 import crypto from 'crypto';
 import { supabase } from '../../_lib/database.js';
 import { getTenantContext, hasAdminAccess } from '../../_lib/tenantContext.js';
@@ -112,9 +113,11 @@ async function loadContext(tenantId, formId) {
 
   // SELECT * keeps legacy schemas readable before the additive migration.
   // Only the explicit public report projection below is returned to clients.
+  const sampleEventIds = await loadSampleIds(supabase, tenantId, 'event');
   return { form, versions: versions || [], assignments: (assignments || []).map(a => ({
-    ...a, event_title: a.session_id
+    ...a, event_title: sampleText(a.session_id
       ? `${a.event_title || 'Event'} — ${a.session_title || 'Session'}` : a.event_title,
+    sampleEventIds.has(a.event_id)),
   })) };
 }
 

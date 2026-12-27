@@ -1,3 +1,4 @@
+import SampleBadge from "@/components/common/SampleBadge";
 import React, { useState, useEffect, useMemo, useCallback } from "react";
 import { base44 } from "@/api/base44Client";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
@@ -876,7 +877,7 @@ export default function TrainingFundManagementPage() {
             <div className="flex items-start justify-between gap-4 flex-wrap">
               <div>
                 <h1 className="text-2xl md:text-3xl font-bold text-slate-900 mb-1">
-                  {selectedOrg.name}
+                  {selectedOrg.name}<SampleBadge record={selectedOrg} />
                 </h1>
                 <p className="text-slate-600">Training Fund History</p>
               </div>
@@ -1159,7 +1160,7 @@ export default function TrainingFundManagementPage() {
                 <div className="p-3 bg-slate-50 rounded-lg">
                   <div className="flex items-center gap-2 mb-2">
                     <Building2 className="w-4 h-4 text-slate-500" />
-                    <span className="font-medium text-slate-900">{adjustingOrg.name}</span>
+                    <span className="font-medium text-slate-900">{adjustingOrg.name}<SampleBadge record={adjustingOrg} /></span>
                   </div>
                   <p className="text-sm text-slate-500">
                     Current Balance: <span className="font-semibold text-slate-900">£{(adjustingOrg.training_fund_balance || 0).toFixed(2)}</span>
@@ -1444,7 +1445,7 @@ export default function TrainingFundManagementPage() {
                           <Building2 className="w-5 h-5 text-slate-600" />
                         </div>
                         <div className="min-w-0">
-                          <h3 className="font-semibold text-slate-900 truncate">{org.name}</h3>
+                          <h3 className="font-semibold text-slate-900 truncate">{org.name}<SampleBadge record={org} /></h3>
                           <div className="flex items-center gap-2 text-sm text-slate-500">
                             {org.type && <span>{org.type}</span>}
                             {orgTransactionCount > 0 && (
@@ -1588,7 +1589,7 @@ export default function TrainingFundManagementPage() {
                 <div className="p-3 bg-slate-50 rounded-lg">
                   <div className="flex items-center gap-2 mb-2">
                     <Building2 className="w-4 h-4 text-slate-500" />
-                    <span className="font-medium text-slate-900">{adjustingOrg.name}</span>
+                    <span className="font-medium text-slate-900">{adjustingOrg.name}<SampleBadge record={adjustingOrg} /></span>
                   </div>
                   <p className="text-sm text-slate-500">
                     Current Balance: <span className="font-semibold text-slate-900">£{(adjustingOrg.training_fund_balance || 0).toFixed(2)}</span>
@@ -1715,7 +1716,7 @@ export default function TrainingFundManagementPage() {
                 <div className="p-3 bg-slate-50 rounded-lg">
                   <div className="flex items-center gap-2">
                     <Building2 className="w-4 h-4 text-slate-500" />
-                    <span className="font-medium text-slate-900">{resyncOrg.name}</span>
+                    <span className="font-medium text-slate-900">{resyncOrg.name}<SampleBadge record={resyncOrg} /></span>
                   </div>
                 </div>
 
@@ -2038,7 +2039,7 @@ export default function TrainingFundManagementPage() {
                                 onCheckedChange={() => toggleExportOrg(org.id)}
                                 data-testid={`checkbox-export-org-${org.id}`}
                               />
-                              <span>{org.name}</span>
+                              <span>{org.name}<SampleBadge record={org} /></span>
                             </label>
                           ))}
                         </div>

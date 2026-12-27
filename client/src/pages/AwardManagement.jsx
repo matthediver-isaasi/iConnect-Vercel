@@ -1,3 +1,4 @@
+import { SampleMark } from "@/components/common/useSampleRecords";
 import SampleBadge from "@/components/common/SampleBadge";
 import React, { useState, useEffect } from "react";
 import { base44 } from "@/api/base44Client";
@@ -2916,7 +2917,7 @@ export default function AwardManagementPage() {
                                   <div className="flex items-center justify-between">
                                     <div>
                                       <div className="font-medium text-slate-900">
-                                        {member.first_name} {member.last_name}
+                                        {member.first_name} {member.last_name}<SampleMark id={member.id} />
                                       </div>
                                       <div className="text-sm text-slate-600">{member.email}</div>
                                     </div>
@@ -3054,7 +3055,7 @@ export default function AwardManagementPage() {
                                 <div className="flex items-center gap-2">
                                   <Building2 className="w-4 h-4 text-slate-400" />
                                   <div className="font-medium text-slate-900">
-                                    {organization?.name}
+                                    {organization?.name}<SampleMark id={organization?.id} />
                                   </div>
                                   {sublevel && (
                                     <Badge variant="secondary" className="flex items-center gap-1">
@@ -3102,7 +3103,7 @@ export default function AwardManagementPage() {
                               <div className="flex-1">
                                 <div className="flex items-center gap-2">
                                   <div className="font-medium text-slate-900">
-                                    {member.first_name} {member.last_name}
+                                    {member.first_name} {member.last_name}<SampleMark id={member.id} />
                                   </div>
                                   {sublevel && (
                                     <Badge variant="secondary" className="flex items-center gap-1">

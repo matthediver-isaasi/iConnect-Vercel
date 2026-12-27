@@ -1,3 +1,4 @@
+import { loadSampleIds } from '../../../_lib/sampleMarker.js';
 import { supabase } from '../../../_lib/database.js';
 import { authorizeCommunicationPreferencesAdmin } from '../../../_lib/adminCommunicationPreferences.js';
 import { loadAllCommunicationStatusRows } from '../../../_lib/memberCommunicationStatusReport.js';
@@ -13,7 +14,8 @@ function statusText(status) {
   return `${status.optedIn ? 'Opted in' : 'Not opted in'} — unavailable (${reason})`;
 }
 
-export function buildCommunicationStatusCsv(categories, rows) {
+export function buildCommunicationStatusCsv(categories, rows, sampleIds = new Set()) {
+  const hasSamples = rows.some((row) => sampleIds.has(row.memberId));
   const categoryHeaders = categories.map((category) => {
     const annotations = [
       category.active === false ? 'inactive' : '',
@@ -26,6 +28,7 @@ export function buildCommunicationStatusCsv(categories, rows) {
   const headers = [
     'member_id', 'first_name', 'last_name', 'email', 'organisation', 'role',
     ...categoryHeaders, 'global_opt_out',
+    ...(hasSamples ? ['sample'] : []),
   ];
   const lines = [headers.map(escapeCsvCell).join(',')];
   for (const row of rows) {
@@ -38,6 +41,7 @@ export function buildCommunicationStatusCsv(categories, rows) {
       row.roleName,
       ...categories.map((category) => statusText(row.categoryStatuses[category.id])),
       row.globalOptOut ? 'Yes' : 'No',
+      ...(hasSamples ? [sampleIds.has(row.memberId) ? 'Yes' : ''] : []),
     ].map(escapeCsvCell).join(','));
   }
   return CSV_BOM + lines.join(CSV_ROW_SEPARATOR);
@@ -72,7 +76,8 @@ export async function handleCommunicationStatusReportExport(req, res, dependenci
         actualCount: report.rows.length,
       });
     }
-    const csv = buildCommunicationStatusCsv(report.categories, report.rows);
+    const sampleIds = await loadSampleIds(database, authorization.context.tenantId, 'member');
+    const csv = buildCommunicationStatusCsv(report.categories, report.rows, sampleIds);
     const date = new Date().toISOString().slice(0, 10);
     res.setHeader('Content-Type', 'text/csv; charset=utf-8');
     res.setHeader(

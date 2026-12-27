@@ -1,3 +1,4 @@
+import { useSampleRecords, SampleMark } from "@/components/common/useSampleRecords";
 import AdminEventWaitingList from "@/components/events/AdminEventWaitingList";
 import ZoomUnmatchedParticipantsPanel from "@/components/events/ZoomUnmatchedParticipantsPanel";
 import "./EventRegistrationReport.css";
@@ -449,10 +450,10 @@ function ReservedPlaces({ reservations, onSelect }) {
                 <tr key={reservation.allocationId} className={`border-b last:border-0${onSelect ? ' cursor-pointer hover:bg-muted/50' : ''}`}
                   onClick={onSelect ? () => onSelect(reservation.allocationId) : undefined}
                   data-testid={`reserved-places-row-${reservation.allocationId}`}>
-                  <td className="py-3 pr-4">{reservation.eventName || '—'}</td>
+                  <td className="py-3 pr-4">{reservation.eventName || '—'}<SampleMark id={reservation.eventId} /></td>
                   <td className="py-3 pr-4">{reservation.ticketName || '—'}</td>
                   <td className="py-3 pr-4">{reservation.proposalNumber || '—'}</td>
-                  <td className="py-3 pr-4">{reservation.organizationName || '—'}</td>
+                  <td className="py-3 pr-4">{reservation.organizationName || '—'}<SampleMark id={reservation.organizationId} /></td>
                   <td className="py-3 pr-4 text-right tabular-nums">{reservation.places ?? '—'}</td>
                   {onSelect && <td className="py-2 text-right">
                     <Button type="button" variant="outline" size="sm" className="whitespace-nowrap"
@@ -496,6 +497,7 @@ function PaymentMethodBadge({ method }) {
 }
 
 export default function EventRegistrationReport() {
+  const { sampleLabel } = useSampleRecords();
   const { isFeatureExcluded, isAccessReady, memberInfo, isAdmin } = useMemberAccess();
   const { getMemberDetailUrl } = useMemberTerminology();
   const canCreateGuestMember = isAccessReady && isAdmin && !isFeatureExcluded("admin.role-management");
@@ -557,13 +559,13 @@ export default function EventRegistrationReport() {
       .map(e => ({
         key: e.id,
         value: e.title,
-        label: e.title,
+        label: sampleLabel(e.title, e.id),
         searchText: e.title,
         startDate: e.start_date,
         internalRef: e.internal_reference,
         isComplex: e.is_complex,
       }));
-  }, [eventsForTypeAhead]);
+  }, [eventsForTypeAhead, sampleLabel]);
 
   const internalRefSuggestions = useMemo(() => {
     const seen = new Set();
@@ -600,7 +602,8 @@ export default function EventRegistrationReport() {
   const [bulkAction, setBulkAction] = useState(null);
   const [cpdEventChoice, setCpdEventChoice] = useState("");
   const [cpdEventSearch, setCpdEventSearch] = useState("");
-  const cpdEventSuggestions = useMemo(() => cpdEventChoices(eventsForTypeAhead), [eventsForTypeAhead]);
+  const cpdEventSuggestions = useMemo(() => cpdEventChoices(eventsForTypeAhead)
+    .map(item => ({ ...item, label: sampleLabel(item.label, item.eventId) })), [eventsForTypeAhead, sampleLabel]);
   const [cpdReplayChoice, setCpdReplayChoice] = useState("");
   const [cpdDialog, setCpdDialog] = useState(null);
   const [statusFilter, setStatusFilter] = useState("active");
@@ -1351,12 +1354,12 @@ export default function EventRegistrationReport() {
   };
 
   const standardColumns = useMemo(() => ([
-    { key: 'std:event', label: 'Event', get: ({ group }) => group.eventTitle || '' },
+    { key: 'std:event', label: 'Event', get: ({ group }) => sampleLabel(group.eventTitle || '', group.eventId) },
     { key: 'std:complex', label: 'Complex Event', get: ({ group }) => (group.isComplexEvent ? 'Yes' : 'No') },
     { key: 'std:eventDate', label: 'Event Date', get: ({ group }) => formatEventDateRange({ startDate: group.eventStartDate, endDate: group.eventEndDate, isComplex: group.isComplexEvent }) },
     { key: 'std:internalRef', label: 'Internal Reference', get: ({ group }) => group.internalReference || '' },
     { key: 'std:bookingGroup', label: 'Booking Group', get: ({ group }) => (group.isGroup ? (group.groupRef || 'Group') : '') },
-    { key: 'std:name', label: 'Name', get: ({ a }) => `${a.attendee_first_name || ''} ${a.attendee_last_name || ''}`.trim() },
+    { key: 'std:name', label: 'Name', get: ({ a }) => sampleLabel(`${a.attendee_first_name || ''} ${a.attendee_last_name || ''}`.trim(), a.member_id) },
     { key: 'std:email', label: 'Email', get: ({ a }) => a.attendee_email || '' },
     { key: 'std:jobTitle', label: 'Job Title', get: ({ a }) => a.attendee_job_title || '' },
     { key: 'std:designation', label: 'Designation', get: ({ a }) => a.designation || '' },
@@ -1365,7 +1368,7 @@ export default function EventRegistrationReport() {
     { key: 'std:dietary', label: 'Dietary Requirements', get: ({ a }) => formatDietarySelections(a.dietary_selections) },
     { key: 'std:allergies', label: 'Allergies', get: ({ a }) => formatAllergySelections(a.allergy_selections) },
     { key: 'std:accessibility', label: 'Accessibility Needs', get: ({ a }) => formatAccessibilitySelections(a.accessibility_selections) },
-    { key: 'std:org', label: 'Organisation', get: ({ a }) => registrationOrganisationLabel(a, organizations) },
+    { key: 'std:org', label: 'Organisation', get: ({ a }) => sampleLabel(registrationOrganisationLabel(a, organizations), a.organization_id) },
     { key: 'std:ticketType', label: 'Ticket Type', get: ({ a }) => a.ticket_class_name || '' },
     { key: 'std:trackAccess', label: 'Track Access', get: ({ a }) => a.track_access || '' },
     { key: 'std:dayAccess', label: 'Valid Days', get: ({ a }) => a.day_access || '' },
@@ -1403,7 +1406,7 @@ export default function EventRegistrationReport() {
     { key: 'std:zoomLeave', label: 'Zoom Leave Time', get: ({ a }) => (a.zoom_leave_time ? format(parseISO(a.zoom_leave_time), 'yyyy-MM-dd HH:mm:ss') : '') },
     { key: 'std:zoomDuration', label: 'Zoom Duration (mins)', get: ({ a }) => (a.zoom_duration_minutes != null ? a.zoom_duration_minutes : '') },
     { key: 'std:sessions', label: 'Sessions Attended', get: ({ a }) => (a.attendance_by_session ? a.attendance_by_session.filter((s) => s.attended).length + '/' + a.attendance_by_session.length : '') },
-  ]), [organizations]); // eslint-disable-line react-hooks/exhaustive-deps
+  ]), [organizations, sampleLabel]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const linkedColumnsByForm = useMemo(() => {
     return linkedForms.map((form) => {
@@ -2231,7 +2234,7 @@ export default function EventRegistrationReport() {
                     </Tooltip>
                   )}
                   <h2 className="text-lg font-semibold" data-testid={`text-event-title-${distinctEvents[0].eventId}`}>
-                    {distinctEvents[0].title || 'Untitled event'}
+                    {distinctEvents[0].title || 'Untitled event'}<SampleMark id={distinctEvents[0].eventId} />
                   </h2>
                 </div>
                 {formatEventDateRange(distinctEvents[0]) && (
@@ -2263,7 +2266,7 @@ export default function EventRegistrationReport() {
                           </Tooltip>
                         )}
                         <span className="font-medium truncate" data-testid={`text-event-title-${event.eventId}`}>
-                          {event.title || 'Untitled event'}
+                          {event.title || 'Untitled event'}<SampleMark id={event.eventId} />
                         </span>
                       </div>
                       {formatEventDateRange(event) && (
@@ -2515,7 +2518,7 @@ export default function EventRegistrationReport() {
                                 </td>
                                 <td data-pinned="name" className="py-3 pr-3">
                                   <div className="font-medium whitespace-nowrap">
-                                    {`${attendee.attendee_first_name || ''} ${attendee.attendee_last_name || ''}`.trim() || 'Unknown'}
+                                    {`${attendee.attendee_first_name || ''} ${attendee.attendee_last_name || ''}`.trim() || 'Unknown'}<SampleMark id={attendee.member_id} />
                                   </div>
                                   <div className="text-xs text-muted-foreground">{attendee.attendee_email}</div>
                                   {renderFlagBadges(attendee)}
@@ -2531,6 +2534,7 @@ export default function EventRegistrationReport() {
                                       </Tooltip>
                                     )}
                                     <span className="truncate">{group.eventTitle || '-'}</span>
+                                    <SampleMark id={group.eventId} />
                                   </div>
                                 </td>
                                 <td className="py-3 pr-3 whitespace-nowrap" data-testid={`text-internal-ref-${attendee.id}`}>
@@ -2539,7 +2543,7 @@ export default function EventRegistrationReport() {
                                   ) : '-'}
                                 </td>
                                 <td className="py-3 pr-3 whitespace-nowrap">
-                                  {orgName || <span className="italic text-muted-foreground">Not provided</span>}
+                                  {orgName || <span className="italic text-muted-foreground">Not provided</span>}<SampleMark id={attendee.organization_id} />
                                 </td>
                                 <td className="py-3 pr-3 whitespace-nowrap truncate" style={{ maxWidth: '120px' }} title={attendee.ticket_class_name || ''}>{attendee.ticket_class_name || '-'}</td>
                                 <td className="py-3 pr-3 whitespace-nowrap truncate" style={{ maxWidth: '140px' }} title={[attendee.track_access, attendee.day_access].filter(Boolean).join(' · ')} data-testid={`text-track-access-${attendee.id}`}>
@@ -2651,6 +2655,7 @@ export default function EventRegistrationReport() {
                                     </Tooltip>
                                   )}
                                   <span className="truncate">{group.eventTitle || '-'}</span>
+                                    <SampleMark id={group.eventId} />
                                 </div>
                               </td>
                               <td className="py-2 pr-3 whitespace-nowrap" rowSpan={groupRowCount} data-testid={`text-internal-ref-${keyAttendeeId}`}>
@@ -2801,7 +2806,7 @@ export default function EventRegistrationReport() {
                                     )}
                                     <div>
                                       <div className="font-medium whitespace-nowrap">
-                                        {`${attendee.attendee_first_name || ''} ${attendee.attendee_last_name || ''}`.trim() || 'Unknown'}
+                                        {`${attendee.attendee_first_name || ''} ${attendee.attendee_last_name || ''}`.trim() || 'Unknown'}<SampleMark id={attendee.member_id} />
                                       </div>
                                       <div className="text-xs text-muted-foreground">{attendee.attendee_email}</div>
                                       {renderFlagBadges(attendee)}
@@ -2810,7 +2815,7 @@ export default function EventRegistrationReport() {
                                 </td>
                                 {renderGroupSpannedCells ? renderEventCells(attendee.id) : null}
                                 <td className="py-2 pr-3 whitespace-nowrap">
-                                  {orgName || <span className="italic text-muted-foreground">Not provided</span>}
+                                  {orgName || <span className="italic text-muted-foreground">Not provided</span>}<SampleMark id={attendee.organization_id} />
                                 </td>
                                 <td className="py-2 pr-3 whitespace-nowrap truncate" style={{ maxWidth: '120px' }} title={attendee.ticket_class_name || ''}>{attendee.ticket_class_name || '-'}</td>
                                 <td className="py-2 pr-3 whitespace-nowrap truncate" style={{ maxWidth: '140px' }} title={[attendee.track_access, attendee.day_access].filter(Boolean).join(' · ')} data-testid={`text-track-access-${attendee.id}`}>

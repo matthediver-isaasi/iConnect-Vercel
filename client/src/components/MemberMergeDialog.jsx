@@ -1,3 +1,5 @@
+import { SampleMark } from "@/components/common/useSampleRecords";
+import { withSample } from "@/components/common/SampleBadge";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from "@/components/ui/dialog";
@@ -81,7 +83,10 @@ export default function MemberMergeDialog({ open, onOpenChange, currentMember, c
   const sourceId = direction === "into-current" ? otherMember?.id : currentMember?.id;
   const targetId = direction === "into-current" ? currentMember?.id : otherMember?.id;
 
-  const orgName = (orgId) => organizations.find((o) => o.id === orgId)?.name || (orgId ? "Unknown organisation" : "—");
+  const orgName = (orgId) => {
+    const match = organizations.find((o) => o.id === orgId);
+    return withSample(match?.name || (orgId ? "Unknown organisation" : "—"), match);
+  };
 
   useEffect(() => {
       disposalDefaultDirection.current = null;
@@ -269,7 +274,7 @@ export default function MemberMergeDialog({ open, onOpenChange, currentMember, c
                   className={`w-full text-left px-3 py-2 rounded border text-sm ${otherMember?.id === m.id ? "border-blue-500 bg-blue-50" : "border-slate-200 hover:bg-slate-50"}`}
                   data-testid={`merge-candidate-${m.id}`}
                 >
-                  <div className="font-medium">{`${m.first_name || ""} ${m.last_name || ""}`.trim() || m.email}</div>
+                  <div className="font-medium">{`${m.first_name || ""} ${m.last_name || ""}`.trim() || m.email}<SampleMark id={m.id} /></div>
                   <div className="text-slate-500">{m.email}{m.organization_id ? ` • ${orgName(m.organization_id)}` : ""}</div>
                 </button>
               ))}

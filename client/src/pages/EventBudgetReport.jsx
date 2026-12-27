@@ -1,3 +1,4 @@
+import { useSampleRecords, SampleMark } from "@/components/common/useSampleRecords";
 import { useState, useMemo, useEffect } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -271,6 +272,7 @@ function CostLinesDialog({ target, tenantKey, tenantContextRevision, onClose, on
 }
 
 export default function EventBudgetReport() {
+  const { sampleLabel } = useSampleRecords();
   const {
     memberInfo,
     organizationInfo,
@@ -402,7 +404,7 @@ export default function EventBudgetReport() {
     for (const r of rows) {
       lines.push([
         r.project_code || "",
-        r.event_name || "",
+        sampleLabel(r.event_name || "", r.event_id),
         r.start_date ? format(parseISO(r.start_date), "yyyy-MM-dd") : "",
         r.event_kind === "complex" ? "Complex" : "Simple",
         r.actual_income, r.budgeted_income ?? "", r.income_difference,
@@ -576,7 +578,7 @@ export default function EventBudgetReport() {
                     <tr key={`${r.event_kind}-${r.event_id}`} className="border-b hover:bg-slate-50" data-testid={`row-event-${r.event_id}`}>
                       <td className="px-3 py-2 font-mono text-xs">{r.project_code || "—"}</td>
                       <td className="px-3 py-2">
-                        <div className="font-medium text-slate-900 max-w-[240px] truncate" title={r.event_name || ""}>{r.event_name || "Untitled"}</div>
+                        <div className="font-medium text-slate-900 max-w-[240px] truncate" title={r.event_name || ""}>{r.event_name || "Untitled"}<SampleMark id={r.event_id} /></div>
                         {r.event_kind === "complex" && <Badge variant="outline" className="text-[10px] mt-0.5">Complex</Badge>}
                       </td>
                       <td className="px-3 py-2 whitespace-nowrap">{r.start_date ? format(parseISO(r.start_date), "d MMM yyyy") : "—"}</td>

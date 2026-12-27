@@ -1,3 +1,4 @@
+import { SampleMark } from "@/components/common/useSampleRecords";
 import { useEffect, useState, useCallback, useRef } from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -531,7 +532,7 @@ export default function EventCheckInDashboard() {
             <ChevronLeft className="h-4 w-4" /> Back to Event List
           </Button>
           <h2 className="text-xl font-semibold" data-testid="text-selected-event">
-            {events.find((event) => event.id === selectedEventId && event.type === selectedEventType)?.title || "Event check-in"}
+            {events.find((event) => event.id === selectedEventId && event.type === selectedEventType)?.title || "Event check-in"}<SampleMark id={selectedEventId} />
           </h2>
         </div>
       )}
@@ -805,7 +806,7 @@ export default function EventCheckInDashboard() {
                       </Avatar>
                       <div className="min-w-0 flex-1">
                         <div className="font-medium truncate" title={[a.first_name, a.last_name].filter(Boolean).join(" ") || a.email}>
-                          {[a.first_name, a.last_name].filter(Boolean).join(" ") || a.email}
+                          {[a.first_name, a.last_name].filter(Boolean).join(" ") || a.email}<SampleMark id={a.member_id} />
                         </div>
                         <div className="text-xs text-muted-foreground [overflow-wrap:anywhere]">
                           {a.email}

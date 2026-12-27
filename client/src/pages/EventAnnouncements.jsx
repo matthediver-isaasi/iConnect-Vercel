@@ -1,3 +1,4 @@
+import { useSampleRecords } from "@/components/common/useSampleRecords";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import {
@@ -81,6 +82,7 @@ function Count({ label, value, note }) {
 }
 
 export default function EventAnnouncements() {
+  const { sampleLabel } = useSampleRecords();
   const navigate = useNavigate();
   const query = useMemo(() => new URLSearchParams(window.location.search), []);
   const deepLinkType = query.get("eventType");
@@ -635,7 +637,7 @@ export default function EventAnnouncements() {
                 }} disabled={!!attempt || !events.length}
                   className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-60">
                   <option value="" disabled>{events.length ? "Choose an event" : "No events available"}</option>
-                  {events.map(event => <option key={`${event.type}:${event.id}`} value={`${event.type}:${event.id}`}>{event.title || "Untitled event"} · {event.type === "complex" ? "Complex" : "Simple"}</option>)}
+                  {events.map(event => <option key={`${event.type}:${event.id}`} value={`${event.type}:${event.id}`}>{sampleLabel(event.title || "Untitled event", event.id)} · {event.type === "complex" ? "Complex" : "Simple"}</option>)}
                 </select>
               )}
               {selectedEvent?.start_date && <p className="text-xs text-muted-foreground">{new Date(selectedEvent.start_date).toLocaleString()}{selectedEvent.location ? ` · ${selectedEvent.location}` : ""}</p>}

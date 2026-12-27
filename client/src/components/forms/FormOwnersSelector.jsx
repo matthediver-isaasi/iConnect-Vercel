@@ -1,10 +1,11 @@
+import { withSample } from "@/components/common/SampleBadge";
 import { useState, useEffect } from "react";
 import { Badge } from "@/components/ui/badge";
 import { X } from "lucide-react";
 import MemberCombobox from "@/components/MemberCombobox";
 
 function getMemberLabel(member) {
-  return [member.first_name, member.last_name].filter(Boolean).join(" ") || member.email || "Unknown member";
+  return withSample([member.first_name, member.last_name].filter(Boolean).join(" ") || member.email || "Unknown member", member);
 }
 
 /**

@@ -167,6 +167,7 @@ export default async function handler(req, res) {
             type: 'timeout',
             contract_id: instance.id,
             contract_name: form.name,
+            organization_id: org?.id || null,
             organization_name: org?.name || null,
             signers: signers.map(s => ({
               name: s.first_name ? `${s.first_name} ${s.last_name || ''}`.trim() : s.name || s.email,
@@ -271,6 +272,7 @@ export default async function handler(req, res) {
             type: 'reminder',
             contract_id: instance.id,
             contract_name: form.name,
+            organization_id: org?.id || null,
             organization_name: org?.name || null,
             signers: (willTrigger ? signersToRemind : unsignedSigners).map(s => ({
               name: s.first_name ? `${s.first_name} ${s.last_name || ''}`.trim() : s.name || s.email,

@@ -1,3 +1,4 @@
+import { useSampleRecords, SampleMark } from "@/components/common/useSampleRecords";
 import React, { useState, useMemo, useEffect } from "react";
 import { base44 } from "@/api/base44Client";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
@@ -41,6 +42,7 @@ const ITEMS_PER_PAGE = 20;
 const BULK_SEND_CONCURRENCY = 4;
 
 export default function PendingPurchaseOrdersReport() {
+  const { sampleLabel } = useSampleRecords();
   const { memberInfo, isFeatureExcluded, isAccessReady } = useMemberAccess();
   const { toast } = useToast();
   const queryClient = useQueryClient();
@@ -322,9 +324,9 @@ export default function PendingPurchaseOrdersReport() {
     const headers = ['Organisation / Booker', 'Type', 'Event/Program', 'Invoice Number', 'Invoice Date', 'Quantity', 'Total Cost', 'Amount Status', 'Member Email'];
     const rows = filteredAndSortedData.map(r => {
       return [
-        organizationDisplayName(r),
+        sampleLabel(organizationDisplayName(r), r.organization_id),
         r.source_type,
-        r.source_name || '',
+        sampleLabel(r.source_name || '', r.event_id),
         r.xero_invoice_number || '',
         r.created_date ? format(new Date(r.created_date), 'yyyy-MM-dd') : '',
         r.quantity || 0,
@@ -1049,11 +1051,11 @@ export default function PendingPurchaseOrdersReport() {
                         <div className="flex items-center gap-2 flex-wrap">
                           <Building2 className="h-4 w-4 text-muted-foreground" />
                           <span className="font-medium" data-testid={`text-org-name-${record.id}`}>
-                            {orgName}
+                            {orgName}<SampleMark id={record.organization_id} />
                           </span>
                           <Badge variant="secondary" className="flex items-center gap-1" data-testid={`badge-source-${record.id}`}>
                             <TypeIcon className="h-3 w-3" />
-                            {record.source_name}
+                            {record.source_name}<SampleMark id={record.event_id} />
                           </Badge>
                           <Badge variant="outline" data-testid={`badge-type-${record.id}`}>
                             {record.source_type}

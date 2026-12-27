@@ -1,3 +1,5 @@
+import { useSampleRecords, SampleMark } from "@/components/common/useSampleRecords";
+import { withSample } from "@/components/common/SampleBadge";
 import { useState, useEffect, useMemo, useCallback, useRef, useSyncExternalStore } from "react";
 import { base44, getActiveTenantId, subscribeToActiveTenantId } from "@/api/base44Client";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
@@ -58,6 +60,7 @@ const CATEGORY_AUDIENCE_LABELS = {
 };
 
 export default function CommunicationsManagementPage() {
+  const { sampleLabel } = useSampleRecords();
   const declaredTenantId = useSyncExternalStore(subscribeToActiveTenantId, getActiveTenantId, () => null);
   const { isFeatureExcluded, isAccessReady, memberInfo } = useMemberAccess();
   const activeTenantId = declaredTenantId || memberInfo?.tenant_id || null;
@@ -232,7 +235,7 @@ export default function CommunicationsManagementPage() {
 
   const orgLookup = useMemo(() => {
     const map = {};
-    allOrganizations.forEach(org => { map[org.id] = org.name; });
+    allOrganizations.forEach(org => { map[org.id] = withSample(org.name, org); });
     return map;
   }, [allOrganizations]);
 
@@ -522,7 +525,7 @@ export default function CommunicationsManagementPage() {
   );
 
   const getSegmentSummary = (segment) => {
-    if (segment.type === 'event_speakers') return `Event Speakers: ${(segment.events || []).map(e => `${e.title || e.id} (${e.source === 'event' ? 'Simple' : 'Complex'})`).join(', ')}`;
+    if (segment.type === 'event_speakers') return `Event Speakers: ${(segment.events || []).map(e => `${sampleLabel(e.title || e.id, e.id)} (${e.source === 'event' ? 'Simple' : 'Complex'})`).join(', ')}`;
     const typeLabels = {
       communication_category: 'Categories',
       member_group: 'Groups',
@@ -1379,7 +1382,7 @@ export default function CommunicationsManagementPage() {
 
       const headers = ['Name', 'Email', 'Organisation', 'Role'];
       const rows = globalOptOutMembers.map(member => {
-        const name = [member.first_name, member.last_name].filter(Boolean).join(' ') || 'N/A';
+        const name = sampleLabel([member.first_name, member.last_name].filter(Boolean).join(' ') || 'N/A', member.id);
         const email = member.email || 'N/A';
         const org = (member.organization_id && orgLookup[member.organization_id]) || 'N/A';
         const role = (member.role_id && roleLookup[member.role_id]) || 'N/A';
@@ -1445,7 +1448,7 @@ export default function CommunicationsManagementPage() {
       const headers = ['Name', 'Organisation', 'Role', 'Email', 'Type'];
       
       const memberRows = memberSubscribers.map(member => {
-        const name = [member.first_name, member.last_name].filter(Boolean).join(' ') || 'N/A';
+        const name = sampleLabel([member.first_name, member.last_name].filter(Boolean).join(' ') || 'N/A', member.id);
         const org = (member.organization_id && orgLookup[member.organization_id]) || 'N/A';
         const role = (member.role_id && roleLookup[member.role_id]) || 'N/A';
         const email = member.email || 'N/A';
@@ -2374,7 +2377,7 @@ CREATE POLICY "Service role has full access to member_communication_preference"
                                   onClick={() => navigate(`/members/${member.id}`)}
                                 >
                                   <TableCell className="font-medium text-blue-600 hover:text-blue-700" data-testid={`text-opt-out-name-${member.id}`}>
-                                    {[member.first_name, member.last_name].filter(Boolean).join(' ') || 'N/A'}
+                                    {[member.first_name, member.last_name].filter(Boolean).join(' ') || 'N/A'}<SampleMark id={member.id} />
                                   </TableCell>
                                   <TableCell className="text-slate-600" data-testid={`text-opt-out-email-${member.id}`}>{member.email || 'N/A'}</TableCell>
                                   <TableCell data-testid={`text-opt-out-org-${member.id}`}>{(member.organization_id && orgLookup[member.organization_id]) || 'N/A'}</TableCell>
@@ -2769,7 +2772,7 @@ CREATE POLICY "Service role has full access to member_communication_preference"
                                     }}
                                   >
                                     <TableCell className="font-medium text-blue-600 hover:text-blue-700">
-                                      {[member.first_name, member.last_name].filter(Boolean).join(' ') || 'N/A'}
+                                      {[member.first_name, member.last_name].filter(Boolean).join(' ') || 'N/A'}<SampleMark id={member.id} />
                                     </TableCell>
                                     <TableCell>{(member.organization_id && orgLookup[member.organization_id]) || 'N/A'}</TableCell>
                                     <TableCell>{(member.role_id && roleLookup[member.role_id]) || 'N/A'}</TableCell>
@@ -3010,7 +3013,7 @@ CREATE POLICY "Service role has full access to member_communication_preference"
                                     }}
                                   >
                                     <TableCell className="font-medium text-blue-600 hover:text-blue-700">
-                                      {[member.first_name, member.last_name].filter(Boolean).join(' ') || 'N/A'}
+                                      {[member.first_name, member.last_name].filter(Boolean).join(' ') || 'N/A'}<SampleMark id={member.id} />
                                     </TableCell>
                                     <TableCell>{(member.organization_id && orgLookup[member.organization_id]) || 'N/A'}</TableCell>
                                     <TableCell>{(member.role_id && roleLookup[member.role_id]) || 'N/A'}</TableCell>
@@ -3097,7 +3100,7 @@ CREATE POLICY "Service role has full access to member_communication_preference"
                           {(previewPage - 1) * previewPageSize + idx + 1}
                         </TableCell>
                         <TableCell data-testid={`text-recipient-name-${idx}`}>
-                          {[r.first_name, r.last_name].filter(Boolean).join(' ') || '—'}
+                          {[r.first_name, r.last_name].filter(Boolean).join(' ') || '—'}<SampleMark id={r.member_id || r.id} />
                         </TableCell>
                         <TableCell className="text-slate-600" data-testid={`text-recipient-email-${idx}`}>
                           {r.email}
@@ -3480,7 +3483,7 @@ CREATE POLICY "Service role has full access to member_communication_preference"
                                   data-testid={`ind-member-result-${m.id}`}
                                 >
                                   <Plus className="w-3 h-3 text-muted-foreground" />
-                                  <span>{m.first_name} {m.last_name}</span>
+                                  <span>{m.first_name} {m.last_name}<SampleMark id={m.id} /></span>
                                   <span className="text-xs text-muted-foreground">{m.email}</span>
                                 </div>
                               ))}
@@ -3490,7 +3493,7 @@ CREATE POLICY "Service role has full access to member_communication_preference"
                           <div className="space-y-0.5 border-t pt-1">
                             {indSelectedMembers.map(m => (
                               <div key={m.id} className="flex items-center justify-between gap-2 p-1 text-sm" data-testid={`ind-member-selected-${m.id}`}>
-                                <span>{m.first_name} {m.last_name} <span className="text-xs text-muted-foreground">{m.email}</span></span>
+                                <span>{m.first_name} {m.last_name}<SampleMark id={m.id} /> <span className="text-xs text-muted-foreground">{m.email}</span></span>
                                 <Button
                                   variant="ghost"
                                   size="icon"
@@ -3518,7 +3521,7 @@ CREATE POLICY "Service role has full access to member_communication_preference"
                           {audienceListEvents.filter(e => !eventSearchInput || (e.title || '').toLowerCase().includes(eventSearchInput.toLowerCase())).map(e => (
                             <label key={`${e.source}:${e.id}`} className="flex items-center gap-2 p-2 text-sm">
                               <Checkbox checked={selectedEvents.some(s => s.id === e.id && s.source === e.source)} onCheckedChange={checked => setSelectedEvents(prev => checked ? [...prev, e] : prev.filter(s => s.id !== e.id || s.source !== e.source))} />
-                              {e.title} ({e.source === 'event' ? 'Simple' : 'Complex'})
+                              {e.title} ({e.source === 'event' ? 'Simple' : 'Complex'})<SampleMark id={e.id} />
                             </label>
                           ))}
                         </div>

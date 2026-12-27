@@ -1,3 +1,4 @@
+import { SampleMark } from "@/components/common/useSampleRecords";
 import SampleBadge from "@/components/common/SampleBadge";
 import React, { useState, useEffect, useMemo, useCallback } from "react";
 import { base44 } from "@/api/base44Client";
@@ -1802,7 +1803,7 @@ export default function VoucherManagementPage() {
                         data-testid={`row-org-summary-${org.orgId}`}
                       >
                         <div className="min-w-0 flex-1">
-                          <p className="text-sm font-medium text-slate-900 truncate">{org.name}</p>
+                          <p className="text-sm font-medium text-slate-900 truncate">{org.name}<SampleMark id={org.id} /></p>
                           <p className="text-xs text-slate-500">
                             {org.scheme} · {org.activeCount} active
                           </p>
@@ -1885,7 +1886,7 @@ export default function VoucherManagementPage() {
                                   }`}
                                 />
                                 {org.name}
-                              </CommandItem>
+<SampleMark id={org.id} />                              </CommandItem>
                             ))}
                           </CommandGroup>
                         </CommandList>
@@ -2435,7 +2436,7 @@ export default function VoucherManagementPage() {
                                 onCheckedChange={() => toggleExportOrg(org.id)}
                                 data-testid={`checkbox-export-voucher-org-${org.id}`}
                               />
-                              <span>{org.name}</span>
+                              <span>{org.name}<SampleMark id={org.id} /></span>
                             </label>
                           ))}
                         </div>

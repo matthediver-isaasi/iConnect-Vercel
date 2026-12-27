@@ -1,3 +1,4 @@
+import { useSampleRecords, SampleMark } from "@/components/common/useSampleRecords";
 import { useState, useEffect, useMemo, useCallback, useRef } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -294,6 +295,7 @@ function ScheduleSettingHelp({ label, children, testId }) {
 }
 
 export default function MembershipTierManagement() {
+  const { sampleLabel } = useSampleRecords();
   const { isFeatureExcluded, isAccessReady } = useMemberAccess();
   const [accessChecked, setAccessChecked] = useState(false);
   const queryClient = useQueryClient();
@@ -1387,7 +1389,7 @@ export default function MembershipTierManagement() {
     const entityLabel = isMemberScoped ? 'Member' : 'Organisation';
     const headers = [entityLabel, 'Status', selectedFieldLabel || 'Field Value', 'Tier', `${periodLabel} Cost (${symbol})`];
     const rows = allItems.map(item => [
-      item.name,
+      sampleLabel(item.name, item.id),
       item.status || '',
       item.fieldValue ?? 'N/A',
       item.tierLabel || 'Unmapped',
@@ -4446,7 +4448,7 @@ export default function MembershipTierManagement() {
                             filteredPreviewOrgs.map((org) => (
                               <tr key={org.id} className="border-b last:border-0" data-testid={`row-preview-${org.id}`}>
                                 <td className="p-3">
-                                  <span className="font-medium">{org.name}</span>
+                                  <span className="font-medium">{org.name}<SampleMark id={org.id} /></span>
                                   {org.status && org.status !== 'active' && (
                                     <Badge variant="outline" className="ml-2 text-xs">{org.status}</Badge>
                                   )}

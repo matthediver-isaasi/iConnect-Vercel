@@ -1,3 +1,4 @@
+import { SampleMark } from "@/components/common/useSampleRecords";
 import { useState, useEffect, useCallback, useRef } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -791,7 +792,7 @@ function MigrationTab() {
           <CardContent className="py-3 flex items-center justify-between gap-2 flex-wrap text-sm">
             <div className="space-y-0.5">
               <div className="flex items-center gap-2 flex-wrap">
-                <span className="font-medium" data-testid={`text-invite-member-${inv.id}`}>{inv.memberName || inv.invited_email || "Unknown member"}</span>
+                <span className="font-medium" data-testid={`text-invite-member-${inv.id}`}>{inv.memberName || inv.invited_email || "Unknown member"}<SampleMark id={inv.member_id} /></span>
                 <Badge variant={STAGE_VARIANTS[inv.stage] || "outline"} data-testid={`badge-invite-stage-${inv.id}`}>
                   {String(inv.stage || "").replace(/_/g, " ")}
                 </Badge>
@@ -845,7 +846,7 @@ function RenewalsTab() {
           <CardContent className="py-3 flex items-center justify-between gap-2 flex-wrap text-sm">
             <div className="space-y-0.5">
               <div className="flex items-center gap-2 flex-wrap">
-                <span className="font-medium" data-testid={`text-renewal-member-${r.id}`}>{r.memberName || "Unknown member"}</span>
+                <span className="font-medium" data-testid={`text-renewal-member-${r.id}`}>{r.memberName || "Unknown member"}<SampleMark id={r.member_id} /></span>
                 <Badge variant={RENEWAL_STATUS_VARIANTS[r.status] || "outline"} data-testid={`badge-renewal-status-${r.id}`}>
                   {String(r.status || "").replace(/_/g, " ")}
                 </Badge>

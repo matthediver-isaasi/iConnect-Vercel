@@ -1,3 +1,4 @@
+import { SampleMark } from "@/components/common/useSampleRecords";
 import { useState, useRef, useEffect } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
@@ -1404,7 +1405,7 @@ export default function ImportManager() {
                                     }}
                                   >
                                     <Checkbox checked={dedupeExcludeOrgs.includes(org.id)} />
-                                    <span className="text-sm">{org.name}</span>
+                                    <span className="text-sm">{org.name}<SampleMark id={org.id} /></span>
                                   </div>
                                 ))}
                               </SelectContent>
@@ -1415,7 +1416,7 @@ export default function ImportManager() {
                                   const org = organizations.find(o => o.id === orgId);
                                   return (
                                     <Badge key={orgId} variant="secondary" className="text-xs">
-                                      {org?.name || orgId}
+                                      {org?.name || orgId}<SampleMark id={orgId} />
                                       <X 
                                         className="w-3 h-3 ml-1 cursor-pointer" 
                                         onClick={() => setDedupeExcludeOrgs(prev => prev.filter(id => id !== orgId))}
@@ -1527,7 +1528,7 @@ export default function ImportManager() {
                                   <TableCell className="font-medium">{group.email}</TableCell>
                                   <TableCell>
                                     <div className="text-sm">
-                                      <p>{group.keeper?.first_name} {group.keeper?.last_name}</p>
+                                      <p>{group.keeper?.first_name} {group.keeper?.last_name}<SampleMark id={group.keeper?.id} /></p>
                                       {group.keeper?.role_name && (
                                         <Badge variant="outline" className="text-xs mt-1">
                                           {group.keeper.role_name}
@@ -1539,7 +1540,7 @@ export default function ImportManager() {
                                     <div className="space-y-1">
                                       {group.duplicates.map((dup, i) => (
                                         <div key={i} className="text-sm text-slate-500">
-                                          {dup.first_name} {dup.last_name}
+                                          {dup.first_name} {dup.last_name}<SampleMark id={dup.id} />
                                           {dup.role_name && <span className="text-xs ml-1">({dup.role_name})</span>}
                                         </div>
                                       ))}

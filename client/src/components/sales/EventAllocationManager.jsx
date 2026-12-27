@@ -1,3 +1,4 @@
+import { SampleMark } from "@/components/common/useSampleRecords";
 import { useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useParams } from "react-router-dom";
@@ -35,8 +36,8 @@ export function AllocationSummaryCard({ item, children }) {
   return <Card>
     <CardContent className="flex flex-wrap items-center justify-between gap-4 p-4">
       <div>
-        <p className="font-semibold text-slate-900">{allocation.eventName}</p>
-        <p className="text-sm text-slate-500">{allocation.ticketName} · {allocation.organizationName}</p>
+        <p className="font-semibold text-slate-900">{allocation.eventName}<SampleMark id={allocation.eventId} /></p>
+        <p className="text-sm text-slate-500">{allocation.ticketName} · {allocation.organizationName}<SampleMark id={allocation.organizationId} /></p>
         {children}
       </div>
       <div className="flex items-center gap-3 text-sm"><span>{allocation.registered} registered</span><Badge variant={available ? "default" : "secondary"}>{available} remaining</Badge>
@@ -107,11 +108,11 @@ export default function EventAllocationManager() {
   return <div className="mx-auto max-w-5xl space-y-5">
     <div className="flex flex-wrap items-start justify-between gap-3">
       <div className="flex gap-3"><Button asChild variant="outline" size="icon"><Link to="/sales/opportunities"><ArrowLeft className="h-4 w-4" /></Link></Button>
-        <div><h1 className="text-2xl font-bold text-slate-950">Delegate allocation</h1><p className="text-slate-500">{allocation.organizationName}</p></div>
+        <div><h1 className="text-2xl font-bold text-slate-950">Delegate allocation</h1><p className="text-slate-500">{allocation.organizationName}<SampleMark id={allocation.organizationId} /></p></div>
       </div>
       <Button variant="outline" onClick={() => detail.refetch()}><RefreshCw className="mr-2 h-4 w-4" />Refresh</Button>
     </div>
-    <Card><CardHeader><CardTitle className="flex items-center gap-2"><CalendarDays className="h-5 w-5 text-blue-600" />{allocation.eventName}</CardTitle></CardHeader>
+    <Card><CardHeader><CardTitle className="flex items-center gap-2"><CalendarDays className="h-5 w-5 text-blue-600" />{allocation.eventName}<SampleMark id={allocation.eventId} /></CardTitle></CardHeader>
       <CardContent className="flex flex-wrap gap-3 text-sm text-slate-600"><span className="flex items-center gap-1"><Ticket className="h-4 w-4" />{allocation.ticketName}</span><Badge variant="outline" className="capitalize">{allocation.status}</Badge></CardContent>
     </Card>
     <div className="grid grid-cols-2 gap-3 md:grid-cols-5"><Stat label="Purchased" value={allocation.purchased} /><Stat label="Registered" value={allocation.registered} /><Stat label="Reserved" value={allocation.reserved} /><Stat label="Released" value={allocation.released} /><Stat label="Remaining" value={available} emphasis /></div>

@@ -17,6 +17,8 @@ export async function salesEventReservations(db, tenantId, totals) {
         ticketName: detail.ticket_snapshot?.ticket_name || detail.ticket_snapshot?.name || 'Ticket',
         proposalNumber: detail.sales_commercial_sale?.sales_quote?.quote_number || 'Unnumbered proposal',
         organizationName: detail.sales_commercial_sale?.sales_quote_version?.organisation_snapshot?.name || 'Not recorded',
+        ...(detail.sales_commercial_sale?.sales_quote_version?.organisation_snapshot?.id
+          ? { organizationId: detail.sales_commercial_sale.sales_quote_version.organisation_snapshot.id } : {}),
         status: 'Reserved', places: Number(total.remaining) - Number(total.named) });
     }
   }

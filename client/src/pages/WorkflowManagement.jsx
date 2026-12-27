@@ -1,3 +1,4 @@
+import { SampleMark } from "@/components/common/useSampleRecords";
 import SampleBadge from "@/components/common/SampleBadge";
 import { useState, useEffect, useSyncExternalStore } from "react";
 import { workflowMemberFields, preserveWorkflowRoleValue } from "../lib/workflowRoleFields.mjs";
@@ -3314,7 +3315,7 @@ export default function WorkflowManagementPage() {
                           data-testid={`button-dry-run-org-${org.id}`}
                         >
                           {org.name || org.id}
-                        </Button>
+<SampleMark id={org.id} />                        </Button>
                       ))}
                       {filtered.length === 0 && (
                         <p className="px-3 py-2 text-sm text-muted-foreground" data-testid="text-dry-run-no-orgs">No organisations found</p>
@@ -3359,7 +3360,7 @@ export default function WorkflowManagementPage() {
                           }}
                           data-testid={`button-dry-run-member-${m.id}`}
                         >
-                          <span className="font-medium">{m.first_name} {m.last_name}</span>
+                          <span className="font-medium">{m.first_name} {m.last_name}<SampleMark id={m.id} /></span>
                           <span className="text-muted-foreground ml-2 truncate">{m.email}</span>
                         </Button>
                       ))}
@@ -3432,7 +3433,7 @@ export default function WorkflowManagementPage() {
                     <div className="flex flex-wrap gap-1" data-testid="list-dry-run-recipients">
                       {dryRunResult.recipients.map((r, i) => (
                         <Badge key={i} variant="secondary" data-testid={`badge-recipient-${i}`}>
-                          {r.first_name} {r.last_name} ({r.email})
+                          {r.first_name} {r.last_name}<SampleMark id={r.id} /> ({r.email})
                         </Badge>
                       ))}
                     </div>

@@ -1,3 +1,4 @@
+import { SampleMark } from "@/components/common/useSampleRecords";
 import React, { useState, useMemo } from "react";
 import { base44 } from "@/api/base44Client";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
@@ -1096,7 +1097,7 @@ export default function SupportManagementPage() {
                                 }`}
                                 data-testid={`toggle-area-member-${index}-${member.id}`}
                               >
-                                {member.first_name} {member.last_name}
+                                {member.first_name} {member.last_name}<SampleMark id={member.id} />
                               </button>
                             );
                           })}

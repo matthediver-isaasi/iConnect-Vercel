@@ -1,3 +1,4 @@
+import { SampleMark } from "@/components/common/useSampleRecords";
 
 import React, { useState, useEffect } from "react";
 import { base44 } from "@/api/base44Client";
@@ -248,7 +249,7 @@ export default function TeamMemberManagementPage() {
                     <div className="flex-1 min-w-0">
                       <div className="flex items-center gap-2 mb-1">
                         <h3 className="font-semibold text-slate-900 truncate">
-                          {teamMember.first_name} {teamMember.last_name}
+                          {teamMember.first_name} {teamMember.last_name}<SampleMark id={teamMember.id} />
                         </h3>
                         {!teamMember.is_active && (
                           <Badge variant="outline" className="bg-red-50 text-red-700 border-red-200">

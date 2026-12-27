@@ -1,3 +1,4 @@
+import { useSampleRecords } from "@/components/common/useSampleRecords";
 import { useState, useMemo, useRef, useEffect } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { base44 } from "@/api/base44Client";
@@ -536,6 +537,7 @@ function GalleryEditDialog({ open, gallery, galleries = [], onClose, onSaved }) 
 // are AND-ed. IDs only are persisted, so the server remains the authority for
 // both tenant scoping and membership/event/role matching.
 function GalleryAudienceEditor({ value, onChange, options, loading }) {
+  const { sampleLabel } = useSampleRecords();
   const groups = Array.isArray(value?.groups) && value.groups.length ? value.groups : [{ conditions: [] }];
   const setGroups = (nextGroups) => onChange(nextGroups.some((group) => group.conditions?.length)
     ? { version: 1, groups: nextGroups.filter((group) => group.conditions?.length) }
@@ -612,7 +614,7 @@ function GalleryAudienceEditor({ value, onChange, options, loading }) {
               >
                 <option value={`${condition.type}:${condition.id}`}>{`${condition.type.replace("_", " ")}: ${labelFor(condition)}`}</option>
                 {Object.entries(optionSets).flatMap(([type]) => searchableOptions(type, groupIndex).map((item) => (
-                  <option key={`${type}:${item.id}`} value={`${type}:${item.id}`}>{`${type.replace("_", " ")}: ${item.name || item.title || item.event_name}`}</option>
+                  <option key={`${type}:${item.id}`} value={`${type}:${item.id}`}>{sampleLabel(`${type.replace("_", " ")}: ${item.name || item.title || item.event_name}`, item.id)}</option>
                 )))}
               </select>
               <Button type="button" variant="ghost" size="icon" onClick={() => updateGroup(groupIndex, { ...ruleGroup, conditions: ruleGroup.conditions.filter((_, i) => i !== conditionIndex) })} aria-label="Remove audience condition">

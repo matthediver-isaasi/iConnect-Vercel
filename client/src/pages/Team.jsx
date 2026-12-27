@@ -1055,7 +1055,7 @@ export default function TeamPage({ hasBanner }) {
                         return (
                           <TableRow key={member.id} className={activityState(member) === 'never' ? 'bg-amber-50/50 hover:bg-amber-50/80' : ''}>
                             <TableCell className="align-top font-medium text-slate-900">{member.first_name || '—'}</TableCell>
-                            <TableCell className="align-top">{member.last_name || '—'}</TableCell>
+                            <TableCell className="align-top">{member.last_name || '—'}<SampleBadge record={member} /></TableCell>
                             <TableCell className="align-top"><span className="break-all">{member.email || '—'}</span></TableCell>
                             <TableCell className="align-top whitespace-nowrap">{formatTeamDate(member.created_on)}</TableCell>
                             <TableCell className="align-top min-w-40">

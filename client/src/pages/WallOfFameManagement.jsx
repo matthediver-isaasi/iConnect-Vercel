@@ -1,3 +1,4 @@
+import { SampleMark } from "@/components/common/useSampleRecords";
 import SampleBadge from "@/components/common/SampleBadge";
 import React, { useState, useEffect } from "react";
 import { base44 } from "@/api/base44Client";
@@ -494,7 +495,7 @@ export default function WallOfFameManagementPage() {
                                           )}
                                         </div>
                                         <div className="flex-1 min-w-0">
-                                          <div className="font-medium">{[titlePrefixMap[person.id], person.first_name, person.last_name].filter(Boolean).join(' ')}</div>
+                                          <div className="font-medium">{[titlePrefixMap[person.id], person.first_name, person.last_name].filter(Boolean).join(' ')}<SampleMark id={person.id} /></div>
                                           {person.job_title && <div className="text-sm text-slate-600">{person.job_title}</div>}
                                           {person.member_id && <Badge variant="outline" className="text-xs mt-1">Linked Member</Badge>}
                                         </div>
@@ -745,7 +746,7 @@ export default function WallOfFameManagementPage() {
                               >
                                 <div className="font-medium text-sm">
                                   {member.first_name} {member.last_name}
-                                </div>
+<SampleMark id={member.id} />                                </div>
                                 <div className="text-xs text-slate-500">{member.email}</div>
                               </button>
                             ))}

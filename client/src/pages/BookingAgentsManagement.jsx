@@ -1,3 +1,4 @@
+import { SampleMark } from "@/components/common/useSampleRecords";
 import { useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { base44 } from '@/api/base44Client';
@@ -508,7 +509,7 @@ export default function BookingAgentsManagement() {
                         </div>
                         <div>
                           <p className="font-medium">
-                            {member.first_name} {member.last_name}
+                            {member.first_name} {member.last_name}<SampleMark id={member.id} />
                           </p>
                           <p className="text-sm text-muted-foreground">{member.email}</p>
                         </div>
@@ -568,7 +569,7 @@ export default function BookingAgentsManagement() {
                         <CardContent className="pt-4">
                           <div className="flex items-start justify-between gap-2">
                             <div className="min-w-0 flex-1">
-                              <p className="font-medium">{agent.first_name} {agent.last_name}</p>
+                              <p className="font-medium">{agent.first_name} {agent.last_name}<SampleMark id={agent.id} /></p>
                               <p className="text-sm text-muted-foreground truncate">{agent.email}</p>
                             </div>
                             <Badge variant="secondary">
@@ -763,7 +764,7 @@ export default function BookingAgentsManagement() {
                         data-testid={`checkbox-assign-${agent.id}`}
                       />
                       <Label htmlFor={`assign-${agent.id}`} className="flex-1 cursor-pointer">
-                        <span className="font-medium">{agent.first_name} {agent.last_name}</span>
+                        <span className="font-medium">{agent.first_name} {agent.last_name}<SampleMark id={agent.id} /></span>
                         <span className="text-sm text-muted-foreground ml-2">{agent.email}</span>
                       </Label>
                     </div>

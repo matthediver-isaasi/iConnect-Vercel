@@ -1,3 +1,4 @@
+import { SampleMark } from "@/components/common/useSampleRecords";
 import React, { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
@@ -130,7 +131,7 @@ export default function EventSessionIntentionsSection({ appliedFilters, generate
                         <ChevronRight className="w-4 h-4 text-muted-foreground flex-shrink-0" />
                       )}
                       <Layers className="w-4 h-4 text-muted-foreground flex-shrink-0" />
-                      <span className="font-medium truncate">{event.eventTitle}</span>
+                      <span className="font-medium truncate">{event.eventTitle}<SampleMark id={event.eventId} /></span>
                     </div>
                     <div className="flex items-center gap-2 flex-shrink-0">
                       <Badge variant="secondary" className="text-xs font-normal gap-1">

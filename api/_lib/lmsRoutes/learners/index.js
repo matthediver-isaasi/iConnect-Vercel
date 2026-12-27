@@ -5,6 +5,7 @@
  * Gated by `learning.learners`.
  */
 
+import { loadSampleIds, sampleText } from '../../sampleMarker.js';
 import { supabase } from '../../database.js';
 import { isUuid, requireLmsPermission } from '../../lmsService.js';
 import { buildLearnersCsv, listLmsLearners } from '../../lmsReportingService.js';
@@ -63,7 +64,9 @@ export async function handleLmsLearners(req, res, dependencies = {}) {
     });
 
     if (isCsv) {
-      const csv = buildLearnersCsv(result.rows);
+      const sampleIds = await loadSampleIds(db, auth.tenantId, 'member');
+      const csv = buildLearnersCsv(result.rows.map(row => (sampleIds.has(row.member_id)
+        ? { ...row, learner_name: sampleText(row.learner_name, true) } : row)));
       const dateStr = (dependencies.now?.() || new Date()).toISOString().slice(0, 10);
       res.setHeader?.('Content-Type', 'text/csv; charset=utf-8');
       res.setHeader?.('Content-Disposition', `attachment; filename="learning-learners-${dateStr}.csv"`);

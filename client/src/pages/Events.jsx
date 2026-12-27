@@ -1,3 +1,4 @@
+import { useSampleRecords, SampleMark } from "@/components/common/useSampleRecords";
 import SampleBadge from "@/components/common/SampleBadge";
 import { usePackageAccess } from '@/hooks/usePackageAccess';
 import React, { useState, useEffect, useMemo, useCallback } from "react";
@@ -215,6 +216,7 @@ export default function EventsPage({
   const [tourAutoShow, setTourAutoShow] = useState(false);
 
   const [complexAttendeesEvent, setComplexAttendeesEvent] = useState(null);
+  const { sampleLabel } = useSampleRecords(Boolean(complexAttendeesEvent));
   const [complexAttendeesOrgFilter, setComplexAttendeesOrgFilter] = useState("all");
   const [complexAttendeesSearch, setComplexAttendeesSearch] = useState("");
   const [complexAttendeesPage, setComplexAttendeesPage] = useState(1);
@@ -1112,9 +1114,9 @@ export default function EventsPage({
     }
     const headers = ['Name', 'Job Title', 'Organisation', 'Email', 'Designation'];
     const rows = complexFilteredAttendees.map(booking => [
-      `${booking.attendee_first_name || ''} ${booking.attendee_last_name || ''}`.trim(),
+      sampleLabel(`${booking.attendee_first_name || ''} ${booking.attendee_last_name || ''}`.trim(), booking.member_id),
       resolveAttendeeJobTitle(booking, complexMemberInfoMap[booking.member_id]),
-      booking.organization_id ? (complexOrgMap[booking.organization_id] || '') : 'Non-member',
+      booking.organization_id ? sampleLabel(complexOrgMap[booking.organization_id] || '', booking.organization_id) : 'Non-member',
       booking.attendee_email || '',
       booking.designation || ''
     ]);
@@ -2964,7 +2966,7 @@ export default function EventsPage({
                       return (
                         <TableRow key={booking.id || index} data-testid={`row-complex-attendee-${booking.id || index}`}>
                           <TableCell className="font-medium">
-                            {`${booking.attendee_first_name || ''} ${booking.attendee_last_name || ''}`.trim() || '-'}
+                            {`${booking.attendee_first_name || ''} ${booking.attendee_last_name || ''}`.trim() || '-'}<SampleMark id={booking.member_id} />
                           </TableCell>
                           <TableCell>
                             {resolveAttendeeJobTitle(booking, complexMemberInfoMap[booking.member_id])
@@ -2973,7 +2975,7 @@ export default function EventsPage({
                           </TableCell>
                           <TableCell>
                             {booking.organization_id 
-                              ? (complexOrgMap[booking.organization_id] || '-')
+                              ? <>{complexOrgMap[booking.organization_id] || '-'}<SampleMark id={booking.organization_id} /></>
                               : <span className="text-muted-foreground italic">Non-member</span>
                             }
                           </TableCell>

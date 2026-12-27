@@ -1,3 +1,4 @@
+import { SampleMark } from "@/components/common/useSampleRecords";
 import React, { useState, useEffect, useMemo } from "react";
 import { base44 } from "@/api/base44Client";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
@@ -1235,7 +1236,7 @@ export default function OrganisationDirectorySettingsPage() {
                     <div className="flex items-center gap-3">
                       <Building className="w-5 h-5 text-slate-400" />
                       <div>
-                        <p className="font-medium text-slate-900">{org.name}</p>
+                        <p className="font-medium text-slate-900">{org.name}<SampleMark id={org.id} /></p>
                         {org.domain &&
                     <p className="text-xs text-slate-500">{org.domain}</p>
                     }

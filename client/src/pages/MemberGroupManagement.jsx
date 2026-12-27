@@ -1,3 +1,4 @@
+import { SampleMark } from "@/components/common/useSampleRecords";
 import SampleBadge from "@/components/common/SampleBadge";
 import React, { useState, useEffect, useRef } from "react";
 import { base44 } from "@/api/base44Client";
@@ -4711,7 +4712,7 @@ export default function MemberGroupManagementPage() {
                     {invitations.map((inv) => (
                       <div key={inv.id} className="flex items-center justify-between gap-2 text-sm bg-slate-50 p-2 rounded" data-testid={`row-invite-${inv.id}`}>
                         <div className="min-w-0">
-                          <div className="font-medium text-slate-900 truncate">{inv.member_name || inv.member_email || 'Member'}</div>
+                          <div className="font-medium text-slate-900 truncate">{inv.member_name || inv.member_email || 'Member'}<SampleMark id={inv.member_id} /></div>
                           <div className="text-xs text-slate-500 truncate">{inv.group_role}</div>
                         </div>
                         <div className="flex items-center gap-2 shrink-0">

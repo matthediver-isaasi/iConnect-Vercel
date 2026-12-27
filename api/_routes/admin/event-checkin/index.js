@@ -258,7 +258,7 @@ async function dashboard(req, res, context) {
 
   const { data: bookings } = await supabase
     .from('booking')
-    .select('id, attendee_first_name, attendee_last_name, attendee_email, designation, buddy, badge, dietary_selections, allergy_selections, accessibility_selections, ticket_class_name, booking_reference, check_in_token, checked_in_at, checked_in_by')
+    .select('id, member_id, attendee_first_name, attendee_last_name, attendee_email, designation, buddy, badge, dietary_selections, allergy_selections, accessibility_selections, ticket_class_name, booking_reference, check_in_token, checked_in_at, checked_in_by')
     .eq('event_id', eventId)
     .eq('tenant_id', context.tenantId)
     .eq('status', 'confirmed')
@@ -305,6 +305,7 @@ async function dashboard(req, res, context) {
     return {
       token: b.check_in_token,
       bookingId: b.id,
+      ...(b.member_id ? { member_id: b.member_id } : {}),
       first_name: b.attendee_first_name,
       last_name: b.attendee_last_name,
       email: b.attendee_email,
@@ -363,7 +364,7 @@ async function complexDashboard(req, res, context, eventId, filters) {
   // dashboard reflects every registered attendee/session.
   const { data: confirmedBookings } = await supabase
     .from('complex_event_booking')
-    .select('id, tenant_id, event_id, ticket_class_id, attendee_first_name, attendee_last_name, attendee_email, designation, buddy, badge, dietary_selections, allergy_selections, accessibility_selections, ticket_class_name, booking_reference')
+    .select('id, member_id, tenant_id, event_id, ticket_class_id, attendee_first_name, attendee_last_name, attendee_email, designation, buddy, badge, dietary_selections, allergy_selections, accessibility_selections, ticket_class_name, booking_reference')
     .eq('event_id', eventId)
     .eq('tenant_id', context.tenantId)
     .eq('status', 'confirmed');
@@ -451,6 +452,7 @@ async function complexDashboard(req, res, context, eventId, filters) {
       return {
         token: c.token,
         bookingId: c.booking_id,
+        ...(cb.member_id ? { member_id: cb.member_id } : {}),
         sessionId: c.session_id,
         session_title: s.title,
         track_id: s.complex_event_track_id,

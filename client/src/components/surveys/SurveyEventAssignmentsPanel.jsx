@@ -1,3 +1,4 @@
+import { SampleMark } from "@/components/common/useSampleRecords";
 import React, { useState, useMemo } from "react";
 import { base44 } from "@/api/base44Client";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
@@ -180,7 +181,7 @@ export default function SurveyEventAssignmentsPanel({ formId }) {
                       <CardContent className="min-w-0 space-y-5 p-4 [overflow-wrap:anywhere] sm:p-5">
                       <div className="min-w-0 space-y-2">
                         <h4 className="text-base font-semibold leading-snug text-slate-900">
-                          {row.event_title || "(untitled event)"}
+                          {row.event_title || "(untitled event)"}<SampleMark id={row.event_id} />
                           {deleted && (
                             <span className="ml-1 text-xs text-red-500">(event deleted)</span>
                           )}
@@ -561,7 +562,7 @@ function AssignEventDialog({ open, onOpenChange, formId, onAssigned }) {
                         data-testid={`event-option-${row.id}`}
                       >
                         <div>
-                          <div className="font-medium text-slate-900 text-sm">{row.title}</div>
+                          <div className="font-medium text-slate-900 text-sm">{row.title}<SampleMark id={row.id} /></div>
                           <div className="text-xs text-slate-500">
                             {formatDate(row.date)}
                             {row.venue ? ` · ${row.venue}` : ""}

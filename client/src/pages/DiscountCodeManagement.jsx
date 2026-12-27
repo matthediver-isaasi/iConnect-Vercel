@@ -1,3 +1,4 @@
+import { useSampleRecords, SampleMark } from "@/components/common/useSampleRecords";
 import SampleBadge from "@/components/common/SampleBadge";
 import React, { useState, useEffect, useMemo, useCallback } from "react";
 import { base44 } from "@/api/base44Client";
@@ -30,6 +31,7 @@ function getTargetType(code) {
 }
 
 export default function DiscountCodeManagementPage() {
+  const { sampleLabel } = useSampleRecords();
   const { isFeatureExcluded, isAccessReady } = useMemberAccess();
   const [accessChecked, setAccessChecked] = useState(false);
   const [editingCode, setEditingCode] = useState(null);
@@ -173,7 +175,7 @@ export default function DiscountCodeManagementPage() {
     switch (type) {
       case 'member': {
         const m = membersForDisplay.find(m => m.id === code.member_id);
-        return { label: m ? `${m.first_name} ${m.last_name}` : 'Member', icon: User, colorClass: 'bg-indigo-50 text-indigo-700 border-indigo-200' };
+        return { label: sampleLabel(m ? `${m.first_name} ${m.last_name}` : 'Member', code.member_id), icon: User, colorClass: 'bg-indigo-50 text-indigo-700 border-indigo-200' };
       }
       case 'role': {
         const r = roles.find(r => r.id === code.role_id);
@@ -185,7 +187,7 @@ export default function DiscountCodeManagementPage() {
       }
       case 'organization': {
         const o = organizations.find(o => o.id === code.organization_id);
-        return { label: o?.name || 'Organisation', icon: Building2, colorClass: 'bg-blue-50 text-blue-700 border-blue-200' };
+        return { label: sampleLabel(o?.name || 'Organisation', code.organization_id), icon: Building2, colorClass: 'bg-blue-50 text-blue-700 border-blue-200' };
       }
       default:
         return { label: 'Global', icon: Globe, colorClass: 'bg-green-50 text-green-700 border-green-200' };
@@ -941,7 +943,7 @@ export default function DiscountCodeManagementPage() {
                         <div className="flex items-center gap-2 p-2 border border-indigo-200 bg-indigo-50 rounded-md">
                           <User className="w-4 h-4 text-indigo-600" />
                           <span className="text-sm font-medium text-indigo-900 flex-1">
-                            {selectedMember.first_name} {selectedMember.last_name}
+                            {selectedMember.first_name} {selectedMember.last_name}<SampleMark id={selectedMember.id} />
                             {selectedMember.email && (
                               <span className="text-indigo-600 font-normal ml-1">({selectedMember.email})</span>
                             )}
@@ -991,7 +993,7 @@ export default function DiscountCodeManagementPage() {
                                   data-testid={`button-select-member-${m.id}`}
                                 >
                                   <User className="w-3 h-3 text-slate-400" />
-                                  <span className="font-medium">{m.first_name} {m.last_name}</span>
+                                  <span className="font-medium">{m.first_name} {m.last_name}<SampleMark id={m.id} /></span>
                                   <span className="text-slate-500 ml-auto">{m.email}</span>
                                 </button>
                               ))}

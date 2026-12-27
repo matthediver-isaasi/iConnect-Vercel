@@ -1,3 +1,4 @@
+import { SampleMark } from "@/components/common/useSampleRecords";
 import { useEffect, useMemo, useState } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { AlertTriangle, ChevronLeft, ChevronRight, Download, RefreshCw, Search } from "lucide-react";
@@ -192,8 +193,8 @@ export default function MemberCommunicationStatusReport({ active }) {
             </tr></thead>
             <tbody className="divide-y divide-slate-100">
               {rows.map((row) => <tr key={row.memberId || row.member_id || row.id} className="hover:bg-slate-50">
-                <td className="sticky left-0 z-10 w-56 min-w-56 max-w-56 border-r border-slate-100 bg-white px-4 py-3 break-words"><div className="font-medium text-slate-900">{row.name || [row.firstName || row.first_name, row.lastName || row.last_name].filter(Boolean).join(" ") || "Unnamed member"}</div><div className="text-slate-500">{row.email || "No email"}</div><div className="text-xs text-slate-400">ID: {row.memberId || row.member_id || row.id}</div></td>
-                <td className="border-r border-slate-100 px-4 py-3 text-slate-700">{row.organizationName || row.organization_name || "No organisation"}</td>
+                <td className="sticky left-0 z-10 w-56 min-w-56 max-w-56 border-r border-slate-100 bg-white px-4 py-3 break-words"><div className="font-medium text-slate-900">{row.name || [row.firstName || row.first_name, row.lastName || row.last_name].filter(Boolean).join(" ") || "Unnamed member"}<SampleMark id={row.memberId || row.member_id || row.id} /></div><div className="text-slate-500">{row.email || "No email"}</div><div className="text-xs text-slate-400">ID: {row.memberId || row.member_id || row.id}</div></td>
+                <td className="border-r border-slate-100 px-4 py-3 text-slate-700">{row.organizationName || row.organization_name || "No organisation"}<SampleMark id={row.organizationId || row.organization_id} /></td>
                 {categories.map((category) => { const status = categoryStatus(row, category); const opted = status.value === true || status.value === "opted_in"; return <td key={category.id} className="px-4 py-3"><span className={opted ? "font-medium text-emerald-700" : "text-slate-600"}>{opted ? "Opted in" : "Not opted in"}</span>{status.unavailable && <div className="mt-1 text-xs text-slate-500" title={status.reason}>Unavailable{status.reason ? ` — ${status.reason.replace(/_/g, " ")}` : ""}</div>}</td>; })}
                 <td className="px-4 py-3 font-medium">{row.globalOptOut === true || row.global_opt_out === true || row.communications_opted_out_all === true ? <span className="text-amber-700">Yes</span> : <span className="text-slate-700">No</span>}</td>
               </tr>)}

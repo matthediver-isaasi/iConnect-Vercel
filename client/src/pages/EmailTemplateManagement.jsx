@@ -1,3 +1,4 @@
+import { SampleMark } from "@/components/common/useSampleRecords";
 import { useState, useEffect, useRef, lazy, Suspense } from "react";
 import { base44, getActiveTenantId, subscribeToActiveTenantId } from "@/api/base44Client";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
@@ -1742,7 +1743,7 @@ export default function EmailTemplateManagement() {
                       <User className="w-4 h-4 text-muted-foreground" />
                       <div className="flex-1 min-w-0">
                         <p className="text-sm font-medium truncate" data-testid="text-selected-member">
-                          {selectedMember.first_name} {selectedMember.last_name}
+                          {selectedMember.first_name} {selectedMember.last_name}<SampleMark id={selectedMember.id} />
                         </p>
                         <p className="text-xs text-muted-foreground truncate">{selectedMember.email}</p>
                       </div>
@@ -1785,7 +1786,7 @@ export default function EmailTemplateManagement() {
                           >
                             <User className="w-4 h-4 text-muted-foreground flex-shrink-0" />
                             <div className="min-w-0">
-                              <p className="text-sm font-medium truncate">{member.first_name} {member.last_name}</p>
+                              <p className="text-sm font-medium truncate">{member.first_name} {member.last_name}<SampleMark id={member.id} /></p>
                               <p className="text-xs text-muted-foreground truncate">{member.email}</p>
                             </div>
                           </button>

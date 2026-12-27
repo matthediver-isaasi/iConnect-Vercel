@@ -1,3 +1,4 @@
+import { useSampleRecords } from "@/components/common/useSampleRecords";
 import { useState, useMemo, useRef, useEffect } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useNavigate, useSearchParams } from "react-router-dom";
@@ -377,6 +378,7 @@ function StatCard({ title, value, icon: Icon, color }) {
 }
 
 export default function BriefManagementPage() {
+  const { sampleLabel } = useSampleRecords();
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const queryClient = useQueryClient();
@@ -1120,7 +1122,7 @@ export default function BriefManagementPage() {
       }
       case "writer": {
         const v = getWriterDisplay(brief);
-        return v === "--" ? "" : v;
+        return v === "--" ? "" : sampleLabel(v, brief.assigned_writer_id);
       }
       case "editor": {
         const v = getMemberName(brief.review_owner_id);
@@ -1144,7 +1146,7 @@ export default function BriefManagementPage() {
       }
       case "member_organisation_name": {
         if (brief.external_writer_id || !brief.assigned_writer_id) return "";
-        return membersById[brief.assigned_writer_id]?.organisation_name || "";
+        return sampleLabel(membersById[brief.assigned_writer_id]?.organisation_name || "", brief.assigned_writer_id);
       }
       default:
         return "";

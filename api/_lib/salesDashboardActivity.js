@@ -45,6 +45,7 @@ export function buildSalesActivity(data = {}) {
       id: `${source}:${row.id}`, kind, date: row.created_at, description,
       opportunityId: opportunity?.id || null, opportunityName: text(opportunity?.name),
       quoteId: quote?.id || null, quoteNumber: text(quote?.quote_number),
+      organizationId: opportunity?.organization_id || null,
       organizationName: text(organisations.get(String(opportunity?.organization_id))?.name)
         || text(version?.organisation_snapshot?.name),
       actorName: data.actorNames?.[`${actorKind}:${actorId}`]

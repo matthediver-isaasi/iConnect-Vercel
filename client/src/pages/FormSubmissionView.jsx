@@ -1,3 +1,4 @@
+import { SampleMark } from "@/components/common/useSampleRecords";
 import { formatCartReceipt } from "@/lib/formCart";
 import { submissionCheckoutText } from "@/lib/formSubmissionCheckout";
 import { useEffect, useRef, useState } from "react";
@@ -642,7 +643,7 @@ export default function FormSubmissionView() {
                   <div>
                     <p className="text-slate-500 dark:text-slate-400">Organisation</p>
                     <Link to={`/organisations/${organization.id}`} className="font-medium text-primary hover:underline" data-testid="link-organisation">
-                      {organization.name}
+                      {organization.name}<SampleMark id={organization.id} />
                     </Link>
                   </div>
                 </div>

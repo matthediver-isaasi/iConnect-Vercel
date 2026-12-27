@@ -1,3 +1,4 @@
+import { SampleMark } from "@/components/common/useSampleRecords";
 import { Link } from "react-router-dom";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -22,7 +23,7 @@ export function OutstandingProposalSummary({ rows = [], total = rows.length }) {
         const content = <div className="flex min-w-0 flex-col justify-between gap-3 sm:flex-row">
           <div className="min-w-0 space-y-1 break-words">
             <p className="text-sm font-semibold text-slate-900">{text(row.quoteNumber) || `${naming.singular} reference not recorded`}</p>
-            <p className="text-sm text-slate-700">{text(row.organisationName) || "Organisation not recorded"}</p>
+            <p className="text-sm text-slate-700">{text(row.organisationName) || "Organisation not recorded"}<SampleMark id={row.organisationId} /></p>
             {text(row.opportunityName) && <p className="text-xs text-slate-500">Opportunity: {row.opportunityName}</p>}
             <Badge variant="outline">{text(row.status) ? row.status.replaceAll("_", " ").replace(/\b\w/g, letter => letter.toUpperCase()) : "Status not recorded"}</Badge>
           </div>

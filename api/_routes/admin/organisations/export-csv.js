@@ -1,3 +1,4 @@
+import { loadSampleIds } from '../../../_lib/sampleMarker.js';
 import { supabase } from '../../../_lib/database.js';
 import { getTenantContext } from '../../../_lib/tenantContext.js';
 import { getCountryByName } from '../../../../shared/countries.js';
@@ -329,6 +330,10 @@ export default async function handler(req, res) {
 
     const customHeaders = customFields.map(f => f.label);
     const allHeaders = [...coreHeaders, ...customHeaders];
+    // A trailing column, only for tenants with sample organisations, so real
+    // exports keep their shape and names stay re-importable.
+    const sampleIds = await loadSampleIds(supabase, tenantId, 'organization');
+    if (sampleIds.size) allHeaders.push('sample');
     const headerRow = allHeaders.map(escapeCSV).join(',');
 
     const PAGE_SIZE = 1000;
@@ -426,7 +431,9 @@ export default async function handler(req, res) {
         return formatCustomFieldValueForCsv(rawValue, f, originalValue);
       });
 
-      return [...coreValues, ...customValues].map(escapeCSV).join(',');
+      const sampleValue = sampleIds.size ? [sampleIds.has(org.id) ? 'Yes' : ''] : [];
+
+      return [...coreValues, ...customValues, ...sampleValue].map(escapeCSV).join(',');
     };
 
     // Fetch the first page before committing to a streamed 200 response so any

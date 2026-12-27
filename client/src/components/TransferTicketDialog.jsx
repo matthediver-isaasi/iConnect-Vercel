@@ -1,3 +1,4 @@
+import { SampleMark } from "@/components/common/useSampleRecords";
 import React, { useState, useEffect, useCallback } from "react";
 import { useQueryClient, useQuery } from "@tanstack/react-query";
 import { base44 } from "@/api/base44Client";
@@ -276,7 +277,7 @@ export default function TransferTicketDialog({ open, onOpenChange, booking, book
                     <Check className="w-4 h-4 text-blue-600 shrink-0" />
                     <div className="min-w-0">
                       <p className="text-sm font-medium text-blue-900 truncate" data-testid="text-selected-member">
-                        {selectedMember.first_name} {selectedMember.last_name}
+                        {selectedMember.first_name} {selectedMember.last_name}<SampleMark id={selectedMember.id} />
                       </p>
                       <p className="text-xs text-blue-700 truncate">{selectedMember.email}</p>
                     </div>
@@ -327,7 +328,7 @@ export default function TransferTicketDialog({ open, onOpenChange, booking, book
                           <User className="w-4 h-4 text-slate-400 shrink-0" />
                           <div className="min-w-0">
                             <p className="text-sm font-medium text-slate-900 truncate">
-                              {m.first_name} {m.last_name}
+                              {m.first_name} {m.last_name}<SampleMark id={m.id} />
                             </p>
                             <p className="text-xs text-slate-500 truncate">{m.email}</p>
                           </div>
