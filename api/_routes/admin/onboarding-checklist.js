@@ -3,6 +3,8 @@
  * GET /api/admin/onboarding-checklist
  *   ?view=guide           the guided workspace (null when the tenant has none)
  *   ?view=preview-members who "Preview member experience" can use
+ *   ?view=progress        the step count for the portal's setup banner; null
+ *                         for tenants that never ran the setup wizard
  * POST                    skip, unskip, minimise or dismiss in the guide
  *
  * Returns a small set of "first thing" milestones the dashboard checklist
@@ -16,7 +18,7 @@ import { getTenantAccess } from '../../_lib/packageAccess.js';
 import { hasDetails } from '../../../shared/organisationDetails.js';
 import { isOffered, offeredPriorities } from '../../../shared/onboardingOptions.js';
 import { getSession } from '../../_lib/session.js';
-import { GuideError, loadGuide, previewOptions, updateGuide } from '../../_lib/gettingStarted.js';
+import { GUIDE_MARKER, GuideError, loadGuide, previewOptions, updateGuide } from '../../_lib/gettingStarted.js';
 
 async function handleGuide(req, res, ctx) {
   const adminKey = ctx.memberId ? `member:${ctx.memberId}` : `user:${ctx.tenantUserId}`;
@@ -86,7 +88,14 @@ export default async function handler(req, res) {
 
   const tenantId = ctx.tenantId;
 
-  if (req.method === 'POST' || req.query?.view) return handleGuide(req, res, ctx);
+  const progressOnly = req.method === 'GET' && req.query?.view === 'progress';
+  if (req.method === 'POST' || (req.query?.view && !progressOnly)) return handleGuide(req, res, ctx);
+
+  // Established organisations must never be told their setup is unfinished.
+  if (progressOnly) {
+    const { data } = await supabase.from('tenant').select('onboarding_data').eq('id', tenantId).maybeSingle();
+    if (!data?.onboarding_data?.[GUIDE_MARKER]) return res.status(200).json({ progress: null });
+  }
 
   // The dashboard card steps aside for tenants that have the guide.
   if (await loadGuide(supabase, tenantId, 'card').catch(() => null)) {
@@ -207,9 +216,11 @@ export default async function handler(req, res) {
     || (await tableCount(tenantId, 'blog_post', q => q.eq('is_sample', true))) > 0;
 
   const counted = items.filter((item) => item.tracked !== false);
+  const progress = { done: counted.filter((item) => item.done).length, total: counted.length };
+  if (progressOnly) return res.status(200).json({ progress });
   return res.status(200).json({
     checklist: items,
-    progress: { done: counted.filter((item) => item.done).length, total: counted.length },
+    progress,
     sample_content_present: sampleContentPresent,
   });
 }

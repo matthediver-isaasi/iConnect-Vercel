@@ -114,6 +114,7 @@ import { useSessionMemberRole } from "@/hooks/useSessionMemberRole";
 import { returnToAdmin } from "@/lib/endMasquerade";
 import { useGettingStarted } from "@/hooks/useGettingStarted";
 import GettingStartedPanel from "@/components/getting-started/GettingStartedPanel";
+import SetupProgressBanner from "@/components/getting-started/SetupProgressBanner";
 import { usePortalNavigation } from "@/hooks/usePortalNavigation";
 import {
   createSessionRoleKey,
@@ -3741,6 +3742,14 @@ useEffect(() => {
             >
               Skip to main content
             </a>
+            {!isCanvasEditor && memberInfo?.id && (
+              <SetupProgressBanner
+                key={memberInfo.id}
+                memberId={memberInfo.id}
+                enabled={Boolean(authResolved && sessionValidated && !memberInfo.isMasquerading && memberInfo.hasTenantUserLink)}
+                path={location.pathname}
+              />
+            )}
             <main id="main-content" tabIndex={-1} ref={mainContentRef} className={`flex-1 ${isCanvasEditor ? 'flex flex-col overflow-hidden' : 'overflow-y-auto overflow-x-hidden'} min-h-0 overscroll-contain focus:outline-none${hasPortalPageBg ? '' : ' bg-gradient-to-br from-slate-50 to-blue-50'}`} style={hasPortalPageBg ? portalPageBgStyle : undefined}>
               <MainLandmarkContext.Provider value={true}>
               {pageOwned && !chromeReady && (
