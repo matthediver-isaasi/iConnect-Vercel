@@ -19,6 +19,7 @@ import { LEVEL_CODES, writeRequest } from '../../_lib/packageRequest.js';
 import { loadBillingSettings, startTrial } from '../../_lib/billing.js';
 import { stripeConfigured } from '../../_lib/billingStripe.js';
 import { createSession } from '../../_lib/session.js';
+import { saveSignupPassword } from '../../_lib/signupPassword.js';
 
 export default async function handler(req, res) {
   if (req.method !== 'POST') return res.status(405).json({ error: 'Method not allowed' });
@@ -104,23 +105,17 @@ export default async function handler(req, res) {
 
     // Backfill credentials with the bcrypt hash we captured in signup-start.
     if (signup.password_hash) {
-      const identityId = result.identity?.id || null;
-      const tenantId = result.tenant.id;
-      if (identityId) {
-        await supabase.from('tenant_membership_credentials').upsert({
-          identity_id: identityId,
-          tenant_id: tenantId,
+      try {
+        await saveSignupPassword(supabase, {
+          identityId: result.identity?.id || null,
+          tenantId: result.tenant.id,
+          tenantUserId: result.tenantUser?.id,
           email: signup.email,
-          password_hash: signup.password_hash,
-          is_temporary: false,
-        }, { onConflict: 'identity_id,tenant_id' });
-      } else if (result.tenantUser?.id) {
-        await supabase.from('tenant_user_credentials').upsert({
-          tenant_user_id: result.tenantUser.id,
-          email: signup.email,
-          password_hash: signup.password_hash,
-          is_temporary: false,
-        }, { onConflict: 'tenant_user_id' });
+          passwordHash: signup.password_hash,
+        });
+      } catch (passwordErr) {
+        // The organisation exists, so carry on; "Forgot password" can set one.
+        console.error('[signup-verify] could not save the signup password:', passwordErr.message);
       }
     }
 
