@@ -113,7 +113,7 @@ export const FEATURES = [
   feature(25, 'publications', 'Publications and external writers', 'pro',
     'Article briefs and external and guest writers.',
     { requires: ['news-resources-blogs'], costs: [COST.email] }),
-  feature(26, 'ai-tools', 'AI tools', 'pro',
+  feature(26, 'ai-tools', 'AI search and reports', 'pro',
     'AI reports, AI page design and the member AI assistant. Usage limits apply (not yet set).',
     { costs: [COST.ai] }),
 ];

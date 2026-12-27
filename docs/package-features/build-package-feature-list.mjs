@@ -113,7 +113,7 @@ const features = [
     users: ['/shared-reports/:token'] },
   { id: 25, name: 'Publications and external writers', line: 'Manage article briefs and work with external and guest writers.',
     staff: list('/BriefManagement, /BriefSettings, /external-writers, /GuestWriterManagement'), both: ['/BriefDetail'] },
-  { id: 26, name: 'AI tools', line: 'Use AI to help with reporting and page design. Usage limits apply.',
+  { id: 26, name: 'AI search and reports', line: 'Use AI to search your content and help with reporting. Usage limits apply.',
     note: 'With usage limits (limits not yet set).', staff: list('/AIReports, /admin/ai-design-studio') },
 ];
 

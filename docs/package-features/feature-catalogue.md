@@ -60,7 +60,7 @@ Which member and conference app screens are released and can be advertised? The 
 | 23 | Sales and proposals | – | – | ✓ | — | Email sending (Mailgun); Payment provider fees (Stripe, GoCardless); Accounting provider (Xero, QuickBooks) |
 | 24 | Advanced CRM and custom records | – | – | ✓ | — | — |
 | 25 | Publications and external writers | – | – | ✓ | News, Resources and Blogs | Email sending (Mailgun) |
-| 26 | AI tools | – | – | ✓ | — | AI model use |
+| 26 | AI search and reports | – | – | ✓ | — | AI model use |
 
 ## Shared items
 
@@ -324,7 +324,7 @@ Article briefs and external and guest writers.
 - Scheduled jobs and webhooks: —
 - Mobile app areas: —
 
-### 26. AI tools (from Pro)
+### 26. AI search and reports (from Pro)
 
 AI reports, AI page design and the member AI assistant. Usage limits apply (not yet set).
 
