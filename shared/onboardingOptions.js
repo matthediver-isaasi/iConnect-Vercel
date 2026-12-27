@@ -24,6 +24,8 @@ export const MAX_PRIORITIES = 3;
  * a shortcut and is not counted.
  */
 const priority = (group, code, feature, label, link, table, match) => ({ group, code, feature, label, link, table, match });
+// Shown only once the organisation asks to see everything.
+const extra = (...args) => ({ ...priority(...args), more: true });
 
 export const ONBOARDING_PRIORITIES = [
   priority('Membership', 'membership', 'membership', 'Set up joining and renewals', '/MembershipTierManagement', 'membership_tier_config'),
@@ -43,6 +45,14 @@ export const ONBOARDING_PRIORITIES = [
   priority('Learning and recognition', 'awards', 'awards-judging', 'Run awards and judging', '/awards', 'awards_programme'),
   priority('Operations', 'projects', 'project-boards', 'Organise work on project boards', '/ProjectBoards', 'project_board'),
   priority('Operations', 'sales', 'sales', 'Manage sales and proposals', '/sales/dashboard', 'opportunity'),
+  extra('Membership', 'badges', 'membership-badges', 'Award membership badges', '/BadgeManagement', 'badge'),
+  extra('Events and conferences', 'speakers-sponsors', 'speakers-sponsors', 'Manage speakers and sponsors', '/SpeakerManagement', 'speaker'),
+  extra('Community', 'surveys', 'surveys', 'Survey your members', '/SurveyReports'),
+  extra('Website and content', 'publications', 'publications', 'Work with guest writers', '/ExternalWriters', 'guest_writer'),
+  extra('Website and content', 'ai-tools', 'ai-tools', 'Use AI design and reporting tools', '/AIReports'),
+  extra('Operations', 'meetings', 'meeting-booking', 'Offer meeting bookings', '/booking-agents'),
+  extra('Operations', 'due-diligence', 'due-diligence', 'Run due diligence reviews', '/DueDiligenceDashboard'),
+  extra('Operations', 'custom-records', 'advanced-crm', 'Build custom records and reports', '/CustomObjectsAdmin', 'custom_object_definition'),
 ];
 
 export const ONBOARDING_INTEGRATIONS = [

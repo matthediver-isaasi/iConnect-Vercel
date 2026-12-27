@@ -5,7 +5,6 @@ import {
   Briefcase, CalendarDays, CheckCircle2, ChevronDown, GraduationCap, LayoutTemplate, MessageCircle, Plus, Target, Users, X,
 } from "lucide-react";
 import { MAX_PRIORITIES, ONBOARDING_PRIORITIES, isOffered, offeredPriorities } from "@shared/onboardingOptions.js";
-import { featureName } from "@shared/packageAccess.js";
 import StepLayout, { PanelNote } from "./StepLayout";
 
 // Card order and wording for each group in shared/onboardingOptions.js.
@@ -25,10 +24,10 @@ export default function PriorityStep({ access, value, onChange }) {
   const selected = offeredPriorities(value, access);
   const codes = selected.map((p) => p.code);
   const left = MAX_PRIORITIES - selected.length;
-  const groups = Object.keys(GROUPS).filter((group) => offered.some((p) => p.group === group));
-  const alsoIncluded = (access?.features || [])
-    .filter((key) => key !== "foundation" && !offered.some((p) => p.feature === key))
-    .map(featureName);
+  // A chosen extra stays on its card when the full list is closed again.
+  const shown = offered.filter((p) => showMore || !p.more || codes.includes(p.code));
+  const groups = Object.keys(GROUPS).filter((group) => shown.some((p) => p.group === group));
+  const hasMore = offered.some((p) => p.more);
   const level = access?.planName ? `${access.planName} ${access.trialEndsAt ? "trial" : "level"}` : "plan";
 
   const toggle = (code) => {
@@ -100,7 +99,7 @@ export default function PriorityStep({ access, value, onChange }) {
                     </div>
                   </div>
                   <div className="space-y-1">
-                    {offered.filter((p) => p.group === group).map((p) => {
+                    {shown.filter((p) => p.group === group).map((p) => {
                       const checked = codes.includes(p.code);
                       const full = !checked && left === 0;
                       return (
@@ -130,7 +129,7 @@ export default function PriorityStep({ access, value, onChange }) {
             })}
           </div>
 
-          {(alsoIncluded.length > 0 || access?.nextLevel) && (
+          {(hasMore || access?.nextLevel) && (
             <div className="mt-4">
               <button
                 type="button"
@@ -139,20 +138,13 @@ export default function PriorityStep({ access, value, onChange }) {
                 onClick={() => setShowMore((open) => !open)}
                 data-testid="button-explore-included"
               >
-                Explore everything else included in your {level}
+                {showMore ? "Show fewer options" : `Explore everything else included in your ${level}`}
                 <ChevronDown className={`h-4 w-4 ${showMore ? "rotate-180" : ""}`} />
               </button>
-              {showMore && (
-                <div className="mt-3 space-y-2 text-sm text-muted-foreground">
-                  {alsoIncluded.length > 0 && (
-                    <p data-testid="text-also-included">Also included: {alsoIncluded.join(", ")}.</p>
-                  )}
-                  {access?.nextLevel && (
-                    <p data-testid="text-next-level">
-                      {access.nextLevel.name} adds {access.nextLevel.adds.join(", ")}. See Plan &amp; usage.
-                    </p>
-                  )}
-                </div>
+              {showMore && access?.nextLevel && (
+                <p className="mt-3 text-sm text-muted-foreground" data-testid="text-next-level">
+                  {access.nextLevel.name} adds {access.nextLevel.adds.join(", ")}. See Plan &amp; usage.
+                </p>
               )}
             </div>
           )}
