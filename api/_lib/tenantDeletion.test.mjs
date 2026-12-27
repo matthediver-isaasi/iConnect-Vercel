@@ -115,3 +115,15 @@ test('platform host names are reserved, for owner-created tenants too', async ()
     assert.ok(errors.some((e) => e.includes('reserved')), slug);
   }
 });
+
+test('DNS cleanup reads every page of records', async () => {
+  const { listVercelDnsRecords } = await import('./emailDomainService.js');
+  const urls = [];
+  const records = await listVercelDnsRecords(async (url) => {
+    urls.push(new URL(url));
+    const first = urls.length === 1;
+    return { ok: true, json: async () => ({ records: [{ id: urls.length }], pagination: { next: first ? 123 : null } }) };
+  });
+  assert.deepEqual(records.map((r) => r.id), [1, 2]);
+  assert.equal(urls[1].searchParams.get('until'), '123');
+});

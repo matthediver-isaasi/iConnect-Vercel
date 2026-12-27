@@ -209,13 +209,35 @@ export async function reconcileMailgunTrackingHttps(mailgunDomain, client = null
   }
 }
 
+function vercelRecordsUrl(path = '', query = {}) {
+  const params = new URLSearchParams(query);
+  if (process.env.VERCEL_TEAM_ID) params.set('teamId', process.env.VERCEL_TEAM_ID);
+  const search = params.toString();
+  return `https://api.vercel.com/v4/domains/${getRootDomain()}/records${path}${search ? `?${search}` : ''}`;
+}
+
+/** Every record on the root domain: Vercel returns them a page at a time. */
+export async function listVercelDnsRecords(fetchImpl = fetch) {
+  const records = [];
+  let until;
+  do {
+    const response = await fetchImpl(vercelRecordsUrl('', { limit: '100', ...(until ? { until: String(until) } : {}) }), {
+      method: 'GET',
+      headers: { 'Authorization': `Bearer ${VERCEL_API_TOKEN}` },
+    });
+    const data = await response.json();
+    if (!response.ok) throw new Error(`Failed to fetch DNS records: ${JSON.stringify(data)}`);
+    records.push(...(data.records || []));
+    until = data.pagination?.next;
+  } while (until);
+  return records;
+}
+
 /**
  * Delete a Vercel DNS record by ID
  */
 async function deleteVercelDnsRecord(recordId) {
-  const rootDomain = getRootDomain();
-  
-  const response = await fetch(`https://api.vercel.com/v4/domains/${rootDomain}/records/${recordId}`, {
+  const response = await fetch(vercelRecordsUrl(`/${recordId}`), {
     method: 'DELETE',
     headers: {
       'Authorization': `Bearer ${VERCEL_API_TOKEN}`,
@@ -251,23 +273,7 @@ export function isTenantDnsRecord(record, slug) {
 }
 
 async function deleteVercelDnsRecordsForTenant(tenantSlug) {
-  const rootDomain = getRootDomain();
-  
-  // Fetch all DNS records for the domain
-  const response = await fetch(`https://api.vercel.com/v4/domains/${rootDomain}/records`, {
-    method: 'GET',
-    headers: {
-      'Authorization': `Bearer ${VERCEL_API_TOKEN}`,
-    },
-  });
-
-  if (!response.ok) {
-    const data = await response.json();
-    throw new Error(`Failed to fetch DNS records: ${JSON.stringify(data)}`);
-  }
-
-  const data = await response.json();
-  const records = data.records || [];
+  const records = await listVercelDnsRecords();
   
   const tenantRecords = records.filter(record => isTenantDnsRecord(record, tenantSlug));
 
@@ -337,7 +343,7 @@ async function createVercelDnsRecord(mailgunRecord, tenantSlug) {
 
   console.log(`[Email Domain] Creating Vercel DNS record:`, body);
 
-  const response = await fetch(`https://api.vercel.com/v4/domains/${rootDomain}/records`, {
+  const response = await fetch(vercelRecordsUrl(), {
     method: 'POST',
     headers: {
       'Authorization': `Bearer ${VERCEL_API_TOKEN}`,

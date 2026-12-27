@@ -85,7 +85,7 @@ export default function TenantDeleteDialog({ tenant, onClose, onDeleted }) {
           <DialogDescription>
             {result
               ? `${result.tenant.name} and its records have been deleted.`
-              : `Permanently delete ${tenant.name} and all its data. This cannot be undone.`}
+              : `Delete ${tenant.name} and all its data. Nothing is deleted until you press Delete Permanently at the end.`}
           </DialogDescription>
         </DialogHeader>
 
@@ -94,7 +94,7 @@ export default function TenantDeleteDialog({ tenant, onClose, onDeleted }) {
         {position && !result && !position.locked && (
           <div className="space-y-2">
             <p className="text-sm text-muted-foreground">
-              First, lock the organisation. Everyone is signed out and nobody can sign in. You can still unlock it afterwards.
+              Step 1: lock the organisation. This deletes nothing. It signs everyone out and blocks sign-in while you check payments. If you change your mind before deleting, you can unlock it.
             </p>
             <Label htmlFor="confirm-slug">
               Type <code className="bg-muted px-1 rounded">{tenant.slug}</code> to confirm
@@ -105,7 +105,7 @@ export default function TenantDeleteDialog({ tenant, onClose, onDeleted }) {
 
         {position && !result && position.locked && (
           <div className="space-y-3 text-sm">
-            <p data-testid="text-delete-locked">Locked. Everyone is signed out.</p>
+            <p data-testid="text-delete-locked">Locked, not yet deleted. Everyone is signed out.</p>
             {remaining ? (
               <>
                 <p className="font-medium">Payments to cancel:</p>
