@@ -11,6 +11,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import BillingPanel from './BillingPanel';
+import LaunchPartnershipPanel from './LaunchPartnershipPanel';
 import { useToast } from '@/components/ui/use-toast';
 import { Loader2 } from 'lucide-react';
 import {
@@ -538,6 +539,10 @@ export default function PackageManagement() {
           {plan && <PackageEditor plan={plan} tenants={data.tenants} onSave={save} saving={saving} />}
         </CardContent>
       </Card>
+
+      {data.launchPartnership && (
+        <LaunchPartnershipPanel partnership={data.launchPartnership} plans={data.plans} onSave={save} saving={saving} />
+      )}
 
       <Card>
         <CardHeader>
