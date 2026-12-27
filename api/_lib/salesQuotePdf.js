@@ -1,3 +1,4 @@
+import { detailLines } from '../../shared/organisationDetails.js';
 import { jsPDF } from 'jspdf';
 import sharp from 'sharp';
 import { toWinAnsi } from './pdfWinAnsi.js';
@@ -439,16 +440,14 @@ export function buildSalesQuotePdf({ quote, version, tenant, context = {} }) {
   const footer = tenant?.footer_config || {};
   const legalLines = [footer.address?.name || footer.companyName, ...(Array.isArray(footer.address?.lines) ? footer.address.lines : []),
     footer.contact?.email, footer.contact?.phone, footer.legalText].filter(value => typeof value === 'string' && value.trim());
-  const businessText = business && typeof business === 'object'
-    ? Object.values(business).filter(v => typeof v === 'string' && v.trim()).join('  |  ') : '';
-  if (businessText || legalLines.length) {
+  const businessLines = detailLines(business);
+  if (businessLines.length || legalLines.length) {
     y += 4;
     ensure(14);
     doc.setDrawColor(...rule); doc.setLineWidth(0.3);
     doc.line(margin, y, right, y);
     y += 3;
-    if (businessText) paragraph(businessText, 8, 'normal', muted);
-    for (const line of legalLines) paragraph(line, 8, 'normal', muted);
+    for (const line of [...businessLines, ...legalLines]) paragraph(line, 8, 'normal', muted);
   }
 
   // Page furniture.

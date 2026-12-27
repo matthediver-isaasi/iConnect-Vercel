@@ -66,7 +66,7 @@ export function createPlanCheckoutHandler({ db, getContext, isAdmin, getStripe, 
       const [plan, current, tenantRow, subRow, billingRow] = await Promise.all([
         db.from('plan').select('*').eq('code', planCode).single(),
         db.from('tenant').select('plan_code').eq('id', context.tenantId).single(),
-        db.from('tenant').select('id, name, slug, domain, billing_email').eq('id', context.tenantId).single(),
+        db.from('tenant').select('id, name, slug, domain, billing_email, settings').eq('id', context.tenantId).single(),
         db.from('tenant_subscription').select('*').eq('tenant_id', context.tenantId).maybeSingle(),
         db.from('tenant_billing').select('trial_ends_at').eq('tenant_id', context.tenantId).maybeSingle(),
       ]);
@@ -122,9 +122,14 @@ export function createPlanCheckoutHandler({ db, getContext, isAdmin, getStripe, 
       }
 
       if (!customerId) {
+        const legal = tenant.settings?.business_details;
         const customer = await stripe.customers.create({
           email: tenant.billing_email || undefined,
-          name: tenant.name || undefined,
+          name: legal?.registeredName || tenant.name || undefined,
+          ...(legal?.addressLine1 && legal.country && { address: {
+            line1: legal.addressLine1, line2: legal.addressLine2, city: legal.city,
+            state: legal.region, postal_code: legal.postcode, country: legal.country,
+          } }),
           metadata: { tenant_id: tenant.id, tenant_slug: tenant.slug || '' },
         });
         customerId = customer.id;

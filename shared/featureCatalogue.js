@@ -352,7 +352,7 @@ export const SCREENS = {
     /AdminSetup /login /auth/login /admin/login /admin/setup-password
     /ResetPassword /reset-password /auth/reset-password
     /admin /admin/dashboard /admin/settings /admin/branding /admin/domains /DomainSettings
-    /domain-settings /admin/team /admin/onboarding /admin/plan-usage /admin/email-logs
+    /domain-settings /admin/team /admin/onboarding /admin/plan-usage /admin/organisation-details /admin/email-logs
     /admin/scheduled-tasks /admin/lmic-countries
     /Dashboard /about-me /AboutMe /Preferences /MyOrganisation /Inbox /email-preferences
     /Support /Help /help/:slug /search /:micrositePrefix/search /team-invite/:token

@@ -439,6 +439,7 @@ const AdminDashboard = lazy(() => import("./admin/AdminDashboard"));
 const AdminSettings = lazy(() => import("./admin/AdminSettings"));
 const OnboardingWizard = lazy(() => import("./admin/OnboardingWizard"));
 const PlanUsage = lazy(() => import("./admin/PlanUsage"));
+const OrganisationDetails = lazy(() => import("./admin/OrganisationDetails"));
 const AiDesignStudio = lazy(() => import("./admin/AiDesignStudio"));
 const AdminBranding = lazy(() => import("./admin/AdminBranding"));
 const MicrositeManagement = lazy(() => import("./MicrositeManagement"));
@@ -1694,6 +1695,7 @@ function AdminRoutes() {
             <Route path="/admin/zoho-crm-sync" element={<AdminZohoCrmSync />} />
             <Route path="/admin/onboarding" element={<OnboardingWizard />} />
             <Route path="/admin/plan-usage" element={<PlanUsage />} />
+            <Route path="/admin/organisation-details" element={<OrganisationDetails />} />
             <Route path="/admin/ai-design-studio" element={<AiDesignStudio />} />
             <Route path="/admin" element={<AdminDashboard />} />
         </Routes>
@@ -1744,6 +1746,7 @@ function SaasRoutes() {
             <Route path="/signup-verify" element={<SignupVerify />} />
             <Route path="/admin/onboarding" element={<OnboardingWizard />} />
             <Route path="/admin/plan-usage" element={<PlanUsage />} />
+            <Route path="/admin/organisation-details" element={<OrganisationDetails />} />
             <Route path="/admin/ai-design-studio" element={<AiDesignStudio />} />
             <Route path="*" element={<SaasLanding />} />
         </Routes>

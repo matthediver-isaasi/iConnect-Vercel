@@ -208,6 +208,13 @@ export default function AdminDashboard() {
       color: "text-green-400"
     },
     {
+      title: "Organisation details",
+      description: "Registered name, address and tax numbers",
+      icon: Building2,
+      href: "/admin/organisation-details",
+      color: "text-blue-400"
+    },
+    {
       title: "Branding",
       description: "Colors, fonts, and styling",
       icon: Palette,

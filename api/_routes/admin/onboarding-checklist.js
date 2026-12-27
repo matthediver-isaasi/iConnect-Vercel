@@ -10,6 +10,7 @@
 import { supabase } from '../../_lib/database.js';
 import { getTenantContext, hasAdminAccess } from '../../_lib/tenantContext.js';
 import { getTenantAccess } from '../../_lib/packageAccess.js';
+import { hasDetails } from '../../../shared/organisationDetails.js';
 import { isOffered, offeredPriorities } from '../../../shared/onboardingOptions.js';
 
 async function tableCount(tenantId, table, extraFilter) {
@@ -40,7 +41,7 @@ export default async function handler(req, res) {
     tableCount(tenantId, 'blog_post', q => q.eq('is_sample', false)),
     supabase.from('tenant_integrations').select('integration_type, is_enabled').eq('tenant_id', tenantId),
     supabase.from('tenant_integration_intent').select('integration_type, intent, configured_at').eq('tenant_id', tenantId),
-    supabase.from('tenant').select('primary_color, logo_url, onboarding_data').eq('id', tenantId).single(),
+    supabase.from('tenant').select('primary_color, logo_url, onboarding_data, settings').eq('id', tenantId).single(),
   ]);
 
   const enabled = new Set(
@@ -57,6 +58,12 @@ export default async function handler(req, res) {
       label: 'Set your colours & logo',
       done: brandingDone,
       link: '/admin/branding',
+    },
+    {
+      key: 'organisation_details',
+      label: 'Add your organisation details',
+      done: hasDetails(branding.settings?.business_details),
+      link: '/admin/organisation-details',
     },
     {
       key: 'invite_real_member',

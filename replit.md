@@ -1,3 +1,5 @@
+- **Organisation details:** `/admin/organisation-details` saves legal name, address, company and VAT numbers in `tenant.settings.business_details` (`shared/organisationDetails.js`); sales quote PDFs print them, plan checkout uses name and address for a new Stripe customer, and the Getting started list asks for them. No database change.
+
 - **Self-serve signup page:** `/signup` shows the form, a trial panel and an expandable plan comparison (`client/src/components/signup/`); prices, allowances and trial limits come from `/api/public/package-levels`, and no plan is chosen there. Reserved workspace addresses are in `shared/reservedSlugs.js`.
 
 - **Setup wizard layout:** each `/admin/onboarding` step is a component in `client/src/components/onboarding/` built on `StepLayout` (heading, choices, summary panel); platform colours and logo come from `client/src/lib/iconnectBrand.js`. Organisation types are `ONBOARDING_PERSONAS` in `shared/onboardingOptions.js` (they only choose sample content, `api/_lib/personaSeedPacks.js`).
