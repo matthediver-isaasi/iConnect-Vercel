@@ -81,9 +81,12 @@ export default function TrialPanel({ levels, billing, interval, open, onToggle }
                 {billing && level.prices?.[interval] && (
                   <>
                     <p className="mt-1 text-lg font-bold sm:text-2xl">{money(level.prices[interval], billing.currency)}</p>
-                    <p className="text-xs text-muted-foreground">per {interval} + tax</p>
+                    <p className="text-xs text-muted-foreground">per {interval} + VAT</p>
                   </>
                 )}
+                <p className="mt-2 border-t pt-2 text-xs text-muted-foreground" data-testid={`summary-users-${level.code}`}>
+                  Users <span className="block font-semibold text-foreground">Unlimited</span>
+                </p>
               </li>
             ))}
           </ul>

@@ -55,7 +55,7 @@ const PlanComparison = forwardRef(function PlanComparison(
                 <div className="mt-2">
                   <p data-testid={`text-price-${level.code}`}>
                     <span className="text-3xl font-bold">{money(price, billing.currency)}</span>
-                    <span className="text-sm text-muted-foreground"> per {interval} + tax</span>
+                    <span className="text-sm text-muted-foreground"> per {interval} + VAT</span>
                   </p>
                   {/* Holds its line in both views so the cards do not jump. */}
                   <p className="min-h-5 text-xs text-muted-foreground">
@@ -64,6 +64,11 @@ const PlanComparison = forwardRef(function PlanComparison(
                 </div>
               )}
               <dl className="mt-3 space-y-1 border-y py-3 text-sm">
+                {/* Every level: staff are members with extra permissions, so there is no user limit to set. */}
+                <div className="flex justify-between gap-3">
+                  <dt className="text-muted-foreground">Users</dt>
+                  <dd className="font-semibold">Unlimited</dd>
+                </div>
                 {level.limits.map((limit) => (
                   <div key={limit.key} className="flex justify-between gap-3">
                     <dt className="text-muted-foreground">{limitName(limit)}</dt>
