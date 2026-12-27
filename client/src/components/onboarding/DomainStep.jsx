@@ -1,3 +1,4 @@
+import { platformDomain } from "@shared/platformHost.js";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
@@ -15,7 +16,7 @@ export default function DomainStep({ value, slug, onChange }) {
   const summary = (
     <>
       <p className="mb-1 text-sm font-semibold">Your address today</p>
-      <p className="break-all rounded-lg border p-3 text-sm font-semibold" data-testid="text-current-address">{slug}.iconn.app</p>
+      <p className="break-all rounded-lg border p-3 text-sm font-semibold" data-testid="text-current-address">{slug}.{platformDomain(window.location.hostname)}</p>
       {value.intent === "will_use" && value.domain && (
         <>
           <p className="mb-1 mt-3 text-sm font-semibold">Planned domain</p>

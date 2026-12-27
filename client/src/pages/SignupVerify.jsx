@@ -1,3 +1,4 @@
+import { platformDomain } from "@shared/platformHost.js";
 import { trackSalesEvent } from "@/lib/salesEvents";
 import { ICONNECT_BRAND, ICONNECT_LOGO } from "@/lib/iconnectBrand";
 import { useEffect, useState } from "react";
@@ -87,7 +88,7 @@ export default function SignupVerify() {
           {state === "success" && tenant && (
             <p className="text-sm text-muted-foreground text-center">
               Continue to <strong>{tenant.name}</strong> at{" "}
-              <span className="text-primary">{tenant.slug}.iconn.app</span>
+              <span className="text-primary">{tenant.slug}.{platformDomain(window.location.hostname)}</span>
             </p>
           )}
         </CardContent>

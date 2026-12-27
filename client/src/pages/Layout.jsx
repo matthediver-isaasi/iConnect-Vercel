@@ -1,3 +1,4 @@
+import { platformDomain } from "@shared/platformHost.js";
 import { refreshRoleSettingsQueries, subscribeRoleSettingsCopy } from "@/lib/roleSettingsCopy";
 import { usePackageAccess } from "@/hooks/usePackageAccess";
 import { canAccessReportAwareMenuItem } from "@/lib/internalReportNavigation";
@@ -893,7 +894,7 @@ function SidebarFooterContent({ memberInfo, memberRole, handleLogout, portalNav 
                 variant="ghost"
                 size="icon"
                 onClick={() => {
-                  window.location.href = 'https://iconn.app/admin/dashboard';
+                  window.location.href = `https://${platformDomain(window.location.hostname)}/admin/dashboard`;
                 }}
               >
                 <ExternalLink className="w-4 h-4" />
@@ -949,7 +950,7 @@ function SidebarFooterContent({ memberInfo, memberRole, handleLogout, portalNav 
           variant="ghost"
           className="w-full justify-start text-slate-600 hover:text-slate-900 hover:bg-slate-50"
           onClick={() => {
-            window.location.href = 'https://iconn.app/admin/dashboard';
+            window.location.href = `https://${platformDomain(window.location.hostname)}/admin/dashboard`;
           }}
         >
           <ExternalLink className="w-4 h-4 mr-2" />
@@ -3661,7 +3662,7 @@ useEffect(() => {
                             setMobileMenuOpen(false);
                             // Tenant owners manage all tenants from iconn.app root domain
                             // Portal subdomains are for members only
-                            window.location.href = 'https://iconn.app/admin/dashboard';
+                            window.location.href = `https://${platformDomain(window.location.hostname)}/admin/dashboard`;
                           }}
                         >
                           <ExternalLink className="w-4 h-4 mr-2" />

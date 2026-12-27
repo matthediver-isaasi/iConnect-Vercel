@@ -12,6 +12,7 @@
  * /api/public/signup-verify.
  */
 
+import { requestPlatformDomain } from '../../../shared/platformHost.js';
 import bcrypt from 'bcryptjs';
 import crypto from 'crypto';
 import { supabase } from '../../_lib/database.js';
@@ -23,7 +24,11 @@ import { validateProvisionInput, checkSlugAvailability } from '../../_lib/provis
 
 const TOKEN_TTL_MS = 60 * 60 * 1000; // 1 hour
 
-function appBaseUrl() {
+// The verification link must return to the environment the signup began on.
+// APP_URL is shared by all of them, so it is only the fallback for other hosts.
+function appBaseUrl(req) {
+  const domain = requestPlatformDomain(req, null);
+  if (domain) return `https://${domain}`;
   return (process.env.VITE_APP_URL || process.env.APP_URL || 'https://iconn.app').replace(/\/$/, '');
 }
 
@@ -87,7 +92,7 @@ export default async function handler(req, res) {
     return res.status(500).json({ error: 'Could not start signup. Please try again.' });
   }
 
-  const verifyUrl = `${appBaseUrl()}/signup-verify?token=${encodeURIComponent(verificationToken)}&email=${encodeURIComponent(adminEmail.toLowerCase())}${LEVEL_CODES.includes(level) ? `&level=${level}` : ''}`;
+  const verifyUrl = `${appBaseUrl(req)}/signup-verify?token=${encodeURIComponent(verificationToken)}&email=${encodeURIComponent(adminEmail.toLowerCase())}${LEVEL_CODES.includes(level) ? `&level=${level}` : ''}`;
   try {
     // Signup verification is a platform→prospective-owner system message —
     // there isn't even a tenant yet — so always send from mail.iconn.app.
@@ -97,7 +102,7 @@ export default async function handler(req, res) {
       html: `
         <p>Hi ${adminFirstName},</p>
         <p>Click the link below to verify your email and finish creating your workspace
-        <strong>${tenantName}</strong> at <code>${slug}.${(process.env.APP_DOMAIN || 'iconn.app')}</code>:</p>
+        <strong>${tenantName}</strong> at <code>${slug}.${requestPlatformDomain(req, process.env.APP_DOMAIN || 'iconn.app')}</code>:</p>
         <p><a href="${verifyUrl}">Verify and create my workspace</a></p>
         <p>This link expires in 1 hour. If you didn't request this, you can ignore this email.</p>
       `,

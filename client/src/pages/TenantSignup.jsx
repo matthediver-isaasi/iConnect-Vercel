@@ -1,3 +1,4 @@
+import { platformDomain } from "@shared/platformHost.js";
 import { useState, useEffect, useRef } from "react";
 import { useSearchParams } from "react-router-dom";
 import { Button } from "@/components/ui/button";
@@ -269,7 +270,7 @@ export default function TenantSignup() {
                   }}
                   aria-invalid={taken || Boolean(errorFor("slug"))}
                   autoCapitalize="none" spellCheck={false} placeholder="your-organisation" required data-testid="input-slug" />
-                <span className="flex items-center rounded-r-md border border-l-0 bg-muted px-3 text-sm text-muted-foreground">.iconn.app</span>
+                <span className="flex items-center rounded-r-md border border-l-0 bg-muted px-3 text-sm text-muted-foreground">.{platformDomain(window.location.hostname)}</span>
               </div>
             </Field>
 

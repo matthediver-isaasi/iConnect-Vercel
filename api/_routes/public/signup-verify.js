@@ -7,13 +7,14 @@
  * the client can redirect into the onboarding wizard.
  */
 
+import { requestPlatformDomain } from '../../../shared/platformHost.js';
 import { supabase } from '../../_lib/database.js';
 import {
   checkSlugAvailability,
   checkExistingIdentity,
   checkLegacyAccount,
   provisionTenant,
-  getTenantPortalUrl,
+  getBaseDomain,
 } from '../../_lib/provisionTenantService.js';
 import { LEVEL_CODES, writeRequest } from '../../_lib/packageRequest.js';
 import { loadBillingSettings, startTrial } from '../../_lib/billing.js';
@@ -167,7 +168,7 @@ export default async function handler(req, res) {
         id: result.tenant.id,
         slug: result.tenant.slug,
         name: result.tenant.name,
-        portalUrl: getTenantPortalUrl(result.tenant.slug),
+        portalUrl: `https://${result.tenant.slug}.${requestPlatformDomain(req, getBaseDomain())}`,
         adminPath: '/admin/onboarding',
       },
     });

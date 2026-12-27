@@ -1,3 +1,5 @@
+- **Signup stays on its environment:** verification emails, portal redirects and the Admin Dashboard link take `dev.iconn.app` (and other test copies) from the request via `shared/platformHost.js`, not `APP_URL`/`APP_DOMAIN`. Cron emails (trial reminders) and password resets are not covered.
+
 - **Duplicate session cookies:** a browser can send a host-only `iconnect.sid` beside the `.iconn.app` one; `getSession` uses the first live one and logout clears both. Always pass `{ req }` to `createSession`, or the cookie is host-only.
 
 - **Admin login and signup passwords:** signup stores the password per organisation (`tenant_membership_credentials`), so `/api/auth/tenant-identity-login` without a tenant also tries those, granting only the matching organisations. `APP_URL` is `https://dev.iconn.app` while new portals are `<slug>.iconn.app`, which the production branch serves: until it is released, a test signup finishes on older live code.

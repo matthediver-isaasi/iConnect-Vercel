@@ -1,3 +1,4 @@
+import { platformDomain } from "@shared/platformHost.js";
 import { useState, useEffect } from "react";
 import { useNavigate, Link, useLocation } from "react-router-dom";
 import { Button } from "@/components/ui/button";
@@ -298,7 +299,7 @@ export default function AdminDashboard() {
                           {tenant?.name || 'Tenant Admin'}
                         </h1>
                         <p className="text-xs text-slate-400" data-testid="text-tenant-domain">
-                          {tenant?.domain || tenant?.slug + '.iconn.app'}
+                          {tenant?.domain || tenant?.slug + '.' + platformDomain(window.location.hostname)}
                         </p>
                       </div>
                       {switchingTenant ? (
@@ -337,7 +338,7 @@ export default function AdminDashboard() {
                               {t.membership_type === 'owner' ? 'Owner' : 'Member'}
                             </Badge>
                           </div>
-                          <p className="text-xs text-slate-400">{t.slug}.iconn.app</p>
+                          <p className="text-xs text-slate-400">{t.slug}.{platformDomain(window.location.hostname)}</p>
                         </div>
                         {t.id === tenant?.id && (
                           <Check className="h-4 w-4 text-primary" />
@@ -365,7 +366,7 @@ export default function AdminDashboard() {
                       {tenant?.name || 'Tenant Admin'}
                     </h1>
                     <p className="text-xs text-slate-400" data-testid="text-tenant-domain">
-                      {tenant?.domain || tenant?.slug + '.iconn.app'}
+                      {tenant?.domain || tenant?.slug + '.' + platformDomain(window.location.hostname)}
                     </p>
                   </div>
                 </>
@@ -448,7 +449,7 @@ export default function AdminDashboard() {
               <div>
                 <p className="text-sm font-medium text-white">Access Member Portal</p>
                 <p className="text-xs text-slate-400">
-                  {tenant?.domain || (tenant?.slug + '.iconn.app')}
+                  {tenant?.domain || (tenant?.slug + '.' + platformDomain(window.location.hostname))}
                 </p>
               </div>
             </div>

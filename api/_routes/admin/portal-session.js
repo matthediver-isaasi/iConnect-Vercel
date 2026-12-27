@@ -1,3 +1,4 @@
+import { requestPlatformDomain } from '../../../shared/platformHost.js';
 import crypto from 'crypto';
 import { getSessionTenantUser } from '../../_lib/session.js';
 import { supabase } from '../../_lib/database.js';
@@ -244,7 +245,11 @@ export default async function handler(req, res) {
       return res.status(500).json({ error: 'Failed to create portal session' });
     }
 
-    const portalDomain = tenant.domain || `${tenant.slug}.iconn.app`;
+    // A custom domain serves the live site, so test environments use their own address.
+    const environment = requestPlatformDomain(req);
+    const portalDomain = environment === 'iconn.app'
+      ? tenant.domain || `${tenant.slug}.iconn.app`
+      : `${tenant.slug}.${environment}`;
     const portalUrl = `https://${portalDomain}/api/auth/portal-sso?token=${ssoToken}`;
 
     console.log(`[Portal Session] SSO token created for tenant_user ${tenantUser.id} -> member ${member.id}`);
