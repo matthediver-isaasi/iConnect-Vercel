@@ -234,6 +234,22 @@ async function deleteVercelDnsRecord(recordId) {
 /**
  * Find and delete all Vercel DNS records for a tenant subdomain
  */
+/**
+ * Only the record names mail setup creates for this tenant. Looser matching
+ * would let a tenant named like a shared label (e.g. "email") take others' too.
+ */
+export function isTenantDnsRecord(record, slug) {
+  const name = String(record?.name || '').toLowerCase();
+  const type = String(record?.type || record?.recordType || '').toUpperCase();
+  const label = String(slug || '').toLowerCase();
+  if (!label) return false;
+  if (name === label) return type === 'TXT' || type === 'MX';
+  if (name === `email.${label}`) return type === 'CNAME';
+  if (name === `_dmarc.${label}`) return type === 'TXT';
+  return name.endsWith(`._domainkey.${label}`) && name.split('.').length === 3
+    && (type === 'TXT' || type === 'CNAME');
+}
+
 async function deleteVercelDnsRecordsForTenant(tenantSlug) {
   const rootDomain = getRootDomain();
   
@@ -253,14 +269,7 @@ async function deleteVercelDnsRecordsForTenant(tenantSlug) {
   const data = await response.json();
   const records = data.records || [];
   
-  // Find records that match tenant subdomain patterns
-  const tenantRecords = records.filter(r => {
-    const name = r.name || '';
-    // Match tenant slug directly or any subdomain of it (e.g., pic._domainkey.tenant)
-    return name === tenantSlug || 
-           name.endsWith(`.${tenantSlug}`) ||
-           name.startsWith(`${tenantSlug}.`);
-  });
+  const tenantRecords = records.filter(record => isTenantDnsRecord(record, tenantSlug));
 
   console.log(`[Email Domain] Found ${tenantRecords.length} DNS records to delete for tenant ${tenantSlug}`);
   
@@ -795,8 +804,11 @@ export async function cleanupEmailDomain(tenantSlug, emailDomainConfig = null) {
 
   console.log(`[Email Domain Cleanup] Starting cleanup for tenant ${tenantSlug}, domain ${mailgunDomain}`);
 
-  // 1. Delete Mailgun domain
-  if (MAILGUN_API_KEY) {
+  // 1. Delete Mailgun domain. Only the tenant's own subdomain: a custom or
+  // shared domain may be used elsewhere.
+  if (mailgunDomain.toLowerCase() !== `${tenantSlug}.${rootDomain}`.toLowerCase()) {
+    results.mailgun = { success: true, note: `kept ${mailgunDomain}: remove it in Mailgun if no longer used` };
+  } else if (MAILGUN_API_KEY) {
     try {
       const mailgun = new Mailgun(formData);
       const mailgunConfig = {

@@ -5,7 +5,9 @@ import { provisionEmailDomain } from './emailDomainService.js';
 import { normalizeHeaderToggles, resolveLoginPosition, buildHeaderControlInserts } from './headerControlSeed.js';
 import { SALES_DEFAULT_ROLE_EXCLUSIONS } from '../../shared/salesContracts.js';
 
-const RESERVED_SLUGS = ['www', 'api', 'app', 'admin', 'mail', 'ftp', 'cdn', 'static', 'assets', 'images', 'login', 'signup', 'register'];
+const RESERVED_SLUGS = ['www', 'api', 'app', 'admin', 'mail', 'ftp', 'cdn', 'static', 'assets', 'images', 'login', 'signup', 'register',
+  // Names the platform's own hosts and DNS records use.
+  'email', 'dev', 'testing', 'preview', 'staging', 'pic', 'smtp', 'mx', 'mta', 'vault', 'send', 'status', 'platform', 'iconn'];
 
 export function getBaseDomain() {
   return process.env.APP_DOMAIN || 'iconn.app';
