@@ -4,6 +4,7 @@ import { Card, CardContent, CardHeader, CardTitle, CardDescription, CardFooter }
 import { Button } from "@/components/ui/button";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Loader2, CheckCircle2, AlertCircle } from "lucide-react";
+import WorkspaceProgress from "@/components/signup/WorkspaceProgress";
 
 export default function SignupVerify() {
   const [params] = useSearchParams();
@@ -50,8 +51,8 @@ export default function SignupVerify() {
           {state === "loading" && (
             <>
               <Loader2 className="mx-auto h-8 w-8 animate-spin text-primary" />
-              <CardTitle className="mt-4">Verifying your email…</CardTitle>
-              <CardDescription>Setting up your workspace.</CardDescription>
+              <CardTitle className="mt-4">Creating your workspace…</CardTitle>
+              <CardDescription>Verifying your email and getting things ready.</CardDescription>
             </>
           )}
           {state === "success" && (
@@ -73,6 +74,7 @@ export default function SignupVerify() {
           )}
         </CardHeader>
         <CardContent>
+          {state === "loading" && <WorkspaceProgress />}
           {state === "error" && (
             <Alert variant="destructive">
               <AlertDescription>{error}</AlertDescription>
