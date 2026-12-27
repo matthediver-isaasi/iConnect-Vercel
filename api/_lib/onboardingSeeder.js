@@ -25,6 +25,9 @@ const VALID_INTEGRATION_TYPES = new Set([
 ]);
 const VALID_INTENTS = new Set(['connect_now', 'maybe_later', 'not_needed']);
 
+// A failed sample insert must not stop setup, but it must show in the logs.
+const logFailure = (what, error) => { if (error) console.error(`[onboardingSeeder] sample ${what} insert error:`, error.message); };
+
 function slugify(s) {
   return String(s || '')
     .toLowerCase()
@@ -119,7 +122,7 @@ async function seedSampleContent(tenantId, persona, defaultRoleId) {
 
   // Organization
   if (pack.organization?.name) {
-    const { data: org } = await supabase
+    const { data: org, error: orgError } = await supabase
       .from('organization')
       .insert({
         name: pack.organization.name,
@@ -131,6 +134,7 @@ async function seedSampleContent(tenantId, persona, defaultRoleId) {
       })
       .select('id, name')
       .single();
+    logFailure('organisation', orgError);
     if (org) summary.organization = org;
 
     // Sample members linked to the sample org
@@ -149,6 +153,7 @@ async function seedSampleContent(tenantId, persona, defaultRoleId) {
         if (defaultRoleId) insert.role_id = defaultRoleId;
         const { data: member, error } = await supabase
           .from('member').insert(insert).select('id, email').single();
+        logFailure('member', error);
         if (!error && member) summary.members.push(member);
       }
     }
@@ -156,7 +161,7 @@ async function seedSampleContent(tenantId, persona, defaultRoleId) {
 
   // Events
   for (const ev of pack.events || []) {
-    const { data: event } = await supabase
+    const { data: event, error: eventError } = await supabase
       .from('event')
       .insert({
         tenant_id: tenantId,
@@ -169,38 +174,45 @@ async function seedSampleContent(tenantId, persona, defaultRoleId) {
       })
       .select('id, title')
       .single();
+    logFailure('event', eventError);
     if (event) summary.events.push(event);
   }
 
   // Resources
   for (const r of pack.resources || []) {
-    const { data: resource } = await supabase
+    const { data: resource, error: resourceError } = await supabase
       .from('resource')
       .insert({
         tenant_id: tenantId,
         title: r.title,
         description: r.description,
+        resource_type: 'external_link',
+        target_url: 'https://example.com',
         is_sample: true,
       })
       .select('id, title')
       .single();
+    logFailure('resource', resourceError);
     if (resource) summary.resources.push(resource);
   }
 
   // Blog posts
   for (const b of pack.blog_posts || []) {
-    const { data: post } = await supabase
+    const { data: post, error: postError } = await supabase
       .from('blog_post')
       .insert({
         tenant_id: tenantId,
         title: b.title,
         slug: slugify(b.title),
         summary: b.summary,
+        content: `<p>${b.summary}</p>`,
+        published_date: new Date().toISOString(),
         status: 'published',
         is_sample: true,
       })
       .select('id, title')
       .single();
+    logFailure('post', postError);
     if (post) summary.blog_posts.push(post);
   }
 

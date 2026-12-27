@@ -6,6 +6,7 @@ import {
 } from "lucide-react";
 import { MAX_PRIORITIES, ONBOARDING_PRIORITIES, isOffered, offeredPriorities } from "@shared/onboardingOptions.js";
 import { featureName } from "@shared/packageAccess.js";
+import StepLayout, { PanelNote } from "./StepLayout";
 
 // Card order and wording for each group in shared/onboardingOptions.js.
 const GROUPS = {
@@ -35,18 +36,55 @@ export default function PriorityStep({ access, value, onChange }) {
     else if (left > 0) onChange([...codes, code]);
   };
 
-  return (
-    <div>
-      <h1 className="text-3xl md:text-4xl font-bold tracking-tight" data-testid="text-step-title">
-        What would you like to achieve first?
-      </h1>
-      <p className="mt-3 max-w-2xl text-muted-foreground">
-        Let&rsquo;s make iConnect work for you. Choose up to {MAX_PRIORITIES} things you&rsquo;d like to get started with,
-        and we&rsquo;ll tailor your Getting started checklist around your priorities.
-      </p>
+  const summary = (
+    <>
+            <div className="mb-2 flex justify-between text-sm font-semibold">
+              <span>Selected priorities</span>
+              <span className="text-primary" data-testid="text-priority-count">{selected.length} / {MAX_PRIORITIES}</span>
+            </div>
+            <ul className="space-y-2">
+              {selected.map((p) => {
+                const Icon = GROUPS[p.group].icon;
+                return (
+                  <li key={p.code} className="flex items-center gap-3 rounded-lg border p-2">
+                    <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md bg-primary/10">
+                      <Icon className="h-4 w-4 text-primary" />
+                    </div>
+                    <div className="min-w-0 flex-1">
+                      <p className="text-sm font-semibold leading-snug">{p.label}</p>
+                      <p className="text-xs text-muted-foreground">{p.group}</p>
+                    </div>
+                    <button
+                      type="button"
+                      className="rounded-md p-2 text-muted-foreground hover-elevate"
+                      onClick={() => toggle(p.code)}
+                      aria-label={`Remove ${p.label}`}
+                      data-testid={`button-remove-priority-${p.code}`}
+                    >
+                      <X className="h-4 w-4" />
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+            {left > 0 && (
+              <p className="mt-2 flex items-center gap-2 rounded-lg border border-dashed p-3 text-sm text-muted-foreground">
+                <Plus className="h-4 w-4 shrink-0" />
+                {selected.length === 0 ? "Choose up to three (optional)" : left === 1 ? "Choose one more (optional)" : "Choose two more (optional)"}
+              </p>
+            )}
+      <PanelNote icon={CheckCircle2}>
+        Everything in your {level} stays available. You&rsquo;re simply choosing where to begin.
+      </PanelNote>
+    </>
+  );
 
-      <div className="mt-6 grid gap-4 lg:grid-cols-[minmax(0,1fr)_18rem] lg:items-start">
-        <div className="min-w-0">
+  return (
+    <StepLayout
+      title="What would you like to achieve first?"
+      intro={`Let\u2019s make iConnect work for you. Choose up to ${MAX_PRIORITIES} things you\u2019d like to get started with, and we\u2019ll tailor your Getting started checklist around your priorities.`}
+      aside={{ icon: Target, title: "Your starting plan", text: "We\u2019ll put these priorities at the top of your personalised checklist.", body: summary }}
+    >
           <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
             {groups.map((group) => {
               const { icon: Icon, text } = GROUPS[group];
@@ -118,61 +156,6 @@ export default function PriorityStep({ access, value, onChange }) {
               )}
             </div>
           )}
-        </div>
-
-        <aside className="overflow-hidden rounded-xl border bg-card lg:sticky lg:top-4" data-testid="panel-starting-plan">
-          <div className="border-b bg-primary/5 p-4">
-            <div className="mb-3 flex h-9 w-9 items-center justify-center rounded-lg border bg-card">
-              <Target className="h-5 w-5 text-primary" />
-            </div>
-            <h2 className="text-xl font-bold">Your starting plan</h2>
-            <p className="mt-1 text-sm text-muted-foreground">
-              We&rsquo;ll put these priorities at the top of your personalised checklist.
-            </p>
-          </div>
-          <div className="p-4" aria-live="polite">
-            <div className="mb-2 flex justify-between text-sm font-semibold">
-              <span>Selected priorities</span>
-              <span className="text-primary" data-testid="text-priority-count">{selected.length} / {MAX_PRIORITIES}</span>
-            </div>
-            <ul className="space-y-2">
-              {selected.map((p) => {
-                const Icon = GROUPS[p.group].icon;
-                return (
-                  <li key={p.code} className="flex items-center gap-3 rounded-lg border p-2">
-                    <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md bg-primary/10">
-                      <Icon className="h-4 w-4 text-primary" />
-                    </div>
-                    <div className="min-w-0 flex-1">
-                      <p className="text-sm font-semibold leading-snug">{p.label}</p>
-                      <p className="text-xs text-muted-foreground">{p.group}</p>
-                    </div>
-                    <button
-                      type="button"
-                      className="rounded-md p-2 text-muted-foreground hover-elevate"
-                      onClick={() => toggle(p.code)}
-                      aria-label={`Remove ${p.label}`}
-                      data-testid={`button-remove-priority-${p.code}`}
-                    >
-                      <X className="h-4 w-4" />
-                    </button>
-                  </li>
-                );
-              })}
-            </ul>
-            {left > 0 && (
-              <p className="mt-2 flex items-center gap-2 rounded-lg border border-dashed p-3 text-sm text-muted-foreground">
-                <Plus className="h-4 w-4 shrink-0" />
-                {selected.length === 0 ? "Choose up to three (optional)" : left === 1 ? "Choose one more (optional)" : "Choose two more (optional)"}
-              </p>
-            )}
-            <p className="mt-4 flex gap-2 border-t pt-3 text-xs text-muted-foreground">
-              <CheckCircle2 className="h-4 w-4 shrink-0" />
-              Everything in your {level} stays available. You&rsquo;re simply choosing where to begin.
-            </p>
-          </div>
-        </aside>
-      </div>
-    </div>
+    </StepLayout>
   );
 }

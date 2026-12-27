@@ -1,40 +1,18 @@
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
-import PriorityStep from "@/components/onboarding/PriorityStep";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { Textarea } from "@/components/ui/textarea";
-import { Checkbox } from "@/components/ui/checkbox";
-import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
+import { ICONNECT_BRAND, ICONNECT_LOGO } from "@/lib/iconnectBrand";
+import OrganisationStep from "@/components/onboarding/OrganisationStep";
+import PriorityStep from "@/components/onboarding/PriorityStep";
+import ConnectionsStep from "@/components/onboarding/ConnectionsStep";
+import BrandingStep from "@/components/onboarding/BrandingStep";
+import DomainStep from "@/components/onboarding/DomainStep";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Loader2, CheckCircle2, ArrowLeft, ArrowRight } from "lucide-react";
 import { ONBOARDING_INTEGRATIONS, filterOnboarding, isOffered, offeredPriorities } from "@shared/onboardingOptions.js";
 
-const PERSONAS = [
-  { code: "gym", label: "Gym / fitness club" },
-  { code: "professional_body", label: "Professional body / institute" },
-  { code: "charity", label: "Charity / nonprofit" },
-  { code: "trade_association", label: "Trade association" },
-  { code: "club_society", label: "Club or society" },
-  { code: "faith_community", label: "Faith community" },
-  { code: "education", label: "Education / alumni" },
-  { code: "other", label: "Something else" },
-];
-
-const INTENT_OPTIONS = [
-  { value: "connect_now", label: "I want to connect this now" },
-  { value: "maybe_later", label: "Maybe later" },
-  { value: "not_needed", label: "Not needed" },
-];
-
 const ALL_STEPS = ["Persona", "Priorities", "Integrations", "Branding", "Custom domain"];
 const STEP_NAMES = ["Your organisation", "Your priorities", "Connections", "Branding", "Custom domain"];
-
-// iConnect colours for this screen only, not the new organisation's. The logo
-// pink is #EA008B; this is a shade deeper so white text stays readable.
-const BRAND = { "--primary": "324 100% 41%", "--primary-foreground": "0 0% 100%", "--ring": "324 100% 41%" };
 
 export default function OnboardingWizard() {
   const navigate = useNavigate();
@@ -101,7 +79,7 @@ export default function OnboardingWizard() {
 
   const handleNext = async () => {
     setError("");
-    if (step === 0 && !data.persona) { setError("Please pick the option that best fits your group."); return; }
+    if (step === 0 && !data.persona) { setError("Please choose the option that best describes your organisation."); return; }
     await persistPartial(filterOnboarding(data, access));
     setStep(s => Math.min(steps.length - 1, s + 1));
   };
@@ -151,153 +129,21 @@ export default function OnboardingWizard() {
       <AlertDescription data-testid="text-wizard-error">{error}</AlertDescription>
     </Alert>
   );
-  const stepBody = (
-      <div className="mx-auto w-full max-w-2xl">
-        <h1 className="mb-4 text-2xl font-bold">Welcome{tenant?.name ? `, ${tenant.name}` : ""}</h1>
-        <Card>
-          <CardHeader>
-            <CardTitle data-testid="text-step-title">{STEP_NAMES[step]}</CardTitle>
-            <CardDescription>
-              {step === 0 && "Which best describes your organisation? This shapes the sample content we'll set up for you."}
-              {step === 2 && "Tell us which third-party tools you plan to connect. We'll guide you through them after."}
-              {step === 3 && "Add your colour and (optionally) a logo and tagline. You can refine these any time."}
-              {step === 4 && "Will you want a custom domain (like members.your-domain.com) for your portal?"}
-            </CardDescription>
-          </CardHeader>
-          <CardContent className="space-y-4">
-            {step === 0 && (
-              <RadioGroup value={data.persona} onValueChange={v => setData(d => ({ ...d, persona: v }))}>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                  {PERSONAS.map(p => (
-                    <Label
-                      key={p.code}
-                      htmlFor={`persona-${p.code}`}
-                      className="flex items-center gap-2 rounded-md border p-3 hover-elevate cursor-pointer"
-                    >
-                      <RadioGroupItem id={`persona-${p.code}`} value={p.code} data-testid={`radio-persona-${p.code}`} />
-                      <span>{p.label}</span>
-                    </Label>
-                  ))}
-                </div>
-              </RadioGroup>
-            )}
-
-            {step === 2 && (
-              <div className="space-y-4">
-                {integrations.map(intg => (
-                  <div key={intg.code} className="space-y-2">
-                    <div className="text-sm font-medium">{intg.label}</div>
-                    <RadioGroup
-                      value={data.integration_intent[intg.code] || "maybe_later"}
-                      onValueChange={v => setIntent(intg.code, v)}
-                      className="grid grid-cols-1 sm:grid-cols-3 gap-2"
-                    >
-                      {INTENT_OPTIONS.map(opt => (
-                        <Label
-                          key={opt.value}
-                          htmlFor={`intent-${intg.code}-${opt.value}`}
-                          className="flex items-center gap-2 rounded-md border p-2 hover-elevate cursor-pointer text-sm"
-                        >
-                          <RadioGroupItem
-                            id={`intent-${intg.code}-${opt.value}`}
-                            value={opt.value}
-                            data-testid={`radio-intent-${intg.code}-${opt.value}`}
-                          />
-                          {opt.label}
-                        </Label>
-                      ))}
-                    </RadioGroup>
-                  </div>
-                ))}
-              </div>
-            )}
-
-            {step === 3 && (
-              <div className="space-y-4">
-                <div className="space-y-2">
-                  <Label htmlFor="primary-color">Primary colour</Label>
-                  <Input
-                    id="primary-color"
-                    type="color"
-                    value={data.branding.primary_color}
-                    onChange={e => setData(d => ({ ...d, branding: { ...d.branding, primary_color: e.target.value } }))}
-                    className="h-10 w-24"
-                    data-testid="input-branding-primary-color"
-                  />
-                </div>
-                <div className="space-y-2">
-                  <Label htmlFor="logo-url">Logo URL (optional)</Label>
-                  <Input
-                    id="logo-url"
-                    placeholder="https://…/logo.png"
-                    value={data.branding.logo_url}
-                    onChange={e => setData(d => ({ ...d, branding: { ...d.branding, logo_url: e.target.value } }))}
-                    data-testid="input-branding-logo-url"
-                  />
-                </div>
-                <div className="space-y-2">
-                  <Label htmlFor="tagline">Tagline (optional)</Label>
-                  <Textarea
-                    id="tagline"
-                    placeholder="One short sentence about your group"
-                    value={data.branding.tagline}
-                    onChange={e => setData(d => ({ ...d, branding: { ...d.branding, tagline: e.target.value } }))}
-                    rows={2}
-                    data-testid="input-branding-tagline"
-                  />
-                </div>
-              </div>
-            )}
-
-            {step === 4 && (
-              <div className="space-y-4">
-                <RadioGroup
-                  value={data.custom_domain.intent}
-                  onValueChange={v => setData(d => ({ ...d, custom_domain: { ...d.custom_domain, intent: v } }))}
-                >
-                  {[
-                    { value: "will_use", label: "Yes, I'll set up a custom domain" },
-                    { value: "maybe_later", label: "Maybe later" },
-                    { value: "not_needed", label: "No, the default subdomain is fine" },
-                  ].map(opt => (
-                    <Label
-                      key={opt.value}
-                      htmlFor={`domain-${opt.value}`}
-                      className="flex items-center gap-2 rounded-md border p-3 hover-elevate cursor-pointer"
-                    >
-                      <RadioGroupItem id={`domain-${opt.value}`} value={opt.value} data-testid={`radio-domain-${opt.value}`} />
-                      <span>{opt.label}</span>
-                    </Label>
-                  ))}
-                </RadioGroup>
-                {data.custom_domain.intent === "will_use" && (
-                  <div className="space-y-2">
-                    <Label htmlFor="domain-name">Domain you plan to use</Label>
-                    <Input
-                      id="domain-name"
-                      placeholder="members.example.com"
-                      value={data.custom_domain.domain}
-                      onChange={e => setData(d => ({ ...d, custom_domain: { ...d.custom_domain, domain: e.target.value } }))}
-                      data-testid="input-custom-domain"
-                    />
-                    <p className="text-xs text-muted-foreground">
-                      We'll show you the DNS records to set up after you finish the wizard.
-                    </p>
-                  </div>
-                )}
-              </div>
-            )}
-          </CardContent>
-        </Card>
-      </div>
-  );
+  // Steps by position; the domain step is last and may be left out.
+  const stepBody = [
+    <OrganisationStep value={data.persona} onChange={(persona) => { setError(""); setData(d => ({ ...d, persona })); }} />,
+    <PriorityStep access={access} value={data.priorities} onChange={(priorities) => setData(d => ({ ...d, priorities }))} />,
+    <ConnectionsStep integrations={integrations} intent={data.integration_intent} onChange={setIntent} />,
+    <BrandingStep branding={data.branding} name={tenant?.name} onChange={(patch) => setData(d => ({ ...d, branding: { ...d.branding, ...patch } }))} />,
+    <DomainStep value={data.custom_domain} slug={tenant?.slug} onChange={(patch) => setData(d => ({ ...d, custom_domain: { ...d.custom_domain, ...patch } }))} />,
+  ][step];
 
   return (
-    <div className="flex min-h-screen flex-col bg-muted/40 text-foreground" style={BRAND}>
+    <div className="flex min-h-screen flex-col bg-muted/40 text-foreground" style={ICONNECT_BRAND}>
       <header className="border-b bg-background">
         <div className="mx-auto grid w-full max-w-7xl grid-cols-2 items-center gap-3 px-4 py-3 md:grid-cols-3">
           <div className="flex items-center gap-2">
-            <img src="/iconnect-logo.png" alt="" className="h-8 w-8" />
+            <img src={ICONNECT_LOGO} alt="" className="h-8 w-8" />
             <span className="text-xl font-bold">iConnect</span>
           </div>
           <div className="order-last col-span-2 md:order-none md:col-span-1 md:text-center">
@@ -323,23 +169,17 @@ export default function OnboardingWizard() {
 
       <main className="mx-auto w-full max-w-7xl flex-1 space-y-4 px-4 py-6">
         {errorAlert}
-        {step === 1
-          ? <PriorityStep access={access} value={data.priorities} onChange={(priorities) => setData(d => ({ ...d, priorities }))} />
-          : stepBody}
+        {stepBody}
       </main>
 
       {/* Above the empty toast area (z-100), which otherwise swallows clicks on Continue. */}
       <footer className="sticky bottom-0 z-[101] border-t bg-background">
         <div className="mx-auto flex w-full max-w-7xl items-center justify-between gap-3 px-4 py-3">
-          <Button
-            variant="outline"
-            size="lg"
-            onClick={handleBack}
-            disabled={step === 0 || submitting}
-            data-testid="button-wizard-back"
-          >
-            <ArrowLeft className="w-4 h-4 mr-1" /> Back
-          </Button>
+          {step === 0 ? <span /> : (
+            <Button variant="outline" size="lg" onClick={handleBack} disabled={submitting} data-testid="button-wizard-back">
+              <ArrowLeft className="w-4 h-4 mr-1" /> Back
+            </Button>
+          )}
           <div className="flex items-center gap-4">
             {step === 1 && (
               <>

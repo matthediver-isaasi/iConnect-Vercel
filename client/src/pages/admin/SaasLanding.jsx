@@ -1,8 +1,9 @@
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
+import { ICONNECT_BRAND, ICONNECT_LOGO } from "@/lib/iconnectBrand";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
-import { Building2, LogIn, UserPlus, Loader2 } from "lucide-react";
+import { LogIn, UserPlus, Loader2 } from "lucide-react";
 
 export default function SaasLanding() {
   const navigate = useNavigate();
@@ -34,12 +35,10 @@ export default function SaasLanding() {
   }, [navigate]);
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-slate-900 via-slate-800 to-slate-900 flex items-center justify-center p-4">
+    <div className="min-h-screen bg-gradient-to-br from-slate-900 via-slate-800 to-slate-900 flex items-center justify-center p-4" style={ICONNECT_BRAND}>
       <div className="w-full max-w-md">
         <div className="text-center mb-8">
-          <div className="inline-flex items-center justify-center w-16 h-16 bg-primary/10 rounded-2xl mb-4">
-            <Building2 className="h-8 w-8 text-primary" />
-          </div>
+          <img src={ICONNECT_LOGO} alt="iConnect" className="mx-auto mb-4 h-16 w-16" />
           <h1 className="text-3xl font-bold text-white mb-2" data-testid="text-landing-title">
             iConnect Platform
           </h1>

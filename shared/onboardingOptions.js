@@ -1,4 +1,21 @@
 /** What the setup wizard may offer, by the package feature each choice needs. */
+/** Organisation types. They only choose the sample content; nothing is restricted. */
+export const ONBOARDING_PERSONAS = [
+  { code: 'professional_body', label: 'Professional body or institute', text: 'Professional membership and chartered bodies' },
+  { code: 'trade_association', label: 'Trade or industry association', text: 'Industry networks and representative bodies' },
+  { code: 'learned_society', label: 'Learned or specialist society', text: 'Scientific, academic and specialist societies' },
+  { code: 'charity', label: 'Charity or non-profit', text: 'Charities, foundations and voluntary organisations' },
+  { code: 'education', label: 'Education or training provider', text: 'Education and professional development' },
+  { code: 'accreditation_body', label: 'Accreditation or certification body', text: 'Professional standards and qualifications' },
+  { code: 'alumni', label: 'Alumni network', text: 'Former students and alumni communities' },
+  { code: 'club_community', label: 'Club or community group', text: 'Social, sports and faith-based communities' },
+  { code: 'other', label: 'Other organisation', text: 'An organisation not listed above' },
+];
+
+// Codes saved by the earlier wizard.
+const RENAMED_PERSONAS = { gym: 'club_community', faith_community: 'club_community', club_society: 'club_community' };
+export const normalizePersona = (code) => RENAMED_PERSONAS[code] || code;
+
 export const MAX_PRIORITIES = 3;
 
 /**

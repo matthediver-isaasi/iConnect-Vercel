@@ -4,8 +4,9 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription, CardFooter } from "@/components/ui/card";
 import { Label } from "@/components/ui/label";
-import { Loader2, Building2, CheckCircle2, AlertCircle, Mail } from "lucide-react";
+import { Loader2, CheckCircle2, AlertCircle, Mail } from "lucide-react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
+import { ICONNECT_BRAND, ICONNECT_LOGO } from "@/lib/iconnectBrand";
 import LevelCards, { IntervalToggle } from "@/components/packages/LevelCards";
 
 // Self-serve signup is now a two-step email-verification flow:
@@ -123,7 +124,7 @@ export default function TenantSignup() {
 
   if (submitted) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-background p-4">
+      <div className="min-h-screen flex items-center justify-center bg-background p-4" style={ICONNECT_BRAND}>
         <Card className="w-full max-w-md">
           <CardHeader className="text-center">
             <div className="mx-auto w-12 h-12 rounded-full bg-primary/10 flex items-center justify-center">
@@ -145,12 +146,10 @@ export default function TenantSignup() {
   }
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-background p-4">
+    <div className="min-h-screen flex items-center justify-center bg-background p-4" style={ICONNECT_BRAND}>
       <Card className={`w-full ${levels.length ? "max-w-4xl" : "max-w-md"}`}>
         <CardHeader className="text-center">
-          <div className="mx-auto w-12 h-12 rounded-full bg-primary/10 flex items-center justify-center">
-            <Building2 className="w-6 h-6 text-primary" />
-          </div>
+          <img src={ICONNECT_LOGO} alt="iConnect" className="mx-auto h-14 w-14" />
           <CardTitle>Create your workspace</CardTitle>
           <CardDescription>
             {billing

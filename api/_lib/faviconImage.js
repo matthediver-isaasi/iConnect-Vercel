@@ -2,9 +2,10 @@ import https from 'node:https';
 import { lookup } from 'node:dns';
 import sharp from 'sharp';
 import { isPrivateIpAddress } from './styleReference.js';
+import { PLATFORM_ICON_PNG } from './platformIcon.js';
 
 const MAX_BYTES = 2 * 1024 * 1024;
-export const FALLBACK_ICON = Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="192" height="192" viewBox="0 0 32 32"><rect width="32" height="32" rx="6" fill="#243746"/><circle cx="16" cy="9" r="2" fill="white"/><path d="M14 14h4v11h-4z" fill="white"/></svg>');
+export const FALLBACK_ICON = PLATFORM_ICON_PNG;
 
 // Only public uploaded storage objects, never a tenant page, proxy, signed URL,
 // arbitrary web server or local conventional icon (which would recurse).

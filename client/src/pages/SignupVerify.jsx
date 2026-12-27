@@ -1,3 +1,4 @@
+import { ICONNECT_BRAND, ICONNECT_LOGO } from "@/lib/iconnectBrand";
 import { useEffect, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription, CardFooter } from "@/components/ui/card";
@@ -45,9 +46,10 @@ export default function SignupVerify() {
   }, [token, email, level]);
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-background p-4">
+    <div className="min-h-screen flex items-center justify-center bg-background p-4" style={ICONNECT_BRAND}>
       <Card className="w-full max-w-md">
         <CardHeader className="text-center">
+          <img src={ICONNECT_LOGO} alt="iConnect" className="mx-auto mb-2 h-14 w-14" />
           {state === "loading" && (
             <>
               <Loader2 className="mx-auto h-8 w-8 animate-spin text-primary" />
