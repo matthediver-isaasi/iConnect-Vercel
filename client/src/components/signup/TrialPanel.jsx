@@ -3,7 +3,7 @@ import { money } from "@/components/packages/LevelCards";
 
 // Each phrase is shown only if the trial plan, as set in platform admin, includes its feature.
 const BENEFITS = [
-  { icon: Users, title: "Manage your membership", parts: [["membership", "joining, renewals and payments"]] },
+  { icon: Users, title: "Manage your membership", parts: [["membership", "joining, renewals and Direct Debit"]] },
   { icon: LayoutTemplate, title: "Build your online presence", parts: [["website-builder", "websites"], ["news-resources-blogs", "news"], ["news-resources-blogs", "resources"]] },
   { icon: CalendarDays, title: "Deliver great events", parts: [["enhanced-events", "conferences"], ["standard-events", "tickets"], ["check-in-badge-printing", "check-in"]] },
   { icon: MessageCircle, title: "Engage and develop members", parts: [["member-groups", "community"], ["learning-cpd", "learning"], ["learning-cpd", "CPD"]] },
