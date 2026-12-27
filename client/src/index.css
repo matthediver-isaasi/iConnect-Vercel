@@ -785,3 +785,10 @@
   animation: filter-highlight-pulse 1.5s ease-out forwards;
   border-radius: var(--radius);
 }
+
+/* iConnect's own screens use iConnect pink and white, whatever the tenant's colour.
+   Keep in step with ICONNECT_BRAND in lib/iconnectBrand.js. */
+html.iconnect-consent * {
+  --cy-primary: hsl(324 100% 41%) !important;
+  --cy-primary-hover: hsl(324 100% 35%) !important;
+}

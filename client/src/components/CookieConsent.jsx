@@ -7,6 +7,7 @@ import { CONSENT_CATEGORIES } from '../../../shared/cookieConsent.js';
 import { useTenantBranding } from '../contexts/TenantBrandingContext';
 import { consentState } from '../lib/consentState.js';
 import { disableTracking, enableTracking, trackConsentPage, clearTrackingStorage } from '../lib/consentTracking.js';
+import { isPlatformScreen } from '../lib/iconnectBrand.js';
 import { isEmbeddedFormFrame } from '../lib/embeddedFormConsent.js';
 
 export default function CookieConsent() {
@@ -23,6 +24,8 @@ export default function CookieConsent() {
     let disposed = false, runtime, scope, granted = false, tagReady = false;
     let initialRevision, initialTenant, initialActive;
     let observedCookie;
+    const brandBanner = () => document.documentElement.classList.toggle('iconnect-consent', isPlatformScreen(location.hostname, location.pathname));
+    brandBanner();
     const readScopedCookie=()=>{try{return document.cookie.split(';').find(c=>c.trim().startsWith(`cookieyes-consent-${scope}=`)) || '';}catch{return '';}};
     const startedOnAdmin = /^\/(?:admin|platform)/i.test(location.pathname);
     const abort = new AbortController();
@@ -89,6 +92,7 @@ export default function CookieConsent() {
     }
     load();
     const navigation = () => {
+      brandBanner();
       const requested=new URLSearchParams(location.search);
       if (requested.has('tenant') || requested.has('domain')) {
         consentState.deny();disableTracking();location.reload();return;
@@ -126,6 +130,7 @@ export default function CookieConsent() {
     window.addEventListener('storage',storageChanged);
     const refresh=setInterval(storageChanged,60000);
     return () => {
+      document.documentElement.classList.remove('iconnect-consent');
       disposed=true;abort.abort();setReady(false);consentState.deny();
       window.removeEventListener('popstate',navigation);
       window.removeEventListener('focus',storageChanged);
