@@ -1,9 +1,13 @@
 import { supabase } from '../../_lib/database.js';
 import { getSessionTenantUser } from '../../_lib/session.js';
 import { sendEmail } from '../../_lib/emailService.js';
+import { linkPortalMember, listPortalRoles, pickPortalRole } from '../../_lib/teamPortalMember.js';
+import { requestPlatformDomain } from '../../../shared/platformHost.js';
 import crypto from 'crypto';
 
 const TEAM_ROLES = ['owner', 'admin', 'billing', 'viewer'];
+// Billing and Viewer are not restricted enough to be granted; old ones still list.
+const GRANTABLE_ROLES = ['owner', 'admin'];
 const isTeamMembership = m => m.membership_type === 'owner' || TEAM_ROLES.includes(m.role);
 const isUniqueViolation = error => error?.code === '23505';
 
@@ -110,6 +114,7 @@ export default async function handler(req, res) {
         .select(`
           id,
           identity_id,
+          member_id,
           role,
           membership_type,
           status,
@@ -131,7 +136,24 @@ export default async function handler(req, res) {
         return res.status(500).json({ error: 'Failed to fetch team members' });
       }
 
-      const teamMembers = (memberships || []).filter(isTeamMembership).map(m => ({
+      const team = (memberships || []).filter(isTeamMembership);
+      const portalRoles = await listPortalRoles(supabase, tenantId);
+      const memberIds = team.map(m => m.member_id).filter(Boolean);
+      let portalMembers = [];
+      if (memberIds.length) {
+        const found = await supabase.from('member').select('id, role_id')
+          .eq('tenant_id', tenantId).in('id', memberIds);
+        if (found.error) throw found.error;
+        portalMembers = found.data || [];
+      }
+      const portalRoleName = memberId => {
+        const roleId = portalMembers.find(member => member.id === memberId)?.role_id;
+        return portalRoles.find(item => item.id === roleId)?.name || null;
+      };
+
+      const teamMembers = team.map(m => ({
+        has_member_record: !!m.member_id,
+        portal_role: portalRoleName(m.member_id),
         id: m.id,
         identity_id: m.identity_id,
         role: m.role,
@@ -144,18 +166,22 @@ export default async function handler(req, res) {
         is_current_user: m.identity_id === tenantUser._sessionIdentityId
       }));
 
-      return res.json({ members: teamMembers });
+      return res.json({ members: teamMembers, portal_roles: portalRoles });
     }
 
     if (req.method === 'POST') {
-      const { email, first_name, last_name, role = 'admin' } = req.body;
+      const { email, first_name, last_name, role = 'admin', portal_role_id } = req.body;
 
       if (!email) {
         return res.status(400).json({ error: 'Email is required' });
       }
 
-      if (!TEAM_ROLES.includes(role)) {
+      if (!GRANTABLE_ROLES.includes(role)) {
         return res.status(400).json({ error: 'Invalid role' });
+      }
+      const portalRole = pickPortalRole(await listPortalRoles(supabase, tenantId), portal_role_id);
+      if (!portalRole) {
+        return res.status(400).json({ error: 'Choose a portal role from your workspace' });
       }
 
       const normalizedEmail = email.toLowerCase().trim();
@@ -279,6 +305,10 @@ export default async function handler(req, res) {
         membership = inserted;
       }
 
+      const { warning } = await linkPortalMember(supabase, {
+        tenantId, membership, identity, firstName: first_name, lastName: last_name, role: portalRole,
+      });
+
       // Only a successful grant may rotate the shared reset token.
       if (existingIdentity && !identity.password_hash && !identity.google_id && !hasTenantPassword) {
         const { error: updateError } = await supabase.from('tenant_identity')
@@ -304,7 +334,7 @@ export default async function handler(req, res) {
 
       const host = req.headers.host || 'iconn.app';
       const protocol = host.includes('localhost') ? 'http' : 'https';
-      const adminHost = tenantSlug ? `${tenantSlug}.iconn.app` : host;
+      const adminHost = tenantSlug ? `${tenantSlug}.${requestPlatformDomain(req)}` : host;
       const invitationToken = existingIdentity ? (!identity.password_hash && !identity.google_id && !hasTenantPassword ? resetToken : null) : resetToken;
       const setPasswordUrl = `${protocol}://${adminHost}/admin/login?setup=${invitationToken}&email=${encodeURIComponent(normalizedEmail)}`;
 
@@ -312,7 +342,7 @@ export default async function handler(req, res) {
         ? `${tenantUser.first_name} ${tenantUser.last_name}` 
         : tenantUser.email;
 
-      const roleLabel = role === 'owner' ? 'Owner' : role === 'admin' ? 'Admin' : role === 'billing' ? 'Billing Manager' : 'Viewer';
+      const roleLabel = role === 'owner' ? 'Owner' : 'Admin';
 
       try {
         const emailSubject = isNewUser 
@@ -369,6 +399,7 @@ export default async function handler(req, res) {
 
       return res.json({
         success: true,
+        warning,
         member: {
           id: membership.id,
           identity_id: identity.id,
@@ -407,7 +438,7 @@ export default async function handler(req, res) {
 
       const updateData = { updated_at: new Date().toISOString() };
       if (role) {
-        if (!TEAM_ROLES.includes(role)) {
+        if (!GRANTABLE_ROLES.includes(role)) {
           return res.status(400).json({ error: 'Invalid role' });
         }
         updateData.role = role;

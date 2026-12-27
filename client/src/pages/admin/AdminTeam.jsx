@@ -92,6 +92,7 @@ export default function AdminTeam() {
       queryClient.invalidateQueries({ queryKey: ['tenant-team'] });
       setShowAddDialog(false);
       setNewMember({ email: '', first_name: '', last_name: '', role: 'admin' });
+      if (data.warning) toast.warning(data.warning, { duration: 10000 });
       toast.success(data.member?.is_new_user 
         ? 'Team member added. They will receive an email to set their password.'
         : 'Team member added. They can sign in with their existing account.'
@@ -192,6 +193,9 @@ export default function AdminTeam() {
   };
 
   const members = teamData?.members || [];
+  const portalRoles = teamData?.portal_roles || [];
+  const portalRoleId = newMember.portal_role_id
+    || portalRoles.find((role) => role.name === 'Super Admin')?.id || '';
 
   if (isLoading) {
     return (
@@ -262,6 +266,9 @@ export default function AdminTeam() {
                           )}
                         </div>
                         <p className="text-sm text-muted-foreground truncate">{member.email}</p>
+                        <p className="text-xs text-muted-foreground" data-testid={`text-portal-role-${member.id}`}>
+                          {member.has_member_record ? `Portal role: ${member.portal_role || 'none'}` : 'No member record'}
+                        </p>
                         {member.last_login && (
                           <p className="text-xs text-muted-foreground">
                             Last active {formatDistanceToNow(new Date(member.last_login), { addSuffix: true })}
@@ -327,7 +334,7 @@ export default function AdminTeam() {
           <DialogHeader>
             <DialogTitle>Add Team Member</DialogTitle>
             <DialogDescription>
-              Invite someone to help manage this tenant. They will receive an email to set their password if they don't already have an account.
+              Invite someone to help manage this workspace. They will receive an email to set their password if they don't already have an account.
             </DialogDescription>
           </DialogHeader>
           <div className="space-y-4 py-4">
@@ -365,7 +372,7 @@ export default function AdminTeam() {
               </div>
             </div>
             <div className="space-y-2">
-              <Label>Role</Label>
+              <Label>Team role</Label>
               <Select 
                 value={newMember.role} 
                 onValueChange={(value) => setNewMember({ ...newMember, role: value })}
@@ -383,23 +390,26 @@ export default function AdminTeam() {
                   <SelectItem value="admin">
                     <div className="flex items-center gap-2">
                       <Shield className="w-4 h-4" />
-                      Admin - Manage settings
-                    </div>
-                  </SelectItem>
-                  <SelectItem value="billing">
-                    <div className="flex items-center gap-2">
-                      <CreditCard className="w-4 h-4" />
-                      Billing - Manage payments
-                    </div>
-                  </SelectItem>
-                  <SelectItem value="viewer">
-                    <div className="flex items-center gap-2">
-                      <Eye className="w-4 h-4" />
-                      Viewer - Read only
+                      Admin - Full access
                     </div>
                   </SelectItem>
                 </SelectContent>
               </Select>
+            </div>
+            <p className="-mt-2 text-xs text-muted-foreground">What they can do in this admin area.</p>
+            <div className="space-y-2">
+              <Label>Portal role</Label>
+              <Select value={portalRoleId} onValueChange={(value) => setNewMember({ ...newMember, portal_role_id: value })}>
+                <SelectTrigger data-testid="select-portal-role">
+                  <SelectValue placeholder="Choose a role" />
+                </SelectTrigger>
+                <SelectContent>
+                  {portalRoles.map((role) => <SelectItem key={role.id} value={role.id}>{role.name}</SelectItem>)}
+                </SelectContent>
+              </Select>
+              <p className="text-xs text-muted-foreground">
+                What they can do in the member portal. Someone already in your members keeps their current role.
+              </p>
             </div>
           </div>
           <DialogFooter>
@@ -448,19 +458,7 @@ export default function AdminTeam() {
                 <SelectItem value="admin">
                   <div className="flex items-center gap-2">
                     <Shield className="w-4 h-4" />
-                    Admin - Manage settings
-                  </div>
-                </SelectItem>
-                <SelectItem value="billing">
-                  <div className="flex items-center gap-2">
-                    <CreditCard className="w-4 h-4" />
-                    Billing - Manage payments
-                  </div>
-                </SelectItem>
-                <SelectItem value="viewer">
-                  <div className="flex items-center gap-2">
-                    <Eye className="w-4 h-4" />
-                    Viewer - Read only
+                    Admin - Full access
                   </div>
                 </SelectItem>
               </SelectContent>
@@ -480,6 +478,7 @@ export default function AdminTeam() {
             <AlertDialogTitle>Remove Team Member</AlertDialogTitle>
             <AlertDialogDescription>
               Are you sure you want to remove {selectedMember?.email} from the team? They will no longer have access to this admin portal.
+              {selectedMember?.has_member_record && ` They keep their member record and portal role (${selectedMember.portal_role || 'none'}). Change that in Members if they should not have it.`}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>

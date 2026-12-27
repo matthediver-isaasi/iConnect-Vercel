@@ -35,7 +35,7 @@ const existing = {
 };
 const added = {
   id: 'team-2', identity_id: 'identity-2', email: 'member@example.test',
-  first_name: 'Portal', last_name: 'Member', role: 'viewer', status: 'active', is_new_user: false,
+  first_name: 'Portal', last_name: 'Member', role: 'admin', status: 'active', is_new_user: false,
 };
 const settle = () => act(async () => { await new Promise(resolve => setTimeout(resolve, 25)); });
 const byId = id => document.querySelector(`[data-testid="${id}"]`);
@@ -85,7 +85,7 @@ async function mounted(respond, exercise) {
   }
 }
 
-test('inviting an existing portal member sends the chosen role and refreshes the team list without changing others', async () => {
+test('inviting an existing portal member sends the team role and refreshes the team list without changing others', async () => {
   let members = [existing];
   await mounted(async (_url, options) => {
     if (options.method === 'POST') {
@@ -97,26 +97,16 @@ test('inviting an existing portal member sends the chosen role and refreshes the
     assert.ok(byId('team-member-team-1'));
     await click(byId('button-add-member'));
     await input(byId('input-email'), 'member@example.test');
-    // Select the least-privileged role: a promoted portal member should get
-    // exactly the access explicitly chosen by the inviter.
-    const role = byId('select-role');
-    await act(async () => role.dispatchEvent(new dom.window.KeyboardEvent('keydown', {
-      bubbles: true, key: 'Enter',
-    })));
-    await settle();
-    const viewer = document.querySelector('[role="option"][data-value="viewer"]')
-      || [...document.querySelectorAll('[role="option"]')].find(el => el.textContent.includes('Viewer'));
-    await click(viewer);
     await click(byId('button-confirm-add'));
     await settle();
     const post = calls.find(call => call.options.method === 'POST');
     assert.ok(post);
     assert.equal(post.options.credentials, 'include');
     assert.deepEqual(JSON.parse(post.options.body), {
-      email: 'member@example.test', first_name: '', last_name: '', role: 'viewer',
+      email: 'member@example.test', first_name: '', last_name: '', role: 'admin',
     });
     assert.equal(calls.filter(call => !call.options.method).length, 2, 'success invalidates and refetches team list');
-    assert.match(byId('team-member-team-2').textContent, /Portal Member.*member@example\.test.*Viewer/);
+    assert.match(byId('team-member-team-2').textContent, /Portal Member.*member@example\.test.*Admin/);
     assert.match(byId('team-member-team-1').textContent, /Team Owner.*owner@example\.test.*Owner/);
     assert.equal(document.querySelector('[role="dialog"]'), null);
     assert.match(document.body.textContent, /They can sign in with their existing account/);
@@ -136,7 +126,7 @@ test('already-added response shows the server error, keeps the form open, and do
     assert.equal(byId('input-email').value, 'member@example.test');
     assert.equal(calls.filter(call => !call.options.method).length, 1, 'error does not refetch or modify team');
     assert.equal(calls.filter(call => call.options.method === 'POST').length, 1);
-    assert.match(byId('team-member-team-2').textContent, /Viewer/);
+    assert.match(byId('team-member-team-2').textContent, /Admin/);
     assert.match(byId('team-member-team-1').textContent, /Owner/);
   });
 });

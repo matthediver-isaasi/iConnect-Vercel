@@ -2,6 +2,7 @@ import crypto from 'crypto';
 import { supabase } from '../../../../_lib/database.js';
 import { getSessionTenantUser } from '../../../../_lib/session.js';
 import { sendEmail } from '../../../../_lib/emailService.js';
+import { requestPlatformDomain } from '../../../../../shared/platformHost.js';
 
 export default async function handler(req, res) {
   res.setHeader('Access-Control-Allow-Credentials', 'true');
@@ -122,7 +123,7 @@ export default async function handler(req, res) {
     const tenantName = tenant?.name || 'the admin portal';
     const host = req.headers.host || 'iconn.app';
     const protocol = host.includes('localhost') ? 'http' : 'https';
-    const adminHost = tenant?.slug ? `${tenant.slug}.iconn.app` : host;
+    const adminHost = tenant?.slug ? `${tenant.slug}.${requestPlatformDomain(req)}` : host;
     const setPasswordUrl = `${protocol}://${adminHost}/admin/login?setup=${resetToken}&email=${encodeURIComponent(identity.email)}`;
 
     const inviterName = tenantUser.first_name && tenantUser.last_name 

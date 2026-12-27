@@ -2,6 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { resolveMemberForTenantLogin } from '../_lib/memberLoginResolver.js';
+import { linkPortalMember, listPortalRoles, pickPortalRole } from '../_lib/teamPortalMember.js';
+import { requestPlatformDomain } from '../../shared/platformHost.js';
 import { boundedSessionLookup, sessionUnavailable, SessionUnavailableError } from '../_lib/sessionAvailability.js';
 
 const sessionDependencies = `
@@ -19,19 +21,24 @@ function sessionFunction(...parameters) {
 const source = fs.readFileSync(new URL('../_routes/tenant/team.js', import.meta.url), 'utf8')
   .replace(/^import .*;\n/gm, '')
   .replace('export default async function handler', 'async function handler');
-const makeHandler = new Function('supabase', 'getSessionTenantUser', 'sendEmail', 'crypto',
-  `${source}; return handler;`);
+const handlerFactory = new Function('supabase', 'getSessionTenantUser', 'sendEmail', 'crypto',
+  'linkPortalMember', 'listPortalRoles', 'pickPortalRole', 'requestPlatformDomain', `${source}; return handler;`);
+const makeHandler = (...args) => handlerFactory(...args, linkPortalMember, listPortalRoles, pickPortalRole, requestPlatformDomain);
 const resendSource = fs.readFileSync(new URL('../_routes/tenant/team/[id]/resend-invite.js', import.meta.url), 'utf8')
   .replace(/^import .*;\n/gm, '').replace('export default async function handler', 'async function handler');
-const makeResendHandler = new Function('supabase', 'getSessionTenantUser', 'sendEmail', 'crypto',
-  `${resendSource}; return handler;`);
+const resendFactory = new Function('supabase', 'getSessionTenantUser', 'sendEmail', 'crypto',
+  'requestPlatformDomain', `${resendSource}; return handler;`);
+const makeResendHandler = (...args) => resendFactory(...args, requestPlatformDomain);
 
-function database({ identities = [], memberships = [], credentials = [], members = [], tenantUsers = [], fail = {}, beforePromotion, beforeInsert } = {}) {
+const portalRoles = [{ id: 'super', name: 'Super Admin', tenant_id: 't1' }, { id: 'basic', name: 'Member', tenant_id: 't1' },
+  { id: 'foreign', name: 'Super Admin', tenant_id: 't2' }];
+function database({ identities = [], memberships = [], credentials = [], members = [], tenantUsers = [], organizations = [{ id: 'org1', tenant_id: 't1', is_primary: true }], fail = {}, beforePromotion, beforeInsert } = {}) {
   const writes = [];
   const tables = {
     tenant_identity: identities, tenant_membership: memberships,
     tenant_membership_credentials: credentials, member: members, tenant_user: tenantUsers,
     tenant: [{ id: 't1', name: 'Tenant', slug: 'tenant' }],
+    role: portalRoles.map(role => ({ ...role })), organization: organizations,
   };
   let sequence = 0;
   function from(table) {
@@ -114,7 +121,8 @@ async function request(db, method, body = {}, requesterRole = 'owner') {
 }
 
 test('existing portal member is promoted in place, keeps portal link and credentials, appears in team list', async () => {
-  const db = database({ identities: [{ ...portalIdentity }], memberships: [{ ...portalMembership }, { id: 'other', identity_id: 'i1', tenant_id: 't2', role: 'member', membership_type: 'member' }] });
+  const db = database({ identities: [{ ...portalIdentity }], members: [{ id: 'portal1', tenant_id: 't1', email: portalIdentity.email, identity_id: 'i1', role_id: 'basic', login_enabled: true, status: 'active' }],
+    memberships: [{ ...portalMembership }, { id: 'other', identity_id: 'i1', tenant_id: 't2', role: 'member', membership_type: 'member' }] });
   const result = await request(db, 'POST', { email: ' MEMBER@example.com ', role: 'admin' });
   assert.equal(result.code, 200);
   assert.equal(result.body.member.id, 'm1');
@@ -133,7 +141,7 @@ test('existing portal member is promoted in place, keeps portal link and credent
 test('duplicate team role including legacy member-type admin has no writes or mail', async () => {
   for (const role of ['admin', 'owner']) {
     const db = database({ identities: [{ ...portalIdentity }], memberships: [{ ...portalMembership, role }] });
-    const result = await request(db, 'POST', { email: portalIdentity.email, role: 'viewer' });
+    const result = await request(db, 'POST', { email: portalIdentity.email, role: 'admin' });
     assert.equal(result.code, 400);
     assert.match(result.body.error, /already a team member/);
     assert.equal(db.writes.length, 0);
@@ -144,7 +152,7 @@ test('duplicate team role including legacy member-type admin has no writes or ma
 test('promotion CAS does not overwrite concurrent role change', async () => {
   const db = database({ identities: [{ ...portalIdentity }], memberships: [{ ...portalMembership }],
     beforePromotion: tables => { tables.tenant_membership[0].role = 'owner'; } });
-  const result = await request(db, 'POST', { email: portalIdentity.email, role: 'viewer' });
+  const result = await request(db, 'POST', { email: portalIdentity.email, role: 'admin' });
   assert.equal(result.code, 409);
   assert.equal(db.tables.tenant_membership[0].role, 'owner');
   assert.equal(result.emails.length, 0);
@@ -156,13 +164,13 @@ test('concurrent valid invitations grant once and send exactly one email', async
     const db = database({ identities: [{ ...portalIdentity }], memberships });
     const results = await Promise.all([
       request(db, 'POST', { email: portalIdentity.email, role: 'admin' }),
-      request(db, 'POST', { email: portalIdentity.email, role: 'viewer' }),
+      request(db, 'POST', { email: portalIdentity.email, role: 'admin' }),
     ]);
     assert.deepEqual(results.map(r => r.code).sort(), [200, existingPortal ? 409 : 400]);
     assert.equal(results.reduce((total, r) => total + r.emails.length, 0), 1);
     assert.equal(db.tables.tenant_membership.filter(m => m.tenant_id === 't1').length, 1);
     assert.equal(db.tables.tenant_membership[0].role, 'admin');
-    assert.equal(db.writes.filter(w => w.table === 'tenant_membership' && w.operation !== 'read' && w.count !== 0).length, 1);
+    assert.equal(db.writes.filter(w => w.table === 'tenant_membership' && w.operation !== 'read' && w.count !== 0 && Object.keys(w.values).join() !== 'member_id').length, 1);
   }
 });
 
@@ -203,7 +211,7 @@ test('membership insert race returns duplicate without role overwrite or invitat
     assert.equal(table, 'tenant_membership');
     tables.tenant_membership.push({ ...portalMembership, role: 'owner', membership_type: 'owner' });
   } });
-  const result = await request(db, 'POST', { email: portalIdentity.email, role: 'viewer' });
+  const result = await request(db, 'POST', { email: portalIdentity.email, role: 'admin' });
   assert.equal(result.code, 400);
   assert.equal(db.tables.tenant_membership[0].role, 'owner');
   assert.equal(result.emails.length, 0);
@@ -497,4 +505,49 @@ test('admin login accepts promoted roles with tenant-specific or shared hash, pr
       assert.equal((await getTenantUser({ headers: {} })).role, role);
     }
   }
+});
+test('a new team member gets a member record in the primary organisation with the chosen portal role', async () => {
+  for (const [portal_role_id, expected] of [[undefined, 'super'], ['basic', 'basic']]) {
+    const db = database();
+    const result = await request(db, 'POST', { email: 'New@Example.com', first_name: 'New', role: 'admin', portal_role_id });
+    assert.equal(result.code, 200);
+    assert.equal(result.body.warning, null);
+    const [member] = db.tables.member;
+    assert.deepEqual(
+      [member.email, member.organization_id, member.role_id, member.tenant_id, member.login_enabled],
+      ['new@example.com', 'org1', expected, 't1', true]);
+    assert.equal(db.tables.tenant_membership[0].member_id, member.id);
+    const list = await request(db, 'GET');
+    assert.equal(list.body.members[0].portal_role, expected === 'super' ? 'Super Admin' : 'Member');
+  }
+});
+
+test('an existing member record is linked by email and keeps its role', async () => {
+  const db = database({ members: [{ id: 'imported', tenant_id: 't1', email: 'Contact@Example.com', role_id: 'basic', login_enabled: false, status: 'active' }] });
+  const result = await request(db, 'POST', { email: 'contact@example.com', role: 'owner' });
+  assert.equal(result.code, 200);
+  assert.equal(db.tables.member.length, 1);
+  assert.equal(db.tables.member[0].role_id, 'basic');
+  assert.equal(db.tables.member[0].login_enabled, false);
+  assert.equal(db.tables.tenant_membership[0].member_id, 'imported');
+  assert.match(result.body.warning, /switched off/);
+});
+
+test('billing, viewer and another workspace\'s portal role are refused before any write', async () => {
+  for (const body of [{ role: 'billing' }, { role: 'viewer' }, { role: 'admin', portal_role_id: 'foreign' }]) {
+    const db = database();
+    const result = await request(db, 'POST', { email: 'new@example.com', ...body });
+    assert.equal(result.code, 400);
+    assert.equal(db.writes.length, 0);
+  }
+});
+
+test('the invitation link stays on the environment it was sent from', async () => {
+  const db = database();
+  const emails = [];
+  const handler = makeHandler(db.sb, async () => ({ role: 'owner', _sessionTenantId: 't1' }), async mail => { emails.push(mail); }, { randomUUID: () => 'token' });
+  const res = { setHeader() {}, status() { return this; }, json() { return this; } };
+  await handler({ method: 'POST', body: { email: 'new@example.com' }, headers: { host: 'tenant.dev.iconn.app' } }, res);
+  assert.match(emails[0].html, /https:\/\/tenant\.dev\.iconn\.app\/admin\/login/);
+  assert.doesNotMatch(emails[0].html, /tenant\.iconn\.app/);
 });
