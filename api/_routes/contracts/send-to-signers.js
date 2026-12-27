@@ -58,7 +58,7 @@ export default async function handler(req, res) {
         continue;
       }
 
-      const signUrl = `${appUrl}/form/${form.slug}?signer_email=${encodeURIComponent(signer.email)}&signer_name=${encodeURIComponent(signer.name || '')}`;
+      const signUrl = `${appUrl}/FormView?slug=${encodeURIComponent(form.slug)}&signer_email=${encodeURIComponent(signer.email)}&signer_name=${encodeURIComponent(signer.name || '')}`;
 
       const emailSubject = `Contract Ready for Signature: ${form.name}`;
       const emailBody = `
