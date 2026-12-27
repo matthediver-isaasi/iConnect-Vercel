@@ -2,7 +2,7 @@
 name: Contract signature evidence and notification policy
 description: Why contract status/signer flags cannot prove "unsigned", and the owner's backlog decision for reminders and timeout notices.
 ---
-`contract_instance.status` and `signers[].signed` are not proof a contract is unsigned: many fully signed contracts still read `out_for_signing` (the signing endpoint writes a column the table lacks, so the update fails). Also count linked `form_submission` rows.
+`contract_instance.status` and `signers[].signed` can still understate signing: for a long time the signing endpoint wrote a column the table lacks, so nothing was recorded. Fixed in source and existing rows corrected (Dec 2026, owner-approved), but anything signed before the fix is released stays stale. Also count linked `form_submission` rows. The only signed status the screens read is `received`; reference forms have no signature field.
 
 **Why:** trusting status alone would have told hundreds of applicants their referee never replied after they had.
 
