@@ -1,4 +1,7 @@
 import { useState, useEffect, useRef } from "react";
+import { flushSync } from "react-dom";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import AdminPageShell from "@/components/admin/AdminPageShell";
 import { DEFAULT_PLATFORM_TEXT_COLOR, platformBrandingTextColor } from "@/lib/platformBrandingContrast";
 import { useNavigate, Link } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -49,6 +52,7 @@ export default function AdminBranding() {
   const { options: installedFontOptions } = useInstalledFonts();
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [tab, setTab] = useState('brand');
   const [uploadingLogo, setUploadingLogo] = useState(false);
   const [uploadingHeaderLogo, setUploadingHeaderLogo] = useState(false);
   const [uploadingSocialImage, setUploadingSocialImage] = useState(false);
@@ -1198,52 +1202,48 @@ export default function AdminBranding() {
     }));
   };
 
-  if (loading) {
-    return (
-      <div className="min-h-full bg-slate-900 flex items-center justify-center">
-        <Loader2 className="h-8 w-8 animate-spin text-purple-500" />
-      </div>
-    );
-  }
+  // A browser cannot point at an invalid field on a hidden tab, so open that tab first.
+  const showInvalidField = (e) => {
+    const owner = e.target.closest?.('[data-branding-tab]')?.dataset.brandingTab;
+    if (!owner || owner === tab) return;
+    const field = e.target;
+    flushSync(() => setTab(owner));
+    field.reportValidity();
+  };
 
   return (
-    <div className="min-h-full bg-slate-900">
-      <div className="max-w-4xl mx-auto px-4 py-8">
-        <div className="flex items-center justify-between mb-8">
-          <div className="flex items-center gap-4">
-            <div>
-              <h1 className="text-2xl font-bold text-white flex items-center gap-2">
-                <Palette className="w-6 h-6 text-purple-400" />
-                Branding Settings
-              </h1>
-              <p className="text-slate-400 text-sm mt-1">
-                Customize colors, logo, and public page styling
-              </p>
-            </div>
-          </div>
-        </div>
-
-        <form onSubmit={handleSubmit} className="space-y-6">
+    <AdminPageShell title="Branding" intro="Colours, logos and styling for your website and member portal." loading={loading}>
+        <form onSubmit={handleSubmit} onInvalidCapture={showInvalidField} className="space-y-6">
           {(formData.header_config?.topNavHoverColor || formData.header_config?.secondaryBar?.hoverColor) && (
             <style>{`
               ${formData.header_config?.topNavHoverColor ? `.ab-top-preview-link:hover { color: ${formData.header_config.topNavHoverColor} !important; }` : ''}
               ${formData.header_config?.secondaryBar?.hoverColor ? `.ab-sec-preview-link:hover { color: ${formData.header_config.secondaryBar.hoverColor} !important; }` : ''}
             `}</style>
           )}
-          <Card className="bg-slate-800/50 border-slate-700">
+          <Tabs value={tab} onValueChange={setTab} className="space-y-6">
+            <TabsList className="h-auto flex-wrap justify-start">
+              <TabsTrigger value="brand" data-testid="tab-branding-brand">Brand</TabsTrigger>
+              <TabsTrigger value="header" data-testid="tab-branding-header">Header</TabsTrigger>
+              <TabsTrigger value="footer" data-testid="tab-branding-footer">Footer</TabsTrigger>
+              <TabsTrigger value="portal" data-testid="tab-branding-portal">Member portal</TabsTrigger>
+              <TabsTrigger value="sharing" data-testid="tab-branding-sharing">Sharing</TabsTrigger>
+            </TabsList>
+          {/* Brand */}
+          <TabsContent value="brand" forceMount data-branding-tab="brand" className="mt-0 space-y-6 data-[state=inactive]:hidden">
+          <Card>
             <CardHeader>
-              <CardTitle className="text-white flex items-center gap-2">
+              <CardTitle className="flex items-center gap-2">
                 <Palette className="w-5 h-5" />
                 Colors
               </CardTitle>
-              <CardDescription className="text-slate-400">
+              <CardDescription className="text-muted-foreground">
                 Set your brand colors for the public website
               </CardDescription>
             </CardHeader>
             <CardContent className="space-y-4">
               <div className="grid md:grid-cols-2 gap-4">
                 <div className="space-y-2">
-                  <Label htmlFor="primary_color" className="text-slate-200">Primary Color</Label>
+                  <Label htmlFor="primary_color">Primary Color</Label>
                   <div className="flex items-center gap-3">
                     <input
                       type="color"
@@ -1256,13 +1256,13 @@ export default function AdminBranding() {
                     <Input
                       value={formData.primary_color}
                       onChange={(e) => setFormData({ ...formData, primary_color: e.target.value })}
-                      className="bg-slate-900/50 border-slate-600 text-white flex-1"
+                      className="flex-1"
                       placeholder="#5C0085"
                     />
                   </div>
                 </div>
                 <div className="space-y-2">
-                  <Label htmlFor="secondary_color" className="text-slate-200">Secondary Color</Label>
+                  <Label htmlFor="secondary_color">Secondary Color</Label>
                   <div className="flex items-center gap-3">
                     <input
                       type="color"
@@ -1275,13 +1275,13 @@ export default function AdminBranding() {
                     <Input
                       value={formData.secondary_color}
                       onChange={(e) => setFormData({ ...formData, secondary_color: e.target.value })}
-                      className="bg-slate-900/50 border-slate-600 text-white flex-1"
+                      className="flex-1"
                       placeholder="#BA0087"
                     />
                   </div>
                 </div>
                 <div className="space-y-2">
-                  <Label htmlFor="resource_category_title_color" className="text-slate-200">Resource category title colour</Label>
+                  <Label htmlFor="resource_category_title_color">Resource category title colour</Label>
                   <div className="flex items-center gap-3">
                     <input
                       type="color"
@@ -1294,14 +1294,14 @@ export default function AdminBranding() {
                     <Input
                       value={formData.branding_config?.resourceCategoryTitleColor || ''}
                       onChange={(e) => setFormData({ ...formData, branding_config: { ...formData.branding_config, resourceCategoryTitleColor: e.target.value } })}
-                      className="bg-slate-900/50 border-slate-600 text-white flex-1"
+                      className="flex-1"
                       placeholder="#7e22ce"
                     />
                   </div>
-                  <p className="text-xs text-slate-400">Colour of category titles in the Resources sidebar filter. Defaults to purple.</p>
+                  <p className="text-xs text-muted-foreground">Colour of category titles in the Resources sidebar filter. Defaults to purple.</p>
                 </div>
                 <div className="space-y-2">
-                  <Label className="text-slate-200">Search results font</Label>
+                  <Label>Search results font</Label>
                   <Select
                     value={formData.branding_config?.searchResultsFont || 'default'}
                     onValueChange={(v) => setFormData(prev => ({
@@ -1309,7 +1309,7 @@ export default function AdminBranding() {
                       branding_config: { ...prev.branding_config, searchResultsFont: v === 'default' ? '' : v }
                     }))}
                   >
-                    <SelectTrigger className="bg-slate-900/50 border-slate-600 text-white" data-testid="select-search-results-font">
+                    <SelectTrigger data-testid="select-search-results-font">
                       <SelectValue placeholder="Default" />
                     </SelectTrigger>
                     <SelectContent>
@@ -1319,10 +1319,10 @@ export default function AdminBranding() {
                       ))}
                     </SelectContent>
                   </Select>
-                  <p className="text-xs text-slate-400">Font used across the search results page. Defaults to the built-in style.</p>
+                  <p className="text-xs text-muted-foreground">Font used across the search results page. Defaults to the built-in style.</p>
                 </div>
                 <div className="space-y-2">
-                  <Label htmlFor="search_results_type_label_color" className="text-slate-200">Search results type label colour</Label>
+                  <Label htmlFor="search_results_type_label_color">Search results type label colour</Label>
                   <div className="flex items-center gap-3">
                     <input
                       type="color"
@@ -1335,7 +1335,7 @@ export default function AdminBranding() {
                     <Input
                       value={formData.branding_config?.searchResultsTypeLabelColor || ''}
                       onChange={(e) => setFormData({ ...formData, branding_config: { ...formData.branding_config, searchResultsTypeLabelColor: e.target.value } })}
-                      className="bg-slate-900/50 border-slate-600 text-white flex-1"
+                      className="flex-1"
                       placeholder="Default"
                     />
                     <Button
@@ -1347,11 +1347,11 @@ export default function AdminBranding() {
                       Clear
                     </Button>
                   </div>
-                  <p className="text-xs text-slate-400">Single colour applied to every result-type label (Event, Article, News, Resource, Page). Leave blank for the built-in colours.</p>
+                  <p className="text-xs text-muted-foreground">Single colour applied to every result-type label (Event, Article, News, Resource, Page). Leave blank for the built-in colours.</p>
                 </div>
                 <div className="space-y-2">
                   <div className="flex items-center justify-between gap-3">
-                    <Label htmlFor="card_accent_bar_enabled" className="text-slate-200">Card accent bar</Label>
+                    <Label htmlFor="card_accent_bar_enabled">Card accent bar</Label>
                     <Switch
                       id="card_accent_bar_enabled"
                       checked={formData.branding_config?.cardAccentBar?.enabled !== false}
@@ -1399,30 +1399,30 @@ export default function AdminBranding() {
                             }
                           }
                         })}
-                        className="bg-slate-900/50 border-slate-600 text-white flex-1"
+                        className="flex-1"
                         placeholder="#5d0d77"
                         data-testid="input-card-accent-bar-color-hex"
                       />
                     </div>
                   )}
-                  <p className="text-xs text-slate-400">Thin bar shown under the feature image on News, Blog article, and Resource cards. Turn off to hide it. Defaults to purple.</p>
+                  <p className="text-xs text-muted-foreground">Thin bar shown under the feature image on News, Blog article, and Resource cards. Turn off to hide it. Defaults to purple.</p>
                 </div>
               </div>
             </CardContent>
           </Card>
 
-          <Card className="bg-slate-800/50 border-slate-700">
+          <Card>
             <CardHeader>
-              <CardTitle className="text-white flex items-center gap-2">
+              <CardTitle className="flex items-center gap-2">
                 <Image className="w-5 h-5" />
                 Logo
               </CardTitle>
-              <CardDescription className="text-slate-400">
+              <CardDescription className="text-muted-foreground">
                 Upload your organization's logo for the public website footer
               </CardDescription>
             </CardHeader>
             <CardContent className="space-y-4">
-              <div className="border-2 border-dashed border-slate-600 rounded-lg p-4 bg-slate-900/50">
+              <div className="border-2 border-dashed border-border rounded-lg p-4 bg-muted/40">
                 {formData.logo_url ? (
                   <div className="flex items-center gap-4">
                     <div className="bg-slate-700 rounded-lg p-4">
@@ -1438,7 +1438,7 @@ export default function AdminBranding() {
                         variant="outline"
                         size="sm"
                         onClick={() => logoInputRef.current?.click()}
-                        className="border-slate-600 text-slate-300"
+                       
                         data-testid="button-change-logo"
                       >
                         <Upload className="w-4 h-4 mr-2" />
@@ -1458,14 +1458,14 @@ export default function AdminBranding() {
                   </div>
                 ) : (
                   <div className="text-center py-6">
-                    <Image className="w-12 h-12 mx-auto text-slate-500 mb-3" />
-                    <p className="text-slate-400 mb-3">No logo uploaded</p>
+                    <Image className="w-12 h-12 mx-auto text-muted-foreground mb-3" />
+                    <p className="text-muted-foreground mb-3">No logo uploaded</p>
                     <Button
                       type="button"
                       variant="outline"
                       onClick={() => logoInputRef.current?.click()}
                       disabled={uploadingLogo}
-                      className="border-slate-600 text-slate-300"
+                     
                       data-testid="button-upload-logo"
                     >
                       {uploadingLogo ? (
@@ -1488,7 +1488,7 @@ export default function AdminBranding() {
               
               <div className="grid grid-cols-2 gap-4 mt-4">
                 <div className="space-y-2">
-                  <Label htmlFor="footer_logo_height" className="text-slate-200">Max Height (px)</Label>
+                  <Label htmlFor="footer_logo_height">Max Height (px)</Label>
                   <Input
                     id="footer_logo_height"
                     type="number"
@@ -1500,13 +1500,13 @@ export default function AdminBranding() {
                         footerLogoHeight: e.target.value 
                       } 
                     })}
-                    className="bg-slate-900/50 border-slate-600 text-white"
+                   
                     placeholder="96"
                     data-testid="input-footer-logo-height"
                   />
                 </div>
                 <div className="space-y-2">
-                  <Label htmlFor="footer_logo_width" className="text-slate-200">Max Width (px)</Label>
+                  <Label htmlFor="footer_logo_width">Max Width (px)</Label>
                   <Input
                     id="footer_logo_width"
                     type="number"
@@ -1518,18 +1518,18 @@ export default function AdminBranding() {
                         footerLogoWidth: e.target.value 
                       } 
                     })}
-                    className="bg-slate-900/50 border-slate-600 text-white"
+                   
                     placeholder="auto"
                     data-testid="input-footer-logo-width"
                   />
                 </div>
               </div>
-              <p className="text-xs text-slate-500 mt-2">Leave empty for default sizing. The logo will scale proportionally within these constraints.</p>
+              <p className="text-xs text-muted-foreground mt-2">Leave empty for default sizing. The logo will scale proportionally within these constraints.</p>
 
-              <div className="flex items-center justify-between p-4 mt-4 bg-slate-900/50 rounded-lg border border-slate-600">
+              <div className="flex items-center justify-between p-4 mt-4 bg-muted/40 rounded-lg border border-border">
                 <div className="pr-4">
-                  <Label className="text-white font-medium">Render logo in white</Label>
-                  <p className="text-xs text-slate-400 mt-1">
+                  <Label className="font-medium">Render logo in white</Label>
+                  <p className="text-xs text-muted-foreground mt-1">
                     Forces the footer logo to display as a solid white silhouette. Useful for dark single-color logos that need to be visible on a dark footer background. Leave off to display the logo in its original colors.
                   </p>
                 </div>
@@ -1548,18 +1548,179 @@ export default function AdminBranding() {
             </CardContent>
           </Card>
 
-          <Card className="bg-slate-800/50 border-slate-700">
+          {/* Social Icon Colors Card */}
+          <Card>
             <CardHeader>
-              <CardTitle className="text-white flex items-center gap-2">
+              <CardTitle className="flex items-center gap-2">
+                <Palette className="w-5 h-5 text-primary" />
+                Social Icon Colors
+              </CardTitle>
+              <CardDescription className="text-muted-foreground">
+                Set the colors for social media icons in the header and footer
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-6">
+              <div className="grid md:grid-cols-2 gap-6">
+                <div className="space-y-2">
+                  <Label>Header Social Icons</Label>
+                  <div className="flex gap-2">
+                    <Input
+                      type="color"
+                      value={formData.branding_config?.headerSocialIconColor || '#5C0085'}
+                      onChange={(e) => setFormData(prev => ({
+                        ...prev,
+                        branding_config: { ...prev.branding_config, headerSocialIconColor: e.target.value }
+                      }))}
+                      className="w-16 h-10 p-1 cursor-pointer"
+                      data-testid="input-header-social-color"
+                    />
+                    <Input
+                      type="text"
+                      value={formData.branding_config?.headerSocialIconColor || '#5C0085'}
+                      onChange={(e) => setFormData(prev => ({
+                        ...prev,
+                        branding_config: { ...prev.branding_config, headerSocialIconColor: e.target.value }
+                      }))}
+                      className="flex-1 font-mono"
+                      placeholder="#FFFFFF"
+                      data-testid="input-header-social-color-text"
+                    />
+                  </div>
+                  <p className="text-xs text-muted-foreground">Color for social icons in the top navigation bar</p>
+                </div>
+                <div className="space-y-2">
+                  <Label>Footer Social Icons</Label>
+                  <div className="flex gap-2">
+                    <Input
+                      type="color"
+                      value={formData.branding_config?.footerSocialIconColor || '#FFFFFF'}
+                      onChange={(e) => setFormData(prev => ({
+                        ...prev,
+                        branding_config: { ...prev.branding_config, footerSocialIconColor: e.target.value }
+                      }))}
+                      className="w-16 h-10 p-1 cursor-pointer"
+                      data-testid="input-footer-social-color"
+                    />
+                    <Input
+                      type="text"
+                      value={formData.branding_config?.footerSocialIconColor || '#FFFFFF'}
+                      onChange={(e) => setFormData(prev => ({
+                        ...prev,
+                        branding_config: { ...prev.branding_config, footerSocialIconColor: e.target.value }
+                      }))}
+                      className="flex-1 font-mono"
+                      placeholder="#FFFFFF"
+                      data-testid="input-footer-social-color-text"
+                    />
+                  </div>
+                  <p className="text-xs text-muted-foreground">Color for social icons in the footer</p>
+                </div>
+              </div>
+
+              <div className="space-y-3 pt-2 border-t border-border">
+                <div>
+                  <Label>Custom Icon SVGs</Label>
+                  <p className="text-xs text-muted-foreground mt-1">
+                    Upload your own SVG glyph for any platform. It is recoloured to the header/footer colours above and appears wherever that platform's icon shows today. Leave empty to use the built-in icon.
+                  </p>
+                  <p className="text-xs text-warning mt-1" data-testid="text-social-svg-transparent-hint">
+                    Custom icons must be SVGs with a transparent background. An SVG with a filled or solid background will display as a coloured square, not the icon shape.
+                  </p>
+                </div>
+                <div className="space-y-2">
+                  {SOCIAL_ICON_PLATFORMS.map((platform) => {
+                    const customSvg = formData.branding_config?.socialIconCustomSvgs?.[platform.key];
+                    const isUploading = uploadingSocialSvg === platform.key;
+                    return (
+                      <div
+                        key={platform.key}
+                        className="flex items-center gap-3 flex-wrap p-3 bg-muted/40 rounded-md border border-border"
+                        data-testid={`row-social-svg-${platform.key}`}
+                      >
+                        <div
+                          className="w-9 h-9 rounded flex items-center justify-center shrink-0"
+                          style={{ backgroundColor: (customSvg && resolvedSocialSvgs[platform.key]) ? 'transparent' : (formData.branding_config?.headerSocialIconColor || '#5C0085') }}
+                        >
+                          {customSvg && resolvedSocialSvgs[platform.key] ? (
+                            <div
+                              className="w-5 h-5"
+                              style={{
+                                backgroundColor: formData.branding_config?.headerSocialIconColor || '#5C0085',
+                                WebkitMaskImage: `url("${resolvedSocialSvgs[platform.key]}")`,
+                                maskImage: `url("${resolvedSocialSvgs[platform.key]}")`,
+                                WebkitMaskRepeat: 'no-repeat',
+                                maskRepeat: 'no-repeat',
+                                WebkitMaskPosition: 'center',
+                                maskPosition: 'center',
+                                WebkitMaskSize: 'contain',
+                                maskSize: 'contain'
+                              }}
+                              data-testid={`preview-social-svg-${platform.key}`}
+                            />
+                          ) : (
+                            <Image className="w-4 h-4 text-white/70" />
+                          )}
+                        </div>
+                        <span className="text-sm text-foreground flex-1 min-w-[5rem]">{platform.name}</span>
+                        <input
+                          type="file"
+                          accept=".svg,image/svg+xml"
+                          ref={(el) => { socialSvgInputRefs.current[platform.key] = el; }}
+                          onChange={(e) => handleSocialSvgUpload(platform.key, e)}
+                          className="hidden"
+                          data-testid={`input-social-svg-${platform.key}`}
+                        />
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          onClick={() => socialSvgInputRefs.current[platform.key]?.click()}
+                          disabled={isUploading}
+                         
+                          data-testid={`button-upload-social-svg-${platform.key}`}
+                        >
+                          {isUploading ? (
+                            <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+                          ) : (
+                            <Upload className="w-4 h-4 mr-2" />
+                          )}
+                          {customSvg ? 'Replace' : 'Upload SVG'}
+                        </Button>
+                        {customSvg && (
+                          <Button
+                            type="button"
+                            variant="destructive"
+                            size="sm"
+                            onClick={() => handleRemoveSocialSvg(platform.key)}
+                            disabled={isUploading}
+                            data-testid={`button-remove-social-svg-${platform.key}`}
+                          >
+                            <Trash2 className="w-4 h-4 mr-2" />
+                            Remove
+                          </Button>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            </CardContent>
+          </Card>
+          </TabsContent>
+          {/* Header */}
+          <TabsContent value="header" forceMount data-branding-tab="header" className="mt-0 space-y-6 data-[state=inactive]:hidden">
+          <Card>
+            <CardHeader>
+              <CardTitle className="flex items-center gap-2">
                 <Image className="w-5 h-5" />
                 Header Logo
               </CardTitle>
-              <CardDescription className="text-slate-400">
+              <CardDescription className="text-muted-foreground">
                 Upload a separate logo for the navigation header (typically lighter for dark backgrounds)
               </CardDescription>
             </CardHeader>
             <CardContent className="space-y-4">
-              <div className="border-2 border-dashed border-slate-600 rounded-lg p-4 bg-slate-900/50">
+              <div className="border-2 border-dashed border-border rounded-lg p-4 bg-muted/40">
                 {formData.header_logo_url ? (
                   <div className="flex items-center gap-4">
                     <div className="bg-slate-700 rounded-lg p-4">
@@ -1575,7 +1736,7 @@ export default function AdminBranding() {
                         variant="outline"
                         size="sm"
                         onClick={() => headerLogoInputRef.current?.click()}
-                        className="border-slate-600 text-slate-300"
+                       
                         data-testid="button-change-header-logo"
                       >
                         <Upload className="w-4 h-4 mr-2" />
@@ -1595,14 +1756,14 @@ export default function AdminBranding() {
                   </div>
                 ) : (
                   <div className="text-center py-6">
-                    <Image className="w-12 h-12 mx-auto text-slate-500 mb-3" />
-                    <p className="text-slate-400 mb-3">No header logo uploaded</p>
+                    <Image className="w-12 h-12 mx-auto text-muted-foreground mb-3" />
+                    <p className="text-muted-foreground mb-3">No header logo uploaded</p>
                     <Button
                       type="button"
                       variant="outline"
                       onClick={() => headerLogoInputRef.current?.click()}
                       disabled={uploadingHeaderLogo}
-                      className="border-slate-600 text-slate-300"
+                     
                       data-testid="button-upload-header-logo"
                     >
                       {uploadingHeaderLogo ? (
@@ -1625,7 +1786,7 @@ export default function AdminBranding() {
               
               <div className="grid grid-cols-2 gap-4 mt-4">
                 <div className="space-y-2">
-                  <Label htmlFor="header_logo_height" className="text-slate-200">Max Height (px)</Label>
+                  <Label htmlFor="header_logo_height">Max Height (px)</Label>
                   <Input
                     id="header_logo_height"
                     type="number"
@@ -1637,13 +1798,13 @@ export default function AdminBranding() {
                         logoHeight: e.target.value 
                       } 
                     })}
-                    className="bg-slate-900/50 border-slate-600 text-white"
+                   
                     placeholder="158"
                     data-testid="input-header-logo-height"
                   />
                 </div>
                 <div className="space-y-2">
-                  <Label htmlFor="header_logo_width" className="text-slate-200">Max Width (px)</Label>
+                  <Label htmlFor="header_logo_width">Max Width (px)</Label>
                   <Input
                     id="header_logo_width"
                     type="number"
@@ -1655,19 +1816,19 @@ export default function AdminBranding() {
                         logoWidth: e.target.value 
                       } 
                     })}
-                    className="bg-slate-900/50 border-slate-600 text-white"
+                   
                     placeholder="auto"
                     data-testid="input-header-logo-width"
                   />
                 </div>
               </div>
-              <p className="text-xs text-slate-500 mt-2">Leave empty for default sizing. The logo will scale proportionally within these constraints.</p>
+              <p className="text-xs text-muted-foreground mt-2">Leave empty for default sizing. The logo will scale proportionally within these constraints.</p>
 
-              <div className="border-t border-slate-700 pt-4 mt-4">
+              <div className="border-t border-border pt-4 mt-4">
                 <div className="flex items-center justify-between gap-3">
                   <div className="space-y-0.5">
-                    <Label className="text-slate-200">Shrink logo on scroll</Label>
-                    <p className="text-xs text-slate-500">Smoothly shrinks the logo to a smaller height when the public site is scrolled down</p>
+                    <Label>Shrink logo on scroll</Label>
+                    <p className="text-xs text-muted-foreground">Smoothly shrinks the logo to a smaller height when the public site is scrolled down</p>
                   </div>
                   <Switch
                     checked={!!formData.header_config?.logoShrinkOnScroll}
@@ -1683,7 +1844,7 @@ export default function AdminBranding() {
                 </div>
                 {formData.header_config?.logoShrinkOnScroll && (
                   <div className="space-y-2 mt-4">
-                    <Label htmlFor="header_logo_scrolled_height" className="text-slate-200">Scrolled Logo Height (px)</Label>
+                    <Label htmlFor="header_logo_scrolled_height">Scrolled Logo Height (px)</Label>
                     <Input
                       id="header_logo_scrolled_height"
                       type="number"
@@ -1695,21 +1856,21 @@ export default function AdminBranding() {
                           logoScrolledHeight: e.target.value
                         }
                       })}
-                      className="bg-slate-900/50 border-slate-600 text-white"
+                     
                       placeholder="80"
                       data-testid="input-header-logo-scrolled-height"
                     />
-                    <p className="text-xs text-slate-500">The logo height once the page is scrolled down. Should be smaller than the max height above.</p>
+                    <p className="text-xs text-muted-foreground">The logo height once the page is scrolled down. Should be smaller than the max height above.</p>
                   </div>
                 )}
               </div>
 
-              <div className="border-t border-slate-700 pt-4 mt-4">
-                <h4 className="text-white font-medium mb-4">Logo Container Styling</h4>
+              <div className="border-t border-border pt-4 mt-4">
+                <h4 className="font-medium mb-4">Logo Container Styling</h4>
                 
                 <div className="grid grid-cols-2 gap-4">
                   <div className="space-y-2">
-                    <Label htmlFor="header_logo_background" className="text-slate-200">Background Color</Label>
+                    <Label htmlFor="header_logo_background">Background Color</Label>
                     <div className="flex items-center gap-3">
                       <input
                         type="color"
@@ -1735,20 +1896,20 @@ export default function AdminBranding() {
                             logoBackground: e.target.value 
                           } 
                         })}
-                        className="bg-slate-900/50 border-slate-600 text-white flex-1"
+                        className="flex-1"
                         placeholder="transparent"
                         data-testid="input-header-logo-background"
                       />
                     </div>
-                    <p className="text-xs text-slate-500">Leave empty for transparent background</p>
+                    <p className="text-xs text-muted-foreground">Leave empty for transparent background</p>
                   </div>
                 </div>
 
                 <div className="mt-4">
-                  <Label className="text-slate-200 mb-2 block">Padding (px per side)</Label>
+                  <Label className="mb-2 block">Padding (px per side)</Label>
                   <div className="grid grid-cols-2 gap-3">
                     <div className="space-y-1">
-                      <Label htmlFor="header_logo_padding_top" className="text-slate-400 text-xs">Top</Label>
+                      <Label htmlFor="header_logo_padding_top" className="text-muted-foreground text-xs">Top</Label>
                       <Input
                         id="header_logo_padding_top"
                         type="number"
@@ -1760,13 +1921,13 @@ export default function AdminBranding() {
                             logoPaddingTop: e.target.value 
                           } 
                         })}
-                        className="bg-slate-900/50 border-slate-600 text-white"
+                       
                         placeholder="0"
                         data-testid="input-header-logo-padding-top"
                       />
                     </div>
                     <div className="space-y-1">
-                      <Label htmlFor="header_logo_padding_right" className="text-slate-400 text-xs">Right</Label>
+                      <Label htmlFor="header_logo_padding_right" className="text-muted-foreground text-xs">Right</Label>
                       <Input
                         id="header_logo_padding_right"
                         type="number"
@@ -1778,13 +1939,13 @@ export default function AdminBranding() {
                             logoPaddingRight: e.target.value 
                           } 
                         })}
-                        className="bg-slate-900/50 border-slate-600 text-white"
+                       
                         placeholder="0"
                         data-testid="input-header-logo-padding-right"
                       />
                     </div>
                     <div className="space-y-1">
-                      <Label htmlFor="header_logo_padding_bottom" className="text-slate-400 text-xs">Bottom</Label>
+                      <Label htmlFor="header_logo_padding_bottom" className="text-muted-foreground text-xs">Bottom</Label>
                       <Input
                         id="header_logo_padding_bottom"
                         type="number"
@@ -1796,13 +1957,13 @@ export default function AdminBranding() {
                             logoPaddingBottom: e.target.value 
                           } 
                         })}
-                        className="bg-slate-900/50 border-slate-600 text-white"
+                       
                         placeholder="0"
                         data-testid="input-header-logo-padding-bottom"
                       />
                     </div>
                     <div className="space-y-1">
-                      <Label htmlFor="header_logo_padding_left" className="text-slate-400 text-xs">Left</Label>
+                      <Label htmlFor="header_logo_padding_left" className="text-muted-foreground text-xs">Left</Label>
                       <Input
                         id="header_logo_padding_left"
                         type="number"
@@ -1814,7 +1975,7 @@ export default function AdminBranding() {
                             logoPaddingLeft: e.target.value 
                           } 
                         })}
-                        className="bg-slate-900/50 border-slate-600 text-white"
+                       
                         placeholder="0"
                         data-testid="input-header-logo-padding-left"
                       />
@@ -1823,10 +1984,10 @@ export default function AdminBranding() {
                 </div>
 
                 <div className="mt-4">
-                  <Label className="text-slate-200 mb-2 block">Border Radius (px per corner)</Label>
+                  <Label className="mb-2 block">Border Radius (px per corner)</Label>
                   <div className="grid grid-cols-2 gap-3">
                     <div className="space-y-1">
-                      <Label htmlFor="header_logo_border_radius_tl" className="text-slate-400 text-xs">Top Left</Label>
+                      <Label htmlFor="header_logo_border_radius_tl" className="text-muted-foreground text-xs">Top Left</Label>
                       <Input
                         id="header_logo_border_radius_tl"
                         type="number"
@@ -1838,13 +1999,13 @@ export default function AdminBranding() {
                             logoBorderRadiusTopLeft: e.target.value 
                           } 
                         })}
-                        className="bg-slate-900/50 border-slate-600 text-white"
+                       
                         placeholder="0"
                         data-testid="input-header-logo-border-radius-tl"
                       />
                     </div>
                     <div className="space-y-1">
-                      <Label htmlFor="header_logo_border_radius_tr" className="text-slate-400 text-xs">Top Right</Label>
+                      <Label htmlFor="header_logo_border_radius_tr" className="text-muted-foreground text-xs">Top Right</Label>
                       <Input
                         id="header_logo_border_radius_tr"
                         type="number"
@@ -1856,13 +2017,13 @@ export default function AdminBranding() {
                             logoBorderRadiusTopRight: e.target.value 
                           } 
                         })}
-                        className="bg-slate-900/50 border-slate-600 text-white"
+                       
                         placeholder="0"
                         data-testid="input-header-logo-border-radius-tr"
                       />
                     </div>
                     <div className="space-y-1">
-                      <Label htmlFor="header_logo_border_radius_bl" className="text-slate-400 text-xs">Bottom Left</Label>
+                      <Label htmlFor="header_logo_border_radius_bl" className="text-muted-foreground text-xs">Bottom Left</Label>
                       <Input
                         id="header_logo_border_radius_bl"
                         type="number"
@@ -1874,13 +2035,13 @@ export default function AdminBranding() {
                             logoBorderRadiusBottomLeft: e.target.value 
                           } 
                         })}
-                        className="bg-slate-900/50 border-slate-600 text-white"
+                       
                         placeholder="0"
                         data-testid="input-header-logo-border-radius-bl"
                       />
                     </div>
                     <div className="space-y-1">
-                      <Label htmlFor="header_logo_border_radius_br" className="text-slate-400 text-xs">Bottom Right</Label>
+                      <Label htmlFor="header_logo_border_radius_br" className="text-muted-foreground text-xs">Bottom Right</Label>
                       <Input
                         id="header_logo_border_radius_br"
                         type="number"
@@ -1892,7 +2053,7 @@ export default function AdminBranding() {
                             logoBorderRadiusBottomRight: e.target.value 
                           } 
                         })}
-                        className="bg-slate-900/50 border-slate-600 text-white"
+                       
                         placeholder="0"
                         data-testid="input-header-logo-border-radius-br"
                       />
@@ -1902,7 +2063,7 @@ export default function AdminBranding() {
 
                 <div className="grid grid-cols-2 gap-4 mt-4">
                   <div className="space-y-2">
-                    <Label htmlFor="header_logo_shadow" className="text-slate-200">Shadow Effect</Label>
+                    <Label htmlFor="header_logo_shadow">Shadow Effect</Label>
                     <Select
                       value={formData.header_config?.logoShadow || 'none'}
                       onValueChange={(value) => setFormData({ 
@@ -1913,7 +2074,7 @@ export default function AdminBranding() {
                         } 
                       })}
                     >
-                      <SelectTrigger className="bg-slate-900/50 border-slate-600 text-white" data-testid="select-header-logo-shadow">
+                      <SelectTrigger data-testid="select-header-logo-shadow">
                         <SelectValue placeholder="Select shadow" />
                       </SelectTrigger>
                       <SelectContent>
@@ -1927,12 +2088,12 @@ export default function AdminBranding() {
                   </div>
                 </div>
 
-                <div className="border-t border-slate-700 pt-4 mt-4">
-                  <h4 className="text-white font-medium mb-4">Logo Position</h4>
-                  <p className="text-xs text-slate-500 mb-4">Adjust the logo position from the top-left corner. By default the logo sits flush with the top of the page.</p>
+                <div className="border-t border-border pt-4 mt-4">
+                  <h4 className="font-medium mb-4">Logo Position</h4>
+                  <p className="text-xs text-muted-foreground mb-4">Adjust the logo position from the top-left corner. By default the logo sits flush with the top of the page.</p>
                   <div className="grid grid-cols-2 gap-4">
                     <div className="space-y-2">
-                      <Label htmlFor="header_logo_margin_top" className="text-slate-200">Margin Top (px)</Label>
+                      <Label htmlFor="header_logo_margin_top">Margin Top (px)</Label>
                       <Input
                         id="header_logo_margin_top"
                         type="number"
@@ -1944,13 +2105,13 @@ export default function AdminBranding() {
                             logoMarginTop: e.target.value 
                           } 
                         })}
-                        className="bg-slate-900/50 border-slate-600 text-white"
+                       
                         placeholder="0"
                         data-testid="input-header-logo-margin-top"
                       />
                     </div>
                     <div className="space-y-2">
-                      <Label htmlFor="header_logo_margin_left" className="text-slate-200">Margin Left (px)</Label>
+                      <Label htmlFor="header_logo_margin_left">Margin Left (px)</Label>
                       <Input
                         id="header_logo_margin_left"
                         type="number"
@@ -1962,7 +2123,7 @@ export default function AdminBranding() {
                             logoMarginLeft: e.target.value 
                           } 
                         })}
-                        className="bg-slate-900/50 border-slate-600 text-white"
+                       
                         placeholder="0"
                         data-testid="input-header-logo-margin-left"
                       />
@@ -1972,7 +2133,7 @@ export default function AdminBranding() {
 
                 <div className="grid grid-cols-2 gap-4 mt-4">
                   <div className="space-y-2">
-                    <Label htmlFor="header_logo_border_width" className="text-slate-200">Border Width (px)</Label>
+                    <Label htmlFor="header_logo_border_width">Border Width (px)</Label>
                     <Input
                       id="header_logo_border_width"
                       type="number"
@@ -1984,13 +2145,13 @@ export default function AdminBranding() {
                           logoBorderWidth: e.target.value 
                         } 
                       })}
-                      className="bg-slate-900/50 border-slate-600 text-white"
+                     
                       placeholder="0"
                       data-testid="input-header-logo-border-width"
                     />
                   </div>
                   <div className="space-y-2">
-                    <Label htmlFor="header_logo_border_color" className="text-slate-200">Border Color</Label>
+                    <Label htmlFor="header_logo_border_color">Border Color</Label>
                     <div className="flex items-center gap-3">
                       <input
                         type="color"
@@ -2016,7 +2177,7 @@ export default function AdminBranding() {
                             logoBorderColor: e.target.value 
                           } 
                         })}
-                        className="bg-slate-900/50 border-slate-600 text-white flex-1"
+                        className="flex-1"
                         placeholder="#000000"
                         data-testid="input-header-logo-border-color"
                       />
@@ -2025,8 +2186,8 @@ export default function AdminBranding() {
                 </div>
 
                 {(formData.header_config?.logoBackground || formData.header_config?.logoBorderRadiusTopLeft || formData.header_config?.logoBorderRadiusTopRight || formData.header_config?.logoBorderRadiusBottomLeft || formData.header_config?.logoBorderRadiusBottomRight || formData.header_config?.logoBorderWidth || formData.header_config?.logoShadow !== 'none' || formData.header_config?.logoPadding || formData.header_config?.logoPaddingTop || formData.header_config?.logoPaddingRight || formData.header_config?.logoPaddingBottom || formData.header_config?.logoPaddingLeft || formData.header_config?.logoMarginTop || formData.header_config?.logoMarginLeft) && formData.header_logo_url && (
-                  <div className="mt-4 p-4 bg-slate-900/50 rounded-lg">
-                    <Label className="text-slate-200 mb-2 block">Preview</Label>
+                  <div className="mt-4 p-4 bg-muted/40 rounded-lg">
+                    <Label className="mb-2 block">Preview</Label>
                     <div className="flex justify-center">
                       <div
                         style={{
@@ -2067,823 +2228,19 @@ export default function AdminBranding() {
             </CardContent>
           </Card>
 
-          <Card className="bg-slate-800/50 border-slate-700">
+          <Card>
             <CardHeader>
-              <CardTitle className="text-white flex items-center gap-2">
-                <LayoutTemplate className="w-5 h-5" />
-                Portal Sidebar
-              </CardTitle>
-              <CardDescription className="text-slate-400">
-                Brand the left navigation pane of the logged-in member portal: background, text &amp; icon colours, the selected-item treatment, and the portal-wide font. Leave fields blank to keep the current defaults.
-              </CardDescription>
-            </CardHeader>
-            <CardContent className="space-y-6">
-              <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-                {/* ---- Controls ---- */}
-                <div className="space-y-6">
-                  {/* Background type */}
-                  <div className="space-y-2">
-                    <Label className="text-slate-300">Background</Label>
-                    <div className="flex flex-wrap gap-2">
-                      {[
-                        { value: 'solid', label: 'Solid colour' },
-                        { value: 'image', label: 'Image' },
-                        { value: 'gradient', label: 'Gradient' }
-                      ].map((opt) => (
-                        <Button
-                          key={opt.value}
-                          type="button"
-                          variant={portalNavBg.type === opt.value ? 'default' : 'outline'}
-                          size="sm"
-                          className={portalNavBg.type === opt.value ? '' : 'border-slate-600 text-slate-300'}
-                          onClick={() => setPortalNavBg({ type: opt.value })}
-                          data-testid={`button-portalnav-bgtype-${opt.value}`}
-                        >
-                          {opt.label}
-                        </Button>
-                      ))}
-                    </div>
-                  </div>
-
-                  {portalNavBg.type === 'solid' && (
-                    <div className="space-y-2">
-                      <Label className="text-slate-300">Background colour</Label>
-                      <div className="flex items-center gap-3">
-                        <input
-                          type="color"
-                          value={portalNavBg.solidColor || '#1e293b'}
-                          onChange={(e) => setPortalNavBg({ solidColor: e.target.value })}
-                          className="w-12 h-9 rounded cursor-pointer"
-                          data-testid="color-portalnav-solid"
-                        />
-                        <Input
-                          value={portalNavBg.solidColor || ''}
-                          placeholder="Default (theme)"
-                          onChange={(e) => setPortalNavBg({ solidColor: e.target.value })}
-                          className="bg-slate-900 border-slate-700 text-white font-mono"
-                          data-testid="input-portalnav-solid"
-                        />
-                      </div>
-                    </div>
-                  )}
-
-                  {portalNavBg.type === 'image' && (
-                    <div className="space-y-4">
-                      <div className="space-y-2">
-                        <Label className="text-slate-300">Image</Label>
-                        <div className="flex flex-wrap items-center gap-2">
-                          <input
-                            ref={portalNavImageInputRef}
-                            type="file"
-                            accept="image/*"
-                            className="hidden"
-                            onChange={handlePortalNavImageUpload}
-                          />
-                          <Button
-                            type="button"
-                            variant="outline"
-                            size="sm"
-                            className="border-slate-600 text-slate-300"
-                            disabled={uploadingPortalNavImage}
-                            onClick={() => portalNavImageInputRef.current?.click()}
-                            data-testid="button-portalnav-upload"
-                          >
-                            {uploadingPortalNavImage ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : <Upload className="w-4 h-4 mr-2" />}
-                            Upload image
-                          </Button>
-                          {portalNavBg.imageUrl && (
-                            <Button
-                              type="button"
-                              variant="ghost"
-                              size="sm"
-                              className="text-slate-400"
-                              onClick={() => setPortalNavBg({ imageUrl: '' })}
-                              data-testid="button-portalnav-clear-image"
-                            >
-                              <Trash2 className="w-4 h-4 mr-2" />
-                              Remove
-                            </Button>
-                          )}
-                        </div>
-                        <Input
-                          value={portalNavBg.imageUrl || ''}
-                          placeholder="https://… image URL"
-                          onChange={(e) => setPortalNavBg({ imageUrl: e.target.value })}
-                          className="bg-slate-900 border-slate-700 text-white"
-                          data-testid="input-portalnav-image-url"
-                        />
-                      </div>
-
-                      {portalNavBg.imageUrl && (
-                        <div className="space-y-2">
-                          <Label className="text-slate-300">Focal point</Label>
-                          <FocalPointPicker
-                            imageUrl={portalNavBg.imageUrl}
-                            focalPoint={portalNavBg.focalPoint || { x: 50, y: 50 }}
-                            onChange={(fp) => setPortalNavBg({ focalPoint: fp })}
-                          />
-                        </div>
-                      )}
-
-                      <div className="space-y-2">
-                        <Label className="text-slate-300">Overlay</Label>
-                        <div className="flex flex-wrap gap-2">
-                          {[
-                            { value: 'solid', label: 'Wash' },
-                            { value: 'gradient', label: 'Gradient' }
-                          ].map((opt) => (
-                            <Button
-                              key={opt.value}
-                              type="button"
-                              variant={(portalNavBg.overlayStyle || 'solid') === opt.value ? 'default' : 'outline'}
-                              size="sm"
-                              className={(portalNavBg.overlayStyle || 'solid') === opt.value ? '' : 'border-slate-600 text-slate-300'}
-                              onClick={() => setPortalNavBg({ overlayStyle: opt.value })}
-                              data-testid={`button-portalnav-overlay-${opt.value}`}
-                            >
-                              {opt.label}
-                            </Button>
-                          ))}
-                        </div>
-                      </div>
-
-                      {(portalNavBg.overlayStyle || 'solid') === 'solid' ? (
-                        <div className="space-y-2">
-                          <div className="flex items-center justify-between gap-2">
-                            <Label className="text-slate-300">Dark wash strength</Label>
-                            <span className="text-slate-400 text-sm">{Math.round((portalNavBg.darkWash ?? 0.4) * 100)}%</span>
-                          </div>
-                          <input
-                            type="range"
-                            min="0"
-                            max="100"
-                            value={Math.round((portalNavBg.darkWash ?? 0.4) * 100)}
-                            onChange={(e) => setPortalNavBg({ darkWash: parseInt(e.target.value, 10) / 100 })}
-                            className="w-full h-2 bg-slate-700 rounded-lg appearance-none cursor-pointer accent-purple-500"
-                            data-testid="slider-portalnav-darkwash"
-                          />
-                        </div>
-                      ) : (
-                        <div className="space-y-3">
-                          <div className="space-y-2">
-                            <Label className="text-slate-300">Overlay direction</Label>
-                            <Select
-                              value={portalNavBg.overlayDirection || 'to-top'}
-                              onValueChange={(v) => setPortalNavBg({ overlayDirection: v })}
-                            >
-                              <SelectTrigger className="bg-slate-900 border-slate-700 text-white" data-testid="select-portalnav-overlay-direction">
-                                <SelectValue />
-                              </SelectTrigger>
-                              <SelectContent>
-                                <SelectItem value="to-top">To top</SelectItem>
-                                <SelectItem value="to-bottom">To bottom</SelectItem>
-                                <SelectItem value="to-right">To right</SelectItem>
-                                <SelectItem value="to-left">To left</SelectItem>
-                                <SelectItem value="to-bottom-right">To bottom-right</SelectItem>
-                                <SelectItem value="to-top-right">To top-right</SelectItem>
-                                <SelectItem value="custom">Custom angle</SelectItem>
-                              </SelectContent>
-                            </Select>
-                          </div>
-                          {portalNavBg.overlayDirection === 'custom' && (
-                            <div className="space-y-2">
-                              <div className="flex items-center justify-between gap-2">
-                                <Label className="text-slate-300">Angle</Label>
-                                <span className="text-slate-400 text-sm">{portalNavBg.overlayAngle ?? 0}°</span>
-                              </div>
-                              <input
-                                type="range"
-                                min="0"
-                                max="360"
-                                value={portalNavBg.overlayAngle ?? 0}
-                                onChange={(e) => setPortalNavBg({ overlayAngle: parseInt(e.target.value, 10) })}
-                                className="w-full h-2 bg-slate-700 rounded-lg appearance-none cursor-pointer accent-purple-500"
-                                data-testid="slider-portalnav-overlay-angle"
-                              />
-                            </div>
-                          )}
-                          <OpacityStopsEditor
-                            stops={portalNavBg.overlayStops}
-                            onChange={(stops) => setPortalNavBg({ overlayStops: stops })}
-                            testIdPrefix="portalnav-overlay"
-                          />
-                        </div>
-                      )}
-                    </div>
-                  )}
-
-                  {portalNavBg.type === 'gradient' && (
-                    <div className="space-y-3">
-                      <div className="space-y-2">
-                        <Label className="text-slate-300">Gradient type</Label>
-                        <div className="flex flex-wrap gap-2">
-                          {[
-                            { value: 'linear', label: 'Linear' },
-                            { value: 'radial', label: 'Radial' }
-                          ].map((opt) => (
-                            <Button
-                              key={opt.value}
-                              type="button"
-                              variant={(portalNavBg.gradientType || 'linear') === opt.value ? 'default' : 'outline'}
-                              size="sm"
-                              className={(portalNavBg.gradientType || 'linear') === opt.value ? '' : 'border-slate-600 text-slate-300'}
-                              onClick={() => setPortalNavBg({ gradientType: opt.value })}
-                              data-testid={`button-portalnav-gradient-${opt.value}`}
-                            >
-                              {opt.label}
-                            </Button>
-                          ))}
-                        </div>
-                      </div>
-                      {(portalNavBg.gradientType || 'linear') === 'linear' && (
-                        <div className="space-y-2">
-                          <div className="flex items-center justify-between gap-2">
-                            <Label className="text-slate-300">Angle</Label>
-                            <span className="text-slate-400 text-sm">{portalNavBg.gradientAngle ?? 180}°</span>
-                          </div>
-                          <input
-                            type="range"
-                            min="0"
-                            max="360"
-                            value={portalNavBg.gradientAngle ?? 180}
-                            onChange={(e) => setPortalNavBg({ gradientAngle: parseInt(e.target.value, 10) })}
-                            className="w-full h-2 bg-slate-700 rounded-lg appearance-none cursor-pointer accent-purple-500"
-                            data-testid="slider-portalnav-gradient-angle"
-                          />
-                        </div>
-                      )}
-                      <OpacityStopsEditor
-                        stops={portalNavBg.gradientStops}
-                        onChange={(stops) => setPortalNavBg({ gradientStops: stops })}
-                        testIdPrefix="portalnav-gradient"
-                      />
-                    </div>
-                  )}
-
-                  {/* Colours */}
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2 border-t border-slate-700">
-                    {[
-                      { key: 'textColor', label: 'Nav text colour' },
-                      { key: 'iconColor', label: 'Nav icon colour' },
-                      { key: 'activeBackgroundColor', label: 'Selected background' },
-                      { key: 'activeTextColor', label: 'Selected text colour' },
-                      { key: 'activeIconColor', label: 'Selected icon colour' },
-                      { key: 'hoverBackgroundColor', label: 'Hover background' },
-                      { key: 'hoverTextColor', label: 'Hover text' }
-                    ].map((f) => (
-                      <div key={f.key} className="space-y-2">
-                        <Label className="text-slate-300">{f.label}</Label>
-                        <div className="flex items-center gap-2">
-                          <input
-                            type="color"
-                            value={portalNav[f.key] || '#000000'}
-                            onChange={(e) => setPortalNav({ [f.key]: e.target.value })}
-                            className="w-10 h-9 rounded cursor-pointer flex-shrink-0"
-                            data-testid={`color-portalnav-${f.key}`}
-                          />
-                          <Input
-                            value={portalNav[f.key] || ''}
-                            placeholder="Default"
-                            onChange={(e) => setPortalNav({ [f.key]: e.target.value })}
-                            className="bg-slate-900 border-slate-700 text-white font-mono"
-                            data-testid={`input-portalnav-${f.key}`}
-                          />
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-
-                  {/* Current user card */}
-                  <div className="space-y-4 pt-2 border-t border-slate-700">
-                    <div>
-                      <Label className="text-slate-300">Current user card</Label>
-                      <p className="text-slate-500 text-xs">The signed-in member box at the bottom of the sidebar.</p>
-                    </div>
-
-                    <div className="space-y-2">
-                      <Label className="text-slate-300">Background</Label>
-                      <div className="flex flex-wrap gap-2">
-                        {[
-                          { value: 'solid', label: 'Solid colour' },
-                          { value: 'gradient', label: 'Gradient' }
-                        ].map((opt) => (
-                          <Button
-                            key={opt.value}
-                            type="button"
-                            variant={(userCardBg.type || 'solid') === opt.value ? 'default' : 'outline'}
-                            size="sm"
-                            className={(userCardBg.type || 'solid') === opt.value ? '' : 'border-slate-600 text-slate-300'}
-                            onClick={() => setUserCardBg({ type: opt.value })}
-                            data-testid={`button-usercard-bgtype-${opt.value}`}
-                          >
-                            {opt.label}
-                          </Button>
-                        ))}
-                      </div>
-                    </div>
-
-                    {(userCardBg.type || 'solid') === 'solid' && (
-                      <div className="space-y-2">
-                        <Label className="text-slate-300">Background colour</Label>
-                        <div className="flex items-center gap-3">
-                          <input
-                            type="color"
-                            value={userCardBg.solidColor || '#f1f5f9'}
-                            onChange={(e) => setUserCardBg({ solidColor: e.target.value })}
-                            className="w-12 h-9 rounded cursor-pointer"
-                            data-testid="color-usercard-solid"
-                          />
-                          <Input
-                            value={userCardBg.solidColor || ''}
-                            placeholder="Default (light grey)"
-                            onChange={(e) => setUserCardBg({ solidColor: e.target.value })}
-                            className="bg-slate-900 border-slate-700 text-white font-mono"
-                            data-testid="input-usercard-solid"
-                          />
-                        </div>
-                      </div>
-                    )}
-
-                    {(userCardBg.type || 'solid') === 'gradient' && (
-                      <div className="space-y-3">
-                        <div className="space-y-2">
-                          <Label className="text-slate-300">Gradient type</Label>
-                          <div className="flex flex-wrap gap-2">
-                            {[
-                              { value: 'linear', label: 'Linear' },
-                              { value: 'radial', label: 'Radial' }
-                            ].map((opt) => (
-                              <Button
-                                key={opt.value}
-                                type="button"
-                                variant={(userCardBg.gradientType || 'linear') === opt.value ? 'default' : 'outline'}
-                                size="sm"
-                                className={(userCardBg.gradientType || 'linear') === opt.value ? '' : 'border-slate-600 text-slate-300'}
-                                onClick={() => setUserCardBg({ gradientType: opt.value })}
-                                data-testid={`button-usercard-gradient-${opt.value}`}
-                              >
-                                {opt.label}
-                              </Button>
-                            ))}
-                          </div>
-                        </div>
-                        {(userCardBg.gradientType || 'linear') === 'linear' && (
-                          <div className="space-y-2">
-                            <div className="flex items-center justify-between gap-2">
-                              <Label className="text-slate-300">Angle</Label>
-                              <span className="text-slate-400 text-sm">{userCardBg.gradientAngle ?? 180}°</span>
-                            </div>
-                            <input
-                              type="range"
-                              min="0"
-                              max="360"
-                              value={userCardBg.gradientAngle ?? 180}
-                              onChange={(e) => setUserCardBg({ gradientAngle: parseInt(e.target.value, 10) })}
-                              className="w-full h-2 bg-slate-700 rounded-lg appearance-none cursor-pointer accent-purple-500"
-                              data-testid="slider-usercard-gradient-angle"
-                            />
-                          </div>
-                        )}
-                        <OpacityStopsEditor
-                          stops={userCardBg.gradientStops}
-                          onChange={(stops) => setUserCardBg({ gradientStops: stops })}
-                          testIdPrefix="usercard-gradient"
-                        />
-                      </div>
-                    )}
-
-                    <div className="space-y-2">
-                      <Label className="text-slate-300">Text colour</Label>
-                      <div className="flex items-center gap-2">
-                        <input
-                          type="color"
-                          value={userCard.textColor || '#0f172a'}
-                          onChange={(e) => setUserCard({ textColor: e.target.value })}
-                          className="w-10 h-9 rounded cursor-pointer flex-shrink-0"
-                          data-testid="color-usercard-text"
-                        />
-                        <Input
-                          value={userCard.textColor || ''}
-                          placeholder="Default"
-                          onChange={(e) => setUserCard({ textColor: e.target.value })}
-                          className="bg-slate-900 border-slate-700 text-white font-mono"
-                          data-testid="input-usercard-text"
-                        />
-                      </div>
-                    </div>
-
-                    <div className="space-y-2">
-                      <Label className="text-slate-300">Card preview</Label>
-                      <div
-                        className="rounded-lg p-3 max-w-[260px]"
-                        style={
-                          Object.keys(buildPortalNavBackgroundStyle(userCardBg)).length
-                            ? buildPortalNavBackgroundStyle(userCardBg)
-                            : { backgroundColor: '#f1f5f9' }
-                        }
-                        data-testid="preview-usercard"
-                      >
-                        <div className="flex items-center gap-2 mb-1">
-                          <User className="w-4 h-4" style={{ color: userCard.textColor || '#64748b' }} />
-                          <span className="text-sm font-medium" style={{ color: userCard.textColor || '#0f172a' }}>Jane Smith</span>
-                        </div>
-                        <p className="text-xs truncate" style={{ color: userCard.textColor || '#64748b' }}>jane@example.com</p>
-                      </div>
-                    </div>
-                  </div>
-
-                  {/* Base portal font */}
-                  <div className="space-y-2 pt-2 border-t border-slate-700">
-                    <Label className="text-slate-300">Base portal font</Label>
-                    <Select
-                      value={formData.branding_config?.basePortalFont || 'default'}
-                      onValueChange={(v) => setFormData(prev => ({
-                        ...prev,
-                        branding_config: { ...prev.branding_config, basePortalFont: v === 'default' ? '' : v }
-                      }))}
-                    >
-                      <SelectTrigger className="bg-slate-900 border-slate-700 text-white" data-testid="select-portalnav-font">
-                        <SelectValue placeholder="Default" />
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="default">Default</SelectItem>
-                        {installedFontOptions.map((f) => (
-                          <SelectItem key={f.value} value={f.value}>{f.label}</SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                    <p className="text-slate-500 text-xs">Applied across the whole logged-in portal.</p>
-                  </div>
-                </div>
-
-                {/* ---- Live preview ---- */}
-                <div className="space-y-2">
-                  <Label className="text-slate-300">Preview</Label>
-                  <div
-                    className="rounded-md overflow-hidden border border-slate-700 w-full max-w-[260px]"
-                    style={{
-                      fontFamily: formData.branding_config?.basePortalFont || undefined,
-                      ...(Object.keys(buildPortalNavBackgroundStyle(portalNavBg)).length
-                        ? buildPortalNavBackgroundStyle(portalNavBg)
-                        : { backgroundColor: '#0f172a' })
-                    }}
-                    data-testid="preview-portalnav"
-                  >
-                    {(portalNav.hoverBackgroundColor || portalNav.hoverTextColor) && (
-                      <style>{`
-                        .portalnav-preview-item:hover {
-                          ${portalNav.hoverBackgroundColor ? `background-color: ${portalNav.hoverBackgroundColor} !important;` : ''}
-                          ${portalNav.hoverTextColor ? `color: ${portalNav.hoverTextColor} !important;` : ''}
-                        }
-                        ${portalNav.hoverTextColor ? `.portalnav-preview-item:hover svg { color: ${portalNav.hoverTextColor} !important; }` : ''}
-                      `}</style>
-                    )}
-                    <div className="p-3 space-y-1">
-                      {[
-                        { label: 'Dashboard', active: false },
-                        { label: 'Events', active: true },
-                        { label: 'Members', active: false },
-                        { label: 'Resources', active: false }
-                      ].map((item) => {
-                        const isActive = item.active;
-                        const itemStyle = isActive
-                          ? {
-                              backgroundColor: portalNav.activeBackgroundColor || 'rgba(255,255,255,0.15)',
-                              color: portalNav.activeTextColor || portalNav.textColor || '#ffffff'
-                            }
-                          : { color: portalNav.textColor || '#e2e8f0' };
-                        const iconColor = isActive
-                          ? (portalNav.activeIconColor || portalNav.activeTextColor || portalNav.iconColor || portalNav.textColor || '#ffffff')
-                          : (portalNav.iconColor || portalNav.textColor || '#cbd5e1');
-                        return (
-                          <div
-                            key={item.label}
-                            className={`flex items-center gap-2 rounded-md px-3 py-2 text-sm${isActive ? '' : ' portalnav-preview-item'}`}
-                            style={itemStyle}
-                          >
-                            <LayoutTemplate className="w-4 h-4" style={{ color: iconColor }} />
-                            <span>{item.label}</span>
-                          </div>
-                        );
-                      })}
-                    </div>
-                  </div>
-                </div>
-              </div>
-            </CardContent>
-          </Card>
-
-          <Card className="bg-slate-800/50 border-slate-700">
-            <CardHeader>
-              <CardTitle className="text-white flex items-center gap-2">
-                <LayoutTemplate className="w-5 h-5" />
-                Portal Page Background
-              </CardTitle>
-              <CardDescription className="text-slate-400">
-                Brand the main content area behind every logged-in member portal page (Dashboard, Events, Bookings, Members &amp; more). The default reproduces the standard slate-to-blue gradient; pick a solid colour, an image with a wash, or a custom gradient.
-              </CardDescription>
-            </CardHeader>
-            <CardContent className="space-y-6">
-              <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-                {/* ---- Controls ---- */}
-                <div className="space-y-6">
-                  {/* Background type */}
-                  <div className="space-y-2">
-                    <Label className="text-slate-300">Background</Label>
-                    <div className="flex flex-wrap gap-2">
-                      {[
-                        { value: 'solid', label: 'Solid colour' },
-                        { value: 'image', label: 'Image' },
-                        { value: 'gradient', label: 'Gradient' }
-                      ].map((opt) => (
-                        <Button
-                          key={opt.value}
-                          type="button"
-                          variant={pageBg.type === opt.value ? 'default' : 'outline'}
-                          size="sm"
-                          className={pageBg.type === opt.value ? '' : 'border-slate-600 text-slate-300'}
-                          onClick={() => setPageBg({ type: opt.value })}
-                          data-testid={`button-portalpage-bgtype-${opt.value}`}
-                        >
-                          {opt.label}
-                        </Button>
-                      ))}
-                    </div>
-                  </div>
-
-                  {pageBg.type === 'solid' && (
-                    <div className="space-y-2">
-                      <Label className="text-slate-300">Background colour</Label>
-                      <div className="flex items-center gap-3">
-                        <input
-                          type="color"
-                          value={pageBg.solidColor || '#f8fafc'}
-                          onChange={(e) => setPageBg({ solidColor: e.target.value })}
-                          className="w-12 h-9 rounded cursor-pointer"
-                          data-testid="color-portalpage-solid"
-                        />
-                        <Input
-                          value={pageBg.solidColor || ''}
-                          placeholder="Default (theme)"
-                          onChange={(e) => setPageBg({ solidColor: e.target.value })}
-                          className="bg-slate-900 border-slate-700 text-white font-mono"
-                          data-testid="input-portalpage-solid"
-                        />
-                      </div>
-                    </div>
-                  )}
-
-                  {pageBg.type === 'image' && (
-                    <div className="space-y-4">
-                      <div className="space-y-2">
-                        <Label className="text-slate-300">Image</Label>
-                        <div className="flex flex-wrap items-center gap-2">
-                          <input
-                            ref={portalPageImageInputRef}
-                            type="file"
-                            accept="image/*"
-                            className="hidden"
-                            onChange={handlePortalPageImageUpload}
-                          />
-                          <Button
-                            type="button"
-                            variant="outline"
-                            size="sm"
-                            className="border-slate-600 text-slate-300"
-                            disabled={uploadingPortalPageImage}
-                            onClick={() => portalPageImageInputRef.current?.click()}
-                            data-testid="button-portalpage-upload"
-                          >
-                            {uploadingPortalPageImage ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : <Upload className="w-4 h-4 mr-2" />}
-                            Upload image
-                          </Button>
-                          {pageBg.imageUrl && (
-                            <Button
-                              type="button"
-                              variant="ghost"
-                              size="sm"
-                              className="text-slate-400"
-                              onClick={() => setPageBg({ imageUrl: '' })}
-                              data-testid="button-portalpage-clear-image"
-                            >
-                              <Trash2 className="w-4 h-4 mr-2" />
-                              Remove
-                            </Button>
-                          )}
-                        </div>
-                        <Input
-                          value={pageBg.imageUrl || ''}
-                          placeholder="https://… image URL"
-                          onChange={(e) => setPageBg({ imageUrl: e.target.value })}
-                          className="bg-slate-900 border-slate-700 text-white"
-                          data-testid="input-portalpage-image-url"
-                        />
-                      </div>
-
-                      <div className="space-y-2">
-                        <Label className="text-slate-300">Base colour (behind image)</Label>
-                        <p className="text-xs text-slate-400">Shown beneath the image — use a transparent image on top for subtle effects.</p>
-                        <div className="flex flex-wrap items-center gap-2">
-                          <Input
-                            type="color"
-                            value={pageBg.solidColor || '#f8fafc'}
-                            onChange={(e) => setPageBg({ solidColor: e.target.value })}
-                            className="w-12 h-9 p-1 bg-slate-900 border-slate-700"
-                            data-testid="input-portalpage-base-color"
-                          />
-                          <Input
-                            value={pageBg.solidColor || ''}
-                            placeholder="#f8fafc"
-                            onChange={(e) => setPageBg({ solidColor: e.target.value })}
-                            className="w-32 bg-slate-900 border-slate-700 text-white"
-                            data-testid="input-portalpage-base-color-hex"
-                          />
-                        </div>
-                      </div>
-
-                      {pageBg.imageUrl && (
-                        <div className="space-y-2">
-                          <Label className="text-slate-300">Focal point</Label>
-                          <FocalPointPicker
-                            imageUrl={pageBg.imageUrl}
-                            focalPoint={pageBg.focalPoint || { x: 50, y: 50 }}
-                            onChange={(fp) => setPageBg({ focalPoint: fp })}
-                          />
-                        </div>
-                      )}
-
-                      <div className="space-y-2">
-                        <Label className="text-slate-300">Overlay</Label>
-                        <div className="flex flex-wrap gap-2">
-                          {[
-                            { value: 'solid', label: 'Wash' },
-                            { value: 'gradient', label: 'Gradient' }
-                          ].map((opt) => (
-                            <Button
-                              key={opt.value}
-                              type="button"
-                              variant={(pageBg.overlayStyle || 'solid') === opt.value ? 'default' : 'outline'}
-                              size="sm"
-                              className={(pageBg.overlayStyle || 'solid') === opt.value ? '' : 'border-slate-600 text-slate-300'}
-                              onClick={() => setPageBg({ overlayStyle: opt.value })}
-                              data-testid={`button-portalpage-overlay-${opt.value}`}
-                            >
-                              {opt.label}
-                            </Button>
-                          ))}
-                        </div>
-                      </div>
-
-                      {(pageBg.overlayStyle || 'solid') === 'solid' ? (
-                        <div className="space-y-2">
-                          <div className="flex items-center justify-between gap-2">
-                            <Label className="text-slate-300">Dark wash strength</Label>
-                            <span className="text-slate-400 text-sm">{Math.round((pageBg.darkWash ?? 0.4) * 100)}%</span>
-                          </div>
-                          <input
-                            type="range"
-                            min="0"
-                            max="100"
-                            value={Math.round((pageBg.darkWash ?? 0.4) * 100)}
-                            onChange={(e) => setPageBg({ darkWash: parseInt(e.target.value, 10) / 100 })}
-                            className="w-full h-2 bg-slate-700 rounded-lg appearance-none cursor-pointer accent-purple-500"
-                            data-testid="slider-portalpage-darkwash"
-                          />
-                        </div>
-                      ) : (
-                        <div className="space-y-3">
-                          <div className="space-y-2">
-                            <Label className="text-slate-300">Overlay direction</Label>
-                            <Select
-                              value={pageBg.overlayDirection || 'to-top'}
-                              onValueChange={(v) => setPageBg({ overlayDirection: v })}
-                            >
-                              <SelectTrigger className="bg-slate-900 border-slate-700 text-white" data-testid="select-portalpage-overlay-direction">
-                                <SelectValue />
-                              </SelectTrigger>
-                              <SelectContent>
-                                <SelectItem value="to-top">To top</SelectItem>
-                                <SelectItem value="to-bottom">To bottom</SelectItem>
-                                <SelectItem value="to-right">To right</SelectItem>
-                                <SelectItem value="to-left">To left</SelectItem>
-                                <SelectItem value="to-bottom-right">To bottom-right</SelectItem>
-                                <SelectItem value="to-top-right">To top-right</SelectItem>
-                                <SelectItem value="custom">Custom angle</SelectItem>
-                              </SelectContent>
-                            </Select>
-                          </div>
-                          {pageBg.overlayDirection === 'custom' && (
-                            <div className="space-y-2">
-                              <div className="flex items-center justify-between gap-2">
-                                <Label className="text-slate-300">Angle</Label>
-                                <span className="text-slate-400 text-sm">{pageBg.overlayAngle ?? 0}°</span>
-                              </div>
-                              <input
-                                type="range"
-                                min="0"
-                                max="360"
-                                value={pageBg.overlayAngle ?? 0}
-                                onChange={(e) => setPageBg({ overlayAngle: parseInt(e.target.value, 10) })}
-                                className="w-full h-2 bg-slate-700 rounded-lg appearance-none cursor-pointer accent-purple-500"
-                                data-testid="slider-portalpage-overlay-angle"
-                              />
-                            </div>
-                          )}
-                          <OpacityStopsEditor
-                            stops={pageBg.overlayStops}
-                            onChange={(stops) => setPageBg({ overlayStops: stops })}
-                            testIdPrefix="portalpage-overlay"
-                          />
-                        </div>
-                      )}
-                    </div>
-                  )}
-
-                  {pageBg.type === 'gradient' && (
-                    <div className="space-y-3">
-                      <div className="space-y-2">
-                        <Label className="text-slate-300">Gradient type</Label>
-                        <div className="flex flex-wrap gap-2">
-                          {[
-                            { value: 'linear', label: 'Linear' },
-                            { value: 'radial', label: 'Radial' }
-                          ].map((opt) => (
-                            <Button
-                              key={opt.value}
-                              type="button"
-                              variant={(pageBg.gradientType || 'linear') === opt.value ? 'default' : 'outline'}
-                              size="sm"
-                              className={(pageBg.gradientType || 'linear') === opt.value ? '' : 'border-slate-600 text-slate-300'}
-                              onClick={() => setPageBg({ gradientType: opt.value })}
-                              data-testid={`button-portalpage-gradient-${opt.value}`}
-                            >
-                              {opt.label}
-                            </Button>
-                          ))}
-                        </div>
-                      </div>
-                      {(pageBg.gradientType || 'linear') === 'linear' && (
-                        <div className="space-y-2">
-                          <div className="flex items-center justify-between gap-2">
-                            <Label className="text-slate-300">Angle</Label>
-                            <span className="text-slate-400 text-sm">{pageBg.gradientAngle ?? 135}°</span>
-                          </div>
-                          <input
-                            type="range"
-                            min="0"
-                            max="360"
-                            value={pageBg.gradientAngle ?? 135}
-                            onChange={(e) => setPageBg({ gradientAngle: parseInt(e.target.value, 10) })}
-                            className="w-full h-2 bg-slate-700 rounded-lg appearance-none cursor-pointer accent-purple-500"
-                            data-testid="slider-portalpage-gradient-angle"
-                          />
-                        </div>
-                      )}
-                      <OpacityStopsEditor
-                        stops={pageBg.gradientStops}
-                        onChange={(stops) => setPageBg({ gradientStops: stops })}
-                        testIdPrefix="portalpage-gradient"
-                      />
-                    </div>
-                  )}
-                </div>
-
-                {/* ---- Live preview ---- */}
-                <div className="space-y-2">
-                  <Label className="text-slate-300">Preview</Label>
-                  <div
-                    className="rounded-md overflow-hidden border border-slate-700 w-full min-h-[220px] p-4"
-                    style={
-                      Object.keys(buildPortalNavBackgroundStyle(pageBg)).length
-                        ? buildPortalNavBackgroundStyle(pageBg)
-                        : { backgroundImage: 'linear-gradient(135deg, #f8fafc, #eff6ff)' }
-                    }
-                    data-testid="preview-portalpage"
-                  >
-                    <div className="rounded-md bg-white/90 border border-slate-200 p-3 max-w-[240px] shadow-sm">
-                      <div className="h-3 w-24 rounded bg-slate-300 mb-2" />
-                      <div className="h-2 w-full rounded bg-slate-200 mb-1.5" />
-                      <div className="h-2 w-2/3 rounded bg-slate-200" />
-                    </div>
-                  </div>
-                </div>
-              </div>
-            </CardContent>
-          </Card>
-
-          <Card className="bg-slate-800/50 border-slate-700">
-            <CardHeader>
-              <CardTitle className="text-white flex items-center gap-2">
+              <CardTitle className="flex items-center gap-2">
                 <Palette className="w-5 h-5" />
                 Header Gradient Colors
               </CardTitle>
-              <CardDescription className="text-slate-400">
+              <CardDescription className="text-muted-foreground">
                 Customize the gradient colors and their positions in the navigation header bar
               </CardDescription>
             </CardHeader>
             <CardContent className="space-y-4">
               <div className="space-y-2">
-                <Label className="text-slate-300">Top Navigation Bar Height (px)</Label>
+                <Label>Top Navigation Bar Height (px)</Label>
                 <Input
                   type="number"
                   min="20"
@@ -2897,13 +2254,13 @@ export default function AdminBranding() {
                       header_config: { ...prev.header_config, topBarHeight: val === '' ? '' : parseInt(val, 10) }
                     }));
                   }}
-                  className="bg-slate-900 border-slate-600 text-white"
+                 
                   data-testid="input-top-bar-height"
                 />
-                <p className="text-xs text-slate-500">Sets the height of the gradient top bar. Leave blank to use the default size.</p>
+                <p className="text-xs text-muted-foreground">Sets the height of the gradient top bar. Leave blank to use the default size.</p>
               </div>
               <div className="space-y-2">
-                <Label htmlFor="mobile-header-height" className="text-slate-300">Mobile Header Height (px)</Label>
+                <Label htmlFor="mobile-header-height">Mobile Header Height (px)</Label>
                 <Input
                   id="mobile-header-height"
                   type="number"
@@ -2919,18 +2276,18 @@ export default function AdminBranding() {
                       header_config: { ...prev.header_config, mobileHeaderHeight: value }
                     }));
                   }}
-                  className="bg-slate-900 border-slate-600 text-white"
+                 
                   aria-describedby="mobile-header-height-help"
                   data-testid="input-mobile-header-height"
                 />
-                <p id="mobile-header-height-help" className="text-xs text-slate-500">
+                <p id="mobile-header-height-help" className="text-xs text-muted-foreground">
                   Applies below the desktop breakpoint (1024px), including 12px padding above and below the logo.
                   Whole number from 64 to 200. Leave blank to reset to the 64px toolbar and 40px logo.
                 </p>
               </div>
               <div className="grid grid-cols-2 gap-4">
                 <div className="space-y-2">
-                  <Label className="text-slate-300">Link Text Color</Label>
+                  <Label>Link Text Color</Label>
                   <div className="flex items-center gap-2">
                     <input
                       type="color"
@@ -2954,14 +2311,14 @@ export default function AdminBranding() {
                           header_config: { ...prev.header_config, topNavTextColor: e.target.value }
                         }));
                       }}
-                      className="bg-slate-900 border-slate-600 text-white font-mono"
+                      className="font-mono"
                       data-testid="input-top-nav-text-color-hex"
                     />
                   </div>
-                  <p className="text-xs text-slate-500">Color of the top bar menu link text. Defaults to white.</p>
+                  <p className="text-xs text-muted-foreground">Color of the top bar menu link text. Defaults to white.</p>
                 </div>
                 <div className="space-y-2">
-                  <Label className="text-slate-300">Link Font Size (px)</Label>
+                  <Label>Link Font Size (px)</Label>
                   <Input
                     type="number"
                     min="8"
@@ -2975,13 +2332,13 @@ export default function AdminBranding() {
                         header_config: { ...prev.header_config, topNavFontSize: val === '' ? '' : parseInt(val, 10) }
                       }));
                     }}
-                    className="bg-slate-900 border-slate-600 text-white"
+                   
                     data-testid="input-top-nav-font-size"
                   />
-                  <p className="text-xs text-slate-500">Size of the top bar menu link text. Leave blank for default.</p>
+                  <p className="text-xs text-muted-foreground">Size of the top bar menu link text. Leave blank for default.</p>
                 </div>
                 <div className="space-y-2">
-                  <Label className="text-slate-300">Link Hover Color</Label>
+                  <Label>Link Hover Color</Label>
                   <div className="flex items-center gap-2">
                     <input
                       type="color"
@@ -3005,14 +2362,14 @@ export default function AdminBranding() {
                           header_config: { ...prev.header_config, topNavHoverColor: e.target.value }
                         }));
                       }}
-                      className="bg-slate-900 border-slate-600 text-white font-mono"
+                      className="font-mono"
                       data-testid="input-top-nav-hover-color-hex"
                     />
                   </div>
-                  <p className="text-xs text-slate-500">Color links change to on hover. Leave blank to keep current behavior.</p>
+                  <p className="text-xs text-muted-foreground">Color links change to on hover. Leave blank to keep current behavior.</p>
                 </div>
                 <div className="space-y-2">
-                  <Label className="text-slate-300">Link Font Weight</Label>
+                  <Label>Link Font Weight</Label>
                   <Select
                     value={formData.header_config?.topNavFontWeight ? String(formData.header_config.topNavFontWeight) : 'default'}
                     onValueChange={(val) => {
@@ -3022,7 +2379,7 @@ export default function AdminBranding() {
                       }));
                     }}
                   >
-                    <SelectTrigger className="bg-slate-900 border-slate-600 text-white" data-testid="select-top-nav-font-weight">
+                    <SelectTrigger data-testid="select-top-nav-font-weight">
                       <SelectValue placeholder="Default" />
                     </SelectTrigger>
                     <SelectContent>
@@ -3032,10 +2389,10 @@ export default function AdminBranding() {
                       ))}
                     </SelectContent>
                   </Select>
-                  <p className="text-xs text-slate-500">Weight of the top bar menu link text. Leave at default to keep current styling.</p>
+                  <p className="text-xs text-muted-foreground">Weight of the top bar menu link text. Leave at default to keep current styling.</p>
                 </div>
                 <div className="space-y-2">
-                  <Label className="text-slate-300">Base Font Family</Label>
+                  <Label>Base Font Family</Label>
                   <Select
                     value={formData.header_config?.topNavFontFamily || 'default'}
                     onValueChange={(val) => {
@@ -3045,7 +2402,7 @@ export default function AdminBranding() {
                       }));
                     }}
                   >
-                    <SelectTrigger className="bg-slate-900 border-slate-600 text-white" data-testid="select-top-nav-font-family">
+                    <SelectTrigger data-testid="select-top-nav-font-family">
                       <SelectValue placeholder="Default" />
                     </SelectTrigger>
                     <SelectContent>
@@ -3055,10 +2412,10 @@ export default function AdminBranding() {
                       ))}
                     </SelectContent>
                   </Select>
-                  <p className="text-xs text-slate-500">Font family for the top bar menu links. Leave at default to keep current styling.</p>
+                  <p className="text-xs text-muted-foreground">Font family for the top bar menu links. Leave at default to keep current styling.</p>
                 </div>
                 <div className="space-y-2">
-                  <Label className="text-slate-300">Label max width (px)</Label>
+                  <Label>Label max width (px)</Label>
                   <Input
                     type="number"
                     min="0"
@@ -3072,13 +2429,14 @@ export default function AdminBranding() {
                         header_config: { ...prev.header_config, topNavLabelMaxWidth: val === '' ? '' : parseInt(val, 10) }
                       }));
                     }}
-                    className="bg-slate-900 border-slate-600 text-white"
+                   
                     data-testid="input-top-nav-label-max-width"
                   />
-                  <p className="text-xs text-slate-500">Cap each top bar label's width so long labels wrap onto multiple lines. Leave blank for single-line labels.</p>
+                  <p className="text-xs text-muted-foreground">Cap each top bar label's width so long labels wrap onto multiple lines. Leave blank for single-line labels.</p>
                 </div>
               </div>
               <IndicatorEditor
+                tone="light"
                 value={formData.header_config?.topNavIndicator}
                 onChange={(ind) => setFormData(prev => ({
                   ...prev,
@@ -3087,7 +2445,7 @@ export default function AdminBranding() {
                 testIdPrefix="top-nav-indicator"
               />
               <div className="space-y-2">
-                <Label className="text-slate-300">Search Display</Label>
+                <Label>Search Display</Label>
                 <Select
                   value={['icon', 'label', 'both'].includes(formData.header_config?.searchDisplay) ? formData.header_config.searchDisplay : 'both'}
                   onValueChange={(val) => {
@@ -3097,7 +2455,7 @@ export default function AdminBranding() {
                     }));
                   }}
                 >
-                  <SelectTrigger className="bg-slate-900 border-slate-600 text-white" data-testid="select-search-display">
+                  <SelectTrigger data-testid="select-search-display">
                     <SelectValue placeholder="Spy glass and label" />
                   </SelectTrigger>
                   <SelectContent>
@@ -3106,12 +2464,12 @@ export default function AdminBranding() {
                     <SelectItem value="both">Spy glass and label</SelectItem>
                   </SelectContent>
                 </Select>
-                <p className="text-xs text-slate-500">How the top bar Search control is shown. This only changes its appearance — turn Search on or off under Navigation → Header Icons. The Search control follows the top bar link styling above.</p>
+                <p className="text-xs text-muted-foreground">How the top bar Search control is shown. This only changes its appearance — turn Search on or off under Navigation → Header Icons. The Search control follows the top bar link styling above.</p>
               </div>
               <div className="space-y-1">
-                <Label className="text-slate-300 text-xs">Live Preview</Label>
+                <Label className="text-xs">Live Preview</Label>
                 <div
-                  className="rounded-lg border border-slate-600 overflow-hidden flex"
+                  className="rounded-lg border border-border overflow-hidden flex"
                   style={{
                     minHeight: `${Math.min(Math.max(parseInt(formData.header_config?.topBarHeight, 10) || 48, 24), 120)}px`,
                     background: `linear-gradient(to right, ${(formData.header_config?.gradientStops || DEFAULT_GRADIENT_STOPS)
@@ -3185,7 +2543,7 @@ export default function AdminBranding() {
               </div>
               <div className="space-y-3">
                 {(formData.header_config?.gradientStops || DEFAULT_GRADIENT_STOPS).map((stop, index) => (
-                  <div key={index} className="flex items-center gap-3 bg-slate-900/50 rounded-lg p-3">
+                  <div key={index} className="flex items-center gap-3 bg-muted/40 rounded-lg p-3">
                     <input
                       type="color"
                       value={stop.color}
@@ -3201,8 +2559,8 @@ export default function AdminBranding() {
                     />
                     <div className="flex-1 space-y-1">
                       <div className="flex items-center justify-between">
-                        <span className="text-slate-300 text-sm font-mono">{stop.color}</span>
-                        <span className="text-slate-400 text-sm">{stop.position}%</span>
+                        <span className="text-foreground text-sm font-mono">{stop.color}</span>
+                        <span className="text-muted-foreground text-sm">{stop.position}%</span>
                       </div>
                       <input
                         type="range"
@@ -3217,7 +2575,7 @@ export default function AdminBranding() {
                             header_config: { ...prev.header_config, gradientStops: newStops }
                           }));
                         }}
-                        className="w-full h-2 bg-slate-700 rounded-lg appearance-none cursor-pointer accent-purple-500"
+                        className="w-full h-2 bg-slate-300 rounded-lg appearance-none cursor-pointer accent-primary"
                         data-testid={`slider-gradient-position-${index}`}
                       />
                     </div>
@@ -3225,7 +2583,7 @@ export default function AdminBranding() {
                       type="button"
                       variant="ghost"
                       size="icon"
-                      className="h-8 w-8 text-slate-400 hover:text-red-400 flex-shrink-0"
+                      className="h-8 w-8 text-muted-foreground hover:text-red-400 flex-shrink-0"
                       onClick={() => {
                         const newStops = (formData.header_config?.gradientStops || DEFAULT_GRADIENT_STOPS).filter((_, i) => i !== index);
                         setFormData(prev => ({
@@ -3240,7 +2598,7 @@ export default function AdminBranding() {
                   </div>
                 ))}
               </div>
-              <div className="flex items-center gap-3 pt-2 border-t border-slate-700">
+              <div className="flex items-center gap-3 pt-2 border-t border-border">
                 <input
                   type="color"
                   value={newHeaderGradientColor}
@@ -3249,8 +2607,8 @@ export default function AdminBranding() {
                 />
                 <div className="flex-1 space-y-1">
                   <div className="flex items-center justify-between">
-                    <span className="text-slate-400 text-sm">New color position</span>
-                    <span className="text-slate-400 text-sm">{newHeaderGradientPosition}%</span>
+                    <span className="text-muted-foreground text-sm">New color position</span>
+                    <span className="text-muted-foreground text-sm">{newHeaderGradientPosition}%</span>
                   </div>
                   <input
                     type="range"
@@ -3258,7 +2616,7 @@ export default function AdminBranding() {
                     max="100"
                     value={newHeaderGradientPosition}
                     onChange={(e) => setNewHeaderGradientPosition(parseInt(e.target.value))}
-                    className="w-full h-2 bg-slate-700 rounded-lg appearance-none cursor-pointer accent-purple-500"
+                    className="w-full h-2 bg-slate-300 rounded-lg appearance-none cursor-pointer accent-primary"
                     data-testid="slider-new-gradient-position"
                   />
                 </div>
@@ -3278,18 +2636,19 @@ export default function AdminBranding() {
                     }));
                     setNewHeaderGradientColor('#000000');
                   }}
-                  className="border-slate-600 text-slate-300"
+                 
                   data-testid="button-add-header-gradient-color"
                 >
                   <Plus className="w-4 h-4 mr-2" />
                   Add
                 </Button>
               </div>
-              <p className="text-xs text-slate-500">Adjust sliders to control where each color appears in the gradient (0% = left, 100% = right). Use white at 0% and 30% for the fade-from-white effect.</p>
+              <p className="text-xs text-muted-foreground">Adjust sliders to control where each color appears in the gradient (0% = left, 100% = right). Use white at 0% and 30% for the fade-from-white effect.</p>
             </CardContent>
           </Card>
 
           <HeaderLinkControls
+            tone="light"
             config={formData.header_config?.loginLink}
             onChange={(patch) => setFormData(prev => ({
               ...prev,
@@ -3306,6 +2665,7 @@ export default function AdminBranding() {
           />
 
           <HeaderLinkControls
+            tone="light"
             config={formData.header_config?.memberAreaLink}
             onChange={(patch) => setFormData(prev => ({
               ...prev,
@@ -3321,21 +2681,21 @@ export default function AdminBranding() {
             previewBackgroundStops={formData.header_config?.gradientStops || DEFAULT_GRADIENT_STOPS}
           />
 
-          <Card className="bg-slate-800/50 border-slate-700">
+          <Card>
             <CardHeader>
-              <CardTitle className="text-white flex items-center gap-2">
+              <CardTitle className="flex items-center gap-2">
                 <Palette className="w-5 h-5" />
                 Secondary Lower Navigation Bar
               </CardTitle>
-              <CardDescription className="text-slate-400">
+              <CardDescription className="text-muted-foreground">
                 Add an optional second bar below the top navigation bar with its own height and gradient background
               </CardDescription>
             </CardHeader>
             <CardContent className="space-y-4">
               <div className="flex items-center justify-between gap-3">
                 <div className="space-y-0.5">
-                  <Label className="text-slate-300">Enable secondary bar</Label>
-                  <p className="text-xs text-slate-500">Renders a second bar directly beneath the top navigation bar</p>
+                  <Label>Enable secondary bar</Label>
+                  <p className="text-xs text-muted-foreground">Renders a second bar directly beneath the top navigation bar</p>
                 </div>
                 <Switch
                   checked={!!formData.header_config?.secondaryBar?.enabled}
@@ -3355,7 +2715,7 @@ export default function AdminBranding() {
               {formData.header_config?.secondaryBar?.enabled && (
                 <>
                   <div className="space-y-2">
-                    <Label className="text-slate-300">Secondary Bar Height (px)</Label>
+                    <Label>Secondary Bar Height (px)</Label>
                     <Input
                       type="number"
                       min="20"
@@ -3372,13 +2732,13 @@ export default function AdminBranding() {
                           }
                         }));
                       }}
-                      className="bg-slate-900 border-slate-600 text-white"
+                     
                       data-testid="input-secondary-bar-height"
                     />
                   </div>
 
                   <div className="space-y-2">
-                    <Label className="text-slate-300">Label max width (px)</Label>
+                    <Label>Label max width (px)</Label>
                     <Input
                       type="number"
                       min="0"
@@ -3395,16 +2755,16 @@ export default function AdminBranding() {
                           }
                         }));
                       }}
-                      className="bg-slate-900 border-slate-600 text-white"
+                     
                       data-testid="input-secondary-bar-label-max-width"
                     />
-                    <p className="text-xs text-slate-500">Cap each menu label's width so long labels wrap onto multiple lines. Leave blank for single-line labels.</p>
+                    <p className="text-xs text-muted-foreground">Cap each menu label's width so long labels wrap onto multiple lines. Leave blank for single-line labels.</p>
                   </div>
 
                   <div className="space-y-1">
-                    <Label className="text-slate-300 text-xs">Live Preview</Label>
+                    <Label className="text-xs">Live Preview</Label>
                     <div
-                      className="rounded-lg border border-slate-600 overflow-hidden flex"
+                      className="rounded-lg border border-border overflow-hidden flex"
                       style={{
                         minHeight: `${Math.min(Math.max(parseInt(formData.header_config?.secondaryBar?.height, 10) || 48, 24), 120)}px`,
                         background: `linear-gradient(to right, ${(formData.header_config?.secondaryBar?.gradientStops || DEFAULT_SECONDARY_BAR_GRADIENT_STOPS)
@@ -3495,7 +2855,7 @@ export default function AdminBranding() {
                   </div>
                   <div className="space-y-3">
                     {(formData.header_config?.secondaryBar?.gradientStops || DEFAULT_SECONDARY_BAR_GRADIENT_STOPS).map((stop, index) => (
-                      <div key={index} className="flex items-center gap-3 bg-slate-900/50 rounded-lg p-3">
+                      <div key={index} className="flex items-center gap-3 bg-muted/40 rounded-lg p-3">
                         <input
                           type="color"
                           value={stop.color}
@@ -3514,8 +2874,8 @@ export default function AdminBranding() {
                         />
                         <div className="flex-1 space-y-1">
                           <div className="flex items-center justify-between">
-                            <span className="text-slate-300 text-sm font-mono">{stop.color}</span>
-                            <span className="text-slate-400 text-sm">{stop.position}%</span>
+                            <span className="text-foreground text-sm font-mono">{stop.color}</span>
+                            <span className="text-muted-foreground text-sm">{stop.position}%</span>
                           </div>
                           <input
                             type="range"
@@ -3533,7 +2893,7 @@ export default function AdminBranding() {
                                 }
                               }));
                             }}
-                            className="w-full h-2 bg-slate-700 rounded-lg appearance-none cursor-pointer accent-purple-500"
+                            className="w-full h-2 bg-slate-300 rounded-lg appearance-none cursor-pointer accent-primary"
                             data-testid={`slider-secondary-bar-gradient-position-${index}`}
                           />
                         </div>
@@ -3541,7 +2901,7 @@ export default function AdminBranding() {
                           type="button"
                           variant="ghost"
                           size="icon"
-                          className="h-8 w-8 text-slate-400 hover:text-red-400 flex-shrink-0"
+                          className="h-8 w-8 text-muted-foreground hover:text-red-400 flex-shrink-0"
                           onClick={() => {
                             const newStops = (formData.header_config?.secondaryBar?.gradientStops || DEFAULT_SECONDARY_BAR_GRADIENT_STOPS).filter((_, i) => i !== index);
                             setFormData(prev => ({
@@ -3559,7 +2919,7 @@ export default function AdminBranding() {
                       </div>
                     ))}
                   </div>
-                  <div className="flex items-center gap-3 pt-2 border-t border-slate-700">
+                  <div className="flex items-center gap-3 pt-2 border-t border-border">
                     <input
                       type="color"
                       value={newSecondaryBarGradientColor}
@@ -3568,8 +2928,8 @@ export default function AdminBranding() {
                     />
                     <div className="flex-1 space-y-1">
                       <div className="flex items-center justify-between">
-                        <span className="text-slate-400 text-sm">New color position</span>
-                        <span className="text-slate-400 text-sm">{newSecondaryBarGradientPosition}%</span>
+                        <span className="text-muted-foreground text-sm">New color position</span>
+                        <span className="text-muted-foreground text-sm">{newSecondaryBarGradientPosition}%</span>
                       </div>
                       <input
                         type="range"
@@ -3577,7 +2937,7 @@ export default function AdminBranding() {
                         max="100"
                         value={newSecondaryBarGradientPosition}
                         onChange={(e) => setNewSecondaryBarGradientPosition(parseInt(e.target.value))}
-                        className="w-full h-2 bg-slate-700 rounded-lg appearance-none cursor-pointer accent-purple-500"
+                        className="w-full h-2 bg-slate-300 rounded-lg appearance-none cursor-pointer accent-primary"
                         data-testid="slider-new-secondary-bar-gradient-position"
                       />
                     </div>
@@ -3600,18 +2960,18 @@ export default function AdminBranding() {
                         }));
                         setNewSecondaryBarGradientColor('#000000');
                       }}
-                      className="border-slate-600 text-slate-300"
+                     
                       data-testid="button-add-secondary-bar-gradient-color"
                     >
                       <Plus className="w-4 h-4 mr-2" />
                       Add
                     </Button>
                   </div>
-                  <p className="text-xs text-slate-500">Adjust sliders to control where each color appears in the gradient (0% = left, 100% = right).</p>
+                  <p className="text-xs text-muted-foreground">Adjust sliders to control where each color appears in the gradient (0% = left, 100% = right).</p>
 
-                  <div className="grid grid-cols-2 gap-4 pt-2 border-t border-slate-700">
+                  <div className="grid grid-cols-2 gap-4 pt-2 border-t border-border">
                     <div className="space-y-2">
-                      <Label className="text-slate-300">Link Text Color</Label>
+                      <Label>Link Text Color</Label>
                       <div className="flex items-center gap-2">
                         <input
                           type="color"
@@ -3641,14 +3001,14 @@ export default function AdminBranding() {
                               }
                             }));
                           }}
-                          className="bg-slate-900 border-slate-600 text-white font-mono"
+                          className="font-mono"
                           data-testid="input-secondary-bar-text-color-hex"
                         />
                       </div>
-                      <p className="text-xs text-slate-500">Color of the main menu link text in this bar. Defaults to white.</p>
+                      <p className="text-xs text-muted-foreground">Color of the main menu link text in this bar. Defaults to white.</p>
                     </div>
                     <div className="space-y-2">
-                      <Label className="text-slate-300">Link Font Size (px)</Label>
+                      <Label>Link Font Size (px)</Label>
                       <Input
                         type="number"
                         min="8"
@@ -3665,13 +3025,13 @@ export default function AdminBranding() {
                             }
                           }));
                         }}
-                        className="bg-slate-900 border-slate-600 text-white"
+                       
                         data-testid="input-secondary-bar-font-size"
                       />
-                      <p className="text-xs text-slate-500">Size of the main menu link text. Leave blank for default.</p>
+                      <p className="text-xs text-muted-foreground">Size of the main menu link text. Leave blank for default.</p>
                     </div>
                     <div className="space-y-2">
-                      <Label className="text-slate-300">Link Hover Color</Label>
+                      <Label>Link Hover Color</Label>
                       <div className="flex items-center gap-2">
                         <input
                           type="color"
@@ -3701,14 +3061,14 @@ export default function AdminBranding() {
                               }
                             }));
                           }}
-                          className="bg-slate-900 border-slate-600 text-white font-mono"
+                          className="font-mono"
                           data-testid="input-secondary-bar-hover-color-hex"
                         />
                       </div>
-                      <p className="text-xs text-slate-500">Color links change to on hover. Leave blank to keep current behavior.</p>
+                      <p className="text-xs text-muted-foreground">Color links change to on hover. Leave blank to keep current behavior.</p>
                     </div>
                     <div className="space-y-2">
-                      <Label className="text-slate-300">Link Font Weight</Label>
+                      <Label>Link Font Weight</Label>
                       <Select
                         value={formData.header_config?.secondaryBar?.fontWeight ? String(formData.header_config.secondaryBar.fontWeight) : 'default'}
                         onValueChange={(val) => {
@@ -3721,7 +3081,7 @@ export default function AdminBranding() {
                           }));
                         }}
                       >
-                        <SelectTrigger className="bg-slate-900 border-slate-600 text-white" data-testid="select-secondary-bar-font-weight">
+                        <SelectTrigger data-testid="select-secondary-bar-font-weight">
                           <SelectValue placeholder="Default" />
                         </SelectTrigger>
                         <SelectContent>
@@ -3731,10 +3091,10 @@ export default function AdminBranding() {
                           ))}
                         </SelectContent>
                       </Select>
-                      <p className="text-xs text-slate-500">Weight of the main menu link text. Leave at default to keep current styling.</p>
+                      <p className="text-xs text-muted-foreground">Weight of the main menu link text. Leave at default to keep current styling.</p>
                     </div>
                     <div className="space-y-2">
-                      <Label className="text-slate-300">Base Font Family</Label>
+                      <Label>Base Font Family</Label>
                       <Select
                         value={formData.header_config?.secondaryBar?.fontFamily || 'default'}
                         onValueChange={(val) => {
@@ -3747,7 +3107,7 @@ export default function AdminBranding() {
                           }));
                         }}
                       >
-                        <SelectTrigger className="bg-slate-900 border-slate-600 text-white" data-testid="select-secondary-bar-font-family">
+                        <SelectTrigger data-testid="select-secondary-bar-font-family">
                           <SelectValue placeholder="Poppins" />
                         </SelectTrigger>
                         <SelectContent>
@@ -3757,10 +3117,11 @@ export default function AdminBranding() {
                           ))}
                         </SelectContent>
                       </Select>
-                      <p className="text-xs text-slate-500">Font family for the main menu links. Defaults to Poppins.</p>
+                      <p className="text-xs text-muted-foreground">Font family for the main menu links. Defaults to Poppins.</p>
                     </div>
                   </div>
                   <IndicatorEditor
+                    tone="light"
                     value={formData.header_config?.secondaryBar?.indicator}
                     onChange={(ind) => setFormData(prev => ({
                       ...prev,
@@ -3774,11 +3135,11 @@ export default function AdminBranding() {
                 </>
               )}
 
-              <div className="space-y-3 pt-2 border-t border-slate-700">
+              <div className="space-y-3 pt-2 border-t border-border">
                 <div className="flex items-center justify-between gap-3">
                   <div className="space-y-0.5">
-                    <Label className="text-slate-300">Bottom Border</Label>
-                    <p className="text-xs text-slate-500">Show a line beneath this bar. Leave untouched to keep the current default look.</p>
+                    <Label>Bottom Border</Label>
+                    <p className="text-xs text-muted-foreground">Show a line beneath this bar. Leave untouched to keep the current default look.</p>
                   </div>
                   <Switch
                     checked={(formData.header_config?.secondaryBar?.bottomBorderEnabled === true || formData.header_config?.secondaryBar?.bottomBorderEnabled === false)
@@ -3802,7 +3163,7 @@ export default function AdminBranding() {
                   : !formData.header_config?.secondaryBar?.enabled) && (
                   <div className="grid grid-cols-2 gap-4">
                     <div className="space-y-2">
-                      <Label className="text-slate-300">Border Color</Label>
+                      <Label>Border Color</Label>
                       <div className="flex items-center gap-2">
                         <input
                           type="color"
@@ -3832,13 +3193,13 @@ export default function AdminBranding() {
                               }
                             }));
                           }}
-                          className="bg-slate-900 border-slate-600 text-white font-mono"
+                          className="font-mono"
                           data-testid="input-secondary-bar-bottom-border-color-hex"
                         />
                       </div>
                     </div>
                     <div className="space-y-2">
-                      <Label className="text-slate-300">Border Thickness (px)</Label>
+                      <Label>Border Thickness (px)</Label>
                       <Input
                         type="number"
                         min="0"
@@ -3855,7 +3216,7 @@ export default function AdminBranding() {
                             }
                           }));
                         }}
-                        className="bg-slate-900 border-slate-600 text-white"
+                       
                         data-testid="input-secondary-bar-bottom-border-width"
                       />
                     </div>
@@ -3864,14 +3225,1281 @@ export default function AdminBranding() {
               </div>
             </CardContent>
           </Card>
-
-          <Card className="bg-slate-800/50 border-slate-700">
+          </TabsContent>
+          {/* Footer */}
+          <TabsContent value="footer" forceMount data-branding-tab="footer" className="mt-0 space-y-6 data-[state=inactive]:hidden">
+          <Card>
             <CardHeader>
-              <CardTitle className="text-white flex items-center gap-2">
+              <CardTitle className="flex items-center gap-2">
+                <LayoutTemplate className="w-5 h-5" />
+                Footer Configuration
+              </CardTitle>
+              <CardDescription className="text-muted-foreground">
+                Customize the public website footer content
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-6">
+              <div className="rounded-lg border border-border bg-muted/40 p-4 space-y-3">
+                <div className="space-y-2">
+                  <Label>Footer source</Label>
+                  <Select
+                    value={formData.footer_source || 'configured'}
+                    onValueChange={(value) => setFormData((prev) => ({
+                      ...prev,
+                      footer_source: value,
+                      canvas_footer_id: value === 'canvas' ? prev.canvas_footer_id : null,
+                    }))}
+                  >
+                    <SelectTrigger data-testid="select-main-footer-source">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="configured">Configured footer</SelectItem>
+                      <SelectItem value="canvas">Reusable Canvas footer</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+                {formData.footer_source === 'canvas' && (
+                  <div className="space-y-2">
+                    <Label>Canvas footer</Label>
+                    <div className="flex gap-2">
+                      <Select
+                        value={formData.canvas_footer_id || ''}
+                        onValueChange={(value) => setFormData((prev) => ({ ...prev, canvas_footer_id: value }))}
+                      >
+                        <SelectTrigger className="flex-1" data-testid="select-main-canvas-footer">
+                          <SelectValue placeholder="Select a footer" />
+                        </SelectTrigger>
+                        <SelectContent>
+                          {canvasFooters.map((footer) => <SelectItem key={footer.id} value={footer.id}>{footer.name}</SelectItem>)}
+                        </SelectContent>
+                      </Select>
+                      {formData.canvas_footer_id && (
+                        <Link to={`/CanvasFooterEditor?footerId=${encodeURIComponent(formData.canvas_footer_id)}`}>
+                          <Button type="button" variant="outline">Edit</Button>
+                        </Link>
+                      )}
+                    </div>
+                    {canvasFooters.length === 0 && <p className="text-sm text-amber-700">Create a Canvas footer in Page Editor → Footers first.</p>}
+                  </div>
+                )}
+                <p className="text-xs text-muted-foreground">
+                  The configured footer below remains saved and is used automatically if a Canvas selection becomes unavailable.
+                </p>
+              </div>
+              <div className="space-y-2">
+                <Label>Number of Footer Columns</Label>
+                <p className="text-muted-foreground text-sm">How many navigation columns to display in the footer (configured in Portal Navigation Management)</p>
+                <Select
+                  value={String(formData.footer_config.columns || 4)}
+                  onValueChange={(value) => setFormData(prev => ({
+                    ...prev,
+                    footer_config: { ...prev.footer_config, columns: parseInt(value, 10) }
+                  }))}
+                >
+                  <SelectTrigger className="w-32" data-testid="select-footer-columns">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="1">1 Column</SelectItem>
+                    <SelectItem value="2">2 Columns</SelectItem>
+                    <SelectItem value="3">3 Columns</SelectItem>
+                    <SelectItem value="4">4 Columns</SelectItem>
+                    <SelectItem value="5">5 Columns</SelectItem>
+                    <SelectItem value="6">6 Columns</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+
+              <div className="space-y-2">
+                <Label>Newsletter Heading</Label>
+                <Input
+                  value={formData.footer_config.newsletterText}
+                  onChange={(e) => setFormData(prev => ({
+                    ...prev,
+                    footer_config: { ...prev.footer_config, newsletterText: e.target.value }
+                  }))}
+                 
+                  placeholder="Sign up to our newsletter"
+                  data-testid="input-newsletter-text"
+                />
+              </div>
+
+              <div className="space-y-3">
+                <Label>Gradient Colors</Label>
+                <p className="text-muted-foreground text-sm">Colors used in the footer gradient bar and buttons</p>
+                <div className="flex flex-wrap gap-2 mb-2">
+                  {formData.footer_config.gradientColors?.map((color, index) => (
+                    <div key={index} className="flex items-center gap-1 bg-muted rounded px-2 py-1">
+                      <input
+                        type="color"
+                        value={color}
+                        onChange={(e) => updateGradientColor(index, e.target.value)}
+                        className="w-6 h-6 rounded cursor-pointer"
+                      />
+                      <span className="text-sm">{color}</span>
+                      <button
+                        type="button"
+                        onClick={() => removeGradientColor(index)}
+                        className="text-muted-foreground hover:text-red-400 ml-1"
+                      >
+                        <X className="w-3 h-3" />
+                      </button>
+                    </div>
+                  ))}
+                </div>
+                <div className="flex items-center gap-2">
+                  <input
+                    type="color"
+                    value={newGradientColor}
+                    onChange={(e) => setNewGradientColor(e.target.value)}
+                    className="w-10 h-8 rounded cursor-pointer"
+                  />
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={addGradientColor}
+                   
+                  >
+                    <Plus className="w-4 h-4 mr-1" />
+                    Add Color
+                  </Button>
+                </div>
+                {formData.footer_config.gradientColors?.length > 0 && (
+                  <div 
+                    className="h-4 rounded mt-2"
+                    style={{
+                      background: `linear-gradient(to right, ${formData.footer_config.gradientColors.join(', ')})`
+                    }}
+                  />
+                )}
+              </div>
+
+              <div className="grid md:grid-cols-2 gap-6">
+                <div className="space-y-2">
+                  <Label>Background Color</Label>
+                  <p className="text-muted-foreground text-sm">The background color for the footer section</p>
+                  <div className="flex items-center gap-3">
+                    <input
+                      type="color"
+                      value={formData.footer_config.backgroundColor || '#000000'}
+                      onChange={(e) => setFormData(prev => ({
+                        ...prev,
+                        footer_config: { ...prev.footer_config, backgroundColor: e.target.value }
+                      }))}
+                      className="w-12 h-10 rounded cursor-pointer"
+                      data-testid="input-footer-background-color"
+                    />
+                    <Input
+                      value={formData.footer_config.backgroundColor || '#000000'}
+                      onChange={(e) => setFormData(prev => ({
+                        ...prev,
+                        footer_config: { ...prev.footer_config, backgroundColor: e.target.value }
+                      }))}
+                      className="flex-1"
+                      placeholder="#000000"
+                      data-testid="input-footer-background-color-text"
+                    />
+                  </div>
+                </div>
+                <div className="space-y-2">
+                  <Label>Text Color</Label>
+                  <p className="text-muted-foreground text-sm">The text color for footer content</p>
+                  <div className="flex items-center gap-3">
+                    <input
+                      type="color"
+                      value={formData.footer_config.textColor || '#FFFFFF'}
+                      onChange={(e) => setFormData(prev => ({
+                        ...prev,
+                        footer_config: { ...prev.footer_config, textColor: e.target.value }
+                      }))}
+                      className="w-12 h-10 rounded cursor-pointer"
+                      data-testid="input-footer-text-color"
+                    />
+                    <Input
+                      value={formData.footer_config.textColor || '#FFFFFF'}
+                      onChange={(e) => setFormData(prev => ({
+                        ...prev,
+                        footer_config: { ...prev.footer_config, textColor: e.target.value }
+                      }))}
+                      className="flex-1"
+                      placeholder="#FFFFFF"
+                      data-testid="input-footer-text-color-text"
+                    />
+                  </div>
+                </div>
+              </div>
+
+              <div className="border-t border-border pt-4 space-y-4">
+                <h4 className="font-medium">Address</h4>
+                <div className="space-y-2">
+                  <Label>Organization Name</Label>
+                  <Input
+                    value={formData.footer_config.address.name}
+                    onChange={(e) => setFormData(prev => ({
+                      ...prev,
+                      footer_config: {
+                        ...prev.footer_config,
+                        address: { ...prev.footer_config.address, name: e.target.value }
+                      }
+                    }))}
+                   
+                    placeholder="Your Organization Name"
+                    data-testid="input-address-name"
+                  />
+                </div>
+                <div className="space-y-2">
+                  <Label>Address Lines</Label>
+                  <div className="space-y-2">
+                    {formData.footer_config.address.lines?.map((line, index) => (
+                      <div key={index} className="flex items-center gap-2">
+                        <Input
+                          value={line}
+                          disabled
+                          className="flex-1"
+                        />
+                        <Button
+                          type="button"
+                          variant="destructive"
+                          size="icon"
+                          onClick={() => removeAddressLine(index)}
+                        >
+                          <Trash2 className="w-4 h-4" />
+                        </Button>
+                      </div>
+                    ))}
+                    <div className="flex items-center gap-2">
+                      <Input
+                        value={newAddressLine}
+                        onChange={(e) => setNewAddressLine(e.target.value)}
+                        className="flex-1"
+                        placeholder="Add address line..."
+                        onKeyDown={(e) => e.key === 'Enter' && (e.preventDefault(), addAddressLine())}
+                      />
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="icon"
+                        onClick={addAddressLine}
+                       
+                      >
+                        <Plus className="w-4 h-4" />
+                      </Button>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <div className="border-t border-border pt-4 space-y-4">
+                <h4 className="font-medium">Contact Information</h4>
+                <div className="grid md:grid-cols-2 gap-4">
+                  <div className="space-y-2">
+                    <Label>Phone Number</Label>
+                    <Input
+                      value={formData.footer_config.contact.phone}
+                      onChange={(e) => setFormData(prev => ({
+                        ...prev,
+                        footer_config: {
+                          ...prev.footer_config,
+                          contact: { ...prev.footer_config.contact, phone: e.target.value }
+                        }
+                      }))}
+                     
+                      placeholder="+44 (0)114 251 5750"
+                      data-testid="input-phone"
+                    />
+                  </div>
+                  <div className="space-y-2">
+                    <Label>Email Address</Label>
+                    <Input
+                      value={formData.footer_config.contact.email}
+                      onChange={(e) => setFormData(prev => ({
+                        ...prev,
+                        footer_config: {
+                          ...prev.footer_config,
+                          contact: { ...prev.footer_config.contact, email: e.target.value }
+                        }
+                      }))}
+                     
+                      placeholder="hello@example.org"
+                      data-testid="input-email"
+                    />
+                  </div>
+                </div>
+              </div>
+
+              <div className="border-t border-border pt-4 space-y-4">
+                <h4 className="font-medium">Legal</h4>
+                <div className="space-y-2">
+                  <Label>Legal / Charity Text</Label>
+                  <Textarea
+                    value={formData.footer_config.legalText}
+                    onChange={(e) => setFormData(prev => ({
+                      ...prev,
+                      footer_config: { ...prev.footer_config, legalText: e.target.value }
+                    }))}
+                    className="min-h-[80px]"
+                    placeholder="Registered charity number, company registration info, etc."
+                    data-testid="input-legal-text"
+                  />
+                </div>
+                <div className="grid md:grid-cols-2 gap-4">
+                  <div className="space-y-2">
+                    <Label>Terms & Conditions URL</Label>
+                    <Input
+                      value={formData.footer_config.termsAndConditionsUrl}
+                      onChange={(e) => setFormData(prev => ({
+                        ...prev,
+                        footer_config: { ...prev.footer_config, termsAndConditionsUrl: e.target.value }
+                      }))}
+                     
+                      placeholder="https://..."
+                      data-testid="input-terms-url"
+                    />
+                  </div>
+                  <div className="space-y-2">
+                    <Label>Privacy Policy URL</Label>
+                    <Input
+                      value={formData.footer_config.privacyPolicyUrl}
+                      onChange={(e) => setFormData(prev => ({
+                        ...prev,
+                        footer_config: { ...prev.footer_config, privacyPolicyUrl: e.target.value }
+                      }))}
+                     
+                      placeholder="https://..."
+                      data-testid="input-privacy-url"
+                    />
+                  </div>
+                </div>
+              </div>
+            </CardContent>
+          </Card>
+
+          {/* Platform Branding Card */}
+          <Card>
+            <CardHeader>
+              <CardTitle className="flex items-center gap-2">
+                <Shield className="w-5 h-5 text-primary" />
+                Platform Branding
+              </CardTitle>
+              <CardDescription className="text-muted-foreground">
+                Configure the "Powered by" section that appears at the bottom of the footer
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-6">
+              <div className="flex items-center justify-between p-4 bg-muted/40 rounded-lg border border-border">
+                <Label className="font-medium">Show Platform Branding</Label>
+                <Switch
+                  checked={formData.platform_branding.showPlatformBranding}
+                  onCheckedChange={(checked) => setFormData(prev => ({
+                    ...prev,
+                    platform_branding: { ...prev.platform_branding, showPlatformBranding: checked }
+                  }))}
+                  data-testid="switch-platform-branding"
+                />
+              </div>
+
+              {formData.platform_branding.showPlatformBranding && (
+                <div className="grid md:grid-cols-2 gap-4">
+                  <div className="space-y-2">
+                    <Label>Background Color</Label>
+                    <div className="flex gap-2">
+                      <Input
+                        type="color"
+                        value={formData.platform_branding.backgroundColor}
+                        onChange={(e) => setFormData(prev => ({
+                          ...prev,
+                          platform_branding: { ...prev.platform_branding, backgroundColor: e.target.value }
+                        }))}
+                        className="w-16 h-10 p-1 cursor-pointer"
+                        data-testid="input-platform-bg-color"
+                      />
+                      <Input
+                        type="text"
+                        value={formData.platform_branding.backgroundColor}
+                        onChange={(e) => setFormData(prev => ({
+                          ...prev,
+                          platform_branding: { ...prev.platform_branding, backgroundColor: e.target.value }
+                        }))}
+                        className="flex-1 font-mono"
+                        placeholder="#000000"
+                        data-testid="input-platform-bg-color-text"
+                      />
+                    </div>
+                  </div>
+                  <div className="space-y-2">
+                    <Label>Text Color</Label>
+                    <div className="flex gap-2">
+                      <Input
+                        type="color"
+                        value={formData.platform_branding.textColor}
+                        onChange={(e) => setFormData(prev => ({
+                          ...prev,
+                          platform_branding: { ...prev.platform_branding, textColor: e.target.value }
+                        }))}
+                        className="w-16 h-10 p-1 cursor-pointer"
+                        data-testid="input-platform-text-color"
+                      />
+                      <Input
+                        type="text"
+                        value={formData.platform_branding.textColor}
+                        onChange={(e) => setFormData(prev => ({
+                          ...prev,
+                          platform_branding: { ...prev.platform_branding, textColor: e.target.value }
+                        }))}
+                        className="flex-1 font-mono"
+                        placeholder={DEFAULT_PLATFORM_TEXT_COLOR}
+                        data-testid="input-platform-text-color-text"
+                      />
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {/* Preview */}
+              {formData.platform_branding.showPlatformBranding && (
+                <div className="border-t border-border pt-4">
+                  <Label className="mb-3 block">Preview</Label>
+                  <div 
+                    className="text-center p-4 rounded-lg"
+                    style={{ backgroundColor: formData.platform_branding.backgroundColor }}
+                  >
+                    <p 
+                      className="text-xs"
+                      style={{ color: platformBrandingTextColor(formData.platform_branding) }}
+                    >
+                      {platformDefaults.platformBrandingText}
+                    </p>
+                  </div>
+                  <p className="text-xs text-muted-foreground mt-2">
+                    Text and link URL are configured in Platform Admin &rarr; Defaults
+                  </p>
+                </div>
+              )}
+            </CardContent>
+          </Card>
+          </TabsContent>
+          {/* Member portal */}
+          <TabsContent value="portal" forceMount data-branding-tab="portal" className="mt-0 space-y-6 data-[state=inactive]:hidden">
+          <Card>
+            <CardHeader>
+              <CardTitle className="flex items-center gap-2">
+                <LayoutTemplate className="w-5 h-5" />
+                Portal Sidebar
+              </CardTitle>
+              <CardDescription className="text-muted-foreground">
+                Brand the left navigation pane of the logged-in member portal: background, text &amp; icon colours, the selected-item treatment, and the portal-wide font. Leave fields blank to keep the current defaults.
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-6">
+              <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                {/* ---- Controls ---- */}
+                <div className="space-y-6">
+                  {/* Background type */}
+                  <div className="space-y-2">
+                    <Label>Background</Label>
+                    <div className="flex flex-wrap gap-2">
+                      {[
+                        { value: 'solid', label: 'Solid colour' },
+                        { value: 'image', label: 'Image' },
+                        { value: 'gradient', label: 'Gradient' }
+                      ].map((opt) => (
+                        <Button
+                          key={opt.value}
+                          type="button"
+                          variant={portalNavBg.type === opt.value ? 'default' : 'outline'}
+                          size="sm"
+                          className={portalNavBg.type === opt.value ? '' : ' '}
+                          onClick={() => setPortalNavBg({ type: opt.value })}
+                          data-testid={`button-portalnav-bgtype-${opt.value}`}
+                        >
+                          {opt.label}
+                        </Button>
+                      ))}
+                    </div>
+                  </div>
+
+                  {portalNavBg.type === 'solid' && (
+                    <div className="space-y-2">
+                      <Label>Background colour</Label>
+                      <div className="flex items-center gap-3">
+                        <input
+                          type="color"
+                          value={portalNavBg.solidColor || '#1e293b'}
+                          onChange={(e) => setPortalNavBg({ solidColor: e.target.value })}
+                          className="w-12 h-9 rounded cursor-pointer"
+                          data-testid="color-portalnav-solid"
+                        />
+                        <Input
+                          value={portalNavBg.solidColor || ''}
+                          placeholder="Default (theme)"
+                          onChange={(e) => setPortalNavBg({ solidColor: e.target.value })}
+                          className="font-mono"
+                          data-testid="input-portalnav-solid"
+                        />
+                      </div>
+                    </div>
+                  )}
+
+                  {portalNavBg.type === 'image' && (
+                    <div className="space-y-4">
+                      <div className="space-y-2">
+                        <Label>Image</Label>
+                        <div className="flex flex-wrap items-center gap-2">
+                          <input
+                            ref={portalNavImageInputRef}
+                            type="file"
+                            accept="image/*"
+                            className="hidden"
+                            onChange={handlePortalNavImageUpload}
+                          />
+                          <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                           
+                            disabled={uploadingPortalNavImage}
+                            onClick={() => portalNavImageInputRef.current?.click()}
+                            data-testid="button-portalnav-upload"
+                          >
+                            {uploadingPortalNavImage ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : <Upload className="w-4 h-4 mr-2" />}
+                            Upload image
+                          </Button>
+                          {portalNavBg.imageUrl && (
+                            <Button
+                              type="button"
+                              variant="ghost"
+                              size="sm"
+                              className="text-muted-foreground"
+                              onClick={() => setPortalNavBg({ imageUrl: '' })}
+                              data-testid="button-portalnav-clear-image"
+                            >
+                              <Trash2 className="w-4 h-4 mr-2" />
+                              Remove
+                            </Button>
+                          )}
+                        </div>
+                        <Input
+                          value={portalNavBg.imageUrl || ''}
+                          placeholder="https://… image URL"
+                          onChange={(e) => setPortalNavBg({ imageUrl: e.target.value })}
+                         
+                          data-testid="input-portalnav-image-url"
+                        />
+                      </div>
+
+                      {portalNavBg.imageUrl && (
+                        <div className="space-y-2">
+                          <Label>Focal point</Label>
+                          <FocalPointPicker
+                            imageUrl={portalNavBg.imageUrl}
+                            focalPoint={portalNavBg.focalPoint || { x: 50, y: 50 }}
+                            onChange={(fp) => setPortalNavBg({ focalPoint: fp })}
+                          />
+                        </div>
+                      )}
+
+                      <div className="space-y-2">
+                        <Label>Overlay</Label>
+                        <div className="flex flex-wrap gap-2">
+                          {[
+                            { value: 'solid', label: 'Wash' },
+                            { value: 'gradient', label: 'Gradient' }
+                          ].map((opt) => (
+                            <Button
+                              key={opt.value}
+                              type="button"
+                              variant={(portalNavBg.overlayStyle || 'solid') === opt.value ? 'default' : 'outline'}
+                              size="sm"
+                              className={(portalNavBg.overlayStyle || 'solid') === opt.value ? '' : ' '}
+                              onClick={() => setPortalNavBg({ overlayStyle: opt.value })}
+                              data-testid={`button-portalnav-overlay-${opt.value}`}
+                            >
+                              {opt.label}
+                            </Button>
+                          ))}
+                        </div>
+                      </div>
+
+                      {(portalNavBg.overlayStyle || 'solid') === 'solid' ? (
+                        <div className="space-y-2">
+                          <div className="flex items-center justify-between gap-2">
+                            <Label>Dark wash strength</Label>
+                            <span className="text-muted-foreground text-sm">{Math.round((portalNavBg.darkWash ?? 0.4) * 100)}%</span>
+                          </div>
+                          <input
+                            type="range"
+                            min="0"
+                            max="100"
+                            value={Math.round((portalNavBg.darkWash ?? 0.4) * 100)}
+                            onChange={(e) => setPortalNavBg({ darkWash: parseInt(e.target.value, 10) / 100 })}
+                            className="w-full h-2 bg-slate-300 rounded-lg appearance-none cursor-pointer accent-primary"
+                            data-testid="slider-portalnav-darkwash"
+                          />
+                        </div>
+                      ) : (
+                        <div className="space-y-3">
+                          <div className="space-y-2">
+                            <Label>Overlay direction</Label>
+                            <Select
+                              value={portalNavBg.overlayDirection || 'to-top'}
+                              onValueChange={(v) => setPortalNavBg({ overlayDirection: v })}
+                            >
+                              <SelectTrigger data-testid="select-portalnav-overlay-direction">
+                                <SelectValue />
+                              </SelectTrigger>
+                              <SelectContent>
+                                <SelectItem value="to-top">To top</SelectItem>
+                                <SelectItem value="to-bottom">To bottom</SelectItem>
+                                <SelectItem value="to-right">To right</SelectItem>
+                                <SelectItem value="to-left">To left</SelectItem>
+                                <SelectItem value="to-bottom-right">To bottom-right</SelectItem>
+                                <SelectItem value="to-top-right">To top-right</SelectItem>
+                                <SelectItem value="custom">Custom angle</SelectItem>
+                              </SelectContent>
+                            </Select>
+                          </div>
+                          {portalNavBg.overlayDirection === 'custom' && (
+                            <div className="space-y-2">
+                              <div className="flex items-center justify-between gap-2">
+                                <Label>Angle</Label>
+                                <span className="text-muted-foreground text-sm">{portalNavBg.overlayAngle ?? 0}°</span>
+                              </div>
+                              <input
+                                type="range"
+                                min="0"
+                                max="360"
+                                value={portalNavBg.overlayAngle ?? 0}
+                                onChange={(e) => setPortalNavBg({ overlayAngle: parseInt(e.target.value, 10) })}
+                                className="w-full h-2 bg-slate-300 rounded-lg appearance-none cursor-pointer accent-primary"
+                                data-testid="slider-portalnav-overlay-angle"
+                              />
+                            </div>
+                          )}
+                          <OpacityStopsEditor
+                            tone="light"
+                            stops={portalNavBg.overlayStops}
+                            onChange={(stops) => setPortalNavBg({ overlayStops: stops })}
+                            testIdPrefix="portalnav-overlay"
+                          />
+                        </div>
+                      )}
+                    </div>
+                  )}
+
+                  {portalNavBg.type === 'gradient' && (
+                    <div className="space-y-3">
+                      <div className="space-y-2">
+                        <Label>Gradient type</Label>
+                        <div className="flex flex-wrap gap-2">
+                          {[
+                            { value: 'linear', label: 'Linear' },
+                            { value: 'radial', label: 'Radial' }
+                          ].map((opt) => (
+                            <Button
+                              key={opt.value}
+                              type="button"
+                              variant={(portalNavBg.gradientType || 'linear') === opt.value ? 'default' : 'outline'}
+                              size="sm"
+                              className={(portalNavBg.gradientType || 'linear') === opt.value ? '' : ' '}
+                              onClick={() => setPortalNavBg({ gradientType: opt.value })}
+                              data-testid={`button-portalnav-gradient-${opt.value}`}
+                            >
+                              {opt.label}
+                            </Button>
+                          ))}
+                        </div>
+                      </div>
+                      {(portalNavBg.gradientType || 'linear') === 'linear' && (
+                        <div className="space-y-2">
+                          <div className="flex items-center justify-between gap-2">
+                            <Label>Angle</Label>
+                            <span className="text-muted-foreground text-sm">{portalNavBg.gradientAngle ?? 180}°</span>
+                          </div>
+                          <input
+                            type="range"
+                            min="0"
+                            max="360"
+                            value={portalNavBg.gradientAngle ?? 180}
+                            onChange={(e) => setPortalNavBg({ gradientAngle: parseInt(e.target.value, 10) })}
+                            className="w-full h-2 bg-slate-300 rounded-lg appearance-none cursor-pointer accent-primary"
+                            data-testid="slider-portalnav-gradient-angle"
+                          />
+                        </div>
+                      )}
+                      <OpacityStopsEditor
+                        tone="light"
+                        stops={portalNavBg.gradientStops}
+                        onChange={(stops) => setPortalNavBg({ gradientStops: stops })}
+                        testIdPrefix="portalnav-gradient"
+                      />
+                    </div>
+                  )}
+
+                  {/* Colours */}
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2 border-t border-border">
+                    {[
+                      { key: 'textColor', label: 'Nav text colour' },
+                      { key: 'iconColor', label: 'Nav icon colour' },
+                      { key: 'activeBackgroundColor', label: 'Selected background' },
+                      { key: 'activeTextColor', label: 'Selected text colour' },
+                      { key: 'activeIconColor', label: 'Selected icon colour' },
+                      { key: 'hoverBackgroundColor', label: 'Hover background' },
+                      { key: 'hoverTextColor', label: 'Hover text' }
+                    ].map((f) => (
+                      <div key={f.key} className="space-y-2">
+                        <Label>{f.label}</Label>
+                        <div className="flex items-center gap-2">
+                          <input
+                            type="color"
+                            value={portalNav[f.key] || '#000000'}
+                            onChange={(e) => setPortalNav({ [f.key]: e.target.value })}
+                            className="w-10 h-9 rounded cursor-pointer flex-shrink-0"
+                            data-testid={`color-portalnav-${f.key}`}
+                          />
+                          <Input
+                            value={portalNav[f.key] || ''}
+                            placeholder="Default"
+                            onChange={(e) => setPortalNav({ [f.key]: e.target.value })}
+                            className="font-mono"
+                            data-testid={`input-portalnav-${f.key}`}
+                          />
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+
+                  {/* Current user card */}
+                  <div className="space-y-4 pt-2 border-t border-border">
+                    <div>
+                      <Label>Current user card</Label>
+                      <p className="text-muted-foreground text-xs">The signed-in member box at the bottom of the sidebar.</p>
+                    </div>
+
+                    <div className="space-y-2">
+                      <Label>Background</Label>
+                      <div className="flex flex-wrap gap-2">
+                        {[
+                          { value: 'solid', label: 'Solid colour' },
+                          { value: 'gradient', label: 'Gradient' }
+                        ].map((opt) => (
+                          <Button
+                            key={opt.value}
+                            type="button"
+                            variant={(userCardBg.type || 'solid') === opt.value ? 'default' : 'outline'}
+                            size="sm"
+                            className={(userCardBg.type || 'solid') === opt.value ? '' : ' '}
+                            onClick={() => setUserCardBg({ type: opt.value })}
+                            data-testid={`button-usercard-bgtype-${opt.value}`}
+                          >
+                            {opt.label}
+                          </Button>
+                        ))}
+                      </div>
+                    </div>
+
+                    {(userCardBg.type || 'solid') === 'solid' && (
+                      <div className="space-y-2">
+                        <Label>Background colour</Label>
+                        <div className="flex items-center gap-3">
+                          <input
+                            type="color"
+                            value={userCardBg.solidColor || '#f1f5f9'}
+                            onChange={(e) => setUserCardBg({ solidColor: e.target.value })}
+                            className="w-12 h-9 rounded cursor-pointer"
+                            data-testid="color-usercard-solid"
+                          />
+                          <Input
+                            value={userCardBg.solidColor || ''}
+                            placeholder="Default (light grey)"
+                            onChange={(e) => setUserCardBg({ solidColor: e.target.value })}
+                            className="font-mono"
+                            data-testid="input-usercard-solid"
+                          />
+                        </div>
+                      </div>
+                    )}
+
+                    {(userCardBg.type || 'solid') === 'gradient' && (
+                      <div className="space-y-3">
+                        <div className="space-y-2">
+                          <Label>Gradient type</Label>
+                          <div className="flex flex-wrap gap-2">
+                            {[
+                              { value: 'linear', label: 'Linear' },
+                              { value: 'radial', label: 'Radial' }
+                            ].map((opt) => (
+                              <Button
+                                key={opt.value}
+                                type="button"
+                                variant={(userCardBg.gradientType || 'linear') === opt.value ? 'default' : 'outline'}
+                                size="sm"
+                                className={(userCardBg.gradientType || 'linear') === opt.value ? '' : ' '}
+                                onClick={() => setUserCardBg({ gradientType: opt.value })}
+                                data-testid={`button-usercard-gradient-${opt.value}`}
+                              >
+                                {opt.label}
+                              </Button>
+                            ))}
+                          </div>
+                        </div>
+                        {(userCardBg.gradientType || 'linear') === 'linear' && (
+                          <div className="space-y-2">
+                            <div className="flex items-center justify-between gap-2">
+                              <Label>Angle</Label>
+                              <span className="text-muted-foreground text-sm">{userCardBg.gradientAngle ?? 180}°</span>
+                            </div>
+                            <input
+                              type="range"
+                              min="0"
+                              max="360"
+                              value={userCardBg.gradientAngle ?? 180}
+                              onChange={(e) => setUserCardBg({ gradientAngle: parseInt(e.target.value, 10) })}
+                              className="w-full h-2 bg-slate-300 rounded-lg appearance-none cursor-pointer accent-primary"
+                              data-testid="slider-usercard-gradient-angle"
+                            />
+                          </div>
+                        )}
+                        <OpacityStopsEditor
+                          tone="light"
+                          stops={userCardBg.gradientStops}
+                          onChange={(stops) => setUserCardBg({ gradientStops: stops })}
+                          testIdPrefix="usercard-gradient"
+                        />
+                      </div>
+                    )}
+
+                    <div className="space-y-2">
+                      <Label>Text colour</Label>
+                      <div className="flex items-center gap-2">
+                        <input
+                          type="color"
+                          value={userCard.textColor || '#0f172a'}
+                          onChange={(e) => setUserCard({ textColor: e.target.value })}
+                          className="w-10 h-9 rounded cursor-pointer flex-shrink-0"
+                          data-testid="color-usercard-text"
+                        />
+                        <Input
+                          value={userCard.textColor || ''}
+                          placeholder="Default"
+                          onChange={(e) => setUserCard({ textColor: e.target.value })}
+                          className="font-mono"
+                          data-testid="input-usercard-text"
+                        />
+                      </div>
+                    </div>
+
+                    <div className="space-y-2">
+                      <Label>Card preview</Label>
+                      <div
+                        className="rounded-lg p-3 max-w-[260px]"
+                        style={
+                          Object.keys(buildPortalNavBackgroundStyle(userCardBg)).length
+                            ? buildPortalNavBackgroundStyle(userCardBg)
+                            : { backgroundColor: '#f1f5f9' }
+                        }
+                        data-testid="preview-usercard"
+                      >
+                        <div className="flex items-center gap-2 mb-1">
+                          <User className="w-4 h-4" style={{ color: userCard.textColor || '#64748b' }} />
+                          <span className="text-sm font-medium" style={{ color: userCard.textColor || '#0f172a' }}>Jane Smith</span>
+                        </div>
+                        <p className="text-xs truncate" style={{ color: userCard.textColor || '#64748b' }}>jane@example.com</p>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Base portal font */}
+                  <div className="space-y-2 pt-2 border-t border-border">
+                    <Label>Base portal font</Label>
+                    <Select
+                      value={formData.branding_config?.basePortalFont || 'default'}
+                      onValueChange={(v) => setFormData(prev => ({
+                        ...prev,
+                        branding_config: { ...prev.branding_config, basePortalFont: v === 'default' ? '' : v }
+                      }))}
+                    >
+                      <SelectTrigger data-testid="select-portalnav-font">
+                        <SelectValue placeholder="Default" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="default">Default</SelectItem>
+                        {installedFontOptions.map((f) => (
+                          <SelectItem key={f.value} value={f.value}>{f.label}</SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                    <p className="text-muted-foreground text-xs">Applied across the whole logged-in portal.</p>
+                  </div>
+                </div>
+
+                {/* ---- Live preview ---- */}
+                <div className="space-y-2">
+                  <Label>Preview</Label>
+                  <div
+                    className="rounded-md overflow-hidden border border-border w-full max-w-[260px]"
+                    style={{
+                      fontFamily: formData.branding_config?.basePortalFont || undefined,
+                      ...(Object.keys(buildPortalNavBackgroundStyle(portalNavBg)).length
+                        ? buildPortalNavBackgroundStyle(portalNavBg)
+                        : { backgroundColor: '#0f172a' })
+                    }}
+                    data-testid="preview-portalnav"
+                  >
+                    {(portalNav.hoverBackgroundColor || portalNav.hoverTextColor) && (
+                      <style>{`
+                        .portalnav-preview-item:hover {
+                          ${portalNav.hoverBackgroundColor ? `background-color: ${portalNav.hoverBackgroundColor} !important;` : ''}
+                          ${portalNav.hoverTextColor ? `color: ${portalNav.hoverTextColor} !important;` : ''}
+                        }
+                        ${portalNav.hoverTextColor ? `.portalnav-preview-item:hover svg { color: ${portalNav.hoverTextColor} !important; }` : ''}
+                      `}</style>
+                    )}
+                    <div className="p-3 space-y-1">
+                      {[
+                        { label: 'Dashboard', active: false },
+                        { label: 'Events', active: true },
+                        { label: 'Members', active: false },
+                        { label: 'Resources', active: false }
+                      ].map((item) => {
+                        const isActive = item.active;
+                        const itemStyle = isActive
+                          ? {
+                              backgroundColor: portalNav.activeBackgroundColor || 'rgba(255,255,255,0.15)',
+                              color: portalNav.activeTextColor || portalNav.textColor || '#ffffff'
+                            }
+                          : { color: portalNav.textColor || '#e2e8f0' };
+                        const iconColor = isActive
+                          ? (portalNav.activeIconColor || portalNav.activeTextColor || portalNav.iconColor || portalNav.textColor || '#ffffff')
+                          : (portalNav.iconColor || portalNav.textColor || '#cbd5e1');
+                        return (
+                          <div
+                            key={item.label}
+                            className={`flex items-center gap-2 rounded-md px-3 py-2 text-sm${isActive ? '' : ' portalnav-preview-item'}`}
+                            style={itemStyle}
+                          >
+                            <LayoutTemplate className="w-4 h-4" style={{ color: iconColor }} />
+                            <span>{item.label}</span>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardHeader>
+              <CardTitle className="flex items-center gap-2">
+                <LayoutTemplate className="w-5 h-5" />
+                Portal Page Background
+              </CardTitle>
+              <CardDescription className="text-muted-foreground">
+                Brand the main content area behind every logged-in member portal page (Dashboard, Events, Bookings, Members &amp; more). The default reproduces the standard slate-to-blue gradient; pick a solid colour, an image with a wash, or a custom gradient.
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-6">
+              <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                {/* ---- Controls ---- */}
+                <div className="space-y-6">
+                  {/* Background type */}
+                  <div className="space-y-2">
+                    <Label>Background</Label>
+                    <div className="flex flex-wrap gap-2">
+                      {[
+                        { value: 'solid', label: 'Solid colour' },
+                        { value: 'image', label: 'Image' },
+                        { value: 'gradient', label: 'Gradient' }
+                      ].map((opt) => (
+                        <Button
+                          key={opt.value}
+                          type="button"
+                          variant={pageBg.type === opt.value ? 'default' : 'outline'}
+                          size="sm"
+                          className={pageBg.type === opt.value ? '' : ' '}
+                          onClick={() => setPageBg({ type: opt.value })}
+                          data-testid={`button-portalpage-bgtype-${opt.value}`}
+                        >
+                          {opt.label}
+                        </Button>
+                      ))}
+                    </div>
+                  </div>
+
+                  {pageBg.type === 'solid' && (
+                    <div className="space-y-2">
+                      <Label>Background colour</Label>
+                      <div className="flex items-center gap-3">
+                        <input
+                          type="color"
+                          value={pageBg.solidColor || '#f8fafc'}
+                          onChange={(e) => setPageBg({ solidColor: e.target.value })}
+                          className="w-12 h-9 rounded cursor-pointer"
+                          data-testid="color-portalpage-solid"
+                        />
+                        <Input
+                          value={pageBg.solidColor || ''}
+                          placeholder="Default (theme)"
+                          onChange={(e) => setPageBg({ solidColor: e.target.value })}
+                          className="font-mono"
+                          data-testid="input-portalpage-solid"
+                        />
+                      </div>
+                    </div>
+                  )}
+
+                  {pageBg.type === 'image' && (
+                    <div className="space-y-4">
+                      <div className="space-y-2">
+                        <Label>Image</Label>
+                        <div className="flex flex-wrap items-center gap-2">
+                          <input
+                            ref={portalPageImageInputRef}
+                            type="file"
+                            accept="image/*"
+                            className="hidden"
+                            onChange={handlePortalPageImageUpload}
+                          />
+                          <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                           
+                            disabled={uploadingPortalPageImage}
+                            onClick={() => portalPageImageInputRef.current?.click()}
+                            data-testid="button-portalpage-upload"
+                          >
+                            {uploadingPortalPageImage ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : <Upload className="w-4 h-4 mr-2" />}
+                            Upload image
+                          </Button>
+                          {pageBg.imageUrl && (
+                            <Button
+                              type="button"
+                              variant="ghost"
+                              size="sm"
+                              className="text-muted-foreground"
+                              onClick={() => setPageBg({ imageUrl: '' })}
+                              data-testid="button-portalpage-clear-image"
+                            >
+                              <Trash2 className="w-4 h-4 mr-2" />
+                              Remove
+                            </Button>
+                          )}
+                        </div>
+                        <Input
+                          value={pageBg.imageUrl || ''}
+                          placeholder="https://… image URL"
+                          onChange={(e) => setPageBg({ imageUrl: e.target.value })}
+                         
+                          data-testid="input-portalpage-image-url"
+                        />
+                      </div>
+
+                      <div className="space-y-2">
+                        <Label>Base colour (behind image)</Label>
+                        <p className="text-xs text-muted-foreground">Shown beneath the image — use a transparent image on top for subtle effects.</p>
+                        <div className="flex flex-wrap items-center gap-2">
+                          <Input
+                            type="color"
+                            value={pageBg.solidColor || '#f8fafc'}
+                            onChange={(e) => setPageBg({ solidColor: e.target.value })}
+                            className="w-12 h-9 p-1"
+                            data-testid="input-portalpage-base-color"
+                          />
+                          <Input
+                            value={pageBg.solidColor || ''}
+                            placeholder="#f8fafc"
+                            onChange={(e) => setPageBg({ solidColor: e.target.value })}
+                            className="w-32"
+                            data-testid="input-portalpage-base-color-hex"
+                          />
+                        </div>
+                      </div>
+
+                      {pageBg.imageUrl && (
+                        <div className="space-y-2">
+                          <Label>Focal point</Label>
+                          <FocalPointPicker
+                            imageUrl={pageBg.imageUrl}
+                            focalPoint={pageBg.focalPoint || { x: 50, y: 50 }}
+                            onChange={(fp) => setPageBg({ focalPoint: fp })}
+                          />
+                        </div>
+                      )}
+
+                      <div className="space-y-2">
+                        <Label>Overlay</Label>
+                        <div className="flex flex-wrap gap-2">
+                          {[
+                            { value: 'solid', label: 'Wash' },
+                            { value: 'gradient', label: 'Gradient' }
+                          ].map((opt) => (
+                            <Button
+                              key={opt.value}
+                              type="button"
+                              variant={(pageBg.overlayStyle || 'solid') === opt.value ? 'default' : 'outline'}
+                              size="sm"
+                              className={(pageBg.overlayStyle || 'solid') === opt.value ? '' : ' '}
+                              onClick={() => setPageBg({ overlayStyle: opt.value })}
+                              data-testid={`button-portalpage-overlay-${opt.value}`}
+                            >
+                              {opt.label}
+                            </Button>
+                          ))}
+                        </div>
+                      </div>
+
+                      {(pageBg.overlayStyle || 'solid') === 'solid' ? (
+                        <div className="space-y-2">
+                          <div className="flex items-center justify-between gap-2">
+                            <Label>Dark wash strength</Label>
+                            <span className="text-muted-foreground text-sm">{Math.round((pageBg.darkWash ?? 0.4) * 100)}%</span>
+                          </div>
+                          <input
+                            type="range"
+                            min="0"
+                            max="100"
+                            value={Math.round((pageBg.darkWash ?? 0.4) * 100)}
+                            onChange={(e) => setPageBg({ darkWash: parseInt(e.target.value, 10) / 100 })}
+                            className="w-full h-2 bg-slate-300 rounded-lg appearance-none cursor-pointer accent-primary"
+                            data-testid="slider-portalpage-darkwash"
+                          />
+                        </div>
+                      ) : (
+                        <div className="space-y-3">
+                          <div className="space-y-2">
+                            <Label>Overlay direction</Label>
+                            <Select
+                              value={pageBg.overlayDirection || 'to-top'}
+                              onValueChange={(v) => setPageBg({ overlayDirection: v })}
+                            >
+                              <SelectTrigger data-testid="select-portalpage-overlay-direction">
+                                <SelectValue />
+                              </SelectTrigger>
+                              <SelectContent>
+                                <SelectItem value="to-top">To top</SelectItem>
+                                <SelectItem value="to-bottom">To bottom</SelectItem>
+                                <SelectItem value="to-right">To right</SelectItem>
+                                <SelectItem value="to-left">To left</SelectItem>
+                                <SelectItem value="to-bottom-right">To bottom-right</SelectItem>
+                                <SelectItem value="to-top-right">To top-right</SelectItem>
+                                <SelectItem value="custom">Custom angle</SelectItem>
+                              </SelectContent>
+                            </Select>
+                          </div>
+                          {pageBg.overlayDirection === 'custom' && (
+                            <div className="space-y-2">
+                              <div className="flex items-center justify-between gap-2">
+                                <Label>Angle</Label>
+                                <span className="text-muted-foreground text-sm">{pageBg.overlayAngle ?? 0}°</span>
+                              </div>
+                              <input
+                                type="range"
+                                min="0"
+                                max="360"
+                                value={pageBg.overlayAngle ?? 0}
+                                onChange={(e) => setPageBg({ overlayAngle: parseInt(e.target.value, 10) })}
+                                className="w-full h-2 bg-slate-300 rounded-lg appearance-none cursor-pointer accent-primary"
+                                data-testid="slider-portalpage-overlay-angle"
+                              />
+                            </div>
+                          )}
+                          <OpacityStopsEditor
+                            tone="light"
+                            stops={pageBg.overlayStops}
+                            onChange={(stops) => setPageBg({ overlayStops: stops })}
+                            testIdPrefix="portalpage-overlay"
+                          />
+                        </div>
+                      )}
+                    </div>
+                  )}
+
+                  {pageBg.type === 'gradient' && (
+                    <div className="space-y-3">
+                      <div className="space-y-2">
+                        <Label>Gradient type</Label>
+                        <div className="flex flex-wrap gap-2">
+                          {[
+                            { value: 'linear', label: 'Linear' },
+                            { value: 'radial', label: 'Radial' }
+                          ].map((opt) => (
+                            <Button
+                              key={opt.value}
+                              type="button"
+                              variant={(pageBg.gradientType || 'linear') === opt.value ? 'default' : 'outline'}
+                              size="sm"
+                              className={(pageBg.gradientType || 'linear') === opt.value ? '' : ' '}
+                              onClick={() => setPageBg({ gradientType: opt.value })}
+                              data-testid={`button-portalpage-gradient-${opt.value}`}
+                            >
+                              {opt.label}
+                            </Button>
+                          ))}
+                        </div>
+                      </div>
+                      {(pageBg.gradientType || 'linear') === 'linear' && (
+                        <div className="space-y-2">
+                          <div className="flex items-center justify-between gap-2">
+                            <Label>Angle</Label>
+                            <span className="text-muted-foreground text-sm">{pageBg.gradientAngle ?? 135}°</span>
+                          </div>
+                          <input
+                            type="range"
+                            min="0"
+                            max="360"
+                            value={pageBg.gradientAngle ?? 135}
+                            onChange={(e) => setPageBg({ gradientAngle: parseInt(e.target.value, 10) })}
+                            className="w-full h-2 bg-slate-300 rounded-lg appearance-none cursor-pointer accent-primary"
+                            data-testid="slider-portalpage-gradient-angle"
+                          />
+                        </div>
+                      )}
+                      <OpacityStopsEditor
+                        tone="light"
+                        stops={pageBg.gradientStops}
+                        onChange={(stops) => setPageBg({ gradientStops: stops })}
+                        testIdPrefix="portalpage-gradient"
+                      />
+                    </div>
+                  )}
+                </div>
+
+                {/* ---- Live preview ---- */}
+                <div className="space-y-2">
+                  <Label>Preview</Label>
+                  <div
+                    className="rounded-md overflow-hidden border border-border w-full min-h-[220px] p-4"
+                    style={
+                      Object.keys(buildPortalNavBackgroundStyle(pageBg)).length
+                        ? buildPortalNavBackgroundStyle(pageBg)
+                        : { backgroundImage: 'linear-gradient(135deg, #f8fafc, #eff6ff)' }
+                    }
+                    data-testid="preview-portalpage"
+                  >
+                    <div className="rounded-md bg-white/90 border border-slate-200 p-3 max-w-[240px] shadow-sm">
+                      <div className="h-3 w-24 rounded bg-slate-300 mb-2" />
+                      <div className="h-2 w-full rounded bg-slate-200 mb-1.5" />
+                      <div className="h-2 w-2/3 rounded bg-slate-200" />
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </CardContent>
+          </Card>
+          </TabsContent>
+          {/* Sharing */}
+          <TabsContent value="sharing" forceMount data-branding-tab="sharing" className="mt-0 space-y-6 data-[state=inactive]:hidden">
+          <Card>
+            <CardHeader>
+              <CardTitle className="flex items-center gap-2">
                 <Type className="w-5 h-5" />
                 Tagline
               </CardTitle>
-              <CardDescription className="text-slate-400">
+              <CardDescription className="text-muted-foreground">
                 A short tagline or slogan for your organization
               </CardDescription>
             </CardHeader>
@@ -3879,44 +4507,44 @@ export default function AdminBranding() {
               <Input
                 value={formData.tagline}
                 onChange={(e) => setFormData({ ...formData, tagline: e.target.value })}
-                className="bg-slate-900/50 border-slate-600 text-white"
+               
                 placeholder="Empowering professionals worldwide"
                 data-testid="input-tagline"
               />
             </CardContent>
           </Card>
 
-          <Card className="bg-slate-800/50 border-slate-700">
+          <Card>
             <CardHeader>
-              <CardTitle className="text-white flex items-center gap-2">
+              <CardTitle className="flex items-center gap-2">
                 <Type className="w-5 h-5" />
                 Link Previews (SEO &amp; Social Sharing)
               </CardTitle>
-              <CardDescription className="text-slate-400">
+              <CardDescription className="text-muted-foreground">
                 Used when your site is shared on Slack, WhatsApp, iMessage, Facebook, X/Twitter, LinkedIn, and shown in Google search results.
               </CardDescription>
             </CardHeader>
             <CardContent className="space-y-4">
               <div className="space-y-2">
-                <Label htmlFor="description" className="text-slate-200">Description</Label>
+                <Label htmlFor="description">Description</Label>
                 <Textarea
                   id="description"
                   value={formData.description}
                   onChange={(e) => setFormData({ ...formData, description: e.target.value })}
-                  className="bg-slate-900/50 border-slate-600 text-white"
+                 
                   placeholder="A short description of your organisation (1-2 sentences, ~155 characters)."
                   rows={3}
                   maxLength={300}
                   data-testid="input-seo-description"
                 />
-                <p className="text-xs text-slate-500">Shown as the meta description and link-preview subtitle. Aim for under 160 characters.</p>
+                <p className="text-xs text-muted-foreground">Shown as the meta description and link-preview subtitle. Aim for under 160 characters.</p>
               </div>
               <div className="space-y-2">
-                <Label className="text-slate-200">Social Image</Label>
-                <div className="border-2 border-dashed border-slate-600 rounded-lg p-4 bg-slate-900/50">
+                <Label>Social Image</Label>
+                <div className="border-2 border-dashed border-border rounded-lg p-4 bg-muted/40">
                   {formData.social_image_url ? (
                     <div className="flex items-center gap-4">
-                      <div className="bg-slate-700 rounded-lg p-2">
+                      <div className="bg-muted rounded-lg p-2">
                         <img
                           src={formData.social_image_url}
                           alt="Social share preview"
@@ -3931,7 +4559,7 @@ export default function AdminBranding() {
                           size="sm"
                           onClick={() => socialImageInputRef.current?.click()}
                           disabled={uploadingSocialImage}
-                          className="border-slate-600 text-slate-300"
+                         
                           data-testid="button-change-social-image"
                         >
                           {uploadingSocialImage ? (
@@ -3955,14 +4583,14 @@ export default function AdminBranding() {
                     </div>
                   ) : (
                     <div className="text-center py-6">
-                      <Image className="w-12 h-12 mx-auto text-slate-500 mb-3" />
-                      <p className="text-slate-400 mb-3">No social image uploaded</p>
+                      <Image className="w-12 h-12 mx-auto text-muted-foreground mb-3" />
+                      <p className="text-muted-foreground mb-3">No social image uploaded</p>
                       <Button
                         type="button"
                         variant="outline"
                         onClick={() => socialImageInputRef.current?.click()}
                         disabled={uploadingSocialImage}
-                        className="border-slate-600 text-slate-300"
+                       
                         data-testid="button-upload-social-image"
                       >
                         {uploadingSocialImage ? (
@@ -3986,12 +4614,12 @@ export default function AdminBranding() {
                 {socialImageDimWarning ? (
                   <p className="text-xs text-warning" data-testid="text-social-image-warning">{socialImageDimWarning}</p>
                 ) : null}
-                <p className="text-xs text-slate-500">Recommended size: 1200×630 PNG/JPG. If empty, your logo is used as the link-preview image.</p>
+                <p className="text-xs text-muted-foreground">Recommended size: 1200×630 PNG/JPG. If empty, your logo is used as the link-preview image.</p>
               </div>
 
               <div className="space-y-2">
-                <Label className="text-slate-200">Preview</Label>
-                <p className="text-xs text-slate-500">
+                <Label>Preview</Label>
+                <p className="text-xs text-muted-foreground">
                   See how your homepage will appear when shared on Slack, iMessage, and X. Switch to <em>Live (server)</em> to fetch the actual meta tags returned by the SSR pipeline that real unfurl bots see.
                 </p>
                 <UnfurlPreview
@@ -4005,625 +4633,12 @@ export default function AdminBranding() {
               </div>
             </CardContent>
           </Card>
+          </TabsContent>
+          </Tabs>
 
-          <Card className="bg-slate-800/50 border-slate-700">
-            <CardHeader>
-              <CardTitle className="text-white flex items-center gap-2">
-                <LayoutTemplate className="w-5 h-5" />
-                Footer Configuration
-              </CardTitle>
-              <CardDescription className="text-slate-400">
-                Customize the public website footer content
-              </CardDescription>
-            </CardHeader>
-            <CardContent className="space-y-6">
-              <div className="rounded-lg border border-slate-700 bg-slate-900/40 p-4 space-y-3">
-                <div className="space-y-2">
-                  <Label className="text-slate-200">Footer source</Label>
-                  <Select
-                    value={formData.footer_source || 'configured'}
-                    onValueChange={(value) => setFormData((prev) => ({
-                      ...prev,
-                      footer_source: value,
-                      canvas_footer_id: value === 'canvas' ? prev.canvas_footer_id : null,
-                    }))}
-                  >
-                    <SelectTrigger className="bg-slate-900/50 border-slate-600 text-white" data-testid="select-main-footer-source">
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="configured">Configured footer</SelectItem>
-                      <SelectItem value="canvas">Reusable Canvas footer</SelectItem>
-                    </SelectContent>
-                  </Select>
-                </div>
-                {formData.footer_source === 'canvas' && (
-                  <div className="space-y-2">
-                    <Label className="text-slate-200">Canvas footer</Label>
-                    <div className="flex gap-2">
-                      <Select
-                        value={formData.canvas_footer_id || ''}
-                        onValueChange={(value) => setFormData((prev) => ({ ...prev, canvas_footer_id: value }))}
-                      >
-                        <SelectTrigger className="bg-slate-900/50 border-slate-600 text-white flex-1" data-testid="select-main-canvas-footer">
-                          <SelectValue placeholder="Select a footer" />
-                        </SelectTrigger>
-                        <SelectContent>
-                          {canvasFooters.map((footer) => <SelectItem key={footer.id} value={footer.id}>{footer.name}</SelectItem>)}
-                        </SelectContent>
-                      </Select>
-                      {formData.canvas_footer_id && (
-                        <Link to={`/CanvasFooterEditor?footerId=${encodeURIComponent(formData.canvas_footer_id)}`}>
-                          <Button type="button" variant="outline" className="border-slate-600 text-slate-200">Edit</Button>
-                        </Link>
-                      )}
-                    </div>
-                    {canvasFooters.length === 0 && <p className="text-sm text-amber-300">Create a Canvas footer in Page Editor → Footers first.</p>}
-                  </div>
-                )}
-                <p className="text-xs text-slate-400">
-                  The configured footer below remains saved and is used automatically if a Canvas selection becomes unavailable.
-                </p>
-              </div>
-              <div className="space-y-2">
-                <Label className="text-slate-200">Number of Footer Columns</Label>
-                <p className="text-slate-400 text-sm">How many navigation columns to display in the footer (configured in Portal Navigation Management)</p>
-                <Select
-                  value={String(formData.footer_config.columns || 4)}
-                  onValueChange={(value) => setFormData(prev => ({
-                    ...prev,
-                    footer_config: { ...prev.footer_config, columns: parseInt(value, 10) }
-                  }))}
-                >
-                  <SelectTrigger className="bg-slate-900/50 border-slate-600 text-white w-32" data-testid="select-footer-columns">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="1">1 Column</SelectItem>
-                    <SelectItem value="2">2 Columns</SelectItem>
-                    <SelectItem value="3">3 Columns</SelectItem>
-                    <SelectItem value="4">4 Columns</SelectItem>
-                    <SelectItem value="5">5 Columns</SelectItem>
-                    <SelectItem value="6">6 Columns</SelectItem>
-                  </SelectContent>
-                </Select>
-              </div>
-
-              <div className="space-y-2">
-                <Label className="text-slate-200">Newsletter Heading</Label>
-                <Input
-                  value={formData.footer_config.newsletterText}
-                  onChange={(e) => setFormData(prev => ({
-                    ...prev,
-                    footer_config: { ...prev.footer_config, newsletterText: e.target.value }
-                  }))}
-                  className="bg-slate-900/50 border-slate-600 text-white"
-                  placeholder="Sign up to our newsletter"
-                  data-testid="input-newsletter-text"
-                />
-              </div>
-
-              <div className="space-y-3">
-                <Label className="text-slate-200">Gradient Colors</Label>
-                <p className="text-slate-400 text-sm">Colors used in the footer gradient bar and buttons</p>
-                <div className="flex flex-wrap gap-2 mb-2">
-                  {formData.footer_config.gradientColors?.map((color, index) => (
-                    <div key={index} className="flex items-center gap-1 bg-slate-700 rounded px-2 py-1">
-                      <input
-                        type="color"
-                        value={color}
-                        onChange={(e) => updateGradientColor(index, e.target.value)}
-                        className="w-6 h-6 rounded cursor-pointer"
-                      />
-                      <span className="text-white text-sm">{color}</span>
-                      <button
-                        type="button"
-                        onClick={() => removeGradientColor(index)}
-                        className="text-slate-400 hover:text-red-400 ml-1"
-                      >
-                        <X className="w-3 h-3" />
-                      </button>
-                    </div>
-                  ))}
-                </div>
-                <div className="flex items-center gap-2">
-                  <input
-                    type="color"
-                    value={newGradientColor}
-                    onChange={(e) => setNewGradientColor(e.target.value)}
-                    className="w-10 h-8 rounded cursor-pointer"
-                  />
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    onClick={addGradientColor}
-                    className="border-slate-600 text-slate-300"
-                  >
-                    <Plus className="w-4 h-4 mr-1" />
-                    Add Color
-                  </Button>
-                </div>
-                {formData.footer_config.gradientColors?.length > 0 && (
-                  <div 
-                    className="h-4 rounded mt-2"
-                    style={{
-                      background: `linear-gradient(to right, ${formData.footer_config.gradientColors.join(', ')})`
-                    }}
-                  />
-                )}
-              </div>
-
-              <div className="grid md:grid-cols-2 gap-6">
-                <div className="space-y-2">
-                  <Label className="text-slate-200">Background Color</Label>
-                  <p className="text-slate-400 text-sm">The background color for the footer section</p>
-                  <div className="flex items-center gap-3">
-                    <input
-                      type="color"
-                      value={formData.footer_config.backgroundColor || '#000000'}
-                      onChange={(e) => setFormData(prev => ({
-                        ...prev,
-                        footer_config: { ...prev.footer_config, backgroundColor: e.target.value }
-                      }))}
-                      className="w-12 h-10 rounded cursor-pointer"
-                      data-testid="input-footer-background-color"
-                    />
-                    <Input
-                      value={formData.footer_config.backgroundColor || '#000000'}
-                      onChange={(e) => setFormData(prev => ({
-                        ...prev,
-                        footer_config: { ...prev.footer_config, backgroundColor: e.target.value }
-                      }))}
-                      className="bg-slate-900/50 border-slate-600 text-white flex-1"
-                      placeholder="#000000"
-                      data-testid="input-footer-background-color-text"
-                    />
-                  </div>
-                </div>
-                <div className="space-y-2">
-                  <Label className="text-slate-200">Text Color</Label>
-                  <p className="text-slate-400 text-sm">The text color for footer content</p>
-                  <div className="flex items-center gap-3">
-                    <input
-                      type="color"
-                      value={formData.footer_config.textColor || '#FFFFFF'}
-                      onChange={(e) => setFormData(prev => ({
-                        ...prev,
-                        footer_config: { ...prev.footer_config, textColor: e.target.value }
-                      }))}
-                      className="w-12 h-10 rounded cursor-pointer"
-                      data-testid="input-footer-text-color"
-                    />
-                    <Input
-                      value={formData.footer_config.textColor || '#FFFFFF'}
-                      onChange={(e) => setFormData(prev => ({
-                        ...prev,
-                        footer_config: { ...prev.footer_config, textColor: e.target.value }
-                      }))}
-                      className="bg-slate-900/50 border-slate-600 text-white flex-1"
-                      placeholder="#FFFFFF"
-                      data-testid="input-footer-text-color-text"
-                    />
-                  </div>
-                </div>
-              </div>
-
-              <div className="border-t border-slate-700 pt-4 space-y-4">
-                <h4 className="text-white font-medium">Address</h4>
-                <div className="space-y-2">
-                  <Label className="text-slate-200">Organization Name</Label>
-                  <Input
-                    value={formData.footer_config.address.name}
-                    onChange={(e) => setFormData(prev => ({
-                      ...prev,
-                      footer_config: {
-                        ...prev.footer_config,
-                        address: { ...prev.footer_config.address, name: e.target.value }
-                      }
-                    }))}
-                    className="bg-slate-900/50 border-slate-600 text-white"
-                    placeholder="Your Organization Name"
-                    data-testid="input-address-name"
-                  />
-                </div>
-                <div className="space-y-2">
-                  <Label className="text-slate-200">Address Lines</Label>
-                  <div className="space-y-2">
-                    {formData.footer_config.address.lines?.map((line, index) => (
-                      <div key={index} className="flex items-center gap-2">
-                        <Input
-                          value={line}
-                          disabled
-                          className="bg-slate-900/50 border-slate-600 text-white flex-1"
-                        />
-                        <Button
-                          type="button"
-                          variant="destructive"
-                          size="icon"
-                          onClick={() => removeAddressLine(index)}
-                        >
-                          <Trash2 className="w-4 h-4" />
-                        </Button>
-                      </div>
-                    ))}
-                    <div className="flex items-center gap-2">
-                      <Input
-                        value={newAddressLine}
-                        onChange={(e) => setNewAddressLine(e.target.value)}
-                        className="bg-slate-900/50 border-slate-600 text-white flex-1"
-                        placeholder="Add address line..."
-                        onKeyDown={(e) => e.key === 'Enter' && (e.preventDefault(), addAddressLine())}
-                      />
-                      <Button
-                        type="button"
-                        variant="outline"
-                        size="icon"
-                        onClick={addAddressLine}
-                        className="border-slate-600 text-slate-300"
-                      >
-                        <Plus className="w-4 h-4" />
-                      </Button>
-                    </div>
-                  </div>
-                </div>
-              </div>
-
-              <div className="border-t border-slate-700 pt-4 space-y-4">
-                <h4 className="text-white font-medium">Contact Information</h4>
-                <div className="grid md:grid-cols-2 gap-4">
-                  <div className="space-y-2">
-                    <Label className="text-slate-200">Phone Number</Label>
-                    <Input
-                      value={formData.footer_config.contact.phone}
-                      onChange={(e) => setFormData(prev => ({
-                        ...prev,
-                        footer_config: {
-                          ...prev.footer_config,
-                          contact: { ...prev.footer_config.contact, phone: e.target.value }
-                        }
-                      }))}
-                      className="bg-slate-900/50 border-slate-600 text-white"
-                      placeholder="+44 (0)114 251 5750"
-                      data-testid="input-phone"
-                    />
-                  </div>
-                  <div className="space-y-2">
-                    <Label className="text-slate-200">Email Address</Label>
-                    <Input
-                      value={formData.footer_config.contact.email}
-                      onChange={(e) => setFormData(prev => ({
-                        ...prev,
-                        footer_config: {
-                          ...prev.footer_config,
-                          contact: { ...prev.footer_config.contact, email: e.target.value }
-                        }
-                      }))}
-                      className="bg-slate-900/50 border-slate-600 text-white"
-                      placeholder="hello@example.org"
-                      data-testid="input-email"
-                    />
-                  </div>
-                </div>
-              </div>
-
-              <div className="border-t border-slate-700 pt-4 space-y-4">
-                <h4 className="text-white font-medium">Legal</h4>
-                <div className="space-y-2">
-                  <Label className="text-slate-200">Legal / Charity Text</Label>
-                  <Textarea
-                    value={formData.footer_config.legalText}
-                    onChange={(e) => setFormData(prev => ({
-                      ...prev,
-                      footer_config: { ...prev.footer_config, legalText: e.target.value }
-                    }))}
-                    className="bg-slate-900/50 border-slate-600 text-white min-h-[80px]"
-                    placeholder="Registered charity number, company registration info, etc."
-                    data-testid="input-legal-text"
-                  />
-                </div>
-                <div className="grid md:grid-cols-2 gap-4">
-                  <div className="space-y-2">
-                    <Label className="text-slate-200">Terms & Conditions URL</Label>
-                    <Input
-                      value={formData.footer_config.termsAndConditionsUrl}
-                      onChange={(e) => setFormData(prev => ({
-                        ...prev,
-                        footer_config: { ...prev.footer_config, termsAndConditionsUrl: e.target.value }
-                      }))}
-                      className="bg-slate-900/50 border-slate-600 text-white"
-                      placeholder="https://..."
-                      data-testid="input-terms-url"
-                    />
-                  </div>
-                  <div className="space-y-2">
-                    <Label className="text-slate-200">Privacy Policy URL</Label>
-                    <Input
-                      value={formData.footer_config.privacyPolicyUrl}
-                      onChange={(e) => setFormData(prev => ({
-                        ...prev,
-                        footer_config: { ...prev.footer_config, privacyPolicyUrl: e.target.value }
-                      }))}
-                      className="bg-slate-900/50 border-slate-600 text-white"
-                      placeholder="https://..."
-                      data-testid="input-privacy-url"
-                    />
-                  </div>
-                </div>
-              </div>
-            </CardContent>
-          </Card>
-
-          {/* Social Icon Colors Card */}
-          <Card className="bg-slate-800 border-slate-700">
-            <CardHeader>
-              <CardTitle className="flex items-center gap-2 text-white">
-                <Palette className="w-5 h-5 text-blue-400" />
-                Social Icon Colors
-              </CardTitle>
-              <CardDescription className="text-slate-400">
-                Set the colors for social media icons in the header and footer
-              </CardDescription>
-            </CardHeader>
-            <CardContent className="space-y-6">
-              <div className="grid md:grid-cols-2 gap-6">
-                <div className="space-y-2">
-                  <Label className="text-slate-200">Header Social Icons</Label>
-                  <div className="flex gap-2">
-                    <Input
-                      type="color"
-                      value={formData.branding_config?.headerSocialIconColor || '#5C0085'}
-                      onChange={(e) => setFormData(prev => ({
-                        ...prev,
-                        branding_config: { ...prev.branding_config, headerSocialIconColor: e.target.value }
-                      }))}
-                      className="w-16 h-10 p-1 cursor-pointer"
-                      data-testid="input-header-social-color"
-                    />
-                    <Input
-                      type="text"
-                      value={formData.branding_config?.headerSocialIconColor || '#5C0085'}
-                      onChange={(e) => setFormData(prev => ({
-                        ...prev,
-                        branding_config: { ...prev.branding_config, headerSocialIconColor: e.target.value }
-                      }))}
-                      className="flex-1 bg-slate-900/50 border-slate-600 text-white font-mono"
-                      placeholder="#FFFFFF"
-                      data-testid="input-header-social-color-text"
-                    />
-                  </div>
-                  <p className="text-xs text-slate-500">Color for social icons in the top navigation bar</p>
-                </div>
-                <div className="space-y-2">
-                  <Label className="text-slate-200">Footer Social Icons</Label>
-                  <div className="flex gap-2">
-                    <Input
-                      type="color"
-                      value={formData.branding_config?.footerSocialIconColor || '#FFFFFF'}
-                      onChange={(e) => setFormData(prev => ({
-                        ...prev,
-                        branding_config: { ...prev.branding_config, footerSocialIconColor: e.target.value }
-                      }))}
-                      className="w-16 h-10 p-1 cursor-pointer"
-                      data-testid="input-footer-social-color"
-                    />
-                    <Input
-                      type="text"
-                      value={formData.branding_config?.footerSocialIconColor || '#FFFFFF'}
-                      onChange={(e) => setFormData(prev => ({
-                        ...prev,
-                        branding_config: { ...prev.branding_config, footerSocialIconColor: e.target.value }
-                      }))}
-                      className="flex-1 bg-slate-900/50 border-slate-600 text-white font-mono"
-                      placeholder="#FFFFFF"
-                      data-testid="input-footer-social-color-text"
-                    />
-                  </div>
-                  <p className="text-xs text-slate-500">Color for social icons in the footer</p>
-                </div>
-              </div>
-
-              <div className="space-y-3 pt-2 border-t border-slate-700">
-                <div>
-                  <Label className="text-slate-200">Custom Icon SVGs</Label>
-                  <p className="text-xs text-slate-500 mt-1">
-                    Upload your own SVG glyph for any platform. It is recoloured to the header/footer colours above and appears wherever that platform's icon shows today. Leave empty to use the built-in icon.
-                  </p>
-                  <p className="text-xs text-warning mt-1" data-testid="text-social-svg-transparent-hint">
-                    Custom icons must be SVGs with a transparent background. An SVG with a filled or solid background will display as a coloured square, not the icon shape.
-                  </p>
-                </div>
-                <div className="space-y-2">
-                  {SOCIAL_ICON_PLATFORMS.map((platform) => {
-                    const customSvg = formData.branding_config?.socialIconCustomSvgs?.[platform.key];
-                    const isUploading = uploadingSocialSvg === platform.key;
-                    return (
-                      <div
-                        key={platform.key}
-                        className="flex items-center gap-3 flex-wrap p-3 bg-slate-900/50 rounded-md border border-slate-700"
-                        data-testid={`row-social-svg-${platform.key}`}
-                      >
-                        <div
-                          className="w-9 h-9 rounded flex items-center justify-center shrink-0"
-                          style={{ backgroundColor: (customSvg && resolvedSocialSvgs[platform.key]) ? 'transparent' : (formData.branding_config?.headerSocialIconColor || '#5C0085') }}
-                        >
-                          {customSvg && resolvedSocialSvgs[platform.key] ? (
-                            <div
-                              className="w-5 h-5"
-                              style={{
-                                backgroundColor: formData.branding_config?.headerSocialIconColor || '#5C0085',
-                                WebkitMaskImage: `url("${resolvedSocialSvgs[platform.key]}")`,
-                                maskImage: `url("${resolvedSocialSvgs[platform.key]}")`,
-                                WebkitMaskRepeat: 'no-repeat',
-                                maskRepeat: 'no-repeat',
-                                WebkitMaskPosition: 'center',
-                                maskPosition: 'center',
-                                WebkitMaskSize: 'contain',
-                                maskSize: 'contain'
-                              }}
-                              data-testid={`preview-social-svg-${platform.key}`}
-                            />
-                          ) : (
-                            <Image className="w-4 h-4 text-white/70" />
-                          )}
-                        </div>
-                        <span className="text-sm text-slate-200 flex-1 min-w-[5rem]">{platform.name}</span>
-                        <input
-                          type="file"
-                          accept=".svg,image/svg+xml"
-                          ref={(el) => { socialSvgInputRefs.current[platform.key] = el; }}
-                          onChange={(e) => handleSocialSvgUpload(platform.key, e)}
-                          className="hidden"
-                          data-testid={`input-social-svg-${platform.key}`}
-                        />
-                        <Button
-                          type="button"
-                          variant="outline"
-                          size="sm"
-                          onClick={() => socialSvgInputRefs.current[platform.key]?.click()}
-                          disabled={isUploading}
-                          className="border-slate-600 text-slate-300"
-                          data-testid={`button-upload-social-svg-${platform.key}`}
-                        >
-                          {isUploading ? (
-                            <Loader2 className="w-4 h-4 mr-2 animate-spin" />
-                          ) : (
-                            <Upload className="w-4 h-4 mr-2" />
-                          )}
-                          {customSvg ? 'Replace' : 'Upload SVG'}
-                        </Button>
-                        {customSvg && (
-                          <Button
-                            type="button"
-                            variant="destructive"
-                            size="sm"
-                            onClick={() => handleRemoveSocialSvg(platform.key)}
-                            disabled={isUploading}
-                            data-testid={`button-remove-social-svg-${platform.key}`}
-                          >
-                            <Trash2 className="w-4 h-4 mr-2" />
-                            Remove
-                          </Button>
-                        )}
-                      </div>
-                    );
-                  })}
-                </div>
-              </div>
-            </CardContent>
-          </Card>
-
-          {/* Platform Branding Card */}
-          <Card className="bg-slate-800 border-slate-700">
-            <CardHeader>
-              <CardTitle className="flex items-center gap-2 text-white">
-                <Shield className="w-5 h-5 text-purple-400" />
-                Platform Branding
-              </CardTitle>
-              <CardDescription className="text-slate-400">
-                Configure the "Powered by" section that appears at the bottom of the footer
-              </CardDescription>
-            </CardHeader>
-            <CardContent className="space-y-6">
-              <div className="flex items-center justify-between p-4 bg-slate-900/50 rounded-lg border border-slate-600">
-                <Label className="text-white font-medium">Show Platform Branding</Label>
-                <Switch
-                  checked={formData.platform_branding.showPlatformBranding}
-                  onCheckedChange={(checked) => setFormData(prev => ({
-                    ...prev,
-                    platform_branding: { ...prev.platform_branding, showPlatformBranding: checked }
-                  }))}
-                  data-testid="switch-platform-branding"
-                />
-              </div>
-
-              {formData.platform_branding.showPlatformBranding && (
-                <div className="grid md:grid-cols-2 gap-4">
-                  <div className="space-y-2">
-                    <Label className="text-slate-200">Background Color</Label>
-                    <div className="flex gap-2">
-                      <Input
-                        type="color"
-                        value={formData.platform_branding.backgroundColor}
-                        onChange={(e) => setFormData(prev => ({
-                          ...prev,
-                          platform_branding: { ...prev.platform_branding, backgroundColor: e.target.value }
-                        }))}
-                        className="w-16 h-10 p-1 cursor-pointer"
-                        data-testid="input-platform-bg-color"
-                      />
-                      <Input
-                        type="text"
-                        value={formData.platform_branding.backgroundColor}
-                        onChange={(e) => setFormData(prev => ({
-                          ...prev,
-                          platform_branding: { ...prev.platform_branding, backgroundColor: e.target.value }
-                        }))}
-                        className="flex-1 bg-slate-900/50 border-slate-600 text-white font-mono"
-                        placeholder="#000000"
-                        data-testid="input-platform-bg-color-text"
-                      />
-                    </div>
-                  </div>
-                  <div className="space-y-2">
-                    <Label className="text-slate-200">Text Color</Label>
-                    <div className="flex gap-2">
-                      <Input
-                        type="color"
-                        value={formData.platform_branding.textColor}
-                        onChange={(e) => setFormData(prev => ({
-                          ...prev,
-                          platform_branding: { ...prev.platform_branding, textColor: e.target.value }
-                        }))}
-                        className="w-16 h-10 p-1 cursor-pointer"
-                        data-testid="input-platform-text-color"
-                      />
-                      <Input
-                        type="text"
-                        value={formData.platform_branding.textColor}
-                        onChange={(e) => setFormData(prev => ({
-                          ...prev,
-                          platform_branding: { ...prev.platform_branding, textColor: e.target.value }
-                        }))}
-                        className="flex-1 bg-slate-900/50 border-slate-600 text-white font-mono"
-                        placeholder={DEFAULT_PLATFORM_TEXT_COLOR}
-                        data-testid="input-platform-text-color-text"
-                      />
-                    </div>
-                  </div>
-                </div>
-              )}
-
-              {/* Preview */}
-              {formData.platform_branding.showPlatformBranding && (
-                <div className="border-t border-slate-700 pt-4">
-                  <Label className="text-slate-200 mb-3 block">Preview</Label>
-                  <div 
-                    className="text-center p-4 rounded-lg"
-                    style={{ backgroundColor: formData.platform_branding.backgroundColor }}
-                  >
-                    <p 
-                      className="text-xs"
-                      style={{ color: platformBrandingTextColor(formData.platform_branding) }}
-                    >
-                      {platformDefaults.platformBrandingText}
-                    </p>
-                  </div>
-                  <p className="text-xs text-slate-500 mt-2">
-                    Text and link URL are configured in Platform Admin &rarr; Defaults
-                  </p>
-                </div>
-              )}
-            </CardContent>
-          </Card>
-
-          <div className="flex justify-end gap-3">
-            <Link to="/admin/dashboard">
-              <Button type="button" variant="outline" className="border-slate-600 text-slate-300">
-                Cancel
-              </Button>
-            </Link>
-            <Button type="submit" disabled={saving} className="bg-purple-600 hover:bg-purple-700" data-testid="button-save">
+          <div className="sticky bottom-0 z-10 -mx-4 flex items-center justify-end gap-3 border-t bg-background px-4 py-3">
+            <p className="text-sm text-muted-foreground">Saves the changes on every tab.</p>
+            <Button type="submit" disabled={saving} data-testid="button-save">
               {saving ? (
                 <Loader2 className="w-4 h-4 mr-2 animate-spin" />
               ) : (
@@ -4633,7 +4648,6 @@ export default function AdminBranding() {
             </Button>
           </div>
         </form>
-      </div>
-    </div>
+    </AdminPageShell>
   );
 }
