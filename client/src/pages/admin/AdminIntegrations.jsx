@@ -26,8 +26,8 @@ import { adminFetch } from "@/lib/adminFetch";
 import StripeMembershipWebhookSettings from "@/components/admin/StripeMembershipWebhookSettings";
 import GoCardlessAccountingBankSettings from "@/components/admin/GoCardlessAccountingBankSettings";
 
-function VoucherClearingAccountSettings() {
-  const fields = [
+function VoucherClearingAccountSettings({ provider }) {
+  const allFields = [
     { key: 'xero_voucher_clearing_account_code', label: 'Xero voucher clearing account code', placeholder: 'Account code from Xero' },
     { key: 'quickbooks_voucher_clearing_account_id', label: 'QuickBooks voucher clearing account ID', placeholder: 'Account ID from QuickBooks' },
     { key: 'xero_training_fund_clearing_account_code', label: 'Xero training fund clearing account code', placeholder: 'Dedicated payment-enabled clearing account' },
@@ -38,6 +38,9 @@ function VoucherClearingAccountSettings() {
     { key: 'quickbooks_program_tax_code', label: 'QuickBooks programme tax code ID', placeholder: 'Exact tax code ID matching the VAT rate below' },
     { key: 'program_price_vat_rate_percent', label: 'VAT included in programme prices (%)', placeholder: 'Required: e.g. 20, or explicitly 0 for no VAT' },
   ];
+  // Only the chosen package's fields are shown, checked and saved; the other package's stay as stored.
+  const otherPrefix = provider === 'xero' ? 'quickbooks_' : 'xero_';
+  const fields = allFields.filter(field => !field.key.startsWith(otherPrefix));
   const [rows, setRows] = useState({});
   const [values, setValues] = useState({});
   const [loading, setLoading] = useState(true);
@@ -50,7 +53,7 @@ function VoucherClearingAccountSettings() {
       if (!active) return;
       const byKey = Object.fromEntries((Array.isArray(result) ? result : []).map(row => [row.setting_key, row]));
       setRows(byKey);
-      setValues(Object.fromEntries(fields.map(field => [field.key, byKey[field.key]?.setting_value || ''])));
+      setValues(Object.fromEntries(allFields.map(field => [field.key, byKey[field.key]?.setting_value || ''])));
     }).catch(error => { if (active) setFailure(error.message || 'Could not load clearing account settings'); })
       .finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
@@ -58,8 +61,8 @@ function VoucherClearingAccountSettings() {
   async function save() {
     setSaving(true); setMessage(null); setFailure(null);
     try {
-      const code = (values.xero_voucher_clearing_account_code || '').trim();
-      const id = (values.quickbooks_voucher_clearing_account_id || '').trim();
+      const code = provider === 'xero' ? (values.xero_voucher_clearing_account_code || '').trim() : '';
+      const id = provider === 'quickbooks' ? (values.quickbooks_voucher_clearing_account_id || '').trim() : '';
       if (code && !/^[A-Za-z0-9._-]{1,50}$/.test(code)) throw new Error('Enter the exact Xero account code, not an account name.');
       if (id && !/^[0-9]+$/.test(id)) throw new Error('Enter the numeric QuickBooks account ID.');
       const normalized = Object.fromEntries(fields.map(field => [field.key, (values[field.key] || '').trim()]));
@@ -84,16 +87,17 @@ function VoucherClearingAccountSettings() {
           setRows(current => ({ ...current, [field.key]: created }));
         }
       }
-      setValues(normalized);
+      setValues(current => ({ ...current, ...normalized }));
       setMessage('Funding and programme mappings saved. Pending invoice accounting can now be retried without buying again.');
     } catch (error) {
       setFailure(error.message || 'Could not save voucher clearing accounts');
     } finally { setSaving(false); }
   }
+  if (provider !== 'xero' && provider !== 'quickbooks') return null;
   return (
     <div className="mt-6 border-t pt-5 space-y-3">
       <h3 className="font-medium">Funding clearing accounts and programme invoice settings</h3>
-      <p className="text-sm text-muted-foreground">Ask your accountant which payment-enabled clearing account represents voucher funding. Credit settles the gross invoice; it is not a fee discount or a Stripe cash payment. Each provider mapping is independent. Leaving a mapping blank prevents voucher accounting for that provider; cash-account fallback is never used.</p>
+      <p className="text-sm text-muted-foreground">Ask your accountant which payment-enabled clearing account represents voucher funding. Credit settles the gross invoice; it is not a fee discount or a Stripe cash payment. Leaving a mapping blank prevents voucher accounting; cash-account fallback is never used.</p>
       <p className="text-sm text-muted-foreground">Programme ticket prices are the final amount charged, inclusive of any VAT. Set the included VAT percentage and matching tax code; VAT is extracted, never added to checkout prices. There is no implicit zero-VAT default. Programme invoices use the dedicated sales account/item, not membership revenue. Saved invoice attempts retain their original tax breakdown on retry.</p>
       {fields.map(field => <div key={field.key} className="space-y-1">
         <Label htmlFor={field.key}>{field.label}</Label>
@@ -2342,7 +2346,7 @@ export default function AdminIntegrations() {
                     <SelectItem value="quickbooks" data-testid="option-accounting-quickbooks">QuickBooks Online</SelectItem>
                   </SelectContent>
                 </Select>
-                <VoucherClearingAccountSettings />
+                <VoucherClearingAccountSettings provider={accountingProvider} />
                 <p className="text-xs text-muted-foreground">
                   Only one accounting provider can be active at a time. Connecting one will disconnect the other.
                 </p>
