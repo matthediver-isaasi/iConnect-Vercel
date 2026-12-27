@@ -1128,7 +1128,7 @@ function MembersListPageInner({ access }) {
                   <SelectItem value="all" className="text-xs">All Organisations</SelectItem>
                   {organizations.map(org => (
                     <SelectItem key={org.id} value={org.id} className="text-xs whitespace-normal break-words">
-                      {org.name}
+                      {org.name}<SampleBadge record={org} />
                     </SelectItem>
                   ))}
                 </SelectContent>

@@ -1,3 +1,4 @@
+import SampleBadge from "@/components/common/SampleBadge";
 import React, { useState } from "react";
 import { showUploadErrorToast } from "@/lib/planQuotaError";
 import { base44 } from "@/api/base44Client";
@@ -152,7 +153,7 @@ function CardSlotEditor({ index, card, onUpdate }) {
               ) : (
                 items.map((item) => (
                   <SelectItem key={item.id} value={item.id}>
-                    {item.title || item.name}
+                    {item.title || item.name}<SampleBadge record={item} />
                   </SelectItem>
                 ))
               )}
@@ -1413,6 +1414,7 @@ export function IEditShowcaseElementRenderer({ element, settings }) {
               return (
                 <ShowcaseCard
                   key={item.id}
+                  record={item}
                   title={item.title || item.name}
                   imageUrl={item.image_url || item.feature_image_url}
                   imageFocalPoint={item.feature_image_focal_point || null}

@@ -1,3 +1,4 @@
+import SampleBadge from "@/components/common/SampleBadge";
 import React, { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
@@ -517,7 +518,7 @@ export default function LearningLearners() {
                 <SelectContent>
                   <SelectItem value="all">All organisations</SelectItem>
                   {options.organizations.map((o) => (
-                    <SelectItem key={o.id} value={o.id}>{o.name}</SelectItem>
+                    <SelectItem key={o.id} value={o.id}>{o.name}<SampleBadge record={o} /></SelectItem>
                   ))}
                 </SelectContent>
               </Select>

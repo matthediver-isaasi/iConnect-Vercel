@@ -78,7 +78,7 @@ export default async function handler(req, res) {
 
     let memberQuery = supabase
       .from('member')
-      .select('id, first_name, last_name, email, job_title, biography, profile_photo_url, linkedin_url, organization_id, organization (id, name)')
+      .select('id, first_name, last_name, email, job_title, biography, profile_photo_url, linkedin_url, organization_id, is_sample, organization (id, name)')
       .eq('tenant_id', tenantId)
       .not('email', 'ilike', 'deleted_%@deleted.local');
     ({ query: memberQuery } = await operationalMemberQuery(supabase, memberQuery));

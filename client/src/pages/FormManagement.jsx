@@ -1,3 +1,4 @@
+import SampleBadge from "@/components/common/SampleBadge";
 import React, { useState, useEffect, useMemo } from "react";
 import { createFormCopy } from "../../../shared/formDuplication.js";
 import { base44 } from "@/api/base44Client";
@@ -128,7 +129,7 @@ function FilterBar({ filters, setFilters, isContract, testIdPrefix, organization
           <SelectContent>
             <SelectItem value="all">All organisations</SelectItem>
             {organizations.map(org => (
-              <SelectItem key={org.id} value={String(org.id)}>{org.name}</SelectItem>
+              <SelectItem key={org.id} value={String(org.id)}>{org.name}<SampleBadge record={org} /></SelectItem>
             ))}
           </SelectContent>
         </Select>

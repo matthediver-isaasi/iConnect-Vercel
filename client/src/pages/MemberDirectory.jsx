@@ -485,7 +485,7 @@ export default function MemberDirectoryPage() {
                             .sort((a, b) => a.name.localeCompare(b.name))
                             .map(org => (
                               <SelectItem key={org.id} value={org.id}>
-                                {org.name}
+                                {org.name}<SampleBadge record={org} />
                               </SelectItem>
                             ))
                           }

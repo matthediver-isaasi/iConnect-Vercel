@@ -1,3 +1,4 @@
+import SampleBadge from "@/components/common/SampleBadge";
 import { formatCartReceipt } from "@/lib/formCart";
 import { useState, useEffect, useMemo, useCallback, useRef } from "react";
 import { base44 } from "@/api/base44Client";
@@ -2757,7 +2758,7 @@ export default function ReviewSubmissionPage() {
                       <SelectItem value="__unassigned__" data-testid="option-dd-owner-unassigned">Unassigned</SelectItem>
                       {ownerCandidates.map(m => (
                         <SelectItem key={m.id} value={m.id} data-testid={`option-dd-owner-${m.id}`}>
-                          {[m.first_name, m.last_name].filter(Boolean).join(' ')}
+                          {[m.first_name, m.last_name].filter(Boolean).join(' ')}<SampleBadge record={m} />
                         </SelectItem>
                       ))}
                     </SelectContent>

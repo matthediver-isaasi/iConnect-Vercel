@@ -1,5 +1,6 @@
 import { getTenantContext } from '../../_lib/tenantContext.js';
 import { supabase } from '../../_lib/database.js';
+import { sampleFlag } from '../../_lib/sampleMarker.js';
 
 export default async function handler(req, res) {
   if (req.method !== 'POST') {
@@ -23,7 +24,7 @@ export default async function handler(req, res) {
   try {
     const { data: members, error } = await supabase
       .from('member')
-      .select('id, first_name, last_name, email, job_title, biography, profile_photo_url, organization (id, name)')
+      .select('id, first_name, last_name, email, job_title, biography, profile_photo_url, is_sample, organization (id, name)')
       .eq('tenant_id', tenantId)
       .in('id', uniqueIds);
 
@@ -54,6 +55,7 @@ export default async function handler(req, res) {
       job_title: m.job_title || null,
       biography: m.biography || null,
       profile_photo_url: m.profile_photo_url || null,
+      ...sampleFlag(m),
       organization_id: m.organization?.id || null,
       organization_name: m.organization?.name || null,
       organisation_name: m.organization?.name || null,

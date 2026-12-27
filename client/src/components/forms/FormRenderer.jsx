@@ -1,3 +1,4 @@
+import SampleBadge from "@/components/common/SampleBadge";
 import { useEffect, useState, useMemo, useRef, useCallback } from "react";
 import { useFormPrefillLocked } from './FormPrefillBoundary';
 import { useFormAmendmentUpload } from './FormAmendmentUploadContext';
@@ -3338,7 +3339,7 @@ export default function FormRenderer({ field, value: suppliedValue, onChange, on
             <SelectContent side="bottom">
               {effectiveOrganisationOptions.map((org) => (
                 <SelectItem key={org.id} value={org.id} data-testid={`option-organisation-${org.id}`}>
-                  {org.name}
+                  {org.name}<SampleBadge record={org} />
                 </SelectItem>
               ))}
             </SelectContent>

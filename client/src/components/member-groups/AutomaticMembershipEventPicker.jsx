@@ -1,3 +1,4 @@
+import SampleBadge from "@/components/common/SampleBadge";
 import React, { useState, useMemo, useRef, useEffect } from 'react';
 import { ChevronDown, Search } from 'lucide-react';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
@@ -142,7 +143,7 @@ export default function AutomaticMembershipEventPicker({
                   }`}
                   data-testid={`event-option-${ev.event_type}-${ev.event_id}`}
                 >
-                  <span className="truncate">{label}</span>
+                  <span className="truncate">{label}<SampleBadge record={ev} /></span>
                   <span className="shrink-0 rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-medium text-slate-600">
                     {ev.event_type === 'complex' ? 'Complex' : 'Standard'}
                   </span>

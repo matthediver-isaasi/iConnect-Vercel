@@ -4,6 +4,7 @@
 // using TanStack Query. The same renderer is used in the editor and on the
 // public page; in the editor we add `data-canvas-editor` to suppress link
 // navigation. Skeleton/empty states and accessibility metadata are baked in.
+import SampleBadge, { withSample } from "@/components/common/SampleBadge";
 import { useMemo, useState, useEffect, useRef, useId, useContext, lazy, Suspense } from 'react';
 import { DirectoryCarouselBootstrapContext, directoryCarouselBlockKey, directoryCarouselViewerIdentity, directoryCarouselQueryOptions, warmDirectoryCarouselImages, createDirectoryCarouselVisitSeed, buildDirectoryCarouselQuery } from '../directoryCarouselBootstrap';
 export { createDirectoryCarouselVisitSeed, buildDirectoryCarouselQuery } from '../directoryCarouselBootstrap';
@@ -659,7 +660,7 @@ function EventListRender({ block, breakpoint, asEditor }) {
                 </div>
               ) : null}
               <div className="p-3 flex-1 flex flex-col gap-1">
-                <h3 className="text-sm font-semibold text-slate-900 m-0">{e.title}</h3>
+                <h3 className="text-sm font-semibold text-slate-900 m-0">{e.title}<SampleBadge record={e} /></h3>
                 <div className="text-xs text-slate-600 flex items-center gap-1">
                   <Calendar className="w-3 h-3" aria-hidden="true" />
                   {formatDate(e.start_date)}
@@ -798,7 +799,7 @@ function EventTeaserRender({ block, asEditor }) {
           <img src={event.image_url} alt="" className="w-full h-full object-cover" />
         </div>
       ) : null}
-      <h3 className="text-lg font-semibold text-slate-900 m-0">{event.title}</h3>
+      <h3 className="text-lg font-semibold text-slate-900 m-0">{event.title}<SampleBadge record={event} /></h3>
       <div className="text-sm text-slate-600 flex items-center gap-1 mt-1">
         <Calendar className="w-4 h-4" aria-hidden="true" />
         {formatDate(event.start_date)}
@@ -835,7 +836,7 @@ function EventPickerField({ value, onChange, testId }) {
     queryFn: () => publicClient.listEvents(),
     staleTime: 60_000,
   });
-  const options = (events || []).map((e) => ({ value: e.slug || String(e.id), label: e.title }));
+  const options = (events || []).map((e) => ({ value: e.slug || String(e.id), label: withSample(e.title, e) }));
   return (
     <Field label="Event" hint={isLoading ? 'Loading events…' : null}>
       <Select value={value || ''} onValueChange={onChange}>
@@ -936,7 +937,7 @@ function EventRegistrationPickerField({ content, onChange, testId }) {
   const options = [
     ...(simpleEvents || []).map((event) => ({
       value: `simple:${event.id}`,
-      label: `${event.title || event.name || 'Untitled event'} (Simple)`,
+      label: withSample(`${event.title || event.name || 'Untitled event'} (Simple)`, event),
       eventType: 'simple',
       eventId: String(event.id),
       eventSlug: event.slug || '',
@@ -1502,7 +1503,7 @@ function EventCarouselRender({ block, asEditor, breakpoint }) {
               {formatDate(event.start_date)}
             </div>
           ) : null}
-          <h3 className="text-lg font-semibold text-slate-900 m-0 line-clamp-2" style={titleStyle}>{event.title}</h3>
+          <h3 className="text-lg font-semibold text-slate-900 m-0 line-clamp-2" style={titleStyle}>{event.title}<SampleBadge record={event} /></h3>
           {c.showSummary !== false && (event.summary || event.description) ? (
             <p className="text-sm text-slate-600 line-clamp-3 m-0" style={summaryStyle}>
               {event.summary || String(event.description || '').replace(/<[^>]+>/g, '').slice(0, 240)}
@@ -1585,7 +1586,7 @@ function EventCarouselPickerRow({ value, onChange, testId, disabledValues = [] }
     staleTime: 60_000,
   });
   const [open, setOpen] = useState(false);
-  const options = (events || []).map((e) => ({ value: e.slug || String(e.id), label: e.title || '(untitled)' }));
+  const options = (events || []).map((e) => ({ value: e.slug || String(e.id), label: withSample(e.title || '(untitled)', e) }));
   const current = options.find((o) => o.value === value);
   const disabledSet = new Set(disabledValues || []);
   return (
@@ -4228,7 +4229,7 @@ function DirectoryCarouselCard({
             style={record.entity_type === 'organization' ? { ...nameStyle, textAlign: 'center' } : nameStyle}
             data-testid={`text-directory-carousel-name-${record.id}`}
           >
-            {record.name}
+            {record.name}<SampleBadge record={record} />
           </div>
         ) : null}
         {showDescription && record.entity_type === 'member' && record.job_title ? (
@@ -5250,6 +5251,7 @@ function ArticleListRender({ block, breakpoint, asEditor }) {
             return (
               <li key={a.id} className="list-none">
                 <ShowcaseCard
+                  record={a}
                   title={a.title}
                   imageUrl={a.image_url || a.feature_image_url}
                   showImageArea={c.showImage !== false}
@@ -6027,6 +6029,7 @@ function ResourceShowcaseRender({ block, breakpoint, asEditor }) {
             return (
               <li key={r.id} className="list-none">
                 <ShowcaseCard
+                  record={r}
                   title={r.title || r.name}
                   imageUrl={r.image_url || r.feature_image_url}
                   showImageArea={c.showImage !== false}
@@ -6085,7 +6088,7 @@ function ResourceShowcasePickerRow({ value, onChange, testId, disabledValues = [
   const [open, setOpen] = useState(false);
   const options = (Array.isArray(resources) ? resources : []).map((resource) => ({
     value: String(resource.id),
-    label: resource.title || resource.name || '(untitled resource)',
+    label: withSample(resource.title || resource.name || '(untitled resource)', resource),
   }));
   const current = options.find((option) => option.value === String(value || ''));
   const disabledSet = new Set((disabledValues || []).filter(Boolean).map(String));
@@ -8983,7 +8986,7 @@ function SearchInputRender({ block, asEditor }) {
                             </span>
                           </div>
                         )}
-                        <p className="font-medium text-slate-900 truncate">{r.title || 'Untitled'}</p>
+                        <p className="font-medium text-slate-900 truncate">{r.title || 'Untitled'}<SampleBadge record={r} /></p>
                         {r.description && (
                           <p className="text-sm text-slate-500 line-clamp-1">{r.description}</p>
                         )}

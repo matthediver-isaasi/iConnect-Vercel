@@ -1,3 +1,4 @@
+import SampleBadge from "@/components/common/SampleBadge";
 import { useState } from "react";
 import { Building2, User, Briefcase, ClipboardList, ChevronUp, ChevronDown, Loader2, Layers } from "lucide-react";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
@@ -171,7 +172,7 @@ export default function DirectoryGuestDetailDialog({
               <div className="w-16 h-16 rounded-lg overflow-hidden bg-slate-100 flex items-center justify-center flex-shrink-0">
                 {logo ? <img src={logo} alt={record?.name} className="w-full h-full object-contain" /> : <Building2 className="w-8 h-8 text-slate-400" />}
               </div>
-              <DialogTitle className="text-xl">{record?.name}</DialogTitle>
+              <DialogTitle className="text-xl">{record?.name}<SampleBadge record={record} /></DialogTitle>
             </div>
           ) : <DialogTitle className="sr-only">Member Information</DialogTitle>}
         </DialogHeader>
@@ -185,7 +186,7 @@ export default function DirectoryGuestDetailDialog({
                   ) : <div className="w-24 h-24 rounded-full bg-gradient-to-br from-blue-100 to-blue-200 flex items-center justify-center border-4 border-slate-200"><User className="w-12 h-12 text-blue-600" /></div>}
                 </div>
                 <div className="flex-1">
-                  <h2 className="text-2xl font-bold text-slate-900 mb-2">{record.first_name} {record.last_name}</h2>
+                  <h2 className="text-2xl font-bold text-slate-900 mb-2">{record.first_name} {record.last_name}<SampleBadge record={record} /></h2>
                   {isVisibleOnBack(displaySettings, "show_job_title") && record.job_title && (
                     <div className="flex items-center gap-2 text-slate-600 mb-3"><Briefcase className="w-4 h-4" /><span>{record.job_title}</span></div>
                   )}

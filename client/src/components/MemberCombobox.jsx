@@ -1,3 +1,4 @@
+import SampleBadge from "@/components/common/SampleBadge";
 import { useState, useEffect, useRef, useCallback } from "react";
 import { Check, ChevronsUpDown, Loader2 } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -156,7 +157,7 @@ export default function MemberCombobox({
           className="w-full justify-between font-normal"
           data-testid={testId}
         >
-          <span className="truncate">{displayLabel}</span>
+          <span className="truncate">{displayLabel}<SampleBadge record={resolvedMember} /></span>
           <ChevronsUpDown className="ml-2 h-4 w-4 shrink-0 opacity-50" />
         </Button>
       </PopoverTrigger>
@@ -202,7 +203,7 @@ export default function MemberCombobox({
                   >
                     <Check className={cn("mr-2 h-4 w-4", value === m.id ? "opacity-100" : "opacity-0")} />
                     <div className="flex flex-col min-w-0">
-                      <span className="text-sm truncate">{label}</span>
+                      <span className="text-sm truncate">{label}<SampleBadge record={m} /></span>
                       {m.email && <span className="text-xs text-muted-foreground truncate">{m.email}</span>}
                       {disabledReason && <span className="text-xs text-amber-700 truncate">{disabledReason}</span>}
                     </div>

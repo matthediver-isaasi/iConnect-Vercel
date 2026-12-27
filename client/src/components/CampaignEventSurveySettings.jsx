@@ -1,3 +1,4 @@
+import { withSample } from "@/components/common/SampleBadge";
 import { useQuery } from '@tanstack/react-query';
 import { base44 } from '@/api/base44Client';
 
@@ -45,7 +46,7 @@ export default function CampaignEventSurveySettings({ value, onChange, fixedEven
     <label className="block min-w-0">Event
       <select aria-label="Event" className={classes} value={context.event_id || ''} onChange={e => onChange({ event_type: type, event_id: e.target.value, assignment_id: '' })}>
         <option value="">Select an event</option>
-        {events.map(event => <option key={event.id} value={event.id}>{event.title || event.name}</option>)}
+        {events.map(event => <option key={event.id} value={event.id}>{withSample(event.title || event.name, event)}</option>)}
       </select>
     </label></>}
     <label className="block min-w-0">Survey assignment (optional; only for survey URLs)

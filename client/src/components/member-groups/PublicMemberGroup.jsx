@@ -1,3 +1,4 @@
+import SampleBadge from "@/components/common/SampleBadge";
 import React, { useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
@@ -37,7 +38,7 @@ function ResourceRead({ groupId, resourceId }) {
     finally { setBusy(false); }
   };
   return <ReadState query={query}>{resource => <article>
-    <h2 className="text-2xl font-semibold mb-4">{resource.title}</h2>
+    <h2 className="text-2xl font-semibold mb-4">{resource.title}<SampleBadge record={resource} /></h2>
     {html(resource.description)}
     {resource.embed_url && <ConsentFrame src={resource.embed_url} title={resource.title} className="w-full aspect-video mt-4" allowFullScreen />}
     {resource.can_download && <Button className="mt-4" onClick={download} disabled={busy}>Download resource</Button>}
@@ -56,9 +57,9 @@ function ContentList({ groupId, section, page }) {
       {(data.records || []).map(row => <Card key={row.id}><CardContent className="p-5">
         {section === 'members' ? <>
           {row.profile_photo_url && <img src={row.profile_photo_url} alt="" className="w-16 h-16 rounded-full object-cover mb-3" />}
-          <h3 className="font-semibold">{row.name}</h3><p>{row.group_role}</p><p>{row.job_title}</p><p>{row.organization_name}</p>
+          <h3 className="font-semibold">{row.name}<SampleBadge record={row} /></h3><p>{row.group_role}</p><p>{row.job_title}</p><p>{row.organization_name}</p>
         </> : <>
-          <h3 className="font-semibold text-lg">{row.title || row.role_title}</h3>
+          <h3 className="font-semibold text-lg">{row.title || row.role_title}<SampleBadge record={row} /></h3>
           {section === 'resources' && row.is_group_pinned === true && <p className="text-sm font-medium">Pinned in group</p>}
           {section === 'resources' ? <Link className="underline" to={groupUrl(groupId, { resourceId: row.id })}>Read resource</Link>
             : section === 'threads' ? <Link className="underline" to={groupUrl(groupId, { threadId: row.id })}>Read discussion</Link>

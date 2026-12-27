@@ -1,3 +1,4 @@
+import SampleBadge from "@/components/common/SampleBadge";
 import { useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { Card, CardContent } from "@/components/ui/card";
@@ -41,7 +42,7 @@ function SingleEventAgenda({ agenda }) {
       <div className="space-y-4" data-testid={`linked-agenda-complex-${agenda.eventId}`}>
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
-            <h3 className="text-base font-semibold text-slate-900">{eventMeta.title}</h3>
+            <h3 className="text-base font-semibold text-slate-900">{eventMeta.title}<SampleBadge record={eventMeta} /></h3>
             {eventMeta.location && (
               <p className="text-xs text-slate-500">{eventMeta.location}</p>
             )}
@@ -104,7 +105,7 @@ function SingleEventAgenda({ agenda }) {
     <div className="space-y-4" data-testid={`linked-agenda-standard-${agenda.eventId}`}>
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
-          <h3 className="text-base font-semibold text-slate-900">{eventMeta.title}</h3>
+          <h3 className="text-base font-semibold text-slate-900">{eventMeta.title}<SampleBadge record={eventMeta} /></h3>
           {eventMeta.location && (
             <p className="text-xs text-slate-500">{eventMeta.location}</p>
           )}
@@ -175,7 +176,7 @@ export default function MemberGroupLinkedAgendasCard({
                 const key = `${agenda.eventType}:${agenda.eventId}`;
                 return (
                   <TabsTrigger key={key} value={key} data-testid={`tab-linked-agenda-${agenda.eventId}`}>
-                    {agenda.event?.title || "Event"}
+                    {agenda.event?.title || "Event"}<SampleBadge record={agenda.event} />
                   </TabsTrigger>
                 );
               })}

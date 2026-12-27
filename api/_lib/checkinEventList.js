@@ -1,3 +1,5 @@
+import { sampleFlag } from './sampleMarker.js';
+
 /** Read the complete tenant-scoped picker, rather than silently truncating at 200. */
 export async function listCheckinEvents(db, tenantId) {
   const read = async (table) => {
@@ -5,7 +7,7 @@ export async function listCheckinEvents(db, tenantId) {
     const pageSize = 500;
     for (let offset = 0; ; offset += pageSize) {
       const { data, error } = await db.from(table)
-        .select(`id, title, start_date, end_date, location, is_online${table === 'event' ? ', is_complex' : ''}`)
+        .select(`id, title, start_date, end_date, location, is_online${table === 'event' ? ', is_complex, is_sample' : ''}`)
         .eq('tenant_id', tenantId)
         .eq('is_online', false)
         .or('qr_on_confirmation.is.null,qr_on_confirmation.eq.true')
@@ -22,8 +24,8 @@ export async function listCheckinEvents(db, tenantId) {
   return [
     ...simple.filter(row => !row.is_complex).map(row => ({ ...row, type: 'simple' })),
     ...complex.map(row => ({ ...row, type: 'complex' })),
-  ].map(({ id, title, start_date, end_date, location, type }) => ({
-    id, title, start_date, end_date, location, type,
+  ].map(({ id, title, start_date, end_date, location, type, is_sample }) => ({
+    id, title, start_date, end_date, location, type, ...sampleFlag({ is_sample }),
   })).sort((a, b) => {
     const date = value => {
       const timestamp = value ? Date.parse(value) : NaN;

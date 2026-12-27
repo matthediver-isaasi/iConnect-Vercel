@@ -1,3 +1,4 @@
+import SampleBadge from "@/components/common/SampleBadge";
 import React, { useState, useEffect } from "react";
 import { base44 } from "@/api/base44Client";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
@@ -260,7 +261,7 @@ export default function MemberRoleAssignmentPage() {
                     <div className="flex-1 min-w-0">
                       <div className="flex items-center gap-2 mb-1 flex-wrap">
                         <h3 className="font-semibold text-slate-900 truncate">
-                          {member.first_name} {member.last_name}
+                          {member.first_name} {member.last_name}<SampleBadge record={member} />
                         </h3>
                         {member.role_id && (
                           <Badge variant="outline" className="text-xs">

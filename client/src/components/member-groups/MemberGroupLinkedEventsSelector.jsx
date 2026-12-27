@@ -1,3 +1,4 @@
+import SampleBadge from "@/components/common/SampleBadge";
 import { useMemo, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -49,6 +50,7 @@ export default function MemberGroupLinkedEventsSelector({
         title: ev.title || "Untitled event",
         startDate: ev.start_date || ev.startDate || null,
         status: ev.status || null,
+        is_sample: ev.is_sample,
       });
     }
     return m;
@@ -178,7 +180,7 @@ export default function MemberGroupLinkedEventsSelector({
                 data-testid={`button-suggest-link-${meta.eventId}`}
               >
                 <Plus className="w-3 h-3 mr-1" />
-                {meta.title}
+                {meta.title}<SampleBadge record={meta} />
               </Button>
             ))}
           </div>
@@ -211,7 +213,7 @@ export default function MemberGroupLinkedEventsSelector({
                     className="w-full flex items-center justify-between gap-2 px-2.5 py-1.5 rounded text-left text-xs hover:bg-white border border-transparent hover:border-slate-200"
                     data-testid={`option-link-event-${meta.eventId}`}
                   >
-                    <span className="truncate font-medium text-slate-800">{meta.title}</span>
+                    <span className="truncate font-medium text-slate-800">{meta.title}<SampleBadge record={meta} /></span>
                     <span className="flex items-center gap-1.5 shrink-0 text-slate-500">
                       {dateStr && <span>{dateStr}</span>}
                       <Badge variant="secondary" className="text-[10px]">
@@ -248,7 +250,7 @@ export default function MemberGroupLinkedEventsSelector({
                   <div className="min-w-0">
                     <div className="flex items-center gap-1.5 flex-wrap">
                       <Calendar className="w-3.5 h-3.5 text-slate-500 shrink-0" />
-                      <span className="text-sm font-medium text-slate-900 truncate">{title}</span>
+                      <span className="text-sm font-medium text-slate-900 truncate">{title}<SampleBadge record={meta} /></span>
                       <Badge variant="secondary" className="text-[10px]">
                         {item.eventType === "complex" ? "Multi-session" : "Standard"}
                       </Badge>

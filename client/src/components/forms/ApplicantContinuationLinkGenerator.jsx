@@ -1,3 +1,4 @@
+import SampleBadge from "@/components/common/SampleBadge";
 import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Check, Copy, Link2, Loader2 } from "lucide-react";
@@ -109,7 +110,7 @@ export default function ApplicantContinuationLinkGenerator({ form }) {
           <SelectContent>
             {organizations.map((organization) => (
               <SelectItem key={organization.id} value={organization.id}>
-                {organization.name || organization.display_name || organization.id}
+                {organization.name || organization.display_name || organization.id}<SampleBadge record={organization} />
               </SelectItem>
             ))}
           </SelectContent>

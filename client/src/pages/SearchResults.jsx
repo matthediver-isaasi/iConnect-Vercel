@@ -1,3 +1,4 @@
+import SampleBadge from "@/components/common/SampleBadge";
 import { useState, useEffect } from "react";
 import { useSearchParams, useParams, Link, useNavigate } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
@@ -323,7 +324,7 @@ export default function SearchResults() {
                                     )}
                                   </div>
                                   <h3 className="font-semibold text-slate-900 mb-1 line-clamp-1">
-                                    {result.title}
+                                    {result.title}<SampleBadge record={result} />
                                   </h3>
                                   {result.description && (
                                     <p className="text-sm text-slate-600 line-clamp-2">

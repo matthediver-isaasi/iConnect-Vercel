@@ -64,7 +64,7 @@ export default function CanvasDirectoryDetails({ record, directorySlug, entityTy
     onRetry: () => details.refetch(),
   } : entityType === "organization" ? {
     // Do not fall back to a stale list projection after a denied detail read.
-    record: approvedDetails?.record || { id: record.id, name: record.name },
+    record: approvedDetails?.record || { id: record.id, name: record.name, is_sample: record.is_sample },
     directory: approvedDetails?.directory || config.directory,
     displaySettings: approvedDetails?.displaySettings || config.displaySettings,
     fields: approvedDetails?.fields || [],

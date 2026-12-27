@@ -1895,7 +1895,7 @@ export default function MemberDetail() {
                         <SelectContent>
                           <SelectItem value="__none__">No Organisation</SelectItem>
                           {organizations.filter(o => o.id).map(o => (
-                            <SelectItem key={o.id} value={o.id}>{o.name}</SelectItem>
+                            <SelectItem key={o.id} value={o.id}>{o.name}<SampleBadge record={o} /></SelectItem>
                           ))}
                         </SelectContent>
                       </Select>

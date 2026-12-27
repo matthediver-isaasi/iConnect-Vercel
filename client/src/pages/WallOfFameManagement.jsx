@@ -1,3 +1,4 @@
+import SampleBadge from "@/components/common/SampleBadge";
 import React, { useState, useEffect } from "react";
 import { base44 } from "@/api/base44Client";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
@@ -699,7 +700,7 @@ export default function WallOfFameManagementPage() {
                       <SelectItem value="__no_org__">Members without organisation</SelectItem>
                       {organizations.map(org => (
                         <SelectItem key={org.id} value={org.id}>
-                          {org.name}
+                          {org.name}<SampleBadge record={org} />
                         </SelectItem>
                       ))}
                     </SelectContent>

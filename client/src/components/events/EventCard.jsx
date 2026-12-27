@@ -1435,7 +1435,7 @@ export default function EventCard({ event, organizationInfo, isFeatureExcluded, 
                 <SelectContent>
                   <SelectItem value="all">All Organisations</SelectItem>
                   {uniqueOrganizations.map(org => (
-                    <SelectItem key={org.id} value={org.id}>{org.name}</SelectItem>
+                    <SelectItem key={org.id} value={org.id}>{org.name}<SampleBadge record={org} /></SelectItem>
                   ))}
                 </SelectContent>
               </Select>

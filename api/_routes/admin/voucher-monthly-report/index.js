@@ -18,6 +18,7 @@
 // Admin RBAC via getTenantContext + hasAdminAccess (never
 // getTenantIdFromSession — membership alone is not enough).
 
+import { markSampleRecords } from '../../../_lib/sampleMarker.js';
 import { supabase } from '../../../_lib/database.js';
 import { getTenantContext, hasAdminAccess } from '../../../_lib/tenantContext.js';
 import { voucherDisplayName } from '../../../../shared/voucherPolicy.js';
@@ -154,14 +155,14 @@ export async function getDetail(tenantId, month, filters) {
   const options = {
     types: Array.from(new Set(monthRows.map((r) => r.type))).sort(),
     fundingSources: Array.from(new Set(monthRows.map((r) => r.funding_source).filter(Boolean))).sort(),
-    events: Object.values(
+    events: await markSampleRecords(supabase, tenantId, 'event', Object.values(
       monthRows.reduce((acc, r) => {
         if (r.event_id && !acc[r.event_id]) {
           acc[r.event_id] = { id: r.event_id, title: r.event_title || r.event_id, date: r.event_date || null };
         }
         return acc;
       }, {})
-    ).sort((a, b) => (a.title || '').localeCompare(b.title || '')),
+    ).sort((a, b) => (a.title || '').localeCompare(b.title || ''))),
   };
 
   return { rows, options };

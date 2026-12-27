@@ -1,3 +1,4 @@
+import SampleBadge from "@/components/common/SampleBadge";
 import React, { useState, useEffect, useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
@@ -407,7 +408,7 @@ function DetailPanel({ orgName, query, filters, setFilters, hasActiveFilters }) 
             <SelectContent>
               <SelectItem value="all">All events</SelectItem>
               {options.events.map((e) => (
-                <SelectItem key={e.id} value={e.id}>{e.title}</SelectItem>
+                <SelectItem key={e.id} value={e.id}>{e.title}<SampleBadge record={e} /></SelectItem>
               ))}
             </SelectContent>
           </Select>

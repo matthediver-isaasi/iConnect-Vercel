@@ -1,3 +1,4 @@
+import { sampleFlag } from './sampleMarker.js';
 import { isResourceReleased } from '../../shared/resourceRelease.js';
 import { isMemberGroupAccessClosed } from '../../shared/memberGroupAccess.js';
 import { fetchCategoriesWithAccess, computeHiddenSubcategories, isResourceHiddenByCategories } from './resourceCategoryAccess.js';
@@ -72,6 +73,7 @@ export function projectGroupResource(resource) {
     ...Object.fromEntries(['id', 'title', 'description', 'image_url', 'resource_type', 'author_name']
       .map(key => [key, resource[key] ?? null])),
     is_group_pinned: !!resource.member_group_id && resource.is_group_pinned === true,
+    ...sampleFlag(resource),
   };
 }
 export function persistedResourceStorageTarget(target, tenantId, storageOrigin) {

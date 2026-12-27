@@ -178,6 +178,7 @@ test('actual inspector selector onChange saves composite values and clears the A
           matchesCanvasEventCategory,
           resolveCanvasEventCategory,
         } from ${JSON.stringify(new URL('./canvasEventCategories.js', import.meta.url).pathname)};
+        function SampleBadge() { return null; }
         let testCategories = [];
         let testEvents = [];
         function useEventListCategories() {

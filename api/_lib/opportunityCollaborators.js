@@ -1,3 +1,4 @@
+import { markSampleRecords } from './sampleMarker.js';
 import { OpportunityHttpError } from './opportunityRules.js';
 
 // A customer or an arbitrary first organisation must never become the team.
@@ -27,7 +28,8 @@ export async function collaboratorOptions(db, tenantId, access, offset = '0') {
   const excluded = new Set(access.collaborators.filter(row => row.principal_kind === 'member').map(row => row.principal_id));
   if (access.opportunity.owner_kind === 'member') excluded.add(access.opportunity.owner_id);
   return {
-    items: (data || []).filter(row => !excluded.has(row.id)).map(({ organization_id, ...row }) => row),
+    items: await markSampleRecords(db, tenantId, 'member',
+      (data || []).filter(row => !excluded.has(row.id)).map(({ organization_id, ...row }) => row)),
     nextOffset: data?.length === 100 ? start + 100 : null,
   };
 }

@@ -1,6 +1,7 @@
 import { createClient } from '@supabase/supabase-js';
 import { organizationDisplayName } from '../../../shared/organizationDisplayName.js';
 import { resolveTenantFromRequest } from '../../_lib/tenantResolver.js';
+import { markSampleRecords } from '../../_lib/sampleMarker.js';
 import {
   fetchMemberDisplaySettings,
   isMemberFieldVisibleOnFront,
@@ -349,7 +350,7 @@ async function handleMemberGroupMembers(req, res, dependencies = {}) {
 
     return res.json({
       groupId: group.id,
-      records: responseRecords,
+      records: await markSampleRecords(supabase, tenantId, 'member', responseRecords),
       total: total || 0,
       page: pageNum,
       pageSize,

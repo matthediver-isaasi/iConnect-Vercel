@@ -1,3 +1,4 @@
+import { withSample } from "@/components/common/SampleBadge";
 import { useEffect, useMemo, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -181,7 +182,7 @@ function PrintStationsAdmin() {
           {eventId && !currentEvent && <option value={eventId}>Selected event</option>}
           {eventOptions.map((e) => (
             <option key={`${e.type}-${e.id}`} value={e.id}>
-              {e.title}{e.start_date ? ` · ${new Date(e.start_date).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })}` : ""}{e.type === "complex" ? " (multi-session)" : ""}
+              {withSample(e.title, e)}{e.start_date ? ` · ${new Date(e.start_date).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })}` : ""}{e.type === "complex" ? " (multi-session)" : ""}
             </option>
           ))}
         </select>

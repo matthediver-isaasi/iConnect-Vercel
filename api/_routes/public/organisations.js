@@ -3,6 +3,7 @@ import { organizationDisplayName } from '../../../shared/organizationDisplayName
 import { getSession, getSessionMember } from '../../_lib/session.js';
 import { attachRetainedRenewalAffiliations, RETAINED_ORGANIZATIONS } from '../../_lib/retainedRenewalAffiliations.js';
 import { resolveTenantFromRequest } from '../../_lib/tenantResolver.js';
+import { markSampleRecords, sampleFlag } from '../../_lib/sampleMarker.js';
 import {
   filterOrganizationsEligibleForFields,
   VALID_ORGANIZATION_CORE_FIELDS,
@@ -395,7 +396,7 @@ export async function organizationsHandler(req, res, dependencies = {}) {
         availabilityProbe: req.body?.availabilityProbe === true,
         memberId: session?.data?.memberId === member?.id ? member?.id : null,
       });
-      return res.json(data);
+      return res.json(await markSampleRecords(supabase, tenantId, 'organization', data));
     }
 
     const eligibilityFields = [];
@@ -458,14 +459,14 @@ export async function organizationsHandler(req, res, dependencies = {}) {
       });
       return res.json(
         data
-          .map((org) => ({ id: org.id, name: organizationDisplayName(org), logo_url: org.logo_url }))
+          .map((org) => ({ id: org.id, name: organizationDisplayName(org), logo_url: org.logo_url, ...sampleFlag(org) }))
           .sort((a, b) => String(a.name || '').localeCompare(String(b.name || ''), undefined, { sensitivity: 'base' })),
       );
     }
 
     const { data, error } = await supabase
       .from('organization')
-      .select('id, name, directory_name, logo_url')
+      .select('id, name, directory_name, logo_url, is_sample')
       .eq('tenant_id', tenantId)
       .order('name', { ascending: true });
 
@@ -476,7 +477,7 @@ export async function organizationsHandler(req, res, dependencies = {}) {
 
     return res.json(
       (data || [])
-        .map((org) => ({ id: org.id, name: organizationDisplayName(org), logo_url: org.logo_url }))
+        .map((org) => ({ id: org.id, name: organizationDisplayName(org), logo_url: org.logo_url, ...sampleFlag(org) }))
         .sort((a, b) => String(a.name || '').localeCompare(String(b.name || ''), undefined, { sensitivity: 'base' })),
     );
   } catch (error) {

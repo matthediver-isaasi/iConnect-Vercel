@@ -9,6 +9,7 @@
 // Field allowlists + canonical type maps
 // ---------------------------------------------------------------------------
 
+import { sampleFlag } from './sampleMarker.js';
 import { eventAttendancePolicy } from './attendancePolicy.js';
 
 export const ALLOWED_CORE_MEMBER_KEYS = new Set([
@@ -749,7 +750,7 @@ export async function fetchTenantEventCatalogForAutomaticMembership(supabaseClie
     while (true) {
       let q = supabaseClient
         .from(table)
-        .select('id, title, start_date, is_online, attendance_tracking_enabled, attendance_provider, attendance_threshold_minutes')
+        .select(`id, title, start_date, is_online, attendance_tracking_enabled, attendance_provider, attendance_threshold_minutes${table === 'event' ? ', is_sample' : ''}`)
         .eq('tenant_id', tenantId)
         .order('id')
         .limit(1000);
@@ -762,6 +763,7 @@ export async function fetchTenantEventCatalogForAutomaticMembership(supabaseClie
         rows.push({
           event_type: eventType,
           event_id: ev.id,
+          ...sampleFlag(ev),
           title: ev.title || 'Untitled event',
           start_date: ev.start_date || null,
           is_online: Boolean(ev.is_online),

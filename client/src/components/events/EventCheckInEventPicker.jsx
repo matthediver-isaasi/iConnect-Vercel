@@ -1,3 +1,4 @@
+import SampleBadge from "@/components/common/SampleBadge";
 import { useEffect, useMemo, useState } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -66,7 +67,7 @@ function EventCard({ event, selected, onSelect }) {
       data-testid={`button-today-event-${event.id}`}
     >
       <div className="flex items-start justify-between gap-3">
-        <span className="min-w-0 font-medium leading-snug">{event.title || "Untitled event"}</span>
+        <span className="min-w-0 font-medium leading-snug">{event.title || "Untitled event"}<SampleBadge record={event} /></span>
         {event.type === "complex" && (
           <Badge variant="secondary" className="shrink-0">Multi-session</Badge>
         )}

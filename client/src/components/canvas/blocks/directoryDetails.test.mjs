@@ -45,6 +45,7 @@ await build({
       import { Input } from '@/components/ui/input';
       import { Button } from '@/components/ui/button';
       import { DirectoryMemberCard, DirectoryOrganizationCard } from '@/components/directory/DirectoryCards';
+      import SampleBadge, { withSample } from '@/components/common/SampleBadge';
       import CanvasDirectoryDetails from '@/components/canvas/blocks/CanvasDirectoryDetails';
        import DirectoryDetailsToggle from '@/components/canvas/blocks/DirectoryDetailsToggle';
        import DirectoryVisitorFilterDropdown from '@/components/canvas/blocks/DirectoryVisitorFilterDropdown';

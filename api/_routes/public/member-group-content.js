@@ -1,5 +1,6 @@
 import { supabase } from '../../_lib/database.js';
 import { resolveTenantFromRequest } from '../../_lib/tenantResolver.js';
+import { sampleFlag } from '../../_lib/sampleMarker.js';
 import { handleMemberGroupMembers } from './member-group-members.js';
 import { fetchCategoriesWithAccess, computeHiddenSubcategories } from '../../_lib/resourceCategoryAccess.js';
 import { extractVideoEmbedSrc } from '../../../client/src/lib/resourceVideoEmbed.mjs';
@@ -104,7 +105,7 @@ export function createPublicGroupContentHandler({
           hasMore ||= rows.length === 24;
           records.push(...rows.filter(r => r.event_state !== 'draft' && ['published', 'tbc', 'immediate'].includes(r.status))
             .filter(r => complex || r.pricing_config?.ticket_classes_configured === true || r.pricing_config?.ticket_classes?.length > 0)
-            .map(r => ({ ...pick(r, ['id', 'title', 'description', 'start_date', 'end_date', 'location']), is_complex: complex })));
+            .map(r => ({ ...pick(r, ['id', 'title', 'description', 'start_date', 'end_date', 'location']), ...sampleFlag(r), is_complex: complex })));
         }
         return res.json({ records, hasMore });
       }

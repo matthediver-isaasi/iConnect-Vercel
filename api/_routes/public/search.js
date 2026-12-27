@@ -4,6 +4,7 @@ import { articlePublicationDateFilter } from '../../../shared/articlePublication
 import { isNewsPostPubliclyVisible } from '../../../shared/newsPostVisibility.js';
 import { applyResourceReleaseFilter } from '../../../shared/resourceRelease.js';
 import { resolveTenantFromRequest } from '../../_lib/tenantResolver.js';
+import { sampleFlag } from '../../_lib/sampleMarker.js';
 import { stripHtml } from '../../_lib/searchTextBuilder.js';
 import { resolveMicrositeByPrefix, listActiveMicrosites, isMissingMicrositeSchema } from '../../_lib/microsites.js';
 import { extractTextFromObject } from '../../_lib/searchTextBuilder.js';
@@ -137,7 +138,7 @@ export default async function handler(req, res) {
     const [eventsResult, articlesResult, newsResult, resourcesResult, pagesResult, complexEventsResult] = await Promise.all([
       eventQuery(supabase
         .from('event')
-        .select('id, title, description, start_date, end_date, image_url, status, search_text')
+        .select('id, title, description, start_date, end_date, image_url, status, search_text, is_sample')
         .eq('tenant_id', tenant.id)
         .is('member_group_id', null)
         .or(`title.ilike.${searchPattern},description.ilike.${searchPattern},search_text.ilike.${searchPattern}`)
@@ -150,7 +151,7 @@ export default async function handler(req, res) {
       
       contentQuery(supabase
         .from('blog_post')
-        .select('id, title, summary, content, feature_image_url, feature_image_focal_point, published_date, slug, search_text')
+        .select('id, title, summary, content, feature_image_url, feature_image_focal_point, published_date, slug, search_text, is_sample')
         .eq('tenant_id', tenant.id)
         .or(articlePublicationDateFilter())
         .or(`title.ilike.${searchPattern},summary.ilike.${searchPattern},search_text.ilike.${searchPattern}`)
@@ -167,7 +168,7 @@ export default async function handler(req, res) {
       
       contentQuery(applyResourceReleaseFilter(supabase
         .from('resource')
-        .select('id, title, description, image_url, resource_type, is_public, search_text')
+        .select('id, title, description, image_url, resource_type, is_public, search_text, is_sample')
         .eq('tenant_id', tenant.id)
         .or(`title.ilike.${searchPattern},description.ilike.${searchPattern},search_text.ilike.${searchPattern}`)
         .eq('status', 'active')
@@ -201,6 +202,7 @@ export default async function handler(req, res) {
           description,
           image: event.image_url,
           url: `/EventDetails?id=${event.id}`,
+          ...sampleFlag(event),
           date: isImmediateEvent(event) ? null : event.start_date
         });
       });
@@ -223,6 +225,7 @@ export default async function handler(req, res) {
           description,
           image: article.feature_image_url,
           url: `/ArticleView?slug=${article.slug || article.id}`,
+          ...sampleFlag(article),
           date: article.published_date
         });
       });
@@ -267,6 +270,7 @@ export default async function handler(req, res) {
           description,
           image: resource.image_url,
           url: `/resources?resourceId=${resource.id}`,
+          ...sampleFlag(resource),
           date: null,
           isPublic: resource.is_public ?? false
         });

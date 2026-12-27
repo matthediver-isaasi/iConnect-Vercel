@@ -1,3 +1,4 @@
+import SampleBadge from "@/components/common/SampleBadge";
 import React, { useState, useEffect, useRef } from "react";
 import { base44 } from "@/api/base44Client";
 import { apiRequest } from "@/lib/queryClient";
@@ -4155,7 +4156,7 @@ export default function MemberGroupManagementPage() {
                       <SelectItem value="__no_org__">Members without organisation</SelectItem>
                       {organizations.map(org => (
                         <SelectItem key={org.id} value={org.id}>
-                          {org.name}
+                          {org.name}<SampleBadge record={org} />
                         </SelectItem>
                       ))}
                     </SelectContent>
@@ -4263,7 +4264,7 @@ export default function MemberGroupManagementPage() {
                                   }`}
                                 >
                                   <div className="font-medium text-slate-900">
-                                    {member.first_name} {member.last_name}
+                                    {member.first_name} {member.last_name}<SampleBadge record={member} />
                                   </div>
                                   <div className="text-xs text-slate-500">{member.email}</div>
                                 </button>
@@ -4325,7 +4326,7 @@ export default function MemberGroupManagementPage() {
                           data-testid={`button-select-member-${member.id}`}
                         >
                           <div className="font-medium text-slate-900">
-                            {member.first_name} {member.last_name}
+                            {member.first_name} {member.last_name}<SampleBadge record={member} />
                           </div>
                           <div className="text-xs text-slate-500">{member.email}</div>
                         </button>

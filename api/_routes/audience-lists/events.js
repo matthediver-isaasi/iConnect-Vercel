@@ -1,3 +1,4 @@
+import { sampleFlag } from '../../_lib/sampleMarker.js';
 import { getTenantContext, hasAdminAccess } from '../../_lib/tenantContext.js';
 import { supabase } from '../../_lib/database.js';
 
@@ -20,7 +21,7 @@ export default async function handler(req, res) {
       const all = [];
       let cursor;
       while (true) {
-        let query = supabase.from(table).select('id,title,start_date,status').eq('tenant_id', tenantId).order('id').limit(200);
+        let query = supabase.from(table).select(`id,title,start_date,status${table === 'event' ? ',is_sample' : ''}`).eq('tenant_id', tenantId).order('id').limit(200);
         if (waitingListOnly) query = query.eq('waiting_list_enabled', true);
         if (cursor) query = query.gt('id', cursor);
         const { data, error } = await query;
@@ -51,6 +52,7 @@ export default async function handler(req, res) {
         start_date: e.start_date,
         status: e.status,
         source: 'event',
+        ...sampleFlag(e),
       })),
       ...((complexRes.data) || []).map(e => ({
         id: e.id,

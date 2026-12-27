@@ -1,3 +1,4 @@
+import SampleBadge from "@/components/common/SampleBadge";
 import React, { useState, useEffect } from "react";
 import { base44 } from "@/api/base44Client";
 import { useMutation, useQuery } from "@tanstack/react-query";
@@ -168,7 +169,7 @@ export default function MemberHandleManagementPage() {
                   >
                     <div>
                       <p className="font-medium text-slate-900">
-                        {member.first_name} {member.last_name}
+                        {member.first_name} {member.last_name}<SampleBadge record={member} />
                       </p>
                       <p className="text-sm text-slate-600">{member.email}</p>
                     </div>

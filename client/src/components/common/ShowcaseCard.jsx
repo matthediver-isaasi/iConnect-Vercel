@@ -14,6 +14,7 @@
 //
 // Keep this component purely presentational: no data fetching, no routing
 // decisions beyond rendering the wrapper the caller asks for.
+import SampleBadge from '@/components/common/SampleBadge';
 import React from 'react';
 import { Link } from 'react-router-dom';
 import { Badge } from '@/components/ui/badge';
@@ -21,6 +22,7 @@ import { Calendar, User, ArrowUpRight, Lock } from 'lucide-react';
 
 export default function ShowcaseCard({
   // Content
+  record, // source record, used only to label sample content
   title,
   imageUrl,
   imageFocalPoint, // { x, y } percentages or null
@@ -137,7 +139,7 @@ export default function ShowcaseCard({
           style={titleStyleOverride || { fontSize: `${titleFontSize}px` }}
           {...titleExtraProps}
         >
-          {title}
+          {title}<SampleBadge record={record} />
         </h3>
         {descriptionLineClamp !== 0 && summary && (
           <p

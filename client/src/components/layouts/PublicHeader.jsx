@@ -1,3 +1,4 @@
+import SampleBadge from "@/components/common/SampleBadge";
 import { useState, useEffect, useCallback, useRef, useMemo } from "react";
 import { createPortal } from "react-dom";
 import { Link, useLocation, useNavigate } from "react-router-dom";
@@ -780,7 +781,7 @@ export default function PublicHeader() {
                                 {getTypeLabel(result.type)}
                               </span>
                             </div>
-                            <p className="font-medium text-slate-900 truncate">{result.title}</p>
+                            <p className="font-medium text-slate-900 truncate">{result.title}<SampleBadge record={result} /></p>
                             {result.description && (
                               <p className="text-sm text-slate-500 line-clamp-1">{result.description}</p>
                             )}
@@ -906,7 +907,7 @@ export default function PublicHeader() {
                       >
                         {getTypeLabel(result.type)}
                       </span>
-                      <p className="font-medium text-slate-900 text-sm truncate">{result.title}</p>
+                      <p className="font-medium text-slate-900 text-sm truncate">{result.title}<SampleBadge record={result} /></p>
                     </div>
                   </button>
                 );

@@ -1,3 +1,4 @@
+import SampleBadge from "@/components/common/SampleBadge";
 import React, { useState, useMemo } from "react";
 import { base44 } from "@/api/base44Client";
 import { publicClient } from "@/api/publicClient";
@@ -1009,7 +1010,7 @@ export function IEditOrganisationDirectoryElementRenderer({ content, settings })
                         </div>
                       )}
                       {effectiveShowTitle && !effectiveShowNameTooltip && (
-                        <CardTitle className="text-base line-clamp-2 w-full">{organizationDisplayName(org)}</CardTitle>
+                        <CardTitle className="text-base line-clamp-2 w-full">{organizationDisplayName(org)}<SampleBadge record={org} /></CardTitle>
                       )}
                     </CardHeader>
                     <CardContent className="space-y-3">

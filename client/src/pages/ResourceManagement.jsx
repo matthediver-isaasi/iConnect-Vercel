@@ -1,3 +1,4 @@
+import SampleBadge from "@/components/common/SampleBadge";
 import React, { useState, useMemo, useEffect } from "react";
 import { base44 } from "@/api/base44Client";
 import { listAllResources } from "@/lib/listAllResources";
@@ -1671,7 +1672,7 @@ export default function ResourceManagementPage() {
                           )}
                         </div>
                       </div>
-                      <CardTitle className="text-lg line-clamp-2">{resource.title}</CardTitle>
+                      <CardTitle className="text-lg line-clamp-2">{resource.title}<SampleBadge record={resource} /></CardTitle>
                       {resource.description && (
                         <p className="text-sm text-slate-600 mt-2">
                           {resource.description}
@@ -2615,7 +2616,7 @@ export default function ResourceManagementPage() {
                                 data-testid={`event-option-${event.id}`}
                               >
                                 <div className="flex-1 min-w-0">
-                                  <div className="font-medium truncate">{event.title}</div>
+                                  <div className="font-medium truncate">{event.title}<SampleBadge record={event} /></div>
                                   <div className="text-xs text-slate-500">
                                     {event.start_date ? format(new Date(event.start_date), 'dd MMM yyyy') : 'No date'}
                                     {event.is_complex && <Badge variant="outline" className="ml-2 text-xs py-0">Complex</Badge>}

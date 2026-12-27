@@ -1,3 +1,4 @@
+import SampleBadge from "@/components/common/SampleBadge";
 import React, { useState, useMemo, useEffect } from "react";
 import { base44 } from "@/api/base44Client";
 import { useQuery } from "@tanstack/react-query";
@@ -413,7 +414,7 @@ export default function MemberRoleReportPage() {
                                     data-testid={`row-member-${member.id}`}
                                   >
                                     <td className="px-4 py-2 text-sm text-slate-800">
-                                      {member.first_name} {member.last_name}
+                                      {member.first_name} {member.last_name}<SampleBadge record={member} />
                                     </td>
                                     <td className="px-4 py-2 text-sm text-slate-600">
                                       {member.email}

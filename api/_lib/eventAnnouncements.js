@@ -1,3 +1,4 @@
+import { sampleFlag } from './sampleMarker.js';
 import { createHash, createHmac, createPrivateKey, timingSafeEqual } from 'node:crypto';
 import { getSession, getSessionMember, getSessionTenantUser } from './session.js';
 import { getTenantContext } from './tenantContext.js';
@@ -325,9 +326,9 @@ export function publicationInput(input, tenantId = null) {
   };
 }
 export async function announcementEvents(db, tenantId) {
-  const read = table => conferenceRows(() => db.from(table).select(`id,title,start_date,location${table === 'event' ? ',is_complex' : ''}`)
+  const read = table => conferenceRows(() => db.from(table).select(`id,title,start_date,location${table === 'event' ? ',is_complex,is_sample' : ''}`)
     .eq('tenant_id', tenantId));
   const [simple, complex] = await Promise.all([read('event'), read('complex_event')]);
-  return { events: [...simple.filter(e => !e.is_complex).map(e => ({ ...e, type: 'simple' })),
+  return { events: [...simple.filter(e => !e.is_complex).map(({ is_sample, ...e }) => ({ ...e, ...sampleFlag({ is_sample }), type: 'simple' })),
     ...complex.map(e => ({ ...e, type: 'complex' }))] };
 }

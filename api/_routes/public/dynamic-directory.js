@@ -6,6 +6,7 @@ import { renderSecureDirectoryCarousel } from '../../_lib/secureDirectoryCarouse
 import { directoryEligibleIds, revalidateDirectoryInclusion, readDirectoryPages } from '../../_lib/directoryExpression.js';
 import { createHmac } from 'node:crypto';
 import { resolveTenantFromRequest } from '../../_lib/tenantResolver.js';
+import { markSampleRecords } from '../../_lib/sampleMarker.js';
 import { getTenantContext, hasFeatureAccess } from '../../_lib/tenantContext.js';
 import {
   makeFeatureAccessChecker,
@@ -1207,7 +1208,7 @@ async function renderMembers({ supabase, tenantId, directory, pageNum, pageSize,
 
   return res.json({
     entityType: 'member',
-    records,
+    records: await markSampleRecords(supabase, tenantId, 'member', records),
     total: total || 0,
     page: pageNum,
     pageSize,
@@ -1266,7 +1267,7 @@ async function renderOrganizations({ supabase, tenantId, directory, pageNum, pag
   );
   return res.json({
     entityType: 'organization',
-    records,
+    records: await markSampleRecords(supabase, tenantId, 'organization', records),
     total: count || 0,
     page: pageNum,
     pageSize,

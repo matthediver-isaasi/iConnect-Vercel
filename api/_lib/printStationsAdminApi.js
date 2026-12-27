@@ -1,5 +1,6 @@
 // Print Stations admin API (hubs, stations, event settings, queue, reporting).
 // Tenant-scoped and gated by the fail-closed events.print-stations capability.
+import { sampleFlag } from './sampleMarker.js';
 import { randomBytes } from 'node:crypto';
 import { supabase as defaultSupabase } from './database.js';
 import { getTenantContext } from './tenantContext.js';
@@ -204,14 +205,14 @@ async function saveSettings(db, context, body) {
 /** In-person events for the station picker; authorised by events.print-stations, not check-in. */
 async function listEvents(db, tenantId) {
   const [simple, complex] = await Promise.all([
-    db.from('event').select('id, title, start_date, end_date, is_complex').eq('tenant_id', tenantId).eq('is_online', false)
+    db.from('event').select('id, title, start_date, end_date, is_complex, is_sample').eq('tenant_id', tenantId).eq('is_online', false)
       .order('start_date', { ascending: false }).limit(200),
     db.from('complex_event').select('id, title, start_date, end_date').eq('tenant_id', tenantId).eq('is_online', false)
       .order('start_date', { ascending: false }).limit(200),
   ]);
   if (simple.error) throw printDbError(simple.error, 'Could not load events');
   if (complex.error) throw printDbError(complex.error, 'Could not load events');
-  const shape = type => e => ({ id: e.id, title: e.title, start_date: e.start_date, end_date: e.end_date, type });
+  const shape = type => e => ({ id: e.id, title: e.title, start_date: e.start_date, end_date: e.end_date, type, ...sampleFlag(e) });
   return [
     ...(simple.data || []).filter(e => !e.is_complex).map(shape('simple')),
     ...(complex.data || []).map(shape('complex')),

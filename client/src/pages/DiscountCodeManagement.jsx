@@ -1,3 +1,4 @@
+import SampleBadge from "@/components/common/SampleBadge";
 import React, { useState, useEffect, useMemo, useCallback } from "react";
 import { base44 } from "@/api/base44Client";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
@@ -926,7 +927,7 @@ export default function DiscountCodeManagementPage() {
                         </SelectTrigger>
                         <SelectContent>
                           {organizations.map(org => (
-                            <SelectItem key={org.id} value={org.id}>{org.name}</SelectItem>
+                            <SelectItem key={org.id} value={org.id}>{org.name}<SampleBadge record={org} /></SelectItem>
                           ))}
                         </SelectContent>
                       </Select>
@@ -1071,7 +1072,7 @@ export default function DiscountCodeManagementPage() {
                       <SelectContent>
                         <SelectItem value={null}>All events</SelectItem>
                         {events.map(ev => (
-                          <SelectItem key={ev.id} value={ev.id}>{ev.title || ev.name}</SelectItem>
+                          <SelectItem key={ev.id} value={ev.id}>{ev.title || ev.name}<SampleBadge record={ev} /></SelectItem>
                         ))}
                       </SelectContent>
                     </Select>

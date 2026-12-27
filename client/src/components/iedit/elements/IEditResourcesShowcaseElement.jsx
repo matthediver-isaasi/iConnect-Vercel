@@ -1,3 +1,4 @@
+import SampleBadge from "@/components/common/SampleBadge";
 import React from "react";
 import { showUploadErrorToast } from "@/lib/planQuotaError";
 import { base44 } from "@/api/base44Client";
@@ -639,7 +640,7 @@ export function IEditResourcesShowcaseElementEditor({ element, onChange }) {
                     <SelectItem value={null}>None</SelectItem>
                     {resources.map((resource) => (
                       <SelectItem key={resource.id} value={resource.id}>
-                        {resource.title}
+                        {resource.title}<SampleBadge record={resource} />
                       </SelectItem>
                     ))}
                   </SelectContent>
@@ -1151,7 +1152,7 @@ export function IEditResourcesShowcaseElementRenderer({ element, settings }) {
                         className="font-semibold text-slate-900 mb-3 group-hover:text-blue-600 transition-colors"
                         style={{ fontSize: `${content.resourceTitleFontSize || 20}px` }}
                       >
-                        {resource.title}
+                        {resource.title}<SampleBadge record={resource} />
                       </h4>
                       {(content.showResourceDescription ?? true) && resource.description && (
                         <p className="text-sm text-slate-600 line-clamp-4">

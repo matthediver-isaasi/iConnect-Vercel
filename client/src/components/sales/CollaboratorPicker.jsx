@@ -1,3 +1,4 @@
+import { withSample } from "@/components/common/SampleBadge";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Plus, Search } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -90,7 +91,7 @@ export default function CollaboratorPicker({ opportunityId, items = EMPTY_ITEMS,
       : error ? <div role="alert" className="rounded-md border border-rose-200 p-3 text-sm text-rose-700">{error} <Button type="button" variant="outline" size="sm" onClick={() => setRetry(value => value + 1)}>Retry</Button></div>
         : <select aria-label="Team colleague" size={Math.min(5, Math.max(2, visible.length + 1))} className="w-full rounded-md border border-slate-200 bg-background p-2 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-ring" value={selectedId} disabled={disabled || !visible.length} onChange={event => setSelection({ opportunityId, id: event.target.value })}>
           <option value="">Select a team colleague</option>
-          {visible.map(member => <option key={member.id} value={String(member.id)}>{memberName(member)}{member.email ? ` · ${member.email}` : ""}</option>)}
+          {visible.map(member => <option key={member.id} value={String(member.id)}>{withSample(memberName(member), member)}{member.email ? ` · ${member.email}` : ""}</option>)}
         </select>}
     {!loading && !error && !visible.length && <p role="status" className="text-sm text-slate-500">{available.length ? "No colleagues match your search." : "No colleagues available to add."}</p>}
     {addError && <p role="alert" className="text-sm text-rose-700">{addError}</p>}

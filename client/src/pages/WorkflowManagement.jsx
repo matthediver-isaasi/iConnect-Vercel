@@ -1,3 +1,4 @@
+import SampleBadge from "@/components/common/SampleBadge";
 import { useState, useEffect, useSyncExternalStore } from "react";
 import { workflowMemberFields, preserveWorkflowRoleValue } from "../lib/workflowRoleFields.mjs";
 import { base44, getActiveTenantId, subscribeToActiveTenantId } from "@/api/base44Client";
@@ -2820,7 +2821,7 @@ export default function WorkflowManagementPage() {
                                         <SelectGroup>
                                           <SelectLabel>Specific Organisation</SelectLabel>
                                           {organizations.map(org => (
-                                            <SelectItem key={org.id} value={`static:${org.id}`}>{org.name}</SelectItem>
+                                            <SelectItem key={org.id} value={`static:${org.id}`}>{org.name}<SampleBadge record={org} /></SelectItem>
                                           ))}
                                         </SelectGroup>
                                       </SelectContent>

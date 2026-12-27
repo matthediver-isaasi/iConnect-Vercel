@@ -1,3 +1,4 @@
+import { sampleFlag } from './sampleMarker.js';
 import {
   PUBLIC_SESSION_FIELDS,
   projectPublicSession,
@@ -10,7 +11,7 @@ export const LINKED_EVENT_TYPES = new Set(['standard', 'complex']);
 export const MAX_LINKED_EVENTS_PER_GROUP = 50;
 
 const PUBLIC_SPEAKER_COLUMNS = 'id,full_name,job_title,organization,biography,profile_photo_url';
-const STANDARD_EVENT_COLUMNS = 'id,title,slug,start_date,end_date,timezone,location,is_online,is_training,qr_on_confirmation,image_url,status,event_state';
+const STANDARD_EVENT_COLUMNS = 'id,title,slug,start_date,end_date,timezone,location,is_online,is_training,qr_on_confirmation,image_url,status,event_state,is_sample';
 const COMPLEX_EVENT_COLUMNS = 'id,title,slug,start_date,end_date,timezone,location,is_online,qr_on_confirmation,image_url,image_focal_point,status,event_state';
 
 export function isMissingLinkedEventsRelationError(error) {
@@ -113,6 +114,7 @@ export async function loadMemberGroupLinkedEvents(
       event: {
         id: eventRow.id,
         title: eventRow.title || '',
+        ...sampleFlag(eventRow),
         slug: eventRow.slug || null,
         startDate: eventRow.start_date || null,
         endDate: eventRow.end_date || null,

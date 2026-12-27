@@ -2910,7 +2910,7 @@ export default function EventsPage({
                 <SelectContent>
                   <SelectItem value="all">All Organisations</SelectItem>
                   {complexUniqueOrganizations.map(org => (
-                    <SelectItem key={org.id} value={org.id}>{org.name}</SelectItem>
+                    <SelectItem key={org.id} value={org.id}>{org.name}<SampleBadge record={org} /></SelectItem>
                   ))}
                 </SelectContent>
               </Select>

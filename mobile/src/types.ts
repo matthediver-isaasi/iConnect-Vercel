@@ -54,6 +54,7 @@ export interface EventSummary {
   start_date?: string | null;
   end_date?: string | null;
   type: EventType;
+  is_sample?: boolean;
 }
 
 export interface AllergySelection {

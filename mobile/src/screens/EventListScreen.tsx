@@ -73,6 +73,7 @@ export function EventListScreen({ navigation }: Props) {
       <View style={styles.rowText}>
         <Text style={styles.eventTitle}>{ev.title}</Text>
         {ev.type === 'complex' ? <Text style={styles.badge}>multi-session</Text> : null}
+        {ev.is_sample ? <Text style={styles.badge} testID={`text-sample-${ev.id}`}>Sample</Text> : null}
       </View>
     </Pressable>
   );

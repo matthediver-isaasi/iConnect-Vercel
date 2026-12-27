@@ -1,3 +1,4 @@
+import SampleBadge from "@/components/common/SampleBadge";
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Input } from "@/components/ui/input";
@@ -25,7 +26,7 @@ export default function EventAudiencePicker({ value, onChange, waitingListOnly =
       : <div className="max-h-48 overflow-y-auto space-y-2">{filtered.map(event =>
         <label key={event.id} className="flex gap-2 items-center text-sm cursor-pointer py-1">
           <Checkbox checked={value.includes(event.id)} onCheckedChange={checked => onChange(checked ? [...value, event.id] : value.filter(id => id !== event.id))} />
-          <span>{event.title}</span>
+          <span>{event.title}<SampleBadge record={event} /></span>
         </label>)}
         {!query.data?.length && <p className="text-sm text-muted-foreground">{waitingListOnly ? 'No events have Waiting List enabled.' : 'No events available.'}</p>}
         {!!query.data?.length && !filtered.length && <p className="text-sm text-muted-foreground">No events match this search.</p>}

@@ -1,3 +1,4 @@
+import SampleBadge from "@/components/common/SampleBadge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -70,7 +71,7 @@ export function DirectoryMemberCard({
           </div>
           <div className="flex-1 min-w-0">
             <CardTitle className="text-base mb-1">
-              {member.first_name} {member.last_name}
+              {member.first_name} {member.last_name}<SampleBadge record={member} />
             </CardTitle>
             {isVisibleOnFront(displaySettings, 'show_role') && role && (
               <div className="flex items-center gap-1 mb-1">
@@ -285,7 +286,7 @@ export function DirectoryOrganizationCard({
             {showNameTooltip && (
               <div className="absolute inset-0 flex items-center justify-center p-3 opacity-0 group-hover:opacity-100 transition-opacity duration-300">
                 <span className="text-lg font-bold text-slate-800 text-center leading-tight line-clamp-4">
-                  {org.name}
+                  {org.name}<SampleBadge record={org} />
                 </span>
               </div>
             )}
@@ -319,7 +320,7 @@ export function DirectoryOrganizationCard({
           </div>
         )}
         {displaySettings?.showTitle !== false && (
-          <CardTitle className="text-base line-clamp-2 w-full">{org.name}</CardTitle>
+          <CardTitle className="text-base line-clamp-2 w-full">{org.name}<SampleBadge record={org} /></CardTitle>
         )}
       </CardHeader>
       <CardContent className="space-y-3">

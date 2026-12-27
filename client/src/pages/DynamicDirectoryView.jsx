@@ -1,3 +1,4 @@
+import SampleBadge from "@/components/common/SampleBadge";
 import { useState, useMemo, useEffect, useRef, useCallback } from "react";
 import { showUploadErrorToast } from "@/lib/planQuotaError";
 import { useParams } from "react-router-dom";
@@ -1420,7 +1421,7 @@ export default function DynamicDirectoryView() {
                             .filter(org => org.name)
                             .sort((a, b) => a.name.localeCompare(b.name))
                             .map(org => (
-                              <SelectItem key={org.id} value={org.id}>{org.name}</SelectItem>
+                              <SelectItem key={org.id} value={org.id}>{org.name}<SampleBadge record={org} /></SelectItem>
                             ))
                           }
                         </SelectContent>

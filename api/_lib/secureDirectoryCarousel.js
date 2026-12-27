@@ -4,6 +4,7 @@ import { isMemberPaused } from './memberPause.js';
 import { isDeletedRelationshipMember } from './customObjectMemberEligibility.js';
 import { loadOrganizationCarouselSnapshot } from './organizationCarouselSnapshot.js';
 import { loadCarouselDetails } from './directoryCarouselDetails.js';
+import { markSampleRecords } from './sampleMarker.js';
 import { lifecycleVisibilityInstalled } from './memberLifecycleVisibility.js';
 
 const MEMBER_SELECT = 'id, first_name, last_name, profile_photo_url, job_title, role_id, email, membership_paused, organization_id, organization_group_id';
@@ -263,11 +264,13 @@ export async function renderSecureDirectoryCarousel({
   if (detailId) {
     if (!currentDetail) return res.status(404).json({ error: 'Record no longer available in this directory' });
     res.setHeader?.('Cache-Control', 'private, no-store, max-age=0');
-    return res.json({ source, detail: currentDetail });
+    const [record] = await markSampleRecords(db, tenantId, final.directory.entity_type === 'member' ? 'member' : 'organization', [currentDetail.record]);
+    return res.json({ source, detail: { ...currentDetail, record } });
   }
   const ordered = h.seededOrganizationOrder(current, effectiveSeed);
   const offset = (pageNum - 1) * pageSize;
+  const table = final.directory.entity_type === 'member' ? 'member' : 'organization';
   return res.json({ entityType: final.directory.entity_type,
-    records: ordered.slice(offset, offset + pageSize), total: ordered.length,
+    records: await markSampleRecords(db, tenantId, table, ordered.slice(offset, offset + pageSize)), total: ordered.length,
     page: pageNum, pageSize, seed: effectiveSeed });
 }
