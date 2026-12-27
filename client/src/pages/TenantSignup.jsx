@@ -205,6 +205,8 @@ export default function TenantSignup() {
   }
 
   const { loaded, levels, billing } = plans;
+  // A trial is assumed while the plans load, so the wording does not flip.
+  const trial = !loaded || Boolean(billing);
   const slugHint = formData.slug.length >= 3 && !checked ? "Checking\u2026"
     : checked?.available ? <span className="flex items-center gap-1 text-green-700"><CheckCircle2 className="h-3 w-3" /> Available</span>
       : checked?.failed ? "We couldn\u2019t check this address. We\u2019ll check it when you submit."
@@ -229,11 +231,11 @@ export default function TenantSignup() {
         <div className="flex flex-wrap items-end justify-between gap-3">
           <div>
             <h1 className="text-3xl font-bold tracking-tight md:text-4xl">
-              {billing ? `Start your ${billing.trialDays}-day free trial.` : "Get started with iConnect."}
+              {billing ? `Start your ${billing.trialDays}-day free trial.` : trial ? "Start your free trial." : "Get started with iConnect."}
             </h1>
             <p className="mt-2 text-muted-foreground">Discover how iConnect can bring your organisation and its members together.</p>
           </div>
-          {billing && (
+          {trial && (
             <p className="flex items-center gap-2 text-sm font-semibold text-primary">
               <CheckCircle2 className="h-4 w-4" /> No payment details required
             </p>
@@ -317,15 +319,13 @@ export default function TenantSignup() {
             <Button type="submit" size="lg" className="w-full" disabled={loading} data-testid="button-create-workspace">
               {loading
                 ? (<><Loader2 className="mr-2 h-4 w-4 animate-spin" />Sending verification email…</>)
-                : (<>{billing ? "Start my free trial" : "Create workspace"}<ArrowRight className="ml-2 h-4 w-4" /></>)}
+                : (<>{trial ? "Start my free trial" : "Create workspace"}<ArrowRight className="ml-2 h-4 w-4" /></>)}
             </Button>
             <p className="text-center text-xs text-muted-foreground">Next, we’ll help personalise your workspace.</p>
           </form>
 
-          {loaded && (
-            <TrialPanel levels={levels} billing={billing} interval={interval} open={comparing}
-              onToggle={() => setComparing((open) => !open)} />
-          )}
+          <TrialPanel loading={!loaded} levels={levels} billing={billing} interval={interval} open={comparing}
+            onToggle={() => setComparing((open) => !open)} />
         </div>
 
         {comparing && (

@@ -8,10 +8,15 @@ export default async function handler(req, res) {
   if (req.method !== 'GET') return res.status(405).json({ error: 'Method not allowed' });
   if (!supabase) return res.status(503).json({ error: 'Database not configured' });
   try {
-    const levels = await loadLevels(supabase);
-    const settings = await loadBillingSettings(supabase);
-    if (!settings?.enabled || !stripeConfigured()) return res.status(200).json({ levels, billing: null });
-    return res.status(200).json(await withPrices(supabase, levels, settings));
+    const [levels, settings] = await Promise.all([loadLevels(supabase), loadBillingSettings(supabase)]);
+    const body = !settings?.enabled || !stripeConfigured()
+      ? { levels, billing: null }
+      : await withPrices(supabase, levels, settings);
+    // Public and the same for everyone, so Vercel's network keeps a copy and
+    // refreshes it in the background: platform admin changes show within about
+    // a minute. Browsers are still told not to store it (vercel.json).
+    res.setHeader('Vercel-CDN-Cache-Control', 's-maxage=60, stale-while-revalidate=3600');
+    return res.status(200).json(body);
   } catch (error) {
     console.error('[package-levels]', error.message);
     return res.status(500).json({ error: 'Could not load the levels' });

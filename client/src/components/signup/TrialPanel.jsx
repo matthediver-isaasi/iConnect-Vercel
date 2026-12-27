@@ -9,6 +9,8 @@ const BENEFITS = [
   { icon: MessageCircle, title: "Engage and develop members", parts: [["member-groups", "community"], ["learning-cpd", "learning"], ["learning-cpd", "CPD"]] },
 ];
 
+const Placeholder = ({ className }) => <span aria-hidden="true" className={`block animate-pulse rounded bg-muted-foreground/15 motion-reduce:animate-none ${className}`} />;
+
 function benefitsFor(levels, billing) {
   const plan = levels.find((level) => level.name === billing?.trialPlanName) || levels[levels.length - 1];
   const has = new Set(plan?.features.map((feature) => feature.key));
@@ -29,7 +31,7 @@ function trialLimitText(billing) {
 }
 
 /** Beside the signup form: what the trial offers and a short view of the plans. */
-export default function TrialPanel({ levels, billing, interval, open, onToggle }) {
+export default function TrialPanel({ loading, levels, billing, interval, open, onToggle }) {
   const limits = trialLimitText(billing);
   return (
     <div className="overflow-hidden rounded-xl border bg-card" data-testid="panel-trial">
@@ -40,6 +42,7 @@ export default function TrialPanel({ levels, billing, interval, open, onToggle }
           </span>
           <div>
             <h2 className="text-xl font-bold">Explore iConnect{billing?.trialPlanName ? ` ${billing.trialPlanName}` : ""}</h2>
+            {loading && <Placeholder className="mt-1 h-4 w-48" />}
             {billing && (
               <p className="text-sm text-muted-foreground">
                 All {billing.trialPlanName} features for {billing.trialDays} days.
@@ -48,14 +51,16 @@ export default function TrialPanel({ levels, billing, interval, open, onToggle }
           </div>
         </div>
         <ul className="mt-5 grid gap-4 sm:grid-cols-2">
-          {benefitsFor(levels, billing).map(({ icon: Icon, title, text }) => (
+          {(loading ? BENEFITS : benefitsFor(levels, billing)).map(({ icon: Icon, title, text }) => (
             <li key={title} className="flex items-start gap-3">
               <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-primary/10">
                 <Icon className="h-4 w-4 text-primary" />
               </span>
               <span>
                 <span className="block text-sm font-semibold leading-snug">{title}</span>
-                <span className="block text-xs text-muted-foreground">{text}</span>
+                {loading
+                  ? <Placeholder className="mt-1 h-3 w-32" />
+                  : <span className="block text-xs text-muted-foreground">{text}</span>}
               </span>
             </li>
           ))}
@@ -69,6 +74,19 @@ export default function TrialPanel({ levels, billing, interval, open, onToggle }
           </div>
         )}
       </div>
+
+      {/* Holds the plans' place so the card does not jump when they arrive. */}
+      {loading && (
+        <div className="border-t p-5 sm:p-6" role="status">
+          <span className="sr-only">Loading plans</span>
+          <Placeholder className="h-6 w-44" />
+          <Placeholder className="mt-2 h-4 w-64 max-w-full" />
+          <div className="mt-4 grid grid-cols-3 gap-2 sm:gap-3">
+            {[0, 1, 2].map((key) => <Placeholder key={key} className="h-28" />)}
+          </div>
+          <Placeholder className="mt-4 h-9 w-full" />
+        </div>
+      )}
 
       {levels.length > 0 && (
         <div className="border-t p-5 sm:p-6">
