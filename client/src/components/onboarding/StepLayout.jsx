@@ -4,7 +4,7 @@ export default function StepLayout({ title, intro, aside, children }) {
   return (
     <div>
       <h1 className="text-3xl md:text-4xl font-bold tracking-tight" data-testid="text-step-title">{title}</h1>
-      <p className="mt-3 max-w-2xl text-muted-foreground">{intro}</p>
+      <p className="mt-3 text-muted-foreground">{intro}</p>
       <div className="mt-6 grid gap-4 lg:grid-cols-[minmax(0,1fr)_18rem] lg:items-start">
         <div className="min-w-0">{children}</div>
         <aside className="overflow-hidden rounded-xl border bg-card lg:sticky lg:top-4" data-testid="panel-step-summary">
