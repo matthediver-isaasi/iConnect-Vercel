@@ -26,13 +26,13 @@ function normaliseSettings(settings) {
 function ModeStatus({ mode, configured }) {
   return (
     <div className="flex flex-wrap items-center gap-2">
-      <Badge variant="outline" className="border-slate-600 text-slate-300 capitalize">
+      <Badge variant="outline" className="capitalize">
         {mode}
       </Badge>
-      <span className={configured.secret_configured ? "text-xs text-green-400" : "text-xs text-slate-500"}>
+      <span className={configured.secret_configured ? "text-xs text-green-700" : "text-xs text-muted-foreground"}>
         Signing secret {configured.secret_configured ? "stored" : "not stored"}
       </span>
-      <span className={configured.api_key_configured ? "text-xs text-green-400" : "text-xs text-slate-500"}>
+      <span className={configured.api_key_configured ? "text-xs text-green-700" : "text-xs text-muted-foreground"}>
         API key {configured.api_key_configured ? "configured" : "not configured"}
       </span>
     </div>
@@ -58,21 +58,21 @@ function CheckResult({ mode, result }) {
     >
       <div className="flex items-start gap-2">
         {successful
-          ? <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-green-400" />
+          ? <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-green-700" />
           : <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-warning" />}
         <div className="min-w-0 space-y-2">
-          <p className={`text-sm font-medium ${successful ? "text-green-400" : "text-warning"}`}>
+          <p className={`text-sm font-medium ${successful ? "text-green-700" : "text-warning"}`}>
             {result.status === "configured"
               ? "Configuration found"
               : result.status === "unavailable"
                 ? "Configuration check unavailable"
                 : "Configuration incomplete"}
           </p>
-          {result.message && <p className="text-xs text-slate-300">{result.message}</p>}
-          <ul className="grid gap-1 text-xs text-slate-300 sm:grid-cols-2">
+          {result.message && <p className="text-xs">{result.message}</p>}
+          <ul className="grid gap-1 text-xs sm:grid-cols-2">
             {Object.entries(labels).map(([key, label]) => (
               <li key={key} className="flex items-center gap-1.5">
-                <span className={checks[key] ? "text-green-400" : "text-slate-500"}>
+                <span className={checks[key] ? "text-green-700" : "text-muted-foreground"}>
                   {checks[key] ? "Yes" : "No"}
                 </span>
                 {label}
@@ -82,7 +82,7 @@ function CheckResult({ mode, result }) {
           {Array.isArray(result.missing_events) && result.missing_events.length > 0 && (
             <div>
               <p className="text-xs font-medium text-warning">Missing events</p>
-              <p className="mt-1 break-words font-mono text-xs text-slate-300">
+              <p className="mt-1 break-words font-mono text-xs">
                 {result.missing_events.join(", ")}
               </p>
             </div>
@@ -210,26 +210,26 @@ export default function StripeMembershipWebhookSettings({
 
   return (
     <div
-      className="rounded-lg border border-slate-700 bg-slate-900/50 p-4"
+      className="rounded-lg border bg-muted/40 p-4"
       data-testid="card-stripe-membership-webhook"
     >
       <div className="mb-4">
-        <h4 className="text-sm font-medium text-white">Membership payment notifications</h4>
-        <p className="mt-1 text-xs text-slate-400">
+        <h4 className="text-sm font-medium">Membership payment notifications</h4>
+        <p className="mt-1 text-xs text-muted-foreground">
           Configure Stripe webhooks so membership payment and subscription changes can be processed reliably.
         </p>
       </div>
 
       <div className="space-y-5">
         <div className="space-y-2">
-          <Label htmlFor="stripe-membership-webhook-url" className="text-slate-300">Server webhook URL</Label>
+          <Label htmlFor="stripe-membership-webhook-url">Server webhook URL</Label>
           <div className="flex gap-2">
             <Input
               id="stripe-membership-webhook-url"
               readOnly
               value={current.url}
               placeholder="Webhook URL is not available"
-              className="min-w-0 bg-slate-800 font-mono text-xs text-white"
+              className="min-w-0 font-mono text-xs"
               data-testid="input-stripe-membership-webhook-url"
             />
             <Button
@@ -252,11 +252,11 @@ export default function StripeMembershipWebhookSettings({
         </div>
 
         <div>
-          <p className="text-xs font-medium text-slate-300">Required snapshot events from your own Stripe account</p>
+          <p className="text-xs font-medium">Required snapshot events from your own Stripe account</p>
           {current.events.length > 0 ? (
             <div className="mt-2 flex flex-wrap gap-2">
               {current.events.map((event) => (
-                <Badge key={event} variant="outline" className="border-slate-600 font-mono text-xs text-slate-300">
+                <Badge key={event} variant="outline" className="font-mono text-xs">
                   {event}
                 </Badge>
               ))}
@@ -266,8 +266,8 @@ export default function StripeMembershipWebhookSettings({
           )}
         </div>
 
-        <div className="rounded-md border border-slate-700 bg-slate-800/50 p-3 text-xs text-slate-300">
-          <p className="font-medium text-white">Setup in Stripe</p>
+        <div className="rounded-md border bg-muted/40 p-3 text-xs">
+          <p className="font-medium">Setup in Stripe</p>
           <ol className="mt-2 list-decimal space-y-1 pl-4">
             <li>Open Stripe Dashboard, then Developers or Workbench, and choose Webhooks.</li>
             <li>Create an endpoint for events on your own account and paste the exact server URL above.</li>
@@ -279,7 +279,7 @@ export default function StripeMembershipWebhookSettings({
             href="/guides/stripe-membership-payments.html"
             target="_blank"
             rel="noreferrer"
-            className="mt-3 inline-flex items-center gap-1 text-purple-400 hover:underline"
+            className="mt-3 inline-flex items-center gap-1 text-purple-700 hover:underline"
           >
             Open the tenant-admin setup guide
             <ExternalLink className="h-3 w-3" />
@@ -290,10 +290,10 @@ export default function StripeMembershipWebhookSettings({
           const configured = current.modes[mode];
           const hasUnsavedSecret = Boolean(secrets[mode].trim());
           return (
-            <div key={mode} className="space-y-3 rounded-md border border-slate-700 p-3">
+            <div key={mode} className="space-y-3 rounded-md border p-3">
               <ModeStatus mode={mode} configured={configured} />
               <div className="space-y-2">
-                <Label htmlFor={`stripe-membership-webhook-secret-${mode}`} className="text-slate-300 capitalize">
+                <Label htmlFor={`stripe-membership-webhook-secret-${mode}`} className="capitalize">
                   {mode} endpoint signing secret
                 </Label>
                 <Input
@@ -303,10 +303,10 @@ export default function StripeMembershipWebhookSettings({
                   value={secrets[mode]}
                   onChange={(event) => setSecrets((previous) => ({ ...previous, [mode]: event.target.value }))}
                   placeholder={configured.secret_configured ? "Stored; enter a replacement only" : "whsec_..."}
-                  className="bg-slate-800 text-white placeholder:text-slate-500"
+                 
                   data-testid={`input-stripe-membership-webhook-secret-${mode}`}
                 />
-                <p className="text-xs text-slate-500">
+                <p className="text-xs text-muted-foreground">
                   Leave blank to keep the stored secret. Stored values are never displayed or submitted again.
                 </p>
               </div>
@@ -321,10 +321,10 @@ export default function StripeMembershipWebhookSettings({
                 Check {mode} configuration
               </Button>
               {!configured.secret_configured && (
-                <p className="text-xs text-slate-500">Save a {mode} signing secret before checking this configuration.</p>
+                <p className="text-xs text-muted-foreground">Save a {mode} signing secret before checking this configuration.</p>
               )}
               {hasUnsavedSecret && configured.secret_configured && (
-                <p className="text-xs text-slate-500">Save the new secret before checking this configuration.</p>
+                <p className="text-xs text-muted-foreground">Save the new secret before checking this configuration.</p>
               )}
               <CheckResult mode={mode} result={results[mode]} />
             </div>
@@ -341,9 +341,9 @@ export default function StripeMembershipWebhookSettings({
           Save signing secrets
         </Button>
 
-        <div className="flex items-start gap-2 rounded-md border border-slate-700 bg-slate-800/50 p-3">
-          <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-slate-400" />
-          <p className="text-xs text-slate-400">
+        <div className="flex items-start gap-2 rounded-md border bg-muted/40 p-3">
+          <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground" />
+          <p className="text-xs text-muted-foreground">
             Configuration checks only read your saved Stripe settings. They do not create a webhook endpoint,
             take payments, or prove that Stripe has delivered an event or that a stored signing secret matches
             the endpoint.

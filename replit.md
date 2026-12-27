@@ -1,3 +1,5 @@
+- **Zoho is being retired (owner decision, 2026-12-27):** do not build on it. `/admin/integrations` shows its card only to workspaces that already have it. Removal is not done: GSF still has Zoho CRM sync configured, so check with the owner before removing or disabling anything.
+
 - **Team members:** `/admin/team` roles (Owner/Admin; Billing and Viewer are no longer granted, as they were never properly restricted) govern `/admin` only. Adding someone also links their member record by email, or creates one in the primary organisation with a chosen portal (RBAC) role, default Super Admin (`api/_lib/teamPortalMember.js`). Removing them from the team keeps the record and its role.
 
 - **Admin frame:** every `/admin` page except login and the setup wizard renders inside `components/admin/AdminShell.jsx` (header, left menu from `adminSections.js`, scrolling content). Pages draw no header back link or log-out of their own; add new pages to `adminRoutes()` and `ADMIN_SECTIONS`. Several pages still use the old navy style.

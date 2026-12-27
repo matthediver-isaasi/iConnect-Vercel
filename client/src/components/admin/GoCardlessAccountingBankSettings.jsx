@@ -83,26 +83,26 @@ export default function GoCardlessAccountingBankSettings() {
   }
 
   return (
-    <div className="border-t border-slate-700 pt-4 space-y-3" data-testid="gocardless-accounting-bank-settings">
+    <div className="border-t pt-4 space-y-3" data-testid="gocardless-accounting-bank-settings">
       <div>
-        <h3 className="font-medium text-white">Accounting bank account</h3>
-        <p className="text-sm text-slate-400">
+        <h3 className="font-medium">Accounting bank account</h3>
+        <p className="text-sm text-muted-foreground">
           The bank account Direct Debit payments are recorded against when invoices are marked paid.
           This is separate from the income (nominal) code set on each membership schedule.
         </p>
       </div>
       {GOCARDLESS_BANK_FIELDS.map(field => (
         <div key={field.key} className="space-y-1">
-          <Label htmlFor={field.key} className="text-slate-300">{field.label}</Label>
+          <Label htmlFor={field.key}>{field.label}</Label>
           <Input id={field.key} value={values[field.key] || ''} placeholder={field.placeholder}
-            disabled={loading || saving} className="bg-slate-800 border-slate-600 text-white max-w-xs"
+            disabled={loading || saving} className="max-w-xs"
             data-testid={`input-${field.key}`}
             onChange={event => { setMessage(null); setValues(current => ({ ...current, [field.key]: event.target.value })); }} />
-          <p className="text-xs text-slate-500">{field.help}</p>
+          <p className="text-xs text-muted-foreground">{field.help}</p>
         </div>
       ))}
-      {failure && <p role="alert" className="text-sm text-red-400">{failure}</p>}
-      {message && <p role="status" className="text-sm text-emerald-400">{message}</p>}
+      {failure && <p role="alert" className="text-sm text-red-700">{failure}</p>}
+      {message && <p role="status" className="text-sm text-emerald-700">{message}</p>}
       <Button type="button" variant="outline" onClick={save} disabled={loading || saving}
         data-testid="button-save-gocardless-bank-account">
         {saving ? 'Saving…' : 'Save bank account'}

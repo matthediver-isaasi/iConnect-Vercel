@@ -17,6 +17,9 @@ import {
   SelectTrigger,
   SelectValue
 } from "@/components/ui/select";
+import AdminPageShell from "@/components/admin/AdminPageShell";
+import { ICONNECT_BRAND } from "@/lib/iconnectBrand";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useToast } from "@/components/ui/use-toast";
 import { base44, setActiveTenantId } from "@/api/base44Client";
 import { adminFetch } from "@/lib/adminFetch";
@@ -88,18 +91,18 @@ function VoucherClearingAccountSettings() {
     } finally { setSaving(false); }
   }
   return (
-    <div className="mt-6 border-t border-slate-700 pt-5 space-y-3">
-      <h3 className="font-medium text-white">Funding clearing accounts and programme invoice settings</h3>
-      <p className="text-sm text-slate-400">Ask your accountant which payment-enabled clearing account represents voucher funding. Credit settles the gross invoice; it is not a fee discount or a Stripe cash payment. Each provider mapping is independent. Leaving a mapping blank prevents voucher accounting for that provider; cash-account fallback is never used.</p>
-      <p className="text-sm text-slate-400">Programme ticket prices are the final amount charged, inclusive of any VAT. Set the included VAT percentage and matching tax code; VAT is extracted, never added to checkout prices. There is no implicit zero-VAT default. Programme invoices use the dedicated sales account/item, not membership revenue. Saved invoice attempts retain their original tax breakdown on retry.</p>
+    <div className="mt-6 border-t pt-5 space-y-3">
+      <h3 className="font-medium">Funding clearing accounts and programme invoice settings</h3>
+      <p className="text-sm text-muted-foreground">Ask your accountant which payment-enabled clearing account represents voucher funding. Credit settles the gross invoice; it is not a fee discount or a Stripe cash payment. Each provider mapping is independent. Leaving a mapping blank prevents voucher accounting for that provider; cash-account fallback is never used.</p>
+      <p className="text-sm text-muted-foreground">Programme ticket prices are the final amount charged, inclusive of any VAT. Set the included VAT percentage and matching tax code; VAT is extracted, never added to checkout prices. There is no implicit zero-VAT default. Programme invoices use the dedicated sales account/item, not membership revenue. Saved invoice attempts retain their original tax breakdown on retry.</p>
       {fields.map(field => <div key={field.key} className="space-y-1">
-        <Label htmlFor={field.key} className="text-slate-300">{field.label}</Label>
+        <Label htmlFor={field.key}>{field.label}</Label>
         <Input id={field.key} value={values[field.key] || ''} placeholder={field.placeholder}
-          disabled={loading || saving} className="bg-slate-800 border-slate-600 text-white"
+          disabled={loading || saving}
           onChange={event => { setMessage(null); setValues(current => ({ ...current, [field.key]: event.target.value })); }} />
       </div>)}
-      {failure && <p role="alert" className="text-sm text-red-400">{failure}</p>}
-      {message && <p role="status" className="text-sm text-emerald-400">{message}</p>}
+      {failure && <p role="alert" className="text-sm text-red-700">{failure}</p>}
+      {message && <p role="status" className="text-sm text-emerald-700">{message}</p>}
       <Button type="button" onClick={save} disabled={loading || saving || (Object.keys(values).length === 0)}>
         {saving ? 'Saving…' : 'Save funding and programme accounting settings'}
       </Button>
@@ -118,12 +121,12 @@ function StripeTestCardForm({ onReady }) {
   const cardStyle = {
     style: {
       base: {
-        color: '#fff',
+        color: '#0f172a',
         fontFamily: '"Inter", sans-serif',
         fontSmoothing: 'antialiased',
         fontSize: '16px',
         '::placeholder': {
-          color: '#94a3b8'
+          color: '#64748b'
         }
       },
       invalid: {
@@ -135,13 +138,13 @@ function StripeTestCardForm({ onReady }) {
 
   return (
     <div className="space-y-4">
-      <div className="p-4 bg-slate-800 border border-slate-600 rounded-lg">
+      <div className="p-4 bg-muted border rounded-lg">
         <CardElement options={cardStyle} onReady={handleReady} data-testid="stripe-card-element" />
       </div>
       {ready && (
         <div className="flex items-center gap-2 p-3 bg-green-500/10 border border-green-500/30 rounded-lg" data-testid="text-stripe-test-success">
-          <CheckCircle2 className="h-5 w-5 text-green-400" />
-          <p className="text-sm text-green-400">Stripe Elements loaded successfully - your publishable key is valid!</p>
+          <CheckCircle2 className="h-5 w-5 text-green-700" />
+          <p className="text-sm text-green-700">Stripe Elements loaded successfully - your publishable key is valid!</p>
         </div>
       )}
     </div>
@@ -1661,273 +1664,112 @@ export default function AdminIntegrations() {
     }
   };
 
-  if (loading) {
-    return (
-      <div className="min-h-full flex items-center justify-center bg-slate-900">
-        <Loader2 className="h-8 w-8 animate-spin text-slate-400" />
-      </div>
-    );
-  }
-
   return (
-    <div className="min-h-full bg-slate-900">
-      <header className="border-b border-slate-800 bg-slate-900/80 backdrop-blur sticky top-0 z-50">
-        <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="flex justify-between items-center h-16">
-            <div className="flex items-center gap-3">
-              <div>
-                <h1 className="text-lg font-semibold text-white" data-testid="text-page-title">
-                  Integrations
-                </h1>
-                <p className="text-xs text-slate-400">
-                  {tenant?.name || 'Tenant Admin'}
-                </p>
-              </div>
-            </div>
-
-          </div>
-        </div>
-      </header>
-
-      <main className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
-        <div className="space-y-6">
-          <Card className="bg-slate-800/50 border-slate-700">
-            <CardHeader>
-              <div className="flex items-center justify-between gap-4">
-                <div className="flex items-center gap-3">
-                  <div className="w-10 h-10 rounded-lg bg-violet-500/10 flex items-center justify-center">
-                    <Building2 className="h-5 w-5 text-violet-400" />
-                  </div>
-                  <div>
-                    <CardTitle className="text-white">Ideal Postcodes</CardTitle>
-                    <CardDescription className="text-slate-400">
-                      UK postcode address lookup for forms
-                    </CardDescription>
-                  </div>
-                </div>
-                <div className="flex items-center gap-3">
-                  <Badge className={idealPostcodesPlatformConfigured
-                    ? (idealPostcodesEnabled ? "bg-green-500/20 text-green-400 border-green-500/30" : "")
-                    : "bg-amber-500/20 text-amber-300 border-amber-500/30"}
-                  >
-                    {!idealPostcodesPlatformConfigured ? 'Unavailable' : idealPostcodesEnabled ? 'Enabled' : 'Disabled'}
-                  </Badge>
-                  <Switch
-                    checked={idealPostcodesEnabled}
-                    onCheckedChange={handleToggleIdealPostcodes}
-                    disabled={!idealPostcodesPlatformConfigured || idealPostcodesSaving}
-                    data-testid="switch-ideal-postcodes-enabled"
-                  />
-                </div>
-              </div>
-            </CardHeader>
-            <CardContent>
-              {idealPostcodesPlatformConfigured ? (
-                <p className="text-sm text-slate-400">
-                  This platform-managed service does not require tenant credentials. Enable it to let form authors add an editable postcode address lookup field.
-                </p>
-              ) : (
-                <div className="flex items-start gap-2 rounded-lg border border-amber-500/30 bg-amber-500/10 p-3">
-                  <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-300" />
-                  <p className="text-sm text-amber-100">
-                    Address lookup is unavailable because the platform Ideal Postcodes key has not been configured.
-                  </p>
-                </div>
-              )}
-            </CardContent>
-          </Card>
-
-          <Card className="bg-slate-800/50 border-slate-700">
-            <CardHeader>
-              <div className="flex items-center justify-between gap-4">
-                <div className="flex items-center gap-3">
-                  <div className="w-10 h-10 rounded-lg bg-green-500/10 flex items-center justify-center">
-                    <Building2 className="h-5 w-5 text-green-400" />
-                  </div>
-                  <div>
-                    <CardTitle className="text-white">Adzuna Job Feed</CardTitle>
-                    <CardDescription className="text-slate-400">
-                      Import UK vacancies from Adzuna into this tenant's job board
-                    </CardDescription>
-                  </div>
-                </div>
-                <div className="flex items-center gap-3">
-                  {hasAdzunaCredentials && (
-                    <Badge className={adzunaEnabled ? "bg-green-500/20 text-green-400 border-green-500/30" : ""}>
-                      {adzunaEnabled ? 'Enabled' : 'Disabled'}
-                    </Badge>
-                  )}
-                  <Switch
-                    checked={adzunaEnabled}
-                    onCheckedChange={handleToggleAdzuna}
-                    data-testid="switch-adzuna-enabled"
-                  />
-                </div>
-              </div>
-            </CardHeader>
-            <CardContent className="space-y-6">
-              <div className="rounded-lg bg-slate-900/50 p-4 border border-slate-700">
-                <p className="text-xs text-slate-400 mb-4">
-                  Create API credentials in the{" "}
-                  <a href="https://developer.adzuna.com/" target="_blank" rel="noopener noreferrer" className="text-blue-400 hover:underline inline-flex items-center gap-1">
-                    Adzuna developer portal <ExternalLink className="h-3 w-3" />
-                  </a>. Saved values are encrypted and shown only in masked form.
-                </p>
-                <div className="space-y-4">
-                  <div className="space-y-2">
-                    <Label htmlFor="adzuna_app_id" className="text-slate-300">API ID</Label>
-                    <Input
-                      id="adzuna_app_id"
-                      type={showAdzunaSecrets ? "text" : "password"}
-                      value={adzunaForm.app_id}
-                      onChange={(e) => setAdzunaForm(prev => ({ ...prev, app_id: e.target.value }))}
-                      placeholder="Enter your Adzuna API ID"
-                      className="bg-slate-800 border-slate-600 text-white placeholder:text-slate-500"
-                      data-testid="input-adzuna-app-id"
-                    />
-                  </div>
-                  <div className="space-y-2">
-                    <Label htmlFor="adzuna_app_key" className="text-slate-300">API Key</Label>
-                    <Input
-                      id="adzuna_app_key"
-                      type={showAdzunaSecrets ? "text" : "password"}
-                      value={adzunaForm.app_key}
-                      onChange={(e) => setAdzunaForm(prev => ({ ...prev, app_key: e.target.value }))}
-                      placeholder="Enter your Adzuna API key"
-                      className="bg-slate-800 border-slate-600 text-white placeholder:text-slate-500"
-                      data-testid="input-adzuna-app-key"
-                    />
-                  </div>
-                  <Button variant="ghost" size="sm" onClick={() => setShowAdzunaSecrets(v => !v)} className="text-slate-400 hover:text-white">
-                    {showAdzunaSecrets ? <><EyeOff className="h-4 w-4 mr-2" /> Hide values</> : <><Eye className="h-4 w-4 mr-2" /> Show values</>}
-                  </Button>
-                </div>
-              </div>
-
-              {adzunaTestResult && (
-                <div className={`rounded-lg p-4 border ${adzunaTestResult.success ? 'bg-green-500/10 border-green-500/30' : 'bg-red-500/10 border-red-500/30'}`}>
-                  <div className="flex items-center gap-2">
-                    {adzunaTestResult.success ? <CheckCircle2 className="h-5 w-5 text-green-400" /> : <AlertTriangle className="h-5 w-5 text-red-400" />}
-                    <p className={adzunaTestResult.success ? 'text-sm text-green-400' : 'text-sm text-red-400'}>
-                      {adzunaTestResult.message || adzunaTestResult.error}
-                    </p>
-                  </div>
-                </div>
-              )}
-
-              <div className="flex flex-wrap items-center gap-3 pt-2">
-                <Button onClick={handleSaveAdzuna} disabled={adzunaSaving} className="bg-primary hover:bg-primary/90" data-testid="button-save-adzuna">
-                  {adzunaSaving ? <Loader2 className="h-4 w-4 mr-2 animate-spin" /> : <Save className="h-4 w-4 mr-2" />}
-                  Save Credentials
-                </Button>
-                <Button variant="outline" onClick={handleTestAdzuna} disabled={adzunaTesting || !hasAdzunaCredentials || !adzunaEnabled} className="border-slate-600 text-slate-300 hover:bg-slate-700" data-testid="button-test-adzuna">
-                  {adzunaTesting ? <Loader2 className="h-4 w-4 mr-2 animate-spin" /> : <RefreshCw className="h-4 w-4 mr-2" />}
-                  Test Connection
-                </Button>
-              </div>
-            </CardContent>
-          </Card>
-
-          <Card className="bg-slate-800/50 border-slate-700">
+    <AdminPageShell title="Integrations" intro="Connect the services your organisation uses." loading={loading}>
+      <Tabs defaultValue="payments" className="space-y-6">
+        <TabsList className="h-auto flex-wrap justify-start">
+          <TabsTrigger value="payments" data-testid="tab-integrations-payments">Payments</TabsTrigger>
+          <TabsTrigger value="accounting" data-testid="tab-integrations-accounting">Accounting</TabsTrigger>
+          <TabsTrigger value="meetings" data-testid="tab-integrations-meetings">Meetings</TabsTrigger>
+          <TabsTrigger value="email" data-testid="tab-integrations-email">Email and marketing</TabsTrigger>
+          <TabsTrigger value="website" data-testid="tab-integrations-website">Website</TabsTrigger>
+          <TabsTrigger value="data" data-testid="tab-integrations-data">Forms and jobs</TabsTrigger>
+        </TabsList>
+        {/* Kept mounted so unsaved entries survive switching tabs. */}
+        <TabsContent value="payments" forceMount className="mt-0 space-y-6 data-[state=inactive]:hidden">
+          <Card className="bg-muted/40">
             <CardHeader>
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-3">
-                  <div className="w-10 h-10 rounded-lg bg-blue-500/10 flex items-center justify-center">
-                    <Video className="h-5 w-5 text-blue-400" />
+                  <div className="w-10 h-10 rounded-lg bg-purple-500/10 flex items-center justify-center">
+                    <CreditCard className="h-5 w-5 text-purple-700" />
                   </div>
                   <div>
-                    <CardTitle className="text-white">Zoom</CardTitle>
-                    <CardDescription className="text-slate-400">
-                      Connect your organisation's Zoom account for event webinars and meetings
+                    <CardTitle>Stripe</CardTitle>
+                    <CardDescription className="text-muted-foreground">
+                      Accept payments for events, memberships, and job postings
                     </CardDescription>
                   </div>
                 </div>
                 <div className="flex items-center gap-3">
-                  {hasZoomCredentials && (
+                  {hasStripeCredentials && (
                     <Badge 
-                      variant={zoomEnabled ? "default" : "secondary"}
-                      className={zoomEnabled ? "bg-green-500/20 text-green-400 border-green-500/30" : ""}
+                      variant={stripeEnabled ? "default" : "secondary"}
+                      className={stripeEnabled ? "bg-green-500/20 text-green-700 border-green-500/30" : ""}
                     >
-                      {zoomEnabled ? 'Enabled' : 'Disabled'}
+                      {stripeEnabled ? 'Enabled' : 'Disabled'}
                     </Badge>
                   )}
                   <Switch
-                    checked={zoomEnabled}
-                    onCheckedChange={handleToggleZoom}
-                    disabled={!hasZoomCredentials}
-                    data-testid="switch-zoom-enabled"
+                    checked={stripeEnabled}
+                    onCheckedChange={handleToggleStripe}
+                    disabled={!hasStripeCredentials}
+                    data-testid="switch-stripe-enabled"
                   />
                 </div>
               </div>
             </CardHeader>
             <CardContent className="space-y-6">
-              <div className="rounded-lg bg-slate-900/50 p-4 border border-slate-700">
-                <h4 className="text-sm font-medium text-white mb-2 flex items-center gap-2">
-                  <Plug className="h-4 w-4 text-slate-400" />
-                  Server-to-Server OAuth Credentials
+              <div className="rounded-lg bg-muted/40 p-4 border">
+                <h4 className="text-sm font-medium mb-2 flex items-center gap-2">
+                  <Plug className="h-4 w-4 text-muted-foreground" />
+                  Live API Keys
                 </h4>
-                <p className="text-xs text-slate-400 mb-4">
-                  Create a Server-to-Server OAuth app in the{" "}
+                <p className="text-xs text-muted-foreground mb-4">
+                  Get your API keys from the{" "}
                   <a 
-                    href="https://marketplace.zoom.us/develop/create" 
+                    href="https://dashboard.stripe.com/apikeys" 
                     target="_blank" 
                     rel="noopener noreferrer"
-                    className="text-blue-400 hover:underline inline-flex items-center gap-1"
+                    className="text-purple-700 hover:underline inline-flex items-center gap-1"
                   >
-                    Zoom Marketplace
+                    Stripe Dashboard
                     <ExternalLink className="h-3 w-3" />
                   </a>
                 </p>
 
                 <div className="space-y-4">
                   <div className="space-y-2">
-                    <Label htmlFor="account_id" className="text-slate-300">Account ID</Label>
+                    <Label htmlFor="stripe_secret_key">Live Secret Key</Label>
                     <Input
-                      id="account_id"
-                      type={showSecrets ? "text" : "password"}
-                      value={zoomForm.account_id}
-                      onChange={(e) => setZoomForm(prev => ({ ...prev, account_id: e.target.value }))}
-                      placeholder="Enter your Zoom Account ID"
-                      className="bg-slate-800 border-slate-600 text-white placeholder:text-slate-500"
-                      data-testid="input-zoom-account-id"
+                      id="stripe_secret_key"
+                      type={showStripeSecrets ? "text" : "password"}
+                      value={stripeForm.secret_key}
+                      onChange={(e) => setStripeForm(prev => ({ ...prev, secret_key: e.target.value }))}
+                      placeholder="sk_live_..."
+                     
+                      data-testid="input-stripe-secret-key"
                     />
+                    <p className="text-xs text-muted-foreground">
+                      Your Stripe live secret key (starts with sk_live_)
+                    </p>
                   </div>
 
                   <div className="space-y-2">
-                    <Label htmlFor="client_id" className="text-slate-300">Client ID</Label>
+                    <Label htmlFor="stripe_publishable_key">Live Publishable Key</Label>
                     <Input
-                      id="client_id"
-                      type={showSecrets ? "text" : "password"}
-                      value={zoomForm.client_id}
-                      onChange={(e) => setZoomForm(prev => ({ ...prev, client_id: e.target.value }))}
-                      placeholder="Enter your Zoom Client ID"
-                      className="bg-slate-800 border-slate-600 text-white placeholder:text-slate-500"
-                      data-testid="input-zoom-client-id"
+                      id="stripe_publishable_key"
+                      type={showStripeSecrets ? "text" : "password"}
+                      value={stripeForm.publishable_key}
+                      onChange={(e) => setStripeForm(prev => ({ ...prev, publishable_key: e.target.value }))}
+                      placeholder="pk_live_..."
+                     
+                      data-testid="input-stripe-publishable-key"
                     />
-                  </div>
-
-                  <div className="space-y-2">
-                    <Label htmlFor="client_secret" className="text-slate-300">Client Secret</Label>
-                    <Input
-                      id="client_secret"
-                      type={showSecrets ? "text" : "password"}
-                      value={zoomForm.client_secret}
-                      onChange={(e) => setZoomForm(prev => ({ ...prev, client_secret: e.target.value }))}
-                      placeholder="Enter your Zoom Client Secret"
-                      className="bg-slate-800 border-slate-600 text-white placeholder:text-slate-500"
-                      data-testid="input-zoom-client-secret"
-                    />
+                    <p className="text-xs text-muted-foreground">
+                      Your Stripe live publishable key (starts with pk_live_)
+                    </p>
                   </div>
 
                   <div className="flex items-center gap-2">
                     <Button
                       variant="ghost"
                       size="sm"
-                      onClick={() => setShowSecrets(!showSecrets)}
-                      className="text-slate-400 hover:text-white"
-                      data-testid="button-toggle-secrets"
+                      onClick={() => setShowStripeSecrets(!showStripeSecrets)}
+                      className="text-muted-foreground hover:text-foreground"
+                      data-testid="button-toggle-stripe-secrets"
                     >
-                      {showSecrets ? (
+                      {showStripeSecrets ? (
                         <><EyeOff className="h-4 w-4 mr-2" /> Hide values</>
                       ) : (
                         <><Eye className="h-4 w-4 mr-2" /> Show values</>
@@ -1937,379 +1779,548 @@ export default function AdminIntegrations() {
                 </div>
               </div>
 
-              {zoomTestResult && (
-                <div className={`rounded-lg p-4 border ${
-                  zoomTestResult.success 
-                    ? 'bg-green-500/10 border-green-500/30' 
-                    : 'bg-red-500/10 border-red-500/30'
-                }`}>
-                  <div className="flex items-center gap-2">
-                    {zoomTestResult.success ? (
-                      <CheckCircle2 className="h-5 w-5 text-green-400" />
-                    ) : (
-                      <AlertTriangle className="h-5 w-5 text-red-400" />
-                    )}
-                    <div>
-                      <p className={`text-sm font-medium ${
-                        zoomTestResult.success ? 'text-green-400' : 'text-red-400'
-                      }`}>
-                        {zoomTestResult.success ? 'Connection Successful' : 'Connection Failed'}
-                      </p>
-                      {zoomTestResult.success && zoomTestResult.account_email && (
-                        <p className="text-xs text-slate-400">
-                          Connected as: {zoomTestResult.account_email} ({zoomTestResult.account_type})
-                        </p>
-                      )}
-                      {!zoomTestResult.success && zoomTestResult.error && (
-                        <p className="text-xs text-slate-400">
-                          {zoomTestResult.error}
-                        </p>
-                      )}
-                    </div>
-                  </div>
-                  {zoomTestResult.success && zoomTestResult.webinars_plus && (
-                    <div
-                      className={`mt-3 pt-3 border-t ${
-                        zoomTestResult.webinars_plus.supported
-                          ? 'border-green-500/20'
-                          : 'border-amber-500/30'
-                      }`}
-                      data-testid="zoom-webinars-plus-status"
-                    >
-                      <p className={`text-xs font-medium ${
-                        zoomTestResult.webinars_plus.supported ? 'text-green-300' : 'text-amber-300'
-                      }`}>
-                        {zoomTestResult.webinars_plus.supported
-                          ? `Zoom Webinars Plus: Ready (${zoomTestResult.webinars_plus.hubs_count} active hub${zoomTestResult.webinars_plus.hubs_count === 1 ? '' : 's'})`
-                          : 'Zoom Webinars Plus: Additional scopes required'}
-                      </p>
-                      <p className="text-xs text-slate-400 mt-0.5">
-                        {zoomTestResult.webinars_plus.message}
-                      </p>
-                      {!zoomTestResult.webinars_plus.supported && zoomTestResult.webinars_plus.missing_scopes?.length > 0 && (
-                        <p className="text-[11px] text-amber-200/80 mt-1 font-mono break-all">
-                          Required scopes: {zoomTestResult.webinars_plus.missing_scopes.join(', ')}
-                        </p>
-                      )}
-                    </div>
-                  )}
-                </div>
-              )}
-
-              <div className="flex items-center gap-3 pt-2">
-                <Button
-                  onClick={handleSaveZoom}
-                  disabled={zoomSaving}
-                  className="bg-primary hover:bg-primary/90"
-                  data-testid="button-save-zoom"
-                >
-                  {zoomSaving ? (
-                    <Loader2 className="h-4 w-4 mr-2 animate-spin" />
-                  ) : (
-                    <Save className="h-4 w-4 mr-2" />
-                  )}
-                  Save Credentials
-                </Button>
-                
-                <Button
-                  variant="outline"
-                  onClick={handleTestZoom}
-                  disabled={zoomTesting || !hasZoomCredentials}
-                  className="border-slate-600 text-slate-300 hover:bg-slate-700"
-                  data-testid="button-test-zoom"
-                >
-                  {zoomTesting ? (
-                    <Loader2 className="h-4 w-4 mr-2 animate-spin" />
-                  ) : (
-                    <RefreshCw className="h-4 w-4 mr-2" />
-                  )}
-                  Test Connection
-                </Button>
-              </div>
-            </CardContent>
-          </Card>
-
-          <Card className="bg-slate-800/50 border-slate-700">
-            <CardHeader>
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-3">
-                  <div className="w-10 h-10 rounded-lg bg-warning/10 flex items-center justify-center">
-                    <Mail className="h-5 w-5 text-warning" />
-                  </div>
-                  <div>
-                    <CardTitle className="text-white">Zoho</CardTitle>
-                    <CardDescription className="text-slate-400">
-                      Sync member communication preferences and connect to Zoho CRM for Due Diligence workflows
-                    </CardDescription>
-                  </div>
-                </div>
-                <div className="flex items-center gap-3">
-                  {hasZohoCredentials && (
-                    <Badge 
-                      variant={zohoEnabled ? "default" : "secondary"}
-                      className={zohoEnabled ? "bg-green-500/20 text-green-400 border-green-500/30" : ""}
-                    >
-                      {zohoEnabled ? 'Enabled' : 'Disabled'}
-                    </Badge>
-                  )}
-                  <Switch
-                    checked={zohoEnabled}
-                    onCheckedChange={handleToggleZoho}
-                    disabled={!hasZohoCredentials}
-                    data-testid="switch-zoho-enabled"
-                  />
-                </div>
-              </div>
-            </CardHeader>
-            <CardContent className="space-y-6">
-              <div className="rounded-lg bg-slate-900/50 p-4 border border-slate-700">
-                <h4 className="text-sm font-medium text-white mb-2 flex items-center gap-2">
-                  <Plug className="h-4 w-4 text-slate-400" />
-                  OAuth2 Credentials
+              <div className="rounded-lg bg-muted/40 p-4 border">
+                <h4 className="text-sm font-medium mb-2 flex items-center gap-2">
+                  <TestTube2 className="h-4 w-4 text-muted-foreground" />
+                  Test API Keys
                 </h4>
-                <p className="text-xs text-slate-400 mb-4">
-                  Create a Server-based Application in the{" "}
-                  <a 
-                    href="https://api-console.zoho.com/" 
-                    target="_blank" 
-                    rel="noopener noreferrer"
-                    className="text-warning hover:underline inline-flex items-center gap-1"
-                  >
-                    Zoho API Console
-                    <ExternalLink className="h-3 w-3" />
-                  </a>
+                <p className="text-xs text-muted-foreground mb-4">
+                  Optional. Enter your Stripe test keys to enable test mode for individual features.
                 </p>
 
                 <div className="space-y-4">
                   <div className="space-y-2">
-                    <Label htmlFor="zoho_region" className="text-slate-300">Region / Data Center</Label>
-                    <Select
-                      value={zohoForm.region}
-                      onValueChange={(value) => setZohoForm(prev => ({ ...prev, region: value }))}
-                    >
-                      <SelectTrigger className="bg-slate-800 border-slate-600 text-white" data-testid="select-zoho-region">
-                        <SelectValue placeholder="Select your Zoho data center" />
-                      </SelectTrigger>
-                      <SelectContent>
-                        {ZOHO_REGIONS.map(region => (
-                          <SelectItem key={region.value} value={region.value}>
-                            {region.label}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                    <p className="text-xs text-slate-500">
-                      Select the region where your Zoho account is hosted
-                    </p>
-                  </div>
-
-                  <div className="space-y-2">
-                    <Label htmlFor="zoho_client_id" className="text-slate-300">Client ID</Label>
+                    <Label htmlFor="stripe_test_secret_key">Test Secret Key</Label>
                     <Input
-                      id="zoho_client_id"
-                      type={showZohoSecrets ? "text" : "password"}
-                      value={zohoForm.client_id}
-                      onChange={(e) => setZohoForm(prev => ({ ...prev, client_id: e.target.value }))}
-                      placeholder="Enter your Zoho Client ID"
-                      className="bg-slate-800 border-slate-600 text-white placeholder:text-slate-500"
-                      data-testid="input-zoho-client-id"
+                      id="stripe_test_secret_key"
+                      type={showStripeSecrets ? "text" : "password"}
+                      value={stripeForm.test_secret_key}
+                      onChange={(e) => setStripeForm(prev => ({ ...prev, test_secret_key: e.target.value }))}
+                      placeholder="sk_test_..."
+                     
+                      data-testid="input-stripe-test-secret-key"
                     />
                   </div>
 
                   <div className="space-y-2">
-                    <Label htmlFor="zoho_client_secret" className="text-slate-300">Client Secret</Label>
+                    <Label htmlFor="stripe_test_publishable_key">Test Publishable Key</Label>
                     <Input
-                      id="zoho_client_secret"
-                      type={showZohoSecrets ? "text" : "password"}
-                      value={zohoForm.client_secret}
-                      onChange={(e) => setZohoForm(prev => ({ ...prev, client_secret: e.target.value }))}
-                      placeholder="Enter your Zoho Client Secret"
-                      className="bg-slate-800 border-slate-600 text-white placeholder:text-slate-500"
-                      data-testid="input-zoho-client-secret"
+                      id="stripe_test_publishable_key"
+                      type={showStripeSecrets ? "text" : "password"}
+                      value={stripeForm.test_publishable_key}
+                      onChange={(e) => setStripeForm(prev => ({ ...prev, test_publishable_key: e.target.value }))}
+                      placeholder="pk_test_..."
+                     
+                      data-testid="input-stripe-test-publishable-key"
                     />
-                  </div>
-
-                  <div className="flex items-center gap-2">
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      onClick={() => setShowZohoSecrets(!showZohoSecrets)}
-                      className="text-slate-400 hover:text-white"
-                      data-testid="button-toggle-zoho-secrets"
-                    >
-                      {showZohoSecrets ? (
-                        <><EyeOff className="h-4 w-4 mr-2" /> Hide values</>
-                      ) : (
-                        <><Eye className="h-4 w-4 mr-2" /> Show values</>
-                      )}
-                    </Button>
                   </div>
                 </div>
               </div>
 
-              <div className="rounded-lg bg-slate-900/50 p-4 border border-slate-700">
-                <h4 className="text-sm font-medium text-white mb-2">Redirect URI</h4>
-                <p className="text-xs text-slate-400 mb-2">
-                  Add this redirect URI in your Zoho API Console:
+              <div className="rounded-lg bg-muted/40 p-4 border">
+                <h4 className="text-sm font-medium mb-2 flex items-center gap-2">
+                  <CreditCard className="h-4 w-4 text-muted-foreground" />
+                  Feature Payment Modes
+                </h4>
+                <p className="text-xs text-muted-foreground mb-4">
+                  Choose whether each feature uses your live or test Stripe keys. Test keys must be saved above for test mode to work.
                 </p>
-                <code className="text-xs bg-slate-800 px-2 py-1 rounded text-warning block">
-                  {typeof window !== 'undefined' ? `${window.location.origin}/api/zoho-campaigns/oauth?action=callback` : '/api/zoho-campaigns/oauth?action=callback'}
-                </code>
-              </div>
 
-              <div className="flex items-center gap-3 pt-2">
-                <Button
-                  onClick={handleSaveZoho}
-                  disabled={zohoSaving}
-                  className="bg-primary hover:bg-primary/90"
-                  data-testid="button-save-zoho"
-                >
-                  {zohoSaving ? (
-                    <Loader2 className="h-4 w-4 mr-2 animate-spin" />
-                  ) : (
-                    <Save className="h-4 w-4 mr-2" />
-                  )}
-                  Save Credentials
-                </Button>
-                
-                {hasZohoCredentials && !zohoConnected && (
-                  <Button
-                    onClick={handleConnectZoho}
-                    disabled={zohoConnecting}
-                    className="bg-warning text-warning-foreground"
-                    data-testid="button-connect-zoho"
-                  >
-                    {zohoConnecting ? (
-                      <Loader2 className="h-4 w-4 mr-2 animate-spin" />
-                    ) : (
-                      <Plug className="h-4 w-4 mr-2" />
-                    )}
-                    Connect Zoho Account
-                  </Button>
+                <div className="space-y-3">
+                  {[
+                    { key: 'stripe_mode_forms', label: 'Forms' },
+                    { key: 'stripe_mode_events', label: 'Events' },
+                    { key: 'stripe_mode_membership', label: 'Membership' },
+                    { key: 'stripe_mode_jobs', label: 'Jobs' },
+                    { key: 'stripe_mode_fundraising', label: 'Fundraising' }
+                  ].map(({ key, label }) => {
+                    const isTest = stripeModes[key] === 'test';
+                    return (
+                      <div key={key} className="flex items-center justify-between py-2 px-3 rounded-md bg-muted/40 border">
+                        <span className="text-sm">{label}</span>
+                        <div className="flex items-center gap-3">
+                          <Badge
+                            variant="outline"
+                            className={isTest
+                              ? "border-warning/50 text-warning bg-warning/10"
+                              : "border-green-500/50 text-green-700 bg-green-500/10"
+                            }
+                          >
+                            {isTest ? 'Test' : 'Live'}
+                          </Badge>
+                          <Switch
+                            checked={isTest}
+                            onCheckedChange={(checked) =>
+                              setStripeModes(prev => ({ ...prev, [key]: checked ? 'test' : 'live' }))
+                            }
+                            data-testid={`switch-${key}`}
+                          />
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+
+                {(stripeModes.stripe_mode_forms === 'test' || stripeModes.stripe_mode_events === 'test' || stripeModes.stripe_mode_membership === 'test' || stripeModes.stripe_mode_jobs === 'test' || stripeModes.stripe_mode_fundraising === 'test') &&
+                  (!stripeForm.test_secret_key || !stripeForm.test_publishable_key) && (
+                  <div className="mt-3 rounded-md bg-warning/10 p-3 border border-warning/30">
+                    <div className="flex items-start gap-2">
+                      <AlertTriangle className="h-4 w-4 text-warning mt-0.5 shrink-0" />
+                      <p className="text-xs text-warning">
+                        One or more features are set to test mode but complete test keys haven't been entered. Card payment for those features will remain unavailable until both test keys are saved.
+                      </p>
+                    </div>
+                  </div>
                 )}
               </div>
 
-              {hasZohoCredentials && zohoConnected && (
-                <div className="space-y-4">
-                  <div className="rounded-lg bg-green-500/10 p-4 border border-green-500/30">
-                    <div className="flex items-center justify-between gap-2">
-                      <div className="flex items-center gap-2">
-                        <CheckCircle2 className="h-5 w-5 text-green-400" />
-                        <div>
-                          <p className="text-sm font-medium text-green-400">Connected to Zoho</p>
-                          <p className="text-xs text-slate-400">
-                            Go to Communications Management to map categories to Zoho lists and sync subscribers.
-                          </p>
-                        </div>
-                      </div>
-                      <Button
-                        type="button"
-                        variant="outline"
-                        size="sm"
-                        onClick={handleDisconnectZoho}
-                        disabled={zohoDisconnecting}
-                        className="border-red-500/30 text-red-400 hover:bg-red-500/10"
-                        data-testid="button-disconnect-zoho"
-                      >
-                        {zohoDisconnecting ? (
-                          <Loader2 className="h-4 w-4 mr-2 animate-spin" />
-                        ) : (
-                          <Unplug className="h-4 w-4 mr-2" />
-                        )}
-                        Disconnect
-                      </Button>
+              <StripeMembershipWebhookSettings
+                settings={stripeMembershipWebhook}
+                stripeEnabled={stripeEnabled}
+                onSaved={fetchIntegrations}
+              />
+
+              <div className="flex items-center gap-3 pt-2">
+                <Button
+                  onClick={handleSaveStripe}
+                  disabled={stripeSaving}
+                 
+                  data-testid="button-save-stripe"
+                >
+                  {stripeSaving ? (
+                    <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                  ) : (
+                    <Save className="h-4 w-4 mr-2" />
+                  )}
+                  Save Credentials
+                </Button>
+                <Button
+                  variant="outline"
+                  onClick={handleTestStripe}
+                  disabled={!stripeForm.publishable_key || stripeTestLoading}
+                  className="border-purple-500/50 text-purple-700"
+                  data-testid="button-test-stripe"
+                >
+                  {stripeTestLoading ? (
+                    <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                  ) : (
+                    <TestTube2 className="h-4 w-4 mr-2" />
+                  )}
+                  Test Connection
+                </Button>
+              </div>
+
+              {hasStripeCredentials && stripeEnabled && (
+                <div className="rounded-lg bg-green-500/10 p-4 border border-green-500/30">
+                  <div className="flex items-center gap-2">
+                    <CheckCircle2 className="h-5 w-5 text-green-700" />
+                    <div>
+                      <p className="text-sm font-medium text-green-700">Stripe Configured</p>
+                      <p className="text-xs text-muted-foreground">
+                        Your Stripe credentials are saved and enabled. Payments are ready to accept.
+                      </p>
                     </div>
                   </div>
-
-                  {zohoWebhookUrl && (
-                    <div className="rounded-lg bg-slate-700/50 p-4 border border-slate-600">
-                      <Label className="text-sm font-medium text-slate-300">Webhook URL for Unsubscribe Events</Label>
-                      <p className="text-xs text-slate-400 mt-1 mb-2">
-                        Configure this URL in Zoho Campaigns to receive unsubscribe notifications and keep member preferences in sync.
-                      </p>
-                      <div className="flex items-center gap-2">
-                        <Input
-                          value={zohoWebhookUrl}
-                          readOnly
-                          className="bg-slate-800 border-slate-600 text-slate-300 text-sm font-mono"
-                          data-testid="input-zoho-webhook-url"
-                        />
-                        <Button
-                          type="button"
-                          variant="outline"
-                          size="icon"
-                          data-testid="button-copy-webhook-url"
-                          onClick={() => {
-                            navigator.clipboard.writeText(zohoWebhookUrl);
-                            setWebhookUrlCopied(true);
-                            setTimeout(() => setWebhookUrlCopied(false), 2000);
-                            toast({
-                              title: "Copied!",
-                              description: "Webhook URL copied to clipboard"
-                            });
-                          }}
-                        >
-                          {webhookUrlCopied ? (
-                            <Check className="h-4 w-4 text-green-400" />
-                          ) : (
-                            <Copy className="h-4 w-4" />
-                          )}
-                        </Button>
-                      </div>
-                      <p className="text-xs text-warning mt-2">
-                        Keep this URL secret. It contains an authentication token.
-                      </p>
-                      <p className="text-xs text-slate-500 mt-1">
-                        In Zoho Campaigns, go to Settings → Developer Space → Webhooks to add this URL for unsubscribe events.
-                      </p>
-                      <p className="text-xs text-slate-500 mt-1">
-                        Note: Only "Do Not Mail" global unsubscribes will fully opt members out. List-specific unsubscribes require the list key in the webhook payload to update individual category preferences.
-                      </p>
-                    </div>
-                  )}
                 </div>
               )}
 
-              {hasZohoCredentials && !zohoConnected && (
+              {hasStripeCredentials && !stripeEnabled && (
                 <div className="rounded-lg bg-warning/10 p-4 border border-warning/30">
                   <div className="flex items-center gap-2">
                     <AlertTriangle className="h-5 w-5 text-warning" />
                     <div>
-                      <p className="text-sm font-medium text-warning">Not Connected</p>
-                      <p className="text-xs text-slate-400">
-                        Click "Connect Zoho Account" to authorize access to your Zoho Campaigns account.
+                      <p className="text-sm font-medium text-warning">Stripe Disabled</p>
+                      <p className="text-xs text-muted-foreground">
+                        Your credentials are saved but the integration is disabled. Toggle the switch to enable payments.
+                      </p>
+                    </div>
+                  </div>
+                </div>
+              )}
+            </CardContent>
+          </Card>
+
+          <Card className="bg-muted/40">
+            <CardHeader>
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-3">
+                  <div className="w-10 h-10 rounded-lg bg-cyan-500/10 flex items-center justify-center">
+                    <Building2 className="h-5 w-5 text-cyan-700" />
+                  </div>
+                  <div>
+                    <CardTitle>GoCardless</CardTitle>
+                    <CardDescription className="text-muted-foreground">
+                      Collect Direct Debit payments for memberships
+                    </CardDescription>
+                  </div>
+                </div>
+                <div className="flex items-center gap-3">
+                  {hasGcCredentials && (
+                    <Badge
+                      variant={gcEnabled ? "default" : "secondary"}
+                      className={gcEnabled ? "bg-green-500/20 text-green-700 border-green-500/30" : ""}
+                    >
+                      {gcEnabled ? 'Enabled' : 'Disabled'}
+                    </Badge>
+                  )}
+                  <Switch
+                    checked={gcEnabled}
+                    onCheckedChange={handleToggleGocardless}
+                    disabled={!hasGcCredentials}
+                    data-testid="switch-gocardless-enabled"
+                  />
+                </div>
+              </div>
+            </CardHeader>
+            <CardContent className="space-y-6">
+              <div className="rounded-lg bg-muted/40 p-4 border">
+                <h4 className="text-sm font-medium mb-2 flex items-center gap-2">
+                  <Plug className="h-4 w-4 text-muted-foreground" />
+                  API Credentials
+                </h4>
+                <p className="text-xs text-muted-foreground mb-4">
+                  Create an access token in the{" "}
+                  <a
+                    href="https://manage.gocardless.com/developers"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="text-cyan-700 hover:underline inline-flex items-center gap-1"
+                  >
+                    GoCardless Dashboard
+                    <ExternalLink className="h-3 w-3" />
+                  </a>
+                  {" "}(or the sandbox dashboard for testing)
+                </p>
+
+                <div className="space-y-4">
+                  <div className="space-y-2">
+                    <Label>Environment</Label>
+                    <Select
+                      value={gcForm.environment}
+                      onValueChange={(value) => setGcForm(prev => ({ ...prev, environment: value }))}
+                    >
+                      <SelectTrigger data-testid="select-gocardless-environment">
+                        <SelectValue placeholder="Select environment" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="sandbox">Sandbox (testing)</SelectItem>
+                        <SelectItem value="live">Live</SelectItem>
+                      </SelectContent>
+                    </Select>
+                    <p className="text-xs text-muted-foreground">
+                      Must match your access token — sandbox tokens start with sandbox_, live tokens with live_
+                    </p>
+                  </div>
+
+                  <div className="space-y-2">
+                    <Label htmlFor="gocardless_access_token">Access Token</Label>
+                    <Input
+                      id="gocardless_access_token"
+                      type={showGcSecrets ? "text" : "password"}
+                      value={gcForm.access_token}
+                      onChange={(e) => setGcForm(prev => ({ ...prev, access_token: e.target.value }))}
+                      placeholder={gcForm.environment === 'live' ? 'live_...' : 'sandbox_...'}
+                     
+                      data-testid="input-gocardless-access-token"
+                    />
+                  </div>
+
+                  <div className="space-y-2">
+                    <Label htmlFor="gocardless_webhook_secret">Webhook Secret</Label>
+                    <Input
+                      id="gocardless_webhook_secret"
+                      type={showGcSecrets ? "text" : "password"}
+                      value={gcForm.webhook_secret}
+                      onChange={(e) => setGcForm(prev => ({ ...prev, webhook_secret: e.target.value }))}
+                      placeholder="Webhook endpoint secret"
+                     
+                      data-testid="input-gocardless-webhook-secret"
+                    />
+                    <p className="text-xs text-muted-foreground">
+                      The secret you set when creating the webhook endpoint in GoCardless
+                    </p>
+                  </div>
+
+                  <div className="space-y-2">
+                    <Label htmlFor="gocardless_creditor_id">Creditor ID (optional)</Label>
+                    <Input
+                      id="gocardless_creditor_id"
+                      type="text"
+                      value={gcForm.creditor_id}
+                      onChange={(e) => setGcForm(prev => ({ ...prev, creditor_id: e.target.value }))}
+                      placeholder="CR..."
+                     
+                      data-testid="input-gocardless-creditor-id"
+                    />
+                    <p className="text-xs text-muted-foreground">
+                      Only needed if your GoCardless account has multiple creditors
+                    </p>
+                  </div>
+
+                  <div className="flex items-center gap-2">
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      onClick={() => setShowGcSecrets(!showGcSecrets)}
+                      className="text-muted-foreground hover:text-foreground"
+                      data-testid="button-toggle-gocardless-secrets"
+                    >
+                      {showGcSecrets ? (
+                        <><EyeOff className="h-4 w-4 mr-2" /> Hide values</>
+                      ) : (
+                        <><Eye className="h-4 w-4 mr-2" /> Show values</>
+                      )}
+                    </Button>
+                  </div>
+                </div>
+              </div>
+
+              {gcWebhookUrl && (
+                <div className="rounded-lg bg-muted/40 p-4 border">
+                  <h4 className="text-sm font-medium mb-2 flex items-center gap-2">
+                    <Plug className="h-4 w-4 text-muted-foreground" />
+                    Webhook URL
+                  </h4>
+                  <p className="text-xs text-muted-foreground mb-3">
+                    Register this URL as a webhook endpoint in your GoCardless dashboard, using the same webhook secret you save above.
+                  </p>
+                  <div className="flex items-center gap-2">
+                    <Input
+                      readOnly
+                      value={gcWebhookUrl}
+                      className="text-xs font-mono"
+                      data-testid="input-gocardless-webhook-url"
+                    />
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={handleCopyGcWebhookUrl}
+                      className="shrink-0"
+                      data-testid="button-copy-gocardless-webhook-url"
+                    >
+                      {gcWebhookUrlCopied ? (
+                        <><Check className="h-4 w-4 mr-2 text-green-700" /> Copied</>
+                      ) : (
+                        <><Copy className="h-4 w-4 mr-2" /> Copy</>
+                      )}
+                    </Button>
+                  </div>
+                </div>
+              )}
+
+              <div
+                className="rounded-lg bg-muted/40 p-4 border space-y-4"
+                data-testid="gocardless-auto-retry-settings"
+              >
+                <div className="flex items-start justify-between gap-4">
+                  <div>
+                    <h4 className="text-sm font-medium">Automatic collection retries</h4>
+                    <p className="text-xs text-muted-foreground mt-1">
+                      Ask iConnect to retry a failed membership collection automatically.
+                    </p>
+                  </div>
+                  <Switch
+                    checked={gcAutoRetry.enabled}
+                    onCheckedChange={(enabled) => setGcAutoRetry(prev => ({ ...prev, enabled }))}
+                    data-testid="switch-gocardless-auto-retries"
+                  />
+                </div>
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <div className="space-y-2">
+                    <Label htmlFor="gocardless_auto_retry_interval">
+                      Days between attempts
+                    </Label>
+                    <Input
+                      id="gocardless_auto_retry_interval"
+                      type="number"
+                      min="1"
+                      max="30"
+                      step="1"
+                      value={gcAutoRetry.intervalDays}
+                      onChange={(event) => setGcAutoRetry(prev => ({ ...prev, intervalDays: Number(event.target.value) }))}
+                      disabled={!gcAutoRetry.enabled}
+                     
+                      data-testid="input-gocardless-auto-retry-interval"
+                    />
+                  </div>
+                  <div className="space-y-2">
+                    <Label htmlFor="gocardless_auto_retry_max">
+                      Maximum automatic retries
+                    </Label>
+                    <Input
+                      id="gocardless_auto_retry_max"
+                      type="number"
+                      min="0"
+                      max="10"
+                      step="1"
+                      value={gcAutoRetry.maxAttempts}
+                      onChange={(event) => setGcAutoRetry(prev => ({ ...prev, maxAttempts: Number(event.target.value) }))}
+                      disabled={!gcAutoRetry.enabled}
+                     
+                      data-testid="input-gocardless-auto-retry-max"
+                    />
+                  </div>
+                </div>
+                <p className="text-xs text-muted-foreground">
+                  The maximum counts automatic retries after the original failed collection.
+                  Member and admin manual retries are not included. iConnect never requests a
+                  retry at or after the agreement&apos;s existing grace deadline.
+                </p>
+              </div>
+
+              {hasGcCredentials && (
+                <div className="rounded-lg bg-muted/40 p-4 border space-y-3">
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <div>
+                      <h4 className="text-sm font-medium">Existing mandates</h4>
+                      <p className="text-xs text-muted-foreground">
+                        Retrieve and stage mandates for email matching only. This does not change live billing.
+                      </p>
+                    </div>
+                    <Button
+                      variant="outline"
+                      onClick={() => setGcDiscoveryConfirmOpen(true)}
+                      disabled={!gcEnabled || !hasGcCredentials || gcDiscoveryLoading || gcDiscoveryBatch?.status === 'running'}
+                      className="border-cyan-500/50 text-cyan-700 hover:bg-cyan-500/10"
+                      data-testid="button-sync-gocardless-mandates"
+                    >
+                      {gcDiscoveryLoading || gcDiscoveryBatch?.status === 'running'
+                        ? <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                        : <RefreshCw className="h-4 w-4 mr-2" />}
+                      Sync existing mandates
+                    </Button>
+                  </div>
+                  {gcDiscoveryBatch && (
+                    <div
+                      className={`rounded-md border p-3 ${
+                        gcDiscoveryBatch.status === 'complete'
+                          ? 'border-green-500/30 bg-green-500/10'
+                          : 'border-amber-500/30 bg-amber-500/10'
+                      }`}
+                      data-testid="gocardless-discovery-summary"
+                    >
+                      <div className="flex items-center gap-2">
+                        {gcDiscoveryBatch.status === 'complete'
+                          ? <CheckCircle2 className="h-4 w-4 text-green-700" />
+                          : <AlertTriangle className="h-4 w-4 text-amber-800" />}
+                        <p className="text-sm font-medium">
+                          {gcDiscoveryBatch.status === 'complete' ? 'Last sync complete'
+                            : gcDiscoveryBatch.status === 'running' ? 'Sync in progress'
+                            : gcDiscoveryBatch.status === 'partial' ? 'Last sync incomplete'
+                            : 'Last sync failed'}
+                        </p>
+                      </div>
+                      <p className="mt-2 text-xs">
+                        {gcDiscoveryBatch.status === 'complete' ? 'Completed: ' : ''}
+                        {gcDiscoveryBatch.total_count} retrieved · {gcDiscoveryBatch.matched_count} matched ·{' '}
+                        {gcDiscoveryBatch.unmatched_count} unmatched · {gcDiscoveryBatch.ambiguous_count} ambiguous ·{' '}
+                        {gcDiscoveryBatch.failed_count} failed
+                      </p>
+                      {gcDiscoveryBatch.error_message && (
+                        <p className="mt-2 text-xs text-amber-800" data-testid="gocardless-discovery-error">
+                          {gcDiscoveryBatch.error_message}
+                        </p>
+                      )}
+                    </div>
+                  )}
+                  {!gcEnabled && (
+                    <p className="text-xs text-amber-800">Enable this tenant-specific connection before syncing.</p>
+                  )}
+                </div>
+              )}
+
+              <GoCardlessAccountingBankSettings />
+
+              <div className="flex items-center gap-3 pt-2">
+                <Button
+                  onClick={handleSaveGocardless}
+                  disabled={gcSaving}
+                 
+                  data-testid="button-save-gocardless"
+                >
+                  {gcSaving ? (
+                    <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                  ) : (
+                    <Save className="h-4 w-4 mr-2" />
+                  )}
+                  Save GoCardless settings
+                </Button>
+                {hasGcCredentials && (
+                  <Button
+                    variant="outline"
+                    onClick={handleDeleteGocardless}
+                    disabled={gcDeleting}
+                    className="border-red-500/50 text-red-700 hover:bg-red-500/10"
+                    data-testid="button-delete-gocardless"
+                  >
+                    {gcDeleting ? (
+                      <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                    ) : (
+                      <Unplug className="h-4 w-4 mr-2" />
+                    )}
+                    Remove Connection
+                  </Button>
+                )}
+              </div>
+
+              {hasGcCredentials && gcEnabled && (
+                <div className="rounded-lg bg-green-500/10 p-4 border border-green-500/30">
+                  <div className="flex items-center gap-2">
+                    <CheckCircle2 className="h-5 w-5 text-green-700" />
+                    <div>
+                      <p className="text-sm font-medium text-green-700">GoCardless Configured</p>
+                      <p className="text-xs text-muted-foreground">
+                        Your GoCardless credentials are saved and enabled. Direct Debit collections use this account.
                       </p>
                     </div>
                   </div>
                 </div>
               )}
 
-              <div className="rounded-lg bg-slate-900/50 p-4 border border-slate-700">
-                <h4 className="text-sm font-medium text-white mb-1">Zoho CRM Sync</h4>
-                <p className="text-xs text-slate-400 mb-3">
-                  Map iConnect member and organisation fields to Zoho CRM modules (Contacts, Leads, Accounts) and review sync history.
-                </p>
-                <a
-                  href="/admin/zoho-crm-sync"
-                  className="inline-flex items-center gap-2 text-sm text-warning hover:underline"
-                  data-testid="link-zoho-crm-sync"
-                >
-                  Configure Zoho CRM sync
-                  <ExternalLink className="h-3 w-3" />
-                </a>
-              </div>
+              {hasGcCredentials && !gcEnabled && (
+                <div className="rounded-lg bg-warning/10 p-4 border border-warning/30">
+                  <div className="flex items-center gap-2">
+                    <AlertTriangle className="h-5 w-5 text-warning" />
+                    <div>
+                      <p className="text-sm font-medium text-warning">GoCardless Disabled</p>
+                      <p className="text-xs text-muted-foreground">
+                        Your credentials are saved but the integration is disabled. Direct Debit falls back to the platform-level credentials (if configured).
+                      </p>
+                    </div>
+                  </div>
+                </div>
+              )}
             </CardContent>
           </Card>
 
-          <Card className="bg-slate-800/50 border-slate-700">
+          <Dialog open={gcDiscoveryConfirmOpen} onOpenChange={setGcDiscoveryConfirmOpen}>
+            <DialogContent style={ICONNECT_BRAND} className="bg-muted">
+              <DialogHeader>
+                <DialogTitle>Sync existing GoCardless mandates?</DialogTitle>
+                <DialogDescription className="text-muted-foreground">
+                  This retrieves all mandates from this tenant’s connected account and stages email-based matches.
+                  It will not create plans, subscriptions, billing agreements, or membership records.
+                </DialogDescription>
+              </DialogHeader>
+              <div className="flex justify-end gap-3">
+                <Button variant="outline" onClick={() => setGcDiscoveryConfirmOpen(false)}>Cancel</Button>
+                <Button onClick={handleGcDiscovery} data-testid="button-confirm-sync-gocardless-mandates">
+                  Start sync
+                </Button>
+              </div>
+            </DialogContent>
+          </Dialog>
+        </TabsContent>
+        <TabsContent value="accounting" forceMount className="mt-0 space-y-6 data-[state=inactive]:hidden">
+          <Card className="bg-muted/40">
             <CardHeader>
               <div className="flex items-center gap-3">
                 <div className="w-10 h-10 rounded-lg bg-emerald-500/10 flex items-center justify-center">
-                  <FileText className="h-5 w-5 text-emerald-400" />
+                  <FileText className="h-5 w-5 text-emerald-700" />
                 </div>
                 <div>
-                  <CardTitle className="text-white">Accounting package</CardTitle>
-                  <CardDescription className="text-slate-400">
+                  <CardTitle>Accounting package</CardTitle>
+                  <CardDescription className="text-muted-foreground">
                     Choose which accounting system to use for invoicing and credit notes.
                   </CardDescription>
                 </div>
@@ -2317,10 +2328,10 @@ export default function AdminIntegrations() {
             </CardHeader>
             <CardContent>
               <div className="space-y-3">
-                <Label className="text-slate-300">Active provider</Label>
+                <Label>Active provider</Label>
                 <Select value={accountingProvider} onValueChange={handleAccountingProviderChange}>
                   <SelectTrigger
-                    className="bg-slate-800 border-slate-600 text-white"
+                   
                     data-testid="select-accounting-provider"
                   >
                     <SelectValue placeholder="Select accounting package" />
@@ -2332,7 +2343,7 @@ export default function AdminIntegrations() {
                   </SelectContent>
                 </Select>
                 <VoucherClearingAccountSettings />
-                <p className="text-xs text-slate-400">
+                <p className="text-xs text-muted-foreground">
                   Only one accounting provider can be active at a time. Connecting one will disconnect the other.
                 </p>
               </div>
@@ -2340,16 +2351,16 @@ export default function AdminIntegrations() {
           </Card>
 
           {accountingProvider === 'xero' && (
-          <Card className="bg-slate-800/50 border-slate-700">
+          <Card className="bg-muted/40">
             <CardHeader>
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-3">
                   <div className="w-10 h-10 rounded-lg bg-cyan-500/10 flex items-center justify-center">
-                    <FileText className="h-5 w-5 text-cyan-400" />
+                    <FileText className="h-5 w-5 text-cyan-700" />
                   </div>
                   <div>
-                    <CardTitle className="text-white">Xero</CardTitle>
-                    <CardDescription className="text-slate-400">
+                    <CardTitle>Xero</CardTitle>
+                    <CardDescription className="text-muted-foreground">
                       Create invoices and sync accounting data with Xero
                     </CardDescription>
                   </div>
@@ -2358,7 +2369,7 @@ export default function AdminIntegrations() {
                   {hasXeroCredentials && (
                     <Badge 
                       variant={xeroEnabled ? "default" : "secondary"}
-                      className={xeroEnabled ? "bg-green-500/20 text-green-400 border-green-500/30" : ""}
+                      className={xeroEnabled ? "bg-green-500/20 text-green-700 border-green-500/30" : ""}
                     >
                       {xeroEnabled ? 'Enabled' : 'Disabled'}
                     </Badge>
@@ -2373,18 +2384,18 @@ export default function AdminIntegrations() {
               </div>
             </CardHeader>
             <CardContent className="space-y-6">
-              <div className="rounded-lg bg-slate-900/50 p-4 border border-slate-700">
-                <h4 className="text-sm font-medium text-white mb-2 flex items-center gap-2">
-                  <Plug className="h-4 w-4 text-slate-400" />
+              <div className="rounded-lg bg-muted/40 p-4 border">
+                <h4 className="text-sm font-medium mb-2 flex items-center gap-2">
+                  <Plug className="h-4 w-4 text-muted-foreground" />
                   OAuth2 Credentials
                 </h4>
-                <p className="text-xs text-slate-400 mb-4">
+                <p className="text-xs text-muted-foreground mb-4">
                   Create an app in the{" "}
                   <a 
                     href="https://developer.xero.com/app/manage" 
                     target="_blank" 
                     rel="noopener noreferrer"
-                    className="text-cyan-400 hover:underline inline-flex items-center gap-1"
+                    className="text-cyan-700 hover:underline inline-flex items-center gap-1"
                   >
                     Xero Developer Portal
                     <ExternalLink className="h-3 w-3" />
@@ -2393,27 +2404,27 @@ export default function AdminIntegrations() {
 
                 <div className="space-y-4">
                   <div className="space-y-2">
-                    <Label htmlFor="xero_client_id" className="text-slate-300">Client ID</Label>
+                    <Label htmlFor="xero_client_id">Client ID</Label>
                     <Input
                       id="xero_client_id"
                       type={showXeroSecrets ? "text" : "password"}
                       value={xeroForm.client_id}
                       onChange={(e) => setXeroForm(prev => ({ ...prev, client_id: e.target.value }))}
                       placeholder="Enter your Xero Client ID"
-                      className="bg-slate-800 border-slate-600 text-white placeholder:text-slate-500"
+                     
                       data-testid="input-xero-client-id"
                     />
                   </div>
 
                   <div className="space-y-2">
-                    <Label htmlFor="xero_client_secret" className="text-slate-300">Client Secret</Label>
+                    <Label htmlFor="xero_client_secret">Client Secret</Label>
                     <Input
                       id="xero_client_secret"
                       type={showXeroSecrets ? "text" : "password"}
                       value={xeroForm.client_secret}
                       onChange={(e) => setXeroForm(prev => ({ ...prev, client_secret: e.target.value }))}
                       placeholder="Enter your Xero Client Secret"
-                      className="bg-slate-800 border-slate-600 text-white placeholder:text-slate-500"
+                     
                       data-testid="input-xero-client-secret"
                     />
                   </div>
@@ -2423,7 +2434,7 @@ export default function AdminIntegrations() {
                       variant="ghost"
                       size="sm"
                       onClick={() => setShowXeroSecrets(!showXeroSecrets)}
-                      className="text-slate-400 hover:text-white"
+                      className="text-muted-foreground hover:text-foreground"
                       data-testid="button-toggle-xero-secrets"
                     >
                       {showXeroSecrets ? (
@@ -2436,12 +2447,12 @@ export default function AdminIntegrations() {
                 </div>
               </div>
 
-              <div className="rounded-lg bg-slate-900/50 p-4 border border-slate-700">
-                <h4 className="text-sm font-medium text-white mb-2">Redirect URI</h4>
-                <p className="text-xs text-slate-400 mb-2">
+              <div className="rounded-lg bg-muted/40 p-4 border">
+                <h4 className="text-sm font-medium mb-2">Redirect URI</h4>
+                <p className="text-xs text-muted-foreground mb-2">
                   Add this redirect URI in your Xero app settings:
                 </p>
-                <code className="text-xs bg-slate-800 px-2 py-1 rounded text-cyan-400 block">
+                <code className="text-xs bg-muted px-2 py-1 rounded text-cyan-700 block">
                   {typeof window !== 'undefined' ? `${window.location.origin}/api/xero/callback` : '/api/xero/callback'}
                 </code>
               </div>
@@ -2450,7 +2461,7 @@ export default function AdminIntegrations() {
                 <Button
                   onClick={handleSaveXero}
                   disabled={xeroSaving}
-                  className="bg-primary hover:bg-primary/90"
+                 
                   data-testid="button-save-xero"
                 >
                   {xeroSaving ? (
@@ -2465,7 +2476,7 @@ export default function AdminIntegrations() {
                   <Button
                     onClick={handleConnectXero}
                     disabled={xeroConnecting}
-                    className="bg-cyan-500 hover:bg-cyan-600"
+                   
                     data-testid="button-connect-xero"
                   >
                     {xeroConnecting ? (
@@ -2482,11 +2493,11 @@ export default function AdminIntegrations() {
                 <div className="rounded-lg bg-green-500/10 p-4 border border-green-500/30">
                   <div className="flex items-center justify-between">
                     <div className="flex items-center gap-2">
-                      <CheckCircle2 className="h-5 w-5 text-green-400" />
+                      <CheckCircle2 className="h-5 w-5 text-green-700" />
                       <div>
-                        <p className="text-sm font-medium text-green-400">Connected to Xero</p>
+                        <p className="text-sm font-medium text-green-700">Connected to Xero</p>
                         {xeroTenantName && (
-                          <p className="text-xs text-slate-400">
+                          <p className="text-xs text-muted-foreground">
                             Organization: {xeroTenantName}
                           </p>
                         )}
@@ -2496,7 +2507,7 @@ export default function AdminIntegrations() {
                       variant="outline"
                       size="sm"
                       onClick={handleDisconnectXero}
-                      className="border-red-500/30 text-red-400 hover:bg-red-500/10"
+                      className="border-red-500/30 text-red-700 hover:bg-red-500/10"
                       data-testid="button-disconnect-xero"
                     >
                       <Unplug className="h-4 w-4 mr-2" />
@@ -2512,7 +2523,7 @@ export default function AdminIntegrations() {
                     <AlertTriangle className="h-5 w-5 text-warning" />
                     <div>
                       <p className="text-sm font-medium text-warning">Not Connected</p>
-                      <p className="text-xs text-slate-400">
+                      <p className="text-xs text-muted-foreground">
                         Click "Connect Xero Account" to authorize access to your Xero account.
                       </p>
                     </div>
@@ -2524,16 +2535,16 @@ export default function AdminIntegrations() {
           )}
 
           {accountingProvider === 'quickbooks' && (
-          <Card className="bg-slate-800/50 border-slate-700">
+          <Card className="bg-muted/40">
             <CardHeader>
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-3">
                   <div className="w-10 h-10 rounded-lg bg-blue-500/10 flex items-center justify-center">
-                    <Building2 className="h-5 w-5 text-blue-400" />
+                    <Building2 className="h-5 w-5 text-blue-700" />
                   </div>
                   <div>
-                    <CardTitle className="text-white">QuickBooks Online</CardTitle>
-                    <CardDescription className="text-slate-400">
+                    <CardTitle>QuickBooks Online</CardTitle>
+                    <CardDescription className="text-muted-foreground">
                       Create invoices and sync accounting data with QuickBooks Online
                     </CardDescription>
                   </div>
@@ -2542,7 +2553,7 @@ export default function AdminIntegrations() {
                   {hasQbCredentials && (
                     <Badge
                       variant={qbEnabled ? "default" : "secondary"}
-                      className={qbEnabled ? "bg-green-500/20 text-green-400 border-green-500/30" : ""}
+                      className={qbEnabled ? "bg-green-500/20 text-green-700 border-green-500/30" : ""}
                     >
                       {qbEnabled ? 'Enabled' : 'Disabled'}
                     </Badge>
@@ -2557,18 +2568,18 @@ export default function AdminIntegrations() {
               </div>
             </CardHeader>
             <CardContent className="space-y-6">
-              <div className="rounded-lg bg-slate-900/50 p-4 border border-slate-700">
-                <h4 className="text-sm font-medium text-white mb-2 flex items-center gap-2">
-                  <Plug className="h-4 w-4 text-slate-400" />
+              <div className="rounded-lg bg-muted/40 p-4 border">
+                <h4 className="text-sm font-medium mb-2 flex items-center gap-2">
+                  <Plug className="h-4 w-4 text-muted-foreground" />
                   OAuth2 Credentials
                 </h4>
-                <p className="text-xs text-slate-400 mb-4">
+                <p className="text-xs text-muted-foreground mb-4">
                   Create an app in the{" "}
                   <a
                     href="https://developer.intuit.com/app/developer/myapps"
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="text-blue-400 hover:underline inline-flex items-center gap-1"
+                    className="text-blue-700 hover:underline inline-flex items-center gap-1"
                   >
                     Intuit Developer Portal
                     <ExternalLink className="h-3 w-3" />
@@ -2577,14 +2588,14 @@ export default function AdminIntegrations() {
 
                 <div className="space-y-4">
                   <div className="space-y-2">
-                    <Label htmlFor="qb_environment" className="text-slate-300">Environment</Label>
+                    <Label htmlFor="qb_environment">Environment</Label>
                     <Select
                       value={qbForm.environment}
                       onValueChange={(v) => setQbForm(prev => ({ ...prev, environment: v }))}
                     >
                       <SelectTrigger
                         id="qb_environment"
-                        className="bg-slate-800 border-slate-600 text-white"
+                       
                         data-testid="select-quickbooks-environment"
                       >
                         <SelectValue />
@@ -2594,33 +2605,33 @@ export default function AdminIntegrations() {
                         <SelectItem value="production" data-testid="option-qb-env-production">Production (live)</SelectItem>
                       </SelectContent>
                     </Select>
-                    <p className="text-xs text-slate-500">
+                    <p className="text-xs text-muted-foreground">
                       Match this to the keys configured for your Intuit app.
                     </p>
                   </div>
 
                   <div className="space-y-2">
-                    <Label htmlFor="qb_client_id" className="text-slate-300">Client ID</Label>
+                    <Label htmlFor="qb_client_id">Client ID</Label>
                     <Input
                       id="qb_client_id"
                       type={showQbSecrets ? "text" : "password"}
                       value={qbForm.client_id}
                       onChange={(e) => setQbForm(prev => ({ ...prev, client_id: e.target.value }))}
                       placeholder="Enter your QuickBooks Client ID"
-                      className="bg-slate-800 border-slate-600 text-white placeholder:text-slate-500"
+                     
                       data-testid="input-quickbooks-client-id"
                     />
                   </div>
 
                   <div className="space-y-2">
-                    <Label htmlFor="qb_client_secret" className="text-slate-300">Client Secret</Label>
+                    <Label htmlFor="qb_client_secret">Client Secret</Label>
                     <Input
                       id="qb_client_secret"
                       type={showQbSecrets ? "text" : "password"}
                       value={qbForm.client_secret}
                       onChange={(e) => setQbForm(prev => ({ ...prev, client_secret: e.target.value }))}
                       placeholder="Enter your QuickBooks Client Secret"
-                      className="bg-slate-800 border-slate-600 text-white placeholder:text-slate-500"
+                     
                       data-testid="input-quickbooks-client-secret"
                     />
                   </div>
@@ -2630,7 +2641,7 @@ export default function AdminIntegrations() {
                       variant="ghost"
                       size="sm"
                       onClick={() => setShowQbSecrets(!showQbSecrets)}
-                      className="text-slate-400 hover:text-white"
+                      className="text-muted-foreground hover:text-foreground"
                       data-testid="button-toggle-quickbooks-secrets"
                     >
                       {showQbSecrets ? (
@@ -2643,12 +2654,12 @@ export default function AdminIntegrations() {
                 </div>
               </div>
 
-              <div className="rounded-lg bg-slate-900/50 p-4 border border-slate-700">
-                <h4 className="text-sm font-medium text-white mb-2">Redirect URI</h4>
-                <p className="text-xs text-slate-400 mb-2">
+              <div className="rounded-lg bg-muted/40 p-4 border">
+                <h4 className="text-sm font-medium mb-2">Redirect URI</h4>
+                <p className="text-xs text-muted-foreground mb-2">
                   Add this redirect URI in your Intuit app settings (for both Development and Production keys):
                 </p>
-                <code className="text-xs bg-slate-800 px-2 py-1 rounded text-blue-400 block" data-testid="text-quickbooks-redirect-uri">
+                <code className="text-xs bg-muted px-2 py-1 rounded text-blue-700 block" data-testid="text-quickbooks-redirect-uri">
                   {typeof window !== 'undefined' ? `${window.location.origin}/api/quickbooks/callback` : '/api/quickbooks/callback'}
                 </code>
               </div>
@@ -2657,7 +2668,7 @@ export default function AdminIntegrations() {
                 <Button
                   onClick={handleSaveQuickBooks}
                   disabled={qbSaving}
-                  className="bg-primary hover:bg-primary/90"
+                 
                   data-testid="button-save-quickbooks"
                 >
                   {qbSaving ? (
@@ -2672,7 +2683,7 @@ export default function AdminIntegrations() {
                   <Button
                     onClick={handleConnectQuickBooks}
                     disabled={qbConnecting}
-                    className="bg-blue-500 hover:bg-blue-600"
+                   
                     data-testid="button-connect-quickbooks"
                   >
                     {qbConnecting ? (
@@ -2689,19 +2700,19 @@ export default function AdminIntegrations() {
                 <div className="rounded-lg bg-green-500/10 p-4 border border-green-500/30">
                   <div className="flex items-center justify-between">
                     <div className="flex items-center gap-2">
-                      <CheckCircle2 className="h-5 w-5 text-green-400" />
+                      <CheckCircle2 className="h-5 w-5 text-green-700" />
                       <div>
-                        <p className="text-sm font-medium text-green-400" data-testid="text-quickbooks-connected">
+                        <p className="text-sm font-medium text-green-700" data-testid="text-quickbooks-connected">
                           Connected to {qbCompanyName || 'QuickBooks'}
                           {qbEnvironmentConnected ? ` (${qbEnvironmentConnected === 'sandbox' ? 'Sandbox' : 'Production'})` : ''}
                         </p>
                         {qbExpiresAt && (
-                          <p className="text-xs text-slate-400">
+                          <p className="text-xs text-muted-foreground">
                             Token expires: {new Date(qbExpiresAt).toLocaleString()}
                           </p>
                         )}
                         {qbLastRefreshed && (
-                          <p className="text-xs text-slate-400">
+                          <p className="text-xs text-muted-foreground">
                             Last refreshed: {new Date(qbLastRefreshed).toLocaleString()}
                           </p>
                         )}
@@ -2711,7 +2722,7 @@ export default function AdminIntegrations() {
                       variant="outline"
                       size="sm"
                       onClick={handleDisconnectQuickBooks}
-                      className="border-red-500/30 text-red-400 hover:bg-red-500/10"
+                      className="border-red-500/30 text-red-700 hover:bg-red-500/10"
                       data-testid="button-disconnect-quickbooks"
                     >
                       <Unplug className="h-4 w-4 mr-2" />
@@ -2727,7 +2738,7 @@ export default function AdminIntegrations() {
                     <AlertTriangle className="h-5 w-5 text-warning" />
                     <div>
                       <p className="text-sm font-medium text-warning">Not Connected</p>
-                      <p className="text-xs text-slate-400">
+                      <p className="text-xs text-muted-foreground">
                         Click "Connect QuickBooks" to authorize access to your QuickBooks company.
                         {xeroConnected && ' This will disconnect your current Xero connection.'}
                       </p>
@@ -2737,18 +2748,18 @@ export default function AdminIntegrations() {
               )}
 
               {qbConnected && (
-                <div className="space-y-4 pt-4 border-t border-slate-700">
+                <div className="space-y-4 pt-4 border-t">
                   <div>
-                    <h4 className="text-sm font-medium text-white">Invoicing settings</h4>
-                    <p className="text-xs text-slate-400">
+                    <h4 className="text-sm font-medium">Invoicing settings</h4>
+                    <p className="text-xs text-muted-foreground">
                       Pick the QuickBooks Item used on membership invoice lines and (optionally) the bank account
                       where Stripe payments are deposited.
                     </p>
                   </div>
 
                   <div className="space-y-2">
-                    <Label htmlFor="qb-membership-item" className="text-slate-300">
-                      Membership Item <span className="text-red-400">*</span>
+                    <Label htmlFor="qb-membership-item">
+                      Membership Item <span className="text-red-700">*</span>
                     </Label>
                     <Select
                       value={qbMembershipItemId || ''}
@@ -2757,7 +2768,7 @@ export default function AdminIntegrations() {
                     >
                       <SelectTrigger
                         id="qb-membership-item"
-                        className="bg-slate-900 border-slate-700 text-white"
+                       
                         data-testid="select-quickbooks-membership-item"
                       >
                         <SelectValue
@@ -2778,13 +2789,13 @@ export default function AdminIntegrations() {
                         ))}
                       </SelectContent>
                     </Select>
-                    <p className="text-xs text-slate-400">
+                    <p className="text-xs text-muted-foreground">
                       Required. Without this, membership invoices fail to create in QuickBooks.
                     </p>
                   </div>
 
                   <div className="space-y-2">
-                    <Label htmlFor="qb-stripe-bank" className="text-slate-300">
+                    <Label htmlFor="qb-stripe-bank">
                       Stripe Deposit Account (optional)
                     </Label>
                     <Select
@@ -2794,7 +2805,7 @@ export default function AdminIntegrations() {
                     >
                       <SelectTrigger
                         id="qb-stripe-bank"
-                        className="bg-slate-900 border-slate-700 text-white"
+                       
                         data-testid="select-quickbooks-stripe-bank"
                       >
                         <SelectValue
@@ -2816,13 +2827,13 @@ export default function AdminIntegrations() {
                         ))}
                       </SelectContent>
                     </Select>
-                    <p className="text-xs text-slate-400">
+                    <p className="text-xs text-muted-foreground">
                       Used as DepositToAccountRef when Stripe payments are applied to QuickBooks invoices.
                     </p>
                   </div>
 
                   <div className="space-y-2">
-                    <Label htmlFor="qb-default-tax-code" className="text-slate-300">
+                    <Label htmlFor="qb-default-tax-code">
                       Default VAT / Tax Code (optional)
                     </Label>
                     <Select
@@ -2832,7 +2843,7 @@ export default function AdminIntegrations() {
                     >
                       <SelectTrigger
                         id="qb-default-tax-code"
-                        className="bg-slate-900 border-slate-700 text-white"
+                       
                         data-testid="select-quickbooks-default-tax-code"
                       >
                         <SelectValue
@@ -2854,7 +2865,7 @@ export default function AdminIntegrations() {
                         ))}
                       </SelectContent>
                     </Select>
-                    <p className="text-xs text-slate-400">
+                    <p className="text-xs text-muted-foreground">
                       Fallback tax code used on invoice/credit note lines when the membership band has no VAT rate
                       set and the QuickBooks Item has no SalesTaxCodeRef. Without it, invoice creation fails with
                       "Make sure all your transactions have a VAT rate".
@@ -2880,17 +2891,17 @@ export default function AdminIntegrations() {
                       Refresh
                     </Button>
                   </div>
-                  <div className="space-y-4 pt-4 border-t border-slate-700">
+                  <div className="space-y-4 pt-4 border-t">
                     <div>
-                      <h4 className="text-sm font-medium text-white">Event invoicing settings</h4>
-                      <p className="text-xs text-slate-400">
+                      <h4 className="text-sm font-medium">Event invoicing settings</h4>
+                      <p className="text-xs text-muted-foreground">
                         Dedicated mappings for event tickets and Stripe payments. These do not use membership settings.
                         Missing event mappings pause new event invoice recovery until configured.
                         Existing accepted requests retain their frozen mappings. Saving these settings does not replay historical bookings.
                       </p>
                     </div>
                     {!qbEventSettingsLoaded && (
-                      <div className="text-xs text-slate-400 space-y-2">
+                      <div className="text-xs text-muted-foreground space-y-2">
                         <p>Event settings have not loaded. Load them before editing or saving.</p>
                         <Button variant="outline" onClick={loadQuickBooksSettings}>
                           Load settings / Retry
@@ -2936,7 +2947,7 @@ export default function AdminIntegrations() {
                       },
                     ].map((field) => (
                       <div key={field.id} className="space-y-2">
-                        <Label htmlFor={field.id} className="text-slate-300">{field.label}</Label>
+                        <Label htmlFor={field.id}>{field.label}</Label>
                         <Select
                           value={field.value || '__none'}
                           onValueChange={(value) => {
@@ -2948,7 +2959,7 @@ export default function AdminIntegrations() {
                         >
                           <SelectTrigger
                             id={field.id}
-                            className="bg-slate-900 border-slate-700 text-white"
+                           
                             data-testid={field.testId}
                           >
                             <SelectValue placeholder={field.loading ? field.loadingLabel : 'Not configured'} />
@@ -2965,7 +2976,7 @@ export default function AdminIntegrations() {
                             ))}
                           </SelectContent>
                         </Select>
-                        <p className="text-xs text-slate-400">
+                        <p className="text-xs text-muted-foreground">
                           {field.description} {!field.loading && field.options.length === 0 && field.emptyLabel}
                         </p>
                       </div>
@@ -2984,100 +2995,108 @@ export default function AdminIntegrations() {
             </CardContent>
           </Card>
           )}
-
-          <Card className="bg-slate-800/50 border-slate-700">
+        </TabsContent>
+        <TabsContent value="meetings" forceMount className="mt-0 space-y-6 data-[state=inactive]:hidden">
+          <Card className="bg-muted/40">
             <CardHeader>
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-3">
-                  <div className="w-10 h-10 rounded-lg bg-purple-500/10 flex items-center justify-center">
-                    <CreditCard className="h-5 w-5 text-purple-400" />
+                  <div className="w-10 h-10 rounded-lg bg-blue-500/10 flex items-center justify-center">
+                    <Video className="h-5 w-5 text-blue-700" />
                   </div>
                   <div>
-                    <CardTitle className="text-white">Stripe</CardTitle>
-                    <CardDescription className="text-slate-400">
-                      Accept payments for events, memberships, and job postings
+                    <CardTitle>Zoom</CardTitle>
+                    <CardDescription className="text-muted-foreground">
+                      Connect your organisation's Zoom account for event webinars and meetings
                     </CardDescription>
                   </div>
                 </div>
                 <div className="flex items-center gap-3">
-                  {hasStripeCredentials && (
+                  {hasZoomCredentials && (
                     <Badge 
-                      variant={stripeEnabled ? "default" : "secondary"}
-                      className={stripeEnabled ? "bg-green-500/20 text-green-400 border-green-500/30" : ""}
+                      variant={zoomEnabled ? "default" : "secondary"}
+                      className={zoomEnabled ? "bg-green-500/20 text-green-700 border-green-500/30" : ""}
                     >
-                      {stripeEnabled ? 'Enabled' : 'Disabled'}
+                      {zoomEnabled ? 'Enabled' : 'Disabled'}
                     </Badge>
                   )}
                   <Switch
-                    checked={stripeEnabled}
-                    onCheckedChange={handleToggleStripe}
-                    disabled={!hasStripeCredentials}
-                    data-testid="switch-stripe-enabled"
+                    checked={zoomEnabled}
+                    onCheckedChange={handleToggleZoom}
+                    disabled={!hasZoomCredentials}
+                    data-testid="switch-zoom-enabled"
                   />
                 </div>
               </div>
             </CardHeader>
             <CardContent className="space-y-6">
-              <div className="rounded-lg bg-slate-900/50 p-4 border border-slate-700">
-                <h4 className="text-sm font-medium text-white mb-2 flex items-center gap-2">
-                  <Plug className="h-4 w-4 text-slate-400" />
-                  Live API Keys
+              <div className="rounded-lg bg-muted/40 p-4 border">
+                <h4 className="text-sm font-medium mb-2 flex items-center gap-2">
+                  <Plug className="h-4 w-4 text-muted-foreground" />
+                  Server-to-Server OAuth Credentials
                 </h4>
-                <p className="text-xs text-slate-400 mb-4">
-                  Get your API keys from the{" "}
+                <p className="text-xs text-muted-foreground mb-4">
+                  Create a Server-to-Server OAuth app in the{" "}
                   <a 
-                    href="https://dashboard.stripe.com/apikeys" 
+                    href="https://marketplace.zoom.us/develop/create" 
                     target="_blank" 
                     rel="noopener noreferrer"
-                    className="text-purple-400 hover:underline inline-flex items-center gap-1"
+                    className="text-blue-700 hover:underline inline-flex items-center gap-1"
                   >
-                    Stripe Dashboard
+                    Zoom Marketplace
                     <ExternalLink className="h-3 w-3" />
                   </a>
                 </p>
 
                 <div className="space-y-4">
                   <div className="space-y-2">
-                    <Label htmlFor="stripe_secret_key" className="text-slate-300">Live Secret Key</Label>
+                    <Label htmlFor="account_id">Account ID</Label>
                     <Input
-                      id="stripe_secret_key"
-                      type={showStripeSecrets ? "text" : "password"}
-                      value={stripeForm.secret_key}
-                      onChange={(e) => setStripeForm(prev => ({ ...prev, secret_key: e.target.value }))}
-                      placeholder="sk_live_..."
-                      className="bg-slate-800 border-slate-600 text-white placeholder:text-slate-500"
-                      data-testid="input-stripe-secret-key"
+                      id="account_id"
+                      type={showSecrets ? "text" : "password"}
+                      value={zoomForm.account_id}
+                      onChange={(e) => setZoomForm(prev => ({ ...prev, account_id: e.target.value }))}
+                      placeholder="Enter your Zoom Account ID"
+                     
+                      data-testid="input-zoom-account-id"
                     />
-                    <p className="text-xs text-slate-500">
-                      Your Stripe live secret key (starts with sk_live_)
-                    </p>
                   </div>
 
                   <div className="space-y-2">
-                    <Label htmlFor="stripe_publishable_key" className="text-slate-300">Live Publishable Key</Label>
+                    <Label htmlFor="client_id">Client ID</Label>
                     <Input
-                      id="stripe_publishable_key"
-                      type={showStripeSecrets ? "text" : "password"}
-                      value={stripeForm.publishable_key}
-                      onChange={(e) => setStripeForm(prev => ({ ...prev, publishable_key: e.target.value }))}
-                      placeholder="pk_live_..."
-                      className="bg-slate-800 border-slate-600 text-white placeholder:text-slate-500"
-                      data-testid="input-stripe-publishable-key"
+                      id="client_id"
+                      type={showSecrets ? "text" : "password"}
+                      value={zoomForm.client_id}
+                      onChange={(e) => setZoomForm(prev => ({ ...prev, client_id: e.target.value }))}
+                      placeholder="Enter your Zoom Client ID"
+                     
+                      data-testid="input-zoom-client-id"
                     />
-                    <p className="text-xs text-slate-500">
-                      Your Stripe live publishable key (starts with pk_live_)
-                    </p>
+                  </div>
+
+                  <div className="space-y-2">
+                    <Label htmlFor="client_secret">Client Secret</Label>
+                    <Input
+                      id="client_secret"
+                      type={showSecrets ? "text" : "password"}
+                      value={zoomForm.client_secret}
+                      onChange={(e) => setZoomForm(prev => ({ ...prev, client_secret: e.target.value }))}
+                      placeholder="Enter your Zoom Client Secret"
+                     
+                      data-testid="input-zoom-client-secret"
+                    />
                   </div>
 
                   <div className="flex items-center gap-2">
                     <Button
                       variant="ghost"
                       size="sm"
-                      onClick={() => setShowStripeSecrets(!showStripeSecrets)}
-                      className="text-slate-400 hover:text-white"
-                      data-testid="button-toggle-stripe-secrets"
+                      onClick={() => setShowSecrets(!showSecrets)}
+                      className="text-muted-foreground hover:text-foreground"
+                      data-testid="button-toggle-secrets"
                     >
-                      {showStripeSecrets ? (
+                      {showSecrets ? (
                         <><EyeOff className="h-4 w-4 mr-2" /> Hide values</>
                       ) : (
                         <><Eye className="h-4 w-4 mr-2" /> Show values</>
@@ -3087,547 +3106,130 @@ export default function AdminIntegrations() {
                 </div>
               </div>
 
-              <div className="rounded-lg bg-slate-900/50 p-4 border border-slate-700">
-                <h4 className="text-sm font-medium text-white mb-2 flex items-center gap-2">
-                  <TestTube2 className="h-4 w-4 text-slate-400" />
-                  Test API Keys
-                </h4>
-                <p className="text-xs text-slate-400 mb-4">
-                  Optional. Enter your Stripe test keys to enable test mode for individual features.
-                </p>
-
-                <div className="space-y-4">
-                  <div className="space-y-2">
-                    <Label htmlFor="stripe_test_secret_key" className="text-slate-300">Test Secret Key</Label>
-                    <Input
-                      id="stripe_test_secret_key"
-                      type={showStripeSecrets ? "text" : "password"}
-                      value={stripeForm.test_secret_key}
-                      onChange={(e) => setStripeForm(prev => ({ ...prev, test_secret_key: e.target.value }))}
-                      placeholder="sk_test_..."
-                      className="bg-slate-800 border-slate-600 text-white placeholder:text-slate-500"
-                      data-testid="input-stripe-test-secret-key"
-                    />
-                  </div>
-
-                  <div className="space-y-2">
-                    <Label htmlFor="stripe_test_publishable_key" className="text-slate-300">Test Publishable Key</Label>
-                    <Input
-                      id="stripe_test_publishable_key"
-                      type={showStripeSecrets ? "text" : "password"}
-                      value={stripeForm.test_publishable_key}
-                      onChange={(e) => setStripeForm(prev => ({ ...prev, test_publishable_key: e.target.value }))}
-                      placeholder="pk_test_..."
-                      className="bg-slate-800 border-slate-600 text-white placeholder:text-slate-500"
-                      data-testid="input-stripe-test-publishable-key"
-                    />
-                  </div>
-                </div>
-              </div>
-
-              <div className="rounded-lg bg-slate-900/50 p-4 border border-slate-700">
-                <h4 className="text-sm font-medium text-white mb-2 flex items-center gap-2">
-                  <CreditCard className="h-4 w-4 text-slate-400" />
-                  Feature Payment Modes
-                </h4>
-                <p className="text-xs text-slate-400 mb-4">
-                  Choose whether each feature uses your live or test Stripe keys. Test keys must be saved above for test mode to work.
-                </p>
-
-                <div className="space-y-3">
-                  {[
-                    { key: 'stripe_mode_forms', label: 'Forms' },
-                    { key: 'stripe_mode_events', label: 'Events' },
-                    { key: 'stripe_mode_membership', label: 'Membership' },
-                    { key: 'stripe_mode_jobs', label: 'Jobs' },
-                    { key: 'stripe_mode_fundraising', label: 'Fundraising' }
-                  ].map(({ key, label }) => {
-                    const isTest = stripeModes[key] === 'test';
-                    return (
-                      <div key={key} className="flex items-center justify-between py-2 px-3 rounded-md bg-slate-800/50 border border-slate-700/50">
-                        <span className="text-sm text-slate-300">{label}</span>
-                        <div className="flex items-center gap-3">
-                          <Badge
-                            variant="outline"
-                            className={isTest
-                              ? "border-warning/50 text-warning bg-warning/10"
-                              : "border-green-500/50 text-green-400 bg-green-500/10"
-                            }
-                          >
-                            {isTest ? 'Test' : 'Live'}
-                          </Badge>
-                          <Switch
-                            checked={isTest}
-                            onCheckedChange={(checked) =>
-                              setStripeModes(prev => ({ ...prev, [key]: checked ? 'test' : 'live' }))
-                            }
-                            data-testid={`switch-${key}`}
-                          />
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
-
-                {(stripeModes.stripe_mode_forms === 'test' || stripeModes.stripe_mode_events === 'test' || stripeModes.stripe_mode_membership === 'test' || stripeModes.stripe_mode_jobs === 'test' || stripeModes.stripe_mode_fundraising === 'test') &&
-                  (!stripeForm.test_secret_key || !stripeForm.test_publishable_key) && (
-                  <div className="mt-3 rounded-md bg-warning/10 p-3 border border-warning/30">
-                    <div className="flex items-start gap-2">
-                      <AlertTriangle className="h-4 w-4 text-warning mt-0.5 shrink-0" />
-                      <p className="text-xs text-warning">
-                        One or more features are set to test mode but complete test keys haven't been entered. Card payment for those features will remain unavailable until both test keys are saved.
+              {zoomTestResult && (
+                <div className={`rounded-lg p-4 border ${
+                  zoomTestResult.success 
+                    ? 'bg-green-500/10 border-green-500/30' 
+                    : 'bg-red-500/10 border-red-500/30'
+                }`}>
+                  <div className="flex items-center gap-2">
+                    {zoomTestResult.success ? (
+                      <CheckCircle2 className="h-5 w-5 text-green-700" />
+                    ) : (
+                      <AlertTriangle className="h-5 w-5 text-red-700" />
+                    )}
+                    <div>
+                      <p className={`text-sm font-medium ${
+                        zoomTestResult.success ? 'text-green-700' : 'text-red-700'
+                      }`}>
+                        {zoomTestResult.success ? 'Connection Successful' : 'Connection Failed'}
                       </p>
+                      {zoomTestResult.success && zoomTestResult.account_email && (
+                        <p className="text-xs text-muted-foreground">
+                          Connected as: {zoomTestResult.account_email} ({zoomTestResult.account_type})
+                        </p>
+                      )}
+                      {!zoomTestResult.success && zoomTestResult.error && (
+                        <p className="text-xs text-muted-foreground">
+                          {zoomTestResult.error}
+                        </p>
+                      )}
                     </div>
                   </div>
-                )}
-              </div>
-
-              <StripeMembershipWebhookSettings
-                settings={stripeMembershipWebhook}
-                stripeEnabled={stripeEnabled}
-                onSaved={fetchIntegrations}
-              />
+                  {zoomTestResult.success && zoomTestResult.webinars_plus && (
+                    <div
+                      className={`mt-3 pt-3 border-t ${
+                        zoomTestResult.webinars_plus.supported
+                          ? 'border-green-500/20'
+                          : 'border-amber-500/30'
+                      }`}
+                      data-testid="zoom-webinars-plus-status"
+                    >
+                      <p className={`text-xs font-medium ${
+                        zoomTestResult.webinars_plus.supported ? 'text-green-700' : 'text-amber-800'
+                      }`}>
+                        {zoomTestResult.webinars_plus.supported
+                          ? `Zoom Webinars Plus: Ready (${zoomTestResult.webinars_plus.hubs_count} active hub${zoomTestResult.webinars_plus.hubs_count === 1 ? '' : 's'})`
+                          : 'Zoom Webinars Plus: Additional scopes required'}
+                      </p>
+                      <p className="text-xs text-muted-foreground mt-0.5">
+                        {zoomTestResult.webinars_plus.message}
+                      </p>
+                      {!zoomTestResult.webinars_plus.supported && zoomTestResult.webinars_plus.missing_scopes?.length > 0 && (
+                        <p className="text-[11px] text-amber-800 mt-1 font-mono break-all">
+                          Required scopes: {zoomTestResult.webinars_plus.missing_scopes.join(', ')}
+                        </p>
+                      )}
+                    </div>
+                  )}
+                </div>
+              )}
 
               <div className="flex items-center gap-3 pt-2">
                 <Button
-                  onClick={handleSaveStripe}
-                  disabled={stripeSaving}
-                  className="bg-primary hover:bg-primary/90"
-                  data-testid="button-save-stripe"
+                  onClick={handleSaveZoom}
+                  disabled={zoomSaving}
+                 
+                  data-testid="button-save-zoom"
                 >
-                  {stripeSaving ? (
+                  {zoomSaving ? (
                     <Loader2 className="h-4 w-4 mr-2 animate-spin" />
                   ) : (
                     <Save className="h-4 w-4 mr-2" />
                   )}
                   Save Credentials
                 </Button>
+                
                 <Button
                   variant="outline"
-                  onClick={handleTestStripe}
-                  disabled={!stripeForm.publishable_key || stripeTestLoading}
-                  className="border-purple-500/50 text-purple-400"
-                  data-testid="button-test-stripe"
+                  onClick={handleTestZoom}
+                  disabled={zoomTesting || !hasZoomCredentials}
+                 
+                  data-testid="button-test-zoom"
                 >
-                  {stripeTestLoading ? (
+                  {zoomTesting ? (
                     <Loader2 className="h-4 w-4 mr-2 animate-spin" />
                   ) : (
-                    <TestTube2 className="h-4 w-4 mr-2" />
+                    <RefreshCw className="h-4 w-4 mr-2" />
                   )}
                   Test Connection
                 </Button>
               </div>
-
-              {hasStripeCredentials && stripeEnabled && (
-                <div className="rounded-lg bg-green-500/10 p-4 border border-green-500/30">
-                  <div className="flex items-center gap-2">
-                    <CheckCircle2 className="h-5 w-5 text-green-400" />
-                    <div>
-                      <p className="text-sm font-medium text-green-400">Stripe Configured</p>
-                      <p className="text-xs text-slate-400">
-                        Your Stripe credentials are saved and enabled. Payments are ready to accept.
-                      </p>
-                    </div>
-                  </div>
-                </div>
-              )}
-
-              {hasStripeCredentials && !stripeEnabled && (
-                <div className="rounded-lg bg-warning/10 p-4 border border-warning/30">
-                  <div className="flex items-center gap-2">
-                    <AlertTriangle className="h-5 w-5 text-warning" />
-                    <div>
-                      <p className="text-sm font-medium text-warning">Stripe Disabled</p>
-                      <p className="text-xs text-slate-400">
-                        Your credentials are saved but the integration is disabled. Toggle the switch to enable payments.
-                      </p>
-                    </div>
-                  </div>
-                </div>
-              )}
             </CardContent>
           </Card>
 
-          <Card className="bg-slate-800/50 border-slate-700">
+          <Card className="bg-muted/40 opacity-60">
             <CardHeader>
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-3">
-                  <div className="w-10 h-10 rounded-lg bg-cyan-500/10 flex items-center justify-center">
-                    <Building2 className="h-5 w-5 text-cyan-400" />
-                  </div>
-                  <div>
-                    <CardTitle className="text-white">GoCardless</CardTitle>
-                    <CardDescription className="text-slate-400">
-                      Collect Direct Debit payments for memberships
-                    </CardDescription>
-                  </div>
+              <div className="flex items-center gap-3">
+                <div className="w-10 h-10 rounded-lg bg-muted/40 flex items-center justify-center">
+                  <Video className="h-5 w-5 text-muted-foreground" />
                 </div>
-                <div className="flex items-center gap-3">
-                  {hasGcCredentials && (
-                    <Badge
-                      variant={gcEnabled ? "default" : "secondary"}
-                      className={gcEnabled ? "bg-green-500/20 text-green-400 border-green-500/30" : ""}
-                    >
-                      {gcEnabled ? 'Enabled' : 'Disabled'}
-                    </Badge>
-                  )}
-                  <Switch
-                    checked={gcEnabled}
-                    onCheckedChange={handleToggleGocardless}
-                    disabled={!hasGcCredentials}
-                    data-testid="switch-gocardless-enabled"
-                  />
+                <div>
+                  <CardTitle className="text-muted-foreground">Google Meet</CardTitle>
+                  <CardDescription className="text-muted-foreground">
+                    Uses member's connected Google Calendar
+                  </CardDescription>
                 </div>
               </div>
             </CardHeader>
-            <CardContent className="space-y-6">
-              <div className="rounded-lg bg-slate-900/50 p-4 border border-slate-700">
-                <h4 className="text-sm font-medium text-white mb-2 flex items-center gap-2">
-                  <Plug className="h-4 w-4 text-slate-400" />
-                  API Credentials
-                </h4>
-                <p className="text-xs text-slate-400 mb-4">
-                  Create an access token in the{" "}
-                  <a
-                    href="https://manage.gocardless.com/developers"
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="text-cyan-400 hover:underline inline-flex items-center gap-1"
-                  >
-                    GoCardless Dashboard
-                    <ExternalLink className="h-3 w-3" />
-                  </a>
-                  {" "}(or the sandbox dashboard for testing)
-                </p>
-
-                <div className="space-y-4">
-                  <div className="space-y-2">
-                    <Label className="text-slate-300">Environment</Label>
-                    <Select
-                      value={gcForm.environment}
-                      onValueChange={(value) => setGcForm(prev => ({ ...prev, environment: value }))}
-                    >
-                      <SelectTrigger className="bg-slate-800 border-slate-600 text-white" data-testid="select-gocardless-environment">
-                        <SelectValue placeholder="Select environment" />
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="sandbox">Sandbox (testing)</SelectItem>
-                        <SelectItem value="live">Live</SelectItem>
-                      </SelectContent>
-                    </Select>
-                    <p className="text-xs text-slate-500">
-                      Must match your access token — sandbox tokens start with sandbox_, live tokens with live_
-                    </p>
-                  </div>
-
-                  <div className="space-y-2">
-                    <Label htmlFor="gocardless_access_token" className="text-slate-300">Access Token</Label>
-                    <Input
-                      id="gocardless_access_token"
-                      type={showGcSecrets ? "text" : "password"}
-                      value={gcForm.access_token}
-                      onChange={(e) => setGcForm(prev => ({ ...prev, access_token: e.target.value }))}
-                      placeholder={gcForm.environment === 'live' ? 'live_...' : 'sandbox_...'}
-                      className="bg-slate-800 border-slate-600 text-white placeholder:text-slate-500"
-                      data-testid="input-gocardless-access-token"
-                    />
-                  </div>
-
-                  <div className="space-y-2">
-                    <Label htmlFor="gocardless_webhook_secret" className="text-slate-300">Webhook Secret</Label>
-                    <Input
-                      id="gocardless_webhook_secret"
-                      type={showGcSecrets ? "text" : "password"}
-                      value={gcForm.webhook_secret}
-                      onChange={(e) => setGcForm(prev => ({ ...prev, webhook_secret: e.target.value }))}
-                      placeholder="Webhook endpoint secret"
-                      className="bg-slate-800 border-slate-600 text-white placeholder:text-slate-500"
-                      data-testid="input-gocardless-webhook-secret"
-                    />
-                    <p className="text-xs text-slate-500">
-                      The secret you set when creating the webhook endpoint in GoCardless
-                    </p>
-                  </div>
-
-                  <div className="space-y-2">
-                    <Label htmlFor="gocardless_creditor_id" className="text-slate-300">Creditor ID (optional)</Label>
-                    <Input
-                      id="gocardless_creditor_id"
-                      type="text"
-                      value={gcForm.creditor_id}
-                      onChange={(e) => setGcForm(prev => ({ ...prev, creditor_id: e.target.value }))}
-                      placeholder="CR..."
-                      className="bg-slate-800 border-slate-600 text-white placeholder:text-slate-500"
-                      data-testid="input-gocardless-creditor-id"
-                    />
-                    <p className="text-xs text-slate-500">
-                      Only needed if your GoCardless account has multiple creditors
-                    </p>
-                  </div>
-
-                  <div className="flex items-center gap-2">
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      onClick={() => setShowGcSecrets(!showGcSecrets)}
-                      className="text-slate-400 hover:text-white"
-                      data-testid="button-toggle-gocardless-secrets"
-                    >
-                      {showGcSecrets ? (
-                        <><EyeOff className="h-4 w-4 mr-2" /> Hide values</>
-                      ) : (
-                        <><Eye className="h-4 w-4 mr-2" /> Show values</>
-                      )}
-                    </Button>
-                  </div>
-                </div>
-              </div>
-
-              {gcWebhookUrl && (
-                <div className="rounded-lg bg-slate-900/50 p-4 border border-slate-700">
-                  <h4 className="text-sm font-medium text-white mb-2 flex items-center gap-2">
-                    <Plug className="h-4 w-4 text-slate-400" />
-                    Webhook URL
-                  </h4>
-                  <p className="text-xs text-slate-400 mb-3">
-                    Register this URL as a webhook endpoint in your GoCardless dashboard, using the same webhook secret you save above.
-                  </p>
-                  <div className="flex items-center gap-2">
-                    <Input
-                      readOnly
-                      value={gcWebhookUrl}
-                      className="bg-slate-800 border-slate-600 text-slate-300 text-xs font-mono"
-                      data-testid="input-gocardless-webhook-url"
-                    />
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      onClick={handleCopyGcWebhookUrl}
-                      className="border-slate-600 text-slate-300 shrink-0"
-                      data-testid="button-copy-gocardless-webhook-url"
-                    >
-                      {gcWebhookUrlCopied ? (
-                        <><Check className="h-4 w-4 mr-2 text-green-400" /> Copied</>
-                      ) : (
-                        <><Copy className="h-4 w-4 mr-2" /> Copy</>
-                      )}
-                    </Button>
-                  </div>
-                </div>
-              )}
-
-              <div
-                className="rounded-lg bg-slate-900/50 p-4 border border-slate-700 space-y-4"
-                data-testid="gocardless-auto-retry-settings"
-              >
-                <div className="flex items-start justify-between gap-4">
-                  <div>
-                    <h4 className="text-sm font-medium text-white">Automatic collection retries</h4>
-                    <p className="text-xs text-slate-400 mt-1">
-                      Ask iConnect to retry a failed membership collection automatically.
-                    </p>
-                  </div>
-                  <Switch
-                    checked={gcAutoRetry.enabled}
-                    onCheckedChange={(enabled) => setGcAutoRetry(prev => ({ ...prev, enabled }))}
-                    data-testid="switch-gocardless-auto-retries"
-                  />
-                </div>
-                <div className="grid gap-4 sm:grid-cols-2">
-                  <div className="space-y-2">
-                    <Label htmlFor="gocardless_auto_retry_interval" className="text-slate-300">
-                      Days between attempts
-                    </Label>
-                    <Input
-                      id="gocardless_auto_retry_interval"
-                      type="number"
-                      min="1"
-                      max="30"
-                      step="1"
-                      value={gcAutoRetry.intervalDays}
-                      onChange={(event) => setGcAutoRetry(prev => ({ ...prev, intervalDays: Number(event.target.value) }))}
-                      disabled={!gcAutoRetry.enabled}
-                      className="bg-slate-800 border-slate-600 text-white"
-                      data-testid="input-gocardless-auto-retry-interval"
-                    />
-                  </div>
-                  <div className="space-y-2">
-                    <Label htmlFor="gocardless_auto_retry_max" className="text-slate-300">
-                      Maximum automatic retries
-                    </Label>
-                    <Input
-                      id="gocardless_auto_retry_max"
-                      type="number"
-                      min="0"
-                      max="10"
-                      step="1"
-                      value={gcAutoRetry.maxAttempts}
-                      onChange={(event) => setGcAutoRetry(prev => ({ ...prev, maxAttempts: Number(event.target.value) }))}
-                      disabled={!gcAutoRetry.enabled}
-                      className="bg-slate-800 border-slate-600 text-white"
-                      data-testid="input-gocardless-auto-retry-max"
-                    />
-                  </div>
-                </div>
-                <p className="text-xs text-slate-400">
-                  The maximum counts automatic retries after the original failed collection.
-                  Member and admin manual retries are not included. iConnect never requests a
-                  retry at or after the agreement&apos;s existing grace deadline.
-                </p>
-              </div>
-
-              {hasGcCredentials && (
-                <div className="rounded-lg bg-slate-900/50 p-4 border border-slate-700 space-y-3">
-                  <div className="flex flex-wrap items-center justify-between gap-3">
-                    <div>
-                      <h4 className="text-sm font-medium text-white">Existing mandates</h4>
-                      <p className="text-xs text-slate-400">
-                        Retrieve and stage mandates for email matching only. This does not change live billing.
-                      </p>
-                    </div>
-                    <Button
-                      variant="outline"
-                      onClick={() => setGcDiscoveryConfirmOpen(true)}
-                      disabled={!gcEnabled || !hasGcCredentials || gcDiscoveryLoading || gcDiscoveryBatch?.status === 'running'}
-                      className="border-cyan-500/50 text-cyan-300 hover:bg-cyan-500/10"
-                      data-testid="button-sync-gocardless-mandates"
-                    >
-                      {gcDiscoveryLoading || gcDiscoveryBatch?.status === 'running'
-                        ? <Loader2 className="h-4 w-4 mr-2 animate-spin" />
-                        : <RefreshCw className="h-4 w-4 mr-2" />}
-                      Sync existing mandates
-                    </Button>
-                  </div>
-                  {gcDiscoveryBatch && (
-                    <div
-                      className={`rounded-md border p-3 ${
-                        gcDiscoveryBatch.status === 'complete'
-                          ? 'border-green-500/30 bg-green-500/10'
-                          : 'border-amber-500/30 bg-amber-500/10'
-                      }`}
-                      data-testid="gocardless-discovery-summary"
-                    >
-                      <div className="flex items-center gap-2">
-                        {gcDiscoveryBatch.status === 'complete'
-                          ? <CheckCircle2 className="h-4 w-4 text-green-400" />
-                          : <AlertTriangle className="h-4 w-4 text-amber-400" />}
-                        <p className="text-sm font-medium text-white">
-                          {gcDiscoveryBatch.status === 'complete' ? 'Last sync complete'
-                            : gcDiscoveryBatch.status === 'running' ? 'Sync in progress'
-                            : gcDiscoveryBatch.status === 'partial' ? 'Last sync incomplete'
-                            : 'Last sync failed'}
-                        </p>
-                      </div>
-                      <p className="mt-2 text-xs text-slate-300">
-                        {gcDiscoveryBatch.status === 'complete' ? 'Completed: ' : ''}
-                        {gcDiscoveryBatch.total_count} retrieved · {gcDiscoveryBatch.matched_count} matched ·{' '}
-                        {gcDiscoveryBatch.unmatched_count} unmatched · {gcDiscoveryBatch.ambiguous_count} ambiguous ·{' '}
-                        {gcDiscoveryBatch.failed_count} failed
-                      </p>
-                      {gcDiscoveryBatch.error_message && (
-                        <p className="mt-2 text-xs text-amber-300" data-testid="gocardless-discovery-error">
-                          {gcDiscoveryBatch.error_message}
-                        </p>
-                      )}
-                    </div>
-                  )}
-                  {!gcEnabled && (
-                    <p className="text-xs text-amber-300">Enable this tenant-specific connection before syncing.</p>
-                  )}
-                </div>
-              )}
-
-              <GoCardlessAccountingBankSettings />
-
-              <div className="flex items-center gap-3 pt-2">
-                <Button
-                  onClick={handleSaveGocardless}
-                  disabled={gcSaving}
-                  className="bg-primary hover:bg-primary/90"
-                  data-testid="button-save-gocardless"
-                >
-                  {gcSaving ? (
-                    <Loader2 className="h-4 w-4 mr-2 animate-spin" />
-                  ) : (
-                    <Save className="h-4 w-4 mr-2" />
-                  )}
-                  Save GoCardless settings
-                </Button>
-                {hasGcCredentials && (
-                  <Button
-                    variant="outline"
-                    onClick={handleDeleteGocardless}
-                    disabled={gcDeleting}
-                    className="border-red-500/50 text-red-400 hover:bg-red-500/10"
-                    data-testid="button-delete-gocardless"
-                  >
-                    {gcDeleting ? (
-                      <Loader2 className="h-4 w-4 mr-2 animate-spin" />
-                    ) : (
-                      <Unplug className="h-4 w-4 mr-2" />
-                    )}
-                    Remove Connection
-                  </Button>
-                )}
-              </div>
-
-              {hasGcCredentials && gcEnabled && (
-                <div className="rounded-lg bg-green-500/10 p-4 border border-green-500/30">
-                  <div className="flex items-center gap-2">
-                    <CheckCircle2 className="h-5 w-5 text-green-400" />
-                    <div>
-                      <p className="text-sm font-medium text-green-400">GoCardless Configured</p>
-                      <p className="text-xs text-slate-400">
-                        Your GoCardless credentials are saved and enabled. Direct Debit collections use this account.
-                      </p>
-                    </div>
-                  </div>
-                </div>
-              )}
-
-              {hasGcCredentials && !gcEnabled && (
-                <div className="rounded-lg bg-warning/10 p-4 border border-warning/30">
-                  <div className="flex items-center gap-2">
-                    <AlertTriangle className="h-5 w-5 text-warning" />
-                    <div>
-                      <p className="text-sm font-medium text-warning">GoCardless Disabled</p>
-                      <p className="text-xs text-slate-400">
-                        Your credentials are saved but the integration is disabled. Direct Debit falls back to the platform-level credentials (if configured).
-                      </p>
-                    </div>
-                  </div>
-                </div>
-              )}
+            <CardContent>
+              <p className="text-sm text-muted-foreground">
+                Google Meet integration is configured per-member through their connected Google Calendar. 
+                No additional setup required here.
+              </p>
             </CardContent>
           </Card>
-
-          <Dialog open={gcDiscoveryConfirmOpen} onOpenChange={setGcDiscoveryConfirmOpen}>
-            <DialogContent className="bg-slate-900 border-slate-700 text-white">
-              <DialogHeader>
-                <DialogTitle>Sync existing GoCardless mandates?</DialogTitle>
-                <DialogDescription className="text-slate-400">
-                  This retrieves all mandates from this tenant’s connected account and stages email-based matches.
-                  It will not create plans, subscriptions, billing agreements, or membership records.
-                </DialogDescription>
-              </DialogHeader>
-              <div className="flex justify-end gap-3">
-                <Button variant="outline" onClick={() => setGcDiscoveryConfirmOpen(false)}>Cancel</Button>
-                <Button onClick={handleGcDiscovery} data-testid="button-confirm-sync-gocardless-mandates">
-                  Start sync
-                </Button>
-              </div>
-            </DialogContent>
-          </Dialog>
-
-          <Card className="bg-slate-800/50 border-slate-700">
+        </TabsContent>
+        <TabsContent value="email" forceMount className="mt-0 space-y-6 data-[state=inactive]:hidden">
+          <Card className="bg-muted/40">
             <CardHeader>
               <div className="flex items-center gap-3">
                 <div className="w-10 h-10 rounded-lg bg-blue-500/20 flex items-center justify-center">
-                  <Mail className="h-5 w-5 text-blue-400" />
+                  <Mail className="h-5 w-5 text-blue-700" />
                 </div>
                 <div>
-                  <CardTitle className="text-white">Outlook Email Sync</CardTitle>
-                  <CardDescription className="text-slate-400">
+                  <CardTitle>Outlook Email Sync</CardTitle>
+                  <CardDescription className="text-muted-foreground">
                     Automatically sync emails from connected Outlook accounts
                   </CardDescription>
                 </div>
@@ -3635,28 +3237,28 @@ export default function AdminIntegrations() {
             </CardHeader>
             <CardContent>
               <div className="space-y-4">
-                <p className="text-sm text-slate-400">
+                <p className="text-sm text-muted-foreground">
                   Connected Outlook accounts will have their emails synced automatically in the background.
                   Choose how often the sync should run for your tenant.
                 </p>
 
                 {outlookSyncLoaded && (
                   <div className="flex items-center gap-2">
-                    <Badge variant="outline" className="border-blue-500/30 text-blue-400" data-testid="badge-outlook-connected-count">
+                    <Badge variant="outline" className="border-blue-500/30 text-blue-700" data-testid="badge-outlook-connected-count">
                       {outlookConnectedAccounts} connected {outlookConnectedAccounts === 1 ? 'account' : 'accounts'}
                     </Badge>
                   </div>
                 )}
 
                 <div className="space-y-2">
-                  <Label className="text-slate-300">Sync Frequency</Label>
+                  <Label>Sync Frequency</Label>
                   <div className="flex items-center gap-3 flex-wrap">
                     <Select
                       value={String(outlookSyncFrequency)}
                       onValueChange={(val) => setOutlookSyncFrequency(Number(val))}
                       data-testid="select-outlook-sync-frequency"
                     >
-                      <SelectTrigger className="w-[200px] bg-slate-900/50 border-slate-600 text-white" data-testid="select-trigger-outlook-sync-frequency">
+                      <SelectTrigger className="w-[200px]" data-testid="select-trigger-outlook-sync-frequency">
                         <SelectValue placeholder="Select frequency" />
                       </SelectTrigger>
                       <SelectContent>
@@ -3673,7 +3275,7 @@ export default function AdminIntegrations() {
                       variant="outline"
                       onClick={handleSaveOutlookSync}
                       disabled={outlookSyncSaving}
-                      className="border-blue-500/50 text-blue-400"
+                      className="border-blue-500/50 text-blue-700"
                       data-testid="button-save-outlook-sync"
                     >
                       {outlookSyncSaving ? (
@@ -3684,7 +3286,7 @@ export default function AdminIntegrations() {
                       Save
                     </Button>
                   </div>
-                  <p className="text-xs text-slate-500">
+                  <p className="text-xs text-muted-foreground">
                     The background sync checks every 5 minutes and processes accounts that are due based on this frequency.
                   </p>
                 </div>
@@ -3692,60 +3294,336 @@ export default function AdminIntegrations() {
             </CardContent>
           </Card>
 
-          <Card className="bg-slate-800/50 border-slate-700">
+          {/* Zoho is being retired: only workspaces that already have it see it. */}
+          {hasZohoCredentials && (
+          <Card className="bg-muted/40">
+            <CardHeader>
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-3">
+                  <div className="w-10 h-10 rounded-lg bg-warning/10 flex items-center justify-center">
+                    <Mail className="h-5 w-5 text-warning" />
+                  </div>
+                  <div>
+                    <CardTitle>Zoho</CardTitle>
+                    <CardDescription className="text-muted-foreground">
+                      Sync member communication preferences and connect to Zoho CRM for Due Diligence workflows
+                    </CardDescription>
+                  </div>
+                </div>
+                <div className="flex items-center gap-3">
+                  {hasZohoCredentials && (
+                    <Badge 
+                      variant={zohoEnabled ? "default" : "secondary"}
+                      className={zohoEnabled ? "bg-green-500/20 text-green-700 border-green-500/30" : ""}
+                    >
+                      {zohoEnabled ? 'Enabled' : 'Disabled'}
+                    </Badge>
+                  )}
+                  <Switch
+                    checked={zohoEnabled}
+                    onCheckedChange={handleToggleZoho}
+                    disabled={!hasZohoCredentials}
+                    data-testid="switch-zoho-enabled"
+                  />
+                </div>
+              </div>
+            </CardHeader>
+            <CardContent className="space-y-6">
+              <div className="rounded-lg bg-muted/40 p-4 border">
+                <h4 className="text-sm font-medium mb-2 flex items-center gap-2">
+                  <Plug className="h-4 w-4 text-muted-foreground" />
+                  OAuth2 Credentials
+                </h4>
+                <p className="text-xs text-muted-foreground mb-4">
+                  Create a Server-based Application in the{" "}
+                  <a 
+                    href="https://api-console.zoho.com/" 
+                    target="_blank" 
+                    rel="noopener noreferrer"
+                    className="text-warning hover:underline inline-flex items-center gap-1"
+                  >
+                    Zoho API Console
+                    <ExternalLink className="h-3 w-3" />
+                  </a>
+                </p>
+
+                <div className="space-y-4">
+                  <div className="space-y-2">
+                    <Label htmlFor="zoho_region">Region / Data Center</Label>
+                    <Select
+                      value={zohoForm.region}
+                      onValueChange={(value) => setZohoForm(prev => ({ ...prev, region: value }))}
+                    >
+                      <SelectTrigger data-testid="select-zoho-region">
+                        <SelectValue placeholder="Select your Zoho data center" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {ZOHO_REGIONS.map(region => (
+                          <SelectItem key={region.value} value={region.value}>
+                            {region.label}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                    <p className="text-xs text-muted-foreground">
+                      Select the region where your Zoho account is hosted
+                    </p>
+                  </div>
+
+                  <div className="space-y-2">
+                    <Label htmlFor="zoho_client_id">Client ID</Label>
+                    <Input
+                      id="zoho_client_id"
+                      type={showZohoSecrets ? "text" : "password"}
+                      value={zohoForm.client_id}
+                      onChange={(e) => setZohoForm(prev => ({ ...prev, client_id: e.target.value }))}
+                      placeholder="Enter your Zoho Client ID"
+                     
+                      data-testid="input-zoho-client-id"
+                    />
+                  </div>
+
+                  <div className="space-y-2">
+                    <Label htmlFor="zoho_client_secret">Client Secret</Label>
+                    <Input
+                      id="zoho_client_secret"
+                      type={showZohoSecrets ? "text" : "password"}
+                      value={zohoForm.client_secret}
+                      onChange={(e) => setZohoForm(prev => ({ ...prev, client_secret: e.target.value }))}
+                      placeholder="Enter your Zoho Client Secret"
+                     
+                      data-testid="input-zoho-client-secret"
+                    />
+                  </div>
+
+                  <div className="flex items-center gap-2">
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      onClick={() => setShowZohoSecrets(!showZohoSecrets)}
+                      className="text-muted-foreground hover:text-foreground"
+                      data-testid="button-toggle-zoho-secrets"
+                    >
+                      {showZohoSecrets ? (
+                        <><EyeOff className="h-4 w-4 mr-2" /> Hide values</>
+                      ) : (
+                        <><Eye className="h-4 w-4 mr-2" /> Show values</>
+                      )}
+                    </Button>
+                  </div>
+                </div>
+              </div>
+
+              <div className="rounded-lg bg-muted/40 p-4 border">
+                <h4 className="text-sm font-medium mb-2">Redirect URI</h4>
+                <p className="text-xs text-muted-foreground mb-2">
+                  Add this redirect URI in your Zoho API Console:
+                </p>
+                <code className="text-xs bg-muted px-2 py-1 rounded text-warning block">
+                  {typeof window !== 'undefined' ? `${window.location.origin}/api/zoho-campaigns/oauth?action=callback` : '/api/zoho-campaigns/oauth?action=callback'}
+                </code>
+              </div>
+
+              <div className="flex items-center gap-3 pt-2">
+                <Button
+                  onClick={handleSaveZoho}
+                  disabled={zohoSaving}
+                 
+                  data-testid="button-save-zoho"
+                >
+                  {zohoSaving ? (
+                    <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                  ) : (
+                    <Save className="h-4 w-4 mr-2" />
+                  )}
+                  Save Credentials
+                </Button>
+                
+                {hasZohoCredentials && !zohoConnected && (
+                  <Button
+                    onClick={handleConnectZoho}
+                    disabled={zohoConnecting}
+                   
+                    data-testid="button-connect-zoho"
+                  >
+                    {zohoConnecting ? (
+                      <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                    ) : (
+                      <Plug className="h-4 w-4 mr-2" />
+                    )}
+                    Connect Zoho Account
+                  </Button>
+                )}
+              </div>
+
+              {hasZohoCredentials && zohoConnected && (
+                <div className="space-y-4">
+                  <div className="rounded-lg bg-green-500/10 p-4 border border-green-500/30">
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="flex items-center gap-2">
+                        <CheckCircle2 className="h-5 w-5 text-green-700" />
+                        <div>
+                          <p className="text-sm font-medium text-green-700">Connected to Zoho</p>
+                          <p className="text-xs text-muted-foreground">
+                            Go to Communications Management to map categories to Zoho lists and sync subscribers.
+                          </p>
+                        </div>
+                      </div>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        onClick={handleDisconnectZoho}
+                        disabled={zohoDisconnecting}
+                        className="border-red-500/30 text-red-700 hover:bg-red-500/10"
+                        data-testid="button-disconnect-zoho"
+                      >
+                        {zohoDisconnecting ? (
+                          <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                        ) : (
+                          <Unplug className="h-4 w-4 mr-2" />
+                        )}
+                        Disconnect
+                      </Button>
+                    </div>
+                  </div>
+
+                  {zohoWebhookUrl && (
+                    <div className="rounded-lg bg-muted/40 p-4 border">
+                      <Label className="text-sm font-medium">Webhook URL for Unsubscribe Events</Label>
+                      <p className="text-xs text-muted-foreground mt-1 mb-2">
+                        Configure this URL in Zoho Campaigns to receive unsubscribe notifications and keep member preferences in sync.
+                      </p>
+                      <div className="flex items-center gap-2">
+                        <Input
+                          value={zohoWebhookUrl}
+                          readOnly
+                          className="text-sm font-mono"
+                          data-testid="input-zoho-webhook-url"
+                        />
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="icon"
+                          data-testid="button-copy-webhook-url"
+                          onClick={() => {
+                            navigator.clipboard.writeText(zohoWebhookUrl);
+                            setWebhookUrlCopied(true);
+                            setTimeout(() => setWebhookUrlCopied(false), 2000);
+                            toast({
+                              title: "Copied!",
+                              description: "Webhook URL copied to clipboard"
+                            });
+                          }}
+                        >
+                          {webhookUrlCopied ? (
+                            <Check className="h-4 w-4 text-green-700" />
+                          ) : (
+                            <Copy className="h-4 w-4" />
+                          )}
+                        </Button>
+                      </div>
+                      <p className="text-xs text-warning mt-2">
+                        Keep this URL secret. It contains an authentication token.
+                      </p>
+                      <p className="text-xs text-muted-foreground mt-1">
+                        In Zoho Campaigns, go to Settings → Developer Space → Webhooks to add this URL for unsubscribe events.
+                      </p>
+                      <p className="text-xs text-muted-foreground mt-1">
+                        Note: Only "Do Not Mail" global unsubscribes will fully opt members out. List-specific unsubscribes require the list key in the webhook payload to update individual category preferences.
+                      </p>
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {hasZohoCredentials && !zohoConnected && (
+                <div className="rounded-lg bg-warning/10 p-4 border border-warning/30">
+                  <div className="flex items-center gap-2">
+                    <AlertTriangle className="h-5 w-5 text-warning" />
+                    <div>
+                      <p className="text-sm font-medium text-warning">Not Connected</p>
+                      <p className="text-xs text-muted-foreground">
+                        Click "Connect Zoho Account" to authorize access to your Zoho Campaigns account.
+                      </p>
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              <div className="rounded-lg bg-muted/40 p-4 border">
+                <h4 className="text-sm font-medium mb-1">Zoho CRM Sync</h4>
+                <p className="text-xs text-muted-foreground mb-3">
+                  Map iConnect member and organisation fields to Zoho CRM modules (Contacts, Leads, Accounts) and review sync history.
+                </p>
+                <a
+                  href="/admin/zoho-crm-sync"
+                  className="inline-flex items-center gap-2 text-sm text-warning hover:underline"
+                  data-testid="link-zoho-crm-sync"
+                >
+                  Configure Zoho CRM sync
+                  <ExternalLink className="h-3 w-3" />
+                </a>
+              </div>
+            </CardContent>
+          </Card>
+          )}
+        </TabsContent>
+        <TabsContent value="website" forceMount className="mt-0 space-y-6 data-[state=inactive]:hidden">
+          <Card className="bg-muted/40">
             <CardHeader>
               <div className="flex items-center justify-between gap-3 flex-wrap">
                 <div className="flex items-center gap-3">
                   <div className="w-10 h-10 rounded-lg bg-blue-500/20 flex items-center justify-center">
-                    <Plug className="h-5 w-5 text-blue-400" />
+                    <Plug className="h-5 w-5 text-blue-700" />
                   </div>
                   <div>
-                    <CardTitle className="text-white">WordPress</CardTitle>
-                    <CardDescription className="text-slate-400">
+                    <CardTitle>WordPress</CardTitle>
+                    <CardDescription className="text-muted-foreground">
                       Sync articles to your WordPress site
                     </CardDescription>
                   </div>
                 </div>
                 {wpWebhookUrl && (
-                  <Badge className="bg-green-500/20 text-green-400 border-green-500/30">
+                  <Badge className="bg-green-500/20 text-green-700 border-green-500/30">
                     <CheckCircle2 className="h-3 w-3 mr-1" /> Configured
                   </Badge>
                 )}
               </div>
             </CardHeader>
             <CardContent className="space-y-4">
-              <p className="text-sm text-slate-400">
+              <p className="text-sm text-muted-foreground">
                 When articles are created, updated, or deleted, iConnect will notify your WordPress site to sync immediately. Requires the iConnect Content Sync plugin.
               </p>
 
               <div className="space-y-3">
                 <div className="space-y-1.5">
-                  <Label className="text-slate-300">Webhook URL</Label>
+                  <Label>Webhook URL</Label>
                   <Input
                     value={wpWebhookUrl}
                     onChange={(e) => { setWpWebhookUrl(e.target.value); setWpTestResult(null); }}
                     placeholder="https://yoursite.com/wp-json/iconnect-sync/v1/webhook"
-                    className="bg-slate-700/50 border-slate-600 text-white placeholder:text-slate-500"
+                   
                     data-testid="input-wp-webhook-url"
                   />
                 </div>
 
                 <div className="space-y-1.5">
-                  <Label className="text-slate-300">API Key (optional)</Label>
+                  <Label>API Key (optional)</Label>
                   <div className="flex gap-2">
                     <Input
                       type={showWpApiKey ? 'text' : 'password'}
                       value={wpApiKey}
                       onChange={(e) => { setWpApiKey(e.target.value); setWpTestResult(null); }}
                       placeholder="Enter API key if configured in WordPress"
-                      className="bg-slate-700/50 border-slate-600 text-white placeholder:text-slate-500"
+                     
                       data-testid="input-wp-api-key"
                     />
                     <Button
                       variant="outline"
                       size="icon"
                       onClick={() => setShowWpApiKey(!showWpApiKey)}
-                      className="border-slate-600 text-slate-300 shrink-0"
+                      className="shrink-0"
                       data-testid="button-toggle-wp-api-key"
                     >
                       {showWpApiKey ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
@@ -3757,10 +3635,10 @@ export default function AdminIntegrations() {
               {wpTestResult && (
                 <div className={`flex items-center gap-2 p-3 rounded-lg border ${wpTestResult.success ? 'bg-green-500/10 border-green-500/30' : 'bg-red-500/10 border-red-500/30'}`}>
                   {wpTestResult.success 
-                    ? <CheckCircle2 className="h-4 w-4 text-green-400" />
-                    : <AlertTriangle className="h-4 w-4 text-red-400" />
+                    ? <CheckCircle2 className="h-4 w-4 text-green-700" />
+                    : <AlertTriangle className="h-4 w-4 text-red-700" />
                   }
-                  <span className={`text-sm ${wpTestResult.success ? 'text-green-400' : 'text-red-400'}`}>
+                  <span className={`text-sm ${wpTestResult.success ? 'text-green-700' : 'text-red-700'}`}>
                     {wpTestResult.success
                       ? `Connection successful (HTTP ${wpTestResult.status})`
                       : `Connection failed: ${wpTestResult.statusText || 'Unknown error'}${wpTestResult.status ? ` (HTTP ${wpTestResult.status})` : ''}`
@@ -3773,7 +3651,7 @@ export default function AdminIntegrations() {
                 <Button
                   onClick={handleSaveWpSync}
                   disabled={wpSaving}
-                  className="bg-blue-600 hover:bg-blue-700"
+                 
                   data-testid="button-save-wp-sync"
                 >
                   {wpSaving ? <Loader2 className="h-4 w-4 animate-spin mr-2" /> : <Save className="h-4 w-4 mr-2" />}
@@ -3783,7 +3661,7 @@ export default function AdminIntegrations() {
                   variant="outline"
                   onClick={handleTestWpWebhook}
                   disabled={wpTesting || !wpWebhookUrl.trim()}
-                  className="border-slate-600 text-slate-300"
+                 
                   data-testid="button-test-wp-webhook"
                 >
                   {wpTesting ? <Loader2 className="h-4 w-4 animate-spin mr-2" /> : <TestTube2 className="h-4 w-4 mr-2" />}
@@ -3793,20 +3671,20 @@ export default function AdminIntegrations() {
             </CardContent>
           </Card>
 
-          <Card className="bg-slate-800/50 border-slate-700" data-testid="card-ga4-integration">
+          <Card className="bg-muted/40" data-testid="card-ga4-integration">
             <CardHeader>
               <div className="flex items-center gap-3">
                 <div className="w-10 h-10 rounded-lg bg-warning/20 flex items-center justify-center">
                   <BarChart3 className="h-5 w-5 text-warning" />
                 </div>
                 <div className="flex-1">
-                  <CardTitle className="text-white">Google Analytics (GA4)</CardTitle>
-                  <CardDescription className="text-slate-400">
+                  <CardTitle>Google Analytics (GA4)</CardTitle>
+                  <CardDescription className="text-muted-foreground">
                     Track visitor analytics on your member portal
                   </CardDescription>
                 </div>
                 {ga4Loaded && ga4SavedId && (
-                  <Badge className="bg-green-500/20 text-green-400 border-green-500/30">
+                  <Badge className="bg-green-500/20 text-green-700 border-green-500/30">
                     Active
                   </Badge>
                 )}
@@ -3814,22 +3692,22 @@ export default function AdminIntegrations() {
             </CardHeader>
             <CardContent className="space-y-4">
               <div className="space-y-1.5">
-                <Label className="text-slate-300">Measurement ID</Label>
+                <Label>Measurement ID</Label>
                 <Input
                   value={ga4MeasurementId}
                   onChange={(e) => setGa4MeasurementId(e.target.value)}
                   placeholder="G-XXXXXXXXXX"
-                  className="bg-slate-700/50 border-slate-600 text-white placeholder:text-slate-500"
+                 
                   data-testid="input-ga4-measurement-id"
                 />
-                <p className="text-xs text-slate-500">
+                <p className="text-xs text-muted-foreground">
                   Find this in your Google Analytics account under Admin &gt; Data Streams &gt; Web
                 </p>
               </div>
               <Button
                 onClick={handleSaveGa4}
                 disabled={ga4Saving}
-                className="bg-blue-600 hover:bg-blue-700"
+               
                 data-testid="button-save-ga4"
               >
                 {ga4Saving ? <Loader2 className="h-4 w-4 animate-spin mr-2" /> : <Save className="h-4 w-4 mr-2" />}
@@ -3837,30 +3715,146 @@ export default function AdminIntegrations() {
               </Button>
             </CardContent>
           </Card>
-
-          <Card className="bg-slate-800/50 border-slate-700 opacity-60">
+        </TabsContent>
+        <TabsContent value="data" forceMount className="mt-0 space-y-6 data-[state=inactive]:hidden">
+          <Card className="bg-muted/40">
             <CardHeader>
-              <div className="flex items-center gap-3">
-                <div className="w-10 h-10 rounded-lg bg-slate-700/50 flex items-center justify-center">
-                  <Video className="h-5 w-5 text-slate-500" />
+              <div className="flex items-center justify-between gap-4">
+                <div className="flex items-center gap-3">
+                  <div className="w-10 h-10 rounded-lg bg-violet-500/10 flex items-center justify-center">
+                    <Building2 className="h-5 w-5 text-violet-700" />
+                  </div>
+                  <div>
+                    <CardTitle>Ideal Postcodes</CardTitle>
+                    <CardDescription className="text-muted-foreground">
+                      UK postcode address lookup for forms
+                    </CardDescription>
+                  </div>
                 </div>
-                <div>
-                  <CardTitle className="text-slate-400">Google Meet</CardTitle>
-                  <CardDescription className="text-slate-500">
-                    Uses member's connected Google Calendar
-                  </CardDescription>
+                <div className="flex items-center gap-3">
+                  <Badge className={idealPostcodesPlatformConfigured
+                    ? (idealPostcodesEnabled ? "bg-green-500/20 text-green-700 border-green-500/30" : "")
+                    : "bg-amber-500/20 text-amber-800 border-amber-500/30"}
+                  >
+                    {!idealPostcodesPlatformConfigured ? 'Unavailable' : idealPostcodesEnabled ? 'Enabled' : 'Disabled'}
+                  </Badge>
+                  <Switch
+                    checked={idealPostcodesEnabled}
+                    onCheckedChange={handleToggleIdealPostcodes}
+                    disabled={!idealPostcodesPlatformConfigured || idealPostcodesSaving}
+                    data-testid="switch-ideal-postcodes-enabled"
+                  />
                 </div>
               </div>
             </CardHeader>
             <CardContent>
-              <p className="text-sm text-slate-500">
-                Google Meet integration is configured per-member through their connected Google Calendar. 
-                No additional setup required here.
-              </p>
+              {idealPostcodesPlatformConfigured ? (
+                <p className="text-sm text-muted-foreground">
+                  This platform-managed service does not require tenant credentials. Enable it to let form authors add an editable postcode address lookup field.
+                </p>
+              ) : (
+                <div className="flex items-start gap-2 rounded-lg border border-amber-500/30 bg-amber-500/10 p-3">
+                  <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-800" />
+                  <p className="text-sm text-amber-800">
+                    Address lookup is unavailable because the platform Ideal Postcodes key has not been configured.
+                  </p>
+                </div>
+              )}
             </CardContent>
           </Card>
-        </div>
-      </main>
+
+          <Card className="bg-muted/40">
+            <CardHeader>
+              <div className="flex items-center justify-between gap-4">
+                <div className="flex items-center gap-3">
+                  <div className="w-10 h-10 rounded-lg bg-green-500/10 flex items-center justify-center">
+                    <Building2 className="h-5 w-5 text-green-700" />
+                  </div>
+                  <div>
+                    <CardTitle>Adzuna Job Feed</CardTitle>
+                    <CardDescription className="text-muted-foreground">
+                      Import UK vacancies from Adzuna into this tenant's job board
+                    </CardDescription>
+                  </div>
+                </div>
+                <div className="flex items-center gap-3">
+                  {hasAdzunaCredentials && (
+                    <Badge className={adzunaEnabled ? "bg-green-500/20 text-green-700 border-green-500/30" : ""}>
+                      {adzunaEnabled ? 'Enabled' : 'Disabled'}
+                    </Badge>
+                  )}
+                  <Switch
+                    checked={adzunaEnabled}
+                    onCheckedChange={handleToggleAdzuna}
+                    data-testid="switch-adzuna-enabled"
+                  />
+                </div>
+              </div>
+            </CardHeader>
+            <CardContent className="space-y-6">
+              <div className="rounded-lg bg-muted/40 p-4 border">
+                <p className="text-xs text-muted-foreground mb-4">
+                  Create API credentials in the{" "}
+                  <a href="https://developer.adzuna.com/" target="_blank" rel="noopener noreferrer" className="text-blue-700 hover:underline inline-flex items-center gap-1">
+                    Adzuna developer portal <ExternalLink className="h-3 w-3" />
+                  </a>. Saved values are encrypted and shown only in masked form.
+                </p>
+                <div className="space-y-4">
+                  <div className="space-y-2">
+                    <Label htmlFor="adzuna_app_id">API ID</Label>
+                    <Input
+                      id="adzuna_app_id"
+                      type={showAdzunaSecrets ? "text" : "password"}
+                      value={adzunaForm.app_id}
+                      onChange={(e) => setAdzunaForm(prev => ({ ...prev, app_id: e.target.value }))}
+                      placeholder="Enter your Adzuna API ID"
+                     
+                      data-testid="input-adzuna-app-id"
+                    />
+                  </div>
+                  <div className="space-y-2">
+                    <Label htmlFor="adzuna_app_key">API Key</Label>
+                    <Input
+                      id="adzuna_app_key"
+                      type={showAdzunaSecrets ? "text" : "password"}
+                      value={adzunaForm.app_key}
+                      onChange={(e) => setAdzunaForm(prev => ({ ...prev, app_key: e.target.value }))}
+                      placeholder="Enter your Adzuna API key"
+                     
+                      data-testid="input-adzuna-app-key"
+                    />
+                  </div>
+                  <Button variant="ghost" size="sm" onClick={() => setShowAdzunaSecrets(v => !v)} className="text-muted-foreground hover:text-foreground">
+                    {showAdzunaSecrets ? <><EyeOff className="h-4 w-4 mr-2" /> Hide values</> : <><Eye className="h-4 w-4 mr-2" /> Show values</>}
+                  </Button>
+                </div>
+              </div>
+
+              {adzunaTestResult && (
+                <div className={`rounded-lg p-4 border ${adzunaTestResult.success ? 'bg-green-500/10 border-green-500/30' : 'bg-red-500/10 border-red-500/30'}`}>
+                  <div className="flex items-center gap-2">
+                    {adzunaTestResult.success ? <CheckCircle2 className="h-5 w-5 text-green-700" /> : <AlertTriangle className="h-5 w-5 text-red-700" />}
+                    <p className={adzunaTestResult.success ? 'text-sm text-green-700' : 'text-sm text-red-700'}>
+                      {adzunaTestResult.message || adzunaTestResult.error}
+                    </p>
+                  </div>
+                </div>
+              )}
+
+              <div className="flex flex-wrap items-center gap-3 pt-2">
+                <Button onClick={handleSaveAdzuna} disabled={adzunaSaving} data-testid="button-save-adzuna">
+                  {adzunaSaving ? <Loader2 className="h-4 w-4 mr-2 animate-spin" /> : <Save className="h-4 w-4 mr-2" />}
+                  Save Credentials
+                </Button>
+                <Button variant="outline" onClick={handleTestAdzuna} disabled={adzunaTesting || !hasAdzunaCredentials || !adzunaEnabled} data-testid="button-test-adzuna">
+                  {adzunaTesting ? <Loader2 className="h-4 w-4 mr-2 animate-spin" /> : <RefreshCw className="h-4 w-4 mr-2" />}
+                  Test Connection
+                </Button>
+              </div>
+            </CardContent>
+          </Card>
+        </TabsContent>
+      </Tabs>
 
       <Dialog open={stripeTestModalOpen} onOpenChange={(open) => {
         setStripeTestModalOpen(open);
@@ -3869,27 +3863,27 @@ export default function AdminIntegrations() {
           setStripeTestError(null);
         }
       }}>
-        <DialogContent className="bg-slate-800 border-slate-700 max-w-md" data-testid="dialog-stripe-test">
+        <DialogContent style={ICONNECT_BRAND} className="bg-muted max-w-md" data-testid="dialog-stripe-test">
           <DialogHeader>
-            <DialogTitle className="text-white flex items-center gap-2">
-              <CreditCard className="h-5 w-5 text-purple-400" />
+            <DialogTitle className="flex items-center gap-2">
+              <CreditCard className="h-5 w-5 text-purple-700" />
               Test Stripe Connection
             </DialogTitle>
-            <DialogDescription className="text-slate-400">
+            <DialogDescription className="text-muted-foreground">
               If the card input form appears below, your Stripe publishable key is valid and working.
             </DialogDescription>
           </DialogHeader>
           
           {stripeTestLoading && (
             <div className="flex items-center justify-center py-8">
-              <Loader2 className="h-8 w-8 animate-spin text-purple-400" />
+              <Loader2 className="h-8 w-8 animate-spin text-purple-700" />
             </div>
           )}
           
           {stripeTestError && (
             <div className="flex items-center gap-2 p-3 bg-red-500/10 border border-red-500/30 rounded-lg" data-testid="text-stripe-test-error">
-              <AlertTriangle className="h-5 w-5 text-red-400" />
-              <p className="text-sm text-red-400">{stripeTestError}</p>
+              <AlertTriangle className="h-5 w-5 text-red-700" />
+              <p className="text-sm text-red-700">{stripeTestError}</p>
             </div>
           )}
           
@@ -3903,7 +3897,7 @@ export default function AdminIntegrations() {
             <Button 
               variant="outline" 
               onClick={() => setStripeTestModalOpen(false)}
-              className="border-slate-600 text-slate-300"
+             
               data-testid="button-close-stripe-test"
             >
               Close
@@ -3911,6 +3905,6 @@ export default function AdminIntegrations() {
           </div>
         </DialogContent>
       </Dialog>
-    </div>
+    </AdminPageShell>
   );
 }
