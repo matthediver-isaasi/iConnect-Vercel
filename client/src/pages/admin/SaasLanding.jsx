@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
@@ -6,6 +6,15 @@ import { Building2, LogIn, UserPlus, Loader2 } from "lucide-react";
 
 export default function SaasLanding() {
   const navigate = useNavigate();
+  // The trial set under Billing and trials; null while billing is off.
+  const [trialDays, setTrialDays] = useState(null);
+
+  useEffect(() => {
+    fetch('/api/public/package-levels')
+      .then((response) => (response.ok ? response.json() : null))
+      .then((data) => setTrialDays(data?.billing?.trialDays || null))
+      .catch(() => {});
+  }, []);
 
   useEffect(() => {
     const checkExistingSession = async () => {
@@ -68,8 +77,8 @@ export default function SaasLanding() {
                 </div>
                 <div>
                   <CardTitle className="text-lg text-white">Create Workspace</CardTitle>
-                  <CardDescription className="text-slate-400">
-                    Start a 14-day free trial
+                  <CardDescription className="text-slate-400" data-testid="text-trial-offer">
+                    {trialDays ? `Start a ${trialDays}-day free trial` : "Set up your organisation"}
                   </CardDescription>
                 </div>
               </div>

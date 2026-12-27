@@ -32,8 +32,9 @@ const INTENT_OPTIONS = [
 const ALL_STEPS = ["Persona", "Priorities", "Integrations", "Branding", "Custom domain"];
 const STEP_NAMES = ["Your organisation", "Your priorities", "Connections", "Branding", "Custom domain"];
 
-// iConnect colours for this screen only (#5C0085), not the new organisation's.
-const BRAND = { "--primary": "282 100% 26%", "--primary-foreground": "0 0% 100%", "--ring": "282 100% 26%" };
+// iConnect colours for this screen only, not the new organisation's. The logo
+// pink is #EA008B; this is a shade deeper so white text stays readable.
+const BRAND = { "--primary": "324 100% 41%", "--primary-foreground": "0 0% 100%", "--ring": "324 100% 41%" };
 
 export default function OnboardingWizard() {
   const navigate = useNavigate();
@@ -296,7 +297,7 @@ export default function OnboardingWizard() {
       <header className="border-b bg-background">
         <div className="mx-auto grid w-full max-w-7xl grid-cols-2 items-center gap-3 px-4 py-3 md:grid-cols-3">
           <div className="flex items-center gap-2">
-            <img src="/favicon-192.png" alt="" className="h-8 w-8 rounded-md" />
+            <img src="/iconnect-logo.png" alt="" className="h-8 w-8" />
             <span className="text-xl font-bold">iConnect</span>
           </div>
           <div className="order-last col-span-2 md:order-none md:col-span-1 md:text-center">
