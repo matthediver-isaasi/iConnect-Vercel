@@ -1,4 +1,5 @@
 import { supabase } from '../../_lib/database.js';
+import { RESERVED_SLUGS } from '../../../shared/reservedSlugs.js';
 
 export default async function handler(req, res) {
   if (req.method !== 'GET') {
@@ -20,8 +21,7 @@ export default async function handler(req, res) {
     return res.status(200).json({ available: false, reason: 'Invalid characters' });
   }
 
-  const reservedSlugs = ['www', 'api', 'app', 'admin', 'mail', 'ftp', 'cdn', 'static', 'assets', 'images', 'login', 'signup', 'register'];
-  if (reservedSlugs.includes(slug)) {
+  if (RESERVED_SLUGS.includes(slug)) {
     return res.status(200).json({ available: false, reason: 'Reserved' });
   }
 

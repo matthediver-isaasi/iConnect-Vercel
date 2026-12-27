@@ -1,13 +1,14 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { useSearchParams } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription, CardFooter } from "@/components/ui/card";
 import { Label } from "@/components/ui/label";
-import { Loader2, CheckCircle2, AlertCircle, Mail } from "lucide-react";
+import { Loader2, CheckCircle2, AlertCircle, ArrowRight, Eye, EyeOff, Mail } from "lucide-react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { ICONNECT_BRAND, ICONNECT_LOGO } from "@/lib/iconnectBrand";
-import LevelCards, { IntervalToggle } from "@/components/packages/LevelCards";
+import TrialPanel from "@/components/signup/TrialPanel";
+import PlanComparison from "@/components/signup/PlanComparison";
 
 // Self-serve signup is now a two-step email-verification flow:
 //   1. This page collects the org/admin details and POSTs to /api/public/signup-start
@@ -22,6 +23,39 @@ import LevelCards, { IntervalToggle } from "@/components/packages/LevelCards";
 const CAPTCHA_PROVIDER = import.meta.env.VITE_CAPTCHA_PROVIDER || null;
 const CAPTCHA_SITE_KEY = import.meta.env.VITE_CAPTCHA_SITE_KEY || null;
 
+// Suggested from the organisation name; accents are dropped rather than the whole letter.
+const toSlug = (name) =>
+  name.normalize("NFKD").replace(/[\u0300-\u036f]/g, "").toLowerCase()
+    .replace(/[^a-z0-9\s-]/g, "").trim().replace(/[\s-]+/g, "-").substring(0, 50).replace(/-+$/, "");
+
+const FIELD_ERRORS = {
+  tenantName: (v) => (v.trim() ? "" : "Enter your organisation name."),
+  slug: (v) => (v.length >= 3 ? "" : "Use at least 3 letters, numbers or hyphens."),
+  adminFirstName: (v) => (v.trim() ? "" : "Enter your first name."),
+  adminLastName: (v) => (v.trim() ? "" : "Enter your last name."),
+  adminEmail: (v) => (/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v.trim()) ? "" : "Enter a valid email address."),
+  password: (v) => (v.length >= 8 ? "" : "Use at least 8 characters."),
+};
+
+const scrollTo = (element) => {
+  if (!element) return;
+  const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  element.scrollIntoView({ behavior: still ? "auto" : "smooth", block: "start" });
+  element.focus({ preventScroll: true });
+};
+
+function Field({ id, label, error, hint, children }) {
+  return (
+    <div className="space-y-1.5">
+      <Label htmlFor={id}>{label}</Label>
+      {children}
+      {error
+        ? <p id={`${id}-note`} className="text-xs text-destructive" data-testid={`error-${id}`}>{error}</p>
+        : hint && <div id={`${id}-note`} className="text-xs text-muted-foreground" aria-live="polite">{hint}</div>}
+    </div>
+  );
+}
+
 export default function TenantSignup() {
   const [searchParams] = useSearchParams();
   const [formData, setFormData] = useState({
@@ -31,25 +65,30 @@ export default function TenantSignup() {
     adminFirstName: "",
     adminLastName: "",
     password: "",
-    confirmPassword: "",
   });
   const [captchaToken, setCaptchaToken] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [submitted, setSubmitted] = useState(false);
-  const [slugAvailable, setSlugAvailable] = useState(null);
-  const [checkingSlug, setCheckingSlug] = useState(false);
-  const [levels, setLevels] = useState([]);
-  const [billing, setBilling] = useState(null);
+  const [touched, setTouched] = useState({});
+  const [showPassword, setShowPassword] = useState(false);
+  const [slugEdited, setSlugEdited] = useState(false);
+  // The last answer, kept with the address it was about so a stale one is never shown.
+  const [slugCheck, setSlugCheck] = useState({ slug: "", available: null });
+  const [plans, setPlans] = useState({ loaded: false, levels: [], billing: null });
   const [interval, setInterval] = useState("month");
-  const [level, setLevel] = useState(searchParams.get("level") || "");
+  const [comparing, setComparing] = useState(false);
+  const formHeading = useRef(null);
+  const comparisonHeading = useRef(null);
+  // Carried over from a "choose this level" link; never asked for here.
+  const level = searchParams.get("level") || "";
 
-  // Signup still works if the levels cannot be loaded.
+  // Signup still works if the plans cannot be loaded.
   useEffect(() => {
     fetch("/api/public/package-levels")
       .then((r) => (r.ok ? r.json() : null))
-      .then((json) => { setLevels(json?.levels || []); setBilling(json?.billing || null); })
-      .catch(() => {});
+      .catch(() => null)
+      .then((json) => setPlans({ loaded: true, levels: json?.levels || [], billing: json?.billing || null }));
   }, []);
 
   useEffect(() => {
@@ -57,44 +96,64 @@ export default function TenantSignup() {
     if (oauthError) setError("Sign-up failed. Please try again.");
   }, [searchParams]);
 
-  const generateSlug = (name) =>
-    name.toLowerCase().replace(/[^a-z0-9\s-]/g, "").replace(/\s+/g, "-").replace(/-+/g, "-").substring(0, 50);
+  useEffect(() => {
+    const slug = formData.slug;
+    if (slug.length < 3) return undefined;
+    let current = true;
+    const timer = setTimeout(async () => {
+      try {
+        const r = await fetch(`/api/functions/check-tenant-slug?slug=${encodeURIComponent(slug)}`);
+        const json = r.ok ? await r.json() : null;
+        if (current) setSlugCheck({ slug, available: json ? json.available : null, failed: !json });
+      } catch {
+        if (current) setSlugCheck({ slug, available: null, failed: true });
+      }
+    }, 400);
+    return () => { current = false; clearTimeout(timer); };
+  }, [formData.slug]);
 
-  const handleNameChange = (e) => {
-    const name = e.target.value;
-    setFormData(prev => ({ ...prev, tenantName: name, slug: generateSlug(name) }));
-    setSlugAvailable(null);
+  // Scroll once the comparison is on the page.
+  useEffect(() => {
+    if (comparing) scrollTo(comparisonHeading.current);
+  }, [comparing]);
+
+  const hideComparison = () => {
+    setComparing(false);
+    scrollTo(formHeading.current);
   };
 
-  const handleSlugChange = (e) => {
-    const slug = e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, "");
-    setFormData(prev => ({ ...prev, slug }));
-    setSlugAvailable(null);
-  };
+  const checked = slugCheck.slug === formData.slug ? slugCheck : null;
+  const taken = checked?.available === false;
+  const errorFor = (name) => (touched[name] ? FIELD_ERRORS[name](formData[name]) : "");
 
-  const checkSlug = async () => {
-    if (!formData.slug || formData.slug.length < 3) return;
-    setCheckingSlug(true);
-    try {
-      const r = await fetch(`/api/functions/check-tenant-slug?slug=${formData.slug}`);
-      const j = await r.json();
-      setSlugAvailable(j.available);
-    } finally {
-      setCheckingSlug(false);
-    }
-  };
+  const set = (name, value) => setFormData((prev) => ({
+    ...prev,
+    [name]: value,
+    ...(name === "tenantName" && !slugEdited ? { slug: toSlug(value) } : {}),
+  }));
+
+  const inputProps = (name, id) => ({
+    id,
+    value: formData[name],
+    onChange: (e) => set(name, e.target.value),
+    onBlur: () => { if (formData[name]) setTouched((prev) => ({ ...prev, [name]: true })); },
+    "aria-invalid": Boolean(errorFor(name)),
+    "aria-describedby": `${id}-note`,
+  });
 
   const handleSubmit = async (e) => {
     e.preventDefault();
     setError("");
-    if (formData.password.length < 8) { setError("Password must be at least 8 characters."); return; }
-    if (formData.password !== formData.confirmPassword) { setError("Passwords do not match."); return; }
-    if (formData.slug.length < 3) { setError("Subdomain must be at least 3 characters."); return; }
+    const invalid = Object.keys(FIELD_ERRORS).filter((name) => FIELD_ERRORS[name](formData[name]));
+    if (invalid.length || taken) {
+      setTouched(Object.fromEntries(Object.keys(FIELD_ERRORS).map((name) => [name, true])));
+      const first = invalid[0] || "slug";
+      document.querySelector(`[data-field="${first}"]`)?.focus();
+      return;
+    }
     if (CAPTCHA_PROVIDER && CAPTCHA_SITE_KEY && !captchaToken) {
       setError("Please complete the captcha."); return;
     }
-
-    if (!billing && levels.length && !levels.some((item) => item.code === level)) { setError("Please choose a level."); return; }
 
     setLoading(true);
     try {
@@ -102,11 +161,11 @@ export default function TenantSignup() {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          tenantName: formData.tenantName,
+          tenantName: formData.tenantName.trim(),
           slug: formData.slug,
           adminEmail: formData.adminEmail.toLowerCase().trim(),
-          adminFirstName: formData.adminFirstName,
-          adminLastName: formData.adminLastName,
+          adminFirstName: formData.adminFirstName.trim(),
+          adminLastName: formData.adminLastName.trim(),
           password: formData.password,
           captchaToken: captchaToken || undefined,
           level: level || undefined,
@@ -145,110 +204,102 @@ export default function TenantSignup() {
     );
   }
 
+  const { loaded, levels, billing } = plans;
+  const slugHint = formData.slug.length >= 3 && !checked ? "Checking\u2026"
+    : checked?.available ? <span className="flex items-center gap-1 text-green-700"><CheckCircle2 className="h-3 w-3" /> Available</span>
+      : checked?.failed ? "We couldn\u2019t check this address. We\u2019ll check it when you submit."
+        : "Suggested automatically from your organisation name. You can edit it.";
+
   return (
-    <div className="min-h-screen flex items-center justify-center bg-background p-4" style={ICONNECT_BRAND}>
-      <Card className={`w-full ${levels.length ? "max-w-4xl" : "max-w-md"}`}>
-        <CardHeader className="text-center">
-          <img src={ICONNECT_LOGO} alt="iConnect" className="mx-auto h-14 w-14" />
-          <CardTitle>Create your workspace</CardTitle>
-          <CardDescription>
-            {billing
-              ? `${billing.trialDays} days of ${billing.trialPlanName} free. No card needed.`
-              : "Choose a level, then verify your email and we'll set it up."}
-          </CardDescription>
-        </CardHeader>
-        <form onSubmit={handleSubmit}>
-          <CardContent className="space-y-4">
+    <div className="min-h-screen bg-muted/40 text-foreground" style={ICONNECT_BRAND}>
+      <header className="border-b bg-background">
+        <div className="mx-auto flex w-full max-w-6xl items-center justify-between gap-3 px-4 py-3">
+          <div className="flex items-center gap-2">
+            <img src={ICONNECT_LOGO} alt="" className="h-8 w-8" />
+            <span className="text-xl font-bold">iConnect</span>
+          </div>
+          <p className="text-sm text-muted-foreground">
+            <span className="hidden sm:inline">Already have an account? </span>
+            <a href="/Login" className="font-semibold text-primary hover:underline" data-testid="link-login">Log in</a>
+          </p>
+        </div>
+      </header>
+
+      <main className="mx-auto w-full max-w-6xl px-4 py-6 pb-12">
+        <div className="flex flex-wrap items-end justify-between gap-3">
+          <div>
+            <h1 className="text-3xl font-bold tracking-tight md:text-4xl">
+              {billing ? `Start your ${billing.trialDays}-day free trial.` : "Get started with iConnect."}
+            </h1>
+            <p className="mt-2 text-muted-foreground">Discover how iConnect can bring your organisation and its members together.</p>
+          </div>
+          {billing && (
+            <p className="flex items-center gap-2 text-sm font-semibold text-primary">
+              <CheckCircle2 className="h-4 w-4" /> No payment details required
+            </p>
+          )}
+        </div>
+
+        <div className="mt-6 grid gap-4 lg:grid-cols-2 lg:items-start">
+          <form onSubmit={handleSubmit} noValidate className="space-y-4 rounded-xl border bg-card p-5 sm:p-6">
+            <h2 ref={formHeading} tabIndex={-1} className="scroll-mt-6 text-xl font-bold outline-none">Create your workspace</h2>
             {error && (
               <Alert variant="destructive">
                 <AlertCircle className="h-4 w-4" />
-                <AlertDescription>{error}</AlertDescription>
+                <AlertDescription data-testid="text-signup-error">{error}</AlertDescription>
               </Alert>
             )}
 
-            {levels.length > 0 && billing && (
-              <section className="space-y-3">
-                <p className="text-sm text-muted-foreground text-center">
-                  Choose and pay for a level any time before your trial ends.
-                </p>
-                <IntervalToggle interval={interval} onChange={setInterval} discount={billing.annualDiscount} />
-                <LevelCards levels={levels} currency={billing.currency} interval={interval} />
-              </section>
-            )}
+            <Field id="tenantName" label="Organisation name" error={errorFor("tenantName")}>
+              <Input {...inputProps("tenantName", "tenantName")} data-field="tenantName" autoComplete="organization"
+                placeholder="e.g. Oakfield Professional Association" required data-testid="input-tenant-name" />
+            </Field>
 
-            {levels.length > 0 && !billing && (
-              <fieldset className="space-y-2">
-                <legend className="text-sm font-medium">Your level</legend>
-                <p className="text-sm text-muted-foreground">
-                  We review your choice before it applies. Until then your workspace has the Free level's
-                  smaller limits. Nothing is charged.
-                </p>
-                <LevelCards
-                  levels={levels}
-                  renderAction={(item) => (
-                    <Button type="button" className="w-full" variant={level === item.code ? "default" : "outline"}
-                      aria-pressed={level === item.code} onClick={() => setLevel(item.code)}
-                      data-testid={`button-choose-${item.code}`}>
-                      {level === item.code ? "Selected" : `Choose ${item.name}`}
-                    </Button>
-                  )}
-                />
-              </fieldset>
-            )}
-
-            <div className={`space-y-4 ${levels.length ? "max-w-md mx-auto" : ""}`}>
-            <div className="space-y-2">
-              <Label htmlFor="tenantName">Organisation name</Label>
-              <Input id="tenantName" placeholder="Acme Corporation" value={formData.tenantName}
-                onChange={handleNameChange} required data-testid="input-tenant-name" />
-            </div>
-
-            <div className="space-y-2">
-              <Label htmlFor="slug">Subdomain</Label>
-              <div className="flex items-center gap-2">
-                <Input id="slug" placeholder="acme" value={formData.slug} onChange={handleSlugChange}
-                  onBlur={checkSlug} required className="flex-1" data-testid="input-slug" />
-                <span className="text-sm text-muted-foreground whitespace-nowrap">.iconn.app</span>
+            <Field id="slug" label="Workspace address"
+              error={taken ? "That address is already taken or reserved. Try another." : errorFor("slug")} hint={slugHint}>
+              <div className="flex">
+                <Input {...inputProps("slug", "slug")} data-field="slug" className="min-w-0 flex-1 rounded-r-none"
+                  onChange={(e) => {
+                    const slug = e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, "").substring(0, 50);
+                    // Clearing the box goes back to suggesting from the name.
+                    setSlugEdited(Boolean(slug));
+                    set("slug", slug);
+                  }}
+                  aria-invalid={taken || Boolean(errorFor("slug"))}
+                  autoCapitalize="none" spellCheck={false} placeholder="your-organisation" required data-testid="input-slug" />
+                <span className="flex items-center rounded-r-md border border-l-0 bg-muted px-3 text-sm text-muted-foreground">.iconn.app</span>
               </div>
-              {checkingSlug && <p className="text-xs text-muted-foreground">Checking…</p>}
-              {slugAvailable === true && (
-                <p className="text-xs text-green-600 flex items-center gap-1"><CheckCircle2 className="w-3 h-3" /> Available</p>
-              )}
-              {slugAvailable === false && (
-                <p className="text-xs text-destructive flex items-center gap-1"><AlertCircle className="w-3 h-3" /> Already taken</p>
-              )}
+            </Field>
+
+            <div className="grid gap-4 sm:grid-cols-2">
+              <Field id="adminFirstName" label="First name" error={errorFor("adminFirstName")}>
+                <Input {...inputProps("adminFirstName", "adminFirstName")} data-field="adminFirstName" autoComplete="given-name"
+                  placeholder="Enter your first name" required data-testid="input-first-name" />
+              </Field>
+              <Field id="adminLastName" label="Last name" error={errorFor("adminLastName")}>
+                <Input {...inputProps("adminLastName", "adminLastName")} data-field="adminLastName" autoComplete="family-name"
+                  placeholder="Enter your last name" required data-testid="input-last-name" />
+              </Field>
             </div>
 
-            <div className="grid grid-cols-2 gap-4">
-              <div className="space-y-2">
-                <Label htmlFor="adminFirstName">First name</Label>
-                <Input id="adminFirstName" placeholder="John" value={formData.adminFirstName}
-                  onChange={(e) => setFormData(p => ({ ...p, adminFirstName: e.target.value }))} required data-testid="input-first-name" />
+            <Field id="adminEmail" label="Email address" error={errorFor("adminEmail")}>
+              <Input {...inputProps("adminEmail", "adminEmail")} data-field="adminEmail" type="email" autoComplete="email"
+                placeholder="you@yourorganisation.org" required data-testid="input-email" />
+            </Field>
+
+            <Field id="password" label="Password" error={errorFor("password")} hint="Use at least 8 characters.">
+              <div className="relative">
+                <Input {...inputProps("password", "password")} data-field="password" type={showPassword ? "text" : "password"}
+                  autoComplete="new-password" className="pr-11" placeholder="Create a password" required data-testid="input-password" />
+                <span className="absolute inset-y-0 right-0">
+                  <button type="button" onClick={() => setShowPassword((v) => !v)}
+                  className="flex h-full w-10 items-center justify-center rounded-md text-muted-foreground hover-elevate"
+                  aria-label={showPassword ? "Hide password" : "Show password"} aria-pressed={showPassword} data-testid="button-toggle-password">
+                  {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                </button>
+                </span>
               </div>
-              <div className="space-y-2">
-                <Label htmlFor="adminLastName">Last name</Label>
-                <Input id="adminLastName" placeholder="Doe" value={formData.adminLastName}
-                  onChange={(e) => setFormData(p => ({ ...p, adminLastName: e.target.value }))} required data-testid="input-last-name" />
-              </div>
-            </div>
-
-            <div className="space-y-2">
-              <Label htmlFor="adminEmail">Email address</Label>
-              <Input id="adminEmail" type="email" placeholder="john@acme.com" value={formData.adminEmail}
-                onChange={(e) => setFormData(p => ({ ...p, adminEmail: e.target.value }))} required data-testid="input-email" />
-            </div>
-
-            <div className="space-y-2">
-              <Label htmlFor="password">Password</Label>
-              <Input id="password" type="password" placeholder="At least 8 characters" value={formData.password}
-                onChange={(e) => setFormData(p => ({ ...p, password: e.target.value }))} required data-testid="input-password" />
-            </div>
-
-            <div className="space-y-2">
-              <Label htmlFor="confirmPassword">Confirm password</Label>
-              <Input id="confirmPassword" type="password" value={formData.confirmPassword}
-                onChange={(e) => setFormData(p => ({ ...p, confirmPassword: e.target.value }))} required data-testid="input-confirm-password" />
-            </div>
+            </Field>
 
             {CAPTCHA_PROVIDER && CAPTCHA_SITE_KEY && (
               <div className="space-y-2">
@@ -262,21 +313,26 @@ export default function TenantSignup() {
                 <p className="text-xs text-muted-foreground">Captcha widget integration ({CAPTCHA_PROVIDER}) — configure in your provider's docs.</p>
               </div>
             )}
-            </div>
-          </CardContent>
-          <CardFooter className={`flex flex-col gap-4 ${levels.length ? "max-w-md mx-auto" : ""}`}>
-            <Button type="submit" className="w-full"
-              disabled={loading || slugAvailable === false}
-              data-testid="button-create-workspace">
-              {loading ? (<><Loader2 className="mr-2 h-4 w-4 animate-spin" />Sending verification email…</>) : "Create workspace"}
+
+            <Button type="submit" size="lg" className="w-full" disabled={loading} data-testid="button-create-workspace">
+              {loading
+                ? (<><Loader2 className="mr-2 h-4 w-4 animate-spin" />Sending verification email…</>)
+                : (<>{billing ? "Start my free trial" : "Create workspace"}<ArrowRight className="ml-2 h-4 w-4" /></>)}
             </Button>
-            <p className="text-xs text-muted-foreground text-center">
-              Already have an account?{" "}
-              <a href="/Login" className="text-primary hover:underline" data-testid="link-login">Log in</a>
-            </p>
-          </CardFooter>
-        </form>
-      </Card>
+            <p className="text-center text-xs text-muted-foreground">Next, we’ll help personalise your workspace.</p>
+          </form>
+
+          {loaded && (
+            <TrialPanel levels={levels} billing={billing} interval={interval} open={comparing}
+              onToggle={() => setComparing((open) => !open)} />
+          )}
+        </div>
+
+        {comparing && (
+          <PlanComparison ref={comparisonHeading} levels={levels} billing={billing} interval={interval}
+            onIntervalChange={setInterval} onHide={hideComparison} onContinue={() => scrollTo(formHeading.current)} />
+        )}
+      </main>
     </div>
   );
 }

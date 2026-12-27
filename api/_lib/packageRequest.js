@@ -48,6 +48,8 @@ export async function withPrices(db, levels, settings) {
       currency: settings.currency,
       annualDiscount: settings.annual_discount_percent,
       trialDays: settings.trial_days,
+      trialEmailLimit: settings.trial_email_limit ?? null,
+      trialStorageMb: settings.trial_storage_mb ?? null,
       trialPlanName: plans.get(settings.trial_plan_code)?.name || null,
     },
   };

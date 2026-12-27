@@ -1,0 +1,103 @@
+import { forwardRef } from "react";
+import { ArrowUp, Check, ChevronUp } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { money } from "@/components/packages/LevelCards";
+
+const limitName = ({ key, label }) => (key === "storage_mb" ? "Storage" : label);
+const limitValue = ({ key, value }) =>
+  value === null ? "Unlimited" : `${value.toLocaleString("en-GB")}${key === "storage_mb" ? " MB" : ""}`;
+
+/** The full comparison under the signup form. Informational: nothing is chosen here. */
+const PlanComparison = forwardRef(function PlanComparison(
+  { levels, billing, interval, onIntervalChange, onHide, onContinue }, headingRef,
+) {
+  return (
+    <section id="plan-comparison" className="mt-8 border-t pt-8" aria-labelledby="plan-comparison-title">
+      <div className="flex flex-wrap items-end justify-between gap-4">
+        <div>
+          <h2 id="plan-comparison-title" ref={headingRef} tabIndex={-1} className="scroll-mt-6 text-2xl font-bold outline-none sm:text-3xl">
+            Compare plans
+          </h2>
+          {billing && (
+            <p className="mt-1 text-sm text-muted-foreground">
+              Your free trial includes {billing.trialPlanName}. Choose a paid plan any time before your trial ends.
+            </p>
+          )}
+        </div>
+        {billing && (
+          <div className="flex gap-1 rounded-lg border bg-card p-1" role="group" aria-label="How often to pay">
+            {[["month", "Monthly"], ["year", billing.annualDiscount ? `Annual \u00b7 Save ${billing.annualDiscount}%` : "Annual"]].map(([value, label]) => (
+              <Button key={value} type="button" size="sm" variant={interval === value ? "default" : "ghost"}
+                aria-pressed={interval === value} onClick={() => onIntervalChange(value)} data-testid={`button-interval-${value}`}>
+                {label}
+              </Button>
+            ))}
+          </div>
+        )}
+      </div>
+
+      <div className="mt-5 grid gap-4 md:grid-cols-3">
+        {levels.map((level, index) => {
+          const previous = levels[index - 1];
+          const has = new Set(previous?.features.map((f) => f.key));
+          const price = billing && level.prices?.[interval];
+          return (
+            <article key={level.code} className="rounded-xl border bg-card p-5" data-testid={`card-level-${level.code}`}>
+              <div className="flex items-center justify-between gap-2">
+                <h3 className="text-xl font-bold">{level.name}</h3>
+                {billing?.trialPlanName === level.name && (
+                  <span className="rounded-full border border-primary/30 bg-primary/10 px-3 py-1 text-xs font-semibold text-primary">
+                    Your free trial
+                  </span>
+                )}
+              </div>
+              {price && (
+                <div className="mt-2">
+                  <p data-testid={`text-price-${level.code}`}>
+                    <span className="text-3xl font-bold">{money(price, billing.currency)}</span>
+                    <span className="text-sm text-muted-foreground"> per {interval} + tax</span>
+                  </p>
+                  {/* Holds its line in both views so the cards do not jump. */}
+                  <p className="min-h-5 text-xs text-muted-foreground">
+                    {interval === "year" ? "Billed as one payment each year." : ""}
+                  </p>
+                </div>
+              )}
+              <dl className="mt-3 space-y-1 border-y py-3 text-sm">
+                {level.limits.map((limit) => (
+                  <div key={limit.key} className="flex justify-between gap-3">
+                    <dt className="text-muted-foreground">{limitName(limit)}</dt>
+                    <dd className="font-semibold">{limitValue(limit)}</dd>
+                  </div>
+                ))}
+              </dl>
+              <p className="mt-3 text-sm font-semibold">
+                {previous ? `Everything in ${previous.name}, plus:` : `Included in ${level.name}`}
+              </p>
+              <ul className="mt-2 space-y-1.5 text-sm">
+                {level.features.filter((f) => !has.has(f.key)).map((feature) => (
+                  <li key={feature.key} className="flex items-start gap-2">
+                    <Check className="mt-0.5 h-4 w-4 shrink-0 text-primary" />
+                    <span>{feature.name}</span>
+                  </li>
+                ))}
+              </ul>
+            </article>
+          );
+        })}
+      </div>
+
+      <div className="mt-5 flex flex-wrap items-center justify-between gap-3">
+        <button type="button" onClick={onHide} data-testid="button-hide-comparison"
+          className="inline-flex min-h-9 items-center gap-1 rounded-md px-2 text-sm font-semibold text-primary hover-elevate">
+          Hide comparison <ChevronUp className="h-4 w-4" />
+        </button>
+        <Button type="button" size="lg" onClick={onContinue} data-testid="button-continue-trial">
+          {billing ? "Continue with my free trial" : "Continue signing up"} <ArrowUp className="ml-2 h-4 w-4" />
+        </Button>
+      </div>
+    </section>
+  );
+});
+
+export default PlanComparison;
