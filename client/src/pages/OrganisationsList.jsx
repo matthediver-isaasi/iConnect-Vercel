@@ -1,3 +1,4 @@
+import SampleBadge from "@/components/common/SampleBadge";
 import { useState, useMemo, useEffect, useCallback, useRef } from "react";
 import { cn } from "@/lib/utils";
 import { COUNTRIES } from "@/data/countries";
@@ -1984,7 +1985,7 @@ function OrganisationsListPageInner({ access }) {
                                     );
                                   })()}
                                   <div>
-                                    <p className="font-medium text-slate-900"><OrganisationName name={org.name} /></p>
+                                    <p className="font-medium text-slate-900"><OrganisationName name={org.name} /><SampleBadge record={org} /></p>
                                     {org.website_url && (
                                       <p className="text-xs text-slate-500 truncate max-w-[200px]">{org.website_url}</p>
                                     )}
@@ -2181,7 +2182,7 @@ function OrganisationsListPageInner({ access }) {
                           );
                         })()}
                         <div className="min-w-0 flex-1">
-                          <h3 className="font-medium text-slate-900 truncate"><OrganisationName name={org.name} /></h3>
+                          <h3 className="font-medium text-slate-900 truncate"><OrganisationName name={org.name} /><SampleBadge record={org} /></h3>
                         </div>
                       </div>
 

@@ -148,11 +148,15 @@ export default async function handler(req, res) {
 
     // Create a session so the user lands directly in the wizard
     try {
+      // `req` lets the cookie cover the new workspace's subdomain, and the
+      // user type lets the portal hand-off keep this admin context.
       await createSession(res, {
+        userType: 'tenant_user',
         tenantUserId: result.tenantUser.id,
+        tenantUserEmail: signup.email,
         tenantId: result.tenant.id,
         email: signup.email,
-      });
+      }, { req });
     } catch (sessErr) {
       console.error('[signup-verify] session create failed (non-fatal):', sessErr.message);
     }

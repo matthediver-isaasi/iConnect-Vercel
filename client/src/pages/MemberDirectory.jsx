@@ -1,3 +1,4 @@
+import SampleBadge from "@/components/common/SampleBadge";
 import React, { useState, useMemo, useEffect } from "react";
 import { base44 } from "@/api/base44Client";
 import { useQuery } from "@tanstack/react-query";
@@ -611,7 +612,7 @@ export default function MemberDirectoryPage() {
 
                           <div className="flex-1 min-w-0">
                             <CardTitle className="text-base mb-1">
-                              {member.first_name} {member.last_name}
+                              {member.first_name} {member.last_name}<SampleBadge record={member} />
                             </CardTitle>
                             {isVisibleOnFront(displaySettings, 'show_role') && role && (
                               <div className="flex items-center gap-1 mb-1">

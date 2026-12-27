@@ -141,8 +141,7 @@
 - [Badge instructions lifecycle](badge-instructions-lifecycle.md) — removal retains private guidance; failed deletion requires recoverable, fenced storage disposal.
 - [Individual training funds](individual-training-fund-terminology.md) — member-owned vouchers, not legacy organisation funds; valid for all membership renewal types.
 - [Member payment wording](member-payment-wording.md) — simplify copy without inventing dates, membership types, mandate reuse or renewal promises.
-- [Member activity chronology](member-activity-chronology.md) — historical renewal invoices belong alongside other activity, ordered by occurrence rather than import date.
-- [Team directory dates](team-directory-date-policy.md) — original record creation is the join date; recorded activity and login permission are independent.
+- [Team directory dates](team-directory-date-policy.md) / [activity chronology](member-activity-chronology.md) — join = record creation; historical invoices order by occurrence, not import.
 - [Guest registration associations](guest-registration-association-policy.md) — explicit direct group selection never implies an organisation or changes historical registration details.
 - [Stripe payout reporting policy](stripe-payout-report-policy.md) — BNMS reconciliation is read-only; historical matching claims require evidence, and multiple invoice links never imply allocations.
 - [BNMS completion approval](bnms-completion-approval.md) — returned workbook scope does not inherit historical write/date approvals; blank readiness never authorizes imports.
@@ -197,3 +196,4 @@
 - [Mobile conference policies](mobile-conference-access-policy.md) — delegate/Desk boundaries, dual-access chat and foreground-only announcement alerts; no alerts while closed.
 - [Manual meetings](manual-meeting-policy.md) — staff CRM only; recorder, attendees and Projects access remain independent, including masqueraded recording.
 - [Paid course access under package blocking](package-blocking-course-access.md) — settle before LMS goes live; only test courses existed when blocking was built.
+- [New portal routes](new-portal-route-registration.md) — a fixed route can shadow a tenant's public page; register slug reservation and feature catalogue.

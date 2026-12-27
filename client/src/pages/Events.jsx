@@ -1,3 +1,4 @@
+import SampleBadge from "@/components/common/SampleBadge";
 import { usePackageAccess } from '@/hooks/usePackageAccess';
 import React, { useState, useEffect, useMemo, useCallback } from "react";
 import { SharedCheckoutPreviewNotice, SharedCheckoutOutcomeList, sharedCheckoutToastSuffix } from '@/components/events/EventDeletionSharedCheckout';
@@ -2031,7 +2032,7 @@ export default function EventsPage({
                               )}
                             </div>
                             <CardHeader className="pb-3">
-                              <h3 className="font-bold text-lg text-slate-900 line-clamp-2">{event.title}</h3>
+                              <h3 className="font-bold text-lg text-slate-900 line-clamp-2">{event.title}<SampleBadge record={event} /></h3>
                               {descriptionText && (
                                 <p className="text-sm text-slate-600 mt-2 line-clamp-2" data-testid="text-event-summary">{descriptionText}</p>
                               )}
@@ -2428,7 +2429,7 @@ export default function EventsPage({
 
                         <CardHeader className="pb-3">
                           <h3 className="font-bold text-lg text-slate-900 line-clamp-2">
-                            {event.title}
+                            {event.title}<SampleBadge record={event} />
                           </h3>
                           {descriptionText && (
                             <p className="text-sm text-slate-600 mt-2 line-clamp-2" data-testid="text-event-summary">

@@ -49,6 +49,7 @@ export function createPublicResourcesHandler({
         .from('resource')
         .select(`
           id,
+          is_sample,
           title,
           description,
           image_url,

@@ -133,6 +133,7 @@ export async function handlePaginatedMembers(req, res, {
       tenant_id,
       is_guest,
       guest_expires_at,
+      is_sample,
       organization (id, name, tenant_id)`;
 
     selectClause += memberFilterSelectJoins(filterCtx);

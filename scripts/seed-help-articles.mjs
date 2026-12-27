@@ -67,6 +67,38 @@ Common areas include:
 If a menu item you expect is missing, it usually means your role doesn't include that area. Your organisation's administrator can adjust this.`,
   },
   {
+    slug: 'getting-started-new-workspace',
+    title: 'Getting started: setting up your new workspace',
+    category: 'Getting started',
+    summary: 'The guided setup checklist, sample content and previewing what your members see.',
+    status: 'published',
+    sort_order: 2,
+    required_feature: 'admin.role-management',
+    body: `When you finish setting up a new workspace you arrive on your portal Dashboard. A "Getting started" banner helps you make iConnect your own. You can carry on using everything else while it's there.
+
+## The checklist
+Your checklist is based on your organisation type, the priorities you chose and any services you said you would connect now. Each "Get started" link takes you to the right page.
+
+- Tasks tick themselves when you do the real thing, such as creating your first event. Sample content doesn't count.
+- A completed task stays completed.
+- You can skip tasks that don't apply to you, and undo a skip later. Creating your workspace, personalising it and adding your logo can't be skipped.
+- Progress and skips are shared by your workspace's administrators.
+
+## Minimising and dismissing
+Minimise the banner to a thin strip and choose "Continue setup" to open it again. When every task is completed or skipped you can dismiss it for good. Minimising and dismissing only affect your own view.
+
+"Getting started" in the Administration menu opens the guidance at any time.
+
+## Sample content
+We add a few examples, marked "Sample", so your workspace isn't empty. "Remove sample content" asks you to confirm first. Anything your own records depend on (for example, an event with bookings) or that you have edited is kept, and you're told what was kept.
+
+## Preview member experience
+Choose "Preview member experience" to see the portal as a member with ordinary permissions. Choose "Return to Admin" at the top of the page to come back. If you've removed the sample members, pick one of your own members, or add one first.
+
+## Getting back to administration
+Choose "Admin Dashboard" in the menu for your workspace settings.`,
+  },
+  {
     slug: 'getting-help',
     title: 'Getting help and support',
     category: 'Getting started',

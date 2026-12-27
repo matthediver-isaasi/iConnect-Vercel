@@ -1,3 +1,4 @@
+import SampleBadge from "@/components/common/SampleBadge";
 import { Fragment, useState, useMemo, useEffect, useRef } from "react";
 import { base44 } from "@/api/base44Client";
 import { safeLogoSrc } from "@/lib/safeLogoSrc";
@@ -631,7 +632,7 @@ function AuthenticatedOrganisationDirectory() {
                           {displaySettings?.showNameTooltip && (
                             <div className="absolute inset-0 flex items-center justify-center p-3 opacity-0 group-hover:opacity-100 transition-opacity duration-300">
                               <span className="text-lg font-bold text-slate-800 text-center leading-tight line-clamp-4">
-                                {org.name}
+                                {org.name}<SampleBadge record={org} />
                               </span>
                             </div>
                           )}
@@ -666,7 +667,7 @@ function AuthenticatedOrganisationDirectory() {
                         </div>
                       )}
                       {displaySettings?.showTitle !== false && !displaySettings?.showNameTooltip && (
-                        <CardTitle className="text-base line-clamp-2 w-full">{org.name}</CardTitle>
+                        <CardTitle className="text-base line-clamp-2 w-full">{org.name}<SampleBadge record={org} /></CardTitle>
                       )}
                     </CardHeader>
                     <CardContent className="space-y-3">

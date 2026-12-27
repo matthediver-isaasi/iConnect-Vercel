@@ -1,4 +1,5 @@
 // v2.1.0 - Added non-member guest booking support
+import SampleBadge from "@/components/common/SampleBadge";
 import { SharedCheckoutPreviewNotice, SharedCheckoutOutcomeList, sharedCheckoutToastSuffix } from '@/components/events/EventDeletionSharedCheckout';
 import { useState, useMemo, useEffect, Fragment } from "react";
 import { resolveEventCtaLabel } from "@/lib/eventCtaLabel";
@@ -894,7 +895,7 @@ export default function EventCard({ event, organizationInfo, isFeatureExcluded, 
               return titleClampSetting?.setting_value !== 'false' ? 'line-clamp-2' : '';
             })()
           }`}>
-            {event.title}
+            {event.title}<SampleBadge record={event} />
           </h3>
           
           {event.summary && (

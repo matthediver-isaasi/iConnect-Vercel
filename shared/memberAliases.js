@@ -196,6 +196,7 @@ export const RESERVED_MEMBER_SLUGS = new Set([
   'vouchermanagement',
   'walloffamemanagement',
   'workflowmanagement',
+  'workspace-guide',
   'zoomwebinarprovisioning',
   // Task #3638: remaining static route roots registered in
   // client/src/pages/index.jsx (React Router matches case-insensitively, so

@@ -19,6 +19,8 @@
 
 import { supabase } from './database.js';
 import { getPersonaPack } from './personaSeedPacks.js';
+import { snapshotSamples } from './sampleContent.js';
+export { removeSampleContent } from './sampleContent.js';
 
 const VALID_INTEGRATION_TYPES = new Set([
   'stripe', 'xero', 'quickbooks', 'zoom', 'mailgun', 'wordpress', 'zoho',
@@ -216,7 +218,7 @@ async function seedSampleContent(tenantId, persona, defaultRoleId) {
     if (post) summary.blog_posts.push(post);
   }
 
-  return { skipped: false, summary };
+  return { skipped: false, summary, snapshot: await snapshotSamples(supabase, tenantId) };
 }
 
 async function findDefaultRoleId(tenantId) {
@@ -244,19 +246,4 @@ export async function runOnboardingSeeder(tenantId, payload = {}) {
     custom_domain: customDomain,
     sample_content: sample,
   };
-}
-
-export async function removeSampleContent(tenantId) {
-  if (!tenantId || !supabase) return { success: false };
-  const counts = {};
-  for (const table of ['event', 'blog_post', 'resource', 'member', 'organization']) {
-    const { count, error } = await supabase
-      .from(table)
-      .delete({ count: 'exact' })
-      .eq('tenant_id', tenantId)
-      .eq('is_sample', true);
-    counts[table] = error ? 0 : (count || 0);
-    if (error) console.error(`[onboardingSeeder] remove sample ${table} error:`, error.message);
-  }
-  return { success: true, removed: counts };
 }

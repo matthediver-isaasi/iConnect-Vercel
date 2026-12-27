@@ -1,3 +1,4 @@
+import SampleBadge from "@/components/common/SampleBadge";
 import { useState, useMemo, useEffect, useRef, useCallback } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { base44 } from "@/api/base44Client";
@@ -1535,7 +1536,7 @@ function MembersListPageInner({ access }) {
                 {getInitials(getMemberName(member))}
               </AvatarFallback>
             </Avatar>
-            <span className="font-medium text-slate-900">{getMemberName(member) || 'Unknown'}</span>
+            <span className="font-medium text-slate-900">{getMemberName(member) || 'Unknown'}</span><SampleBadge record={member} />
             {member.is_guest && (
               <span onClick={(e) => e.stopPropagation()}>
                 <GuestAccessControl
@@ -2233,7 +2234,7 @@ function MembersListPageInner({ access }) {
                             </AvatarFallback>
                           </Avatar>
                           <div className="flex-1 min-w-0">
-                            <h3 className="font-medium text-slate-900 truncate">{getMemberName(member) || 'Unknown'}</h3>
+                            <h3 className="font-medium text-slate-900 truncate">{getMemberName(member) || 'Unknown'}<SampleBadge record={member} /></h3>
                             {member.job_title && (
                               <p className="text-sm text-slate-500 truncate flex items-center gap-1">
                                 <Briefcase className="w-3 h-3" />

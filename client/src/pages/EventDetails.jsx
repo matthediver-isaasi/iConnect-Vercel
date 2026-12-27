@@ -1,3 +1,4 @@
+import SampleBadge from "@/components/common/SampleBadge";
 import { useTicketConfirmation } from "@/components/booking/useTicketConfirmation";
 import { ticketConfirmation, requiresTicketConfirmation } from "@shared/ticketConfirmation.js";
 import { useEventReservation, useOwnedEventReservation } from "@/contexts/EventReservationContext";
@@ -1798,7 +1799,7 @@ export function EventDetailsExperience({
                   </div>
                 )}
                 <div className="flex items-start gap-3 mb-2">
-                  <h1 className="text-3xl font-bold text-slate-900 flex-1">{event.title}</h1>
+                  <h1 className="text-3xl font-bold text-slate-900 flex-1">{event.title}<SampleBadge record={event} /></h1>
                   {memberInfo && event.id && (
                     <TooltipProvider><BookmarkButton entityType="event" entityId={event.id} /></TooltipProvider>
                   )}

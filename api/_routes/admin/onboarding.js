@@ -16,6 +16,11 @@ import { effectiveQuotas, loadTenantPackage } from '../../_lib/packageAccess.js'
 import { computeEffectiveAccess, featureName } from '../../../shared/packageAccess.js';
 import { loadTenantBilling } from '../../_lib/billing.js';
 import { filterOnboarding } from '../../../shared/onboardingOptions.js';
+import { GUIDE_MARKER } from '../../_lib/gettingStarted.js';
+import { SNAPSHOT_KEY } from '../../_lib/sampleContent.js';
+
+/** Onboarding data only the server may write. */
+const withoutServerKeys = ({ [GUIDE_MARKER]: _guide, [SNAPSHOT_KEY]: _samples, ...rest }) => rest;
 
 async function loadTenant(tenantId) {
   const { data, error } = await supabase
@@ -92,7 +97,7 @@ export default async function handler(req, res) {
   }
 
   if (req.method === 'PATCH') {
-    const patch = req.body && typeof req.body === 'object' ? req.body : {};
+    const patch = withoutServerKeys(req.body && typeof req.body === 'object' ? req.body : {});
     if (patch.persona && !isValidPersona(patch.persona)) {
       return res.status(400).json({ error: 'Invalid persona' });
     }
@@ -111,8 +116,13 @@ export default async function handler(req, res) {
     const tenant = await loadTenant(tenantId);
     if (!tenant) return res.status(404).json({ error: 'Tenant not found' });
 
+    // Repeating a finished setup must not reseed, or enrol an established tenant.
+    if (tenant.onboarding_status === 'complete') {
+      return res.status(200).json({ ok: true, alreadyComplete: true, guided: Boolean(tenant.onboarding_data?.[GUIDE_MARKER]) });
+    }
+
     const payload = filterOnboarding(
-      { ...(tenant.onboarding_data || {}), ...(req.body || {}) },
+      { ...(tenant.onboarding_data || {}), ...withoutServerKeys(req.body || {}) },
       await loadAccess(tenantId),
     );
     if (payload.persona && !isValidPersona(payload.persona)) {
@@ -121,17 +131,25 @@ export default async function handler(req, res) {
 
     const seedResult = await runOnboardingSeeder(tenantId, payload);
 
+    const completedAt = new Date().toISOString();
+    const guided = tenant.onboarding_status === 'pending';
+    if (guided) {
+      payload[GUIDE_MARKER] = { enabled_at: completedAt };
+      const samples = seedResult?.sample_content?.snapshot || tenant.onboarding_data?.[SNAPSHOT_KEY];
+      if (samples) payload[SNAPSHOT_KEY] = samples;
+    }
+
     const { error: completeError } = await supabase
       .from('tenant')
       .update({
         onboarding_status: 'complete',
-        onboarding_completed_at: new Date().toISOString(),
+        onboarding_completed_at: completedAt,
         onboarding_data: payload,
       })
       .eq('id', tenantId);
     if (completeError) return res.status(500).json({ error: completeError.message });
 
-    return res.status(200).json({ ok: true, seed: seedResult });
+    return res.status(200).json({ ok: true, seed: seedResult, guided });
   }
 
   return res.status(405).json({ error: 'Method not allowed' });

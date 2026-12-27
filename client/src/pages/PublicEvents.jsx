@@ -1,3 +1,4 @@
+import SampleBadge from "@/components/common/SampleBadge";
 import React, { useMemo } from "react";
 import { hasUnlimitedEventCapacity } from "@shared/simpleEventCapacity.js";
 import { useLayoutContext } from "@/contexts/LayoutContext";
@@ -253,7 +254,7 @@ export default function PublicEventsPage() {
                       
                       <CardHeader>
                         <div className="flex items-start justify-between gap-2 mb-2 flex-wrap">
-                          <CardTitle className="text-lg">{event.title}</CardTitle>
+                          <CardTitle className="text-lg">{event.title}<SampleBadge record={event} /></CardTitle>
                           {event.program_tag && (
                             <Badge className="bg-purple-100 text-purple-700 border-purple-200 shrink-0">
                               {event.program_tag}
@@ -395,7 +396,7 @@ export default function PublicEventsPage() {
                   
                   <CardHeader>
                     <div className="flex items-start justify-between gap-2 mb-2 flex-wrap">
-                      <CardTitle className="text-lg">{event.title}</CardTitle>
+                      <CardTitle className="text-lg">{event.title}<SampleBadge record={event} /></CardTitle>
                       {event.program_tag && (
                         <Badge className="bg-purple-100 text-purple-700 border-purple-200 shrink-0">
                           {event.program_tag}

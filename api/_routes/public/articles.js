@@ -36,6 +36,7 @@ export default async function handler(req, res) {
       .from('blog_post')
       .select(`
         id,
+        is_sample,
         title,
         slug,
         summary,

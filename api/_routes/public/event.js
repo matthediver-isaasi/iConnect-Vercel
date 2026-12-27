@@ -50,6 +50,7 @@ export default async function handler(req, res) {
       .from('event')
       .select(`
         id,
+        is_sample,
         title,
         description,
         start_date,
@@ -251,6 +252,7 @@ export default async function handler(req, res) {
     const publicEvent = {
       id: event.id,
       title: event.title,
+      is_sample: event.is_sample === true,
       description: event.description,
       start_date: event.start_date,
       end_date: event.end_date,

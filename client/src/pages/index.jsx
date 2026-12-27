@@ -37,6 +37,7 @@ import ResetPassword from "./ResetPassword";
 const Balances = lazy(() => import("./Balances"));
 
 const Dashboard = lazy(() => import("./Dashboard"));
+const GettingStarted = lazy(() => import("./GettingStarted"));
 const CpdPoints = lazy(() => import("./CpdPoints"));
 
 import UnpackedInternationalEmployability from "./UnpackedInternationalEmployability";
@@ -571,6 +572,8 @@ const PAGES = {
     Balances: Balances,
     
     Dashboard: Dashboard,
+    GettingStarted: GettingStarted,
+    'workspace-guide': GettingStarted,
     CpdPoints: CpdPoints,
     
     UnpackedInternationalEmployability: UnpackedInternationalEmployability,
@@ -1148,6 +1151,7 @@ function PagesContent() {
                 <Route path="/Balances" element={<Balances />} />
                 
                 <Route path="/Dashboard" element={<Dashboard />} />
+                <Route path="/workspace-guide" element={<GettingStarted />} />
                 <Route path="/cpdpoints" element={<CpdPoints />} />
                 <Route path="/CpdPoints" element={<CpdPoints />} />
                 <Route path="/sales" element={<Navigate to="/sales/dashboard" replace />} />

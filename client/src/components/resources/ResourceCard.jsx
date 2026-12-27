@@ -1,3 +1,4 @@
+import SampleBadge from "@/components/common/SampleBadge";
 import ConsentFrame from '../ConsentFrame';
 import React, { useState } from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -550,7 +551,7 @@ export default function ResourceCard({ resource, isLocked = false, isEventLocked
       
       <CardHeader className="pb-3 flex-grow">
         <div className="flex items-start gap-2">
-          <CardTitle className="text-lg line-clamp-2 flex-1">{resource.title}</CardTitle>
+          <CardTitle className="text-lg line-clamp-2 flex-1">{resource.title}<SampleBadge record={resource} /></CardTitle>
           {isAuthenticated && resource.id && (
             <BookmarkButton entityType="resource" entityId={resource.id} />
           )}

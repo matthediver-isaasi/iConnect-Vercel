@@ -30,7 +30,13 @@ export default function OnboardingChecklist() {
     try {
       const resp = await fetch("/api/admin/sample-content", { method: "DELETE", credentials: "include" });
       if (resp.ok) {
-        toast({ title: "Sample content removed" });
+        const { kept = [] } = await resp.json().catch(() => ({}));
+        toast({
+          title: "Sample content removed",
+          description: kept.length
+            ? `Kept because they're in use or edited: ${kept.map((item) => item.name).join(", ")}`
+            : undefined,
+        });
         load();
       } else {
         toast({ title: "Could not remove sample content", variant: "destructive" });
@@ -50,7 +56,8 @@ export default function OnboardingChecklist() {
     );
   }
 
-  if (!data) return null;
+  // Guided workspaces have their checklist in the portal, not here.
+  if (!data || data.guided) return null;
   const { progress, checklist, sample_content_present } = data;
   const pct = progress.total ? Math.round((progress.done / progress.total) * 100) : 0;
 

@@ -1,3 +1,4 @@
+import SampleBadge from "@/components/common/SampleBadge";
 import React from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -112,7 +113,7 @@ export default function ArticleCard({
       )}
       
       <CardHeader className="pb-3 flex-grow">
-        <CardTitle className="text-lg line-clamp-2">{article.title}</CardTitle>
+        <CardTitle className="text-lg line-clamp-2">{article.title}<SampleBadge record={article} /></CardTitle>
         
         {article.published_date && (
           <div className="flex items-center gap-1 text-xs text-slate-500 py-2">

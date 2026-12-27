@@ -50,6 +50,7 @@ export default async function handler(req, res) {
       .from('event')
       .select(`
         id,
+        is_sample,
         title,
         slug,
         description,
@@ -191,6 +192,7 @@ export default async function handler(req, res) {
       return {
         id: event.id,
         title: event.title,
+        is_sample: event.is_sample === true,
         slug: event.slug || null,
         description: event.description,
         summary: event.summary,

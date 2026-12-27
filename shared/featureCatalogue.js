@@ -354,6 +354,7 @@ export const SCREENS = {
     /admin /admin/dashboard /admin/settings /admin/branding /admin/domains /DomainSettings
     /domain-settings /admin/team /admin/onboarding /admin/plan-usage /admin/organisation-details /admin/email-logs
     /admin/scheduled-tasks /admin/lmic-countries
+    /workspace-guide
     /Dashboard /about-me /AboutMe /Preferences /MyOrganisation /Inbox /email-preferences
     /Support /Help /help/:slug /search /:micrositePrefix/search /team-invite/:token
     /guest-approval/:token /Balances /History /Team

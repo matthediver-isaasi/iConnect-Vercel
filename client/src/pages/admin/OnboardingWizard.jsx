@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { openWorkspace } from "@/lib/openWorkspace";
 import { useNavigate } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { ICONNECT_BRAND, ICONNECT_LOGO } from "@/lib/iconnectBrand";
@@ -23,6 +24,17 @@ export default function OnboardingWizard() {
   const [step, setStep] = useState(0);
   const [access, setAccess] = useState(null);
   const [error, setError] = useState("");
+  // "opening" moves the finished admin into the application; "failed" offers ways in.
+  const [handoff, setHandoff] = useState(null);
+  const enterWorkspace = async () => {
+    setHandoff("opening");
+    try {
+      await openWorkspace();
+    } catch (err) {
+      console.error("Could not open the workspace:", err);
+      setHandoff("failed");
+    }
+  };
   const [data, setData] = useState({
     persona: "",
     priorities: [],
@@ -44,7 +56,8 @@ export default function OnboardingWizard() {
         if (json?.tenant) {
           setTenant(json.tenant);
           if (json.tenant.onboarding_status === "complete") {
-            navigate("/admin/dashboard");
+            if (json.tenant.onboarding_data?.getting_started) await enterWorkspace();
+            else navigate("/admin/dashboard");
             return;
           }
           if (json.tenant.onboarding_data && Object.keys(json.tenant.onboarding_data).length) {
@@ -101,11 +114,44 @@ export default function OnboardingWizard() {
         setError(json.error || "Failed to finish setup.");
         return;
       }
-      navigate("/admin/dashboard");
+      if (json.guided) await enterWorkspace();
+      else navigate("/admin/dashboard");
+    } catch (err) {
+      setError("Network error. Please try again.");
     } finally {
       setSubmitting(false);
     }
   };
+
+  if (handoff) {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-muted/40 p-4 text-foreground" style={ICONNECT_BRAND}>
+        <div className="w-full max-w-md space-y-4 rounded-xl border bg-card p-6 text-center">
+          <img src={ICONNECT_LOGO} alt="iConnect" className="mx-auto h-12 w-12" />
+          {handoff === "opening" ? (
+            <div role="status" className="space-y-3">
+              <Loader2 className="mx-auto h-8 w-8 animate-spin text-primary" />
+              <p className="font-semibold">Opening your workspace…</p>
+            </div>
+          ) : (
+            <>
+              <h1 className="text-lg font-semibold">Your workspace is ready</h1>
+              <p className="text-sm text-muted-foreground">
+                We couldn't open it automatically. Your setup has been saved.
+              </p>
+              <div className="flex flex-col gap-2">
+                <Button onClick={enterWorkspace} data-testid="button-open-workspace">Try again</Button>
+                <Button asChild variant="outline">
+                  <a href="/login?returnTo=%2FDashboard" data-testid="link-workspace-sign-in">Sign in to your workspace</a>
+                </Button>
+                <Button variant="ghost" onClick={() => navigate("/admin/dashboard")}>Go to Admin Dashboard</Button>
+              </div>
+            </>
+          )}
+        </div>
+      </div>
+    );
+  }
 
   if (loading) {
     return (

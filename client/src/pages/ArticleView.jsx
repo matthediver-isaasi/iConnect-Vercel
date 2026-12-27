@@ -1,3 +1,4 @@
+import SampleBadge from "@/components/common/SampleBadge";
 import React, { useEffect, useState } from "react";
 import { isArticlePublished } from "../../../shared/articlePublication.js";
 import { base44 } from "@/api/base44Client";
@@ -751,7 +752,7 @@ export default function ArticleViewPage() {
             {/* Title */}
             <div className="flex items-start gap-3 mb-6">
               <h1 className="text-4xl md:text-5xl font-bold text-slate-900 flex-1">
-                {article.title}
+                {article.title}<SampleBadge record={article} />
               </h1>
               {isAuthenticated && article.id && (
                 <BookmarkButton entityType="blog_post" entityId={article.id} />

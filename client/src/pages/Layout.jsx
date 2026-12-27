@@ -8,7 +8,7 @@ import { popupPortalTargetForPath } from "@shared/popupPortalTargets.js";
 import React, { useEffect, useLayoutEffect, useState, useRef, useMemo } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { createPageUrl } from "@/utils";
-import { Calendar, User, CreditCard, LogOut, Ticket, Wallet, Shield, Users, Settings, Sparkles, ShoppingCart, History, BarChart3, Briefcase, FileEdit, Image, FileText, AtSign, FolderTree, Square, Trophy, BookOpen, Mail, MousePointer2, Building, Download, Upload, HelpCircle, Menu, ChevronRight, ChevronLeft, Video, Bell, Newspaper, PenLine, Home, Globe, Folder, MessageSquare, Star, Heart, Eye, Link as LinkIcon, ExternalLink, Tag, Award, Bookmark, Clock, Search, Phone, MapPin, Music, Camera, Mic, Headphones, Tv, Radio, Rss, Share2, Gift, Zap, Target, Flag, Layers, Grid, List, Layout as LayoutIcon, Monitor, Smartphone, Tablet, Laptop, Server, Database, Cloud, Lock, Key, UserCheck, UserPlus, UserMinus, Users2, MessageCircle, Send, Inbox, Archive, Navigation, UserCog, Activity, XCircle, Handshake, Accessibility, QrCode, Printer, GraduationCap } from "lucide-react";
+import { Calendar, User, CreditCard, LogOut, Ticket, Wallet, Shield, Users, Settings, Sparkles, ShoppingCart, History, BarChart3, Briefcase, FileEdit, Image, FileText, AtSign, FolderTree, Square, Trophy, BookOpen, Mail, MousePointer2, Building, Download, Upload, HelpCircle, Menu, ChevronRight, ChevronLeft, Video, Bell, Newspaper, PenLine, Home, Globe, Folder, MessageSquare, Star, Heart, Eye, Link as LinkIcon, ExternalLink, Tag, Award, Bookmark, Clock, Search, Phone, MapPin, Music, Camera, Mic, Headphones, Tv, Radio, Rss, Share2, Gift, Zap, Target, Flag, Layers, Grid, List, Layout as LayoutIcon, Monitor, Smartphone, Tablet, Laptop, Server, Database, Cloud, Lock, Key, UserCheck, UserPlus, UserMinus, Users2, MessageCircle, Send, Inbox, Archive, Navigation, UserCog, Activity, XCircle, Handshake, Accessibility, QrCode, Printer, GraduationCap, Rocket } from "lucide-react";
 import { useLayoutContext } from "@/contexts/LayoutContext";
 import { useTenantAiAssistant } from "@/hooks/useTenantAiAssistant";
 import { resolveMemberAiLauncherStyle } from "@shared/memberAiLauncherColors.js";
@@ -111,6 +111,8 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { base44 } from "@/api/base44Client";
 import { useSessionMemberRole } from "@/hooks/useSessionMemberRole";
 import { returnToAdmin } from "@/lib/endMasquerade";
+import { useGettingStarted } from "@/hooks/useGettingStarted";
+import GettingStartedPanel from "@/components/getting-started/GettingStartedPanel";
 import { usePortalNavigation } from "@/hooks/usePortalNavigation";
 import {
   createSessionRoleKey,
@@ -2901,7 +2903,21 @@ useEffect(() => {
 
   // Filter admin navigation items based purely on feature exclusions
   // Admin section will render if any items remain after filtering (checked in JSX: filteredAdminNavigationItems.length > 0)
-  const filteredAdminNavigationItems = filterNavTree(adminNavigationItemsSource);
+  // Guided workspace (new self-serve tenants). Added after filtering so stored
+  // navigation menus get the entries too; the server decides who may see it.
+  const gettingStarted = useGettingStarted({
+    memberId: memberInfo?.id,
+    enabled: Boolean(authResolved && sessionValidated && !memberInfo?.isMasquerading
+      && (memberInfo?.isAdmin || memberInfo?.hasTenantUserLink)),
+    path: location.pathname,
+  });
+  const filteredAdminNavigationItems = [
+    ...(gettingStarted.guide ? [
+      { title: 'Getting started', url: '/workspace-guide', icon: Rocket },
+      { title: 'Preview member experience', url: '/workspace-guide?preview=1', icon: Eye },
+    ] : []),
+    ...filterNavTree(adminNavigationItemsSource),
+  ];
 
   // Reuse the exact child element across routine validation bookkeeping. This
   // prevents page-owned renderers from repainting unchanged content after a
@@ -3740,6 +3756,10 @@ useEffect(() => {
                       : <PortalHeroBanner key={banner.id} banner={banner} />
                   ))}
                 </div>
+              )}
+              {gettingStarted.guide && !isCanvasEditor && !/^\/workspace-guide\/?$/i.test(location.pathname)
+                && authResolved && sessionValidated && !memberInfo?.isMasquerading && (
+                <GettingStartedPanel guide={gettingStarted.guide} update={gettingStarted.update} />
               )}
               {/* Wrap children in BannerProvider for below-first-element banners */}
               {(pageOwned && !chromeReady)

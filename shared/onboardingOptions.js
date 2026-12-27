@@ -90,3 +90,68 @@ export function filterOnboarding(payload, access) {
   if (!access.customDomain) delete next.custom_domain;
   return next;
 }
+
+/*
+ * The guided workspace shown after onboarding. `checks` are alternatives: any one
+ * real record completes the task. Sample rows are always excluded, and nothing
+ * here may match a record that provisioning creates on its own.
+ */
+const notSample = { is_sample: false };
+const task = (label, checks) => ({ label, checks });
+
+export const GUIDE_PRIORITY_TASKS = {
+  membership: task('Create your first membership type', [{ table: 'membership_tier_config' }]),
+  directory: task('Configure your member directory', [
+    { table: 'system_settings', match: { setting_key: 'member_directory_display' } },
+    { table: 'dynamic_directory' },
+  ]),
+  website: task('Create your first website page', [{ table: 'i_edit_page' }]),
+  content: task('Publish your first resource or article', [
+    { table: 'resource', match: notSample }, { table: 'blog_post', match: notSample },
+  ]),
+  forms: task('Create your first form', [{ table: 'form' }]),
+  events: task('Create your first event', [{ table: 'event', match: notSample }, { table: 'complex_event' }]),
+  conferences: task('Create your first conference', [{ table: 'complex_event' }, { table: 'event', match: { is_complex: true, ...notSample } }]),
+  'check-in': task('Check in your first attendee', [{ table: 'booking', notNull: 'checked_in_at' }, { table: 'complex_event_session_checkin' }]),
+  'conference-app': task('Post your first conference announcement', [{ table: 'event_announcement' }]),
+  email: task('Create your first email campaign', [{ table: 'email_campaign' }]),
+  groups: task('Create your first member group', [{ table: 'member_group' }]),
+  jobs: task('Post your first opportunity on the job board', [{ table: 'job_posting' }]),
+  surveys: task('Create your first survey', [{ table: 'form', match: { form_type: 'survey' } }]),
+  fundraising: task('Create your first fundraising campaign', [{ table: 'fundraising_campaign', match: notSample }]),
+  learning: task('Create your first course', [{ table: 'lms_course' }]),
+  awards: task('Create your first awards programme', [{ table: 'awards_programme' }]),
+  projects: task('Create your first project board', [{ table: 'project_board' }]),
+  sales: task('Create your first opportunity', [{ table: 'opportunity' }]),
+  badges: task('Create your first badge', [{ table: 'badge' }]),
+  'speakers-sponsors': task('Add your first speaker', [{ table: 'speaker' }]),
+  publications: task('Add your first guest writer', [{ table: 'guest_writer' }]),
+  meetings: task('Set up your first meeting type', [{ table: 'meeting_template' }]),
+  'due-diligence': task('Set up your first due diligence review', [{ table: 'form_due_diligence_config' }]),
+  'custom-records': task('Create your first custom record type', [{ table: 'custom_object_definition' }]),
+};
+
+const PERSONA_DEFAULTS = {
+  professional_body: ['membership', 'events', 'directory'],
+  trade_association: ['membership', 'directory', 'events'],
+  learned_society: ['events', 'membership', 'content'],
+  charity: ['events', 'content', 'email'],
+  education: ['learning', 'events', 'content'],
+  accreditation_body: ['membership', 'directory', 'content'],
+  alumni: ['directory', 'events', 'email'],
+  club_community: ['events', 'groups', 'membership'],
+  other: ['membership', 'events', 'website'],
+};
+// Used when the package does not include a default above.
+const FALLBACK_DEFAULTS = ['events', 'content', 'website', 'email', 'groups', 'forms'];
+
+/** The chosen priorities, topped up to three with defaults for the organisation type. */
+export function guidePriorities(payload, access) {
+  const chosen = offeredPriorities(payload?.priorities, access).map((item) => item.code);
+  const persona = PERSONA_DEFAULTS[normalizePersona(payload?.persona)] || PERSONA_DEFAULTS.other;
+  return [...new Set([...chosen, ...persona, ...FALLBACK_DEFAULTS])]
+    .map((code) => ONBOARDING_PRIORITIES.find((item) => item.code === code))
+    .filter((item) => item && GUIDE_PRIORITY_TASKS[item.code] && isOffered(access, item.feature))
+    .slice(0, MAX_PRIORITIES)
+    .map((item) => ({ ...item, ...GUIDE_PRIORITY_TASKS[item.code], chosen: chosen.includes(item.code) }));
+}

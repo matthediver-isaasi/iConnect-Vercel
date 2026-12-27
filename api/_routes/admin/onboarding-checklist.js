@@ -1,6 +1,9 @@
 /* deploy-trigger: 2026-05-29 */
 /**
  * GET /api/admin/onboarding-checklist
+ *   ?view=guide           the guided workspace (null when the tenant has none)
+ *   ?view=preview-members who "Preview member experience" can use
+ * POST                    skip, unskip, minimise or dismiss in the guide
  *
  * Returns a small set of "first thing" milestones the dashboard checklist
  * card renders. Each item carries a status flag and (when relevant) a deep
@@ -12,6 +15,33 @@ import { getTenantContext, hasAdminAccess } from '../../_lib/tenantContext.js';
 import { getTenantAccess } from '../../_lib/packageAccess.js';
 import { hasDetails } from '../../../shared/organisationDetails.js';
 import { isOffered, offeredPriorities } from '../../../shared/onboardingOptions.js';
+import { getSession } from '../../_lib/session.js';
+import { GuideError, loadGuide, previewOptions, updateGuide } from '../../_lib/gettingStarted.js';
+
+async function handleGuide(req, res, ctx) {
+  const adminKey = ctx.memberId ? `member:${ctx.memberId}` : `user:${ctx.tenantUserId}`;
+  res.setHeader('Cache-Control', 'private, no-store');
+  try {
+    // A member preview never shows or changes administrator guidance.
+    if ((await getSession(req))?.data?.isMasquerading) {
+      if (req.method === 'GET') return res.status(200).json({ guide: null });
+      return res.status(403).json({ error: 'Return to admin first' });
+    }
+    if (req.method === 'POST') {
+      return res.status(200).json({ guide: await updateGuide(supabase, ctx.tenantId, adminKey, req.body || {}) });
+    }
+    if (req.query?.view === 'preview-members') {
+      return res.status(200).json(await previewOptions(supabase, ctx.tenantId, {
+        search: req.query.search, callerMemberId: ctx.memberId,
+      }));
+    }
+    return res.status(200).json({ guide: await loadGuide(supabase, ctx.tenantId, adminKey) });
+  } catch (error) {
+    if (error instanceof GuideError) return res.status(error.status).json({ error: error.message });
+    console.error('[onboarding-checklist] guide error:', error.message);
+    return res.status(503).json({ error: 'Getting started could not be loaded. Please try again.' });
+  }
+}
 
 async function tableCount(tenantId, table, extraFilter) {
   let q = supabase.from(table).select('id', { count: 'exact', head: true }).eq('tenant_id', tenantId);
@@ -21,7 +51,7 @@ async function tableCount(tenantId, table, extraFilter) {
 }
 
 export default async function handler(req, res) {
-  if (req.method !== 'GET') return res.status(405).json({ error: 'Method not allowed' });
+  if (req.method !== 'GET' && req.method !== 'POST') return res.status(405).json({ error: 'Method not allowed' });
   if (!supabase) return res.status(503).json({ error: 'Database not configured' });
 
   const ctx = await getTenantContext(req);
@@ -29,6 +59,13 @@ export default async function handler(req, res) {
   if (!(await hasAdminAccess(ctx))) return res.status(403).json({ error: 'Admin access required' });
 
   const tenantId = ctx.tenantId;
+
+  if (req.method === 'POST' || req.query?.view) return handleGuide(req, res, ctx);
+
+  // The dashboard card steps aside for tenants that have the guide.
+  if (await loadGuide(supabase, tenantId, 'card').catch(() => null)) {
+    return res.status(200).json({ guided: true });
+  }
 
   const [
     realMembers, sampleMembers, realEvents, realResources, realPosts,

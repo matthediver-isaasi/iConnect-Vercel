@@ -1,3 +1,4 @@
+import SampleBadge from "@/components/common/SampleBadge";
 import { useParams, Link, useNavigate, useSearchParams } from "react-router-dom";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { base44 } from "@/api/base44Client";
@@ -1651,7 +1652,7 @@ export default function MemberDetail() {
             </Avatar>
             <div>
               <h1 className="text-xl font-semibold text-slate-900">
-                {getMemberName(member) || `Unknown ${memberLabel}`}
+                {getMemberName(member) || `Unknown ${memberLabel}`}<SampleBadge record={member} />
               </h1>
               <p className="text-sm text-slate-500 flex items-center gap-2">
                 {member?.job_title && <span>{member.job_title}</span>}

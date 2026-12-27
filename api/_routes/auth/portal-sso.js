@@ -316,7 +316,10 @@ export default async function handler(req, res) {
         sessionData.preservedTenantUserId ? `with preserved admin context for tenant_user ${sessionData.preservedTenantUserId}` : '(no admin context)');
     }
 
-    const landingPage = member.role?.default_landing_page || 'Dashboard';
+    // Finishing setup asks for the application home rather than the role's page.
+    const landingPage = req.query.landing === 'Dashboard'
+      ? 'Dashboard'
+      : member.role?.default_landing_page || 'Dashboard';
     
     console.log(`[Portal SSO] Successfully logged in member ${member.id} from SSO token`);
     
