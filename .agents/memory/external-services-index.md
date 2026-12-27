@@ -12,3 +12,6 @@ description: Durable provider, deployment and workspace operational constraints.
 - [CookieYes isolation limitations](cookieyes-sdk-isolation.md) — shared-origin SDK isolation requires explicit policy.
 - [Outlook busy-time handling](outlook-busy-times.md) — timezone parsing, pagination and failure handling.
 - [WordPress option leases](wordpress-option-leases.md) — compare-and-swap takeover and compare-and-delete release.
+
+- Vercel API calls for the platform domain need the team id (`VERCEL_TEAM_ID`), even with a Full Account token; an `invalidToken` 403 means the value itself is rejected.
+- A linked account-level Replit secret with the same name overrides the project secret; check for two entries when a replaced key seems unchanged.
