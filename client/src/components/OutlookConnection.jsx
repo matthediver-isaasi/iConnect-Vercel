@@ -2,7 +2,7 @@ import { useState, useEffect } from 'react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
-import { Loader2, Mail, RefreshCw, CheckCircle2, AlertTriangle, ExternalLink, Unlink, Clock } from 'lucide-react';
+import { Loader2, Mail, RefreshCw, CheckCircle2, AlertTriangle, ExternalLink, Unlink, Clock, Video } from 'lucide-react';
 import { useToast } from '@/components/ui/use-toast';
 
 function formatSyncFrequency(minutes) {
@@ -52,8 +52,10 @@ const DARK_CARD = 'dark admin-dark-surface bg-slate-800/50 border-slate-700 text
 const AMBER_LIGHT = 'bg-amber-50 border-amber-200 text-amber-900';
 const AMBER_DARK = 'bg-amber-950/30 border-amber-700/60 text-amber-200';
 
-export default function OutlookConnection({ isAdmin = false, tone = 'light' }) {
+// variant="teams" presents the same Microsoft 365 connection as the Teams card on admin Integrations.
+export default function OutlookConnection({ isAdmin = false, tone = 'light', variant = 'outlook' }) {
   const dark = tone === 'dark';
+  const teams = variant === 'teams';
   const amber = dark ? AMBER_DARK : AMBER_LIGHT;
   const { toast } = useToast();
   const [loading, setLoading] = useState(true);
@@ -73,8 +75,8 @@ export default function OutlookConnection({ isAdmin = false, tone = 'light' }) {
 
     if (justConnected) {
       toast({
-        title: 'Outlook Connected',
-        description: 'Your Outlook account has been connected successfully.',
+        title: teams ? 'Microsoft account connected' : 'Outlook Connected',
+        description: `Your ${teams ? 'Microsoft' : 'Outlook'} account has been connected successfully.`,
       });
     }
 
@@ -212,11 +214,15 @@ export default function OutlookConnection({ isAdmin = false, tone = 'light' }) {
     <Card className={dark ? DARK_CARD : undefined}>
       <CardHeader>
         <div className="flex items-center gap-2">
-          <Mail className={`h-5 w-5 ${dark ? 'text-blue-400' : 'text-blue-600'}`} />
-          <CardTitle className={dark ? 'text-white' : undefined}>Outlook Integration</CardTitle>
+          {teams
+            ? <Video className="h-5 w-5 text-violet-700" />
+            : <Mail className={`h-5 w-5 ${dark ? 'text-blue-400' : 'text-blue-600'}`} />}
+          <CardTitle className={dark ? 'text-white' : undefined}>{teams ? 'Microsoft Teams' : 'Outlook Integration'}</CardTitle>
         </div>
         <CardDescription className={dark ? 'text-slate-400' : undefined}>
-          Connect Microsoft 365 for Outlook mail, calendar, Teams meetings and attendance reports
+          {teams
+            ? 'Your own Microsoft 365 account, used to organise Teams meetings. It also connects your Outlook mail and calendar, and each organiser connects theirs.'
+            : 'Connect Microsoft 365 for Outlook mail, calendar, Teams meetings and attendance reports'}
         </CardDescription>
       </CardHeader>
       <CardContent>
@@ -329,7 +335,7 @@ export default function OutlookConnection({ isAdmin = false, tone = 'light' }) {
               </div>
             )}
 
-            <div className="text-sm text-muted-foreground space-y-1">
+            {!teams && <div className="text-sm text-muted-foreground space-y-1">
               <div>
                 {connection.lastSyncAt ? (
                   <span>Last synced: {new Date(connection.lastSyncAt).toLocaleString()}</span>
@@ -343,10 +349,10 @@ export default function OutlookConnection({ isAdmin = false, tone = 'light' }) {
                   <span>Emails sync automatically {formatSyncFrequency(syncFrequency)}</span>
                 </div>
               )}
-            </div>
+            </div>}
 
             <div className="flex gap-2">
-              <Button
+              {!teams && <Button
                 onClick={handleSync}
                 disabled={syncing}
                 variant="outline"
@@ -358,7 +364,7 @@ export default function OutlookConnection({ isAdmin = false, tone = 'light' }) {
                   <RefreshCw className="h-4 w-4 mr-2" />
                 )}
                 Sync Emails
-              </Button>
+              </Button>}
               <Button
                 onClick={handleDisconnect}
                 disabled={disconnecting}
@@ -371,19 +377,21 @@ export default function OutlookConnection({ isAdmin = false, tone = 'light' }) {
                 ) : (
                   <Unlink className="h-4 w-4 mr-2" />
                 )}
-                Disconnect
+                {teams ? 'Disconnect Microsoft 365' : 'Disconnect'}
               </Button>
             </div>
           </div>
         ) : (
           <div className="space-y-4">
             <p className="text-sm text-muted-foreground">
-              Connect your Microsoft Outlook account to:
+              {teams ? 'Connect your Microsoft account to:' : 'Connect your Microsoft Outlook account to:'}
             </p>
             <ul className="text-sm text-muted-foreground space-y-1 ml-4 list-disc">
-              <li>View email history on member records</li>
-              <li>Send emails directly from member profiles</li>
-              <li>Track all communication in one place</li>
+              {!teams && <>
+                <li>View email history on member records</li>
+                <li>Send emails directly from member profiles</li>
+                <li>Track all communication in one place</li>
+              </>}
                <li>Create Microsoft Teams online meetings</li>
                <li>Retrieve Teams attendance reports</li>
             </ul>
@@ -394,7 +402,7 @@ export default function OutlookConnection({ isAdmin = false, tone = 'light' }) {
                 data-testid="button-connect-outlook"
               >
                 <Mail className="h-4 w-4" />
-                Connect Outlook
+                {teams ? 'Connect Microsoft Teams' : 'Connect Outlook'}
                 <ExternalLink className="h-3 w-3" />
               </a>
             </Button>

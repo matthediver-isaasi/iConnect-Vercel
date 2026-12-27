@@ -18,6 +18,7 @@ import {
   SelectValue
 } from "@/components/ui/select";
 import AdminPageShell from "@/components/admin/AdminPageShell";
+import OutlookConnection from "@/components/OutlookConnection";
 import { ICONNECT_BRAND } from "@/lib/iconnectBrand";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useToast } from "@/components/ui/use-toast";
@@ -156,6 +157,8 @@ function StripeTestCardForm({ onReady }) {
 }
 
 export default function AdminIntegrations() {
+  // Returning from the Microsoft sign-in lands on the tab it started from.
+  const [initialTab] = useState(() => (/[?&]outlook_(connected|error)=/.test(window.location.search) ? 'meetings' : 'payments'));
   const navigate = useNavigate();
   const { toast } = useToast();
   const [loading, setLoading] = useState(true);
@@ -1670,7 +1673,7 @@ export default function AdminIntegrations() {
 
   return (
     <AdminPageShell title="Integrations" intro="Connect the services your organisation uses." loading={loading}>
-      <Tabs defaultValue="payments" className="space-y-6">
+      <Tabs defaultValue={initialTab} className="space-y-6">
         <TabsList className="h-auto flex-wrap justify-start">
           <TabsTrigger value="payments" data-testid="tab-integrations-payments">Payments</TabsTrigger>
           <TabsTrigger value="accounting" data-testid="tab-integrations-accounting">Accounting</TabsTrigger>
@@ -3201,6 +3204,8 @@ export default function AdminIntegrations() {
               </div>
             </CardContent>
           </Card>
+
+          <OutlookConnection variant="teams" isAdmin />
 
           <Card className="bg-muted/40 opacity-60">
             <CardHeader>
