@@ -1,12 +1,24 @@
 import { CalendarDays, CheckCircle2, ChevronDown, LayoutTemplate, MessageCircle, Sparkles, Users } from "lucide-react";
 import { money } from "@/components/packages/LevelCards";
 
+// Each phrase is shown only if the trial plan, as set in platform admin, includes its feature.
 const BENEFITS = [
-  { icon: Users, title: "Manage your membership", text: "Joining, renewals and payments" },
-  { icon: LayoutTemplate, title: "Build your online presence", text: "Websites, news and resources" },
-  { icon: CalendarDays, title: "Deliver great events", text: "Conferences, tickets and check-in" },
-  { icon: MessageCircle, title: "Engage and develop members", text: "Community, learning and CPD" },
+  { icon: Users, title: "Manage your membership", parts: [["membership", "joining, renewals and payments"]] },
+  { icon: LayoutTemplate, title: "Build your online presence", parts: [["website-builder", "websites"], ["news-resources-blogs", "news"], ["news-resources-blogs", "resources"]] },
+  { icon: CalendarDays, title: "Deliver great events", parts: [["enhanced-events", "conferences"], ["standard-events", "tickets"], ["check-in-badge-printing", "check-in"]] },
+  { icon: MessageCircle, title: "Engage and develop members", parts: [["member-groups", "community"], ["learning-cpd", "learning"], ["learning-cpd", "CPD"]] },
 ];
+
+function benefitsFor(levels, billing) {
+  const plan = levels.find((level) => level.name === billing?.trialPlanName) || levels[levels.length - 1];
+  const has = new Set(plan?.features.map((feature) => feature.key));
+  return BENEFITS.flatMap(({ icon, title, parts }) => {
+    const words = parts.filter(([key]) => has.has(key)).map(([, text]) => text);
+    if (!words.length) return [];
+    const list = words.length > 1 ? `${words.slice(0, -1).join(", ")} and ${words[words.length - 1]}` : words[0];
+    return [{ icon, title, text: list.charAt(0).toUpperCase() + list.slice(1) }];
+  });
+}
 
 /** What "during the trial" limits, in words; empty when nothing is capped. */
 function trialLimitText(billing) {
@@ -36,7 +48,7 @@ export default function TrialPanel({ levels, billing, interval, open, onToggle }
           </div>
         </div>
         <ul className="mt-5 grid gap-4 sm:grid-cols-2">
-          {BENEFITS.map(({ icon: Icon, title, text }) => (
+          {benefitsFor(levels, billing).map(({ icon: Icon, title, text }) => (
             <li key={title} className="flex items-start gap-3">
               <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-primary/10">
                 <Icon className="h-4 w-4 text-primary" />
