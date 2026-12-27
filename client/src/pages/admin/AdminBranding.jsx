@@ -1223,7 +1223,9 @@ export default function AdminBranding() {
           <Tabs value={tab} onValueChange={setTab} className="space-y-6">
             <TabsList className="h-auto flex-wrap justify-start">
               <TabsTrigger value="brand" data-testid="tab-branding-brand">Brand</TabsTrigger>
-              <TabsTrigger value="header" data-testid="tab-branding-header">Header</TabsTrigger>
+              <TabsTrigger value="header-logo" data-testid="tab-branding-header-logo">Header logo</TabsTrigger>
+              <TabsTrigger value="top-bar" data-testid="tab-branding-top-bar">Top bar</TabsTrigger>
+              <TabsTrigger value="secondary-bar" data-testid="tab-branding-secondary-bar">Secondary bar</TabsTrigger>
               <TabsTrigger value="footer" data-testid="tab-branding-footer">Footer</TabsTrigger>
               <TabsTrigger value="portal" data-testid="tab-branding-portal">Member portal</TabsTrigger>
               <TabsTrigger value="sharing" data-testid="tab-branding-sharing">Sharing</TabsTrigger>
@@ -1707,8 +1709,8 @@ export default function AdminBranding() {
             </CardContent>
           </Card>
           </TabsContent>
-          {/* Header */}
-          <TabsContent value="header" forceMount data-branding-tab="header" className="mt-0 space-y-6 data-[state=inactive]:hidden">
+          {/* Header logo */}
+          <TabsContent value="header-logo" forceMount data-branding-tab="header-logo" className="mt-0 space-y-6 data-[state=inactive]:hidden">
           <Card>
             <CardHeader>
               <CardTitle className="flex items-center gap-2">
@@ -2227,7 +2229,9 @@ export default function AdminBranding() {
               </div>
             </CardContent>
           </Card>
-
+          </TabsContent>
+          {/* Top bar */}
+          <TabsContent value="top-bar" forceMount data-branding-tab="top-bar" className="mt-0 space-y-6 data-[state=inactive]:hidden">
           <Card>
             <CardHeader>
               <CardTitle className="flex items-center gap-2">
@@ -2680,7 +2684,9 @@ export default function AdminBranding() {
             testIdPrefix="member-area-link"
             previewBackgroundStops={formData.header_config?.gradientStops || DEFAULT_GRADIENT_STOPS}
           />
-
+          </TabsContent>
+          {/* Secondary bar */}
+          <TabsContent value="secondary-bar" forceMount data-branding-tab="secondary-bar" className="mt-0 space-y-6 data-[state=inactive]:hidden">
           <Card>
             <CardHeader>
               <CardTitle className="flex items-center gap-2">
