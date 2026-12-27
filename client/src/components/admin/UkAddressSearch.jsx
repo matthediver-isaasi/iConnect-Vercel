@@ -50,13 +50,13 @@ export default function UkAddressSearch({ endpoint, onSelect }) {
   return (
     <div className="space-y-2">
       <Label htmlFor="address-search">Find your address by postcode</Label>
-      <div className="flex gap-2">
-        <Input id="address-search" value={postcode} maxLength={10} autoComplete="off" placeholder="e.g. SW1A 1AA"
+      <div className="flex flex-col gap-2 sm:flex-row">
+        <Input id="address-search" className="bg-background" value={postcode} maxLength={10} autoComplete="off" placeholder="e.g. SW1A 1AA"
           onChange={(e) => setPostcode(e.target.value)}
           // Enter searches; it must not save the whole form.
           onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); search(); } }}
           data-testid="input-address-search" />
-        <Button type="button" variant="outline" onClick={search} disabled={searching || !postcode.trim()}
+        <Button type="button" variant="outline" className="shrink-0 bg-background" onClick={search} disabled={searching || !postcode.trim()}
           data-testid="button-address-search">
           {searching ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Search className="mr-2 h-4 w-4" />}
           Find address
