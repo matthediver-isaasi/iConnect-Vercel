@@ -1,3 +1,5 @@
+- **Email logs are per sending domain:** `/admin/email-logs` reads the provider's domain-wide log, so it must only ever read a workspace's own verified domain (`api/_lib/ownSendingDomain.js`); never fall back to the shared `mail.iconn.app`, which carries every organisation's mail.
+
 - **Zoho is being retired (owner decision, 2026-12-27):** do not build on it. `/admin/integrations` shows its card only to workspaces that already have it. Removal is not done: GSF still has Zoho CRM sync configured, so check with the owner before removing or disabling anything.
 
 - **Team members:** `/admin/team` roles (Owner/Admin; Billing and Viewer are no longer granted, as they were never properly restricted) govern `/admin` only. Adding someone also links their member record by email, or creates one in the primary organisation with a chosen portal (RBAC) role, default Super Admin (`api/_lib/teamPortalMember.js`). Removing them from the team keeps the record and its role.

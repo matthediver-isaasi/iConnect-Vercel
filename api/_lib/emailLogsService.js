@@ -1,6 +1,7 @@
 import Mailgun from 'mailgun.js';
 import formData from 'form-data';
 import { supabase } from './database.js';
+import { ownSendingDomain } from './ownSendingDomain.js';
 
 const MAILGUN_API_KEY = process.env.MAILGUN_API_KEY;
 const APP_DOMAIN = process.env.APP_DOMAIN || 'iconn.app';
@@ -26,35 +27,15 @@ function getMailgunClient() {
   return mailgunClient;
 }
 
+/** Null (nothing to show) unless the workspace has its own domain; lookup errors throw. */
 async function getTenantDomain(tenantId) {
-  if (!tenantId) {
-    return MAILGUN_FALLBACK_DOMAIN;
-  }
-
-  try {
-    const { data: tenant, error } = await supabase
-      .from('tenant')
-      .select('id, name, slug, settings')
-      .eq('id', tenantId)
-      .single();
-
-    if (error || !tenant) {
-      console.log(`[Email Logs] No tenant found for ${tenantId}`);
-      return MAILGUN_FALLBACK_DOMAIN;
-    }
-
-    const emailDomainConfig = tenant.settings?.email_domain;
-    
-    if (emailDomainConfig && emailDomainConfig.status === 'verified') {
-      return emailDomainConfig.domain;
-    }
-
-    return MAILGUN_FALLBACK_DOMAIN;
-  } catch (err) {
-    console.error('[Email Logs] Error fetching tenant domain:', err);
-    return MAILGUN_FALLBACK_DOMAIN;
-  }
+  const { data: tenant, error } = await supabase
+    .from('tenant').select('settings').eq('id', tenantId).single();
+  if (error) throw new Error('Could not load your sending domain');
+  return ownSendingDomain(tenant, MAILGUN_FALLBACK_DOMAIN);
 }
+
+const NO_OWN_DOMAIN = { success: true, noOwnDomain: true };
 
 export async function getEmailStats(tenantId) {
   if (!MAILGUN_API_KEY) {
@@ -73,6 +54,7 @@ export async function getEmailStats(tenantId) {
   }
 
   const domain = await getTenantDomain(tenantId);
+  if (!domain) return NO_OWN_DOMAIN;
   console.log(`[Email Logs] Fetching stats for domain: ${domain}`);
 
   try {
@@ -174,6 +156,7 @@ export async function getEmailEvents(tenantId, options = {}) {
   }
 
   const domain = await getTenantDomain(tenantId);
+  if (!domain) return NO_OWN_DOMAIN;
   console.log(`[Email Logs] Fetching events for domain: ${domain}`);
 
   try {
