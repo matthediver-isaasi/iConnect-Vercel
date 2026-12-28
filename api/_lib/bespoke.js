@@ -12,7 +12,7 @@ export class BespokeError extends Error {
 
 function check({ data, error }) {
   if (!error) return data;
-  if (NOT_INSTALLED.has(error.code)) throw new BespokeError('The Bespoke database update has not been installed yet.', 503);
+  if (NOT_INSTALLED.has(error.code)) throw new BespokeError('The Signature database update has not been installed yet.', 503);
   throw error;
 }
 
@@ -84,7 +84,8 @@ export async function submitBespokeEnquiry(db, body, { ip, email, salt = '', now
   const { values, errors } = readEnquiry(body);
   if (errors) throw Object.assign(new BespokeError(Object.values(errors)[0]), { errors });
   if (!UUID.test(body.submissionKey || '')) throw new BespokeError('Reload the page and try again.');
-  if (!(await loadPublicBespoke(db))) throw new BespokeError('Enquiries are not open at the moment.', 404);
+  const offering = await loadPublicBespoke(db);
+  if (!offering) throw new BespokeError('Enquiries are not open at the moment.', 404);
 
   // A retry of the same submission is not a second enquiry.
   const replay = check(await db.from('bespoke_enquiry').select('reference').eq('submission_key', body.submissionKey).limit(1));
@@ -106,7 +107,7 @@ export async function submitBespokeEnquiry(db, body, { ip, email, salt = '', now
   await send(email, {
     to: values.email,
     replyTo: contact,
-    subject: "We've received your iConnect Bespoke enquiry",
+    subject: `We've received your iConnect ${offering.name} enquiry`,
     html: paragraphs(
       'Thank you for telling us about your project.',
       'Our team will be in touch to discuss your requirements.',
@@ -117,9 +118,9 @@ export async function submitBespokeEnquiry(db, body, { ip, email, salt = '', now
     await send(email, {
       to,
       replyTo: values.email,
-      subject: `New Bespoke enquiry: ${values.organisation_name}`.replace(/[\r\n]+/g, ' '),
+      subject: `New ${offering.name} enquiry: ${values.organisation_name}`.replace(/[\r\n]+/g, ' '),
       html: paragraphs(
-        'Interest: Bespoke',
+        `Interest: ${offering.name}`,
         `Organisation: ${values.organisation_name}`,
         `Name: ${values.full_name}${values.job_title ? `, ${values.job_title}` : ''}`,
         `Email: ${values.email}`,

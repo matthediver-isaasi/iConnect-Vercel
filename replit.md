@@ -1,6 +1,8 @@
+- **One header under `/iconnect`:** every page there uses the black `components/landing/SiteHeader.jsx` (owner instruction). Pages: sales, `/solutions` (hard-coded; its enquiry buttons open the Signature form), `/signature`, `/launch-workshop`.
+
 - **iConnect company footer:** `components/landing/PlatformFooterDetails.jsx` (isaasi details) shows on every `/admin` page and `/iconnect` only. Never add it to tenant portals or websites (owner instruction).
 
-- **Bespoke offering:** enquiry-only fourth card on `/iconnect` (form at `/iconnect/bespoke`), edited on the Packages tab (`api/_lib/bespoke.js`, `shared/bespoke.js`). Never a plan, checkout or subscription. Enquiry emails use the Workshop settings notification list. Migration `202801230001_bespoke_offering.sql` (SHA-256 `4bb303c63cb7ab7f14d74e7bfd6fe4e6d53428a73000e8ac1ca731241103784c`) was owner-approved, rehearsed (rolled back) and installed on shared DEST (`lvmzliemqnieeoruhkik`) on 2026-12-28 as managed `20261228112944` (`bespoke_offering`), then published with owner approval. **Do not replay.**
+- **Signature offering (renamed from Bespoke; code and tables keep the old name):** enquiry-only fourth card on `/iconnect` (form at `/iconnect/signature`), edited on the Packages tab (`api/_lib/bespoke.js`, `shared/bespoke.js`). Never a plan, checkout or subscription. Enquiry emails use the Workshop settings notification list. Migration `202801230001_bespoke_offering.sql` (SHA-256 `4bb303c63cb7ab7f14d74e7bfd6fe4e6d53428a73000e8ac1ca731241103784c`) was owner-approved, rehearsed (rolled back) and installed on shared DEST (`lvmzliemqnieeoruhkik`) on 2026-12-28 as managed `20261228112944` (`bespoke_offering`), then published with owner approval. **Do not replay.**
 
 - **Plans on sale:** `plan.is_offered` (switch per plan on the Packages tab) hides a level from pricing, signup and upgrades; organisations on it keep it. Core was taken off sale on live data on 2026-12-28 at the owner's request.
 

@@ -457,6 +457,7 @@ const AdminZohoCrmSync = lazy(() => import("./admin/AdminZohoCrmSync"));
 import SaasLanding from "./admin/SaasLanding";
 import LaunchWorkshop from "./LaunchWorkshop";
 import BespokeEnquiry from "./BespokeEnquiry";
+import Solutions from "./Solutions";
 
 import PlatformLogin from "./platform/PlatformLogin";
 const PlatformAdmin = lazy(() => import("./platform/PlatformAdmin"));
@@ -1738,13 +1739,13 @@ function isRootDomain() {
            hostname === 'www.iconn.app' ||
            // Preview of the sales page away from the live domain.
            (hostname === 'localhost' || hostname === 'dev.iconn.app' || hostname.endsWith('.replit.dev'))
-               && /^\/(iconnect|saas)(\/(launch-workshop|bespoke))?\/?$/i.test(window.location.pathname);
+               && /^\/(iconnect|saas)(\/(launch-workshop|solutions|signature|bespoke))?\/?$/i.test(window.location.pathname);
 }
 
-// Links shared before the pages moved from /saas to /iconnect.
-function OldSaasAddress() {
+// Links shared before a page moved.
+function OldAddress({ from, to }) {
     const { pathname, search, hash } = useLocation();
-    return <Navigate to={pathname.replace(/^\/saas/i, '/iconnect') + search + hash} replace />;
+    return <Navigate to={to + pathname.slice(from.length) + search + hash} replace />;
 }
 
 function SaasRoutes() {
@@ -1752,8 +1753,10 @@ function SaasRoutes() {
         <Routes>
             <Route path="/" element={<SaasLanding />} />
             <Route path="/iconnect/launch-workshop" element={<LaunchWorkshop />} />
-            <Route path="/iconnect/bespoke" element={<BespokeEnquiry />} />
-            <Route path="/saas/*" element={<OldSaasAddress />} />
+            <Route path="/iconnect/solutions" element={<Solutions />} />
+            <Route path="/iconnect/signature" element={<BespokeEnquiry />} />
+            <Route path="/iconnect/bespoke" element={<OldAddress from="/iconnect/bespoke" to="/iconnect/signature" />} />
+            <Route path="/saas/*" element={<OldAddress from="/saas" to="/iconnect" />} />
             {adminRoutes()}
             <Route path="/platform/setup" element={<PlatformSetup />} />
             <Route path="/platform/login" element={<PlatformLogin />} />

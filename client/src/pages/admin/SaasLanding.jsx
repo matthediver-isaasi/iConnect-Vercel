@@ -1,60 +1,21 @@
 import { useEffect, useState } from "react";
-import { Link } from "react-router-dom";
 import {
-  Briefcase, Building2, CalendarDays, CheckCircle2, GraduationCap, Heart, Landmark, LayoutTemplate, Menu, MessageCircle, Users, X,
+  Briefcase, Building2, CalendarDays, CheckCircle2, GraduationCap, Heart, Landmark, LayoutTemplate, MessageCircle, Users,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
-import { ICONNECT_BRAND, ICONNECT_LOGO } from "@/lib/iconnectBrand";
+import { ICONNECT_BRAND } from "@/lib/iconnectBrand";
 import { AUDIENCES, faqs, HERO_TEXT, OUTCOMES, SALES_DESCRIPTION, SALES_TITLE, STEPS } from "@shared/salesSite.js";
 import { trialLimitText } from "@/components/signup/TrialPanel";
 import { HeroVisual, OUTCOME_VISUALS } from "@/components/landing/ProductVisuals";
 import Pricing from "@/components/landing/Pricing";
 import { scrollToSection, SectionLink, TrialCta } from "@/components/landing/shared";
+import SiteHeader, { Brand, navFor } from "@/components/landing/SiteHeader";
 import GetStarted from "@/components/landing/Partnership";
 import PlatformFooterDetails from "@/components/landing/PlatformFooterDetails";
 
-const NAV = [["platform", "Platform"], ["who-its-for", "Who it’s for"], ["launch-partnership", "Launch Partnership"], ["pricing", "Pricing"], ["faqs", "FAQs"]];
-// The partnership link only exists once something is published in platform admin.
-const navFor = (partnership) => NAV.filter(([id]) => partnership || id !== "launch-partnership");
 const AUDIENCE_ICONS = [Landmark, Briefcase, GraduationCap, Heart];
 const OUTCOME_ICONS = { membership: Users, website: LayoutTemplate, events: CalendarDays, community: MessageCircle, learning: GraduationCap, operations: Building2 };
-
-const Brand = () => (
-  <span className="flex items-center gap-2">
-    <img src={ICONNECT_LOGO} alt="" width="32" height="32" className="h-8 w-8" />
-    <span className="text-xl font-bold">iConnect</span>
-  </span>
-);
-
-function Header({ partnership }) {
-  const [open, setOpen] = useState(false);
-  const links = (className) => navFor(partnership).map(([id, label]) => (
-    <SectionLink key={id} to={id} className={className} testId={`link-nav-${id}`} onNavigate={() => setOpen(false)}>{label}</SectionLink>
-  ));
-  return (
-    <header className="sticky top-0 z-40 border-b bg-white" onKeyDown={(e) => { if (e.key === "Escape") setOpen(false); }}>
-      <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-3 px-4">
-        <Brand />
-        <nav aria-label="Main" className="hidden gap-6 lg:flex">{links("text-sm font-medium text-slate-600 hover:text-primary")}</nav>
-        <div className="flex items-center gap-3">
-          <Link to="/admin/login" className="text-sm font-semibold hover:text-primary" data-testid="link-login">Admin login</Link>
-          <TrialCta placement="header" className="hidden sm:inline-flex" />
-          <Button type="button" variant="outline" size="icon" className="lg:hidden" aria-expanded={open} aria-controls="mobile-menu"
-            aria-label={open ? "Close menu" : "Open menu"} onClick={() => setOpen(!open)} data-testid="button-menu">
-            {open ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
-          </Button>
-        </div>
-      </div>
-      {open && (
-        <nav id="mobile-menu" aria-label="Main" className="border-t px-4 py-2 lg:hidden">
-          {links("block py-3 font-medium")}
-          <TrialCta placement="menu" className="my-2 w-full" />
-        </nav>
-      )}
-    </header>
-  );
-}
 
 export default function SaasLanding() {
   const [plans, setPlans] = useState({ loaded: false, levels: [], billing: null, partnership: null, bespoke: null });
@@ -75,12 +36,17 @@ export default function SaasLanding() {
     document.querySelector('meta[name="description"]')?.setAttribute("content", SALES_DESCRIPTION);
   }, []);
 
+  // Arriving from another page's menu: the sections settle once prices have loaded.
+  useEffect(() => {
+    if (loaded && window.location.hash) scrollToSection(window.location.hash.slice(1));
+  }, [loaded]);
+
   const trial = billing && { days: billing.trialDays, plan: billing.trialPlanName, limits: trialLimitText(billing) };
   const reassurance = trial ? [`${trial.days} days of ${trial.plan}`, "No payment details required"] : ["Free trial"];
 
   return (
     <div className="min-h-screen bg-white text-slate-900" style={ICONNECT_BRAND}>
-      <Header partnership={partnership} />
+      <SiteHeader onSalesPage partnership={partnership} />
       <main>
         <section className="mx-auto grid max-w-6xl items-center gap-10 px-4 py-10 lg:grid-cols-2 lg:py-16">
           <div>

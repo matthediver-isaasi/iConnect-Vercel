@@ -1,7 +1,8 @@
-/** The Bespoke offering and its enquiry, shared by the sales page, platform admin and their APIs. */
+/** The Signature offering (called Bespoke in code and database) and its enquiry, shared by the sales page, platform admin and their APIs. */
 import { EMAIL_PATTERN, MEMBER_COUNTS } from './launchWorkshop.js';
 
-export const BESPOKE_PATH = '/iconnect/bespoke';
+export const BESPOKE_PATH = '/iconnect/signature';
+const OLD_PATHS = ['/saas/bespoke', '/iconnect/bespoke'];
 export const SCOPE_NOTE = 'All deliverables and service arrangements are subject to an individually agreed project scope.';
 
 const text = (value) => (typeof value === 'string' ? value.trim() : '');
@@ -15,8 +16,8 @@ export const offeringFromRow = (row) => ({
   description: row.description,
   benefits: row.benefits || [],
   ctaText: row.cta_text,
-  // Rows saved before the pages moved from /saas still hold the old address.
-  ctaUrl: row.cta_url === '/saas/bespoke' ? BESPOKE_PATH : row.cta_url,
+  // Rows saved before the offering was renamed still hold an old address.
+  ctaUrl: OLD_PATHS.includes(row.cta_url) ? BESPOKE_PATH : row.cta_url,
 });
 
 export const offeringToRow = (o) => ({

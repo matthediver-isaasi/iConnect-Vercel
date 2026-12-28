@@ -49,7 +49,7 @@ function Editor({ offering, onSave, saving }) {
       <div className="flex flex-wrap items-center gap-3">
         <Button type="button" data-testid="button-save-bespoke" disabled={saving || Boolean(problem)}
           onClick={() => onSave({ action: 'save_bespoke', revision, offering: value })}>
-          {saving && <Loader2 className="w-4 h-4 mr-2 animate-spin" />}Save Bespoke
+          {saving && <Loader2 className="w-4 h-4 mr-2 animate-spin" />}Save Signature
         </Button>
         {problem && <p className="text-sm text-destructive" role="status">{problem}</p>}
       </div>
@@ -61,7 +61,7 @@ export default function BespokePanel({ bespoke, onSave, saving }) {
   return (
     <Card data-testid="card-bespoke-admin">
       <CardHeader>
-        <CardTitle>Bespoke</CardTitle>
+        <CardTitle>Signature</CardTitle>
         <CardDescription>
           An enquiry-only offering shown beside the plans. It has no price, checkout or subscription. Enquiry emails go to the addresses in Workshop settings.
         </CardDescription>
@@ -69,7 +69,7 @@ export default function BespokePanel({ bespoke, onSave, saving }) {
       <CardContent className="space-y-6">
         {!bespoke.installed ? (
           <Alert variant={bespoke.unreadable ? 'destructive' : 'default'}><AlertDescription>
-            {bespoke.unreadable ? 'The Bespoke settings could not be read. Reload to try again.' : 'The Bespoke database update has not been installed yet.'}
+            {bespoke.unreadable ? 'The Signature settings could not be read. Reload to try again.' : 'The Signature database update has not been installed yet.'}
           </AlertDescription></Alert>
         ) : (
           <>

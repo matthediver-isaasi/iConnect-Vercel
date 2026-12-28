@@ -9,7 +9,8 @@ import { Link } from "react-router-dom";
 import { adminFetch } from "@/lib/adminFetch";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import WorkshopCalendar, { joined, thisMonth } from "@/components/landing/WorkshopCalendar";
-import { ICONNECT_BRAND, ICONNECT_LOGO } from "@/lib/iconnectBrand";
+import SiteHeader from "@/components/landing/SiteHeader";
+import { ICONNECT_BRAND } from "@/lib/iconnectBrand";
 import { trackSalesEvent } from "@/lib/salesEvents";
 import {
   cancellationNotice, dateRange, daysBetween, LOCATIONS, MEMBER_COUNTS, readRequest, termsBlocks, venueNotice,
@@ -153,15 +154,7 @@ export default function LaunchWorkshop({ account }) {
 
   return (
     <div className={embedded ? "text-slate-900" : "min-h-screen bg-slate-50 text-slate-900"} style={ICONNECT_BRAND}>
-      {!embedded && <header className="border-b bg-white">
-        <div className="mx-auto flex h-16 max-w-5xl items-center justify-between px-4">
-          <a href="/iconnect" className="flex items-center gap-2">
-            <img src={ICONNECT_LOGO} alt="" width="32" height="32" className="h-8 w-8" />
-            <span className="text-xl font-bold">iConnect</span>
-          </a>
-          <a href="/iconnect" className="text-sm font-semibold text-slate-600 hover:text-primary" data-testid="link-back-website">Back to our website</a>
-        </div>
-      </header>}
+      {!embedded && <SiteHeader />}
 
       <main className="mx-auto max-w-5xl px-4 py-8">
         {reference ? <Success reference={reference} trial={trial} embedded={embedded} /> : problem ? (

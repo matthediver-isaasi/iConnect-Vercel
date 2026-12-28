@@ -4,7 +4,8 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import { ICONNECT_BRAND, ICONNECT_LOGO } from "@/lib/iconnectBrand";
+import SiteHeader from "@/components/landing/SiteHeader";
+import { ICONNECT_BRAND } from "@/lib/iconnectBrand";
 import { readEnquiry, SCOPE_NOTE } from "@shared/bespoke.js";
 import { MEMBER_COUNTS } from "@shared/launchWorkshop.js";
 import matPhoto from "@/assets/mat-henderson.jpg";
@@ -25,7 +26,7 @@ const FIELDS = [
   ["organisationName", "Organisation name", true], ["website", "Organisation website"], ["currentSystem", "Current system"],
 ];
 
-/** The Bespoke project enquiry: no subscription, trial or workshop needed. */
+/** The Signature project enquiry: no subscription, trial or workshop needed. */
 export default function BespokeEnquiry() {
   const [offering, setOffering] = useState(undefined);
   const [form, setForm] = useState(EMPTY);
@@ -41,6 +42,11 @@ export default function BespokeEnquiry() {
       .catch(() => null)
       .then((json) => setOffering(json?.offering ?? null));
   }, []);
+
+  // Links from other pages go straight to the form, which appears once the offering loads.
+  useEffect(() => {
+    if (offering && window.location.hash === "#enquiry") document.getElementById("enquiry")?.scrollIntoView();
+  }, [offering]);
 
   const set = (key) => (event) => setForm((f) => ({ ...f, [key]: event.target.value }));
 
@@ -72,31 +78,19 @@ export default function BespokeEnquiry() {
 
   return (
     <div className="min-h-screen bg-white text-slate-900" style={ICONNECT_BRAND}>
-      <header className="sticky top-0 z-20 bg-[#0d0b10] text-white">
-        <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-3 px-4">
-          <a href="/iconnect" className="flex items-center gap-2">
-            <img src={ICONNECT_LOGO} alt="" width="32" height="32" className="h-8 w-8" />
-            <span className="text-xl font-bold">iConnect</span>
-          </a>
-          {offering && (
-            <Button type="button" onClick={toForm} data-testid="button-begin-header">
-              Begin the conversation <ArrowRight className="ml-2 h-4 w-4" />
-            </Button>
-          )}
-        </div>
-      </header>
+      <SiteHeader />
 
       {offering === undefined && <Loader2 aria-label="Loading" className="mx-auto my-24 h-8 w-8 animate-spin text-primary" />}
       {offering === null && <p className="mx-auto my-16 max-w-3xl rounded-xl border p-6">Enquiries are not open at the moment.</p>}
       {offering && (
         <main>
-          <section className="overflow-hidden" aria-labelledby="bespoke-title">
+          <section className="overflow-hidden" aria-labelledby="signature-title">
             <div className="mx-auto grid max-w-6xl px-4 md:grid-cols-2">
               <div className="py-8 md:pb-12">
                 <nav aria-label="Breadcrumb" className="text-xs text-slate-500">
                   <a href="/iconnect" className="hover:underline">Home</a> / <span className="font-semibold text-primary">{offering.name}</span>
                 </nav>
-                <h1 id="bespoke-title" className="mt-8 text-4xl font-bold leading-tight tracking-tight lg:text-5xl">
+                <h1 id="signature-title" className="mt-8 text-4xl font-bold leading-tight tracking-tight lg:text-5xl">
                   Built by people who understand membership<Dot />
                 </h1>
                 <p className="mt-5 max-w-md text-slate-600">
@@ -105,6 +99,9 @@ export default function BespokeEnquiry() {
                 </p>
                 <p className="mt-6 text-sm font-bold text-primary">Mat Henderson</p>
                 <p className="text-xs text-slate-500">Founder &amp; Managing Director</p>
+                <Button type="button" onClick={toForm} className="mt-6" data-testid="button-begin">
+                  Begin the conversation <ArrowRight className="ml-2 h-4 w-4" />
+                </Button>
               </div>
               <img src={matPhoto} alt="Mat Henderson holding two bananas on his head" width="603" height="474" className="w-full max-w-xl self-end justify-self-end" />
             </div>
