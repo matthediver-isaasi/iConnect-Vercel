@@ -127,3 +127,20 @@ test('a workspace is matched by any team email, under the signed-in address', as
   assert.equal(workshop.booking.reference, 'WS-1');
   assert.equal(workshop.eligible, true);
 });
+
+test('the signed-in administrator is found from an identity sign-in', async () => {
+  const load = async (users) => {
+    const tables = {
+      tenant: { name: 'Org', onboarding_data: { getting_started: true } }, tenant_user: users, launch_workshop_request: [],
+      tenant_identity: { email: 'Identity@example.test' },
+    };
+    const db = { from: (table) => {
+      const q = { select: () => q, eq: () => q, order: () => q, limit: () => q, in: () => q, maybeSingle: () => q,
+        then: (resolve, reject) => Promise.resolve({ data: tables[table] }).then(resolve, reject) };
+      return q;
+    } };
+    return (await loadWorkspaceWorkshop(db, { tenantId: 't', tenantUserId: 'identity-1' })).account.email;
+  };
+  assert.equal(await load([{ id: 'u1', identity_id: 'identity-1', email: 'me@example.test' }]), 'me@example.test');
+  assert.equal(await load([]), 'identity@example.test');
+});

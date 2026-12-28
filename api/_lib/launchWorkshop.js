@@ -69,11 +69,17 @@ export async function loadWorkspaceWorkshop(db, { tenantId, tenantUserId, member
   const read = ({ data, error }) => { if (error) throw error; return data; };
   const [tenant, users, member] = await Promise.all([
     db.from('tenant').select('name, onboarding_data').eq('id', tenantId).maybeSingle().then(read),
-    db.from('tenant_user').select('id, email, first_name, last_name').eq('tenant_id', tenantId).then(read),
+    db.from('tenant_user').select('id, identity_id, email, first_name, last_name').eq('tenant_id', tenantId).then(read),
     !tenantUserId && memberId
       ? db.from('member').select('email, first_name, last_name').eq('tenant_id', tenantId).eq('id', memberId).maybeSingle().then(read) : null,
   ]);
-  const me = (users || []).find((user) => user.id === tenantUserId) || member;
+  // A sign-in usually names the person by their identity, not their team row.
+  let me = tenantUserId
+    ? (users || []).find((user) => user.id === tenantUserId || user.identity_id === tenantUserId)
+    : member;
+  if (!me && tenantUserId) {
+    me = await db.from('tenant_identity').select('email, first_name, last_name').eq('id', tenantUserId).maybeSingle().then(read);
+  }
   const lower = (value) => String(value || '').trim().toLowerCase();
   const account = {
     email: lower(me?.email),
