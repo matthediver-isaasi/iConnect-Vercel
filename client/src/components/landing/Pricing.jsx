@@ -10,20 +10,6 @@ import { scrollToSection, TrialCta } from "./shared";
 
 const TAGLINES = { starter: "Membership essentials", growth: "Deepen member engagement", enterprise: "Your complete platform" };
 
-// Short lines for the cards; each shows only if the level adds one of its features.
-const HIGHLIGHTS = [
-  ["membership", "Membership and renewals"],
-  ["website-builder", "Website builder and content"],
-  ["standard-events", "Standard events and forms"],
-  ["integrations", "Accounting and Zoom integrations"],
-  ["email-campaigns", "Email campaigns and workflows"],
-  ["member-groups", "Groups, forums and fundraising"],
-  ["job-boards", "Jobs, volunteering and meetings"],
-  ["enhanced-events", "Enhanced events and check-in"],
-  ["learning-cpd", "Learning, CPD and awards"],
-  ["advanced-crm", "Advanced CRM, sales and AI search"],
-];
-
 const featureName = (feature) => (feature.key === "ai-tools" ? `${feature.name} (usage limits apply)` : feature.name);
 const limitName = ({ key, label }) => (key === "storage_mb" ? "Storage" : label);
 const limitValue = ({ key, value }) =>
@@ -134,7 +120,7 @@ export default function Pricing({ plans, open, onOpenChange, interval, onInterva
           {!loaded && [0, 1, 2].map((key) => <div key={key} aria-hidden="true" className="h-96 animate-pulse rounded-xl bg-slate-100 motion-reduce:animate-none" />)}
           {levels.map((level, index) => {
             const before = new Set(levels[index - 1]?.features.map((f) => f.key));
-            const added = new Set(level.features.filter((f) => !before.has(f.key)).map((f) => f.key));
+            const added = level.features.filter((f) => !before.has(f.key));
             const price = billing && level.prices?.[interval];
             const pkg = offered.find((p) => p.planCode === level.code);
             return (
@@ -172,7 +158,7 @@ export default function Pricing({ plans, open, onOpenChange, interval, onInterva
                 <ul className="mt-3 flex-1 space-y-2 text-sm">
                   {[
                     ...(index ? [`Everything in ${levels[index - 1].name}`] : []),
-                    ...HIGHLIGHTS.filter(([key]) => added.has(key)).map(([, text]) => text),
+                    ...added.map(featureName),
                   ].map((text) => (
                     <li key={text} className="flex items-start gap-2"><Check aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0 text-primary" />{text}</li>
                   ))}
