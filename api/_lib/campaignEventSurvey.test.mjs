@@ -27,6 +27,9 @@ function fixture() {
     const query = {
       select() { return query; },
       update() { return query; },
+      ilike() { return query; },
+      order() { return query; },
+      limit() { return query; },
       eq(key, value) { filters.push([key, value]); return query; },
       result() { return (rows[table] || []).filter(row => filters.every(([key, value]) => row[key] === value)); },
       async maybeSingle() { return { data: query.result()[0] || null }; },
@@ -152,7 +155,8 @@ test('actual per-recipient survey send rejects recipients without confirmed atte
     .replace(/import\s+[\s\S]*?\s+from\s+['"][^'"]+['"];?/g, '')
     .replace('const supabase = preparationDatabase(rawSupabase);', '')
     .replace(/export (async )?function /g, '$1function ')
-    .replace(/\bexport (?=(?:const|let|class)\b)/g, '');
+    .replace(/\bexport (?=(?:const|let|class)\b)/g, '')
+    .replace(/^export \{[^}]*\};?$/gm, '');
   const { sendToRecipient } = vm.runInNewContext(`${source}\n;({sendToRecipient})`, {
     process: { env: {} }, crypto, Buffer,
     supabase: f.db, resolveCampaignEventSurvey, replaceEventSurvey, resolveCampaignEventSponsors, replaceEventSponsors, resolveCampaignAttendeeContent,
@@ -175,5 +179,12 @@ test('actual per-recipient survey send rejects recipients without confirmed atte
   assert.equal(await sendToRecipient({ id: 'retry', email: 'recipient@fixture.invalid' },
     f.campaign, 't', 'fixture', null, {}), 'failed');
   assert.equal(submissions.length, 0);
+  // Each send must fail for the intended reason, not because the fixture or the
+  // evaluated service is missing something.
+  assert.deepEqual(logs.map(line => line.split(': Error: ')[1]), [
+    'No confirmed attendee matches the selected campaign event.',
+    'No confirmed attendee matches the selected campaign event.',
+    'Event survey: no matching survey assignment is available.',
+  ]);
   assert.doesNotMatch(logs.join('\n'), /private-token|\/survey\//);
 });

@@ -278,6 +278,7 @@ function fixtureDatabase(initialCampaign, extraTables = {}) {
     return query;
   };
   supabase.rpc = async (name, args) => {
+    if (name === 'member_lifecycle_operational_ready') return { data: true, error: null };
     if (name === 'campaign_test_send_begin') {
       if (state.campaign.archived_at) return { error: { code: '55000', message: 'Archived campaign cannot send tests' } };
       state.testLease = 'fixture-test-lease';

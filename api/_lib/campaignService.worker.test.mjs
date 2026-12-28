@@ -79,6 +79,7 @@ function install(t, size) {
   const originalFrom = supabase.from;
   const originalRpc = supabase.rpc;
   supabase.rpc = async (name, args) => {
+    if (name === 'member_lifecycle_operational_ready') return { data: true, error: null };
     if (name === 'campaign_claim_batch_recipient') {
       const row = rows.find(r => r.id === args.p_recipient_id && r.status === 'pending');
       if (!row) return { data: null, error: null };

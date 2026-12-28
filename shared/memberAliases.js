@@ -258,6 +258,15 @@ export const RESERVED_MEMBER_SLUGS = new Set([
   'printstations',
   'memberlifecycle',
   'sales-ticket-registration',
+  'aespmemberdemo',
+  'complimentarymembershipreport',
+  'mobilenavigationmanagement',
+  'learning',
+  'courses',
+  'my-learning',
+  'eventsmessaging',
+  'eventannouncements',
+  'waiting-list-removal',
 ]);
 
 export function isReservedMemberSlug(slug) {

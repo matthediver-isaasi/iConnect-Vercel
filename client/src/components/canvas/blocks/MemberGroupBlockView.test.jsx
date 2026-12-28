@@ -25,6 +25,12 @@ globalThis.ResizeObserver = class ResizeObserver {
 };
 window.ResizeObserver = globalThis.ResizeObserver;
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
+// The registry wraps the block in PackageWidget, which asks which features the
+// tenant's package lacks. Answer "none" so the block renders as normal.
+globalThis.fetch = async (url) => {
+  assert.equal(String(url), '/api/tenant/package-access');
+  return { ok: true, json: async () => ({ missing: [], isAdmin: false }) };
+};
 
 const React = (await import('react')).default;
 globalThis.React = React;

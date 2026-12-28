@@ -76,10 +76,10 @@ const getSource = serviceSource.slice(serviceSource.indexOf('export async functi
   serviceSource.indexOf('export async function getCampaign(')).replace('export ', '');
 function service(db) {
   return new Function('supabase', 'readCampaignList', 'isMissingCampaignArchiveColumn',
-    'campaignLifecycleError', 'enrichCampaignCounts', 'enrichCampaignPreparationList', 'console',
+    'campaignLifecycleError', 'enrichCampaignsBounded', 'enrichCampaignPreparationList', 'console',
     `${getSource}; return getCampaigns;`)(
     db, readCampaignList, isMissingCampaignArchiveColumn, campaignLifecycleError,
-    async row => row, async (_db, _tenant, rows) => rows, { error() {} },
+    async rows => rows, async (_db, _tenant, rows) => rows, { error() {} },
   );
 }
 
