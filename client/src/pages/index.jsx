@@ -1738,15 +1738,22 @@ function isRootDomain() {
            hostname === 'www.iconn.app' ||
            // Preview of the sales page away from the live domain.
            (hostname === 'localhost' || hostname === 'dev.iconn.app' || hostname.endsWith('.replit.dev'))
-               && /^\/saas(\/(launch-workshop|bespoke))?\/?$/i.test(window.location.pathname);
+               && /^\/(iconnect|saas)(\/(launch-workshop|bespoke))?\/?$/i.test(window.location.pathname);
+}
+
+// Links shared before the pages moved from /saas to /iconnect.
+function OldSaasAddress() {
+    const { pathname, search, hash } = useLocation();
+    return <Navigate to={pathname.replace(/^\/saas/i, '/iconnect') + search + hash} replace />;
 }
 
 function SaasRoutes() {
     return (
         <Routes>
             <Route path="/" element={<SaasLanding />} />
-            <Route path="/saas/launch-workshop" element={<LaunchWorkshop />} />
-            <Route path="/saas/bespoke" element={<BespokeEnquiry />} />
+            <Route path="/iconnect/launch-workshop" element={<LaunchWorkshop />} />
+            <Route path="/iconnect/bespoke" element={<BespokeEnquiry />} />
+            <Route path="/saas/*" element={<OldSaasAddress />} />
             {adminRoutes()}
             <Route path="/platform/setup" element={<PlatformSetup />} />
             <Route path="/platform/login" element={<PlatformLogin />} />

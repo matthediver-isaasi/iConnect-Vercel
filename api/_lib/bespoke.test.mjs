@@ -29,7 +29,7 @@ function fakeDb({ offering = row, recent = 0 } = {}) {
 const body = { fullName: 'A', email: 'A@Example.test', organisationName: 'Org <b>', message: 'Hello', submissionKey: '11111111-1111-4111-8111-111111111111' };
 
 test('only a complete, published offering with a safe destination is public', async () => {
-  assert.equal((await loadPublicBespoke(fakeDb())).ctaUrl, '/saas/bespoke');
+  assert.equal((await loadPublicBespoke(fakeDb())).ctaUrl, '/iconnect/bespoke');
   assert.equal(await loadPublicBespoke(fakeDb({ offering: { ...row, published: false } })), null);
   for (const cta_url of ['javascript:alert(1)', '//evil.test', '/\\evil.test']) {
     assert.equal(await loadPublicBespoke(fakeDb({ offering: { ...row, cta_url } })), null, cta_url);

@@ -1,5 +1,5 @@
 /** Launch Discovery Workshop rules shared by the booking page, platform admin and their APIs. */
-export const WORKSHOP_PATH = '/saas/launch-workshop';
+export const WORKSHOP_PATH = '/iconnect/launch-workshop';
 
 export const LOCATIONS = [
   { key: 'premises', label: 'At our premises', admin: 'At the customer’s premises' },

@@ -49,7 +49,7 @@ function Success({ reference, trial, embedded }) {
       <div className="mt-6 flex flex-col justify-center gap-3 sm:flex-row">
         {embedded ? <Button asChild size="lg"><Link to="/admin/plan-usage" data-testid="link-back-plan">Back to Plan &amp; billing</Link></Button> : <>
         <Button asChild size="lg"><a href="/signup" data-testid="link-explore-iconnect">Explore iConnect</a></Button>
-        <Button asChild size="lg" variant="outline"><a href="/saas" data-testid="link-return-website">Return to our website</a></Button>
+        <Button asChild size="lg" variant="outline"><a href="/iconnect" data-testid="link-return-website">Return to our website</a></Button>
         </>}
       </div>
     </section>
@@ -155,11 +155,11 @@ export default function LaunchWorkshop({ account }) {
     <div className={embedded ? "text-slate-900" : "min-h-screen bg-slate-50 text-slate-900"} style={ICONNECT_BRAND}>
       {!embedded && <header className="border-b bg-white">
         <div className="mx-auto flex h-16 max-w-5xl items-center justify-between px-4">
-          <a href="/saas" className="flex items-center gap-2">
+          <a href="/iconnect" className="flex items-center gap-2">
             <img src={ICONNECT_LOGO} alt="" width="32" height="32" className="h-8 w-8" />
             <span className="text-xl font-bold">iConnect</span>
           </a>
-          <a href="/saas" className="text-sm font-semibold text-slate-600 hover:text-primary" data-testid="link-back-website">Back to our website</a>
+          <a href="/iconnect" className="text-sm font-semibold text-slate-600 hover:text-primary" data-testid="link-back-website">Back to our website</a>
         </div>
       </header>}
 

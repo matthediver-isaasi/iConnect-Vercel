@@ -260,6 +260,7 @@ export const RESERVED_MEMBER_SLUGS = new Set([
   'sales-ticket-registration',
   // The iConnect sales website and its workshop booking page.
   'saas',
+  'iconnect',
   'aespmemberdemo',
   'complimentarymembershipreport',
   'mobilenavigationmanagement',

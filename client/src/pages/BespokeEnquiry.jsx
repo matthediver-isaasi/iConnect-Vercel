@@ -74,7 +74,7 @@ export default function BespokeEnquiry() {
     <div className="min-h-screen bg-white text-slate-900" style={ICONNECT_BRAND}>
       <header className="sticky top-0 z-20 bg-[#0d0b10] text-white">
         <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-3 px-4">
-          <a href="/saas" className="flex items-center gap-2">
+          <a href="/iconnect" className="flex items-center gap-2">
             <img src={ICONNECT_LOGO} alt="" width="32" height="32" className="h-8 w-8" />
             <span className="text-xl font-bold">iConnect</span>
           </a>
@@ -94,7 +94,7 @@ export default function BespokeEnquiry() {
             <div className="mx-auto grid max-w-6xl px-4 md:grid-cols-2">
               <div className="py-8 md:pb-12">
                 <nav aria-label="Breadcrumb" className="text-xs text-slate-500">
-                  <a href="/saas" className="hover:underline">Home</a> / <span className="font-semibold text-primary">{offering.name}</span>
+                  <a href="/iconnect" className="hover:underline">Home</a> / <span className="font-semibold text-primary">{offering.name}</span>
                 </nav>
                 <h1 id="bespoke-title" className="mt-8 text-4xl font-bold leading-tight tracking-tight lg:text-5xl">
                   Built by people who understand membership<Dot />

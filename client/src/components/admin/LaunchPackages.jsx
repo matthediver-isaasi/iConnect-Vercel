@@ -7,7 +7,7 @@ import { CardPackage, PackageDetails } from "@/components/landing/Partnership";
 import { useWorkspaceWorkshop } from "@/components/admin/WorkshopCard";
 import { annualOnly, durationText } from "@shared/salesSite.js";
 
-/** The published Launch Partnership offer, as on /saas, for self-serve workspaces. */
+/** The published Launch Partnership offer, as on /iconnect, for self-serve workspaces. */
 export default function LaunchPackages() {
   const { data: workshop } = useWorkspaceWorkshop();
   const offered = Boolean(workshop?.eligible || workshop?.booking);

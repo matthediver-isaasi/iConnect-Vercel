@@ -481,7 +481,7 @@ export const EXCLUDED_SCREENS = {
   `),
   'Zoho sync (to be retired later)': words(`/admin/zoho-crm-sync`),
   'Signup and platform-owner pages (not sold to tenants)': words(`
-    /signup /register /signup-verify /saas/launch-workshop /saas/bespoke /platform /platform/setup /platform/login /platform/admin
+    /signup /register /signup-verify /iconnect/launch-workshop /iconnect/bespoke /saas/* /platform /platform/setup /platform/login /platform/admin
   `),
   'Not-found catch-all': words(`/* *`),
 };

@@ -5,7 +5,7 @@ import { usePackageAccess } from '@/hooks/usePackageAccess';
 import { featureName } from '@shared/packageAccess.js';
 
 // The sales website, signing in, paying, and tickets or invoices already issued stay reachable.
-const OPEN_WHILE_PAUSED = /^\/(admin\/(login|plan-usage)|login|signup|signup-verify|forgot|reset|set-password|auth|verify|my-?tickets|bookings|history|platform|saas)/i;
+const OPEN_WHILE_PAUSED = /^\/(admin\/(login|plan-usage)|login|signup|signup-verify|forgot|reset|set-password|auth|verify|my-?tickets|bookings|history|platform|saas|iconnect)/i;
 
 function Paused({ isAdmin }) {
   return (
