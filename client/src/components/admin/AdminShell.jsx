@@ -1,6 +1,6 @@
 import { Suspense, useEffect, useRef, useState } from "react";
 import { NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
-import { Building2, Check, ChevronDown, Home, Loader2, LogOut, Menu, Plus } from "lucide-react";
+import { Building2, Check, ChevronDown, ExternalLink, Home, Loader2, LogOut, Menu, Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
@@ -20,6 +20,7 @@ import { platformDomain } from "@shared/platformHost.js";
 import SetupProgressBanner from "@/components/getting-started/SetupProgressBanner";
 import { BillingNotice } from "@/components/PackageScreenGate";
 import { usePackageAccess } from "@/hooks/usePackageAccess";
+import { openWorkspace } from "@/lib/openWorkspace";
 import { ADMIN_SECTIONS } from "./adminSections";
 
 const linkClass = ({ isActive }) => `flex items-center gap-3 rounded-lg px-3 py-2 text-sm ${
@@ -28,12 +29,35 @@ const linkClass = ({ isActive }) => `flex items-center gap-3 rounded-lg px-3 py-
 
 function AdminNav({ onNavigate }) {
   const { pathname } = useLocation();
+  const { toast } = useToast();
+  const [opening, setOpening] = useState(false);
+
+  const openPortal = async () => {
+    setOpening(true);
+    try {
+      await openWorkspace({ fetchImpl: adminFetch, landing: null, navigate: (url) => window.location.assign(url) });
+    } catch (err) {
+      toast({ title: "Portal Access Failed", description: err.message, variant: "destructive" });
+    } finally {
+      setOpening(false);
+    }
+  };
+
   return (
     <nav aria-label="Admin" className="space-y-5 p-3">
-      <NavLink to="/admin/dashboard" onClick={onNavigate} data-testid="nav-admin-home"
-        className={({ isActive }) => linkClass({ isActive: isActive || /^\/admin\/?$/i.test(pathname) })}>
-        <Home className="h-4 w-4 shrink-0" /> Home
-      </NavLink>
+      <div className="space-y-1">
+        <NavLink to="/admin/dashboard" onClick={onNavigate} data-testid="nav-admin-home"
+          className={({ isActive }) => linkClass({ isActive: isActive || /^\/admin\/?$/i.test(pathname) })}>
+          <Home className="h-4 w-4 shrink-0" /> Home
+        </NavLink>
+        <button type="button" onClick={openPortal} disabled={opening} data-testid="nav-member-portal"
+          className={`w-full ${linkClass({ isActive: false })}`}>
+          {opening
+            ? <Loader2 className="h-4 w-4 shrink-0 animate-spin" />
+            : <ExternalLink className="h-4 w-4 shrink-0" />}
+          Member portal
+        </button>
+      </div>
       {ADMIN_SECTIONS.map((section) => (
         <div key={section.title} className="space-y-1">
           <p className="px-3 text-xs font-semibold text-muted-foreground">{section.title}</p>

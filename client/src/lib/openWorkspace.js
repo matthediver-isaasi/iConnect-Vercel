@@ -12,5 +12,6 @@ export async function openWorkspace({ fetchImpl = fetch, navigate = (url) => win
   if (!response.ok || !data.success || !data.redirectUrl) {
     throw new Error(data.error || "Unable to open the workspace");
   }
-  navigate(`${data.redirectUrl}&landing=${encodeURIComponent(landing)}`);
+  // A null landing leaves the member on their role's own landing page.
+  navigate(landing ? `${data.redirectUrl}&landing=${encodeURIComponent(landing)}` : data.redirectUrl);
 }
