@@ -6,7 +6,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
 import { ICONNECT_BRAND } from "@/lib/iconnectBrand";
-import { AUDIENCES, faqs, FUNCTIONS, HERO_TEXT, SALES_DESCRIPTION, SALES_TITLE, STEPS } from "@shared/salesSite.js";
+import { AIRE, AUDIENCES, faqs, FUNCTIONS, HERO_TEXT, SALES_DESCRIPTION, SALES_TITLE, STEPS } from "@shared/salesSite.js";
 import { trialLimitText } from "@/components/signup/TrialPanel";
 import { HeroVisual } from "@/components/landing/ProductVisuals";
 import FunctionGraphic from "@/components/landing/FunctionGraphic";
@@ -14,6 +14,7 @@ import { usePlans } from "@/components/landing/usePlans";
 import { scrollToSection, SectionLink, TrialCta } from "@/components/landing/shared";
 import SiteHeader, { Brand, NavItem, navFor } from "@/components/landing/SiteHeader";
 import GetStarted from "@/components/landing/Partnership";
+import aireScreen from "@/assets/aire-app.webp";
 import PlatformFooterDetails from "@/components/landing/PlatformFooterDetails";
 
 const AUDIENCE_ICONS = [Landmark, Briefcase, GraduationCap, Heart];
@@ -100,6 +101,33 @@ export default function SaasLanding() {
                 </li>
               ))}
             </ul>
+          </div>
+        </section>
+
+        <section id="aire" tabIndex={-1} className="scroll-mt-16 py-16 outline-none" aria-labelledby="aire-title">
+          <div className="mx-auto grid max-w-6xl items-center gap-10 px-4 lg:grid-cols-[3fr_2fr]">
+            <div>
+              <p className="text-sm font-bold text-primary">{AIRE.name}</p>
+              <h2 id="aire-title" className="mt-2 text-3xl font-bold tracking-tight md:text-4xl">{AIRE.heading}</h2>
+              <p className="mt-3 text-slate-600">{AIRE.text}</p>
+              <ul className="mt-6 grid gap-5 sm:grid-cols-2">
+                {AIRE.features.map(([title, text]) => (
+                  <li key={title} className="border-l-2 border-primary/40 pl-3">
+                    <h3 className="font-bold">{title}</h3>
+                    <p className="mt-1 text-sm text-slate-600">{text}</p>
+                  </li>
+                ))}
+              </ul>
+              <ul className="mt-6 flex gap-2 text-sm font-semibold" aria-label="Available for">
+                <li className="rounded-full border px-4 py-1.5">iPhone (iOS)</li>
+                <li className="rounded-full border px-4 py-1.5">Android</li>
+              </ul>
+              <p className="mt-4 text-xs text-slate-500">{AIRE.note}</p>
+            </div>
+            <figure className="mx-auto w-full max-w-[300px]">
+              <img src={aireScreen} alt="The iConnect Aire menu on a phone, for a made-up organisation called Quillfern Society" width="586" height="1213" loading="lazy" className="h-auto w-full" />
+              <figcaption className="mt-3 text-center text-xs text-slate-500">Shown with an example organisation</figcaption>
+            </figure>
           </div>
         </section>
 

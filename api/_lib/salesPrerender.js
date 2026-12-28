@@ -4,7 +4,7 @@ import {
   YM_AVAILABILITY, YM_CAPABILITIES, YM_CONNECTED, YM_DESCRIPTION, YM_ENGAGEMENT, YM_EXPERIENCE, YM_HEADING,
   YM_INDEPENDENCE, YM_INTRO, YM_PATH, YM_SHORT_PATH, YM_STEPS, YM_TITLE,
 } from '../../shared/ymMigration.js';
-import { AUDIENCES, faqs, partnershipFaqs, HERO_TEXT, FUNCTIONS, SALES_DESCRIPTION, SALES_TITLE, STEPS } from '../../shared/salesSite.js';
+import { AIRE, AUDIENCES, faqs, partnershipFaqs, HERO_TEXT, FUNCTIONS, SALES_DESCRIPTION, SALES_TITLE, STEPS } from '../../shared/salesSite.js';
 
 const HOSTS = new Set(['iconn.app', 'www.iconn.app']);
 const escape = (value) => String(value).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -48,6 +48,7 @@ export function salesPageHtml(partnership = null, bespoke = null) {
     '<p><a href="https://iconn.app/signup">Start your free trial</a></p>',
     block('h2', 'Built for member-led organisations'), `<ul>${AUDIENCES.map((a) => block('li', a)).join('')}</ul>`,
     block('h2', 'Everything you do. Better connected.'), ...FUNCTIONS.map((o) => block('h3', o.title) + block('p', o.text)),
+    block('h2', AIRE.heading), block('p', AIRE.text), ...AIRE.features.map(([t, x]) => block('h3', t) + block('p', x)),
     ...(partnership
       ? [block('h2', 'Get started your way.'), block('h3', partnership.name), block('p', partnership.shortDescription),
         `<ul>${partnership.includedServices.map((s) => block('li', s)).join('')}</ul>`]

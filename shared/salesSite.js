@@ -105,3 +105,19 @@ export function faqs(trial, partnership = null) {
     { q: 'Can I see a full list of features in each plan?', a: 'Yes. The full comparison is on our Pricing page, under the plans.', compare: true },
   ];
 }
+
+// The member app. Push alerts are sent to Apple devices only, so do not promise them on Android.
+export const AIRE = {
+  name: 'iConnect Aire',
+  heading: 'Your organisation, in every member’s pocket.',
+  text: 'iConnect Aire is the member app for iPhone and Android. Members sign in to reach your community on the go, with your organisation’s name and logo on screen.',
+  features: [
+    ['News, blogs and resources', 'Members keep up with what you publish, wherever they are.'],
+    ['Member groups', 'Committees and interest groups stay in touch between meetings.'],
+    ['Conference tools', 'Tickets, agenda, documents, announcements and chat for your events (Pro).'],
+    ['Job board and directories', 'Members find opportunities and each other.'],
+    ['Announcements', 'Important updates are easy to find. Push alerts are available on iPhone.'],
+    ['Their own profile', 'Members view their details and choose a light or dark screen.'],
+  ],
+  note: 'The member app is included with Growth and Pro. What members see depends on your plan and how you set it up.',
+};
