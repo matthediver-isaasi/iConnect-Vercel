@@ -37,6 +37,10 @@ function database(tables, failTable) {
       eq(k, v) { filters.push(row => row[k] === v); return q; },
       is(k, v) { filters.push(row => (row[k] ?? null) === v); return q; },
       in(k, v) { filters.push(row => v.includes(row[k])); return q; },
+      not(k, op, v) {
+        if (op !== 'is') throw new Error(`Fixture NOT requires explicit semantics for ${op}`);
+        filters.push(row => (row[k] ?? null) !== v); return q;
+      },
       or() {
         if((tables[table] || []).length) throw new Error(`Fixture OR requires explicit semantics for ${table}`);
         return q;

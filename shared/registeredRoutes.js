@@ -8,7 +8,7 @@ const extra = `
 / /ResetPassword /reset-password /auth/login /auth/reset-password
 /MemberDemo /BnmsMemberDemo /AespMemberDemo /galleries /GalleryDirectory /RoleAccessConfigManagement
 /VoucherManagement /MonthlyFinanceReport /MembershipPaymentReport /StripePayoutReport /MembershipChange /DirectDebitAdmin
-/TrainingFundManagement /MyBookings /CancellationRequests /booking-agents /SurveyReports
+/TrainingFundManagement /MyBookings /CancellationRequests /booking-agents /SurveyReports /EventReservation
 /CanvasPageEditor /PopupManagement /CanvasPopupEditor /MicrositeManagement /about-me /Preferences /BadgeManagement
 /organisations /OrganisationGroups /DueDiligenceDashboard /DueDiligenceConfig
 /ReviewSubmission /BriefManagement /BriefDetail /BriefSettings /ExternalWriters
@@ -39,6 +39,9 @@ const extra = `
 /group-role-invite/:token /team-invite/:token /dd-setup/:token /dd-migrate/:token /book/:slug
 /membership/direct-debit/complete /membership/direct-debit/cancelled
 /membership/monthly-card/complete /membership/monthly-card/cancelled
+/workspace-guide /waitingList /waiting-list-removal/:token /sales-ticket-registration /forms/:slug
+/EventFunnels /MemberLifecycle /BadgeTemplates/:templateId
+/awards /judging /award-applications /award-application /award-certificate
 /learning /learning/overview /learning/courses /learning/courses/:courseId /learning/learners /learning/settings
 /courses /courses/:slugOrId /my-learning /my-learning/courses/:courseId /my-learning/courses/:courseId/lessons/:lessonId
 `.trim().split(/\s+/);
