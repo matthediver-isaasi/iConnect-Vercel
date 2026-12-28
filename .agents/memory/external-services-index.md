@@ -15,3 +15,5 @@ description: Durable provider, deployment and workspace operational constraints.
 
 - Vercel API calls for the platform domain need the team id (`VERCEL_TEAM_ID`), even with a Full Account token; an `invalidToken` 403 means the value itself is rejected.
 - A linked account-level Replit secret with the same name overrides the project secret; check for two entries when a replaced key seems unchanged.
+
+- Clueso: its MCP allows `initialize` without sign-in, so the Replit custom MCP connection never starts OAuth. Direct PKCE client: `.local/clueso/clueso.mjs` (`call <tool> <json>`); token state beside it, never print it.
