@@ -12,6 +12,7 @@ import { HeroVisual, OUTCOME_VISUALS } from "@/components/landing/ProductVisuals
 import Pricing from "@/components/landing/Pricing";
 import { scrollToSection, SectionLink, TrialCta } from "@/components/landing/shared";
 import GetStarted from "@/components/landing/Partnership";
+import PlatformFooterDetails from "@/components/landing/PlatformFooterDetails";
 
 const NAV = [["platform", "Platform"], ["who-its-for", "Who it’s for"], ["launch-partnership", "Launch Partnership"], ["pricing", "Pricing"], ["faqs", "FAQs"]];
 // The partnership link only exists once something is published in platform admin.
@@ -221,6 +222,7 @@ export default function SaasLanding() {
             {navFor(partnership).filter(([id]) => id !== "who-its-for").map(([id, label]) => <SectionLink key={id} to={id} className="hover:text-primary">{label}</SectionLink>)}
           </nav>
         </div>
+        <PlatformFooterDetails className="mx-auto max-w-6xl border-t px-4 py-6" />
       </footer>
     </div>
   );

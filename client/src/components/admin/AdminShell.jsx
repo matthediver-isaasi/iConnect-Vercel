@@ -22,6 +22,7 @@ import { BillingNotice } from "@/components/PackageScreenGate";
 import { usePackageAccess } from "@/hooks/usePackageAccess";
 import { openWorkspace } from "@/lib/openWorkspace";
 import { ADMIN_SECTIONS } from "./adminSections";
+import PlatformFooterDetails from "@/components/landing/PlatformFooterDetails";
 
 const linkClass = ({ isActive }) => `flex items-center gap-3 rounded-lg px-3 py-2 text-sm ${
   isActive ? "bg-primary/10 font-semibold text-primary" : "text-muted-foreground hover-elevate"
@@ -300,10 +301,15 @@ export default function AdminShell() {
         <aside className="hidden w-60 shrink-0 overflow-y-auto border-r bg-background lg:block">
           <AdminNav />
         </aside>
-        <main ref={content} className="min-w-0 flex-1 overflow-y-auto">
-          <Suspense fallback={<div className="flex justify-center py-16"><Loader2 className="h-8 w-8 animate-spin text-primary" /></div>}>
-            <Outlet />
-          </Suspense>
+        <main ref={content} className="flex min-w-0 flex-1 flex-col overflow-y-auto">
+          <div className="flex-1 shrink-0">
+            <Suspense fallback={<div className="flex justify-center py-16"><Loader2 className="h-8 w-8 animate-spin text-primary" /></div>}>
+              <Outlet />
+            </Suspense>
+          </div>
+          <footer className="shrink-0 border-t bg-background px-4 py-6">
+            <PlatformFooterDetails />
+          </footer>
         </main>
       </div>
 

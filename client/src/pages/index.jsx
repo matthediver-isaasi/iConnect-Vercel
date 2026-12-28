@@ -437,6 +437,7 @@ import DomainSettings from "./DomainSettings";
 
 import AdminLogin from "./admin/AdminLogin";
 import AdminShell from "@/components/admin/AdminShell";
+import AdminFullScreen from "@/components/admin/AdminFullScreen";
 const AdminDashboard = lazy(() => import("./admin/AdminDashboard"));
 const AdminSettings = lazy(() => import("./admin/AdminSettings"));
 const OnboardingWizard = lazy(() => import("./admin/OnboardingWizard"));
@@ -1688,9 +1689,11 @@ function StandaloneRoutes() {
 function adminRoutes() {
     return (
         <>
-            <Route path="/admin/login" element={<AdminLogin />} />
-            <Route path="/admin/setup-password" element={<AdminLogin />} />
-            <Route path="/admin/onboarding" element={<OnboardingWizard />} />
+            <Route element={<AdminFullScreen />}>
+                <Route path="/admin/login" element={<AdminLogin />} />
+                <Route path="/admin/setup-password" element={<AdminLogin />} />
+                <Route path="/admin/onboarding" element={<OnboardingWizard />} />
+            </Route>
             <Route element={<AdminShell />}>
                 <Route path="/admin/dashboard" element={<AdminDashboard />} />
                 <Route path="/admin/settings" element={<AdminSettings />} />
