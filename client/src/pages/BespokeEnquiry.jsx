@@ -102,6 +102,7 @@ export default function BespokeEnquiry() {
                 <Button type="button" onClick={toForm} className="mt-6" data-testid="button-begin">
                   Begin the conversation <ArrowRight className="ml-2 h-4 w-4" />
                 </Button>
+                <p className="mt-3 text-sm text-slate-500">and ask about the bananas</p>
               </div>
               <img src={matPhoto} alt="Mat Henderson holding two bananas on his head" width="864" height="937" className="w-full max-w-md self-end justify-self-end pt-6" />
             </div>
