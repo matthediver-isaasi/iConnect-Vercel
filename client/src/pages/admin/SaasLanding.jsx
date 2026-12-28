@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { Link } from "react-router-dom";
 import {
   Briefcase, Building2, CalendarDays, CheckCircle2, GraduationCap, Heart, Landmark, LayoutTemplate, Menu, MessageCircle, Users, X,
 } from "lucide-react";
@@ -11,7 +12,6 @@ import { HeroVisual, OUTCOME_VISUALS } from "@/components/landing/ProductVisuals
 import Pricing from "@/components/landing/Pricing";
 import { scrollToSection, SectionLink, TrialCta } from "@/components/landing/shared";
 import GetStarted from "@/components/landing/Partnership";
-import LoginMenu from "@/components/landing/LoginMenu";
 import PlatformFooterDetails from "@/components/landing/PlatformFooterDetails";
 
 const NAV = [["platform", "Platform"], ["who-its-for", "Who it’s for"], ["launch-partnership", "Launch Partnership"], ["pricing", "Pricing"], ["faqs", "FAQs"]];
@@ -38,7 +38,7 @@ function Header({ partnership }) {
         <Brand />
         <nav aria-label="Main" className="hidden gap-6 lg:flex">{links("text-sm font-medium text-slate-600 hover:text-primary")}</nav>
         <div className="flex items-center gap-3">
-          <LoginMenu />
+          <Link to="/admin/login" className="text-sm font-semibold hover:text-primary" data-testid="link-login">Admin login</Link>
           <TrialCta placement="header" className="hidden sm:inline-flex" />
           <Button type="button" variant="outline" size="icon" className="lg:hidden" aria-expanded={open} aria-controls="mobile-menu"
             aria-label={open ? "Close menu" : "Open menu"} onClick={() => setOpen(!open)} data-testid="button-menu">
