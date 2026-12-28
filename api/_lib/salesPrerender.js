@@ -1,5 +1,6 @@
 /** What search engines are sent for the front page of iconn.app, which belongs to no tenant. */
 import { getHostFromRequest } from './tenantResolver.js';
+import { CASE_STUDIES_DESCRIPTION, CASE_STUDIES_PATH, CASE_STUDIES_TITLE, caseStudyPath } from '../../shared/caseStudies.js';
 import { isSalesDomain, SALES_ORIGIN } from '../../shared/salesHosts.js';
 import {
   YM_AVAILABILITY, YM_CAPABILITIES, YM_CONNECTED, YM_DESCRIPTION, YM_ENGAGEMENT, YM_EXPERIENCE, YM_HEADING,
@@ -29,6 +30,31 @@ const page = ({ title, description, url }, sections) => '<!DOCTYPE html><html la
   + `<meta property="og:title" content="${escape(title)}"><meta property="og:description" content="${escape(description)}">`
   + '<meta property="og:image" content="https://iconn.app/og-image.png"></head>'
   + `<body><main>${sections.join('')}</main></body></html>`;
+
+/** '' for the list, a slug for one story, null for any other page. */
+export function caseStudyRequest(req) {
+  const path = requestPath(req)?.replace(/\/$/, '');
+  const match = path?.match(/^(?:\/iconnect)?\/case-studies(?:\/([a-z0-9-]+))?$/i);
+  return match ? match[1] || '' : null;
+}
+
+/** `storyHtml` must already be sanitised. Returns null for an unpublished or unknown story. */
+export function caseStudyPageHtml(studies, slug, storyHtml = () => '') {
+  if (!slug) {
+    return page({ title: CASE_STUDIES_TITLE, description: CASE_STUDIES_DESCRIPTION, url: `${SALES_ORIGIN}${CASE_STUDIES_PATH}` }, [
+      block('h1', 'Real organisations. Real impact.'), block('p', CASE_STUDIES_DESCRIPTION),
+      ...studies.map((s) => `<h2><a href="${SALES_ORIGIN}${caseStudyPath(s.slug)}">${escape(s.headline)}</a></h2>${block('p', `${s.organisationName}. ${s.summary}`)}`),
+    ]);
+  }
+  const study = studies.find((s) => s.slug === slug);
+  if (!study) return null;
+  return page({ title: study.seoTitle || `${study.organisationName} case study | iConnect`, description: study.seoDescription || study.summary, url: `${SALES_ORIGIN}${caseStudyPath(study.slug)}` }, [
+    block('h1', study.headline), block('p', study.organisationName), block('p', study.summary),
+    ...[['The challenge', study.challenge], ['The change', study.change], ['The impact', study.impact]].filter(([, x]) => x).map(([t, x]) => block('h2', t) + block('p', x)),
+    ...study.stats.map((s) => block('p', `${s.value} ${s.label}`)),
+    storyHtml(study.storyHtml),
+  ]);
+}
 
 export function migrationPageHtml() {
   return page({ title: YM_TITLE, description: YM_DESCRIPTION, url: `${SALES_ORIGIN}${YM_PATH}` }, [

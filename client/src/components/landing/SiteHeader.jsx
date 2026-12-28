@@ -5,11 +5,11 @@ import { Button } from "@/components/ui/button";
 import { ICONNECT_LOGO } from "@/lib/iconnectBrand";
 import { SectionLink, TrialCta } from "@/components/landing/shared";
 
-const NAV = [["platform", "Platform"], ["who-its-for", "Who it’s for"], ["launch-partnership", "Launch Partnership"], ["pricing", "Pricing"], ["faqs", "FAQs"]];
+const NAV = [["platform", "Platform"], ["who-its-for", "Who it’s for"], ["launch-partnership", "Launch Partnership"], ["case-studies", "Case studies"], ["pricing", "Pricing"], ["faqs", "FAQs"]];
 // The partnership link only exists once something is published in platform admin.
 export const navFor = (partnership) => NAV.filter(([id]) => partnership || id !== "launch-partnership");
 // Sections of the sales page, apart from Pricing, which has its own page.
-const PAGES = { pricing: "/iconnect/pricing" };
+const PAGES = { pricing: "/iconnect/pricing", "case-studies": "/iconnect/case-studies" };
 
 export function NavItem({ id, label, onSalesPage, className, onNavigate }) {
   const testId = `link-nav-${id}`;
@@ -53,7 +53,7 @@ export default function SiteHeader({ onSalesPage = false, partnership, action })
     <header className="sticky top-0 z-40 bg-[#0d0b10] text-white" onKeyDown={(e) => { if (e.key === "Escape") setOpen(false); }}>
       <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-3 px-4">
         <a href="/iconnect" data-testid="link-home"><Brand /></a>
-        <nav aria-label="Main" className="hidden gap-6 xl:flex">{links("text-sm font-medium text-white/75 hover:text-white")}</nav>
+        <nav aria-label="Main" className="hidden gap-5 whitespace-nowrap xl:flex">{links("text-sm font-medium text-white/75 hover:text-white")}</nav>
         <div className="flex items-center gap-3">
           <Link to="/admin/login" className="text-sm font-semibold hover:text-white/75" data-testid="link-login">Admin login</Link>
           {action ? <div className="hidden sm:block">{action}</div> : <TrialCta placement="header" className="hidden sm:inline-flex" />}

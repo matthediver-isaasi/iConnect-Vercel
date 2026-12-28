@@ -61,7 +61,7 @@ export default async function middleware(request) {
   // The other sales pages have no prerendered copy: crawlers get the app itself,
   // not the "Not found" the tenant prerender would give them.
   if ((APEX_HOSTS.has(staticUrl.hostname) || isSalesDomain(staticUrl.hostname))
-    && /^\/iconnect\/(?!yourmembership-alternative)./i.test(staticUrl.pathname)) {
+    && /^\/iconnect\/(?!yourmembership-alternative|case-studies)./i.test(staticUrl.pathname)) {
     return;
   }
 

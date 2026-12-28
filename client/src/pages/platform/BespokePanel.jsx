@@ -82,7 +82,7 @@ export default function BespokePanel({ bespoke, onSave, saving }) {
                     <li key={e.id} className="py-2">
                       <details>
                         <summary className="cursor-pointer">
-                          {new Date(e.created_at).toLocaleDateString('en-GB')}: {e.organisation_name}, {e.full_name} ({e.reference}){e.reference.startsWith('YM-') && ' · YourMembership Migration'}
+                          {new Date(e.created_at).toLocaleDateString('en-GB')}: {e.organisation_name}, {e.full_name} ({e.reference}){e.reference.startsWith('YM-') && ' · YourMembership Migration'}{e.reference.startsWith('CS-') && ' · Case studies demo'}
                         </summary>
                         <div className="mt-2 space-y-1 text-muted-foreground">
                           <p><a className="underline" href={`mailto:${e.email}`}>{e.email}</a>{[e.job_title, e.telephone, e.website, e.member_count, e.current_system].filter(Boolean).map((v) => ` · ${v}`)}</p>

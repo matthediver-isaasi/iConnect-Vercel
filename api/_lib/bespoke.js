@@ -108,16 +108,22 @@ function readForm(read, body) {
   return values;
 }
 
+const DEMO_SOURCES = {
+  yourmembership: { label: YM_SOURCE, prefix: 'YM', system: 'YourMembership' },
+  'case-studies': { label: 'Case studies', prefix: 'CS', system: '' },
+};
+
 /**
- * A demo request from the YourMembership migration page. It is kept with the
- * Signature enquiries, its source marked by the YM reference and first line.
+ * A demo request from the migration or case studies pages. It is kept with the
+ * Signature enquiries, its source marked by the reference prefix and first line.
  * It creates no workspace and confirms no appointment.
  */
 export async function submitDemoRequest(db, body, { ip, email, salt = '', now = () => Date.now() }) {
+  const source = DEMO_SOURCES[body.source] || DEMO_SOURCES.yourmembership;
   const { renewal_date: renewal, message, ...contactFields } = readForm(readDemoRequest, body);
-  const about = [`Source: ${YM_SOURCE}`, renewal && `Renewal date: ${renewal}`, message].filter(Boolean).join('\n');
-  const saved = await store(db, { ...contactFields, message: about, current_system: 'YourMembership', job_title: '', website: '', member_count: '' },
-    body, { ip, salt, now, prefix: 'YM' });
+  const about = [`Source: ${source.label}`, renewal && `Renewal date: ${renewal}`, message].filter(Boolean).join('\n');
+  const saved = await store(db, { ...contactFields, message: about, current_system: source.system, job_title: '', website: '', member_count: '' },
+    body, { ip, salt, now, prefix: source.prefix });
   if (saved.replay) return { reference: saved.reference };
   const { reference } = saved;
 
@@ -136,9 +142,9 @@ export async function submitDemoRequest(db, body, { ip, email, salt = '', now = 
     await send(email, {
       to,
       replyTo: contactFields.email,
-      subject: `New demo request (${YM_SOURCE}): ${contactFields.organisation_name}`.replace(/[\r\n]+/g, ' '),
+      subject: `New demo request (${source.label}): ${contactFields.organisation_name}`.replace(/[\r\n]+/g, ' '),
       html: paragraphs(
-        `Source: ${YM_SOURCE}`,
+        `Source: ${source.label}`,
         `Organisation: ${contactFields.organisation_name}`,
         `Name: ${contactFields.full_name}`,
         `Email: ${contactFields.email}`,

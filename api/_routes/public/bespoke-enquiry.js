@@ -16,7 +16,7 @@ export function createBespokeEnquiryHandler({ db = supabase, email = sendEmail }
     try {
       if (req.method === 'GET') return res.status(200).json({ offering: await loadPublicBespoke(db) });
       const body = req.body || {};
-      const submit = body.source === 'yourmembership' ? submitDemoRequest : submitBespokeEnquiry;
+      const submit = ['yourmembership', 'case-studies'].includes(body.source) ? submitDemoRequest : submitBespokeEnquiry;
       return res.status(201).json(await submit(db, body, {
         ip: extractClientIp(req), salt: process.env.SESSION_SECRET || '', email,
       }));
