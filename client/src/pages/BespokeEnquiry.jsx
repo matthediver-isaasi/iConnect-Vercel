@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Loader2 } from "lucide-react";
+import { ArrowRight, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -7,6 +7,17 @@ import { Textarea } from "@/components/ui/textarea";
 import { ICONNECT_BRAND, ICONNECT_LOGO } from "@/lib/iconnectBrand";
 import { readEnquiry, SCOPE_NOTE } from "@shared/bespoke.js";
 import { MEMBER_COUNTS } from "@shared/launchWorkshop.js";
+import matPhoto from "@/assets/mat-henderson.jpg";
+
+const WAY = [
+  ["Consultancy before configuration", "We start by understanding your organisation, your challenges and your goals."],
+  ["Technology that connects", "iConnect brings everything together in one secure platform built for membership."],
+  ["Focused on outcomes", "We design solutions that improve performance, experiences and long-term sustainability."],
+  ["Support that lasts", "We’re with you for the journey, providing guidance, training and ongoing support."],
+];
+
+const Dot = () => <span className="text-primary">.</span>;
+const Eyebrow = ({ children }) => <p className="text-xs font-bold uppercase tracking-wide text-primary">{children}</p>;
 
 const EMPTY = { fullName: "", jobTitle: "", email: "", organisationName: "", telephone: "", website: "", memberCount: "", currentSystem: "", message: "", company_url: "" };
 const FIELDS = [
@@ -57,32 +68,104 @@ export default function BespokeEnquiry() {
 
   const problem = (key) => errors[key] && <p className="text-sm text-red-700">{errors[key]}</p>;
 
+  const toForm = () => document.getElementById("enquiry")?.scrollIntoView({ behavior: "smooth" });
+
   return (
-    <div className="min-h-screen bg-slate-50 text-slate-900" style={ICONNECT_BRAND}>
-      <header className="border-b bg-white">
-        <div className="mx-auto flex max-w-3xl items-center justify-between px-4 py-3">
+    <div className="min-h-screen bg-white text-slate-900" style={ICONNECT_BRAND}>
+      <header className="sticky top-0 z-20 bg-[#0d0b10] text-white">
+        <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-3 px-4">
           <a href="/saas" className="flex items-center gap-2">
             <img src={ICONNECT_LOGO} alt="" width="32" height="32" className="h-8 w-8" />
             <span className="text-xl font-bold">iConnect</span>
           </a>
-          <a href="/saas" className="text-sm font-semibold text-primary">Back to iConnect</a>
+          {offering && (
+            <Button type="button" onClick={toForm} data-testid="button-begin-header">
+              Begin the conversation <ArrowRight className="ml-2 h-4 w-4" />
+            </Button>
+          )}
         </div>
       </header>
-      <main className="mx-auto max-w-3xl px-4 py-10">
-        {offering === undefined && <Loader2 aria-label="Loading" className="mx-auto h-8 w-8 animate-spin text-primary" />}
-        {offering === null && <p className="rounded-xl border bg-white p-6">Enquiries are not open at the moment.</p>}
-        {offering && reference && (
-          <div className="rounded-xl border bg-white p-6" role="status" data-testid="panel-enquiry-sent">
-            <h1 className="text-2xl font-bold">Thank you. We’ve received your enquiry.</h1>
-            <p className="mt-2 text-slate-600">Our team will be in touch to discuss your requirements. Your reference is {reference}.</p>
-          </div>
-        )}
-        {offering && !reference && (
-          <>
-            <p className="text-sm font-bold text-primary">iConnect {offering.name}</p>
-            <h1 className="mt-1 text-3xl font-bold tracking-tight">Discuss your project.</h1>
-            <p className="mt-2 text-slate-600">{offering.description}</p>
-            <form onSubmit={submit} noValidate className="mt-6 grid gap-4 rounded-xl border bg-white p-6 sm:grid-cols-2">
+
+      {offering === undefined && <Loader2 aria-label="Loading" className="mx-auto my-24 h-8 w-8 animate-spin text-primary" />}
+      {offering === null && <p className="mx-auto my-16 max-w-3xl rounded-xl border p-6">Enquiries are not open at the moment.</p>}
+      {offering && (
+        <main>
+          <section className="overflow-hidden" aria-labelledby="bespoke-title">
+            <div className="mx-auto grid max-w-6xl px-4 md:grid-cols-2">
+              <div className="py-8 md:pb-12">
+                <nav aria-label="Breadcrumb" className="text-xs text-slate-500">
+                  <a href="/saas" className="hover:underline">Home</a> / <span className="font-semibold text-primary">{offering.name}</span>
+                </nav>
+                <h1 id="bespoke-title" className="mt-8 text-4xl font-bold leading-tight tracking-tight lg:text-5xl">
+                  Built by people who understand membership<Dot />
+                </h1>
+                <p className="mt-5 max-w-md text-slate-600">
+                  isaasi combines specialist consultancy with powerful technology to help membership organisations simplify
+                  operations, engage members and achieve lasting impact.
+                </p>
+                <p className="mt-6 text-sm font-bold text-primary">Mat Henderson</p>
+                <p className="text-xs text-slate-500">Founder &amp; Managing Director</p>
+              </div>
+              <img src={matPhoto} alt="Mat Henderson holding two bananas on his head" width="603" height="474" className="w-full max-w-xl self-end justify-self-end" />
+            </div>
+          </section>
+
+          <section className="bg-slate-50 py-14">
+            <div className="mx-auto grid max-w-6xl gap-10 px-4 md:grid-cols-2">
+              <div>
+                <Eyebrow>Mat’s story</Eyebrow>
+                <h2 className="mt-3 text-3xl font-bold tracking-tight">Solving real problems.<br />Creating real change<Dot /></h2>
+                <div className="mt-5 space-y-4 text-sm leading-7 text-slate-600">
+                  <p>For more than 20 years, Mat has worked alongside professional bodies, associations and charities, helping them navigate change, improve performance and deliver better outcomes for their members.</p>
+                  <p>Time and again, he saw the same challenges: disconnected systems, duplicate data, manual processes and technology that had become a barrier rather than an enabler.</p>
+                  <p>That’s why he founded isaasi, to help membership organisations transform the way they work.</p>
+                </div>
+              </div>
+              <figure className="md:border-l md:border-primary/40 md:pl-12">
+                <span aria-hidden="true" className="block h-10 text-7xl font-bold leading-none text-primary">“</span>
+                <blockquote className="mt-2 text-2xl font-bold leading-snug">
+                  We built iConnect because membership organisations deserved technology that works the way they do.
+                </blockquote>
+                <figcaption className="mt-6 space-y-2 text-sm text-slate-600">
+                  <p>Not more complexity.</p>
+                  <p>Not more workarounds.</p>
+                  <p>A connected platform that frees teams to focus on what matters most: their members.</p>
+                </figcaption>
+              </figure>
+            </div>
+          </section>
+
+          <section className="py-14">
+            <div className="mx-auto max-w-6xl px-4">
+              <Eyebrow>The isaasi way</Eyebrow>
+              <h2 className="mt-3 text-3xl font-bold tracking-tight">Partnership. Expertise. Impact<Dot /></h2>
+              <ul className="mt-8 grid gap-8 sm:grid-cols-2 lg:grid-cols-4 lg:gap-0 lg:divide-x">
+                {WAY.map(([title, text]) => (
+                  <li key={title} className="lg:px-6 lg:first:pl-0 lg:last:pr-0">
+                    <h3 className="text-sm font-bold">{title}</h3>
+                    <p className="mt-3 text-sm leading-6 text-slate-600">{text}</p>
+                    <span aria-hidden="true" className="mt-4 block h-0.5 w-5 bg-primary" />
+                  </li>
+                ))}
+              </ul>
+            </div>
+          </section>
+
+          <section id="enquiry" className="scroll-mt-16 bg-[#0d0b10] py-14 text-white" aria-labelledby="enquiry-title">
+            <div className="mx-auto grid max-w-6xl items-start gap-10 px-4 lg:grid-cols-[2fr_3fr]">
+              <div className="lg:sticky lg:top-24">
+                <h2 id="enquiry-title" className="text-3xl font-bold leading-snug tracking-tight">
+                  Every organisation is different. Let’s begin the conversation<Dot />
+                </h2>
+                <p className="mt-4 text-white/70">Whether you’re exploring ideas or ready to get started, we’d love to hear from you.</p>
+              </div>
+              {reference ? (
+                <div className="rounded-xl bg-white p-8 text-slate-900" role="status" data-testid="panel-enquiry-sent">
+                  <h3 className="text-2xl font-bold">Thank you. We’ve received your enquiry.</h3>
+                  <p className="mt-2 text-slate-600">Our team will be in touch to discuss your requirements. Your reference is {reference}.</p>
+                </div>
+              ) : (
+            <form onSubmit={submit} noValidate className="grid gap-4 rounded-xl bg-white p-6 text-slate-900 sm:grid-cols-2 sm:p-8">
               {FIELDS.map(([key, label, required, type]) => (
                 <div key={key} className="space-y-1">
                   <Label htmlFor={key}>{label}{required ? " *" : " (optional)"}</Label>
@@ -111,9 +194,11 @@ export default function BespokeEnquiry() {
                 <p className="mt-3 text-xs text-slate-500">We’ll use these details to reply to your enquiry. {SCOPE_NOTE}</p>
               </div>
             </form>
-          </>
-        )}
-      </main>
+              )}
+            </div>
+          </section>
+        </main>
+      )}
     </div>
   );
 }
