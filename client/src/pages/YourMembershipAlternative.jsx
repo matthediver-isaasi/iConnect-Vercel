@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { BarChart3, Check, Loader2, Search, Smartphone, User, Wallet } from "lucide-react";
+import MuxPlayer from "@mux/mux-player-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -12,7 +13,7 @@ import { trackSalesEvent } from "@/lib/salesEvents";
 import { ENQUIRY_EMAIL } from "@shared/salesSite.js";
 import {
   readDemoRequest, YM_AVAILABILITY, YM_CAPABILITIES, YM_CONNECTED, YM_DESCRIPTION, YM_ENGAGEMENT, YM_EXPERIENCE, YM_HEADING,
-  YM_INDEPENDENCE, YM_INTRO, YM_STEPS, YM_TITLE,
+  YM_INDEPENDENCE, YM_INTRO, YM_STEPS, YM_TITLE, YM_VIDEO_PLAYBACK_ID,
 } from "@shared/ymMigration.js";
 
 const EMPTY = { fullName: "", email: "", organisationName: "", telephone: "", renewalDate: "", message: "", company_url: "" };
@@ -180,6 +181,17 @@ export default function YourMembershipAlternative() {
             <MemberRecord />
           </div>
         </section>
+
+        {YM_VIDEO_PLAYBACK_ID && (
+          <section className="pt-14" aria-labelledby="video-title">
+            <div className="mx-auto max-w-4xl px-4">
+              <h2 id="video-title" className={`${h2} text-center`}>See the move in a minute.</h2>
+              <MuxPlayer playbackId={YM_VIDEO_PLAYBACK_ID} streamType="on-demand" title="Move from YourMembership to iConnect"
+                metadata={{ video_title: "Move from YourMembership to iConnect" }} accentColor="#d10075" disableCookies
+                className="mt-8 aspect-video w-full overflow-hidden rounded-xl shadow-lg" data-testid="video-migration" />
+            </div>
+          </section>
+        )}
 
         <section className={section} aria-labelledby="connected-title">
           <div className="mx-auto max-w-6xl px-4">
