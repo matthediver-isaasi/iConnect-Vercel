@@ -91,7 +91,7 @@ export function CardPackage({ pkg, open, onToggle }) {
   );
 }
 
-export function PackageDetails({ partnership, pkg, onClose }) {
+export function PackageDetails({ partnership, pkg, onClose, action = <WorkshopCta placement="details" className="mt-4" /> }) {
   return (
     <div className="mt-4 rounded-xl border border-primary/30 p-5 md:p-6" data-testid="panel-package-details">
       <div className="flex items-start justify-between gap-3">
@@ -124,7 +124,7 @@ export function PackageDetails({ partnership, pkg, onClose }) {
             ))}
           </ol>
           <p className="mt-2 text-xs text-slate-500">Amounts exclude VAT. Project scope, timescales and payment terms are agreed before work begins.</p>
-          <WorkshopCta placement="details" className="mt-4" />
+          {action}
         </div>
       </div>
     </div>

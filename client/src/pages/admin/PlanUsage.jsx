@@ -9,6 +9,7 @@ import { Loader2, Check, Lock } from "lucide-react";
 import LevelCards from "@/components/packages/LevelCards";
 import BillingSection from "./BillingSection";
 import WorkshopCard from "@/components/admin/WorkshopCard";
+import LaunchPackages from "@/components/admin/LaunchPackages";
 
 function fmt(n) {
   if (n === null || n === undefined) return "—";
@@ -179,6 +180,8 @@ export default function PlanUsage() {
                 )}
               </CardContent>
             </Card>
+
+            <LaunchPackages />
 
             <WorkshopCard />
 
