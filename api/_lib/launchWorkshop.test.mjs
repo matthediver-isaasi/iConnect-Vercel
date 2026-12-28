@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { createHash } from 'node:crypto';
 import { readRequest, renderTerms, validateSettings } from '../../shared/launchWorkshop.js';
-import { manageWorkshop, submitWorkshopRequest } from './launchWorkshop.js';
+import { loadWorkspaceWorkshop, manageWorkshop, submitWorkshopRequest } from './launchWorkshop.js';
 import { createPlatformWorkshopHandler } from '../_routes/platform/launch-workshops.js';
 
 const settings = {
@@ -18,7 +18,7 @@ const form = {
 };
 
 /** Just enough of the client: reads give `row`, writes are recorded. */
-function fakeDb(request, { rpcError, replayed = false } = {}) {
+function fakeDb(request, { rpcError, replayed = false, existing = [] } = {}) {
   const calls = [];
   const db = {
     calls,
@@ -26,10 +26,10 @@ function fakeDb(request, { rpcError, replayed = false } = {}) {
     from: (table) => {
       let write = null;
       const q = {
-        select: () => q, eq: () => q, in: () => q,
+        select: () => q, eq: () => q, in: () => q, neq: () => q, order: () => q, limit: () => q,
         update: (values) => { write = values; calls.push({ table, values }); return q; },
         maybeSingle: async () => ({ data: table === 'launch_workshop_settings' ? settings : request }),
-        then: (resolve) => resolve({ data: write ? [{ id }] : [] }),
+        then: (resolve) => resolve({ data: write ? [{ id }] : existing }),
       };
       return q;
     },
@@ -69,6 +69,14 @@ test('retries, scripts, stale terms and taken dates send nothing', async () => {
   assert.equal(box.sent.length, 0);
 });
 
+test('an organisation cannot book a second workshop', async () => {
+  const box = mailbox();
+  const db = fakeDb(null, { existing: [{ id }] });
+  await assert.rejects(submitWorkshopRequest(db, form, context(box.email)), { status: 409, code: 'DUPLICATE' });
+  assert.equal(db.calls.filter((c) => c.name).length, 0);
+  assert.equal(box.sent.length, 0);
+});
+
 const confirmed = {
   id, revision: 2, status: 'confirmed', starts_at: '2027-03-30T09:30:00', ends_at: '2027-03-30T16:30:00', cancellation_notice_days: 7,
 };
@@ -94,4 +102,28 @@ test('a stale screen cannot change a request, and only platform owners can ask',
   const res = { setHeader: () => {}, status: (code) => { status = code; return { json: () => {} }; } };
   await createPlatformWorkshopHandler({ db: {}, owner: async () => null })({ method: 'GET' }, res);
   assert.equal(status, 401);
+});
+
+test('a workspace is matched by any team email, under the signed-in address', async () => {
+  const asked = [];
+  const tables = {
+    tenant: { name: 'Org', onboarding_data: { getting_started: true } },
+    tenant_user: [{ id: 'u1', email: 'Me@Example.test', first_name: 'A', last_name: 'B' }, { id: 'u2', email: 'colleague@example.test' }],
+    launch_workshop_request: [{ reference: 'WS-1', status: 'confirmed', preferred_date: '2027-01-19' }],
+  };
+  const db = {
+    from: (table) => {
+      const q = {
+        select: () => q, eq: () => q, order: () => q, limit: () => q,
+        in: (column, values) => { asked.push([column, values]); return q; },
+        maybeSingle: () => q, then: (resolve, reject) => Promise.resolve({ data: tables[table] }).then(resolve, reject),
+      };
+      return q;
+    },
+  };
+  const workshop = await loadWorkspaceWorkshop(db, { tenantId: 't', tenantUserId: 'u1' });
+  assert.deepEqual(asked[0], ['email', ['me@example.test', 'colleague@example.test']]);
+  assert.equal(workshop.account.email, 'me@example.test');
+  assert.equal(workshop.booking.reference, 'WS-1');
+  assert.equal(workshop.eligible, true);
 });

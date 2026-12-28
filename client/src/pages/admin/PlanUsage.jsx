@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Loader2, Check, Lock } from "lucide-react";
 import LevelCards from "@/components/packages/LevelCards";
 import BillingSection from "./BillingSection";
+import WorkshopCard from "@/components/admin/WorkshopCard";
 
 function fmt(n) {
   if (n === null || n === undefined) return "—";
@@ -178,6 +179,8 @@ export default function PlanUsage() {
                 )}
               </CardContent>
             </Card>
+
+            <WorkshopCard />
 
             {data.billing && (
               <BillingSection billing={data.billing} levels={data.levels} planName={data.plan.name} onChanged={loadData} />

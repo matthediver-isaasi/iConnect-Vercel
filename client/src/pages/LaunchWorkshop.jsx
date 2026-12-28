@@ -5,6 +5,8 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
+import { Link } from "react-router-dom";
+import { adminFetch } from "@/lib/adminFetch";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import WorkshopCalendar, { thisMonth } from "@/components/landing/WorkshopCalendar";
 import { ICONNECT_BRAND, ICONNECT_LOGO } from "@/lib/iconnectBrand";
@@ -30,7 +32,7 @@ function Field({ name, label, optional, errors, children }) {
   );
 }
 
-function Success({ reference, trial }) {
+function Success({ reference, trial, embedded }) {
   const heading = useRef(null);
   useEffect(() => { window.scrollTo(0, 0); heading.current?.focus(); }, []);
   return (
@@ -41,21 +43,27 @@ function Success({ reference, trial }) {
         <p>We’ve received your Launch Discovery Workshop request and look forward to learning more about your organisation.</p>
         <p>A member of our team will be in touch to discuss your requirements and confirm the arrangements.</p>
         <p className="font-semibold text-slate-900">Your preferred date is currently provisional and your workshop is not yet confirmed.</p>
-        <p>In the meantime, you are welcome to explore everything iConnect has to offer with a complimentary {trial?.days || 30}-day {trial?.plan || "Pro"} trial.</p>
+        {!embedded && <p>In the meantime, you are welcome to explore everything iConnect has to offer with a complimentary {trial?.days || 30}-day {trial?.plan || "Pro"} trial.</p>}
       </div>
       <p className="mt-4 text-sm text-slate-500">Your reference: <span className="font-semibold" data-testid="text-workshop-reference">{reference}</span></p>
       <div className="mt-6 flex flex-col justify-center gap-3 sm:flex-row">
+        {embedded ? <Button asChild size="lg"><Link to="/admin/plan-usage" data-testid="link-back-plan">Back to Plan &amp; billing</Link></Button> : <>
         <Button asChild size="lg"><a href="/signup" data-testid="link-explore-iconnect">Explore iConnect</a></Button>
         <Button asChild size="lg" variant="outline"><a href="/saas" data-testid="link-return-website">Return to our website</a></Button>
+        </>}
       </div>
     </section>
   );
 }
 
-export default function LaunchWorkshop() {
+/** With `account`, the same form inside /admin: the email address is the signed-in one. */
+export default function LaunchWorkshop({ account }) {
+  const embedded = Boolean(account);
   const [data, setData] = useState(null);
   const [problem, setProblem] = useState(null);
-  const [form, setForm] = useState(EMPTY);
+  const [form, setForm] = useState(() => ({
+    ...EMPTY, ...(account && { email: account.email, fullName: account.fullName, organisationName: account.organisationName }),
+  }));
   const [day, setDay] = useState("");
   const [month, setMonth] = useState(thisMonth);
   const [errors, setErrors] = useState({});
@@ -82,13 +90,13 @@ export default function LaunchWorkshop() {
   }, []);
 
   useEffect(() => {
-    document.title = "Launch Discovery Workshop | iConnect";
+    if (!embedded) document.title = "Launch Discovery Workshop | iConnect";
     load().then((body) => { if (body?.availableDates.length) setMonth(body.availableDates[0].slice(0, 7)); });
     fetch("/api/public/package-levels")
       .then((r) => (r.ok ? r.json() : null))
       .then((json) => { if (json?.billing) setTrial({ days: json.billing.trialDays, plan: json.billing.trialPlanName }); })
       .catch(() => {});
-  }, [load]);
+  }, [load, embedded]);
 
   const set = (key, value) => setForm((f) => ({ ...f, [key]: value }));
   const input = (name, props = {}) => (
@@ -114,7 +122,8 @@ export default function LaunchWorkshop() {
     sendingRef.current = true;
     setSending(true);
     try {
-      const response = await fetch("/api/public/launch-workshop", {
+      const send = embedded ? adminFetch : fetch;
+      const response = await send(embedded ? "/api/admin/launch-workshop" : "/api/public/launch-workshop", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ ...body, submissionKey: submissionKey.current, termsVersion: data.termsVersion }),
@@ -141,8 +150,8 @@ export default function LaunchWorkshop() {
   const hasDates = open.size > 0;
 
   return (
-    <div className="min-h-screen bg-slate-50 text-slate-900" style={ICONNECT_BRAND}>
-      <header className="border-b bg-white">
+    <div className={embedded ? "text-slate-900" : "min-h-screen bg-slate-50 text-slate-900"} style={ICONNECT_BRAND}>
+      {!embedded && <header className="border-b bg-white">
         <div className="mx-auto flex h-16 max-w-5xl items-center justify-between px-4">
           <a href="/saas" className="flex items-center gap-2">
             <img src={ICONNECT_LOGO} alt="" width="32" height="32" className="h-8 w-8" />
@@ -150,10 +159,10 @@ export default function LaunchWorkshop() {
           </a>
           <a href="/saas" className="text-sm font-semibold text-slate-600 hover:text-primary" data-testid="link-back-website">Back to our website</a>
         </div>
-      </header>
+      </header>}
 
       <main className="mx-auto max-w-5xl px-4 py-8">
-        {reference ? <Success reference={reference} trial={trial} /> : problem ? (
+        {reference ? <Success reference={reference} trial={trial} embedded={embedded} /> : problem ? (
           <div className={`mx-auto max-w-xl text-center ${card}`} role="alert">
             <h1 className="text-2xl font-bold">Let’s plan your launch together.</h1>
             <p className="mt-3 text-slate-600">
@@ -221,7 +230,7 @@ export default function LaunchWorkshop() {
                 <div className="mt-5 grid gap-4 sm:grid-cols-2">
                   <Field name="fullName" label="Full name" errors={errors}>{input("fullName", { placeholder: "e.g. Alex Taylor", autoComplete: "name", maxLength: 120 })}</Field>
                   <Field name="jobTitle" label="Your role" errors={errors}>{input("jobTitle", { placeholder: "e.g. Chief Executive", autoComplete: "organization-title", maxLength: 120 })}</Field>
-                  <Field name="email" label="Work email" errors={errors}>{input("email", { type: "email", placeholder: "alex@yourorganisation.org", autoComplete: "email", maxLength: 200 })}</Field>
+                  <Field name="email" label="Work email" errors={errors}>{input("email", { type: "email", placeholder: "alex@yourorganisation.org", autoComplete: "email", maxLength: 200, readOnly: embedded })}</Field>
                   <Field name="telephone" label="Telephone" optional errors={errors}>{input("telephone", { type: "tel", placeholder: "+44", autoComplete: "tel", maxLength: 40 })}</Field>
                   <Field name="organisationName" label="Organisation name" errors={errors}>{input("organisationName", { placeholder: "e.g. The Professional Association", autoComplete: "organization", maxLength: 200 })}</Field>
                   <Field name="website" label="Organisation website" optional errors={errors}>{input("website", { placeholder: "www.yourorganisation.org", maxLength: 200 })}</Field>

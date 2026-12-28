@@ -1,7 +1,7 @@
 /** Workshop requests: public availability and submission, platform management and email. */
 import { createHash } from 'node:crypto';
 import {
-  durationLabel, LOCATIONS, longDate, longDateTime, OPEN_STATUSES, pounds, readRequest, renderTerms,
+  BOOKED_STATUSES, durationLabel, LOCATIONS, longDate, longDateTime, OPEN_STATUSES, pounds, readRequest, renderTerms,
   cancellationNotice, settingsFromRow, STATUSES, validateSettings,
 } from '../../shared/launchWorkshop.js';
 
@@ -61,7 +61,50 @@ const send = async (email, message) => {
   }
 };
 
-export async function submitWorkshopRequest(db, body, { ip, adminBaseUrl, email, salt = '' }) {
+/**
+ * A workspace's workshop. A request made before its trial began carries no
+ * workspace, so it is recognised by the email address of anyone on the team.
+ */
+export async function loadWorkspaceWorkshop(db, { tenantId, tenantUserId, memberId }) {
+  const read = ({ data, error }) => { if (error) throw error; return data; };
+  const [tenant, users, member] = await Promise.all([
+    db.from('tenant').select('name, onboarding_data').eq('id', tenantId).maybeSingle().then(read),
+    db.from('tenant_user').select('id, email, first_name, last_name').eq('tenant_id', tenantId).then(read),
+    !tenantUserId && memberId
+      ? db.from('member').select('email, first_name, last_name').eq('tenant_id', tenantId).eq('id', memberId).maybeSingle().then(read) : null,
+  ]);
+  const me = (users || []).find((user) => user.id === tenantUserId) || member;
+  const lower = (value) => String(value || '').trim().toLowerCase();
+  const account = {
+    email: lower(me?.email),
+    fullName: [me?.first_name, me?.last_name].filter(Boolean).join(' '),
+    organisationName: tenant?.name || '',
+  };
+  const teamEmails = [...new Set([account.email, ...(users || []).map((user) => lower(user.email))].filter(Boolean))];
+  const hidden = { eligible: false, booking: null, account, teamEmails };
+  let rows;
+  try {
+    rows = teamEmails.length ? check(await db.from('launch_workshop_request')
+      .select('reference, status, preferred_date, starts_at, created_at')
+      .in('email', teamEmails).in('status', BOOKED_STATUSES).order('created_at', { ascending: false }).limit(1)) : [];
+  } catch (error) {
+    if (error.code === 'NOT_INSTALLED') return hidden;
+    throw error;
+  }
+  const found = rows?.[0];
+  return {
+    // Offered to organisations that signed themselves up, not established ones.
+    eligible: Boolean(tenant?.onboarding_data?.getting_started),
+    booking: found ? {
+      reference: found.reference, status: found.status, preferredDate: found.preferred_date,
+      startsAt: found.starts_at, requestedAt: found.created_at,
+    } : null,
+    account,
+    teamEmails,
+  };
+}
+
+export async function submitWorkshopRequest(db, body, { ip, adminBaseUrl, email, salt = '', bookedEmails }) {
   // A hidden field that people never see; only scripts fill it in.
   if (body.company_url) throw new WorkshopError('Your request could not be sent.');
   const { values, errors } = readRequest(body);
@@ -71,6 +114,16 @@ export async function submitWorkshopRequest(db, body, { ip, adminBaseUrl, email,
   const terms = renderTerms(settings.terms, settings);
   if (body.termsVersion !== hash(terms)) {
     throw new WorkshopError('The terms have been updated. Please read them again before sending your request.', 409, 'TERMS_CHANGED');
+  }
+
+  // A retry of the same submission is not a second booking.
+  const existing = check(await db.from('launch_workshop_request').select('id')
+    .in('email', [...new Set([values.email, ...(bookedEmails || [])])]).in('status', BOOKED_STATUSES)
+    .neq('submission_key', body.submissionKey).limit(1));
+  if (existing?.length) {
+    throw new WorkshopError(bookedEmails
+      ? 'Your organisation already has a workshop request. See Plan & billing.'
+      : 'We already have a workshop request from this email address. Our team will be in touch.', 409, 'DUPLICATE');
   }
 
   let result;

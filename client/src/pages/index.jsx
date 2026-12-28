@@ -438,6 +438,7 @@ import DomainSettings from "./DomainSettings";
 import AdminLogin from "./admin/AdminLogin";
 import AdminShell from "@/components/admin/AdminShell";
 import AdminFullScreen from "@/components/admin/AdminFullScreen";
+import AdminLaunchWorkshop from "./admin/AdminLaunchWorkshop";
 const AdminDashboard = lazy(() => import("./admin/AdminDashboard"));
 const AdminSettings = lazy(() => import("./admin/AdminSettings"));
 const OnboardingWizard = lazy(() => import("./admin/OnboardingWizard"));
@@ -1706,6 +1707,7 @@ function adminRoutes() {
                 <Route path="/admin/integrations" element={<AdminIntegrations />} />
                 <Route path="/admin/zoho-crm-sync" element={<AdminZohoCrmSync />} />
                 <Route path="/admin/plan-usage" element={<PlanUsage />} />
+                <Route path="/admin/launch-workshop" element={<AdminLaunchWorkshop />} />
                 <Route path="/admin/organisation-details" element={<OrganisationDetails />} />
                 <Route path="/admin/ai-design-studio" element={<AiDesignStudio />} />
                 <Route path="/admin" element={<AdminDashboard />} />

@@ -16,6 +16,8 @@ export const STATUSES = {
   cancelled: 'Cancelled',
 };
 export const OPEN_STATUSES = ['pending_review', 'awaiting_customer', 'confirmed'];
+// One free workshop each: a declined or cancelled request can be made again.
+export const BOOKED_STATUSES = [...OPEN_STATUSES, 'completed'];
 
 export const venueNotice = (percent) => `The workshop itself is complimentary. If we meet at an agreed external venue, you will be responsible for ${percent}% of the meeting space cost, agreed with you in advance.`;
 
