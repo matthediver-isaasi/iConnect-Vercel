@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link } from "react-router-dom";
 import {
   Briefcase, Building2, CalendarDays, CheckCircle2, GraduationCap, Heart, Landmark, LayoutTemplate, Menu, MessageCircle, Users, X,
 } from "lucide-react";
@@ -57,7 +57,6 @@ function Header({ partnership }) {
 }
 
 export default function SaasLanding() {
-  const navigate = useNavigate();
   const [plans, setPlans] = useState({ loaded: false, levels: [], billing: null, partnership: null });
   const [interval, setInterval] = useState("month");
   const [comparing, setComparing] = useState(false);
@@ -75,13 +74,6 @@ export default function SaasLanding() {
     document.title = SALES_TITLE;
     document.querySelector('meta[name="description"]')?.setAttribute("content", SALES_DESCRIPTION);
   }, []);
-
-  useEffect(() => {
-    fetch("/api/auth/tenant-user-me", { credentials: "include" })
-      .then((r) => (r.ok ? r.json() : null))
-      .then((data) => { if (data?.authenticated && data.tenantUser) navigate("/admin/dashboard"); })
-      .catch(() => {});
-  }, [navigate]);
 
   const trial = billing && { days: billing.trialDays, plan: billing.trialPlanName, limits: trialLimitText(billing) };
   const reassurance = trial ? [`${trial.days} days of ${trial.plan}`, "No payment details required"] : ["Free trial"];
