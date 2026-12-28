@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button";
 import { ICONNECT_LOGO } from "@/lib/iconnectBrand";
 import { SectionLink, TrialCta } from "@/components/landing/shared";
 
-const NAV = [["platform", "Platform"], ["who-its-for", "Who it’s for"], ["launch-partnership", "Launch Partnership"], ["case-studies", "Case studies"], ["pricing", "Pricing"], ["faqs", "FAQs"]];
+const NAV = [["platform", "Platform"], ["launch-partnership", "Launch Partnership"], ["case-studies", "Case studies"], ["pricing", "Pricing"], ["faqs", "FAQs"]];
 // The partnership link only exists once something is published in platform admin.
 export const navFor = (partnership) => NAV.filter(([id]) => partnership || id !== "launch-partnership");
 // Sections of the sales page, apart from Pricing, which has its own page.

@@ -199,7 +199,7 @@ export default function SaasLanding() {
         <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-4 px-4 py-6">
           <Brand />
           <nav aria-label="Footer" className="flex gap-6 text-sm text-slate-600">
-            {navFor(partnership).filter(([id]) => id !== "who-its-for").map(([id, label]) => <NavItem key={id} id={id} label={label} onSalesPage className="hover:text-primary" />)}
+            {navFor(partnership).map(([id, label]) => <NavItem key={id} id={id} label={label} onSalesPage className="hover:text-primary" />)}
           </nav>
         </div>
         <PlatformFooterDetails className="mx-auto max-w-6xl border-t px-4 py-6" />
