@@ -1,3 +1,4 @@
+import { isSalesDomain } from './shared/salesHosts.js';
 import { FAVICON_PATHS } from './shared/tenantFavicon.js';
 
 const CRAWLER_USER_AGENTS = [
@@ -54,6 +55,13 @@ export default async function middleware(request) {
   const ua = userAgent.toLowerCase();
   const staticUrl = new URL(request.url);
   if (isApexStaticPage(staticUrl.hostname, staticUrl.pathname)) {
+    return;
+  }
+
+  // The other sales pages have no prerendered copy: crawlers get the app itself,
+  // not the "Not found" the tenant prerender would give them.
+  if ((APEX_HOSTS.has(staticUrl.hostname) || isSalesDomain(staticUrl.hostname))
+    && /^\/iconnect\/(?!yourmembership-alternative)./i.test(staticUrl.pathname)) {
     return;
   }
 

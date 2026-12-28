@@ -1,3 +1,4 @@
+import { isSalesDomain } from '../../shared/salesHosts.js';
 import { supabase } from '../_lib/database.js';
 import { evaluateTenantOverride, getIconnHostSlug } from '../_lib/tenantHostGuard.js';
 
@@ -91,6 +92,11 @@ export default async function handler(req, res) {
 
     // Task #3390: host slug wins over a mismatched ?tenant= override on
     // wildcard iconn.app hosts (see resolveRobotsTenant).
+    // iConnect's sales pages on isaasi.co.uk belong to no tenant but should be found.
+    if (isSalesDomain(cleanHost)) {
+      return res.status(200).send('User-agent: *\nAllow: /\nDisallow: /admin/\nDisallow: /api/');
+    }
+
     const tenant = await resolveRobotsTenant(host, req.query.tenant, supabase);
 
     if (!tenant) {

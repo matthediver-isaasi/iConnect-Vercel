@@ -1,5 +1,6 @@
 /** What search engines are sent for the front page of iconn.app, which belongs to no tenant. */
 import { getHostFromRequest } from './tenantResolver.js';
+import { isSalesDomain, SALES_ORIGIN } from '../../shared/salesHosts.js';
 import {
   YM_AVAILABILITY, YM_CAPABILITIES, YM_CONNECTED, YM_DESCRIPTION, YM_ENGAGEMENT, YM_EXPERIENCE, YM_HEADING,
   YM_INDEPENDENCE, YM_INTRO, YM_PATH, YM_SHORT_PATH, YM_STEPS, YM_TITLE,
@@ -12,10 +13,10 @@ const block = (tag, text) => `<${tag}>${escape(text)}</${tag}>`;
 
 const requestPath = (req) => {
   const host = String(getHostFromRequest(req) || '').toLowerCase().split(':')[0];
-  return HOSTS.has(host) ? String(req.query?.path || '/').split('?')[0] : null;
+  return HOSTS.has(host) || isSalesDomain(host) ? String(req.query?.path || '/').split('?')[0] : null;
 };
 
-export const isSalesPageRequest = (req) => requestPath(req) === '/';
+export const isSalesPageRequest = (req) => /^(\/|\/iconnect\/?)$/.test(requestPath(req) ?? '');
 
 export function isMigrationPageRequest(req) {
   const path = requestPath(req)?.replace(/\/$/, '');
@@ -30,7 +31,7 @@ const page = ({ title, description, url }, sections) => '<!DOCTYPE html><html la
   + `<body><main>${sections.join('')}</main></body></html>`;
 
 export function migrationPageHtml() {
-  return page({ title: YM_TITLE, description: YM_DESCRIPTION, url: `https://iconn.app${YM_PATH}` }, [
+  return page({ title: YM_TITLE, description: YM_DESCRIPTION, url: `${SALES_ORIGIN}${YM_PATH}` }, [
     block('h1', YM_HEADING), block('p', YM_INTRO),
     block('h2', 'More connected. Less complicated.'), ...YM_CONNECTED.map((c) => block('h3', c.title) + block('p', c.text)),
     block('h2', 'More member engagement.'), ...YM_ENGAGEMENT.map((c) => block('h3', c.title) + block('p', `${c.note}. ${c.text}`)),
@@ -59,5 +60,5 @@ export function salesPageHtml(partnership = null, bespoke = null) {
       : []),
     block('h2', 'Frequently asked questions'), ...[...faqs(null), ...partnershipFaqs(partnership)].map((f) => block('h3', f.q) + block('p', f.a)),
   ];
-  return page({ title: SALES_TITLE, description: SALES_DESCRIPTION, url: 'https://iconn.app/' }, sections);
+  return page({ title: SALES_TITLE, description: SALES_DESCRIPTION, url: `${SALES_ORIGIN}/` }, sections);
 }

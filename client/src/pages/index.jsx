@@ -7,6 +7,7 @@ import Layout from "./Layout.jsx";
 import PackageScreenGate from "@/components/PackageScreenGate";
 import { BUILTIN_ARTICLE_ALIASES } from "@shared/articleAliases.js";
 import { BUILTIN_MEMBER_ALIASES } from "@shared/memberAliases.js";
+import { isPlatformOnlyPath, isSalesDomain } from "@shared/salesHosts.js";
 
 // Keep route-policy owners eager and component identities stable. Route-only
 // administration/reporting code loads inside the existing shell boundary.
@@ -1737,7 +1738,8 @@ function PlatformRoutes() {
 
 function isRootDomain() {
     const hostname = window.location.hostname;
-    return hostname === 'iconn.app' || 
+    return isSalesDomain(hostname) ||
+           hostname === 'iconn.app' || 
            hostname === 'www.iconn.app' ||
            // Preview of the sales page away from the live domain.
            (hostname === 'localhost' || hostname === 'dev.iconn.app' || hostname.endsWith('.replit.dev'))
@@ -1776,6 +1778,13 @@ function SaasRoutes() {
     );
 }
 
+// isaasi.co.uk shows the sales pages only; accounts live on iconn.app.
+function OnPlatformDomain() {
+    const { pathname, search, hash } = useLocation();
+    useEffect(() => { window.location.replace(`https://iconn.app${pathname}${search}${hash}`); }, [pathname, search, hash]);
+    return null;
+}
+
 function AppRoutes() {
     const location = useLocation();
 
@@ -1784,6 +1793,10 @@ function AppRoutes() {
         return <StandaloneRoutes />;
     }
     
+    if (isSalesDomain(window.location.hostname) && isPlatformOnlyPath(location.pathname)) {
+        return <OnPlatformDomain />;
+    }
+
     if (isRootDomain()) {
         return <SaasRoutes />;
     }
