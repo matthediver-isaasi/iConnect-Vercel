@@ -53,7 +53,7 @@ function Availability({ data, save, saving, onOpen }) {
     if (event.startDate && !event.endDate && day > event.startDate) { setEvent({ ...event, endDate: day }); return; }
     const entry = entries.get(day);
     if (entry) {
-      setEvent({ startDate: entry.day, endDate: entry.end_day || entry.day });
+      setEvent({ startDate: entry.day, endDate: entry.end_day || '' });
       setTimes({ startTime: entry.start_time.slice(0, 5), endTime: entry.end_time.slice(0, 5) });
     } else setEvent({ startDate: day, endDate: '' });
   };
