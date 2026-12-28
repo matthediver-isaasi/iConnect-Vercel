@@ -99,7 +99,8 @@ export default function Solutions() {
               <p className="mt-4 text-xl font-bold">Nothing to stitch together.</p>
               <p className="mt-3 max-w-xl text-slate-600">
                 Membership, events, payments, communications, learning and your website already work together in iConnect,
-                so you don’t need tools like Zapier to pass information between them.
+                and it connects directly to your accounts in Xero or QuickBooks, so you don’t need tools like Zapier to pass
+                information between them.
               </p>
               <ul className="mt-5 space-y-2 text-sm font-semibold">
                 {NO_ZAPS.map((item) => (
