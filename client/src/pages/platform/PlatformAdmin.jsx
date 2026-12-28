@@ -34,10 +34,17 @@ export default function PlatformAdmin() {
       const data = await response.json();
 
       if (!data.authenticated) {
+        // Signing in drops the address, so keep the linked workshop request.
+        if (window.location.search.includes('workshop=')) sessionStorage.setItem('platform-return', window.location.search);
         navigate('/platform/login');
         return;
       }
 
+      const returnTo = sessionStorage.getItem('platform-return');
+      if (returnTo) {
+        sessionStorage.removeItem('platform-return');
+        navigate(`/platform/admin${returnTo}`, { replace: true });
+      }
       setOwner(data.owner);
     } catch (error) {
       navigate('/platform/login');
@@ -91,7 +98,7 @@ export default function PlatformAdmin() {
       </header>
 
       <main className="container mx-auto px-4 py-8">
-        <Tabs defaultValue="tenants" className="space-y-6">
+        <Tabs defaultValue={window.location.search.includes('workshop=') ? 'packages' : 'tenants'} className="space-y-6">
           <TabsList>
             <TabsTrigger value="tenants" data-testid="tab-tenants">
               <Building2 className="w-4 h-4 mr-2" />

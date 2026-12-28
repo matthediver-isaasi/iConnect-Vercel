@@ -2,24 +2,18 @@ import { ArrowRight, Check, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { money } from "@/components/packages/LevelCards";
 import { trackSalesEvent } from "@/lib/salesEvents";
-import { annualOnly, deliveryText, durationText, ENQUIRY_EMAIL, SELF_SERVICE, workshopLength } from "@shared/salesSite.js";
+import { annualOnly, deliveryText, durationText, SELF_SERVICE, workshopLength } from "@shared/salesSite.js";
+import { WORKSHOP_PATH } from "@shared/launchWorkshop.js";
 import { TrialCta } from "./shared";
 
 const Tick = ({ children, className = "text-primary" }) => (
   <li className="flex items-start gap-2"><Check aria-hidden="true" className={`mt-0.5 h-4 w-4 shrink-0 ${className}`} />{children}</li>
 );
 
-// An email, not a booking: nothing is stored or committed by asking.
-function enquiryLink(partnership) {
-  const subject = encodeURIComponent("Discovery workshop enquiry");
-  const body = encodeURIComponent(`Hello,\n\nWe would like to ask about a discovery workshop for the ${partnership.name}.\n\nOrganisation:\nYour name:\nPhone (optional):\nWhat we are looking to do:\n`);
-  return `mailto:${ENQUIRY_EMAIL}?subject=${subject}&body=${body}`;
-}
-
-export function WorkshopCta({ partnership, placement, className = "" }) {
+export function WorkshopCta({ placement, className = "" }) {
   return (
     <Button asChild size="lg" variant="outline" className={`bg-white text-primary ${className}`}>
-      <a href={enquiryLink(partnership)} data-testid={`link-workshop-${placement}`} onClick={() => trackSalesEvent("workshop_enquiry_click", { placement })}>
+      <a href={WORKSHOP_PATH} data-testid={`link-workshop-${placement}`} onClick={() => trackSalesEvent("workshop_enquiry_click", { placement })}>
         Request a discovery workshop
       </a>
     </Button>
@@ -61,14 +55,14 @@ export default function GetStarted({ partnership, trial, onExplore }) {
         </div>
         <div className="mt-4 flex flex-wrap items-center justify-between gap-4 rounded-xl border border-primary/20 bg-primary/5 p-6">
           <div className="max-w-2xl">
-            <p className="text-sm font-bold text-primary">Complimentary for eligible trial customers</p>
+            <p className="text-sm font-bold text-primary">Complimentary, with no trial or subscription needed</p>
             <h3 className="mt-1 text-xl font-bold">Let’s plan your launch together.</h3>
             <p className="mt-2 text-sm text-slate-600">
               Request a {partnership.workshop.name.toLowerCase()} to explore your requirements, migration and project plan, {deliveryText(partnership)}.
               An enquiry is not a booking and commits you to nothing.
             </p>
           </div>
-          <WorkshopCta partnership={partnership} placement="section" />
+          <WorkshopCta placement="section" />
         </div>
       </div>
     </section>
@@ -130,7 +124,7 @@ export function PackageDetails({ partnership, pkg, onClose }) {
             ))}
           </ol>
           <p className="mt-2 text-xs text-slate-500">Amounts exclude VAT. Project scope, timescales and payment terms are agreed before work begins.</p>
-          <WorkshopCta partnership={partnership} placement="details" className="mt-4" />
+          <WorkshopCta placement="details" className="mt-4" />
         </div>
       </div>
     </div>

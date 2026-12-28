@@ -1,4 +1,5 @@
 import { CalendarDays, CheckCircle2, ChevronDown, LayoutTemplate, MessageCircle, Sparkles, Users } from "lucide-react";
+import { WORKSHOP_PATH } from "@shared/launchWorkshop.js";
 import { money } from "@/components/packages/LevelCards";
 
 // Each phrase is shown only if the trial plan, as set in platform admin, includes its feature.
@@ -31,10 +32,16 @@ export function trialLimitText(billing) {
 }
 
 /** Beside the signup form: what the trial offers and a short view of the plans. */
-export default function TrialPanel({ loading, levels, billing, interval, open, onToggle }) {
+export default function TrialPanel({ loading, levels, billing, interval, open, onToggle, partnership }) {
   const limits = trialLimitText(billing);
   return (
     <div className="overflow-hidden rounded-xl border bg-card" data-testid="panel-trial">
+      {partnership && (
+        <p className="border-b px-5 py-3 text-sm sm:px-6">
+          Want our team to help you launch?{" "}
+          <a href={WORKSHOP_PATH} className="font-semibold text-primary underline" data-testid="link-workshop-signup">Request a discovery workshop</a>
+        </p>
+      )}
       <div className="bg-primary/5 p-5 sm:p-6">
         <div className="flex items-center gap-3">
           <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg border bg-card">

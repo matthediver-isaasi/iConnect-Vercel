@@ -25,7 +25,7 @@ export const STEPS = [
   { title: 'Explore at your pace', text: 'Look through sample content suited to you and try the full platform.' },
 ];
 
-// Where workshop enquiries go until the enquiry form is built.
+// Where to write if the workshop booking page cannot take requests.
 export const ENQUIRY_EMAIL = 'hello@iconn.app';
 
 export const SELF_SERVICE = [

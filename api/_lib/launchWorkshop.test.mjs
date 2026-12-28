@@ -1,0 +1,97 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { createHash } from 'node:crypto';
+import { readRequest, renderTerms, validateSettings } from '../../shared/launchWorkshop.js';
+import { manageWorkshop, submitWorkshopRequest } from './launchWorkshop.js';
+import { createPlatformWorkshopHandler } from '../_routes/platform/launch-workshops.js';
+
+const settings = {
+  id: true, title: 'T', description: 'D', terms: 'Share {{venue_share}}% fee {{cancellation_fee}} within {{cancellation_days}} days',
+  cancellation_notice_days: 7, cancellation_fee_minor: 150000, venue_share_percent: 50,
+  notification_emails: ['team@example.test'], contact_email: 'hello@example.test', privacy_url: '', hold_days: 5, min_notice_days: 7, capacity: 1, revision: 1,
+};
+const terms = renderTerms(settings.terms, { venueShare: 50, noticeDays: 7, feeMinor: 150000 });
+const id = '11111111-1111-4111-8111-111111111111';
+const form = {
+  fullName: 'Alex <b>', jobTitle: 'CEO', email: 'Alex@Example.test', organisationName: 'Org', location: 'online',
+  preferredDate: '2027-01-19', acceptTerms: true, submissionKey: id, termsVersion: createHash('sha256').update(terms).digest('hex'),
+};
+
+/** Just enough of the client: reads give `row`, writes are recorded. */
+function fakeDb(request, { rpcError, replayed = false } = {}) {
+  const calls = [];
+  const db = {
+    calls,
+    rpc: async (name, args) => { calls.push({ name, args }); return rpcError ? { error: rpcError } : { data: { id, reference: 'WS-1', replayed } }; },
+    from: (table) => {
+      let write = null;
+      const q = {
+        select: () => q, eq: () => q, in: () => q,
+        update: (values) => { write = values; calls.push({ table, values }); return q; },
+        maybeSingle: async () => ({ data: table === 'launch_workshop_settings' ? settings : request }),
+        then: (resolve) => resolve({ data: write ? [{ id }] : [] }),
+      };
+      return q;
+    },
+  };
+  return db;
+}
+const mailbox = () => { const sent = []; return { sent, email: async (m) => { sent.push(m); return { success: true }; } }; };
+const context = (email) => ({ ip: '1.2.3.4', adminBaseUrl: 'https://iconn.app', email });
+
+test('terms quote the configured figures', () => assert.equal(terms, 'Share 50% fee £1,500 within 7 days'));
+
+test('required details and acceptance are enforced', () => {
+  assert.deepEqual(Object.keys(readRequest({}).errors).sort(), ['acceptTerms', 'email', 'fullName', 'jobTitle', 'location', 'organisationName']);
+  assert.equal(readRequest(form).values.email, 'alex@example.test');
+  assert.match(validateSettings({}), /title/);
+});
+
+test('a request stores the accepted terms and emails customer and team', async () => {
+  const db = fakeDb(); const box = mailbox();
+  assert.deepEqual(await submitWorkshopRequest(db, form, context(box.email)), { reference: 'WS-1' });
+  const call = db.calls.find((c) => c.name === 'launch_workshop_submit');
+  assert.equal(call.args.p_request.terms_text, terms);
+  assert.ok(call.args.p_ip_hash && !call.args.p_ip_hash.includes('1.2.3.4'));
+  assert.deepEqual(box.sent.map((m) => m.to), ['alex@example.test', 'team@example.test']);
+  assert.equal(box.sent[0].subject, "We've received your iConnect workshop request");
+  assert.ok(box.sent.every((m) => m.systemEmail));
+  assert.match(box.sent[1].html, /https:\/\/iconn\.app\/platform\/admin\?workshop=/);
+});
+
+test('retries, scripts, stale terms and taken dates send nothing', async () => {
+  const box = mailbox();
+  await submitWorkshopRequest(fakeDb(null, { replayed: true }), form, context(box.email));
+  await assert.rejects(submitWorkshopRequest(fakeDb(), { ...form, company_url: 'x' }, context(box.email)));
+  await assert.rejects(submitWorkshopRequest(fakeDb(), { ...form, termsVersion: 'old' }, context(box.email)), { code: 'TERMS_CHANGED' });
+  await assert.rejects(submitWorkshopRequest(fakeDb(null, { rpcError: { code: 'PT409', message: 'date_unavailable' } }), form, context(box.email)),
+    { status: 409, code: 'DATE_UNAVAILABLE' });
+  assert.equal(box.sent.length, 0);
+});
+
+const confirmed = {
+  id, revision: 2, status: 'confirmed', starts_at: '2027-03-30T09:30:00', ends_at: '2027-03-30T16:30:00', cancellation_notice_days: 7,
+};
+const cancel = async (receivedAt, byCustomer = true) => {
+  const box = mailbox();
+  const result = await manageWorkshop(fakeDb(confirmed), { action: 'set_status', status: 'cancelled', id, revision: 2, receivedAt, byCustomer },
+    { by: 'owner@example.test', email: box.email, now: () => new Date('2027-04-01T00:00:00Z') });
+  assert.equal(box.sent.length, 0);
+  return result.lateCancellation;
+};
+
+test('only a late customer cancellation is flagged, in UK time', async () => {
+  // The clocks go forward on 28 March 2027, so 08:30Z is 09:30 UK.
+  assert.equal(await cancel('2027-03-23T09:00:00Z'), false);
+  assert.equal(await cancel('2027-03-23T09:00:00Z', false), false);
+  assert.equal(await cancel('2027-03-23T09:31:00Z'), true);
+  assert.equal(await cancel('2027-03-23T09:31:00Z', false), false);
+});
+
+test('a stale screen cannot change a request, and only platform owners can ask', async () => {
+  await assert.rejects(manageWorkshop(fakeDb(confirmed), { action: 'mark_reviewed', id, revision: 1 }, { by: 'x' }), { status: 409 });
+  let status;
+  const res = { setHeader: () => {}, status: (code) => { status = code; return { json: () => {} }; } };
+  await createPlatformWorkshopHandler({ db: {}, owner: async () => null })({ method: 'GET' }, res);
+  assert.equal(status, 401);
+});

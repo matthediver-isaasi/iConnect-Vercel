@@ -1,4 +1,5 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import LaunchWorkshopSections from './LaunchWorkshopSections';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -84,7 +85,7 @@ function OfferingEditor({ offering, onSave, saving }) {
               ? [...draft.deliveryOptions, option.key]
               : draft.deliveryOptions.filter((key) => key !== option.key))} />
         ))}
-        <p className="text-xs text-muted-foreground">The workshop is always complimentary and is intended for the free trial.</p>
+        <p className="text-xs text-muted-foreground">The workshop is always complimentary. No trial or subscription is needed to request one.</p>
       </fieldset>
       <SaveRow label="Save offering" testId="button-save-partnership" saving={saving} problem={validateOffering(value)}
         onSave={() => onSave({ action: 'save_partnership', revision, offering: value })} />
@@ -209,9 +210,15 @@ function PackageEditor({ pkg, planName, onSave, saving }) {
 export default function LaunchPartnershipPanel({ partnership, plans, onSave, saving }) {
   const [selected, setSelected] = useState(partnership.packages?.[0]?.planCode || '');
   const planName = (code) => plans.find((p) => p.code === code)?.name || code;
+  // The link in a new-request email names the request to open.
+  const [linked] = useState(() => new URLSearchParams(window.location.search).get('workshop') || '');
+  const [section, setSection] = useState(linked ? 'requests' : 'offering');
+  const [requestId, setRequestId] = useState(linked);
+  const card = useRef(null);
+  useEffect(() => { if (linked) card.current?.scrollIntoView(); }, [linked]);
 
   return (
-    <Card data-testid="card-launch-partnership">
+    <Card ref={card} data-testid="card-launch-partnership">
       <CardHeader>
         <CardTitle>Launch Partnership</CardTitle>
         <CardDescription>
@@ -219,7 +226,15 @@ export default function LaunchPartnershipPanel({ partnership, plans, onSave, sav
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-6">
-        {!partnership.installed ? (
+        <div className="flex flex-wrap gap-2 border-b pb-4" role="group" aria-label="Launch Partnership sections">
+          {[['offering', 'Offering and packages'], ['availability', 'Workshop availability'], ['requests', 'Workshop requests'], ['settings', 'Workshop settings']].map(([key, label]) => (
+            <Button key={key} type="button" size="sm" variant={section === key ? 'default' : 'outline'} aria-pressed={section === key}
+              data-testid={`button-section-${key}`} onClick={() => setSection(key)}>{label}</Button>
+          ))}
+        </div>
+        {section !== 'offering' ? (
+          <LaunchWorkshopSections section={section} onSection={setSection} selected={requestId} onSelect={setRequestId} />
+        ) : !partnership.installed ? (
           <Alert variant={partnership.unreadable ? 'destructive' : 'default'}><AlertDescription>
             {partnership.unreadable
               ? 'The Launch Partnership settings could not be read. Reload to try again.'

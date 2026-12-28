@@ -11,18 +11,19 @@ import h6 from '../_routes/platform/demo-tenants/index.js';
 import h7 from '../_routes/platform/help-articles.js';
 import h8 from '../_routes/platform/help-articles-generate.js';
 import h9 from '../_routes/platform/help-articles-reindex.js';
-import h10 from '../_routes/platform/member-content-reindex.js';
-import h11 from '../_routes/platform/packages.js';
-import h12 from '../_routes/platform/preferences.js';
-import h13 from '../_routes/platform/role-templates.js';
-import h14 from '../_routes/platform/seed-navigation-templates.js';
-import h15 from '../_routes/platform/setup.js';
-import h16 from '../_routes/platform/tenants/index.js';
-import h17 from '../_routes/platform/tenants/delete.js';
-import h18 from '../_routes/platform/tenants/impersonate.js';
-import h19 from '../_routes/platform/tenants/provision.js';
-import h20 from '../_routes/platform/video-usage/index.js';
-import h21 from '../_routes/platform/video-usage/[tenantId].js';
+import h10 from '../_routes/platform/launch-workshops.js';
+import h11 from '../_routes/platform/member-content-reindex.js';
+import h12 from '../_routes/platform/packages.js';
+import h13 from '../_routes/platform/preferences.js';
+import h14 from '../_routes/platform/role-templates.js';
+import h15 from '../_routes/platform/seed-navigation-templates.js';
+import h16 from '../_routes/platform/setup.js';
+import h17 from '../_routes/platform/tenants/index.js';
+import h18 from '../_routes/platform/tenants/delete.js';
+import h19 from '../_routes/platform/tenants/impersonate.js';
+import h20 from '../_routes/platform/tenants/provision.js';
+import h21 from '../_routes/platform/video-usage/index.js';
+import h22 from '../_routes/platform/video-usage/[tenantId].js';
 
 export const routes = [
   { pattern: [{"static":"auth"},{"static":"login"}], handler: h0 },
@@ -35,18 +36,19 @@ export const routes = [
   { pattern: [{"static":"help-articles"}], handler: h7 },
   { pattern: [{"static":"help-articles-generate"}], handler: h8 },
   { pattern: [{"static":"help-articles-reindex"}], handler: h9 },
-  { pattern: [{"static":"member-content-reindex"}], handler: h10 },
-  { pattern: [{"static":"packages"}], handler: h11 },
-  { pattern: [{"static":"preferences"}], handler: h12 },
-  { pattern: [{"static":"role-templates"}], handler: h13 },
-  { pattern: [{"static":"seed-navigation-templates"}], handler: h14 },
-  { pattern: [{"static":"setup"}], handler: h15 },
-  { pattern: [{"static":"tenants"}], handler: h16 },
-  { pattern: [{"static":"tenants"},{"static":"delete"}], handler: h17 },
-  { pattern: [{"static":"tenants"},{"static":"impersonate"}], handler: h18 },
-  { pattern: [{"static":"tenants"},{"static":"provision"}], handler: h19 },
-  { pattern: [{"static":"video-usage"}], handler: h20 },
-  { pattern: [{"static":"video-usage"},{"param":"tenantId"}], handler: h21 },
+  { pattern: [{"static":"launch-workshops"}], handler: h10 },
+  { pattern: [{"static":"member-content-reindex"}], handler: h11 },
+  { pattern: [{"static":"packages"}], handler: h12 },
+  { pattern: [{"static":"preferences"}], handler: h13 },
+  { pattern: [{"static":"role-templates"}], handler: h14 },
+  { pattern: [{"static":"seed-navigation-templates"}], handler: h15 },
+  { pattern: [{"static":"setup"}], handler: h16 },
+  { pattern: [{"static":"tenants"}], handler: h17 },
+  { pattern: [{"static":"tenants"},{"static":"delete"}], handler: h18 },
+  { pattern: [{"static":"tenants"},{"static":"impersonate"}], handler: h19 },
+  { pattern: [{"static":"tenants"},{"static":"provision"}], handler: h20 },
+  { pattern: [{"static":"video-usage"}], handler: h21 },
+  { pattern: [{"static":"video-usage"},{"param":"tenantId"}], handler: h22 },
 ];
 
 export function matchRoute(segments) {

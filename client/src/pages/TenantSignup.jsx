@@ -89,7 +89,7 @@ export default function TenantSignup() {
     fetch("/api/public/package-levels")
       .then((r) => (r.ok ? r.json() : null))
       .catch(() => null)
-      .then((json) => setPlans({ loaded: true, levels: json?.levels || [], billing: json?.billing || null }));
+      .then((json) => setPlans({ loaded: true, levels: json?.levels || [], billing: json?.billing || null, partnership: json?.launchPartnership || null }));
   }, []);
 
   useEffect(() => {
@@ -325,7 +325,7 @@ export default function TenantSignup() {
             <p className="text-center text-xs text-muted-foreground">Next, we’ll help personalise your workspace.</p>
           </form>
 
-          <TrialPanel loading={!loaded} levels={levels} billing={billing} interval={interval} open={comparing}
+          <TrialPanel partnership={plans.partnership} loading={!loaded} levels={levels} billing={billing} interval={interval} open={comparing}
             onToggle={() => setComparing((open) => !open)} />
         </div>
 
