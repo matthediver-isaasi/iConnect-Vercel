@@ -12,7 +12,7 @@ export const YM_DESCRIPTION = 'Discover a connected alternative to YourMembershi
 export const YM_INDEPENDENCE = 'iConnect is independent of YourMembership. The name is referenced for migration information.';
 
 // Public Mux playback ID of the migration film. The section stays hidden while empty.
-export const YM_VIDEO_PLAYBACK_ID = '';
+export const YM_VIDEO_PLAYBACK_ID = 'OfFNKtP4yJYcG9Kbw01oI83th1cUQ5502Zy2g701jDuerM';
 export const YM_HEADING = 'Move beyond YourMembership.';
 export const YM_INTRO = 'Bring your membership, finance and member engagement together with iConnect from isaasi. A modern, connected platform built around the needs of your organisation today.';
 
