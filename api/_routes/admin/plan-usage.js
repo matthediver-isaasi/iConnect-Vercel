@@ -117,7 +117,7 @@ export default async function handler(req, res) {
   const access = computeEffectiveAccess(loaded.plan, loaded.override);
   let levels = [];
   try {
-    levels = await loadLevels(supabase);
+    levels = await loadLevels(supabase, { keep: tenant.plan_code });
   } catch (error) {
     console.warn('[plan-usage] could not load the levels:', error.message);
   }

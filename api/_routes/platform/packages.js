@@ -12,7 +12,7 @@ import {
   computeEffectiveAccess, describeDependencyProblem, unmetDependencies,
   validateFeatureList, validateLimits,
 } from '../../../shared/packageAccess.js';
-import { readRequest, writeRequest } from '../../_lib/packageRequest.js';
+import { LEVEL_CODES, readRequest, writeRequest } from '../../_lib/packageRequest.js';
 import { BillingInputError, extendTrial, loadBillingOverview, saveBillingSettings } from '../../_lib/billingOwner.js';
 import { platformStripe, stripeConfigured } from '../../_lib/billingStripe.js';
 import { loadAdminPartnership, PartnershipError, saveOffering, savePartnershipPackage } from '../../_lib/launchPartnership.js';
@@ -102,6 +102,20 @@ async function savePackage(db, owner, body, res) {
   });
   if (error) return sendDbError(res, error);
   return res.status(200).json({ plan: data });
+}
+
+/** Whether a level is sold. Organisations already on it are not affected. */
+async function setOffered(db, body, res) {
+  const { code, offered } = body;
+  if (!LEVEL_CODES.includes(code) || typeof offered !== 'boolean') return bad(res, 'Choose a level');
+  if (!offered) {
+    const { data, error } = await db.from('billing_settings').select('trial_plan_code').maybeSingle();
+    if (error && !NOT_INSTALLED.has(error.code)) return sendDbError(res, error);
+    if (data?.trial_plan_code === code) return bad(res, 'This is the free trial level. Choose another trial level first.');
+  }
+  const { error } = await db.from('plan').update({ is_offered: offered }).eq('code', code);
+  if (error) return sendDbError(res, error);
+  return res.status(200).json({ offered });
 }
 
 async function saveTenant(db, owner, body, res) {
@@ -195,6 +209,7 @@ export function createPlatformPackagesHandler({ db, getOwner }) {
       }
       const body = req.body || {};
       if (body.action === 'save_package') return await savePackage(db, owner, body, res);
+      if (body.action === 'set_offered') return await setOffered(db, body, res);
       if (body.action === 'save_tenant') return await saveTenant(db, owner, body, res);
       if (body.action === 'answer_request') return await answerRequest(db, owner, body, res);
       if (body.action === 'save_billing') {

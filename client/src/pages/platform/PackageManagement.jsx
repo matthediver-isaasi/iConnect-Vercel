@@ -71,6 +71,18 @@ function PackageEditor({ plan, tenants, onSave, saving }) {
 
   return (
     <div className="space-y-4">
+      {['starter', 'growth', 'enterprise'].includes(plan.code) && (
+        <div className="space-y-1">
+          <label className="flex items-center gap-2 text-sm font-medium">
+            <Checkbox data-testid="checkbox-package-offered" checked={plan.is_offered !== false} disabled={saving}
+              onCheckedChange={(checked) => onSave({ action: 'set_offered', code: plan.code, offered: checked === true })} />
+            On sale
+          </label>
+          <p className="text-xs text-muted-foreground">
+            When off, this plan is not shown on the pricing, signup or upgrade screens. Organisations already on it keep it. Saves straight away.
+          </p>
+        </div>
+      )}
       <div className="grid gap-3 md:grid-cols-2">
         <div className="space-y-1">
           <Label htmlFor="package-name">Name</Label>
@@ -532,7 +544,7 @@ export default function PackageManagement() {
             {data.plans.map((p) => (
               <Button key={p.code} size="sm" variant={p.code === planCode ? 'default' : 'outline'}
                 data-testid={`button-package-${p.code}`} onClick={() => setPlanCode(p.code)}>
-                {p.name}
+                {p.name}{p.is_offered === false && !p.is_full_access ? ' (not on sale)' : ''}
                 <Badge variant="secondary" className="ml-2">{data.tenants.filter((t) => t.plan_code === p.code).length}</Badge>
               </Button>
             ))}

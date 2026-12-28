@@ -22,6 +22,9 @@ export function createPackageRequestHandler({ db, getContext, isAdmin }) {
       if ((current !== 'free' && rank === -1) || LEVEL_CODES.indexOf(planCode) <= rank) {
         return res.status(400).json({ error: 'That level is not an upgrade on what you have' });
       }
+      const wanted = await db.from('plan').select('is_offered').eq('code', planCode).maybeSingle();
+      if (wanted.error) throw wanted.error;
+      if (wanted.data?.is_offered === false) return res.status(400).json({ error: 'That level is no longer on sale' });
       await writeRequest(db, context.tenantId, { plan_code: planCode, status: 'pending' });
       return res.status(200).json({ request: { planCode, status: 'pending' } });
     } catch (error) {

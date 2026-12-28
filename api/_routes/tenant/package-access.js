@@ -12,9 +12,10 @@ import { FEATURES } from '../../../shared/featureCatalogue.js';
 const LEVEL_CODES = ['starter', 'growth', 'enterprise'];
 
 async function readLevels(missing, db = supabase) {
-  const { data, error } = await db.from('plan').select('code,name,features').in('code', LEVEL_CODES);
+  const { data, error } = await db.from('plan').select('code,name,features,is_offered').in('code', LEVEL_CODES);
   if (error) return {};
-  const plans = LEVEL_CODES.map((code) => data.find((plan) => plan.code === code)).filter(Boolean);
+  const plans = LEVEL_CODES.map((code) => data.find((plan) => plan.code === code))
+    .filter((plan) => plan && plan.is_offered !== false);
   return Object.fromEntries(missing.flatMap((key) => {
     const plan = plans.find((item) => item.features?.includes(key));
     return plan ? [[key, plan.name]] : [];

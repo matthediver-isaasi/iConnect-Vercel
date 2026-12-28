@@ -14,13 +14,16 @@ export const featureList = (keys) => FEATURES
   .filter((f) => !f.alwaysIncluded && keys.includes(f.key))
   .map((f) => ({ key: f.key, name: f.name }));
 
-/** What each level offers. No prices: billing is not set up. */
-export async function loadLevels(db) {
+/**
+ * What each level on sale offers, without prices. `keep` is a level to include
+ * even when withdrawn, for an organisation that is already on it.
+ */
+export async function loadLevels(db, { keep } = {}) {
   const { data, error } = await db.from('plan').select('*').in('code', LEVEL_CODES);
   if (error) throw error;
   return LEVEL_CODES.flatMap((code) => {
     const plan = data.find((item) => item.code === code);
-    if (!plan) return [];
+    if (!plan || (plan.is_offered === false && code !== keep)) return [];
     return [{
       code,
       name: plan.name,

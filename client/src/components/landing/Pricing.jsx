@@ -116,7 +116,8 @@ export default function Pricing({ plans, open, onOpenChange, interval, onInterva
         {loaded && !levels.length && (
           <p className="mt-6 rounded-xl border p-5 text-slate-600" role="status">We couldn’t load the plans just now. Please refresh the page to see them.</p>
         )}
-        <div className={`mt-6 grid gap-4 ${bespoke ? "md:grid-cols-2 xl:grid-cols-4" : "md:grid-cols-3"}`}>
+        {/* As many columns as there are cards: a plan can be taken off sale. */}
+        <div className={`mt-6 grid gap-4 ${{ 1: "", 2: "md:grid-cols-2", 3: "md:grid-cols-3", 4: "md:grid-cols-2 xl:grid-cols-4" }[levels.length + (bespoke ? 1 : 0)] ?? "md:grid-cols-3"}`}>
           {!loaded && [0, 1, 2].map((key) => <div key={key} aria-hidden="true" className="h-96 animate-pulse rounded-xl bg-slate-100 motion-reduce:animate-none" />)}
           {levels.map((level, index) => {
             const before = new Set(levels[index - 1]?.features.map((f) => f.key));

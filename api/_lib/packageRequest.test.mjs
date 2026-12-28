@@ -118,3 +118,9 @@ test('every setup priority names a real feature and a real screen', () => {
     assert.ok(app.includes(`path="${item.link}"`), item.link);
   }
 });
+
+test('a level taken off sale is not listed, except for whoever is already on it', async () => {
+  const db = { from: () => ({ select: () => ({ in: async () => ({ data: plans.map((p) => (p.code === 'starter' ? { ...p, is_offered: false } : p)) }) }) }) };
+  assert.deepEqual((await loadLevels(db)).map((l) => l.code), ['growth']);
+  assert.deepEqual((await loadLevels(db, { keep: 'starter' })).map((l) => l.code), ['starter', 'growth']);
+});

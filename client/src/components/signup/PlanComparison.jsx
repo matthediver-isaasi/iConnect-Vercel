@@ -36,7 +36,7 @@ const PlanComparison = forwardRef(function PlanComparison(
         )}
       </div>
 
-      <div className="mt-5 grid gap-4 md:grid-cols-3">
+      <div className={`mt-5 grid gap-4 ${levels.length === 2 ? "md:grid-cols-2" : "md:grid-cols-3"}`}>
         {levels.map((level, index) => {
           const previous = levels[index - 1];
           const has = new Set(previous?.features.map((f) => f.key));

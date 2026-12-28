@@ -76,6 +76,10 @@ export function createPlanCheckoutHandler({ db, getContext, isAdmin, getStripe, 
       if (current.data.plan_code === 'unlimited') {
         return res.status(400).json({ error: 'Your organisation has full access already' });
       }
+      // A withdrawn level can still be paid for by whoever is already on it.
+      if (plan.data.is_offered === false && current.data.plan_code !== planCode) {
+        return res.status(400).json({ error: 'That level is no longer on sale' });
+      }
       const tenant = tenantRow.data;
       const stripe = getStripe();
       const price = await ensurePrice(stripe, plan.data, interval, settings);
