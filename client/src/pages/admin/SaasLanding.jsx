@@ -8,7 +8,7 @@ import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/
 import { ICONNECT_BRAND } from "@/lib/iconnectBrand";
 import { AIRE, AUDIENCES, faqs, FUNCTIONS, HERO_TEXT, SALES_DESCRIPTION, SALES_TITLE, STEPS } from "@shared/salesSite.js";
 import { trialLimitText } from "@/components/signup/TrialPanel";
-import { HeroVisual } from "@/components/landing/ProductVisuals";
+import MuxPlayer from "@mux/mux-player-react";
 import FunctionGraphic from "@/components/landing/FunctionGraphic";
 import { usePlans } from "@/components/landing/usePlans";
 import { scrollToSection, SectionLink, TrialCta } from "@/components/landing/shared";
@@ -68,7 +68,9 @@ export default function SaasLanding() {
               ))}
             </ul>
           </div>
-          <HeroVisual />
+          <MuxPlayer playbackId="IfTKZc12OXco4x5pdIuGliPQUyIL2OyksJucCgiUPho" streamType="on-demand" title="iConnect overview"
+            metadata={{ video_title: "iConnect overview" }} accentColor="#d10075" disableCookies
+            className="aspect-video w-full min-w-0 overflow-hidden rounded-xl shadow-lg" data-testid="video-hero" />
         </section>
 
         <section id="who-its-for" tabIndex={-1} className="scroll-mt-16 outline-none" aria-labelledby="audience-title">
