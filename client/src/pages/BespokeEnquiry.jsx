@@ -8,7 +8,7 @@ import SiteHeader from "@/components/landing/SiteHeader";
 import { ICONNECT_BRAND } from "@/lib/iconnectBrand";
 import { readEnquiry, SCOPE_NOTE } from "@shared/bespoke.js";
 import { MEMBER_COUNTS } from "@shared/launchWorkshop.js";
-import matPhoto from "@/assets/mat-henderson.jpg";
+import matPhoto from "@/assets/mat-henderson.webp";
 
 const WAY = [
   ["Consultancy before configuration", "We start by understanding your organisation, your challenges and your goals."],
@@ -103,7 +103,7 @@ export default function BespokeEnquiry() {
                   Begin the conversation <ArrowRight className="ml-2 h-4 w-4" />
                 </Button>
               </div>
-              <img src={matPhoto} alt="Mat Henderson holding two bananas on his head" width="603" height="474" className="w-full max-w-xl self-end justify-self-end" />
+              <img src={matPhoto} alt="Mat Henderson holding two bananas on his head" width="864" height="937" className="w-full max-w-md self-end justify-self-end pt-6" />
             </div>
           </section>
 
