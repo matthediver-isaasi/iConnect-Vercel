@@ -1,6 +1,5 @@
 import { Fragment, useEffect } from "react";
-import { ArrowRight, Check } from "lucide-react";
-import { SiZapier } from "react-icons/si";
+import { ArrowRight, Check, Zap } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import SiteHeader from "@/components/landing/SiteHeader";
 import { ICONNECT_BRAND } from "@/lib/iconnectBrand";
@@ -19,12 +18,12 @@ const CHALLENGES = [
   ["I want to automate key processes", ["Application approvals", "Payment reminders", "Purchase order chasing", "Certificates issued", "CPD recording", "Zoom attendance sync", "Data synchronisation", "Engagement tracking"]],
 ];
 
-const NO_ZAPS = ["No extra connector subscription", "No zaps to build or maintain", "One set of records, not copies in several tools"];
+const NO_ZAPS = ["No extra connector subscription", "No connections between tools to build or maintain", "One set of records, not copies in several tools"];
 
-// Zapier's mark under a no-entry sign.
+// Deliberately a plain bolt: never show another company's logo here (owner decision).
 const ZapOff = () => (
-  <div role="img" aria-label="The Zapier logo, crossed out" className="relative mx-auto flex h-56 w-56 items-center justify-center sm:h-64 sm:w-64">
-    <SiZapier aria-hidden="true" className="h-28 w-28 text-[#ff4f00] sm:h-32 sm:w-32" />
+  <div role="img" aria-label="A lightning bolt under a no-entry sign" className="relative mx-auto flex h-56 w-56 items-center justify-center sm:h-64 sm:w-64">
+    <Zap aria-hidden="true" className="h-28 w-28 fill-amber-400 text-amber-500 sm:h-32 sm:w-32" />
     <svg aria-hidden="true" viewBox="0 0 100 100" className="absolute inset-0 h-full w-full text-red-600" fill="none" stroke="currentColor" strokeWidth="7">
       <circle cx="50" cy="50" r="46" />
       <path d="M17.5 17.5 L82.5 82.5" />
