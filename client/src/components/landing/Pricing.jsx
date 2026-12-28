@@ -175,7 +175,7 @@ export default function Pricing({ plans, open, onOpenChange, interval, onInterva
             <div className="max-w-xl">
               <p className="font-bold">Need help implementing a standard plan?</p>
               <p className="text-sm text-slate-600">
-                Our {partnership.name} offers a managed implementation of Core, Growth or Pro{annualOnly(partnership) ? " with annual billing" : ""}.
+                Our {partnership.name} offers a managed implementation of {new Intl.ListFormat("en-GB", { type: "disjunction" }).format(partnership.packages.map((p) => p.planName))}{annualOnly(partnership) ? " with annual billing" : ""}.
               </p>
             </div>
             <div className="flex flex-wrap gap-3">
