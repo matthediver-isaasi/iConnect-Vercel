@@ -1,5 +1,6 @@
 import { Fragment, useEffect } from "react";
-import { ArrowRight } from "lucide-react";
+import { ArrowRight, Check } from "lucide-react";
+import { SiZapier } from "react-icons/si";
 import { Button } from "@/components/ui/button";
 import SiteHeader from "@/components/landing/SiteHeader";
 import { ICONNECT_BRAND } from "@/lib/iconnectBrand";
@@ -17,6 +18,19 @@ const CHALLENGES = [
   ["I want everything connected", ["Membership", "Events", "Communications", "Communities", "Website", "Finance and payments", "CPD and learning", "CRM", "Reporting", "Integrations"]],
   ["I want to automate key processes", ["Application approvals", "Payment reminders", "Purchase order chasing", "Certificates issued", "CPD recording", "Zoom attendance sync", "Data synchronisation", "Engagement tracking"]],
 ];
+
+const NO_ZAPS = ["No extra connector subscription", "No zaps to build or maintain", "One set of records, not copies in several tools"];
+
+// Zapier's mark under a no-entry sign.
+const ZapOff = () => (
+  <div role="img" aria-label="The Zapier logo, crossed out" className="relative mx-auto flex h-56 w-56 items-center justify-center sm:h-64 sm:w-64">
+    <SiZapier aria-hidden="true" className="h-28 w-28 text-[#ff4f00] sm:h-32 sm:w-32" />
+    <svg aria-hidden="true" viewBox="0 0 100 100" className="absolute inset-0 h-full w-full text-red-600" fill="none" stroke="currentColor" strokeWidth="7">
+      <circle cx="50" cy="50" r="46" />
+      <path d="M17.5 17.5 L82.5 82.5" />
+    </svg>
+  </div>
+);
 
 const STAGES = ["Understand", "Challenge", "Design", "Deliver", "Support", "Grow"];
 
@@ -78,7 +92,28 @@ export default function Solutions() {
           </div>
         </section>
 
-        <section className="py-14">
+        <section className="py-14" aria-labelledby="zapoff-title">
+          <div className="mx-auto grid max-w-6xl items-center gap-10 px-4 md:grid-cols-[3fr_2fr]">
+            <div>
+              <Eyebrow>All in one</Eyebrow>
+              <h2 id="zapoff-title" className="mt-3 text-4xl font-bold tracking-tight md:text-5xl">ZapOff<Dot /></h2>
+              <p className="mt-4 text-xl font-bold">Nothing to stitch together.</p>
+              <p className="mt-3 max-w-xl text-slate-600">
+                Membership, events, payments, communications, learning and your website already work together in iConnect,
+                so you don’t need tools like Zapier to pass information between them.
+              </p>
+              <ul className="mt-5 space-y-2 text-sm font-semibold">
+                {NO_ZAPS.map((item) => (
+                  <li key={item} className="flex items-center gap-2"><Check aria-hidden="true" className="h-4 w-4 shrink-0 text-primary" />{item}</li>
+                ))}
+              </ul>
+              <p className="mt-5 text-xs text-slate-500">What’s included depends on your plan. Zapier is a trademark of Zapier, Inc., which is not affiliated with iConnect.</p>
+            </div>
+            <ZapOff />
+          </div>
+        </section>
+
+        <section className="border-t py-14">
           <div className="mx-auto grid max-w-6xl gap-10 px-4 md:grid-cols-2">
             <div>
               <Eyebrow>Our approach</Eyebrow>
