@@ -16,6 +16,7 @@ import { readRequest, writeRequest } from '../../_lib/packageRequest.js';
 import { BillingInputError, extendTrial, loadBillingOverview, saveBillingSettings } from '../../_lib/billingOwner.js';
 import { platformStripe, stripeConfigured } from '../../_lib/billingStripe.js';
 import { loadAdminPartnership, PartnershipError, saveOffering, savePartnershipPackage } from '../../_lib/launchPartnership.js';
+import { BespokeError, loadAdminBespoke, saveBespoke } from '../../_lib/bespoke.js';
 
 const NOT_INSTALLED = new Set(['42P01', '42703', 'PGRST202', 'PGRST204', 'PGRST205', '42883']);
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -63,6 +64,7 @@ async function listAll(db, res) {
 
   return res.status(200).json({
     launchPartnership: await loadAdminPartnership(db),
+    bespoke: await loadAdminBespoke(db),
     billing: billingPanel,
     enforcement: { installed: !masterError && !!master, enabled: master?.enabled === true },
     plans,
@@ -212,10 +214,15 @@ export function createPlatformPackagesHandler({ db, getOwner }) {
         await savePartnershipPackage(db, body, { by: owner.email });
         return res.status(200).json({ saved: true });
       }
+      if (body.action === 'save_bespoke') {
+        await saveBespoke(db, body, { by: owner.email });
+        return res.status(200).json({ saved: true });
+      }
       if (body.action === 'set_enforcement') return await setEnforcement(db, owner, body, res);
       return bad(res, 'Unknown action');
     } catch (error) {
       if (error instanceof BillingInputError) return bad(res, error.message);
+      if (error instanceof BespokeError) return bad(res, error.message, error.status);
       if (error instanceof PartnershipError) return bad(res, error.message, error.status);
       return sendDbError(res, error);
     }

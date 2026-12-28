@@ -12,7 +12,7 @@ export function isSalesPageRequest(req) {
   return HOSTS.has(host) && path === '/';
 }
 
-export function salesPageHtml(partnership = null) {
+export function salesPageHtml(partnership = null, bespoke = null) {
   const sections = [
     block('h1', 'One platform. A stronger member community.'), block('p', HERO_TEXT),
     '<p><a href="https://iconn.app/signup">Start your free trial</a></p>',
@@ -22,6 +22,10 @@ export function salesPageHtml(partnership = null) {
       ? [block('h2', 'Get started your way.'), block('h3', partnership.name), block('p', partnership.shortDescription),
         `<ul>${partnership.includedServices.map((s) => block('li', s)).join('')}</ul>`]
       : [block('h2', 'Get started in three simple steps.'), ...STEPS.map((s) => block('h3', s.title) + block('p', s.text))]),
+    ...(bespoke
+      ? [block('h2', bespoke.name), block('p', `${bespoke.subtitle} ${bespoke.description}`),
+        `<ul>${bespoke.benefits.map((b) => block('li', b)).join('')}</ul>`]
+      : []),
     block('h2', 'Frequently asked questions'), ...[...faqs(null), ...partnershipFaqs(partnership)].map((f) => block('h3', f.q) + block('p', f.a)),
   ];
   return '<!DOCTYPE html><html lang="en"><head><meta charset="utf-8">'

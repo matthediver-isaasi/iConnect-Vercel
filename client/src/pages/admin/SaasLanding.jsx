@@ -57,7 +57,7 @@ function Header({ partnership }) {
 }
 
 export default function SaasLanding() {
-  const [plans, setPlans] = useState({ loaded: false, levels: [], billing: null, partnership: null });
+  const [plans, setPlans] = useState({ loaded: false, levels: [], billing: null, partnership: null, bespoke: null });
   const [interval, setInterval] = useState("month");
   const [comparing, setComparing] = useState(false);
   const [question, setQuestion] = useState("0");
@@ -67,7 +67,7 @@ export default function SaasLanding() {
     fetch("/api/public/package-levels")
       .then((r) => (r.ok ? r.json() : null))
       .catch(() => null)
-      .then((json) => setPlans({ loaded: true, levels: json?.levels || [], billing: json?.billing || null, partnership: json?.launchPartnership || null }));
+      .then((json) => setPlans({ loaded: true, levels: json?.levels || [], billing: json?.billing || null, partnership: json?.launchPartnership || null, bespoke: json?.bespoke || null }));
   }, []);
 
   useEffect(() => {
@@ -166,7 +166,8 @@ export default function SaasLanding() {
           </section>
         )}
 
-        <Pricing plans={plans} open={comparing} onOpenChange={setComparing} interval={interval} onIntervalChange={setInterval} />
+        <Pricing plans={plans} open={comparing} onOpenChange={setComparing} interval={interval} onIntervalChange={setInterval}
+          onExplorePartnership={() => { setInterval("year"); scrollToSection("pricing"); }} />
 
         <section id="faqs" tabIndex={-1} className="scroll-mt-16 bg-slate-50 py-16 outline-none" aria-labelledby="faqs-title">
           <div className="mx-auto grid max-w-6xl gap-8 px-4 lg:grid-cols-[1fr_2fr]">

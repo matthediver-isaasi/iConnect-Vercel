@@ -4,6 +4,7 @@ import { Button } from "@/components/ui/button";
 import { money } from "@/components/packages/LevelCards";
 import { trackSalesEvent } from "@/lib/salesEvents";
 import { annualOnly, EVERY_PLAN } from "@shared/salesSite.js";
+import BespokeCard from "./BespokeCard";
 import { CardPackage, PackageDetails } from "./Partnership";
 import { scrollToSection, TrialCta } from "./shared";
 
@@ -82,8 +83,9 @@ function Comparison({ levels }) {
 }
 
 /** Plans, prices and the full comparison. `open` and `interval` are held by the page so links can set them. */
-export default function Pricing({ plans, open, onOpenChange, interval, onIntervalChange }) {
+export default function Pricing({ plans, open, onOpenChange, interval, onIntervalChange, onExplorePartnership }) {
   const { loaded, levels, billing, partnership } = plans;
+  const bespoke = levels.length ? plans.bespoke : null;
   const [details, setDetails] = useState("");
   // Without a billing switch there is nothing to select, so packages always show.
   const offered = (partnership?.packages || []).filter((p) => !billing || interval === "year" || !p.annualBillingEligible);
@@ -100,12 +102,14 @@ export default function Pricing({ plans, open, onOpenChange, interval, onInterva
 
   return (
     <section id="pricing" tabIndex={-1} className="scroll-mt-16 bg-white py-16 outline-none" aria-labelledby="pricing-title">
-      <div className="mx-auto max-w-6xl px-4">
+      <div className={`mx-auto px-4 ${bespoke ? "max-w-7xl" : "max-w-6xl"}`}>
         <div className="flex flex-wrap items-end justify-between gap-4">
           <div>
             <h2 id="pricing-title" className="text-3xl font-bold tracking-tight md:text-4xl">Simple plans. Room to grow.</h2>
             <p className="mt-2 text-slate-600">
-              {billing
+              {bespoke
+                ? "Choose a ready-to-use plan or commission a solution built around your organisation."
+                : billing
                 ? `Explore ${billing.trialPlanName} free for ${billing.trialDays} days, then choose the level that works for you.`
                 : "Choose the level that works for you."}
             </p>
@@ -126,7 +130,7 @@ export default function Pricing({ plans, open, onOpenChange, interval, onInterva
         {loaded && !levels.length && (
           <p className="mt-6 rounded-xl border p-5 text-slate-600" role="status">We couldn’t load the plans just now. Please refresh the page to see them.</p>
         )}
-        <div className="mt-6 grid gap-4 md:grid-cols-3">
+        <div className={`mt-6 grid gap-4 ${bespoke ? "md:grid-cols-2 xl:grid-cols-4" : "md:grid-cols-3"}`}>
           {!loaded && [0, 1, 2].map((key) => <div key={key} aria-hidden="true" className="h-96 animate-pulse rounded-xl bg-slate-100 motion-reduce:animate-none" />)}
           {levels.map((level, index) => {
             const before = new Set(levels[index - 1]?.features.map((f) => f.key));
@@ -177,12 +181,29 @@ export default function Pricing({ plans, open, onOpenChange, interval, onInterva
               </article>
             );
           })}
+          {bespoke && <BespokeCard offering={bespoke} />}
         </div>
+
+        {bespoke && partnership && (
+          <div className="mt-4 flex flex-wrap items-center justify-between gap-4 rounded-xl border p-5" data-testid="panel-standard-help">
+            <div className="max-w-xl">
+              <p className="font-bold">Need help implementing a standard plan?</p>
+              <p className="text-sm text-slate-600">
+                Our {partnership.name} offers a managed implementation of Core, Growth or Pro{annualOnly(partnership) ? " with annual billing" : ""}.
+              </p>
+            </div>
+            <div className="flex flex-wrap gap-3">
+              <Button type="button" variant="outline" size="lg" className="text-primary" data-testid="button-pricing-explore-partnership"
+                onClick={onExplorePartnership}>Explore Launch Partnership</Button>
+              <TrialCta placement="pricing-help" />
+            </div>
+          </div>
+        )}
 
         <div id="package-details">
           {shown && <PackageDetails partnership={partnership} pkg={shown} onClose={() => { setDetails(""); scrollToSection("pricing"); }} />}
         </div>
-        {partnership && billing && interval === "month" && partnership.packages.some((p) => p.annualBillingEligible) && (
+        {!bespoke && partnership && billing && interval === "month" && partnership.packages.some((p) => p.annualBillingEligible) && (
           <p className="mt-4 rounded-lg border border-primary/20 bg-primary/5 p-3 text-sm" data-testid="text-partnership-monthly">
             Want our team to run your implementation? The {partnership.name} is available
             {annualOnly(partnership) ? " exclusively" : ""} with annual billing.{" "}
@@ -205,7 +226,7 @@ export default function Pricing({ plans, open, onOpenChange, interval, onInterva
               <ChevronDown aria-hidden="true" className={`ml-2 h-4 w-4 ${open ? "rotate-180" : ""}`} />
             </Button>
           ) : <span />}
-          <TrialCta placement="pricing" />
+          {!(bespoke && partnership) && <TrialCta placement="pricing" />}
         </div>
 
         <div id="feature-comparison">
@@ -222,7 +243,10 @@ export default function Pricing({ plans, open, onOpenChange, interval, onInterva
               </div>
               <Comparison levels={levels} />
               <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
-                <p className="text-xs text-slate-500">Member, storage and email allowances are shown in the pricing cards above.</p>
+                <p className="text-xs text-slate-500">
+                  Member, storage and email allowances are shown in the pricing cards above.
+                  {bespoke && ` ${bespoke.name}: features and limits are individually agreed.`}
+                </p>
                 <TrialCta placement="comparison" />
               </div>
             </div>

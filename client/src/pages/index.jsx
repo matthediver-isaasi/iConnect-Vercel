@@ -456,6 +456,7 @@ const AdminIntegrations = lazy(() => import("./admin/AdminIntegrations"));
 const AdminZohoCrmSync = lazy(() => import("./admin/AdminZohoCrmSync"));
 import SaasLanding from "./admin/SaasLanding";
 import LaunchWorkshop from "./LaunchWorkshop";
+import BespokeEnquiry from "./BespokeEnquiry";
 
 import PlatformLogin from "./platform/PlatformLogin";
 const PlatformAdmin = lazy(() => import("./platform/PlatformAdmin"));
@@ -1737,7 +1738,7 @@ function isRootDomain() {
            hostname === 'www.iconn.app' ||
            // Preview of the sales page away from the live domain.
            (hostname === 'localhost' || hostname === 'dev.iconn.app' || hostname.endsWith('.replit.dev'))
-               && /^\/saas(\/launch-workshop)?\/?$/i.test(window.location.pathname);
+               && /^\/saas(\/(launch-workshop|bespoke))?\/?$/i.test(window.location.pathname);
 }
 
 function SaasRoutes() {
@@ -1745,6 +1746,7 @@ function SaasRoutes() {
         <Routes>
             <Route path="/" element={<SaasLanding />} />
             <Route path="/saas/launch-workshop" element={<LaunchWorkshop />} />
+            <Route path="/saas/bespoke" element={<BespokeEnquiry />} />
             {adminRoutes()}
             <Route path="/platform/setup" element={<PlatformSetup />} />
             <Route path="/platform/login" element={<PlatformLogin />} />

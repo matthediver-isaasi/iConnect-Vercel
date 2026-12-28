@@ -337,7 +337,7 @@ AI reports, AI page design and the member AI assistant. Usage limits apply (not 
 
 - Demo and test pages: `/MemberDemo`, `/BnmsMemberDemo`, `/AespMemberDemo`, `/UnpackedInternationalEmployability`, `/testpage`, `/sharon`, `/ParamTest`, `/CaseStudyUpload`
 - Zoho sync (to be retired later): `/admin/zoho-crm-sync`
-- Signup and platform-owner pages (not sold to tenants): `/signup`, `/register`, `/signup-verify`, `/saas/launch-workshop`, `/platform`, `/platform/setup`, `/platform/login`, `/platform/admin`
+- Signup and platform-owner pages (not sold to tenants): `/signup`, `/register`, `/signup-verify`, `/saas/launch-workshop`, `/saas/bespoke`, `/platform`, `/platform/setup`, `/platform/login`, `/platform/admin`
 - Not-found catch-all: `/*`, `*`
 - Zoho sync (to be retired later), jobs: `zoho-crm-reconcile`, `zoho-crm-reconcile-outbound`
 - Menu headings that span several features: `user`, `events`, `commerce`, `membership`, `content`, `site-builder`, `forms`, `support`, `communication`, `admin`, `crm`, `system`
