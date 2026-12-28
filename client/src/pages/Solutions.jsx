@@ -3,6 +3,7 @@ import { ArrowRight, Check, Zap } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import SiteHeader from "@/components/landing/SiteHeader";
 import { ICONNECT_BRAND } from "@/lib/iconnectBrand";
+import { YM_PATH } from "@shared/ymMigration.js";
 
 // The Signature enquiry form is where every conversation starts.
 const ENQUIRY = "/iconnect/signature#enquiry";
@@ -88,6 +89,18 @@ export default function Solutions() {
                 </li>
               ))}
             </ol>
+          </div>
+        </section>
+
+        <section className="px-4 pt-10" aria-labelledby="ym-leader-title">
+          <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-4 rounded-xl bg-[#25182e] p-6 text-white">
+            <div>
+              <h2 id="ym-leader-title" className="text-xl font-bold">Thinking of moving from YourMembership?</h2>
+              <p className="mt-1 text-sm text-white/75">See what a fresh start looks like, and how we’ll help you move.</p>
+            </div>
+            <Button asChild>
+              <a href={YM_PATH} data-testid="link-ym-leader">Move beyond YourMembership <ArrowRight className="ml-2 h-4 w-4" /></a>
+            </Button>
           </div>
         </section>
 
