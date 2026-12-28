@@ -8,11 +8,11 @@ import { Textarea } from "@/components/ui/textarea";
 import { Link } from "react-router-dom";
 import { adminFetch } from "@/lib/adminFetch";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import WorkshopCalendar, { thisMonth } from "@/components/landing/WorkshopCalendar";
+import WorkshopCalendar, { joined, thisMonth } from "@/components/landing/WorkshopCalendar";
 import { ICONNECT_BRAND, ICONNECT_LOGO } from "@/lib/iconnectBrand";
 import { trackSalesEvent } from "@/lib/salesEvents";
 import {
-  cancellationNotice, LOCATIONS, longDate, MEMBER_COUNTS, readRequest, termsBlocks, venueNotice,
+  cancellationNotice, dateRange, daysBetween, LOCATIONS, MEMBER_COUNTS, readRequest, termsBlocks, venueNotice,
 } from "@shared/launchWorkshop.js";
 import { ENQUIRY_EMAIL } from "@shared/salesSite.js";
 
@@ -91,7 +91,7 @@ export default function LaunchWorkshop({ account }) {
 
   useEffect(() => {
     if (!embedded) document.title = "Launch Discovery Workshop | iConnect";
-    load().then((body) => { if (body?.availableDates.length) setMonth(body.availableDates[0].slice(0, 7)); });
+    load().then((body) => { if (body?.slots.length) setMonth(body.slots[0].start.slice(0, 7)); });
     fetch("/api/public/package-levels")
       .then((r) => (r.ok ? r.json() : null))
       .then((json) => { if (json?.billing) setTrial({ days: json.billing.trialDays, plan: json.billing.trialPlanName }); })
@@ -111,7 +111,7 @@ export default function LaunchWorkshop({ account }) {
     const body = { ...form, preferredDate: day };
     const read = readRequest(body);
     const found = { ...read.errors };
-    if (data.availableDates.length && !day) found.preferredDate = "Choose a preferred date from the calendar";
+    if (data.slots.length && !day) found.preferredDate = "Choose a preferred date from the calendar";
     setErrors(found);
     if (Object.keys(found).length) {
       setMessage("Please complete the highlighted details.");
@@ -146,7 +146,9 @@ export default function LaunchWorkshop({ account }) {
     }
   };
 
-  const open = new Set(data?.availableDates);
+  // Each day of an event leads to it; `day` holds the event's start date.
+  const open = new Map((data?.slots || []).flatMap((slot) => daysBetween(slot.start, slot.end).map((d) => [d, slot])));
+  const chosen = day ? open.get(day) : null;
   const hasDates = open.size > 0;
 
   return (
@@ -184,18 +186,22 @@ export default function LaunchWorkshop({ account }) {
                 <section className={card} aria-labelledby="date-title">
                   {hasDates ? (
                     <>
-                      <h2 id="date-title" className="text-lg font-bold">Choose a preferred date</h2>
-                      <p className="mt-1 text-sm text-slate-600">Select an available start date. Our team will confirm the duration and arrangements.</p>
+                      <h2 id="date-title" className="text-lg font-bold">Choose your preferred dates</h2>
+                      <p className="mt-1 text-sm text-slate-600">Select an available workshop. Joined dates are one event. Our team will confirm the arrangements.</p>
                       <div className="mt-4 border-t pt-4" id="preferredDate" tabIndex={-1}>
                         <WorkshopCalendar month={month} onMonth={setMonth} min={thisMonth()}
-                          max={data.availableDates.at(-1).slice(0, 7)}
-                          dayProps={(d) => ({
-                            disabled: !open.has(d),
-                            "aria-pressed": d === day,
-                            onClick: () => { setDay(d); setErrors(({ preferredDate, ...rest }) => rest); },
-                            className: d === day ? "bg-primary font-bold text-primary-foreground"
-                              : open.has(d) ? "border-primary/20 bg-primary/10 font-bold text-primary hover-elevate" : "text-slate-400",
-                          })} />
+                          max={data.slots.at(-1).end.slice(0, 7)}
+                          dayProps={(d) => {
+                            const slot = open.get(d);
+                            const selected = slot && slot.start === day;
+                            return {
+                              disabled: !slot,
+                              "aria-pressed": Boolean(selected),
+                              ...(slot && slot.end !== slot.start && { "aria-label": `Workshop ${dateRange(slot.start, slot.end)}` }),
+                              onClick: () => { setDay(slot.start); setErrors(({ preferredDate, ...rest }) => rest); },
+                              className: slot ? `${selected ? "bg-primary font-bold text-primary-foreground" : "border-primary/20 bg-primary/10 font-bold text-primary hover-elevate"} ${joined(d, slot.start, slot.end)}` : "text-slate-400",
+                            };
+                          }} />
                       </div>
                       <div className="mt-3 flex gap-6 text-xs text-slate-500">
                         <span className="flex items-center gap-1.5"><span className="h-3 w-3 rounded-sm border border-primary/20 bg-primary/10" />Available to request</span>
@@ -203,8 +209,8 @@ export default function LaunchWorkshop({ account }) {
                       </div>
                       {errors.preferredDate && <p className="mt-2 text-sm text-red-700">{errors.preferredDate}</p>}
                       <div className="mt-4 rounded-lg bg-primary/5 p-4" aria-live="polite" data-testid="panel-selected-date">
-                        <p className="text-xs font-semibold text-primary">Preferred start date</p>
-                        <p className="mt-1 font-bold">{day ? longDate(day) : "No date selected yet"}</p>
+                        <p className="text-xs font-semibold text-primary">{chosen && chosen.end !== chosen.start ? "Preferred dates" : "Preferred date"}</p>
+                        <p className="mt-1 font-bold">{day ? dateRange(day, chosen?.end) : "No date selected yet"}</p>
                         <p className="mt-1 text-sm text-slate-600">Time and duration to be agreed. Your date is provisional until confirmed by our team.</p>
                       </div>
                     </>

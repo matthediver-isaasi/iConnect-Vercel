@@ -9,9 +9,9 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { useToast } from '@/components/ui/use-toast';
-import WorkshopCalendar, { thisMonth } from '@/components/landing/WorkshopCalendar';
+import WorkshopCalendar, { joined, thisMonth } from '@/components/landing/WorkshopCalendar';
 import {
-  durationLabel, LOCATIONS, longDate, longDateTime, OPEN_STATUSES, pounds, STATUSES, validateSettings, WORKSHOP_PATH,
+  dateRange, daysBetween, durationLabel, LOCATIONS, longDateTime, OPEN_STATUSES, pounds, STATUSES, validateSettings, WORKSHOP_PATH,
 } from '@shared/launchWorkshop.js';
 
 const URL = '/api/platform/launch-workshops';
@@ -33,33 +33,56 @@ const needsReview = (r) => r.late_cancellation && !r.cancellation_reviewed_at;
 
 function Availability({ data, save, saving, onOpen }) {
   const [month, setMonth] = useState(thisMonth);
+  const [mode, setMode] = useState('event');
+  const [event, setEvent] = useState({ startDate: '', endDate: '' });
   const [picked, setPicked] = useState([]);
   const [times, setTimes] = useState({ startTime: '09:30', endTime: '16:30' });
-  const dates = new Map(data.dates.map((d) => [d.day, d]));
+  const single = mode === 'event';
+  const entries = new Map(data.dates.flatMap((d) => daysBetween(d.day, d.end_day || d.day).map((day) => [day, d])));
   const onDay = (day) => data.requests.filter((r) => (r.status === 'confirmed'
     ? r.starts_at.slice(0, 10) <= day && r.ends_at.slice(0, 10) >= day
-    : ['pending_review', 'awaiting_customer'].includes(r.status) && r.preferred_date === day));
-  const apply = async (state) => { if (await save({ action: 'set_dates', days: picked, state, ...times })) setPicked([]); };
-  const toggle = (day) => setPicked((list) => (list.includes(day) ? list.filter((d) => d !== day) : [...list, day]));
+    : ['pending_review', 'awaiting_customer'].includes(r.status) && r.preferred_date <= day && (r.preferred_end_date || r.preferred_date) >= day));
+  const end = event.endDate || event.startDate;
+  const chosen = single ? (event.startDate && end >= event.startDate ? daysBetween(event.startDate, end) : []) : picked;
+  const existing = event.startDate ? entries.get(event.startDate) : null;
+  const clear = () => { setEvent({ startDate: '', endDate: '' }); setPicked([]); };
+
+  // First click starts an event, a later day finishes it. An existing event is picked whole.
+  const choose = (day) => {
+    if (!single) { setPicked((list) => (list.includes(day) ? list.filter((d) => d !== day) : [...list, day])); return; }
+    if (event.startDate && !event.endDate && day > event.startDate) { setEvent({ ...event, endDate: day }); return; }
+    const entry = entries.get(day);
+    if (entry) {
+      setEvent({ startDate: entry.day, endDate: entry.end_day || entry.day });
+      setTimes({ startTime: entry.start_time.slice(0, 5), endTime: entry.end_time.slice(0, 5) });
+    } else setEvent({ startDate: day, endDate: '' });
+  };
+  const apply = async (state) => {
+    const target = single ? { startDate: event.startDate, endDate: end } : { days: picked };
+    if (await save({ action: 'set_dates', state, ...target, ...times })) clear();
+  };
   const inMonth = () => {
     const [y, m] = month.split('-').map(Number);
     return Array.from({ length: new Date(Date.UTC(y, m, 0)).getUTCDate() }, (_, i) => `${month}-${String(i + 1).padStart(2, '0')}`);
   };
   const addWeekdays = (weekday) => setPicked((list) => [...new Set([...list, ...inMonth().filter((d) => new Date(`${d}T12:00:00Z`).getUTCDay() === weekday)])]);
-  const events = inMonth().flatMap((day) => onDay(day).map((r) => ({ day, r })));
+  const requests = [...new Map(inMonth().flatMap(onDay).map((r) => [r.id, r])).values()];
+  const ready = chosen.length > 0;
 
   return (
     <div className="grid gap-6 md:grid-cols-2">
       <div>
         <WorkshopCalendar month={month} onMonth={setMonth} dayProps={(day) => {
-          const date = dates.get(day);
+          const entry = entries.get(day);
           const booked = onDay(day);
           return {
-            onClick: () => toggle(day),
-            'aria-pressed': picked.includes(day),
+            onClick: () => choose(day),
+            'aria-pressed': chosen.includes(day),
             className: [
-              date ? (date.blocked ? 'bg-muted text-muted-foreground line-through' : 'bg-primary/10 font-semibold') : '',
-              picked.includes(day) ? 'border-primary ring-2 ring-primary' : '',
+              chosen.includes(day) ? 'bg-primary font-semibold text-primary-foreground'
+                : entry ? (entry.blocked ? 'bg-muted text-muted-foreground line-through' : 'bg-primary/10 font-semibold') : '',
+              entry ? joined(day, entry.day, entry.end_day || entry.day) : '',
+              single && chosen.includes(day) ? joined(day, event.startDate, end) : '',
               'hover-elevate',
             ].join(' '),
             marks: booked.length > 0 && (
@@ -69,36 +92,56 @@ function Availability({ data, save, saving, onOpen }) {
             ),
           };
         }} />
-        <p className="mt-2 text-xs text-muted-foreground">Shaded dates are published, struck-through dates are blocked. All times are UK time.</p>
-        <div className="mt-2 flex flex-wrap gap-2">
-          {['Mondays', 'Tuesdays', 'Wednesdays', 'Thursdays', 'Fridays'].map((name, i) => (
-            <Button key={name} type="button" size="sm" variant="outline" onClick={() => addWeekdays(i + 1)}>{name}</Button>
-          ))}
-        </div>
+        <p className="mt-2 text-xs text-muted-foreground">Shaded dates are published, struck-through dates are blocked. Joined dates are one event. All times are UK time.</p>
+        {!single && (
+          <div className="mt-2 flex flex-wrap gap-2">
+            {['Mondays', 'Tuesdays', 'Wednesdays', 'Thursdays', 'Fridays'].map((name, i) => (
+              <Button key={name} type="button" size="sm" variant="outline" onClick={() => addWeekdays(i + 1)}>{name}</Button>
+            ))}
+          </div>
+        )}
       </div>
       <div className="space-y-4">
-        <p className="text-sm font-medium" data-testid="text-picked-count">{picked.length ? `${picked.length} date${picked.length === 1 ? '' : 's'} selected` : 'Select one or more dates'}</p>
+        <div className="flex flex-wrap gap-2" role="group" aria-label="What to add">
+          {[['event', 'One workshop'], ['days', 'Several one-day dates']].map(([key, label]) => (
+            <Button key={key} type="button" size="sm" variant={mode === key ? 'default' : 'outline'} aria-pressed={mode === key}
+              data-testid={`button-mode-${key}`} onClick={() => { setMode(key); clear(); }}>{label}</Button>
+          ))}
+        </div>
+        {single ? (
+          <div className="grid grid-cols-2 gap-3">
+            <Field id="workshop-start-date" label="Start date"><Input id="workshop-start-date" data-testid="input-workshop-start-date" type="date" value={event.startDate}
+              onChange={(e) => setEvent({ startDate: e.target.value, endDate: event.endDate >= e.target.value ? event.endDate : '' })} /></Field>
+            <Field id="workshop-end-date" label="Finish date"><Input id="workshop-end-date" data-testid="input-workshop-end-date" type="date" min={event.startDate} value={end}
+              onChange={(e) => setEvent({ ...event, endDate: e.target.value })} /></Field>
+          </div>
+        ) : null}
+        <p className="text-sm font-medium" data-testid="text-picked-count">
+          {!ready ? (single ? 'Click the first day, then the last day' : 'Select one or more dates')
+            : single ? `${dateRange(event.startDate, end)} (${chosen.length} day${chosen.length === 1 ? '' : 's'})`
+              : `${chosen.length} date${chosen.length === 1 ? '' : 's'} selected`}
+        </p>
         <div className="grid grid-cols-2 gap-3">
-          <Field id="workshop-start" label="From"><Input id="workshop-start" type="time" value={times.startTime} onChange={(e) => setTimes({ ...times, startTime: e.target.value })} /></Field>
-          <Field id="workshop-end" label="To"><Input id="workshop-end" type="time" value={times.endTime} onChange={(e) => setTimes({ ...times, endTime: e.target.value })} /></Field>
+          <Field id="workshop-start" label={single && chosen.length > 1 ? 'Starts on the first day' : 'From'}><Input id="workshop-start" type="time" value={times.startTime} onChange={(e) => setTimes({ ...times, startTime: e.target.value })} /></Field>
+          <Field id="workshop-end" label={single && chosen.length > 1 ? 'Finishes on the last day' : 'To'}><Input id="workshop-end" type="time" value={times.endTime} onChange={(e) => setTimes({ ...times, endTime: e.target.value })} /></Field>
         </div>
         <div className="flex flex-wrap gap-2">
-          <Button type="button" disabled={saving || !picked.length} onClick={() => apply('available')} data-testid="button-publish-dates">Make available</Button>
-          <Button type="button" variant="outline" disabled={saving || !picked.length} onClick={() => apply('blocked')} data-testid="button-block-dates">Block</Button>
-          <Button type="button" variant="outline" disabled={saving || !picked.length} onClick={() => apply('removed')} data-testid="button-remove-dates">Remove</Button>
-          {picked.length > 0 && <Button type="button" variant="ghost" onClick={() => setPicked([])}>Clear selection</Button>}
+          <Button type="button" disabled={saving || !ready} onClick={() => apply('available')} data-testid="button-publish-dates">{single && existing ? 'Save as available' : 'Make available'}</Button>
+          <Button type="button" variant="outline" disabled={saving || !ready} onClick={() => apply('blocked')} data-testid="button-block-dates">Block</Button>
+          <Button type="button" variant="outline" disabled={saving || !ready} onClick={() => apply('removed')} data-testid="button-remove-dates">Remove</Button>
+          {ready && <Button type="button" variant="ghost" onClick={clear}>Clear selection</Button>}
         </div>
         <p className="text-xs text-muted-foreground">
-          A multi-day workshop needs one start date here; its finish is agreed when you confirm it. Visitors can ask for dates at least {data.settings.minNoticeDays} days ahead.
+          Saving replaces anything already set on those days. Visitors can ask for dates at least {data.settings.minNoticeDays} days ahead.
         </p>
         <div>
           <h4 className="text-sm font-semibold">Requests and workshops this month</h4>
-          {events.length === 0 ? <p className="text-sm text-muted-foreground">None.</p> : (
+          {requests.length === 0 ? <p className="text-sm text-muted-foreground">None.</p> : (
             <ul className="mt-1 space-y-1 text-sm">
-              {events.map(({ day, r }) => (
-                <li key={`${day}-${r.id}`}>
+              {requests.map((r) => (
+                <li key={r.id}>
                   <button type="button" className="text-left hover:underline" onClick={() => onOpen(r.id)}>
-                    {longDate(day)}: {r.organisation_name} ({r.status === 'confirmed' ? 'Confirmed' : holding(r) ? 'Pending, date held' : 'Pending, hold ended'})
+                    {r.status === 'confirmed' ? dateRange(r.starts_at.slice(0, 10), r.ends_at.slice(0, 10)) : dateRange(r.preferred_date, r.preferred_end_date)}: {r.organisation_name} ({r.status === 'confirmed' ? 'Confirmed' : holding(r) ? 'Pending, date held' : 'Pending, hold ended'})
                   </button>
                 </li>
               ))}
@@ -116,11 +159,12 @@ function RequestDetail({ request: r, data, save, saving }) {
     internalNotes: r.internal_notes,
     location: r.location,
     preferredDate: r.preferred_date || '',
+    preferredEndDate: r.preferred_end_date || r.preferred_date || '',
     planCode: r.plan_code || '',
-    days: r.duration_half_days ? String(r.duration_half_days / 2) : '1',
+    days: r.duration_half_days ? String(r.duration_half_days / 2) : String(r.preferred_date ? daysBetween(r.preferred_date, r.preferred_end_date || r.preferred_date).length : 1),
     startDate: r.starts_at?.slice(0, 10) || r.preferred_date || '',
     startTime: r.starts_at?.slice(11, 16) || '09:30',
-    endDate: r.ends_at?.slice(0, 10) || r.preferred_date || '',
+    endDate: r.ends_at?.slice(0, 10) || r.preferred_end_date || r.preferred_date || '',
     endTime: r.ends_at?.slice(11, 16) || '16:30',
     agreedLocation: r.agreed_location || r.town,
     venueCost: fromMinor(r.venue_cost_minor),
@@ -184,7 +228,7 @@ function RequestDetail({ request: r, data, save, saving }) {
         {fact('Members', r.member_count)}
         {fact('Current system', r.current_system)}
         {fact('Town or postcode', r.town)}
-        {fact('Preferred date', r.preferred_date ? longDate(r.preferred_date) : 'General enquiry, no date')}
+        {fact('Preferred dates', r.preferred_date ? dateRange(r.preferred_date, r.preferred_end_date) : 'General enquiry, no date')}
         {fact('Date hold', pending && r.hold_expires_at && (holding(r) ? `Held until ${new Date(r.hold_expires_at).toLocaleString('en-GB', { timeZone: 'Europe/London' })}` : 'Ended, date released'))}
         {fact('Confirmed', r.starts_at && `${longDateTime(r.starts_at)} to ${longDateTime(r.ends_at)}`)}
         {fact('Acknowledgement email', r.acknowledgement_sent_at ? 'Sent' : 'Not sent')}
@@ -198,7 +242,11 @@ function RequestDetail({ request: r, data, save, saving }) {
           <datalist id="workshop-team">{data.team.map((email) => <option key={email} value={email} />)}</datalist>
         </Field>
         {pending && (
-          <Field id={id('preferred')} label="Proposed date"><Input id={id('preferred')} type="date" value={draft.preferredDate} onChange={type('preferredDate')} /></Field>
+          <div className="grid grid-cols-2 gap-3">
+            <Field id={id('preferred')} label="Proposed start"><Input id={id('preferred')} type="date" value={draft.preferredDate}
+              onChange={(e) => set({ preferredDate: e.target.value, preferredEndDate: draft.preferredEndDate < e.target.value ? e.target.value : draft.preferredEndDate })} /></Field>
+            <Field id={id('preferred-end')} label="Proposed finish"><Input id={id('preferred-end')} type="date" min={draft.preferredDate} value={draft.preferredEndDate} onChange={type('preferredEndDate')} /></Field>
+          </div>
         )}
         <div className="md:col-span-2">
           <Field id={id('notes')} label="Internal notes"><Textarea id={id('notes')} data-testid="input-notes" rows={3} value={draft.internalNotes} onChange={type('internalNotes')} /></Field>
@@ -244,7 +292,7 @@ function RequestDetail({ request: r, data, save, saving }) {
 
       <div className="flex flex-wrap items-center gap-2 border-t pt-4">
         <Button type="button" variant="outline" disabled={saving} data-testid="button-save-request"
-          onClick={() => save({ action: 'save_request', ...base, assignedTo: draft.assignedTo, internalNotes: draft.internalNotes, location: draft.location, preferredDate: draft.preferredDate })}>
+          onClick={() => save({ action: 'save_request', ...base, assignedTo: draft.assignedTo, internalNotes: draft.internalNotes, location: draft.location, preferredDate: draft.preferredDate, preferredEndDate: draft.preferredEndDate })}>
           Save details
         </Button>
         {schedulable && (
@@ -319,7 +367,7 @@ function Requests({ data, save, saving, selected, onOpen }) {
                 <tr key={r.id} className={`border-t ${r.id === selected ? 'bg-primary/10' : ''}`}>
                   <td className="px-3 py-2"><button type="button" className="text-left font-medium underline" onClick={() => onOpen(r.id)} data-testid={`button-request-${r.reference}`}>{r.organisation_name}</button></td>
                   <td className="px-3 py-2">{r.full_name}<span className="block text-xs text-muted-foreground">{r.email}</span></td>
-                  <td className="px-3 py-2">{r.preferred_date ? longDate(r.preferred_date) : 'No date'}</td>
+                  <td className="px-3 py-2">{r.preferred_date ? dateRange(r.preferred_date, r.preferred_end_date) : 'No date'}</td>
                   <td className="px-3 py-2">{LOCATIONS.find((l) => l.key === r.location)?.admin}</td>
                   <td className="px-3 py-2">{new Date(r.created_at).toLocaleDateString('en-GB', { timeZone: 'Europe/London' })}</td>
                   <td className="px-3 py-2"><Badge variant="secondary">{needsReview(r) ? 'Cancelled: review' : STATUSES[r.status]}</Badge></td>

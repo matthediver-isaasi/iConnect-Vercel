@@ -43,6 +43,18 @@ export const longDate = (day) => new Intl.DateTimeFormat('en-GB', {
   weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC',
 }).format(new Date(`${String(day).slice(0, 10)}T12:00:00Z`)).replace(',', '');
 
+/** One day, or both ends of a longer event. */
+export const dateRange = (start, end) => (!end || end === start ? longDate(start) : `${longDate(start)} to ${longDate(end)}`);
+
+/** Every day from start to end inclusive. */
+export function daysBetween(start, end = start) {
+  const days = [];
+  for (let at = Date.parse(`${start}T12:00:00Z`); days.length < 62 && at <= Date.parse(`${end}T12:00:00Z`); at += 86_400_000) {
+    days.push(new Date(at).toISOString().slice(0, 10));
+  }
+  return days;
+}
+
 /** A UK wall-clock value such as 2027-01-19T09:30:00. */
 export const longDateTime = (value) => `${longDate(value)} at ${String(value).slice(11, 16)}`;
 

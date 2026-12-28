@@ -4,7 +4,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { adminFetch } from "@/lib/adminFetch";
-import { longDate, longDateTime, STATUSES } from "@shared/launchWorkshop.js";
+import { dateRange, longDateTime, STATUSES } from "@shared/launchWorkshop.js";
 import { ENQUIRY_EMAIL } from "@shared/salesSite.js";
 
 export function useWorkspaceWorkshop() {
@@ -45,7 +45,7 @@ export default function WorkshopCard() {
           <>
             <p data-testid="text-workshop-date">
               {booking.startsAt ? `Booked for ${longDateTime(booking.startsAt)} (UK time).`
-                : booking.preferredDate ? `Preferred date: ${longDate(booking.preferredDate)}. It is provisional until our team confirms it.`
+                : booking.preferredDate ? `Preferred: ${dateRange(booking.preferredDate, booking.preferredEndDate)}. It is provisional until our team confirms it.`
                   : "No date yet. Our team will be in touch to arrange one."}
             </p>
             <p className="text-muted-foreground">To change or cancel, email <a className="underline" href={`mailto:${ENQUIRY_EMAIL}`}>{ENQUIRY_EMAIL}</a>.</p>

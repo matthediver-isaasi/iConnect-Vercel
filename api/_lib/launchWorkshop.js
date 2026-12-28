@@ -1,7 +1,7 @@
 /** Workshop requests: public availability and submission, platform management and email. */
 import { createHash } from 'node:crypto';
 import {
-  BOOKED_STATUSES, durationLabel, LOCATIONS, longDate, longDateTime, OPEN_STATUSES, pounds, readRequest, renderTerms,
+  BOOKED_STATUSES, dateRange, durationLabel, LOCATIONS, longDateTime, OPEN_STATUSES, pounds, readRequest, renderTerms,
   cancellationNotice, settingsFromRow, STATUSES, validateSettings,
 } from '../../shared/launchWorkshop.js';
 
@@ -34,7 +34,7 @@ const paragraphs = (...lines) => lines.filter(Boolean).map((line) => `<p>${escap
 /** What anyone may see: wording, policy figures and open dates. Nothing about other requests. */
 export async function loadPublicWorkshop(db) {
   const settings = await readSettings(db);
-  const days = check(await db.rpc('launch_workshop_open_days'));
+  const slots = check(await db.rpc('launch_workshop_open_slots'));
   const terms = renderTerms(settings.terms, settings);
   return {
     title: settings.title,
@@ -46,7 +46,7 @@ export async function loadPublicWorkshop(db) {
     feeMinor: settings.feeMinor,
     privacyUrl: settings.privacyUrl,
     contactEmail: settings.contactEmail,
-    availableDates: (days || []).map((d) => String(typeof d === 'string' ? d : Object.values(d)[0]).slice(0, 10)),
+    slots: (slots || []).map((slot) => ({ start: slot.day.slice(0, 10), end: slot.end_day.slice(0, 10) })),
   };
 }
 
@@ -85,7 +85,7 @@ export async function loadWorkspaceWorkshop(db, { tenantId, tenantUserId, member
   let rows;
   try {
     rows = teamEmails.length ? check(await db.from('launch_workshop_request')
-      .select('reference, status, preferred_date, starts_at, created_at')
+      .select('reference, status, preferred_date, preferred_end_date, starts_at, created_at')
       .in('email', teamEmails).in('status', BOOKED_STATUSES).order('created_at', { ascending: false }).limit(1)) : [];
   } catch (error) {
     if (error.code === 'NOT_INSTALLED') return hidden;
@@ -96,7 +96,7 @@ export async function loadWorkspaceWorkshop(db, { tenantId, tenantUserId, member
     // Offered to organisations that signed themselves up, not established ones.
     eligible: Boolean(tenant?.onboarding_data?.getting_started),
     booking: found ? {
-      reference: found.reference, status: found.status, preferredDate: found.preferred_date,
+      reference: found.reference, status: found.status, preferredDate: found.preferred_date, preferredEndDate: found.preferred_end_date,
       startsAt: found.starts_at, requestedAt: found.created_at,
     } : null,
     account,
@@ -145,7 +145,8 @@ export async function submitWorkshopRequest(db, body, { ip, adminBaseUrl, email,
   }
   if (result.replayed) return { reference: result.reference };
 
-  const date = values.preferred_date ? longDate(values.preferred_date) : 'No date chosen';
+  // The finish comes from the published event, not from the browser.
+  const date = values.preferred_date ? dateRange(values.preferred_date, result.end_date) : 'No date chosen';
   const acknowledged = await send(email, {
     to: values.email,
     replyTo: settings.contactEmail,
@@ -272,19 +273,28 @@ export async function manageWorkshop(db, body, { by, email, now = () => new Date
     if (!saved?.length) throw new WorkshopError('Someone else changed the settings. Reload and try again.', 409);
     return {};
   }
+  // One event from a start to a finish, or several separate one-day dates.
   if (action === 'set_dates') {
-    const days = [...new Set(body.days || [])];
-    if (!days.length || days.length > 200 || days.some((d) => !DAY.test(d))) throw new WorkshopError('Choose between 1 and 200 dates');
-    if (body.state === 'removed') {
-      check(await db.from('launch_workshop_date').delete().in('day', days));
-      return {};
+    const events = body.startDate
+      ? [[body.startDate, body.endDate || body.startDate]]
+      : [...new Set(body.days || [])].map((day) => [day, day]);
+    if (!events.length || events.length > 200 || events.some((event) => !event.every((d) => DAY.test(d)))) {
+      throw new WorkshopError('Choose between 1 and 200 dates');
     }
-    if (!['available', 'blocked'].includes(body.state)) throw new WorkshopError('Choose what to do with the dates');
+    if (events.some(([day, end]) => end < day || Date.parse(end) - Date.parse(day) >= 60 * 86_400_000)) {
+      throw new WorkshopError('The finish date must be on or after the start date, and within 60 days');
+    }
+    if (!['available', 'blocked', 'removed'].includes(body.state)) throw new WorkshopError('Choose what to do with the dates');
     const { startTime = '09:30', endTime = '16:30' } = body;
-    if (!TIME.test(startTime) || !TIME.test(endTime) || endTime <= startTime) throw new WorkshopError('The finish time must be after the start time');
-    check(await db.from('launch_workshop_date').upsert(days.map((day) => ({
-      day, blocked: body.state === 'blocked', start_time: startTime, end_time: endTime,
-    })), { onConflict: 'day' }));
+    if (!TIME.test(startTime) || !TIME.test(endTime) || events.some(([day, end]) => day === end && endTime <= startTime)) {
+      throw new WorkshopError('The finish time must be after the start time');
+    }
+    for (const [day, end] of events) {
+      check(await db.rpc('launch_workshop_set_slot', {
+        p_day: day, p_end: end, p_blocked: body.state === 'removed' ? null : body.state === 'blocked',
+        p_start_time: startTime, p_end_time: endTime,
+      }));
+    }
     return {};
   }
 
@@ -304,7 +314,10 @@ export async function manageWorkshop(db, body, { by, email, now = () => new Date
       if (body.preferredDate && !DAY.test(body.preferredDate)) throw new WorkshopError('Choose a valid date');
       values.location = body.location;
       values.preferred_date = body.preferredDate || null;
-      if (values.preferred_date !== row.preferred_date) {
+      const end = body.preferredEndDate || body.preferredDate || null;
+      if (end && (!DAY.test(end) || end < values.preferred_date)) throw new WorkshopError('The finish date must be on or after the start date');
+      values.preferred_end_date = values.preferred_date ? end : null;
+      if (values.preferred_date !== row.preferred_date || values.preferred_end_date !== (row.preferred_end_date || row.preferred_date)) {
         const settings = await readSettings(db);
         values.hold_expires_at = values.preferred_date && settings.holdDays
           ? new Date(now().getTime() + settings.holdDays * 86_400_000).toISOString() : null;

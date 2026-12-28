@@ -27,6 +27,9 @@ test('launch workshop migration', { timeout: 120000 }, async () => {
     await db.query('CREATE ROLE anon; CREATE ROLE authenticated; CREATE ROLE service_role BYPASSRLS; GRANT USAGE ON SCHEMA public TO service_role;');
     await db.query(migration);
     await db.query(migration); // a second run changes nothing
+    const multiDay = readFileSync(new URL('../../supabase/migrations/202801220001_launch_workshop_multi_day.sql', import.meta.url), 'utf8');
+    await db.query(multiDay);
+    await db.query(multiDay);
 
     for (const role of ['anon', 'authenticated']) {
       await db.query(`SET ROLE ${role}`);
@@ -72,6 +75,29 @@ test('launch workshop migration', { timeout: 120000 }, async () => {
     await assert.rejects(submit('six@example.test', ''), { code: 'PT429' });
     assert.ok((await submit('six@example.test', '', { ip: 'other' })).reference.startsWith('WS-'));
     await assert.rejects(db.query('DELETE FROM launch_workshop_request'), /permission denied/);
+
+    // A two-day event is offered, held and released as one.
+    await db.query('DELETE FROM launch_workshop_request WHERE false').catch(() => {});
+    const [start, end] = [await day(40), await day(41)];
+    const slot = (from, to, blocked = false) => db.query("SELECT launch_workshop_set_slot($1, $2, $3, '09:30', '16:30')", [from, to, blocked]);
+    const slots = async () => (await db.query('SELECT day::text, end_day::text FROM launch_workshop_open_slots() WHERE day >= $1', [start])).rows;
+    await slot(start, start);
+    await slot(start, end); // replaces what it overlaps
+    assert.deepEqual(await slots(), [{ day: start, end_day: end }]);
+    await assert.rejects(db.query('INSERT INTO launch_workshop_date (day) VALUES ($1)', [end]), /no_overlap/);
+    await assert.rejects(submit('seven@example.test', end, { ip: 'two' }), { message: 'date_unavailable' });
+    const long = await submit('seven@example.test', start, { ip: 'two' });
+    assert.deepEqual(await slots(), []);
+    const held = (await db.query('SELECT preferred_end_date::text AS e FROM launch_workshop_request WHERE id = $1', [long.id])).rows[0];
+    assert.equal(held.e, end);
+    assert.equal(long.end_date, end);
+    await slot(end, end); // a single day inside the held range stays taken
+    assert.deepEqual(await slots(), []);
+    await slot(end, end, null);
+    await slot(start, end, true);
+    await assert.rejects(confirm(long.id, 1, `${end}T09:00`, `${end}T16:00`), /blocked/);
+    await slot(start, end, null);
+    assert.equal((await db.query('SELECT count(*)::int AS n FROM launch_workshop_date WHERE day >= $1', [start])).rows[0].n, 0);
   } finally {
     await db?.end().catch(() => {});
     if (started) command('pg_ctl', ['-D', h.data, '-m', 'immediate', '-w', 'stop']);

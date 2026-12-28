@@ -11,6 +11,12 @@ export const addMonths = (month, step) => {
   return new Date(Date.UTC(year, m - 1 + step, 1)).toISOString().slice(0, 7);
 };
 
+/** Classes that join the days of one event into a single bar. */
+export const joined = (day, start, end) => [
+  day > start ? "-ml-0.5 rounded-l-none border-l-0" : "",
+  day < end ? "-mr-0.5 rounded-r-none border-r-0" : "",
+].join(" ");
+
 /**
  * A Monday-first month of days such as 2027-01-19. `dayProps(day)` returns the
  * button's props (and optional `marks` shown under the number).
