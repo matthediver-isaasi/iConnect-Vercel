@@ -1,0 +1,25 @@
+import { useEffect, useState } from "react";
+import { useNavigate } from "react-router-dom";
+import Pricing from "@/components/landing/Pricing";
+import SiteHeader from "@/components/landing/SiteHeader";
+import { usePlans } from "@/components/landing/usePlans";
+import { ICONNECT_BRAND } from "@/lib/iconnectBrand";
+
+export default function SalesPricing() {
+  const plans = usePlans();
+  const navigate = useNavigate();
+  const [interval, setInterval] = useState(() => (new URLSearchParams(window.location.search).get("billing") === "year" ? "year" : "month"));
+  const [comparing, setComparing] = useState(() => window.location.hash === "#compare");
+
+  useEffect(() => { document.title = "Pricing | iConnect"; }, []);
+
+  return (
+    <div className="min-h-screen bg-white text-slate-900" style={ICONNECT_BRAND}>
+      <SiteHeader />
+      <main>
+        <Pricing plans={plans} open={comparing} onOpenChange={setComparing} interval={interval} onIntervalChange={setInterval}
+          onExplorePartnership={() => navigate("/iconnect#launch-partnership")} />
+      </main>
+    </div>
+  );
+}

@@ -1,6 +1,6 @@
 /** What search engines are sent for the front page of iconn.app, which belongs to no tenant. */
 import { getHostFromRequest } from './tenantResolver.js';
-import { AUDIENCES, faqs, partnershipFaqs, HERO_TEXT, OUTCOMES, SALES_DESCRIPTION, SALES_TITLE, STEPS } from '../../shared/salesSite.js';
+import { AUDIENCES, faqs, partnershipFaqs, HERO_TEXT, FUNCTIONS, SALES_DESCRIPTION, SALES_TITLE, STEPS } from '../../shared/salesSite.js';
 
 const HOSTS = new Set(['iconn.app', 'www.iconn.app']);
 const escape = (value) => String(value).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -17,7 +17,7 @@ export function salesPageHtml(partnership = null, bespoke = null) {
     block('h1', 'One platform. A stronger member community.'), block('p', HERO_TEXT),
     '<p><a href="https://iconn.app/signup">Start your free trial</a></p>',
     block('h2', 'Built for member-led organisations'), `<ul>${AUDIENCES.map((a) => block('li', a)).join('')}</ul>`,
-    block('h2', 'Everything you do. Better connected.'), ...OUTCOMES.map((o) => block('h3', o.title) + block('p', o.text)),
+    block('h2', 'Everything you do. Better connected.'), ...FUNCTIONS.map((o) => block('h3', o.title) + block('p', o.text)),
     ...(partnership
       ? [block('h2', 'Get started your way.'), block('h3', partnership.name), block('p', partnership.shortDescription),
         `<ul>${partnership.includedServices.map((s) => block('li', s)).join('')}</ul>`]

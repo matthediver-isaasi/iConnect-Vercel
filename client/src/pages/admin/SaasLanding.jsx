@@ -1,40 +1,38 @@
 import { useEffect, useState } from "react";
+import { useNavigate } from "react-router-dom";
 import {
-  Briefcase, Building2, CalendarDays, CheckCircle2, GraduationCap, Heart, Landmark, LayoutTemplate, MessageCircle, Users,
+  Briefcase, CheckCircle2, GraduationCap, Heart, Landmark,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
 import { ICONNECT_BRAND } from "@/lib/iconnectBrand";
-import { AUDIENCES, faqs, HERO_TEXT, OUTCOMES, SALES_DESCRIPTION, SALES_TITLE, STEPS } from "@shared/salesSite.js";
+import { AUDIENCES, faqs, FUNCTIONS, HERO_TEXT, SALES_DESCRIPTION, SALES_TITLE, STEPS } from "@shared/salesSite.js";
 import { trialLimitText } from "@/components/signup/TrialPanel";
-import { HeroVisual, OUTCOME_VISUALS } from "@/components/landing/ProductVisuals";
-import Pricing from "@/components/landing/Pricing";
+import { HeroVisual } from "@/components/landing/ProductVisuals";
+import FunctionGraphic from "@/components/landing/FunctionGraphic";
+import { usePlans } from "@/components/landing/usePlans";
 import { scrollToSection, SectionLink, TrialCta } from "@/components/landing/shared";
-import SiteHeader, { Brand, navFor } from "@/components/landing/SiteHeader";
+import SiteHeader, { Brand, NavItem, navFor } from "@/components/landing/SiteHeader";
 import GetStarted from "@/components/landing/Partnership";
 import PlatformFooterDetails from "@/components/landing/PlatformFooterDetails";
 
 const AUDIENCE_ICONS = [Landmark, Briefcase, GraduationCap, Heart];
-const OUTCOME_ICONS = { membership: Users, website: LayoutTemplate, events: CalendarDays, community: MessageCircle, learning: GraduationCap, operations: Building2 };
 
 export default function SaasLanding() {
-  const [plans, setPlans] = useState({ loaded: false, levels: [], billing: null, partnership: null, bespoke: null });
-  const [interval, setInterval] = useState("month");
-  const [comparing, setComparing] = useState(false);
+  const plans = usePlans();
+  const navigate = useNavigate();
   const [question, setQuestion] = useState("0");
   const { billing, partnership, loaded } = plans;
-
-  useEffect(() => {
-    fetch("/api/public/package-levels")
-      .then((r) => (r.ok ? r.json() : null))
-      .catch(() => null)
-      .then((json) => setPlans({ loaded: true, levels: json?.levels || [], billing: json?.billing || null, partnership: json?.launchPartnership || null, bespoke: json?.bespoke || null }));
-  }, []);
 
   useEffect(() => {
     document.title = SALES_TITLE;
     document.querySelector('meta[name="description"]')?.setAttribute("content", SALES_DESCRIPTION);
   }, []);
+
+  // Pricing moved to its own page; keep links to the old section working.
+  useEffect(() => {
+    if (window.location.hash === "#pricing") navigate("/iconnect/pricing", { replace: true });
+  }, [navigate]);
 
   // Arriving from another page's menu: the sections settle once prices have loaded.
   useEffect(() => {
@@ -89,26 +87,25 @@ export default function SaasLanding() {
         <section id="platform" tabIndex={-1} className="scroll-mt-16 bg-slate-50 py-16 outline-none" aria-labelledby="platform-title">
           <div className="mx-auto max-w-6xl px-4">
             <h2 id="platform-title" className="text-3xl font-bold tracking-tight md:text-4xl">Everything you do. Better connected.</h2>
-            <p className="mt-2 text-slate-600">Six ways iConnect helps your organisation deliver more value with less complexity. What’s included depends on your plan.</p>
-            <div className="mt-8 grid gap-4 md:grid-cols-2 lg:grid-cols-3">
-              {OUTCOMES.map((outcome) => {
-                const Icon = OUTCOME_ICONS[outcome.key];
-                return (
-                  <article key={outcome.key} className="flex flex-col rounded-xl border bg-white p-5 shadow-sm">
-                    <span className="flex h-10 w-10 items-center justify-center rounded-lg bg-primary/10"><Icon aria-hidden="true" className="h-5 w-5 text-primary" /></span>
-                    <h3 className="mt-3 text-lg font-bold">{outcome.title}</h3>
-                    <p className="mt-1 flex-1 text-sm text-slate-600">{outcome.text}</p>
-                    {OUTCOME_VISUALS[outcome.key]}
-                  </article>
-                );
-              })}
-            </div>
+            <p className="mt-2 max-w-3xl text-slate-600">
+              Everything shares the same member records, so you can start with what you need and add more as you grow.
+              What’s included depends on your plan. <a href="/iconnect/pricing#compare" className="font-semibold text-primary underline" data-testid="link-compare-plans">Compare plans</a>
+            </p>
+            <ul className="mt-8 grid gap-4 md:grid-cols-2 lg:grid-cols-3">
+              {FUNCTIONS.map((item) => (
+                <li key={item.key} className="flex flex-col rounded-xl border bg-white p-5 shadow-sm" data-testid={`card-function-${item.key}`}>
+                  <FunctionGraphic name={item.key} />
+                  <h3 className="mt-4 text-lg font-bold">{item.title}</h3>
+                  <p className="mt-1 text-sm text-slate-600">{item.text}</p>
+                </li>
+              ))}
+            </ul>
           </div>
         </section>
 
         {partnership ? (
           <GetStarted partnership={partnership} trial={trial}
-            onExplore={() => { setInterval("year"); scrollToSection("pricing"); }} />
+            onExplore={() => navigate("/iconnect/pricing?billing=year")} />
         ) : (
           <section className="px-4 py-12" aria-labelledby="steps-title">
             <div className="mx-auto max-w-6xl rounded-2xl bg-[#2b1a33] p-6 text-white md:p-8">
@@ -132,9 +129,6 @@ export default function SaasLanding() {
           </section>
         )}
 
-        <Pricing plans={plans} open={comparing} onOpenChange={setComparing} interval={interval} onIntervalChange={setInterval}
-          onExplorePartnership={() => { setInterval("year"); scrollToSection("pricing"); }} />
-
         <section id="faqs" tabIndex={-1} className="scroll-mt-16 bg-slate-50 py-16 outline-none" aria-labelledby="faqs-title">
           <div className="mx-auto grid max-w-6xl gap-8 px-4 lg:grid-cols-[1fr_2fr]">
             <div>
@@ -148,10 +142,9 @@ export default function SaasLanding() {
                   <AccordionContent className="text-slate-600">
                     {item.a}
                     {item.compare && (
-                      <SectionLink to="pricing" testId="link-faq-compare" className="mt-2 block font-semibold text-primary underline"
-                        onNavigate={() => setComparing(true)}>
+                      <a href="/iconnect/pricing#compare" data-testid="link-faq-compare" className="mt-2 block font-semibold text-primary underline">
                         Compare all features
-                      </SectionLink>
+                      </a>
                     )}
                   </AccordionContent>
                 </AccordionItem>
@@ -178,7 +171,7 @@ export default function SaasLanding() {
         <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-4 px-4 py-6">
           <Brand />
           <nav aria-label="Footer" className="flex gap-6 text-sm text-slate-600">
-            {navFor(partnership).filter(([id]) => id !== "who-its-for").map(([id, label]) => <SectionLink key={id} to={id} className="hover:text-primary">{label}</SectionLink>)}
+            {navFor(partnership).filter(([id]) => id !== "who-its-for").map(([id, label]) => <NavItem key={id} id={id} label={label} onSalesPage className="hover:text-primary" />)}
           </nav>
         </div>
         <PlatformFooterDetails className="mx-auto max-w-6xl border-t px-4 py-6" />

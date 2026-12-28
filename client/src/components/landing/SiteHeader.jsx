@@ -8,6 +8,14 @@ import { SectionLink, TrialCta } from "@/components/landing/shared";
 const NAV = [["platform", "Platform"], ["who-its-for", "Who it’s for"], ["launch-partnership", "Launch Partnership"], ["pricing", "Pricing"], ["faqs", "FAQs"]];
 // The partnership link only exists once something is published in platform admin.
 export const navFor = (partnership) => NAV.filter(([id]) => partnership || id !== "launch-partnership");
+// Sections of the sales page, apart from Pricing, which has its own page.
+const PAGES = { pricing: "/iconnect/pricing" };
+
+export function NavItem({ id, label, onSalesPage, className, onNavigate }) {
+  const testId = `link-nav-${id}`;
+  if (onSalesPage && !PAGES[id]) return <SectionLink to={id} className={className} testId={testId} onNavigate={onNavigate}>{label}</SectionLink>;
+  return <a href={PAGES[id] || `/iconnect#${id}`} className={className} data-testid={testId}>{label}</a>;
+}
 
 export const Brand = () => (
   <span className="flex items-center gap-2">
@@ -35,9 +43,9 @@ export default function SiteHeader({ onSalesPage = false, partnership }) {
   const links = (className) => (
     <>
       <a href="/iconnect/solutions" className={className} data-testid="link-nav-solutions">Solutions</a>
-      {navFor(onSalesPage ? partnership : published).map(([id, label]) => (onSalesPage
-        ? <SectionLink key={id} to={id} className={className} testId={`link-nav-${id}`} onNavigate={() => setOpen(false)}>{label}</SectionLink>
-        : <a key={id} href={`/iconnect#${id}`} className={className} data-testid={`link-nav-${id}`}>{label}</a>))}
+      {navFor(onSalesPage ? partnership : published).map(([id, label]) => (
+        <NavItem key={id} id={id} label={label} onSalesPage={onSalesPage} className={className} onNavigate={() => setOpen(false)} />
+      ))}
     </>
   );
 

@@ -10,13 +10,33 @@ export const HERO_TEXT = 'Bring membership, websites, events, communications and
 
 export const AUDIENCES = ['Professional bodies', 'Trade associations', 'Learned societies', 'Charities & non-profits'];
 
-export const OUTCOMES = [
-  { key: 'membership', title: 'Grow and manage membership', text: 'Member and organisation records, joining, renewals, payments including Direct Debit, and directories.' },
-  { key: 'website', title: 'Build your online presence', text: 'Your website and member portal, with news, resources, forms and surveys.' },
-  { key: 'events', title: 'Deliver exceptional events', text: 'Ticketing, multi-session events, speakers and sponsors, check-in and badge printing.' },
-  { key: 'community', title: 'Keep your community connected', text: 'Email campaigns, automated workflows, groups, forums, jobs, volunteering and fundraising.' },
-  { key: 'learning', title: 'Support lifelong learning', text: 'Courses, CPD, awards, judging and due diligence.' },
-  { key: 'operations', title: 'Make operations work smarter', text: 'Projects, meetings, sales, reporting, finance integrations, publishing, custom records and AI search (usage limits apply).' },
+export const FUNCTIONS = [
+  { key: 'membership', title: 'Membership and renewals', text: 'Join, renew and pay online, by card or Direct Debit. Members renew with less effort, and your team spends far less time chasing payments.' },
+  { key: 'directories', title: 'Member directories', text: 'Searchable directories of members and organisations. Members find and connect with each other, and you control what is shown.' },
+  { key: 'website-builder', title: 'Website builder', text: 'Create pages, menus and microsites without a developer. Keep your website current yourself and give members one place to go.' },
+  { key: 'news-resources-blogs', title: 'News, resources and blogs', text: 'Publish articles, documents and photo galleries. Members get useful content, and you show the value of belonging.' },
+  { key: 'forms', title: 'Forms', text: 'Build application, enquiry and sign-up forms. Information arrives complete and in one place, with no retyping.' },
+  { key: 'surveys', title: 'Surveys', text: 'Ask members what they think and see the results in reports. Members have a voice, and your decisions rest on evidence.' },
+  { key: 'project-boards', title: 'Project boards', text: 'Plan work on boards with lists, cards and attachments. Your team can see who is doing what and keep projects moving.' },
+  { key: 'standard-events', title: 'Events and ticketing', text: 'Sell tickets, take bookings and run waiting lists. Attendees book in minutes, and reminders and reports take care of themselves.' },
+  { key: 'integrations', title: 'Accounting and meetings', text: 'Connect Xero or QuickBooks, plus Zoom or Teams. Invoices reach your accounts and online attendance is recorded, saving double entry.' },
+  { key: 'email-campaigns', title: 'Email campaigns and workflows', text: 'Send the right message to the right audience and automate routine follow-ups. Members stay informed while your team saves hours.' },
+  { key: 'member-groups', title: 'Member groups and forum', text: 'Give committees and interest groups their own space to talk, share and meet. Members build connections that keep them involved.' },
+  { key: 'job-boards', title: 'Job and volunteer boards', text: 'Advertise roles and volunteering, with job alerts and paid postings. Members find opportunities, and you can earn income.' },
+  { key: 'fundraising', title: 'Fundraising', text: 'Run campaigns, take donations and offer fundraiser pages. Supporters give easily, and you see progress towards each goal.' },
+  { key: 'speakers-sponsors', title: 'Speakers and sponsors', text: 'Keep speaker and sponsor details once and reuse them across events and groups. Sponsors get visibility and you save preparation time.' },
+  { key: 'membership-badges', title: 'Membership badges', text: 'Award badges and recognition that show on member profiles. Members can show their achievements and have a reason to stay engaged.' },
+  { key: 'meeting-booking', title: 'Meeting booking', text: 'Share booking links that show real availability. People choose a time themselves, ending the back-and-forth emails.' },
+  { key: 'enhanced-events', title: 'Multi-day conferences', text: 'Run tracks, sessions, session tickets and feedback. Delegates shape their own programme, and you manage it all in one place.' },
+  { key: 'check-in-badge-printing', title: 'Check-in and badge printing', text: 'Scan QR tickets and print name badges on arrival. Queues stay short, and you know who attended.' },
+  { key: 'conference-app', title: 'Mobile conference app', text: 'Put tickets, agenda, documents, announcements and chat on delegates’ phones. They stay informed and connected throughout your event.' },
+  { key: 'due-diligence', title: 'Due diligence', text: 'Score, review and approve applications in a clear workflow. Decisions are consistent, with a record of how each was reached.' },
+  { key: 'learning-cpd', title: 'Learning and CPD', text: 'Offer online courses and assessments, and record CPD points and certificates. Members develop professionally and keep proof of it.' },
+  { key: 'awards-judging', title: 'Awards and judging', text: 'Collect entries, assign judges and publish results and certificates. Entrants get a smooth process, and judging is easier to run fairly.' },
+  { key: 'sales', title: 'Sales and proposals', text: 'Track opportunities, send quotes and manage sponsorship packages. Your team can see what is coming and follow up in time.' },
+  { key: 'advanced-crm', title: 'Custom records and reports', text: 'Record what is unique to your organisation and report on engagement. Spot who needs attention and act on it.' },
+  { key: 'publications', title: 'Publications and writers', text: 'Brief external and guest writers and manage their contributions. Members enjoy more voices, with less editorial chasing.' },
+  { key: 'ai-tools', title: 'AI search and reports', text: 'Ask questions in plain English, draft pages and help members find answers. Everyone gets to information faster. Usage limits apply.' },
 ];
 
 export const STEPS = [
@@ -82,6 +102,6 @@ export function faqs(trial, partnership = null) {
     { q: 'Who is iConnect designed for?', a: 'Professional membership bodies, trade associations, learned and specialist societies, charities and other organisations that serve a member community.' },
     { q: 'Can I connect my existing accounting software and Zoom?', a: 'Accounting and Zoom integrations are included in every plan. iConnect works with Xero or QuickBooks for accounting. You need your own account with each provider.' },
     ...partnershipFaqs(partnership),
-    { q: 'Can I see a full list of features in each plan?', a: 'Yes. The full comparison opens on this page, under the plans.', compare: true },
+    { q: 'Can I see a full list of features in each plan?', a: 'Yes. The full comparison is on our Pricing page, under the plans.', compare: true },
   ];
 }

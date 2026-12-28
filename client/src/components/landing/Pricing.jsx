@@ -91,7 +91,7 @@ export default function Pricing({ plans, open, onOpenChange, interval, onInterva
       <div className={`mx-auto px-4 ${bespoke ? "max-w-7xl" : "max-w-6xl"}`}>
         <div className="flex flex-wrap items-end justify-between gap-4">
           <div>
-            <h2 id="pricing-title" className="text-3xl font-bold tracking-tight md:text-4xl">Simple plans. Room to grow.</h2>
+            <h1 id="pricing-title" className="text-3xl font-bold tracking-tight md:text-4xl">Simple plans. Room to grow.</h1>
             <p className="mt-2 text-slate-600">
               {bespoke
                 ? "Choose a ready-to-use plan or commission a solution built around your organisation."
