@@ -11,11 +11,16 @@ const readCollapsed = (key) => {
 };
 
 /**
- * Unfinished setup, shown across the portal to administrators. It can be rolled
- * up but not dismissed; it leaves only when every step is done.
+ * Unfinished setup, shown across the portal and /admin to administrators. It can
+ * be rolled up but not dismissed; it leaves only when every step is done.
  * `enabled` must be false for members, visitors and member previews.
+ * `onContinue` replaces the trip to the dashboard; null hides the button.
  */
-export default function SetupProgressBanner({ memberId, enabled, path }) {
+const openAdminDashboard = () => {
+  window.location.href = `https://${platformDomain(window.location.hostname)}/admin/dashboard`;
+};
+
+export default function SetupProgressBanner({ memberId, enabled, path, onContinue = openAdminDashboard }) {
   const storageKey = `setup-banner-collapsed:${memberId}`;
   const [collapsed, setCollapsed] = useState(() => readCollapsed(storageKey));
   const { data, refetch } = useQuery({
@@ -65,10 +70,10 @@ export default function SetupProgressBanner({ memberId, enabled, path }) {
             {progress.done} of {progress.total} steps &middot; {percent}%
           </span>
         </div>
-        {!collapsed && (
+        {!collapsed && onContinue && (
           <Button
             size="sm"
-            onClick={() => { window.location.href = `https://${platformDomain(window.location.hostname)}/admin/dashboard`; }}
+            onClick={onContinue}
             data-testid="button-continue-setup"
           >
             Continue setup

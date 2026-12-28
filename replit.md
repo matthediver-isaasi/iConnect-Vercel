@@ -12,7 +12,7 @@
 
 - **Setup steps not needed:** connection steps can be marked Not needed (`tenant.settings.setup_not_needed`, defaulting to the wizard answer; rules in `shared/setupSteps.js`) and then leave the count.
 
-- **Portal setup banner:** `SetupProgressBanner` shows administrators (tenant-user link) the `/admin` step count until every step is done; only tenants with `onboarding_data.getting_started`, and not those with the guided workspace.
+- **Portal setup banner:** `SetupProgressBanner` shows administrators (tenant-user link), in the portal and at the top of every `/admin` page (`AdminShell`), the `/admin` step count until every step is done; only tenants with `onboarding_data.getting_started`, and not those with the guided workspace.
 
 - **Never name the email provider to tenants:** no "Mailgun" in tenant-visible wording; pass server or stored messages through `withoutProviderName` (`shared/emailProviderWording.js`; the toaster already does, sonner does not). DNS record values (mailgun.org) must stay, tenants have to copy them. `/admin/*` pages being restyled use `components/admin/AdminPageShell.jsx`.
 

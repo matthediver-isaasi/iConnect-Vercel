@@ -17,6 +17,7 @@ import { setActiveTenantId } from "@/api/base44Client";
 import { adminFetch } from "@/lib/adminFetch";
 import { ICONNECT_BRAND, ICONNECT_LOGO } from "@/lib/iconnectBrand";
 import { platformDomain } from "@shared/platformHost.js";
+import SetupProgressBanner from "@/components/getting-started/SetupProgressBanner";
 import { ADMIN_SECTIONS } from "./adminSections";
 
 const linkClass = ({ isActive }) => `flex items-center gap-3 rounded-lg px-3 py-2 text-sm ${
@@ -253,6 +254,17 @@ export default function AdminShell() {
           </div>
         </div>
       </header>
+
+      {/* The same bar the portal shows; the home page already is the list. */}
+      {tenant?.id && (
+        <SetupProgressBanner
+          key={tenant.id}
+          memberId={tenant.id}
+          enabled
+          path={pathname}
+          onContinue={/^\/admin(\/dashboard)?\/?$/i.test(pathname) ? null : () => navigate('/admin/dashboard')}
+        />
+      )}
 
       <div className="flex min-h-0 flex-1">
         <aside className="hidden w-60 shrink-0 overflow-y-auto border-r bg-background lg:block">

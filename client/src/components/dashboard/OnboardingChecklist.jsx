@@ -47,6 +47,7 @@ export default function OnboardingChecklist() {
       });
       if (!resp.ok) throw new Error();
       await queryClient.invalidateQueries({ queryKey: ["onboarding-checklist"] });
+      queryClient.invalidateQueries({ queryKey: ["setup-progress"] });
     } catch {
       toast({ title: "Could not save that", description: "Please try again.", variant: "destructive" });
     } finally {
