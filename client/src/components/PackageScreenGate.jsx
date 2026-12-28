@@ -28,14 +28,18 @@ function Paused({ isAdmin }) {
   );
 }
 
-function BillingNotice({ billing }) {
+// These pages draw AdminShell, which shows the notice in its header.
+const HAS_ADMIN_HEADER = /^\/admin(?!\/(login|setup-password|onboarding))(\/|$)/i;
+
+/** Trial days left, or a failed payment; floats unless given its own classes. */
+export function BillingNotice({ billing, className = 'fixed bottom-3 left-3 z-50 shadow-md' }) {
   const text = billing.state === 'trial' ? `Trial: ${billing.daysLeft} day${billing.daysLeft === 1 ? '' : 's'} left`
     : billing.state === 'grace' ? 'A payment failed' : null;
   if (!text) return null;
   return (
     <a
       href="/admin/plan-usage"
-      className="fixed bottom-3 left-3 z-50 rounded-full border bg-card px-4 py-2 text-sm shadow-md hover-elevate"
+      className={`whitespace-nowrap rounded-full border bg-card px-4 py-2 text-sm hover-elevate ${className}`}
       data-testid="link-billing-notice"
     >
       {text}
@@ -53,7 +57,7 @@ export default function PackageScreenGate({ children }) {
     return (
       <>
         {children}
-        {isAdmin && billing && pathname.toLowerCase() !== '/admin/plan-usage' && <BillingNotice billing={billing} />}
+        {isAdmin && billing && !HAS_ADMIN_HEADER.test(pathname) && <BillingNotice billing={billing} />}
       </>
     );
   }

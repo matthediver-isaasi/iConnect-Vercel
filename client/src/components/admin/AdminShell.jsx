@@ -18,6 +18,8 @@ import { adminFetch } from "@/lib/adminFetch";
 import { ICONNECT_BRAND, ICONNECT_LOGO } from "@/lib/iconnectBrand";
 import { platformDomain } from "@shared/platformHost.js";
 import SetupProgressBanner from "@/components/getting-started/SetupProgressBanner";
+import { BillingNotice } from "@/components/PackageScreenGate";
+import { usePackageAccess } from "@/hooks/usePackageAccess";
 import { ADMIN_SECTIONS } from "./adminSections";
 
 const linkClass = ({ isActive }) => `flex items-center gap-3 rounded-lg px-3 py-2 text-sm ${
@@ -59,6 +61,7 @@ export default function AdminShell() {
   const [hasMultipleTenants, setHasMultipleTenants] = useState(false);
   const [switchingTenant, setSwitchingTenant] = useState(false);
   const content = useRef(null);
+  const { isAdmin, billing } = usePackageAccess();
 
   // Each page checks its own access; this only fills in the header.
   useEffect(() => {
@@ -251,6 +254,9 @@ export default function AdminShell() {
             <Button variant="ghost" size="icon" onClick={handleLogout} aria-label="Log out" title="Log out" data-testid="button-logout">
               <LogOut className="h-4 w-4" />
             </Button>
+            {isAdmin && billing && pathname.toLowerCase() !== '/admin/plan-usage' && (
+              <BillingNotice billing={billing} className="" />
+            )}
           </div>
         </div>
       </header>
