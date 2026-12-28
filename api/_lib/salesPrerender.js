@@ -1,15 +1,45 @@
 /** What search engines are sent for the front page of iconn.app, which belongs to no tenant. */
 import { getHostFromRequest } from './tenantResolver.js';
+import {
+  YM_AVAILABILITY, YM_CAPABILITIES, YM_CONNECTED, YM_DESCRIPTION, YM_ENGAGEMENT, YM_EXPERIENCE, YM_HEADING,
+  YM_INDEPENDENCE, YM_INTRO, YM_PATH, YM_SHORT_PATH, YM_STEPS, YM_TITLE,
+} from '../../shared/ymMigration.js';
 import { AUDIENCES, faqs, partnershipFaqs, HERO_TEXT, FUNCTIONS, SALES_DESCRIPTION, SALES_TITLE, STEPS } from '../../shared/salesSite.js';
 
 const HOSTS = new Set(['iconn.app', 'www.iconn.app']);
 const escape = (value) => String(value).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const block = (tag, text) => `<${tag}>${escape(text)}</${tag}>`;
 
-export function isSalesPageRequest(req) {
+const requestPath = (req) => {
   const host = String(getHostFromRequest(req) || '').toLowerCase().split(':')[0];
-  const path = String(req.query?.path || '/').split('?')[0];
-  return HOSTS.has(host) && path === '/';
+  return HOSTS.has(host) ? String(req.query?.path || '/').split('?')[0] : null;
+};
+
+export const isSalesPageRequest = (req) => requestPath(req) === '/';
+
+export function isMigrationPageRequest(req) {
+  const path = requestPath(req)?.replace(/\/$/, '');
+  return path === YM_PATH || path === YM_SHORT_PATH;
+}
+
+const page = ({ title, description, url }, sections) => '<!DOCTYPE html><html lang="en"><head><meta charset="utf-8">'
+  + `${block('title', title)}<meta name="description" content="${escape(description)}">`
+  + `<meta name="viewport" content="width=device-width, initial-scale=1"><link rel="canonical" href="${url}">`
+  + `<meta property="og:title" content="${escape(title)}"><meta property="og:description" content="${escape(description)}">`
+  + '<meta property="og:image" content="https://iconn.app/og-image.png"></head>'
+  + `<body><main>${sections.join('')}</main></body></html>`;
+
+export function migrationPageHtml() {
+  return page({ title: YM_TITLE, description: YM_DESCRIPTION, url: `https://iconn.app${YM_PATH}` }, [
+    block('h1', YM_HEADING), block('p', YM_INTRO),
+    block('h2', 'More connected. Less complicated.'), ...YM_CONNECTED.map((c) => block('h3', c.title) + block('p', c.text)),
+    block('h2', 'More member engagement.'), ...YM_ENGAGEMENT.map((c) => block('h3', c.title) + block('p', `${c.note}. ${c.text}`)),
+    block('h2', 'Bring your whole organisation together.'),
+    ...YM_CAPABILITIES.map(([title, items]) => block('h3', title) + `<ul>${items.map((i) => block('li', i)).join('')}</ul>`),
+    block('p', YM_AVAILABILITY),
+    block('h2', 'We know YM. We’ll help you move.'), block('p', YM_EXPERIENCE), ...YM_STEPS.map(([t, x]) => block('h3', t) + block('p', x)),
+    block('h2', 'Book your iConnect demo. Plan your move.'), block('p', YM_INDEPENDENCE),
+  ]);
 }
 
 export function salesPageHtml(partnership = null, bespoke = null) {
@@ -28,10 +58,5 @@ export function salesPageHtml(partnership = null, bespoke = null) {
       : []),
     block('h2', 'Frequently asked questions'), ...[...faqs(null), ...partnershipFaqs(partnership)].map((f) => block('h3', f.q) + block('p', f.a)),
   ];
-  return '<!DOCTYPE html><html lang="en"><head><meta charset="utf-8">'
-    + `${block('title', SALES_TITLE)}<meta name="description" content="${escape(SALES_DESCRIPTION)}">`
-    + '<meta name="viewport" content="width=device-width, initial-scale=1"><link rel="canonical" href="https://iconn.app/">'
-    + `<meta property="og:title" content="${escape(SALES_TITLE)}"><meta property="og:description" content="${escape(SALES_DESCRIPTION)}">`
-    + '<meta property="og:image" content="https://iconn.app/og-image.png"></head>'
-    + `<body><main>${sections.join('')}</main></body></html>`;
+  return page({ title: SALES_TITLE, description: SALES_DESCRIPTION, url: 'https://iconn.app/' }, sections);
 }

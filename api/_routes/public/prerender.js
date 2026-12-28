@@ -13,7 +13,7 @@ import {
   isImmediateEvent,
 } from '../../../shared/eventTiming.js';
 import { resolvePageTenant } from '../../_lib/pageTenantResolver.js';
-import { isSalesPageRequest, salesPageHtml } from '../../_lib/salesPrerender.js';
+import { isMigrationPageRequest, isSalesPageRequest, migrationPageHtml, salesPageHtml } from '../../_lib/salesPrerender.js';
 import { loadPublicPartnership } from '../../_lib/launchPartnership.js';
 import { loadPublicBespoke } from '../../_lib/bespoke.js';
 import { getArticleUrlConfig } from '../../_lib/articleUrlPaths.js';
@@ -1443,6 +1443,10 @@ return async function handler(req, res) {
 
   try {
     const tenant = await resolveTenant(req);
+    if (!tenant && isMigrationPageRequest(req)) {
+      res.setHeader('Content-Type', 'text/html; charset=utf-8');
+      return res.status(200).send(migrationPageHtml());
+    }
     if (!tenant && isSalesPageRequest(req)) {
       res.setHeader('Content-Type', 'text/html; charset=utf-8');
       return res.status(200).send(salesPageHtml(await loadPublicPartnership(supabase), await loadPublicBespoke(supabase)));

@@ -1,12 +1,12 @@
 /**
  * Bespoke project enquiry, no sign-in.
  * GET  -> the published offering
- * POST -> send an enquiry
+ * POST -> send an enquiry, or with source "yourmembership" a demo request from the migration page
  */
 import { supabase } from '../../_lib/database.js';
 import { sendEmail } from '../../_lib/emailService.js';
 import { extractClientIp } from '../../_lib/signupRateLimit.js';
-import { BespokeError, loadPublicBespoke, submitBespokeEnquiry } from '../../_lib/bespoke.js';
+import { BespokeError, loadPublicBespoke, submitBespokeEnquiry, submitDemoRequest } from '../../_lib/bespoke.js';
 
 export function createBespokeEnquiryHandler({ db = supabase, email = sendEmail } = {}) {
   return async function handler(req, res) {
@@ -15,7 +15,9 @@ export function createBespokeEnquiryHandler({ db = supabase, email = sendEmail }
     if (!db) return res.status(503).json({ error: 'Database not configured' });
     try {
       if (req.method === 'GET') return res.status(200).json({ offering: await loadPublicBespoke(db) });
-      return res.status(201).json(await submitBespokeEnquiry(db, req.body || {}, {
+      const body = req.body || {};
+      const submit = body.source === 'yourmembership' ? submitDemoRequest : submitBespokeEnquiry;
+      return res.status(201).json(await submit(db, body, {
         ip: extractClientIp(req), salt: process.env.SESSION_SECRET || '', email,
       }));
     } catch (error) {

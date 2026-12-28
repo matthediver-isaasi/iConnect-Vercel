@@ -28,7 +28,7 @@ export const Brand = () => (
  * The one header for every page under /iconnect. The sales page passes
  * `onSalesPage` and what it already loaded; other pages link back to its sections.
  */
-export default function SiteHeader({ onSalesPage = false, partnership }) {
+export default function SiteHeader({ onSalesPage = false, partnership, action }) {
   const [open, setOpen] = useState(false);
   const [published, setPublished] = useState(false);
 
@@ -56,7 +56,7 @@ export default function SiteHeader({ onSalesPage = false, partnership }) {
         <nav aria-label="Main" className="hidden gap-6 xl:flex">{links("text-sm font-medium text-white/75 hover:text-white")}</nav>
         <div className="flex items-center gap-3">
           <Link to="/admin/login" className="text-sm font-semibold hover:text-white/75" data-testid="link-login">Admin login</Link>
-          <TrialCta placement="header" className="hidden sm:inline-flex" />
+          {action ? <div className="hidden sm:block">{action}</div> : <TrialCta placement="header" className="hidden sm:inline-flex" />}
           <Button type="button" variant="ghost" size="icon" className="border border-white/25 text-white xl:hidden" aria-expanded={open} aria-controls="mobile-menu"
             aria-label={open ? "Close menu" : "Open menu"} onClick={() => setOpen(!open)} data-testid="button-menu">
             {open ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
@@ -66,7 +66,7 @@ export default function SiteHeader({ onSalesPage = false, partnership }) {
       {open && (
         <nav id="mobile-menu" aria-label="Main" className="border-t border-white/15 px-4 py-2 xl:hidden">
           {links("block py-3 font-medium")}
-          <TrialCta placement="menu" className="my-2 w-full" />
+          {action ? <div className="my-2" onClick={() => setOpen(false)}>{action}</div> : <TrialCta placement="menu" className="my-2 w-full" />}
         </nav>
       )}
     </header>

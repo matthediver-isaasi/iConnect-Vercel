@@ -459,6 +459,7 @@ import LaunchWorkshop from "./LaunchWorkshop";
 import BespokeEnquiry from "./BespokeEnquiry";
 import Solutions from "./Solutions";
 import SalesPricing from "./SalesPricing";
+import YourMembershipAlternative from "./YourMembershipAlternative";
 
 import PlatformLogin from "./platform/PlatformLogin";
 const PlatformAdmin = lazy(() => import("./platform/PlatformAdmin"));
@@ -1740,7 +1741,7 @@ function isRootDomain() {
            hostname === 'www.iconn.app' ||
            // Preview of the sales page away from the live domain.
            (hostname === 'localhost' || hostname === 'dev.iconn.app' || hostname.endsWith('.replit.dev'))
-               && /^\/(iconnect|saas)(\/(launch-workshop|pricing|solutions|signature|bespoke))?\/?$/i.test(window.location.pathname);
+               && /^\/((iconnect|saas)(\/(launch-workshop|pricing|solutions|signature|bespoke|yourmembership-alternative))?|yourmembership-alternative)\/?$/i.test(window.location.pathname);
 }
 
 // Links shared before a page moved.
@@ -1754,6 +1755,8 @@ function SaasRoutes() {
         <Routes>
             <Route path="/" element={<SaasLanding />} />
             <Route path="/iconnect/launch-workshop" element={<LaunchWorkshop />} />
+            <Route path="/iconnect/yourmembership-alternative" element={<YourMembershipAlternative />} />
+            <Route path="/yourmembership-alternative" element={<OldAddress from="/yourmembership-alternative" to="/iconnect/yourmembership-alternative" />} />
             <Route path="/iconnect/pricing" element={<SalesPricing />} />
             <Route path="/iconnect/solutions" element={<Solutions />} />
             <Route path="/iconnect/signature" element={<BespokeEnquiry />} />

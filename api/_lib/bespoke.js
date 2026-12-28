@@ -1,6 +1,7 @@
 /** The Bespoke offering and its enquiries. Enquiry only: nothing here bills anyone or changes a tenant. */
 import { createHash, randomUUID } from 'node:crypto';
 import { offeringFromRow, offeringToRow, readEnquiry, validateBespoke } from '../../shared/bespoke.js';
+import { readDemoRequest, YM_SOURCE } from '../../shared/ymMigration.js';
 import { ENQUIRY_EMAIL } from '../../shared/salesSite.js';
 
 const NOT_INSTALLED = new Set(['42P01', 'PGRST205']);
@@ -78,18 +79,11 @@ async function recipients(db) {
   return { contact, team: data?.notification_emails?.length ? data.notification_emails : [contact] };
 }
 
-export async function submitBespokeEnquiry(db, body, { ip, email, salt = '', now = () => Date.now() }) {
-  // A hidden field that people never see; only scripts fill it in.
-  if (body.company_url) throw new BespokeError('Your enquiry could not be sent.');
-  const { values, errors } = readEnquiry(body);
-  if (errors) throw Object.assign(new BespokeError(Object.values(errors)[0]), { errors });
-  if (!UUID.test(body.submissionKey || '')) throw new BespokeError('Reload the page and try again.');
-  const offering = await loadPublicBespoke(db);
-  if (!offering) throw new BespokeError('Enquiries are not open at the moment.', 404);
-
+// Shared by both enquiry forms: retry safety, rate limits and storage.
+async function store(db, values, body, { ip, salt, now, prefix }) {
   // A retry of the same submission is not a second enquiry.
   const replay = check(await db.from('bespoke_enquiry').select('reference').eq('submission_key', body.submissionKey).limit(1));
-  if (replay?.length) return { reference: replay[0].reference };
+  if (replay?.length) return { reference: replay[0].reference, replay: true };
 
   const ipHash = ip ? createHash('sha256').update(`${salt}:${ip}`).digest('hex') : null;
   const recent = async (column, value, ms, max) => {
@@ -100,8 +94,72 @@ export async function submitBespokeEnquiry(db, body, { ip, email, salt = '', now
   if (ipHash) await recent('ip_hash', ipHash, 3_600_000, 5);
   await recent('email', values.email, 86_400_000, 3);
 
-  const reference = `BE-${randomUUID().slice(0, 8).toUpperCase()}`;
+  const reference = `${prefix}-${randomUUID().slice(0, 8).toUpperCase()}`;
   check(await db.from('bespoke_enquiry').insert({ ...values, reference, submission_key: body.submissionKey, ip_hash: ipHash }));
+  return { reference };
+}
+
+// A hidden field that people never see; only scripts fill it in.
+function readForm(read, body) {
+  if (body.company_url) throw new BespokeError('Your enquiry could not be sent.');
+  const { values, errors } = read(body);
+  if (errors) throw Object.assign(new BespokeError(Object.values(errors)[0]), { errors });
+  if (!UUID.test(body.submissionKey || '')) throw new BespokeError('Reload the page and try again.');
+  return values;
+}
+
+/**
+ * A demo request from the YourMembership migration page. It is kept with the
+ * Signature enquiries, its source marked by the YM reference and first line.
+ * It creates no workspace and confirms no appointment.
+ */
+export async function submitDemoRequest(db, body, { ip, email, salt = '', now = () => Date.now() }) {
+  const { renewal_date: renewal, message, ...contactFields } = readForm(readDemoRequest, body);
+  const about = [`Source: ${YM_SOURCE}`, renewal && `Renewal date: ${renewal}`, message].filter(Boolean).join('\n');
+  const saved = await store(db, { ...contactFields, message: about, current_system: 'YourMembership', job_title: '', website: '', member_count: '' },
+    body, { ip, salt, now, prefix: 'YM' });
+  if (saved.replay) return { reference: saved.reference };
+  const { reference } = saved;
+
+  const { contact, team } = await recipients(db);
+  await send(email, {
+    to: contactFields.email,
+    replyTo: contact,
+    subject: "We've received your iConnect demo request",
+    html: paragraphs(
+      'Thank you for asking to see iConnect.',
+      'Our team will be in touch to arrange a suitable time. No appointment has been booked yet.',
+      `Your reference: ${reference}`,
+    ),
+  });
+  for (const to of team) {
+    await send(email, {
+      to,
+      replyTo: contactFields.email,
+      subject: `New demo request (${YM_SOURCE}): ${contactFields.organisation_name}`.replace(/[\r\n]+/g, ' '),
+      html: paragraphs(
+        `Source: ${YM_SOURCE}`,
+        `Organisation: ${contactFields.organisation_name}`,
+        `Name: ${contactFields.full_name}`,
+        `Email: ${contactFields.email}`,
+        contactFields.telephone && `Telephone: ${contactFields.telephone}`,
+        renewal && `Renewal date: ${renewal}`,
+        message && `Frustrations or objectives: ${message}`,
+        `Reference: ${reference}`,
+      ),
+    });
+  }
+  return { reference };
+}
+
+export async function submitBespokeEnquiry(db, body, { ip, email, salt = '', now = () => Date.now() }) {
+  const values = readForm(readEnquiry, body);
+  const offering = await loadPublicBespoke(db);
+  if (!offering) throw new BespokeError('Enquiries are not open at the moment.', 404);
+
+  const saved = await store(db, values, body, { ip, salt, now, prefix: 'BE' });
+  if (saved.replay) return { reference: saved.reference };
+  const { reference } = saved;
 
   const { contact, team } = await recipients(db);
   await send(email, {

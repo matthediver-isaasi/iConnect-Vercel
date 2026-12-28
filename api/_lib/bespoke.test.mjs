@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { loadPublicBespoke, saveBespoke, submitBespokeEnquiry } from './bespoke.js';
+import { loadPublicBespoke, saveBespoke, submitBespokeEnquiry, submitDemoRequest } from './bespoke.js';
 import { readEnquiry, validateBespoke } from '../../shared/bespoke.js';
 
 const row = {
@@ -54,4 +54,18 @@ test('incomplete, unpublished or repeated enquiries send nothing', async () => {
   await assert.rejects(submitBespokeEnquiry(fakeDb(), { ...body, company_url: 'x' }, { email }), /could not be sent/);
   await assert.rejects(submitBespokeEnquiry(fakeDb({ offering: { ...row, published: false } }), body, { email }), /not open/);
   await assert.rejects(submitBespokeEnquiry(fakeDb({ recent: 3 }), body, { email }), /Too many/);
+});
+
+test('a migration demo request records its source and does not need the Signature offering', async () => {
+  const db = fakeDb({ offering: { ...row, published: false } });
+  const sent = [];
+  const request = { fullName: 'A', email: 'A@Example.test', organisationName: 'Org', renewalDate: 'June 2027', submissionKey: body.submissionKey };
+  const result = await submitDemoRequest(db, request, { email: async (m) => sent.push(m) });
+  assert.match(result.reference, /^YM-[0-9A-F]{8}$/);
+  assert.equal(db.inserted[0].message, 'Source: YourMembership Migration\nRenewal date: June 2027');
+  assert.equal(db.inserted[0].current_system, 'YourMembership');
+  assert.deepEqual(sent.map((m) => m.to), ['a@example.test', 'team@example.test']);
+  assert.match(sent[1].subject, /YourMembership Migration/);
+  await assert.rejects(submitDemoRequest(db, { ...request, company_url: 'x' }, {}), /could not be sent/);
+  await assert.rejects(submitDemoRequest(db, { ...request, email: 'no' }, {}), /valid email/);
 });

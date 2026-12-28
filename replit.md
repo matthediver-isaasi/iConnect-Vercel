@@ -1,4 +1,4 @@
-- **One header under `/iconnect`:** every page there uses the black `components/landing/SiteHeader.jsx` (owner instruction). Pages: sales (its Platform cards are `FUNCTIONS` in `shared/salesSite.js`, one per sellable feature), `/pricing`, `/solutions` (hard-coded; its enquiry buttons open the Signature form), `/signature`, `/launch-workshop`.
+- **One header under `/iconnect`:** every page there uses the black `components/landing/SiteHeader.jsx` (owner instruction). Pages: `/yourmembership-alternative` (wording `shared/ymMigration.js`; demo requests are stored with Signature enquiries, reference `YM-`; no Sage, PayPal, mentoring or grant claims as none exist), sales (its Platform cards are `FUNCTIONS` in `shared/salesSite.js`, one per sellable feature), `/pricing`, `/solutions` (hard-coded; its enquiry buttons open the Signature form), `/signature`, `/launch-workshop`.
 
 - **iConnect company footer:** `components/landing/PlatformFooterDetails.jsx` (isaasi details) shows on every `/admin` page and `/iconnect` only. Never add it to tenant portals or websites (owner instruction).
 
