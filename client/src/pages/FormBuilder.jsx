@@ -13008,7 +13008,7 @@ function FormBuilderEditor() {
 
         {/* Tabs for organizing form sections */}
         <Tabs value={activeTab} onValueChange={setActiveTab} className="w-full">
-          <TabsList className={`grid w-full ${formData.form_type === 'survey' ? 'grid-cols-8' : 'grid-cols-6'} mb-6`} data-testid="formbuilder-tabs">
+          <TabsList className="flex h-auto w-full flex-wrap gap-1 mb-6 [&>*]:flex-auto" data-testid="formbuilder-tabs">
             <TabsTrigger value="builder" data-testid="tab-builder">Builder</TabsTrigger>
             <TabsTrigger value="settings" data-testid="tab-settings">Form Settings</TabsTrigger>
             <TabsTrigger value="submission" data-testid="tab-submission">Submission Settings</TabsTrigger>
