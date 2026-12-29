@@ -196,3 +196,4 @@
 - [Contract signature evidence](contract-signature-evidence.md) — status/signer flags can read unsigned after signing; owner backlog policy for reminders and timeout notices.
 - [Storage bucket policies](private-storage-policy.md) — dashboard policies can open private or public buckets to anon writes; probe with the live anon key.
 - [/admin prefix routing](admin-prefix-routing.md) — only whole /admin segments and named retired addresses reach the admin route table.
+- [Email tracking certificates](email-tracking-certificates.md) — https tracking needs an explicit certificate request; some domain keys get 401 on it.

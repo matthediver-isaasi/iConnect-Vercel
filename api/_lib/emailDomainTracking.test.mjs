@@ -7,6 +7,8 @@ import {
   getEmailDomainVerificationStatus,
   getTrackingHttpsStatus,
   reconcileMailgunTrackingHttps,
+  requestTrackingCertificate,
+  withTrackingCertificateRequest,
   reconcileMailgunWebhooks,
   resolveTrackingHostname,
   resolveFinalTrackingReconciliation,
@@ -575,4 +577,52 @@ test('getEmailDomainWebhookDisplayState derives UI states accurately', () => {
   assert.equal(unknownCount.registeredCount, null);
   assert.equal(unknownCount.badgeLabel, 'Action required');
   assert.match(unknownCount.error, /temporarily unavailable/);
+});
+const certificateApi = (statusCode, status) => {
+  const calls = [];
+  const fetch = async (url, { method = 'GET' } = {}) => {
+    calls.push(`${method} ${new URL(url).pathname}`);
+    if (method !== 'GET') return { ok: true, status: 202 };
+    return { ok: statusCode === 200, status: statusCode, json: async () => ({ status }) };
+  };
+  return { calls, deps: { apiKey: 'test', fetch } };
+};
+
+test('a tracking certificate is requested only when there is none or it failed', async () => {
+  const path = '/v2/x509/email.example.org';
+  for (const [code, status, expected, write] of [
+    [404, undefined, 'requested', `POST ${path}`],
+    [200, 'error', 'requested', `PUT ${path}`],
+    [200, 'expired', 'requested', `PUT ${path}`],
+    [200, 'processing', 'processing', null],
+    [200, 'active', 'active', null],
+    [401, undefined, 'failed', null],
+  ]) {
+    const api = certificateApi(code, status);
+    const result = await requestTrackingCertificate('email.example.org', api.deps);
+    assert.equal(result.state, expected, `${code} ${status}`);
+    assert.deepEqual(api.calls, [`GET ${path}/status`, ...(write ? [write] : [])]);
+  }
+});
+
+test('the tracking status asks for a missing certificate and never just says wait', async () => {
+  const missing = {
+    tracking_scheme: 'https', tracking_dns_valid: true, tracking_certificate_ready: false,
+    tracking_hostname: 'email.example.org',
+  };
+  const asked = [];
+  const requested = await withTrackingCertificateRequest(missing, async host => {
+    asked.push(host);
+    return { state: 'requested' };
+  });
+  assert.deepEqual(asked, ['email.example.org']);
+  assert.match(requested.tracking_tls_action, /has been requested/);
+
+  const refused = await withTrackingCertificateRequest(missing, async () => ({ state: 'failed', error: 'HTTP 401' }));
+  assert.equal(refused.tracking_tls_status, 'error');
+  assert.match(refused.tracking_tls_action, /could not be requested/);
+
+  for (const skip of [{ tracking_certificate_ready: true }, { tracking_dns_valid: false }, { tracking_scheme: 'http' }]) {
+    await withTrackingCertificateRequest({ ...missing, ...skip }, async () => assert.fail('should not request'));
+  }
 });

@@ -139,6 +139,63 @@ export function getTrackingHttpsStatus(domainInfo = {}, error = null, tlsVerific
   };
 }
 
+/**
+ * Turning on HTTPS links does not create the tracking hostname's certificate:
+ * it has to be requested. Asks once when there is none (or the last one failed
+ * or expired) and leaves a live or in-progress one alone. Needs a key with
+ * account access, the same one webhook management uses.
+ */
+export async function requestTrackingCertificate(hostname, deps = {}) {
+  const apiKey = deps.apiKey ?? MAILGUN_WEBHOOKS_API_KEY;
+  const fetchImpl = deps.fetch || fetch;
+  if (!hostname || !apiKey) return { state: 'failed', error: 'Certificate access is not configured.' };
+
+  const host = MAILGUN_REGION === 'eu' ? 'https://api.eu.mailgun.net' : 'https://api.mailgun.net';
+  const url = `${host}/v2/x509/${encodeURIComponent(hostname)}`;
+  const headers = { Authorization: `Basic ${Buffer.from(`api:${apiKey}`).toString('base64')}` };
+  try {
+    const current = await fetchImpl(`${url}/status`, { headers, signal: AbortSignal.timeout(8000) });
+    let method = 'POST';
+    if (current.ok) {
+      const { status } = await current.json();
+      if (status === 'active' || status === 'processing') return { state: status };
+      method = 'PUT';
+    } else if (current.status !== 404) {
+      return { state: 'failed', error: `Certificate status check refused (HTTP ${current.status}).` };
+    }
+    const response = await fetchImpl(url, { method, headers, signal: AbortSignal.timeout(8000) });
+    if (!response.ok) return { state: 'failed', error: `Certificate request refused (HTTP ${response.status}).` };
+    return { state: 'requested' };
+  } catch (error) {
+    return { state: 'failed', error: error.message || String(error) };
+  }
+}
+
+/** Requests a missing certificate and makes the tracking status say what happens next. */
+export async function withTrackingCertificateRequest(status, request = requestTrackingCertificate) {
+  const needed = status.tracking_scheme === 'https' && status.tracking_dns_valid
+    && !status.tracking_certificate_ready;
+  if (!needed) return status;
+
+  const result = await request(status.tracking_hostname);
+  if (result.state === 'failed') {
+    console.error(`[Email Domain] Tracking certificate for ${status.tracking_hostname}: ${result.error}`);
+    return {
+      ...status,
+      tracking_tls_status: 'error',
+      tracking_tls_error: result.error,
+      tracking_tls_action: 'The certificate for secure link tracking could not be requested. Please contact support.',
+    };
+  }
+  return {
+    ...status,
+    tracking_tls_status: 'pending',
+    tracking_tls_action: result.state === 'active'
+      ? 'The certificate has been issued and is being switched on. Check status again in a few minutes.'
+      : 'The certificate for secure link tracking has been requested. Check status again in a few minutes.',
+  };
+}
+
 export function getEmailDomainVerificationStatus(domainInfo = {}, tlsVerification = null) {
   return domainInfo.state === 'active' ? 'verified' : 'pending';
 }
@@ -522,7 +579,9 @@ export async function provisionEmailDomain(tenantId, tenantSlug, tenantName, cur
     const finalTlsVerification = finalTrackingHostname
       ? await verifyTrackingTlsCertificate(finalTrackingHostname)
       : null;
-    const finalTrackingStatus = getTrackingHttpsStatus(finalDomainInfo, null, finalTlsVerification);
+    const finalTrackingStatus = await withTrackingCertificateRequest(
+      getTrackingHttpsStatus(finalDomainInfo, null, finalTlsVerification),
+    );
     trackingHttps = { ...trackingHttps, domain_info: finalDomainInfo, ...finalTrackingStatus };
     const emailDomainStatus = getEmailDomainVerificationStatus(finalDomainInfo);
     const provisionedAt = new Date().toISOString();
@@ -688,7 +747,10 @@ export async function verifyEmailDomain(tenantId, deps = {}) {
     const finalTlsVerification = finalTrackingHostname
       ? await verifyTls(finalTrackingHostname)
       : null;
-    const finalTrackingStatus = getTrackingHttpsStatus(finalDomainInfo, null, finalTlsVerification);
+    const finalTrackingStatus = await withTrackingCertificateRequest(
+      getTrackingHttpsStatus(finalDomainInfo, null, finalTlsVerification),
+      deps.requestCertificate,
+    );
     const status = getEmailDomainVerificationStatus(finalDomainInfo);
 
     let webhookReconciliation = null;
