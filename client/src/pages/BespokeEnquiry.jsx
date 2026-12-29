@@ -5,6 +5,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import SiteHeader from "@/components/landing/SiteHeader";
+import SalesFooter from "@/components/landing/SalesFooter";
 import { ICONNECT_BRAND } from "@/lib/iconnectBrand";
 import { readEnquiry, SCOPE_NOTE } from "@shared/bespoke.js";
 import { MEMBER_COUNTS } from "@shared/launchWorkshop.js";
@@ -77,9 +78,10 @@ export default function BespokeEnquiry() {
   const toForm = () => document.getElementById("enquiry")?.scrollIntoView({ behavior: "smooth" });
 
   return (
-    <div className="min-h-screen bg-white text-slate-900" style={ICONNECT_BRAND}>
+    <div className="flex min-h-screen flex-col bg-white text-slate-900" style={ICONNECT_BRAND}>
       <SiteHeader />
 
+      <div className="flex-1">
       {offering === undefined && <Loader2 aria-label="Loading" className="mx-auto my-24 h-8 w-8 animate-spin text-primary" />}
       {offering === null && <p className="mx-auto my-16 max-w-3xl rounded-xl border p-6">Enquiries are not open at the moment.</p>}
       {offering && (
@@ -197,6 +199,8 @@ export default function BespokeEnquiry() {
           </section>
         </main>
       )}
+      </div>
+      <SalesFooter />
     </div>
   );
 }

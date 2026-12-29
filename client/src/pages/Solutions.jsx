@@ -2,6 +2,7 @@ import { Fragment, useEffect } from "react";
 import { ArrowRight, Check, Zap } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import SiteHeader from "@/components/landing/SiteHeader";
+import SalesFooter from "@/components/landing/SalesFooter";
 import YmBanner from "@/components/landing/YmBanner";
 import { ICONNECT_BRAND } from "@/lib/iconnectBrand";
 
@@ -47,9 +48,9 @@ export default function Solutions() {
   useEffect(() => { document.title = "Solutions | iConnect"; }, []);
 
   return (
-    <div className="min-h-screen bg-white text-slate-900" style={ICONNECT_BRAND}>
+    <div className="flex min-h-screen flex-col bg-white text-slate-900" style={ICONNECT_BRAND}>
       <SiteHeader />
-      <main>
+      <main className="flex-1">
         <section className="mx-auto grid max-w-6xl items-center gap-8 px-4 py-10 md:grid-cols-2 lg:py-16" aria-labelledby="solutions-title">
           <div>
             <h1 id="solutions-title" className="text-4xl font-bold leading-tight tracking-tight sm:text-5xl sm:leading-[1.1]">
@@ -153,6 +154,7 @@ export default function Solutions() {
           </div>
         </section>
       </main>
+      <SalesFooter />
     </div>
   );
 }

@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import Pricing from "@/components/landing/Pricing";
 import SiteHeader from "@/components/landing/SiteHeader";
+import SalesFooter from "@/components/landing/SalesFooter";
 import { usePlans } from "@/components/landing/usePlans";
 import { ICONNECT_BRAND } from "@/lib/iconnectBrand";
 
@@ -14,12 +15,13 @@ export default function SalesPricing() {
   useEffect(() => { document.title = "Pricing | iConnect"; }, []);
 
   return (
-    <div className="min-h-screen bg-white text-slate-900" style={ICONNECT_BRAND}>
+    <div className="flex min-h-screen flex-col bg-white text-slate-900" style={ICONNECT_BRAND}>
       <SiteHeader />
-      <main>
+      <main className="flex-1">
         <Pricing plans={plans} open={comparing} onOpenChange={setComparing} interval={interval} onIntervalChange={setInterval}
           onExplorePartnership={() => navigate("/iconnect#launch-partnership")} />
       </main>
+      <SalesFooter partnership={plans.partnership} />
     </div>
   );
 }
