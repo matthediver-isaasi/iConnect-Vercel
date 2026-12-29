@@ -175,7 +175,7 @@ export default function SaasLanding() {
               {faqs(trial, partnership).map((item, index) => (
                 <AccordionItem key={index} value={String(index)} className="rounded-xl border bg-white px-4">
                   <AccordionTrigger className="text-left font-semibold" data-testid={`button-faq-${index}`}>{item.q}</AccordionTrigger>
-                  <AccordionContent className="text-slate-600">
+                  <AccordionContent className="whitespace-pre-line text-slate-600">
                     {item.a}
                     {item.compare && (
                       <a href="/iconnect/pricing#compare" data-testid="link-faq-compare" className="mt-2 block font-semibold text-primary underline">

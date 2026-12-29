@@ -85,7 +85,7 @@ export function salesPageHtml(partnership = null, bespoke = null) {
       ? [block('h2', bespoke.name), block('p', `${bespoke.subtitle} ${bespoke.description}`),
         `<ul>${bespoke.benefits.map((b) => block('li', b)).join('')}</ul>`]
       : []),
-    block('h2', 'Frequently asked questions'), ...[...faqs(null), ...partnershipFaqs(partnership)].map((f) => block('h3', f.q) + block('p', f.a)),
+    block('h2', 'Frequently asked questions'), ...[...faqs(null), ...partnershipFaqs(partnership)].map((f) => block('h3', f.q) + f.a.split('\n\n').map((p) => block('p', p)).join('')),
   ];
   return page({ title: SALES_TITLE, description: SALES_DESCRIPTION, url: `${SALES_ORIGIN}/` }, sections);
 }

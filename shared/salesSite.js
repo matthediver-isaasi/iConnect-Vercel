@@ -75,14 +75,22 @@ export function deliveryText(partnership) {
   return sentenceList(partnership.workshop.deliveryOptions.map((o) => o.label.charAt(0).toLowerCase() + o.label.slice(1)), 'or');
 }
 
+// Owner-approved wording. Blank lines separate paragraphs.
+const WORKSHOP_ANSWER = [
+  'Our discovery workshop is an opportunity for us to get to know your organisation, understand your challenges and explore your ambitions.',
+  'Together, we’ll review your existing systems, processes and ways of working, identify opportunities for improvement and explore how iConnect could help you achieve your strategic objectives.',
+  'There’s no obligation and no hard sell — just an open, collaborative conversation focused on what’s right for your organisation.',
+  'Workshops can take place at your premises, online or at a mutually agreed location.',
+].join('\n\n');
+
 export function partnershipFaqs(partnership) {
   if (!partnership) return [];
-  const { name, includedServices, workshop } = partnership;
+  const { name, includedServices } = partnership;
   return [
     { q: 'Can you migrate us from our existing membership system?', a: `Moving from your current systems is part of what the ${name} is for. What can be migrated, and how, is agreed with you before work begins.` },
     { q: 'Can you manage our entire implementation?', a: `Yes. With the ${name} we work alongside your team from discovery to go-live. Project scope and timescales are agreed with you before work begins.` },
     { q: `What is included in the ${name}?`, a: `${includedServices.join('. ').replace(/\.\./g, '.')}.` },
-    { q: 'What happens during the complimentary discovery workshop?', a: `${workshop.description} It can be held ${deliveryText(partnership)}.` },
+    { q: 'What happens during the complimentary discovery workshop?', a: WORKSHOP_ANSWER },
     { q: 'How are implementation fees paid?', a: 'The project fee is a one-off, separate from your subscription, and paid in stages linked to project milestones. The stages for each package are shown with its details under annual pricing. Payment terms are agreed before work begins.' },
   ];
 }
