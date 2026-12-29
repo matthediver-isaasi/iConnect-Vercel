@@ -15,7 +15,7 @@ const PlanComparison = forwardRef(function PlanComparison(
     <section id="plan-comparison" className="mt-8 border-t pt-8" aria-labelledby="plan-comparison-title">
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <h2 id="plan-comparison-title" ref={headingRef} tabIndex={-1} className="scroll-mt-6 text-2xl font-bold outline-none sm:text-3xl">
+          <h2 id="plan-comparison-title" ref={headingRef} tabIndex={-1} className="scroll-mt-20 text-2xl font-bold outline-none sm:text-3xl">
             Compare plans
           </h2>
           {billing && (

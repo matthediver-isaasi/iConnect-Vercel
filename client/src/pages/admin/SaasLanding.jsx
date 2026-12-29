@@ -12,11 +12,11 @@ import MuxPlayer from "@mux/mux-player-react";
 import FunctionGraphic from "@/components/landing/FunctionGraphic";
 import { usePlans } from "@/components/landing/usePlans";
 import { scrollToSection, SectionLink, TrialCta } from "@/components/landing/shared";
-import SiteHeader, { Brand, NavItem, navFor } from "@/components/landing/SiteHeader";
+import SiteHeader from "@/components/landing/SiteHeader";
+import SalesFooter from "@/components/landing/SalesFooter";
 import GetStarted from "@/components/landing/Partnership";
 import aireScreen from "@/assets/aire-app.webp";
 import aireLogo from "@/assets/aire-logo.webp";
-import PlatformFooterDetails from "@/components/landing/PlatformFooterDetails";
 
 const AUDIENCE_ICONS = [Landmark, Briefcase, GraduationCap, Heart];
 
@@ -199,15 +199,7 @@ export default function SaasLanding() {
         </section>
       </main>
 
-      <footer className="border-t">
-        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-4 px-4 py-6">
-          <Brand />
-          <nav aria-label="Footer" className="flex gap-6 text-sm text-slate-600">
-            {navFor(partnership).map(([id, label]) => <NavItem key={id} id={id} label={label} onSalesPage className="hover:text-primary" />)}
-          </nav>
-        </div>
-        <PlatformFooterDetails className="mx-auto max-w-6xl border-t px-4 py-6" />
-      </footer>
+      <SalesFooter onSalesPage partnership={partnership} />
     </div>
   );
 }

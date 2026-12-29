@@ -72,7 +72,7 @@ export function migrationPageHtml() {
 export function salesPageHtml(partnership = null, bespoke = null) {
   const sections = [
     block('h1', 'One platform. A stronger member community.'), block('p', HERO_TEXT),
-    '<p><a href="https://iconn.app/signup">Start your free trial</a></p>',
+    `<p><a href="${SALES_ORIGIN}/signup">Start your free trial</a></p>`,
     block('h2', 'Built for member-led organisations'), `<ul>${AUDIENCES.map((a) => block('li', a)).join('')}</ul>`,
     block('h2', 'Everything you do. Better connected.'), ...FUNCTIONS.map((o) => block('h3', o.title) + block('p', o.text)),
     block('h2', AIRE.heading), block('p', AIRE.text), ...AIRE.features.map(([t, x]) => block('h3', t) + block('p', x)),

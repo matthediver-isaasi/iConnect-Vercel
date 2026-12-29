@@ -8,6 +8,7 @@ import PackageScreenGate from "@/components/PackageScreenGate";
 import { BUILTIN_ARTICLE_ALIASES } from "@shared/articleAliases.js";
 import { BUILTIN_MEMBER_ALIASES } from "@shared/memberAliases.js";
 import { isPlatformOnlyPath, isSalesDomain } from "@shared/salesHosts.js";
+import { signupRedirect } from "@shared/platformHost.js";
 
 // Keep route-policy owners eager and component identities stable. Route-only
 // administration/reporting code loads inside the existing shell boundary.
@@ -1784,10 +1785,9 @@ function SaasRoutes() {
     );
 }
 
-// isaasi.co.uk shows the sales pages only; accounts live on iconn.app.
-function OnPlatformDomain() {
-    const { pathname, search, hash } = useLocation();
-    useEffect(() => { window.location.replace(`https://iconn.app${pathname}${search}${hash}`); }, [pathname, search, hash]);
+// For screens that live on another domain.
+function LeaveFor({ to }) {
+    useEffect(() => { window.location.replace(to); }, [to]);
     return null;
 }
 
@@ -1799,8 +1799,13 @@ function AppRoutes() {
         return <StandaloneRoutes />;
     }
     
+    // Live signup is on isaasi.co.uk; accounts stay on iconn.app.
+    const signupUrl = signupRedirect(window.location.hostname, location.pathname, location.search, location.hash);
+    if (signupUrl) {
+        return <LeaveFor to={signupUrl} />;
+    }
     if (isSalesDomain(window.location.hostname) && isPlatformOnlyPath(location.pathname)) {
-        return <OnPlatformDomain />;
+        return <LeaveFor to={`https://iconn.app${location.pathname}${location.search}${location.hash}`} />;
     }
 
     if (isRootDomain()) {

@@ -1,4 +1,5 @@
-import { isSalesDomain } from './shared/salesHosts.js';
+import { isSalesDomain, isSignupPath } from './shared/salesHosts.js';
+import { signupRedirect } from './shared/platformHost.js';
 import { FAVICON_PATHS } from './shared/tenantFavicon.js';
 
 const CRAWLER_USER_AGENTS = [
@@ -56,6 +57,13 @@ export default async function middleware(request) {
   const staticUrl = new URL(request.url);
   if (isApexStaticPage(staticUrl.hostname, staticUrl.pathname)) {
     return;
+  }
+
+  // Live signup lives on isaasi.co.uk. Where it is served, crawlers get the app
+  // itself: there is no prerendered copy.
+  if (isSignupPath(staticUrl.pathname)) {
+    const signupUrl = signupRedirect(staticUrl.hostname, staticUrl.pathname, staticUrl.search);
+    return signupUrl ? Response.redirect(signupUrl, 307) : undefined;
   }
 
   // The other sales pages have no prerendered copy: crawlers get the app itself,

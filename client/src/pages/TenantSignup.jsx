@@ -7,7 +7,9 @@ import { Card, CardContent, CardHeader, CardTitle, CardDescription, CardFooter }
 import { Label } from "@/components/ui/label";
 import { Loader2, CheckCircle2, AlertCircle, ArrowRight, Eye, EyeOff, Mail } from "lucide-react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
-import { ICONNECT_BRAND, ICONNECT_LOGO } from "@/lib/iconnectBrand";
+import { ICONNECT_BRAND } from "@/lib/iconnectBrand";
+import SiteHeader from "@/components/landing/SiteHeader";
+import SalesFooter from "@/components/landing/SalesFooter";
 import TrialPanel from "@/components/signup/TrialPanel";
 import PlanComparison from "@/components/signup/PlanComparison";
 
@@ -113,6 +115,9 @@ export default function TenantSignup() {
     return () => { current = false; clearTimeout(timer); };
   }, [formData.slug]);
 
+  // Trial buttons link here from far down a page, and the confirmation is short.
+  useEffect(() => { window.scrollTo(0, 0); }, [submitted]);
+
   // Scroll once the comparison is on the page.
   useEffect(() => {
     if (comparing) scrollTo(comparisonHeading.current);
@@ -121,6 +126,12 @@ export default function TenantSignup() {
   const hideComparison = () => {
     setComparing(false);
     scrollTo(formHeading.current);
+  };
+
+  // The header's trial button. Waits for the form and the closed menu to be drawn.
+  const goToForm = () => {
+    setSubmitted(false);
+    setTimeout(() => scrollTo(formHeading.current), 0);
   };
 
   const checked = slugCheck.slug === formData.slug ? slugCheck : null;
@@ -182,9 +193,27 @@ export default function TenantSignup() {
     }
   };
 
+  const { loaded, levels, billing } = plans;
+  // A trial is assumed while the plans load, so the wording does not flip.
+  const trial = !loaded || Boolean(billing);
+  const slugHint = formData.slug.length >= 3 && !checked ? "Checking\u2026"
+    : checked?.available ? <span className="flex items-center gap-1 text-green-700"><CheckCircle2 className="h-3 w-3" /> Available</span>
+      : checked?.failed ? "We couldn\u2019t check this address. We\u2019ll check it when you submit."
+        : "Suggested automatically from your organisation name. You can edit it.";
+
+  const chrome = (content) => (
+    <div className="flex min-h-screen flex-col bg-muted/40 text-foreground" style={ICONNECT_BRAND}>
+      <SiteHeader action={<Button type="button" size="lg" className="w-full" onClick={goToForm} data-testid="button-trial-header">
+        Start your free trial <ArrowRight className="ml-2 h-4 w-4" />
+      </Button>} />
+      {content}
+      <SalesFooter partnership={plans.partnership} />
+    </div>
+  );
+
   if (submitted) {
-    return (
-      <div className="min-h-screen flex items-center justify-center bg-background p-4" style={ICONNECT_BRAND}>
+    return chrome(
+      <main className="flex flex-1 items-center justify-center px-4 py-16">
         <Card className="w-full max-w-md">
           <CardHeader className="text-center">
             <div className="mx-auto w-12 h-12 rounded-full bg-primary/10 flex items-center justify-center">
@@ -201,34 +230,12 @@ export default function TenantSignup() {
             </p>
           </CardContent>
         </Card>
-      </div>
+      </main>
     );
   }
 
-  const { loaded, levels, billing } = plans;
-  // A trial is assumed while the plans load, so the wording does not flip.
-  const trial = !loaded || Boolean(billing);
-  const slugHint = formData.slug.length >= 3 && !checked ? "Checking\u2026"
-    : checked?.available ? <span className="flex items-center gap-1 text-green-700"><CheckCircle2 className="h-3 w-3" /> Available</span>
-      : checked?.failed ? "We couldn\u2019t check this address. We\u2019ll check it when you submit."
-        : "Suggested automatically from your organisation name. You can edit it.";
-
-  return (
-    <div className="min-h-screen bg-muted/40 text-foreground" style={ICONNECT_BRAND}>
-      <header className="border-b bg-background">
-        <div className="mx-auto flex w-full max-w-6xl items-center justify-between gap-3 px-4 py-3">
-          <div className="flex items-center gap-2">
-            <img src={ICONNECT_LOGO} alt="" className="h-8 w-8" />
-            <span className="text-xl font-bold">iConnect</span>
-          </div>
-          <p className="text-sm text-muted-foreground">
-            <span className="hidden sm:inline">Already have an account? </span>
-            <a href="/Login" className="font-semibold text-primary hover:underline" data-testid="link-login">Log in</a>
-          </p>
-        </div>
-      </header>
-
-      <main className="mx-auto w-full max-w-6xl px-4 py-6 pb-12">
+  return chrome(
+      <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-6 pb-12">
         <div className="flex flex-wrap items-end justify-between gap-3">
           <div>
             <h1 className="text-3xl font-bold tracking-tight md:text-4xl">
@@ -244,8 +251,8 @@ export default function TenantSignup() {
         </div>
 
         <div className="mt-6 grid gap-4 lg:grid-cols-2 lg:items-start">
-          <form onSubmit={handleSubmit} noValidate className="space-y-4 rounded-xl border bg-card p-5 sm:p-6">
-            <h2 ref={formHeading} tabIndex={-1} className="scroll-mt-6 text-xl font-bold outline-none">Create your workspace</h2>
+          <form onSubmit={handleSubmit} noValidate className="space-y-4 rounded-xl border bg-card p-5 sm:p-6 [&_input]:scroll-mt-24">
+            <h2 ref={formHeading} tabIndex={-1} className="scroll-mt-24 text-xl font-bold outline-none">Create your workspace</h2>
             {error && (
               <Alert variant="destructive">
                 <AlertCircle className="h-4 w-4" />
@@ -334,6 +341,5 @@ export default function TenantSignup() {
             onIntervalChange={setInterval} onHide={hideComparison} onContinue={() => scrollTo(formHeading.current)} />
         )}
       </main>
-    </div>
   );
 }
