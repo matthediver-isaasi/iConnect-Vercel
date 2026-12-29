@@ -590,7 +590,7 @@ function GalleryAudienceEditor({ value, onChange, options, loading }) {
           <Input
             value={searches[groupIndex] || ""}
             onChange={(event) => setSearches((current) => ({ ...current, [groupIndex]: event.target.value }))}
-            placeholder="Search tenant groups, events, or roles"
+            placeholder="Search workspace groups, events, or roles"
             aria-label="Search audience options"
             className="h-8 text-sm"
             data-testid={`input-gallery-audience-search-${groupIndex}`}

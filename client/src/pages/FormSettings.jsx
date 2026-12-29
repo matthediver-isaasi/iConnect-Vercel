@@ -441,7 +441,7 @@ export default function FormSettingsPage() {
           <CardHeader>
             <CardTitle>Submission Link Lifetime</CardTitle>
             <CardDescription id="submission-link-expiry-help">
-              Applies only to new automatic alert and forwarded submission links for this tenant.
+              Applies only to new automatic alert and forwarded submission links for this workspace.
               This does not change submission retention or the expiry of existing links.
             </CardDescription>
           </CardHeader>

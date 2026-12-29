@@ -139,7 +139,7 @@ export function assertAmendmentScope(session, tenantSlug) {
 export async function uploadAmendmentFile({ session, tenantSlug, tenantId, formId, requestId, file, signal }) {
   assertAmendmentScope(session, tenantSlug);
   if (typeof tenantId !== 'string' || !/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(tenantId)) {
-    throw new Error('The amendment editor did not supply a validated tenant. Reload your application authority before uploading.');
+    throw new Error('The amendment editor did not supply a validated workspace. Reload your application authority before uploading.');
   }
   if (!file.size || file.size > 25 * 1024 * 1024) throw new Error('Evidence files must be nonempty and no larger than 25 MB.');
   const params = tenantSlug ? `?tenant=${encodeURIComponent(tenantSlug)}` : '';

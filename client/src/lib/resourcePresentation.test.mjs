@@ -22,7 +22,7 @@ test('tenant forms preserve their resource-level new-tab choice on embedded surf
 
 test('tenant-form resources have a human CTA and type name', () => {
   assert.equal(getResourceTypeLabel('tenant_form'), 'Open Form');
-  assert.equal(getResourceTypeName('tenant_form'), 'Tenant form');
+  assert.equal(getResourceTypeName('tenant_form'), 'Workspace form');
   assert.equal(getResourceTypeLabel('video'), 'Watch Video');
   assert.equal(getResourceTypeLabel('external_link'), 'Visit Site');
 });

@@ -179,7 +179,7 @@ export default function EventCpdBadgesSection({ eventId = null, eventType, ticke
     <Card className="border-slate-200 shadow-sm" data-testid="section-event-cpd-badges">
       <CardHeader>
         <CardTitle className="flex items-center gap-2"><Award className="h-5 w-5 text-indigo-600" />Badges</CardTitle>
-        <CardDescription>Grant a badge from the active tenant badge library when registration or attendance is confirmed.</CardDescription>
+        <CardDescription>Grant a badge from the active workspace badge library when registration or attendance is confirmed.</CardDescription>
       </CardHeader>
       <CardContent className="space-y-5">
         <div className="flex items-start gap-2 rounded-md border border-blue-200 bg-blue-50 p-3 text-sm text-blue-900">

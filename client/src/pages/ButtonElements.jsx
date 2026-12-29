@@ -778,7 +778,7 @@ function ButtonStyleEditor({
           <TabsContent value="size" className="space-y-4 pt-4">
             <p className="text-xs text-slate-500">
               These dimensions are applied when the button is used on canvas
-              pages (Tenant primary / Tenant secondary variants). Other
+              pages (Workspace primary / Workspace secondary variants). Other
               frontend consumers continue to use their own sizing.
             </p>
 
@@ -823,7 +823,7 @@ function ButtonStyleEditor({
           <TabsContent value="icon" className="space-y-4 pt-4">
             <p className="text-xs text-slate-500">
               Set a default icon for this button style. It shows in the previews
-              above and on tenant-variant buttons placed on published pages. A
+              above and on workspace-variant buttons placed on published pages. A
               per-block icon chosen in the page builder overrides this default.
             </p>
 

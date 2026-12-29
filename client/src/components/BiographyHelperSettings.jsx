@@ -45,7 +45,7 @@ function BiographyHelperEditor({ query }) {
       </div>}
       {message && <p role="status" className="text-sm text-green-700">{message}</p>}
       {query.isLoading && <p role="status">Loading biography helper text…</p>}
-      {!query.tenantId && <p role="alert">Select a tenant to load biography helper settings.</p>}
+      {!query.tenantId && <p role="alert">Select a workspace to load biography helper settings.</p>}
       {query.data && <>
         <Label htmlFor="biography-helper-text">Professional Biography helper text</Label>
         <Textarea id="biography-helper-text" value={value} disabled={saving || !query.data.canManage}

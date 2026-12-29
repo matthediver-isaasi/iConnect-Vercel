@@ -1387,7 +1387,7 @@ export default function EventSettingsPage() {
       await settingsWriter.create({
         setting_key: EVENT_CODE_OF_CONDUCT_KEY,
         setting_value: JSON.stringify(codeOfConduct),
-        description: 'Tenant-wide event Code of Conduct and booking acceptance requirement',
+        description: 'Workspace-wide event Code of Conduct and booking acceptance requirement',
       });
       queryClient.invalidateQueries({ queryKey: ['/api/public/system-settings'] });
       toast.success('Code of Conduct saved successfully');

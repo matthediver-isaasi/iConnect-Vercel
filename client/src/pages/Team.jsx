@@ -913,7 +913,7 @@ export default function TeamPage({ hasBanner }) {
                       </label>
                     </div>
                     <p className="text-xs text-slate-500">
-                      Pre-filled from the tenant default
+                      Pre-filled from the workspace default
                       ({tenantGuestAccess?.unlimited
                         ? 'Unlimited'
                         : `${tenantGuestAccess?.default_period_days || 30} days`}).

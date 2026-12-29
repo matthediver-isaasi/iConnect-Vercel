@@ -398,7 +398,7 @@ function FormAccessPolicyEditor({ policy, onChange, groups, roles }) {
         <div>
           <Label className="text-base font-medium">Form access policy</Label>
           <p className="mt-1 text-sm text-muted-foreground">
-            Restrict this form to active member groups, optionally matching a group role, tenant role, or both.
+            Restrict this form to active member groups, optionally matching a group role, workspace role, or both.
             A viewer matches the group side when any configured group rule matches.
           </p>
         </div>
@@ -464,7 +464,7 @@ function FormAccessPolicyEditor({ policy, onChange, groups, roles }) {
           {groups.length === 0 && <p className="text-sm text-muted-foreground">No active member groups are available.</p>}
         </div>
         <div className="space-y-1.5">
-          <Label className="text-xs">Tenant RBAC roles (optional)</Label>
+          <Label className="text-xs">Workspace RBAC roles (optional)</Label>
           <PolicyMultiSelect
             options={roleOptions}
             value={selectedRoleIds}
@@ -472,7 +472,7 @@ function FormAccessPolicyEditor({ policy, onChange, groups, roles }) {
               if (rules.length === 0 && roleIds.length === 0) onChange(null);
               else onChange(nextPolicy({ rbac_role_ids: roleIds }));
             }}
-            placeholder="Select tenant roles…"
+            placeholder="Select workspace roles…"
             testId="select-access-rbac-roles"
           />
         </div>
@@ -775,7 +775,7 @@ export function MemberRoleAssignmentEditor({ member, fields, roles, onChange, me
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="default">Use existing form / tenant default</SelectItem>
+                  <SelectItem value="default">Use existing form / workspace default</SelectItem>
                   <SelectItem value="none">Assign no role</SelectItem>
                   <SelectItem value="fixed">Use a fixed fallback role</SelectItem>
                 </SelectContent>
@@ -13937,7 +13937,7 @@ function FormBuilderEditor() {
                 Owners
               </CardTitle>
               <p className="text-sm text-muted-foreground mt-1">
-                Assign members from your tenant's default organisation as owners of this form. Owners get a dedicated "My Forms" tab on the Form Submissions page that lists only the submissions for forms they own.
+                Assign members from your workspace's default organisation as owners of this form. Owners get a dedicated "My Forms" tab on the Form Submissions page that lists only the submissions for forms they own.
               </p>
             </CardHeader>
             <CardContent>
@@ -14093,7 +14093,7 @@ function FormBuilderEditor() {
                         </SelectContent>
                       </Select>
                       <p className="text-xs text-slate-600">
-                        Applicant continuation links are server-issued and bound to one tenant, form and organisation.
+                        Applicant continuation links are server-issued and bound to one workspace, form and organisation.
                         Member updates in that flow are limited to the organisation-owned member IDs captured when the link is issued and revalidated before writing.
                         Logged-in owner access still verifies the actual member or their organisation; requiring login alone is not enough.
                       </p>

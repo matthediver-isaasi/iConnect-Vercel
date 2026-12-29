@@ -326,7 +326,7 @@ function TeamMemberRow({ member, campaign, copiedToken, onCopyLink, onRemove }) 
                 <span className="text-xs text-muted-foreground truncate">{member.email}</span>
               )}
               {member.member_id && (
-                <Badge variant="secondary">Tenant Member</Badge>
+                <Badge variant="secondary">Workspace Member</Badge>
               )}
             </div>
           </div>

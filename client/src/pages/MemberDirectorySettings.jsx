@@ -413,7 +413,7 @@ export default function MemberDirectorySettingsPage() {
             </CardTitle>
             <CardDescription>
               Arrange the order fields appear in the member detail (back-of-card) view. Core fields and custom
-              fields share one sequence. This is the tenant-wide default; individual dynamic directories can
+              fields share one sequence. This is the workspace-wide default; individual dynamic directories can
               override it in Dynamic Directory Management. Visibility toggles above (and per-directory custom
               field settings) still control what shows — fields marked "Hidden" keep their place but don't render.
             </CardDescription>

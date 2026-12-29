@@ -140,7 +140,7 @@ export default function TeamSettingsPage() {
       return await base44.entities.SystemSettings.create({
         setting_key: 'guest_access',
         setting_value: settingValue,
-        description: 'Tenant-wide Guest Access configuration: enabled flag and default access period for new guests'
+        description: 'Workspace-wide Guest Access configuration: enabled flag and default access period for new guests'
       });
     },
     onSuccess: () => {
@@ -169,7 +169,7 @@ export default function TeamSettingsPage() {
       return await base44.entities.SystemSettings.create({
         setting_key: 'balances_eligible_roles',
         setting_value: settingValue,
-        description: 'Tenant-level eligible roles for training fund and voucher restriction pickers'
+        description: 'Workspace-level eligible roles for training fund and voucher restriction pickers'
       });
     },
     onSuccess: () => {
@@ -436,7 +436,7 @@ export default function TeamSettingsPage() {
                   Guest Access
                 </CardTitle>
                 <CardDescription>
-                  Master switch for the Guest Access feature across this tenant. When
+                  Master switch for the Guest Access feature across this workspace. When
                   enabled, individual organisation admins can opt their org in to
                   accepting guests from their /Team page. Orgs that don't override
                   the period below will inherit it as their default.
@@ -763,7 +763,7 @@ export default function TeamSettingsPage() {
                   Training Fund &amp; Voucher Eligible Roles
                 </CardTitle>
                 <CardDescription>
-                  Choose which roles can be selected as eligible for training funds and training vouchers across the tenant.
+                  Choose which roles can be selected as eligible for training funds and training vouchers across the workspace.
                   Organisation admins on the Balances page will only see these roles in their restriction pickers.
                   Leave a list empty to allow organisations to choose from all of their member roles.
                 </CardDescription>
@@ -774,7 +774,7 @@ export default function TeamSettingsPage() {
                     <Loader2 className="w-6 h-6 animate-spin text-slate-400" />
                   </div>
                 ) : roles.length === 0 ? (
-                  <p className="text-sm text-slate-500 py-2">No roles found for this tenant.</p>
+                  <p className="text-sm text-slate-500 py-2">No roles found for this workspace.</p>
                 ) : (
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                     <div className="border border-slate-200 rounded-md p-4 space-y-3">

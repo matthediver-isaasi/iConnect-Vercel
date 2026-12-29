@@ -17,7 +17,7 @@ const ICONS = [
     key: "logo",
     label: "Logo",
     description:
-      "Show the tenant logo in the public header. Turn off for a clean header without the logo image.",
+      "Show the workspace logo in the public header. Turn off for a clean header without the logo image.",
   },
 ];
 
@@ -105,7 +105,7 @@ export default function HeaderIconsConfig() {
           Header Logo
         </CardTitle>
         <p className="text-sm text-slate-600 mt-1">
-          Show or hide the tenant logo in the public header. Search, social
+          Show or hide the workspace logo in the public header. Search, social
           icons, and login are managed as positionable Header Elements below.
         </p>
       </CardHeader>

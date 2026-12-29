@@ -8,8 +8,8 @@ const REASON_LABELS = {
   guest_expired: "Guest Expired",
   account_locked: "Account Locked",
   soft_deleted: "Member Deleted",
-  tenant_mismatch: "Wrong Tenant",
-  no_membership: "No Tenant Membership",
+  tenant_mismatch: "Wrong Workspace",
+  no_membership: "No Workspace Membership",
   no_member: "No Member Record",
 };
 
@@ -18,8 +18,8 @@ const REASON_DETAILS = {
   guest_expired: "Guest access has expired.",
   account_locked: "Account is temporarily locked due to failed login attempts.",
   soft_deleted: "The auth flow resolves a soft-deleted (anonymized) member row for this account.",
-  tenant_mismatch: "This account does not belong to the current tenant.",
-  no_membership: "There is no tenant_membership record for this account in this tenant.",
+  tenant_mismatch: "This account does not belong to the current workspace.",
+  no_membership: "There is no workspace membership record for this account in this workspace.",
   no_member: "No active member record was found for this account.",
 };
 
@@ -138,12 +138,12 @@ export default function MemberLoginStatusBadge({ memberId, fallbackEnabled }) {
               data-testid="badge-login-status-no-tenant-membership"
             >
               <AlertTriangle className="w-3 h-3" />
-              No tenant membership
+              No workspace membership
             </Badge>
           </TooltipTrigger>
           <TooltipContent>
-            There is no tenant_membership record for this account in this
-            tenant. Login currently still works via legacy fallbacks but this
+            There is no workspace membership record for this account in this
+            workspace. Login currently still works via legacy fallbacks but this
             should be reconciled.
           </TooltipContent>
         </Tooltip>
@@ -165,7 +165,7 @@ export default function MemberLoginStatusBadge({ memberId, fallbackEnabled }) {
           </TooltipTrigger>
           <TooltipContent>
             More than one active member row exists for this email in this
-            tenant. This is the class of data inconsistency that causes the
+            workspace. This is the class of data inconsistency that causes the
             admin badge and the auth flow to disagree.
           </TooltipContent>
         </Tooltip>

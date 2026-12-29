@@ -73,7 +73,7 @@ export function rasterizeScheduleLogo(source, { ImageClass = globalThis.Image, d
     const fail = () => {
       clearTimeout(timer);
       if (image) { image.onload = null; image.onerror = null; }
-      reject(new Error("The tenant logo could not be included. Check the image and its cross-origin permissions, then retry."));
+      reject(new Error("The workspace logo could not be included. Check the image and its cross-origin permissions, then retry."));
     };
     try {
       const url = new URL(source, documentObject.baseURI);

@@ -465,7 +465,7 @@ export default function AccessibilityAudits() {
             Accessibility Audits
           </h1>
           <p className="text-sm text-muted-foreground mt-1">
-            Scan public pages with axe-core via browserless.io. Results are stored per tenant.
+            Scan public pages with axe-core via browserless.io. Results are stored per workspace.
           </p>
         </div>
       </div>

@@ -34,8 +34,8 @@ export default function MemberChangeFormSettings({ formId, tenantContext, persis
         ) : tenantContext?.status !== "ready" ? (
           <p role={tenantContext?.status === "loading" ? "status" : "alert"} className="text-sm text-muted-foreground">
             {tenantContext?.status === "loading"
-              ? "Verifying your tenant and access…"
-              : tenantContext?.error || "Your tenant or access could not be verified. Reload the page before continuing."}
+              ? "Verifying your workspace and access…"
+              : tenantContext?.error || "Your workspace or access could not be verified. Reload the page before continuing."}
           </p>
         ) : (
           <SettingsSession
@@ -181,7 +181,7 @@ function SettingsSession({ formId, tenantContext, persistedAuthentication }) {
       {error && (
         <div role="alert" className="space-y-2 rounded-md border border-amber-200 bg-amber-50 p-3 text-sm text-slate-800">
           <p>{denied(error)
-            ? "Permission denied. You do not have access to manage these protected settings. Check your session or ask a tenant administrator."
+            ? "Permission denied. You do not have access to manage these protected settings. Check your session or ask a workspace administrator."
             : conflict
               ? "These settings changed elsewhere. Reload the latest revision before saving. Your unsaved choices will be kept."
               : error.message || "Settings could not be loaded or saved."}</p>

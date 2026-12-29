@@ -17,7 +17,7 @@ export default function BadgeInstructionsSettings() {
       </CardHeader>
       <CardContent>
         {tenantId ? <TenantBadgeInstructions key={tenantId} tenantId={tenantId} /> :
-          <p role="status" className="text-sm text-slate-600">Select an active tenant to manage badge instructions.</p>}
+          <p role="status" className="text-sm text-slate-600">Select an active workspace to manage badge instructions.</p>}
       </CardContent>
     </Card>
   );
@@ -75,7 +75,7 @@ export function TenantBadgeInstructions({ tenantId }) {
       <fieldset disabled={busy} className="space-y-3">
         <legend className="text-sm font-medium mb-2">Instructions source</legend>
         <label className="flex items-center gap-2 text-sm"><input type="radio" name={`badge-mode-${tenantId}`} value="standard" checked={mode === "standard"} onChange={() => { setSelection("standard"); setSuccess(""); }} />Standard help page (default)</label>
-        <label className="flex items-center gap-2 text-sm"><input type="radio" name={`badge-mode-${tenantId}`} value="pdf" checked={mode === "pdf"} onChange={() => { setSelection("pdf"); setSuccess(""); }} />Tenant PDF</label>
+        <label className="flex items-center gap-2 text-sm"><input type="radio" name={`badge-mode-${tenantId}`} value="pdf" checked={mode === "pdf"} onChange={() => { setSelection("pdf"); setSuccess(""); }} />Workspace PDF</label>
       </fieldset>
 
       <div className="rounded-lg border border-slate-200 p-4 space-y-3">
@@ -100,7 +100,7 @@ export function TenantBadgeInstructions({ tenantId }) {
         <Button type="button" variant="outline" onClick={upload} disabled={!file || busy}>{reading ? "Reading PDF…" : mutation.isPending ? "Working…" : config.document ? "Upload replacement" : "Upload PDF"}</Button>
       </div>
 
-      {mode === "pdf" && !config.document && <p className="text-sm text-slate-600">Upload a valid PDF before saving Tenant PDF mode.</p>}
+      {mode === "pdf" && !config.document && <p className="text-sm text-slate-600">Upload a valid PDF before saving Workspace PDF mode.</p>}
       {error && <p role="alert" className="text-sm text-red-700">{error} Your selection and chosen file have been kept.</p>}
       {query.isError && <p role="alert" className="text-sm text-red-700">Could not refresh saved instructions. {query.error.message}</p>}
       {success && <p role="status" className="text-sm text-green-700">{success}</p>}

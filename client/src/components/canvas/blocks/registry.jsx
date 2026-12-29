@@ -1076,7 +1076,7 @@ export function TypographyStyleField({ label, value, onChange, testId, noneLabel
   const hasOutOfScopeValue = !!value && !sorted.some((s) => s.id === value);
   if (sorted.length === 0 && !hasOutOfScopeValue) return null;
   const options = [
-    { value: '__none__', label: noneLabel || 'Default (no tenant style)' },
+    { value: '__none__', label: noneLabel || 'Default (no workspace style)' },
     ...sorted.map((s) => ({
       value: s.id,
       label: `${s.name || 'Untitled style'} (${String(s.style_type || '').toUpperCase() || '—'})`,
@@ -1798,11 +1798,11 @@ function HeroInspector({ block, update, breakpoint }) {
                   { value: 'default', label: 'Default' },
                   { value: 'outline', label: 'Outline' },
                   { value: 'ghost', label: 'Ghost' },
-                  { value: 'tenant-primary', label: 'Tenant primary (branded)' },
-                  { value: 'tenant-secondary', label: 'Tenant secondary (branded)' },
+                  { value: 'tenant-primary', label: 'Workspace primary (branded)' },
+                  { value: 'tenant-secondary', label: 'Workspace secondary (branded)' },
                   ...customStyleEntries.map((e) => ({
                     value: `tenant:${e.key}`,
-                    label: `Tenant: ${e.label}`,
+                    label: `Workspace: ${e.label}`,
                   })),
                 ]}
                 testId={`hero-cta-${idx}-variant`}
@@ -3186,7 +3186,7 @@ function ButtonInspector({ block, update, breakpoint }) {
   const inspectorSizeBaseline = isTenantVar
     ? { ...TENANT_BUTTON_DEFAULT_SIZE, ...(tenantStyleForBaseline?.size || {}) }
     : (LEGACY_BUTTON_SIZE_BASELINES[readLegacySizeClass(c)] || LEGACY_BUTTON_SIZE_BASELINES.default);
-  const inspectorBaselineLabel = isTenantVar ? 'tenant default' : 'preset default';
+  const inspectorBaselineLabel = isTenantVar ? 'workspace default' : 'preset default';
   // Task #2591: when the selected tenant button style has a baked-in label
   // typography, the per-block picker's empty state means "inherit that style"
   // rather than "no typography". Surface the inherited style's name so the
@@ -3266,11 +3266,11 @@ function ButtonInspector({ block, update, breakpoint }) {
           { value: 'default', label: 'Default' },
           { value: 'outline', label: 'Outline' },
           { value: 'ghost', label: 'Ghost' },
-          { value: 'tenant-primary', label: 'Tenant primary (branded)' },
-          { value: 'tenant-secondary', label: 'Tenant secondary (branded)' },
+          { value: 'tenant-primary', label: 'Workspace primary (branded)' },
+          { value: 'tenant-secondary', label: 'Workspace secondary (branded)' },
           ...customStyleEntries.map((e) => ({
             value: `tenant:${e.key}`,
-            label: `Tenant: ${e.label}`,
+            label: `Workspace: ${e.label}`,
           })),
         ]}
         testId="select-button-variant"
@@ -4994,11 +4994,11 @@ function CardInspector({ block, update }) {
               { value: 'default', label: 'Default' },
               { value: 'outline', label: 'Outline' },
               { value: 'ghost', label: 'Ghost' },
-              { value: 'tenant-primary', label: 'Tenant primary (branded)' },
-              { value: 'tenant-secondary', label: 'Tenant secondary (branded)' },
+              { value: 'tenant-primary', label: 'Workspace primary (branded)' },
+              { value: 'tenant-secondary', label: 'Workspace secondary (branded)' },
               ...customStyleEntries.map((e) => ({
                 value: `tenant:${e.key}`,
-                label: `Tenant: ${e.label}`,
+                label: `Workspace: ${e.label}`,
               })),
             ]}
             testId="select-card-cta-variant"
@@ -7165,11 +7165,11 @@ function PricingTableInspector({ block, update }) {
                     { value: 'default', label: 'Default' },
                     { value: 'outline', label: 'Outline' },
                     { value: 'ghost', label: 'Ghost' },
-                    { value: 'tenant-primary', label: 'Tenant primary (branded)' },
-                    { value: 'tenant-secondary', label: 'Tenant secondary (branded)' },
+                    { value: 'tenant-primary', label: 'Workspace primary (branded)' },
+                    { value: 'tenant-secondary', label: 'Workspace secondary (branded)' },
                     ...customStyleEntries.map((e) => ({
                       value: `tenant:${e.key}`,
-                      label: `Tenant: ${e.label}`,
+                      label: `Workspace: ${e.label}`,
                     })),
                   ]}
                   testId={`pricing-tier-${idx}-cta-variant`}
@@ -10040,11 +10040,11 @@ function SlideDndList({ slides, onChange, breakpoint, defaultPaddingV = 60, defa
                 onChange={(v) => patchSlide(idx, { ctaStyle: v === 'system-default' ? '' : v })}
                 options={[
                   { value: 'system-default', label: 'System default (white)' },
-                  { value: 'tenant-primary', label: 'Tenant primary (branded)' },
-                  { value: 'tenant-secondary', label: 'Tenant secondary (branded)' },
+                  { value: 'tenant-primary', label: 'Workspace primary (branded)' },
+                  { value: 'tenant-secondary', label: 'Workspace secondary (branded)' },
                   ...customStyleEntries.map((e) => ({
                     value: `tenant:${e.key}`,
-                    label: `Tenant: ${e.label}`,
+                    label: `Workspace: ${e.label}`,
                   })),
                 ]}
                 testId={`hcc-slide-${idx}-cta-style`}

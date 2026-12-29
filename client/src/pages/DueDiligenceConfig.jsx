@@ -4151,7 +4151,7 @@ function SeedFromFormDialog({
               </div>
             ) : sourceOptions.length === 0 ? (
               <p className="text-sm text-muted-foreground">
-                No other forms in this tenant have a due diligence configuration to copy from.
+                No other forms in this workspace have a due diligence configuration to copy from.
               </p>
             ) : (
               <Popover open={pickerOpen} onOpenChange={setPickerOpen}>

@@ -37,7 +37,7 @@ function EventAwardsProjection({ eventId, type, audience, tenant, inline }) {
       try {
         if (!['event', 'complex'].includes(type)) throw new Error('A valid event type is required to load awards.');
         const response = await publicClient.getEventAwards(eventId, type, audience);
-        if (publicClient.getTenantSlug() !== tenant) throw new Error('The event tenant changed. Reload this event to view its awards.');
+        if (publicClient.getTenantSlug() !== tenant) throw new Error('The event workspace changed. Reload this event to view its awards.');
         const awards = verifyProjection(response);
         if (current) setResult({ state: 'ready', awards, error: '' });
       } catch (failure) { if (current) setResult({ state: 'error', awards: [], error: failure.message || 'Event awards could not be loaded.' }); }

@@ -535,7 +535,7 @@ export function buildSubmissionSection({ submission, form, selectedOptions, reso
 
 export function fitTenantLogo(width, height) {
   if (!(Number.isFinite(width) && width > 0 && Number.isFinite(height) && height > 0)) {
-    throw new Error('Tenant logo dimensions are unavailable');
+    throw new Error('Workspace logo dimensions are unavailable');
   }
   const scale = Math.min(160 / width, 60 / height);
   return { width: width * scale, height: height * scale };

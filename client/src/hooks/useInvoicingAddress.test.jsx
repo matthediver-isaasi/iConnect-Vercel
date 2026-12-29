@@ -134,7 +134,7 @@ test("mounted independent address drafts are tenant/session/owner scoped and fai
 
     const oldSave = address.save;
     await authenticate("tenant-b", "viewer-b", "session-b");
-    await assert.rejects(oldSave(), /tenant, session or address owner changed/);
+    await assert.rejects(oldSave(), /workspace, session or address owner changed/);
     assert.equal(address.values.invoicing_city, "org-b", "new tenant reads its own endpoint rather than the old tenant draft");
     assert.equal(calls.at(-1).headers.get("X-Tenant-Id"), "tenant-b");
 

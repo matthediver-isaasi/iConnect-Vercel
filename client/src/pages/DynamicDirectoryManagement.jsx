@@ -823,7 +823,7 @@ export default function DynamicDirectoryManagementPage() {
                   <div>
                     <Label htmlFor="showMembersOnCardBack" className="cursor-pointer">Show members on card back</Label>
                     <p className="text-xs text-slate-500 mt-0.5">
-                      When on, the organisation card detail popup shows contacts selected by the tenant Reverse card member roles setting.
+                      When on, the organisation card detail popup shows contacts selected by the workspace Reverse card member roles setting.
                     </p>
                   </div>
                   <Switch
@@ -839,7 +839,7 @@ export default function DynamicDirectoryManagementPage() {
                       <Label htmlFor="overrideViewMembersRoles">Override View Members roles</Label>
                       <p className="text-xs text-slate-500 mt-0.5">
                         {viewMembersRoleIds === null
-                          ? 'Inheriting the tenant-wide View Members roles.'
+                          ? 'Inheriting the workspace-wide View Members roles.'
                           : 'Using this directory’s own View Members role selection.'}
                       </p>
                     </div>
@@ -884,7 +884,7 @@ export default function DynamicDirectoryManagementPage() {
                   <p className="text-xs text-slate-500 mt-0.5">
                     {backFieldOrder
                       ? 'This directory uses its own back-of-card field order.'
-                      : 'Using the tenant default order from the directory settings pages.'}
+                      : 'Using the workspace default order from the directory settings pages.'}
                   </p>
                 </div>
                 <Switch
@@ -924,7 +924,7 @@ export default function DynamicDirectoryManagementPage() {
                       onClick={() => setBackFieldOrder(null)}
                       data-testid="button-reset-back-order"
                     >
-                      Reset to tenant default order
+                      Reset to workspace default order
                     </Button>
                   )}
                 </>

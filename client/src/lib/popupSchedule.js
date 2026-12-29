@@ -15,6 +15,6 @@ export function tenantDateTimeToUtc(local, timezone = "UTC") {
     const candidate = new Date(wall + offset * 60000).toISOString();
     if (tenantDateTime(candidate, timezone) === local) matches.push(candidate);
   }
-  if (matches.length !== 1) throw new Error(matches.length ? "This time occurs twice at the daylight-saving transition. Choose an unambiguous time." : "This local time does not exist in the tenant timezone.");
+  if (matches.length !== 1) throw new Error(matches.length ? "This time occurs twice at the daylight-saving transition. Choose an unambiguous time." : "This local time does not exist in the workspace timezone.");
   return matches[0];
 }

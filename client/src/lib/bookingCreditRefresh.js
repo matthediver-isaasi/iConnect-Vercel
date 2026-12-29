@@ -90,7 +90,7 @@ function validateResponse(result, session, task) {
     throw new Error('Credit refresh returned an invalid response');
   }
   if (result.tenantId !== session.snapshot.tenantId) {
-    throw new Error('Credit refresh stopped because the tenant context changed');
+    throw new Error('Credit refresh stopped because the workspace context changed');
   }
   if (!Object.prototype.hasOwnProperty.call(result, 'nextCursor')) {
     throw new Error('Credit refresh response did not include a continuation cursor');
@@ -122,7 +122,7 @@ export async function runCreditRefreshSession(session, {
   maxRequests = 1000,
 } = {}) {
   if (session.status === 'running') throw new Error('Credit refresh is already running');
-  if (!session.snapshot?.tenantId) throw new Error('The report tenant is unavailable');
+  if (!session.snapshot?.tenantId) throw new Error('The report workspace is unavailable');
   session.status = 'running';
   session.stopReason = null;
   session.error = null;

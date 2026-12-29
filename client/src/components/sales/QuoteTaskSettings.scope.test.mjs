@@ -166,7 +166,7 @@ for (const card of ["Card", "Naming"]) {
         await settle();
       });
       assert.equal(patches.length, 0);
-      assert.match(fixture.host.querySelector('[role="alert"]').textContent, /tenant or session changed/);
+      assert.match(fixture.host.querySelector('[role="alert"]').textContent, /workspace or session changed/);
       assert.equal(fixture.host.querySelector("input").value, "Private draft");
     } finally {
       delete globalThis.settingsScopeTenant;

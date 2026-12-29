@@ -114,7 +114,7 @@ export default function MemberGroupGuestManagementPage() {
           (m) => (m.email || "").toLowerCase() === email
         );
         if (exact) {
-          setEmailError("This email already belongs to a member of this tenant.");
+          setEmailError("This email already belongs to a member of this workspace.");
         }
       }
     } catch (e) {
@@ -175,7 +175,7 @@ export default function MemberGroupGuestManagementPage() {
       return;
     }
     if (orgConflict) {
-      toast.error('The organisation name matches an existing tenant organisation. Group guests must come from a new (external) organisation.');
+      toast.error('The organisation name matches an existing organisation in this workspace. Group guests must come from a new (external) organisation.');
       return;
     }
 
@@ -214,7 +214,7 @@ export default function MemberGroupGuestManagementPage() {
       const msg = err?.message || 'Failed to save guest';
       // 409 = email conflict
       if (msg.includes('email') || msg.includes('Email') || msg.includes('409')) {
-        setEmailError("This email already belongs to a member of this tenant.");
+        setEmailError("This email already belongs to a member of this workspace.");
       }
       toast.error(msg);
     } finally {
@@ -472,7 +472,7 @@ export default function MemberGroupGuestManagementPage() {
                 {orgConflict && (
                   <p className="text-sm text-red-600 flex items-center gap-1">
                     <AlertCircle className="w-3 h-3 flex-shrink-0" />
-                    This matches an existing tenant organisation. Guests must be from an external organisation.
+                    This matches an existing organisation in this workspace. Guests must be from an external organisation.
                   </p>
                 )}
                 {!orgConflict && orgResults.length > 0 && (

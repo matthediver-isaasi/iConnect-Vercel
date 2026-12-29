@@ -124,7 +124,7 @@ export default function LearningSettings() {
             <h1 className="text-2xl font-bold tracking-tight text-slate-900">Learning Settings</h1>
           </div>
           <p className="text-sm text-slate-600 mt-1">
-            Configure tenant-wide defaults applied when creating new courses.
+            Configure workspace-wide defaults applied when creating new courses.
           </p>
         </div>
         <Button

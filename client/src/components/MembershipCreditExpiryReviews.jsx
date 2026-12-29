@@ -139,7 +139,7 @@ function ExpiryReviews({ tenantId, actorId }) {
     </div>
     <CardContent id="membership-credit-expiry-review-content" hidden={!expanded} className="space-y-4 pt-0">
       {forbidden ? <div role="alert" className="rounded-md border p-3 text-sm">
-        Finance access was denied. Review records are hidden and no automatic retry will be made. Contact your tenant administrator if finance access is required.
+        Finance access was denied. Review records are hidden and no automatic retry will be made. Contact your workspace administrator if finance access is required.
       </div> : <>
         {expanded && query.isPending && <div role="status" aria-label="Loading expired membership-change credits" className="space-y-2">
           <div className="h-5 w-2/3 rounded bg-muted" /><div className="h-20 rounded bg-muted" />

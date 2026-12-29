@@ -86,11 +86,11 @@ export function useInvoicingAddress(ownerType, ownerId, { isNew = false } = {}) 
   const values = draft?.values || invoicingAddressFormValues(isNew ? {} : query.data);
   const error = saveState?.scopeKey === scopeKey && saveState.error
     || query.error?.message || dashboard.error?.message
-    || (!allowed && authResolved && !dashboard.isFetching ? "Your tenant or session could not be verified. Reload this page." : null);
+    || (!allowed && authResolved && !dashboard.isFetching ? "Your workspace or session could not be verified. Reload this page." : null);
   const assertCurrent = () => {
     if (!mounted.current || !allowed || live.current !== scopeKey || getActiveTenantId() !== tenantIntent
       || getViewerProtectedWorkGeneration() !== generation || isViewerProtectedWorkPaused()) {
-      throw new Error("Your tenant, session or address owner changed. Reopen this record before saving.");
+      throw new Error("Your workspace, session or address owner changed. Reopen this record before saving.");
     }
   };
   return {

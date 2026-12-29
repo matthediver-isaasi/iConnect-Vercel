@@ -492,7 +492,7 @@ export default function OrganisationDirectorySettingsPage() {
         await base44.entities.SystemSettings.create({
           setting_key: 'org_directory_back_field_order',
           setting_value: JSON.stringify(backFieldOrder),
-          description: 'Tenant-wide order of core elements and custom fields on the reverse of organisation directory cards'
+          description: 'Workspace-wide order of core elements and custom fields on the reverse of organisation directory cards'
         });
       }
 
@@ -1088,7 +1088,7 @@ export default function OrganisationDirectorySettingsPage() {
             <CardTitle>Reverse Card Field Order</CardTitle>
             <p className="text-sm text-slate-600 mt-2">
               Arrange the order in which core elements and custom fields appear on the reverse of organisation
-              cards. This is the tenant-wide default; individual dynamic directories can override it in Dynamic
+              cards. This is the workspace-wide default; individual dynamic directories can override it in Dynamic
               Directory Management. Visibility settings (member count toggle, reverse-card roles, per-directory
               custom field settings) still control what shows.
               {" "}Use as filter controls which fields visitors can filter by in the main Organisation Directory.

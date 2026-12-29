@@ -47,9 +47,9 @@ function LegalEditor({ value, onChange, disabled, fields = [], templateMode = fa
   const templateUnavailable = templateQuery?.isError
     ? "Standard partnership terms could not be loaded. Retry loading or check Sales settings → Standard partnership terms."
     : !templateQuery?.ready || templateQuery?.isFetching
-      ? "Loading current tenant partnership terms. Insertion is unavailable until settings are loaded. Manage the template in Sales settings → Standard partnership terms."
+      ? "Loading current workspace partnership terms. Insertion is unavailable until settings are loaded. Manage the template in Sales settings → Standard partnership terms."
       : !hasTemplate
-        ? "No standard partnership terms are saved for this tenant. Add a template in Sales settings → Standard partnership terms."
+        ? "No standard partnership terms are saved for this workspace. Add a template in Sales settings → Standard partnership terms."
         : null;
   const editor = useEditor({
     extensions: [StarterKit, Table, Row, Cell, Header],
@@ -68,7 +68,7 @@ function LegalEditor({ value, onChange, disabled, fields = [], templateMode = fa
     {(templateMode || Boolean(value)) && <>
       <div className="flex flex-wrap items-center justify-between gap-2"><Label>{templateMode ? "Template content" : "Legal agreement"}</Label><div className="flex flex-wrap gap-2">{!templateMode && <Button type="button" size="sm" variant="outline" disabled={!canInsert || !editor} onClick={() => setConfirmTemplate(true)}>Insert standard partnership terms</Button>}<Button type="button" size="sm" variant="outline" onClick={() => setPreview(!preview)}>{preview ? "Edit terms" : "Preview terms"}</Button></div></div>
       {!templateMode && templateUnavailable && <div className="space-y-2 text-sm text-muted-foreground" role={templateQuery?.isError ? "alert" : "status"}><p>{templateUnavailable}</p>{templateQuery?.isError && <Button type="button" size="sm" variant="outline" disabled={templateQuery.isFetching} onClick={() => templateQuery.refetch()}>Retry loading standard terms</Button>}</div>}
-      {!templateMode && confirmTemplate && <div role="alertdialog" aria-label="Insert saved partnership terms" className="space-y-3 rounded-lg border bg-muted/30 p-4 text-sm"><p>Insert this tenant’s current saved standard partnership terms at the end of this document. This creates an editable snapshot; later template changes will not update this agreement. Review the complete document and obtain your normal legal approval before sending.</p><div className="flex flex-wrap gap-2"><Button type="button" size="sm" disabled={!canInsert || !editor} onClick={() => { if (!canInsert || !editor) return; editor.chain().focus("end").insertContent(templateHtml).run(); setConfirmTemplate(false); }}>Insert saved terms</Button><Button type="button" size="sm" variant="outline" onClick={() => setConfirmTemplate(false)}>Cancel</Button></div></div>}
+      {!templateMode && confirmTemplate && <div role="alertdialog" aria-label="Insert saved partnership terms" className="space-y-3 rounded-lg border bg-muted/30 p-4 text-sm"><p>Insert this workspace’s current saved standard partnership terms at the end of this document. This creates an editable snapshot; later template changes will not update this agreement. Review the complete document and obtain your normal legal approval before sending.</p><div className="flex flex-wrap gap-2"><Button type="button" size="sm" disabled={!canInsert || !editor} onClick={() => { if (!canInsert || !editor) return; editor.chain().focus("end").insertContent(templateHtml).run(); setConfirmTemplate(false); }}>Insert saved terms</Button><Button type="button" size="sm" variant="outline" onClick={() => setConfirmTemplate(false)}>Cancel</Button></div></div>}
       {!preview && <div className="rounded-lg border">
         <div className="flex flex-wrap gap-1 border-b bg-muted/30 p-1">
           {action("Bold", () => editor.chain().focus().toggleBold().run(), editor?.isActive("bold"))}

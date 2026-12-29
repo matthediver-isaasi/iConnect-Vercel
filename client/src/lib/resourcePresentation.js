@@ -29,7 +29,7 @@ export function getResourceTypeName(type) {
     case 'video':
       return 'Video';
     case TENANT_FORM_RESOURCE_TYPE:
-      return 'Tenant form';
+      return 'Workspace form';
     case 'external_link':
       return 'External link';
     default:

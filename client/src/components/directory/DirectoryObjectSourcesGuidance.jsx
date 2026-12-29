@@ -11,7 +11,7 @@ export default function DirectoryObjectSourcesGuidance({ query }) {
         {" "}<Link className="text-blue-700 underline" to="/CustomObjectsAdmin">Manage Data Studio objects and permissions</Link>.
       </p>
       <p>
-        Saved reverse-card positions take priority: a directory override, then the tenant order.
+        Saved reverse-card positions take priority: a directory override, then the workspace order.
         Fields without a saved position follow the object's Default list columns sequence.
         Other enabled fields follow by field label, then ID; object and relationship groups
         follow by label, then ID. List columns never enable directory access.

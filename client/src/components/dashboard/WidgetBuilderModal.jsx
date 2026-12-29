@@ -123,8 +123,8 @@ const FILTER_OPERATORS = [
 // user-entered value — currently just "LMIC only", which expands at
 // query time to `country IN (tenant LMIC list)`.
 const TENANT_LIST_OPERATORS = [
-  { value: "lmic", label: "LMIC only (tenant list)" },
-  { value: "not_lmic", label: "Not LMIC (tenant list)" },
+  { value: "lmic", label: "LMIC only (workspace list)" },
+  { value: "not_lmic", label: "Not LMIC (workspace list)" },
 ];
 
 // A field is considered country-shaped (and so eligible for the LMIC
@@ -2254,8 +2254,8 @@ export default function WidgetBuilderModal({
                         data-testid={`text-lmic-help-${idx}`}
                       >
                         {filter.operator === "lmic"
-                          ? "Matches records whose country is on your tenant's LMIC list. Country values that can't be recognised (typos, free text) never match. If your LMIC list is empty, this filter matches nothing."
-                          : "Matches records whose country is recognised but not on your tenant's LMIC list. Values that can't be recognised as a country never match. If your LMIC list is empty, every recognised country matches."}
+                          ? "Matches records whose country is on your workspace's LMIC list. Country values that can't be recognised (typos, free text) never match. If your LMIC list is empty, this filter matches nothing."
+                          : "Matches records whose country is recognised but not on your workspace's LMIC list. Values that can't be recognised as a country never match. If your LMIC list is empty, every recognised country matches."}
                       </p>
                     )}
                     {opt?.regionSchemes && (
@@ -2427,7 +2427,7 @@ function MembershipMultiSelect({ label, options, selected, onChange, testId }) {
         </PopoverTrigger>
         <PopoverContent className="max-h-72 w-72 overflow-y-auto p-2" align="start">
           {options.length === 0 ? (
-            <p className="p-2 text-sm text-muted-foreground">No tenant choices are available.</p>
+            <p className="p-2 text-sm text-muted-foreground">No workspace choices are available.</p>
           ) : options.map(option => {
             const checked = selected.includes(option.value);
             return (

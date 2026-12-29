@@ -31,7 +31,7 @@ export function useBiographyHelperSettings(memberTenantId) {
     queryFn: async ({ signal }) => {
       const response = await fetch('/api/auth/me', { credentials: 'include', signal });
       const data = await response.json().catch(() => null);
-      if (!response.ok || !data?.tenant_id) throw new Error('Unable to determine your tenant. Reload and try again.');
+      if (!response.ok || !data?.tenant_id) throw new Error('Unable to determine your workspace. Reload and try again.');
       return data;
     },
     retry: false, staleTime: 0, gcTime: 0,
@@ -47,5 +47,5 @@ export function useBiographyHelperSettings(memberTenantId) {
   return { ...query, tenantId, data: mismatch ? undefined : query.data,
     isLoading: query.isLoading || (!tenantId && session.isLoading),
     refetch: !tenantId ? session.refetch : query.refetch,
-    error: mismatch ? new Error('Your tenant session changed. Reload to load biography helper text.') : query.error || (!tenantId ? session.error : null) };
+    error: mismatch ? new Error('Your workspace session changed. Reload to load biography helper text.') : query.error || (!tenantId ? session.error : null) };
 }

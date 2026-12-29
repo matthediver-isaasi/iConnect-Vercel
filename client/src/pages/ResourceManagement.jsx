@@ -999,7 +999,7 @@ export default function ResourceManagementPage() {
         (form) => buildTenantFormResourceUrl(form.slug) === editingResource.target_url
       );
       if (!selectedForm) {
-        toast.error('Please choose an active tenant form');
+        toast.error('Please choose an active workspace form');
         return;
       }
     }
@@ -2249,7 +2249,7 @@ export default function ResourceManagementPage() {
                   </div>
                 ) : editingResource.resource_type === TENANT_FORM_RESOURCE_TYPE ? (
                   <div className="space-y-2">
-                    <Label htmlFor="tenant-form">Tenant form *</Label>
+                    <Label htmlFor="tenant-form">Workspace form *</Label>
                     <Select
                       value={tenantForms.find((form) => buildTenantFormResourceUrl(form.slug) === editingResource.target_url)?.id || undefined}
                       onValueChange={(formId) => {

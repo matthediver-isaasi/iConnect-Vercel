@@ -137,7 +137,7 @@ function MultiSelectPicker({ label, items = [], selectedIds = [], onChange, plac
         </div>
       ) : (
         <p className="text-xs text-slate-400">
-          {items.length === 0 ? 'None available in this tenant.' : 'No matching items.'}
+          {items.length === 0 ? 'None available in this workspace.' : 'No matching items.'}
         </p>
       )}
     </div>

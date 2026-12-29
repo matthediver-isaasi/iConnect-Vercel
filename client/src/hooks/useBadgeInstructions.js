@@ -15,7 +15,7 @@ export function useBadgeTenant(memberTenantId) {
 }
 
 export async function badgeInstructionsRequest(tenantId, method = "GET", body, signal) {
-  if (!tenantId) throw new Error("Select an active tenant and try again.");
+  if (!tenantId) throw new Error("Select an active workspace and try again.");
   const response = await fetch(BADGE_INSTRUCTIONS_ENDPOINT, {
     method, credentials: "include", signal,
     headers: { "X-Tenant-Id": String(tenantId), ...(body ? { "Content-Type": "application/json" } : {}) },

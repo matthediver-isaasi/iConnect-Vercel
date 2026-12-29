@@ -10,9 +10,9 @@ export default function EngagementSettings({ settings, save, saving, error, relo
   const stale = values.filter(v => !settings.options.some(o => o.value === v));
   return <Card><CardContent className="pt-6 space-y-4">
     <h2 className="font-semibold">Organisation types</h2>
-    <p>These settings are shared by everyone viewing this tenant’s report. Changes apply only after saving.</p>
+    <p>These settings are shared by everyone viewing this workspace’s report. Changes apply only after saving.</p>
     <p>Before the first save, all organisations are included. Saving no selected types produces an empty report. Selecting all includes only organisations with a matching type.</p>
-    {!settings.canManage && <p>Only tenant administrators can change these settings.</p>}
+    {!settings.canManage && <p>Only workspace administrators can change these settings.</p>}
     {settings.warning && <p role="alert">{settings.warning}</p>}
     <fieldset disabled={!editable || saving} className="space-y-3">
       <legend className="sr-only">{settings.field?.label || 'Organisation types'}</legend>

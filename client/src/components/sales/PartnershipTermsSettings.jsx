@@ -29,7 +29,7 @@ function TermsForm({ query, settings, canManage }) {
     event.preventDefault();
     if (editable && query.ready && !query.isFetching && dirty) save.mutate();
   }}>
-    <p className="text-sm text-muted-foreground">Maintain the standard partnership terms for this tenant. Agreement authors insert the saved template as an editable snapshot. Existing quotes and agreements are never changed by a template update.</p>
+    <p className="text-sm text-muted-foreground">Maintain the standard partnership terms for this workspace. Agreement authors insert the saved template as an editable snapshot. Existing quotes and agreements are never changed by a template update.</p>
     {!available && <p role="alert" className="text-sm text-destructive">The partnership terms setting is unavailable. Reload after the Sales settings migration is applied.</p>}
     <AgreementLegalEditor templateMode value={value} disabled={!editable} onChange={html => {
       save.reset();

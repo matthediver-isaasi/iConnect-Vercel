@@ -42,7 +42,7 @@ export default function PolicyEditor({ config, pending, onSave, onDirty }) {
       const knownRoles = new Set(config.roles.map(role => role.id));
       for (const [key, , , multiple] of roleFields) {
         const values = multiple ? policy[key] : policy[key] ? [policy[key]] : [];
-        if (values.some(value => !knownRoles.has(value))) throw new Error("Remove unavailable role mappings and select existing tenant roles.");
+        if (values.some(value => !knownRoles.has(value))) throw new Error("Remove unavailable role mappings and select existing workspace roles.");
       }
       const outcome = await onSave(policy);
       if (outcome) { setDirty(false); onDirty(false); }
@@ -51,10 +51,10 @@ export default function PolicyEditor({ config, pending, onSave, onDirty }) {
   return <Panel step="01 / Configure" title="Retention policy" description={`Policy revision ${config.revision}. Saving pauses automation and requires fresh impact approval.`}>
     <form className="ml-panel-body space-y-6" onSubmit={save}>
       {!canEdit && <Notice title="Read-only policy">You can inspect the policy but do not have configuration permission.</Notice>}
-      {config.revision === 0 && <Notice title="Draft not yet saved">Save this tenant’s initial policy before generating an impact preview. Saving does not enable automation.</Notice>}
+      {config.revision === 0 && <Notice title="Draft not yet saved">Save this workspace’s initial policy before generating an impact preview. Saving does not enable automation.</Notice>}
       <fieldset disabled={disabled} className="space-y-5">
         <legend className="mb-3 font-semibold">Dates & retention</legend>
-        <label className="ml-field"><span>Tenant timezone</span><Input value={draft.timezone ?? ""} onChange={event => change("timezone", event.target.value)} required placeholder="IANA timezone, e.g. Europe/London" />
+        <label className="ml-field"><span>Workspace timezone</span><Input value={draft.timezone ?? ""} onChange={event => change("timezone", event.target.value)} required placeholder="IANA timezone, e.g. Europe/London" />
           <small>Calendar anniversaries use this timezone. Original occurrence dates, not import or edit dates, determine activity.</small></label>
         <div className="ml-fields">{periods.map(([key, label, help]) => <label key={key} className="ml-field"><span>{label}</span>
           <Input type="number" min="0" max="100" step="1" required value={draft[key] ?? ""} onChange={event => change(key, event.target.value === "" ? "" : Number(event.target.value))} />
@@ -70,7 +70,7 @@ export default function PolicyEditor({ config, pending, onSave, onDirty }) {
       <fieldset disabled={disabled} className="space-y-4 border-t pt-5">
         <legend className="font-semibold">Existing role mappings</legend>
         <p className="ml-muted text-xs">Lifecycle state is separate from entitlement, billing and team-administrator access. No roles are created. Missing or invalid destinations block transitions.</p>
-        {!config.roles.length && <Notice tone="warning" title="No roles available">Role transitions cannot be configured until existing tenant roles are available.</Notice>}
+        {!config.roles.length && <Notice tone="warning" title="No roles available">Role transitions cannot be configured until existing workspace roles are available.</Notice>}
         <div className="ml-fields">{roleFields.map(([key, label, help, multiple]) => {
           const selected = multiple ? draft[key] || [] : draft[key] ? [draft[key]] : [];
           const missing = selected.filter(id => !config.roles.some(role => role.id === id));

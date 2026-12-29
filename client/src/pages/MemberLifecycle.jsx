@@ -40,7 +40,7 @@ export default function MemberLifecycle() {
     {feedback && <Notice tone={feedback.tone}>{feedback.message}</Notice>}
     {config.loading && <Loading label="Verifying policy and permissions…" />}
     {config.error && <ErrorRetry message={config.error} onRetry={lifecycle.reload} disabled={!!pending || config.loading} />}
-    {data?.permissions.view !== true && data && <Notice tone="warning" title="Access restricted">Your current permissions do not allow member lifecycle review. Ask a tenant administrator for the appropriate access.</Notice>}
+    {data?.permissions.view !== true && data && <Notice tone="warning" title="Access restricted">Your current permissions do not allow member lifecycle review. Ask a workspace administrator for the appropriate access.</Notice>}
     {data?.permissions.view === true && <>
       {(!data.executionReady || data.readinessIssues.length > 0) && <Notice tone="warning" title={data.executionReady ? "Readiness issues reported" : "Execution blocked — not ready"}>
         <p className="mb-2">{data.executionReady ? "Review the server-reported issues before taking action." : "Rules cannot be approved while execution is unavailable. A preview is not permission to process live records."}</p>

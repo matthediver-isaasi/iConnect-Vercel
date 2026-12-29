@@ -753,7 +753,7 @@ export default function PostJobPage() {
               <>
                 <Loader2 className="w-10 h-10 text-blue-600 animate-spin mb-4" />
                 <p className="text-slate-700 text-sm font-medium">Loading job posting settings...</p>
-                <p className="text-slate-500 text-sm mt-2">Please wait while we load this tenant's job options.</p>
+                <p className="text-slate-500 text-sm mt-2">Please wait while we load this workspace's job options.</p>
               </>
             ) : (
               <>

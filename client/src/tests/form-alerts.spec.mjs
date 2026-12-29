@@ -210,7 +210,7 @@ test("dashboard bootstrap resolves normally and tenant removal clears private dr
     setActiveTenantId(null);
   });
   await expect(page.getByTestId("input-submission-alert-recipients")).toHaveCount(0);
-  await expect(page.getByTestId("form-submission-alerts")).toContainText("active tenant changed");
+  await expect(page.getByTestId("form-submission-alerts")).toContainText("active workspace changed");
   await openAlerts(page);
   await expect(page.getByTestId("input-submission-alert-recipients")).toHaveValue("");
   expect(state.writes).toEqual([]);

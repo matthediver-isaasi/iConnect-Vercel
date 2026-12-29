@@ -143,7 +143,7 @@ export default function MemberMembershipStart({ memberId, tenantId }) {
   if (!memberId) return null;
   if (!tenantId) return <Card data-testid="member-membership-start">
     <CardHeader><CardTitle className="text-base">Start / Renew membership</CardTitle></CardHeader>
-    <CardContent role="status">Membership creation is unavailable until the member’s tenant has loaded. If this persists, reload the member page.</CardContent>
+    <CardContent role="status">Membership creation is unavailable until the member’s workspace has loaded. If this persists, reload the member page.</CardContent>
   </Card>;
   return <StartPanel key={`${tenantId}:${memberId}`} memberId={memberId} tenantId={tenantId} />;
 }

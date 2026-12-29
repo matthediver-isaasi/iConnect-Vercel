@@ -74,7 +74,7 @@ export default function AutomaticMembershipEventPicker({
   };
 
   const emptyLabel = sortedEvents.length === 0
-    ? (totalAvailableCount === 0 ? 'No tenant events found' : 'All events selected')
+    ? (totalAvailableCount === 0 ? 'No workspace events found' : 'All events selected')
     : 'No matching events';
 
   return (

@@ -634,7 +634,7 @@ export default function AssessmentBlockEditor({ block, onChange }) {
                     Allow protected file uploads
                   </p>
                   <p className="text-[11px] text-slate-500">
-                    Stored in private tenant storage; accessible only to the learner and authorised markers
+                    Stored in private workspace storage; accessible only to the learner and authorised markers
                   </p>
                 </div>
                 <Switch

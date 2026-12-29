@@ -256,7 +256,7 @@ export default function SubmissionReplies({
           <DialogHeader>
             <DialogTitle>Send reply</DialogTitle>
             <DialogDescription>
-              This email is sent from your organisation, with your tenant footer
+              This email is sent from your organisation, with your workspace footer
               and branding applied.
             </DialogDescription>
           </DialogHeader>

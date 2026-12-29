@@ -95,7 +95,7 @@ test("settings use verified member tenant on direct links, but reject unverified
     const f = await fixture({ activeTenant, layout: { memberInfo: { tenant_id: "tenant-a" }, sessionValidated } });
     try {
       const panel = f.container.querySelector('[data-testid="badge-instructions-settings"]');
-      assert.equal(panel.textContent.includes("Select an active tenant"), !expected);
+      assert.equal(panel.textContent.includes("Select an active workspace"), !expected);
       if (expected) {
         assert.ok(f.requests.length > 0);
         assert.ok(f.button("Save instructions"));

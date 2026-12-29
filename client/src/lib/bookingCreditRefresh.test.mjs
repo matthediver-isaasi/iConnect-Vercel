@@ -238,7 +238,7 @@ test('responses require the pinned tenant and an explicit valid monotonic cursor
     runCreditRefreshSession(makeSession(), {
       request: async () => ({ tenantId: 'tenant-b', nextCursor: null }),
     }),
-    /tenant context changed/,
+    /workspace context changed/,
   );
   await assert.rejects(
     runCreditRefreshSession(makeSession(), {

@@ -94,7 +94,7 @@ export default function MemberReviewDialog({ memberId, resource, permissions, ex
     if (!chosen || permissions[chosen.permission] !== true || disabled) return;
     if (!reason.trim()) { setError("A documented reason is required for every decision."); return; }
     if (action === "extend" && (!today || !reviewAfter || reviewAfter <= today)) {
-      setError("Choose a future review date in the tenant timezone."); return;
+      setError("Choose a future review date in the workspace timezone."); return;
     }
     if ((destructive || action === "archive") && blocked) {
       setError("Resolve the server-reported blockers before continuing."); return;

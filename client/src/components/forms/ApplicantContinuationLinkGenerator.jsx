@@ -52,7 +52,7 @@ export default function ApplicantContinuationLinkGenerator({ form }) {
         organizationId,
       });
       if (!result.resume_url) {
-        throw new Error("The server did not provide a tenant-scoped applicant URL");
+        throw new Error("The server did not provide a workspace-scoped applicant URL");
       }
       const generatedUrl = new URL(result.resume_url);
       const oldUrlText = existingDraftUrl.trim();
@@ -62,7 +62,7 @@ export default function ApplicantContinuationLinkGenerator({ form }) {
         const oldResumeToken = oldUrl.searchParams.get("draft")
           || oldUrl.searchParams.get("resume_token");
         if (oldUrl.origin !== generatedUrl.origin || oldSlug !== form.slug || !oldResumeToken) {
-          throw new Error("The Save & Continue link must be for this form on the same tenant website");
+          throw new Error("The Save & Continue link must be for this form on the same workspace website");
         }
         // A resume token restores answers only. The independently verified
         // applicant token in the generated URL remains the mutation authority.

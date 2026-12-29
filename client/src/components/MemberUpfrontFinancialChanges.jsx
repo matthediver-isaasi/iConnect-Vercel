@@ -89,7 +89,7 @@ function FinancialSummary({ authority, creditEnabled = false, selectedTreatment 
     <dl className="grid grid-cols-1 sm:grid-cols-3 gap-3">
       {[["netMinor", "Net adjustment"], ["vatMinor", "VAT adjustment"], ["grossMinor", "Gross adjustment"]].map(([key, label]) => <div key={key}><dt className="text-muted-foreground">{label}</dt><dd className="font-medium">{money(calculation?.delta?.[key], calculation?.currency)}</dd></div>)}
     </dl>
-    <p className="font-medium">Financial treatment: {choice === "credit" && !creditEligible ? "iConnect member credit policy — not yet executable" : treatments[choice] || (policy === "approval" ? "Tenant approval policy — explicit refund or eligible iConnect credit choice required" : "Unavailable — resolve financial policy or liability evidence")}</p>
+    <p className="font-medium">Financial treatment: {choice === "credit" && !creditEligible ? "iConnect member credit policy — not yet executable" : treatments[choice] || (policy === "approval" ? "Workspace approval policy — explicit refund or eligible iConnect credit choice required" : "Unavailable — resolve financial policy or liability evidence")}</p>
     {choice === "collect" && <p>An invoice requests the additional payment. Application is not confirmed until payment evidence is verified and a separate application record is returned.</p>}
     {choice === "none" && <p>No collection, cash refund or member credit is requested. A separate application record is still required.</p>}
     {(choice === "refund" || (policy === "approval" && !choice)) && <p>{policy === "approval" && !choice ? "If refund is selected: the" : "The"} manual refund must be recorded and bank-reconciled before membership application. This does not send cash automatically.</p>}
@@ -346,7 +346,7 @@ function FinancialExecution({ record, memberId, tenantId, available, replacement
     <div className="flex flex-wrap justify-between gap-2"><h5 className="font-medium break-all">Financial authority {record.id}</h5><Badge variant="outline">{application ? "Application confirmed" : "Application not confirmed"}</Badge></div>
     <FinancialSummary authority={record.authority} creditEnabled={creditEnabled} selectedTreatment={choice} executionLocked={!!execution} />
     <p className="whitespace-pre-wrap break-words">Recorded change reason: {record.authority?.request?.reason || "Not supplied"}</p>
-    {!safe && <p role="alert">Financial execution blocked: unsupported source, member/tenant binding, retained-term, cash funding or liability evidence. No alternative financial route is inferred.</p>}
+    {!safe && <p role="alert">Financial execution blocked: unsupported source, member/workspace binding, retained-term, cash funding or liability evidence. No alternative financial route is inferred.</p>}
     <p>Execution: {execution?.id || "Not confirmed"} · Settlement: {settlement?.state || "Not started / not confirmed"}</p>
     {execution && <p className="font-medium">Locked execution treatment: {treatments[execution.settlement_choice] || "Missing or unsupported — recover execution evidence"}. This saved execution choice cannot be changed.</p>}
     {executionConflict && <p role="alert">Execution treatment evidence is missing or conflicts with recorded settlement. No alternative choice or new execution is permitted; recover the existing authority.</p>}

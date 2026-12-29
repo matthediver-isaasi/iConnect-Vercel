@@ -1665,7 +1665,7 @@ export default function WorkflowManagementPage() {
                         </SelectContent>
                       </Select>
                       <p className="text-xs text-muted-foreground">
-                        Leave this as all events to run for any tenant event with attendance tracking.
+                        Leave this as all events to run for any workspace event with attendance tracking.
                       </p>
                     </div>
 

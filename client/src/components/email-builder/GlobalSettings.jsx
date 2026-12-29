@@ -72,7 +72,7 @@ export default function GlobalSettings({ settings, onChange, footerHtml, footerL
           <div>
             <Label className="text-xs">Use default email footer</Label>
             <p className="text-xs text-muted-foreground mt-0.5">
-              Appends your tenant's email footer when sent
+              Appends your workspace's email footer when sent
             </p>
           </div>
           <Switch
@@ -91,7 +91,7 @@ export default function GlobalSettings({ settings, onChange, footerHtml, footerL
                 dangerouslySetInnerHTML={{ __html: footerHtml }}
               />
             ) : (
-              <p className="text-xs text-muted-foreground italic">No email footer configured for this tenant.</p>
+              <p className="text-xs text-muted-foreground italic">No email footer configured for this workspace.</p>
             )}
           </div>
         )}

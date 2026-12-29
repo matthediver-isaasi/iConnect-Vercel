@@ -1794,11 +1794,11 @@ export default function IEditPageManagementPage() {
                     <Label htmlFor="doc-seed">Match the style of</Label>
                     <Select value={docSeedPageId} onValueChange={setDocSeedPageId}>
                       <SelectTrigger id="doc-seed" data-testid="select-doc-seed">
-                        <SelectValue placeholder="Neutral (use tenant brand colours)" />
+                        <SelectValue placeholder="Neutral (use workspace brand colours)" />
                       </SelectTrigger>
                       <SelectContent>
                         <SelectItem value="neutral" data-testid="option-doc-seed-neutral">
-                          Neutral (use tenant brand colours)
+                          Neutral (use workspace brand colours)
                         </SelectItem>
                         {canvasSeedPages.map((p) => (
                           <SelectItem key={p.id} value={p.id} data-testid={`option-doc-seed-${p.id}`}>

@@ -109,7 +109,7 @@ function ChromeCard({
   overridden,
   onToggle,
   testId,
-  inheritedMessage = "Inheriting the tenant branding for this section.",
+  inheritedMessage = "Inheriting the workspace branding for this section.",
   children,
 }) {
   return (
@@ -507,7 +507,7 @@ export default function MicrositeChromeEditor({ microsite }) {
     <div className="space-y-4 pt-4">
       <p className="text-sm text-muted-foreground">
         Style this microsite's header, footer and branding. Turn on "Override" for any section you
-        want to customize — everything left off keeps using the tenant branding automatically.
+        want to customize — everything left off keeps using the workspace branding automatically.
       </p>
 
       {/* 1. Colors */}
@@ -575,7 +575,7 @@ export default function MicrositeChromeEditor({ microsite }) {
               step="1"
               value={header.logoHeight}
               onChange={(e) => setHeader({ logoHeight: e.target.value })}
-              placeholder="Inherit tenant setting"
+              placeholder="Inherit workspace setting"
               data-testid="input-ms-header-logo-height"
             />
             <p className="text-xs text-muted-foreground">Maximum height for the overlapping desktop header logo.</p>
@@ -589,10 +589,10 @@ export default function MicrositeChromeEditor({ microsite }) {
               step="1"
               value={header.logoWidth}
               onChange={(e) => setHeader({ logoWidth: e.target.value })}
-              placeholder="Inherit tenant setting"
+              placeholder="Inherit workspace setting"
               data-testid="input-ms-header-logo-width"
             />
-            <p className="text-xs text-muted-foreground">Maximum width. Leave blank to inherit the tenant setting.</p>
+            <p className="text-xs text-muted-foreground">Maximum width. Leave blank to inherit the workspace setting.</p>
           </div>
         </div>
         <div className="border-t pt-4 space-y-4">
@@ -619,10 +619,10 @@ export default function MicrositeChromeEditor({ microsite }) {
                 max={normalizePositiveLogoDimension(header.logoHeight) || normalizePositiveLogoDimension(thc.logoHeight) || undefined}
                 value={header.logoScrolledHeight}
                 onChange={(e) => setHeader({ logoScrolledHeight: e.target.value })}
-                placeholder="Inherit tenant setting"
+                placeholder="Inherit workspace setting"
                 data-testid="input-ms-header-logo-scrolled-height"
               />
-              <p className="text-xs text-muted-foreground">Must be no larger than the full logo height. Leave blank to inherit the tenant setting.</p>
+              <p className="text-xs text-muted-foreground">Must be no larger than the full logo height. Leave blank to inherit the workspace setting.</p>
             </div>
           )}
         </div>
@@ -849,7 +849,7 @@ export default function MicrositeChromeEditor({ microsite }) {
           <Input
             type="text"
             maxLength={120}
-            placeholder="Inherits tenant tagline"
+            placeholder="Inherits workspace tagline"
             value={branding.tagline}
             onChange={(e) => setBranding({ tagline: e.target.value })}
             className=""
@@ -861,7 +861,7 @@ export default function MicrositeChromeEditor({ microsite }) {
           <Textarea
             rows={3}
             maxLength={300}
-            placeholder="Inherits tenant description"
+            placeholder="Inherits workspace description"
             value={branding.description}
             onChange={(e) => setBranding({ description: e.target.value })}
             className=""
@@ -925,7 +925,7 @@ export default function MicrositeChromeEditor({ microsite }) {
                 ) : (
                   <div className="space-y-2">
                     <p className="text-sm text-muted-foreground" data-testid="text-no-microsite-canvas-footers">
-                      No reusable Canvas footers are available for this tenant yet.
+                      No reusable Canvas footers are available for this workspace yet.
                     </p>
                     <Link to="/CanvasFooterManagement">
                       <Button type="button" variant="outline" data-testid="button-manage-microsite-canvas-footers">
@@ -966,7 +966,7 @@ export default function MicrositeChromeEditor({ microsite }) {
           description="Columns, colors, address, contact details and legal text of the footer on microsite pages."
           overridden={false}
           onToggle={(on) => toggleWithSeed("footer", on, seedFooter)}
-          inheritedMessage="Inheriting the tenant's configured footer for this microsite."
+          inheritedMessage="Inheriting the workspace's configured footer for this microsite."
           testId="switch-override-footer"
         />
       ))}

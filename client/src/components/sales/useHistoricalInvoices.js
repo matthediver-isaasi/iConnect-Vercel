@@ -35,7 +35,7 @@ export function useHistoricalInvoices(quoteId, canManage, disabled, savedRevisio
           method: "POST", headers,
           body: JSON.stringify({ versionId: current.data.versionId, groupId, invoiceNumber: number, expectedGroup: stage.groupSnapshot }),
         });
-        if (!current.sessionCurrent()) throw new Error("Your tenant or session changed. Reload this proposal.");
+        if (!current.sessionCurrent()) throw new Error("Your workspace or session changed. Reload this proposal.");
         return result;
       } finally { inFlight.current = false; }
     },

@@ -370,7 +370,7 @@ test("explicit dashboard tenant remains authoritative instead of silently switch
 test("missing tenant shows an explanation, not a silently absent start panel", async () => {
   await mounted({}, (container, calls) => {
     const panel = container.querySelector('[data-testid="member-membership-start"]');
-    assert.match(panel.textContent, /unavailable until the member’s tenant has loaded/);
+    assert.match(panel.textContent, /unavailable until the member’s workspace has loaded/);
     assert.equal(panel.querySelector('button'), null);
     assert.equal(calls.length, 0);
   });

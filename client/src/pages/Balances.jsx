@@ -343,7 +343,7 @@ export default function BalancesPage({ hasBanner }) {
                           ) : (
                             <div className="space-y-1.5 max-h-48 overflow-y-auto">
                               {trainingFundRoleOptions.length === 0 ? (
-                                <p className="text-xs text-slate-500">No eligible roles available. Ask your tenant admin to configure eligible roles in Team Settings.</p>
+                                <p className="text-xs text-slate-500">No eligible roles available. Ask your workspace administrator to configure eligible roles in Team Settings.</p>
                               ) : trainingFundRoleOptions.map((role) => (
                                 <label
                                   key={role.id}
@@ -431,7 +431,7 @@ export default function BalancesPage({ hasBanner }) {
                           ) : (
                             <div className="space-y-1.5 max-h-48 overflow-y-auto">
                               {voucherRoleOptions.length === 0 ? (
-                                <p className="text-xs text-slate-500">No eligible roles available. Ask your tenant admin to configure eligible roles in Team Settings.</p>
+                                <p className="text-xs text-slate-500">No eligible roles available. Ask your workspace administrator to configure eligible roles in Team Settings.</p>
                               ) : voucherRoleOptions.map((role) => (
                                 <label
                                   key={role.id}

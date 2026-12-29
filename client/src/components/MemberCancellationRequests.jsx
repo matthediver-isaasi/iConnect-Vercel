@@ -21,14 +21,14 @@ function AuthoritySummary({ authority }) {
   const surplusHandling = policy?.surplusHandling;
   const amount = value => Number.isSafeInteger(value) ? requestMoney(value, calculation?.currency) : "Awaiting reconciliation";
   return <div className="space-y-2 text-sm">
-    <p>Effective date: {requestDate(authority.effectiveDate)} · Timing: {readable(authority.timing)} (tenant policy; no override).</p>
+    <p>Effective date: {requestDate(authority.effectiveDate)} · Timing: {readable(authority.timing)} (workspace policy; no override).</p>
     <p>Financial review: {readable(authority.financialReviewReason)}</p>
     <dl className="grid grid-cols-1 sm:grid-cols-2 gap-3">
       <div><dt className="text-muted-foreground">Service-used balance due</dt><dd>{amount(calculation?.paymentDueMinor)}</dd></div>
       <div><dt className="text-muted-foreground">Calculated unused value — not a return entitlement</dt><dd>{amount(calculation?.surplusMinor)}</dd></div>
     </dl>
     {surplusPolicy === "none" ? <p>Frozen cancellation policy: unused value is retained. The calculated unused value is not owed back as a refund or member credit under this policy.</p>
-      : surplusPolicy === "tenant_surplus_policy" ? <p>Frozen cancellation policy: tenant surplus policy. {{
+      : surplusPolicy === "tenant_surplus_policy" ? <p>Frozen cancellation policy: workspace surplus policy. {{
         credit: "Eligible unused value is considered for member credit, subject to separate financial review and execution. No member credit has been issued by this preview.",
         refund: "Eligible unused value is considered for refund, subject to separate financial review and reconciliation. No refund is promised or processed by this preview.",
         approval: "Unused-value treatment requires separate approval. Neither member credit nor a refund has been approved by this preview.",
@@ -43,7 +43,7 @@ export default function MemberCancellationRequests({ memberId, tenantId, actions
   if (!memberId) return null;
   if (scope.status !== "ready" || scope.tenantId !== tenantId) return <section aria-label="Administrator cancellation requests" className="rounded-md border p-4 space-y-2">
     <h3 className="font-medium">Administrator cancellation requests</h3>
-    <p role={scope.status === "loading" ? "status" : "alert"} className="text-sm text-muted-foreground">{scope.status === "loading" ? "Verifying finance administrator access…" : "Finance administrator access for this tenant could not be verified. Reload or sign in again."}</p>
+    <p role={scope.status === "loading" ? "status" : "alert"} className="text-sm text-muted-foreground">{scope.status === "loading" ? "Verifying finance administrator access…" : "Finance administrator access for this workspace could not be verified. Reload or sign in again."}</p>
   </section>;
   return <CancellationSession key={JSON.stringify([memberId, tenantId, scope.scopeKey])} memberId={memberId} tenantId={tenantId} scope={scope} actionsEnabled={actionsEnabled} onChange={onChange} />;
 }

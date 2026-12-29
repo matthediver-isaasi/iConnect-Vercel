@@ -79,7 +79,7 @@ export default function ButtonStyleManagementPage() {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['buttonStyles'] });
       setTenantFormStyleDraft(null);
-      toast.success('Tenant form button style saved');
+      toast.success('Workspace form button style saved');
     },
     onError: (error) => {
       toast.error('Failed to save button style: ' + error.message);
@@ -105,7 +105,7 @@ export default function ButtonStyleManagementPage() {
   const openTenantFormStyleEditor = (style = null) => {
     setTenantFormStyleDraft({
       id: style?.id || null,
-      name: style?.name || 'Tenant form resource',
+      name: style?.name || 'Workspace form resource',
       description: style?.description || '',
       button_type: style?.button_type || 'rectangular_agcas',
       button_text: style?.button_text || 'Open Form',
@@ -146,7 +146,7 @@ export default function ButtonStyleManagementPage() {
       case 'download': return 'Download Resources';
       case 'video': return 'Video Resources';
       case 'external_link': return 'External Link Resources';
-      case 'tenant_form': return 'Tenant Form Resources';
+      case 'tenant_form': return 'Workspace Form Resources';
       default: return 'Resources';
     }
   };
@@ -280,7 +280,7 @@ export default function ButtonStyleManagementPage() {
             className="gap-2"
           >
             <ClipboardList className="w-4 h-4" />
-            Configure Tenant Form Style
+            Configure Workspace Form Style
           </Button>
         </div>
 
@@ -313,7 +313,7 @@ export default function ButtonStyleManagementPage() {
               </Button>
               <Button onClick={() => openTenantFormStyleEditor()} variant="outline" className="ml-2 gap-2">
                 <ClipboardList className="w-4 h-4" />
-                Create Tenant Form Style
+                Create Workspace Form Style
               </Button>
             </CardContent>
           </Card>
@@ -348,9 +348,9 @@ export default function ButtonStyleManagementPage() {
             )}
 
             {renderStyleSection(
-              'Tenant Form Resources',
+              'Workspace Form Resources',
               tenantFormStyles,
-              'No button style defined for Tenant Form resources yet',
+              'No button style defined for Workspace Form resources yet',
               {
                 onAdd: () => openTenantFormStyleEditor(),
                 onEdit: openTenantFormStyleEditor,
@@ -363,7 +363,7 @@ export default function ButtonStyleManagementPage() {
       <Dialog open={!!tenantFormStyleDraft} onOpenChange={(open) => !open && setTenantFormStyleDraft(null)}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>Tenant form resource button style</DialogTitle>
+            <DialogTitle>Workspace form resource button style</DialogTitle>
           </DialogHeader>
           {tenantFormStyleDraft && (
             <div className="space-y-4 py-2">

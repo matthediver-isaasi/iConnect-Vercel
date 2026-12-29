@@ -370,7 +370,7 @@ export default function RoleAccessConfigManagement() {
 
   const handleSave = () => {
     if (branding?.id !== BNMS_TENANT_ID && isNmcRoleAccessItem(editingItem)) {
-      toast.error('This report permission is not available for this tenant');
+      toast.error('This report permission is not available for this workspace');
       return;
     }
     if (!editingItem.item_key || !editingItem.label) {

@@ -26,7 +26,7 @@ export default function FormSubmissionAlerts({ formId, tenantId, canManage }) {
             <p className="mt-1 text-sm text-slate-500">Alerts are disabled for new forms and copies. Save the form before configuring recipients.</p>
           </div>
         ) : tenantId.status === "loading" ? (
-          <p className="text-sm text-slate-500">Waiting for the active tenant. Alert settings are unavailable until your tenant is resolved.</p>
+          <p className="text-sm text-slate-500">Waiting for the active workspace. Alert settings are unavailable until your workspace is resolved.</p>
         ) : tenantId.status !== "ready" ? (
           <div role="alert" className="space-y-3">
             <p className="text-sm text-red-600">{tenantId.error}</p>

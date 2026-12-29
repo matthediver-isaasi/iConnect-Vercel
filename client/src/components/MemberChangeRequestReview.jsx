@@ -10,7 +10,7 @@ import { MemberChangeRequestRecord } from "./MemberChangeRequestSummary";
 
 export default function MemberChangeRequestReview({ memberId, tenantId, actionsEnabled = true, onSelectApprovedAuthority }) {
   const scope = useFormAlertTenant("commerce.monthly-finance-report");
-  if (scope.status !== "ready" || scope.tenantId !== tenantId) return <section className="space-y-2 rounded-md border p-4" aria-label="Member request review"><h3 className="font-medium">Member-submitted requests</h3><p role={scope.status === "loading" ? "status" : "alert"} className="text-sm text-muted-foreground">{scope.status === "loading" ? "Verifying finance administrator access…" : "Your tenant or finance access could not be verified. Reload or sign in again before reviewing requests."}</p></section>;
+  if (scope.status !== "ready" || scope.tenantId !== tenantId) return <section className="space-y-2 rounded-md border p-4" aria-label="Member request review"><h3 className="font-medium">Member-submitted requests</h3><p role={scope.status === "loading" ? "status" : "alert"} className="text-sm text-muted-foreground">{scope.status === "loading" ? "Verifying finance administrator access…" : "Your workspace or finance access could not be verified. Reload or sign in again before reviewing requests."}</p></section>;
   return <MemberChangeReviewSession key={`${memberId}:${tenantId}:${scope.scopeKey}`} memberId={memberId} tenantId={tenantId} scope={scope} actionsEnabled={actionsEnabled} onSelectApprovedAuthority={onSelectApprovedAuthority} />;
 }
 

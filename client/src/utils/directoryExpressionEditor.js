@@ -6,7 +6,7 @@ export const emptyDirectoryExpression = () => ({
 });
 
 export async function loadDirectoryRuleFields(preferenceFieldEntity, tenantId, entityType) {
-  if (!tenantId) throw new Error("Tenant identity is required to discover inclusion fields");
+  if (!tenantId) throw new Error("Workspace identity is required to discover inclusion fields");
   const fields = [];
   let offset = 0;
   while (true) {

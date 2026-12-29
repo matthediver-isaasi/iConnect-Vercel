@@ -5734,7 +5734,7 @@ function ResourceFilterFields({ c, set, idPrefix }) {
           { value: 'download', label: 'Download' },
           { value: 'video', label: 'Video' },
           { value: 'external_link', label: 'External link' },
-          { value: 'tenant_form', label: 'Tenant form' },
+          { value: 'tenant_form', label: 'Workspace form' },
         ]}
         testId={`select-${idPrefix}-type`}
       />
@@ -6615,7 +6615,7 @@ function FormFontField({ value, onChange, testId }) {
     return Array.from(seen, ([v, label]) => ({ value: v, label }));
   }, [styles]);
   return (
-    <Field label="Font" hint={fonts.length === 0 ? 'No tenant fonts found; using the form default.' : null}>
+    <Field label="Font" hint={fonts.length === 0 ? 'No workspace fonts found; using the form default.' : null}>
       <Select value={value || '__default__'} onValueChange={(v) => onChange(v === '__default__' ? '' : v)}>
         <SelectTrigger className="h-8" data-testid={testId}><SelectValue /></SelectTrigger>
         <SelectContent>
@@ -8756,7 +8756,7 @@ function LoginFormInspector() {
     <div className="space-y-3 p-3">
       <div className="rounded-md bg-blue-50 border border-blue-200 p-3 text-xs text-blue-700 space-y-1">
         <p className="font-medium">Login Form block</p>
-        <p>This block renders the tenant's standard sign-in, set-password, and forgot-password forms. It is fixed in size; use the position controls to place it on your page.</p>
+        <p>This block renders the workspace's standard sign-in, set-password, and forgot-password forms. It is fixed in size; use the position controls to place it on your page.</p>
       </div>
     </div>
   );
@@ -9606,7 +9606,7 @@ function DynamicWidgetInspector({ block, update }) {
         ]}
         testId="select-canvas-dynamic-widget"
         disabled={widgets.length === 0}
-        hint="Only shared tenant widgets are available to Canvas pages."
+        hint="Only shared workspace widgets are available to Canvas pages."
       />
       <ToggleField
         label="Allow users to resize"

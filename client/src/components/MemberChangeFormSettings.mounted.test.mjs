@@ -106,7 +106,7 @@ test("unsaved forms and unverified tenant sessions never request protected setti
     assert.match(view.container.textContent, /Save this form first/);
     assert.equal(view.calls.length, 0);
     await view.render({ formId: "saved", tenantContext: context("tenant-a", "loading") });
-    assert.match(view.container.textContent, /Verifying your tenant/);
+    assert.match(view.container.textContent, /Verifying your workspace/);
     assert.equal(view.calls.length, 0);
     await view.render({ tenantContext: context("tenant-a", "error") });
     assert.match(view.container.textContent, /could not be verified/);

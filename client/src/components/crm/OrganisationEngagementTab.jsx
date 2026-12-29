@@ -228,8 +228,8 @@ function AcademicSettings({ organizationId, tenantId, viewerId, onSaved }) {
     <CardHeader className="bg-[#f5f7f6]"><CardTitle role="heading" aria-level={3} className="text-base">Academic year &amp; classifications</CardTitle></CardHeader>
     <CardContent className="space-y-5 p-5">
       {settingsQuery.isFetching ? <LoadingPanel /> : settingsQuery.isError ? <QueryError error={settingsQuery.error} retry={() => settingsQuery.refetch()} /> : <>
-        <p className="text-sm leading-6 text-slate-600">These settings are tenant-wide for the CRM Engagement tab only. The standalone Organisation Engagement Report is unchanged. The derived end is the day before the next annual start. Academic-year presets require configuration.</p>
-        {!manageable && <p className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">Only tenant administrators can change these settings.</p>}
+        <p className="text-sm leading-6 text-slate-600">These settings are workspace-wide for the CRM Engagement tab only. The standalone Organisation Engagement Report is unchanged. The derived end is the day before the next annual start. Academic-year presets require configuration.</p>
+        {!manageable && <p className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">Only workspace administrators can change these settings.</p>}
         <div className="grid gap-5 md:grid-cols-2">
           <div className="space-y-2">
             <label htmlFor="academic-start" className="text-sm font-medium text-slate-800">Academic year starts (MM-DD)</label>
@@ -327,7 +327,7 @@ export function OrganisationEngagementPanel({ organizationId, tenantId, viewerId
           <select id="engagement-period" value={period} onChange={(event) => resetFilters(() => setPeriod(event.target.value))} className="h-10 w-full rounded-md border border-slate-300 bg-white px-3 text-sm text-slate-800 focus:border-teal-700 focus:outline-none focus:ring-2 focus:ring-teal-700/15">
             {PERIODS.map(([value, label]) => <option key={value} value={value} disabled={["current", "previous"].includes(value) && !data?.settings?.academicStart}>{label}</option>)}
           </select>
-          {!data?.settings?.academicStart && <p className="text-xs text-slate-600">Academic years are unavailable until an administrator configures the tenant annual boundary.</p>}
+          {!data?.settings?.academicStart && <p className="text-xs text-slate-600">Academic years are unavailable until an administrator configures the workspace annual boundary.</p>}
         </div>
         {period === "custom" ? <div className="grid grid-cols-2 gap-2">
           <div className="space-y-1.5"><label htmlFor="engagement-start" className="text-xs font-semibold uppercase tracking-wide text-slate-600">Start (UTC)</label><input id="engagement-start" type="date" value={customDates.startDate} onChange={(event) => resetFilters(() => setCustomDates((old) => ({ ...old, startDate: event.target.value })))} className="h-10 w-full rounded-md border border-slate-300 bg-white px-2 text-sm" /></div>

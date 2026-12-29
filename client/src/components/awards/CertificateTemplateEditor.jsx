@@ -64,7 +64,7 @@ export default function CertificateTemplateEditor({ tenant, templates, latest, r
         tenant.assertCurrent();
         if (!alive.current) return;
         path = uploaded.storage_path;
-        if (uploaded.bucket !== 'private-uploads' || !path?.startsWith(`${tenant.tenantId}/awards-certificate-template/`) || path.includes('..') || /[%\\\0\r\n?#]/.test(path)) throw new Error('The upload did not confirm a private source in the current tenant. No template was saved.');
+        if (uploaded.bucket !== 'private-uploads' || !path?.startsWith(`${tenant.tenantId}/awards-certificate-template/`) || path.includes('..') || /[%\\\0\r\n?#]/.test(path)) throw new Error('The upload did not confirm a private source in the current workspace. No template was saved.');
         setSourcePath(path);
       }
       tenant.assertCurrent(); if (!alive.current) return;

@@ -150,7 +150,7 @@ export default function GroupingFieldSettingsModal({ open, onClose }) {
           <DialogTitle>Widget settings</DialogTitle>
           <DialogDescription>
             Choose the fields and colour palette available to dashboard widgets
-            for everyone in this tenant.
+            for everyone in this workspace.
           </DialogDescription>
         </DialogHeader>
 

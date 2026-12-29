@@ -128,7 +128,7 @@ test("reason is mandatory, preview is explicit, policy timing has no override, a
     assert.match(mounted.container.textContent, /£17.23/);
     assert.match(mounted.container.textContent, /£43.27/);
     assert.match(mounted.container.textContent, /does not waive service-used debt/);
-    assert.match(mounted.container.textContent, /tenant policy; no override/);
+    assert.match(mounted.container.textContent, /workspace policy; no override/);
     assert.equal(document.querySelector("select,input[type=date]"), null);
     assert.doesNotMatch(mounted.container.textContent, /DO_NOT_RENDER/);
     await text("Different reason");
@@ -464,7 +464,7 @@ test("tenant surplus policy distinguishes credit, refund and approval without gr
     )) });
     try {
       await prepare();
-      assert.match(mounted.container.textContent, /tenant surplus policy/);
+      assert.match(mounted.container.textContent, /workspace surplus policy/);
       assert.match(mounted.container.textContent, expected);
       assert.match(mounted.container.textContent, /not a return entitlement/);
       assert.equal(confirmButton().disabled, true);

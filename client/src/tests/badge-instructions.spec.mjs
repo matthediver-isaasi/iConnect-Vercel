@@ -78,7 +78,7 @@ test("upload, preview, select, replace, remove from use, cancel then permanently
   const f = await fixture(page);
   const help = page.getByRole("link", { name: "How to share your badge" });
   await expect(help).toHaveAttribute("href", "/help/sharing-your-membership-badge");
-  await page.getByRole("radio", { name: "Tenant PDF" }).check();
+  await page.getByRole("radio", { name: "Workspace PDF" }).check();
   await expect(page.getByRole("button", { name: "Save instructions", exact: true })).toBeDisabled();
   await page.getByLabel("Upload PDF", { exact: true }).setInputFiles(pdf());
   await page.locator("button").filter({ hasText: /^Upload PDF$/ }).click();
@@ -120,13 +120,13 @@ test("validation, upload/save/delete errors retain state; tenant switch has no l
   await expect(page.getByRole("alert")).toContainText("Fixture failure");
   await expect(page.getByText("Selected: member-guide.pdf", { exact: true })).toBeVisible();
   await page.locator("button").filter({ hasText: /^Upload PDF$/ }).click();
-  await page.getByRole("radio", { name: "Tenant PDF" }).check();
+  await page.getByRole("radio", { name: "Workspace PDF" }).check();
   f.control.fail = 409;
   await page.getByRole("button", { name: "Save instructions", exact: true }).click();
   await expect(page.getByRole("alert")).toContainText("changed elsewhere");
-  await expect(page.getByRole("radio", { name: "Tenant PDF" })).toBeChecked();
+  await expect(page.getByRole("radio", { name: "Workspace PDF" })).toBeChecked();
   await page.getByRole("button", { name: "Reload saved settings" }).click();
-  await page.getByRole("radio", { name: "Tenant PDF" }).check();
+  await page.getByRole("radio", { name: "Workspace PDF" }).check();
   await page.getByRole("button", { name: "Save instructions", exact: true }).click();
   await expect(page.getByText("Badge instructions saved.", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Permanently delete PDF", exact: true }).click();

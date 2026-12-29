@@ -1875,7 +1875,7 @@ function AuthenticatedMemberGroupDetail() {
       if (isTenantForm && !resourceForms.some(
         (tenantForm) => buildTenantFormResourceUrl(tenantForm.slug) === targetUrl
       )) {
-        throw new Error("Please choose an active tenant form.");
+        throw new Error("Please choose an active workspace form.");
       }
 
       let imageUrl = undefined;
@@ -1953,7 +1953,7 @@ function AuthenticatedMemberGroupDetail() {
       if (isTenantForm && !resourceForms.some(
         (tenantForm) => buildTenantFormResourceUrl(tenantForm.slug) === targetUrl
       )) {
-        throw new Error("Please choose an active tenant form.");
+        throw new Error("Please choose an active workspace form.");
       }
 
       let imageUrl = undefined;
@@ -3174,7 +3174,7 @@ function AuthenticatedMemberGroupDetail() {
               </div>
             ) : resourceForm.resource_type === TENANT_FORM_RESOURCE_TYPE ? (
               <div className="space-y-2">
-                <Label htmlFor="group-resource-form">Tenant form</Label>
+                <Label htmlFor="group-resource-form">Workspace form</Label>
                 <Select
                   value={resourceForms.find(
                     (form) => buildTenantFormResourceUrl(form.slug) === resourceForm.target_url

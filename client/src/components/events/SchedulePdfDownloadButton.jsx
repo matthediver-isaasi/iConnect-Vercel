@@ -19,7 +19,7 @@ export default function SchedulePdfDownloadButton({ event, sessions, timezone, e
       // The public client resolves the current host's tenant, never an event's
       // arbitrary tenant id. Use its canonical logo, not session/event artwork.
       const branding = tenant?.branding || (await publicClient.getTenantBranding())?.branding;
-      if (!branding) throw new Error("Tenant branding could not be loaded. Please retry.");
+      if (!branding) throw new Error("Workspace branding could not be loaded. Please retry.");
       const { downloadSchedulePdf } = await import("./schedulePdf.mjs");
       await downloadSchedulePdf({ event, sessions, timezone, eventTracks, trackColorMap, speakerMap }, branding.logoUrl || branding.headerLogoUrl);
     } catch (cause) {

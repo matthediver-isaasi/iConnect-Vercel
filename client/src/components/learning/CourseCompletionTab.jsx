@@ -438,7 +438,7 @@ export default function CourseCompletionTab({
               <Label>CPD Certificate Template *</Label>
               {templates.length === 0 ? (
                 <p className="text-xs text-amber-700 bg-amber-50 border border-amber-200 rounded-md p-3">
-                  No active CPD certificate templates were found for this tenant. Activate a
+                  No active CPD certificate templates were found for this workspace. Activate a
                   template in CPD Certificate Templates first.
                 </p>
               ) : (

@@ -70,7 +70,7 @@ export function useSalesSettings(request = salesSettingsRequest, { enabled = tru
     data: ready && !query.isError ? query.data : undefined,
     patch: patch => {
       if (!ready || getActiveTenantId() !== tenant || getViewerProtectedWorkGeneration() !== generation
-        || isViewerProtectedWorkPaused()) throw new Error("Your tenant or session changed. Reload before saving.");
+        || isViewerProtectedWorkPaused()) throw new Error("Your workspace or session changed. Reload before saving.");
       return request("/api/sales/settings", {
         method: "PATCH", headers: tenant ? { "X-Tenant-Id": tenant } : {},
         body: JSON.stringify(patch),

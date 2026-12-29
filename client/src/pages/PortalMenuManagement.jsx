@@ -546,7 +546,7 @@ export default function PortalMenuManagementPage() {
 
   const handleSave = () => {
     if (!isBnmsTenant && isNmcReportDestination(editingItem)) {
-      toast.error('This report is not available for this tenant');
+      toast.error('This report is not available for this workspace');
       return;
     }
     const title = editingItem.title?.trim();

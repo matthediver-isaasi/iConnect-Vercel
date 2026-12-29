@@ -510,7 +510,7 @@ function VideoBlockEditor({ block, onChange, defaultVideoThreshold }) {
               <Input
                 value={videoSearch}
                 onChange={(e) => setVideoSearch(e.target.value)}
-                placeholder="Search tenant video library…"
+                placeholder="Search workspace video library…"
                 className="pl-8 h-8 text-xs"
               />
             </div>

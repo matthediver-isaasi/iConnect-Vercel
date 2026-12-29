@@ -53,7 +53,7 @@ export default function CommunicationSettings({ tenant, awardId, choices, ready,
     finally { pending.current = false; if (alive.current) setBusy(false); }
   };
   return <section className="space-y-4"><h3 className="font-semibold">Category settings</h3>
-    <p className="awards-help">Use the tenant’s existing active Email Templates, or the safe built-in message. Template bodies are not edited here. Built-in winner and unsuccessful messages both describe the authorised released outcome neutrally; these category names do not determine a result.</p>
+    <p className="awards-help">Use the workspace’s existing active Email Templates, or the safe built-in message. Template bodies are not edited here. Built-in winner and unsuccessful messages both describe the authorised released outcome neutrally; these category names do not determine a result.</p>
     <p className="awards-help">Without an explicit configuration, the backend uses its enabled built-in default. Disabling a category prevents dispatch when the worker rechecks its current settings.</p>
     <p className="awards-help">Automatic creation is OFF by default and requires a separately saved ordinary configuration, reason and explicit policy confirmation. It is supported only for application receipt/deadline, judge invitation reminders, judging deadline, incomplete assessments and moderation invitations. Outcome/certificate categories remain release-controlled and manually scheduled.</p>
     {error && <p role="alert" className="text-sm text-red-700">{error}</p>}{notice && <p role="status" className="awards-help">{notice}</p>}

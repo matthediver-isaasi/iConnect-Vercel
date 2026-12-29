@@ -1994,7 +1994,7 @@ export default function MembershipTierManagement() {
                             disabled={!isEditable}
                           >
                             <SelectTrigger data-testid="select-dd-arrears-fallback-role">
-                              <SelectValue placeholder="Select a tenant role" />
+                              <SelectValue placeholder="Select a workspace role" />
                             </SelectTrigger>
                             <SelectContent>
                               {invoiceRecipientRoles.filter((role) => !role.is_tenant_admin).map((role) => (
@@ -2009,7 +2009,7 @@ export default function MembershipTierManagement() {
                             <Alert variant="destructive" data-testid="alert-dd-arrears-role-required">
                               <AlertCircle className="h-4 w-4" />
                               <AlertDescription>
-                                This legacy restriction policy has no fallback role. Choose a tenant role before saving; no role will be assigned until it is corrected.
+                                This legacy restriction policy has no fallback role. Choose a workspace role before saving; no role will be assigned until it is corrected.
                               </AlertDescription>
                             </Alert>
                           )}

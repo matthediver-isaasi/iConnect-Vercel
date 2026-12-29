@@ -3246,7 +3246,7 @@ export default function MemberGroupManagementPage() {
                   <div className="flex flex-col gap-1">
                     <Label>Enable group forum</Label>
                     <span className="text-xs text-slate-500">
-                      Creates a private discussion forum for this group. Members of the group will see it in the Forum alongside any tenant-wide categories. Disabling hides the forum without deleting existing threads or posts.
+                      Creates a private discussion forum for this group. Members of the group will see it in the Forum alongside any workspace-wide categories. Disabling hides the forum without deleting existing threads or posts.
                     </span>
                   </div>
                   <input
@@ -3299,7 +3299,7 @@ export default function MemberGroupManagementPage() {
                 <div className="flex flex-col gap-1">
                   <Label>Linked resource subcategories</Label>
                   <span className="text-xs text-slate-500">
-                    Select resource subcategories to link to this group. The group's Resources section shows tenant resources tagged with any of these. Resources created within the group are tagged with these subcategories and become visible tenant-wide on the Resources page under the matching filter.
+                    Select resource subcategories to link to this group. The group's Resources section shows workspace resources tagged with any of these. Resources created within the group are tagged with these subcategories and become visible workspace-wide on the Resources page under the matching filter.
                   </span>
                 </div>
 

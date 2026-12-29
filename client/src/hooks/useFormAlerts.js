@@ -80,13 +80,13 @@ export function useFormAlertTenant(feature = "page_FormBuilder") {
     tenantId: ready ? tenantId : null,
     scopeKey,
     status,
-    error: mismatch ? "The active tenant changed. Reload this page before continuing."
+    error: mismatch ? "The active workspace changed. Reload this page before continuing."
       : "Your session or page access could not be verified. Sign in again or reload this page.",
     assertCurrent() {
       if (!mounted.current || !ready || !current.current?.ready || current.current.scopeKey !== scopeKey
         || liveIntent.current !== intent || getActiveTenantId() !== intent.id
         || getViewerProtectedWorkGeneration() !== generation || isViewerProtectedWorkPaused()) {
-        throw new Error("Your tenant or session changed. Reopen this form before continuing.");
+        throw new Error("Your workspace or session changed. Reopen this form before continuing.");
       }
     },
   }), [ready, tenantId, scopeKey, status, mismatch, intent, generation]);

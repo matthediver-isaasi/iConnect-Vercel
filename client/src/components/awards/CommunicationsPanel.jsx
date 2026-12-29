@@ -46,7 +46,7 @@ export default function CommunicationsPanel({ tenant, award, onDirtyChange, onBu
     audit();
   };
   return <Card className="mt-6 min-w-0 shadow-sm"><CardHeader className="border-b"><p className="awards-kicker">Communications</p><CardTitle className="text-xl">Authorised messages & delivery records</CardTitle></CardHeader><CardContent className="p-6 space-y-6">
-    <p className="awards-help">Use your tenant Email Templates to configure automatic notifications or schedule authorised messages to applicants and judges.</p>
+    <p className="awards-help">Use your workspace Email Templates to configure automatic notifications or schedule authorised messages to applicants and judges.</p>
     {choicesQuery.isPending && <div role="status" aria-label="Loading complete message choices"><Skeleton className="h-12 mb-3" /><Skeleton className="h-28" /></div>}
     {choicesQuery.isError && <div role="alert" className="space-y-3"><p className="text-sm text-red-700">{choicesQuery.error.message}</p><Button type="button" variant="outline" disabled={busy || choicesQuery.isFetching} onClick={() => choicesQuery.refetch()}>Retry</Button></div>}
     {choicesQuery.data && <>

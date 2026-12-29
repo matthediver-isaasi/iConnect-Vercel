@@ -135,7 +135,7 @@ export default function PageSeoSocialFields({ values, onChange, notify, suggesti
       <div className="space-y-4">
         <h3 className="font-semibold text-slate-900">Social Sharing (Link Preview)</h3>
         <p className="text-xs text-slate-500">
-          Customize how this page appears when shared on Slack, WhatsApp, iMessage, Facebook, X/Twitter, and LinkedIn. Any field left blank falls back to the tenant defaults configured in Branding → Link Previews.
+          Customize how this page appears when shared on Slack, WhatsApp, iMessage, Facebook, X/Twitter, and LinkedIn. Any field left blank falls back to the workspace defaults configured in Branding → Link Previews.
         </p>
 
         <div>
@@ -145,7 +145,7 @@ export default function PageSeoSocialFields({ values, onChange, notify, suggesti
             data-testid="input-seo-title"
             value={values.seo_title || ''}
             onChange={(e) => onChange({ seo_title: e.target.value })}
-            placeholder="Leave empty to use the tenant default link-preview title"
+            placeholder="Leave empty to use the workspace default link-preview title"
           />
         </div>
 
@@ -207,7 +207,7 @@ export default function PageSeoSocialFields({ values, onChange, notify, suggesti
             ) : (
               <div className="text-center py-6">
                 <ImageIcon className="w-10 h-10 mx-auto text-slate-400 mb-3" />
-                <p className="text-slate-500 mb-3 text-sm">No social image set — tenant default will be used.</p>
+                <p className="text-slate-500 mb-3 text-sm">No social image set — workspace default will be used.</p>
                 <Button
                   type="button"
                   variant="outline"

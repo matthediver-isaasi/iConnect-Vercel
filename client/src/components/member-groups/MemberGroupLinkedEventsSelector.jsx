@@ -137,7 +137,7 @@ export default function MemberGroupLinkedEventsSelector({
             Linked Events (Agenda &amp; Sponsors)
           </Label>
           <p className="text-xs text-slate-500 mt-0.5">
-            Link existing tenant events to display their full agenda and merge their sponsors into this group.
+            Link existing workspace events to display their full agenda and merge their sponsors into this group.
           </p>
         </div>
         <Button
@@ -194,7 +194,7 @@ export default function MemberGroupLinkedEventsSelector({
             <Input
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              placeholder="Search tenant events..."
+              placeholder="Search workspace events..."
               className="pl-8 h-8 text-sm bg-white"
               data-testid="input-search-linked-events"
             />

@@ -3356,7 +3356,7 @@ export default function EditEvent() {
                   data-testid="input-cta-button-label"
                 />
                 <p className="text-xs text-slate-500">
-                  Optional. Overrides the event card button label for this event. Leave blank to use the tenant default from Event Settings ("{tenantDefaultCtaLabel}").
+                  Optional. Overrides the event card button label for this event. Leave blank to use the workspace default from Event Settings ("{tenantDefaultCtaLabel}").
                 </p>
               </div>
               )}

@@ -229,7 +229,7 @@ function AmendmentEditor({ session, tenantSlug, initialAuthority, form, request 
     const controller = new AbortController(); controllers.current.add(controller);
     try {
       const current = await request(session, tenantSlug, { applicationId: authority.applicationId, edit: true, signal: controller.signal });
-      if (current.tenantId !== authority.tenantId || current.formId !== form.id || current.formSlug !== authority.formSlug) throw new Error('The authorised tenant or bound form changed. Your answers remain here; reload your application before continuing.');
+      if (current.tenantId !== authority.tenantId || current.formId !== form.id || current.formSlug !== authority.formSlug) throw new Error('The authorised workspace or bound form changed. Your answers remain here; reload your application before continuing.');
       if (!sameEvidence(current.form, form)) throw new Error('The owner-authorised form definition changed. Your current answers and reason remain here. Return to application status and explicitly reload the editor to reconcile the changed definition; it will not silently replace this worksheet.');
       assertAmendmentScope(session, tenantSlug);
       if (!alive.current) return;

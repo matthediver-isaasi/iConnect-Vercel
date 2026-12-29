@@ -115,7 +115,7 @@ export default function SEOSettings({
               <div>
                 <Label className="text-sm">Social Image</Label>
                 <p className="text-xs text-slate-500 mt-1">
-                  Customises how this page appears when shared on Slack, WhatsApp, iMessage, Facebook, X/Twitter, and LinkedIn. Leave blank to fall back to the page&rsquo;s main image, then the tenant default.
+                  Customises how this page appears when shared on Slack, WhatsApp, iMessage, Facebook, X/Twitter, and LinkedIn. Leave blank to fall back to the page&rsquo;s main image, then the workspace default.
                 </p>
                 <div className="border-2 border-dashed border-slate-300 rounded-md p-4 mt-2">
                   {ogImageUrl ? (
@@ -155,7 +155,7 @@ export default function SEOSettings({
                   ) : (
                     <div className="text-center py-6">
                       <ImageIcon className="w-10 h-10 mx-auto text-slate-400 mb-3" />
-                      <p className="text-slate-500 mb-3 text-sm">No social image set &mdash; falls back to the page image, then the tenant default.</p>
+                      <p className="text-slate-500 mb-3 text-sm">No social image set &mdash; falls back to the page image, then the workspace default.</p>
                       <Button
                         type="button"
                         variant="outline"

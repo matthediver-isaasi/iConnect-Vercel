@@ -206,7 +206,7 @@ function SendQuoteForm({ open, onOpenChange, pending, onSend, onRequestSignature
             <option value="">{senderLoading ? "Loading senders…" : "Choose a sender"}</option>
             {senders.map(sender => <option key={sender.key} value={sender.key}>{sender.name} — {sender.email}{agreement && sender.key !== selfKey ? " (request their signature)" : ""}</option>)}
           </select>
-          <p className="text-xs text-muted-foreground">Sent using the tenant’s sending address and this person’s name. Replies go to this person.</p>
+          <p className="text-xs text-muted-foreground">Sent using the workspace’s sending address and this person’s name. Replies go to this person.</p>
           {agreement && <p className="text-xs text-muted-foreground">Only sign as yourself. Choosing a colleague requests their signature through an authenticated workspace link; it never signs on their behalf.</p>}
           {senderError ? <div role="alert" className="text-sm text-destructive">{senderError} <Button variant="outline" size="sm" onClick={() => setSenderRetry(value => value + 1)}>Retry senders</Button></div> : !senderLoading && !senders.length ? <p role="alert" className="text-sm text-destructive">No eligible owner or collaborator has a valid email address.</p> : null}
         </div>

@@ -59,7 +59,7 @@ export default function DateMembershipSubmissionSettings({ form, onChange, tenan
         <p className="text-xs text-slate-500">Changes take effect when you save the form; this setting does not update existing memberships.</p>
         {blocked && <p className="text-sm text-muted-foreground" role="status">{blocked}</p>}
         {!ready && !blocked && <p className="text-sm text-muted-foreground" role="status">
-          {tenantContext?.status === "loading" ? "Verifying tenant and access…" : tenantContext?.error || "Tenant access could not be verified. Reload this page."}
+          {tenantContext?.status === "loading" ? "Verifying workspace and access…" : tenantContext?.error || "Workspace access could not be verified. Reload this page."}
         </p>}
         {ready && !blocked && isPending && <div className="h-4 w-2/3 rounded bg-muted animate-pulse" role="status" aria-label="Loading date-based schedules" />}
         {isError && <div className="space-y-2" role="alert">

@@ -398,7 +398,7 @@ export default function MicrositeManagement() {
               />
             </div>
             <div className="space-y-2">
-              <Label htmlFor="ms-logo">Logo URL (optional — overrides tenant logo in the microsite header)</Label>
+              <Label htmlFor="ms-logo">Logo URL (optional — overrides workspace logo in the microsite header)</Label>
               <Input
                 id="ms-logo"
                 value={form.logo_url}
@@ -983,7 +983,7 @@ function MicrositeNavTab({ microsite, micrositePages }) {
     <div className="space-y-4 pt-4">
       <div className="flex items-center justify-between gap-2 flex-wrap">
         <p className="text-sm text-muted-foreground">
-          These items replace the tenant navigation on microsite pages. Internal links to microsite pages
+          These items replace the workspace navigation on microsite pages. Internal links to microsite pages
           should use the prefixed path, e.g. <code>/{microsite.path_prefix}/about</code>. Add sub-items to a
           menu item to create dropdown menus (up to 3 levels).
         </p>
@@ -1037,7 +1037,7 @@ function MicrositeNavTab({ microsite, micrositePages }) {
           <CardTitle className="text-base">Search Results</CardTitle>
           <CardDescription>
             Override the font and type-label colour used on this microsite's search results page. Leave a
-            field blank to fall back to the tenant default, then the built-in style.
+            field blank to fall back to the workspace default, then the built-in style.
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
@@ -1051,7 +1051,7 @@ function MicrositeNavTab({ microsite, micrositePages }) {
                 <SelectValue placeholder="Default" />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="default">Default (use tenant)</SelectItem>
+                <SelectItem value="default">Default (use workspace)</SelectItem>
                 {installedFontOptions.map((f) => (
                   <SelectItem key={f.value} value={f.value}>{f.label}</SelectItem>
                 ))}

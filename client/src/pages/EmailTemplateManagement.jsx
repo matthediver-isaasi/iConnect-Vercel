@@ -76,7 +76,7 @@ const MEMBERSHIP_TOKEN_LABELS = {
   '{{expires_at}}': 'Payment Link Expiry',
   '{{xero_invoice_number}}': 'Xero Invoice Number',
   '{{xero_online_invoice_url}}': 'Xero Online Invoice URL',
-  '{{tenant_name}}': 'Tenant / Organisation Name',
+  '{{tenant_name}}': 'Workspace / Organisation Name',
 };
 
 function buildMembershipPlaceholders() {

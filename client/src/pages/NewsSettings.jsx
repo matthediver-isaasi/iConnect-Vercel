@@ -479,7 +479,7 @@ export default function NewsSettingsPage() {
                         data-testid="input-news-card-cta-radius"
                       />
                       <p className="text-xs text-slate-500">
-                        Leave blank to inherit the tenant Primary button corner radius.
+                        Leave blank to inherit the workspace Primary button corner radius.
                       </p>
                     </div>
 

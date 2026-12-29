@@ -103,7 +103,7 @@ export default function MemberBadgesTab({ memberId, enabled = true }) {
             <div className="py-12 text-center text-muted-foreground" data-testid="member-badges-empty">
               <Award className="h-10 w-10 mx-auto mb-3 opacity-40" />
               <p className="font-medium">No badges awarded yet</p>
-              <p className="text-sm">{canManage ? "Award a badge from the tenant library to get started." : "Badge awards will appear here."}</p>
+              <p className="text-sm">{canManage ? "Award a badge from the workspace library to get started." : "Badge awards will appear here."}</p>
             </div>
           ) : (
             <div className="space-y-3">
@@ -138,7 +138,7 @@ export default function MemberBadgesTab({ memberId, enabled = true }) {
 
       <Dialog open={awardOpen} onOpenChange={setAwardOpen}>
         <DialogContent>
-          <DialogHeader><DialogTitle>Award badge</DialogTitle><DialogDescription>Select an active badge from the tenant library.</DialogDescription></DialogHeader>
+          <DialogHeader><DialogTitle>Award badge</DialogTitle><DialogDescription>Select an active badge from the workspace library.</DialogDescription></DialogHeader>
           <div className="space-y-2">
             <Label>Badge</Label>
             <Select value={selectedBadgeId} onValueChange={setSelectedBadgeId}>

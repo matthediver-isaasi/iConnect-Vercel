@@ -855,7 +855,7 @@ export default function GroupEmailManager({ group, heading = "Email campaigns", 
                   <Label htmlFor="from-name">From name</Label>
                   <Input id="from-name" value={compose.from_name} onChange={(e) => setCompose({ ...compose, from_name: e.target.value })} data-testid="input-from-name" />
                   <p className="text-xs text-muted-foreground mt-1">
-                    Sender address is fixed to your tenant's verified email address — set by your admin.
+                    Sender address is fixed to your workspace's verified email address — set by your admin.
                   </p>
                 </div>
                 <div className="md:col-span-2">
@@ -885,7 +885,7 @@ export default function GroupEmailManager({ group, heading = "Email campaigns", 
                   </SelectContent>
                 </Select>
                 <p className="text-xs text-muted-foreground">
-                  Pick one of your tenant's email templates. Templates built with the visual builder let you fill in or hide dynamic content directly in the preview.
+                  Pick one of your workspace's email templates. Templates built with the visual builder let you fill in or hide dynamic content directly in the preview.
                 </p>
               </div>
 

@@ -99,7 +99,8 @@ function offences(file) {
   visit(source, (node) => {
     const isText = ts.isStringLiteralLike(node) || ts.isJsxText(node)
       || ts.isTemplateHead(node) || ts.isTemplateMiddle(node) || ts.isTemplateTail(node);
-    if (!isText || !saysTenant(node.text)) return;
+    // Text between JSX tags is always shown, even when it is a single lowercase word.
+    if (!isText || !(ts.isJsxText(node) ? /\btenants?\b/i.test(node.text) : saysTenant(node.text))) return;
     for (let parent = node.parent; parent; parent = parent.parent) {
       if (ts.isImportDeclaration(parent)) return;
       if (ts.isCallExpression(parent) && /^(console|logger)\./.test(parent.expression.getText(source))) return;
@@ -129,6 +130,13 @@ test('admin screens and the components they use never say "tenant"', () => {
   assert.deepEqual(files.flatMap(offences), []);
 });
 
+test('portal screens never say "tenant"', () => {
+  const files = list('client/src')
+    .filter((file) => !/^client\/src\/(pages|components)\/platform\/|^client\/src\/test-fixtures\//.test(relative(ROOT, file)));
+  assert.ok(files.some((file) => file.endsWith('ButtonStyleManagement.jsx')));
+  assert.deepEqual(files.flatMap(offences), []);
+});
+
 test('server messages and emails never say "tenant"', () => {
   const files = ['api', 'server', 'shared'].flatMap(list)
     .filter((file) => !SERVER_EXEMPT.test(relative(ROOT, file)));
@@ -136,9 +144,11 @@ test('server messages and emails never say "tenant"', () => {
   assert.deepEqual(files.flatMap(offences), []);
 });
 
-test('guides linked from admin screens never say "tenant"', () => {
-  const html = readFileSync(join(ROOT, 'client/public/guides/stripe-membership-payments.html'), 'utf8');
-  assert.doesNotMatch(html.replace(/<(style|script)[\s\S]*?<\/\1>/g, ' ').replace(/<[^>]+>/g, ' '), /\btenants?\b/i);
+test('static pages linked from portal and admin screens never say "tenant"', () => {
+  for (const page of ['guides/stripe-membership-payments.html', 'cookie-declaration.html']) {
+    const html = readFileSync(join(ROOT, 'client/public', page), 'utf8');
+    assert.doesNotMatch(html.replace(/<(style|script)[\s\S]*?<\/\1>/g, ' ').replace(/<[^>]+>/g, ' '), /\btenants?\b/i, page);
+  }
 });
 
 // Database functions keep their "tenant" messages; the server rewords them.
