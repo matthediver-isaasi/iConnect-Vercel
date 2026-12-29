@@ -6,10 +6,10 @@ import { Badge } from "@/components/ui/badge";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Loader2, Check, Lock } from "lucide-react";
-import LevelCards from "@/components/packages/LevelCards";
+import PlanCards from "@/components/admin/PlanCards";
 import BillingSection from "./BillingSection";
 import WorkshopCard from "@/components/admin/WorkshopCard";
-import LaunchPackages from "@/components/admin/LaunchPackages";
+import LaunchPackages, { usePublicOffers } from "@/components/admin/LaunchPackages";
 
 function fmt(n) {
   if (n === null || n === undefined) return "—";
@@ -41,6 +41,9 @@ export default function PlanUsage() {
   const [data, setData] = useState(null);
   const [sending, setSending] = useState("");
   const [requestError, setRequestError] = useState("");
+  // Full-access workspaces have nothing to be offered.
+  const showOffers = Boolean(data && !data.fullAccess);
+  const publicOffers = usePublicOffers(showOffers).data;
 
   async function loadData() {
     try {
@@ -96,10 +99,12 @@ export default function PlanUsage() {
   const requestedName = upgrades.find((level) => level.code === request?.planCode)?.name;
   const included = data?.features?.included || [];
   const notIncluded = data?.features?.notIncluded || [];
+  const offers = showOffers ? publicOffers : undefined;
 
   return (
     <div className="min-h-full bg-background py-8 px-4">
-      <div className="max-w-4xl mx-auto space-y-6">
+      {/* Each block keeps the usual width; the plan cards widen to fit Signature beside them. */}
+      <div className="space-y-6 [&>*]:mx-auto [&>*]:max-w-4xl">
         <div>
           <h1 className="text-2xl font-semibold">Plan & usage</h1>
           <p className="text-sm text-muted-foreground">Your level, its limits and features, and how to get more.</p>
@@ -186,25 +191,28 @@ export default function PlanUsage() {
             <WorkshopCard />
 
             {data.billing && (
-              <BillingSection billing={data.billing} levels={data.levels} planName={data.plan.name} onChanged={loadData} />
+              <BillingSection billing={data.billing} levels={data.levels} planName={data.plan.name} onChanged={loadData} offers={offers} />
             )}
 
-            {!data.billing && upgrades.length > 0 && (
-              <section className="space-y-3" id="upgrade">
-                <div>
-                  <h2 className="text-lg font-semibold">Upgrade</h2>
-                  <p className="text-sm text-muted-foreground">
-                    Ask for a level and we will review it. Asking does not charge you anything.
-                  </p>
-                </div>
+            {!data.billing && (upgrades.length > 0 || offers?.bespoke) && (
+              <section className={`space-y-3 ${offers?.bespoke ? "!max-w-7xl" : ""}`} id="upgrade">
+                {upgrades.length > 0 && (
+                  <div>
+                    <h2 className="text-lg font-semibold">Upgrade</h2>
+                    <p className="text-sm text-muted-foreground">
+                      Ask for a level and we will review it. Asking does not charge you anything.
+                    </p>
+                  </div>
+                )}
                 {requestError && (
                   <Alert variant="destructive">
                     <AlertDescription>{requestError}</AlertDescription>
                   </Alert>
                 )}
-                <LevelCards
+                <PlanCards
                   levels={upgrades}
                   allLevels={data.levels}
+                  offers={offers}
                   renderAction={(level) => {
                     const asked = request?.status === "pending" && request.planCode === level.code;
                     return (

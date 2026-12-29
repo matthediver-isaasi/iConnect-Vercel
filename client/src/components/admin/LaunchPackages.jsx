@@ -7,19 +7,29 @@ import { CardPackage, PackageDetails } from "@/components/landing/Partnership";
 import { useWorkspaceWorkshop } from "@/components/admin/WorkshopCard";
 import { annualOnly, durationText } from "@shared/salesSite.js";
 
+/** What the public pricing page publishes beside the levels: Launch Partnership and Signature. */
+export function usePublicOffers(enabled) {
+  return useQuery({
+    queryKey: ["public-package-offers"],
+    enabled,
+    queryFn: async () => {
+      const response = await fetch("/api/public/package-levels");
+      if (!response.ok) throw new Error("Launch packages could not be loaded");
+      const { launchPartnership, bespoke } = await response.json();
+      return { partnership: launchPartnership || null, bespoke: bespoke || null };
+    },
+  });
+}
+
+export function BookWorkshopButton({ planCode }) {
+  return <Button asChild variant="outline" className="mt-4"><Link to={`/admin/launch-workshop?plan=${planCode}`}>Book your free workshop</Link></Button>;
+}
+
 /** The published Launch Partnership offer, as on /iconnect, for self-serve workspaces. */
 export default function LaunchPackages() {
   const { data: workshop } = useWorkspaceWorkshop();
   const offered = Boolean(workshop?.eligible || workshop?.booking);
-  const { data: partnership } = useQuery({
-    queryKey: ["public-launch-partnership"],
-    enabled: offered,
-    queryFn: async () => {
-      const response = await fetch("/api/public/package-levels");
-      if (!response.ok) throw new Error("Launch packages could not be loaded");
-      return (await response.json()).launchPartnership || null;
-    },
-  });
+  const partnership = usePublicOffers(offered).data?.partnership;
   const [explore, setExplore] = useState(false);
   const [open, setOpen] = useState("");
   if (!offered || !partnership?.packages?.length) return null;
@@ -55,9 +65,7 @@ export default function LaunchPackages() {
       {selected && (
         <div id="package-details" className="rounded-xl bg-card">
           <PackageDetails pkg={selected} onClose={() => setOpen("")}
-            action={workshop.booking ? null : (
-              <Button asChild variant="outline" className="mt-4"><Link to={`/admin/launch-workshop?plan=${selected.planCode}`}>Book your free workshop</Link></Button>
-            )} />
+            action={workshop.booking ? null : <BookWorkshopButton planCode={selected.planCode} />} />
         </div>
       )}
     </section>

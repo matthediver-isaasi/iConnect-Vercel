@@ -28,16 +28,18 @@ export function IntervalToggle({ interval, onChange, discount }) {
 /**
  * The levels side by side, lowest first. Each lists what it adds to the one
  * before it in `levels`. Prices show only when a `currency` is given.
+ * `renderFoot` closes a level's card and `extra` is one more card beside them.
  */
-export default function LevelCards({ levels, allLevels = levels, renderAction, currency, interval = "month" }) {
+export default function LevelCards({ levels, allLevels = levels, renderAction, renderFoot, extra, currency, interval = "month" }) {
+  const columns = levels.length + (extra ? 1 : 0) === 4 ? "md:grid-cols-2 xl:grid-cols-4" : "md:grid-cols-3";
   return (
-    <div className="grid gap-3 md:grid-cols-3">
+    <div className={`grid gap-3 ${columns}`}>
       {levels.map((level) => {
         const previous = allLevels[allLevels.findIndex((item) => item.code === level.code) - 1];
         const has = new Set(previous?.features.map((f) => f.key));
         const added = level.features.filter((f) => !has.has(f.key));
         return (
-          <div key={level.code} className="flex flex-col gap-3 rounded-md border bg-card p-4" data-testid={`card-level-${level.code}`}>
+          <div key={level.code} className="flex flex-col gap-3 rounded-xl border bg-card p-5" data-testid={`card-level-${level.code}`}>
             <h3 className="font-semibold">{level.name}</h3>
             {currency && level.prices?.[interval] && (
               <p data-testid={`text-price-${level.code}`}>
@@ -60,9 +62,11 @@ export default function LevelCards({ levels, allLevels = levels, renderAction, c
               </ul>
             </div>
             {renderAction && <div className="mt-auto">{renderAction(level)}</div>}
+            {renderFoot?.(level)}
           </div>
         );
       })}
+      {extra}
     </div>
   );
 }

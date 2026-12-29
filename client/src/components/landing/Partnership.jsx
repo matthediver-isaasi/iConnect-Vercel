@@ -104,7 +104,7 @@ export function PackageNotes({ partnership, offered }) {
 }
 
 /** The managed implementation shown at the foot of a plan card. */
-export function CardPackage({ pkg, open, onToggle }) {
+export function CardPackage({ pkg, open, onToggle, panelId = "package-details" }) {
   return (
     <div className="-mx-5 -mb-5 mt-4 rounded-b-xl border-t border-primary/20 bg-primary/5 p-5" data-testid={`card-package-${pkg.planCode}`}>
       <p className="text-xs font-semibold text-slate-500">Optional managed implementation</p>
@@ -116,20 +116,20 @@ export function CardPackage({ pkg, open, onToggle }) {
       </p>
       <p className="mt-1 text-xs text-slate-500">One-off project fee. Complimentary {workshopLength(pkg.workshop.durationDays)} workshop and staged payments.</p>
       <button type="button" className="mt-2 min-h-9 text-left text-sm font-semibold text-primary underline-offset-2 hover:underline"
-        aria-expanded={open} aria-controls="package-details" onClick={onToggle} data-testid={`button-package-details-${pkg.planCode}`}>
+        aria-expanded={open} aria-controls={panelId} onClick={onToggle} data-testid={`button-package-details-${pkg.planCode}`}>
         {open ? "Hide" : "View"} Launch Partnership details
       </button>
     </div>
   );
 }
 
-export function PackageDetails({ pkg, onClose, action = <WorkshopCta placement="details" planCode={pkg.planCode} className="mt-4" /> }) {
+export function PackageDetails({ pkg, onClose, titleId = "package-details-title", action = <WorkshopCta placement="details" planCode={pkg.planCode} className="mt-4" /> }) {
   return (
     <div className="mt-4 rounded-xl border border-primary/30 p-5 md:p-6" data-testid="panel-package-details">
       <div className="flex items-start justify-between gap-3">
         <div>
           <p className="text-sm font-bold text-primary">{pkg.offeringName}</p>
-          <h3 id="package-details-title" tabIndex={-1} className="scroll-mt-20 text-2xl font-bold outline-none">{pkg.name}</h3>
+          <h3 id={titleId} tabIndex={-1} className="scroll-mt-20 text-2xl font-bold outline-none">{pkg.name}</h3>
           <p className="text-sm text-slate-600">
             {fee(pkg)} + VAT, one-off · {pkg.durationDays} {pkg.durationType} days target implementation
             {pkg.annualBillingEligible ? " · with an annual subscription" : ""}

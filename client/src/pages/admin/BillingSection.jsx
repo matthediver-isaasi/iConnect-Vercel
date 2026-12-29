@@ -2,7 +2,8 @@ import { useState } from "react";
 import { Loader2 } from "lucide-react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
-import LevelCards, { IntervalToggle } from "@/components/packages/LevelCards";
+import { IntervalToggle } from "@/components/packages/LevelCards";
+import PlanCards from "@/components/admin/PlanCards";
 
 const date = (value) => new Date(value).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" });
 
@@ -22,7 +23,7 @@ function status(billing, planName, levelName) {
 }
 
 /** Subscribing, changing and cancelling, once billing is on. */
-export default function BillingSection({ billing, levels, planName, onChanged }) {
+export default function BillingSection({ billing, levels, planName, onChanged, offers }) {
   const sub = billing.subscription;
   const [interval, setInterval] = useState(sub?.interval || "month");
   const [busy, setBusy] = useState("");
@@ -58,7 +59,7 @@ export default function BillingSection({ billing, levels, planName, onChanged })
   const manage = (action) => send("billing-manage", { action }, action);
 
   return (
-    <section className="space-y-3" id="upgrade">
+    <section className={`space-y-3 ${offers?.bespoke ? "!max-w-7xl" : ""}`} id="upgrade">
       <h2 className="text-lg font-semibold">Subscription</h2>
       {text && (
         <Alert variant={["paused", "grace"].includes(billing.state) ? "destructive" : "default"} data-testid="alert-billing-status">
@@ -98,10 +99,12 @@ export default function BillingSection({ billing, levels, planName, onChanged })
       </div>
 
       <IntervalToggle interval={interval} onChange={setInterval} discount={billing.annualDiscount} />
-      <LevelCards
+      <PlanCards
         levels={levels}
-        currency={billing.currency}
+        billing={billing}
         interval={interval}
+        onIntervalChange={setInterval}
+        offers={offers}
         renderAction={(level) => {
           const current = sub?.planCode === level.code && sub.interval === interval;
           return (
