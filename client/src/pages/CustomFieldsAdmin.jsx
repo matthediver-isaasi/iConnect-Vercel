@@ -91,7 +91,8 @@ export default function CustomFieldsAdminPage() {
     <div className="min-h-screen p-4 md:p-8">
       <div className="max-w-4xl mx-auto">
         <div className="flex items-center justify-between mb-8 max-lg:flex-wrap max-lg:gap-3">
-          <div>
+          {/* Right padding on phones keeps the heading clear of the floating bookmark button. */}
+          <div className="max-sm:pr-8">
             <h1 className="text-3xl md:text-4xl font-bold text-slate-900 mb-2 flex items-center gap-3">
               <ClipboardList className="w-8 h-8 text-blue-600" />
               Custom Fields
@@ -739,10 +740,10 @@ function CustomFieldsManager({ queryClient, entityScope, title, description }) {
   return (
     <Card>
       <CardHeader>
-        <div className="flex items-center justify-between">
+        <div className="flex items-center justify-between max-sm:flex-col max-sm:items-start max-sm:gap-4">
           <div>
-            <CardTitle className="flex items-center gap-2">
-              <ScopeIcon className="w-5 h-5 text-blue-600" />
+            <CardTitle className="flex items-center gap-2 max-sm:mb-2 max-sm:leading-tight">
+              <ScopeIcon className="w-5 h-5 shrink-0 text-blue-600" />
               {title}
             </CardTitle>
             <CardDescription>{description}</CardDescription>
