@@ -183,7 +183,10 @@ export default function MemberCommunicationStatusReport({ active }) {
       {reportQuery.isError ? <ReportError message={reportQuery.error.message} retry={() => reportQuery.refetch()} /> : reportQuery.isLoading ? <ReportSkeleton /> : rows.length === 0 ? <EmptyState title="No members match these filters" detail="Try clearing one or more filters to see the current member population." /> : (
         <>
           {categories.length === 0 && <div className="rounded-lg border border-slate-200 bg-slate-50 px-4 py-3 text-sm text-slate-600">No communication categories exist yet. Member identity and global suppression status remain available below.</div>}
-          <div className="overflow-x-auto rounded-lg border border-slate-200 bg-white">
+          <ul className="space-y-3 md:hidden" data-testid="status-report-cards">
+            {rows.map((row) => <MemberCard key={row.memberId || row.member_id || row.id} row={row} categories={categories} />)}
+          </ul>
+          <div className="hidden overflow-x-auto rounded-lg border border-slate-200 bg-white md:block">
           <table className="min-w-max w-full border-collapse text-sm">
             <thead className="bg-slate-50 text-left text-xs uppercase tracking-wide text-slate-500"><tr>
               <th className="sticky left-0 z-20 w-56 min-w-56 max-w-56 border-b border-r border-slate-200 bg-slate-50 px-4 py-3">Member</th>
@@ -193,18 +196,50 @@ export default function MemberCommunicationStatusReport({ active }) {
             </tr></thead>
             <tbody className="divide-y divide-slate-100">
               {rows.map((row) => <tr key={row.memberId || row.member_id || row.id} className="hover:bg-slate-50">
-                <td className="sticky left-0 z-10 w-56 min-w-56 max-w-56 border-r border-slate-100 bg-white px-4 py-3 break-words"><div className="font-medium text-slate-900">{row.name || [row.firstName || row.first_name, row.lastName || row.last_name].filter(Boolean).join(" ") || "Unnamed member"}<SampleMark id={row.memberId || row.member_id || row.id} /></div><div className="text-slate-500">{row.email || "No email"}</div><div className="text-xs text-slate-400">ID: {row.memberId || row.member_id || row.id}</div></td>
+                <td className="sticky left-0 z-10 w-56 min-w-56 max-w-56 border-r border-slate-100 bg-white px-4 py-3 break-words"><div className="font-medium text-slate-900">{memberName(row)}<SampleMark id={row.memberId || row.member_id || row.id} /></div><div className="text-slate-500">{row.email || "No email"}</div><div className="text-xs text-slate-400">ID: {row.memberId || row.member_id || row.id}</div></td>
                 <td className="border-r border-slate-100 px-4 py-3 text-slate-700">{row.organizationName || row.organization_name || "No organisation"}<SampleMark id={row.organizationId || row.organization_id} /></td>
-                {categories.map((category) => { const status = categoryStatus(row, category); const opted = status.value === true || status.value === "opted_in"; return <td key={category.id} className="px-4 py-3"><span className={opted ? "font-medium text-emerald-700" : "text-slate-600"}>{opted ? "Opted in" : "Not opted in"}</span>{status.unavailable && <div className="mt-1 text-xs text-slate-500" title={status.reason}>Unavailable{status.reason ? ` — ${status.reason.replace(/_/g, " ")}` : ""}</div>}</td>; })}
-                <td className="px-4 py-3 font-medium">{row.globalOptOut === true || row.global_opt_out === true || row.communications_opted_out_all === true ? <span className="text-amber-700">Yes</span> : <span className="text-slate-700">No</span>}</td>
+                {categories.map((category) => <td key={category.id} className="px-4 py-3"><Consent status={categoryStatus(row, category)} /></td>)}
+                <td className="px-4 py-3 font-medium">{isOptedOut(row) ? <span className="text-amber-700">Yes</span> : <span className="text-slate-700">No</span>}</td>
               </tr>)}
             </tbody>
           </table>
         </div>
         </>
       )}
-      {!reportQuery.isLoading && !reportQuery.isError && rows.length > 0 && <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between"><p className="text-sm text-slate-600">Showing {((page - 1) * limit) + 1}–{Math.min(page * limit, total)} of {total.toLocaleString()} members</p><div className="flex items-center gap-2"><Select value={String(limit)} onValueChange={(value) => { setLimit(Number(value)); setPage(1); }}><SelectTrigger className="w-28"><SelectValue /></SelectTrigger><SelectContent>{PAGE_SIZES.map((size) => <SelectItem key={size} value={String(size)}>{size} / page</SelectItem>)}</SelectContent></Select><Button variant="outline" size="sm" onClick={() => setPage((current) => current - 1)} disabled={page === 1}><ChevronLeft className="mr-1 h-4 w-4" />Previous</Button><span className="text-sm text-slate-600">Page {page} of {pageCount}</span><Button variant="outline" size="sm" onClick={() => setPage((current) => current + 1)} disabled={page >= pageCount}>Next<ChevronRight className="ml-1 h-4 w-4" /></Button></div></div>}
+      {!reportQuery.isLoading && !reportQuery.isError && rows.length > 0 && <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between"><p className="text-sm text-slate-600">Showing {((page - 1) * limit) + 1}–{Math.min(page * limit, total)} of {total.toLocaleString()} members</p><div className="flex flex-wrap items-center gap-2"><Select value={String(limit)} onValueChange={(value) => { setLimit(Number(value)); setPage(1); }}><SelectTrigger className="w-28"><SelectValue /></SelectTrigger><SelectContent>{PAGE_SIZES.map((size) => <SelectItem key={size} value={String(size)}>{size} / page</SelectItem>)}</SelectContent></Select><Button variant="outline" size="sm" onClick={() => setPage((current) => current - 1)} disabled={page === 1}><ChevronLeft className="mr-1 h-4 w-4" />Previous</Button><span className="text-sm text-slate-600">Page {page} of {pageCount}</span><Button variant="outline" size="sm" onClick={() => setPage((current) => current + 1)} disabled={page >= pageCount}>Next<ChevronRight className="ml-1 h-4 w-4" /></Button></div></div>}
     </section>
+  );
+}
+
+const memberName = (row) => row.name || [row.firstName || row.first_name, row.lastName || row.last_name].filter(Boolean).join(" ") || "Unnamed member";
+const isOptedOut = (row) => row.globalOptOut === true || row.global_opt_out === true || row.communications_opted_out_all === true;
+
+function Consent({ status }) {
+  const opted = status.value === true || status.value === "opted_in";
+  return <><span className={opted ? "font-medium text-emerald-700" : "text-slate-600"}>{opted ? "Opted in" : "Not opted in"}</span>{status.unavailable && <div className="mt-1 text-xs text-slate-500" title={status.reason}>Unavailable{status.reason ? ` — ${status.reason.replace(/_/g, " ")}` : ""}</div>}</>;
+}
+
+/** One member on a phone, where the table would need sideways scrolling. Record IDs stay in the table and CSV. */
+function MemberCard({ row, categories }) {
+  const optedOut = isOptedOut(row);
+  return (
+    <li className="rounded-lg border border-slate-200 bg-white p-4 text-sm">
+      <div className="font-medium text-slate-900">{memberName(row)}<SampleMark id={row.memberId || row.member_id || row.id} /></div>
+      <div className="break-all text-slate-500">{row.email || "No email"}</div>
+      <div className="mt-1 text-slate-700">{row.organizationName || row.organization_name || "No organisation"}<SampleMark id={row.organizationId || row.organization_id} /></div>
+      <dl className="mt-3 divide-y divide-slate-100 border-t border-slate-100">
+        <div className="flex items-start justify-between gap-3 py-2">
+          <dt className="text-slate-500">Global opt-out</dt>
+          <dd className={`font-medium ${optedOut ? "text-amber-700" : "text-slate-700"}`}>{optedOut ? "Yes" : "No"}</dd>
+        </div>
+        {categories.map((category) => (
+          <div key={category.id} className="flex items-start justify-between gap-3 py-2">
+            <dt className="min-w-0 break-words text-slate-500">{category.name}{category.active === false ? " · inactive" : ""}{category.publicOnly === true ? " · public only" : ""}</dt>
+            <dd className="shrink-0 text-right"><Consent status={categoryStatus(row, category)} /></dd>
+          </div>
+        ))}
+      </dl>
+    </li>
   );
 }
 
