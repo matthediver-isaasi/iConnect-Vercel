@@ -42,8 +42,8 @@ test('Custom Object list renders the core CRM workspace regions and visual state
 test('Custom Object list uses the full-width, full-height CRM shell', () => {
   const listRender = workspace.slice(workspace.indexOf('const canCreate'));
   assert.match(listRender, /<main className="min-h-screen bg-slate-50">/);
-  assert.match(listRender, /<div className="flex h-screen min-w-0 overflow-hidden">/);
-  assert.match(listRender, /<section className="flex min-w-0 flex-1 flex-col overflow-hidden">/);
+  assert.match(listRender, /<div className="flex h-screen min-w-0 overflow-hidden max-md:h-auto max-md:overflow-visible">/);
+  assert.match(listRender, /<section className=\{`flex min-w-0 flex-1 flex-col overflow-hidden /);
   assert.match(listRender, /<div className="min-h-0 flex-1 overflow-auto">/);
   assert.doesNotMatch(listRender, /<Workspace/);
   assert.doesNotMatch(listRender, /max-w-7xl/);

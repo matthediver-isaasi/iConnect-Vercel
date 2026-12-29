@@ -558,8 +558,8 @@ export default function PreferenceSettingsPage() {
       <div className="max-w-3xl mx-auto">
         <div className="flex items-center justify-between mb-8">
           <div>
-            <h1 className="text-3xl md:text-4xl font-bold text-slate-900 mb-2 flex items-center gap-3">
-              <Settings className="w-8 h-8 text-blue-600" />
+            <h1 className="text-2xl md:text-4xl font-bold text-slate-900 mb-2 flex items-center gap-3">
+              <Settings className="w-8 h-8 shrink-0 text-blue-600" />
               Preferences Page Layout
             </h1>
             <p className="text-slate-600">
@@ -579,7 +579,7 @@ export default function PreferenceSettingsPage() {
               Drag sections to change their display order. Changes will apply to all members viewing the Preferences page.
             </CardDescription>
           </CardHeader>
-          <CardContent>
+          <CardContent className="px-3 sm:px-6">
             <DragDropContext onDragEnd={handleDragEnd}>
               <Droppable droppableId="sections">
                 {(provided) => (
@@ -597,27 +597,27 @@ export default function PreferenceSettingsPage() {
                             <div
                               ref={provided.innerRef}
                               {...provided.draggableProps}
-                              className={`flex items-center gap-4 p-5 bg-white border rounded-lg transition-all ${
+                              className={`flex items-center gap-2 p-3 sm:gap-4 sm:p-5 bg-white border rounded-lg transition-all ${
                                 snapshot.isDragging ? 'shadow-lg border-blue-300' : 'border-slate-200 hover:border-slate-300'
                               } ${!isVisible ? 'opacity-60' : ''}`}
                             >
                               <div
                                 {...provided.dragHandleProps}
-                                className="cursor-grab active:cursor-grabbing p-2 hover:bg-slate-100 rounded"
+                                className="cursor-grab active:cursor-grabbing -ml-1 py-2 sm:ml-0 sm:p-2 hover:bg-slate-100 rounded"
                                 data-testid={`drag-handle-${section.id}`}
                               >
-                                <GripVertical className="w-5 h-5 text-slate-400" />
+                                <GripVertical className="w-4 h-4 sm:w-5 sm:h-5 text-slate-400" />
                               </div>
                               
-                              <div className={`flex items-center justify-center w-12 h-12 rounded-lg flex-shrink-0 ${isVisible ? 'bg-blue-50' : 'bg-slate-100'}`}>
+                              <div className={`hidden sm:flex items-center justify-center w-12 h-12 rounded-lg flex-shrink-0 ${isVisible ? 'bg-blue-50' : 'bg-slate-100'}`}>
                                 <IconComponent className={`w-6 h-6 ${isVisible ? 'text-blue-600' : 'text-slate-400'}`} />
                               </div>
                               
                               <div className="flex-1 min-w-0">
-                                <div className="flex items-center gap-3">
-                                  <span className={`font-semibold text-lg ${isVisible ? 'text-slate-900' : 'text-slate-500'}`}>{section.label}</span>
-                                  <span className="text-sm text-slate-400 bg-slate-100 px-2 py-0.5 rounded">
-                                    Position {index + 1}
+                                <div className="flex flex-wrap items-center gap-x-2 gap-y-1 sm:gap-3">
+                                  <span className={`flex-1 min-w-0 sm:flex-none font-semibold text-base sm:text-lg ${isVisible ? 'text-slate-900' : 'text-slate-500'}`}>{section.label}</span>
+                                  <span className="order-first sm:order-none text-xs sm:text-sm text-slate-400 bg-slate-100 px-2 py-0.5 rounded whitespace-nowrap">
+                                    <span className="sr-only sm:not-sr-only">Position </span>{index + 1}
                                   </span>
                                   {!isVisible && (
                                     <span className="text-xs text-warning bg-warning/10 px-2 py-0.5 rounded flex items-center gap-1">
@@ -630,7 +630,7 @@ export default function PreferenceSettingsPage() {
                               </div>
 
                               <div className="flex items-center gap-2 flex-shrink-0">
-                                <Label htmlFor={`visibility-${section.id}`} className="text-sm text-slate-600 cursor-pointer">
+                                <Label htmlFor={`visibility-${section.id}`} className="hidden sm:block text-sm text-slate-600 cursor-pointer">
                                   {isVisible ? <Eye className="w-4 h-4 text-green-600" /> : <EyeOff className="w-4 h-4 text-slate-400" />}
                                 </Label>
                                 <Switch
@@ -653,7 +653,7 @@ export default function PreferenceSettingsPage() {
           </CardContent>
         </Card>
 
-        <div className="flex items-center justify-between">
+        <div className="flex flex-wrap items-center justify-between gap-2">
           <Button
             variant="outline"
             onClick={handleReset}
@@ -913,7 +913,7 @@ export default function PreferenceSettingsPage() {
                                   <div
                                     ref={provided.innerRef}
                                     {...provided.draggableProps}
-                                    className={`flex items-center gap-3 p-3 rounded-lg border transition-colors ${
+                                    className={`flex items-center gap-2 sm:gap-3 p-3 rounded-lg border transition-colors ${
                                       snapshot.isDragging ? 'shadow-lg border-blue-300' : ''
                                     } ${isVisible ? 'bg-white border-slate-200' : 'bg-slate-50 border-slate-200 opacity-60'}`}
                                   >
@@ -924,8 +924,8 @@ export default function PreferenceSettingsPage() {
                                     >
                                       <GripVertical className="w-4 h-4 text-slate-400" />
                                     </div>
-                                    <div className="flex-1">
-                                      <div className="flex items-center gap-2">
+                                    <div className="flex-1 min-w-0">
+                                      <div className="flex flex-wrap items-center gap-2 break-words">
                                         <span className="text-xs text-slate-400 bg-slate-100 px-2 py-0.5 rounded">
                                           {index + 1}
                                         </span>
@@ -1052,8 +1052,8 @@ export default function PreferenceSettingsPage() {
                             isVisible ? 'bg-white border-slate-200' : 'bg-slate-50 border-slate-200 opacity-60'
                           }`}
                         >
-                          <div className="flex-1">
-                            <div className="flex items-center gap-2">
+                          <div className="flex-1 min-w-0">
+                            <div className="flex flex-wrap items-center gap-2">
                               <span className={`font-medium ${isVisible ? 'text-slate-900' : 'text-slate-500'}`}>
                                 {category.name}
                               </span>

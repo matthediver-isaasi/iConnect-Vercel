@@ -6,6 +6,7 @@ import { listAllOrganizationsForAdmin } from "@/lib/adminOrgList";
 import { createPageUrl } from "@/utils";
 import { useMemberAccess } from "@/hooks/useMemberAccess";
 import { Button } from "@/components/ui/button";
+import { MOBILE_BREAKPOINT, useIsMobile } from "@/hooks/use-mobile";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -146,7 +147,9 @@ export default function OrganisationGroups() {
   const [isExporting, setIsExporting] = useState(false);
 
   // CRM shell state
-  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+  const isMobile = useIsMobile();
+  // On phones the filters would squeeze the results away, so they open on request.
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(() => window.innerWidth < MOBILE_BREAKPOINT);
   const [viewMode, setViewMode] = useState('list');
   const [currentPage, setCurrentPage] = useState(1);
   const [sortField, setSortField] = useState('name');
@@ -762,10 +765,10 @@ export default function OrganisationGroups() {
   // ---- List view (CRM shell) ----
   return (
     <div className="min-h-screen bg-slate-50">
-      <div className="flex h-screen">
+      <div className="flex h-screen max-md:h-auto">
         <aside
           className={`bg-white border-r border-slate-200 flex flex-col transition-all duration-300 ease-in-out ${
-            sidebarCollapsed ? 'w-0 overflow-hidden' : 'w-72'
+            sidebarCollapsed ? 'w-0 overflow-hidden' : 'w-72 max-md:w-full'
           }`}
         >
           <div className="p-4 border-b border-slate-200 min-w-[288px]">
@@ -846,20 +849,23 @@ export default function OrganisationGroups() {
               Showing {paginatedGroups.length} of {sortedGroups.length} group{sortedGroups.length !== 1 ? 's' : ''}
             </p>
           </div>
+          <Button type="button" className="m-3 shrink-0 md:hidden" onClick={() => setSidebarCollapsed(true)} data-testid="button-show-results">Show results</Button>
         </aside>
 
-        <main className="flex-1 flex flex-col overflow-hidden">
-          <header className="bg-white border-b border-slate-200 px-6 py-4">
-            <div className="flex items-center justify-between">
+        <main className={`flex-1 flex flex-col overflow-hidden min-w-0 max-md:overflow-visible ${sidebarCollapsed ? '' : 'max-md:hidden'}`}>
+          <header className="bg-white border-b border-slate-200 px-6 max-md:px-4 py-4">
+            <div className="flex items-center justify-between max-md:flex-col max-md:items-start max-md:gap-3">
               <div className="flex items-center gap-4">
                 {sidebarCollapsed && (
                   <Button
                     variant="ghost"
                     size="icon"
+                    className="max-md:w-auto max-md:gap-2 max-md:border max-md:px-3"
                     onClick={() => setSidebarCollapsed(false)}
                     data-testid="button-expand-sidebar"
                   >
                     <PanelLeft className="w-4 h-4" />
+                    <span className="md:hidden">Filters</span>
                   </Button>
                 )}
                 <div>
@@ -873,7 +879,7 @@ export default function OrganisationGroups() {
                 </div>
               </div>
 
-              <div className="flex items-center gap-2">
+              <div className="flex items-center gap-2 max-md:flex-wrap">
                 <Button
                   variant="outline"
                   onClick={handleExportCSV}
@@ -892,7 +898,7 @@ export default function OrganisationGroups() {
                 </Button>
                 <Popover>
                   <PopoverTrigger asChild>
-                    <Button variant="outline" size="sm" className="gap-1" data-testid="button-configure-columns">
+                    <Button variant="outline" size="sm" className="gap-1 max-md:hidden" data-testid="button-configure-columns">
                       <Columns3 className="w-4 h-4" />
                       Columns
                     </Button>
@@ -956,7 +962,7 @@ export default function OrganisationGroups() {
                     </div>
                   </PopoverContent>
                 </Popover>
-                <div className="bg-slate-100 rounded-lg p-1 flex">
+                <div className="bg-slate-100 rounded-lg p-1 flex max-md:hidden">
                   <Button
                     variant={viewMode === 'list' ? 'default' : 'ghost'}
                     size="sm"
@@ -982,7 +988,7 @@ export default function OrganisationGroups() {
             </div>
           </header>
 
-          <div className="flex-1 overflow-auto p-6">
+          <div className="flex-1 overflow-auto p-6 max-md:overflow-visible max-md:p-4">
             {groupsLoading ? (
               <div className="flex items-center justify-center py-20">
                 <Loader2 className="w-8 h-8 animate-spin text-blue-600" />
@@ -999,7 +1005,7 @@ export default function OrganisationGroups() {
                     : 'Try adjusting your filters'}
                 </p>
               </div>
-            ) : viewMode === 'list' ? (
+            ) : viewMode === 'list' && !isMobile ? (
               <div className="bg-white rounded-lg border border-slate-200 overflow-hidden">
                 <table className="w-full">
                   <thead className="bg-slate-50 border-b border-slate-200">

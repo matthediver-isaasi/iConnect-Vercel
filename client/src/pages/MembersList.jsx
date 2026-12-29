@@ -8,6 +8,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import RoleBadge from "@/components/RoleBadge";
 import { Button } from "@/components/ui/button";
+import { MOBILE_BREAKPOINT, useIsMobile } from "@/hooks/use-mobile";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
@@ -197,7 +198,9 @@ function MembersListPageInner({ access }) {
   const [currentPage, setCurrentPage] = useState(1);
   const [itemsPerPage] = useState(50);
   const [isCreatingNew, setIsCreatingNew] = useState(false);
-  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+  const isMobile = useIsMobile();
+  // On phones the filters would squeeze the results away, so they open on request.
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(() => window.innerWidth < MOBILE_BREAKPOINT);
   const [columns, setColumns] = useState(DEFAULT_COLUMNS);
   const [selectedMembers, setSelectedMembers] = useState([]);
   const [selectAllFiltered, setSelectAllFiltered] = useState(false);
@@ -1635,10 +1638,10 @@ function MembersListPageInner({ access }) {
 
   return (
     <div className="min-h-screen bg-slate-50">
-      <div className="flex h-screen">
+      <div className="flex h-screen max-md:h-auto">
         <aside 
           className={`bg-white border-r border-slate-200 flex flex-col transition-all duration-300 ease-in-out ${
-            sidebarCollapsed ? 'w-0 overflow-hidden' : 'w-72'
+            sidebarCollapsed ? 'w-0 overflow-hidden' : 'w-72 max-md:w-full'
           }`}
         >
           <fieldset
@@ -1856,20 +1859,23 @@ function MembersListPageInner({ access }) {
             </p>
           </div>
           </fieldset>
+          <Button type="button" className="m-3 shrink-0 md:hidden" onClick={() => setSidebarCollapsed(true)} data-testid="button-show-results">Show results</Button>
         </aside>
 
-        <main className="flex-1 flex flex-col overflow-hidden">
-          <header className="bg-white border-b border-slate-200 px-6 py-4 overflow-x-auto shrink-0">
-            <div className="flex items-center justify-between">
+        <main className={`flex-1 flex flex-col overflow-hidden min-w-0 max-md:overflow-visible ${sidebarCollapsed ? '' : 'max-md:hidden'}`}>
+          <header className="bg-white border-b border-slate-200 px-6 max-md:px-4 py-4 overflow-x-auto shrink-0">
+            <div className="flex items-center justify-between max-md:flex-col max-md:items-start max-md:gap-3">
               <div className="flex items-center gap-4">
                 {sidebarCollapsed && (
                   <Button
                     variant="ghost"
                     size="icon"
+                    className="max-md:w-auto max-md:gap-2 max-md:border max-md:px-3"
                     onClick={() => setSidebarCollapsed(false)}
                     data-testid="button-expand-member-sidebar"
                   >
                     <PanelLeft className="w-4 h-4" />
+                    <span className="md:hidden">Filters</span>
                   </Button>
                 )}
                 <div>
@@ -1883,8 +1889,8 @@ function MembersListPageInner({ access }) {
                 </div>
               </div>
 
-              <div className="flex items-center gap-2">
-                {viewMode === 'list' && (
+              <div className="flex items-center gap-2 max-md:flex-wrap">
+                {viewMode === 'list' && !isMobile && (
                   <Popover>
                     <PopoverTrigger asChild>
                       <Button variant="outline" size="sm" className="gap-1" data-testid="button-configure-member-columns">
@@ -2030,7 +2036,7 @@ function MembersListPageInner({ access }) {
                     <option value="last_name">Last name A–Z</option>
                   </select>
                 </label>
-                <div className="bg-slate-100 rounded-lg p-1 flex">
+                <div className="bg-slate-100 rounded-lg p-1 flex max-md:hidden">
                   <Button
                     variant={viewMode === 'list' ? 'default' : 'ghost'}
                     size="sm"
@@ -2085,7 +2091,7 @@ function MembersListPageInner({ access }) {
             </div>
           )}
 
-          <div className="flex-1 overflow-auto p-6" ref={alphabet.containerRef}>
+          <div className="flex-1 overflow-auto p-6 max-md:overflow-visible max-md:p-4" ref={alphabet.containerRef}>
             <CrmAlphabetBar navigation={alphabet} />
             {widgetDrill && (
               <div className="mb-4">
@@ -2143,7 +2149,7 @@ function MembersListPageInner({ access }) {
                 <p className="text-lg font-medium">No {memberLabelPluralLower} found</p>
                 <p className="text-sm">Try adjusting your filters</p>
               </div>
-            ) : viewMode === 'list' ? (
+            ) : viewMode === 'list' && !isMobile ? (
               <Card>
                 <Table>
                   <TableHeader>

@@ -10,6 +10,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { format } from "date-fns";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
+import { MOBILE_BREAKPOINT, useIsMobile } from "@/hooks/use-mobile";
 import { Badge } from "@/components/ui/badge";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
@@ -250,7 +251,9 @@ function OrganisationsListPageInner({ access }) {
   const [currentPage, setCurrentPage] = useState(1);
   const [itemsPerPage] = useState(20);
   const [isCreatingNew, setIsCreatingNew] = useState(false);
-  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+  const isMobile = useIsMobile();
+  // On phones the filters would squeeze the results away, so they open on request.
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(() => window.innerWidth < MOBILE_BREAKPOINT);
   const [selectedOrgs, setSelectedOrgs] = useState([]);
   const [selectAllFiltered, setSelectAllFiltered] = useState(false);
   const [isExporting, setIsExporting] = useState(false);
@@ -1423,10 +1426,10 @@ function OrganisationsListPageInner({ access }) {
 
   return (
     <div className="min-h-screen bg-slate-50">
-      <div className="flex h-screen">
+      <div className="flex h-screen max-md:h-auto">
         <aside 
           className={`bg-white border-r border-slate-200 flex flex-col transition-all duration-300 ease-in-out ${
-            sidebarCollapsed ? 'w-0 overflow-hidden' : 'w-72'
+            sidebarCollapsed ? 'w-0 overflow-hidden' : 'w-72 max-md:w-full'
           }`}
         >
           <fieldset
@@ -1662,20 +1665,23 @@ function OrganisationsListPageInner({ access }) {
             </p>
           </div>
           </fieldset>
+          <Button type="button" className="m-3 shrink-0 md:hidden" onClick={() => setSidebarCollapsed(true)} data-testid="button-show-results">Show results</Button>
         </aside>
 
-        <main className="flex-1 flex flex-col overflow-hidden">
-          <header className="bg-white border-b border-slate-200 px-6 py-4 overflow-x-auto shrink-0">
-            <div className="flex items-center justify-between">
+        <main className={`flex-1 flex flex-col overflow-hidden min-w-0 max-md:overflow-visible ${sidebarCollapsed ? '' : 'max-md:hidden'}`}>
+          <header className="bg-white border-b border-slate-200 px-6 max-md:px-4 py-4 overflow-x-auto shrink-0">
+            <div className="flex items-center justify-between max-md:flex-col max-md:items-start max-md:gap-3">
               <div className="flex items-center gap-4">
                 {sidebarCollapsed && (
                   <Button
                     variant="ghost"
                     size="icon"
+                    className="max-md:w-auto max-md:gap-2 max-md:border max-md:px-3"
                     onClick={() => setSidebarCollapsed(false)}
                     data-testid="button-expand-sidebar"
                   >
                     <PanelLeft className="w-4 h-4" />
+                    <span className="md:hidden">Filters</span>
                   </Button>
                 )}
                 <div>
@@ -1689,7 +1695,7 @@ function OrganisationsListPageInner({ access }) {
                 </div>
               </div>
 
-              <div className="flex items-center gap-2">
+              <div className="flex items-center gap-2 max-md:flex-wrap">
                 {(selectedOrgs.length > 0 || selectAllFiltered) && (
                   <>
                     <Button 
@@ -1747,7 +1753,7 @@ function OrganisationsListPageInner({ access }) {
                   <Building2 className="w-4 h-4" />
                   Add Organisation
                 </Button>
-                {viewMode === 'list' && (
+                {viewMode === 'list' && !isMobile && (
                   <Popover>
                     <PopoverTrigger asChild>
                       <Button variant="outline" size="sm" className="gap-1" data-testid="button-configure-columns">
@@ -1811,7 +1817,7 @@ function OrganisationsListPageInner({ access }) {
                     </PopoverContent>
                   </Popover>
                 )}
-                <div className="bg-slate-100 rounded-lg p-1 flex">
+                <div className="bg-slate-100 rounded-lg p-1 flex max-md:hidden">
                   <Button
                     variant={viewMode === 'list' ? 'default' : 'ghost'}
                     size="sm"
@@ -1866,7 +1872,7 @@ function OrganisationsListPageInner({ access }) {
             </div>
           )}
 
-          <div className="flex-1 overflow-auto p-6" ref={alphabet.containerRef}>
+          <div className="flex-1 overflow-auto p-6 max-md:overflow-visible max-md:p-4" ref={alphabet.containerRef}>
             <CrmAlphabetBar navigation={alphabet} />
             {widgetDrill && (
               <div className="mb-4">
@@ -1914,7 +1920,7 @@ function OrganisationsListPageInner({ access }) {
                 <p className="text-lg font-medium">No organisations found</p>
                 <p className="text-sm">Try adjusting your filters</p>
               </div>
-            ) : viewMode === 'list' ? (
+            ) : viewMode === 'list' && !isMobile ? (
               <div className="bg-white rounded-lg border border-slate-200 overflow-hidden">
                 <table className="w-full">
                   <thead className="bg-slate-50 border-b border-slate-200">

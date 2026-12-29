@@ -352,7 +352,8 @@ function CustomObjectRecordListWorkspace({ objectId }) {
   const { memberInfo, organizationInfo, isFeatureExcluded } = useMemberAccess();
   const { objectQuery, fieldsQuery, object, fields } = useSchema(objectId);
   const [state, dispatch] = useReducer(recordListReducer, initialRecordListState);
-  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+  // On phones the filters would squeeze the results away, so they open on request.
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(() => window.innerWidth < 768);
   const [filterSearch, setFilterSearch] = useState("");
   const [filterOrder, setFilterOrder] = useState([]);
   const [hiddenFilterIds, setHiddenFilterIds] = useState([]);
@@ -691,9 +692,9 @@ function CustomObjectRecordListWorkspace({ objectId }) {
 
   return (
     <main className="min-h-screen bg-slate-50">
-      <div className="flex h-screen min-w-0 overflow-hidden">
-        <aside className={`flex shrink-0 flex-col border-r border-slate-200 bg-white transition-all duration-300 ease-in-out ${sidebarCollapsed ? "w-0 overflow-hidden" : "w-72"}`}>
-          <div className="w-72 border-b p-4">
+      <div className="flex h-screen min-w-0 overflow-hidden max-md:h-auto max-md:overflow-visible">
+        <aside className={`flex shrink-0 flex-col border-r border-slate-200 bg-white transition-all duration-300 ease-in-out ${sidebarCollapsed ? "w-0 overflow-hidden" : "w-72 max-md:w-full"}`}>
+          <div className="w-72 max-md:w-full border-b p-4">
             <div className="mb-3 flex items-center justify-between">
               <h2 className="flex items-center gap-2 font-semibold"><SlidersHorizontal className="h-4 w-4" />Filters</h2>
               <div className="flex">
@@ -772,8 +773,9 @@ function CustomObjectRecordListWorkspace({ objectId }) {
               )}
             </div>
           </ScrollArea>
+          <Button type="button" className="m-3 shrink-0 md:hidden" onClick={() => setSidebarCollapsed(true)} data-testid="button-show-results">Show results</Button>
         </aside>
-        <section className="flex min-w-0 flex-1 flex-col overflow-hidden">
+        <section className={`flex min-w-0 flex-1 flex-col overflow-hidden max-md:overflow-visible ${sidebarCollapsed ? "" : "max-md:hidden"}`}>
           <header className="flex flex-col gap-4 border-b border-slate-200 bg-white px-4 py-4 sm:flex-row sm:items-end sm:justify-between md:px-6">
             <div className="min-w-0">
               {!isFeatureExcluded("admin.data-studio") && (
@@ -794,7 +796,7 @@ function CustomObjectRecordListWorkspace({ objectId }) {
           </header>
           <div className="flex flex-wrap items-center gap-2 border-b p-3">
             {sidebarCollapsed && (
-              <Button variant="outline" size="icon" onClick={() => setSidebarCollapsed(false)} aria-label="Open filters"><PanelLeft className="h-4 w-4" /></Button>
+              <Button variant="outline" size="icon" className="max-md:w-auto max-md:gap-2 max-md:px-3" onClick={() => setSidebarCollapsed(false)} aria-label="Open filters"><PanelLeft className="h-4 w-4" /><span className="md:hidden">Filters</span></Button>
             )}
             <form className="flex min-w-[220px] flex-1" onSubmit={(event) => {
               event.preventDefault();
