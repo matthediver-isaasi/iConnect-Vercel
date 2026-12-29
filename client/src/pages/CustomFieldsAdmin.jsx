@@ -103,20 +103,23 @@ export default function CustomFieldsAdminPage() {
         </div>
 
         <Tabs value={activeTab} onValueChange={setActiveTab} className="space-y-6">
-          <TabsList className="grid w-full grid-cols-3 max-w-2xl">
-            <TabsTrigger value="member" className="gap-2" data-testid="tab-member-fields">
-              <User className="w-4 h-4" />
-              Member Fields
-            </TabsTrigger>
-            <TabsTrigger value="organization" className="gap-2" data-testid="tab-organization-fields">
-              <Building2 className="w-4 h-4" />
-              Organisation Fields
-            </TabsTrigger>
-            <TabsTrigger value="organization_group" className="gap-2" data-testid="tab-organization-group-fields">
-              <Building2 className="w-4 h-4" />
-              Organisation Group Fields
-            </TabsTrigger>
-          </TabsList>
+          {/* Stacks until this area (not the screen, which the sidebar narrows) fits all three labels. */}
+          <div className="[container-type:inline-size]">
+            <TabsList className="grid h-auto w-full max-w-2xl grid-cols-1 gap-1 [@container_(min-width:37rem)]:grid-cols-[repeat(3,auto)] [@container_(min-width:37rem)]:justify-stretch [@container_(min-width:37rem)]:gap-0">
+              <TabsTrigger value="member" className="min-h-9 gap-2 whitespace-normal [@container_(min-width:37rem)]:min-h-7" data-testid="tab-member-fields">
+                <User className="w-4 h-4 shrink-0" />
+                Member Fields
+              </TabsTrigger>
+              <TabsTrigger value="organization" className="min-h-9 gap-2 whitespace-normal [@container_(min-width:37rem)]:min-h-7" data-testid="tab-organization-fields">
+                <Building2 className="w-4 h-4 shrink-0" />
+                Organisation Fields
+              </TabsTrigger>
+              <TabsTrigger value="organization_group" className="min-h-9 gap-2 whitespace-normal [@container_(min-width:37rem)]:min-h-7" data-testid="tab-organization-group-fields">
+                <Building2 className="w-4 h-4 shrink-0" />
+                Organisation Group Fields
+              </TabsTrigger>
+            </TabsList>
+          </div>
 
           <TabsContent value="member">
             <CustomFieldsManager 
