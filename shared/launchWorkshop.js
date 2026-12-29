@@ -110,6 +110,7 @@ export const settingsFromRow = (row) => ({
   holdDays: row.hold_days,
   minNoticeDays: row.min_notice_days,
   capacity: row.capacity,
+  defaultPlan: row.default_plan_code || '',
   revision: row.revision,
 });
 
@@ -131,5 +132,6 @@ export function validateSettings(s) {
   if (!between(s.holdDays, 0, 90)) return 'The hold period must be 0 to 90 days';
   if (!between(s.minNoticeDays, 0, 365)) return 'The advance booking notice must be 0 to 365 days';
   if (!between(s.capacity, 1, 20)) return 'Team capacity must be 1 to 20 workshops at once';
+  if (!['', 'starter', 'growth', 'enterprise'].includes(s.defaultPlan ?? '')) return 'Choose the plan shown when none is chosen';
   return '';
 }

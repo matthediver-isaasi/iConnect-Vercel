@@ -98,6 +98,40 @@ test('launch workshop migration', { timeout: 120000 }, async () => {
     await assert.rejects(confirm(long.id, 1, `${end}T09:00`, `${end}T16:00`), /blocked/);
     await slot(start, end, null);
     assert.equal((await db.query('SELECT count(*)::int AS n FROM launch_workshop_date WHERE day >= $1', [start])).rows[0].n, 0);
+
+    // Each plan has its own calendar; calendars may overlap and requests close nothing.
+    await db.query('RESET ROLE');
+    await db.query('DELETE FROM launch_workshop_request; DELETE FROM launch_workshop_date');
+    await db.query('INSERT INTO launch_workshop_date (day) VALUES ($1)', [first]);
+    const perPlan = readFileSync(new URL('../../supabase/migrations/202801300001_launch_workshop_plan_dates.sql', import.meta.url), 'utf8');
+    await db.query(perPlan);
+    await db.query(perPlan);
+    await db.query('SET ROLE service_role');
+    const planDays = async (plan) => (await db.query('SELECT day::text FROM launch_workshop_plan_slots($1)', [plan])).rows.map((r) => r.day);
+    assert.deepEqual([await planDays('starter'), await planDays('growth'), await planDays('enterprise')], [[first], [first], []]);
+    const planSlot = (plan, from, to, state = false) => db.query("SELECT launch_workshop_set_plan_slot($1, $2, $3, $4, '09:30', '16:30')", [plan, from, to, state]);
+    await planSlot('enterprise', first, second);
+    assert.deepEqual([await planDays('growth'), await planDays('enterprise')], [[first], [first]]);
+    await assert.rejects(db.query("INSERT INTO launch_workshop_date (plan_code, day) VALUES ('enterprise', $1)", [second]), /no_overlap/);
+    const ask = (email, plan, date) => db.query('SELECT launch_workshop_submit($1, $2, $3) AS r', [{
+      full_name: 'A', job_title: 'B', email, organisation_name: 'O', location: 'online', preferred_date: date, terms_text: 'terms', plan_code: plan,
+    }, randomUUID(), email]).then((r) => r.rows[0].r);
+    const pro = await ask('pro@example.test', 'enterprise', first);
+    assert.equal(pro.end_date, second);
+    const other = await ask('other@example.test', 'enterprise', first);
+    assert.deepEqual(await planDays('enterprise'), [first], 'a request closes nothing');
+    assert.equal((await db.query('SELECT plan_code FROM launch_workshop_request WHERE id = $1', [pro.id])).rows[0].plan_code, 'enterprise');
+    await assert.rejects(ask('g@example.test', 'growth', second), { message: 'date_unavailable' });
+    const book = (id) => db.query('SELECT launch_workshop_confirm($1, 1, $2, $3)', [id,
+      { starts_at: `${first}T09:30`, ends_at: `${second}T16:30`, location: 'online', duration_half_days: 4, plan_code: 'enterprise' }, 'owner@example.test']);
+    await book(pro.id);
+    await book(other.id);
+    await planSlot('starter', first, first, null);
+    assert.deepEqual([await planDays('starter'), await planDays('growth')], [[], [first]]);
+    await db.query('RESET ROLE');
+    await db.query('SET ROLE anon');
+    await assert.rejects(db.query("SELECT * FROM launch_workshop_plan_slots('growth')"), /permission denied/);
+    await db.query('RESET ROLE');
   } finally {
     await db?.end().catch(() => {});
     if (started) command('pg_ctl', ['-D', h.data, '-m', 'immediate', '-w', 'stop']);

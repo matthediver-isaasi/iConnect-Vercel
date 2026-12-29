@@ -109,10 +109,19 @@ test('a plan with its own terms is shown, accepted and recorded with them', asyn
   await assert.rejects(submitWorkshopRequest(db, { ...form, planCode: 'growth' }, context(box.email)), { code: 'TERMS_CHANGED' });
   await submitWorkshopRequest(db, { ...form, planCode: 'growth', termsVersion: page.plans[0].termsVersion }, context(box.email));
   assert.equal(db.calls.find((c) => c.name === 'launch_workshop_submit').args.p_request.terms_text, 'Growth share 50%');
-  assert.deepEqual(db.calls.find((c) => c.values).values, { plan_code: 'growth' });
+  assert.equal(db.calls.find((c) => c.name === 'launch_workshop_submit').args.p_request.plan_code, 'growth');
+});
 
-  db.tables.launch_partnership_package[0].workshop_terms = '';
-  assert.deepEqual((await loadPublicWorkshop(db)).plans, []);
+test('each published plan offers its own dates, and one is shown when none is chosen', async () => {
+  const db = planDb();
+  db.rpc = async (name, args) => ({ data: args?.p_plan === 'enterprise' ? [{ day: '2027-03-01', end_day: '2027-03-02' }] : [] });
+  const page = await loadPublicWorkshop(db);
+  assert.deepEqual(page.plans.map((p) => p.slots), [[], [{ start: '2027-03-01', end: '2027-03-02' }]]);
+  assert.equal(page.defaultPlan, 'growth');
+  db.tables.launch_workshop_settings = [{ ...settings, default_plan_code: 'enterprise' }];
+  assert.equal((await loadPublicWorkshop(db)).defaultPlan, 'enterprise');
+  db.tables.launch_workshop_settings = [{ ...settings, default_plan_code: 'starter' }];
+  assert.equal((await loadPublicWorkshop(db)).defaultPlan, 'growth', 'an unpublished choice falls back');
 });
 
 test('an organisation cannot book a second workshop', async () => {

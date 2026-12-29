@@ -28,7 +28,6 @@ const Field = ({ id, label, hint, children }) => (
 
 const toMinor = (value) => (String(value).trim() === '' ? null : Math.round(Number(value) * 100));
 const fromMinor = (value) => (value === null || value === undefined ? '' : String(Number(value) / 100));
-const holding = (r) => ['pending_review', 'awaiting_customer'].includes(r.status) && r.hold_expires_at && new Date(r.hold_expires_at) > new Date();
 const needsReview = (r) => r.late_cancellation && !r.cancellation_reviewed_at;
 
 function Availability({ data, save, saving, onOpen }) {
@@ -38,7 +37,11 @@ function Availability({ data, save, saving, onOpen }) {
   const [picked, setPicked] = useState([]);
   const [times, setTimes] = useState({ startTime: '09:30', endTime: '16:30' });
   const single = mode === 'event';
-  const entries = new Map(data.dates.flatMap((d) => daysBetween(d.day, d.end_day || d.day).map((day) => [day, d])));
+  // The shared calendar is only shown to visitors while no plan is published.
+  const calendars = [...Object.entries(PLAN_NAMES), ...(data.publishedPlans?.length ? [] : [['', 'No plan published']])];
+  const [planCode, setPlanCode] = useState(data.settings.defaultPlan || 'growth');
+  const halfDays = data.durations[planCode];
+  const entries = new Map(data.dates.filter((d) => (d.plan_code || '') === planCode).flatMap((d) => daysBetween(d.day, d.end_day || d.day).map((day) => [day, d])));
   const onDay = (day) => data.requests.filter((r) => (r.status === 'confirmed'
     ? r.starts_at.slice(0, 10) <= day && r.ends_at.slice(0, 10) >= day
     : ['pending_review', 'awaiting_customer'].includes(r.status) && r.preferred_date <= day && (r.preferred_end_date || r.preferred_date) >= day));
@@ -59,7 +62,7 @@ function Availability({ data, save, saving, onOpen }) {
   };
   const apply = async (state) => {
     const target = single ? { startDate: event.startDate, endDate: end } : { days: picked };
-    if (await save({ action: 'set_dates', state, ...target, ...times })) clear();
+    if (await save({ action: 'set_dates', planCode, state, ...target, ...times })) clear();
   };
   const inMonth = () => {
     const [y, m] = month.split('-').map(Number);
@@ -70,6 +73,17 @@ function Availability({ data, save, saving, onOpen }) {
   const ready = chosen.length > 0;
 
   return (
+    <div className="space-y-4">
+      <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Plan calendar">
+        {calendars.map(([code, name]) => (
+          <Button key={code} type="button" size="sm" variant={planCode === code ? 'default' : 'outline'} aria-pressed={planCode === code}
+            data-testid={`button-calendar-${code || 'shared'}`} onClick={() => { setPlanCode(code); clear(); }}>{name}</Button>
+        ))}
+      </div>
+      <p className="text-sm text-muted-foreground" data-testid="text-calendar-plan">
+        Each plan has its own dates.{halfDays ? ` This plan’s workshop is ${durationLabel(halfDays).toLowerCase()}.` : ''}
+        {planCode && !data.publishedPlans?.includes(planCode) && ' Its package is not published, so visitors cannot see these dates.'}
+      </p>
     <div className="grid gap-6 md:grid-cols-2">
       <div>
         <WorkshopCalendar month={month} onMonth={setMonth} dayProps={(day) => {
@@ -141,7 +155,7 @@ function Availability({ data, save, saving, onOpen }) {
               {requests.map((r) => (
                 <li key={r.id}>
                   <button type="button" className="text-left hover:underline" onClick={() => onOpen(r.id)}>
-                    {r.status === 'confirmed' ? dateRange(r.starts_at.slice(0, 10), r.ends_at.slice(0, 10)) : dateRange(r.preferred_date, r.preferred_end_date)}: {r.organisation_name} ({r.status === 'confirmed' ? 'Confirmed' : holding(r) ? 'Pending, date held' : 'Pending, hold ended'})
+                    {r.status === 'confirmed' ? dateRange(r.starts_at.slice(0, 10), r.ends_at.slice(0, 10)) : dateRange(r.preferred_date, r.preferred_end_date)}: {r.organisation_name} ({STATUSES[r.status]}{r.plan_code ? `, ${PLAN_NAMES[r.plan_code]}` : ''})
                   </button>
                 </li>
               ))}
@@ -149,6 +163,7 @@ function Availability({ data, save, saving, onOpen }) {
           )}
         </div>
       </div>
+    </div>
     </div>
   );
 }
@@ -230,7 +245,6 @@ function RequestDetail({ request: r, data, save, saving }) {
         {fact('Current system', r.current_system)}
         {fact('Town or postcode', r.town)}
         {fact('Preferred dates', r.preferred_date ? dateRange(r.preferred_date, r.preferred_end_date) : 'General enquiry, no date')}
-        {fact('Date hold', pending && r.hold_expires_at && (holding(r) ? `Held until ${new Date(r.hold_expires_at).toLocaleString('en-GB', { timeZone: 'Europe/London' })}` : 'Ended, date released'))}
         {fact('Confirmed', r.starts_at && `${longDateTime(r.starts_at)} to ${longDateTime(r.ends_at)}`)}
         {fact('Acknowledgement email', r.acknowledgement_sent_at ? 'Sent' : 'Not sent')}
         {fact('Trial workspace', r.workspaces.map((w) => `${w.name} (${w.slug})`).join(', ') || 'None found for this email')}
@@ -405,6 +419,14 @@ function Settings({ settings, save, saving }) {
     <div className="space-y-4">
       {textField('title', 'Page title')}
       <Field id="setting-description" label="Page description"><Textarea id="setting-description" rows={3} value={draft.description} onChange={type('description')} /></Field>
+      <Field id="setting-default-plan" label="Plan shown when none is chosen"
+        hint="The booking page opens with this plan’s dates, workshop length and terms. Visitors can change it. If it is not published, the first published plan is used.">
+        <select id="setting-default-plan" data-testid="select-default-plan" className={selectClass} value={draft.defaultPlan}
+          onChange={type('defaultPlan')}>
+          {draft.defaultPlan === '' && <option value="">The first published plan</option>}
+          {Object.entries(PLAN_NAMES).map(([code, name]) => <option key={code} value={code}>{name}</option>)}
+        </select>
+      </Field>
       <Field id="setting-terms" label="Terms and conditions"
         hint="Used unless a plan has its own under Offering and packages. Start a heading with ## . {{venue_share}}, {{cancellation_days}} and {{cancellation_fee}} are filled in from the figures below. Each request keeps the version it accepted.">
         <Textarea id="setting-terms" data-testid="input-setting-terms" rows={14} value={draft.terms} onChange={type('terms')} />
@@ -413,9 +435,7 @@ function Settings({ settings, save, saving }) {
         {numberField('noticeDays', 'Cancellation notice (days)')}
         <Field id="setting-fee" label="Late cancellation charge (£, before VAT)"><Input id="setting-fee" type="number" min="0" step="0.01" value={fee} onChange={type('fee')} /></Field>
         {numberField('venueShare', 'Customer share of venue cost (%)')}
-        {numberField('holdDays', 'Hold a requested date for (days)', '0 means no hold')}
         {numberField('minNoticeDays', 'Minimum advance booking (days)')}
-        {numberField('capacity', 'Workshops the team can run at once')}
         {textField('contactEmail', 'Contact email shown to customers')}
         {textField('privacyUrl', 'Privacy notice link', 'The page shows no link until this is set.')}
       </div>

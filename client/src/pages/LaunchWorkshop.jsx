@@ -16,13 +16,16 @@ import { trackSalesEvent } from "@/lib/salesEvents";
 import {
   cancellationNotice, dateRange, daysBetween, LOCATIONS, MEMBER_COUNTS, readRequest, termsBlocks, venueNotice,
 } from "@shared/launchWorkshop.js";
-import { ENQUIRY_EMAIL } from "@shared/salesSite.js";
+import { ENQUIRY_EMAIL, workshopLength } from "@shared/salesSite.js";
 
 const EMPTY = {
   fullName: "", jobTitle: "", email: "", telephone: "", organisationName: "", website: "", currentSystem: "",
   memberCount: "", location: "premises", town: "", objectives: "", acceptTerms: false, company_url: "",
 };
 const card = "rounded-xl border bg-white p-5 sm:p-6";
+// The chosen plan, or the one set in platform admin for visitors who have not chosen.
+const planFor = (data, code) => data?.plans?.find((p) => p.code === code) || data?.plans?.find((p) => p.code === data.defaultPlan);
+const monthOf = (view) => view?.slots[0]?.start.slice(0, 7) || thisMonth();
 
 function Field({ name, label, optional, errors, children }) {
   return (
@@ -95,7 +98,8 @@ export default function LaunchWorkshop({ account }) {
 
   useEffect(() => {
     if (!embedded) document.title = "Launch Discovery Workshop | iConnect";
-    load().then((body) => { if (body?.slots.length) setMonth(body.slots[0].start.slice(0, 7)); });
+    const named = new URLSearchParams(window.location.search).get("plan");
+    load().then((body) => { if (body) setMonth(monthOf(planFor(body, named) || body)); });
     fetch("/api/public/package-levels")
       .then((r) => (r.ok ? r.json() : null))
       .then((json) => { if (json?.billing) setTrial({ days: json.billing.trialDays, plan: json.billing.trialPlanName }); })
@@ -115,7 +119,7 @@ export default function LaunchWorkshop({ account }) {
     const body = { ...form, preferredDate: day, planCode: plan?.code || "" };
     const read = readRequest(body);
     const found = { ...read.errors };
-    if (data.slots.length && !day) found.preferredDate = "Choose a preferred date from the calendar";
+    if (slots.length && !day) found.preferredDate = "Choose a preferred date from the calendar";
     setErrors(found);
     if (Object.keys(found).length) {
       setMessage("Please complete the highlighted details.");
@@ -130,7 +134,7 @@ export default function LaunchWorkshop({ account }) {
       const response = await send(embedded ? "/api/admin/launch-workshop" : "/api/public/launch-workshop", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ ...body, submissionKey: submissionKey.current, termsVersion: (plan || data).termsVersion }),
+        body: JSON.stringify({ ...body, submissionKey: submissionKey.current, termsVersion: view.termsVersion }),
       });
       const result = await response.json().catch(() => ({}));
       if (!response.ok) {
@@ -150,11 +154,21 @@ export default function LaunchWorkshop({ account }) {
     }
   };
 
+  const plan = planFor(data, planCode);
+  const view = plan || data;
+  const slots = view?.slots || [];
+  // Plans have their own dates and may have their own terms.
+  const choosePlan = (code) => {
+    const next = planFor(data, code);
+    setPlanCode(code);
+    setDay("");
+    setMonth(monthOf(next));
+    if (next.termsVersion !== view.termsVersion) set("acceptTerms", false);
+  };
   // Each day of an event leads to it; `day` holds the event's start date.
-  const open = new Map((data?.slots || []).flatMap((slot) => daysBetween(slot.start, slot.end).map((d) => [d, slot])));
+  const open = new Map(slots.flatMap((slot) => daysBetween(slot.start, slot.end).map((d) => [d, slot])));
   const chosen = day ? open.get(day) : null;
   const hasDates = open.size > 0;
-  const plan = data?.plans?.find((p) => p.code === planCode);
 
   return (
     <div className={embedded ? "text-slate-900" : "flex min-h-screen flex-col bg-slate-50 text-slate-900"} style={ICONNECT_BRAND}>
@@ -181,13 +195,22 @@ export default function LaunchWorkshop({ account }) {
             <div className="mt-6 grid items-start gap-4 lg:grid-cols-[5fr_8fr]">
               <div className="space-y-4">
                 <section className={card} aria-labelledby="date-title">
+                  {plan && (
+                    <div className="mb-4 space-y-1.5 border-b pb-4">
+                      <Label htmlFor="planCode">Which plan are you interested in?</Label>
+                      <select id="planCode" data-testid="select-planCode" value={plan.code} onChange={(e) => choosePlan(e.target.value)}
+                        className="h-9 w-full rounded-md border border-input bg-background px-3 text-sm">
+                        {data.plans.map((p) => <option key={p.code} value={p.code}>{p.name}</option>)}
+                      </select>
+                    </div>
+                  )}
                   {hasDates ? (
                     <>
                       <h2 id="date-title" className="text-lg font-bold">Choose your preferred dates</h2>
                       <p className="mt-1 text-sm text-slate-600">Select an available workshop. Joined dates are one event. Our team will confirm the arrangements.</p>
                       <div className="mt-4 border-t pt-4" id="preferredDate" tabIndex={-1}>
                         <WorkshopCalendar month={month} onMonth={setMonth} min={thisMonth()}
-                          max={data.slots.at(-1).end.slice(0, 7)}
+                          max={slots.at(-1).end.slice(0, 7)}
                           dayProps={(d) => {
                             const slot = open.get(d);
                             const selected = slot && slot.start === day;
@@ -208,7 +231,7 @@ export default function LaunchWorkshop({ account }) {
                       <div className="mt-4 rounded-lg bg-primary/5 p-4" aria-live="polite" data-testid="panel-selected-date">
                         <p className="text-xs font-semibold text-primary">{chosen && chosen.end !== chosen.start ? "Preferred dates" : "Preferred date"}</p>
                         <p className="mt-1 font-bold">{day ? dateRange(day, chosen?.end) : "No date selected yet"}</p>
-                        <p className="mt-1 text-sm text-slate-600">Time and duration to be agreed. Your date is provisional until confirmed by our team.</p>
+                        <p className="mt-1 text-sm text-slate-600">{plan?.workshopDays ? `A ${workshopLength(plan.workshopDays)} workshop. Time to be agreed.` : "Time and duration to be agreed."} Your date is provisional until confirmed by our team.</p>
                       </div>
                     </>
                   ) : (
@@ -275,18 +298,6 @@ export default function LaunchWorkshop({ account }) {
                   value={form.company_url} onChange={(e) => set("company_url", e.target.value)} />
 
                 <div className="mt-5 border-t pt-4">
-                  {data.plans?.length > 0 && (
-                    <div className="mb-4 space-y-1.5">
-                      <Label htmlFor="planCode">Which plan are you interested in?</Label>
-                      <select id="planCode" data-testid="select-planCode" value={plan?.code || ""}
-                        // Different terms have to be accepted afresh.
-                        onChange={(e) => { setPlanCode(e.target.value); set("acceptTerms", false); }}
-                        className="h-9 w-full rounded-md border border-input bg-background px-3 text-sm">
-                        <option value="">Not sure yet</option>
-                        {data.plans.map((p) => <option key={p.code} value={p.code}>{p.name}</option>)}
-                      </select>
-                    </div>
-                  )}
                   <div className="flex items-start gap-2">
                     <Checkbox id="acceptTerms" data-testid="checkbox-acceptTerms" className="mt-0.5" checked={form.acceptTerms}
                       onCheckedChange={(value) => set("acceptTerms", value === true)} />
@@ -319,7 +330,7 @@ export default function LaunchWorkshop({ account }) {
                   <DialogDescription>iConnect Launch Discovery Workshop{plan && ` · ${plan.name}`}</DialogDescription>
                 </DialogHeader>
                 <div className="space-y-2 overflow-y-auto border-y py-3 text-sm" tabIndex={0} data-testid="text-terms">
-                  {termsBlocks((plan || data).terms).map((block, index) => (block.heading
+                  {termsBlocks(view.terms).map((block, index) => (block.heading
                     ? <h3 key={index} className="pt-2 font-bold">{block.heading}</h3>
                     : <p key={index} className="text-muted-foreground">{block.text}</p>))}
                 </div>

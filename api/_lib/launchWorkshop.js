@@ -42,29 +42,32 @@ async function loadPlanTerms(db, settings) {
   const own = new Map((data || []).map((row) => [row.plan_code, String(row.workshop_terms || '').trim()]));
   return partnership.packages.map((pkg) => {
     const terms = renderTerms(own.get(pkg.planCode) || settings.terms, settings);
-    return { code: pkg.planCode, name: pkg.planName, ownTerms: Boolean(own.get(pkg.planCode)), terms, termsVersion: hash(terms) };
+    return { code: pkg.planCode, name: pkg.planName, workshopDays: pkg.workshop.durationDays, terms, termsVersion: hash(terms) };
   });
 }
 
 /** What anyone may see: wording, policy figures and open dates. Nothing about other requests. */
 export async function loadPublicWorkshop(db) {
   const settings = await readSettings(db);
-  const slots = check(await db.rpc('launch_workshop_open_slots'));
+  const openDates = async (name, args) => (check(await db.rpc(name, args)) || [])
+    .map((slot) => ({ start: slot.day.slice(0, 10), end: slot.end_day.slice(0, 10) }));
+  const plans = await Promise.all((await loadPlanTerms(db, settings)).map(async (plan) => (
+    { ...plan, slots: await openDates('launch_workshop_plan_slots', { p_plan: plan.code }) })));
   const terms = renderTerms(settings.terms, settings);
-  const plans = await loadPlanTerms(db, settings);
   return {
     title: settings.title,
     description: settings.description,
+    // The shared terms and dates apply only while no plan is published.
     terms,
     termsVersion: hash(terms),
-    // Visitors are only asked for a plan when it changes what they accept.
-    plans: plans.some((plan) => plan.ownTerms) ? plans.map(({ ownTerms, ...plan }) => plan) : [],
+    slots: plans.length ? [] : await openDates('launch_workshop_open_slots'),
+    plans,
+    defaultPlan: (plans.find((plan) => plan.code === settings.defaultPlan) || plans[0])?.code || '',
     venueShare: settings.venueShare,
     noticeDays: settings.noticeDays,
     feeMinor: settings.feeMinor,
     privacyUrl: settings.privacyUrl,
     contactEmail: settings.contactEmail,
-    slots: (slots || []).map((slot) => ({ start: slot.day.slice(0, 10), end: slot.end_day.slice(0, 10) })),
   };
 }
 
@@ -155,7 +158,7 @@ export async function submitWorkshopRequest(db, body, { ip, adminBaseUrl, email,
   let result;
   try {
     result = check(await db.rpc('launch_workshop_submit', {
-      p_request: { ...values, terms_text: terms },
+      p_request: { ...values, terms_text: terms, plan_code: plan?.code || '' },
       p_submission_key: body.submissionKey,
       p_ip_hash: ip ? hash(`${salt}:${ip}`) : null,
     }));
@@ -170,10 +173,6 @@ export async function submitWorkshopRequest(db, body, { ip, adminBaseUrl, email,
     throw error;
   }
   if (result.replayed) return { reference: result.reference };
-  if (plan) {
-    const { error } = await db.from('launch_workshop_request').update({ plan_code: plan.code }).eq('id', result.id);
-    if (error) console.error('[launch-workshop] could not record the plan:', error.message);
-  }
 
   // The finish comes from the published event, not from the browser.
   const date = values.preferred_date ? dateRange(values.preferred_date, result.end_date) : 'No date chosen';
@@ -249,7 +248,7 @@ export async function loadWorkshopAdmin(db) {
       db.from('launch_workshop_date').select('*').order('day').limit(1000),
       db.from('launch_workshop_request').select('*').order('created_at', { ascending: false }).limit(500),
       db.from('platform_owner').select('email'),
-      db.from('launch_partnership_package').select('plan_code, workshop_half_days'),
+      db.from('launch_partnership_package').select('plan_code, workshop_half_days, enabled, published'),
     ]);
     const rows = check(requests).map(({ ip_hash, submission_key, ...row }) => row);
     // A trial workspace is linked when the requester's address is one of its users.
@@ -269,6 +268,7 @@ export async function loadWorkshopAdmin(db) {
       requests: rows.map((row) => ({ ...row, workspaces: workspaces.get(row.email) || [] })),
       team: (owners.data || []).map((o) => o.email),
       durations: Object.fromEntries((packages.data || []).map((p) => [p.plan_code, p.workshop_half_days])),
+      publishedPlans: (packages.data || []).filter((p) => p.enabled && p.published).map((p) => p.plan_code),
     };
   } catch (error) {
     if (error.code === 'NOT_INSTALLED') return { installed: false };
@@ -297,7 +297,7 @@ export async function manageWorkshop(db, body, { by, email, now = () => new Date
       title: s.title.trim(), description: s.description.trim(), terms: s.terms.trim(),
       cancellation_notice_days: s.noticeDays, cancellation_fee_minor: s.feeMinor, venue_share_percent: s.venueShare,
       notification_emails: s.notificationEmails, contact_email: s.contactEmail.trim(), privacy_url: s.privacyUrl.trim(),
-      hold_days: s.holdDays, min_notice_days: s.minNoticeDays, capacity: s.capacity,
+      hold_days: s.holdDays, min_notice_days: s.minNoticeDays, capacity: s.capacity, default_plan_code: s.defaultPlan || '',
       revision: s.revision + 1, updated_by_email: by, updated_at: now().toISOString(),
     }).eq('id', true).eq('revision', s.revision).select('id'));
     if (!saved?.length) throw new WorkshopError('Someone else changed the settings. Reload and try again.', 409);
@@ -319,8 +319,11 @@ export async function manageWorkshop(db, body, { by, email, now = () => new Date
     if (!TIME.test(startTime) || !TIME.test(endTime) || events.some(([day, end]) => day === end && endTime <= startTime)) {
       throw new WorkshopError('The finish time must be after the start time');
     }
+    const plan = body.planCode || '';
+    if (!['', 'starter', 'growth', 'enterprise'].includes(plan)) throw new WorkshopError('Choose a plan');
     for (const [day, end] of events) {
-      check(await db.rpc('launch_workshop_set_slot', {
+      check(await db.rpc('launch_workshop_set_plan_slot', {
+        p_plan: plan,
         p_day: day, p_end: end, p_blocked: body.state === 'removed' ? null : body.state === 'blocked',
         p_start_time: startTime, p_end_time: endTime,
       }));
