@@ -14,6 +14,7 @@ import { Input } from "@/components/ui/input";
 import PublicHeaderNavigationAction from "@/components/navigation/PublicHeaderNavigationAction";
 import { resolveSearchResultsBranding } from "@/lib/searchResultsBranding";
 import { searchResultTypeIconMap, getSearchResultTypeLabel, useArticleDisplayName } from "@/lib/searchResultTypes";
+import { brandGradient, brandHeaderStops, brandStops } from "@/lib/brandAccent";
 import { isPageLessParentMenu } from "@/lib/navigationItemDestination";
 import { DEFAULT_HEADER_LOGO_HEIGHT, resolveMicrositeLogoHomePath } from "@shared/micrositeHeaderLogo";
 import { resolvePublicHeaderLink } from "@/lib/publicHeaderLogin";
@@ -40,15 +41,6 @@ const iconMap = {
 const typeIconMap = searchResultTypeIconMap;
 
 
-const DEFAULT_GRADIENT_STOPS = [
-  { color: '#FFFFFF', position: 0 },
-  { color: '#FFFFFF', position: 30 },
-  { color: '#5C0085', position: 50 },
-  { color: '#BA0087', position: 65 },
-  { color: '#EE00C3', position: 80 },
-  { color: '#FF4229', position: 90 },
-  { color: '#FFB000', position: 100 }
-];
 // Neutral, tenant-agnostic placeholder shown while branding is still loading so
 // no tenant-specific identity (e.g. GFI's purple) flashes before the real branding arrives.
 const NEUTRAL_GRADIENT_STOPS = [
@@ -57,10 +49,7 @@ const NEUTRAL_GRADIENT_STOPS = [
 ];
 const NEUTRAL_SOCIAL_ICON_COLOR = '#64748B';
 
-const BUTTON_ACCENT_GRADIENT_HORIZONTAL = 'linear-gradient(to right, #5C0085, #BA0087, #EE00C3, #FF4229, #FFB000)';
-
 const convertLegacyGradientColors = (colors) => {
-  if (!colors || colors.length === 0) return DEFAULT_GRADIENT_STOPS;
   if (colors.length === 1) {
     return [
       { color: '#FFFFFF', position: 0 },
@@ -79,14 +68,14 @@ const convertLegacyGradientColors = (colors) => {
   ];
 };
 
-const getGradientStops = (headerConfig) => {
+const getGradientStops = (headerConfig, primaryColor) => {
   if (headerConfig?.gradientStops && headerConfig.gradientStops.length > 0) {
     return headerConfig.gradientStops;
   }
   if (headerConfig?.gradientColors && headerConfig.gradientColors.length > 0) {
     return convertLegacyGradientColors(headerConfig.gradientColors);
   }
-  return DEFAULT_GRADIENT_STOPS;
+  return brandHeaderStops(primaryColor);
 };
 
 const buildGradientFromStops = (stops) => {
@@ -205,7 +194,7 @@ export default function PublicHeader() {
   const logoPaddingLeft = branding?.headerConfig?.logoPaddingLeft || branding?.headerConfig?.logoPadding;
   const logoMarginTop = branding?.headerConfig?.logoMarginTop;
   const logoMarginLeft = branding?.headerConfig?.logoMarginLeft;
-  const gradientStops = branding ? getGradientStops(branding.headerConfig) : NEUTRAL_GRADIENT_STOPS;
+  const gradientStops = branding ? getGradientStops(branding.headerConfig, branding.primaryColor) : NEUTRAL_GRADIENT_STOPS;
   
   const getShadowStyle = (shadowType) => {
     switch (shadowType) {
@@ -242,7 +231,7 @@ export default function PublicHeader() {
   const secondaryBarHeight = secondaryBarConfig?.height || 48;
   const secondaryBarStops = (secondaryBarConfig?.gradientStops && secondaryBarConfig.gradientStops.length > 0)
     ? secondaryBarConfig.gradientStops
-    : [{ color: '#5C0085', position: 0 }, { color: '#BA0087', position: 100 }];
+    : brandStops(branding?.primaryColor);
   const secondaryBarGradient = buildGradientFromStops(secondaryBarStops);
   // Combined bar that hosts the main nav: uses the secondary bar gradient/height
   // when enabled, otherwise falls back to a plain white bar so disabling the
@@ -316,7 +305,7 @@ export default function PublicHeader() {
   const colorStops = getColorStopsOnly(gradientStops);
   const navIndicatorGradient = colorStops.length > 0 
     ? `linear-gradient(to right, ${colorStops.map(s => s.color).join(', ')})`
-    : BUTTON_ACCENT_GRADIENT_HORIZONTAL;
+    : brandGradient('to right', branding?.primaryColor);
 
   // Resolve the active-item indicator config for a given bar. Falls back to
   // today's behavior when unset: the main-nav bar shows a 5px derived-gradient

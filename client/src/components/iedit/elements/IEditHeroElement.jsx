@@ -15,6 +15,9 @@ import {
   resolveHeroImageFocus,
 } from "@/lib/heroImageFocus";
 import { resolveHeroTypographyColors } from "@/lib/pageBannerTypography";
+import { buttonAccent } from "@/lib/brandAccent";
+import { useTenantBranding } from "@/contexts/TenantBrandingContext";
+
 
 const heroQuillModules = {
   toolbar: [
@@ -1134,6 +1137,7 @@ function ImageFocusControls({ imageUrl, focalPoint, onChange, idPrefix }) {
 }
 
 export function IEditHeroElementEditor({ element, onChange, enableFocalPointControls = false }) {
+  const editorBranding = useTenantBranding()?.branding;
   const defaultButton = { 
     text: '', 
     link: '', 
@@ -2265,7 +2269,7 @@ export function IEditHeroElementEditor({ element, onChange, enableFocalPointCont
                 <div 
                   className="p-4 rounded-md text-center"
                   style={{ 
-                    background: 'linear-gradient(to top right, #5C0085, #BA0087, #EE00C3, #FF4229, #FFB000)'
+                    background: buttonAccent(editorBranding)
                   }}
                 >
                   <span className="text-white font-bold text-sm">Gradient Style Preview</span>

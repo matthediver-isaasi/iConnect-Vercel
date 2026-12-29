@@ -120,7 +120,8 @@ test("footer: withDefaults hydrates the same defaults /admin/branding uses", () 
   assert.equal(out.newsletterText, "Sign up to our newsletter");
   assert.equal(out.backgroundColor, "#000000");
   assert.equal(out.textColor, "#FFFFFF");
-  assert.equal(out.gradientColors.length, 5);
+  assert.equal(out.gradientColors.length, 2);
+  assert.deepEqual(hydrateFooterConfig({}, { primaryColor: "#123456" }).gradientColors, ["#123456", "#123456"]);
   assert.deepEqual(out.address, { name: "", lines: [] });
   assert.deepEqual(out.contact, { phone: "", email: "" });
 });

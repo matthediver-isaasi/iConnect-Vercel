@@ -3,6 +3,8 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { ChevronDown, ChevronUp, AlignLeft, AlignCenter, AlignRight } from "lucide-react";
 import AGCASButton from "@/components/ui/AGCASButton";
+import { buttonAccent } from "@/lib/brandAccent";
+import { useTenantBranding } from "@/contexts/TenantBrandingContext";
 
 // Hook to detect mobile viewport
 function useIsMobile(breakpoint = 768) {
@@ -121,6 +123,7 @@ export default function IEditCtaButtonElement({ content, variant, settings, prev
 }
 
 export function IEditCtaButtonElementEditor({ element, onChange }) {
+  const editorBranding = useTenantBranding()?.branding;
   const content = element.content || {};
   const button = content.button || {};
   const [buttonStyles, setButtonStyles] = useState([]);
@@ -324,7 +327,7 @@ export function IEditCtaButtonElementEditor({ element, onChange }) {
               <div 
                 className="p-4 rounded-md text-center"
                 style={{ 
-                  background: 'linear-gradient(to top right, #5C0085, #BA0087, #EE00C3, #FF4229, #FFB000)'
+                  background: buttonAccent(editorBranding)
                 }}
               >
                 <span className="text-white font-bold text-sm">Gradient Style Preview</span>

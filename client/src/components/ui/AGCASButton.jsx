@@ -1,6 +1,8 @@
 import React from "react";
 import { cn } from "@/lib/utils";
 import { ArrowUpRight } from "lucide-react";
+import { buttonAccent } from "@/lib/brandAccent";
+import { useTenantBranding } from "@/contexts/TenantBrandingContext";
 
 export default function AGCASButton({ 
   text,
@@ -22,6 +24,7 @@ export default function AGCASButton({
   icon: Icon,
   ...props 
 }) {
+  const branding = useTenantBranding()?.branding;
   const [buttonStyle, setButtonStyle] = React.useState(null);
 
   React.useEffect(() => {
@@ -71,7 +74,7 @@ export default function AGCASButton({
         className={gradientClassName}
         style={{ 
           fontFamily: 'Poppins, sans-serif',
-          background: 'linear-gradient(to top right, #5C0085, #BA0087, #EE00C3, #FF4229, #FFB000)'
+          background: buttonAccent(branding)
         }}
         {...props}
       >

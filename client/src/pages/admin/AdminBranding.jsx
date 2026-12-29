@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef } from "react";
+import { NEUTRAL_BRAND_COLOR, brandColor, brandHeaderStops, brandStops } from "@/lib/brandAccent";
 import { flushSync } from "react-dom";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import AdminPageShell from "@/components/admin/AdminPageShell";
@@ -26,7 +27,6 @@ import { validateMobileHeaderHeight } from "@shared/mobileHeaderHeight";
 import { useInstalledFonts } from "@/lib/installedFonts";
 import {
   NAV_FONT_WEIGHTS,
-  DEFAULT_INDICATOR_GRADIENT_STOPS,
   SOCIAL_ICON_PLATFORMS,
   HEADER_LINK_GRADIENT_STOPS,
   GradientStopsEditor,
@@ -71,30 +71,17 @@ export default function AdminBranding() {
   const portalPageImageInputRef = useRef(null);
   const socialSvgInputRefs = useRef({});
   
-  const DEFAULT_GRADIENT_STOPS = [
-    { color: '#FFFFFF', position: 0 },
-    { color: '#FFFFFF', position: 30 },
-    { color: '#5C0085', position: 50 },
-    { color: '#BA0087', position: 65 },
-    { color: '#EE00C3', position: 80 },
-    { color: '#FF4229', position: 90 },
-    { color: '#FFB000', position: 100 }
-  ];
-
-  const DEFAULT_SECONDARY_BAR_GRADIENT_STOPS = [
-    { color: '#5C0085', position: 0 },
-    { color: '#BA0087', position: 100 }
-  ];
-
-  const DEFAULT_LOGIN_BUTTON_GRADIENT_STOPS = [
-    { color: '#5C0085', position: 0 },
-    { color: '#BA0087', position: 100 }
-  ];
-
-  const DEFAULT_PORTAL_NAV_GRADIENT_STOPS = [
-    { color: '#5C0085', opacity: 1, position: 0 },
-    { color: '#BA0087', opacity: 1, position: 100 }
-  ];
+  // Unset colours follow the workspace's main colour.
+  const defaultsFor = (color) => ({
+    header: brandHeaderStops(color),
+    bar: brandStops(color),
+    nav: brandStops(color).map((stop) => ({ ...stop, opacity: 1 }))
+  });
+  const workspaceDefaults = defaultsFor(tenant?.primary_color);
+  const DEFAULT_GRADIENT_STOPS = workspaceDefaults.header;
+  const DEFAULT_SECONDARY_BAR_GRADIENT_STOPS = workspaceDefaults.bar;
+  const DEFAULT_LOGIN_BUTTON_GRADIENT_STOPS = workspaceDefaults.bar;
+  const DEFAULT_PORTAL_NAV_GRADIENT_STOPS = workspaceDefaults.nav;
 
   const DEFAULT_PORTAL_NAV_OVERLAY_STOPS = [
     { color: '#000000', opacity: 0.6, position: 0 },
@@ -156,7 +143,7 @@ export default function AdminBranding() {
   // is always controlled (no undefined→controlled warnings) and missing
   // sub-fields fall back to the defaults. Stops arrays are kept verbatim when
   // present so the user's exact stops round-trip.
-  const hydratePortalNav = (stored) => {
+  const hydratePortalNav = (stored, navStops = DEFAULT_PORTAL_NAV_GRADIENT_STOPS) => {
     const s = stored && typeof stored === 'object' ? stored : {};
     const bg = s.background && typeof s.background === 'object' ? s.background : {};
     return {
@@ -178,7 +165,7 @@ export default function AdminBranding() {
         gradientType: bg.gradientType === 'radial' ? 'radial' : 'linear',
         gradientStops: (Array.isArray(bg.gradientStops) && bg.gradientStops.length >= 2)
           ? bg.gradientStops
-          : DEFAULT_PORTAL_NAV_GRADIENT_STOPS,
+          : navStops,
         gradientAngle: Number.isFinite(Number(bg.gradientAngle)) ? Number(bg.gradientAngle) : 180
       },
       pageBackground: (() => {
@@ -222,7 +209,7 @@ export default function AdminBranding() {
             gradientType: ucBg.gradientType === 'radial' ? 'radial' : 'linear',
             gradientStops: (Array.isArray(ucBg.gradientStops) && ucBg.gradientStops.length >= 2)
               ? ucBg.gradientStops
-              : DEFAULT_PORTAL_NAV_GRADIENT_STOPS,
+              : navStops,
             gradientAngle: Number.isFinite(Number(ucBg.gradientAngle)) ? Number(ucBg.gradientAngle) : 180
           },
           textColor: uc.textColor || ''
@@ -232,8 +219,8 @@ export default function AdminBranding() {
   };
 
   const [formData, setFormData] = useState({
-    primary_color: '#5C0085',
-    secondary_color: '#BA0087',
+    primary_color: NEUTRAL_BRAND_COLOR,
+    secondary_color: NEUTRAL_BRAND_COLOR,
     tagline: '',
     description: '',
     social_image_url: '',
@@ -267,7 +254,7 @@ export default function AdminBranding() {
       topNavFontFamily: '',
       topNavLabelMaxWidth: '',
       searchDisplay: 'both',
-      topNavIndicator: { enabled: false, height: '', gradientStops: DEFAULT_INDICATOR_GRADIENT_STOPS },
+      topNavIndicator: { enabled: false, height: '', gradientStops: DEFAULT_SECONDARY_BAR_GRADIENT_STOPS },
       secondaryBar: {
         enabled: false,
         height: '',
@@ -281,7 +268,7 @@ export default function AdminBranding() {
         bottomBorderColor: '',
         bottomBorderWidth: '',
         labelMaxWidth: '',
-        indicator: { enabled: true, height: '', gradientStops: DEFAULT_INDICATOR_GRADIENT_STOPS }
+        indicator: { enabled: true, height: '', gradientStops: DEFAULT_SECONDARY_BAR_GRADIENT_STOPS }
       },
       loginLink: {
         label: '',
@@ -319,7 +306,7 @@ export default function AdminBranding() {
       ctaButtonText: 'Join Us',
       ctaLink: 'Membership',
       newsletterText: 'Sign up to our newsletter',
-      gradientColors: ['#5C0085', '#BA0087', '#EE00C3', '#FF4229', '#FFB000'],
+      gradientColors: [],
       backgroundColor: '#000000',
       textColor: '#FFFFFF',
       address: {
@@ -340,7 +327,7 @@ export default function AdminBranding() {
       footerLogoHeight: '',
       footerLogoWidth: '',
       footerLogoInvert: false,
-      headerSocialIconColor: '#5C0085',
+      headerSocialIconColor: '',
       footerSocialIconColor: '#FFFFFF',
       socialIconCustomSvgs: {},
       portalNav: DEFAULT_PORTAL_NAV,
@@ -393,14 +380,14 @@ export default function AdminBranding() {
     ];
   };
 
-  const getGradientStops = (headerConfig) => {
+  const getGradientStops = (headerConfig, fallback) => {
     if (headerConfig?.gradientStops && headerConfig.gradientStops.length > 0) {
       return headerConfig.gradientStops;
     }
     if (headerConfig?.gradientColors && headerConfig.gradientColors.length > 0) {
       return convertLegacyGradientColors(headerConfig.gradientColors);
     }
-    return DEFAULT_GRADIENT_STOPS;
+    return fallback;
   };
 
   useEffect(() => {
@@ -415,9 +402,10 @@ export default function AdminBranding() {
             setActiveTenantId(data.tenant?.id);
             
             const t = data.tenant;
+            const d = defaultsFor(t?.primary_color);
             setFormData({
-              primary_color: t?.primary_color || '#5C0085',
-              secondary_color: t?.secondary_color || '#BA0087',
+              primary_color: brandColor(t?.primary_color),
+              secondary_color: t?.secondary_color || brandColor(t?.primary_color),
               tagline: t?.tagline || '',
               description: t?.description || '',
               social_image_url: t?.social_image_url || '',
@@ -441,7 +429,7 @@ export default function AdminBranding() {
                 logoPaddingLeft: t?.header_config?.logoPaddingLeft || t?.header_config?.logoPadding || '',
                 logoMarginTop: t?.header_config?.logoMarginTop || '',
                 logoMarginLeft: t?.header_config?.logoMarginLeft || '',
-                gradientStops: getGradientStops(t?.header_config),
+                gradientStops: getGradientStops(t?.header_config, d.header),
                 topBarHeight: t?.header_config?.topBarHeight || '',
                 mobileHeaderHeight: t?.header_config?.mobileHeaderHeight ?? '',
                 topNavTextColor: t?.header_config?.topNavTextColor || '',
@@ -458,14 +446,14 @@ export default function AdminBranding() {
                   height: t?.header_config?.topNavIndicator?.height || '',
                   gradientStops: (t?.header_config?.topNavIndicator?.gradientStops && t.header_config.topNavIndicator.gradientStops.length > 0)
                     ? t.header_config.topNavIndicator.gradientStops
-                    : DEFAULT_INDICATOR_GRADIENT_STOPS
+                    : d.bar
                 },
                 secondaryBar: {
                   enabled: !!t?.header_config?.secondaryBar?.enabled,
                   height: t?.header_config?.secondaryBar?.height || '',
                   gradientStops: (t?.header_config?.secondaryBar?.gradientStops && t?.header_config?.secondaryBar?.gradientStops.length > 0)
                     ? t.header_config.secondaryBar.gradientStops
-                    : DEFAULT_SECONDARY_BAR_GRADIENT_STOPS,
+                    : d.bar,
                   textColor: t?.header_config?.secondaryBar?.textColor || '',
                   hoverColor: t?.header_config?.secondaryBar?.hoverColor || '',
                   fontSize: t?.header_config?.secondaryBar?.fontSize || '',
@@ -482,7 +470,7 @@ export default function AdminBranding() {
                     height: t?.header_config?.secondaryBar?.indicator?.height || '',
                     gradientStops: (t?.header_config?.secondaryBar?.indicator?.gradientStops && t.header_config.secondaryBar.indicator.gradientStops.length > 0)
                       ? t.header_config.secondaryBar.indicator.gradientStops
-                      : DEFAULT_INDICATOR_GRADIENT_STOPS
+                      : d.bar
                   }
                 },
                 loginLink: {
@@ -492,7 +480,7 @@ export default function AdminBranding() {
                   solidColor: t?.header_config?.loginLink?.solidColor || '',
                   gradientStops: (t?.header_config?.loginLink?.gradientStops && t.header_config.loginLink.gradientStops.length > 0)
                     ? t.header_config.loginLink.gradientStops
-                    : DEFAULT_LOGIN_BUTTON_GRADIENT_STOPS,
+                    : d.bar,
                   cornerRadius: t?.header_config?.loginLink?.cornerRadius ?? '',
                   borderWidth: t?.header_config?.loginLink?.borderWidth ?? '',
                   borderColor: t?.header_config?.loginLink?.borderColor || '',
@@ -508,7 +496,7 @@ export default function AdminBranding() {
                   solidColor: t?.header_config?.memberAreaLink?.solidColor || '',
                   gradientStops: (t?.header_config?.memberAreaLink?.gradientStops && t.header_config.memberAreaLink.gradientStops.length > 0)
                     ? t.header_config.memberAreaLink.gradientStops
-                    : DEFAULT_LOGIN_BUTTON_GRADIENT_STOPS,
+                    : d.bar,
                   cornerRadius: t?.header_config?.memberAreaLink?.cornerRadius ?? '',
                   borderWidth: t?.header_config?.memberAreaLink?.borderWidth ?? '',
                   borderColor: t?.header_config?.memberAreaLink?.borderColor || '',
@@ -525,7 +513,7 @@ export default function AdminBranding() {
                 ctaButtonText: t?.footer_config?.ctaButtonText || 'Join Us',
                 ctaLink: t?.footer_config?.ctaLink || 'Membership',
                 newsletterText: t?.footer_config?.newsletterText || 'Sign up to our newsletter',
-                gradientColors: t?.footer_config?.gradientColors || ['#5C0085', '#BA0087', '#EE00C3', '#FF4229', '#FFB000'],
+                gradientColors: t?.footer_config?.gradientColors || [brandColor(t?.primary_color), brandColor(t?.primary_color)],
                 backgroundColor: t?.footer_config?.backgroundColor || '#000000',
                 textColor: t?.footer_config?.textColor || '#FFFFFF',
                 address: {
@@ -546,10 +534,10 @@ export default function AdminBranding() {
                 footerLogoHeight: t?.branding_config?.footerLogoHeight || '',
                 footerLogoWidth: t?.branding_config?.footerLogoWidth || '',
                 footerLogoInvert: t?.branding_config?.footerLogoInvert === true,
-                headerSocialIconColor: t?.branding_config?.headerSocialIconColor || '#5C0085',
+                headerSocialIconColor: t?.branding_config?.headerSocialIconColor || brandColor(t?.primary_color),
                 footerSocialIconColor: t?.branding_config?.footerSocialIconColor || '#FFFFFF',
                 socialIconCustomSvgs: t?.branding_config?.socialIconCustomSvgs || {},
-                portalNav: hydratePortalNav(t?.branding_config?.portalNav),
+                portalNav: hydratePortalNav(t?.branding_config?.portalNav, d.nav),
                 basePortalFont: t?.branding_config?.basePortalFont || '',
                 resourceCategoryTitleColor: t?.branding_config?.resourceCategoryTitleColor || '#7e22ce',
                 searchResultsFont: t?.branding_config?.searchResultsFont || '',
@@ -1259,7 +1247,7 @@ export default function AdminBranding() {
                       value={formData.primary_color}
                       onChange={(e) => setFormData({ ...formData, primary_color: e.target.value })}
                       className="flex-1"
-                      placeholder="#5C0085"
+                      placeholder="#RRGGBB"
                     />
                   </div>
                 </div>
@@ -1278,7 +1266,7 @@ export default function AdminBranding() {
                       value={formData.secondary_color}
                       onChange={(e) => setFormData({ ...formData, secondary_color: e.target.value })}
                       className="flex-1"
-                      placeholder="#BA0087"
+                      placeholder="#RRGGBB"
                     />
                   </div>
                 </div>
@@ -1329,7 +1317,7 @@ export default function AdminBranding() {
                     <input
                       type="color"
                       id="search_results_type_label_color"
-                      value={formData.branding_config?.searchResultsTypeLabelColor || '#5C0085'}
+                      value={formData.branding_config?.searchResultsTypeLabelColor || formData.primary_color}
                       onChange={(e) => setFormData({ ...formData, branding_config: { ...formData.branding_config, searchResultsTypeLabelColor: e.target.value } })}
                       className="w-12 h-10 rounded cursor-pointer"
                       data-testid="input-search-results-type-label-color"
@@ -1568,7 +1556,7 @@ export default function AdminBranding() {
                   <div className="flex gap-2">
                     <Input
                       type="color"
-                      value={formData.branding_config?.headerSocialIconColor || '#5C0085'}
+                      value={formData.branding_config?.headerSocialIconColor || formData.primary_color}
                       onChange={(e) => setFormData(prev => ({
                         ...prev,
                         branding_config: { ...prev.branding_config, headerSocialIconColor: e.target.value }
@@ -1578,7 +1566,7 @@ export default function AdminBranding() {
                     />
                     <Input
                       type="text"
-                      value={formData.branding_config?.headerSocialIconColor || '#5C0085'}
+                      value={formData.branding_config?.headerSocialIconColor || formData.primary_color}
                       onChange={(e) => setFormData(prev => ({
                         ...prev,
                         branding_config: { ...prev.branding_config, headerSocialIconColor: e.target.value }
@@ -1641,13 +1629,13 @@ export default function AdminBranding() {
                       >
                         <div
                           className="w-9 h-9 rounded flex items-center justify-center shrink-0"
-                          style={{ backgroundColor: (customSvg && resolvedSocialSvgs[platform.key]) ? 'transparent' : (formData.branding_config?.headerSocialIconColor || '#5C0085') }}
+                          style={{ backgroundColor: (customSvg && resolvedSocialSvgs[platform.key]) ? 'transparent' : (formData.branding_config?.headerSocialIconColor || formData.primary_color) }}
                         >
                           {customSvg && resolvedSocialSvgs[platform.key] ? (
                             <div
                               className="w-5 h-5"
                               style={{
-                                backgroundColor: formData.branding_config?.headerSocialIconColor || '#5C0085',
+                                backgroundColor: formData.branding_config?.headerSocialIconColor || formData.primary_color,
                                 WebkitMaskImage: `url("${resolvedSocialSvgs[platform.key]}")`,
                                 maskImage: `url("${resolvedSocialSvgs[platform.key]}")`,
                                 WebkitMaskRepeat: 'no-repeat',
@@ -2506,7 +2494,7 @@ export default function AdminBranding() {
                             style={{
                               bottom: 0,
                               height: `${parseInt(formData.header_config?.topNavIndicator?.height, 10) || 5}px`,
-                              background: `linear-gradient(to right, ${(formData.header_config?.topNavIndicator?.gradientStops || DEFAULT_INDICATOR_GRADIENT_STOPS)
+                              background: `linear-gradient(to right, ${(formData.header_config?.topNavIndicator?.gradientStops || DEFAULT_SECONDARY_BAR_GRADIENT_STOPS)
                                 .slice()
                                 .sort((a, b) => a.position - b.position)
                                 .map(stop => `${stop.color} ${stop.position}%`)
@@ -2848,7 +2836,7 @@ export default function AdminBranding() {
                                           .sort((a, b) => a.position - b.position)
                                           .map(stop => `${stop.color} ${stop.position}%`)
                                           .join(', ')})`
-                                      : `linear-gradient(to right, ${formData.primary_color || '#5C0085'}, ${formData.secondary_color || '#BA0087'})`
+                                      : `linear-gradient(to right, ${brandColor(formData.primary_color)}, ${formData.secondary_color || brandColor(formData.primary_color)})`
                                   }}
                                 />
                               )}

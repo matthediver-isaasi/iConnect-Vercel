@@ -4,20 +4,21 @@ import { ArrowUpRight } from "lucide-react";
 import { createPageUrl } from "@/utils";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
+import { buttonAccent } from "@/lib/brandAccent";
+import { useTenantBranding } from "@/contexts/TenantBrandingContext";
 import IEditFormElement from "@/components/iedit/elements/IEditFormElement";
 import {
   getPublicHeaderActionDestination,
   getPublicHeaderButtonStyles,
 } from "@/lib/publicHeaderNavigationActions";
 
-const BUTTON_ACCENT_GRADIENT = 'linear-gradient(to top right, #5C0085, #BA0087, #EE00C3, #FF4229, #FFB000)';
-
 function ActionSurface({ styleConfig, mobile, children }) {
   const [isHovered, setIsHovered] = useState(false);
+  const branding = useTenantBranding()?.branding;
   const styles = getPublicHeaderButtonStyles(styleConfig);
   const currentStyle = styles
     ? (isHovered ? styles.hover : styles.normal)
-    : { background: BUTTON_ACCENT_GRADIENT, color: '#FFFFFF' };
+    : { background: buttonAccent(branding), color: '#FFFFFF' };
   const className = mobile
     ? 'font-bold transition-all mx-4 my-2 py-3 px-4 flex items-center justify-center gap-2'
     : 'inline-flex h-9 items-center justify-center gap-2 whitespace-nowrap rounded-md text-sm font-bold shadow transition-all px-6 py-5';

@@ -32,6 +32,7 @@ import {
   DEFAULT_HEADER_GRADIENT_STOPS,
   DEFAULT_LOGIN_BUTTON_GRADIENT_STOPS,
 } from "@/components/branding/brandingShared";
+import { NEUTRAL_BRAND_COLOR, brandHeaderStops } from "@/lib/brandAccent";
 
 /**
  * Task #2525: visual branding controls for a microsite's header/footer chrome.
@@ -144,14 +145,14 @@ function ColorField({ label, value, onChange, placeholder, testId, hint }) {
       <div className="flex items-center gap-2">
         <input
           type="color"
-          value={value || "#5C0085"}
+          value={value || NEUTRAL_BRAND_COLOR}
           onChange={(e) => onChange(e.target.value)}
           className="w-10 h-10 rounded cursor-pointer flex-shrink-0"
           data-testid={`${testId}-picker`}
         />
         <Input
           type="text"
-          placeholder={placeholder || "#5C0085"}
+          placeholder={placeholder || NEUTRAL_BRAND_COLOR}
           value={value || ""}
           onChange={(e) => onChange(e.target.value)}
           className="font-mono"
@@ -343,7 +344,7 @@ export default function MicrositeChromeEditor({ microsite }) {
   };
 
   const seedColors = () => setBranding({
-    primary_color: branding.primary_color || tb.primaryColor || "#5C0085",
+    primary_color: branding.primary_color || tb.primaryColor || NEUTRAL_BRAND_COLOR,
     secondary_color: branding.secondary_color || tb.secondaryColor || "",
   });
   const seedLogo = () => setBranding({ logo_url: branding.logo_url || microsite.logo_url || tb.logoUrl || "" });
@@ -361,7 +362,7 @@ export default function MicrositeChromeEditor({ microsite }) {
   const seedHeaderGradient = () => setHeader({
     gradientStops: header.gradientStops.length > 0
       ? header.gradientStops
-      : (Array.isArray(thc.gradientStops) && thc.gradientStops.length > 0 ? thc.gradientStops : DEFAULT_HEADER_GRADIENT_STOPS),
+      : (Array.isArray(thc.gradientStops) && thc.gradientStops.length > 0 ? thc.gradientStops : brandHeaderStops(tb.primaryColor)),
   });
   const seedTopNav = () => setHeader({
     topNavFontFamily: header.topNavFontFamily || thc.topNavFontFamily || "",
@@ -394,10 +395,10 @@ export default function MicrositeChromeEditor({ microsite }) {
   // Seed the footer card from the tenant footer config, keeping any values
   // already stored on the microsite.
   const seedFooter = () => setFooter(
-    hydrateFooterConfig({ ...(tfc || {}), ...(pruneEmpty(footer) || {}) })
+    hydrateFooterConfig({ ...(tfc || {}), ...(pruneEmpty(footer) || {}) }, { primaryColor: tb.primaryColor })
   );
   const seedSocialIcons = () => setBranding({
-    headerSocialIconColor: branding.headerSocialIconColor || tbc.headerSocialIconColor || "#5C0085",
+    headerSocialIconColor: branding.headerSocialIconColor || tbc.headerSocialIconColor || NEUTRAL_BRAND_COLOR,
     footerSocialIconColor: branding.footerSocialIconColor || tbc.footerSocialIconColor || "#FFFFFF",
   });
 
@@ -985,7 +986,7 @@ export default function MicrositeChromeEditor({ microsite }) {
             label="Header Icon Color"
             value={branding.headerSocialIconColor}
             onChange={(v) => setBranding({ headerSocialIconColor: v })}
-            placeholder="#5C0085"
+            placeholder="#RRGGBB"
             testId="input-ms-header-social-color"
           />
           <ColorField

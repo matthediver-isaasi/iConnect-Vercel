@@ -46,11 +46,11 @@ const genCustomStyleUid = () =>
 const DEFAULT_PRIMARY_STYLE = {
   background: {
     type: 'gradient',
-    solidColor: '#5C0085',
+    solidColor: '#334155',
     gradientAngle: 90,
     gradientStops: [
-      { color: '#5C0085', position: 0 },
-      { color: '#BA0087', position: 100 }
+      { color: '#334155', position: 0 },
+      { color: '#475569', position: 100 }
     ]
   },
   border: {
@@ -61,11 +61,11 @@ const DEFAULT_PRIMARY_STYLE = {
   radius: 6,
   hover: {
     type: 'gradient',
-    solidColor: '#BA0087',
+    solidColor: '#475569',
     gradientAngle: 90,
     gradientStops: [
-      { color: '#BA0087', position: 0 },
-      { color: '#EE00C3', position: 100 }
+      { color: '#475569', position: 0 },
+      { color: '#64748B', position: 100 }
     ]
   },
   textColor: '#FFFFFF',
@@ -97,11 +97,11 @@ const DEFAULT_SECONDARY_STYLE = {
   radius: 6,
   hover: {
     type: 'gradient',
-    solidColor: '#5C0085',
+    solidColor: '#334155',
     gradientAngle: 90,
     gradientStops: [
-      { color: '#5C0085', position: 0 },
-      { color: '#BA0087', position: 100 }
+      { color: '#334155', position: 0 },
+      { color: '#475569', position: 100 }
     ]
   },
   textColor: '#000000',
@@ -142,8 +142,8 @@ const migrateGradientConfig = (bgConfig) => {
     ...bgConfig,
     gradientAngle: directionToAngle[bgConfig.gradientDirection] || 90,
     gradientStops: [
-      { color: bgConfig.gradientStart || '#5C0085', position: 0 },
-      { color: bgConfig.gradientEnd || '#BA0087', position: 100 }
+      { color: bgConfig.gradientStart || '#334155', position: 0 },
+      { color: bgConfig.gradientEnd || '#475569', position: 100 }
     ]
   };
 };
@@ -227,7 +227,7 @@ function ButtonStyleEditor({
     };
     const angle = directionToAngle[bgConfig.gradientDirection] || 90;
     return {
-      background: `linear-gradient(${angle}deg, ${bgConfig.gradientStart || '#5C0085'} 0%, ${bgConfig.gradientEnd || '#BA0087'} 100%)`
+      background: `linear-gradient(${angle}deg, ${bgConfig.gradientStart || '#334155'} 0%, ${bgConfig.gradientEnd || '#475569'} 100%)`
     };
   };
 

@@ -1,4 +1,5 @@
 import React, { useEffect, useState, useMemo } from "react";
+import { brandGradient } from "@/lib/brandAccent";
 import { MainLandmarkContext } from "@/contexts/MainLandmarkContext";
 import { Link } from "react-router-dom";
 import { createPageUrl } from "@/utils";
@@ -133,7 +134,7 @@ export default function PublicLayout({ children, currentPageName }) {
     if (tenantFooterConfig.gradientColors?.length > 0) {
       return `linear-gradient(to right, ${tenantFooterConfig.gradientColors.join(', ')})`;
     }
-    return `linear-gradient(to right, ${tenantPrimaryColor}, #BA0087, #EE00C3, #FF4229, #FFB000)`;
+    return brandGradient('to right', tenantPrimaryColor);
   };
   
   const getButtonGradientStyle = () => {
@@ -143,7 +144,7 @@ export default function PublicLayout({ children, currentPageName }) {
     if (tenantFooterConfig.gradientColors?.length > 0) {
       return `linear-gradient(to top right, ${tenantFooterConfig.gradientColors.join(', ')})`;
     }
-    return `linear-gradient(to top right, ${tenantPrimaryColor}, #BA0087, #EE00C3, #FF4229, #FFB000)`;
+    return brandGradient('to top right', tenantPrimaryColor);
   };
 
   // Fetch social icons, footer configuration, and newsletter form slug

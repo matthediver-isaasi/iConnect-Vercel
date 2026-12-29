@@ -9,6 +9,7 @@ import { Switch } from "@/components/ui/switch";
 import { Plus, X, User, Palette } from "lucide-react";
 import { CURATED_FONTS } from "@/lib/sharedFonts";
 import { useInstalledFonts } from "@/lib/installedFonts";
+import { NEUTRAL_BRAND_COLOR, brandColor, brandHeaderStops, brandStops } from "../../lib/brandAccent.js";
 
 export const NAV_FONT_WEIGHTS = [
   { value: 100, label: '100 - Thin' },
@@ -24,10 +25,7 @@ export const NAV_FONT_WEIGHTS = [
 
 export const NAV_AVAILABLE_FONTS = CURATED_FONTS;
 
-export const DEFAULT_INDICATOR_GRADIENT_STOPS = [
-  { color: '#5C0085', position: 0 },
-  { color: '#BA0087', position: 100 }
-];
+export const DEFAULT_INDICATOR_GRADIENT_STOPS = brandStops();
 
 // The five supported social platforms (kept in sync with `availableSocialIcons`
 // in SocialIconsConfig.jsx). Each can have a custom uploaded SVG glyph that is
@@ -40,10 +38,7 @@ export const SOCIAL_ICON_PLATFORMS = [
   { key: 'youtube', name: 'YouTube' }
 ];
 
-export const HEADER_LINK_GRADIENT_STOPS = [
-  { color: '#5C0085', position: 0 },
-  { color: '#BA0087', position: 100 }
-];
+export const HEADER_LINK_GRADIENT_STOPS = brandStops();
 
 // Tone-keyed class maps for the shared branding controls. The `dark` tone is
 // the original hardcoded styling used by /admin/branding (unchanged); the
@@ -103,25 +98,11 @@ export function getBrandingTone(tone) {
   return BRANDING_TONES[tone] || BRANDING_TONES.dark;
 }
 
-export const DEFAULT_HEADER_GRADIENT_STOPS = [
-  { color: '#FFFFFF', position: 0 },
-  { color: '#FFFFFF', position: 30 },
-  { color: '#5C0085', position: 50 },
-  { color: '#BA0087', position: 65 },
-  { color: '#EE00C3', position: 80 },
-  { color: '#FF4229', position: 90 },
-  { color: '#FFB000', position: 100 }
-];
+export const DEFAULT_HEADER_GRADIENT_STOPS = brandHeaderStops();
 
-export const DEFAULT_SECONDARY_BAR_GRADIENT_STOPS = [
-  { color: '#5C0085', position: 0 },
-  { color: '#BA0087', position: 100 }
-];
+export const DEFAULT_SECONDARY_BAR_GRADIENT_STOPS = brandStops();
 
-export const DEFAULT_LOGIN_BUTTON_GRADIENT_STOPS = [
-  { color: '#5C0085', position: 0 },
-  { color: '#BA0087', position: 100 }
-];
+export const DEFAULT_LOGIN_BUTTON_GRADIENT_STOPS = brandStops();
 
 // Reusable multi-point gradient-stop editor (color picker + position slider +
 // add/remove). `onChange` receives the updated stops array.
@@ -427,7 +408,7 @@ export function HeaderLinkControls({ config, onChange, title, description, defau
                           .sort((a, b) => a.position - b.position)
                           .map(stop => `${stop.color} ${stop.position}%`)
                           .join(', ')})`
-                      : (cfg.solidColor || '#5C0085'),
+                      : (cfg.solidColor || NEUTRAL_BRAND_COLOR),
                     borderRadius: `${parseInt(cfg.cornerRadius, 10) || 0}px`,
                     borderWidth: `${parseInt(cfg.borderWidth, 10) || 0}px`,
                     borderStyle: cfg.borderStyle || 'solid',
@@ -465,14 +446,14 @@ export function HeaderLinkControls({ config, onChange, title, description, defau
                 <div className="flex items-center gap-2">
                   <input
                     type="color"
-                    value={cfg.solidColor || '#5C0085'}
+                    value={cfg.solidColor || NEUTRAL_BRAND_COLOR}
                     onChange={(e) => update({ solidColor: e.target.value })}
                     className="w-10 h-10 rounded cursor-pointer flex-shrink-0"
                     data-testid={`input-${testIdPrefix}-solid-color`}
                   />
                   <Input
                     type="text"
-                    placeholder="#5C0085"
+                    placeholder="#RRGGBB"
                     value={cfg.solidColor || ''}
                     onChange={(e) => update({ solidColor: e.target.value })}
                     className={`${t.input} font-mono`}
@@ -701,7 +682,7 @@ export function hydrateSecondaryBarConfig(sb) {
 
 // Hydrate a stored footer_config into the full editable shape used by
 // FooterControls (same shape /admin/branding builds in its formData).
-export function hydrateFooterConfig(fc, { withDefaults = true } = {}) {
+export function hydrateFooterConfig(fc, { withDefaults = true, primaryColor } = {}) {
   const f = fc || {};
   return {
     columns: f.columns || (withDefaults ? 4 : ''),
@@ -710,7 +691,7 @@ export function hydrateFooterConfig(fc, { withDefaults = true } = {}) {
     ctaButtonText: f.ctaButtonText || (withDefaults ? 'Join Us' : ''),
     ctaLink: f.ctaLink || (withDefaults ? 'Membership' : ''),
     newsletterText: f.newsletterText || (withDefaults ? 'Sign up to our newsletter' : ''),
-    gradientColors: f.gradientColors || (withDefaults ? ['#5C0085', '#BA0087', '#EE00C3', '#FF4229', '#FFB000'] : []),
+    gradientColors: f.gradientColors || (withDefaults ? [brandColor(primaryColor), brandColor(primaryColor)] : []),
     backgroundColor: f.backgroundColor || (withDefaults ? '#000000' : ''),
     textColor: f.textColor || (withDefaults ? '#FFFFFF' : ''),
     address: {
@@ -906,7 +887,7 @@ export function SecondaryBarControls({
                                     .sort((a, b) => a.position - b.position)
                                     .map(stop => `${stop.color} ${stop.position}%`)
                                     .join(', ')})`
-                                : `linear-gradient(to right, ${primaryColor || '#5C0085'}, ${secondaryColor || '#BA0087'})`
+                                : `linear-gradient(to right, ${brandColor(primaryColor)}, ${secondaryColor || brandColor(primaryColor)})`
                             }}
                           />
                         )}
@@ -1112,7 +1093,7 @@ export function FooterControls({
   const t = getBrandingTone(tone);
   const fc = value || {};
   const set = (patch) => onChange({ ...fc, ...patch });
-  const [newGradientColor, setNewGradientColor] = useState('#5C0085');
+  const [newGradientColor, setNewGradientColor] = useState(NEUTRAL_BRAND_COLOR);
   const [newAddressLine, setNewAddressLine] = useState('');
 
   const addAddressLine = () => {

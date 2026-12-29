@@ -114,7 +114,7 @@ export default async function handler(req, res) {
 
     if (!memberTenantId) {
       const { data: org } = await supabase
-        .from('organisation')
+        .from('organization')
         .select('tenant_id')
         .eq('id', targetMember.organization_id)
         .single();
