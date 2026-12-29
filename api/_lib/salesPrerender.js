@@ -78,8 +78,9 @@ export function salesPageHtml(partnership = null, bespoke = null) {
     block('h2', YM_BANNER.heading), block('p', YM_BANNER.text), `<p><a href="${SALES_ORIGIN}${YM_PATH}">${escape(YM_BANNER.button)}</a></p>`,
     block('h2', AIRE.heading), block('p', AIRE.text), ...AIRE.features.map(([t, x]) => block('h3', t) + block('p', x)),
     ...(partnership
-      ? [block('h2', 'Get started your way.'), block('h3', partnership.name), block('p', partnership.shortDescription),
-        `<ul>${partnership.includedServices.map((s) => block('li', s)).join('')}</ul>`]
+      // With Signature published, the page shows its card here instead; it follows below.
+      ? [block('h2', 'Get started your way.'), ...(bespoke ? [] : [block('h3', partnership.name), block('p', partnership.shortDescription),
+        `<ul>${partnership.includedServices.map((s) => block('li', s)).join('')}</ul>`])]
       : [block('h2', 'Get started in three simple steps.'), ...STEPS.map((s) => block('h3', s.title) + block('p', s.text))]),
     ...(bespoke
       ? [block('h2', bespoke.name), block('p', `${bespoke.subtitle} ${bespoke.description}`),

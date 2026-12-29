@@ -25,7 +25,7 @@ export default function SaasLanding() {
   const plans = usePlans();
   const navigate = useNavigate();
   const [question, setQuestion] = useState("0");
-  const { billing, partnership, loaded } = plans;
+  const { billing, partnership, bespoke, loaded } = plans;
 
   useEffect(() => {
     document.title = SALES_TITLE;
@@ -121,7 +121,7 @@ export default function SaasLanding() {
         </section>
 
         {partnership ? (
-          <GetStarted partnership={partnership} trial={trial}
+          <GetStarted partnership={partnership} bespoke={bespoke} trial={trial}
             onExplore={() => navigate("/iconnect/pricing?billing=year")} />
         ) : (
           <section className="px-4 py-12" aria-labelledby="steps-title">

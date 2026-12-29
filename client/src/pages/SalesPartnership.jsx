@@ -9,7 +9,7 @@ import { ICONNECT_BRAND } from "@/lib/iconnectBrand";
 import { PARTNERSHIP_TITLE } from "@shared/salesSite.js";
 
 export default function SalesPartnership() {
-  const { billing, partnership, loaded } = usePlans();
+  const { billing, partnership, bespoke, loaded } = usePlans();
   const navigate = useNavigate();
   const trial = billing && { days: billing.trialDays, plan: billing.trialPlanName, limits: trialLimitText(billing) };
 
@@ -23,7 +23,7 @@ export default function SalesPartnership() {
       <SiteHeader />
       <main className="flex-1">
         {partnership && (
-          <GetStarted asPage partnership={partnership} trial={trial}
+          <GetStarted asPage partnership={partnership} bespoke={bespoke} trial={trial}
             onExplore={() => navigate("/iconnect/pricing?billing=year")} />
         )}
       </main>

@@ -4,6 +4,7 @@ import { money } from "@/components/packages/LevelCards";
 import { trackSalesEvent } from "@/lib/salesEvents";
 import { annualOnly, deliveryText, durationText, SELF_SERVICE, workshopLength } from "@shared/salesSite.js";
 import { WORKSHOP_PATH } from "@shared/launchWorkshop.js";
+import BespokeCard from "./BespokeCard";
 import { TrialCta } from "./shared";
 
 const Tick = ({ children, className = "text-primary" }) => (
@@ -28,7 +29,7 @@ export function WorkshopCta({ placement, planCode, className = "", newTab = fals
 }
 
 /** "Get started your way": on your own, or with our team. */
-export default function GetStarted({ partnership, trial, onExplore, asPage = false }) {
+export default function GetStarted({ partnership, trial, onExplore, bespoke = null, asPage = false }) {
   const Heading = asPage ? "h1" : "h2";
   return (
     <section id="launch-partnership" tabIndex={-1} className="scroll-mt-16 py-16 outline-none" aria-labelledby="start-title">
@@ -46,7 +47,8 @@ export default function GetStarted({ partnership, trial, onExplore, asPage = fal
               {trial && <p className="mt-2 text-xs text-slate-500">{trial.days} days of {trial.plan} · No payment details required</p>}
             </div>
           </article>
-          <article className="flex flex-col rounded-xl bg-[#2b1a33] p-6 text-white" data-testid="card-partnership">
+          {/* Signature, when published, is the same card as beside the plans. */}
+          {bespoke ? <BespokeCard offering={bespoke} /> : <article className="flex flex-col rounded-xl bg-[#2b1a33] p-6 text-white" data-testid="card-partnership">
             <p className="text-sm font-bold text-pink-300">{partnership.name}</p>
             <h3 className="mt-1 text-2xl font-bold">Your project. Our team.</h3>
             <p className="mt-3 text-white/80">{partnership.shortDescription}</p>
@@ -59,7 +61,7 @@ export default function GetStarted({ partnership, trial, onExplore, asPage = fal
               </Button>
               {annualOnly(partnership) && <p className="mt-2 text-xs text-white/70">Available with annual subscriptions</p>}
             </div>
-          </article>
+          </article>}
         </div>
         <div className="mt-4 flex flex-wrap items-center justify-between gap-4 rounded-xl border border-primary/20 bg-primary/5 p-6">
           <div className="max-w-2xl">
@@ -70,7 +72,14 @@ export default function GetStarted({ partnership, trial, onExplore, asPage = fal
               An enquiry is not a booking and commits you to nothing.
             </p>
           </div>
-          <WorkshopCta placement="section" />
+          <div className="flex flex-col items-start gap-2">
+            <WorkshopCta placement="section" />
+            {bespoke && (
+              <button type="button" className="min-h-9 text-sm font-semibold text-primary underline" onClick={onExplore} data-testid="button-explore-packages">
+                Explore Launch packages
+              </button>
+            )}
+          </div>
         </div>
       </div>
     </section>
