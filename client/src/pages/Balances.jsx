@@ -539,7 +539,7 @@ export default function BalancesPage({ hasBanner }) {
                       <Ticket className="w-12 h-12 text-slate-300 mx-auto mb-3" />
                       <p className="text-slate-600">No active vouchers</p>
                       <p className="text-sm text-slate-500 mt-1">
-                        Vouchers will appear here when allocated to your organization
+                        Vouchers will appear here when allocated to your organisation
                       </p>
                     </div>
                   ) : (

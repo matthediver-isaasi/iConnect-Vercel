@@ -248,7 +248,7 @@ async function processGroupCancellation(requests, tenantId, reversalOptions = {}
 
     const orgIds = [...new Set(bookings.map(b => b.organization_id).filter(Boolean))];
     if (orgIds.length > 1) {
-      return { success: false, error: 'All bookings in a group must belong to the same organization' };
+      return { success: false, error: 'All bookings in a group must belong to the same organisation' };
     }
 
     const stripeIntents = [...new Set(bookings.map(b => b.stripe_payment_intent_id).filter(Boolean))];

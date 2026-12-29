@@ -282,7 +282,7 @@ export default function CategoryManagementPage() {
                 No Categories Yet
               </h3>
               <p className="text-slate-600 mb-6">
-                Create your first category to organize your content
+                Create your first category to organise your content
               </p>
               <Button onClick={handleCreateNew} className="bg-blue-600 hover:bg-blue-700">
                 <Plus className="w-4 h-4 mr-2" />

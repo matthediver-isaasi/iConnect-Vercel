@@ -1,7 +1,7 @@
 export const ENTITY_KINDS = [
   ["member", "Member"],
-  ["organization", "Organization"],
-  ["organization_group", "Organization group"],
+  ["organization", "Organisation"],
+  ["organization_group", "Organisation group"],
   ["custom_object", "Custom object"],
 ];
 

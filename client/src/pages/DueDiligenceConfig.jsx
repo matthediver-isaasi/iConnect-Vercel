@@ -1333,7 +1333,7 @@ export default function DueDiligenceConfigPage() {
                   </SelectTrigger>
                   <SelectContent>
                     <SelectItem value="__default__">None (use default)</SelectItem>
-                    <SelectItem value="__organization_name__">Organization Name (linked record)</SelectItem>
+                    <SelectItem value="__organization_name__">Organisation Name (linked record)</SelectItem>
                     {availableFields
                       .filter(f => !f.due_diligence && ['text', 'email', 'select', 'country'].includes(f.type))
                       .map((field) => (
@@ -2353,7 +2353,7 @@ export default function DueDiligenceConfigPage() {
                                         </div>
                                         <p className="text-xs text-muted-foreground mb-3">
                                           Create a new member record when this stage is selected.
-                                          The member will be added to the organization associated with the DD submission.
+                                          The member will be added to the organisation associated with the DD submission.
                                         </p>
                                         <div className="space-y-2">
                                           {(() => {
@@ -3312,7 +3312,7 @@ export default function DueDiligenceConfigPage() {
                                           <span className="text-sm font-medium">Populate Zoho CRM</span>
                                         </div>
                                         <p className="text-xs text-muted-foreground mb-3">
-                                          Create an Organization record in Zoho CRM using form data when this stage is selected.
+                                          Create an Organisation record in Zoho CRM using form data when this stage is selected.
                                           Field mappings are automatically configured based on form field labels.
                                         </p>
                                         {!isZohoCrmConnected ? (
@@ -3331,7 +3331,7 @@ export default function DueDiligenceConfigPage() {
                                                         <svg className="w-4 h-4 text-muted-foreground" viewBox="0 0 24 24" fill="currentColor">
                                                           <path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm-2 15l-5-5 1.41-1.41L10 14.17l7.59-7.59L19 8l-9 9z"/>
                                                         </svg>
-                                                        <span className="text-sm">Create Zoho CRM Organization</span>
+                                                        <span className="text-sm">Create Zoho CRM Organisation</span>
                                                         {za.is_active ? (
                                                           <Badge variant="secondary" className="text-xs">Active</Badge>
                                                         ) : (

@@ -5,7 +5,7 @@ export { resolveMemberOrganizationGroupId };
 const CORE_FIELDS = [
   { key: 'show_profile_photo', label: 'Profile Photos', description: 'Display member profile photos', backOnly: false },
   { key: 'show_role', label: 'Member Role', description: "Display the member's role badge", backOnly: false },
-  { key: 'show_organization', label: 'Organization', description: "Display the member's organization name", backOnly: false },
+  { key: 'show_organization', label: 'Organisation', description: "Display the member's organisation name", backOnly: false },
   { key: 'show_organization_group', label: 'Organisation Group', description: "Display the member's organisation group name", backOnly: false, defaultVisible: false },
   { key: 'show_job_title', label: 'Job Title', description: "Display the member's job title", backOnly: false },
   { key: 'show_linkedin', label: 'LinkedIn Profile', description: 'Display LinkedIn profile link if available', backOnly: false },

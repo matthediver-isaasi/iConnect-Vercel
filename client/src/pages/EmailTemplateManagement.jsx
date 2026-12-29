@@ -1544,7 +1544,7 @@ export default function EmailTemplateManagement() {
                 <div className="bg-muted/50 border-b px-6 py-4 space-y-1">
                   <div className="flex items-center gap-2 text-sm">
                     <span className="font-medium text-muted-foreground w-16">From:</span>
-                    <span>{selectedTemplate.from_name || 'Your Organization'} &lt;{selectedTemplate.from_email || 'noreply@mail.iconn.app'}&gt;</span>
+                    <span>{selectedTemplate.from_name || 'Your Organisation'} &lt;{selectedTemplate.from_email || 'noreply@mail.iconn.app'}&gt;</span>
                   </div>
                   <div className="flex items-center gap-2 text-sm">
                     <span className="font-medium text-muted-foreground w-16">To:</span>

@@ -580,7 +580,7 @@ async function processOrgConfigReminders(tenantId, config, reminders, today, res
       });
     } catch (err) {
       if (err.code === 'RENEWAL_BUDGET_EXHAUSTED') throw err;
-      throw new Error(`Could not simulate organization reminder: ${err.message}`);
+      throw new Error(`Could not simulate organisation reminder: ${err.message}`);
     }
     if (!simResult?.success || !simResult.membershipYear) continue;
     if (simResult.config?.id !== config.id) continue;

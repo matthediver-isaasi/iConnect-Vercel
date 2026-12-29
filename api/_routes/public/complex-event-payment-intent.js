@@ -167,7 +167,7 @@ export default async function handler(req, res) {
         return res.status(400).json({ error: 'A verified member email is required to use event credits' });
       }
       if (!member.organization_id && Number(trainingFundAmount) > 0) {
-        return res.status(400).json({ error: 'Organization is required to use event credits' });
+        return res.status(400).json({ error: 'Organisation is required to use event credits' });
       }
       if (member.organization_id) {
       const { data: organizationData, error: organizationError } = await supabase
@@ -177,7 +177,7 @@ export default async function handler(req, res) {
         .eq('tenant_id', tenant.id)
         .single();
       if (organizationError || !organizationData) {
-        return res.status(400).json({ error: 'Organization is required to use event credits' });
+        return res.status(400).json({ error: 'Organisation is required to use event credits' });
       }
       organization = organizationData;
       }

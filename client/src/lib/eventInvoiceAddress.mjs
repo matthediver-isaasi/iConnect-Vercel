@@ -21,8 +21,8 @@ export function invoiceAddressRequired(error) {
   const bodies = [error, error?.data, error?.response?.data, error?.errorData];
   return bodies.some(body => body?.code === "INVOICE_ADDRESS_REQUIRED" ||
     body?.code === "EVENT_INVOICE_ADDRESS_REQUIRED" || body?.invoiceAddressRequired === true ||
-    body?.error === "Select a personal or linked organization invoice address" ||
-    body?.message === "Select a personal or linked organization invoice address");
+    body?.error === "Select a personal or linked organisation invoice address" ||
+    body?.message === "Select a personal or linked organisation invoice address");
 }
 
 export function invoiceAddressConflictMessage(error) {

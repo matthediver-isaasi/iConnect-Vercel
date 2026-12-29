@@ -39,7 +39,7 @@ export function compatibilityForm({ legacy = false, mutatePhone = false, hidden 
   }
   return {
     id: FORM_ID,
-    name: legacy ? 'Legacy organization form' : 'Current organization form',
+    name: legacy ? 'Legacy organisation form' : 'Current organisation form',
     tenant_id: TENANT_ID,
     require_authentication: false,
     access_policy: null,

@@ -27,7 +27,7 @@ export default async function handler(req, res) {
       .single();
 
     if (memberError || !member || !member.organization_id) {
-      return res.status(400).json({ error: 'Member or organization not found' });
+      return res.status(400).json({ error: 'Member or organisation not found' });
     }
 
     const organizationId = member.organization_id;

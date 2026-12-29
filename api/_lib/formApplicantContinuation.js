@@ -59,7 +59,7 @@ export async function authorizeApplicantAdmission({
     }) : null;
   if (grant) {
     if (requestedOrganizationId && requestedOrganizationId !== grant.organization_id) {
-      throw new FormApplicantContinuationError('The selected organization does not match this applicant link.');
+      throw new FormApplicantContinuationError('The selected organisation does not match this applicant link.');
     }
     return { applicantGrant: grant, organizationId: grant.organization_id };
   }
@@ -68,14 +68,14 @@ export async function authorizeApplicantAdmission({
   }
   if (!sessionAuthorized) throw new FormApplicantContinuationError();
   if (!verifiedAdminAccess && requestedOrganizationId && requestedOrganizationId !== memberOrganizationId) {
-    throw new FormApplicantContinuationError('The selected organization is not owned by this session.');
+    throw new FormApplicantContinuationError('The selected organisation is not owned by this session.');
   }
   const organizationId = verifiedAdminAccess ? requestedOrganizationId : memberOrganizationId;
   if (organizationId) {
     const { data, error } = await db.from('organization').select('id')
       .eq('tenant_id', form.tenant_id).eq('id', organizationId).maybeSingle();
     if (error) throw error;
-    if (!data) throw new FormApplicantContinuationError('Organization is unavailable in this workspace.');
+    if (!data) throw new FormApplicantContinuationError('Organisation is unavailable in this workspace.');
   }
   return { applicantGrant: null, organizationId };
 }
@@ -115,7 +115,7 @@ async function requireAttachedGrantOrganization(db, grant) {
   if (error) throw error;
   if (!data) {
     throw new FormApplicantContinuationError(
-      'The organization for this applicant link is no longer available.',
+      'The organisation for this applicant link is no longer available.',
     );
   }
 }
@@ -127,7 +127,7 @@ export async function issueApplicantContinuation({ db, form, organizationId, iss
   const { data: organization, error } = await db.from('organization').select('id')
     .eq('tenant_id', form.tenant_id).eq('id', organizationId).maybeSingle();
   if (error) throw error;
-  if (!organization) throw new FormApplicantContinuationError('Organization is unavailable in this workspace.');
+  if (!organization) throw new FormApplicantContinuationError('Organisation is unavailable in this workspace.');
   const memberIds = await organizationMemberIds(db, form.tenant_id, organization.id);
   const token = randomBytes(32).toString('base64url');
   const expiresAt = new Date(Date.now() + 30 * 86400000).toISOString();

@@ -120,6 +120,6 @@ export default async function handler(req, res) {
     });
   } catch (error) {
     console.error('Public organization fetch error:', error);
-    return res.status(500).json({ error: 'Failed to fetch organization' });
+    return res.status(500).json({ error: 'Failed to fetch organisation' });
   }
 }

@@ -58,7 +58,7 @@ export default async function handler(req, res) {
       
       if (orgError || !org) {
         console.error('Error finding organization by ID:', orgError);
-        return res.status(404).json({ error: 'Organization not found' });
+        return res.status(404).json({ error: 'Organisation not found' });
       }
       
       console.log(`[Role Capacity Check] Found organization: ${org.id} (${org.name})`);
@@ -115,7 +115,7 @@ export default async function handler(req, res) {
       
       if (orgError) {
         console.error('Error finding organization:', orgError);
-        return res.status(500).json({ error: 'Failed to find organization' });
+        return res.status(500).json({ error: 'Failed to find organisation' });
       }
 
       // If organization doesn't exist yet, capacity is available
@@ -131,7 +131,7 @@ export default async function handler(req, res) {
             orgKey,
             orgValue,
             organizationFound: false,
-            message: 'Organization does not exist yet - capacity available for new org'
+            message: 'Organisation does not exist yet - capacity available for new org'
           }
         });
       }
@@ -179,14 +179,14 @@ export default async function handler(req, res) {
     console.log(`[Role Capacity Check] ERROR: Missing organization context - orgKey and orgValue are required`);
     
     return res.status(400).json({
-      error: 'Organization context required for role capacity check',
+      error: 'Organisation context required for role capacity check',
       hasCapacity: false,
       currentCount: 0,
       maxMembers: role.max_members,
       roleName: role.name,
       missingOrgContext: true,
       debug: {
-        message: 'Role capacity is per-organization. Please provide orgKey and orgValue parameters.'
+        message: 'Role capacity is per-organisation. Please provide orgKey and orgValue parameters.'
       }
     });
   } catch (error) {

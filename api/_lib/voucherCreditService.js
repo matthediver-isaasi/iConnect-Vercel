@@ -73,11 +73,11 @@ export function assertVoucherEligible(voucher, context) {
     if (context.allowOrganization === false || context.isAuthenticated !== true
       || context.organization?.id !== voucher.organization_id
       || context.organization?.tenant_id !== context.tenantId) {
-      throw new VoucherCreditError('Authenticated organization authority is required', 403);
+      throw new VoucherCreditError('Authenticated organisation authority is required', 403);
     }
     const roles = context.organization.voucher_allowed_role_ids || [];
     if (!Array.isArray(roles) || (roles.length && !roles.includes(context.roleId))) {
-      throw new VoucherCreditError('Your role cannot use organization vouchers', 403);
+      throw new VoucherCreditError('Your role cannot use organisation vouchers', 403);
     }
   }
   const now = new Date(context.now ?? Date.now()).getTime();

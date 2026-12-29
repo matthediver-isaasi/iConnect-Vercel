@@ -462,7 +462,7 @@ async function renderOrganizationCarousel({
   const directory = await fetchCarouselDirectory({ supabase, tenantId, slug });
   if (!directory) return res.status(404).json({ error: 'Directory not found' });
   if (directory.entity_type !== 'organization') {
-    return res.status(400).json({ error: 'Carousel mode requires an organization directory' });
+    return res.status(400).json({ error: 'Carousel mode requires an organisation directory' });
   }
 
   const rolePolicy = parseCarouselAllowedRoleIds(directory.allowed_role_ids);
@@ -528,7 +528,7 @@ async function renderOrganizationCarousel({
   });
   if (!refreshedDirectory) return res.status(404).json({ error: 'Directory not found' });
   if (refreshedDirectory.entity_type !== 'organization') {
-    return res.status(400).json({ error: 'Carousel mode requires an organization directory' });
+    return res.status(400).json({ error: 'Carousel mode requires an organisation directory' });
   }
   const refreshedPolicy = parseCarouselAllowedRoleIds(refreshedDirectory.allowed_role_ids);
   if (!refreshedPolicy.valid) return res.status(403).json({ error: 'Directory access denied' });
@@ -1041,12 +1041,12 @@ async function fetchCarouselOrganizations({
     const { data, error } = await query.range(offset, offset + CAROUSEL_QUERY_BATCH_SIZE - 1);
     if (error) {
       console.error('[PublicDynamicDirectory] Carousel organization fetch error:', error);
-      throw new Error('Failed to fetch carousel organizations');
+      throw new Error('Failed to fetch carousel organisations');
     }
     const batch = data || [];
     scanned += batch.length;
     if (scanned > MAX_CAROUSEL_CANDIDATES) {
-      throw new Error('Carousel organization inventory exceeds supported size');
+      throw new Error('Carousel organisation inventory exceeds supported size');
     }
     organizations.push(...batch.map((organization) => ({
       id: organization.id,
@@ -1054,7 +1054,7 @@ async function fetchCarouselOrganizations({
       logo_url: organization.logo_url,
     })));
     if (organizations.length > MAX_CAROUSEL_CANDIDATES) {
-      throw new Error('Carousel organization inventory exceeds supported size');
+      throw new Error('Carousel organisation inventory exceeds supported size');
     }
     if (!batch.length) break;
     offset += batch.length;
@@ -1240,7 +1240,7 @@ async function renderOrganizations({ supabase, tenantId, directory, pageNum, pag
   const { data, error, count } = await q.range(offset, offset + pageSize - 1);
   if (error) {
     console.error('[PublicDynamicDirectory] organization fetch error', error);
-    return res.status(500).json({ error: 'Failed to fetch organizations' });
+    return res.status(500).json({ error: 'Failed to fetch organisations' });
   }
   const records = (data || []).map((o) => ({
     id: o.id,

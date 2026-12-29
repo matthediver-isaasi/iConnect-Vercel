@@ -162,7 +162,7 @@ export async function getValidXeroAccessToken(appTenantId, transportOptions = nu
   }
   
   if (token.tenant_id === 'PENDING_SELECTION') {
-    throw new Error('Xero authentication incomplete. Please select a Xero organization.');
+    throw new Error('Xero authentication incomplete. Please select a Xero organisation.');
   }
   
   const expiresAt = new Date(token.expires_at);

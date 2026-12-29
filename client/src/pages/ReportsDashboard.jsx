@@ -61,8 +61,8 @@ const DEFAULT_REPORT_CARDS = [
   { id: 'activity', title: 'Activity', visible: true, order: 1 },
   { id: 'article-views', title: 'Article Views', visible: true, order: 2 },
   { id: 'resource-views', title: 'Resource Views', visible: true, order: 3 },
-  { id: 'org-types', title: 'Organization Types', visible: true, order: 4 },
-  { id: 'new-orgs', title: 'New Organizations', visible: true, order: 5 },
+  { id: 'org-types', title: 'Organisation Types', visible: true, order: 4 },
+  { id: 'new-orgs', title: 'New Organisations', visible: true, order: 5 },
   { id: 'members-by-org-type', title: 'Members by Org Type', visible: true, order: 6 }
 ];
 
@@ -236,7 +236,7 @@ const DEMO_RESOURCE_VIEWS_DATA = {
 const DEMO_ORG_TYPE_DATA = {
   fieldName: 'org_type',
   availableFields: [
-    { name: 'org_type', label: 'Organization Type', fieldType: 'select', id: 'demo-field-1' }
+    { name: 'org_type', label: 'Organisation Type', fieldType: 'select', id: 'demo-field-1' }
   ],
   categories: ['ESO', 'SO', 'Partner'],
   summaryCards: [
@@ -289,7 +289,7 @@ const DEMO_ORG_TYPE_DATA = {
 const DEMO_NEW_ORGS_DATA = {
   fieldName: 'org_type',
   availableFields: [
-    { name: 'org_type', label: 'Organization Type', fieldType: 'select', id: 'demo-field-1' }
+    { name: 'org_type', label: 'Organisation Type', fieldType: 'select', id: 'demo-field-1' }
   ],
   categories: ['ESO', 'SO', 'Partner'],
   summaryCards: [
@@ -345,7 +345,7 @@ const DEMO_NEW_ORGS_DATA = {
 const DEMO_MEMBER_ORG_TYPE_DATA = {
   fieldName: 'org_type',
   availableFields: [
-    { name: 'org_type', label: 'Organization Type', fieldType: 'select', id: 'demo-field-1' }
+    { name: 'org_type', label: 'Organisation Type', fieldType: 'select', id: 'demo-field-1' }
   ],
   categories: ['ESO', 'SO', 'Partner'],
   summaryCards: [
@@ -1240,7 +1240,7 @@ function OrgTypeReportCard({
   if (!demoMode && error) {
     return (
       <div className="flex flex-col items-center justify-center h-64 gap-4" data-testid="container-org-type-error">
-        <p className="text-muted-foreground" data-testid="text-org-type-error-message">Failed to load organization statistics</p>
+        <p className="text-muted-foreground" data-testid="text-org-type-error-message">Failed to load organisation statistics</p>
         <Button variant="outline" size="sm" onClick={() => refetch()} data-testid="button-org-type-retry">
           <RefreshCw className="w-4 h-4 mr-2" />
           Retry
@@ -1277,7 +1277,7 @@ function OrgTypeReportCard({
                   </SelectItem>
                 ))
               ) : (
-                <SelectItem value="org_type">Organization Type</SelectItem>
+                <SelectItem value="org_type">Organisation Type</SelectItem>
               )}
             </SelectContent>
           </Select>
@@ -1397,7 +1397,7 @@ function OrgTypeReportCard({
         ))}
         <Card className="p-4 bg-muted/50" data-testid="card-org-total">
           <div className="space-y-1">
-            <p className="text-sm font-medium text-muted-foreground">Total Organizations</p>
+            <p className="text-sm font-medium text-muted-foreground">Total Organisations</p>
             <p className="text-3xl font-bold">{stats?.totalOrganizations?.toLocaleString() || 0}</p>
           </div>
         </Card>
@@ -1406,7 +1406,7 @@ function OrgTypeReportCard({
       {currentChartData.length > 0 && (
         <div className="space-y-4" data-testid="container-org-type-chart">
           <h4 className="text-sm font-medium text-muted-foreground">
-            Organizations by Type ({viewMode === 'weekly' ? 'This Week' : viewMode === 'monthly' ? 'Monthly' : viewMode === 'quarterly' ? 'Quarterly' : viewMode === 'yearly' ? 'By Year' : 'All Time'})
+            Organisations by Type ({viewMode === 'weekly' ? 'This Week' : viewMode === 'monthly' ? 'Monthly' : viewMode === 'quarterly' ? 'Quarterly' : viewMode === 'yearly' ? 'By Year' : 'All Time'})
           </h4>
           <div className="h-64">
             <ResponsiveContainer width="100%" height="100%">
@@ -1573,7 +1573,7 @@ function NewOrgsReportCard({
   if (!demoMode && error) {
     return (
       <div className="flex flex-col items-center justify-center h-64 gap-4" data-testid="container-new-orgs-error">
-        <p className="text-muted-foreground" data-testid="text-new-orgs-error-message">Failed to load new organization statistics</p>
+        <p className="text-muted-foreground" data-testid="text-new-orgs-error-message">Failed to load new organisation statistics</p>
         <Button variant="outline" size="sm" onClick={() => refetch()} data-testid="button-new-orgs-retry">
           <RefreshCw className="w-4 h-4 mr-2" />
           Retry
@@ -1610,7 +1610,7 @@ function NewOrgsReportCard({
                   </SelectItem>
                 ))
               ) : (
-                <SelectItem value="org_type">Organization Type</SelectItem>
+                <SelectItem value="org_type">Organisation Type</SelectItem>
               )}
             </SelectContent>
           </Select>
@@ -1741,7 +1741,7 @@ function NewOrgsReportCard({
       {currentChartData.length > 0 && (
         <div className="space-y-4" data-testid="container-new-orgs-chart">
           <h4 className="text-sm font-medium text-muted-foreground">
-            New Organizations ({viewMode === 'weekly' ? 'This Week' : viewMode === 'monthly' ? 'Monthly' : viewMode === 'quarterly' ? 'Quarterly' : viewMode === 'yearly' ? 'By Year' : 'All Time'})
+            New Organisations ({viewMode === 'weekly' ? 'This Week' : viewMode === 'monthly' ? 'Monthly' : viewMode === 'quarterly' ? 'Quarterly' : viewMode === 'yearly' ? 'By Year' : 'All Time'})
           </h4>
           <div className="h-64">
             <ResponsiveContainer width="100%" height="100%">
@@ -1936,7 +1936,7 @@ function MemberOrgTypeReportCard({
                   </SelectItem>
                 ))
               ) : (
-                <SelectItem value="org_type">Organization Type</SelectItem>
+                <SelectItem value="org_type">Organisation Type</SelectItem>
               )}
             </SelectContent>
           </Select>

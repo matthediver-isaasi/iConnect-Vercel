@@ -652,7 +652,7 @@ const checkRoleCapacity = async (supabaseClient, roleId, organizationId) => {
       maxMembers: role.max_members, 
       roleName: role.name,
       missingOrgContext: true,
-      error: 'Organization context required for per-organization capacity check'
+      error: 'Organisation context required for per-organisation capacity check'
     };
   }
   
@@ -1719,7 +1719,7 @@ export default async function handler(req, res, {
           .eq('id', recordId).eq('tenant_id', effectiveEntityTenantId)
           .eq('organization_id', applicantGrant.organization_id).maybeSingle();
         if (error) throw error;
-        if (!data) throw new FormApplicantContinuationError('The contact is no longer associated with this applicant organization.');
+        if (!data) throw new FormApplicantContinuationError('The contact is no longer associated with this applicant organisation.');
       }
       return assertStructuredMutationAuthorized({
         action: { target: { kind: entity } },
@@ -3780,12 +3780,12 @@ export default async function handler(req, res, {
             if (!capacityCheck.hasCapacity) {
               if (capacityCheck.missingOrgContext) {
                 return res.status(400).json({ 
-                  error: `Cannot assign this role without an organization.`,
+                  error: `Cannot assign this role without an organisation.`,
                   code: 'ROLE_CAPACITY_MISSING_ORG'
                 });
               }
               return res.status(400).json({ 
-                error: `This role has reached its maximum capacity of ${capacityCheck.maxMembers} members for this organization. Please contact an administrator.`,
+                error: `This role has reached its maximum capacity of ${capacityCheck.maxMembers} members for this organisation. Please contact an administrator.`,
                 code: 'ROLE_CAPACITY_EXCEEDED'
               });
             }
@@ -4104,13 +4104,13 @@ export default async function handler(req, res, {
                 if (capacityCheck.missingOrgContext) {
                   console.error('[AppProcessor] Cannot check capacity: organization context required');
                   return res.status(400).json({ 
-                    error: `Cannot assign this role without an organization.`,
+                    error: `Cannot assign this role without an organisation.`,
                     code: 'ROLE_CAPACITY_MISSING_ORG'
                   });
                 }
                 console.error('[AppProcessor] Role at max capacity:', capacityCheck.currentCount, '/', capacityCheck.maxMembers);
                 return res.status(400).json({ 
-                  error: `This role has reached its maximum capacity of ${capacityCheck.maxMembers} members for this organization. Please contact an administrator.`,
+                  error: `This role has reached its maximum capacity of ${capacityCheck.maxMembers} members for this organisation. Please contact an administrator.`,
                   code: 'ROLE_CAPACITY_EXCEEDED'
                 });
               }

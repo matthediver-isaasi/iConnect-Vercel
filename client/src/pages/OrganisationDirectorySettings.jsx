@@ -648,10 +648,10 @@ export default function OrganisationDirectorySettingsPage() {
             <div className="flex items-center justify-between p-4 bg-slate-50 rounded-lg">
               <div>
                 <Label htmlFor="showLogo" className="text-base font-medium cursor-pointer">
-                  Show Organization Logo
+                  Show Organisation Logo
                 </Label>
                 <p className="text-sm text-slate-600 mt-1">
-                  Display organization logos on directory cards
+                  Display organisation logos on directory cards
                 </p>
               </div>
               <input
@@ -665,10 +665,10 @@ export default function OrganisationDirectorySettingsPage() {
             <div className="flex items-center justify-between p-4 bg-slate-50 rounded-lg">
               <div>
                 <Label htmlFor="showTitle" className="text-base font-medium cursor-pointer">
-                  Show Organization Title
+                  Show Organisation Title
                 </Label>
                 <p className="text-sm text-slate-600 mt-1">
-                  Display organization name on directory cards
+                  Display organisation name on directory cards
                 </p>
               </div>
               <input
@@ -693,7 +693,7 @@ export default function OrganisationDirectorySettingsPage() {
                   Show Domains
                 </Label>
                 <p className="text-sm text-slate-600 mt-1">
-                  Display organization domains on directory cards
+                  Display organisation domains on directory cards
                 </p>
               </div>
               <input
@@ -1226,7 +1226,7 @@ export default function OrganisationDirectorySettingsPage() {
 
             <div className="max-h-96 overflow-y-auto space-y-2 border border-slate-200 rounded-lg p-4">
               {filteredOrganizations.length === 0 ?
-              <p className="text-center text-slate-500 py-4">No organizations found</p> :
+              <p className="text-center text-slate-500 py-4">No organisations found</p> :
 
               filteredOrganizations.map((org) =>
               <div
@@ -1257,7 +1257,7 @@ export default function OrganisationDirectorySettingsPage() {
             {excludedOrgIds.length > 0 &&
             <div className="p-3 bg-blue-50 border border-blue-200 rounded-lg">
                 <p className="text-sm text-blue-800">
-                  {excludedOrgIds.length} organization{excludedOrgIds.length !== 1 ? 's' : ''} excluded from directory
+                  {excludedOrgIds.length} organisation{excludedOrgIds.length !== 1 ? 's' : ''} excluded from directory
                 </p>
               </div>
             }

@@ -682,7 +682,7 @@ export default function PreferenceSettingsPage() {
         <Card className="mt-6 border-blue-200 bg-blue-50">
           <CardContent className="p-4">
             <p className="text-sm text-blue-800">
-              <strong>Note:</strong> The Organization Logo section is only visible to organization members (not team members). 
+              <strong>Note:</strong> The Organisation Logo section is only visible to organisation members (not team members). 
               All other sections are visible to everyone. The content within each card remains fixed.
             </p>
           </CardContent>

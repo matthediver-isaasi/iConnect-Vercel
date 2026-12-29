@@ -1671,7 +1671,7 @@ export async function executeMemberCreationActions(stageId, ddSubmission, tenant
       results.push({
         action: 'create_member',
         status: 'requires_attention',
-        reason: 'Form submission has no associated organization'
+        reason: 'Form submission has no associated organisation'
       });
       return results;
     }
@@ -2661,7 +2661,7 @@ export async function executeFieldMappingActions(stageId, ddSubmission, tenantId
       results.push(...fieldMappingActions.map(action => ({
         action: 'field_mapping', field_mapping_action_id: action.id,
         target_entity: 'organization', status: 'requires_attention',
-        reason: 'Form submission has no associated organization',
+        reason: 'Form submission has no associated organisation',
       })));
     }
     if (!organizationId || fieldMappingActions.length === 0) {
@@ -2696,10 +2696,10 @@ export async function executeFieldMappingActions(stageId, ddSubmission, tenantId
         .eq('tenant_id', tenantId)
         .single();
       if (orgRowErr || !orgRow) {
-        const snapshotError = orgRowErr || { message: 'Organization not found' };
+        const snapshotError = orgRowErr || { message: 'Organisation not found' };
         console.warn('[DD Field Mapping] Could not snapshot org row for workflow triggers:', snapshotError.message);
         if (shouldFailOnQueryError(options)) {
-          throw createKnownQueryError('Could not snapshot organization for field-mapping workflows', snapshotError);
+          throw createKnownQueryError('Could not snapshot organisation for field-mapping workflows', snapshotError);
         }
         return results;
       }
@@ -2709,7 +2709,7 @@ export async function executeFieldMappingActions(stageId, ddSubmission, tenantId
       if (snapErr.ddKnownQueryFailure || shouldFailOnQueryError(options)) {
         throw snapErr.ddKnownQueryFailure
           ? snapErr
-          : createKnownQueryError('Could not snapshot organization for field-mapping workflows', snapErr);
+          : createKnownQueryError('Could not snapshot organisation for field-mapping workflows', snapErr);
       }
       return results;
     }
@@ -2918,7 +2918,7 @@ export async function executeFieldMappingActions(stageId, ddSubmission, tenantId
           || (mapping.target_entity != null && mapping.target_entity !== 'organization')
           || (mapping.target_type === 'core' && !isOrganizationCoreField(mapping.target_field))
           || (mapping.target_type === 'custom' && !prefFieldMap.has(mapping.target_field))) {
-          mappingResults.push({ field: mapping?.target_field, status: 'error', error: 'Invalid organization field mapping target' });
+          mappingResults.push({ field: mapping?.target_field, status: 'error', error: 'Invalid organisation field mapping target' });
           continue;
         }
         const { source_type, source_field_id, target_type, target_field, static_value, transformation } = mapping;

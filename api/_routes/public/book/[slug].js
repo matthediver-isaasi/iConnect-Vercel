@@ -150,7 +150,7 @@ export default async function handler(req, res) {
     });
 
     if (profileError || !profile) {
-      return res.status(404).json({ error: 'Booking page not active for this organization' });
+      return res.status(404).json({ error: 'Booking page not active for this organisation' });
     }
 
     // Fetch meeting templates assigned to this agent

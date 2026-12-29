@@ -313,7 +313,7 @@ async function getPreview(req, res, tenantId, configId) {
     .order('name', { ascending: true });
 
   if (orgError) {
-    return res.status(500).json({ error: 'Failed to fetch organizations' });
+    return res.status(500).json({ error: 'Failed to fetch organisations' });
   }
 
   let orgs = allOrgs || [];

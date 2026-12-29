@@ -2815,7 +2815,7 @@ export default function WorkflowManagementPage() {
                                       </SelectTrigger>
                                       <SelectContent>
                                         <SelectItem value="_trigger">From Trigger Record</SelectItem>
-                                        <SelectItem value="_trigger_org_id">Organization ID from Trigger</SelectItem>
+                                        <SelectItem value="_trigger_org_id">Organisation ID from Trigger</SelectItem>
                                         {formData.entity_type === 'member' && (
                                           <SelectItem value="_member_org">Member's Organisation</SelectItem>
                                         )}
@@ -2828,7 +2828,7 @@ export default function WorkflowManagementPage() {
                                       </SelectContent>
                                     </Select>
                                     <p className="text-xs text-slate-500">
-                                      {action.config?.organization_mapping === '_trigger' && formData.entity_type === 'organization' && 'Will use the organization that triggered the workflow'}
+                                      {action.config?.organization_mapping === '_trigger' && formData.entity_type === 'organization' && 'Will use the organisation that triggered the workflow'}
                                       {action.config?.organization_mapping === '_trigger' && formData.entity_type === 'member' && 'Will use the member record as the trigger context'}
                                       {action.config?.organization_mapping === '_member_org' && 'Will use the member\'s linked organisation'}
                                       {action.config?.organization_mapping?.startsWith('static:') && 'Will always use this specific organisation'}

@@ -38,7 +38,7 @@ export default async function handler(req, res) {
     await client.query(MIGRATION_SQL);
     await client.end();
 
-    return res.json({ success: true, message: 'Role restriction columns added to organization table successfully' });
+    return res.json({ success: true, message: 'Role restriction columns added to organisation table successfully' });
   } catch (error) {
     console.error('[init-role-restrictions-columns] Error:', error);
     try { await client.end(); } catch (e) {}

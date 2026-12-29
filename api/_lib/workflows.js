@@ -2572,7 +2572,7 @@ async function executeRoleBasedEmail(action, workflow, entityType, entityId, ent
     results.push({
       action_type: 'send_email_role',
       status: 'failed',
-      error: 'Could not determine organization context for role-based email',
+      error: 'Could not determine organisation context for role-based email',
       role_ids: roleIds
     });
     return results;
@@ -4165,7 +4165,7 @@ export async function dryRunEmail(action, workflow, entityType, entityId, baseUr
     // Role-based: resolve for first member of the role
     const organizationId = await getOrganizationIdFromEntity(entityType, entityId, entityData);
     if (!organizationId) {
-      return { success: false, error: 'Could not determine organization for role-based email' };
+      return { success: false, error: 'Could not determine organisation for role-based email' };
     }
     
     const membersByRole = await Promise.all(
@@ -4189,7 +4189,7 @@ export async function dryRunEmail(action, workflow, entityType, entityId, baseUr
         body, 
         is_role_based: true,
         recipients: [],
-        warning: 'No members found with the selected role(s) in this organization'
+        warning: 'No members found with the selected role(s) in this organisation'
       };
     }
     

@@ -301,7 +301,7 @@ function signatureSection(layout, label, person, signature) {
   layout.label(`${label} signature`, { size: 13, bold: true });
   for (const [key, value] of [
     ['Name', person?.name], ['Role', person?.role],
-    ['Organization', person?.organization], ['Email', person?.email],
+    ['Organisation', person?.organization], ['Email', person?.email],
   ]) layout.label(`${key}: ${value || 'Not provided'}`, { after: 1 });
   if (!signature.signed) {
     layout.label('Status: Pending signature', { bold: true, after: 7 });

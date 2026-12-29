@@ -30,7 +30,7 @@ export async function quoteProgramPurchase(db, { tenantId, memberId, params }) {
   if (member.organization_id) {
     const orgResult = await db.from('organization').select('*').eq('tenant_id', tenantId)
       .eq('id', member.organization_id).single();
-    if (orgResult.error || !orgResult.data) throw new Error('Purchasing organization unavailable');
+    if (orgResult.error || !orgResult.data) throw new Error('Purchasing organisation unavailable');
     organization = orgResult.data;
   }
   let programQuery = db.from('program').select('*').eq('tenant_id', tenantId);
@@ -71,7 +71,7 @@ export async function quoteProgramPurchase(db, { tenantId, memberId, params }) {
       discount.type === 'percentage' ? price.totalMinor * Number(discount.value) / 100 : Number(discount.value) * 100)));
   }
   const trainingFundAmount = Number(params.trainingFundAmount || 0);
-  if (trainingFundAmount > 0 && !organization) throw new Error('Training funds require an organization');
+  if (trainingFundAmount > 0 && !organization) throw new Error('Training funds require an organisation');
   if (trainingFundAmount > 0) assertCreditRoleAllowed(organization.training_fund_allowed_role_ids, member.role_id, 'the training fund');
   let eventStart = null;
   if (params.selectedVoucherIds?.length) {

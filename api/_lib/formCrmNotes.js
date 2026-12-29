@@ -30,7 +30,7 @@ export function collectPipelineCrmNoteIntents(pipeline, values, {
   entity = null,
 } = {}) {
   if (entity !== null && !isCrmNotePipelineEntity(entity)) {
-    throw new Error('CRM notes support member and organization pipelines only');
+    throw new Error('CRM notes support member and organisation pipelines only');
   }
   const intents = [];
   const fieldsById = new Map((formFields || []).map(field => [String(field.id), field]));

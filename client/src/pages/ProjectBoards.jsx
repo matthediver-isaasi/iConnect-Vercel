@@ -149,7 +149,7 @@ export default function ProjectBoardsPage() {
           <p className="text-muted-foreground mb-4">
             {showArchived 
               ? 'No archived boards found.' 
-              : 'Create your first project board to get started organizing your work.'}
+              : 'Create your first project board to get started organising your work.'}
           </p>
           {canCreateBoards && !showArchived && (
             <Button onClick={() => setShowCreateDialog(true)} data-testid="button-create-first-board">
@@ -225,7 +225,7 @@ export default function ProjectBoardsPage() {
           <DialogHeader>
             <DialogTitle>Create New Board</DialogTitle>
             <DialogDescription>
-              Create a new project board to organize your work.
+              Create a new project board to organise your work.
             </DialogDescription>
           </DialogHeader>
 
@@ -284,7 +284,7 @@ export default function ProjectBoardsPage() {
                 <SelectContent>
                   <SelectItem value="private">Private - Only invited members</SelectItem>
                   <SelectItem value="team">Team - All team members</SelectItem>
-                  <SelectItem value="organization">Organization - Everyone in the organization</SelectItem>
+                  <SelectItem value="organization">Organisation - Everyone in the organisation</SelectItem>
                 </SelectContent>
               </Select>
             </div>

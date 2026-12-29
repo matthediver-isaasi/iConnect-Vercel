@@ -38,7 +38,7 @@ export default async function handler(req, res) {
       .single();
     
     if (!org || org.tenant_id !== effectiveTenantId) {
-      return res.status(403).json({ error: 'Organization does not belong to your workspace' });
+      return res.status(403).json({ error: 'Organisation does not belong to your workspace' });
     }
     
     if (organization_id !== tenantCtx.organizationId) {
@@ -50,7 +50,7 @@ export default async function handler(req, res) {
       }
       
       if (!hasCrossOrgAccess) {
-        return res.status(403).json({ error: 'You do not have permission to access other organizations' });
+        return res.status(403).json({ error: 'You do not have permission to access other organisations' });
       }
     }
 

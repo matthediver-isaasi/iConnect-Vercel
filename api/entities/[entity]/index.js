@@ -779,7 +779,7 @@ async function handler(req, res) {
     // For now, fall back to organization_id filtering if tenant_id is not available
     // Tenant admins can access if authenticated even without explicit tenantId (will be resolved below)
     if (tenantScope === TENANT_SCOPE.TENANT && !tenantCtx.tenantId && !tenantCtx.organizationId && !isTenantAdmin) {
-      return res.status(403).json({ error: 'Member must belong to an organization to access this resource' });
+      return res.status(403).json({ error: 'Member must belong to an organisation to access this resource' });
     }
     // For organization-scoped entities, require a valid organization_id OR tenant admin with tenantId
     // Exceptions that allow tenant-wide access:
@@ -896,7 +896,7 @@ async function handler(req, res) {
     tenantCtx.allowsTenantWideAccess = allowsTenantWideAccess;
     
     if (tenantScope === TENANT_SCOPE.ORGANIZATION && !tenantCtx.organizationId && !(isTenantAdmin && tenantCtx.effectiveTenantId) && !allowsTenantWideAccess && !tenantCtx.ownBookingHistoryRead) {
-      return res.status(403).json({ error: 'Member must belong to an organization to access this resource' });
+      return res.status(403).json({ error: 'Member must belong to an organisation to access this resource' });
     }
     // For member-scoped entities, require a valid member_id unless allowsTenantWideAccess
     // (e.g. MemberPreferenceValue - access controlled by RBAC page visibility)
@@ -2203,12 +2203,12 @@ async function handler(req, res) {
           if (sanitizedBody.organization_id && sanitizedBody.organization_id !== tenantCtx.organizationId) {
             // User is trying to create for a different organization
             if (!hasCrossOrgAccess) {
-              return res.status(403).json({ error: 'You do not have permission to access other organizations' });
+              return res.status(403).json({ error: 'You do not have permission to access other organisations' });
             }
             // User has cross-org access: validate the provided organization_id belongs to their tenant
             const effectiveTenantId = tenantCtx.tenantId || tenantCtx.effectiveTenantId;
             if (!effectiveTenantId) {
-              return res.status(403).json({ error: 'Unable to verify organization ownership' });
+              return res.status(403).json({ error: 'Unable to verify organisation ownership' });
             }
             const { data: org } = await supabase
               .from('organization')
@@ -2217,7 +2217,7 @@ async function handler(req, res) {
               .single();
             
             if (!org || org.tenant_id !== effectiveTenantId) {
-              return res.status(403).json({ error: 'Organization does not belong to your workspace' });
+              return res.status(403).json({ error: 'Organisation does not belong to your workspace' });
             }
             // Keep the organization_id from request - it's validated
           } else if (tenantCtx.organizationId) {
@@ -2291,7 +2291,7 @@ async function handler(req, res) {
               if (sanitizedBody.organization_id) {
                 const effectiveTenantId = tenantCtx.tenantId || tenantCtx.effectiveTenantId;
                 if (!effectiveTenantId) {
-                  return res.status(403).json({ error: 'Unable to verify organization ownership' });
+                  return res.status(403).json({ error: 'Unable to verify organisation ownership' });
                 }
                 const { data: org } = await supabase
                   .from('organization')
@@ -2299,7 +2299,7 @@ async function handler(req, res) {
                   .eq('id', sanitizedBody.organization_id)
                   .single();
                 if (!org || org.tenant_id !== effectiveTenantId) {
-                  return res.status(403).json({ error: 'Organization does not belong to your workspace' });
+                  return res.status(403).json({ error: 'Organisation does not belong to your workspace' });
                 }
                 console.log(`[Entity POST] Preserving organization_id ${sanitizedBody.organization_id} from request for ${entity} creation`);
               }

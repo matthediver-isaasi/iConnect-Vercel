@@ -174,7 +174,7 @@ export async function eventAddressContext({ db, tenantId, memberId, eventId, sou
   if (member.organization_id) {
     const org = await db.from('organization').select('id,name,invoicing_address').eq('id', member.organization_id)
       .eq('tenant_id', tenantId).maybeSingle();
-    if (org.error || !org.data) fail('Linked organization could not be verified');
+    if (org.error || !org.data) fail('Linked organisation could not be verified');
     result.organizationAddress = resolveStoredInvoicingAddress({ ...org.data, ...await read('organization', org.data.id) }, 'organization');
     result.organizationLabel = org.data.name;
   }
@@ -193,12 +193,12 @@ export function selectedEventInvoiceAddress(context, selection) {
     statusCode: 400, code: 'EVENT_INVOICE_ADDRESS_REQUIRED',
   }); };
   if (selection?.mode === 'organization') {
-    if (!context.organizationAddress) required('A linked organization invoice address is not available');
+    if (!context.organizationAddress) required('A linked organisation invoice address is not available');
     return context.organizationAddress;
   }
   if (selection?.mode !== 'personal' || !selection.address || Array.isArray(selection.address)
     || Object.keys(selection.address).some(key => !INVOICING_ADDRESS_KEYS.includes(key))) {
-    required('Select a personal or linked organization invoice address');
+    required('Select a personal or linked organisation invoice address');
   }
   const error = invoicingAddressError(selection.address);
   if (error) required(error);

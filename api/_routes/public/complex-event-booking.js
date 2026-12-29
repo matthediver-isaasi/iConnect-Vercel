@@ -791,7 +791,7 @@ async function processBooking(req, res) {
           return res.status(401).json({ error: 'You must be logged in to use training fund payment' });
         }
         if (!org) {
-          return res.status(400).json({ error: 'Organization is required for training fund payment' });
+          return res.status(400).json({ error: 'Organisation is required for training fund payment' });
         }
         if ((org.training_fund_balance || 0) < totalCostPounds) {
           return res.status(400).json({ error: 'Insufficient training fund balance' });
@@ -821,7 +821,7 @@ async function processBooking(req, res) {
 
     if (!isFree && authenticatedMember) {
       if (confirmedPaymentMethod === 'training_fund' || (requestedTrainingFundAmount && requestedTrainingFundAmount > 0)) {
-        if (!org) return res.status(400).json({ error: 'Organization is required for training fund payment' });
+        if (!org) return res.status(400).json({ error: 'Organisation is required for training fund payment' });
         const tfAllowedRoles = org.training_fund_allowed_role_ids || [];
         if (tfAllowedRoles.length > 0) {
           const memberRoleId = authenticatedMember.role_id;

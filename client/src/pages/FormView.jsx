@@ -940,7 +940,7 @@ function StandardFormViewPage({ slug: slugProp = null, assignmentToken = null })
     queryFn: async () => {
       // Role capacity is always per-organization - use orgId for direct lookup
       if (!effectiveOrgIdForCapacity) {
-        return { hasCapacity: false, error: 'Organization context required for capacity check', missingOrgContext: true };
+        return { hasCapacity: false, error: 'Organisation context required for capacity check', missingOrgContext: true };
       }
       
       // Use orgId for direct lookup (more reliable than name-based lookup)
@@ -2957,8 +2957,8 @@ function StandardFormViewPage({ slug: slugProp = null, assignmentToken = null })
               {roleCapacity.roleName && prefillOrgName
                 ? `${prefillOrgName} already has ${roleCapacity.currentCount} ${roleCapacity.roleName}(s). Maximum allowed is ${roleCapacity.maxMembers}.`
                 : roleCapacity.roleName 
-                  ? `The ${roleCapacity.roleName} role has reached its maximum capacity of ${roleCapacity.maxMembers} members for this organization.`
-                  : `This registration has reached its maximum capacity for this organization.`
+                  ? `The ${roleCapacity.roleName} role has reached its maximum capacity of ${roleCapacity.maxMembers} members for this organisation.`
+                  : `This registration has reached its maximum capacity for this organisation.`
               }
             </p>
             <p className="text-slate-500 text-sm mt-4">
@@ -3153,7 +3153,7 @@ function StandardFormViewPage({ slug: slugProp = null, assignmentToken = null })
             const capacityData = await capacityResponse.json();
             
             if (!capacityData.hasCapacity) {
-              toast.error(`This organization already has ${capacityData.currentCount} ${capacityData.roleName}(s). Maximum allowed is ${capacityData.maxMembers}.`);
+              toast.error(`This organisation already has ${capacityData.currentCount} ${capacityData.roleName}(s). Maximum allowed is ${capacityData.maxMembers}.`);
               return null;
             }
           }

@@ -255,7 +255,7 @@ export function graphIssues(graph, catalog, tenantId, tiers = [], blocks = []) {
       expandFunnelBlocks(graph, blockGraphs(blocks));
     } else validateFunnelGraph(graph);
   } catch (error) { issues.push(describeFunnelIssue(error.message, graph, catalog, tiers, blocks)); }
-  if (graph?.tenantId !== tenantId) issues.push('This funnel is not available to the current organization.');
+  if (graph?.tenantId !== tenantId) issues.push('This funnel is not available to the current organisation.');
   for (const node of graph?.nodes || []) {
     issues.push(...purchaseVisibilityIssues(node, graph.nodes));
     issues.push(...membershipStageIssues(node, tiers));

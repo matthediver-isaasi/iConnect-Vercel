@@ -1579,7 +1579,7 @@ export default function AdminZohoCrmSync() {
                         </SelectContent>
                       </Select>
                       <p className="text-xs text-muted-foreground">
-                        "Create" inserts a new member/organization populated from the mapped fields. "Queue" logs the record as pending so an admin can resolve it manually.
+                        "Create" inserts a new member/organisation populated from the mapped fields. "Queue" logs the record as pending so an admin can resolve it manually.
                       </p>
                     </div>
                     <div className="space-y-2 md:col-span-2">

@@ -47,7 +47,7 @@ export async function quoteFunnelDiscount({ db, tenantId, snapshot, code, now = 
     member = read.data;
     if (!member) invalid('Discount code is not valid for your account');
   }
-  if (discount.organization_id && discount.organization_id !== member.organization_id) invalid('Discount code is not valid for your organization');
+  if (discount.organization_id && discount.organization_id !== member.organization_id) invalid('Discount code is not valid for your organisation');
   if (discount.member_id && discount.member_id !== member.id) invalid('Discount code is not valid for your account');
   if (discount.role_id && discount.role_id !== member.role_id) invalid('Discount code is not valid for your role');
   if (discount.member_group_id) {

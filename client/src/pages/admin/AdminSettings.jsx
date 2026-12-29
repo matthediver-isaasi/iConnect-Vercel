@@ -930,7 +930,7 @@ export default function AdminSettings() {
                       email_from_name: e.target.value
                     }
                   })}
-                  placeholder={tenant?.name || "Your Organization"}
+                  placeholder={tenant?.name || "Your Organisation"}
                  
                   data-testid="input-email-from-name"
                 />

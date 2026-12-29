@@ -90,7 +90,7 @@ export default function LoginForm({ className, completionMode = 'redirect', onAu
         'invalid_state': 'Sign-in session expired. Please try again.',
         'csrf_error': 'Security check failed. Please try signing in again.',
         'missing_params': 'Sign-in was incomplete. Please try again.',
-        'google_disabled': 'Google sign-in is not available for this organization. Please use email and password.',
+        'google_disabled': 'Google sign-in is not available for this organisation. Please use email and password.',
         'organisation_login_gate': 'Login is not currently available for your organisation. Please contact your administrator.',
         'member_portal_unavailable': 'Access to the member portal is currently unavailable',
       };

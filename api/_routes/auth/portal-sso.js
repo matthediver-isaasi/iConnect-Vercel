@@ -135,7 +135,7 @@ export default async function handler(req, res) {
           
           if (orgError) {
             console.error('[Portal SSO] Error fetching tenant organizations:', orgError.message);
-            throw new Error('Failed to fetch workspace organizations for handle generation');
+            throw new Error('Failed to fetch workspace organisations for handle generation');
           }
           
           const orgIds = (tenantOrgs || []).map((o) => o.id);

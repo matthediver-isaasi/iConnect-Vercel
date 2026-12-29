@@ -3214,7 +3214,7 @@ export default function AwardManagementPage() {
             <DialogHeader>
               <DialogTitle>{editingClassification ? 'Edit' : 'Create'} Classification</DialogTitle>
               <DialogDescription>
-                Organize awards into categories like Writing Awards, Attendance Awards, etc.
+                Organise awards into categories like Writing Awards, Attendance Awards, etc.
               </DialogDescription>
             </DialogHeader>
             <div className="space-y-4 py-4">

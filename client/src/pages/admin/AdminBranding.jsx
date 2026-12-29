@@ -1420,7 +1420,7 @@ export default function AdminBranding() {
                 Logo
               </CardTitle>
               <CardDescription className="text-muted-foreground">
-                Upload your organization's logo for the public website footer
+                Upload your organisation's logo for the public website footer
               </CardDescription>
             </CardHeader>
             <CardContent className="space-y-4">
@@ -3440,7 +3440,7 @@ export default function AdminBranding() {
               <div className="border-t border-border pt-4 space-y-4">
                 <h4 className="font-medium">Address</h4>
                 <div className="space-y-2">
-                  <Label>Organization Name</Label>
+                  <Label>Organisation Name</Label>
                   <Input
                     value={formData.footer_config.address.name}
                     onChange={(e) => setFormData(prev => ({
@@ -3451,7 +3451,7 @@ export default function AdminBranding() {
                       }
                     }))}
                    
-                    placeholder="Your Organization Name"
+                    placeholder="Your Organisation Name"
                     data-testid="input-address-name"
                   />
                 </div>
@@ -4506,7 +4506,7 @@ export default function AdminBranding() {
                 Tagline
               </CardTitle>
               <CardDescription className="text-muted-foreground">
-                A short tagline or slogan for your organization
+                A short tagline or slogan for your organisation
               </CardDescription>
             </CardHeader>
             <CardContent>

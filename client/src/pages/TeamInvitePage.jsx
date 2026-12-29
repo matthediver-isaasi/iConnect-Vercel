@@ -184,7 +184,7 @@ export default function TeamInvitePage() {
                 {data.organization?.name && (
                   <div className="flex items-center gap-2 text-sm">
                     <Building2 className="w-4 h-4 text-muted-foreground shrink-0" />
-                    <span className="text-muted-foreground w-28 shrink-0">Organization</span>
+                    <span className="text-muted-foreground w-28 shrink-0">Organisation</span>
                     <span className="font-medium" data-testid="text-organization-name">{data.organization.name}</span>
                   </div>
                 )}

@@ -163,7 +163,7 @@ export default async function handler(req, res) {
     console.log('[Slots] Profile query result:', { profile, profileError });
 
     if (!profile) {
-      return res.status(404).json({ error: 'Booking page not active for this organization' });
+      return res.status(404).json({ error: 'Booking page not active for this organisation' });
     }
     
     console.log('[Slots] Working hours from profile:', JSON.stringify(profile.working_hours, null, 2));

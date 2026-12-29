@@ -2555,7 +2555,7 @@ function SpeakerCarouselInspector({ block, update, breakpoint }) {
         testId="toggle-speaker-carousel-job-title"
       />
       <ToggleField
-        label="Show organization"
+        label="Show organisation"
         value={c.showOrganization !== false}
         onChange={(v) => set({ showOrganization: v })}
         testId="toggle-speaker-carousel-org"
@@ -2637,10 +2637,10 @@ function SpeakerCarouselInspector({ block, update, breakpoint }) {
       />
 
       <div className="pt-2 mt-2 border-t border-slate-200">
-        <Label className="text-xs font-semibold text-slate-700">Organization</Label>
+        <Label className="text-xs font-semibold text-slate-700">Organisation</Label>
       </div>
       <ResponsiveNumberField
-        label="Organization font size (px)"
+        label="Organisation font size (px)"
         min={1}
         value={c.orgFontSize}
         breakpoint={breakpoint}
@@ -2868,7 +2868,7 @@ function SpeakerGridInspector({ block, update, breakpoint }) {
         testId="toggle-speaker-grid-job-title"
       />
       <ToggleField
-        label="Show organization"
+        label="Show organisation"
         value={c.showOrganization !== false}
         onChange={(v) => set({ showOrganization: v })}
         testId="toggle-speaker-grid-org"
@@ -2906,10 +2906,10 @@ function SpeakerGridInspector({ block, update, breakpoint }) {
       />
 
       <div className="pt-2 mt-2 border-t border-slate-200">
-        <Label className="text-xs font-semibold text-slate-700">Organization</Label>
+        <Label className="text-xs font-semibold text-slate-700">Organisation</Label>
       </div>
       <ResponsiveNumberField
-        label="Organization font size (px)"
+        label="Organisation font size (px)"
         min={1}
         value={c.orgFontSize}
         breakpoint={breakpoint}

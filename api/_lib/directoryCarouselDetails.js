@@ -66,7 +66,7 @@ export async function loadCarouselDetails(db, tenantId, directory, recordId, mem
   if (row.organization_id && visible('show_organization')) {
     const result = await db.from('organization').select('id,name').eq('tenant_id', tenantId)
       .eq('id', row.organization_id).limit(1);
-    if (result.error) throw new Error('Unable to read directory organization');
+    if (result.error) throw new Error('Unable to read directory organisation');
     organizationName = result.data?.[0]?.name || null;
   }
   const showRole = visible('show_role');

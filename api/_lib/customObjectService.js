@@ -4474,9 +4474,9 @@ export function createCustomObjectService({
         .eq('entity_scope', 'organization').eq('is_active', true)
         .order('id', { ascending: true }).range(from, from + 999);
       throwDb(error);
-      if (!Array.isArray(data)) throw new CustomObjectHttpError(500, 'Report organization field query returned a malformed result');
+      if (!Array.isArray(data)) throw new CustomObjectHttpError(500, 'Report organisation field query returned a malformed result');
       output.push(...data.map(({ id, label, field_type }) => ({ id, label, field_type })));
-      if (output.length > 10_000) throw new CustomObjectHttpError(400, 'Report organization field inventory exceeds the supported size');
+      if (output.length > 10_000) throw new CustomObjectHttpError(400, 'Report organisation field inventory exceeds the supported size');
       if (data.length < 1000) return { data: output };
     }
   }
@@ -4488,14 +4488,14 @@ export function createCustomObjectService({
       || typeof column.preference_field_id !== 'string' || !column.preference_field_id.trim()
       || ['field', 'field_id', 'fieldId', 'relationship_field_id', 'relationshipFieldId']
         .some((key) => Object.hasOwn(column, key))) {
-      throw new CustomObjectHttpError(400, 'Organization report columns require an unambiguous preference_field_id on an organization endpoint');
+      throw new CustomObjectHttpError(400, 'Organisation report columns require an unambiguous preference_field_id on an organisation endpoint');
     }
     if (!isAdmin && !sharedReport) throw new CustomObjectHttpError(403, 'Workspace administrator access is required for reports containing core entities');
     const { data: preferenceField, error } = await db.from('preference_field').select('*')
       .eq('tenant_id', tenantId).eq('entity_scope', 'organization')
       .eq('is_active', true).eq('id', column.preference_field_id).maybeSingle();
     throwDb(error);
-    if (!preferenceField) throw new CustomObjectHttpError(403, 'Report organization field is unavailable');
+    if (!preferenceField) throw new CustomObjectHttpError(403, 'Report organisation field is unavailable');
     return { ...column, path, preferenceField, label: column.label || preferenceField.label };
   }
 
@@ -4516,9 +4516,9 @@ export function createCustomObjectService({
             .in('organization_id', batch).in('field_id', fieldBatch)
             .order('id', { ascending: true }).range(from, from + 999);
           throwDb(error);
-          if (!Array.isArray(data)) throw new CustomObjectHttpError(500, 'Report organization value query returned a malformed result');
+          if (!Array.isArray(data)) throw new CustomObjectHttpError(500, 'Report organisation value query returned a malformed result');
           loaded += data.length;
-          if (loaded > V2_REPORT_MAX_PAGE_EXPANSION) throw new CustomObjectHttpError(400, 'This report loads too many organization field values in one page');
+          if (loaded > V2_REPORT_MAX_PAGE_EXPANSION) throw new CustomObjectHttpError(400, 'This report loads too many organisation field values in one page');
           for (const item of data) {
             const key = `${item.organization_id}:${item.field_id}`;
             const values = output.get(key) || [];
@@ -4706,7 +4706,7 @@ export function createCustomObjectService({
         throw new CustomObjectHttpError(400, 'Matching field columns must not specify a match mode');
       }
       if (Object.hasOwn(column, 'preference_field_id') && column.kind !== 'field') {
-        throw new CustomObjectHttpError(400, 'Organization preference fields are supported only as field projections');
+        throw new CustomObjectHttpError(400, 'Organisation preference fields are supported only as field projections');
       }
       if (['count_distinct', 'exists_related'].includes(column.kind)) {
         if (!Array.isArray(column.path) || !column.path.length) {
@@ -4815,7 +4815,7 @@ export function createCustomObjectService({
       const conditions = [];
       for (const condition of filter.conditions) {
         if (condition && Object.hasOwn(condition, 'preference_field_id')) {
-          throw new CustomObjectHttpError(400, 'Organization preference fields are not supported in report filters');
+          throw new CustomObjectHttpError(400, 'Organisation preference fields are not supported in report filters');
         }
         if (!condition || !['field', 'relationship_field'].includes(condition.kind)) {
           throw new CustomObjectHttpError(400, 'Report filter condition kind is invalid');

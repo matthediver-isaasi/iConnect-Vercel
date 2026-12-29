@@ -404,7 +404,7 @@ test('links the exact primary pipeline result and treats a retry as already link
   });
   assert.equal(missingPages.success, false);
   assert.equal(missingPages.outcomes[0].reason, 'submitted_relationship_invalid');
-  assert.match(missingPages.outcomes[0].error, /Invalid organization selection/);
+  assert.match(missingPages.outcomes[0].error, /Invalid organisation selection/);
   assert.equal(edges.some(edge => edge.relationship_definition_id === 'member-department'), false);
 
   const first = await processPrimaryPipelineRelatedRecords({ db, tenantId, form, submission, memberId: 'member-created' });
@@ -434,7 +434,7 @@ test('links the exact primary pipeline result and treats a retry as already link
     db, tenantId, form: newOrganizationForm, submission, memberId: 'member-new-org',
   });
   assert.equal(untrusted.success, false);
-  assert.match(untrusted.outcomes[0].error, /Invalid organization selection/);
+  assert.match(untrusted.outcomes[0].error, /Invalid organisation selection/);
   const createdContext = new Map([['org', 'org-1']]);
   const notListedSubmission = {
     submission_data: {
@@ -3616,7 +3616,7 @@ test('resolves existing and Not-listed organization references per persisted row
   await assert.rejects(() => processPersistedStructuredActions({
     db, formId: form.id, submissionId: submission.id, tenantId,
     authorization: { isAdmin: true, allowPersistedRecordReferenceWrites: true },
-  }), /Invalid organization selection/);
+  }), /Invalid organisation selection/);
   assert.equal(ledger.size, 0);
 
   submission.processing_notes = [];
@@ -3626,7 +3626,7 @@ test('resolves existing and Not-listed organization references per persisted row
   await assert.rejects(() => processPersistedStructuredActions({
     db, formId: form.id, submissionId: submission.id, tenantId,
     authorization: { isAdmin: true, allowPersistedRecordReferenceWrites: true },
-  }), /Invalid relationship selector|Invalid organization selection/);
+  }), /Invalid relationship selector|Invalid organisation selection/);
   assert.equal(ledger.size, 0);
 
   store.organization[0].tenant_id = tenantId;

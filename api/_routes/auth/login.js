@@ -281,7 +281,7 @@ export default async function handler(req, res) {
           console.log('[Auth Login] Tenant mismatch - member:', member.id, 'request tenant:', requestTenantId);
           return res.status(403).json({
             success: false,
-            error: 'This account does not have access to this portal. Please use the correct login URL for your organization.',
+            error: 'This account does not have access to this portal. Please use the correct login URL for your organisation.',
           });
         case 'guest_expired':
           console.log('[Auth Login] Guest access expired for member:', email);

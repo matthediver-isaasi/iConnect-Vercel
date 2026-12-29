@@ -270,7 +270,7 @@ export function createFormRelationshipService({ db, tenantId }) {
     const saved = savedRelationshipField(form, fieldId, { rootForm, containerFieldId });
     const parentRow = await loadEndpoint(saved.parent.kind, parentRecordId, saved.parent.custom_object_id);
     if (!parentRow) throw new FormRelationshipError(404, 'Relationship parent not found');
-    if (saved.parent.kind === 'organization' && !isServerCreatedOrganization(serverCreatedOrganizations, saved.parentField, parentRecordId)) { try { const ok = await isOrganizationEligibleForField({ db, tenantId, organization: parentRow, field: saved.parentField }); if (!ok) throw new FormRelationshipError(400, 'Organization is not eligible for this field'); } catch (e) { if (e instanceof FormRelationshipError) throw e; throwDb(e); } }
+    if (saved.parent.kind === 'organization' && !isServerCreatedOrganization(serverCreatedOrganizations, saved.parentField, parentRecordId)) { try { const ok = await isOrganizationEligibleForField({ db, tenantId, organization: parentRow, field: saved.parentField }); if (!ok) throw new FormRelationshipError(400, 'Organisation is not eligible for this field'); } catch (e) { if (e instanceof FormRelationshipError) throw e; throwDb(e); } }
     const { data: definition, error } = await db.from('custom_object_relationship_definition').select('*').eq('tenant_id', tenantId).eq('id', saved.relationshipDefinitionId).eq('status', 'active').maybeSingle(); throwDb(error);
     const ps = saved.parent.side; const matches = ['source', 'target'].filter(side => {
       const p = endpoint(definition, side); const r = endpoint(definition, side === 'source' ? 'target' : 'source');
@@ -599,18 +599,18 @@ export function createFormRelationshipService({ db, tenantId }) {
         fieldValue(submissionData, field),
       );
       if (id == null || id === '' || isFormNotListedValue(id)) continue;
-      if (typeof id !== 'string' && typeof id !== 'number') throw new FormRelationshipError(400, 'Invalid organization selection');
+      if (typeof id !== 'string' && typeof id !== 'number') throw new FormRelationshipError(400, 'Invalid organisation selection');
       const key = `organization:${id}`;
       let organization = cache.get(key);
       if (organization === undefined) { const result = await db.from('organization').select('*').eq('tenant_id', tenantId).eq('id', id).maybeSingle(); throwDb(result.error); organization = result.data || null; cache.set(key, organization); }
-      if (!organization) throw new FormRelationshipError(400, 'Invalid organization selection');
+      if (!organization) throw new FormRelationshipError(400, 'Invalid organisation selection');
       if (retainsOrganization(field, id)) continue;
       if (!containerFieldId && isServerCreatedOrganization(serverCreatedOrganizations, field, id)) continue;
       const resolution = resolveConditionalFilter(field, submissionData, fields);
       try {
         const eligible = await isOrganizationEligibleForField({ db, tenantId, organization, field });
         const conditional = !resolution.orgFilter || await isOrganizationEligibleForField({ db, tenantId, organization, field: { org_filter: resolution.orgFilter } });
-        if (!eligible || !conditional) throw new FormRelationshipError(400, 'Invalid organization selection');
+        if (!eligible || !conditional) throw new FormRelationshipError(400, 'Invalid organisation selection');
       } catch (error) { if (error instanceof FormRelationshipError) throw error; throwDb(error); }
     }
     for (const field of fields.filter(x => x?.type === 'relationship_dropdown')) {

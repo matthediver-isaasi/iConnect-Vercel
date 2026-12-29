@@ -320,7 +320,7 @@ export default function EventCard({ event, organizationInfo, isFeatureExcluded, 
     const orgIds = [...new Set(activeBookings.map(b => b.organization_id).filter(Boolean))];
     const orgs = orgIds.map(id => ({
       id,
-      name: organizationMap[id] || 'Unknown Organization'
+      name: organizationMap[id] || 'Unknown Organisation'
     })).sort((a, b) => a.name.localeCompare(b.name));
     
     // Check if there are any non-member (NULL organization_id) bookings
@@ -1620,7 +1620,7 @@ export default function EventCard({ event, organizationInfo, isFeatureExcluded, 
                 Import Attendees
               </DialogTitle>
               <DialogDescription>
-                Add attendees one row at a time. Emails matching an existing member become member bookings; any other email is added as a guest using the typed name, organization and job title.
+                Add attendees one row at a time. Emails matching an existing member become member bookings; any other email is added as a guest using the typed name, organisation and job title.
               </DialogDescription>
             </DialogHeader>
 
@@ -1662,7 +1662,7 @@ export default function EventCard({ event, organizationInfo, isFeatureExcluded, 
                         <TableHead className="w-[14%]">First name</TableHead>
                         <TableHead className="w-[14%]">Last name</TableHead>
                         <TableHead className="w-[20%]">Email *</TableHead>
-                        <TableHead className="w-[15%]">Organization</TableHead>
+                        <TableHead className="w-[15%]">Organisation</TableHead>
                         <TableHead className="w-[15%]">Job title</TableHead>
                         <TableHead className="w-[15%]">Designation</TableHead>
                         <TableHead className="w-[7%]"></TableHead>

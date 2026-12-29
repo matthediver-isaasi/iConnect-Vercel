@@ -14,7 +14,7 @@ export default async function handler(req, res) {
   const { organizationId } = req.query;
 
   if (!organizationId) {
-    return res.status(400).json({ error: 'Organization ID is required' });
+    return res.status(400).json({ error: 'Organisation ID is required' });
   }
 
   try {
@@ -26,7 +26,7 @@ export default async function handler(req, res) {
       .single();
 
     if (orgError || !org) {
-      return res.status(404).json({ error: 'Organization not found' });
+      return res.status(404).json({ error: 'Organisation not found' });
     }
 
     const { data: contractInstances, error: instancesError } = await supabase

@@ -127,7 +127,7 @@ export default function EmbedAlternativeSignerPage() {
                 Link Expired or Invalid
               </h2>
               <p className="text-slate-600 dark:text-slate-400">
-                {contractError.message || 'This link is no longer valid. Please contact the organization for assistance.'}
+                {contractError.message || 'This link is no longer valid. Please contact the organisation for assistance.'}
               </p>
             </div>
           </CardContent>

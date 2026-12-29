@@ -1265,12 +1265,12 @@ export function FooterControls({
         <div className={`border-t ${t.divider} pt-4 space-y-4`}>
           <h4 className={t.heading}>Address</h4>
           <div className="space-y-2">
-            <Label className={t.labelStrong}>Organization Name</Label>
+            <Label className={t.labelStrong}>Organisation Name</Label>
             <Input
               value={fc.address?.name || ''}
               onChange={(e) => set({ address: { ...(fc.address || {}), name: e.target.value } })}
               className={t.inputSoft}
-              placeholder="Your Organization Name"
+              placeholder="Your Organisation Name"
               data-testid={`input-${testIdPrefix}-address-name`}
             />
           </div>

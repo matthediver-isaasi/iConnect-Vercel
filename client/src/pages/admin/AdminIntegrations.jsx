@@ -2505,7 +2505,7 @@ export default function AdminIntegrations() {
                         <p className="text-sm font-medium text-green-700">Connected to Xero</p>
                         {xeroTenantName && (
                           <p className="text-xs text-muted-foreground">
-                            Organization: {xeroTenantName}
+                            Organisation: {xeroTenantName}
                           </p>
                         )}
                       </div>

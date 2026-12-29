@@ -1037,7 +1037,7 @@ export default function EventsPage({
     const orgIds = [...new Set(complexActiveBookings.map(b => b.organization_id).filter(Boolean))];
     const orgs = orgIds.map(id => ({
       id,
-      name: complexOrgMap[id] || 'Unknown Organization'
+      name: complexOrgMap[id] || 'Unknown Organisation'
     })).sort((a, b) => a.name.localeCompare(b.name));
     const hasNonMemberBookings = complexActiveBookings.some(b => !b.organization_id);
     if (hasNonMemberBookings) {

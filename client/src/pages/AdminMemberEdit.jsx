@@ -341,7 +341,7 @@ export default function AdminMemberEdit() {
 
   const updateOrganizationLogoMutation = useMutation({
     mutationFn: async (logoUrl) => {
-      if (!organizationInfo?.id) throw new Error("No organization");
+      if (!organizationInfo?.id) throw new Error("No organisation");
       const response = await fetch(`/api/admin/organizations/${organizationInfo.id}`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
@@ -350,7 +350,7 @@ export default function AdminMemberEdit() {
       });
       if (!response.ok) {
         const errorData = await response.json();
-        throw new Error(errorData.error || 'Failed to update organization');
+        throw new Error(errorData.error || 'Failed to update organisation');
       }
       return response.json();
     },

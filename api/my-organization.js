@@ -36,13 +36,13 @@ export default async function handler(req, res) {
 
     if (memberError || !member?.organization_id) {
       console.error('[Update My Org] Member lookup error:', memberError);
-      return res.status(404).json({ error: 'Member or organization not found' });
+      return res.status(404).json({ error: 'Member or organisation not found' });
     }
 
     const orgId = member.organization_id;
     const rawUpdates = req.body;
     if (INVOICING_ADDRESS_KEYS.some(key => Object.prototype.hasOwnProperty.call(rawUpdates || {}, key))) {
-      return res.status(403).json({ error: 'Organization invoicing address changes require administrator access' });
+      return res.status(403).json({ error: 'Organisation invoicing address changes require administrator access' });
     }
 
     // Fields that members can update on their own organization (name excluded).
@@ -103,6 +103,6 @@ export default async function handler(req, res) {
     return res.json(redactInvoicingAddress(updatedOrg));
   } catch (error) {
     console.error('[Update My Org] Error:', error);
-    return res.status(500).json({ error: 'Failed to update organization' });
+    return res.status(500).json({ error: 'Failed to update organisation' });
   }
 }

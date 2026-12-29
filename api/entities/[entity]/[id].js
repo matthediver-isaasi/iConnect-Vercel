@@ -828,11 +828,11 @@ async function handler(req, res, dependencies = {}) {
     }
     // For tenant-scoped entities, require a valid tenant_id or organization_id
     if (tenantScope === TENANT_SCOPE.TENANT && !tenantCtx.tenantId && !tenantCtx.organizationId) {
-      return res.status(403).json({ error: 'Member must belong to an organization to access this resource' });
+      return res.status(403).json({ error: 'Member must belong to an organisation to access this resource' });
     }
     // For organization-scoped entities, require a valid organization_id OR tenant_id (tenant owners can access all orgs in their tenant)
     if (tenantScope === TENANT_SCOPE.ORGANIZATION && !tenantCtx.organizationId && !tenantCtx.tenantId) {
-      return res.status(403).json({ error: 'Member must belong to an organization to access this resource' });
+      return res.status(403).json({ error: 'Member must belong to an organisation to access this resource' });
     }
     // For member-scoped entities, check role-based cross-member access
     if ((entity === 'OrganizationPreferenceValue' || entity === 'ComplexEvent' || entity === 'ComplexEventTrack' || entity === 'ComplexEventSession' || entity === 'ComplexEventTicketClass') && tenantCtx.tenantId) {
@@ -2547,7 +2547,7 @@ async function handler(req, res, dependencies = {}) {
               .single();
             
             if (!org || org.tenant_id !== tenantCtx.tenantId) {
-              return res.status(403).json({ error: 'Access denied - organization not in your workspace' });
+              return res.status(403).json({ error: 'Access denied - organisation not in your workspace' });
             }
             
             // Organization verified, filter by its id
@@ -3620,14 +3620,14 @@ async function handler(req, res, dependencies = {}) {
         
         if (orgCheckError) {
           console.error('[Organization Delete] Error checking organization:', orgCheckError);
-          return res.status(500).json({ error: 'Failed to verify organization' });
+          return res.status(500).json({ error: 'Failed to verify organisation' });
         }
         
         if (orgCheck?.is_primary === true) {
           console.log(`[Organization Delete] Blocked deletion of primary organization "${orgCheck.name}"`);
           return res.status(403).json({ 
-            error: 'Cannot delete primary organization',
-            message: 'This organization was created with your workspace and cannot be deleted. You can rename it or create additional organizations.'
+            error: 'Cannot delete primary organisation',
+            message: 'This organisation was created with your workspace and cannot be deleted. You can rename it or create additional organisations.'
           });
         }
         
@@ -3639,7 +3639,7 @@ async function handler(req, res, dependencies = {}) {
         
         if (membersError) {
           console.error('[Organization Delete] Error fetching members:', membersError);
-          return res.status(500).json({ error: 'Failed to fetch organization members' });
+          return res.status(500).json({ error: 'Failed to fetch organisation members' });
         }
         
         const memberIds = (members || []).map(m => m.id);
@@ -3818,13 +3818,13 @@ async function handler(req, res, dependencies = {}) {
         
         if (deleteOrgError) {
           console.error('[Organization Delete] Error deleting organization:', deleteOrgError);
-          return res.status(500).json({ error: `Failed to delete organization: ${deleteOrgError.message}` });
+          return res.status(500).json({ error: `Failed to delete organisation: ${deleteOrgError.message}` });
         }
         
         console.log(`[Organization Delete] Successfully deleted organization ${id} and all related data`);
         return res.json({ 
           success: true, 
-          message: `Organization deleted. ${memberIds.length} members were anonymized and unlinked.` 
+          message: `Organisation deleted. ${memberIds.length} members were anonymized and unlinked.` 
         });
       }
 

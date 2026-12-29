@@ -149,7 +149,7 @@ async function getValidXeroAccessToken(appTenantId) {
   const token = tokens[0];
   
   if (token.tenant_id === 'PENDING_SELECTION') {
-    throw new Error('Xero authentication incomplete. Please select a Xero organization.');
+    throw new Error('Xero authentication incomplete. Please select a Xero organisation.');
   }
   
   const expiresAt = new Date(token.expires_at);
@@ -823,7 +823,7 @@ const functionHandlers = {
             if (verified.data.organization_id) {
               const result = await supabase.from('organization').select('*')
                 .eq('id', verified.data.organization_id).eq('tenant_id', tenantId).single();
-              if (result.error) throw new Error('Unable to verify organization credit authority');
+              if (result.error) throw new Error('Unable to verify organisation credit authority');
               creditOrganization = result.data;
             }
             await loadBookingVouchers(supabase, { tenantId, member: verified.data,
@@ -1419,7 +1419,7 @@ const functionHandlers = {
         return {
           valid: true,
           status: 'domain_match',
-          message: 'Email domain matches organization'
+          message: 'Email domain matches organisation'
         };
       }
     }
@@ -2885,7 +2885,7 @@ const functionHandlers = {
     if (!isGuestBooking && member) {
       // Server-side role restriction validation for training fund
       const trainingFundAllowedRoles = org?.training_fund_allowed_role_ids || [];
-      if (trainingFundAmount > 0 && !org) return { success: false, error: 'Organization required for training fund' };
+      if (trainingFundAmount > 0 && !org) return { success: false, error: 'Organisation required for training fund' };
       if (trainingFundAmount > 0 && trainingFundAllowedRoles.length > 0) {
         if (!member?.role_id || !trainingFundAllowedRoles.includes(member.role_id)) {
           console.warn('[createOneOffEventBooking] Training fund rejected - member role not in allowed list:', {
@@ -5032,7 +5032,7 @@ const functionHandlers = {
       .single();
 
     if (!org) {
-      return { success: false, error: 'Organization not found' };
+      return { success: false, error: 'Organisation not found' };
     }
 
     const currentBalances = org.program_ticket_balances || {};
@@ -5430,8 +5430,8 @@ const functionHandlers = {
         return { success: false, error: 'This person is already a member of this organisation' };
       }
       if (existingMember.organization_id && organizationId && existingMember.organization_id !== organizationId) {
-        console.log(`[sendTeamMemberInvite] Invitee ${email} already belongs to a different organization`);
-        return { success: false, error: 'This person is already a member of another organization' };
+        console.log(`[sendTeamMemberInvite] Invitee ${email} already belongs to a different organisation`);
+        return { success: false, error: 'This person is already a member of another organisation' };
       }
       console.log(`[sendTeamMemberInvite] Invitee ${email} already exists (no org conflict), sending invite anyway`);
     }
@@ -6970,7 +6970,7 @@ const functionHandlers = {
     const { organization_id } = params;
     
     if (!organization_id) {
-      return { success: false, error: 'Organization ID is required' };
+      return { success: false, error: 'Organisation ID is required' };
     }
 
     // Fetch notes
@@ -7020,7 +7020,7 @@ const functionHandlers = {
     const { organization_id, member_id, content } = params;
     
     if (!organization_id || !member_id || !content) {
-      return { success: false, error: 'Organization ID, member ID, and content are required' };
+      return { success: false, error: 'Organisation ID, member ID, and content are required' };
     }
 
     const { data: note, error: insertError } = await supabase

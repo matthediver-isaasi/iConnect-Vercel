@@ -154,6 +154,6 @@ export default async function handler(req, res) {
     return res.json(updatedOrg);
   } catch (error) {
     console.error('[Admin Update Org] Error:', error);
-    return res.status(500).json({ error: 'Failed to update organization' });
+    return res.status(500).json({ error: 'Failed to update organisation' });
   }
 }

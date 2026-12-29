@@ -103,7 +103,7 @@ export async function loadPopupAudience(db, tenantId, memberId, configs, fields,
     if (ids.length) {
       organizations = await allAffiliationRows(() => db.from('organization').select('*', { count: 'exact' })
         .eq('tenant_id', tenantId).in('id', ids), 101);
-      if (organizations.length !== ids.length) throw new Error('Affiliation organization unavailable.');
+      if (organizations.length !== ids.length) throw new Error('Affiliation organisation unavailable.');
       organizations.forEach(o => { o.custom = {}; });
       const orgFields = [...new Set(conditions.filter(c => c.entity_scope === 'organization' && c.field_type === 'custom').map(c => c.field_key))];
       if (orgFields.length) {

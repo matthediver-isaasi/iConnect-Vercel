@@ -297,7 +297,7 @@ export function validateStageFieldMapping(mapping, {
         ok: false,
         error: entity === TARGET_ENTITY_MEMBER
           ? `Invalid member core field: ${targetField}`
-          : `Invalid organization core field: ${targetField}`,
+          : `Invalid organisation core field: ${targetField}`,
       };
     }
     return { ok: true, targetEntity: entity };

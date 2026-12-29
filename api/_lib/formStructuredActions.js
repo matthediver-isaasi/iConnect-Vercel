@@ -479,7 +479,7 @@ export function validateStructuredActionsContract(input, fields = []) {
     const groupSource = organizationGroupSource(action);
     if (groupSource) {
       if (entity !== 'organization') {
-        errors.push(`${prefix}.organization_group_source is only valid for organization actions`);
+        errors.push(`${prefix}.organization_group_source is only valid for organisation actions`);
       }
       if (!['field', 'action_output'].includes(groupSource.type)) {
         errors.push(`${prefix}.organization_group_source.type must be field or action_output`);

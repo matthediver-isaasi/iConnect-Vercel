@@ -4,7 +4,7 @@ import { triggerWorkflows, triggerPreferenceWorkflows } from '../_lib/workflows.
 const OUTBOX_TABLE = 'form_due_diligence_field_mapping_workflow_outbox';
 
 function targetLabel(targetEntity) {
-  return targetEntity === 'member' ? 'Member' : 'Organization';
+  return targetEntity === 'member' ? 'Member' : 'Organisation';
 }
 
 function knownQueryFailure(context, cause) {

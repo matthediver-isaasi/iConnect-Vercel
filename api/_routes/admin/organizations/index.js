@@ -44,6 +44,6 @@ export default async function handler(req, res) {
     });
   } catch (error) {
     console.error('[Organizations List] Error:', error);
-    return res.status(500).json({ error: error.message || 'Failed to fetch organizations' });
+    return res.status(500).json({ error: error.message || 'Failed to fetch organisations' });
   }
 }

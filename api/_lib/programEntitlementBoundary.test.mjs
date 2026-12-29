@@ -47,5 +47,5 @@ test('programme quote permits a no-organization member and disallows training fu
   assert.equal(quote.tickets, 2);
   assert.equal(quote.remainingMinor, 2000);
   await assert.rejects(quoteProgramPurchase(db, { tenantId: 'tenant', memberId: 'member',
-    params: { ...params, trainingFundAmount: 1 } }), /require an organization/);
+    params: { ...params, trainingFundAmount: 1 } }), /require an organisation/);
 });

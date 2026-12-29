@@ -233,7 +233,7 @@ const BASE_EMAIL_PLACEHOLDERS = [
     '{{name}}',
     PLACEHOLDER_SYNTAX.CURLY,
     'Member',
-    'Generic recipient name (member or organization, depending on context).',
+    'Generic recipient name (member or organisation, depending on context).',
     ['Workflow Emails', 'DD Stage Actions'],
     'api/_lib/workflows.js, api/due-diligence/_stageActions.js',
   ),

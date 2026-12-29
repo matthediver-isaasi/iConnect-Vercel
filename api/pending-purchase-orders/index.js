@@ -485,7 +485,7 @@ export default async function handler(req, res) {
       const tenantOrgIds = (tenantOrgs || []).map(o => o.id);
       
       if (tenantOrgIds.length === 0) {
-        return res.status(403).json({ error: 'No organizations found for workspace' });
+        return res.status(403).json({ error: 'No organisations found for workspace' });
       }
       
       // Invoice-level update_po: write the PO across every booking +

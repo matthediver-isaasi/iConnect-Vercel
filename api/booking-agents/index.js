@@ -32,7 +32,7 @@ async function handler(req, res) {
 
       if (orgError || !primaryOrg) {
         console.error('[booking-agents] Primary org not found:', orgError);
-        return res.status(404).json({ error: 'Primary organization not found' });
+        return res.status(404).json({ error: 'Primary organisation not found' });
       }
 
       // Get memberships with identity info (for is_booking_agent)
@@ -120,7 +120,7 @@ async function handler(req, res) {
         .single();
 
       if (orgError || !primaryOrg) {
-        return res.status(404).json({ error: 'Primary organization not found' });
+        return res.status(404).json({ error: 'Primary organisation not found' });
       }
 
       // Verify the identity belongs to this tenant via membership

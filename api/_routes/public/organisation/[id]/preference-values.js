@@ -113,6 +113,6 @@ export default async function handler(req, res) {
     return res.json(values || []);
   } catch (error) {
     console.error('Public organization preference values fetch error:', error);
-    return res.status(500).json({ error: 'Failed to fetch organization preference values' });
+    return res.status(500).json({ error: 'Failed to fetch organisation preference values' });
   }
 }

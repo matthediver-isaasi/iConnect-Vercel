@@ -95,7 +95,7 @@ export default async function handler(req, res) {
 
     if (orgError) {
       console.error('Error fetching organizations:', orgError);
-      return res.status(500).json({ error: 'Failed to fetch organizations' });
+      return res.status(500).json({ error: 'Failed to fetch organisations' });
     }
 
     const orgIds = (organizations || []).map(org => org.id);

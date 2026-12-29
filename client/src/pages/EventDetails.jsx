@@ -2575,7 +2575,7 @@ export function EventDetailsExperience({
                         <div>
                           <h3 className="font-medium text-warning">No Tickets Available</h3>
                           <p className="text-sm text-warning mt-1">
-                            There are no ticket classes available for your role. Please contact the event organizer for assistance.
+                            There are no ticket classes available for your role. Please contact the event organiser for assistance.
                           </p>
                         </div>
                       </>

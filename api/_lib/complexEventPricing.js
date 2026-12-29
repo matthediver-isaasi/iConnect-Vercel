@@ -107,7 +107,7 @@ export async function validateDiscountCode({ code, tenantId, eventId, memberId, 
   }
 
   if (discountCode.organization_id && discountCode.organization_id !== orgId) {
-    return { valid: false, reason: 'Discount code is not valid for your organization' };
+    return { valid: false, reason: 'Discount code is not valid for your organisation' };
   }
 
   if (discountCode.member_id) {

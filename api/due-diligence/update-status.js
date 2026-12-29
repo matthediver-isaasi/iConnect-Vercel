@@ -278,7 +278,7 @@ function evaluateStageConditions(stage, submission) {
     const hasLogoDesignated = submission.crm_attachments_status?.some(att => att.is_logo_attachment === true);
     
     if (!hasLogoDesignated) {
-      reasons.push('Organization logo must be designated');
+      reasons.push('Organisation logo must be designated');
     }
   }
 

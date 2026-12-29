@@ -134,8 +134,8 @@ export default async function handler(req, res) {
       return res.send(`
         <html>
           <body style="font-family: system-ui; padding: 40px; text-align: center;">
-            <h1 style="color: #dc2626;">No Xero Organizations Found</h1>
-            <p>Please ensure your Xero account has at least one organization.</p>
+            <h1 style="color: #dc2626;">No Xero Organisations Found</h1>
+            <p>Please ensure your Xero account has at least one organisation.</p>
             <button onclick="window.close()" style="margin-top: 20px; padding: 10px 20px; background: #2563eb; color: white; border: none; border-radius: 6px; cursor: pointer;">
               Close Window
             </button>
@@ -186,7 +186,7 @@ export default async function handler(req, res) {
                        transition: all 0.2s;">
           <strong>${c.tenantName}</strong>
           <span style="color: #64748b; font-size: 14px; display: block; margin-top: 4px;">
-            ${c.tenantType === "ORGANISATION" ? "Organization" : c.tenantType}
+            ${c.tenantType === "ORGANISATION" ? "Organisation" : c.tenantType}
           </span>
         </button>
       `).join("");
@@ -208,8 +208,8 @@ export default async function handler(req, res) {
             </style>
           </head>
           <body>
-            <h1>Select Xero Organization</h1>
-            <p>You have multiple Xero organizations. Please select which one to use for invoicing:</p>
+            <h1>Select Xero Organisation</h1>
+            <p>You have multiple Xero organisations. Please select which one to use for invoicing:</p>
             ${tenantOptions}
             <script>
               async function selectTenant(tenantId, tenantName) {

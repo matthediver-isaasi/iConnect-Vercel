@@ -412,7 +412,7 @@ async function buildGrantContext(db, { event, grant, baseUrl }) {
       .eq('id', grant.organization_id)
       .eq('tenant_id', grant.tenant_id)
       .maybeSingle();
-    if (orgErr) throw new Error(`organization lookup failed: ${orgErr.message}`);
+    if (orgErr) throw new Error(`organisation lookup failed: ${orgErr.message}`);
     organization = org || null;
     billingEmail = organization?.invoicing_email?.trim() || organization?.email?.trim() || null;
   }
