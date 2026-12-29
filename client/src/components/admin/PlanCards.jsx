@@ -3,7 +3,7 @@ import LevelCards from "@/components/packages/LevelCards";
 import BespokeCard from "@/components/landing/BespokeCard";
 import { CardPackage, MonthlyPartnershipNote, offeredPackages, PackageDetails, PackageNotes, WorkshopCta } from "@/components/landing/Partnership";
 import { scrollToSection } from "@/components/landing/shared";
-import { BookWorkshopButton } from "@/components/admin/LaunchPackages";
+import { BookWorkshopButton, CardBookButton } from "@/components/admin/LaunchPackages";
 import { useWorkspaceWorkshop } from "@/components/admin/WorkshopCard";
 
 // The Launch Partnership block higher up the page has its own panel, so these ids differ from its.
@@ -42,8 +42,11 @@ export default function PlanCards({ levels, allLevels, renderAction, billing = n
         interval={interval}
         renderFoot={(level) => {
           const pkg = offered.find((p) => p.planCode === level.code);
+          // As below: nothing until the workshop loads, or once booked.
+          const cta = !workshop || workshop.booking ? { cta: null }
+            : workshop.eligible ? { cta: <CardBookButton planCode={level.code} /> } : { newTab: true };
           return pkg && (
-            <CardPackage pkg={pkg} panelId={PANEL_ID} open={details === level.code}
+            <CardPackage pkg={pkg} panelId={PANEL_ID} {...cta} open={details === level.code}
               onToggle={() => setDetails(details === level.code ? "" : level.code)} />
           );
         }}

@@ -106,7 +106,7 @@ const PlanComparison = forwardRef(function PlanComparison(
                   </li>
                 ))}
               </ul>
-              {pkg && <CardPackage pkg={pkg} open={details === level.code} onToggle={() => setDetails(details === level.code ? "" : level.code)} />}
+              {pkg && <CardPackage pkg={pkg} newTab open={details === level.code} onToggle={() => setDetails(details === level.code ? "" : level.code)} />}
             </article>
           );
         })}

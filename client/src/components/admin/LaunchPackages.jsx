@@ -3,7 +3,7 @@ import { Link } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { ArrowRight, Check } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { CardPackage, PackageDetails } from "@/components/landing/Partnership";
+import { CardPackage, PackageDetails, WORKSHOP_LABEL } from "@/components/landing/Partnership";
 import { useWorkspaceWorkshop } from "@/components/admin/WorkshopCard";
 import { annualOnly, durationText } from "@shared/salesSite.js";
 
@@ -21,8 +21,13 @@ export function usePublicOffers(enabled) {
   });
 }
 
-export function BookWorkshopButton({ planCode }) {
-  return <Button asChild variant="outline" className="mt-4"><Link to={`/admin/launch-workshop?plan=${planCode}`}>Book your free workshop</Link></Button>;
+export function BookWorkshopButton({ planCode, className = "mt-4", children = "Book your free workshop" }) {
+  return <Button asChild variant="outline" className={className}><Link to={`/admin/launch-workshop?plan=${planCode}`}>{children}</Link></Button>;
+}
+
+/** The plan card's button for a signed-in workspace that books inside /admin. */
+export function CardBookButton({ planCode }) {
+  return <BookWorkshopButton planCode={planCode} className="mt-3 h-auto w-full whitespace-normal py-2 text-center text-primary">{WORKSHOP_LABEL}</BookWorkshopButton>;
 }
 
 /** The published Launch Partnership offer, as on /iconnect, for self-serve workspaces. */
@@ -57,7 +62,7 @@ export default function LaunchPackages() {
           {partnership.packages.map((pkg) => (
             <div key={pkg.planCode} className="rounded-xl border bg-card p-5">
               <h3 className="text-lg font-bold">{pkg.planName}</h3>
-              <CardPackage pkg={pkg} open={open === pkg.planCode} onToggle={() => setOpen(open === pkg.planCode ? "" : pkg.planCode)} />
+              <CardPackage pkg={pkg} open={open === pkg.planCode} cta={workshop.booking ? null : <CardBookButton planCode={pkg.planCode} />} onToggle={() => setOpen(open === pkg.planCode ? "" : pkg.planCode)} />
             </div>
           ))}
         </div>

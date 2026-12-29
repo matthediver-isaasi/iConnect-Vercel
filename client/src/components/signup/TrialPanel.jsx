@@ -1,7 +1,7 @@
 import { CalendarDays, CheckCircle2, ChevronDown, LayoutTemplate, MessageCircle, Sparkles, Users } from "lucide-react";
 import { WORKSHOP_PATH } from "@shared/launchWorkshop.js";
 import { money } from "@/components/packages/LevelCards";
-import { NEW_TAB } from "@/components/landing/Partnership";
+import { NEW_TAB, WORKSHOP_LABEL } from "@/components/landing/Partnership";
 import { trackSalesEvent } from "@/lib/salesEvents";
 
 // Each phrase is shown only if the trial plan, as set in platform admin, includes its feature.
@@ -46,7 +46,7 @@ export default function TrialPanel({ loading, levels, billing, interval, open, o
         <p className="border-b px-5 py-3 text-sm sm:px-6">
           Want our team to help you launch?{" "}
           <a href={WORKSHOP_PATH} {...NEW_TAB} className="font-semibold text-primary underline" data-testid="link-workshop-signup">
-            Request a discovery workshop<span className="sr-only"> (opens in a new tab)</span>
+            {WORKSHOP_LABEL}<span className="sr-only"> (opens in a new tab)</span>
           </a>
         </p>
       )}
