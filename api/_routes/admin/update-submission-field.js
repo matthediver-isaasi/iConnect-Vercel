@@ -1,4 +1,4 @@
-import { createClient } from '@supabase/supabase-js';
+import { createClient } from '../../_lib/supabaseClient.js';
 import { getTenantContext } from '../../_lib/tenantContext.js';
 import { createFormRelationshipService, FormRelationshipError } from '../../_lib/formRelationshipOptions.js';
 import { isResourceExcluded } from '../../_lib/roleVisibility.js';

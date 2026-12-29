@@ -27,7 +27,7 @@ import {
 } from '../_lib/memberGroupAdminAccess.js';
 import { buildTermSnapshot } from '../_lib/memberGroupTermSnapshot.js';
 import { recordMemberGroupActivity } from '../_lib/memberGroupActivity.js';
-import { createClient } from '@supabase/supabase-js';
+import { createClient } from '../_lib/supabaseClient.js';
 
 const supabaseUrl = process.env.SUPABASE_URL;
 const supabaseServiceKey = process.env.SUPABASE_SERVICE_KEY;

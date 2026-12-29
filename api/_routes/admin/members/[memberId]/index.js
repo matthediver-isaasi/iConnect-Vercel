@@ -1,6 +1,6 @@
 import { getSessionMember } from '../../../../_lib/session.js';
 import { INVOICING_ADDRESS_KEYS, redactInvoicingAddress } from '../../../../../shared/invoicingAddress.js';
-import { createClient } from '@supabase/supabase-js';
+import { createClient } from '../../../../_lib/supabaseClient.js';
 import { isResourceExcluded } from '../../../../_lib/roleVisibility.js';
 import { triggerWorkflows } from '../../../../_lib/workflows.js';
 import { triggerZohoCrmSync } from '../../../../_lib/zohoCrmSync.js';

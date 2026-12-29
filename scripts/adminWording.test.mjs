@@ -10,6 +10,8 @@ import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import ts from 'typescript';
+import { createClient } from '../api/_lib/supabaseClient.js';
+import { toWorkspaceWording } from '../api/_lib/workspaceWording.js';
 
 const ROOT = fileURLToPath(new URL('../', import.meta.url));
 const CODE = /\.(m?[jt]sx?|cjs)$/;
@@ -137,4 +139,51 @@ test('server messages and emails never say "tenant"', () => {
 test('guides linked from admin screens never say "tenant"', () => {
   const html = readFileSync(join(ROOT, 'client/public/guides/stripe-membership-payments.html'), 'utf8');
   assert.doesNotMatch(html.replace(/<(style|script)[\s\S]*?<\/\1>/g, ' ').replace(/<[^>]+>/g, ' '), /\btenants?\b/i);
+});
+
+// Database functions keep their "tenant" messages; the server rewords them.
+const PLATFORM = /^(api\/platform\/|api\/_routes\/platform\/(?!tenants\/provision\.js))/;
+const COMMAND_LINE = /^server\/(import-|add-|migrate-)/;
+
+test('every database error message is reworded before a client can see it', () => {
+  const messages = ['supabase', 'migrations']
+    .flatMap((dir) => readdirSync(join(ROOT, dir), { recursive: true }).map((name) => join(ROOT, dir, name)))
+    .filter((path) => path.endsWith('.sql'))
+    .flatMap((path) => [...readFileSync(path, 'utf8')
+      .matchAll(/(?:RAISE(?:\s+EXCEPTION)?|MESSAGE\s*=|HINT\s*=|DETAIL\s*=)\s*'((?:[^']|'')*)'/gi)].map((m) => m[1]))
+    .filter((message) => /tenant/i.test(message));
+  assert.ok(messages.length > 100);
+  assert.deepEqual(messages.map(toWorkspaceWording).filter(saysTenant), []);
+});
+
+test('rewording keeps identifiers', () => {
+  assert.equal(toWorkspaceWording('Tenant not found'), 'Workspace not found');
+  assert.equal(toWorkspaceWording('cross-tenant tenant/event in table "tenant"'), 'cross-workspace workspace/event in table "workspace"');
+  for (const text of ['tenant_id is required', 'violates "member_email_tenant_unique"', 'complex_event.tenant_id', '/api/tenant/team']) {
+    assert.equal(toWorkspaceWording(text), text);
+  }
+});
+
+test('the server Supabase client rewords failed database responses only', async () => {
+  const reply = (body, status) => createClient('https://db.example.test', 'key', {
+    global: { fetch: async () => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } }) },
+  });
+  const failed = await reply({ code: 'PT409', message: 'This tenant was changed', details: 'Key (name)=(Tenant Services) exists', hint: null }, 409)
+    .rpc('anything');
+  assert.equal(failed.status, 409);
+  assert.equal(failed.error.code, 'PT409');
+  assert.equal(failed.error.message, 'This workspace was changed');
+  assert.equal(failed.error.details, 'Key (name)=(Tenant Services) exists');
+  const stored = await reply([{ name: 'Tenant Services' }], 200).from('organization').select('name');
+  assert.deepEqual(stored.data, [{ name: 'Tenant Services' }]);
+});
+
+test('server code creates Supabase clients through the rewording factory', () => {
+  const direct = ['api', 'server', 'shared'].flatMap(list)
+    .map((file) => [relative(ROOT, file), file])
+    .filter(([name]) => !PLATFORM.test(name) && !COMMAND_LINE.test(name) && name !== 'api/_lib/supabaseClient.js')
+    .filter(([, file]) => /(from\s+|import\(\s*|require\(\s*)['"]@supabase\/supabase-js['"]/
+      .test(readFileSync(file, 'utf8').replace(/\/\*[\s\S]*?\*\//g, '')))
+    .map(([name]) => name);
+  assert.deepEqual(direct, []);
 });

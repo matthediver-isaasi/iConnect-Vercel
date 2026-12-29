@@ -1,5 +1,5 @@
 import { packageGated } from '../_lib/packageGate.js';
-import { createClient } from '@supabase/supabase-js';
+import { createClient } from '../_lib/supabaseClient.js';
 import { resolveTenantFromRequest } from '../_lib/tenantResolver.js';
 import { nativeSurveyPrincipal, nativeAttemptScope, nativeReceipt, nativeAttemptHTTP } from '../_lib/nativeSurvey.js';
 async function handler(req, res, deps = {}) {

@@ -1,4 +1,4 @@
-import { createClient } from '@supabase/supabase-js';
+import { createClient } from '../../../_lib/supabaseClient.js';
 import { getStripeCredentials } from '../../../_lib/stripeCredentials.js';
 import { sendEmail } from '../../../_lib/emailService.js';
 import Stripe from 'stripe';

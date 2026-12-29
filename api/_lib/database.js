@@ -9,7 +9,7 @@
  * configured in Vercel for each branch/deployment.
  */
 
-import { createClient } from '@supabase/supabase-js';
+import { createClient } from './supabaseClient.js';
 import { sessionDatabase } from './sessionAvailability.js';
 
 // Establish the actual function runtime in hosting logs, not just the

@@ -1,4 +1,4 @@
-import { createClient } from '@supabase/supabase-js';
+import { createClient } from '../../_lib/supabaseClient.js';
 import { sendSubmissionEmailsGuarded } from '../../_lib/formSubmissionEmails.js';
 import { getTrustedBaseUrlForTenant } from '../../_lib/publicBaseUrl.js';
 

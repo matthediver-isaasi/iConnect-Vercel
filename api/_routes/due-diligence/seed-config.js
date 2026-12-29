@@ -1,4 +1,4 @@
-import { createClient } from '@supabase/supabase-js';
+import { createClient } from '../../_lib/supabaseClient.js';
 import { getTenantContext, hasAdminAccess, hasFeatureAccess } from '../../_lib/tenantContext.js';
 import { remapStageFieldMappingAction } from '../../_lib/fieldMappingRemap.js';
 import {

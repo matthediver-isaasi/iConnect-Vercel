@@ -1,4 +1,5 @@
 import { supabase } from '../../_lib/database.js';
+import { toWorkspaceWording } from '../../_lib/workspaceWording.js';
 import { getTenantContext, hasAdminAccess, hasFeatureAccess } from '../../_lib/tenantContext.js';
 import { readAllReportRows, readReportIds } from './event-registration-report.js';
 
@@ -388,8 +389,8 @@ export function createEventSpeakersReportHandler(deps = {}) {
             voucher_state: g.voucher_state || null,
             notified_at: g.notified_at || g.badge_notified_at || g.voucher_notified_at || null,
             detail: g.detail || null,
-            badge_error: g.badge_error || null,
-            voucher_error: g.voucher_error || null,
+            badge_error: toWorkspaceWording(g.badge_error) || null,
+            voucher_error: toWorkspaceWording(g.voucher_error) || null,
           } : null,
           recognition: rec ? {
             id: rec.id,

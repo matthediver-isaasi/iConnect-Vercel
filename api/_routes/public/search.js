@@ -1,4 +1,4 @@
-import { createClient } from '@supabase/supabase-js';
+import { createClient } from '../../_lib/supabaseClient.js';
 import { readEventFunnelDiscovery } from '../../_lib/eventFunnelDiscovery.js';
 import { articlePublicationDateFilter } from '../../../shared/articlePublication.js';
 import { isNewsPostPubliclyVisible } from '../../../shared/newsPostVisibility.js';

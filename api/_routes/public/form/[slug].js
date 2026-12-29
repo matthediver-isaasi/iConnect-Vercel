@@ -1,6 +1,6 @@
 import { surveyLifecycleState, surveyUnavailable } from '../../../_lib/surveyLifecycleState.js';
 import { getTenantContext, hasAdminAccess } from '../../../_lib/tenantContext.js';
-import { createClient } from '@supabase/supabase-js';
+import { createClient } from '../../../_lib/supabaseClient.js';
 import { resolveTenantFromRequest } from '../../../_lib/tenantResolver.js';
 import { getSession } from '../../../_lib/session.js';
 import { rulesUseLmicOperators } from '../../../_lib/formLmicConditions.js';

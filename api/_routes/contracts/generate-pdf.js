@@ -1,4 +1,4 @@
-import { createClient } from '@supabase/supabase-js';
+import { createClient } from '../../_lib/supabaseClient.js';
 import { getSessionTenantUser } from '../../_lib/session.js';
 import { addTenantStorageBytes } from '../../_lib/tenantStorageUsage.js';
 import {

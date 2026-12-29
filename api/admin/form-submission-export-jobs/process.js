@@ -1,5 +1,5 @@
 import { packageGated } from '../../_lib/packageGate.js';
-import { createClient } from '@supabase/supabase-js';
+import { createClient } from '../../_lib/supabaseClient.js';
 import { Document, Packer } from 'docx';
 import {
   resolveSubmissionToPrepared,

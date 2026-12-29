@@ -10,7 +10,7 @@ import {hasRegistrationAssociation} from '../../_lib/eventRegistrationAssociatio
 import { resolveTenantFromRequest } from '../../_lib/tenantResolver.js';
 import { assertEventCodeOfConduct } from '../../_lib/eventCodeOfConduct.js';
 import { getStripeCredentials } from '../../_lib/stripeCredentials.js';
-import { createClient } from '@supabase/supabase-js';
+import { createClient } from '../../_lib/supabaseClient.js';
 import { getSessionMember } from '../../_lib/session.js';
 import {
   resolveTicketPrice,

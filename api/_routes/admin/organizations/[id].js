@@ -2,7 +2,7 @@ import { organizationNameError } from '../../../../shared/organizationNameValida
 import { INVOICING_ADDRESS_KEYS } from '../../../../shared/invoicingAddress.js';
 
 import { getSessionMember } from '../../../_lib/session.js';
-import { createClient } from '@supabase/supabase-js';
+import { createClient } from '../../../_lib/supabaseClient.js';
 import { isResourceExcluded } from '../../../_lib/roleVisibility.js';
 import { triggerZohoCrmSync } from '../../../_lib/zohoCrmSync.js';
 

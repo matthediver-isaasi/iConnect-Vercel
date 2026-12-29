@@ -1,4 +1,4 @@
-import { createClient } from '@supabase/supabase-js';
+import { createClient } from '../../../_lib/supabaseClient.js';
 import { resolveTenantFromRequest } from '../../../_lib/tenantResolver.js';
 
 async function fetchDashboardData(supabase, tenantId, email) {

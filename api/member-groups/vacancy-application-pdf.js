@@ -13,7 +13,7 @@
 // (applicant name/email, application date, message, status).
 
 import { packageGated } from '../_lib/packageGate.js';
-import { createClient } from '@supabase/supabase-js';
+import { createClient } from '../_lib/supabaseClient.js';
 import {
   getCallerGroupManageAccess,
   canManageGroup,

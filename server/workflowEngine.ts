@@ -1,7 +1,7 @@
 // Workflow Execution Engine
 // Handles detecting field changes and executing workflow actions
 
-import { createClient } from "@supabase/supabase-js";
+import { createClient } from "../api/_lib/supabaseClient.js";
 import { sendEmail as sendMailgunEmail } from "./emailService";
 import crypto from "crypto";
 import { isProtectedOrgBalanceField } from "../api/_lib/protectedOrgFields.js";

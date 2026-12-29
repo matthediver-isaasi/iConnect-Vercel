@@ -1,4 +1,4 @@
-import { createClient } from '@supabase/supabase-js';
+import { createClient } from '../../_lib/supabaseClient.js';
 import { ticketConfirmation } from '../../../shared/ticketConfirmation.js';
 import { isTicketClosed } from '../../../shared/ticketRelease.js';
 import { projectPublicShoppingAvailability } from '../../_lib/eventFunnelAvailability.js';

@@ -4,7 +4,7 @@ import { attachRetainedRenewalAffiliations } from '../../_lib/retainedRenewalAff
 import { resolveAwardIntake, verifySavedAwardContext, finaliseAwardIntake, AwardsIntakeError } from '../../_lib/assessment/intake.js';
 import { createLegacyApplicationScope } from '../../_lib/formLegacyApplication.js';
 import { usesStandardEmailLimit, submissionEventContext } from '../../_lib/formModeControls.js';
-import { createClient } from '@supabase/supabase-js';
+import { createClient } from '../../_lib/supabaseClient.js';
 import { requiresApplicantContinuation, authorizeApplicantAdmission, bindApplicantContinuation, FormApplicantContinuationError } from '../../_lib/formApplicantContinuation.js';
 import { isPublicMemberSignup, preflightPublicMemberSignup, preflightApplicantTargets, FormMemberOwnerError } from '../../_lib/formApplicantPreflight.js';
 import { loadPersistedFormEntityCreations } from '../../_lib/formEntityCreationProvenance.js';

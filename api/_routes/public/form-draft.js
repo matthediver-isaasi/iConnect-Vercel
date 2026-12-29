@@ -1,4 +1,4 @@
-import { createClient } from '@supabase/supabase-js';
+import { createClient } from '../../_lib/supabaseClient.js';
 import crypto from 'crypto';
 import { verifyApplicantContinuation, bindApplicantDraft, FormApplicantContinuationError } from '../../_lib/formApplicantContinuation.js';
 import { isLegacyPublicApplication } from '../../_lib/formLegacyApplication.js';

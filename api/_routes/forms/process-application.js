@@ -5,7 +5,7 @@ import { hasOrganizationInvoicingAddressMappings, saveFormOrganizationInvoicingA
 
 import { loadLegacyApplicationScope } from '../../_lib/formLegacyApplication.js';
 import { publishedAnonymousCompletion } from '../../_lib/surveyCompletionBoundary.js';
-import { createClient } from '@supabase/supabase-js';
+import { createClient } from '../../_lib/supabaseClient.js';
 import { completeMemberAffiliations } from '../../_lib/formMemberAffiliations.js';
 import { requiresApplicantContinuation, loadSubmissionApplicantContinuation, loadApplicantMemberScope, FormApplicantContinuationError } from '../../_lib/formApplicantContinuation.js';
 import { preflightApplicantTargets, preflightPublicMemberSignup, isPublicMemberSignup, FormMemberOwnerError } from '../../_lib/formApplicantPreflight.js';

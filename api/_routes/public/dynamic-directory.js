@@ -1,4 +1,4 @@
-import { createClient } from '@supabase/supabase-js';
+import { createClient } from '../../_lib/supabaseClient.js';
 import { organizationDisplayName } from '../../../shared/organizationDisplayName.js';
 import { lifecycleVisibilityInstalled } from '../../_lib/memberLifecycleVisibility.js';
 import { fetchDirectoryVisitorFields, parseVisitorFilters, validateVisitorFilters } from '../../_lib/directoryVisitorFilters.js';

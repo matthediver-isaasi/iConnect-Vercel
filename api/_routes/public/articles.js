@@ -1,4 +1,4 @@
-import { createClient } from '@supabase/supabase-js';
+import { createClient } from '../../_lib/supabaseClient.js';
 import { articlePublicationDateFilter } from '../../../shared/articlePublication.js';
 import { resolveTenantFromRequest } from '../../_lib/tenantResolver.js';
 

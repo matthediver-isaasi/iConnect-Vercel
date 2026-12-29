@@ -1,5 +1,5 @@
 import { getSessionMember } from '../../../../_lib/session.js';
-import { createClient } from '@supabase/supabase-js';
+import { createClient } from '../../../../_lib/supabaseClient.js';
 import crypto from 'crypto';
 
 const supabaseUrl = process.env.SUPABASE_URL;

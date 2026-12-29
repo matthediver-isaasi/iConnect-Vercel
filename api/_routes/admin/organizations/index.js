@@ -1,4 +1,4 @@
-import { createClient } from '@supabase/supabase-js';
+import { createClient } from '../../../_lib/supabaseClient.js';
 import { getSession } from '../../../_lib/session.js';
 
 const supabaseUrl = process.env.SUPABASE_URL;

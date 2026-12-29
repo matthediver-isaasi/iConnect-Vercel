@@ -1,5 +1,5 @@
 import { getSessionMember } from '../../../../../_lib/session.js';
-import { createClient } from '@supabase/supabase-js';
+import { createClient } from '../../../../../_lib/supabaseClient.js';
 import { isResourceExcluded } from '../../../../../_lib/roleVisibility.js';
 import { sendConfirmationEmailsFromTemplate, buildBookingPricingDetails } from '../../../../../_lib/eventConfirmationEmail.js';
 import { getZoomAccessTokenForTenant } from '../../../../../_lib/zoomClient.js';

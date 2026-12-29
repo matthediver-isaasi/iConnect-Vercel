@@ -26,7 +26,7 @@
  */
 
 import crypto from 'node:crypto';
-import { createClient } from '@supabase/supabase-js';
+import { createClient } from './supabaseClient.js';
 import { COUNTRIES, resolveCountryToIso2 } from '../../shared/countries.js';
 import { loadTenantLmicCodes } from './tenantLmicCodes.js';
 

@@ -26,7 +26,7 @@
  * Auth: requires CRON_SECRET bearer token only.
  */
 
-import { createClient } from '@supabase/supabase-js';
+import { createClient } from '../_lib/supabaseClient.js';
 import {
   validateAutomaticMembershipSettings,
   fetchAllowedCustomFieldIdsByScope,

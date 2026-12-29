@@ -1,4 +1,4 @@
-import { createClient } from '@supabase/supabase-js';
+import { createClient } from '../../_lib/supabaseClient.js';
 import { getSessionMember } from '../../_lib/session.js';
 import { coerceBooleanPreferenceValue } from '../../_lib/booleanCoercion.js';
 

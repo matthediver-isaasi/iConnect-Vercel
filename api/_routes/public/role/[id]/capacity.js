@@ -1,4 +1,4 @@
-import { createClient } from '@supabase/supabase-js';
+import { createClient } from '../../../../_lib/supabaseClient.js';
 
 export default async function handler(req, res) {
   if (req.method !== 'GET') {

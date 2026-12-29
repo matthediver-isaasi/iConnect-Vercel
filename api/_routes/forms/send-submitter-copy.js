@@ -13,7 +13,7 @@
 // This helper never throws — failures are logged and reported via the
 // returned result object. The caller MUST NOT let an email failure block
 // the form submission itself (per task spec).
-import { createClient } from '@supabase/supabase-js';
+import { createClient } from '../../_lib/supabaseClient.js';
 import { prepareSubmitterCopy } from '../../_lib/submitterCopyProjection.js';
 import { submissionUsesAnonymousCompletion } from '../../_lib/surveyCompletionBoundary.js';
 import { Packer } from 'docx';

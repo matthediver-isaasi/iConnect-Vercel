@@ -1,5 +1,5 @@
 import { getSessionMember } from '../../../_lib/session.js';
-import { createClient } from '@supabase/supabase-js';
+import { createClient } from '../../../_lib/supabaseClient.js';
 import { isResourceExcluded } from '../../../_lib/roleVisibility.js';
 import { anonymizeMember } from '../../../_lib/memberAnonymize.js';
 import { checkMergeSourceDisposal, readMergeFinancialSummary } from '../../../_lib/memberMergeFinancialSafety.js';

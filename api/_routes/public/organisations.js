@@ -1,4 +1,4 @@
-import { createClient } from '@supabase/supabase-js';
+import { createClient } from '../../_lib/supabaseClient.js';
 import { organizationDisplayName } from '../../../shared/organizationDisplayName.js';
 import { getSession, getSessionMember } from '../../_lib/session.js';
 import { attachRetainedRenewalAffiliations, RETAINED_ORGANIZATIONS } from '../../_lib/retainedRenewalAffiliations.js';

@@ -1,4 +1,4 @@
-import { createClient } from '@supabase/supabase-js';
+import { createClient } from '../../../../_lib/supabaseClient.js';
 import { resolveEffectiveOrgGuestAccess } from '../../../../_lib/orgGuestAccess.js';
 
 export default async function handler(req, res) {

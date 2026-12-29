@@ -1,4 +1,4 @@
-import { createClient } from '@supabase/supabase-js';
+import { createClient } from '../../../_lib/supabaseClient.js';
 import { membershipIncentiveSnapshot } from '../../../_lib/membershipIncentiveSnapshot.js';
 import { resolveEntityAnnualRenewalEligibility } from '../../../_lib/annualRenewalPolicy.js';
 import { resolveMemberFeeApproval } from '../../../_lib/membershipFeeApproval.js';

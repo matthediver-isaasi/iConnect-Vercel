@@ -2,7 +2,7 @@ import { ticketConfirmation } from '../../../shared/ticketConfirmation.js';
 import { publicTicketMemberPolicy } from '../../../shared/publicTicketMemberPolicy.js';
 import { isTicketClosed } from '../../../shared/ticketRelease.js';
 import { projectPublicShoppingAvailability } from '../../_lib/eventFunnelAvailability.js';
-import { createClient } from '@supabase/supabase-js';
+import { createClient } from '../../_lib/supabaseClient.js';
 import { getEventCommercialCapacity, mergeTicketCommercialCapacity } from '../../_lib/eventCommercialCapacity.js';
 import { resolveTenantFromRequest } from '../../_lib/tenantResolver.js';
 import { normalizeEventDisplayMode } from '../../../shared/eventDisplayMode.js';

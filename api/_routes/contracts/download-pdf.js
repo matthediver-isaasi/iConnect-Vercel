@@ -1,4 +1,4 @@
-import { createClient } from '@supabase/supabase-js';
+import { createClient } from '../../_lib/supabaseClient.js';
 import { getTenantContext } from '../../_lib/tenantContext.js';
 
 const supabaseUrl = process.env.SUPABASE_URL;

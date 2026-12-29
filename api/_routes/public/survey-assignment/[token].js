@@ -1,7 +1,7 @@
 import { nativeSurveyMetadata } from '../../../_lib/nativeSurvey.js';
 import { resolveSurveyIdentity } from '../../../_lib/surveyIdentity.js';
 import { surveyLifecycleState, surveyUnavailable } from '../../../_lib/surveyLifecycleState.js';
-import { createClient } from '@supabase/supabase-js';
+import { createClient } from '../../../_lib/supabaseClient.js';
 import { resolveTenantFromRequest } from '../../../_lib/tenantResolver.js';
 import { assignmentWindowState, assignmentClosedMessage } from '../../../_lib/surveyAssignment.js';
 import { rulesUseLmicOperators } from '../../../_lib/formLmicConditions.js';

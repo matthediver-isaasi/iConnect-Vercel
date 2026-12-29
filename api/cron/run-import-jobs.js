@@ -1,4 +1,4 @@
-import { createClient } from '@supabase/supabase-js';
+import { createClient } from '../_lib/supabaseClient.js';
 import { cleanupImportJobFile } from '../_lib/importFileCleanup.js';
 
 // Cron backstop for background member/organization imports. Picks up jobs that

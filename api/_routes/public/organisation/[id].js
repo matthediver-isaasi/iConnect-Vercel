@@ -1,4 +1,4 @@
-import { createClient } from '@supabase/supabase-js';
+import { createClient } from '../../../_lib/supabaseClient.js';
 import { redactInvoicingAddress } from '../../../../shared/invoicingAddress.js';
 import { resolveTenantFromRequest } from '../../../_lib/tenantResolver.js';
 import { resolveTenantOrganisationGroupId } from '../../../_lib/formOrganisationGroups.js';

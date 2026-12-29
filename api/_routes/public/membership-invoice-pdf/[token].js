@@ -1,4 +1,4 @@
-import { createClient } from '@supabase/supabase-js';
+import { createClient } from '../../../_lib/supabaseClient.js';
 import { getAccountingProvider } from '../../../_lib/accountingProvider.js';
 
 // Simple in-memory per-token rate limit. Vercel functions are short-lived so

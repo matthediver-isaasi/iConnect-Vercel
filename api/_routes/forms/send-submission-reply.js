@@ -18,7 +18,7 @@ import { getSession, getSessionMember, getSessionTenantUser } from '../../_lib/s
 import { sendEmail, quoteSenderHeaders, resolveDefaultSender } from '../../_lib/emailService.js';
 import { normalizeMemberEmailAddress } from '../../../shared/memberEmailRecipients.mjs';
 import { buildInboxDelivery } from '../../_lib/transactionalInbox.js';
-import { createClient } from '@supabase/supabase-js';
+import { createClient } from '../../_lib/supabaseClient.js';
 
 const supabaseUrl = process.env.SUPABASE_URL;
 const supabaseServiceKey = process.env.SUPABASE_SERVICE_KEY;

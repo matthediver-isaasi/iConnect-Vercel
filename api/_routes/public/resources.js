@@ -1,4 +1,4 @@
-import { createClient } from '@supabase/supabase-js';
+import { createClient } from '../../_lib/supabaseClient.js';
 import { resolveTenantFromRequest } from '../../_lib/tenantResolver.js';
 import { fetchCategoriesWithAccess, computeHiddenSubcategories, filterResourcesByCategoryAccess } from '../../_lib/resourceCategoryAccess.js';
 import { isPublicLibraryResource, projectPublicResourceAccess } from '../../_lib/publicResourceProjection.js';

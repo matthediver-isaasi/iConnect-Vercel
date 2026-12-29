@@ -1,4 +1,4 @@
-import { createClient } from '@supabase/supabase-js';
+import { createClient } from '../../_lib/supabaseClient.js';
 import { resolveTenantFromRequest } from '../../_lib/tenantResolver.js';
 
 export default async function handler(req, res) {

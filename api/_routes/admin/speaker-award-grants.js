@@ -1,6 +1,7 @@
 // Task #3285: what was granted (or skipped, and why) for a started event's
 // speaker awards. Shown in the event editors after the event starts.
 import { supabase } from '../../_lib/database.js';
+import { toWorkspaceWording } from '../../_lib/workspaceWording.js';
 import { getTenantContext, hasAdminAccess } from '../../_lib/tenantContext.js';
 
 export function createSpeakerAwardGrantsHandler({
@@ -83,6 +84,8 @@ export function createSpeakerAwardGrantsHandler({
     return res.status(200).json({
       grants: (data || []).map(g => ({
         ...g,
+        badge_error: toWorkspaceWording(g.badge_error),
+        voucher_error: toWorkspaceWording(g.voucher_error),
         recognition: recognitionByScope.get(`${g.agenda_item_id}:${g.speaker_id}`) || null,
         speaker_badge_status: (() => {
           const recognition=recognitionByScope.get(`${g.agenda_item_id}:${g.speaker_id}`);

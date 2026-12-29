@@ -1,5 +1,5 @@
 import { getTenantContext } from '../../_lib/tenantContext.js';
-import { createClient } from '@supabase/supabase-js';
+import { createClient } from '../../_lib/supabaseClient.js';
 
 export default async function handler(req, res) {
   const supabaseUrl = process.env.SUPABASE_URL;

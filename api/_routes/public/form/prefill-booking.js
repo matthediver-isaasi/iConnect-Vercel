@@ -1,4 +1,4 @@
-import { createClient } from '@supabase/supabase-js';
+import { createClient } from '../../../_lib/supabaseClient.js';
 import { resolveTenantFromRequest } from '../../../_lib/tenantResolver.js';
 import { getSessionMember } from '../../../_lib/session.js';
 import { findExplicitPrefillBooking } from '../../../_lib/explicitPrefillBooking.js';

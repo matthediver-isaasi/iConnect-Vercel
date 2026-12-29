@@ -29,7 +29,7 @@
  *   DB_BACKUP_SCHEMAS  (comma-separated, default "public")
  */
 
-import { createClient } from '@supabase/supabase-js';
+import { createClient } from './supabaseClient.js';
 import { Upload } from '@aws-sdk/lib-storage';
 import pg from 'pg';
 import { pipeline } from 'stream/promises';

@@ -1,4 +1,4 @@
-import { createClient } from '@supabase/supabase-js';
+import { createClient } from '../../_lib/supabaseClient.js';
 import Stripe from 'stripe';
 import { optionalEventRegistrationConsent, recoverEventRegistrationConsent } from '../../_lib/eventRegistrationConsent.js';
 import { replayPublicTicketBooking, compensatePublicTicketCapacity } from '../../_lib/publicTicketMemberRecovery.js';

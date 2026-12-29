@@ -1,4 +1,4 @@
-import { createClient } from '@supabase/supabase-js';
+import { createClient } from '../../_lib/supabaseClient.js';
 import { resolveTenantFromRequest } from '../../_lib/tenantResolver.js';
 import { getTenantContext, hasAdminAccess } from '../../_lib/tenantContext.js';
 import { resolveFormAccess, sendFormAccessDenied } from '../../_lib/formAccessPolicy.js';

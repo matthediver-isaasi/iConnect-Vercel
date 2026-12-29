@@ -1,5 +1,5 @@
 import { getSessionMember } from '../../_lib/session.js';
-import { createClient } from '@supabase/supabase-js';
+import { createClient } from '../../_lib/supabaseClient.js';
 import { createFormRelationshipService, FormRelationshipError } from '../../_lib/formRelationshipOptions.js';
 import { validateRepeatableRowSubmission } from '../../_lib/formRepeatableRowValidation.js';
 import { snapshotFormNotListedLabels } from '../../../shared/formNotListedChoice.js';

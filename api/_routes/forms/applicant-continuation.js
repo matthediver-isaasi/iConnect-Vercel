@@ -1,4 +1,4 @@
-import { createClient } from '@supabase/supabase-js';
+import { createClient } from '../../_lib/supabaseClient.js';
 import { getTenantContext, hasAdminAccess } from '../../_lib/tenantContext.js';
 import { issueApplicantContinuation } from '../../_lib/formApplicantContinuation.js';
 import { getTrustedBaseUrlForTenant } from '../../_lib/publicBaseUrl.js';

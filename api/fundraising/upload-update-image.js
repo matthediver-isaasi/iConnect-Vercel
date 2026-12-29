@@ -1,6 +1,6 @@
 import { packageGated } from '../_lib/packageGate.js';
 import { getTenantContext } from '../_lib/tenantContext.js';
-import { createClient } from '@supabase/supabase-js';
+import { createClient } from '../_lib/supabaseClient.js';
 
 export const config = {
   api: {

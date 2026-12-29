@@ -4,7 +4,7 @@ import { isTicketClosed } from '../../../shared/ticketRelease.js';
 import { projectSimpleEventCapacity } from '../../_lib/simpleEventCapacity.js';
 import { projectPublicShoppingAvailability } from '../../_lib/eventFunnelAvailability.js';
 import { scopeEventFunnelDiscovery } from '../../_lib/eventFunnelDiscovery.js';
-import { createClient } from '@supabase/supabase-js';
+import { createClient } from '../../_lib/supabaseClient.js';
 import { resolveTenantFromRequest } from '../../_lib/tenantResolver.js';
 import {
   PUBLIC_SIMPLE_EVENT_STATUSES,

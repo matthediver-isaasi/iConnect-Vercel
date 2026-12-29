@@ -24,7 +24,7 @@ import { CHECKOUT_PURCHASE_ORDER_KEY, normalizeCheckoutPurchaseOrder } from '../
  * effects until paid. Succeeded-but-unconfirmed Stripe payments are swept
  * by api/cron/reconcile-form-payments.js.
  */
-import { createClient } from '@supabase/supabase-js';
+import { createClient } from '../../_lib/supabaseClient.js';
 import { requiresApplicantContinuation, authorizeApplicantAdmission, bindApplicantContinuation, loadSubmissionApplicantContinuation, loadApplicantMemberScope, FormApplicantContinuationError } from '../../_lib/formApplicantContinuation.js';
 import { preflightApplicantTargets } from '../../_lib/formApplicantPreflight.js';
 import { resolveTenantFromRequest } from '../../_lib/tenantResolver.js';

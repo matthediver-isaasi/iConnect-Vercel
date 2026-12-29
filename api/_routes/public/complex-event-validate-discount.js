@@ -1,6 +1,6 @@
 import { resolveTenantFromRequest } from '../../_lib/tenantResolver.js';
 import { resolveTicketPrice, validateDiscountCode, computeDiscountedPrice } from '../../_lib/complexEventPricing.js';
-import { createClient } from '@supabase/supabase-js';
+import { createClient } from '../../_lib/supabaseClient.js';
 import { getSessionMember } from '../../_lib/session.js';
 import { assertPrivateTicketsAccessible } from '../../_lib/privateTicketAccess.js';
 
