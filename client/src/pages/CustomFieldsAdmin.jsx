@@ -97,7 +97,7 @@ export default function CustomFieldsAdminPage() {
               Custom Fields
             </h1>
             <p className="text-slate-600">
-              Define custom fields for members and organisations
+              Define custom fields for members, organisations and organisation groups
             </p>
           </div>
         </div>
@@ -156,6 +156,7 @@ export default function CustomFieldsAdminPage() {
               <ul className="list-disc pl-5 space-y-1">
                 <li><strong>Member Fields:</strong> Members can edit these in their Preferences page under "Additional Info"</li>
                 <li><strong>Organisation Fields:</strong> Organisation admins can edit these, and values are displayed when clicking an organisation in the directory</li>
+                <li><strong>Organisation Group Fields:</strong> Only administrators can edit these directly, on each group's record in Organisation Groups, where the values are displayed. They can also be shown as a column or filter in the Groups list, and forms set up to create or update groups can fill them in</li>
               </ul>
             </div>
           </CardContent>
