@@ -868,7 +868,7 @@ export default function FileManagementPage() {
   return (
     <div className="min-h-screen p-4 md:p-8">
       <div className="max-w-7xl mx-auto">
-        <div className="flex items-center justify-between mb-8">
+        <div className="flex flex-col gap-4 mb-8 lg:flex-row lg:items-center lg:justify-between">
           <div>
             <h1 className="text-3xl md:text-4xl font-bold text-slate-900 mb-2">
               File Repository
@@ -877,7 +877,7 @@ export default function FileManagementPage() {
               Upload and manage files • Drag files to folders
             </p>
           </div>
-          <div className="flex gap-2 items-center">
+          <div className="flex flex-wrap gap-2 items-center">
             <Button onClick={handleCreateFolder} variant="outline" className="border-blue-600 text-blue-600 hover:bg-blue-50">
               <FolderPlus className="w-4 h-4 mr-2" />
               {destinationFolder ? 'New Subfolder' : 'New Folder'}

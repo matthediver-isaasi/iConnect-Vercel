@@ -792,3 +792,8 @@ html.iconnect-consent * {
   --cy-primary: hsl(324 100% 41%) !important;
   --cy-primary-hover: hsl(324 100% 35%) !important;
 }
+
+/* The portal footer shows the trial notice itself on phones. */
+@media (max-width: 767px) {
+  body:has([data-billing-slot]) [data-billing-floating] { display: none; }
+}

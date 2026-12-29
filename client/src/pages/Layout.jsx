@@ -89,6 +89,7 @@ import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetClose } from "@/comp
 import { ScrollArea } from "@/components/ui/scroll-area";
 import PublicLayout from "@/components/layouts/PublicLayout";
 import BarePublicLayout from "@/components/layouts/BarePublicLayout";
+import { FooterBillingNotice } from "@/components/PackageScreenGate";
 import PortalReadiness from "@/components/layouts/PortalReadiness";
 import FloaterDisplay from "@/components/floaters/FloaterDisplay";
 import NewsTickerBar from "@/components/news/NewsTickerBar";
@@ -3790,20 +3791,23 @@ useEffect(() => {
             </main>
 
             <footer className="flex-shrink-0 flex-grow-0 bg-white border-t border-slate-200 py-2">
-              <div className="max-w-7xl mx-auto px-4 text-center">
+              {/* The side padding on phones keeps clear of the floating cookie button. */}
+              <div className="max-w-7xl mx-auto px-16 md:px-4 text-center">
+                <FooterBillingNotice />
+                <div className="flex flex-wrap items-center justify-center gap-x-2 md:block">
                 <a 
                   href="https://isaasi.co.uk" 
                   target="_blank" 
                   rel="noopener noreferrer"
-                  className="inline-block mb-1 hover:opacity-80 transition-opacity"
+                  className="inline-block md:mb-1 hover:opacity-80 transition-opacity"
                 >
                   <img 
                     src="https://qtrypzzcjebvfcihiynt.supabase.co/storage/v1/object/public/base44-prod/public/68efc20f3e0a30fafad6dde7/fe03f7c5e_linked-aa.png" 
                     alt="isaasi"
-                    className="w-[32px] mx-auto"
+                    className="w-6 md:w-[32px] mx-auto"
                   />
                 </a>
-                <p className="text-sm text-slate-600">
+                <p className="text-xs md:text-sm text-slate-600">
                   <span style={{ color: '#eb008c' }}>i</span>Connect by{' '}
                   <a 
                     href="https://isaasi.co.uk" 
@@ -3816,6 +3820,7 @@ useEffect(() => {
                   </a>
                   {' '}- © Copyright {new Date().getFullYear() === 2025 ? '2025' : `2025-${new Date().getFullYear()}`}
                 </p>
+                </div>
               </div>
             </footer>
           </div>
