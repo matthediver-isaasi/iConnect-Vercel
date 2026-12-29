@@ -42,6 +42,8 @@ import {
   PORTAL_MENU_LINK_TYPES,
   validatePortalMenuDestination,
 } from "@/lib/portalMenuLinks";
+import { usePackageAccess } from "@/hooks/usePackageAccess";
+import { groupPortalPages, isOutsidePlan } from "@/lib/portalMenuPlan";
 
 // Build grouped role access options by module for better organization (sorted alphabetically)
 const staticRoleAccessOptions = (() => {
@@ -91,13 +93,14 @@ const PAGE_DEFAULT_FEATURES = {
   CpdPoints: "cpd.member_cpd",
 };
 
+// Pages that only work for one chosen record (an article, a job, a board) are
+// deliberately absent: a menu link to them would open nothing.
 const builtInPages = [
   { value: "NMCMembershipReport", label: "NMC Membership Report" },
   { value: "AdminSetup", label: "Admin Setup" },
   { value: "Articles", label: "Articles" },
   { value: "ArticlesSettings", label: "Articles Settings" },
   { value: "ArticleEditor", label: "Article Editor" },
-  { value: "ArticleView", label: "Article View" },
   { value: "AwardManagement", label: "Award Management" },
   { value: "BadgeManagement", label: "Badge Management" },
   { value: "BadgeTemplates", label: "Badge Templates" },
@@ -122,13 +125,10 @@ const builtInPages = [
   { value: "DirectDebitAdmin", label: "Direct Debit Console" },
   { value: "DiscountCodeManagement", label: "Discount Code Management" },
   { value: "DynamicDirectoryManagement", label: "Dynamic Directory Management" },
-  { value: "DynamicPage", label: "Dynamic Page" },
-  { value: "EmailCampaignEdit", label: "Email Campaign Editor" },
   { value: "EmailTemplateManagement", label: "Email Templates" },
   { value: "EmailPlaceholders", label: "Email Placeholders Reference" },
   { value: "EventCheckIn", label: "Event Check-In Scanner" },
   { value: "EventCheckInDashboard", label: "Event Check-In Dashboard" },
-  { value: "EventDetails", label: "Event Details" },
   { value: "EventBudgetReport", label: "Event Budget Report" },
   { value: "EventRegistrationReport", label: "Event Registration Report" },
   { value: "ComplimentaryMembershipReport", label: "Complimentary Membership" },
@@ -145,10 +145,8 @@ const builtInPages = [
   { value: "FormConversionReport", label: "Form Conversion Report" },
   { value: "FormSettings", label: "Form Settings" },
   { value: "FormSubmissions", label: "Form Submissions" },
-  { value: "FormView", label: "Form View" },
   { value: "DueDiligenceDashboard", label: "Due Diligence Dashboard" },
   { value: "DueDiligenceConfig", label: "Due Diligence Configuration" },
-  { value: "ReviewSubmission", label: "Review Submission" },
   { value: "GroupEmail", label: "Group Email" },
   { value: "GroupEvents", label: "Group Events" },
   { value: "GroupProjects", label: "Group Projects" },
@@ -156,16 +154,13 @@ const builtInPages = [
   { value: "Help", label: "Help Center" },
   { value: "History", label: "History" },
   { value: "Home", label: "Home" },
-  { value: "IEditPageEditor", label: "Page Editor" },
   { value: "IEditPageManagement", label: "Page Builder - Pages" },
   { value: "IEditTemplateManagement", label: "Page Builder - Templates" },
   { value: "Inbox", label: "Inbox" },
   { value: "InstalledFonts", label: "Installed Fonts" },
   { value: "JobBoard", label: "Job Board" },
   { value: "JobBoardSettings", label: "Job Board Settings" },
-  { value: "JobDetails", label: "Job Details" },
   { value: "JobPostingManagement", label: "Job Posting Management" },
-  { value: "JobPostSuccess", label: "Job Post Success" },
   { value: "MemberDirectory", label: "Member Directory" },
   { value: "MemberDirectorySettings", label: "Member Directory Settings" },
   { value: "MemberGroupAssignmentReport", label: "Member Group Assignment Report" },
@@ -191,10 +186,8 @@ const builtInPages = [
   { value: "NavigationManagement", label: "Navigation Items" },
   { value: "News", label: "News" },
   { value: "ProjectBoards", label: "Project Boards" },
-  { value: "ProjectBoard", label: "Project Board (Single)" },
   { value: "NewsEditor", label: "News Editor" },
   { value: "NewsSettings", label: "News Settings" },
-  { value: "NewsView", label: "News View" },
   { value: "OrganisationDirectory", label: "Organisation Directory" },
   { value: "OrganisationDirectorySettings", label: "Organisation Directory Settings" },
   { value: "OrganisationEngagementReport", label: "Organisation Engagement Report" },
@@ -239,12 +232,10 @@ const builtInPages = [
   { value: "PendingPurchaseOrdersReport", label: "Pending Purchase Orders" },
   { value: "TourManagement", label: "Tour Management" },
   { value: "TrainingFundManagement", label: "Training Fund Management" },
-  { value: "UnpackedInternationalEmployability", label: "Unpacked International Employability" },
   { value: "VolunteerBoard", label: "Volunteer Board" },
   { value: "VoucherManagement", label: "Voucher Management" },
   { value: "MonthlyFinanceReport", label: "Monthly Finance Report" },
   { value: "StripePayoutReport", label: "Stripe Payout Reconciliation" },
-  { value: "ViewPage", label: "View Page" },
   { value: "WallOfFameManagement", label: "Wall of Fame" },
   { value: "WorkflowManagement", label: "Workflow Management" },
   { value: "ZoomWebinarProvisioning", label: "Zoom Webinar Management" },
@@ -268,6 +259,7 @@ export default function PortalMenuManagementPage() {
   const [expandedItems, setExpandedItems] = useState({});
   const [pageSelectOpen, setPageSelectOpen] = useState(false);
   const [roleAccessOpen, setRoleAccessOpen] = useState(false);
+  const { isLocked } = usePackageAccess();
 
   const queryClient = useQueryClient();
 
@@ -467,6 +459,38 @@ export default function PortalMenuManagementPage() {
     });
   }, [ieditPages, dynamicDirectories, customObjectDestinations, internalReportCatalog, internalReportsError, isBnmsTenant, quoteNaming.singular, quoteNaming.plural, quoteNaming.slug, voucherDefaultMenuLabel]);
 
+  const pageGroups = useMemo(
+    () => groupPortalPages(availablePages, isLocked, ieditPages),
+    [availablePages, isLocked, ieditPages],
+  );
+
+  const selectPage = (value) => {
+    const page = availablePages.find(option => option.value === value);
+    const url = value === "_none" ? "" : (page?.route || value);
+    const next = { ...editingItem, url };
+    const selectedDestination = customObjectDestinations.find(page => page.value === url);
+    if (page?.featureId) {
+      next.feature_id = page.featureId;
+    } else if (selectedDestination) {
+      // This identifier is interpreted against the same
+      // custom_object_role_permission view grant as direct access.
+      next.feature_id = selectedDestination.featureId;
+    } else if (internalReportKey) {
+      // Do not carry report-only metadata onto ordinary pages.
+      next.feature_id = PAGE_DEFAULT_FEATURES[value] || "";
+    }
+    // Pre-associate the matching RBAC permission when the page has one.
+    else if (
+      (value === "CpdPoints"
+        || value === "OrganisationEngagementReport"
+        || !editingItem.feature_id)
+      && PAGE_DEFAULT_FEATURES[value]
+    ) {
+      next.feature_id = PAGE_DEFAULT_FEATURES[value];
+    }
+    setEditingItem(next);
+  };
+
   const createMutation = useMutation({
     mutationFn: (data) => base44.entities.PortalMenu.create(data),
     onSuccess: () => {
@@ -660,6 +684,11 @@ export default function PortalMenuManagementPage() {
             <div className="font-medium text-slate-900">{item.title}</div>
              <div className="flex items-center gap-2 text-xs text-slate-500">
                <span className="truncate">{item.url || '(parent menu)'}</span>
+               {getPortalMenuLinkType(item) !== PORTAL_MENU_LINK_TYPES.EXTERNAL
+                 && !ieditPages.some(page => page.value === item.url) && isOutsidePlan(item.url, isLocked) && (
+                 <Badge variant="outline" className="shrink-0 text-[10px] px-1.5 py-0 border-amber-300 bg-amber-50 text-amber-800"
+                   data-testid={`badge-not-in-plan-${item.id}`}>Not in your plan</Badge>
+               )}
                {getPortalMenuLinkType(item) === PORTAL_MENU_LINK_TYPES.EXTERNAL && (
                  <Badge variant="outline" className="text-[10px] px-1.5 py-0">
                    External{item.open_in_new_tab ? ' · new tab' : ''}
@@ -899,59 +928,53 @@ export default function PortalMenuManagementPage() {
                 {getPortalMenuLinkType(editingItem) === PORTAL_MENU_LINK_TYPES.INTERNAL ? (
                   <div className="space-y-2">
                     <Label>Page</Label>
-                    <Select
-                      value={
-                        reportDestination ? customObjectReportDestination(reportDestination.objectId)
-                          : availablePages.find(page => (page.route || page.value) === editingItem.url)?.value
-                        || editingItem.url
-                        || "_none"
-                      }
-                      onValueChange={(value) => {
-                        const page = availablePages.find(option => option.value === value);
-                        const url = value === "_none" ? "" : (page?.route || value);
-                        const next = { ...editingItem, url };
-                        const selectedDestination = customObjectDestinations.find(page => page.value === url);
-                        if (page?.featureId) {
-                          next.feature_id = page.featureId;
-                        } else if (selectedDestination) {
-                          // This identifier is interpreted against the same
-                          // custom_object_role_permission view grant as direct access.
-                          next.feature_id = selectedDestination.featureId;
-                        } else if (internalReportKey) {
-                          // Do not carry report-only metadata onto ordinary pages.
-                          next.feature_id = PAGE_DEFAULT_FEATURES[value] || "";
-                        }
-                        // Pre-associate the matching RBAC permission when the page has one.
-                        else if (
-                          (value === "CpdPoints"
-                            || value === "OrganisationEngagementReport"
-                            || !editingItem.feature_id)
-                          && PAGE_DEFAULT_FEATURES[value]
-                        ) {
-                          next.feature_id = PAGE_DEFAULT_FEATURES[value];
-                        }
-                        setEditingItem(next);
-                      }}
-                    >
-                      <SelectTrigger data-testid="button-portal-page-select">
-                        <SelectValue placeholder="No Page (Parent Menu)" />
-                      </SelectTrigger>
-                      <SelectContent className="max-h-[400px]">
-                        {internalReportKey && !availablePages.some(page => page.value === editingItem.url) && (
-                          <SelectItem value={editingItem.url} disabled>Saved internal report unavailable</SelectItem>
-                        )}
-                        {availablePages.map((page) => (
-                          <SelectItem key={page.value} value={page.value}>
-                            <div className="flex flex-col">
-                              <span>{page.label}</span>
-                              {page.value && page.value !== "_none" && (
-                                <span className="text-xs text-muted-foreground">/{page.value.replace(/^\/+/, "")}</span>
-                              )}
-                            </div>
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
+                    {(() => {
+                      const current = reportDestination
+                        ? customObjectReportDestination(reportDestination.objectId)
+                        : editingItem.url || "_none";
+                      const selected = availablePages.find(page => (page.route || page.value) === current);
+                      const locked = current !== "_none" && !ieditPages.includes(selected) && isOutsidePlan(current, isLocked);
+                      return (
+                        // modal, so the list still scrolls with the mouse wheel inside the dialog
+                        <Popover modal open={pageSelectOpen} onOpenChange={setPageSelectOpen}>
+                          <PopoverTrigger asChild>
+                            <Button variant="outline" role="combobox" aria-expanded={pageSelectOpen}
+                              className="w-full justify-between font-normal" data-testid="button-portal-page-select">
+                              <span className="truncate">
+                                {selected?.label || (internalReportKey ? "Saved internal report unavailable" : current)}
+                                {locked && " (not in your plan)"}
+                              </span>
+                              <ChevronsUpDown className="ml-2 h-4 w-4 shrink-0 opacity-50" />
+                            </Button>
+                          </PopoverTrigger>
+                          <PopoverContent className="w-[var(--radix-popover-trigger-width)] p-0" align="start">
+                            <Command>
+                              <CommandInput placeholder="Search pages..." data-testid="input-portal-page-search" />
+                              <CommandList>
+                                <CommandEmpty>No page found.</CommandEmpty>
+                                {pageGroups.map(group => (
+                                  <CommandGroup key={group.label} heading={group.label}>
+                                    {group.pages.map(page => (
+                                      <CommandItem key={page.value} value={`${page.label} ${page.value} ${group.label}`}
+                                        onSelect={() => { selectPage(page.value); setPageSelectOpen(false); }}
+                                        data-testid={`option-portal-page-${page.value}`}>
+                                        <Check className={cn("mr-2 h-4 w-4 shrink-0", selected === page ? "opacity-100" : "opacity-0")} />
+                                        <div className="flex flex-col">
+                                          <span>{page.label}</span>
+                                          {page.value !== "_none" && (
+                                            <span className="text-xs text-muted-foreground">/{page.value.replace(/^\/+/, "")}</span>
+                                          )}
+                                        </div>
+                                      </CommandItem>
+                                    ))}
+                                  </CommandGroup>
+                                ))}
+                              </CommandList>
+                            </Command>
+                          </PopoverContent>
+                        </Popover>
+                      );
+                    })()}
                     <p className="text-xs text-slate-500">Leave empty if this is a parent menu with sub-items</p>
                     {internalReportsLoading && <p role="status" className="text-xs text-slate-500">Loading saved internal reports…</p>}
                     {internalReportsError && <p role="alert" className="text-xs text-red-600">
