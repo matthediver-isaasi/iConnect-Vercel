@@ -15,6 +15,7 @@ import { scrollToSection, SectionLink, TrialCta } from "@/components/landing/sha
 import SiteHeader, { Brand, NavItem, navFor } from "@/components/landing/SiteHeader";
 import GetStarted from "@/components/landing/Partnership";
 import aireScreen from "@/assets/aire-app.webp";
+import aireLogo from "@/assets/aire-logo.webp";
 import PlatformFooterDetails from "@/components/landing/PlatformFooterDetails";
 
 const AUDIENCE_ICONS = [Landmark, Briefcase, GraduationCap, Heart];
@@ -109,6 +110,7 @@ export default function SaasLanding() {
         <section id="aire" tabIndex={-1} className="scroll-mt-16 py-16 outline-none" aria-labelledby="aire-title">
           <div className="mx-auto grid max-w-6xl items-center gap-10 px-4 lg:grid-cols-[3fr_2fr]">
             <div>
+              <img src={aireLogo} alt="" width="72" height="72" loading="lazy" className="mb-4 h-[72px] w-[72px]" />
               <p className="text-sm font-bold text-primary">{AIRE.name}</p>
               <h2 id="aire-title" className="mt-2 text-3xl font-bold tracking-tight md:text-4xl">{AIRE.heading}</h2>
               <p className="mt-3 text-slate-600">{AIRE.text}</p>
