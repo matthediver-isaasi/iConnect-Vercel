@@ -48,7 +48,7 @@ export function createFormInvoiceSettlementHandler({
       const context = await getContext(req);
       if (!context?.isAuthenticated) return res.status(401).json({ error: 'Authentication required' });
       if (!context.tenantId || !await isAdmin(context)) {
-        return res.status(403).json({ error: 'Tenant admin access required' });
+        return res.status(403).json({ error: 'Workspace admin access required' });
       }
       if (context.roleId && !await hasFinance(context.roleId, 'commerce.monthly-finance-report')) {
         return res.status(403).json({ error: 'Accounting recovery requires finance permission' });
@@ -112,7 +112,7 @@ export function createFormInvoiceSettlementHandler({
       }
       if (annotationOnly !== true && (typeof expectedAccount !== 'string' || !expectedAccount.trim()
           || expectedAccount.trim() !== String(preview.account || ''))) {
-        return res.status(409).json({ error: 'Confirm the exact configured tenant Stripe clearing account before executing.' });
+        return res.status(409).json({ error: 'Confirm the exact configured workspace Stripe clearing account before executing.' });
       }
       if (annotationOnly !== true && preview.settlement_state === 'blocked') {
         return res.status(409).json({ error: preview.error || 'Accounting settlement is blocked', result: preview });

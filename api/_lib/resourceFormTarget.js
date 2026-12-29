@@ -47,7 +47,7 @@ export async function normalizeTenantFormResourceTarget({
     return {
       ok: false,
       status: 400,
-      error: 'Select an active form from this tenant for a tenant form resource',
+      error: 'Select an active form from this workspace for a workspace form resource',
     };
   }
 
@@ -67,7 +67,7 @@ export async function normalizeTenantFormResourceTarget({
     return {
       ok: false,
       status: 400,
-      error: 'The selected form is unavailable in this tenant',
+      error: 'The selected form is unavailable in this workspace',
     };
   }
 

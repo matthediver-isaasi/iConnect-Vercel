@@ -7,7 +7,7 @@ import { resolveFormRenewalSelection } from './formRenewalSelection.js';
 
 export async function resolveFormMembershipOrganizationId(db, tenantId, member, req = null) {
   if (!tenantId || member?.tenant_id !== tenantId || !member?.id) {
-    throw new Error('Membership owner tenant could not be verified');
+    throw new Error('Membership owner workspace could not be verified');
   }
   if (req) {
     const input = req.method === 'GET' ? req.query : req.body;

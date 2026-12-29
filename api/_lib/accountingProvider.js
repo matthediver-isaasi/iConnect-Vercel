@@ -596,7 +596,7 @@ function makeQuickBooksProvider() {
 function makeNoneProvider() {
   const notConnected = (op) => {
     const err = new Error(
-      `No accounting provider is configured for this tenant (operation: ${op}). ` +
+      `No accounting provider is configured for this workspace (operation: ${op}). ` +
       `Connect Xero (or QuickBooks, once available) in Admin Settings.`,
     );
     err.code = 'ACCOUNTING_PROVIDER_NONE';

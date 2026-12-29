@@ -30,7 +30,7 @@ export default async function handler(req, res) {
     return res.status(403).json({ error: 'Admin access required' });
   }
   if (!tenantCtx.tenantId) {
-    return res.status(403).json({ error: 'No tenant context' });
+    return res.status(403).json({ error: 'No workspace context' });
   }
 
   const eventId = req.query.event_id;

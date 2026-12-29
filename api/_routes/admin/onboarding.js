@@ -92,7 +92,7 @@ export default async function handler(req, res) {
 
   if (req.method === 'GET') {
     const tenant = await loadTenant(tenantId);
-    if (!tenant) return res.status(404).json({ error: 'Tenant not found' });
+    if (!tenant) return res.status(404).json({ error: 'Workspace not found' });
     return res.status(200).json({ tenant, access: await loadAccess(tenantId) });
   }
 
@@ -102,7 +102,7 @@ export default async function handler(req, res) {
       return res.status(400).json({ error: 'Invalid persona' });
     }
     const tenant = await loadTenant(tenantId);
-    if (!tenant) return res.status(404).json({ error: 'Tenant not found' });
+    if (!tenant) return res.status(404).json({ error: 'Workspace not found' });
     const merged = { ...(tenant.onboarding_data || {}), ...patch };
     const { error } = await supabase
       .from('tenant')
@@ -114,7 +114,7 @@ export default async function handler(req, res) {
 
   if (req.method === 'POST') {
     const tenant = await loadTenant(tenantId);
-    if (!tenant) return res.status(404).json({ error: 'Tenant not found' });
+    if (!tenant) return res.status(404).json({ error: 'Workspace not found' });
 
     // Repeating a finished setup must not reseed, or enrol an established tenant.
     if (tenant.onboarding_status === 'complete') {

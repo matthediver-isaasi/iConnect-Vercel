@@ -28,7 +28,7 @@ export async function handleCourseSelfEnrol(req, res, dependencies = {}) {
   const context = await resolveContext(req);
   const tenantId = context?.tenantId;
   if (!tenantId) {
-    return res.status(400).json({ error: 'Tenant context could not be resolved' });
+    return res.status(400).json({ error: 'Workspace context could not be resolved' });
   }
 
   if (req.method === 'GET') {

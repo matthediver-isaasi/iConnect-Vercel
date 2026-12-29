@@ -44,7 +44,7 @@ export default async function handler(req, res) {
   const ctx = await getTenantContext(req);
   if (!ctx?.isAuthenticated) return res.status(401).json({ error: 'Not authenticated' });
   if (!await hasAdminAccess(ctx)) return res.status(403).json({ error: 'Admin access required' });
-  if (!ctx.tenantId) return res.status(403).json({ error: 'No tenant context' });
+  if (!ctx.tenantId) return res.status(403).json({ error: 'No workspace context' });
   const tenantId = ctx.tenantId;
   if (req.method === 'GET' && req.query.jobStatus === 'true') {
     try { return res.status(200).json({ job: await latestZoomJob(tenantId, 'event', id) }); }
@@ -114,8 +114,8 @@ export default async function handler(req, res) {
     const newWebinar = zoom_webinar_id ? await loadZoomRecord('zoom_webinar', zoom_webinar_id, tenantId) : null;
     const newMeeting = zoom_meeting_id ? await loadZoomRecord('zoom_meeting', zoom_meeting_id, tenantId) : null;
 
-    if (zoom_webinar_id && !newWebinar) return res.status(400).json({ error: 'Selected Zoom webinar not found for this tenant' });
-    if (zoom_meeting_id && !newMeeting) return res.status(400).json({ error: 'Selected Zoom meeting not found for this tenant' });
+    if (zoom_webinar_id && !newWebinar) return res.status(400).json({ error: 'Selected Zoom webinar not found for this workspace' });
+    if (zoom_meeting_id && !newMeeting) return res.status(400).json({ error: 'Selected Zoom meeting not found for this workspace' });
 
     const sameTarget = priorWebinarPk === zoom_webinar_id && priorMeetingPk === zoom_meeting_id;
     const allBookings = await confirmedZoomBookings(id, tenantId);

@@ -29,14 +29,14 @@ export async function loadTenantLogoDataUrl(tenant) {
   // redirects or private storage from a PDF render.
   if (url.protocol !== 'https:' || !/^[a-z0-9-]+\.supabase\.co$/i.test(url.hostname)
     || url.port || url.username || url.password || !url.pathname.startsWith('/storage/v1/object/public/')) {
-    throw new Error('Quote logo must be a public tenant-uploaded image. Upload the logo in tenant branding.');
+    throw new Error('Quote logo must be a public workspace-uploaded image. Upload the logo in workspace branding.');
   }
   const response = await fetch(url, { redirect: 'error', signal: AbortSignal.timeout(8000) });
-  if (!response.ok) throw new Error('Could not load the tenant logo for the quote PDF.');
+  if (!response.ok) throw new Error('Could not load the workspace logo for the quote PDF.');
   const chunks = []; let size = 0;
   for await (const chunk of response.body) {
     size += chunk.length;
-    if (size > 5 * 1024 * 1024) throw new Error('Tenant logo exceeds the 5 MB PDF image limit.');
+    if (size > 5 * 1024 * 1024) throw new Error('Workspace logo exceeds the 5 MB PDF image limit.');
     chunks.push(chunk);
   }
   const width = 900;

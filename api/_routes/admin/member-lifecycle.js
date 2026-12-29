@@ -12,7 +12,7 @@ import { previewLifecyclePrivacy, applyLifecyclePrivacy } from '../../_lib/membe
 export const LIFECYCLE_READINESS_ISSUES = Object.freeze([
   'Automatic transitions and disposal are not ready. Non-destructive review decisions are available.',
   'Existing membership-expiry role/login changes need a shared execution boundary.',
-  'Complete attendance, CPD and genuine tenant-scoped login evidence must be connected and verified.',
+  'Complete attendance, CPD and genuine workspace-scoped login evidence must be connected and verified.',
   'Outstanding obligations, legal holds and field-level minimisation require complete verification.',
   'Atomic renewal-safe execution, notifications and operational visibility integration remain outstanding.',
 ]);
@@ -38,7 +38,7 @@ export function createMemberLifecycleHandler({
     try {
       const context = await getContext(req);
       if (!context?.isAuthenticated) fail('Authentication required', 401);
-      if (context.tenantMismatch) fail('Tenant context mismatch', 409);
+      if (context.tenantMismatch) fail('Workspace context mismatch', 409);
       if (!context.tenantId || !await isAdmin(context)) fail('Administrator access required', 403);
       if (!db) fail('Database unavailable', 503);
       const actor = context.tenantUserId ? `tenant_user:${context.tenantUserId}`

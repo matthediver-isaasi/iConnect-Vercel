@@ -46,9 +46,9 @@ export function createHandler(dependencies = {}) {
     }
     try {
       const context = await getContext(req);
-      if (context?.tenantMismatch) return res.status(409).json({ error: 'Tenant context mismatch' });
+      if (context?.tenantMismatch) return res.status(409).json({ error: 'Workspace context mismatch' });
       if (!context?.isAuthenticated) return res.status(401).json({ error: 'Authentication required' });
-      if (!context?.tenantId) return res.status(400).json({ error: 'Tenant context not found' });
+      if (!context?.tenantId) return res.status(400).json({ error: 'Workspace context not found' });
       if (isEmbedRequest(req)) return res.status(403).json({ error: 'Embed access denied' });
       if (!await canView(context)) return res.status(403).json({ error: 'Directory access denied' });
       if (!await readSetting({ db, tenantId: context.tenantId })) {

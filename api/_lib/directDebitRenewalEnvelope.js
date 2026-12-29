@@ -22,8 +22,8 @@ export async function runRenewalEnvelope({ db, plan, now, trace }) {
   }
   trace({
     stage: 'renewal-runner-envelope', status: 'unknown', evidenceAt: now.toISOString(), operations: [],
-    reason: `Tenant scheduled hour is ${String(hour).padStart(2, '0')}:00 UTC; the current UTC hour ${hourReached ? 'has reached' : 'has not reached'} that threshold. `
-      + `${candidate ? 'Current rows meet' : 'Current rows do not meet'} the tenant-discovery predicate (an open-ended tier configuration or history awaiting expiry enforcement); the runner also retains previously discovered tenants. `
+    reason: `Workspace scheduled hour is ${String(hour).padStart(2, '0')}:00 UTC; the current UTC hour ${hourReached ? 'has reached' : 'has not reached'} that threshold. `
+      + `${candidate ? 'Current rows meet' : 'Current rows do not meet'} the workspace-discovery predicate (an open-ended tier configuration or history awaiting expiry enforcement); the runner also retains previously discovered workspaces. `
       + 'Actual billing eligibility remains unknown: membership_renewal_cron_tenants discovery and the protected membership_renewal_cron_state billing opportunity/date, done flag, stage and row cursor are not acquired or advanced. '
       + 'A new daily billing opportunity is registered only at/after the scheduled hour if absent, or if an older opportunity is done. A pending opportunity can resume even before today’s scheduled hour; an already-done opportunity for today does not rerun. '
       + 'Owner activation, annual renewals, Direct Debit renewals and reminders below are conditional on a registered, unfinished billing opportunity and its current stage/cursor. Pause restart is a separate pre-billing pass; annual expiry is a separate discovered-tenant pass, not gated by the billing hour/done flag. All passes still require the live lease, discovery and budget.',

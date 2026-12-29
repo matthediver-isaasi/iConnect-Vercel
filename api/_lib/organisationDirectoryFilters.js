@@ -239,14 +239,14 @@ async function loadSettings(db, tenantId) {
     setting_key === ORG_DIRECTORY_FILTER_SETTING).length > 1) {
     throw new OrganisationDirectoryFilterError(
       409,
-      'Multiple organisation directory filter settings exist for this tenant; resolve the duplicate configuration',
+      'Multiple organisation directory filter settings exist for this workspace; resolve the duplicate configuration',
     );
   }
   if (rows.filter(({ setting_key }) =>
     setting_key === ORG_DIRECTORY_CSV_SETTING).length > 1) {
     throw new OrganisationDirectoryFilterError(
       409,
-      'Multiple organisation directory CSV settings exist for this tenant; resolve the duplicate configuration',
+      'Multiple organisation directory CSV settings exist for this workspace; resolve the duplicate configuration',
     );
   }
   return new Map(rows.map((row) => [row.setting_key, row.setting_value]));
@@ -274,7 +274,7 @@ export async function readOrganisationDirectoryCsvSetting({ db, tenantId }) {
   if (rows.length > 1) {
     throw new OrganisationDirectoryFilterError(
       409,
-      'Multiple organisation directory CSV settings exist for this tenant; resolve the duplicate configuration',
+      'Multiple organisation directory CSV settings exist for this workspace; resolve the duplicate configuration',
     );
   }
   return organisationDirectoryCsvDownloadAllowed(rows[0]?.setting_value);
@@ -292,7 +292,7 @@ export async function saveOrganisationDirectoryCsvSetting({ db, tenantId, allowC
     if (rows.length > 1) {
       throw new OrganisationDirectoryFilterError(
         409,
-        'Multiple organisation directory CSV settings exist for this tenant; resolve the duplicate configuration',
+        'Multiple organisation directory CSV settings exist for this workspace; resolve the duplicate configuration',
       );
     }
     const row = rows[0];
@@ -1188,7 +1188,7 @@ export async function saveOrganisationDirectoryFilterOverrides({
     if (existing.length > 1) {
       throw new OrganisationDirectoryFilterError(
         409,
-        'Multiple organisation directory filter settings exist for this tenant; resolve the duplicate configuration',
+        'Multiple organisation directory filter settings exist for this workspace; resolve the duplicate configuration',
       );
     }
     const row = existing[0];

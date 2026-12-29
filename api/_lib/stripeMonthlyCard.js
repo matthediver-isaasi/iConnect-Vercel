@@ -1353,7 +1353,7 @@ function validateCardInvoiceIdentityAndEconomics({ invoice, plan, agreement, has
     throw new Error('Stripe invoice subscription kind mismatch');
   }
   if (metadata.tenant_id && String(metadata.tenant_id) !== String(plan.tenant_id)) {
-    throw new Error('Stripe invoice tenant identity mismatch');
+    throw new Error('Stripe invoice workspace identity mismatch');
   }
   if (metadata.agreement_id && String(metadata.agreement_id) !== String(agreement.id)) {
     throw new Error('Stripe invoice agreement identity mismatch');

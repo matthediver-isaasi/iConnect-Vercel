@@ -61,7 +61,7 @@ export default async function handler(req, res) {
     // Tenant context is required for proper data isolation
     if (!tenantId) {
       console.error('[Public Custom Field] Missing tenant context for field:', id);
-      return res.status(400).json({ error: 'Tenant context required' });
+      return res.status(400).json({ error: 'Workspace context required' });
     }
 
     // PreferenceField is now TENANT-scoped (tenant_id column added via migration)

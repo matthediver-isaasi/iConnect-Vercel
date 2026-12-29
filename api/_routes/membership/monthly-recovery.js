@@ -19,7 +19,7 @@ export function createMonthlyRecoveryHandler({
       const context = await getContext(req);
       if (!context?.isAuthenticated) return res.status(401).json({ error: 'Authentication required' });
       if (!context.tenantId || !await isAdmin(context)) {
-        return res.status(403).json({ error: 'Tenant admin access required' });
+        return res.status(403).json({ error: 'Workspace admin access required' });
       }
       if (context.roleId && !await hasFinance(context.roleId, 'commerce.monthly-finance-report')) {
         return res.status(403).json({ error: 'Monthly membership recovery requires finance permission' });
@@ -45,7 +45,7 @@ export function createMonthlyRecoveryHandler({
         parsedBaseUrl = null;
       }
       if (!parsedBaseUrl || parsedBaseUrl.protocol !== 'https:' || !parsedBaseUrl.hostname) {
-        return res.status(503).json({ error: 'A trusted canonical tenant URL is required before monthly recovery can run' });
+        return res.status(503).json({ error: 'A trusted canonical workspace URL is required before monthly recovery can run' });
       }
       return res.json(await recovery.resume(
         context.tenantId,

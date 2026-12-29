@@ -2231,7 +2231,7 @@ export default function AdminIntegrations() {
                     </div>
                   )}
                   {!gcEnabled && (
-                    <p className="text-xs text-amber-800">Enable this tenant-specific connection before syncing.</p>
+                    <p className="text-xs text-amber-800">Enable this workspace-specific connection before syncing.</p>
                   )}
                 </div>
               )}
@@ -2305,7 +2305,7 @@ export default function AdminIntegrations() {
               <DialogHeader>
                 <DialogTitle>Sync existing GoCardless mandates?</DialogTitle>
                 <DialogDescription className="text-muted-foreground">
-                  This retrieves all mandates from this tenant’s connected account and stages email-based matches.
+                  This retrieves all mandates from this workspace’s connected account and stages email-based matches.
                   It will not create plans, subscriptions, billing agreements, or membership records.
                 </DialogDescription>
               </DialogHeader>
@@ -3248,7 +3248,7 @@ export default function AdminIntegrations() {
               <div className="space-y-4">
                 <p className="text-sm text-muted-foreground">
                   Connected Outlook accounts will have their emails synced automatically in the background.
-                  Choose how often the sync should run for your tenant.
+                  Choose how often the sync should run for your workspace.
                 </p>
 
                 {outlookSyncLoaded && (
@@ -3759,7 +3759,7 @@ export default function AdminIntegrations() {
             <CardContent>
               {idealPostcodesPlatformConfigured ? (
                 <p className="text-sm text-muted-foreground">
-                  This platform-managed service does not require tenant credentials. Enable it to let form authors add an editable postcode address lookup field.
+                  This platform-managed service does not require workspace credentials. Enable it to let form authors add an editable postcode address lookup field.
                 </p>
               ) : (
                 <div className="flex items-start gap-2 rounded-lg border border-amber-500/30 bg-amber-500/10 p-3">
@@ -3782,7 +3782,7 @@ export default function AdminIntegrations() {
                   <div>
                     <CardTitle>Adzuna Job Feed</CardTitle>
                     <CardDescription className="text-muted-foreground">
-                      Import UK vacancies from Adzuna into this tenant's job board
+                      Import UK vacancies from Adzuna into this workspace's job board
                     </CardDescription>
                   </div>
                 </div>

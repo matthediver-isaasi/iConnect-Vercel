@@ -24,7 +24,7 @@ export default async function handler(req, res, dependencies = {}) {
     if (!context?.isAuthenticated) return res.status(401).json({ error: 'Authentication required' });
     const requestedTenant = req.headers?.['x-tenant-id'];
     if (context.tenantMismatch || !context.tenantId || (requestedTenant && requestedTenant !== context.tenantId)) {
-      return res.status(403).json({ error: 'Tenant context does not match this session' });
+      return res.status(403).json({ error: 'Workspace context does not match this session' });
     }
     const params = req.method === 'GET' ? req.query : req.body;
     if (!params || typeof params !== 'object' || Array.isArray(params)) return res.status(400).json({ error: 'Owner details are required' });
@@ -55,7 +55,7 @@ export default async function handler(req, res, dependencies = {}) {
     const { data: owner, error: ownerError } = await db.from(ownerType)
       .select('id, tenant_id').eq('id', ownerId).eq('tenant_id', context.tenantId).maybeSingle();
     if (ownerError) return storageError(res, ownerError);
-    if (!owner || owner.tenant_id !== context.tenantId) return res.status(404).json({ error: 'Address owner not found in this tenant' });
+    if (!owner || owner.tenant_id !== context.tenantId) return res.status(404).json({ error: 'Address owner not found in this workspace' });
     if (req.method === 'GET') {
       const { data, error } = await db.from('invoicing_address_private')
         .select(INVOICING_ADDRESS_KEYS.join(','))

@@ -37,7 +37,7 @@ export async function authorizeAttendanceLinking(req, deps = {}) {
   const hasFeature = deps.hasFeatureAccess || hasFeatureAccess;
   const context = await getContext(req);
   if (!context?.tenantId || !context.isAuthenticated) throw httpError(401, 'Authentication required');
-  if (context.tenantMismatch) throw httpError(409, 'Tenant context changed. Reload this page.');
+  if (context.tenantMismatch) throw httpError(409, 'Workspace context changed. Reload this page.');
   if (!(await isAdmin(context))) throw httpError(403, 'Admin access required');
   if (context.roleId && !(await hasFeature(context.roleId, 'events.event-report', context.memberExcludedFeatures))) {
     throw httpError(403, 'You do not have access to the Event Registration Report');

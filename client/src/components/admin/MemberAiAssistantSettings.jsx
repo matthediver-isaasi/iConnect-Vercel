@@ -304,7 +304,7 @@ export default function MemberAiAssistantSettings({ tenantId }) {
       <CardHeader>
         <CardTitle className="flex items-center gap-2"><Bot className="w-5 h-5 text-primary" /> AI Assistant</CardTitle>
         <CardDescription className="text-muted-foreground">
-          Choose how the assistant appears in the member portal. Changes here are saved separately from other tenant settings.
+          Choose how the assistant appears in the member portal. Changes here are saved separately from other workspace settings.
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-6">

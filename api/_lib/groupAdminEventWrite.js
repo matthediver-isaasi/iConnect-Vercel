@@ -227,7 +227,7 @@ export function evaluateGroupAdminEventAction({
   }
   if (!row) return { ok: false, status: 404, error: 'Event not found' };
   if (tenantId && row.tenant_id && row.tenant_id !== tenantId) {
-    return { ok: false, status: 403, error: 'Event not found in this tenant' };
+    return { ok: false, status: 403, error: 'Event not found in this workspace' };
   }
   if (!row.member_group_id || !adminGroupIds.has(row.member_group_id)) {
     return { ok: false, status: 403, error: denialError };

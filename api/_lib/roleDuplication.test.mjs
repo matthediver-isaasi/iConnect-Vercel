@@ -238,7 +238,7 @@ test('role duplication access requires authentication, tenant context, and Role 
   );
   assert.deepEqual(
     await checkRoleDuplicationAccess({ isAuthenticated: true }, { hasAdminAccess: async () => true }),
-    { ok: false, status: 400, error: 'Tenant context not available' }
+    { ok: false, status: 400, error: 'Workspace context not available' }
   );
   assert.deepEqual(
     await checkRoleDuplicationAccess({ isAuthenticated: true, tenantId: TENANT_A }, { hasAdminAccess: async () => false }),

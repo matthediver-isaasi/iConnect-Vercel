@@ -124,5 +124,5 @@ test("directory bypass remains inside the hard tenant scope, not a tenant-filter
   );
   assert.match(organizationScope, /query = query\.eq\('tenant_id', orgTenantId\);/);
   assert.ok(organizationScope.indexOf("query = query.eq('tenant_id', orgTenantId);") < organizationScope.indexOf(gate));
-  assert.match(organizationScope, /return res\.status\(403\)\.json\(\{ error: 'Invalid tenant context/);
+  assert.match(organizationScope, /return res\.status\(403\)\.json\(\{ error: 'Invalid workspace context/);
 });

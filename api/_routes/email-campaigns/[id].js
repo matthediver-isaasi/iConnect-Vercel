@@ -13,7 +13,7 @@ import { fetchMailgunEvents } from '../../_lib/mailgunEventSync.js';
 export default async function handler(req, res) {
   const tenantContext = await getTenantContext(req);
   if (!tenantContext.tenantId) {
-    return res.status(401).json({ error: 'Unauthorized - tenant required' });
+    return res.status(401).json({ error: 'Unauthorized - workspace required' });
   }
 
   const { tenantId } = tenantContext;
@@ -21,7 +21,7 @@ export default async function handler(req, res) {
   if (['POST', 'PATCH', 'PUT'].includes(req.method)) {
     if (!tenantContext.isAuthenticated) return res.status(401).json({ error: 'Authentication required' });
     if (tenantContext.tenantMismatch || !await hasAdminAccess(tenantContext)) {
-      return res.status(403).json({ error: 'Tenant administrator access required' });
+      return res.status(403).json({ error: 'Workspace administrator access required' });
     }
   }
   const lifecycleRequest = req.method === 'DELETE'
@@ -29,7 +29,7 @@ export default async function handler(req, res) {
   if (lifecycleRequest) {
     if (!tenantContext.isAuthenticated) return res.status(401).json({ error: 'Authentication required' });
     if (tenantContext.tenantMismatch || !await hasAdminAccess(tenantContext)) {
-      return res.status(403).json({ error: 'Tenant administrator access required to archive, restore or delete campaigns.' });
+      return res.status(403).json({ error: 'Workspace administrator access required to archive, restore or delete campaigns.' });
     }
   }
 
@@ -42,12 +42,12 @@ export default async function handler(req, res) {
     // retain their separately group-scoped /api/member-campaigns/:id endpoint.
     if (!tenantContext.isAuthenticated) return res.status(401).json({ error: 'Authentication required' });
     if (tenantContext.tenantMismatch || !await hasAdminAccess(tenantContext)) {
-      return res.status(403).json({ error: 'Tenant administrator access required' });
+      return res.status(403).json({ error: 'Workspace administrator access required' });
     }
     if (req.query.removal === 'true') {
       if (!tenantContext.isAuthenticated) return res.status(401).json({ error: 'Authentication required' });
       if (tenantContext.tenantMismatch || !await hasAdminAccess(tenantContext)) {
-        return res.status(403).json({ error: 'Tenant administrator access required' });
+        return res.status(403).json({ error: 'Workspace administrator access required' });
       }
       const { data, error } = await supabase.rpc('campaign_removal_eligibility', {
         p_campaign: id, p_tenant: tenantId,
@@ -62,7 +62,7 @@ export default async function handler(req, res) {
     if (req.query.timings === 'true') {
       if (!tenantContext.isAuthenticated) return res.status(401).json({ error: 'Authentication required' });
       if (tenantContext.tenantMismatch || !await hasAdminAccess(tenantContext)) {
-        return res.status(403).json({ error: 'Tenant administrator access required' });
+        return res.status(403).json({ error: 'Workspace administrator access required' });
       }
       try {
         const result = await readCampaignTimings(supabase, id, tenantId);
@@ -141,7 +141,7 @@ export default async function handler(req, res) {
           .maybeSingle();
         if (tenantErr) throw tenantErr;
         const emailDomain = tenant?.settings?.email_domain?.domain || process.env.MAILGUN_DOMAIN;
-        if (!emailDomain) return res.status(400).json({ error: 'No email domain configured for this tenant' });
+        if (!emailDomain) return res.status(400).json({ error: 'No email domain configured for this workspace' });
 
         const unsubmittedRecovered = await recoverUnsubmittedCampaignClaims(supabase, campaign.id);
         let checked = 0;

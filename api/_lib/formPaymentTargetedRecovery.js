@@ -36,7 +36,7 @@ const SAFE_MESSAGES = Object.freeze({
   paymentNotPaid: 'Targeted recovery requires a paid Stripe submission.',
   accessProofMissing: 'Durable payment access proof is not available.',
   addressMissing: 'Stripe billing address prerequisite is not available.',
-  baseUrlUnavailable: 'The trusted tenant URL could not be resolved.',
+  baseUrlUnavailable: 'The trusted workspace URL could not be resolved.',
   budgetExhausted: 'Worker budget was exhausted before this stage could run.',
   inProgress: 'Completion is currently owned by another worker.',
   retryable: 'Completion remains retryable after an incomplete stage.',

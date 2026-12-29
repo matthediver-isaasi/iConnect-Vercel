@@ -81,7 +81,7 @@ export async function authorizeMobileNavigationAdmin(req, {
     throw navAdminError(401, 'Authentication required', MOBILE_NAVIGATION_ERROR_CODES.AUTHENTICATION_REQUIRED);
   }
   if (context.tenantMismatch || !context.tenantId || context.tenantId !== session.data.tenantId) {
-    throw navAdminError(403, 'Invalid tenant context', MOBILE_NAVIGATION_ERROR_CODES.FORBIDDEN);
+    throw navAdminError(403, 'Invalid workspace context', MOBILE_NAVIGATION_ERROR_CODES.FORBIDDEN);
   }
   if (!db) {
     throw navAdminError(503, 'Mobile navigation settings could not be verified. Please retry.', MOBILE_NAVIGATION_ERROR_CODES.UNAVAILABLE);
@@ -104,7 +104,7 @@ export async function authorizeMobileNavigationAdmin(req, {
       actor: {
         type: 'tenant_user',
         id: String(context.tenantUserId),
-        label: formatActorLabel(tenantUser, 'Tenant Admin'),
+        label: formatActorLabel(tenantUser, 'Workspace Admin'),
       },
     };
   }

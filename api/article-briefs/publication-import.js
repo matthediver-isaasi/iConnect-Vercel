@@ -15,7 +15,7 @@ async function handler(req, res) {
   if (!supabase) return res.status(503).json({ error: 'Database not configured' });
   try {
     const context = await getTenantContext(req);
-    if (context.tenantMismatch) return res.status(403).json({ error: 'Session tenant does not match this site' });
+    if (context.tenantMismatch) return res.status(403).json({ error: 'Session workspace does not match this site' });
     if (!context.isAuthenticated || !context.tenantId) return res.status(401).json({ error: 'Authentication required' });
     const service = createPublicationImportService({ db: supabase, parser,
       secret: process.env.PUBLICATION_IMPORT_SIGNING_KEY || process.env.SUPABASE_SERVICE_KEY });

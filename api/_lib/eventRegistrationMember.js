@@ -34,7 +34,7 @@ export function makeEventRegistrationMemberHandler({ db, getContext, adminAccess
     try {
       const ctx = await getContext(req);
       if (!ctx?.isAuthenticated || !ctx.tenantId) return res.status(401).json({ error: 'Sign in to continue.' });
-      if (ctx.tenantMismatch) return res.status(409).json({ error: 'Tenant context changed. Reload this page.' });
+      if (ctx.tenantMismatch) return res.status(409).json({ error: 'Workspace context changed. Reload this page.' });
       if (!await adminAccess(ctx) || (ctx.roleId && (
         !await featureAccess(ctx.roleId, 'events.event-report', ctx.memberExcludedFeatures)
         || !await featureAccess(ctx.roleId, 'admin.role-management', ctx.memberExcludedFeatures)
@@ -95,7 +95,7 @@ export function makeEventRegistrationMemberHandler({ db, getContext, adminAccess
       const roles = [];
       for (let offset = 0; ;) {
         const page = await rolesQuery.range(offset, offset + 199);
-        if (page.error) reject('Unable to load tenant roles.', 503);
+        if (page.error) reject('Unable to load workspace roles.', 503);
         if (!page.data?.length) break;
         roles.push(...page.data); offset += page.data.length;
       }

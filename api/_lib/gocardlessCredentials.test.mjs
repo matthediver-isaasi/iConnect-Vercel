@@ -57,11 +57,11 @@ test('integration row missing access_token falls back to platform env', async ()
 test('discovery credentials require an enabled tenant-owned connection and never fall back', async () => {
   await assert.rejects(
     () => getTenantGocardlessCredentials(TENANT, { db: fakeDb(null) }),
-    /tenant-specific GoCardless connection is required/,
+    /workspace-specific GoCardless connection is required/,
   );
   await assert.rejects(
     () => getTenantGocardlessCredentials(TENANT, { db: fakeDb({ is_enabled: false, credentials: { access_token: 'sandbox_x' } }) }),
-    /tenant-specific GoCardless connection is required/,
+    /workspace-specific GoCardless connection is required/,
   );
   const creds = await getTenantGocardlessCredentials(TENANT, {
     db: fakeDb({ is_enabled: true, credentials: { access_token: 'sandbox_owned', environment: 'sandbox' } }),

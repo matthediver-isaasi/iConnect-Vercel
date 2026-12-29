@@ -58,7 +58,7 @@ export default async function handler(req, res, dependencies = {}) {
   try {
     const tenant = await (dependencies.resolveTenant || resolveTenantFromRequest)(req);
     if (!tenant) {
-      return res.status(404).json({ error: 'Tenant not found' });
+      return res.status(404).json({ error: 'Workspace not found' });
     }
 
     // Token is unguessable; STILL pin the row to the requesting tenant so a

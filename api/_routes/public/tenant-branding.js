@@ -38,7 +38,7 @@ export function createTenantBrandingHandler({
 
     if (!tenantData) {
       console.log('[Tenant Branding] Tenant not found');
-      return res.status(404).json({ error: 'Tenant not found' });
+      return res.status(404).json({ error: 'Workspace not found' });
     }
     const viewer = await resolveViewer(req, tenantData.id);
 
@@ -64,7 +64,7 @@ export function createTenantBrandingHandler({
     });
   } catch (error) {
     console.error('[Tenant Branding] Error:', error);
-    res.status(500).json({ error: 'Failed to fetch tenant branding' });
+    res.status(500).json({ error: 'Failed to fetch workspace branding' });
   }
   };
 }

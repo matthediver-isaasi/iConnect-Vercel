@@ -1665,7 +1665,7 @@ export async function updateZohoCrmRecordById(tenantId, module, recordId, record
  */
 export async function deleteZohoCrmRecord(tenantId, module, recordId) {
   if (!tenantId || !module || !recordId) {
-    return { success: false, error: 'Missing tenantId, module or recordId' };
+    return { success: false, error: 'Missing workspace ID, module or recordId' };
   }
   try {
     const response = await zohoCrmApiCall(tenantId, `/${module}/${encodeURIComponent(recordId)}`, {

@@ -120,7 +120,7 @@ export function createMemberStartService({
   }
   async function list(tenantId, memberId) {
     const s = await state(tenantId, memberId);
-    if (!s.member) throw startError('Member not found in tenant.', 404, 'member_not_found');
+    if (!s.member) throw startError('Member not found in workspace.', 404, 'member_not_found');
     const configs = await rows('membership_tier_config', tenantId, 'structure_scope_type', 'member');
     const bands = [];
     for (const config of configs) bands.push(...await rows('membership_tier_band', tenantId, 'config_id', config.id));
@@ -150,7 +150,7 @@ export function createMemberStartService({
   async function preview(tenantId, input) {
     const request = normalizeStart(input);
     const s = await state(tenantId, request.memberId);
-    if (!s.member) throw startError('Member not found in tenant.', 404, 'member_not_found');
+    if (!s.member) throw startError('Member not found in workspace.', 404, 'member_not_found');
     if (s.blockers.length) return { canCreate: false, quote: null, expectedQuote: null, blockers: s.blockers };
     if (request.paymentMode === 'member_choice') {
       const available = await availability(tenantId);

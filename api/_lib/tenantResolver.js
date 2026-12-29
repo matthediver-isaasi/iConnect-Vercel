@@ -44,7 +44,7 @@ export async function resolveTenantFromHost(hostname, { fresh = false } = {}) {
         .eq('id', cached.tenant.id)
         .eq('status', 'active')
         .maybeSingle());
-      if (error || !data) throw new Error('Failed to load current tenant branding');
+      if (error || !data) throw new Error('Failed to load current workspace branding');
       return data;
     }
     return cached.tenant;
@@ -109,7 +109,7 @@ export async function resolveTenantFromHost(hostname, { fresh = false } = {}) {
         .maybeSingle());
 
       if (error) {
-        if (fresh && error.code !== 'PGRST116') throw new Error('Failed to load current tenant branding');
+        if (fresh && error.code !== 'PGRST116') throw new Error('Failed to load current workspace branding');
         console.log('[TenantResolver] Slug lookup error:', error.message);
       }
       if (!error && data) {
@@ -124,7 +124,7 @@ export async function resolveTenantFromHost(hostname, { fresh = false } = {}) {
         .maybeSingle());
 
       if (error) {
-        if (fresh && error.code !== 'PGRST116') throw new Error('Failed to load current tenant branding');
+        if (fresh && error.code !== 'PGRST116') throw new Error('Failed to load current workspace branding');
         console.log('[TenantResolver] Domain lookup error:', error.message, 'code:', error.code);
       }
       if (!error && data) {
@@ -199,7 +199,7 @@ export async function resolveTenantFromRequest(req, options = {}) {
       return bySlug;
     }
     if (slugError) {
-      if (options.fresh && slugError.code !== 'PGRST116') throw new Error('Failed to load current tenant branding');
+      if (options.fresh && slugError.code !== 'PGRST116') throw new Error('Failed to load current workspace branding');
       console.log('[TenantResolver] Slug param lookup error:', slugError.message);
     }
     
@@ -214,7 +214,7 @@ export async function resolveTenantFromRequest(req, options = {}) {
       return byDomain;
     }
     if (domainError) {
-      if (options.fresh && domainError.code !== 'PGRST116') throw new Error('Failed to load current tenant branding');
+      if (options.fresh && domainError.code !== 'PGRST116') throw new Error('Failed to load current workspace branding');
       console.log('[TenantResolver] Domain param lookup error:', domainError.message);
     }
   }
@@ -232,7 +232,7 @@ export async function resolveTenantFromRequest(req, options = {}) {
       return byDomain;
     }
     if (error) {
-      if (options.fresh && error.code !== 'PGRST116') throw new Error('Failed to load current tenant branding');
+      if (options.fresh && error.code !== 'PGRST116') throw new Error('Failed to load current workspace branding');
       console.log('[TenantResolver] Domain param lookup error:', error.message);
     }
   }

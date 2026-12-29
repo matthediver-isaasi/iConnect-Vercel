@@ -94,12 +94,12 @@ export async function persistPipelineCrmNotes({
   });
   if (!intents.length || !entityId) return { inserted: 0, skipped: intents.length };
   if (!await tenantOwned(db, entity === 'member' ? 'member' : 'organization', entityId, tenantId)) {
-    const error = new Error('CRM note target does not belong to the form tenant');
+    const error = new Error('CRM note target does not belong to the form workspace');
     error.code = 'CRM_NOTE_CROSS_TENANT_TARGET';
     throw error;
   }
   if (authorMemberId && !await tenantOwned(db, 'member', authorMemberId, tenantId)) {
-    const error = new Error('CRM note author does not belong to the form tenant');
+    const error = new Error('CRM note author does not belong to the form workspace');
     error.code = 'CRM_NOTE_INVALID_AUTHOR';
     throw error;
   }

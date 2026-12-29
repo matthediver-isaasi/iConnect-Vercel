@@ -351,7 +351,7 @@ async function handler(req, res) {
           .eq('tenant_id', tenantId)
           .single();
         if (targetErr || !targetEvent) {
-          return res.status(403).json({ error: 'Target complex event not found in this tenant' });
+          return res.status(403).json({ error: 'Target complex event not found in this workspace' });
         }
       }
 

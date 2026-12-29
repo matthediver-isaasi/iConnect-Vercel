@@ -52,7 +52,7 @@ export function expandFunnelBlocks(graph, blocks = new Map(), { validate = true 
     if (!block) fail('A linked step block is no longer available. Choose another step block.');
     if (funnelLinkNodes(block).length) fail('Step blocks cannot contain other step blocks');
     validateFunnelBlock(block);
-    if (block.tenantId !== graph.tenantId) fail('Invalid or cross-tenant step block');
+    if (block.tenantId !== graph.tenantId) fail('Invalid or cross-workspace step block');
     blockOf.set(link.id, block);
   }
   const namespaced = (link, id) => {

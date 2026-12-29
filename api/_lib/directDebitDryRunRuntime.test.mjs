@@ -81,7 +81,7 @@ test('provider failures remain errors, cross-tenant provider reads fail before c
       getGc: async () => ({ getPayment: async () => { throw new Error('Provider unavailable'); } }),
     });
     assert.equal(result.stages[0].status, 'error');
-    assert.match(result.stages[0].reason, otherTenant ? /tenant mismatch/ : /Provider unavailable/);
+    assert.match(result.stages[0].reason, otherTenant ? /workspace mismatch/ : /Provider unavailable/);
   }
 });
 

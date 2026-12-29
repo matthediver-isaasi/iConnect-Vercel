@@ -85,7 +85,7 @@ export async function handleSendSubmissionEmail(req, res, dependencies = {}) {
       const context = await tenantContextModule.getTenantContext(req);
       const isAdmin = await tenantContextModule.hasAdminAccess(context);
       if (!isAdmin || !context.tenantId || context.tenantId !== form.tenant_id) {
-        return res.status(403).json({ error: 'Resending submission emails requires tenant admin access' });
+        return res.status(403).json({ error: 'Resending submission emails requires workspace admin access' });
       }
       forceResend = true;
     }

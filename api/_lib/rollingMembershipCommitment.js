@@ -68,7 +68,7 @@ export function commitmentFromAgreement(agreement) {
 
 function entityScope({ tenantId, memberId, organizationId }) {
   if (!tenantId || (!!memberId === !!organizationId)) {
-    throw new Error('A tenant and exactly one membership owner are required');
+    throw new Error('A workspace and exactly one membership owner are required');
   }
   return {
     table: memberId ? 'member_membership_history' : 'organisation_membership_history',
@@ -162,7 +162,7 @@ export function recoverRollingCommitment({ history, agreement = null, quote = nu
       id: quote.id, tenant_id: quote.tenant_id, member_id: quote.member_id, organization_id: quote.organization_id,
     };
   }
-  if (!history?.id || !history.tenant_id) return { status: 'review', id: history?.id, reason: 'History identifier and tenant are required' };
+  if (!history?.id || !history.tenant_id) return { status: 'review', id: history?.id, reason: 'History identifier and workspace are required' };
   if (quote && (quote.tenant_id !== history.tenant_id
     || (history.member_id && quote.member_id !== history.member_id)
     || (history.organization_id && quote.organization_id !== history.organization_id))) {
@@ -214,7 +214,7 @@ export function recoverRollingCommitment({ history, agreement = null, quote = nu
  * evidence, compares the export and validates original prices independently. */
 export async function applyRecoveredRollingCommitment(client, { tenantId, evidence }) {
   if (!tenantId || evidence?.history?.tenant_id !== tenantId) {
-    throw new Error('Recovery requires the explicitly selected matching tenant');
+    throw new Error('Recovery requires the explicitly selected matching workspace');
   }
   const candidate = recoverRollingCommitment(evidence);
   if (candidate.status !== 'recoverable') return candidate;

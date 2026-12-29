@@ -64,7 +64,7 @@ export async function runBookingCreditAttempt({ db, req, body, source, work }) {
   const member = await getSessionMember(req);
   if (!tenant?.id || (!unified && !member?.id)) throw Object.assign(new Error('Sign in to use booking credit'), { statusCode: 401 });
   if (unified && member && (member.tenant_id || member.organization?.tenant_id) !== tenant.id) {
-    throw Object.assign(new Error('Booking tenant mismatch'), { statusCode: 403 });
+    throw Object.assign(new Error('Booking workspace mismatch'), { statusCode: 403 });
   }
   const requestId = body.purchase_request_id;
   if (typeof requestId !== 'string' || !/^[a-zA-Z0-9-]{16,100}$/.test(requestId)) {

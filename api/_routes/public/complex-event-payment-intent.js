@@ -54,7 +54,7 @@ export default async function handler(req, res) {
 
   try {
     const tenant = await resolveTenantFromRequest(req);
-    if (!tenant) return res.status(404).json({ error: 'Tenant not found' });
+    if (!tenant) return res.status(404).json({ error: 'Workspace not found' });
     await assertEventCodeOfConduct(supabase, tenant.id, req.body);
 
     const { event_id: requestedEventId, ticket_class_id: requestedTicketClassId, attendee_count = 1, discount_code, items,
@@ -151,7 +151,7 @@ export default async function handler(req, res) {
     }
 
     const isMember = member && memberTenantId === tenant.id;
-    if (member && !isMember) return res.status(403).json({ error: 'Unable to verify purchasing member in this tenant' });
+    if (member && !isMember) return res.status(403).json({ error: 'Unable to verify purchasing member in this workspace' });
     const paymentEmail = String((isMember ? member.email : purchaserEmail) || '').trim().toLowerCase();
     if (paymentEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(paymentEmail)) {
       return res.status(400).json({ error: 'A valid purchaser email is required' });
@@ -392,7 +392,7 @@ export default async function handler(req, res) {
     }) : null;
     const creds = await getStripeCredentials(tenant.id, 'events');
     if (!creds?.secret_key || !creds.is_enabled) {
-      return res.status(503).json({ error: 'Stripe not configured for this tenant' });
+      return res.status(503).json({ error: 'Stripe not configured for this workspace' });
     }
 
     const stripe = new Stripe(creds.secret_key);

@@ -246,7 +246,7 @@ test('classification validates tenant field ownership even when no membership ro
   };
   await assert.rejects(
     runOrganisationMembershipValueWidget(filteredConfig, tenant, mockClient()),
-    /does not belong to this tenant/,
+    /does not belong to this workspace/,
   );
 });
 

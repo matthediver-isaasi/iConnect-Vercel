@@ -42,5 +42,5 @@ test('existing booking lookup restoration delegates by original booking provenan
   }, 'tenant', { rpc: async (...args) => { call = args; return { data: { handled: true, success: true } }; } });
   assert.equal(result.success, true);
   assert.deepEqual(call, ['restore_program_booking_entitlement', { p_tenant_id: 'tenant', p_booking_id: 'booking' }]);
-  await assert.rejects(restoreProgramBookingEntitlement({ id: 'booking', tenant_id: 'foreign', program_entitlement_transaction_id: 'usage' }, 'tenant'), /tenant mismatch/);
+  await assert.rejects(restoreProgramBookingEntitlement({ id: 'booking', tenant_id: 'foreign', program_entitlement_transaction_id: 'usage' }, 'tenant'), /workspace mismatch/);
 });

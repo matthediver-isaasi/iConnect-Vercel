@@ -12,7 +12,7 @@ export default async function handler(req, res, dependencies = {}) {
       return res.status(403).json({ error: 'Administrator access required' });
     }
     const tenantId = context.effectiveTenantId || context.tenantId;
-    if (!tenantId) return res.status(403).json({ error: 'Tenant context required' });
+    if (!tenantId) return res.status(403).json({ error: 'Workspace context required' });
     const db = dependencies.supabase || createClient(process.env.SUPABASE_URL, process.env.SUPABASE_SERVICE_KEY);
     const { data: form, error } = await db.from('form').select('*')
       .eq('tenant_id', tenantId).eq('id', req.body?.form_id).eq('is_active', true).maybeSingle();

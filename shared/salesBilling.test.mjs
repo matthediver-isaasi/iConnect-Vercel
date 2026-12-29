@@ -97,7 +97,7 @@ test('percentage preset resolver trusts tenant presets, or unchanged previous sn
   assert.equal(current[0].issueDelayPreset.days, 42);
   assert.equal(current[0].paymentTerms.days, 21);
   assert.deepEqual(resolvePercentageInstalments(instalments, {}, instalments), instalments);
-  assert.throws(() => resolvePercentageInstalments(instalments, {}), /belonging to this tenant/);
+  assert.throws(() => resolvePercentageInstalments(instalments, {}), /belonging to this workspace/);
   assert.throws(() => resolvePercentageInstalments(instalments.map(i => ({ ...i,
-    paymentTerms: { ...terms, days: 999 } })), {}, instalments), /belonging to this tenant/);
+    paymentTerms: { ...terms, days: 999 } })), {}, instalments), /belonging to this workspace/);
 });

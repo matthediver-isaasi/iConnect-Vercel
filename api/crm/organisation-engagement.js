@@ -26,7 +26,7 @@ export function createOrganisationEngagementHandler(deps = {}) {
     try {
       const context = await (deps.getTenantContext || getTenantContext)(req);
       if (!context?.isAuthenticated || !context.tenantId) throw engagementError('Authentication required', 401);
-      if (context.tenantMismatch) throw engagementError('Tenant context mismatch', 409);
+      if (context.tenantMismatch) throw engagementError('Workspace context mismatch', 409);
       if (!db) throw engagementError('Database unavailable');
       // Report permission alone grants nothing here. CRM + admin authority
       // and member-specific exclusions are independently required.
@@ -82,8 +82,8 @@ export function createOrganisationEngagementHandler(deps = {}) {
         catch { logins = { state: 'error', message: 'Login evidence failed to load. Platform activity is shown separately.' }; }
         const hasLogins = Object.values(logins.latestByMember || {}).some(Boolean);
         return res.json({ label: hasLogins ? 'Last login' : 'Last platform activity', state: logins.state,
-          explanation: hasLogins ? 'Latest recorded successful tenant login; missing dates are not proof of never logging in. Historical coverage is incomplete.'
-            : 'Latest stored platform activity, not a successful login. No tenant login history is established for these members.',
+          explanation: hasLogins ? 'Latest recorded successful workspace login; missing dates are not proof of never logging in. Historical coverage is incomplete.'
+            : 'Latest stored platform activity, not a successful login. No workspace login history is established for these members.',
           rows: members.map(m => ({ id: m.id, timestamp: hasLogins ? logins.latestByMember?.[m.id] || null : m.last_activity || null })) });
       }
       const categories = await loadOrganisationEngagementCategories({ db, context, members, settings, period, organizationId, access });

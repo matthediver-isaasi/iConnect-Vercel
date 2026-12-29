@@ -36,7 +36,7 @@ export default async function handler(req, res) {
         .single();
 
       if (tenantError || !tenantData) {
-        return res.status(400).json({ error: 'Invalid tenant' });
+        return res.status(400).json({ error: 'Invalid workspace' });
       }
       tenantId = tenantData.id;
     }

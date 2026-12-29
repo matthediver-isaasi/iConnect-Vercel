@@ -58,9 +58,9 @@ export function createCustomObjectRouteHandler(level, dependencies = {}) {
   return async function handler(req, res) {
     try {
       const context = await getContext(req);
-      if (context?.tenantMismatch) throw new CustomObjectHttpError(409, 'Tenant context mismatch');
+      if (context?.tenantMismatch) throw new CustomObjectHttpError(409, 'Workspace context mismatch');
       if (!context?.isAuthenticated) throw new CustomObjectHttpError(401, 'Authentication required');
-      if (!context?.tenantId) throw new CustomObjectHttpError(400, 'Tenant context not found');
+      if (!context?.tenantId) throw new CustomObjectHttpError(400, 'Workspace context not found');
       const objectId = req.query.objectId;
       const resource = req.query.resource;
       const resourceId = req.query.resourceId;

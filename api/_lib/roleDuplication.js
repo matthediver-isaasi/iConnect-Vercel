@@ -94,7 +94,7 @@ export async function checkRoleDuplicationAccess(tenantCtx, deps = {}) {
     return { ok: false, status: 401, error: 'Authentication required' };
   }
   if (!tenantCtx.tenantId) {
-    return { ok: false, status: 400, error: 'Tenant context not available' };
+    return { ok: false, status: 400, error: 'Workspace context not available' };
   }
   if (!checkAdmin || !(await checkAdmin(tenantCtx))) {
     return { ok: false, status: 403, error: 'Role Management access required' };

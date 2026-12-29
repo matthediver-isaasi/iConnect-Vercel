@@ -469,13 +469,13 @@ test('supported events with missing ownership return 422 before storage', async 
     }), {}, 'Stripe membership invoice has no subscription identity.'],
     ['authoritative subscription without tenant', invoiceEvent(), {
       retrieve: true, subscription: { metadata: { kind: 'monthly_card' } },
-    }, 'Stripe event has no tenant identity.'],
+    }, 'Stripe event has no workspace identity.'],
     ['membership checkout without tenant', eventFor('checkout.session.completed', {
       object: 'checkout.session', mode: 'subscription', metadata: { kind: 'monthly_card' },
-    }), {}, 'Stripe event has no tenant identity.'],
+    }), {}, 'Stripe event has no workspace identity.'],
     ['deleted membership subscription without tenant', eventFor('customer.subscription.deleted', {
       object: 'subscription', metadata: { kind: 'monthly_card' },
-    }), {}, 'Stripe event has no tenant identity.'],
+    }), {}, 'Stripe event has no workspace identity.'],
   ];
   for (const [name, event, options, error] of fixtures) {
     await t.test(name, async () => {

@@ -11,7 +11,7 @@ export async function authorizeCommunicationPreferencesAdmin(req, dependencies =
     return { status: 401, error: 'Not authenticated' };
   }
   if (!context.tenantId) {
-    return { status: 403, error: 'Invalid tenant context' };
+    return { status: 403, error: 'Invalid workspace context' };
   }
 
   const allowed = await checkAdmin(context)

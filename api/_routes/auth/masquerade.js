@@ -109,7 +109,7 @@ export default async function handler(req, res) {
 
     const memberTenantId = targetMember.tenant_id;
     if (memberTenantId && memberTenantId !== tenantId) {
-      return res.status(403).json({ error: 'Cannot masquerade as a member from a different tenant' });
+      return res.status(403).json({ error: 'Cannot masquerade as a member from a different workspace' });
     }
 
     if (!memberTenantId) {
@@ -120,7 +120,7 @@ export default async function handler(req, res) {
         .single();
 
       if (org?.tenant_id !== tenantId) {
-        return res.status(403).json({ error: 'Cannot masquerade as a member from a different tenant' });
+        return res.status(403).json({ error: 'Cannot masquerade as a member from a different workspace' });
       }
     }
 

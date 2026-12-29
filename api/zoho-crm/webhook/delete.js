@@ -86,7 +86,7 @@ export default async function handler(req, res) {
       .select('id')
       .eq('id', tenantId)
       .maybeSingle();
-    if (!tenant) return res.status(404).json({ error: 'Tenant not found' });
+    if (!tenant) return res.status(404).json({ error: 'Workspace not found' });
 
     const body = req.body || {};
 
@@ -200,7 +200,7 @@ export default async function handler(req, res) {
         tenant_id: tenantId, entity_type: 'unknown', zoho_module: module,
         zoho_record_id: ids[0],
         status: 'skipped', direction: 'inbound', source: 'webhook', action: 'delete_inbound',
-        error_message: 'Skipped: another inbound delete webhook is already in-flight for this tenant'
+        error_message: 'Skipped: another inbound delete webhook is already in-flight for this workspace'
       });
       return res.status(200).json({
         success: true,

@@ -12,7 +12,7 @@ export function createRedirectResolver({ database = supabase, resolveTenant = re
     catch { return res.status(400).json({ error: 'A valid local path is required' }); }
     try {
       const tenant = await resolveTenant(req);
-      if (!tenant) return res.status(503).json({ error: 'Tenant could not be resolved' });
+      if (!tenant) return res.status(503).json({ error: 'Workspace could not be resolved' });
       return res.json(await resolveUnknownPagePolicy(database, tenant, path));
     } catch (error) {
       console.error('[Redirect Resolve] Resolution failed:', error.message);

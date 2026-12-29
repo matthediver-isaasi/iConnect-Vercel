@@ -158,7 +158,7 @@ export default async function handler(req, res) {
   const tenantId = tenantCtx.tenantId || tenantCtx.effectiveTenantId;
   
   if (!tenantId) {
-    return res.status(403).json({ error: 'Cannot determine tenant context' });
+    return res.status(403).json({ error: 'Cannot determine workspace context' });
   }
 
   const isTenantAdmin = !!tenantCtx.tenantUserId;
@@ -323,7 +323,7 @@ export default async function handler(req, res) {
         
         if (fetchError) {
           console.error('[PendingPO] Error fetching tenant:', fetchError);
-          return res.status(500).json({ error: 'Failed to fetch tenant' });
+          return res.status(500).json({ error: 'Failed to fetch workspace' });
         }
         
         const currentSettings = tenant?.settings || {};
@@ -485,7 +485,7 @@ export default async function handler(req, res) {
       const tenantOrgIds = (tenantOrgs || []).map(o => o.id);
       
       if (tenantOrgIds.length === 0) {
-        return res.status(403).json({ error: 'No organizations found for tenant' });
+        return res.status(403).json({ error: 'No organizations found for workspace' });
       }
       
       // Invoice-level update_po: write the PO across every booking +
@@ -552,7 +552,7 @@ export default async function handler(req, res) {
       }
       
       if (!recordBelongsToTenant) {
-        return res.status(403).json({ error: 'Access denied. Record does not belong to this tenant.' });
+        return res.status(403).json({ error: 'Access denied. Record does not belong to this workspace.' });
       }
       
       if (action === 'update_po') {

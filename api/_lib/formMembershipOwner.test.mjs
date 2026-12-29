@@ -52,7 +52,7 @@ test('unaffiliated members stay individual and database failures cannot silently
   for (const table of ['member_membership_history', 'membership_billing_agreements']) {
     await assert.rejects(resolveFormMembershipOrganizationId(fixture({}, table), 'tenant', member), /could not be verified/);
   }
-  await assert.rejects(resolveFormMembershipOrganizationId(db, 'foreign', member), /tenant/);
+  await assert.rejects(resolveFormMembershipOrganizationId(db, 'foreign', member), /workspace/);
 });
 test('form quote, reservation and start paths share resolved ownership while confirmation keeps saved ownership', async () => {
   const source = await readFile(new URL('../_routes/forms/membership-payment.js', import.meta.url), 'utf8');

@@ -129,7 +129,7 @@ export async function runMembershipRenewals({
       while (clock() < started + limits.discoveryMs) {
         const rows = await checked(db.rpc('membership_renewal_cron_tenants_with_events')
           .order('tenant_id', { ascending: true }).range(offset, offset + PAGE_SIZE - 1),
-        'Tenant discovery failed', Math.min(limits.readMs, started + limits.discoveryMs - clock()));
+        'Workspace discovery failed', Math.min(limits.readMs, started + limits.discoveryMs - clock()));
         if (!rows?.length) {
           state.discoveryOffset = 0;
           await save();
@@ -363,7 +363,7 @@ export async function runMembershipRenewals({
       // another logging batch once the finalization reserve is exhausted.
       for (let offset = 0; offset < logRows.length; offset += PAGE_SIZE) {
         if (clock() >= started + limits.finalizationMs) {
-          errorDetail('completion-log', new Error(`Completion log budget exhausted; ${logRows.length - offset} tenant logs were not written`));
+          errorDetail('completion-log', new Error(`Completion log budget exhausted; ${logRows.length - offset} workspace logs were not written`));
           break;
         }
         try {

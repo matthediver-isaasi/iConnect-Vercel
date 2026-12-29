@@ -10,7 +10,7 @@ async function handler(req, res) {
     const { tenantId, tenantName, appTenantId } = req.body;
     
     if (!tenantId) {
-      return res.status(400).json({ error: "Tenant ID is required" });
+      return res.status(400).json({ error: "Xero organisation ID is required" });
     }
     
     // Find the pending token record for this app tenant

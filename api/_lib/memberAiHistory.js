@@ -96,7 +96,7 @@ export async function resolveMemberScope(req, res) {
     return null;
   }
   if (!ctx.tenantId) {
-    res.status(400).json({ error: 'Tenant context required' });
+    res.status(400).json({ error: 'Workspace context required' });
     return null;
   }
   if (!await requireTenantAiAssistant(ctx.tenantId, res)) return null;

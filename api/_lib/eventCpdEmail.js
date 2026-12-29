@@ -53,7 +53,7 @@ export async function prepareCpdEmail(db, tenantId, selection, values, surveyLis
   const email = template.from_email?.trim();
   const replyTo = template.reply_to?.trim();
   if (email && (!validAddress(email) || email.split('@')[1].toLowerCase() !== domain?.toLowerCase())) {
-    return { reason: 'The CPD email sender must use the tenant verified sending domain (or its platform default). Ask an administrator to correct the template sender.' };
+    return { reason: 'The CPD email sender must use the workspace verified sending domain (or its platform default). Ask an administrator to correct the template sender.' };
   }
   if (replyTo && !validAddress(replyTo)) return { reason: 'The CPD email template Reply-To address is invalid. Ask an administrator to correct it.' };
   const name = template.from_name?.trim();

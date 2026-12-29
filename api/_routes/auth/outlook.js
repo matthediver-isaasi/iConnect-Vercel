@@ -75,7 +75,7 @@ export default async function handler(req, res) {
         isLegacyAdmin = tenantUser?.role === 'owner' || tenantUser?.role === 'admin';
       }
       if (!isAdmin && !isLegacyAdmin) {
-        return res.status(403).json({ error: 'Only tenant administrators can configure a Teams organiser connection' });
+        return res.status(403).json({ error: 'Only workspace administrators can configure a Teams organiser connection' });
       }
     }
 

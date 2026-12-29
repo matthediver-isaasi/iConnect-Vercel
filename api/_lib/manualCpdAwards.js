@@ -28,7 +28,7 @@ export function validateManualAward(body) {
 export async function prepareManualCertificate(db, tenantId, member, input) {
   const template = await one(db, 'cpd_certificate_template', tenantId, input.template_id);
   if (!template || template.status !== 'active' || template.source_bucket !== 'private-uploads'
-    || !template.source_path?.startsWith(`${tenantId}/`)) throw problem('An active tenant certificate is required.');
+    || !template.source_path?.startsWith(`${tenantId}/`)) throw problem('An active workspace certificate is required.');
   const result = await db.from('cpd_certificate_placeholder').select('*').eq('tenant_id', tenantId)
     .eq('template_id', template.id).order('page_number').order('display_order').order('id');
   if (result.error) throw result.error;

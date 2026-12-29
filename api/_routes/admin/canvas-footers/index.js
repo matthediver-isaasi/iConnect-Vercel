@@ -146,7 +146,7 @@ export default async function handler(req, res) {
       }
       if (error) {
         if (error.code === '23514' || error.code === '22P02') {
-          return res.status(400).json({ error: 'Select an active microsite owned by this tenant' });
+          return res.status(400).json({ error: 'Select an active microsite owned by this workspace' });
         }
         return res.status(500).json({ error: 'Failed to create Canvas footer' });
       }

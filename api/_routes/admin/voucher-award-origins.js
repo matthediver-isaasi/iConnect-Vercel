@@ -23,9 +23,9 @@ export function createVoucherAwardOriginsHandler({
     let stage = 'authorization';
     try {
       const ctx = await tenantContext(req);
-      if (ctx?.tenantMismatch) return res.status(409).json({ code: 'TENANT_CONTEXT_CHANGED', error: 'Tenant context changed' });
+      if (ctx?.tenantMismatch) return res.status(409).json({ code: 'TENANT_CONTEXT_CHANGED', error: 'Workspace context changed' });
       if (!ctx?.isAuthenticated || !ctx.tenantId || !await adminAccess(ctx)) {
-        return res.status(403).json({ error: 'Tenant administrator access required' });
+        return res.status(403).json({ error: 'Workspace administrator access required' });
       }
       const requested = req.body?.voucher_ids;
       if (!Array.isArray(requested) || !requested.length || requested.length > 100 || requested.some(id => !uuid(id))) {

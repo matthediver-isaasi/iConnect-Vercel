@@ -279,7 +279,7 @@ async function persistAgreementProviderIdentity({
     .eq('tenant_id', agreement.tenant_id)
     .select('*');
   if (error) throw new Error(`attach billing request provider identity failed: ${error.message}`);
-  if (!data?.[0]) throw new Error('attach billing request provider identity matched no tenant-owned agreement');
+  if (!data?.[0]) throw new Error('attach billing request provider identity matched no workspace-owned agreement');
   return data[0];
 }
 

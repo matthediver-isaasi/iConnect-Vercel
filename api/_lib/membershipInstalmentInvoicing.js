@@ -318,7 +318,7 @@ export function assertStripeInvoicePaymentEvidence({
     throw new Error(`Stripe invoice ${stripeInvoiceId} provider mode does not match the membership agreement`);
   }
   if (agreement?.tenant_id && plan?.tenant_id && agreement.tenant_id !== plan.tenant_id) {
-    throw new Error(`Stripe payment evidence plan tenant does not match the membership agreement`);
+    throw new Error(`Stripe payment evidence plan workspace does not match the membership agreement`);
   }
   if (invoice.status !== 'paid' && invoice.paid !== true) {
     throw new Error(`Stripe invoice ${stripeInvoiceId} is not confirmed paid`);
@@ -333,7 +333,7 @@ export function assertStripeInvoicePaymentEvidence({
     }
   }
   if (invoice.metadata?.tenant_id && invoice.metadata.tenant_id !== agreement?.tenant_id) {
-    throw new Error(`Stripe invoice ${stripeInvoiceId} tenant metadata does not match the membership agreement`);
+    throw new Error(`Stripe invoice ${stripeInvoiceId} workspace metadata does not match the membership agreement`);
   }
 
   const assertRelationship = (label, actual, expected) => {
@@ -379,7 +379,7 @@ export async function resolveStripeInvoicePaymentIntent({
 } = {}) {
   if (!stripeInvoiceId) throw new Error('Stripe invoice id is required to resolve payment evidence');
   if (!stripe?.invoices?.retrieve || !stripe?.paymentIntents?.retrieve) {
-    throw new Error(`tenant-scoped Stripe invoice and PaymentIntent retrieval are required for invoice ${stripeInvoiceId}`);
+    throw new Error(`workspace-scoped Stripe invoice and PaymentIntent retrieval are required for invoice ${stripeInvoiceId}`);
   }
   const candidates = new Set();
   const addInvoiceEvidence = (invoice) => {
@@ -445,7 +445,7 @@ export async function resolveStripeInvoicePaymentIntent({
     throw new Error(`Stripe PaymentIntent ${ids[0]} customer does not match invoice ${stripeInvoiceId}`);
   }
   if (paymentIntent.metadata?.tenant_id && paymentIntent.metadata.tenant_id !== agreement?.tenant_id) {
-    throw new Error(`Stripe PaymentIntent ${ids[0]} tenant metadata does not match the membership agreement`);
+    throw new Error(`Stripe PaymentIntent ${ids[0]} workspace metadata does not match the membership agreement`);
   }
   return ids[0];
 }

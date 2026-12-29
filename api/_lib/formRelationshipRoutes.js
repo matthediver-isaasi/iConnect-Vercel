@@ -38,7 +38,7 @@ export function createFormRelationshipDiscoveryHandler(dependencies = {}) {
     if (req.method !== 'GET') return res.status(405).json({ error: 'Method not allowed' });
     try {
       const context = await contextResolver(req);
-      if (context?.tenantMismatch) throw new FormRelationshipError(409, 'Tenant context mismatch');
+      if (context?.tenantMismatch) throw new FormRelationshipError(409, 'Workspace context mismatch');
       if (!context?.isAuthenticated || !context?.tenantId) {
         throw new FormRelationshipError(401, 'Authentication required');
       }
@@ -69,7 +69,7 @@ export function createPublicFormRelationshipOptionsHandler(dependencies = {}) {
     if (req.method !== 'GET' && req.method !== 'POST') return res.status(405).json({ error: 'Method not allowed' });
     try {
       const tenant = await tenantResolver(req);
-      if (!tenant?.id) throw new FormRelationshipError(404, 'Tenant not found');
+      if (!tenant?.id) throw new FormRelationshipError(404, 'Workspace not found');
       const service = serviceFactory({ db, tenantId: tenant.id });
       const form = await service.loadForm({ slug: req.query.slug, activeOnly: true });
       if (!isFormScheduleAvailable(form)) throw new FormRelationshipError(404, 'Form not found');

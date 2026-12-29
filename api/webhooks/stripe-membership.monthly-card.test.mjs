@@ -494,7 +494,7 @@ test('foreign tenant, other product, nonexistent alias and no-tenant events cann
           const result = await h.deliver(h.event('evt_4913_rejected', type, object));
           if (variant === 'no-tenant') {
             assert.equal(result.statusCode, 422);
-            assert.deepEqual(result.body, { error: 'Stripe event has no tenant identity.' });
+            assert.deepEqual(result.body, { error: 'Stripe event has no workspace identity.' });
           } else {
             assert.equal(result.statusCode, 200);
             assert.deepEqual(result.body, { received: true, status: 'skipped' });

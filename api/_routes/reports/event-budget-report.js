@@ -42,7 +42,7 @@ export async function checkBudgetReportAccess(req, res) {
     return null;
   }
   if (!tenantCtx.tenantId) {
-    res.status(403).json({ error: 'No tenant context' });
+    res.status(403).json({ error: 'No workspace context' });
     return null;
   }
   return tenantCtx;

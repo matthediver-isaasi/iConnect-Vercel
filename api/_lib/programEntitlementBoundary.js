@@ -8,7 +8,7 @@ export async function handleProgramEntitlementEntity({ entity, id, req, res, con
   if (entity !== 'programtickettransaction') return false;
   const send = (status, body) => { res.status(status).json(body); return true; };
   if (!context.isAuthenticated || !context.tenantId || context.tenantMismatch) {
-    return send(403, { error: 'Authenticated tenant context required' });
+    return send(403, { error: 'Authenticated workspace context required' });
   }
   const admin = await hasAdminAccess(context);
   if (admin && req.method === 'GET') return false;

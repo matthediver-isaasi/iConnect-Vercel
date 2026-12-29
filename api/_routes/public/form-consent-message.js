@@ -21,7 +21,7 @@ export default async function handler(req, res, deps = {}) {
       const context = await (deps.getTenantContext || getTenantContext)(req);
       if (context?.tenantMismatch) {
         return res.status(409).json({
-          error: 'Tenant context has changed. Please refresh this page.',
+          error: 'Workspace context has changed. Please refresh this page.',
           code: 'TENANT_CONTEXT_CHANGED',
         });
       }
@@ -29,7 +29,7 @@ export default async function handler(req, res, deps = {}) {
         return res.status(403).json({ error: 'Administrator access required' });
       }
       const tenantId = context.effectiveTenantId || context.tenantId;
-      if (!tenantId) return res.status(403).json({ error: 'Tenant context required' });
+      if (!tenantId) return res.status(403).json({ error: 'Workspace context required' });
       return res.json(await saveFormPrivacyUrl(db, tenantId, req.body?.privacy_settings_url));
     }
     // Resolve tenant from request (subdomain, header, etc.)

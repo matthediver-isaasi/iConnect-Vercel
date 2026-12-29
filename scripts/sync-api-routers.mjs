@@ -36,7 +36,7 @@ export const CONSOLIDATED_DOMAINS = [
   { name: 'dashboard', queryParam: '__dashboardPath', notFoundMessage: 'Dashboard endpoint not found', hasRootIndex: false },
   { name: 'members', queryParam: '__membersPath', notFoundMessage: 'Members endpoint not found', hasRootIndex: false },
   { name: 'judging', queryParam: '__judgingPath', notFoundMessage: 'Judging endpoint not found', hasRootIndex: true },
-  { name: 'tenant', queryParam: '__tenantPath', notFoundMessage: 'Tenant endpoint not found', hasRootIndex: false },
+  { name: 'tenant', queryParam: '__tenantPath', notFoundMessage: 'Workspace endpoint not found', hasRootIndex: false },
   { name: 'audience-lists', queryParam: '__audienceListsPath', notFoundMessage: 'Audience lists endpoint not found', hasRootIndex: false },
   { name: 'quickbooks', queryParam: '__quickbooksPath', notFoundMessage: 'QuickBooks endpoint not found', hasRootIndex: false },
   { name: 'resources', queryParam: '__resourcesPath', notFoundMessage: 'Resources endpoint not found', hasRootIndex: false },

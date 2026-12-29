@@ -9,7 +9,7 @@ export default async function handler(req, res, deps = {}) {
     const context = await (deps.getTenantContext || getTenantContext)(req);
     if (!context?.isAuthenticated) return res.status(401).json({ error: 'Authentication required.' });
     const tenantId = context.tenantId;
-    if (!tenantId || context.tenantMismatch) return res.status(403).json({ error: 'Invalid tenant context. Reload and try again.' });
+    if (!tenantId || context.tenantMismatch) return res.status(403).json({ error: 'Invalid workspace context. Reload and try again.' });
     const canManage = await (deps.hasAdminAccess || hasAdminAccess)(context);
     if (req.method === 'PUT' && !canManage) return res.status(403).json({ error: 'Administrator access required.' });
     const db = deps.db || supabase;

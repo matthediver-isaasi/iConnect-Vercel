@@ -65,7 +65,7 @@ export async function loadOwnedFormStage(supabase, {
   );
   if (formResult.error) return { ok: false, status: 500, error: 'Failed to verify form ownership', cause: formResult.error };
   const form = formResult.data?.[0] || null;
-  if (!form) return { ok: false, status: 404, error: 'Form not found in this tenant' };
+  if (!form) return { ok: false, status: 404, error: 'Form not found in this workspace' };
 
   const configResult = await queryRows(
     supabase.from('form_due_diligence_config')
@@ -118,7 +118,7 @@ export async function loadOwnedActionScope(supabase, {
   const matches = (configsResult.data || [])
     .filter((config) => stageInConfig(config, action?.due_diligence_stage_id));
   if (matches.length === 0) {
-    return { ok: false, status: 404, error: 'Stage does not belong to this tenant' };
+    return { ok: false, status: 404, error: 'Stage does not belong to this workspace' };
   }
   if (matches.length > 1) {
     return { ok: false, status: 409, error: 'Stage ownership is ambiguous; specify the form' };

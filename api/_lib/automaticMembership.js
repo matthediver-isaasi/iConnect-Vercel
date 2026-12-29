@@ -148,7 +148,7 @@ export function authorizeAutomaticMembershipPolicyWrite({ body, isAdmin }) {
   return {
     ok: false,
     status: 403,
-    error: 'Only tenant administrators can configure automatic group membership.',
+    error: 'Only workspace administrators can configure automatic group membership.',
   };
 }
 
@@ -252,7 +252,7 @@ export function validateCondition(cond, allowedCustomFieldIdsByScope = {}, field
       }
       const allowedSet = resolvedAllowedEvents?.[ref.event_type];
       if (!(allowedSet instanceof Set) || !allowedSet.has(ref.event_id)) {
-        return `selected ${ref.event_type} event "${ref.event_id}" does not exist or does not belong to this tenant`;
+        return `selected ${ref.event_type} event "${ref.event_id}" does not exist or does not belong to this workspace`;
       }
     }
     return null;
@@ -279,7 +279,7 @@ export function validateCondition(cond, allowedCustomFieldIdsByScope = {}, field
       scopeSet = allowedCustomFieldIdsByScope[cond.entity_scope];
     }
     if (!scopeSet || !scopeSet.has(cond.field_key)) {
-      return `custom field_key "${cond.field_key}" is not an active tenant-owned preference field for scope "${cond.entity_scope}"`;
+      return `custom field_key "${cond.field_key}" is not an active workspace-owned preference field for scope "${cond.entity_scope}"`;
     }
   }
 

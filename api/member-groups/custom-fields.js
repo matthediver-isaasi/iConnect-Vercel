@@ -11,8 +11,8 @@ async function handler(req, res, deps = {}) {
   try {
     const ctx = await (deps.getTenantContext || getTenantContext)(req);
     if (!ctx.isAuthenticated || !ctx.tenantId) return res.status(401).json({ error: 'Authentication required' });
-    if (ctx.tenantMismatch) return res.status(409).json({ error: 'Tenant changed. Reload this page.' });
-    if (!(await (deps.hasAdminAccess || hasAdminAccess)(ctx))) return res.status(403).json({ error: 'Tenant administrator access required' });
+    if (ctx.tenantMismatch) return res.status(409).json({ error: 'Workspace changed. Reload this page.' });
+    if (!(await (deps.hasAdminAccess || hasAdminAccess)(ctx))) return res.status(403).json({ error: 'Workspace administrator access required' });
     if (!['GET', 'PUT'].includes(req.method)) return res.status(405).json({ error: 'Method not allowed' });
     if (!(await groupCustomFieldsAvailable(db, ctx.tenantId))) {
       if (req.method === 'GET') return res.json({ fields: [], revision: 0, available: false });

@@ -74,7 +74,7 @@ export default async function handler(req, res) {
     const { tenantId } = req.body;
 
     if (!tenantId) {
-      return res.status(400).json({ success: false, error: 'Tenant ID is required' });
+      return res.status(400).json({ success: false, error: 'Workspace ID is required' });
     }
 
     // Primary approach: Look up tenant_user directly by identity_id
@@ -132,7 +132,7 @@ export default async function handler(req, res) {
     }
 
     if (!membership) {
-      return res.status(403).json({ success: false, error: 'You do not have access to this tenant.' });
+      return res.status(403).json({ success: false, error: 'You do not have access to this workspace.' });
     }
 
     await supabase
@@ -208,7 +208,7 @@ export default async function handler(req, res) {
       }
 
       if (!member) {
-        return res.status(404).json({ success: false, error: 'Member record not found for this tenant.' });
+        return res.status(404).json({ success: false, error: 'Member record not found for this workspace.' });
       }
 
       const portalGateResult = await evaluateMemberPortalLoginGate({
@@ -269,6 +269,6 @@ export default async function handler(req, res) {
     res.json(responseData);
   } catch (error) {
     console.error('[Tenant Switch] Error:', error);
-    res.status(500).json({ success: false, error: 'Failed to switch tenant' });
+    res.status(500).json({ success: false, error: 'Failed to switch workspace' });
   }
 }

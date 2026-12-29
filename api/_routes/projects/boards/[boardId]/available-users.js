@@ -51,7 +51,7 @@ return async function handler(req, res) {
       return res.status(403).json({ error: 'Only owners/admins can view available users' });
     }
 
-    if (!session.tenantId) return res.status(403).json({ error: 'Tenant required' });
+    if (!session.tenantId) return res.status(403).json({ error: 'Workspace required' });
     if ((search !== undefined && typeof search !== 'string') ||
         (roleId !== undefined && (typeof roleId !== 'string' ||
           !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(roleId)))) {

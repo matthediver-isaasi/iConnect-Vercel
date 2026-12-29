@@ -30,7 +30,7 @@ export function createMemberAmendmentSettlementService({
   const rpc = async (name, args) => amendmentResult(await db.rpc(name, args));
   async function amendment(tenantId, id) {
     const row = await one('member_membership_amendment', tenantId, 'id', id);
-    if (!row) throw new AmendmentError('Amendment not found in this tenant.', 404, 'amendment_not_found');
+    if (!row) throw new AmendmentError('Amendment not found in this workspace.', 404, 'amendment_not_found');
     return row;
   }
   async function lifecycle(tenantId, id) {

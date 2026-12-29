@@ -68,7 +68,7 @@ async function loadMember(memberId, resolvedTenantId, res, req) {
     return null;
   }
   if (resolvedTenantId && member.tenant_id !== resolvedTenantId) {
-    res.status(403).json({ error: 'Member does not belong to this tenant' });
+    res.status(403).json({ error: 'Member does not belong to this workspace' });
     return null;
   }
   if (member.organization_id && !hasFormPersonalPaymentOwner(req, member)) {

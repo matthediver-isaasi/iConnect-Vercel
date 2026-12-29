@@ -9,7 +9,7 @@ export default async function handler(req, res) {
   if (req.method !== 'GET') return res.status(405).json({ error: 'Method not allowed' });
   try {
     const context = await getTenantContext(req);
-    if (context?.tenantMismatch) return res.status(409).json({ error: 'Tenant context changed. Refresh and try again.' });
+    if (context?.tenantMismatch) return res.status(409).json({ error: 'Workspace context changed. Refresh and try again.' });
     if (!context?.isAuthenticated || !context.tenantId) return res.status(401).json({ error: 'Authentication required' });
     const { event_id: eventId, event_type: type = 'simple', group_id: groupId } = req.query;
     if (!['simple', 'complex'].includes(type) || (eventId && !UUID.test(eventId)) || (groupId && !UUID.test(groupId))) return res.status(400).json({ error: 'Invalid event context' });

@@ -39,13 +39,13 @@ export default async function handler(req, res) {
         .single();
 
       if (error || !tenant) {
-        return res.status(404).json({ error: 'Tenant not found' });
+        return res.status(404).json({ error: 'Workspace not found' });
       }
 
       res.json({ success: true, tenant });
     } catch (error) {
       console.error('[Admin] Get tenant error:', error);
-      res.status(500).json({ error: 'Failed to get tenant' });
+      res.status(500).json({ error: 'Failed to get workspace' });
     }
   } else if (req.method === 'PATCH') {
     try {
@@ -85,7 +85,7 @@ export default async function handler(req, res) {
         let assistantUpdates;
         if (['show_member_cpd_points', 'member_cpd_tab_label'].some(key => Object.hasOwn(updates.settings, key))) {
           if (!['owner', 'admin', 'super_admin'].includes(tenantUser.role)) {
-            return res.status(403).json({ error: 'Tenant administrator access required' });
+            return res.status(403).json({ error: 'Workspace administrator access required' });
           }
           try {
             Object.assign(updates.settings, validateMemberCpdPresentation(updates.settings));
@@ -95,7 +95,7 @@ export default async function handler(req, res) {
         }
         if (Object.prototype.hasOwnProperty.call(updates.settings, 'show_member_balances_tab')) {
           if (!['owner', 'admin', 'super_admin'].includes(tenantUser.role)) {
-            return res.status(403).json({ error: 'Tenant administrator access required' });
+            return res.status(403).json({ error: 'Workspace administrator access required' });
           }
           if (typeof updates.settings.show_member_balances_tab !== 'boolean') {
             return res.status(400).json({ error: 'show_member_balances_tab must be a boolean' });
@@ -122,7 +122,7 @@ export default async function handler(req, res) {
           .single();
         if (readError || !currentTenant || !currentTenant.settings ||
             typeof currentTenant.settings !== 'object' || Array.isArray(currentTenant.settings)) {
-          return res.status(503).json({ error: 'Tenant settings are unavailable' });
+          return res.status(503).json({ error: 'Workspace settings are unavailable' });
         }
         
         const currentSettings = currentTenant.settings;
@@ -175,7 +175,7 @@ export default async function handler(req, res) {
 
       if (error) {
         console.error('[Admin] Update tenant error:', error);
-        return res.status(500).json({ error: 'Failed to update tenant' });
+        return res.status(500).json({ error: 'Failed to update workspace' });
       }
 
       // Clear tenant cache so updated settings take effect immediately
@@ -193,7 +193,7 @@ export default async function handler(req, res) {
       res.json({ success: true, tenant });
     } catch (error) {
       console.error('[Admin] Update tenant error:', error);
-      res.status(500).json({ error: 'Failed to update tenant' });
+      res.status(500).json({ error: 'Failed to update workspace' });
     }
   } else {
     res.status(405).json({ error: 'Method not allowed' });

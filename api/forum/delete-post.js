@@ -15,7 +15,7 @@ async function handler(req, res) {
   try {
     const tenantCtx = await getTenantContext(req);
     if (!tenantCtx?.tenantId) {
-      return res.status(401).json({ error: 'Unauthorized - tenant context required' });
+      return res.status(401).json({ error: 'Unauthorized - workspace context required' });
     }
 
     const { postId } = req.body;

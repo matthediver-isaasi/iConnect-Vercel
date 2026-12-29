@@ -44,7 +44,7 @@ export default async function handler(req, res) {
       return handlePut(req, res, tenantId, tenantContext);
     } else if (req.method === 'POST') {
       if (!await hasAdminAccess(tenantContext)) {
-        return res.status(403).json({ error: 'Tenant admin access required' });
+        return res.status(403).json({ error: 'Workspace admin access required' });
       }
       if (req.body?.advance === true) {
         return handleAdvanceInvoice(req, res, tenantId, tenantContext);

@@ -128,7 +128,7 @@ export async function finalizeFormMonthlyDirectDebit({ db, agreement, billingReq
   let submission = loaded.data;
   if (submission.tenant_id !== agreement.tenant_id
     || submission.payment_provider !== 'gocardless_monthly_dd') {
-    return { handled: false, conflict: true, retryable: false, code: 'TENANT_OR_PROVIDER_MISMATCH', detail: 'submission tenant or provider differs from agreement' };
+    return { handled: false, conflict: true, retryable: false, code: 'TENANT_OR_PROVIDER_MISMATCH', detail: 'submission workspace or provider differs from agreement' };
   }
   if (!['pending', 'setup_complete'].includes(submission.payment_status)) return { handled: false, detail: 'submission is not pending or setup_complete' };
   const formResult = await db.from('form').select(FORM_COLUMNS).eq('id', submission.form_id)

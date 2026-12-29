@@ -66,10 +66,10 @@ export async function checkSharedCheckoutAuthority(authority) {
   const { ctx, req, hasAdminAccess, hasFeatureAccess } = authority || {};
   const prefix = 'This event has registrations bought through a shared checkout, which are refunded through that checkout.';
   if (!ctx?.isAuthenticated || !ctx.tenantId || typeof hasAdminAccess !== 'function') {
-    return { httpStatus: 403, error: `${prefix} Deleting it requires a signed-in tenant administrator.` };
+    return { httpStatus: 403, error: `${prefix} Deleting it requires a signed-in workspace administrator.` };
   }
   if (!await hasAdminAccess(ctx)) {
-    return { httpStatus: 403, error: `${prefix} Only a tenant administrator can delete it — Group Admins cannot. Ask a tenant administrator to delete this event.` };
+    return { httpStatus: 403, error: `${prefix} Only a workspace administrator can delete it — Group Admins cannot. Ask a workspace administrator to delete this event.` };
   }
   if (!ctx.tenantUserId) {
     const allowed = ctx.memberId && typeof hasFeatureAccess === 'function'

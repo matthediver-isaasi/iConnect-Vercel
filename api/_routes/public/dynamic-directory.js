@@ -123,11 +123,11 @@ export async function dynamicDirectoryHandler(req, res, dependencies = {}) {
   } catch (err) {
     if (mode === 'carousel') {
       console.error('[PublicDynamicDirectory] Carousel tenant resolution error:', err);
-      return res.status(500).json({ error: 'Failed to resolve tenant context' });
+      return res.status(500).json({ error: 'Failed to resolve workspace context' });
     }
     throw err;
   }
-  if (!tenant) return res.status(400).json({ error: 'Invalid tenant context' });
+  if (!tenant) return res.status(400).json({ error: 'Invalid workspace context' });
   const tenantId = tenant.id;
 
   // Carousel has a deliberately narrow contract and never falls through to
@@ -449,7 +449,7 @@ async function renderOrganizationCarousel({
   if (!effectiveSeed) return res.status(400).json({ error: 'seed is too long' });
 
   const context = await resolveTenantContext(req);
-  if (context?.tenantMismatch) return res.status(409).json({ error: 'Tenant context mismatch' });
+  if (context?.tenantMismatch) return res.status(409).json({ error: 'Workspace context mismatch' });
   if (!context?.isAuthenticated && !context?.tenantUserId) {
     return res.status(401).json({ error: 'Authentication required' });
   }
@@ -521,7 +521,7 @@ async function renderOrganizationCarousel({
   // stale snapshot.
   const refreshedContext = await resolveTenantContext(req);
   if (refreshedContext?.tenantMismatch) {
-    return res.status(409).json({ error: 'Tenant context mismatch' });
+    return res.status(409).json({ error: 'Workspace context mismatch' });
   }
   const refreshedDirectory = await fetchCarouselDirectory({
     supabase, tenantId, slug,
@@ -679,7 +679,7 @@ function carouselAuthorityFingerprint({
 
 function carouselAccessResponse(res, access) {
   if (access.reason === 'tenant-mismatch') {
-    return res.status(409).json({ error: 'Tenant context mismatch' });
+    return res.status(409).json({ error: 'Workspace context mismatch' });
   }
   if (access.reason === 'authentication-required') {
     return res.status(401).json({ error: 'Authentication required' });

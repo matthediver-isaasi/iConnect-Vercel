@@ -673,7 +673,7 @@ export function validateCustomObjectFieldDefinition(field, expected = {}) {
   }
   if (!metadata.customObjectId) errors.push('Custom Object fields must belong to an object');
   if (expected.tenantId && field?.tenant_id !== expected.tenantId) {
-    errors.push('Field belongs to a different tenant');
+    errors.push('Field belongs to a different workspace');
   }
   if (expected.customObjectId && metadata.customObjectId !== expected.customObjectId) {
     errors.push('Field belongs to a different Custom Object');
@@ -748,13 +748,13 @@ export function assertImmutableInternalKey(previous, next, label = 'Internal key
 
 export function assertTenantOwnership(tenantId, ...resources) {
   if (!tenantId) {
-    throw new CustomObjectDomainError('TENANT_REQUIRED', 'Tenant context is required');
+    throw new CustomObjectDomainError('TENANT_REQUIRED', 'Workspace context is required');
   }
   for (const resource of resources.flat().filter(Boolean)) {
     if (resource.tenant_id !== tenantId) {
       throw new CustomObjectDomainError(
         'CROSS_TENANT_REFERENCE',
-        'Referenced data belongs to a different tenant',
+        'Referenced data belongs to a different workspace',
       );
     }
   }
@@ -1149,7 +1149,7 @@ export function buildCustomObjectAuditEvent({
   if (!tenantId || !action || !entityType || !entityId) {
     throw new CustomObjectDomainError(
       'INVALID_AUDIT_EVENT',
-      'Audit events require tenant, action, entity type, and entity id',
+      'Audit events require workspace, action, entity type, and entity id',
     );
   }
   if (!CUSTOM_OBJECT_AUDIT_ENTITY_TYPES.includes(entityType)) {

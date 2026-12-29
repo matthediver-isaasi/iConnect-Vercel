@@ -141,7 +141,7 @@ async function verifyPermission(req, db = supabase, session = getSessionMember) 
   const isAdmin = !isResourceExcluded(excludedFeatures, 'admin.role-management');
   const canEditMembers = isAdmin || !isResourceExcluded(excludedFeatures, 'admin_can_edit_members');
   if (!isAdmin || !canEditMembers) {
-    return { hasPermission: false, status: 403, error: 'Only tenant admins with member-edit rights can merge members' };
+    return { hasPermission: false, status: 403, error: 'Only workspace admins with member-edit rights can merge members' };
   }
   return { hasPermission: true, sessionMember };
 }
@@ -237,7 +237,7 @@ async function reassignRef({ table, column, memberAuthorsOnly, optionalTable, en
     // Move ownership only. Payload identities, outcomes, timestamps and
     // delivery keys are execution evidence, not mutable member references.
     // Never use the generic collision fallback: it deletes historical rows.
-    if (!tenantId) return { table, column, ok: false, error: 'Tenant is required for workflow history transfer' };
+    if (!tenantId) return { table, column, ok: false, error: 'Workspace is required for workflow history transfer' };
     const { error } = await db.from(table).update({ [column]: targetId })
       .eq('tenant_id', tenantId).eq('entity_type', entityType).eq(column, sourceId);
     return error ? { table, column, ok: false, error: error.message } : { table, column, ok: true };
@@ -361,7 +361,7 @@ export function createMemberMergeHandler({
       resolveMemberTenantId(target, supabase),
     ]);
     if (!callerTenantId || sourceTenantId !== callerTenantId || targetTenantId !== callerTenantId) {
-      return res.status(403).json({ error: 'Both members must belong to your tenant' });
+      return res.status(403).json({ error: 'Both members must belong to your workspace' });
     }
 
     const sameOrganisation = !!source.organization_id
@@ -578,7 +578,7 @@ export async function performMerge({
         }
         if (hasTenantConflict) {
           delete updates.email;
-          warnings.push('Email was not copied: another active member in this tenant already uses it.');
+          warnings.push('Email was not copied: another active member in this workspace already uses it.');
         }
       }
     }

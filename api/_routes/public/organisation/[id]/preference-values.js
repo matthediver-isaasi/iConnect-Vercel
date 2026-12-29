@@ -58,7 +58,7 @@ export default async function handler(req, res) {
     }
     
     if (!tenantId) {
-      return res.status(400).json({ error: 'Invalid tenant context' });
+      return res.status(400).json({ error: 'Invalid workspace context' });
     }
 
     // Verify organisation exists AND belongs to the current tenant

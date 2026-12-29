@@ -64,7 +64,7 @@ export async function continueTrainingFundOperation({ db, operation, getStripe, 
     invoiceNumber: result.invoiceNumber || result.number || null, onlineInvoiceUrl: result.url || null };
 
   const stripe = await getStripe(operation.tenant_id);
-  if (!stripe) throw new Error('Stripe is not configured for this tenant');
+  if (!stripe) throw new Error('Stripe is not configured for this workspace');
   const publishableKey = await getPublishableKey(operation.tenant_id);
   if (!publishableKey) throw new Error('Stripe publishable key is unavailable');
   const account = await stripe.accounts.retrieve();

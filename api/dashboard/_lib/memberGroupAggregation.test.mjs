@@ -353,7 +353,7 @@ test('tenant-scoped metadata rejects forged foreign custom fields before accessi
   const client = fakeClient({ preference_field: [{ id: 'foreign', tenant_id: 'other', entity_scope: 'member', is_active: true }] }, queries);
   await assert.rejects(runMemberGroupWidgetConfig(cfg('current_members', {
     filters: [{ fieldKind: 'custom', fieldId: 'foreign', operator: 'eq', value: 'x' }],
-  }), 'tenant', client), /unavailable for this tenant/);
+  }), 'tenant', client), /unavailable for this workspace/);
   assert.ok(queries.every(q => q.table === 'preference_field' && q.filters.some(([k, v]) => k === 'tenant_id' && v === 'tenant')));
 });
 

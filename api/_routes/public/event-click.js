@@ -85,10 +85,10 @@ export default async function handler(req, res) {
     context = await getTenantContext(req);
   } catch (error) {
     console.error('[Event click] Tenant resolution failed:', error);
-    return res.status(503).json({ error: 'Unable to resolve tenant' });
+    return res.status(503).json({ error: 'Unable to resolve workspace' });
   }
   if (context?.tenantMismatch) {
-    return res.status(409).json({ error: 'Session tenant changed — please reload.' });
+    return res.status(409).json({ error: 'Session workspace changed — please reload.' });
   }
 
   let tenantId = context?.tenantId || context?.tenantFromHost?.id;
@@ -97,10 +97,10 @@ export default async function handler(req, res) {
       tenantId = (await resolveTenantFromRequest(req))?.id || null;
     } catch (error) {
       console.error('[Event click] Public tenant resolution failed:', error);
-      return res.status(503).json({ error: 'Unable to resolve tenant' });
+      return res.status(503).json({ error: 'Unable to resolve workspace' });
     }
   }
-  if (!tenantId) return res.status(404).json({ error: 'Tenant not found' });
+  if (!tenantId) return res.status(404).json({ error: 'Workspace not found' });
 
   const limit = consumeEventClickRateLimit(`${tenantId}:${trustedEventClickClientKey(req)}`);
   if (!limit.allowed) {

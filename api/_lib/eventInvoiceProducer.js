@@ -284,7 +284,7 @@ export async function enqueueCheckoutEventInvoice({
     settlement: null, provider: null, invoice: null,
   };
   try {
-    if (!tenantId || event?.tenant_id !== tenantId) throw new Error('Checkout tenant binding is missing or inconsistent');
+    if (!tenantId || event?.tenant_id !== tenantId) throw new Error('Checkout workspace binding is missing or inconsistent');
     context = frozenContext || await loadEventInvoiceContext(db, tenantId);
     if (context.reviewReason) throw new Error(context.reviewReason);
     if (context.excluded) return { status: 'not_applicable' };

@@ -14,7 +14,7 @@ export async function guardSalesLinkedProject(req, res, boardId, feature = 'proj
   const context = await (dependencies.getTenantContext || getTenantContext)(req);
   const deny = (status, message) => { res.status(status).json({ error: message }); return false; };
   if (!context.isAuthenticated) return deny(401, 'Authentication required');
-  if (context.tenantMismatch || context.tenantId !== link.tenant_id) return deny(403, 'Board not available in this tenant');
+  if (context.tenantMismatch || context.tenantId !== link.tenant_id) return deny(403, 'Board not available in this workspace');
   if (!await projectFeature(context, 'projects.board-view', dependencies)
     || !await projectFeature(context, feature, dependencies)) return deny(403, 'Project permission required');
   const actor = await projectActor(db, context, dependencies);

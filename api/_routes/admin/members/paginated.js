@@ -48,7 +48,7 @@ export async function handlePaginatedMembers(req, res, {
 
   const tenantId = tenantCtx.tenantId;
   if (!tenantId) {
-    return res.status(403).json({ error: 'Invalid tenant context' });
+    return res.status(403).json({ error: 'Invalid workspace context' });
   }
 
   try {

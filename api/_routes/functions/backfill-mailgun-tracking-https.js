@@ -59,11 +59,11 @@ export default async function handler(req, res) {
   let tenantId = null;
   if (all) {
     if (!BACKFILL_API_KEY || req.headers['x-backfill-key'] !== BACKFILL_API_KEY) {
-      return res.status(403).json({ error: 'Forbidden - auditing all tenants requires a valid X-Backfill-Key header' });
+      return res.status(403).json({ error: 'Forbidden - auditing all workspaces requires a valid X-Backfill-Key header' });
     }
   } else {
     const context = await getTenantContext(req);
-    if (!context.tenantId) return res.status(401).json({ error: 'Unauthorized - tenant required' });
+    if (!context.tenantId) return res.status(401).json({ error: 'Unauthorized - workspace required' });
     const tenantUser = await getSessionTenantUser(req);
     const isAuthorized = tenantUser && ['owner', 'admin', 'super_admin'].includes(tenantUser.role);
     if (!isAuthorized) return res.status(403).json({ error: 'Forbidden - requires owner or admin role' });

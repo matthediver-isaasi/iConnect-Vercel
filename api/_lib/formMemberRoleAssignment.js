@@ -38,7 +38,7 @@ export const authorizeAnswerDrivenMemberRoleWrite = async ({
     return { ok: false, status: 401, error: 'Authentication required' };
   }
   if (!(tenantCtx.effectiveTenantId || tenantCtx.tenantId)) {
-    return { ok: false, status: 400, error: 'Tenant context required' };
+    return { ok: false, status: 400, error: 'Workspace context required' };
   }
   if (tenantCtx.tenantUserId || await hasAdminAccess(tenantCtx)) return { ok: true };
   if (tenantCtx.roleId
@@ -161,7 +161,7 @@ export const validateFormMemberRoleAssignments = async ({
 }) => {
   const members = Array.isArray(entityPipelines?.members) ? entityPipelines.members : [];
   if (members.length === 0) return { ok: true };
-  if (!tenantId) return fail('Tenant context is required to validate member roles.');
+  if (!tenantId) return fail('Workspace context is required to validate member roles.');
 
   const fieldsById = new Map((Array.isArray(fields) ? fields : [])
     .filter((field) => field?.id)

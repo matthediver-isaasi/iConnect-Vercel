@@ -16,7 +16,7 @@ export function createEventInvoiceDiagnoseHandler(deps = {}) {
         return res.status(401).json({ error: 'Authentication required' });
       }
       if (ctx.tenantMismatch) {
-        return res.status(409).json({ error: 'Tenant changed. Reload the page.' });
+        return res.status(409).json({ error: 'Workspace changed. Reload the page.' });
       }
       if (!(await (deps.checkAdmin || hasAdminAccess)(ctx))) {
         return res.status(403).json({ error: 'Admin access required' });

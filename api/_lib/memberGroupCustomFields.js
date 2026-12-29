@@ -8,7 +8,7 @@ export async function groupCustomFieldsAvailable(db, tenantId) {
 }
 
 export async function loadGroupDefinitions(db, tenantId) {
-  if (!tenantId) throw new Error('Tenant required');
+  if (!tenantId) throw new Error('Workspace required');
   const { data, error } = await db.from('system_settings').select('setting_value').eq('tenant_id', tenantId).eq('setting_key', GROUP_FIELDS_KEY).maybeSingle();
   if (error) throw new Error('Unable to load member group custom fields.');
   if (!data) return { fields: [], revision: 0 };
@@ -19,7 +19,7 @@ export async function loadGroupDefinitions(db, tenantId) {
 export async function validateGroupValueWrite(db, context, body, hasAdminAccess) {
   if (!Object.hasOwn(body || {}, 'custom_field_values')) return;
   if (!context.isAuthenticated || !context.tenantId || !(await hasAdminAccess(context))) {
-    throw Object.assign(new Error('Tenant administrator access is required to edit custom fields.'), { status: 403 });
+    throw Object.assign(new Error('Workspace administrator access is required to edit custom fields.'), { status: 403 });
   }
   if (!(await groupCustomFieldsAvailable(db, context.tenantId))) {
     if (body.custom_field_values && typeof body.custom_field_values === 'object' && !Array.isArray(body.custom_field_values) && !Object.keys(body.custom_field_values).length) {

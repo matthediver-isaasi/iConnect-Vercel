@@ -58,7 +58,7 @@ export async function handleCourseCheckout(req, res, dependencies = {}) {
 
   const context = await resolveContext(req);
   if (!context?.tenantId) {
-    return res.status(400).json({ error: 'Tenant context could not be resolved' });
+    return res.status(400).json({ error: 'Workspace context could not be resolved' });
   }
 
   try {

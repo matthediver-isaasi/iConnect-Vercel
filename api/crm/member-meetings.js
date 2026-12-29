@@ -13,7 +13,7 @@ export function createMemberMeetingsHandler(deps = {}) {
       if (!db) throw meetingError(503, 'Database not configured');
       const context = await (deps.getTenantContext || getTenantContext)(req);
       await (deps.requireAccess || requireCrmListAccess)(db, context, 'crm.members');
-      if (!req.headers?.['x-tenant-id'] || req.headers['x-tenant-id'] !== context.tenantId) throw meetingError(403, 'Tenant context does not match');
+      if (!req.headers?.['x-tenant-id'] || req.headers['x-tenant-id'] !== context.tenantId) throw meetingError(403, 'Workspace context does not match');
       const body = req.body || {}, query = req.query || {};
       const memberId = meetingId(req.method === 'GET' ? query.memberId : body.memberId);
       const member = await requireMeetingMember(db, context, memberId);

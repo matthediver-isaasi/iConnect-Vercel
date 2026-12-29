@@ -26,7 +26,7 @@ export default async function handler(req, res) {
 
     if (resourcesError) {
       console.error('Error fetching tenant resources:', resourcesError);
-      return res.status(500).json({ error: 'Failed to fetch tenant resources' });
+      return res.status(500).json({ error: 'Failed to fetch workspace resources' });
     }
 
     const resourceIds = (tenantResources || []).map(r => r.id);

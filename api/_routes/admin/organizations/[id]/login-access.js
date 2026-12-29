@@ -31,7 +31,7 @@ export default async function handler(req, res) {
   if (!(await hasAdminAccess(tenantCtx))) return res.status(403).json({ error: 'Administrator access required' });
   const tenantId = tenantCtx.effectiveTenantId || tenantCtx.tenantId;
   const organizationId = req.query?.id;
-  if (!tenantId || !organizationId) return res.status(400).json({ error: 'Organisation and tenant context are required' });
+  if (!tenantId || !organizationId) return res.status(400).json({ error: 'Organisation and workspace context are required' });
 
   const { data: organization, error: organizationError } = await supabase
     .from('organization')

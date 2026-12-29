@@ -41,7 +41,7 @@ export default async function handler(req, res) {
         submissionTenantId: submission.tenant_id,
         contextTenantId: tenantContext.tenantId
       });
-      return res.status(403).json({ error: 'Unauthorized - tenant mismatch' });
+      return res.status(403).json({ error: 'Unauthorized - workspace mismatch' });
     }
 
     // Generate PDF on-demand if it doesn't exist

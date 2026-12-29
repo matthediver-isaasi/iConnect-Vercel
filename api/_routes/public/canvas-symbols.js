@@ -44,8 +44,8 @@ export function createCanvasSymbolsHandler({
 
   let tenant;
   try { tenant = await resolveTenant(req); }
-  catch { return res.status(500).json({ error: 'Failed to resolve tenant' }); }
-  if (!tenant?.id) return res.status(404).json({ error: 'Tenant not found' });
+  catch { return res.status(500).json({ error: 'Failed to resolve workspace' }); }
+  if (!tenant?.id) return res.status(404).json({ error: 'Workspace not found' });
   const viewer = await resolveViewer(req, tenant.id);
 
   // Find every published canvas page for the tenant and collect the

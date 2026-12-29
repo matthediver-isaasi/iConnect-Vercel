@@ -75,7 +75,7 @@ export async function authorizeApplicantAdmission({
     const { data, error } = await db.from('organization').select('id')
       .eq('tenant_id', form.tenant_id).eq('id', organizationId).maybeSingle();
     if (error) throw error;
-    if (!data) throw new FormApplicantContinuationError('Organization is unavailable in this tenant.');
+    if (!data) throw new FormApplicantContinuationError('Organization is unavailable in this workspace.');
   }
   return { applicantGrant: null, organizationId };
 }
@@ -127,7 +127,7 @@ export async function issueApplicantContinuation({ db, form, organizationId, iss
   const { data: organization, error } = await db.from('organization').select('id')
     .eq('tenant_id', form.tenant_id).eq('id', organizationId).maybeSingle();
   if (error) throw error;
-  if (!organization) throw new FormApplicantContinuationError('Organization is unavailable in this tenant.');
+  if (!organization) throw new FormApplicantContinuationError('Organization is unavailable in this workspace.');
   const memberIds = await organizationMemberIds(db, form.tenant_id, organization.id);
   const token = randomBytes(32).toString('base64url');
   const expiresAt = new Date(Date.now() + 30 * 86400000).toISOString();

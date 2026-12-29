@@ -113,7 +113,7 @@ export async function resolveMemberAmendmentReadOverlay({ db, tenantId, history,
     return (await resolveMonthlyEntitlements({ db, tenantId, history: [history], asOf, renewal }))[0];
   }
   if (!supportsMemberAmendmentReadOverlay(history)) return history;
-  if (history.tenant_id !== tenantId) fail('Membership amendment read tenant mismatch');
+  if (history.tenant_id !== tenantId) fail('Membership amendment read workspace mismatch');
   const { data, error } = await db.from('member_membership_amendment_application').select('*')
     .eq('tenant_id', tenantId).eq('member_id', history.member_id)
     .eq('source_record_id', history.id).maybeSingle();
@@ -140,7 +140,7 @@ export async function resolveMemberAmendmentReadOverlays({ history, ...options }
 export async function resolveMemberAmendmentReadOverlaysBatched({ db, tenantId, history,
   asOf = new Date().toISOString().slice(0, 10) }) {
   const candidates = history.filter(supportsMemberAmendmentReadOverlay);
-  if (candidates.some(row => row.tenant_id !== tenantId)) fail('Membership amendment read tenant mismatch');
+  if (candidates.some(row => row.tenant_id !== tenantId)) fail('Membership amendment read workspace mismatch');
   const applications = new Map();
   for (let batch = 0; batch < candidates.length; batch += 100) {
     const ids = candidates.slice(batch, batch + 100).map(row => row.id);

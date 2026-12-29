@@ -67,7 +67,7 @@ export function createSpeakerAwardReconcileHandler({
       }
       const summary = await reconcile(db, {
         eventType, event, speakers, revokeRemoved,
-        actor: { type: 'admin', id: ctx.memberId || null, label: ctx.memberId ? 'Tenant administrator' : 'Tenant administrator' },
+        actor: { type: 'admin', id: ctx.memberId || null, label: ctx.memberId ? 'Workspace administrator' : 'Workspace administrator' },
       });
       // Independent authority: no certificate is issued before event start,
       // and this never sends badge/certificate email to external speakers.

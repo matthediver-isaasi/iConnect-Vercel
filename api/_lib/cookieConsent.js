@@ -33,7 +33,7 @@ export async function loadConsentConfig(tenant, db = supabase) {
 export async function resolveConsentRequest(req) {
   const host = consentHost(req);
   const tenant = await resolveTenantFromHost(host, { fresh: true });
-  if (!tenant) throw new Error('Unknown tenant host');
+  if (!tenant) throw new Error('Unknown workspace host');
   return { host, tenant, ...await loadConsentConfig(tenant) };
 }
 export function validateConsentRecord(body, { host, policyVersion, taxonomyHash, revision }, now = Date.now()) {

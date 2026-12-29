@@ -57,7 +57,7 @@ export default async function handler(req, res) {
   if (!requireGroupAccess(access.groups, row.member_group_id)) {
     return res.status(403).json({ error: 'You do not have access to this campaign.' });
   }
-  if (row.archived_at) return res.status(409).json({ error: 'This campaign is archived. Ask a tenant administrator to restore it before sending.', code: 'CAMPAIGN_ARCHIVED' });
+  if (row.archived_at) return res.status(409).json({ error: 'This campaign is archived. Ask a workspace administrator to restore it before sending.', code: 'CAMPAIGN_ARCHIVED' });
 
   const { tenantContext, memberId } = access;
   const callerEmail = tenantContext.member?.email || null;

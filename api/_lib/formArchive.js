@@ -3,7 +3,7 @@
 export async function updateFormArchive({ db, context, id, body, hasAdminAccess }) {
   if (!context.isAuthenticated) return { status: 401, body: { error: 'Authentication required' } };
   if (!context.tenantId || !(await hasAdminAccess(context))) {
-    return { status: 403, body: { error: 'Tenant admin access required' } };
+    return { status: 403, body: { error: 'Workspace admin access required' } };
   }
   const { data: existing, error: readError } = await db.from('form')
     .select('form_type').eq('id', id).eq('tenant_id', context.tenantId).maybeSingle();

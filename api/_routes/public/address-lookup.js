@@ -118,7 +118,7 @@ export default async function handler(req, res) {
     if (integrationError) throw integrationError;
     if (!integration?.is_enabled) {
       return respondJson(403, {
-        error: 'Address lookup is not enabled for this tenant',
+        error: 'Address lookup is not enabled for this workspace',
         code: 'ADDRESS_LOOKUP_DISABLED',
       }, 'integration_disabled');
     }

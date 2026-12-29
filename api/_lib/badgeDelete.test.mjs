@@ -61,7 +61,7 @@ test('fails closed without tenant context and cannot touch another tenant', asyn
   const noTenantDb = mockSupabase({});
   assert.deepEqual(
     await deleteOrDeactivateBadge(noTenantDb, { id: 'b1', tenantId: null }),
-    { ok: false, status: 403, error: 'Valid tenant context required' },
+    { ok: false, status: 403, error: 'Valid workspace context required' },
   );
   assert.equal(noTenantDb.calls.length, 0);
 

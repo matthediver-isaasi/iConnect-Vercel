@@ -39,7 +39,7 @@ export async function handlePublishSurvey(req, res, dependencies = {}) {
     if (tenantCtx.tenantMismatch
       || (tenantCtx.effectiveTenantId && tenantCtx.effectiveTenantId !== tenantCtx.tenantId)) {
       return res.status(409).json({
-        error: 'Your browser session has switched tenant.',
+        error: 'Your browser session has switched workspace.',
         code: 'TENANT_CONTEXT_CHANGED',
       });
     }

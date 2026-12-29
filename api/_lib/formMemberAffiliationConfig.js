@@ -61,7 +61,7 @@ export function validateMemberAffiliationConfig(form, input, metadata) {
     for (const key of ['organizationGroupFieldId', 'unknownOrganizationId', 'countryFieldId', 'siteQuestionFieldId', 'additionalQuestionFieldId']) {
       cfg[key] = typeof input[key] === 'string' && input[key] ? input[key] : null;
     }
-    if (!cfg.unknownOrganizationId) throw new Error('A tenant-owned unknown-organisation fallback is required.');
+    if (!cfg.unknownOrganizationId) throw new Error('A workspace-owned unknown-organisation fallback is required.');
   }
   const keys = ['primaryDepartmentsFieldId', 'memberDepartmentDefinitionId', 'departmentOrganizationDefinitionId',
     'additionalSitesFieldId', 'secondaryOrganizationFieldId', 'secondaryDepartmentsFieldId', 'secondaryObjectId',

@@ -20,7 +20,7 @@ async function getConnection(req, tenantContext) {
   const session = result?.data;
   if (!session?.tenantId) return { error: 'Not authenticated', status: 401 };
   if (session.tenantId !== tenantContext.tenantId) {
-    return { error: 'Tenant context mismatch', status: 403 };
+    return { error: 'Workspace context mismatch', status: 403 };
   }
   const identityId = session.identityId || session.userId || session.memberId;
   if (!identityId) return { error: 'Could not determine user identity', status: 401 };

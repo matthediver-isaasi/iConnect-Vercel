@@ -16,9 +16,9 @@ export function salesActor(context) {
 }
 
 export async function requireSalesContext(context, capability, dependencies = {}) {
-  if (context?.tenantMismatch) throw new SalesHttpError(409, 'Tenant context mismatch');
+  if (context?.tenantMismatch) throw new SalesHttpError(409, 'Workspace context mismatch');
   if (!context?.isAuthenticated) throw new SalesHttpError(401, 'Authentication required');
-  if (!context?.tenantId) throw new SalesHttpError(400, 'Tenant context not found');
+  if (!context?.tenantId) throw new SalesHttpError(400, 'Workspace context not found');
 
   // Dashboard tenant users are trusted tenant administrators. Portal users
   // must have both the Sales baseline and the independently requested action.

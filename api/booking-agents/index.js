@@ -17,7 +17,7 @@ async function handler(req, res) {
   // Validate tenantId
   if (!tenantId || tenantId === 'undefined') {
     console.error('[booking-agents] Invalid tenantId:', tenantId);
-    return res.status(400).json({ error: 'Invalid tenant context' });
+    return res.status(400).json({ error: 'Invalid workspace context' });
   }
 
   if (req.method === 'GET') {
@@ -133,12 +133,12 @@ async function handler(req, res) {
         .single();
 
       if (membershipError || !membership) {
-        return res.status(404).json({ error: 'Team member not found in this tenant' });
+        return res.status(404).json({ error: 'Team member not found in this workspace' });
       }
 
       // Look up the member's organization
       if (!membership.member_id) {
-        return res.status(403).json({ error: 'Only members of the tenant organization can be booking agents' });
+        return res.status(403).json({ error: 'Only members of your organisation can be booking agents' });
       }
 
       const { data: member, error: memberError } = await supabase
@@ -148,7 +148,7 @@ async function handler(req, res) {
         .single();
 
       if (memberError || !member || member.organization_id !== primaryOrg.id) {
-        return res.status(403).json({ error: 'Only members of the tenant organization can be booking agents' });
+        return res.status(403).json({ error: 'Only members of your organisation can be booking agents' });
       }
 
       const { data, error } = await supabase

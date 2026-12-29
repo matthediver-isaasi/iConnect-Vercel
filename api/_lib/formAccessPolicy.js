@@ -82,7 +82,7 @@ export function formAccessDeniedOutcome(code = 'FORM_ACCESS_DENIED') {
 export async function validateFormAccessPolicy({ supabase, tenantId, policy: input }) {
   const normalized = normalizeFormAccessPolicy(input);
   if (!normalized.ok || !normalized.restricted) return normalized;
-  if (!supabase || !tenantId) return { ok: false, error: 'Cannot validate access policy without tenant context' };
+  if (!supabase || !tenantId) return { ok: false, error: 'Cannot validate access policy without workspace context' };
 
   try {
     const groupIds = normalized.policy.group_rules.map((rule) => rule.group_id);
@@ -101,12 +101,12 @@ export async function validateFormAccessPolicy({ supabase, tenantId, policy: inp
     const groups = new Map((groupResult.data || []).map((group) => [group.id, group]));
     const validRoleIds = new Set((roleResult.data || []).map((role) => role.id));
     if (validRoleIds.size !== roleIds.length) {
-      return { ok: false, error: 'One or more access policy roles do not belong to this tenant' };
+      return { ok: false, error: 'One or more access policy roles do not belong to this workspace' };
     }
     for (const rule of normalized.policy.group_rules) {
       const group = groups.get(rule.group_id);
       if (!group || group.is_active !== true) {
-        return { ok: false, error: 'One or more access policy groups are missing, inactive, or belong to another tenant' };
+        return { ok: false, error: 'One or more access policy groups are missing, inactive, or belong to another workspace' };
       }
       const canonical = new Map((group.roles || []).map((name) => [roleKey(name), cleanString(name)]).filter(([key]) => key));
       const resolvedNames = [];

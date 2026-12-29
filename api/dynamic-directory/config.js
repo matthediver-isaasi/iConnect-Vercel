@@ -39,9 +39,9 @@ async function handler(req, res, dependencies = {}) {
   }
 
   const tenantContext = await (dependencies.getTenantContext || getTenantContext)(req);
-  if (tenantContext.tenantMismatch) return res.status(409).json({ error: 'Tenant context mismatch' });
+  if (tenantContext.tenantMismatch) return res.status(409).json({ error: 'Workspace context mismatch' });
   if (!tenantContext.tenantId) {
-    return res.status(401).json({ error: 'Unauthorized - tenant required' });
+    return res.status(401).json({ error: 'Unauthorized - workspace required' });
   }
   const { tenantId } = tenantContext;
 

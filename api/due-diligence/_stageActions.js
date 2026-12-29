@@ -695,7 +695,7 @@ export async function executeContractSendingActions(contactFieldIds, ddSubmissio
         .eq('id', tenantId)
         .single();
       if (tenantError || !tenantData) {
-        addQueryFailure(results, 'send_contract', tenantError || { message: 'Tenant not found' }, options, {
+        addQueryFailure(results, 'send_contract', tenantError || { message: 'Workspace not found' }, options, {
           field_id: fieldId,
         });
         continue;
@@ -2336,7 +2336,7 @@ async function executeMemberFieldMappingActions({
       field_mapping_action_id: action.id,
       target_entity: 'member',
       status: 'requires_attention',
-      reason: 'Linked member not found in this tenant',
+      reason: 'Linked member not found in this workspace',
     }))];
   }
 
@@ -2452,7 +2452,7 @@ async function executeMemberFieldMappingActions({
         mappingResults.push({
           field: targetField,
           status: 'error',
-          error: 'Member preference field is not tenant-owned or active',
+          error: 'Member preference field is not workspace-owned or active',
         });
         continue;
       }

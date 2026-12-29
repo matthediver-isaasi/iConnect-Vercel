@@ -178,7 +178,7 @@ export function releaseAllocationInvitation(db, tenantId, invitationId, actor) {
 
 export function grantAllocationManager(db, tenantId, allocationId, actor, input) {
   if (actor.actorType !== 'tenant_user') {
-    throw new SalesHttpError(403, 'Only tenant administrators can grant allocation access');
+    throw new SalesHttpError(403, 'Only workspace administrators can grant allocation access');
   }
   return rpc(db, 'grant_sales_allocation_manager', {
     p_tenant_id: tenantId,

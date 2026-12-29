@@ -281,7 +281,7 @@ export default function StripeMembershipWebhookSettings({
             rel="noreferrer"
             className="mt-3 inline-flex items-center gap-1 text-purple-700 hover:underline"
           >
-            Open the tenant-admin setup guide
+            Open the workspace administrator setup guide
             <ExternalLink className="h-3 w-3" />
           </a>
         </div>

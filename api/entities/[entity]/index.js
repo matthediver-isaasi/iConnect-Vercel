@@ -1033,7 +1033,7 @@ async function handler(req, res) {
             // which would expose rows belonging to orgs with no tenant. Block instead.
             if (!tenantCtx.effectiveTenantId) {
               console.error(`[Entity GET] SECURITY: ${entity} tenant-wide access requested without effectiveTenantId, blocking`);
-              return res.status(403).json({ error: 'Invalid tenant context - please log out and log in again' });
+              return res.status(403).json({ error: 'Invalid workspace context - please log out and log in again' });
             }
             // Allow cross-org access within tenant for:
             // - OrganizationPreferenceValue: viewing org details
@@ -1315,7 +1315,7 @@ async function handler(req, res) {
           } else {
             // SECURITY: No tenant_id and no organization_id - block instead of returning unfiltered rows
             console.error('[Entity GET] SECURITY: Organization request without tenant_id or organization_id, blocking');
-            return res.status(403).json({ error: 'Invalid tenant context - please log out and log in again' });
+            return res.status(403).json({ error: 'Invalid workspace context - please log out and log in again' });
           }
         } else if (tenantScope === TENANT_SCOPE.TENANT) {
           // Tenant-scoped entities filter by tenant_id (or organization_id during migration)
@@ -1333,7 +1333,7 @@ async function handler(req, res) {
             
             if (postsError) {
               console.error(`Error fetching tenant blog posts for ${entity}:`, postsError);
-              return res.status(500).json({ error: 'Failed to fetch tenant articles' });
+              return res.status(500).json({ error: 'Failed to fetch workspace articles' });
             }
             
             const articleIds = (tenantPosts || []).map(p => p.id);
@@ -1352,7 +1352,7 @@ async function handler(req, res) {
             
             if (postsError2) {
               console.error('Error fetching tenant blog posts for CommentReaction:', postsError2);
-              return res.status(500).json({ error: 'Failed to fetch tenant articles' });
+              return res.status(500).json({ error: 'Failed to fetch workspace articles' });
             }
             
             const articleIds = (tenantPosts || []).map(p => p.id);
@@ -1367,7 +1367,7 @@ async function handler(req, res) {
             
             if (commentsError) {
               console.error('Error fetching tenant comments for CommentReaction:', commentsError);
-              return res.status(500).json({ error: 'Failed to fetch tenant comments' });
+              return res.status(500).json({ error: 'Failed to fetch workspace comments' });
             }
             
             const commentIds = (tenantComments || []).map(c => c.id);
@@ -1381,7 +1381,7 @@ async function handler(req, res) {
           } else if (isTenantAdmin) {
             // SECURITY: Tenant admins MUST have tenantId set - reject query if missing
             console.error(`[Entity GET] SECURITY: Tenant admin missing tenantId for ${entity}, blocking query`);
-            return res.status(403).json({ error: 'Invalid tenant context - please log out and log in again' });
+            return res.status(403).json({ error: 'Invalid workspace context - please log out and log in again' });
           } else if (tenantCtx.organizationId) {
             // Fallback: use organization_id during migration period
             // Only for tables that still have organization_id column
@@ -1416,14 +1416,14 @@ async function handler(req, res) {
             if (entitiesWithoutOrgId.includes(entity)) {
               // SECURITY: Entities without organization_id column MUST have tenant_id - block access if missing
               console.error(`[Entity GET] SECURITY: Entity ${entity} requires tenant_id but none available, blocking query`);
-              return res.status(403).json({ error: 'Invalid tenant context - tenant_id required for this entity' });
+              return res.status(403).json({ error: 'Invalid workspace context - a workspace is required for this record' });
             } else {
               query = query.eq('organization_id', tenantCtx.organizationId);
             }
           } else {
             // SECURITY: No tenant_id and no organization_id - block access
             console.error(`[Entity GET] SECURITY: No tenant context available for ${entity}, blocking query`);
-            return res.status(403).json({ error: 'Invalid tenant context - please log out and log in again' });
+            return res.status(403).json({ error: 'Invalid workspace context - please log out and log in again' });
           }
         }
       }
@@ -1792,7 +1792,7 @@ async function handler(req, res) {
           });
           if (!allowed) {
             return res.status(400).json({
-              error: 'Core preference values require a core custom field from the same tenant',
+              error: 'Core preference values require a core custom field from the same workspace',
             });
           }
         } catch (boundaryError) {
@@ -1984,7 +1984,7 @@ async function handler(req, res) {
         if (sanitizedBody.organization_group_id) {
           const effectiveTenantId = tenantCtx.tenantId || tenantCtx.effectiveTenantId;
           if (!effectiveTenantId) {
-            return res.status(403).json({ error: 'Tenant context required to assign an organisation group' });
+            return res.status(403).json({ error: 'Workspace context required to assign an organisation group' });
           }
           const { data: targetGroup } = await supabase
             .from('organization_group')
@@ -1992,7 +1992,7 @@ async function handler(req, res) {
             .eq('id', sanitizedBody.organization_group_id)
             .single();
           if (!targetGroup || targetGroup.tenant_id !== effectiveTenantId) {
-            return res.status(403).json({ error: 'Organisation group not found in this tenant' });
+            return res.status(403).json({ error: 'Organisation group not found in this workspace' });
           }
         }
       }
@@ -2010,7 +2010,7 @@ async function handler(req, res) {
         if (sanitizedBody.organization_group_id) {
           const memberCreateTenantId = tenantCtx.tenantId || tenantCtx.effectiveTenantId;
           if (!memberCreateTenantId) {
-            return res.status(400).json({ error: 'Tenant context required to assign a member group' });
+            return res.status(400).json({ error: 'Workspace context required to assign a member group' });
           }
           const { data: targetGroup, error: targetGroupError } = await supabase
             .from('organization_group')
@@ -2018,7 +2018,7 @@ async function handler(req, res) {
             .eq('id', sanitizedBody.organization_group_id)
             .single();
           if (targetGroupError || !targetGroup || targetGroup.tenant_id !== memberCreateTenantId) {
-            return res.status(403).json({ error: 'Organisation group not found in this tenant' });
+            return res.status(403).json({ error: 'Organisation group not found in this workspace' });
           }
         }
       }
@@ -2216,7 +2216,7 @@ async function handler(req, res) {
               .single();
             
             if (!org || org.tenant_id !== effectiveTenantId) {
-              return res.status(403).json({ error: 'Organization does not belong to your tenant' });
+              return res.status(403).json({ error: 'Organization does not belong to your workspace' });
             }
             // Keep the organization_id from request - it's validated
           } else if (tenantCtx.organizationId) {
@@ -2298,7 +2298,7 @@ async function handler(req, res) {
                   .eq('id', sanitizedBody.organization_id)
                   .single();
                 if (!org || org.tenant_id !== effectiveTenantId) {
-                  return res.status(403).json({ error: 'Organization does not belong to your tenant' });
+                  return res.status(403).json({ error: 'Organization does not belong to your workspace' });
                 }
                 console.log(`[Entity POST] Preserving organization_id ${sanitizedBody.organization_id} from request for ${entity} creation`);
               }
@@ -2398,7 +2398,7 @@ async function handler(req, res) {
           sanitizedBody.tenant_id = resolvedTenantId;
         } else {
           console.error(`[Entity POST] SECURITY: FormSubmission missing tenant_id and unable to resolve from hostname or form`);
-          return res.status(403).json({ error: 'Unable to determine tenant context for form submission' });
+          return res.status(403).json({ error: 'Unable to determine workspace context for form submission' });
         }
       }
 
@@ -2673,7 +2673,7 @@ async function handler(req, res) {
           .eq('tenant_id', sanitizedBody.tenant_id)
           .single();
         if (!writer) {
-          return res.status(403).json({ error: 'External writer does not belong to your tenant' });
+          return res.status(403).json({ error: 'External writer does not belong to your workspace' });
         }
       }
 
@@ -2746,7 +2746,7 @@ async function handler(req, res) {
             return res.status(404).json({ error: 'Group not found' });
           }
           if (effectiveTenantId && group.tenant_id && group.tenant_id !== effectiveTenantId) {
-            return res.status(403).json({ error: 'Group does not belong to your tenant' });
+            return res.status(403).json({ error: 'Group does not belong to your workspace' });
           }
           if (group.is_active === false) {
             return res.status(403).json({ error: 'This group is not active' });
@@ -3061,7 +3061,7 @@ async function handler(req, res) {
           if (error.message?.includes('member_email_tenant_unique') || 
               (tableName === 'member' && error.message?.includes('email'))) {
             return res.status(409).json({ 
-              error: 'A member with this email already exists in this tenant',
+              error: 'A member with this email already exists in this workspace',
               code: 'DUPLICATE_EMAIL'
             });
           }

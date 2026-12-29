@@ -98,7 +98,7 @@ export function organisationEngagementPeriod(query, settings, now = new Date()) 
     start = query.startDate; end = query.endDate;
     if (!validDay(start) || !validDay(end) || start > end) throw engagementError('Choose valid start and end dates in chronological order.', 400);
   } else {
-    if (!settings.academicStart) throw engagementError('Configure the tenant academic-year boundary first.', 409);
+    if (!settings.academicStart) throw engagementError('Configure the workspace academic-year boundary first.', 409);
     const today = now.toISOString().slice(0, 10);
     let year = now.getUTCFullYear() - (today.slice(5) < settings.academicStart ? 1 : 0);
     if (preset === 'previous') year--;

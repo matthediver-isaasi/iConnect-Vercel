@@ -54,10 +54,10 @@ export default async function handler(req, res) {
       const legacyCheck = await checkLegacyAccount(adminEmail.toLowerCase(), googleId);
       if (legacyCheck.exists) {
         if (legacyCheck.type === 'google') {
-          return res.status(400).json({ error: 'This Google account is already linked to another tenant' });
+          return res.status(400).json({ error: 'This Google account is already linked to another workspace' });
         }
         return res.status(400).json({ 
-          error: 'An account with this email already exists. Please run the database migration to enable multi-tenant support.',
+          error: 'An account with this email already exists. Please run the database migration to enable multi-workspace support.',
           needsMigration: true
         });
       }

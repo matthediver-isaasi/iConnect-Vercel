@@ -22,7 +22,7 @@ export default async function handler(req, res) {
 
   try {
     const tenantData = await resolveTenantFromRequest(req);
-    if (!tenantData) return res.status(404).json({ error: 'Tenant not found' });
+    if (!tenantData) return res.status(404).json({ error: 'Workspace not found' });
     const purpose = req.query?.purpose || 'forms';
     if (!['forms', 'membership'].includes(purpose)) {
       return res.status(400).json({ error: 'Invalid payment purpose' });

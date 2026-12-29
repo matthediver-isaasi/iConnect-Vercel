@@ -28,7 +28,7 @@ export function formMonthlyDirectDebitApplicantAgreementKey({ tenantId, email, m
 export function formMonthlyDirectDebitSubmissionKey({ browserKey, email, tenantId, membershipYear }) {
   const normalized = normalizeFormMonthlyDirectDebitEmail(email);
   if (!browserKey?.trim?.() || !tenantId || !normalized || !membershipYear) {
-    throw new Error('browser key, tenant, applicant email, and membershipYear are required');
+    throw new Error('browser key, workspace, applicant email, and membershipYear are required');
   }
   const digest = createHash('sha256')
     .update(`${tenantId}\n${browserKey.trim()}\n${normalized}\n${membershipYear}`)
@@ -65,7 +65,7 @@ export async function persistMonthlyDirectDebitLink(db, submission, offer, agree
 } = {}) {
   if (!submission?.id || !agreement?.id) throw new Error('Submission and billing agreement are required');
   if (!agreement.tenant_id || !submission.tenant_id || agreement.tenant_id !== submission.tenant_id) {
-    throw new Error('Billing agreement tenant does not match submission');
+    throw new Error('Billing agreement workspace does not match submission');
   }
   if (agreement.provider && agreement.provider !== 'gocardless') {
     throw new Error('Billing agreement provider is not GoCardless');

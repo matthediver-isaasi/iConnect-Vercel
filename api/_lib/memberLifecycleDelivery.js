@@ -44,7 +44,7 @@ export async function deliverLifecycleOperations(db, { dispatch = triggerWorkflo
         state='completed'; // Superseded changes must not execute old effects.
       }else{
         const tenant=await db.from('tenant').select('*').eq('id',operation.tenant_id).single();
-        if(tenant.error || !tenant.data)throw tenant.error || new Error('Tenant unavailable');
+        if(tenant.error || !tenant.data)throw tenant.error || new Error('Workspace unavailable');
         try{
           const after={...member.data,tenant_id:operation.tenant_id}, before={...after,role_id:operation.role_before};
           const outcome=await dispatch('member',operation.member_id,before,after,'field_change',

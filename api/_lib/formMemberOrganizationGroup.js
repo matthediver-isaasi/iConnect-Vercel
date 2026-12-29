@@ -702,7 +702,7 @@ export function collectMemberOrganizationGroupAssignments({
 async function loadTenantGroup(db, tenantId, groupId) {
   if (!tenantId || !groupId) {
     throw new MemberOrganizationGroupValidationError(
-      'Tenant context is required to assign a member Organisation Group',
+      'Workspace context is required to assign a member Organisation Group',
     );
   }
   const { data, error } = await db
@@ -714,7 +714,7 @@ async function loadTenantGroup(db, tenantId, groupId) {
   if (error) throw error;
   if (!data) {
     throw new MemberOrganizationGroupValidationError(
-      'Organisation Group selection is not available in this tenant',
+      'Organisation Group selection is not available in this workspace',
     );
   }
   return data;
@@ -731,7 +731,7 @@ async function loadTenantOrganization(db, tenantId, organizationId) {
   if (error) throw error;
   if (!data) {
     throw new MemberOrganizationGroupValidationError(
-      'The member effective Organisation is unavailable or cross-tenant',
+      'The member effective Organisation is unavailable or cross-workspace',
     );
   }
   return data;

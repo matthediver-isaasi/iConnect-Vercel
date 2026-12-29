@@ -71,14 +71,14 @@ export default async function handler(req, res) {
 
   if (all === true) {
     if (!BACKFILL_API_KEY || backfillKey !== BACKFILL_API_KEY) {
-      return res.status(403).json({ error: 'Forbidden - backfilling all tenants requires a valid X-Backfill-Key header' });
+      return res.status(403).json({ error: 'Forbidden - backfilling all workspaces requires a valid X-Backfill-Key header' });
     }
     scope = 'all_tenants';
     console.log('[Backfill Webhooks] All-tenant backfill authorized via API key');
   } else {
     const tenantContext = await getTenantContext(req);
     if (!tenantContext.tenantId) {
-      return res.status(401).json({ error: 'Unauthorized - tenant required' });
+      return res.status(401).json({ error: 'Unauthorized - workspace required' });
     }
 
     const isAuthorized = await hasAdminAccess(tenantContext);

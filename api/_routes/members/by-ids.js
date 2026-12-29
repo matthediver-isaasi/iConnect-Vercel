@@ -9,7 +9,7 @@ export default async function handler(req, res) {
 
   const tenantContext = await getTenantContext(req);
   if (!tenantContext.isAuthenticated || !tenantContext.tenantId) {
-    return res.status(401).json({ error: 'Unauthorized - authentication and tenant context required' });
+    return res.status(401).json({ error: 'Unauthorized - authentication and workspace context required' });
   }
 
   const { tenantId } = tenantContext;

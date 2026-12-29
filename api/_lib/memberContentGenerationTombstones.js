@@ -458,7 +458,7 @@ export async function readMemberContentTombstoneRegistryPage({
     invalidOptions('tenantId must be a string when provided');
   }
   if (tenantId && normalizedCursor && normalizedCursor.tenantId !== tenantId) {
-    invalidCursor('cursor tenantId does not match the requested tenant');
+    invalidCursor('cursor tenantId does not match the requested workspace');
   }
   if (
     contentType &&
@@ -571,7 +571,7 @@ export async function sweepMemberContentGenerationTombstones({
 
   let normalizedCursor = normalizeMemberContentTombstoneCursor(cursor);
   if (tenantId && normalizedCursor && normalizedCursor.tenantId !== tenantId) {
-    invalidCursor('cursor tenantId does not match the requested tenant');
+    invalidCursor('cursor tenantId does not match the requested workspace');
   }
   if (
     contentType &&

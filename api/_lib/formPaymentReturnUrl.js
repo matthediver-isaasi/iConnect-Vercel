@@ -21,10 +21,10 @@ export function sanitizeFormPaymentReturnPath(value, trustedBase) {
 export function buildFormPaymentReturnUrl(trustedBase, returnPath, entries) {
   const base = new URL(trustedBase);
   if (!['http:', 'https:'].includes(base.protocol) || base.username || base.password) {
-    throw new Error('A trusted tenant HTTP origin is required for payment returns');
+    throw new Error('A trusted workspace HTTP origin is required for payment returns');
   }
   const url = new URL(sanitizeFormPaymentReturnPath(returnPath, base.href), base);
   for (const [key, value] of entries) url.searchParams.set(key, value);
-  if (url.origin !== base.origin) throw new Error('Payment return must stay on the tenant origin');
+  if (url.origin !== base.origin) throw new Error('Payment return must stay on the workspace origin');
   return url.toString();
 }

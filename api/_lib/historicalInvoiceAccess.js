@@ -14,10 +14,10 @@ export async function historicalInvoiceAccess(req, dependencies = {}) {
   if (!member && !context?.isAuthenticated) throw accessError(401, 'Authentication required');
   const memberTenant = member?.tenant_id || member?.organization?.tenant_id;
   if (context?.tenantMismatch || (memberTenant && context?.tenantId && memberTenant !== context.tenantId)) {
-    throw accessError(409, 'Tenant context mismatch');
+    throw accessError(409, 'Workspace context mismatch');
   }
   const tenantId = memberTenant || context?.tenantId;
-  if (!tenantId) throw accessError(403, 'Tenant context required');
+  if (!tenantId) throw accessError(403, 'Workspace context required');
   const adminContext = member && !context?.tenantUserId
     ? { ...context, isAuthenticated: true, tenantId, memberId: member.id, roleId: member.role_id || null }
     : context;

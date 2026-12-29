@@ -65,7 +65,7 @@ export async function deleteEventWithCancellations({
   authority = null,
 }) {
   if (!eventId || !tenantId) {
-    return emptyResult({ success: false, status: 'not_found', error: 'eventId and tenantId required' });
+    return emptyResult({ success: false, status: 'not_found', error: 'Event and workspace are required' });
   }
 
   const isComplex = eventTable === 'complex_event';
@@ -423,7 +423,7 @@ export async function deleteEventWithCancellations({
  * configured for this tenant. Does NOT mutate state.
  */
 export async function previewEventDeletion({ eventId, tenantId, eventTable }) {
-  if (!eventId || !tenantId) return { found: false, error: 'eventId and tenantId required' };
+  if (!eventId || !tenantId) return { found: false, error: 'Event and workspace are required' };
   const isComplex = eventTable === 'complex_event';
   const bookingTable = isComplex ? 'complex_event_booking' : 'booking';
 
@@ -514,7 +514,7 @@ export async function previewEventDeletion({ eventId, tenantId, eventTable }) {
         manualActionWarnings.push({
           bookingId: b.id,
           attendeeEmail: b.attendee_email,
-          reason: 'Stripe events integration not configured for this tenant — card refund will need manual processing.',
+          reason: 'Stripe events integration not configured for this workspace — card refund will need manual processing.',
         });
       }
     }

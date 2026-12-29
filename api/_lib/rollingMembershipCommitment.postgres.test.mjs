@@ -601,7 +601,7 @@ test('rolling commitment migration and atomic guards on isolated PostgreSQL', { 
       const review = await applyRecoveredRollingCommitment({ rpc: () => { throw new Error('must not be called'); } }, { tenantId: tenant, evidence: ambiguous });
       assert.equal(review.status, 'review');
       const evidence = await loadLegacy(5);
-      await assert.rejects(() => applyRecoveredRollingCommitment(recoveryRpc, { tenantId: uuid(2), evidence }), /matching tenant/);
+      await assert.rejects(() => applyRecoveredRollingCommitment(recoveryRpc, { tenantId: uuid(2), evidence }), /matching workspace/);
       await db.query('SET ROLE authenticated');
       await assert.rejects(() => applyRecoveredRollingCommitment(recoveryRpc, { tenantId: tenant, evidence }), /permission denied/);
       await db.query('RESET ROLE');

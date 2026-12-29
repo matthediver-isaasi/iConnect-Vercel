@@ -276,7 +276,7 @@ export async function sendRecurringPaymentAdminEscalation({
     const recipients = Array.from(new Set(
       (admins || []).map((row) => String(row.email || '').trim().toLowerCase()).filter(Boolean),
     ));
-    if (!recipients.length) return { sent: false, reason: 'no active tenant administrators' };
+    if (!recipients.length) return { sent: false, reason: 'no active workspace administrators' };
 
     const snap = agreement.metadata?.dd?.kind ? agreement.metadata.dd : (agreement.metadata?.card || {});
     const subject = `Recurring membership payment escalated — ${policy.replaceAll('_', ' ')}`;

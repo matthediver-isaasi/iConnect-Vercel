@@ -25,7 +25,7 @@ export default async function handler(req, res) {
     if (!identityId || !tenantId || !tenantUserId) {
       return res.status(400).json({ 
         success: false, 
-        error: 'Missing required fields: identityId, tenantId, tenantUserId' 
+        error: 'Missing sign-in details. Please sign in again.' 
       });
     }
 
@@ -41,7 +41,7 @@ export default async function handler(req, res) {
 
     if (tenantUserError || !tenantUser) {
       console.error('[SSO Create Session] Tenant user not found:', tenantUserError);
-      return res.status(404).json({ success: false, error: 'Tenant user not found' });
+      return res.status(404).json({ success: false, error: 'Workspace user not found' });
     }
 
     if (tenantUser.identity_id && tenantUser.identity_id !== identityId) {

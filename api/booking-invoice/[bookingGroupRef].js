@@ -18,7 +18,7 @@ export default async function handler(req, res) {
   const sessionMember = await getSessionMember(req);
   const context = await getTenantContext(req);
   if (context?.tenantMismatch || (sessionMember?.tenant_id && context?.tenantId && sessionMember.tenant_id !== context.tenantId)) {
-    return res.status(403).json({ error: 'Tenant context mismatch' });
+    return res.status(403).json({ error: 'Workspace context mismatch' });
   }
   const isAdmin = context?.isAuthenticated && await hasAdminAccess(context);
   const tenantId = sessionMember?.tenant_id || (isAdmin && context?.tenantId);
@@ -95,7 +95,7 @@ export default async function handler(req, res) {
     const appTenantId = tenantId;
     if (!appTenantId) {
       console.error('[booking-invoice] Cannot determine tenant for Xero PDF fetch');
-      return res.status(500).json({ error: 'Cannot determine tenant context for invoice' });
+      return res.status(500).json({ error: 'Cannot determine workspace context for invoice' });
     }
 
     const invoiceId = booking.accounting_invoice_id || booking.xero_invoice_id;

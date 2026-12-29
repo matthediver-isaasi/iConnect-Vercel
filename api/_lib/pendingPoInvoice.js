@@ -605,7 +605,7 @@ export async function applyInvoicePoUpdate({
     && foundMemberMemberships.length === 0
     && foundSalesLinks.length === 0
   ) {
-    return { ok: false, status: 404, error: 'Invoice not found for this tenant' };
+    return { ok: false, status: 404, error: 'Invoice not found for this workspace' };
   }
 
   const alreadyHasPo =
@@ -1361,7 +1361,7 @@ export async function computePendingPoInvoices({ client = defaultSupabase, tenan
       .order('id', { ascending: true }))
     : [];
 
-  const membersInTenant = await fetchAllPages('member (tenant org members)', () => client
+  const membersInTenant = await fetchAllPages('member (workspace org members)', () => client
       .from('member')
       .select('id, email, first_name, last_name, organization_id, organization_group_id')
       .eq('tenant_id', tenantId)
@@ -1472,7 +1472,7 @@ export async function computePendingPoInvoices({ client = defaultSupabase, tenan
   };
   const displayName = (memberId, organizationId, purchaserDetails) => {
     if (memberId) {
-      if (!memberMap[memberId]) throw new Error('Failed to resolve tenant member for pending PO display');
+      if (!memberMap[memberId]) throw new Error('Failed to resolve workspace member for pending PO display');
       return memberDisplay(memberMap[memberId], purchaserDetails);
     }
     return organizationId ? requireName(orgMap, organizationId, 'billing organisation')
@@ -2019,7 +2019,7 @@ export async function prepareReminderForInvoice({ client = defaultSupabase, tena
     return { ok: false, status: 500, code: 'lookup_failed', error: error.message };
   }
   if (!summary || summary.rowCount === 0) {
-    return { ok: false, status: 404, error: 'Invoice not found for this tenant' };
+    return { ok: false, status: 404, error: 'Invoice not found for this workspace' };
   }
   const guard = poInvoiceGuard(summary);
   if (!guard.ok) return guard;
@@ -2063,7 +2063,7 @@ export async function prepareReminderForInvoice({ client = defaultSupabase, tena
     .select('name, slug, primary_color')
     .eq('id', tenantId)
     .single();
-  if (tenantError) return { ok: false, status: 500, error: `Tenant lookup failed: ${tenantError.message}` };
+  if (tenantError) return { ok: false, status: 500, error: `Workspace lookup failed: ${tenantError.message}` };
 
   // Mint a one-time submit-PO token for this invoice
   await ensurePendingPoTokenTable();

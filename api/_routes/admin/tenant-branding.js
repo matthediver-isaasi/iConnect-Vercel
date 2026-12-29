@@ -292,7 +292,7 @@ export default async function handler(req, res) {
     return res.status(401).json({ error: 'Unauthorized' });
   }
   if (!context.tenantId) {
-    return res.status(400).json({ error: 'Tenant context not found' });
+    return res.status(400).json({ error: 'Workspace context not found' });
   }
 
   const tenantId = context.tenantId;
@@ -306,13 +306,13 @@ export default async function handler(req, res) {
         .single();
 
       if (error || !tenant) {
-        return res.status(404).json({ error: 'Tenant not found' });
+        return res.status(404).json({ error: 'Workspace not found' });
       }
 
       res.json({ success: true, branding: tenant });
     } catch (error) {
       console.error('[Admin] Get tenant branding error:', error);
-      res.status(500).json({ error: 'Failed to get tenant branding' });
+      res.status(500).json({ error: 'Failed to get workspace branding' });
     }
   } else if (req.method === 'PATCH') {
     // PATCH requires admin-level access in the same tenant (tenant_user OR
@@ -364,7 +364,7 @@ export default async function handler(req, res) {
             .eq('tenant_id', tenantId)
             .maybeSingle();
           if (footerError) return res.status(500).json({ error: 'Failed to validate Canvas footer' });
-          if (!footer) return res.status(400).json({ error: 'Select a Canvas footer owned by this tenant' });
+          if (!footer) return res.status(400).json({ error: 'Select a Canvas footer owned by this workspace' });
           updates.canvas_footer_id = footer.id;
         }
       }

@@ -76,7 +76,7 @@ export default async function handler(req, res) {
   try {
     const tenant = await resolveTenantFromRequest(req);
     if (!tenant) {
-      return res.status(404).json({ error: 'Tenant not found' });
+      return res.status(404).json({ error: 'Workspace not found' });
     }
 
     const { q, limit = '20', microsite: micrositePrefixRaw, micrositeScope: micrositeScopeRaw } = req.query;

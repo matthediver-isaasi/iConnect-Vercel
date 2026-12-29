@@ -175,10 +175,10 @@ async function handleMemberView(req, res) {
     .maybeSingle();
   if (!member?.tenant_id) return res.status(404).json({ error: 'Member not found' });
   if (resolvedTenantId && member.tenant_id !== resolvedTenantId) {
-    return res.status(403).json({ error: 'Member does not belong to this tenant' });
+    return res.status(403).json({ error: 'Member does not belong to this workspace' });
   }
   if (auth.via === 'admin' && auth.tenantId !== member.tenant_id) {
-    return res.status(403).json({ error: 'Member does not belong to this tenant' });
+    return res.status(403).json({ error: 'Member does not belong to this workspace' });
   }
 
   const { data: plans, error } = await supabase

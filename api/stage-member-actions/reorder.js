@@ -41,7 +41,7 @@ async function handler(req, res) {
     }
 
     if (!actions || actions.length !== orderedIds.length) {
-      return res.status(400).json({ error: 'Some action IDs are invalid or do not belong to this tenant' });
+      return res.status(400).json({ error: 'Some action IDs are invalid or do not belong to this workspace' });
     }
 
     const stageIds = new Set(actions.map(a => a.due_diligence_stage_id));

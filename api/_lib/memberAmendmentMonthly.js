@@ -51,7 +51,7 @@ function validate(input, now, { recovery = false } = {}) {
     || !same(auth.tenantId, tenantId) || !same(auth.memberId, memberId)
     || !same(auth.provider, a.provider) || !same(plan.provider, a.provider)
     || !same(auth.environment, a.environment) || !same(plan.environment, a.environment)) {
-    block('ownership_mismatch', 'Monthly purchase, tenant, member, payer, plan or environment linkage is inconsistent');
+    block('ownership_mismatch', 'Monthly purchase, workspace, member, payer, plan or environment linkage is inconsistent');
   }
   if (!['stripe', 'gocardless'].includes(a.provider)
     || !(a.provider === 'stripe' ? ['live', 'test'] : ['live', 'sandbox']).includes(auth.environment)) {

@@ -46,7 +46,7 @@ export default async function handler(req, res) {
     }
 
     if (!tenantContext.isAuthenticated || !(await hasAdminAccess(tenantContext))) {
-      return res.status(403).json({ error: 'Tenant administrator access required' });
+      return res.status(403).json({ error: 'Workspace administrator access required' });
     }
 
     if (req.method === 'POST') {
@@ -643,7 +643,7 @@ async function validateFeeLinkEmailTemplate(tenantId, templateId) {
     .eq('tenant_id', tenantId)
     .maybeSingle();
   if (error || !tpl) {
-    return { ok: false, error: 'Selected fee-link email template could not be found for this tenant' };
+    return { ok: false, error: 'Selected fee-link email template could not be found for this workspace' };
   }
   if (!/\{\{\s*payment_link\s*\}\}/.test(tpl.body || '')) {
     return {
@@ -663,7 +663,7 @@ async function validateRenewalPolicy(tenantId, config) {
     const { data: field, error } = await supabase.from('preference_field').select('id')
       .eq('tenant_id', tenantId).eq('id', config.term_end_field_id).eq('entity_scope', 'member')
       .eq('field_type', 'date').eq('is_active', true).is('custom_object_id', null).maybeSingle();
-    if (error || !field) return { error: 'Choose an active member date field belonging to this tenant.' };
+    if (error || !field) return { error: 'Choose an active member date field belonging to this workspace.' };
   }
   const integerDays = (field, fallback) => {
     if (config[field] === undefined || config[field] === null) return { value: fallback };
@@ -698,7 +698,7 @@ async function validateRenewalPolicy(tenantId, config) {
       .eq('tenant_id', tenantId)
       .maybeSingle();
     if (error || !role) {
-      return { error: 'Selected fallback role could not be found for this tenant', field: 'renewal_fallback_role_id' };
+      return { error: 'Selected fallback role could not be found for this workspace', field: 'renewal_fallback_role_id' };
     }
   }
 
@@ -739,13 +739,13 @@ export async function validateArrearsPolicy(tenantId, config, db = supabase) {
       .maybeSingle();
     if (error || !role) {
       return {
-        error: 'Selected arrears fallback role could not be found for this tenant',
+        error: 'Selected arrears fallback role could not be found for this workspace',
         field: 'dd_arrears_fallback_role_id',
       };
     }
     if (role.is_tenant_admin) {
       return {
-        error: 'Tenant administrator roles cannot be used as an arrears fallback role',
+        error: 'Workspace administrator roles cannot be used as an arrears fallback role',
         field: 'dd_arrears_fallback_role_id',
       };
     }
@@ -857,7 +857,7 @@ async function handlePost(req, res, tenantId) {
         .eq('tenant_id', tenantId)
         .maybeSingle();
       if (fldErr || !fld) {
-        return res.status(400).json({ error: 'Selected basis field could not be resolved for this tenant' });
+        return res.status(400).json({ error: 'Selected basis field could not be resolved for this workspace' });
       }
       if (!isNumericFieldType(fld.field_type) && !isTextFieldType(fld.field_type)) {
         return res.status(400).json({ error: `Selected basis field type "${fld.field_type}" is not supported for tier bands` });

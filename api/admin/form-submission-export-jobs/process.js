@@ -433,7 +433,7 @@ async function runLoadingPhase(jobId, job) {
 
 async function runRenderingPhase(jobId, job, origin) {
   const snapshot = job.tenant_snapshot;
-  if (!snapshot) throw new Error('Missing tenant snapshot for rendering phase');
+  if (!snapshot) throw new Error('Missing workspace snapshot for rendering phase');
 
   const submissions = Array.isArray(snapshot.submissions) ? snapshot.submissions : [];
   const formsById = snapshot.formsById || {};

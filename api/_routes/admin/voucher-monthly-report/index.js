@@ -177,13 +177,13 @@ export default async function handler(req, res) {
   }
 
   const ctx = await getTenantContext(req);
-  if (ctx?.tenantMismatch) return res.status(409).json({ code: 'TENANT_CONTEXT_CHANGED', error: 'Tenant context changed' });
+  if (ctx?.tenantMismatch) return res.status(409).json({ code: 'TENANT_CONTEXT_CHANGED', error: 'Workspace context changed' });
   if (!ctx || !ctx.isAuthenticated) {
     return res.status(401).json({ error: 'Unauthorized' });
   }
   const tenantId = ctx.tenantId;
   if (!tenantId) {
-    return res.status(403).json({ error: 'Invalid tenant context' });
+    return res.status(403).json({ error: 'Invalid workspace context' });
   }
   const isAdmin = await hasAdminAccess(ctx);
   if (!isAdmin) {

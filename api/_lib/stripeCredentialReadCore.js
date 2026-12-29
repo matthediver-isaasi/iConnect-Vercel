@@ -3,7 +3,7 @@ import crypto from 'node:crypto';
 export async function readStripeCredentials(db, tenantId, feature, {
   encryptionKey,
 } = {}) {
-  if (!db || !tenantId) throw new Error('Stripe credential database and tenant are required');
+  if (!db || !tenantId) throw new Error('Stripe credential database and workspace are required');
   const { data: integration, error } = await db.from('tenant_integrations').select('credentials, is_enabled')
     .eq('tenant_id', tenantId).eq('integration_type', 'stripe').maybeSingle();
   if (error && error.code !== 'PGRST116') throw new Error('Failed to fetch Stripe credentials');

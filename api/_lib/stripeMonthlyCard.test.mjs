@@ -203,7 +203,7 @@ test('zero-value subscription invoices are ignored without instalment or account
         metadata: { ...invoice.parent.subscription_details.metadata, tenant_id: 'other-tenant' },
       } },
     } },
-  }, deps), /tenant identity mismatch/);
+  }, deps), /workspace identity mismatch/);
   assert.deepEqual(mutations, []);
   assert.equal(accountingCalls, 0);
 });
@@ -1453,7 +1453,7 @@ test('modern paid invoice rejects amount, currency, and tenant mismatches before
           metadata: { ...base.parent.subscription_details.metadata, tenant_id: 'tenant-other' },
         },
       },
-    }, /tenant identity mismatch/],
+    }, /workspace identity mismatch/],
   ]) {
     await assert.rejects(processStripeCardPlanEvent({
       id: `evt_${pattern.source}`,

@@ -78,7 +78,7 @@ export async function runMandateDiscovery({
 }) {
   const creds = await credentialsLoader(tenantId, { db });
   if (creds.source !== 'tenant' || String(creds.tenantId) !== String(tenantId)) {
-    throw new Error('Tenant-specific GoCardless credentials are required');
+    throw new Error('Workspace-specific GoCardless credentials are required');
   }
   const staleBefore = new Date(Date.now() - 10 * 60_000).toISOString();
   const { error: reclaimError } = await db

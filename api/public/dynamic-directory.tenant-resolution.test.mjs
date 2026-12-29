@@ -203,7 +203,7 @@ test('shared localhost request without tenant is denied instead of using directo
   );
 
   assert.equal(res.statusCode, 400);
-  assert.deepEqual(res.payload, { error: 'Invalid tenant context' });
+  assert.deepEqual(res.payload, { error: 'Invalid workspace context' });
   assert.equal(tenantTransportCalls.length, 0);
   assert.equal(databaseCalls.length, 0);
 });

@@ -56,7 +56,7 @@ const conditionIds = (policies, type, eventType) => [...new Set(
 export async function validateGalleryAccessPolicy({ supabase, tenantId, policy: input }) {
   const normalized = normalizeGalleryAccessPolicy(input);
   if (!normalized.ok || !normalized.restricted) return normalized;
-  if (!supabase || !tenantId) return { ok: false, error: 'Cannot validate gallery policy without tenant context' };
+  if (!supabase || !tenantId) return { ok: false, error: 'Cannot validate gallery policy without workspace context' };
   try {
     const conditions = normalized.policy.groups.flatMap((group) => group.conditions);
     const ids = (type, eventType) => [...new Set(conditions
@@ -81,7 +81,7 @@ export async function validateGalleryAccessPolicy({ supabase, tenantId, policy: 
     }
     return normalized;
   } catch {
-    return { ok: false, error: 'One or more gallery policy references are missing, inactive, invalid, or belong to another tenant' };
+    return { ok: false, error: 'One or more gallery policy references are missing, inactive, invalid, or belong to another workspace' };
   }
 }
 

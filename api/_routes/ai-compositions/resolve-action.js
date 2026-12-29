@@ -27,8 +27,8 @@ export default async function handler(req, res) {
 
   let context;
   try { context = await getTenantContext(req); }
-  catch { return res.status(500).json({ error: 'Failed to resolve tenant context' }); }
-  if (!context?.tenantId) return res.status(403).json({ error: 'Tenant context required' });
+  catch { return res.status(500).json({ error: 'Failed to resolve workspace context' }); }
+  if (!context?.tenantId) return res.status(403).json({ error: 'Workspace context required' });
   if (!context.isAuthenticated) return res.status(401).json({ error: 'Authentication required' });
   if (!(await canUseAiFeature(context, AI_FEATURE_GENERATE))) {
     return res.status(404).json({ error: 'Not found' });

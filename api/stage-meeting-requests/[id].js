@@ -16,7 +16,7 @@ async function handler(req, res) {
 
   if (!tenantId || tenantId === 'undefined') {
     console.error('[stage-meeting-requests] Invalid tenantId:', tenantId);
-    return res.status(400).json({ error: 'Invalid tenant context' });
+    return res.status(400).json({ error: 'Invalid workspace context' });
   }
 
   const supabase = createClient(supabaseUrl, supabaseServiceKey);

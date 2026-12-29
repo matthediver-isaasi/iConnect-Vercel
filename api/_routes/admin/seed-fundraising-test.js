@@ -27,7 +27,7 @@ export default async function handler(req, res) {
       .single();
 
     if (!campaign) {
-      return res.status(404).json({ error: 'No test campaign found for this tenant' });
+      return res.status(404).json({ error: 'No test campaign found for this workspace' });
     }
 
     const { data: existingMembers } = await supabase

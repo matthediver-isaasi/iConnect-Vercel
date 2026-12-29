@@ -199,7 +199,7 @@ export async function deliverSalesSchedule(db, schedule, dependencies = {}) {
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(recipient?.email || '')) throw failure('SCHEDULE_RECIPIENT_REQUIRED', 'Frozen billing recipient is invalid');
     const branding = await (dependencies.loadBranding || (async tenantId => result(db.from('tenant')
       .select('name,logo_url,primary_color').eq('id', tenantId).maybeSingle())))(schedule.tenant_id);
-    if (!branding?.name) throw failure('SCHEDULE_BRANDING_REQUIRED', 'Tenant email branding could not be loaded');
+    if (!branding?.name) throw failure('SCHEDULE_BRANDING_REQUIRED', 'Workspace email branding could not be loaded');
     const color = /^#[0-9a-f]{6}$/i.test(branding.primary_color || '') ? branding.primary_color : '#334155';
     const logo = /^https:\/\//i.test(branding.logo_url || '') ? `<img src="${escape(branding.logo_url)}" alt="${escape(branding.name)}" style="max-height:60px" />` : '';
     const policy = await checkSalesAutomaticDelivery(db, {

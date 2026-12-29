@@ -39,9 +39,9 @@ export function createHandler(dependencies = {}) {
     res.setHeader('Cache-Control', 'private, no-store, max-age=0');
     try {
       const context = await getContext(req);
-      if (context?.tenantMismatch) return res.status(409).json({ error: 'Tenant context mismatch' });
+      if (context?.tenantMismatch) return res.status(409).json({ error: 'Workspace context mismatch' });
       if (!context?.isAuthenticated) return res.status(401).json({ error: 'Authentication required' });
-      if (!context?.tenantId) return res.status(400).json({ error: 'Tenant context not found' });
+      if (!context?.tenantId) return res.status(400).json({ error: 'Workspace context not found' });
       const referer = String(req.headers?.referer || req.headers?.referrer || '');
       if (req.query?.embed === 'true' || req.headers?.['x-embed-context'] === 'true'
           || /\/embed(?:\/|[?#]|$)/i.test(referer)) {

@@ -8,7 +8,7 @@ export default async function handler(req, res) {
   try {
     const tenantContext = await getTenantContext(req);
     if (!tenantContext.tenantId) {
-      return res.status(401).json({ error: 'Unauthorized - tenant required' });
+      return res.status(401).json({ error: 'Unauthorized - workspace required' });
     }
 
     const { tenantId, memberId } = tenantContext;
@@ -17,7 +17,7 @@ export default async function handler(req, res) {
       const { status, limit, archive } = req.query;
       if (!tenantContext.isAuthenticated) return res.status(401).json({ error: 'Authentication required' });
       if (tenantContext.tenantMismatch || !await hasAdminAccess(tenantContext)) {
-        return res.status(403).json({ error: 'Tenant administrator access required' });
+        return res.status(403).json({ error: 'Workspace administrator access required' });
       }
       if (req.query.lifecycle === 'ready') {
         const result = await campaignLifecycleReady(supabase);
@@ -50,7 +50,7 @@ export default async function handler(req, res) {
     if (req.method === 'POST') {
       if (!tenantContext.isAuthenticated) return res.status(401).json({ error: 'Authentication required' });
       if (tenantContext.tenantMismatch || !await hasAdminAccess(tenantContext)) {
-        return res.status(403).json({ error: 'Tenant administrator access required' });
+        return res.status(403).json({ error: 'Workspace administrator access required' });
       }
       const campaignData = req.body;
       try { validateCampaignInboxOption(campaignData); }

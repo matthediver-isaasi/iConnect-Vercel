@@ -65,7 +65,7 @@ export default async function handler(req, res) {
     const tenantId = requestTenantId || member.tenant_id;
     if (!tenantId) {
       console.error('[Auth SetPassword] No tenant context available');
-      return res.status(400).json({ success: false, error: 'Unable to determine tenant context' });
+      return res.status(400).json({ success: false, error: 'Unable to determine workspace context' });
     }
 
     // Get identity for this email

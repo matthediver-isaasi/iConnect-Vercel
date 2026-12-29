@@ -136,7 +136,7 @@ async function handlePost(req, res) {
     }
 
     if (bookings.length !== booking_ids.length) {
-      return res.status(400).json({ error: 'Some booking IDs are invalid or do not belong to your tenant' });
+      return res.status(400).json({ error: 'Some booking IDs are invalid or do not belong to your workspace' });
     }
 
     if (!isAdmin) {
@@ -225,7 +225,7 @@ async function handleGet(req, res) {
   }
 
   if (!tenantId) {
-    return res.status(400).json({ error: 'Could not determine tenant' });
+    return res.status(400).json({ error: 'Could not determine workspace' });
   }
 
   const { status: statusFilter } = req.query;

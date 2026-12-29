@@ -299,7 +299,7 @@ export function validateSubmissionAttachments(tenantId, rawAttachments = []) {
     if (!storagePath || !storagePath.startsWith(requiredPrefix) || storagePath.includes('..')) {
       return {
         ok: false,
-        error: 'Attachment storage path must reference a protected tenant LMS submission upload',
+        error: 'Attachment storage path must reference a protected workspace LMS submission upload',
       };
     }
     if (bucket !== 'private-uploads') {

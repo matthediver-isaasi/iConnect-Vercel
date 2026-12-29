@@ -143,7 +143,7 @@ async function getValidXeroAccessToken(appTenantId) {
 
   if (!tokens || tokens.length === 0) {
     console.error('[Xero] No Xero token found for tenant - authentication required');
-    throw new Error('No Xero token found for this tenant. Please authenticate first.');
+    throw new Error('No Xero token found for this workspace. Please authenticate first.');
   }
 
   const token = tokens[0];
@@ -171,7 +171,7 @@ async function getValidXeroAccessToken(appTenantId) {
   
   if (!xeroCredentials || !xeroCredentials.client_id || !xeroCredentials.client_secret) {
     console.error('[Xero] Xero credentials not configured for this tenant');
-    throw new Error('Xero credentials not configured for this tenant');
+    throw new Error('Xero credentials not configured for this workspace');
   }
 
   const tokenResponse = await fetch('https://identity.xero.com/connect/token', {
@@ -714,12 +714,12 @@ const functionHandlers = {
     const tenantId = tenantContext.tenantId;
     
     if (!tenantId) {
-      throw new Error('Unable to determine tenant context');
+      throw new Error('Unable to determine workspace context');
     }
     
     const feature = params?.feature || null;
     const publishableKey = await getStripePublishableKeyForTenant(tenantId, feature);
-    if (!publishableKey) throw new Error('Stripe not configured for this tenant');
+    if (!publishableKey) throw new Error('Stripe not configured for this workspace');
     return { publishableKey };
   },
 
@@ -731,7 +731,7 @@ const functionHandlers = {
     const tenantId = tenantContext.tenantId;
     
     if (!tenantId) {
-      throw new Error('Unable to determine tenant context');
+      throw new Error('Unable to determine workspace context');
     }
     
     const {
@@ -863,7 +863,7 @@ const functionHandlers = {
     // Do not initialize Stripe or create/find a customer until the authoritative
     // event-credit policy gate above has passed.
     const stripe = await getStripeClient(tenantId, 'events');
-    if (!stripe) throw new Error('Stripe not configured for this tenant');
+    if (!stripe) throw new Error('Stripe not configured for this workspace');
 
     const paymentEmail = programQuote?.memberEmail || invoiceAddressPolicy?.policy.contact.email
       || publicTicketPurchase?.snapshot.purchaser.email || memberEmail;
@@ -944,7 +944,7 @@ const functionHandlers = {
 
     const ctx = await getTenantContext(req);
     const tenantId = ctx?.tenantId;
-    if (!tenantId) throw new Error('Unable to determine tenant context');
+    if (!tenantId) throw new Error('Unable to determine workspace context');
     if (!ctx?.memberId) throw new Error('You must be signed in as an organisation member to buy funds');
 
     const {
@@ -1078,7 +1078,7 @@ const functionHandlers = {
       // Create a Stripe PaymentIntent. Funds released on confirm.
       const stripe = await getStripeClient(tenantId, 'events');
       if (!stripe) {
-        throw new Error('Stripe is not configured for this tenant');
+        throw new Error('Stripe is not configured for this workspace');
       }
 
       const memberName = [member.first_name, member.last_name].filter(Boolean).join(' ') || undefined;
@@ -1160,7 +1160,7 @@ const functionHandlers = {
     // financial state-transition endpoint and must not be callable anonymously.
     const ctx = await getTenantContext(req);
     const tenantId = ctx?.tenantId;
-    if (!tenantId) throw new Error('Unable to determine tenant context');
+    if (!tenantId) throw new Error('Unable to determine workspace context');
     if (!ctx?.memberId) throw new Error('You must be signed in to confirm this payment');
 
     const { data: purchase } = await supabase
@@ -1200,7 +1200,7 @@ const functionHandlers = {
     }
 
     const stripe = await getStripeClient(purchase.tenant_id, 'events');
-    if (!stripe) throw new Error('Stripe not configured for this tenant');
+    if (!stripe) throw new Error('Stripe not configured for this workspace');
 
     const paymentIntent = await stripe.paymentIntents.retrieve(paymentIntentId);
     if (paymentIntent.status !== 'succeeded') {
@@ -2429,7 +2429,7 @@ const functionHandlers = {
           if (!existingPaidBooking?.length) {
             try {
               const stripe = await getStripeClient(event.tenant_id, 'events');
-              if (!stripe) throw new Error('Stripe is not configured for this tenant');
+              if (!stripe) throw new Error('Stripe is not configured for this workspace');
               const paymentIntent = await stripe.paymentIntents.retrieve(stripePaymentIntentId);
               const compensation = await compensateRejectedEventCreditPayment({
                 unifiedAuthority: { attempt: req.bookingCreditAttempt, requestedVersion: params.booking_contract_version,
@@ -2588,7 +2588,7 @@ const functionHandlers = {
       // Get tenant-scoped Stripe client from event's tenant
       const stripe = await getStripeClient(event.tenant_id, 'events');
       if (!stripe) {
-        return { success: false, error: 'Stripe is not configured for this tenant' };
+        return { success: false, error: 'Stripe is not configured for this workspace' };
       }
       verifiedStripeClient = stripe;
 
@@ -2946,7 +2946,7 @@ const functionHandlers = {
             orgId: org.id,
             bookingReference,
           });
-          return res.status(500).json({ error: 'Could not resolve tenant context for training fund transaction' });
+          return res.status(500).json({ error: 'Could not resolve workspace context for training fund transaction' });
         }
 
         await supabase
@@ -4376,11 +4376,11 @@ const functionHandlers = {
     const tenantId = tenantContext?.tenantId;
     
     if (!tenantId) {
-      throw new Error('Unable to determine tenant context');
+      throw new Error('Unable to determine workspace context');
     }
     
     const stripe = await getStripeClient(tenantId, 'jobs');
-    if (!stripe) throw new Error('Stripe not configured for this tenant');
+    if (!stripe) throw new Error('Stripe not configured for this workspace');
     
     // The browser may identify the posting, but it cannot choose the amount,
     // currency, customer, or metadata used for this payment.
@@ -4493,7 +4493,7 @@ const functionHandlers = {
     
     if (!tenantId) {
       console.error('[setPublicHomePage] No tenant context found');
-      throw new Error('Unable to determine tenant context. Please ensure you are logged in.');
+      throw new Error('Unable to determine workspace context. Please ensure you are logged in.');
     }
     
     console.log(`[setPublicHomePage] Setting home page to: ${slug || '(none)'} for tenant: ${tenantId}`);
@@ -4745,7 +4745,7 @@ const functionHandlers = {
     // CRITICAL: tenant_id is required for the job to appear in queries
     if (!tenantId) {
       console.error('[createJobPostingMember] FAILED: Could not determine tenant_id');
-      return { success: false, error: 'Could not determine tenant context. Please log in again.' };
+      return { success: false, error: 'Could not determine workspace context. Please log in again.' };
     }
     console.log('[createJobPostingMember] Using tenant_id:', tenantId);
 
@@ -4797,7 +4797,7 @@ const functionHandlers = {
     const tenantContext = await getTenantContext(req);
     const tenantId = tenantContext?.tenantId;
     if (!tenantId) {
-      return { success: false, error: 'Unable to determine tenant context' };
+      return { success: false, error: 'Unable to determine workspace context' };
     }
 
     const {
@@ -4903,7 +4903,7 @@ const functionHandlers = {
     
     // Get tenant-scoped Stripe client from job posting's tenant
     const stripe = await getStripeClient(jobPosting.tenant_id, 'jobs');
-    if (!stripe) throw new Error('Stripe not configured for this tenant');
+    if (!stripe) throw new Error('Stripe not configured for this workspace');
     
     // Verify payment was successful with Stripe
     try {
@@ -5328,7 +5328,7 @@ const functionHandlers = {
       return { success: false, error: 'Authentication required to send invitations' };
     }
     if (!resolvedTenantId) {
-      return { success: false, error: 'Could not determine tenant context for this invitation' };
+      return { success: false, error: 'Could not determine workspace context for this invitation' };
     }
 
     // Get base URL for signup link — request origin/host first so the link
@@ -5395,7 +5395,7 @@ const functionHandlers = {
         .maybeSingle();
       if (!targetOrg) {
         console.warn(`[sendTeamMemberInvite] Target org ${targetOrganizationId} not found in tenant ${resolvedTenantId}`);
-        return { success: false, error: 'The specified organisation does not exist in this tenant' };
+        return { success: false, error: 'The specified organisation does not exist in this workspace' };
       }
       organizationId = targetOrganizationId;
       console.log(`[sendTeamMemberInvite] Admin cross-org invite: target org ${organizationId} verified in tenant ${resolvedTenantId}`);
@@ -5630,7 +5630,7 @@ const functionHandlers = {
     const tenantContext = await getTenantContext(req);
     const tenantId = tenantContext?.tenantId;
     if (!tenantId) {
-      return { success: false, error: 'Unable to determine tenant context' };
+      return { success: false, error: 'Unable to determine workspace context' };
     }
 
     // Step 1: Rename in the canonical subcategories array on the parent category.
@@ -6285,7 +6285,7 @@ const functionHandlers = {
     // This is a legacy function - the new flow uses /api/xero/auth-url
     const tenantContext = await getTenantContext(req, supabase);
     if (!tenantContext?.tenant?.id) {
-      throw new Error('Tenant context required for Xero auth');
+      throw new Error('Workspace context required for Xero auth');
     }
     
     const xeroCredentials = await getXeroCredentials(tenantContext.tenant.id);
@@ -6322,13 +6322,13 @@ const functionHandlers = {
 
     const tenantContext = await getTenantContext(req, supabase);
     if (!tenantContext?.tenant?.id) {
-      throw new Error('Tenant context required for Xero token refresh');
+      throw new Error('Workspace context required for Xero token refresh');
     }
 
     const xeroCredentials = await getXeroCredentials(tenantContext.tenant.id);
     
     if (!xeroCredentials || !xeroCredentials.client_id || !xeroCredentials.client_secret) {
-      throw new Error('Xero credentials not configured for this tenant');
+      throw new Error('Xero credentials not configured for this workspace');
     }
 
     const { data: tokens } = await supabase
@@ -6395,12 +6395,12 @@ const functionHandlers = {
     const context = await getTenantContext(req);
     if (!context?.isAuthenticated || !context.tenantId || context.tenantMismatch
         || !(await hasAdminAccess(context))) {
-      const error = new Error('Tenant administrator authority is required');
+      const error = new Error('Workspace administrator authority is required');
       error.statusCode = 403;
       throw error;
     }
     if (params?.appTenantId && params.appTenantId !== context.tenantId) {
-      const error = new Error('Invoice tenant does not match authenticated tenant');
+      const error = new Error('Invoice workspace does not match authenticated workspace');
       error.statusCode = 403;
       throw error;
     }
@@ -6431,7 +6431,7 @@ const functionHandlers = {
     const appTenantId = context.tenantId;
     
     if (!appTenantId) {
-      throw new Error('Missing required parameter: appTenantId for Xero tenant scoping (or authenticated session with tenant context)');
+      throw new Error('A workspace is required for Xero (sign in again, or supply the workspace ID)');
     }
 
     // Get valid Xero token
@@ -6718,7 +6718,7 @@ const functionHandlers = {
       return {
         connected: false,
         message: appTenantId 
-          ? 'Xero not connected for this tenant. Please authenticate.'
+          ? 'Xero not connected for this workspace. Please authenticate.'
           : 'Xero not connected. Please authenticate.'
       };
     }
@@ -6762,7 +6762,7 @@ const functionHandlers = {
     }
     
     if (!appTenantId) {
-      return { success: false, error: 'appTenantId is required for Xero tenant scoping (or authenticated session with tenant context)' };
+      return { success: false, error: 'A workspace is required for Xero (sign in again, or supply the workspace ID)' };
     }
 
     try {

@@ -32,7 +32,7 @@ export async function loadEngagementLogins(db, tenantId, members, period, now = 
       .select('id,tenant_id,member_id,occurred_at,source').eq('tenant_id', tenantId).in('member_id', ids));
   } catch (error) {
     if (['42P01', 'PGRST205'].includes(error.code)) return unavailable('not_recorded',
-      'Tenant-specific successful-login evidence is not installed. Last platform activity is not a login timestamp.');
+      'Workspace-specific successful-login evidence is not installed. Last platform activity is not a login timestamp.');
     throw error;
   }
   const byMember = new Map();
@@ -42,7 +42,7 @@ export async function loadEngagementLogins(db, tenantId, members, period, now = 
   }
   for (const member of members) assessLifecycleLogins(byMember.get(member.id) || [], { tenantId, memberId: member.id, now });
   const rows = logins.filter(row => inEngagementPeriod(row.occurred_at, period)).map(row => ({
-    id: row.id, title: 'Recorded successful login', memberIds: [row.member_id], date: row.occurred_at, detail: 'Tenant-specific successful authentication',
+    id: row.id, title: 'Recorded successful login', memberIds: [row.member_id], date: row.occurred_at, detail: 'Workspace-specific successful authentication',
   }));
   const logged = unique(rows.flatMap(row => row.memberIds)).length;
   return {
@@ -129,7 +129,7 @@ export async function loadEngagementEvents(db, tenantId, members, period) {
     metric('Attendance unconfirmed', rows.filter(r => r.attendance === 'unconfirmed').length),
     { ...metric('Members with no registrations', members.length - unique(rows.flatMap(r => r.memberIds)).length),
       memberFilter: 'none' },
-  ], 'One registration / attendance per confirmed booking, including simple and complex events. Period uses event start date (UTC). Attendees are matched by unique exact tenant member email, not purchaser member_id; ambiguous or unmatched identities are excluded. Pending attendance is not absence.');
+  ], 'One registration / attendance per confirmed booking, including simple and complex events. Period uses event start date (UTC). Attendees are matched by unique exact workspace member email, not purchaser member_id; ambiguous or unmatched identities are excluded. Pending attendance is not absence.');
 }
 
 export async function loadEngagementGroups(db, tenantId, members, settings) {
@@ -309,7 +309,7 @@ export async function loadEngagementResources(db, tenantId, members, period) {
     metric('Recorded resource views', rows.length),
     metric('Distinct resources viewed', unique(views.filter(view => byId.has(view.resource_id)).map(view => view.resource_id)).length),
     metric('Members with recorded views', unique(rows.flatMap(row => row.memberIds)).length),
-  ], 'Recorded resource views, not downloads. The source retains one view per resource and recorded user identifier, not every repeat visit. Dates use the retained viewed_at timestamp. Only unambiguously identified, currently linked members and tenant-owned resources are included.');
+  ], 'Recorded resource views, not downloads. The source retains one view per resource and recorded user identifier, not every repeat visit. Dates use the retained viewed_at timestamp. Only unambiguously identified, currently linked members and workspace-owned resources are included.');
 }
 
 export async function loadEngagementMeetings(db, tenantId, members, period, organizationId = null) {
@@ -319,7 +319,7 @@ export async function loadEngagementMeetings(db, tenantId, members, period, orga
       return engagementCategory([], [
         metric('Recorded meetings', 0),
         metric('Distinct participants', 0),
-      ], 'Manual CRM meetings are not attributed to the tenant’s primary organisation.');
+      ], 'Manual CRM meetings are not attributed to the workspace’s primary organisation.');
     }
   }
   const selected = new Set(members.map(member => member.id));

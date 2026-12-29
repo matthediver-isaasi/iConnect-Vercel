@@ -475,7 +475,7 @@ export async function preflightMemberMergeXeroInvoices({
     const token = await getXeroToken(tenantId);
     accessToken = token?.accessToken;
     xeroTenantId = token?.tenantId;
-    if (!accessToken || !xeroTenantId) throw new Error('Missing Xero access token or Xero tenant ID');
+    if (!accessToken || !xeroTenantId) throw new Error('Missing Xero access token or Xero organisation ID');
   } catch (err) {
     return {
       ok: false,

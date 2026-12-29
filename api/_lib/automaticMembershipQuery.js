@@ -368,7 +368,7 @@ async function intersectWithTenantMemberIds(supabase, tenantId, idSet) {
       .eq('tenant_id', tenantId)
       .not('email', 'ilike', 'deleted_%@deleted.local')
       .in('id', slice);
-    if (error) throw new Error(`tenant member intersection failed: ${error.message}`);
+    if (error) throw new Error(`workspace member intersection failed: ${error.message}`);
     if (data) data.forEach(r => tenantOwned.add(r.id));
   }
   return tenantOwned;
@@ -388,7 +388,7 @@ async function intersectWithTenantOrgIds(supabase, tenantId, idSet, entityTable 
       .select('id')
       .eq('tenant_id', tenantId)
       .in('id', slice);
-    if (error) throw new Error(`tenant org intersection failed: ${error.message}`);
+    if (error) throw new Error(`workspace org intersection failed: ${error.message}`);
     if (data) data.forEach(r => tenantOwned.add(r.id));
   }
   return tenantOwned;

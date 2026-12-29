@@ -83,7 +83,7 @@ export default async function handler(req, res, publicPoOnly = false) {
       return res.status(401).json({ error: 'Unauthorized' });
     }
     if (tenantContext.tenantMismatch) {
-      return res.status(409).json({ error: 'Tenant context changed. Reload this page.' });
+      return res.status(409).json({ error: 'Workspace context changed. Reload this page.' });
     }
     if (publicPoOnly ? !(tenantContext.roleId
       ? await hasFeatureAccess(tenantContext.roleId, 'events.public-invoice-po-report', tenantContext.memberExcludedFeatures)

@@ -13,7 +13,7 @@ async function authorizeRedirectSettings(req, dependencies) {
   const context = await dependencies.getTenantContext(req);
   if (!context?.isAuthenticated) return { status: 401, error: 'Unauthorized' };
   if (context.tenantMismatch || !context.tenantId) {
-    return { status: 403, error: 'Tenant access denied' };
+    return { status: 403, error: 'Workspace access denied' };
   }
 
   const tenantUser = await dependencies.getSessionTenantUser(req);
@@ -24,7 +24,7 @@ async function authorizeRedirectSettings(req, dependencies) {
     }
     const tenantUserTenantId = tenantUser._sessionTenantId || tenantUser.tenant_id;
     if (!tenantUserTenantId || tenantUserTenantId !== tenantId) {
-      return { status: 403, error: 'Tenant access denied' };
+      return { status: 403, error: 'Workspace access denied' };
     }
   } else if (!(await dependencies.hasAdminAccess(context))) {
     return { status: 403, error: 'Redirect management admin access is required' };
@@ -57,7 +57,7 @@ async function loadTenant(database, tenantId) {
     .select('id, settings, updated_at, slug, domain')
     .eq('id', tenantId)
     .single();
-  if (error || !data) throw new Error(error?.message || 'Tenant not found');
+  if (error || !data) throw new Error(error?.message || 'Workspace not found');
   return data;
 }
 
@@ -84,7 +84,7 @@ async function updateSettingWithRetry(database, tenantId, enabled) {
     if (error) throw error;
     if (data) return data;
   }
-  throw new Error('Tenant settings changed at the same time. Please try again.');
+  throw new Error('Workspace settings changed at the same time. Please try again.');
 }
 
 export function createRedirectSettingsHandler(overrides = {}) {

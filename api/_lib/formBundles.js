@@ -31,7 +31,7 @@ export async function validateBundleConfiguration(db, form) {
   const { data, error: dbError } = await db.from('sales_catalogue_bundle')
     .select('id,currency').eq('tenant_id', form.tenant_id).in('id', field.allowed_bundle_ids);
   if (dbError) throw dbError;
-  if (data?.length !== field.allowed_bundle_ids.length) throw new FormBundleError('Allowed bundles must belong to this tenant.');
+  if (data?.length !== field.allowed_bundle_ids.length) throw new FormBundleError('Allowed bundles must belong to this workspace.');
   const payment = findPaymentField(form);
   if (bundlePriceField(form, payment) && (new Set(data.map(b => b.currency)).size !== 1
     || data.some(b => b.currency !== (payment.payment_currency || 'GBP').toUpperCase()))) {

@@ -14,12 +14,12 @@ export default async function handler(req, res) {
   }
 
   if (!tenantCtx.tenantUserId) {
-    return res.status(403).json({ error: 'Tenant admin access required' });
+    return res.status(403).json({ error: 'Workspace admin access required' });
   }
 
   const callerTenantId = tenantCtx.tenantId;
   if (!callerTenantId) {
-    return res.status(403).json({ error: 'Invalid tenant context' });
+    return res.status(403).json({ error: 'Invalid workspace context' });
   }
 
   try {

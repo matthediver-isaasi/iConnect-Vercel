@@ -349,7 +349,7 @@ export async function persistFormCommunicationSubscriptions({
       .maybeSingle();
     if (result.error) throw result.error;
     member = result.data;
-    if (!member) throw new Error('Resolved form member was not found in the submission tenant');
+    if (!member) throw new Error('Resolved form member was not found in the submission workspace');
   } else {
     const result = await database
       .from('member')

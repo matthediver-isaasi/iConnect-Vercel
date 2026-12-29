@@ -479,7 +479,7 @@ async function handler(req, res) {
     }
 
     if (!context.tenantId) {
-      return res.status(400).json({ error: 'Tenant context not found' });
+      return res.status(400).json({ error: 'Workspace context not found' });
     }
 
     const clientIp = req.headers['x-forwarded-for'] || req.connection?.remoteAddress || 'unknown';

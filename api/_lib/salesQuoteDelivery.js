@@ -11,18 +11,18 @@ export function canonicalQuoteBaseUrl(tenant) {
   if (domain) return `https://${domain}`;
   const slug = String(tenant?.slug || '').trim().toLowerCase();
   if (!/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(slug)) {
-    throw new SalesHttpError(500, 'Tenant has no safe public quote domain');
+    throw new SalesHttpError(500, 'Workspace has no safe public quote domain');
   }
   return `https://${slug}.iconn.app`;
 }
 
 export function quotePublicUrl(token, baseUrl) {
-  if (!token || !baseUrl) throw new Error('A token and trusted tenant base URL are required');
+  if (!token || !baseUrl) throw new Error('A token and trusted workspace base URL are required');
   let parsed;
-  try { parsed = new URL(String(baseUrl)); } catch { throw new Error('A safe tenant base URL is required'); }
+  try { parsed = new URL(String(baseUrl)); } catch { throw new Error('A safe workspace base URL is required'); }
   if (parsed.protocol !== 'https:' || parsed.username || parsed.password || parsed.port
     || parsed.pathname !== '/' || parsed.search || parsed.hash || !sanitizeHostname(parsed.hostname)) {
-    throw new Error('A safe tenant base URL is required');
+    throw new Error('A safe workspace base URL is required');
   }
   return `${parsed.origin}/quote/${encodeURIComponent(token)}`;
 }

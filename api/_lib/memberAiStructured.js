@@ -957,7 +957,7 @@ async function execBookings({ supabase, tenantId, spec, viewer, catalogEntry }) 
 export async function executeQuerySpec({ supabase, tenantId, spec, viewer, now = Date.now() }) {
   const catalogEntry = STRUCTURED_ENTITIES[spec.entity];
   if (!catalogEntry) return { ok: false, reason: 'Unknown entity' };
-  if (!tenantId) return { ok: false, reason: 'Tenant required' };
+  if (!tenantId) return { ok: false, reason: 'Workspace required' };
 
   // Feature gate: mirror the RBAC exclusions used by the browse surfaces.
   if (

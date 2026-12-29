@@ -1545,7 +1545,7 @@ async function handler(req, res, dependencies = {}) {
           });
           if (!allowed) {
             return res.status(400).json({
-              error: 'Core preference values require a core custom field from the same tenant',
+              error: 'Core preference values require a core custom field from the same workspace',
             });
           }
         } catch (boundaryError) {
@@ -1944,7 +1944,7 @@ async function handler(req, res, dependencies = {}) {
         if ('organization_group_id' in sanitizedBody && sanitizedBody.organization_group_id) {
           const orgTenantId = beforeData?.tenant_id || tenantCtx?.tenantId || null;
           if (!orgTenantId) {
-            return res.status(400).json({ error: 'Tenant context required to assign an organisation group' });
+            return res.status(400).json({ error: 'Workspace context required to assign an organisation group' });
           }
           const { data: targetGroup, error: targetGroupError } = await supabase
             .from('organization_group')
@@ -1952,7 +1952,7 @@ async function handler(req, res, dependencies = {}) {
             .eq('id', sanitizedBody.organization_group_id)
             .single();
           if (targetGroupError || !targetGroup || targetGroup.tenant_id !== orgTenantId) {
-            return res.status(403).json({ error: 'Organisation group not found in this tenant' });
+            return res.status(403).json({ error: 'Organisation group not found in this workspace' });
           }
         }
       }
@@ -1973,7 +1973,7 @@ async function handler(req, res, dependencies = {}) {
       if (entityNormalized === 'member' && 'organization_id' in sanitizedBody && sanitizedBody.organization_id) {
         const memberTenantId = beforeData?.tenant_id || tenantCtx?.tenantId || null;
         if (!memberTenantId) {
-          return res.status(400).json({ error: 'Tenant context required to reassign a member to an organisation' });
+          return res.status(400).json({ error: 'Workspace context required to reassign a member to an organisation' });
         }
         const { data: targetOrg, error: targetOrgError } = await supabase
           .from('organization')
@@ -1981,7 +1981,7 @@ async function handler(req, res, dependencies = {}) {
           .eq('id', sanitizedBody.organization_id)
           .single();
         if (targetOrgError || !targetOrg || targetOrg.tenant_id !== memberTenantId) {
-          return res.status(403).json({ error: 'Organisation not found in this tenant' });
+          return res.status(403).json({ error: 'Organisation not found in this workspace' });
         }
       }
 
@@ -1991,7 +1991,7 @@ async function handler(req, res, dependencies = {}) {
       if (entityNormalized === 'member' && 'organization_group_id' in sanitizedBody && sanitizedBody.organization_group_id) {
         const memberTenantId = beforeData?.tenant_id || tenantCtx?.tenantId || null;
         if (!memberTenantId) {
-          return res.status(400).json({ error: 'Tenant context required to assign a member group' });
+          return res.status(400).json({ error: 'Workspace context required to assign a member group' });
         }
         const { data: targetGroup, error: targetGroupError } = await supabase
           .from('organization_group')
@@ -1999,7 +1999,7 @@ async function handler(req, res, dependencies = {}) {
           .eq('id', sanitizedBody.organization_group_id)
           .single();
         if (targetGroupError || !targetGroup || targetGroup.tenant_id !== memberTenantId) {
-          return res.status(403).json({ error: 'Organisation group not found in this tenant' });
+          return res.status(403).json({ error: 'Organisation group not found in this workspace' });
         }
       }
 
@@ -2546,7 +2546,7 @@ async function handler(req, res, dependencies = {}) {
               .single();
             
             if (!org || org.tenant_id !== tenantCtx.tenantId) {
-              return res.status(403).json({ error: 'Access denied - organization not in your tenant' });
+              return res.status(403).json({ error: 'Access denied - organization not in your workspace' });
             }
             
             // Organization verified, filter by its id
@@ -3455,7 +3455,7 @@ async function handler(req, res, dependencies = {}) {
         if (!roleTenantId) {
           console.error('[Role Delete] Refusing to delete role with no tenant_id:', id);
           return res.status(400).json({
-            error: 'Cannot delete this role: role has no tenant_id, so members cannot be safely reassigned.'
+            error: 'Cannot delete this role: role is not linked to a workspace, so members cannot be safely reassigned.'
           });
         }
 

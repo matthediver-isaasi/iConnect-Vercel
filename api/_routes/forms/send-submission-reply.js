@@ -61,10 +61,10 @@ export async function handleSubmissionReply(req, res, dependencies = {}) {
   if (!sessionMember) return res.status(401).json({ error: 'Not authenticated' });
 
   const tenantId = sessionMember.tenant_id;
-  if (!tenantId) return res.status(403).json({ error: 'Tenant context required' });
+  if (!tenantId) return res.status(403).json({ error: 'Workspace context required' });
   if ((session.data.tenantId && session.data.tenantId !== tenantId)
     || (req.headers['x-tenant-id'] && req.headers['x-tenant-id'] !== tenantId)) {
-    return res.status(403).json({ error: 'Tenant context does not match' });
+    return res.status(403).json({ error: 'Workspace context does not match' });
   }
 
   // Role-based access: same gate the page itself uses.
@@ -119,7 +119,7 @@ export async function handleSubmissionReply(req, res, dependencies = {}) {
   }
   if (!submission) return res.status(404).json({ error: 'Submission not found' });
   if (submission.tenant_id && submission.tenant_id !== tenantId) {
-    return res.status(403).json({ error: 'Cross-tenant access denied' });
+    return res.status(403).json({ error: 'Cross-workspace access denied' });
   }
 
   const effectiveTenantId = submission.tenant_id || tenantId;

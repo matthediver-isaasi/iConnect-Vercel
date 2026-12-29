@@ -79,7 +79,7 @@ export default async function handler(req, res) {
 
       if (postsError) {
         console.error('Error fetching tenant blog posts:', postsError);
-        return res.status(500).json({ error: 'Failed to fetch tenant articles' });
+        return res.status(500).json({ error: 'Failed to fetch workspace articles' });
       }
       if (!batch || batch.length === 0) break;
       tenantPosts = tenantPosts.concat(batch);

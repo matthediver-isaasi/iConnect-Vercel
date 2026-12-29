@@ -28,7 +28,7 @@ export async function handleRegistrantSurveyEmail(req, res, deps = {}) {
   try {
     const ctx = await (deps.contextFor || getTenantContext)(req);
     if (!ctx?.tenantId || !ctx.isAuthenticated) return res.status(401).json({ error: 'Sign in required.' });
-    if (ctx.tenantMismatch) return res.status(409).json({ error: 'Tenant context changed. Reload this page.' });
+    if (ctx.tenantMismatch) return res.status(409).json({ error: 'Workspace context changed. Reload this page.' });
     if (!(await (deps.adminAccess || hasAdminAccess)(ctx))
       || (ctx.roleId && !(await (deps.featureAccess || hasFeatureAccess)(ctx.roleId, 'events.event-report', ctx.memberExcludedFeatures)))) {
       return res.status(403).json({ error: 'Event Registration Report access required.' });

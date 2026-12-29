@@ -198,7 +198,7 @@ export function createMemberHistoryHandler(dependencies = {}) {
     }
 
     if (tenantContext?.tenantMismatch) {
-      return res.status(409).json({ error: 'Tenant context mismatch' });
+      return res.status(409).json({ error: 'Workspace context mismatch' });
     }
 
     const memberTenantId = sessionMember?.tenant_id
@@ -206,7 +206,7 @@ export function createMemberHistoryHandler(dependencies = {}) {
       || null;
     if (memberTenantId && tenantContext?.tenantId
         && memberTenantId !== tenantContext.tenantId) {
-      return res.status(409).json({ error: 'Tenant context mismatch' });
+      return res.status(409).json({ error: 'Workspace context mismatch' });
     }
 
     const tenantId = memberTenantId || tenantContext?.tenantId;

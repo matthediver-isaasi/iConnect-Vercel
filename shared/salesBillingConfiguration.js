@@ -67,7 +67,7 @@ export function bundleBillingGroupErrors(groups, items, sellingPriceMinor) {
 function resolveBillingPreset(selection, kind, previous, presets) {
     if (previous && selection?.id === previous.id && selection.name === previous.name && selection.days === previous.days) return structuredClone(previous);
     const found = presets?.[kind]?.find(item => item.id === selection?.id && item.isActive);
-    if (!found) throw new Error(`Select an active ${kind === 'paymentTerms' ? 'payment-term' : 'issue-delay'} preset belonging to this tenant`);
+    if (!found) throw new Error(`Select an active ${kind === 'paymentTerms' ? 'payment-term' : 'issue-delay'} preset belonging to this workspace`);
     return { id: found.id, name: found.name.trim(), days: found.days };
 }
 

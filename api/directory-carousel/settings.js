@@ -13,7 +13,7 @@ export function createHandler(dependencies = {}) {
     try {
       const context = await getContext(req);
       if (!context?.isAuthenticated) return res.status(401).json({ error: 'Authentication required' });
-      if (context.tenantMismatch || !context.tenantId) return res.status(403).json({ error: 'Invalid tenant context' });
+      if (context.tenantMismatch || !context.tenantId) return res.status(403).json({ error: 'Invalid workspace context' });
       if (!await isAdmin(context)) return res.status(403).json({ error: 'Administrator access required' });
       const source = req.query?.source;
       const key = Object.hasOwn(PRIMARY_CAROUSEL_SETTINGS, source) ? PRIMARY_CAROUSEL_SETTINGS[source] : null;

@@ -7,7 +7,7 @@ export default async function handler(req, res, dependencies = {}) {
   if (req.method !== 'POST') return res.status(405).json({ error: 'Method not allowed' });
   try {
     const tenant = dependencies.tenantData || await resolveTenantFromRequest(req);
-    if (!tenant) return res.status(404).json({ error: 'Tenant not found' });
+    if (!tenant) return res.status(404).json({ error: 'Workspace not found' });
     const db = dependencies.supabase || createClient(process.env.SUPABASE_URL, process.env.SUPABASE_SERVICE_KEY);
     const { data: form, error } = await db.from('form').select('*')
       .eq('tenant_id', tenant.id).eq('id', req.body?.form_id).eq('is_active', true).maybeSingle();

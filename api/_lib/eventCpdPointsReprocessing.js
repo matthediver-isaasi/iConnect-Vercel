@@ -56,7 +56,7 @@ export function replayTokenCodec(secret) {
       let value;
       try { value = JSON.parse(Buffer.from(text, 'base64url').toString('utf8')); }
       catch { throw invalid('Invalid preview token'); }
-      if (value.tenant !== tenant || value.actor !== actor) throw invalid('Preview belongs to another administrator or tenant', 403);
+      if (value.tenant !== tenant || value.actor !== actor) throw invalid('Preview belongs to another administrator or workspace', 403);
       if (!Number.isFinite(value.expires) || value.expires < Date.now()) {
         throw invalid('Preview expired. Review registrations again.', 409);
       }
@@ -73,7 +73,7 @@ export function makeCpdPointsReplayHandler({ db, getContext, hasAdminAccess, has
     try {
       const context = await getContext(req);
       if (!context?.tenantId || !context.isAuthenticated) return res.status(401).json({ error: 'Unauthorized' });
-      if (context.tenantMismatch) return res.status(409).json({ error: 'Tenant context changed. Reload this page.' });
+      if (context.tenantMismatch) return res.status(409).json({ error: 'Workspace context changed. Reload this page.' });
       if (!(await hasAdminAccess(context)) || (context.roleId
         && !(await hasFeatureAccess(context.roleId, 'events.event-report', context.memberExcludedFeatures)))) {
         return res.status(403).json({ error: 'Event Registration Report administrator permission is required' });

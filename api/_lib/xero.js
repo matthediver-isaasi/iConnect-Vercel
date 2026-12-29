@@ -21,7 +21,7 @@ const importedInvoiceRpc = (context, action) =>
 async function alphaContact({ appTenantId, context, xeroTenantId, accessToken, fetch }) {
   if (context?.snapshot?.source === MANUAL_BANK_SOURCE) assertManualAccountingContext(appTenantId, context);
   else assertBnmsAlphaAccountingContext(appTenantId, context);
-  if (xeroTenantId !== context.snapshot.xero_tenant_id) throw new Error('Alpha Xero tenant mismatch');
+  if (xeroTenantId !== context.snapshot.xero_tenant_id) throw new Error('Alpha Xero organisation mismatch');
   const response = await fetch(`https://api.xero.com/api.xro/2.0/Contacts/${encodeURIComponent(context.contactId)}`, {
     method: 'GET', headers: { Authorization: `Bearer ${accessToken}`, 'xero-tenant-id': xeroTenantId, Accept: 'application/json' },
   });
@@ -148,7 +148,7 @@ export async function getValidXeroAccessToken(appTenantId, transportOptions = nu
   }
 
   if (!tokens || tokens.length === 0) {
-    throw new Error('No Xero token found for this tenant. Please authenticate first.');
+    throw new Error('No Xero token found for this workspace. Please authenticate first.');
   }
 
   const token = tokens[0];
@@ -176,7 +176,7 @@ export async function getValidXeroAccessToken(appTenantId, transportOptions = nu
   const xeroCredentials = reportCredentials || await getXeroCredentials(appTenantId);
   
   if (!xeroCredentials || !xeroCredentials.client_id || !xeroCredentials.client_secret) {
-    throw new Error('Xero credentials not configured for this tenant');
+    throw new Error('Xero credentials not configured for this workspace');
   }
   if (!token.refresh_token) {
     throw new Error('Xero connection cannot be refreshed because its refresh token is missing. Please reconnect Xero.');
@@ -1171,7 +1171,7 @@ export async function updateXeroInvoiceLineAttendeeDescription({
 
   const { accessToken, tenantId: xeroTenantId } = await getValidXeroAccessToken(appTenantId);
   if (!accessToken || !xeroTenantId) {
-    throw new Error('Missing Xero token or tenant ID');
+    throw new Error('Missing Xero token or organisation ID');
   }
 
   const invoiceResponse = await fetch(
@@ -1279,7 +1279,7 @@ export async function appendXeroInvoiceLineNote({
   if (!appTenantId) throw new Error('appTenantId is required');
   if (!invoiceId) throw new Error('invoiceId is required');
   const { accessToken, tenantId: xeroTenantId } = await getValidXeroAccessToken(appTenantId);
-  if (!accessToken || !xeroTenantId) throw new Error('Missing Xero token or tenant ID');
+  if (!accessToken || !xeroTenantId) throw new Error('Missing Xero token or organisation ID');
   const headers = { 'Authorization': `Bearer ${accessToken}`, 'xero-tenant-id': xeroTenantId, 'Accept': 'application/json' };
 
   const invoiceResponse = await fetch(`https://api.xero.com/api.xro/2.0/Invoices/${invoiceId}`, { headers });
@@ -1341,7 +1341,7 @@ export async function pushPurchaseOrderToXero({
   }
 
   if (!appTenantId) {
-    const msg = 'Cannot determine tenant for Xero token lookup';
+    const msg = 'Cannot determine workspace for Xero token lookup';
     console.error(`[${contextLabel}] Xero reference update FAILED for invoice ${xeroInvoiceId}: ${msg}`);
     return { xeroUpdated: false, xeroError: msg };
   }

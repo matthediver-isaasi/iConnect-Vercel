@@ -53,7 +53,7 @@ export default async function handler(req, res) {
   const tenantUser = await getSessionTenantUser(req);
   if (!tenantUser) return res.status(401).json({ error: 'Unauthorized' });
   const tenantId = tenantUser.tenant_id;
-  if (!tenantId) return res.status(400).json({ error: 'Tenant context missing' });
+  if (!tenantId) return res.status(400).json({ error: 'Workspace context missing' });
 
   // Authorisation gate has two layers, mirroring the pattern used by
   // other admin settings endpoints (e.g. article-briefs/settings.js):

@@ -192,7 +192,7 @@ test('missing tenant returns 404 without attempting page lookup', async () => {
   await handler(request('login'), res);
 
   assert.equal(res.statusCode, 404);
-  assert.deepEqual(res.body, { error: 'Tenant not found' });
+  assert.deepEqual(res.body, { error: 'Workspace not found' });
   assert.equal(track.lookup, undefined);
 });
 

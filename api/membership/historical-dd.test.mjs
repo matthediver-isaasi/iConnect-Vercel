@@ -163,7 +163,7 @@ test('rejects a self session whose tenant conflicts with the active context', as
   const res = response();
   await handler(request(), res);
   assert.equal(res.statusCode, 409);
-  assert.match(res.body.error, /Tenant context mismatch/);
+  assert.match(res.body.error, /Workspace context mismatch/);
 });
 
 test('missing migration is explicit and other data failures are not hidden', async () => {

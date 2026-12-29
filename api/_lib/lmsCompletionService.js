@@ -257,7 +257,7 @@ export async function saveCourseCompletionConfig(db, tenantId, courseId, payload
       return {
         ok: false,
         status: 400,
-        error: 'Selected certificate template must be an active template in this tenant',
+        error: 'Selected certificate template must be an active template in this workspace',
       };
     }
   }

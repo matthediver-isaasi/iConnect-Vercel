@@ -40,7 +40,7 @@ export function billingTimingLabel(timing) {
 export function resolveBillingTimezone(value) {
   if (!value) return { timezone: 'UTC', timezoneFallback: true };
   try { new Intl.DateTimeFormat('en', { timeZone: value }).format(); }
-  catch { throw new Error('Tenant billing timezone is invalid'); }
+  catch { throw new Error('Workspace billing timezone is invalid'); }
   return { timezone: value, timezoneFallback: false };
 }
 

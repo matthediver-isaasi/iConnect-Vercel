@@ -133,7 +133,7 @@ export default async function handler(req, res) {
     result.checks.push({ check: 'Contract instance exists', passed: true, details: { instanceId: instance.id } });
 
     // Tenant is already verified by the query filter above
-    result.checks.push({ check: 'Tenant authorization', passed: true });
+    result.checks.push({ check: 'Workspace authorization', passed: true });
 
     // Fetch the form separately
     const { data: form, error: formError } = await supabase

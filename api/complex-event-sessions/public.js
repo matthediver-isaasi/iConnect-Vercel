@@ -31,7 +31,7 @@ async function handler(req, res) {
   try {
     const tenant = await resolveTenantFromRequest(req);
     if (!tenant) {
-      return res.status(404).json({ error: 'Tenant not found' });
+      return res.status(404).json({ error: 'Workspace not found' });
     }
 
     const { data: event, error: eventError } = await supabase

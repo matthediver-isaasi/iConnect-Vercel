@@ -9,9 +9,9 @@ export default async function handler(req, res) {
   if (!supabase) return res.status(503).json({ error: 'Database not configured' });
   try {
     const tenant = await resolveTenantFromRequest(req);
-    if (!tenant) return res.status(404).json({ error: 'Tenant not found' });
+    if (!tenant) return res.status(404).json({ error: 'Workspace not found' });
     const context = await getTenantContext(req);
-    if (context.tenantMismatch) return res.status(404).json({ error: 'Tenant not found' });
+    if (context.tenantMismatch) return res.status(404).json({ error: 'Workspace not found' });
     const manager = !!context.tenantUserId || (context.roleId && await hasFeatureAccess(context.roleId, 'content.gallery.manage'));
     const { page, pageSize } = parseGalleryDirectoryPagination(req.query);
     const needle = typeof req.query.search === 'string' ? req.query.search.trim() : '';

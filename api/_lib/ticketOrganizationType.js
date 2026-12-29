@@ -54,6 +54,6 @@ export async function validateTicketOrganizationType({ db, tenantId, ticket }) {
   const values = ticket.organization_type_values;
   if (!field || field.warning || !Array.isArray(values) || !values.length
       || values.some(v => typeof v !== 'string' || !field.options.some(o => o.value === v))) {
-    throw new Error('Choose at least one valid Organisation Type from an active organisation field in this tenant. Remove unavailable selections explicitly.');
+    throw new Error('Choose at least one valid Organisation Type from an active organisation field in this workspace. Remove unavailable selections explicitly.');
   }
 }

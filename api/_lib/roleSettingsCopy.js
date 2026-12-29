@@ -6,7 +6,7 @@ export async function copyRoleSettings({ db, context, sourceRoleId, targetRoleId
   if (!context?.isAuthenticated || context.tenantMismatch) {
     return { status: 401, body: { error: 'Authentication required' } };
   }
-  if (!context.tenantId) return { status: 400, body: { error: 'Tenant context required' } };
+  if (!context.tenantId) return { status: 400, body: { error: 'Workspace context required' } };
   if (typeof sourceRoleId !== 'string' || typeof targetRoleId !== 'string'
     || !UUID.test(sourceRoleId) || !UUID.test(targetRoleId)
     || sourceRoleId.toLowerCase() === targetRoleId.toLowerCase()) {
@@ -37,8 +37,8 @@ export async function copyRoleSettings({ db, context, sourceRoleId, targetRoleId
   if (error) {
     const known = {
       '22023': [400, 'Select two distinct valid roles'],
-      P0002: [404, 'Role not found in this tenant'],
-      '42501': [403, 'System roles cannot be targets; tenant-admin settings require tenant-admin authority'],
+      P0002: [404, 'Role not found in this workspace'],
+      '42501': [403, 'System roles cannot be targets; workspace-admin settings require workspace-admin authority'],
     }[error.code];
     return { status: known?.[0] || 500, body: { error: known?.[1] || 'Access settings were not copied. No changes were saved; please retry.' } };
   }

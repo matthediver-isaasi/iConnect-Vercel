@@ -47,7 +47,7 @@ export async function meetingRecorder(db, req, context, deps = {}) {
   if (!session?.data) fail(401, 'Authenticated recorder required');
   let principal = principalFromContext(context);
   if (session.data.isMasquerading) {
-    if (session.data.masqueradeAdminTenantId !== context.tenantId) fail(403, 'Recorder tenant does not match');
+    if (session.data.masqueradeAdminTenantId !== context.tenantId) fail(403, 'Recorder workspace does not match');
     principal = session.data.masqueradeAdminTenantUserId
       ? { kind: 'tenant_user', id: session.data.masqueradeAdminTenantUserId }
       : { kind: 'member', id: session.data.masqueradeAdminMemberId };

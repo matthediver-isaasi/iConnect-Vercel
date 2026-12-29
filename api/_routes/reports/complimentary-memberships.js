@@ -11,7 +11,7 @@ export function makeComplimentaryMembershipHandler({ db, getContext, adminAccess
     try {
       const ctx = await getContext(req);
       if (!ctx?.tenantId || !ctx.isAuthenticated) return res.status(401).json({ error: 'Unauthorized' });
-      if (ctx.tenantMismatch) return res.status(409).json({ error: 'Tenant context changed. Reload this page.' });
+      if (ctx.tenantMismatch) return res.status(409).json({ error: 'Workspace context changed. Reload this page.' });
       if (!(await adminAccess(ctx))
         || (ctx.roleId && !(await featureAccess(ctx.roleId, 'events.event-report', ctx.memberExcludedFeatures)))) {
         return res.status(403).json({ error: 'You do not have access to the Complimentary Membership report' });

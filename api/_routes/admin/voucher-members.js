@@ -13,9 +13,9 @@ export function applyVoucherMemberSearch(db, tenantId, search) {
 export default async function handler(req, res) {
   if (req.method !== 'GET') return res.status(405).json({ error: 'Method not allowed' });
   const ctx = await getTenantContext(req);
-  if (ctx?.tenantMismatch) return res.status(409).json({ code: 'TENANT_CONTEXT_CHANGED', error: 'Tenant context changed. Reload before continuing.' });
+  if (ctx?.tenantMismatch) return res.status(409).json({ code: 'TENANT_CONTEXT_CHANGED', error: 'Workspace context changed. Reload before continuing.' });
   if (!ctx?.isAuthenticated || !ctx.tenantId || !(await hasAdminAccess(ctx))) {
-    return res.status(403).json({ error: 'Tenant administrator access required' });
+    return res.status(403).json({ error: 'Workspace administrator access required' });
   }
   if (req.query?.ids) {
     const ids = [...new Set(String(req.query.ids).split(','))];
@@ -27,6 +27,6 @@ export default async function handler(req, res) {
   const search = String(req.query?.search || '').trim().slice(0, 200);
   if (search.length < 2) return res.status(200).json({ members: [] });
   const { data, error } = await applyVoucherMemberSearch(supabase, ctx.tenantId, search);
-  if (error) return res.status(500).json({ error: 'Unable to search tenant members' });
+  if (error) return res.status(500).json({ error: 'Unable to search workspace members' });
   return res.status(200).json({ members: data });
 }

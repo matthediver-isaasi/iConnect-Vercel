@@ -124,7 +124,7 @@ test('specific mode rejects foreign, deleted, and unavailable groups', async (t)
     await t.test(id, async () => {
       const result = await validate([field({ mode: 'specific', group_id: id })]);
       assert.equal(result.ok, false);
-      assert.match(result.error, /must reference an organisation group in this tenant/);
+      assert.match(result.error, /must reference an organisation group in this workspace/);
     });
   }
   assert.equal((await validate(
@@ -165,7 +165,7 @@ test('lookup failures and missing tenant context fail closed with explicit error
   ), /Failed to validate initial organisation group selections: group lookup unavailable/);
   await assert.rejects(validateFormGroupInitialSelection({
     db: database(), form: { fields: [field({ mode: 'specific', group_id: GROUP_ID })] },
-  }), /Tenant context is required/);
+  }), /Workspace context is required/);
 });
 
 test('initial selection modes never replace tenant and conditional answer authorization', async (t) => {

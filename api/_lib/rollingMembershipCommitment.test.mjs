@@ -91,7 +91,7 @@ test('recovery CLI defaults to a read-only review report and rejects apply witho
 });
 
 test('persistence requires explicit tenant/owner and propagates DB errors', async () => {
-  await assert.rejects(() => persistRollingCommitment({}, { record: make() }), /tenant/);
+  await assert.rejects(() => persistRollingCommitment({}, { record: make() }), /workspace/);
   await assert.rejects(() => persistRollingCommitment({ rpc: async () => ({ error: { message: 'overlap' } }) }, {
     tenantId: 'tenant', memberId: 'member', record: make(),
   }), /overlap/);

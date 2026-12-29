@@ -48,7 +48,7 @@ export default async function handler(req, res) {
       <html>
         <body style="font-family: system-ui; padding: 40px; text-align: center;">
           <h1 style="color: #dc2626;">Authentication Error</h1>
-          <p>Missing tenant information in state parameter</p>
+          <p>Missing workspace information in state parameter</p>
           <button onclick="window.close()" style="margin-top: 20px; padding: 10px 20px; background: #2563eb; color: white; border: none; border-radius: 6px; cursor: pointer;">
             Close Window
           </button>
@@ -65,7 +65,7 @@ export default async function handler(req, res) {
         <html>
           <body style="font-family: system-ui; padding: 40px; text-align: center;">
             <h1 style="color: #dc2626;">Configuration Error</h1>
-            <p>Xero credentials not configured for this tenant</p>
+            <p>Xero credentials not configured for this workspace</p>
             <button onclick="window.close()" style="margin-top: 20px; padding: 10px 20px; background: #2563eb; color: white; border: none; border-radius: 6px; cursor: pointer;">
               Close Window
             </button>
@@ -79,7 +79,7 @@ export default async function handler(req, res) {
         <html>
           <body style="font-family: system-ui; padding: 40px; text-align: center;">
             <h1 style="color: #dc2626;">Integration Disabled</h1>
-            <p>Xero integration is disabled for this tenant</p>
+            <p>Xero integration is disabled for this workspace</p>
             <button onclick="window.close()" style="margin-top: 20px; padding: 10px 20px; background: #2563eb; color: white; border: none; border-radius: 6px; cursor: pointer;">
               Close Window
             </button>
@@ -229,7 +229,7 @@ export default async function handler(req, res) {
                     \`;
                     setTimeout(() => window.close(), 3000);
                   } else {
-                    alert('Failed to select tenant. Please try again.');
+                    alert('Failed to select Xero organisation. Please try again.');
                   }
                 } catch (error) {
                   alert('Error: ' + error.message);

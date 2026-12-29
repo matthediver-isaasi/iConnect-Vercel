@@ -20,7 +20,7 @@ export function campaignLifecycleError(error) {
 }
 
 export async function campaignLifecycle(db, campaignId, tenantId, action) {
-  if (!db || !tenantId) return { success: false, statusCode: 503, error: 'Database not configured or missing tenant' };
+  if (!db || !tenantId) return { success: false, statusCode: 503, error: 'Database not configured or missing workspace' };
   const { data, error } = await db.rpc('campaign_lifecycle', {
     p_campaign: campaignId, p_tenant: tenantId, p_action: action,
   });
@@ -38,7 +38,7 @@ export async function campaignLifecycleReady(db) {
 }
 
 export async function campaignSummary(db, tenantId) {
-  if (!db || !tenantId) return { success: false, statusCode: 503, error: 'Database not configured or missing tenant' };
+  if (!db || !tenantId) return { success: false, statusCode: 503, error: 'Database not configured or missing workspace' };
   const { data, error } = await db.rpc('campaign_summary', { p_tenant: tenantId });
   if (error) {
     if (!isMissingCampaignSummary(error)) return campaignLifecycleError(error);
@@ -77,7 +77,7 @@ export async function guardArchivedCampaignWrite(db, campaignId, context) {
   if (!context?.isAuthenticated || !context?.tenantId) {
     return { success: false, statusCode: 401, error: 'Authentication required' };
   }
-  if (context.tenantMismatch) return { success: false, statusCode: 403, error: 'Tenant context mismatch' };
+  if (context.tenantMismatch) return { success: false, statusCode: 403, error: 'Workspace context mismatch' };
   const { data, error } = await db.from('email_campaign').select('archived_at')
     .eq('id', campaignId).eq('tenant_id', context.tenantId).maybeSingle();
   if (error) return campaignLifecycleError(error);
@@ -91,7 +91,7 @@ export async function guardGenericCampaignWrite(db, campaignId, context) {
   if (!context?.isAuthenticated || !context?.tenantId) {
     return { success: false, statusCode: 401, error: 'Authentication required' };
   }
-  if (context.tenantMismatch) return { success: false, statusCode: 403, error: 'Tenant context mismatch' };
+  if (context.tenantMismatch) return { success: false, statusCode: 403, error: 'Workspace context mismatch' };
   const { data, error } = await db.from('email_campaign').select('archived_at, status')
     .eq('id', campaignId).eq('tenant_id', context.tenantId).maybeSingle();
   if (error) return campaignLifecycleError(error);

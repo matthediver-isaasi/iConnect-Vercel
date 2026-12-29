@@ -60,7 +60,7 @@ export default async function handler(req, res) {
   try {
     const tenant = await resolveTenantFromRequest(req);
     if (!tenant?.id) {
-      return res.status(404).json({ error: 'Tenant not found' });
+      return res.status(404).json({ error: 'Workspace not found' });
     }
 
     const { campaign_slug, first_name, last_name, email, individual_goal, team_members, team_name, organisation, existing_organisation_id, participation_type } = req.body;

@@ -34,7 +34,7 @@ export default async function handler(req, res) {
     const tenant = await resolveTenantFromRequest(req);
     
     if (!tenant) {
-      return res.status(400).json({ error: 'Could not determine tenant from request' });
+      return res.status(400).json({ error: 'Could not determine workspace from request' });
     }
 
     const settings = tenant.settings || {};

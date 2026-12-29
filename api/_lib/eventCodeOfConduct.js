@@ -6,7 +6,7 @@ function fail(message, statusCode, code) {
 
 /** Check tenant-owned policy before reservations, credit holds or payment calls. */
 export async function assertEventCodeOfConduct(db, tenantId, body = {}) {
-  if (!tenantId) throw fail('Unable to identify the event tenant.', 404, 'EVENT_TENANT_REQUIRED');
+  if (!tenantId) throw fail('Unable to identify the event workspace.', 404, 'EVENT_TENANT_REQUIRED');
   const {data, error} = await db.from('system_settings').select('setting_value')
     .eq('tenant_id', tenantId).eq('setting_key', EVENT_CODE_OF_CONDUCT_KEY).limit(2);
   if (error || !Array.isArray(data) || data.length > 1) {

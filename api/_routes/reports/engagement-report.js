@@ -14,7 +14,7 @@ export const ENGAGEMENT_REPORT_FEATURE = 'reports.org-engagement';
 
 export async function authorizeEngagementReport(context, db = supabase) {
   if (context?.tenantMismatch) {
-    return { allowed: false, status: 409, error: 'Tenant context mismatch' };
+    return { allowed: false, status: 409, error: 'Workspace context mismatch' };
   }
   if (!context?.isAuthenticated || !context.tenantId) {
     return { allowed: false, status: 401, error: 'Authentication required' };
@@ -85,7 +85,7 @@ export function createEngagementReportHandler(deps = {}) {
       const canManage = !individuallyDeniedAdmin
         && await (deps.hasAdminAccess || hasAdminAccess)(tenantContext);
       if (req.method === 'PUT' && !canManage) {
-        return res.status(403).json({ error: 'Tenant administrator access required' });
+        return res.status(403).json({ error: 'Workspace administrator access required' });
       }
       const settings = req.method === 'PUT'
         ? await saveEngagementSettings(db, tenantId, req.body)

@@ -182,7 +182,7 @@ export async function handleCpdTemplates(req, res, operation = 'collection', dep
         if (templateId) {
           const selected = await getTemplate(templateId, tenantId, supabase);
           if (!selected || selected.status !== 'active' || !selected.source_path?.startsWith(`${tenantId}/`)) {
-            return res.status(409).json({ error: 'Select an active usable tenant template' });
+            return res.status(409).json({ error: 'Select an active usable workspace template' });
           }
           if (!hasHistoricCertificateFields(selected.placeholders)) {
             return res.status(409).json({ error: 'Historic templates must include positioned Historic event title (or Activity title) and CPD points fields.' });

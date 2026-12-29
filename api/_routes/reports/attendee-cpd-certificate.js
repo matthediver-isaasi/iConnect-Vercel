@@ -41,7 +41,7 @@ export async function handleAttendeeCertificate(req, res, deps = {}) {
   try {
     const context = await (deps.contextFor || getTenantContext)(req);
     if (!context?.tenantId || !context.isAuthenticated) return res.status(401).json({ error: 'Unauthorized' });
-    if (context.tenantMismatch) return res.status(409).json({ error: 'Tenant context changed. Reload this page.' });
+    if (context.tenantMismatch) return res.status(409).json({ error: 'Workspace context changed. Reload this page.' });
     if (!(await (deps.adminAccess || hasAdminAccess)(context))
       || (context.roleId && !(await (deps.featureAccess || hasFeatureAccess)(context.roleId, 'events.event-report', context.memberExcludedFeatures)))) {
       return res.status(403).json({ error: 'You do not have access to the Event Registration Report' });
@@ -175,7 +175,7 @@ export async function handleAttendeeCertificate(req, res, deps = {}) {
       if (current.survey_list_enabled) {
         const { data: tenant, error: tenantError } = await db.from('tenant')
           .select('id,slug,domain').eq('id', context.tenantId).maybeSingle();
-        if (tenantError || !tenant) throw tenantError || new Error('Certificate tenant unavailable');
+        if (tenantError || !tenant) throw tenantError || new Error('Certificate workspace unavailable');
         const prepareList = deps.prepareSurveyLinks || prepareCertificateSurveyLinks;
         const surveyList = await prepareList({
           db, tenant, eventType: bookingSource === 'standard' ? 'event' : 'complex_event',

@@ -154,7 +154,7 @@ for (const kind of ['simple', 'complex']) {
     const changed = database(kind, 10);
     const resaved = await freezeQuoteTicketProduct(changed, tenant, changed.product, ref, '4', snapshot);
     assert.equal(resaved.capacity_metadata.delegate_capacity, 5);
-    await assert.rejects(freezeQuoteTicketProduct(db, productId, db.product, ref, '4'), /tenant/);
+    await assert.rejects(freezeQuoteTicketProduct(db, productId, db.product, ref, '4'), /workspace/);
     await assert.rejects(freezeQuoteTicketProduct(db, tenant, db.product, { ...ref, ticketTypeId: productId }, '4'), /Ticket/);
     await assert.rejects(freezeQuoteTicketProduct(db, tenant, db.product, ref, '1.5'), /whole number/);
   });

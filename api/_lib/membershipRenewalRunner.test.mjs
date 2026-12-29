@@ -515,7 +515,7 @@ test('finalization stops starting logging batches when its reserve is exhausted 
   const result = await h.run();
   assert.equal(logWrites, 1);
   assert.equal(result.healthy, false);
-  assert.match(result.details.find(detail => detail.stage === 'completion-log').error, /201 tenant logs/);
+  assert.match(result.details.find(detail => detail.stage === 'completion-log').error, /201 workspace logs/);
   assert.equal(db.writes.at(-1).p_release, true);
 });
 

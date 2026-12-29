@@ -28,7 +28,7 @@ async function handler(req, res) {
   const ctx = await getTenantContext(req);
   if (!ctx.isAuthenticated) return res.status(401).json({ error: 'Authentication required' });
   if (!(await hasAdminAccess(ctx))) return res.status(403).json({ error: 'Admin access required' });
-  if (!ctx.tenantId) return res.status(400).json({ error: 'Tenant context required' });
+  if (!ctx.tenantId) return res.status(400).json({ error: 'Workspace context required' });
 
   const { eventId } = req.query;
   if (!eventId) return res.status(400).json({ error: 'Event ID is required' });

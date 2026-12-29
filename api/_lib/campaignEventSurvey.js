@@ -79,7 +79,7 @@ export async function resolveCampaignEventSurveySelection(db, campaign, tenantId
   }
   const { data: tenant, error: tenantError } = await db.from('tenant')
     .select('slug, domain').eq('id', tenantId).maybeSingle();
-  if (tenantError || !tenant?.slug) reject('the tenant public URL is unavailable.');
+  if (tenantError || !tenant?.slug) reject('the workspace public URL is unavailable.');
   return {
     assignmentId: assignment.id,
     url: `${getTenantTrustedBaseUrl(null, tenant)}/survey/${encodeURIComponent(assignment.token)}`,

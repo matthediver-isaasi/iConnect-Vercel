@@ -33,7 +33,7 @@ export async function validatePopupDocument(db, tenantId, document, fields) {
   if (orgIds.length) {
     const organizations = await allAffiliationRows(() => db.from('organization').select('id', { count: 'exact' })
       .eq('tenant_id', tenantId).in('id', orgIds), 200);
-    if (organizations.length !== orgIds.length) throw Object.assign(new Error('Selected organisations must belong to this tenant.'), { status: 400 });
+    if (organizations.length !== orgIds.length) throw Object.assign(new Error('Selected organisations must belong to this workspace.'), { status: 400 });
   }
   validatePopupSchedule(document.starts_at, document.ends_at);
   await resolvePopupDesign(db, tenantId, document, true);
@@ -42,7 +42,7 @@ export async function validatePopupDocument(db, tenantId, document, fields) {
     const pages = await allAffiliationRows(() => db.from('i_edit_page').select('id,microsite_id', { count: 'exact' })
       .eq('tenant_id', tenantId).in('id', ids), 500);
     if (pages.length !== ids.length || pages.some(p => (p.microsite_id || null) !== (document.microsite_id || null))) {
-      throw Object.assign(new Error('Pages must belong to the popup’s site and tenant.'), { status: 400 });
+      throw Object.assign(new Error('Pages must belong to the popup’s site and workspace.'), { status: 400 });
     }
   }
   if (document.status === 'active' && !document.config.all_pages && !ids.length && !document.config.portal_pages?.length) throw Object.assign(new Error('Assign at least one page before activation.'), { status: 400 });

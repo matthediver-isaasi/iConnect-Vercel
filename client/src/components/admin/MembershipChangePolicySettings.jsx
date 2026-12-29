@@ -31,7 +31,7 @@ async function readResponse(response) {
   if (!response.ok) {
     const error = new Error(response.status === 409
       ? data?.code === 'TENANT_CONTEXT_CHANGED'
-        ? 'Your tenant context has changed. Reload the page before editing this policy.'
+        ? 'Your workspace context has changed. Reload the page before editing this policy.'
         : 'This policy was changed by another administrator. Your edits have not been saved. Discard edits and reload the latest policy before saving again.'
       : [404, 503].includes(response.status)
         ? 'Membership change policy is unavailable. The API or database migration may not be deployed. Nothing has been saved; ask your administrator to check deployment, then retry.'
@@ -180,7 +180,7 @@ function TenantPolicy({ tenantId }) {
     if (result.isSuccess) setEditorVersion(version => version + 1);
     else setReloadError('Unable to reload the latest policy. Your edits are still here; retry when the service is available.');
   };
-  if (!tenantId) return <p role="status" className="text-sm text-muted-foreground">Select a verified tenant to configure membership changes.</p>;
+  if (!tenantId) return <p role="status" className="text-sm text-muted-foreground">Select a verified workspace to configure membership changes.</p>;
   if (query.isLoading) return <div aria-label="Loading membership change policy" role="status" className="space-y-3"><div className="h-20 animate-pulse rounded bg-muted" /><div className="h-24 animate-pulse rounded bg-muted" /></div>;
   if (!query.data) return (
     <div role="alert" className="space-y-3 text-sm text-destructive">

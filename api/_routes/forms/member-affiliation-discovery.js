@@ -9,7 +9,7 @@ export default async function handler(req, res) {
     const context = await getTenantContext(req);
     if (!context || !await hasAdminAccess(context)) return res.status(403).json({ error: 'Administrator access required' });
     const tenantId = context.effectiveTenantId || context.tenantId;
-    if (!tenantId) return res.status(403).json({ error: 'Tenant context required' });
+    if (!tenantId) return res.status(403).json({ error: 'Workspace context required' });
     const { data: form, error } = await supabase.from('form').select('id').eq('tenant_id', tenantId).eq('id', req.query?.form_id).maybeSingle();
     if (error) throw error;
     if (!form) return res.status(404).json({ error: 'Form not found' });

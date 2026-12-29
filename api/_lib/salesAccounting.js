@@ -289,7 +289,7 @@ async function resolveCustomer(db, provider, tenantId, actor, customer, command)
     if (command.providerCustomerId) {
       if (!command.confirmCustomerMatch) throw new SalesHttpError(400, 'Explicit customer confirmation is required');
       selected = candidates.find((item) => String(item.id) === String(command.providerCustomerId));
-      if (!selected) throw new SalesHttpError(422, 'Selected provider customer was not found in this tenant connection');
+      if (!selected) throw new SalesHttpError(422, 'Selected provider customer was not found in this workspace connection');
       matchKind = 'confirmed';
     } else if (candidates.length === 0) {
       selected = { id: await provider.createSalesCustomer(tenantId, customer), name: customer.name };

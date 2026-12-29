@@ -28,7 +28,7 @@ export async function lookupConsoleRows(db, tenantId, table, ids, columns = '*')
 }
 
 export async function filterConsoleRows(db, tenantId, rows) {
-  if (!tenantId) throw new Error('Direct Debit console tenant required');
+  if (!tenantId) throw new Error('Direct Debit console workspace required');
   const plans = await lookupConsoleRows(db, tenantId, 'membership_payment_plans', rows.map(r => r.plan_id));
   const agreements = await lookupConsoleRows(db, tenantId, 'membership_billing_agreements', [
     ...rows.flatMap(r => [r.billing_agreement_id, r.previous_agreement_id]),

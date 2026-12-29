@@ -145,7 +145,7 @@ export async function postDdInstalmentToAccounting({ agreement, paymentRow }, de
   if (agreement.metadata?.dd?.voucher_funding) {
     if (paymentRow.tenant_id !== agreement.tenant_id || !['confirmed','paid_out'].includes(paymentRow.status)
         || !/^PM[A-Za-z0-9]+$/.test(paymentRow.gocardless_payment_id || '')) {
-      throw new Error('Confirmed tenant-bound Direct Debit cash evidence is required');
+      throw new Error('Confirmed workspace-bound Direct Debit cash evidence is required');
     }
     const plan = await db.from('membership_payment_plans').select('billing_agreement_id')
       .eq('id', paymentRow.plan_id).eq('tenant_id', agreement.tenant_id).single();

@@ -134,7 +134,7 @@ function publicDefinition(definition, parentSide, objects) {
 }
 export function createFormRelationshipService({ db, tenantId }) {
   if (!db) throw new FormRelationshipError(503, 'Database unavailable');
-  if (!tenantId) throw new FormRelationshipError(400, 'Tenant context not found');
+  if (!tenantId) throw new FormRelationshipError(400, 'Workspace context not found');
   async function readAll(build, chunkSize = 500, maximum = Number.POSITIVE_INFINITY) {
     const all = [];
     for (let n = 0; all.length < maximum; n += chunkSize) {

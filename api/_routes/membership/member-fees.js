@@ -50,7 +50,7 @@ export default async function handler(req, res) {
       .single();
 
     if (!member?.tenant_id) {
-      return res.status(404).json({ error: 'Member not found or missing tenant' });
+      return res.status(404).json({ error: 'Member not found or missing workspace' });
     }
 
     const tenantId = member.tenant_id;
@@ -451,7 +451,7 @@ async function handlePostOrgScoped(req, res, member, tenantId, organizationId, s
     }
 
     if (paymentIntent.metadata?.tenant_id !== tenantId) {
-      return res.status(400).json({ error: 'Payment does not match your tenant' });
+      return res.status(400).json({ error: 'Payment does not match your workspace' });
     }
 
     const targetYear = confirmYear || paymentIntent.metadata?.membership_year;
@@ -864,7 +864,7 @@ async function handlePostMemberScoped(req, res, member, tenantId, sessionMember)
     }
 
     if (paymentIntent.metadata?.tenant_id !== tenantId) {
-      return res.status(400).json({ error: 'Payment does not match your tenant' });
+      return res.status(400).json({ error: 'Payment does not match your workspace' });
     }
 
     const targetYear = confirmYear || paymentIntent.metadata?.membership_year;

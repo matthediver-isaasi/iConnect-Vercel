@@ -188,7 +188,7 @@ export function createFormAiJourneyHandler(dependencies = {}) {
 
       const tenant = await resolveTenant(req);
       if (!tenant?.id) {
-        return res.status(404).json({ error: 'Tenant not found' });
+        return res.status(404).json({ error: 'Workspace not found' });
       }
 
       const authContext = await getContext(req);

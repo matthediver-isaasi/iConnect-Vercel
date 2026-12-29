@@ -38,7 +38,7 @@ export function createMemberMonthlyPurchaseAuthority({db,now=()=>new Date(),
     }
   }
   async function load({tenantId,memberId,amendmentId,effectiveDate,target}) {
-    if(!tenantId || !memberId)fail('Authenticated tenant and member identity are required.');
+    if(!tenantId || !memberId)fail('Authenticated workspace and member identity are required.');
     const today=now().toISOString().slice(0,10);
     const histories=await rows('member_membership_history',tenantId,memberId);
     const active=histories.filter(p=>p.status==='active' && p.term_start_date<=today

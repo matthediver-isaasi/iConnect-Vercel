@@ -34,7 +34,7 @@ export function createPublicResourcesHandler({
     const tenant = await resolveTenant(req);
 
     if (!tenant) {
-      return res.status(404).json({ error: 'Tenant not found' });
+      return res.status(404).json({ error: 'Workspace not found' });
     }
 
     // Task #3220: PostgREST caps un-paginated selects at 1000 rows, so tenants

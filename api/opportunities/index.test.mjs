@@ -182,7 +182,7 @@ test('invalid unified owners and database failures cannot create opportunities',
     await handler({ method: 'POST', body: { name: 'Sale', organizationId: 'org', stageId: 'stage',
       contactId: 'contact', owner: { kind: 'tenant_user', id } } }, res);
     assert.equal(res.statusCode, 404);
-    assert.equal(res.body.error, 'Principal not found in tenant');
+    assert.equal(res.body.error, 'Principal not found in workspace');
     assert.equal(db.rows.opportunity.length, 0);
   }
   for (const table of ['tenant_user', 'tenant_membership', 'tenant_identity']) {

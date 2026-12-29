@@ -52,7 +52,7 @@ export async function saveDashboardWidgetPalette(tenantId, palette) {
     setting_key: DASHBOARD_WIDGET_PALETTE_KEY,
     setting_value: serialized,
     setting_type: 'json',
-    description: 'Tenant dashboard widget colour palette',
+    description: 'Workspace dashboard widget colour palette',
   });
   if (error) throw error;
 }

@@ -71,7 +71,7 @@ export async function runEventRevenueWidget(config, tenantId, client, helpers, m
       const event = eventMap.get(eventId);
       const row = { ...event, event_id: eventId, event_kind: kind };
       if (!(config.filters || []).every(filter => matchFilter(row[filter.field], filter, null, false))) continue;
-      if (!event) throw new Error(`Event Revenue unavailable: booking ${booking.id} has no tenant event.`);
+      if (!event) throw new Error(`Event Revenue unavailable: booking ${booking.id} has no workspace event.`);
       if (windowStart && event.event_start_date) {
         const key = bucketTimestamp(event.event_start_date, config.timeBucket.granularity);
         if (key < bucketTimestamp(windowStart, config.timeBucket.granularity)

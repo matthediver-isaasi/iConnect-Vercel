@@ -66,7 +66,7 @@ export async function deliverLifecycleNotice(db,deps={}){
       status='cancelled';outcome='reviewer_or_notification_policy_no_longer_authorised';
     }else{
       const tenant=await db.from('tenant').select('*').eq('id',notice.tenant_id).single();
-      if(tenant.error || !tenant.data)throw tenant.error || new Error('Tenant unavailable');
+      if(tenant.error || !tenant.data)throw tenant.error || new Error('Workspace unavailable');
       const url=`${getTenantTrustedBaseUrl(null,tenant.data)}/MemberLifecycle`;
       sendAttempted=true;
       const result=await (deps.send || sendEmail)({to:recipient.email,tenantId:notice.tenant_id,

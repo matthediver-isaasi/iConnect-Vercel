@@ -116,7 +116,7 @@ export default async function handler(req, res) {
     return res.status(401).json({ error: 'Unauthorized' });
   }
   if (!context.tenantId) {
-    return res.status(400).json({ error: 'Tenant context not found' });
+    return res.status(400).json({ error: 'Workspace context not found' });
   }
   let canManageMicrosites = await hasAdminAccess(context);
   if (!canManageMicrosites && context.roleId) {
@@ -189,7 +189,7 @@ export default async function handler(req, res) {
       };
       if (insert.footer_source === 'canvas') {
         if (!(await validateCanvasFooterId(tenantId, body.canvas_footer_id))) {
-          return res.status(400).json({ error: 'Select a Canvas footer owned by this tenant' });
+          return res.status(400).json({ error: 'Select a Canvas footer owned by this workspace' });
         }
         insert.canvas_footer_id = body.canvas_footer_id;
       }
@@ -263,7 +263,7 @@ export default async function handler(req, res) {
         update.canvas_footer_id = null;
         if (source === 'canvas') {
           if (!(await validateCanvasFooterId(tenantId, body.canvas_footer_id))) {
-            return res.status(400).json({ error: 'Select a Canvas footer owned by this tenant' });
+            return res.status(400).json({ error: 'Select a Canvas footer owned by this workspace' });
           }
           update.canvas_footer_id = body.canvas_footer_id;
         }

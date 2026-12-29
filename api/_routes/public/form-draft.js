@@ -116,7 +116,7 @@ export default async function handler(req, res, dependencies = {}) {
       });
       
       if (!tenantData) {
-        return res.status(400).json({ error: 'Invalid tenant context' });
+        return res.status(400).json({ error: 'Invalid workspace context' });
       }
 
       // Get form to verify it exists
@@ -282,7 +282,7 @@ export default async function handler(req, res, dependencies = {}) {
       // Use centralized tenant resolver (handles subdomains and custom domains)
       const tenantData = dependencies.tenantData || await resolveTenantFromRequest(req);
       if (!tenantData) {
-        return res.status(400).json({ error: 'Invalid tenant context' });
+        return res.status(400).json({ error: 'Invalid workspace context' });
       }
 
       const tokenHash = hashToken(token);
@@ -389,7 +389,7 @@ export default async function handler(req, res, dependencies = {}) {
       // Use centralized tenant resolver (handles subdomains and custom domains)
       const tenantData = dependencies.tenantData || await resolveTenantFromRequest(req);
       if (!tenantData) {
-        return res.status(400).json({ error: 'Invalid tenant context' });
+        return res.status(400).json({ error: 'Invalid workspace context' });
       }
 
       const tokenHash = hashToken(token);

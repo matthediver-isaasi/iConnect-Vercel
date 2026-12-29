@@ -286,7 +286,7 @@ export default async function handler(req, res) {
     // usable tenant context, hard-fail rather than risk a cross-tenant match.
     if (!event.tenant_id) {
       console.error('[Admin Import Attendees] Event has no tenant_id; refusing global member lookup', { eventId });
-      return res.status(400).json({ error: 'Event is missing tenant context; cannot import attendees' });
+      return res.status(400).json({ error: 'Event is missing workspace context; cannot import attendees' });
     }
 
     const memberMap = new Map();

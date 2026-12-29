@@ -40,13 +40,13 @@ export function verifyPlan(token, secret, context) {
   if (extra || actual.length !== expected.length || !timingSafeEqual(actual, expected)) fail('Invalid import plan');
   let plan;
   try { plan = JSON.parse(Buffer.from(body, 'base64url').toString()); } catch { fail('Invalid import plan'); }
-  if (plan.version !== 1 || plan.tenant !== context.tenantId || plan.actor !== actorKey(context)) fail('Import plan belongs to a different actor or tenant', 403);
+  if (plan.version !== 1 || plan.tenant !== context.tenantId || plan.actor !== actorKey(context)) fail('Import plan belongs to a different actor or workspace', 403);
   return plan;
 }
 const actorKey = ctx => ctx.tenantUserId ? `tenant_user:${ctx.tenantUserId}` : `member:${ctx.memberId}`;
 
 export function permissions(snapshot, context) {
-  if (context.tenantMismatch) fail('Session tenant does not match this site', 403);
+  if (context.tenantMismatch) fail('Session workspace does not match this site', 403);
   if (!context.isAuthenticated || !context.tenantId) fail('Authentication required', 401);
   const actor = snapshot.actor;
   if (!actor || actor.is_active === false || actor.deleted_at || ['inactive', 'suspended', 'deleted'].includes(actor.status)) fail('Current actor is unavailable', 403);
@@ -90,7 +90,7 @@ export function createPublicationImportService({ db, parser, secret, now = () =>
   }
   const args = ctx => ({ p_tenant: ctx.tenantId, p_member: ctx.memberId || null, p_tenant_user: ctx.tenantUserId || null });
   async function snapshot(ctx) {
-    if (ctx.tenantMismatch) fail('Session tenant does not match this site', 403);
+    if (ctx.tenantMismatch) fail('Session workspace does not match this site', 403);
     if (!ctx.isAuthenticated || !ctx.tenantId || (!ctx.memberId && !ctx.tenantUserId)) fail('Authentication required', 401);
     const data = await rpc('publication_import_snapshot', args(ctx));
     permissions(data, ctx);

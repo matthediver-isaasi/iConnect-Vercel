@@ -32,7 +32,7 @@ export function createMemberCancellationFinancialExecution({db,accountingForTena
    fail('Financial journal does not match its approved plan.');
   }
   const client=await accountingForTenant(context.tenantId);
-  if(client.xeroTenantId!==financial.source_evidence.providerTenantId)fail('Accounting tenant changed.');
+  if(client.xeroTenantId!==financial.source_evidence.providerTenantId)fail('Accounting organisation changed.');
   return {record,financial,steps,client,adapter:createMemberCancellationAccounting({
    request:client.request,providerTenantId:client.xeroTenantId,
   })};

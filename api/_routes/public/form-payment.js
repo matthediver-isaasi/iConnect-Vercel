@@ -293,7 +293,7 @@ export default async function handler(req, res, dependencies = {}) {
       ),
     };
     const tenantData = dependencies.tenantData || await resolveTenantFromRequest(req);
-    if (!tenantData) return res.status(404).json({ error: 'Tenant not found' });
+    if (!tenantData) return res.status(404).json({ error: 'Workspace not found' });
 
     const { action } = req.body || {};
     if (action === 'cancel_cart' || action === 'cart_activity') return await handleCancelCart(req, res, supabase, tenantData, dependencies);

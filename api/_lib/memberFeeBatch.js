@@ -153,8 +153,8 @@ export async function classifyMemberFee(member, {
     email: member?.email || null,
     memberName: [member?.first_name, member?.last_name].filter(Boolean).join(' ') || null,
   };
-  if (!member) return { ...base, outcome: BATCH_OUTCOMES.MISSING_MEMBER, reason: 'Member was not found in the selected tenant' };
-  if (member.tenant_id !== tenantId) return { ...base, outcome: BATCH_OUTCOMES.TENANT_MISMATCH, reason: 'Member belongs to a different tenant' };
+  if (!member) return { ...base, outcome: BATCH_OUTCOMES.MISSING_MEMBER, reason: 'Member was not found in the selected workspace' };
+  if (member.tenant_id !== tenantId) return { ...base, outcome: BATCH_OUTCOMES.TENANT_MISMATCH, reason: 'Member belongs to a different workspace' };
 
   let simResult;
   try {

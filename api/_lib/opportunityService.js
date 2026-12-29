@@ -21,18 +21,18 @@ export async function validatePrincipal(db, tenantId, principal) {
   if (!table || !principal.id) throw new OpportunityHttpError(400, 'Invalid principal');
   if (table === 'tenant_user') {
     if (!await resolveSalesTenantUser(db, tenantId, principal.id)) {
-      throw new OpportunityHttpError(404, 'Principal not found in tenant');
+      throw new OpportunityHttpError(404, 'Principal not found in workspace');
     }
     return;
   }
   await one(db.from(table).select('id').eq('tenant_id', tenantId).eq('id', principal.id),
-    'Principal not found in tenant');
+    'Principal not found in workspace');
 }
 
 export async function validateTenantRecord(db, table, tenantId, id, label) {
   if (!id) throw new OpportunityHttpError(400, `${label} is required`);
   return one(db.from(table).select('*').eq('tenant_id', tenantId).eq('id', id),
-    `${label} not found in tenant`);
+    `${label} not found in workspace`);
 }
 
 export async function loadOpportunityAccess(db, context, id, adminAccess = hasAdminAccess) {

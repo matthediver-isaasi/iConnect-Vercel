@@ -102,7 +102,7 @@ export async function resolveMobileNotificationsViewer(req, {
   if (!tenantId || tenantId !== session.data.tenantId) {
     throw mobileNotificationsError(
       403,
-      'Invalid tenant context',
+      'Invalid workspace context',
       MOBILE_NOTIFICATIONS_ERROR_CODES.ACCESS_FORBIDDEN,
     );
   }

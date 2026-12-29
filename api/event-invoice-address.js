@@ -13,7 +13,7 @@ async function handler(req, res, dependencies = {}) {
     if (req.body?.unified === true) {
       const db = dependencies.db || supabase;
       const tenant = context?.tenantId ? { id: context.tenantId } : await (dependencies.resolveTenantFromRequest || resolveTenantFromRequest)(req);
-      if (!tenant?.id || context?.tenantMismatch) return res.status(403).json({ error: 'Tenant context mismatch' });
+      if (!tenant?.id || context?.tenantMismatch) return res.status(403).json({ error: 'Workspace context mismatch' });
       if (!await unifiedBookingReady(db)) return res.json({ version: 1, enabled: false });
       const source = req.body?.source;
       if (!['simple', 'complex'].includes(source)) return res.status(400).json({ error: 'Invalid event source' });
@@ -27,7 +27,7 @@ async function handler(req, res, dependencies = {}) {
     if (!context?.isAuthenticated || !context.memberId) return res.status(401).json({ error: 'Member authentication required' });
     if (context.tenantMismatch || !context.tenantId
       || (req.headers?.['x-tenant-id'] && req.headers['x-tenant-id'] !== context.tenantId)) {
-      return res.status(403).json({ error: 'Tenant context mismatch' });
+      return res.status(403).json({ error: 'Workspace context mismatch' });
     }
     const result = await eventAddressContext({ db: dependencies.db || supabase, tenantId: context.tenantId,
       memberId: context.memberId, eventId: req.body?.eventId, source: req.body?.source, lookup: dependencies.lookup });

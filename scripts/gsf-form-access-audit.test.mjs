@@ -190,10 +190,10 @@ test('actual GSF organisation candidates: server grant ID, scope and missing/for
     await preflightApplicantTargets({ db, form, grant, memberIds: [], values: {} });
     await assert.rejects(preflightApplicantTargets({ db, form,
       grant: { organization_id: 'missing-org' }, memberIds: [], values: {},
-    }), /unavailable in this tenant/, slug);
+    }), /unavailable in this workspace/, slug);
     await assert.rejects(preflightApplicantTargets({ db, form,
       grant: { organization_id: 'foreign-org' }, memberIds: [], values: {},
-    }), /unavailable in this tenant/, slug);
+    }), /unavailable in this workspace/, slug);
     const nameMapping = form.entity_pipelines.organisations[0].mappings.find(m =>
       m.target_field === 'name' && m.source_field_id);
     assert.ok(nameMapping, slug);

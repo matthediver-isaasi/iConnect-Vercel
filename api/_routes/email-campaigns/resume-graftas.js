@@ -68,7 +68,7 @@ export default async function handler(req, res) {
 
     if (fetchError || !campaign) {
       return res.status(404).json({
-        error: 'Target campaign not found for expected tenant',
+        error: 'Target campaign not found for expected workspace',
         details: fetchError?.message,
       });
     }

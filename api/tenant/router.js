@@ -35,5 +35,5 @@ export default createDomainRouter({
   prefix: 'tenant',
   queryParam: '__tenantPath',
   routes,
-  notFoundMessage: 'Tenant endpoint not found',
+  notFoundMessage: 'Workspace endpoint not found',
 });

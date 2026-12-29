@@ -46,7 +46,7 @@ function resourceTypeLabel(type) {
     case 'download': return 'Download';
     case 'video': return 'Video';
     case 'external_link': return 'External link';
-    case 'tenant_form': return 'Tenant form';
+    case 'tenant_form': return 'Form';
     default: return type || '';
   }
 }

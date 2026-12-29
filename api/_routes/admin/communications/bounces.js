@@ -9,7 +9,7 @@ export function createBounceHandler(deps = {}) {
     try {
       const ctx = await (deps.getTenantContext || getTenantContext)(req);
       if (!ctx?.isAuthenticated) return res.status(401).json({ error: 'Authentication required' });
-      if (!ctx.tenantId || ctx.tenantMismatch) return res.status(403).json({ error: 'Invalid tenant context' });
+      if (!ctx.tenantId || ctx.tenantMismatch) return res.status(403).json({ error: 'Invalid workspace context' });
       const feature = req.method === 'GET' && req.query?.memberId ? 'crm.members' : 'communication.management';
       const allowed = await (deps.hasAdminAccess || hasAdminAccess)(ctx) ||
         await (deps.hasFeatureAccess || hasFeatureAccess)(ctx.roleId, feature, ctx.memberExcludedFeatures || []);

@@ -20,8 +20,8 @@ test('quote delivery origins are canonical tenant hosts only', () => {
   assert.equal(canonicalQuoteBaseUrl({ slug: 'seller', domain: 'https://attacker.example/path' }),
     'https://seller.iconn.app');
   assert.throws(() => canonicalQuoteBaseUrl({ slug: 'seller/path' }), /safe public quote domain/);
-  assert.throws(() => quotePublicUrl('token-value', 'https://safe.example/path'), /safe tenant base URL/);
-  assert.throws(() => quotePublicUrl('token-value', 'https://safe.example@attacker.example'), /safe tenant base URL/);
+  assert.throws(() => quotePublicUrl('token-value', 'https://safe.example/path'), /safe workspace base URL/);
+  assert.throws(() => quotePublicUrl('token-value', 'https://safe.example@attacker.example'), /safe workspace base URL/);
 });
 
 test('timeline uses real provider outcomes, not send attempts or status-transition failures', async () => {
@@ -112,7 +112,7 @@ test('PDF logos print 300px wide (height capped) with their original proportions
 test('PDF logo download only allows public uploaded assets and embeds converted PNG', async () => {
   const input = { quote: {}, version: { version_number: 1, currency: 'GBP' }, tenant: {} };
   for (const logo of ['http://127.0.0.1/image.png', 'https://example.com/image.png', 'https://abc.supabase.co/storage/v1/object/sign/image.png']) {
-    await assert.rejects(buildBrandedSalesQuotePdf({ ...input, tenant: { logo_url: logo } }), /public tenant-uploaded/);
+    await assert.rejects(buildBrandedSalesQuotePdf({ ...input, tenant: { logo_url: logo } }), /public workspace-uploaded/);
   }
   const sharp = (await import('sharp')).default;
   const bytes = await sharp({ create: { width: 20, height: 10, channels: 3, background: '#123456' } }).png().toBuffer();

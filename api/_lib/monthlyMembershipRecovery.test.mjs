@@ -505,7 +505,7 @@ test('resume fails closed before processor when trusted tenant URL cannot resolv
   });
   await assert.rejects(
     service.resume('tenant-a', 'agreement-1', true),
-    /trusted canonical tenant URL/,
+    /trusted canonical workspace URL/,
   );
   assert.equal(calls, 0);
 });

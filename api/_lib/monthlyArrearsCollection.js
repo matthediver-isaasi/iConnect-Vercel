@@ -112,7 +112,7 @@ export async function completeMonthlyCollectionIntent({ plan, intent: immutableI
   const intent = immutableIntent;
   if (!plan?.id || !plan?.tenant_id || !intent) throw new Error('plan and immutable collection intent are required');
   if (intent.tenant_id !== plan.tenant_id || intent.plan_id !== plan.id || intent.provider_reference !== providerReference) {
-    throw new Error('immutable collection intent does not match tenant, plan, or provider reference');
+    throw new Error('immutable collection intent does not match workspace, plan, or provider reference');
   }
   const intentKey = intent.intent_key;
   if (!intentKey) throw new Error('immutable collection intent key is required');
@@ -146,7 +146,7 @@ export async function failMonthlyCollectionIntent({
   if (!plan?.id || !plan?.tenant_id || !intent?.intent_key
     || intent.tenant_id !== plan.tenant_id || intent.plan_id !== plan.id
     || intent.provider_reference !== providerReference) {
-    throw new Error('immutable collection intent does not match failure tenant, plan, or provider reference');
+    throw new Error('immutable collection intent does not match failure workspace, plan, or provider reference');
   }
   const { data: transitioned, error } = await db.from('membership_monthly_collection_intent').update({
     status: 'failed', last_error: String(errorMessage || providerOutcome).slice(0, 500),
@@ -203,7 +203,7 @@ export async function settleMonthlyArrears({ tenantId, planId, amountMinor, sett
  */
 export async function executePostGraceCollection({ plan, agreement, db, gc = null, stripe = null }) {
   const policy = collectionPolicyForAgreement(agreement);
-  if (!plan?.id || !plan.tenant_id) throw new Error('tenant-bound plan required');
+  if (!plan?.id || !plan.tenant_id) throw new Error('workspace-bound plan required');
   const { data: periods, error } = await db.from('membership_monthly_arrears_period')
     .select('*').eq('tenant_id', plan.tenant_id).eq('plan_id', plan.id).is('settled_at', null)
     .order('due_period', { ascending: true });
@@ -235,7 +235,7 @@ export async function executePostGraceCollection({ plan, agreement, db, gc = nul
     const { data: currentPlan, error: revalidateError } = await db.from('membership_payment_plans')
       .select('*').eq('id', plan.id).eq('tenant_id', plan.tenant_id).maybeSingle();
     if (revalidateError) throw new Error(`revalidate stopped collection failed: ${revalidateError.message}`);
-    if (!currentPlan) throw new Error('tenant-owned plan disappeared after stop claim');
+    if (!currentPlan) throw new Error('workspace-owned plan disappeared after stop claim');
     if (currentPlan.collection_stopped_at || ['cancelled', 'expired'].includes(currentPlan.status)) {
       const { error: terminalError } = await db.from('membership_monthly_collection_intent').update({
         status: 'manual_resolution', lease_owner: null, lease_expires_at: null,

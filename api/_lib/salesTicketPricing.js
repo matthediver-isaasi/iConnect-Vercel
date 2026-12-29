@@ -103,14 +103,14 @@ export async function resolveSalesTicketLinePricing(db, tenantId, reference, cur
     const result = await db.from('event').select('id,tenant_id,title,pricing_config')
       .eq('id', reference.eventId).eq('tenant_id', tenantId).maybeSingle();
     throwDb(result.error);
-    if (!result.data) throw new SalesHttpError(400, 'Event reference does not belong to this tenant');
+    if (!result.data) throw new SalesHttpError(400, 'Event reference does not belong to this workspace');
     eventTitle = result.data.title;
     ticket = pricingConfigTickets(result.data.pricing_config).find(item => String(item.id) === String(reference.ticketTypeId));
   } else {
     const eventResult = await db.from('complex_event').select('id,tenant_id,title')
       .eq('id', reference.eventId).eq('tenant_id', tenantId).maybeSingle();
     throwDb(eventResult.error);
-    if (!eventResult.data) throw new SalesHttpError(400, 'Complex event reference does not belong to this tenant');
+    if (!eventResult.data) throw new SalesHttpError(400, 'Complex event reference does not belong to this workspace');
     eventTitle = eventResult.data.title;
     const ticketResult = await db.from('complex_event_ticket_class').select('*')
       .eq('id', reference.ticketTypeId).eq('tenant_id', tenantId)

@@ -13,7 +13,7 @@ export async function resolveAwardMessage(db,delivery,{secret=process.env.SESSIO
   ]);
   if(!award||!tenant)throw new Error('Award recipient context unavailable');
   const base=getTenantTrustedBaseUrl(null,tenant);
-  if(!base)throw new Error('Trusted tenant URL unavailable');
+  if(!base)throw new Error('Trusted workspace URL unavailable');
   let email,link=`${base}/award-applications`,roundName='',reference='',outcomeName='',deadline=award.closes_at||'';
   if(context.appointment_id){
     const appointment=await one(db.from('assessment_appointment').select('id,member_id,contact_id,external_email,round_id')

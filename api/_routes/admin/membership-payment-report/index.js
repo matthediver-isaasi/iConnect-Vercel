@@ -71,7 +71,7 @@ export function createMembershipPaymentReportHandler(deps = {}) {
     try {
       const ctx = await getContext(req);
       if (!ctx?.isAuthenticated || !ctx.tenantId) return res.status(401).json({ error: 'Authentication required' });
-      if (ctx.tenantMismatch) return res.status(409).json({ error: 'Tenant context mismatch' });
+      if (ctx.tenantMismatch) return res.status(409).json({ error: 'Workspace context mismatch' });
       if (!await checkAdmin(ctx)) return res.status(403).json({ error: 'Admin access required' });
       if (!ctx.tenantUserId && (!ctx.roleId
         || !await checkFeature(ctx.roleId, FEATURE, ctx.memberExcludedFeatures))) {

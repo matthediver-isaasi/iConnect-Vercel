@@ -110,7 +110,7 @@ export async function handleCrmSend(req, res, dependencies = {}) {
       return res.status(403).json({ error: 'Administrator access required' });
     }
     if (!req.headers?.['x-tenant-id'] || req.headers['x-tenant-id'] !== context.tenantId) {
-      return res.status(403).json({ error: 'Tenant context does not match' });
+      return res.status(403).json({ error: 'Workspace context does not match' });
     }
 
     const sessionResult = await loadSession(req);
@@ -146,7 +146,7 @@ export async function handleCrmSend(req, res, dependencies = {}) {
     }
     if (typeof tenantId !== 'string' || !tenantId.trim()
       || tenantId !== context.tenantId || tenantId !== session.tenantId) {
-      return res.status(403).json({ error: 'Tenant context does not match' });
+      return res.status(403).json({ error: 'Workspace context does not match' });
     }
     if (typeof to !== 'string' || typeof subject !== 'string' || typeof body !== 'string') {
       return res.status(400).json({ error: 'to, subject, and body must be strings' });

@@ -17,7 +17,7 @@ async function handler(req, res) {
   // Validate tenantId
   if (!tenantId || tenantId === 'undefined') {
     console.error('[agent-meeting-templates] Invalid tenantId:', tenantId);
-    return res.status(400).json({ error: 'Invalid tenant context' });
+    return res.status(400).json({ error: 'Invalid workspace context' });
   }
 
   if (req.method === 'GET') {
@@ -75,7 +75,7 @@ async function handler(req, res) {
         .single();
 
       if (!membership) {
-        return res.status(404).json({ error: 'Agent not found in this tenant' });
+        return res.status(404).json({ error: 'Agent not found in this workspace' });
       }
 
       const { data: template } = await supabase
@@ -86,7 +86,7 @@ async function handler(req, res) {
         .single();
 
       if (!template) {
-        return res.status(404).json({ error: 'Meeting template not found in this tenant' });
+        return res.status(404).json({ error: 'Meeting template not found in this workspace' });
       }
 
       const { data: existing } = await supabase

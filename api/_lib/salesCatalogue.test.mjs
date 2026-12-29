@@ -176,7 +176,7 @@ test('event and ticket reference tenant mismatches are rejected', async () => {
     resolveEventTicketReference(missingDb, 'tenant-a', {
       kind: 'simple', eventId: '123e4567-e89b-12d3-a456-426614174000', ticketTypeId: 'ticket-a',
     }),
-    (error) => error.status === 400 && /tenant/.test(error.message),
+    (error) => error.status === 400 && /workspace/.test(error.message),
   );
   const eventOnlyDb = {
     from(table) {

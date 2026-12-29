@@ -50,7 +50,7 @@ export default async function handler(req, res) {
   try {
     const context = await getTenantContext(req);
     if (!context?.isAuthenticated) return res.status(401).json({ error: 'Authentication required' });
-    if (!context.tenantId) return res.status(403).json({ error: 'Tenant context required' });
+    if (!context.tenantId) return res.status(403).json({ error: 'Workspace context required' });
 
     const memberId = req.query?.memberId;
     if (!memberId) return res.status(400).json({ error: 'Member id is required' });

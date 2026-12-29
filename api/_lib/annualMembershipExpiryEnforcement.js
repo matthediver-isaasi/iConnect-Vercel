@@ -10,7 +10,7 @@ async function isTenantAdmin(client, tenantId, member) {
   const { data, error } = await client.from('role')
     .select('id').eq('tenant_id', tenantId).eq('id', member.role_id)
     .eq('is_tenant_admin', true).limit(1);
-  if (error) throw new Error(`Could not check tenant administrator protection: ${error.message}`);
+  if (error) throw new Error(`Could not check workspace administrator protection: ${error.message}`);
   return (data || []).length > 0;
 }
 
@@ -375,7 +375,7 @@ export async function processTenantAnnualExpirySweep(client, tenantId, results =
         reason: 'Attested legacy expiry-only membership has no assigned historical expiry policy. Administrator review must establish access policy authority; no commencement, policy or access change was inferred.' }
         : { tenantId, historyId: history.id, ...owner,
           stage: 'annual-expiry', status: 'review_required', code: 'expiry_policy_missing',
-          reason: `Expired ${organisation ? 'organisation ' : ''}membership term has no assigned expiry policy, commitment snapshot or tenant configuration. Administrator review must assign an explicit expiry policy; no policy, role or login change was inferred.` };
+          reason: `Expired ${organisation ? 'organisation ' : ''}membership term has no assigned expiry policy, commitment snapshot or workspace configuration. Administrator review must assign an explicit expiry policy; no policy, role or login change was inferred.` };
       const reviewKey = expiryReviewKey(cursor.historyType, history.id);
       // The existing task log is the durable review channel. Persist BEFORE
       // allowing the cursor past this row, even if final runner logging fails.

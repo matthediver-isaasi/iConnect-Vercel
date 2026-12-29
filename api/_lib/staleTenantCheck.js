@@ -72,7 +72,7 @@ export async function checkStaleTenantMismatch(req, res) {
 
     if (sessionTenantId !== intendedTenantId) {
       console.log(`[StaleTenantCheck] Mismatch: session=${sessionTenantId} intended=${intendedTenantId} path=${urlPath}`);
-      res.status(409).json({ code: 'TENANT_CONTEXT_CHANGED', message: 'Session tenant changed — please reload.' });
+      res.status(409).json({ code: 'TENANT_CONTEXT_CHANGED', message: 'Session workspace changed — please reload.' });
       return true;
     }
 

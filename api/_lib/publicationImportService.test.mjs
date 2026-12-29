@@ -21,7 +21,7 @@ test('signed plans reject tampering and actor/tenant substitution', () => {
   assert.throws(() => verifyPlan(token, secret, { ...ctx, memberId: 'different' }), /different actor/);
 });
 test('permissions fail closed and honor effective member and dynamic parent exclusions', () => {
-  assert.throws(() => permissions(state(), { ...ctx, tenantMismatch: true }), /tenant/);
+  assert.throws(() => permissions(state(), { ...ctx, tenantMismatch: true }), /workspace/);
   assert.throws(() => permissions({ ...state(), role: null }, ctx), /role/);
   const s = state();
   s.member.member_excluded_features = ['content'];
@@ -47,7 +47,7 @@ test('unsaved settings use API defaults and parser owns status resolution; tenan
     },
   };
   const service = createPublicationImportService({ db, parser, secret });
-  await assert.rejects(service.preview({ ...ctx, tenantMismatch: true }, {}), /tenant/);
+  await assert.rejects(service.preview({ ...ctx, tenantMismatch: true }, {}), /workspace/);
   assert.equal(reads, 0);
   assert.equal((await service.preview(ctx, { fileName: 'test.xlsx', workbook: 'eA==' })).canApply, true);
 });

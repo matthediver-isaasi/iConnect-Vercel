@@ -7,7 +7,7 @@ export async function readPoXeroInvoices(tenantId, references, {
   getProvider = getAccountingProvider, fetcher = xeroRateLimitedFetch,
 } = {}) {
   const provider = await getProvider(tenantId);
-  if (provider.name !== 'xero') throw new Error('Expected the tenant Xero accounting connection');
+  if (provider.name !== 'xero') throw new Error('Expected the workspace Xero accounting connection');
   const { accessToken, tenantId: xeroTenantId } = await provider.getRawAccessToken(tenantId);
   if (!xeroTenantId) throw new Error('Missing expected Xero organisation');
   const headers = { Authorization: `Bearer ${accessToken}`, 'xero-tenant-id': xeroTenantId, Accept: 'application/json' };
@@ -67,7 +67,7 @@ export function storedPoAmount(row, source) {
 }
 
 export function poInvoiceGuard(summary) {
-  if (!summary || summary.rowCount === 0) return { ok: false, status: 404, code: 'not_found', error: 'Invoice not found for this tenant' };
+  if (!summary || summary.rowCount === 0) return { ok: false, status: 404, code: 'not_found', error: 'Invoice not found for this workspace' };
   const status = summary.xeroStatus;
   if (['VOIDED', 'DELETED', 'PAID'].includes(status)) {
     return { ok: false, status: 409, code: `invoice_${status.toLowerCase()}`, error: `This invoice is ${status.toLowerCase()} in Xero and cannot accept a PO or reminder.` };

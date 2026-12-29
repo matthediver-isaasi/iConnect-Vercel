@@ -10,7 +10,7 @@ export default async function handler(req, res) {
     if (!ctx?.isAuthenticated) return res.status(401).json({ error: 'Authentication required' });
     if (!(await hasAdminAccess(ctx))) return res.status(403).json({ error: 'Admin access required' });
     const tenantId = ctx.tenantId;
-    if (!tenantId) return res.status(400).json({ error: 'Tenant context missing' });
+    if (!tenantId) return res.status(400).json({ error: 'Workspace context missing' });
 
     let secret;
     if (req.method === 'GET') {

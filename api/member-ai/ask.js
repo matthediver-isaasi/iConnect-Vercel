@@ -356,7 +356,7 @@ export async function handleMemberAiAsk(req, res, { publicOnly = false } = {}) {
       return res.status(401).json({ error: 'Authentication required' });
     }
     if (!ctx?.tenantId) {
-      return res.status(400).json({ error: 'Tenant context required' });
+      return res.status(400).json({ error: 'Workspace context required' });
     }
     // The settings read is fresh for every ask; policy only enters the synthesis
     // path, never the retrieval/access path or the structured reporting planner.
@@ -440,7 +440,7 @@ export async function handleMemberAiAsk(req, res, { publicOnly = false } = {}) {
       const userTenantId = tenantUser?._sessionTenantId || tenantUser?.tenant_id;
       if (!tenantUser || userTenantId !== ctx.tenantId) {
         return res.status(403).json({
-          error: 'A member or verified tenant administrator account is required.',
+          error: 'A member or verified workspace administrator account is required.',
           code: 'viewer_not_authorized',
         });
       }

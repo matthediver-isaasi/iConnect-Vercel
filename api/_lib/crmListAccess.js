@@ -5,7 +5,7 @@ import { makeFeatureAccessChecker } from './memberFeatureAccess.js';
 // not request filters or headers, owns the tenant identity.
 export async function requireCrmListAccess(db, ctx, feature) {
   if (!ctx?.isAuthenticated) throw Object.assign(new Error('Unauthorized'), { status: 401 });
-  if (!ctx.tenantId || ctx.tenantMismatch) throw Object.assign(new Error('Invalid tenant context'), { status: 403 });
+  if (!ctx.tenantId || ctx.tenantMismatch) throw Object.assign(new Error('Invalid workspace context'), { status: 403 });
   if (ctx.isSuperAdmin || (ctx.tenantUserId && !ctx.memberId)) return;
   if (!ctx.memberId || !ctx.roleId) throw Object.assign(new Error('Forbidden'), { status: 403 });
   const [{ data: role, error }, { data: overlay, error: overlayError }] = await Promise.all([

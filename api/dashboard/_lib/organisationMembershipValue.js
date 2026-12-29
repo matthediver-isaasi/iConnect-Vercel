@@ -249,7 +249,7 @@ function snapshotConfig(record) {
 async function loadClassification(client, tenantId, records, filters, fieldsById) {
   for (const filter of filters) {
     if (!fieldsById.has(filter.fieldId)) {
-      throw new Error(`Classification field ${filter.fieldId} does not belong to this tenant's organisation fields`);
+      throw new Error(`Classification field ${filter.fieldId} does not belong to this workspace's organisation fields`);
     }
   }
   if (!filters.length || !records.length) return new Set(records.map(row => row.id));
@@ -365,10 +365,10 @@ export async function runOrganisationMembershipValueWidget(config, tenantId, cli
   const fieldsById = new Map(catalog.fields.map(row => [row.id, row]));
 
   for (const id of settings.configIds) {
-    if (!configById.has(id)) throw new Error(`Membership structure ${id} does not belong to this tenant`);
+    if (!configById.has(id)) throw new Error(`Membership structure ${id} does not belong to this workspace`);
   }
   for (const id of settings.bandIds) {
-    if (!bandById.has(id)) throw new Error(`Membership band ${id} does not belong to this tenant`);
+    if (!bandById.has(id)) throw new Error(`Membership band ${id} does not belong to this workspace`);
   }
 
   const warnings = warningCollector();
@@ -409,7 +409,7 @@ export async function runOrganisationMembershipValueWidget(config, tenantId, cli
     const verified = configById.get(record.config_id);
     const resolved = snap || verified;
     if (!resolved) {
-      warnings.add('missing_structure_evidence', 'Some saved memberships have no snapshot or tenant-verified structure and were not valued.');
+      warnings.add('missing_structure_evidence', 'Some saved memberships have no snapshot or workspace-verified structure and were not valued.');
       continue;
     }
     const resolvedConfigId = resolved.id || record.config_id || null;

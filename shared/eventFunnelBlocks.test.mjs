@@ -133,7 +133,7 @@ test('expansion rejects duplicate events, invalid add-ons, oversize graphs, miss
   cycle.nodes.splice(2, 0, { id: 'back', type: 'link', blockId: BLOCK, accept: 'go' });
   const pass = block([{ id: 'start', type: 'start', accept: 'continue' }, { id: 'continue', type: 'continue' }]);
   assert.throws(() => expandFunnelBlocks(cycle, { [BLOCK]: pass }), /cycle/);
-  assert.throws(() => expandFunnelBlocks(parent(), { [BLOCK]: { ...dinnerBlock(), tenantId: 'other' } }), /cross-tenant/);
+  assert.throws(() => expandFunnelBlocks(parent(), { [BLOCK]: { ...dinnerBlock(), tenantId: 'other' } }), /cross-workspace/);
   const badLink = parent(); badLink.nodes[1].blockId = 'not-a-uuid';
   assert.throws(() => expandFunnelBlocks(badLink, { [BLOCK]: dinnerBlock() }), /Choose a step block/);
   const collision = parent();

@@ -566,7 +566,7 @@ test('Stripe PaymentIntent evidence binds paid invoice fields to the tenant plan
   }), /paid amount does not cover/);
   assert.throws(() => assertStripeInvoicePaymentEvidence({
     stripeInvoiceId: 'in_bound', invoice: { ...evidence, metadata: { tenant_id: 'other-tenant' } }, agreement, plan, amountMinor: 1000, currency: 'GBP',
-  }), /tenant metadata does not match/);
+  }), /workspace metadata does not match/);
 });
 
 test('resolveStripeInvoicePaymentIntent uses the tenant-scoped newer Invoice Payment API when needed', async () => {
@@ -1247,7 +1247,7 @@ test('missing tenant identity lookup fails before member query; organization loo
   const log = [], db = fakeDb({ organization: () => ({ data: null, error: null }) }, log);
   await assert.rejects(resolveInstalmentInvoiceContext({
     agreement: { member_id: 'm1' }, snapshot: {}, db,
-  }), /tenant is required/);
+  }), /workspace is required/);
   assert.equal(log.length, 0);
   await assert.rejects(resolveInstalmentInvoiceContext({
     agreement: { organization_id: 'org', tenant_id: 't1' }, snapshot: {}, db,

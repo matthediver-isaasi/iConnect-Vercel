@@ -177,7 +177,7 @@ test("renders safe server settings, copies the exact URL, and links the guide", 
   await expect(card.getByText("Signing secret stored")).toHaveCount(1);
   await expect(card.getByText("Signing secret not stored")).toHaveCount(1);
   await expect(card.getByText("invoice.paid", { exact: true })).toBeVisible();
-  const guide = card.getByRole("link", { name: "Open the tenant-admin setup guide" });
+  const guide = card.getByRole("link", { name: "Open the workspace administrator setup guide" });
   await expect(guide).toHaveAttribute("href", "/guides/stripe-membership-payments.html");
   await expect(guide).toHaveAttribute("target", "_blank");
 

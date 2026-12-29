@@ -116,7 +116,7 @@ export async function authorizeGroupAdminResourceWrite({ op, existingRow, body =
   delete body.is_pinned;
   delete body.is_group_pinned;
   if (!tenantCtx?.isAuthenticated || !tenantCtx.tenantId || tenantCtx.tenantMismatch) {
-    return { ok: false, status: 403, error: 'Authenticated tenant access required' };
+    return { ok: false, status: 403, error: 'Authenticated workspace access required' };
   }
 
   if (!existingRow) {
@@ -124,7 +124,7 @@ export async function authorizeGroupAdminResourceWrite({ op, existingRow, body =
   }
 
   if (tenantCtx.tenantId && existingRow.tenant_id && existingRow.tenant_id !== tenantCtx.tenantId) {
-    return { ok: false, status: 404, error: 'Resource not found in this tenant' };
+    return { ok: false, status: 404, error: 'Resource not found in this workspace' };
   }
   // Check tenant ownership even for tenant administrators.
   if (await checkAdmin(tenantCtx)) return { ok: true };

@@ -124,7 +124,7 @@ async function pauseMemberGcSubscriptions({ tenantId, memberId, db, gcFactory })
   try {
     gc = await gcFactory(tenantId);
   } catch (err) {
-    warnings.push(`GoCardless not available for tenant: ${err.message}`);
+    warnings.push(`GoCardless not available for workspace: ${err.message}`);
     return { pausedIds, warnings };
   }
 
@@ -153,7 +153,7 @@ async function resumeMemberGcSubscriptions({ tenantId, subscriptionIds, gcFactor
   try {
     gc = await gcFactory(tenantId);
   } catch (err) {
-    warnings.push(`GoCardless not available for tenant: ${err.message}`);
+    warnings.push(`GoCardless not available for workspace: ${err.message}`);
     return { warnings };
   }
   for (const subId of subscriptionIds) {

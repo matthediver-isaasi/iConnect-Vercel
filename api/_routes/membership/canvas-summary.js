@@ -503,9 +503,9 @@ export function createCanvasSummaryHandler(dependencies = {}) {
       if (!member?.id) return res.status(401).json({ error: 'Member authentication required' });
       const tenantId = member.tenant_id || member.organization?.tenant_id;
       if (context?.tenantMismatch || (tenantId && context?.tenantId && tenantId !== context.tenantId)) {
-        return res.status(409).json({ error: 'Tenant context mismatch' });
+        return res.status(409).json({ error: 'Workspace context mismatch' });
       }
-      if (!tenantId || !context?.tenantId) return res.status(403).json({ error: 'Membership tenant context required' });
+      if (!tenantId || !context?.tenantId) return res.status(403).json({ error: 'Membership workspace context required' });
       const adminContext = !context.tenantUserId
         ? { ...context, tenantId, memberId: member.id, roleId: member.role_id || null } : context;
       const isAdmin = await checkAdmin(adminContext);

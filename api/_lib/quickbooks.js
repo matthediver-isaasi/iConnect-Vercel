@@ -148,7 +148,7 @@ export async function getValidQuickBooksAccessToken(appTenantId, transportOption
 
   const token = await getQuickBooksTokenRow(appTenantId);
   if (!token) {
-    throw new Error('No QuickBooks token found for this tenant. Please authenticate first.');
+    throw new Error('No QuickBooks token found for this workspace. Please authenticate first.');
   }
   if (!token.realm_id) {
     throw new Error('QuickBooks authentication incomplete.');
@@ -169,7 +169,7 @@ export async function getValidQuickBooksAccessToken(appTenantId, transportOption
 
   const creds = await getQuickBooksCredentials(appTenantId);
   if (!creds || !creds.client_id || !creds.client_secret) {
-    throw new Error('QuickBooks credentials not configured for this tenant');
+    throw new Error('QuickBooks credentials not configured for this workspace');
   }
 
   const { tokenUrl } = getIntuitEndpoints(token.environment || creds.environment);
@@ -275,7 +275,7 @@ async function getTenantSetting(appTenantId, key, database = supabase) {
     .eq('setting_key', key)
     .eq('tenant_id', appTenantId)
     .maybeSingle();
-  if (error) throw new Error('QuickBooks tenant setting lookup failed');
+  if (error) throw new Error('QuickBooks workspace setting lookup failed');
   return data?.setting_value || null;
 }
 
@@ -800,7 +800,7 @@ export async function createQuickBooksMembershipInvoice({
   if (!taxCodeId) {
     throw new Error(
       'QuickBooks invoice requires a tax code, but none was provided by the membership band, ' +
-        'the QuickBooks Item, or the tenant default. Either set a VAT rate on the membership band, ' +
+        'the QuickBooks Item, or the workspace default. Either set a VAT rate on the membership band, ' +
         'configure SalesTaxCodeRef on the QuickBooks Item, or set system_settings key ' +
         '`quickbooks_default_tax_code_id`.'
     );
@@ -1789,7 +1789,7 @@ export async function pushPurchaseOrderToQuickBooksInvoice({
     return { xeroUpdated: false, xeroError: null, skipped: true };
   }
   if (!appTenantId) {
-    const msg = 'Cannot determine tenant for QBO token lookup';
+    const msg = 'Cannot determine workspace for QBO token lookup';
     console.error(`[${contextLabel}] QBO PO update FAILED for invoice ${qboInvoiceId}: ${msg}`);
     return { xeroUpdated: false, xeroError: msg };
   }

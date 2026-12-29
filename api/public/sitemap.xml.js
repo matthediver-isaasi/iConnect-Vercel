@@ -66,7 +66,7 @@ return async function handler(req, res) {
     const tenant = await resolveTenant(req);
 
     if (!tenant) {
-      return res.status(404).send('<?xml version="1.0" encoding="UTF-8"?><error>Tenant not found</error>');
+      return res.status(404).send('<?xml version="1.0" encoding="UTF-8"?><error>Workspace not found</error>');
     }
 
     console.log(`[Sitemap] Tenant resolved: id=${tenant.id}, slug=${tenant.slug}, name=${tenant.name}`);

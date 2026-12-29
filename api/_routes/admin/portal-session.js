@@ -178,11 +178,11 @@ export default async function handler(req, res) {
       .single();
 
     if (tenantError || !tenant) {
-      return res.status(404).json({ error: 'Tenant not found' });
+      return res.status(404).json({ error: 'Workspace not found' });
     }
 
     if (tenant.status !== 'active') {
-      return res.status(403).json({ error: 'Tenant is not active' });
+      return res.status(403).json({ error: 'Workspace is not active' });
     }
 
     const ssoToken = crypto.randomBytes(32).toString('hex');

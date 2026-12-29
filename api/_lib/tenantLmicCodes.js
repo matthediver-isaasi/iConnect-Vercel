@@ -28,7 +28,7 @@ export async function loadTenantLmicCodes(supabase, tenantId, options = {}) {
   if (error) {
     console.error('[LMIC] Failed to load LMIC codes:', error.message);
     if (strict) {
-      throw new Error(`Failed to load tenant LMIC codes: ${error.message}`, { cause: error });
+      throw new Error(`Failed to load workspace LMIC codes: ${error.message}`, { cause: error });
     }
     return [];
   }
@@ -45,7 +45,7 @@ export async function loadTenantLmicCodes(supabase, tenantId, options = {}) {
   if (seedErr) {
     console.warn('[LMIC] seed marker lookup warning:', seedErr.message);
     if (strict) {
-      throw new Error(`Failed to confirm tenant LMIC seed state: ${seedErr.message}`, { cause: seedErr });
+      throw new Error(`Failed to confirm workspace LMIC seed state: ${seedErr.message}`, { cause: seedErr });
     }
   }
   if (seedRow) return [];
@@ -64,7 +64,7 @@ export async function loadTenantLmicCodes(supabase, tenantId, options = {}) {
         .eq('tenant_id', tenantId);
       if (afterErr) {
         if (strict) {
-          throw new Error(`Failed to re-read tenant LMIC codes: ${afterErr.message}`, { cause: afterErr });
+          throw new Error(`Failed to re-read workspace LMIC codes: ${afterErr.message}`, { cause: afterErr });
         }
         return [];
       }
@@ -80,12 +80,12 @@ export async function loadTenantLmicCodes(supabase, tenantId, options = {}) {
           .maybeSingle();
         if (afterSeedErr) {
           throw new Error(
-            `Failed to confirm tenant LMIC seed state after insert failure: ${afterSeedErr.message}`,
+            `Failed to confirm workspace LMIC seed state after insert failure: ${afterSeedErr.message}`,
             { cause: afterSeedErr }
           );
         }
         if (afterSeedRow) return [];
-        throw new Error(`Failed to seed tenant LMIC codes: ${insertErr.message}`, { cause: insertErr });
+        throw new Error(`Failed to seed workspace LMIC codes: ${insertErr.message}`, { cause: insertErr });
       }
       return [];
     }

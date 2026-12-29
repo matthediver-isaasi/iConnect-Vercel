@@ -253,7 +253,7 @@ export async function loadFormJourneyGraph({
   now = new Date(),
 }) {
   if (!db || !tenantId || !rootFormId) {
-    return { ok: false, status: 400, error: 'Tenant and root form are required' };
+    return { ok: false, status: 400, error: 'Workspace and root form are required' };
   }
 
   const rootForm = await fetchFormRow(db, tenantId, rootFormId);

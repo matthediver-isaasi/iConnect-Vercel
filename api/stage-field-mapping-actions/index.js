@@ -35,7 +35,7 @@ export function createStageFieldMappingActionsHandler(dependencies = {}) {
     const tenantId = tenantCtx.tenantId;
     if (!tenantId || tenantId === 'undefined') {
       console.error('[stage-field-mapping-actions] Invalid tenantId:', tenantId);
-      return res.status(400).json({ error: 'Invalid tenant context' });
+      return res.status(400).json({ error: 'Invalid workspace context' });
     }
 
     if (!injectedSupabase && (!supabaseUrl || !supabaseServiceKey)) {
@@ -62,7 +62,7 @@ export function createStageFieldMappingActionsHandler(dependencies = {}) {
             if (formResult.error) {
               return res.status(500).json({ error: 'Failed to verify form ownership' });
             }
-            if (!formResult.data?.[0]) return res.status(404).json({ error: 'Form not found in this tenant' });
+            if (!formResult.data?.[0]) return res.status(404).json({ error: 'Form not found in this workspace' });
           } else {
             const ownership = await verifyFormStage(supabase, {
               tenantId,

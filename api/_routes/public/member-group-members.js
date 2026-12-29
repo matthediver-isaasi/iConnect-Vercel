@@ -163,7 +163,7 @@ async function handleMemberGroupMembers(req, res, dependencies = {}) {
 
   const tenant = dependencies.tenant
     || await (dependencies.resolveTenant || resolveTenantFromRequest)(req);
-  if (!tenant) return res.status(400).json({ error: 'Invalid tenant context' });
+  if (!tenant) return res.status(400).json({ error: 'Invalid workspace context' });
   const tenantId = tenant.id;
 
   const { groupId, page = '1', limit = '12' } = req.query;

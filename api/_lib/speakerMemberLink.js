@@ -18,7 +18,7 @@ export async function validateSpeakerMemberLink({
     return {
       ok: false,
       status: 400,
-      body: { error: 'Tenant context required to link a speaker to a member' },
+      body: { error: 'Workspace context required to link a speaker to a member' },
     };
   }
 
@@ -41,7 +41,7 @@ export async function validateSpeakerMemberLink({
     return {
       ok: false,
       status: 403,
-      body: { error: 'Member does not belong to your tenant' },
+      body: { error: 'Member does not belong to your workspace' },
     };
   }
 

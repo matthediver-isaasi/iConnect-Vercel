@@ -358,7 +358,7 @@ export async function resolveResource(tenantId, identifier, now, db = supabase) 
   const categories = await fetchCategoriesWithAccess(db, tenantId);
   if (isResourceHiddenByCategories(data, computeHiddenSubcategories(categories, { isGuest: true }))) return null;
   const resourceTypeName = data.resource_type === 'tenant_form'
-    ? 'Tenant form'
+    ? 'Form'
     : String(data.resource_type || '').replaceAll('_', ' ').replace(/\b\w/g, (letter) => letter.toUpperCase());
   const descParts = [resourceTypeName, data.author_name].filter(Boolean).join(' · ');
   const descBase = stripHtml(data.description);

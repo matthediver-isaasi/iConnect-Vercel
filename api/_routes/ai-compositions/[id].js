@@ -45,8 +45,8 @@ export default async function handler(req, res) {
 
   let context;
   try { context = await getTenantContext(req); }
-  catch { return res.status(500).json({ error: 'Failed to resolve tenant context' }); }
-  if (!context?.tenantId) return res.status(403).json({ error: 'Tenant context required' });
+  catch { return res.status(500).json({ error: 'Failed to resolve workspace context' }); }
+  if (!context?.tenantId) return res.status(403).json({ error: 'Workspace context required' });
   const tenantId = context.tenantId;
 
   const { data: comp, error: compErr } = await supabase

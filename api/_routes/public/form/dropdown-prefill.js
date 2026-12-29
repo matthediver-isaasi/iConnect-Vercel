@@ -15,7 +15,7 @@ export async function dropdownPrefillHandler(req, res, dependencies = {}) {
   if (!db) return res.status(503).json({ error: 'Database not configured' });
   try {
     const tenant = await (dependencies.resolveTenant || resolveTenantFromRequest)(req);
-    if (!tenant?.id) return res.status(400).json({ error: 'Invalid tenant context' });
+    if (!tenant?.id) return res.status(400).json({ error: 'Invalid workspace context' });
     const {
       formId, formSlug, sourceFieldId, recordId, selectedRecordId, sourceAnswers,
     } = req.body || {};

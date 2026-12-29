@@ -549,7 +549,7 @@ async function processGroupCancellation(requests, tenantId, reversalOptions = {}
             success: false,
             amount: effectiveCardAmount,
             requiresManualRefund: true,
-            error: !creds?.is_enabled ? 'Stripe integration is disabled for this tenant' : 'Stripe not configured for this tenant',
+            error: !creds?.is_enabled ? 'Stripe integration is disabled for this workspace' : 'Stripe not configured for this workspace',
           };
           console.warn(`[GroupApproval] Stripe not available — manual refund needed for £${totalCardAmount}`);
         } else {

@@ -5,7 +5,7 @@ import { isResourceExcluded } from '../../_lib/roleVisibility.js';
 const uuid = value => typeof value === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value);
 export async function authorizeAwards(req, database, resolveContext = getTenantContext, capability = 'awards.management') {
   const context = await resolveContext(req);
-  if (context?.tenantMismatch) return { status: 409, code: 'TENANT_CONTEXT_CHANGED', error: 'Tenant context changed' };
+  if (context?.tenantMismatch) return { status: 409, code: 'TENANT_CONTEXT_CHANGED', error: 'Workspace context changed' };
   if (!context?.isAuthenticated || !context.tenantId) return { status: 401, error: 'Authentication required' };
   if (!context.roleId || !(context.memberId || context.tenantUserId)) return { status: 403, error: 'Awards permission required' };
   const { data: role, error } = await database.from('role').select('excluded_features')

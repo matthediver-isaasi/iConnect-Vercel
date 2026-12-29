@@ -565,7 +565,7 @@ export async function provisionEmailDomain(tenantId, tenantSlug, tenantName, cur
 
     if (updateError) {
       console.error('[Email Domain] Failed to update tenant settings:', updateError);
-      throw new Error(`Email domain was configured in Mailgun but its tenant settings could not be saved: ${updateError.message}`);
+      throw new Error(`Email domain was configured in Mailgun but its workspace settings could not be saved: ${updateError.message}`);
     }
 
     console.log(`[Email Domain] Successfully provisioned domain ${mailgunDomain} with status ${emailDomainStatus}`);
@@ -660,7 +660,7 @@ export async function verifyEmailDomain(tenantId, deps = {}) {
     .single();
 
   if (tenantError || !tenant) {
-    return { success: false, error: 'Tenant not found' };
+    return { success: false, error: 'Workspace not found' };
   }
 
   const emailDomain = tenant.settings?.email_domain;
@@ -750,7 +750,7 @@ export async function verifyEmailDomain(tenantId, deps = {}) {
         status: 'error',
         ...finalTrackingStatus,
         webhooks: responseWebhooks,
-        error: `Mailgun verification completed but tenant settings could not be saved: ${updateError.message}`,
+        error: `Mailgun verification completed but workspace settings could not be saved: ${updateError.message}`,
       };
     }
 

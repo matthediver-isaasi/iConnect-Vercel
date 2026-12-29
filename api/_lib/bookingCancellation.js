@@ -460,7 +460,7 @@ export async function cancelBooking({
             success: false,
             amount: cardAmount,
             requiresManualRefund: true,
-            error: !creds?.is_enabled ? 'Stripe integration is disabled for this tenant' : 'Stripe not configured for this tenant',
+            error: !creds?.is_enabled ? 'Stripe integration is disabled for this workspace' : 'Stripe not configured for this workspace',
           };
           requiresManualAction = true;
         } else {

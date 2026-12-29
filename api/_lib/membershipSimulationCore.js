@@ -340,7 +340,7 @@ async function simulateMembershipForOrg(tenantId, organizationId, options = {}) 
 
   if (!org) {
     log('Lookup Organisation', 'Organisation not found', 'error');
-    return { success: false, steps, error: 'Organisation not found or does not belong to this tenant' };
+    return { success: false, steps, error: 'Organisation not found or does not belong to this workspace' };
   }
   log('Lookup Organisation', `Found: ${org.name}`);
 
@@ -383,7 +383,7 @@ async function simulateMembershipForOrg(tenantId, organizationId, options = {}) 
     if (scopedCount > 0) {
       log('Fetch Tier Config', `No matching tier configuration found. There are ${allActive.length} active config(s), ${scopedCount} scoped — but none match this organisation's field values.`, 'error');
     } else {
-      log('Fetch Tier Config', 'No active tier configuration found for this tenant', 'error');
+      log('Fetch Tier Config', 'No active tier configuration found for this workspace', 'error');
     }
     return { success: false, steps, error: 'No active membership tier configuration found' };
   }
@@ -1455,7 +1455,7 @@ async function simulateMembershipForMember(tenantId, memberId, options = {}) {
 
   if (!member) {
     log('Lookup Member', 'Member not found', 'error');
-    return { success: false, steps, error: 'Member not found or does not belong to this tenant' };
+    return { success: false, steps, error: 'Member not found or does not belong to this workspace' };
   }
   const memberName = `${member.first_name || ''} ${member.last_name || ''}`.trim() || member.email;
   log('Lookup Member', `Found: ${memberName} (${member.email || 'no email'})`);
@@ -1516,7 +1516,7 @@ async function simulateMembershipForMember(tenantId, memberId, options = {}) {
     if (memberConfigs.length > 0) {
       log('Fetch Tier Config', `No matching member tier configuration found. There are ${memberConfigs.length} member-scoped config(s), but none match this member's field values.`, 'error');
     } else {
-      log('Fetch Tier Config', 'No active member-scoped tier configuration found for this tenant', 'error');
+      log('Fetch Tier Config', 'No active member-scoped tier configuration found for this workspace', 'error');
     }
     return { success: false, steps, error: 'No active member-scoped tier configuration found' };
   }

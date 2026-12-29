@@ -70,7 +70,7 @@ export async function resolveDefaultSender(tenantId, dependencies = {}) {
 
 export async function quoteSenderHeaders(tenantId, sender, dependencies = {}) {
   const { email } = await resolveDefaultSender(tenantId, dependencies);
-  if (!/^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/.test(email)) throw new Error('Invalid tenant sending address');
+  if (!/^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/.test(email)) throw new Error('Invalid workspace sending address');
   const name = String(sender.name).replace(/[\r\n]/g, ' ').replace(/["\\]/g, '');
   return { from: `"${name}" <${email}>`, replyTo: sender.email };
 }

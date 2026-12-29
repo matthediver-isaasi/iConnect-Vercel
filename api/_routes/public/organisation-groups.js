@@ -12,7 +12,7 @@ export async function organisationGroupsHandler(req, res, dependencies = {}) {
   if (!db) return res.status(503).json({ error: 'Supabase not configured' });
 
   const tenant = await (dependencies.resolveTenant || resolveTenantFromRequest)(req);
-  if (!tenant?.id) return res.status(400).json({ error: 'Invalid tenant context' });
+  if (!tenant?.id) return res.status(400).json({ error: 'Invalid workspace context' });
 
   const { formId, formSlug, fieldId, containerFieldId } = req.body || {};
   if ((!formId && !formSlug) || !fieldId) return res.status(400).json({ error: 'Form and field are required' });

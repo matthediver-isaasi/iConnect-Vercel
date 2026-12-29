@@ -16,7 +16,7 @@ export default async function handler(req, res, dependencies = {}) {
   if (!db) return res.status(503).json({ error: 'Database not configured' });
   try {
     const tenant = dependencies.tenant || await resolveTenantFromRequest(req);
-    if (!tenant?.id) return res.status(404).json({ error: 'Tenant not found' });
+    if (!tenant?.id) return res.status(404).json({ error: 'Workspace not found' });
     if (!req.query.department_id) {
       const departments = await listDepartmentCurrentSetOptions({
         db, req, tenantId: tenant.id, formId: req.query.form_id,

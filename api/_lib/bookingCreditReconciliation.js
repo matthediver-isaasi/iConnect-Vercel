@@ -36,7 +36,7 @@ export async function reconcileBookingCredits({ db, tenantId, source, bookingIds
     throw new Error('Invalid credit note cursor');
   }
   const selected = checked(await db.from(source).select('*').eq('tenant_id', tenantId).eq('id', bookingIds[index]).limit(1))[0];
-  if (!selected) throw new Error('Booking not found in this tenant');
+  if (!selected) throw new Error('Booking not found in this workspace');
   // Verification is reporting metadata, never a financial instrument. Current
   // Missing invoice links/fully-covered bookings cannot establish absence.
   // Invoice discovery also enumerates customer credits: unallocated credits
@@ -106,7 +106,7 @@ export async function reconcileBookingCredits({ db, tenantId, source, bookingIds
   };
   const findScope = async (column, reference) => {
     const scope = await boundedRows(db.from(source).select('*').eq('tenant_id', tenantId).eq(column, reference));
-    if (!scope.length) throw new Error('Provider reference has no tenant-scoped booking');
+    if (!scope.length) throw new Error('Provider reference has no workspace-scoped booking');
     return scope;
   };
   if (selected.stripe_payment_intent_id && cursor.noteIndex === undefined) {

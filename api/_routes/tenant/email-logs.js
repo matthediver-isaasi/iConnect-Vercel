@@ -17,7 +17,7 @@ export default async function handler(req, res) {
     const tenantId = tenantUser._sessionTenantId || tenantUser.tenant_id;
     
     if (!tenantId) {
-      return res.status(400).json({ error: 'No tenant context' });
+      return res.status(400).json({ error: 'No workspace context' });
     }
     
     const { type, limit, page, event, recipient } = req.query;

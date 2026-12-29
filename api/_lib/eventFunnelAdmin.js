@@ -71,7 +71,7 @@ export async function validateFunnelReferences(db, tenantId, graph, { blocks } =
   if (isFunnelBlock(graph)) validateFunnelBlock(graph);
   else if (linkedBlockIds(graph).length) graph = expandFunnelBlocks(graph, blocks || new Map());
   else validateFunnelGraph(graph);
-  if (graph.tenantId !== tenantId) fail('Invalid tenant scope.', 403);
+  if (graph.tenantId !== tenantId) fail('Invalid workspace scope.', 403);
   const references = new Map();
   const selections = graph.nodes.flatMap(node => [
     ...(node.event ? [node] : []),
@@ -187,7 +187,7 @@ export async function publishFunnelBlock({ db, tenantId, actor, block, loadPubli
   await validateFunnelReferences(db, tenantId, block.graph);
   const definitions = check(await db.from('event_funnel_definition').select('id,name,revision,graph,published_version_id')
     .eq('tenant_id', tenantId).limit(101));
-  if (definitions.length > 100) fail('This tenant has more than 100 funnel definitions; paginated authoring is required.', 409);
+  if (definitions.length > 100) fail('This workspace has more than 100 funnel definitions; paginated authoring is required.', 409);
   const { usage, versions } = await loadBlockUsage(db, tenantId, definitions);
   const parents = [];
   for (const definitionId of usage[block.id]?.published || []) {
@@ -281,7 +281,7 @@ export async function duplicateFunnelDefinition(db, tenantId, actor, body) {
   const source = check(await db.from('event_funnel_definition').select('id,graph,layout')
     .eq('tenant_id', tenantId).eq('id', body.sourceId).maybeSingle());
   if (!source) fail('This funnel is no longer available.', 404);
-  if (source.graph?.tenantId !== tenantId) fail('Invalid tenant scope.', 403);
+  if (source.graph?.tenantId !== tenantId) fail('Invalid workspace scope.', 403);
   const block = isFunnelBlock(source.graph);
   const linked = block ? [] : linkedBlockIds(source.graph);
   if (block || linked.length) await requireBlocks(db, tenantId);
@@ -312,7 +312,7 @@ export function createEventFunnelAdminHandler({ db, getContext, hasAdminAccess, 
     try {
       if (!['GET', 'POST'].includes(req.method)) { res.setHeader('Allow', 'GET, POST'); fail('Method not allowed.', 405); }
       const context = await getContext(req);
-      if (context?.tenantMismatch) fail('Tenant context changed. Refresh and try again.', 409);
+      if (context?.tenantMismatch) fail('Workspace context changed. Refresh and try again.', 409);
       if (!context?.isAuthenticated || !context.tenantId) fail('Authentication required.', 401);
       if (!await hasAdminAccess(context) || (!context.tenantUserId
         && !await hasFeatureAccess(context.roleId, 'events.browse-events.create', context.memberExcludedFeatures || []))) {
@@ -337,7 +337,7 @@ export function createEventFunnelAdminHandler({ db, getContext, hasAdminAccess, 
         const readiness = check(await db.rpc('event_funnel_readiness'));
         const definitions = check(await db.from('event_funnel_definition').select('id,name,revision,graph,layout,published_version_id,updated_at')
           .eq('tenant_id', context.tenantId).order('updated_at', { ascending: false }).limit(101));
-        if (definitions.length > 100) fail('This tenant has more than 100 funnel definitions; paginated authoring is required.', 409);
+        if (definitions.length > 100) fail('This workspace has more than 100 funnel definitions; paginated authoring is required.', 409);
         // Compatibility with installations awaiting the separately approved
         // lifecycle migration. Never interpret a provider failure as no archives.
         const archives = await db.from('event_funnel_definition').select('id,archived_at')

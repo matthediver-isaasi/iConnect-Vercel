@@ -308,7 +308,7 @@ test('authorizeAutomaticMembershipPolicyWrite: rejects regular-member bypasses',
     {
       ok: false,
       status: 403,
-      error: 'Only tenant administrators can configure automatic group membership.',
+      error: 'Only workspace administrators can configure automatic group membership.',
     },
   );
   assert.equal(
@@ -565,7 +565,7 @@ test('validateCondition: custom field in plain Set (member scope compat)', () =>
 
 test('validateCondition: custom field not in plain Set', () => {
   const cond = { entity_scope: 'member', field_type: 'custom', field_key: 'unknown', operator: 'equals', value: 'x' };
-  assert.match(validateCondition(cond, new Set(['cf-123'])), /tenant-owned/);
+  assert.match(validateCondition(cond, new Set(['cf-123'])), /workspace-owned/);
 });
 
 test('validateCondition: member custom field in member scope passes (scope-keyed)', () => {
@@ -580,12 +580,12 @@ test('validateCondition: org custom field in org scope passes (scope-keyed)', ()
 
 test('validateCondition: member custom field ID rejected in org scope', () => {
   const cond = { entity_scope: 'organization', field_type: 'custom', field_key: 'mf-1', operator: 'equals', value: 'x' };
-  assert.match(validateCondition(cond, { member: new Set(['mf-1']), organization: new Set() }), /tenant-owned/);
+  assert.match(validateCondition(cond, { member: new Set(['mf-1']), organization: new Set() }), /workspace-owned/);
 });
 
 test('validateCondition: org custom field ID rejected in member scope', () => {
   const cond = { entity_scope: 'member', field_type: 'custom', field_key: 'of-1', operator: 'equals', value: 'x' };
-  assert.match(validateCondition(cond, { member: new Set(), organization: new Set(['of-1']) }), /tenant-owned/);
+  assert.match(validateCondition(cond, { member: new Set(), organization: new Set(['of-1']) }), /workspace-owned/);
 });
 
 // ---------------------------------------------------------------------------
@@ -644,7 +644,7 @@ test('validateFilterGroups: member field used in org condition fails (scope isol
   }];
   const r = validateFilterGroups(fg, { member: new Set(['mf-1']), organization: new Set() });
   assert.equal(r.ok, false);
-  assert.match(r.error, /tenant-owned/);
+  assert.match(r.error, /workspace-owned/);
 });
 
 // ---------------------------------------------------------------------------
@@ -737,7 +737,7 @@ test('validateAutomaticMembershipSettings: invalid custom field (scope-keyed)', 
     roleExists: async () => true,
   });
   assert.equal(r.ok, false);
-  assert.match(r.error, /tenant-owned/);
+  assert.match(r.error, /workspace-owned/);
 });
 
 test('validateAutomaticMembershipSettings: org custom field in org condition passes (scope-keyed)', async () => {
@@ -774,7 +774,7 @@ test('validateAutomaticMembershipSettings: member field in org condition fails',
     roleExists: async () => true,
   });
   assert.equal(r.ok, false);
-  assert.match(r.error, /tenant-owned/);
+  assert.match(r.error, /workspace-owned/);
 });
 
 test('validateAutomaticMembershipSettings: NaN number value rejected', async () => {
@@ -1199,7 +1199,7 @@ test('organisation-group scope validates tenant-owned metadata and canonical typ
     field_key: 'field', data_type: 'text', operator: 'greater_than', value: '3' };
   assert.equal(resolveCanonicalType(cond, buildFieldMeta(scopes)), 'number');
   assert.equal(validateCondition(cond, scopes, buildFieldMeta(scopes)), null);
-  assert.match(validateCondition({ ...cond, field_key: 'foreign' }, scopes), /not an active tenant-owned/);
+  assert.match(validateCondition({ ...cond, field_key: 'foreign' }, scopes), /not an active workspace-owned/);
   assert.match(validateCondition({ ...cond, field_type: 'core', field_key: 'status' }, scopes), /allowlist/);
 });
 
@@ -1305,16 +1305,16 @@ test('event_registration validation enforces tenant ownership, event_type, value
   );
 
   // Fail closed when allowedEvents omitted
-  assert.match(validateCondition(validCond, {}, {}), /does not exist or does not belong to this tenant/);
+  assert.match(validateCondition(validCond, {}, {}), /does not exist or does not belong to this workspace/);
   // Cross-tenant event rejected
   assert.match(
     validateCondition({ ...validCond, value: [{ event_type: 'standard', event_id: 'ev-std-foreign' }] }, {}, {}, allowedEvents),
-    /does not exist or does not belong to this tenant/,
+    /does not exist or does not belong to this workspace/,
   );
   // Mismatched event_type rejected
   assert.match(
     validateCondition({ ...validCond, value: [{ event_type: 'complex', event_id: 'ev-std-1' }] }, {}, {}, allowedEvents),
-    /does not exist or does not belong to this tenant/,
+    /does not exist or does not belong to this workspace/,
   );
   // Invalid event_type rejected
   assert.match(

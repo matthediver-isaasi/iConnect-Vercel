@@ -48,7 +48,7 @@ export async function checkMemberBadgeTargetAccess(tenantCtx, targetMemberId, de
     return { ok: false, status: 401, error: 'Authentication required' };
   }
   if (!tenantCtx.tenantId) {
-    return { ok: false, status: 403, error: 'Tenant context required' };
+    return { ok: false, status: 403, error: 'Workspace context required' };
   }
   if (tenantCtx.tenantUserId || tenantCtx.memberId === targetMemberId) {
     return { ok: true };

@@ -18,13 +18,13 @@ export function createHandler({ db = supabase, contextFor = getTenantContext, ad
         throw failure(405, 'Method not allowed.');
       }
       const context = await contextFor(req);
-      if (!context?.isAuthenticated || !context.tenantId) throw failure(401, 'Sign in to view your tenant instructions.');
+      if (!context?.isAuthenticated || !context.tenantId) throw failure(401, 'Sign in to view your workspace instructions.');
       if (context.tenantMismatch) {
-        throw failure(403, 'Your active tenant has changed. Return to your profile and reload before trying again.');
+        throw failure(403, 'Your active workspace has changed. Return to your profile and reload before trying again.');
       }
       const expectedTenant = req.query?.tenantId;
       if ((delivering && !expectedTenant) || (expectedTenant && expectedTenant !== context.tenantId)) {
-        throw failure(403, 'These instructions belong to a different tenant. Return to your profile and try again.');
+        throw failure(403, 'These instructions belong to a different workspace. Return to your profile and try again.');
       }
       if (!service) throw failure(503, 'Instructions are temporarily unavailable.');
       const tenantId = context.tenantId;
@@ -32,7 +32,7 @@ export function createHandler({ db = supabase, contextFor = getTenantContext, ad
       if (req.method === 'GET') {
         const current = await service.read(tenantId);
         if (!delivering) return res.status(200).json(publicConfig(tenantId, current, canManage));
-        if (current.mode !== 'pdf' && !canManage) throw failure(404, 'Your tenant currently uses the standard help page.');
+        if (current.mode !== 'pdf' && !canManage) throw failure(404, 'Your workspace currently uses the standard help page.');
         const bytes = await service.document(tenantId, current);
         res.setHeader('Content-Type', 'application/pdf');
         res.setHeader('Content-Length', String(bytes.length));

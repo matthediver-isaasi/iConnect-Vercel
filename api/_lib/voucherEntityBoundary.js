@@ -60,8 +60,8 @@ export async function handleVoucherEntity({ entity, id, req, res, context, db, h
   if (!['voucher', 'vouchertransaction'].includes(entity)) return false;
   const send = (status, payload) => { res.status(status).json(payload); return true; };
   if (!context.isAuthenticated) return send(401, { error: 'Authentication required' });
-  if (context.tenantMismatch) return send(409, { error: 'Tenant context changed', code: 'TENANT_CONTEXT_CHANGED' });
-  if (!uuid(context.tenantId)) return send(403, { error: 'Tenant context required' });
+  if (context.tenantMismatch) return send(409, { error: 'Workspace context changed', code: 'TENANT_CONTEXT_CHANGED' });
+  if (!uuid(context.tenantId)) return send(403, { error: 'Workspace context required' });
   if (id && !uuid(id)) return send(400, { error: 'Invalid voucher identifier' });
   const admin = await hasAdminAccess(context);
   const ledger = entity === 'vouchertransaction';

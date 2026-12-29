@@ -26,7 +26,7 @@ export async function handleListCatalogue(req, res, dependencies = {}) {
   try {
     const context = await resolveContext(req);
     if (!context?.tenantId) {
-      return res.status(400).json({ error: 'Tenant context could not be resolved' });
+      return res.status(400).json({ error: 'Workspace context could not be resolved' });
     }
 
     const isAdmin = context.isAuthenticated ? await checkAdmin(context) : false;

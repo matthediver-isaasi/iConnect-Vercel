@@ -637,7 +637,7 @@ export async function provisionTenant({
 
     if (tenantUserError) {
       console.error('[Provision Tenant] Error creating tenant user:', tenantUserError);
-      await rollbackAll('tenant user creation failed');
+      await rollbackAll('workspace user creation failed');
       throw new Error('Failed to create admin account');
     }
     state.tenantUserId = tenantUser.id;
@@ -654,7 +654,7 @@ export async function provisionTenant({
 
       if (tenantCredError) {
         console.error('[Provision Tenant] Error creating tenant user credentials:', tenantCredError);
-        await rollbackAll('tenant user credentials creation failed');
+        await rollbackAll('workspace user credentials creation failed');
         throw new Error('Failed to create login credentials');
       }
     }

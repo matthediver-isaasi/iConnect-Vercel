@@ -30,7 +30,7 @@ export default async function handler(req, res) {
 
     if (tenantError || !tenant) {
       console.error('[ZohoCampaigns Webhook] Invalid tenant:', tenantIdParam);
-      return res.status(404).json({ error: 'Tenant not found' });
+      return res.status(404).json({ error: 'Workspace not found' });
     }
 
     const tenantId = tenant.id;

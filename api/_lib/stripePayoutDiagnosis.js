@@ -174,7 +174,7 @@ export function formatEventInvoiceReason(code, { contact = null, hasMember = fal
     return {
       summary: 'The saved invoicing address policy binding did not match the current Xero connection or member record.',
       steps: [
-        'Verify the tenant Xero connection is active and connected to the expected Xero organisation.',
+        'Verify the workspace Xero connection is active and connected to the expected Xero organisation.',
         'Review the member invoicing address, then click Retry invoice now.',
       ],
     };
@@ -284,7 +284,7 @@ export async function inspectXeroRecoveryInvoice({
     return {
       status: 'unavailable',
       invoiceId: cleanId,
-      summary: 'Xero is not connected for this tenant.',
+      summary: 'Xero is not connected for this workspace.',
     };
   }
 

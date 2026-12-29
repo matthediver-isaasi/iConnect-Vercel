@@ -15,7 +15,7 @@ export function createStripePayoutReportHandler(deps = {}) {
     try {
       const ctx = await (deps.getContext || getTenantContext)(req);
       if (!ctx?.isAuthenticated || !ctx.tenantId) return res.status(401).json({ error: 'Authentication required.' });
-      if (ctx.tenantMismatch) return res.status(409).json({ error: 'Tenant changed. Reload the page.' });
+      if (ctx.tenantMismatch) return res.status(409).json({ error: 'Workspace changed. Reload the page.' });
       if (!await (deps.checkAdmin || hasAdminAccess)(ctx)
         || (!ctx.tenantUserId && (!ctx.roleId || !await (deps.checkFeature || hasFeatureAccess)(
           ctx.roleId, 'commerce.stripe-payout-report', ctx.memberExcludedFeatures)))) {
@@ -26,7 +26,7 @@ export function createStripePayoutReportHandler(deps = {}) {
       const credentials = await (deps.credentials || getStripeIntegrationCredentials)(ctx.tenantId);
       const key = q.mode === 'test' ? credentials?.test_secret_key : credentials?.secret_key;
       if (!key || !credentials?.is_enabled) return res.status(503).json({
-        error: 'Stripe account history is unavailable. Ask an administrator to check this tenant’s selected environment credentials.' });
+        error: 'Stripe account history is unavailable. Ask an administrator to check this workspace’s selected environment credentials.' });
       if (q.action === 'evidence') {
         const { ids } = verifyPayoutScope(key, q.scope, ctx.tenantId, q.mode);
         const offset = Number(q.offset || 0);

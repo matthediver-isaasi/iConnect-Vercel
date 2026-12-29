@@ -117,7 +117,7 @@ async function issueSpeakerCertificateImpl(db, row, { render = renderCpdCertific
       if (!template || template.status !== 'active' || template.tenant_id !== row.tenant_id
         || template.source_bucket !== 'private-uploads'
         || !template.source_path?.startsWith(`${row.tenant_id}/`) || !template.source_sha256) {
-        throw new Error('The selected active tenant-private speaker certificate template is unavailable');
+        throw new Error('The selected active workspace-private speaker certificate template is unavailable');
       }
       const source = await db.storage.from('private-uploads').download(template.source_path);
       if (source.error || !source.data) throw new Error('The private speaker certificate template PDF is unavailable');

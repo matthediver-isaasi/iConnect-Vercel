@@ -124,7 +124,7 @@ export async function verifyAespDemoTenant(db) {
     .maybeSingle();
 
   if (error) {
-    throw new Error(`Failed to look up AESP tenant: ${error.message}`);
+    throw new Error(`Failed to look up AESP workspace: ${error.message}`);
   }
   if (!tenant) {
     return { ok: false, reason: 'tenant_not_found', tenant: null };

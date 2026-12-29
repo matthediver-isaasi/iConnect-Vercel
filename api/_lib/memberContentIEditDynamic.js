@@ -90,8 +90,8 @@ export async function resolveIEditDynamic({
   supabase, tenantId, element, visibilityCtx = null,
   readBudget = { remaining: 200, deadlineMs: Date.now() + 25000 },
 }) {
-  if (!supabase || !tenantId || !element) throw new Error('iEdit dynamic resolution requires tenant context');
-  if (visibilityCtx?.tenantId && visibilityCtx.tenantId !== tenantId) throw new Error('iEdit tenant mismatch');
+  if (!supabase || !tenantId || !element) throw new Error('iEdit dynamic resolution requires workspace context');
+  if (visibilityCtx?.tenantId && visibilityCtx.tenantId !== tenantId) throw new Error('iEdit workspace mismatch');
   const type = element.element_type || element.type;
   const c = element.content || {};
   const sections = [], dependencies = [], coverage = [];

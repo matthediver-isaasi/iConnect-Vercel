@@ -39,7 +39,7 @@ export async function validateEventSurveyScope(db, tenantId, segment, knownForm)
   }
   const assignment = await one(db.from('event_survey_assignment').select(assignmentColumns)
     .eq('tenant_id', tenantId).eq('form_id', formId).eq('id', assignmentId),
-  'Select a survey assignment belonging to this form and tenant');
+  'Select a survey assignment belonging to this form and workspace');
   const type = assignment.event_type;
   const eventId = type === 'complex_event' ? assignment.complex_event_id : assignment.event_id;
   if (!['event', 'complex_event'].includes(type) || !eventId

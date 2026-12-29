@@ -408,7 +408,7 @@ test('supported invoices retain missing identity and unavailable ownership error
         expectedTenantId: 'tenant-1',
         stripe: { subscriptions: { retrieve: async () => ({ metadata: { kind: 'monthly_card' } }) } },
       }),
-      { status: 'unknown', message: 'Stripe event has no tenant identity.' },
+      { status: 'unknown', message: 'Stripe event has no workspace identity.' },
     );
   }
 });

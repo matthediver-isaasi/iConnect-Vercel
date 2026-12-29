@@ -17,7 +17,7 @@ export default async function handler(req, res) {
   }
 
   if (!tenantCtx.tenantId) {
-    return res.status(400).json({ error: 'Tenant context not available' });
+    return res.status(400).json({ error: 'Workspace context not available' });
   }
 
   const tenantId = tenantCtx.tenantId;

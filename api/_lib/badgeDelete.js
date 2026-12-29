@@ -1,6 +1,6 @@
 export async function deleteOrDeactivateBadge(supabase, { id, tenantId }) {
   if (!tenantId) {
-    return { ok: false, status: 403, error: 'Valid tenant context required' };
+    return { ok: false, status: 403, error: 'Valid workspace context required' };
   }
 
   const { data: deleted, error: deleteError } = await supabase

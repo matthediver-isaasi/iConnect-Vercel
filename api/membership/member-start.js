@@ -14,8 +14,8 @@ export function createMemberStartHandler({ db = supabase, getContext = getTenant
     try {
       const context = await getContext(req);
       if (!context?.isAuthenticated) return res.status(401).json({ error: 'Authentication required' });
-      if (context.tenantMismatch) return res.status(409).json({ error: 'Tenant context mismatch' });
-      if (!context.tenantId || !await isAdmin(context)) return res.status(403).json({ error: 'Tenant admin access required' });
+      if (context.tenantMismatch) return res.status(409).json({ error: 'Workspace context mismatch' });
+      if (!context.tenantId || !await isAdmin(context)) return res.status(403).json({ error: 'Workspace admin access required' });
       if ((!context.tenantUserId && !context.roleId) || (context.roleId && !await hasFinance(context.roleId,
         'commerce.monthly-finance-report', context.memberExcludedFeatures || []))) return res.status(403).json({ error: 'Membership finance permission required' });
       const actorId = context.tenantUserId || context.memberId;

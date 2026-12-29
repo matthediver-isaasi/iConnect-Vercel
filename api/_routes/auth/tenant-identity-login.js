@@ -198,7 +198,7 @@ export default async function handler(req, res) {
 
     if (membershipError || !memberships || memberships.length === 0) {
       console.log('[Tenant Identity] No active memberships for:', email);
-      return res.status(403).json({ success: false, error: 'No active tenant memberships found.' });
+      return res.status(403).json({ success: false, error: 'No active workspace memberships found.' });
     }
 
     // Admin access is conveyed either by an admin-level membership (role
@@ -225,7 +225,7 @@ export default async function handler(req, res) {
     if (tenantId) {
       selectedMembership = memberships.find(m => m.tenant_id === tenantId);
       if (!selectedMembership) {
-        return res.status(403).json({ success: false, error: 'You do not have access to this tenant.' });
+        return res.status(403).json({ success: false, error: 'You do not have access to this workspace.' });
       }
       if (!hasAdminAccess(selectedMembership)) {
         return res.status(403).json({

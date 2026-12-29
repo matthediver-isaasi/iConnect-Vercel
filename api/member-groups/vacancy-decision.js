@@ -53,7 +53,7 @@ async function handler(req, res) {
     return res.status(access.status || 403).json({ error: access.error });
   }
   const tenantId = access.tenantContext?.tenantId;
-  if (!tenantId) return res.status(403).json({ error: 'Tenant context required' });
+  if (!tenantId) return res.status(403).json({ error: 'Workspace context required' });
 
   const {
     group_id,
@@ -91,7 +91,7 @@ async function handler(req, res) {
   }
   if (!group) return res.status(404).json({ error: 'Group not found' });
   if (group.tenant_id && group.tenant_id !== tenantId) {
-    return res.status(403).json({ error: 'Cross-tenant access denied' });
+    return res.status(403).json({ error: 'Cross-workspace access denied' });
   }
 
   // Load the vacancy and verify it belongs to this tenant + group.
@@ -106,7 +106,7 @@ async function handler(req, res) {
   }
   if (!vacancy) return res.status(404).json({ error: 'Vacancy not found' });
   if (vacancy.tenant_id && vacancy.tenant_id !== tenantId) {
-    return res.status(403).json({ error: 'Cross-tenant access denied' });
+    return res.status(403).json({ error: 'Cross-workspace access denied' });
   }
   if (vacancy.member_group_id && vacancy.member_group_id !== group_id) {
     return res.status(400).json({ error: 'Vacancy does not belong to this group' });

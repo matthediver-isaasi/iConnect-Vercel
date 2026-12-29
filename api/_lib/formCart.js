@@ -88,7 +88,7 @@ export async function validateCartConfiguration(db, form) {
   if (!field) return;
   const options = await cartOptions(db, form, field.id);
   if (options.length !== field.allowed_product_ids.length + field.allowed_bundle_ids.length) {
-    throw new FormCartError('Choose only active, date-eligible tenant items in the Payment currency, without ticket or exhibition-space fulfilment.');
+    throw new FormCartError('Choose only active, date-eligible workspace items in the Payment currency, without ticket or exhibition-space fulfilment.');
   }
   // Also validate tax and safe pricing even for zero-stock options.
   for (const item of options) {

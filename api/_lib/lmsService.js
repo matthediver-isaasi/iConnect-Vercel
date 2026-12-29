@@ -111,7 +111,7 @@ export function extractActorFromContext(context) {
     return {
       actor_kind: 'tenant_user',
       actor_id: String(context.tenantUserId),
-      actor_name: context.actorName || 'Tenant Admin',
+      actor_name: context.actorName || 'Workspace Admin',
     };
   }
   if (context.memberId) {
@@ -159,7 +159,7 @@ export async function requireLmsPermission(req, res, permission, dependencies = 
   }
 
   // Enrich actor display name if possible (non-fatal)
-  let actorName = context.tenantUserId ? 'Tenant Admin' : 'Administrator';
+  let actorName = context.tenantUserId ? 'Workspace Admin' : 'Administrator';
   if (db && context.memberId) {
     try {
       const { data: member } = await db
@@ -365,7 +365,7 @@ export async function upsertTenantLearningSettings(db, tenantId, body, actor) {
     entityType: 'settings',
     entityId: tenantId,
     action: 'settings_updated',
-    summary: 'Updated tenant learning settings',
+    summary: 'Updated workspace learning settings',
     actor,
     details: { updatedFields: Object.keys(patch) },
   });
@@ -648,7 +648,7 @@ export async function validateTenantVideoAssets(db, tenantId, blocks = []) {
     return {
       ok: false,
       status: 400,
-      error: 'One or more referenced hosted videos do not exist in this tenant or have been deleted',
+      error: 'One or more referenced hosted videos do not exist in this workspace or have been deleted',
     };
   }
   return { ok: true };

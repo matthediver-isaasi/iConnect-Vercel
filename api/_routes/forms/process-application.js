@@ -163,7 +163,7 @@ const validateRoleTenant = async (supabaseClient, roleId, expectedTenantId) => {
     .maybeSingle();
   if (error) {
     console.error('[AppProcessor] Role tenant lookup failed:', { roleId, error });
-    return { ok: false, message: `Failed to validate role tenant: ${error.message}` };
+    return { ok: false, message: `Failed to validate role workspace: ${error.message}` };
   }
   if (!role) {
     console.error('[AppProcessor] Role not found during tenant validation:', { roleId });
@@ -175,7 +175,7 @@ const validateRoleTenant = async (supabaseClient, roleId, expectedTenantId) => {
       role_tenant_id: role.tenant_id,
       expected_tenant_id: expectedTenantId,
     });
-    return { ok: false, message: 'Configured role does not belong to this tenant' };
+    return { ok: false, message: 'Configured role does not belong to this workspace' };
   }
   return { ok: true };
 };
@@ -919,7 +919,7 @@ export default async function handler(req, res, {
         submission_id: submission_id || null,
       });
       return res.status(403).json({
-        error: 'Tenant mismatch: the supplied tenant does not match the form\'s tenant.',
+        error: 'Workspace mismatch: the supplied workspace does not match the form\'s workspace.',
         code: 'TENANT_MISMATCH'
       });
     }
@@ -1009,7 +1009,7 @@ export default async function handler(req, res, {
       }
     }
     if (!trustedInternal && !authorizedAdmin && !authorizedSubmitter) {
-      return res.status(403).json({ error: 'Application processing is restricted to trusted submission flows, the authenticated submitter, or tenant administrators', code: 'PROCESSING_FORBIDDEN' });
+      return res.status(403).json({ error: 'Application processing is restricted to trusted submission flows, the authenticated submitter, or workspace administrators', code: 'PROCESSING_FORBIDDEN' });
     }
     let signupCreatedRecords = null;
     if (isPublicMemberSignup(persistedForm)) {
@@ -2732,7 +2732,7 @@ export default async function handler(req, res, {
         addProcessingNote({
           kind: 'resource_category_mapping_skipped',
           member_id: memberId,
-          message: 'Resource-category mapping skipped because no authoritative tenant was resolved',
+          message: 'Resource-category mapping skipped because no authoritative workspace was resolved',
         });
         return;
       }
@@ -2773,7 +2773,7 @@ export default async function handler(req, res, {
             kind: 'resource_category_mapping_rejected',
             member_id: memberId,
             resource_category_id: categoryId,
-            message: 'Mapped resource category is not active in the form tenant',
+            message: 'Mapped resource category is not active in the form workspace',
           });
           continue;
         }
@@ -3208,7 +3208,7 @@ export default async function handler(req, res, {
       addProcessingNote({
         level: 'warn',
         stage,
-        message: 'Cross-tenant match rejected — treated as not found.',
+        message: 'Cross-workspace match rejected — treated as not found.',
         found_id: row.id,
         found_tenant_id: row.tenant_id,
         effective_tenant_id: effectiveEntityTenantId,
@@ -3318,14 +3318,14 @@ export default async function handler(req, res, {
             addProcessingNote({
               level: 'error',
               stage: 'organization_update',
-              message: 'Cross-tenant organisation write blocked at write time.',
+              message: 'Cross-workspace organisation write blocked at write time.',
               found_id: existingOrg.id,
               found_tenant_id: existingOrg.tenant_id,
               effective_tenant_id: effectiveEntityTenantId,
             });
             console.error('[AppProcessor] BLOCKED cross-tenant org write:', existingOrg.id);
             await flushProcessingNotes();
-            return res.status(409).json({ error: 'Cross-tenant organisation write blocked', code: 'CROSS_TENANT_ORG_WRITE' });
+            return res.status(409).json({ error: 'Cross-workspace organisation write blocked', code: 'CROSS_TENANT_ORG_WRITE' });
           }
 
           if (Object.keys(orgUpdateData).length > 0) {
@@ -3364,14 +3364,14 @@ export default async function handler(req, res, {
               addProcessingNote({
                 level: 'error',
                 stage: 'organization_update',
-                message: 'Organisation update blocked by write-time tenant guard (row not in effective tenant).',
+                message: 'Organisation update blocked by write-time workspace guard (row not in effective workspace).',
                 organization_id: existingOrg.id,
                 row_tenant_id: existingOrg.tenant_id || null,
                 effective_tenant_id: effectiveEntityTenantId,
               });
               console.error('[AppProcessor] Org update matched 0 rows under tenant guard:', existingOrg.id);
               await flushProcessingNotes();
-              return res.status(409).json({ error: 'Cross-tenant organisation write blocked', code: 'CROSS_TENANT_ORG_WRITE' });
+              return res.status(409).json({ error: 'Cross-workspace organisation write blocked', code: 'CROSS_TENANT_ORG_WRITE' });
             }
             console.log('[AppProcessor] Updated organization:', existingOrg.id);
           } else {
@@ -3850,14 +3850,14 @@ export default async function handler(req, res, {
             addProcessingNote({
               level: 'error',
               stage: 'member_update',
-              message: 'Cross-tenant member write blocked at write time.',
+              message: 'Cross-workspace member write blocked at write time.',
               found_id: existingMember.id,
               found_tenant_id: existingMember.tenant_id,
               effective_tenant_id: effectiveEntityTenantId,
             });
             console.error('[AppProcessor] BLOCKED cross-tenant member write:', existingMember.id);
             await flushProcessingNotes();
-            return res.status(409).json({ error: 'Cross-tenant member write blocked', code: 'CROSS_TENANT_MEMBER_WRITE' });
+            return res.status(409).json({ error: 'Cross-workspace member write blocked', code: 'CROSS_TENANT_MEMBER_WRITE' });
           }
 
           if (Object.keys(memberUpdateData).length > 0) {
@@ -3885,14 +3885,14 @@ export default async function handler(req, res, {
               addProcessingNote({
                 level: 'error',
                 stage: 'member_update',
-                message: 'Member update blocked by write-time tenant guard (row not in effective tenant).',
+                message: 'Member update blocked by write-time workspace guard (row not in effective workspace).',
                 member_id: existingMember.id,
                 row_tenant_id: existingMember.tenant_id || null,
                 effective_tenant_id: effectiveEntityTenantId,
               });
               console.error('[AppProcessor] Member update matched 0 rows under tenant guard:', existingMember.id);
               await flushProcessingNotes();
-              return res.status(409).json({ error: 'Cross-tenant member write blocked', code: 'CROSS_TENANT_MEMBER_WRITE' });
+              return res.status(409).json({ error: 'Cross-workspace member write blocked', code: 'CROSS_TENANT_MEMBER_WRITE' });
             }
             console.log('[AppProcessor] Updated member:', existingMember.id);
           }
@@ -4876,7 +4876,7 @@ export default async function handler(req, res, {
             addProcessingNote({
               level: 'error',
               stage: 'additional_member_update',
-              message: 'Cross-tenant additional-member write blocked at write time.',
+              message: 'Cross-workspace additional-member write blocked at write time.',
               found_id: existingMemberId,
               found_tenant_id: existingMemberRecord?.tenant_id || null,
               effective_tenant_id: effectiveEntityTenantId,
@@ -4884,7 +4884,7 @@ export default async function handler(req, res, {
             });
             console.error('[AppProcessor] BLOCKED cross-tenant additional member write:', existingMemberId);
             await flushProcessingNotes();
-            return res.status(409).json({ error: 'Cross-tenant member write blocked', code: 'CROSS_TENANT_MEMBER_WRITE' });
+            return res.status(409).json({ error: 'Cross-workspace member write blocked', code: 'CROSS_TENANT_MEMBER_WRITE' });
           }
 
           let trackingUpdated = false;
@@ -4913,7 +4913,7 @@ export default async function handler(req, res, {
               addProcessingNote({
                 level: 'error',
                 stage: 'additional_member_update',
-                message: 'Additional-member update blocked by write-time tenant guard (row not in effective tenant).',
+                message: 'Additional-member update blocked by write-time workspace guard (row not in effective workspace).',
                 member_id: existingMemberId,
                 row_tenant_id: existingMemberRecord?.tenant_id || null,
                 effective_tenant_id: effectiveEntityTenantId,
@@ -4921,7 +4921,7 @@ export default async function handler(req, res, {
               });
               console.error('[AppProcessor] Additional member update matched 0 rows under tenant guard:', existingMemberId);
               await flushProcessingNotes();
-              return res.status(409).json({ error: 'Cross-tenant member write blocked', code: 'CROSS_TENANT_MEMBER_WRITE' });
+              return res.status(409).json({ error: 'Cross-workspace member write blocked', code: 'CROSS_TENANT_MEMBER_WRITE' });
             } else {
               console.log('[AppProcessor] Updated member:', existingMemberId);
               // Update in-memory context with authoritative values from DB after mutation

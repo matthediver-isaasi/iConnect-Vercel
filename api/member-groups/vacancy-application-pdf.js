@@ -70,7 +70,7 @@ async function handler(req, res) {
       return res.status(access.status || 403).json({ error: access.error });
     }
     const tenantId = access.tenantContext?.tenantId;
-    if (!tenantId) return res.status(403).json({ error: 'Tenant context required' });
+    if (!tenantId) return res.status(403).json({ error: 'Workspace context required' });
 
     const supabase = createClient(supabaseUrl, supabaseServiceKey);
 
@@ -96,7 +96,7 @@ async function handler(req, res) {
       }
       if (!submission) return res.status(404).json({ error: 'Submission not found' });
       if (submission.tenant_id && submission.tenant_id !== tenantId) {
-        return res.status(403).json({ error: 'Cross-tenant access denied' });
+        return res.status(403).json({ error: 'Cross-workspace access denied' });
       }
       if (!submission.vacancy_id) {
         return res.status(400).json({ error: 'This submission is not linked to a vacancy' });
@@ -113,7 +113,7 @@ async function handler(req, res) {
       }
       if (!vac) return res.status(404).json({ error: 'Vacancy not found' });
       if (vac.tenant_id && vac.tenant_id !== tenantId) {
-        return res.status(403).json({ error: 'Cross-tenant access denied' });
+        return res.status(403).json({ error: 'Cross-workspace access denied' });
       }
       if (!canManageGroup(access, vac.member_group_id)) {
         return res.status(403).json({ error: 'You do not have permission to manage this group.' });
@@ -161,7 +161,7 @@ async function handler(req, res) {
       }
       if (!application) return res.status(404).json({ error: 'Application not found' });
       if (application.tenant_id && application.tenant_id !== tenantId) {
-        return res.status(403).json({ error: 'Cross-tenant access denied' });
+        return res.status(403).json({ error: 'Cross-workspace access denied' });
       }
 
       const { data: vac, error: vacErr } = await supabase
@@ -175,7 +175,7 @@ async function handler(req, res) {
       }
       if (!vac) return res.status(404).json({ error: 'Vacancy not found' });
       if (vac.tenant_id && vac.tenant_id !== tenantId) {
-        return res.status(403).json({ error: 'Cross-tenant access denied' });
+        return res.status(403).json({ error: 'Cross-workspace access denied' });
       }
       if (!canManageGroup(access, vac.member_group_id)) {
         return res.status(403).json({ error: 'You do not have permission to manage this group.' });

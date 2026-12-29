@@ -309,8 +309,8 @@ export async function applyArrearsRestrictionRole({
       db,
       plan,
       fallbackRole?.is_tenant_admin
-        ? 'Tenant administrator roles cannot be used as a recurring-payment fallback role.'
-        : 'The recurring-payment fallback role is missing or belongs to another tenant.',
+        ? 'Workspace administrator roles cannot be used as a recurring-payment fallback role.'
+        : 'The recurring-payment fallback role is missing or belongs to another workspace.',
     );
     return {
       assigned: 0,

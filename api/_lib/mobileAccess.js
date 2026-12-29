@@ -68,7 +68,7 @@ export async function loadMobileAccess(req, {
   if (!context?.isAuthenticated) throw Object.assign(new Error('Authentication required'), { status: 401 });
   if (context.tenantMismatch || !context.tenantId ||
       context.tenantId !== session.data.tenantId) {
-    throw Object.assign(new Error('Invalid tenant context'), { status: 403 });
+    throw Object.assign(new Error('Invalid workspace context'), { status: 403 });
   }
   if (!db) throw unavailable();
 

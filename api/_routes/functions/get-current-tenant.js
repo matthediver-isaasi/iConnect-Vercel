@@ -11,7 +11,7 @@ export default async function handler(req, res) {
     if (!tenant) {
       return res.status(200).json({
         tenant: null,
-        message: 'No tenant found for this domain'
+        message: 'No workspace found for this domain'
       });
     }
 
@@ -30,6 +30,6 @@ export default async function handler(req, res) {
 
   } catch (err) {
     console.error('[Get Current Tenant] Error:', err);
-    return res.status(500).json({ error: 'Failed to get tenant info' });
+    return res.status(500).json({ error: 'Failed to get workspace info' });
   }
 }

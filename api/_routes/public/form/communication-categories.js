@@ -84,7 +84,7 @@ export async function formCommunicationCategoriesHandler(req, res, dependencies 
   if (!db) return res.status(503).json({ error: 'Database not configured' });
   try {
     const tenant = await (dependencies.resolveTenant || resolveTenantFromRequest)(req);
-    if (!tenant?.id) return res.status(404).json({ error: 'Tenant not found' });
+    if (!tenant?.id) return res.status(404).json({ error: 'Workspace not found' });
     const { data: form, error: formError } = await db.from('form').select('*')
       .eq('tenant_id', tenant.id).eq('id', formId).eq('is_active', true).maybeSingle();
     if (formError) throw formError;

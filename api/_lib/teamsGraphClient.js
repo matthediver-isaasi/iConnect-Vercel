@@ -54,7 +54,7 @@ export async function getTeamsConnection({
     .eq('tenant_id', tenantId).eq('id', connectionId)
     .eq('microsoft_user_id', organiserMicrosoftUserId).eq('status', 'active').single();
   if (error || !data) {
-    throw new TeamsGraphError('Active Microsoft connection not found for this tenant and organiser', {
+    throw new TeamsGraphError('Active Microsoft connection not found for this workspace and organiser', {
       status: 403, code: 'connection_boundary',
     });
   }

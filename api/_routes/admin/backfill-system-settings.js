@@ -18,7 +18,7 @@ export default async function handler(req, res) {
     }
 
     if (!tenantCtx.tenantId) {
-      return res.status(400).json({ error: 'Tenant context not available' });
+      return res.status(400).json({ error: 'Workspace context not available' });
     }
 
     const settingKeys = [
@@ -102,7 +102,7 @@ export default async function handler(req, res) {
       success: true,
       tenantId: tenantCtx.tenantId,
       results,
-      message: 'Settings duplicated for your tenant. Original null-tenant records preserved for other tenants.',
+      message: 'Settings duplicated for your workspace. Original null-workspace records preserved for other workspaces.',
     });
   } catch (error) {
     console.error('[backfill-system-settings] Error:', error);

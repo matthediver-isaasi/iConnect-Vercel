@@ -43,7 +43,7 @@ test('rejects a member from another tenant without exposing that tenant', async 
   const result = await validateSpeakerMemberLink({ db, tenantId: 't1', memberId: 'm1' });
   assert.equal(result.ok, false);
   assert.equal(result.status, 403);
-  assert.equal(result.body.error, 'Member does not belong to your tenant');
+  assert.equal(result.body.error, 'Member does not belong to your workspace');
 });
 
 test('rejects duplicate links and excludes the speaker being edited', async () => {

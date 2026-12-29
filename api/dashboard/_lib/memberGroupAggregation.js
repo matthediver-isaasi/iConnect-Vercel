@@ -118,7 +118,7 @@ export function unionMembershipIntervals(history) {
 
 export async function runMemberGroupWidgetConfig(config, tenantId, client, options = {}) {
   if (!tenantId && ['joins', 'period_end_members'].includes(config?.measure?.field)) {
-    throw new Error('Member Groups: history is unavailable for a null tenant; the authoritative baseline excludes null-tenant records');
+    throw new Error('Member Groups: history is unavailable for a null workspace; the authoritative baseline excludes null-workspace records');
   }
   await validateMemberGroupTenantConfig(config, tenantId, client);
   const metric = config.measure.field;

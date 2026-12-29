@@ -105,7 +105,7 @@ export default async function handler(req, res) {
       console.error('[SecureUrl] Invalid storage path format:', storagePath);
       return res.status(400).json({ 
         error: 'Invalid file path',
-        message: 'File path does not include valid tenant identifier'
+        message: 'File path does not include valid workspace identifier'
       });
     }
 

@@ -49,7 +49,7 @@ export async function resolveEventTicketReference(db, tenantId, reference) {
     const result = await db.from('event').select('id,tenant_id,title,pricing_config')
       .eq('id', reference.eventId).eq('tenant_id', tenantId).maybeSingle();
     throwDb(result.error);
-    if (!result.data) throw new SalesHttpError(400, 'Event reference does not belong to this tenant');
+    if (!result.data) throw new SalesHttpError(400, 'Event reference does not belong to this workspace');
     const tickets = Array.isArray(result.data.pricing_config?.ticket_classes)
       ? result.data.pricing_config.ticket_classes : [];
     const ticket = tickets.find((candidate) => String(candidate.id) === reference.ticketTypeId);
@@ -61,7 +61,7 @@ export async function resolveEventTicketReference(db, tenantId, reference) {
   const eventResult = await db.from('complex_event').select('id,tenant_id,title')
     .eq('id', reference.eventId).eq('tenant_id', tenantId).maybeSingle();
   throwDb(eventResult.error);
-  if (!eventResult.data) throw new SalesHttpError(400, 'Complex event reference does not belong to this tenant');
+  if (!eventResult.data) throw new SalesHttpError(400, 'Complex event reference does not belong to this workspace');
   const ticketResult = await db.from('complex_event_ticket_class')
     .select('id,tenant_id,complex_event_id,name,is_group_ticket,group_size')
     .eq('id', reference.ticketTypeId).eq('tenant_id', tenantId)
@@ -300,7 +300,7 @@ async function ensureCategory(db, tenantId, id) {
   if (!id) return;
   const result = await db.from(TABLES.categories).select('id,is_active').eq('tenant_id', tenantId).eq('id', id).maybeSingle();
   throwDb(result.error);
-  if (!result.data) throw new SalesHttpError(400, 'Category does not belong to this tenant');
+  if (!result.data) throw new SalesHttpError(400, 'Category does not belong to this workspace');
   if (!result.data.is_active) throw new SalesHttpError(400, 'Select an active category');
 }
 
@@ -315,7 +315,7 @@ async function ensureBundleProducts(db, tenantId, items) {
   const result = await db.from(TABLES.products).select('id,is_active').eq('tenant_id', tenantId)
     .in('id', items.map((item) => item.productId));
   throwDb(result.error);
-  if ((result.data || []).length !== items.length) throw new SalesHttpError(400, 'Bundle contains a product from another tenant or an unknown product');
+  if ((result.data || []).length !== items.length) throw new SalesHttpError(400, 'Bundle contains a product from another workspace or an unknown product');
   if (result.data.some((row) => !row.is_active)) throw new SalesHttpError(400, 'New bundle composition cannot contain inactive products');
 }
 
@@ -543,7 +543,7 @@ export async function setCatalogueActive(db, tenantId, actor, type, id, active) 
 export async function reorderCatalogue(db, tenantId, actor, type, ids) {
   const found = await db.from(TABLES[type]).select('id').eq('tenant_id', tenantId).in('id', ids);
   throwDb(found.error);
-  if ((found.data || []).length !== ids.length) throw new SalesHttpError(400, 'Reorder contains unknown or cross-tenant records');
+  if ((found.data || []).length !== ids.length) throw new SalesHttpError(400, 'Reorder contains unknown or cross-workspace records');
   for (let index = 0; index < ids.length; index += 1) {
     const result = await db.from(TABLES[type]).update({
       display_order: index, updated_by: actor.actorId, updated_at: new Date().toISOString(),

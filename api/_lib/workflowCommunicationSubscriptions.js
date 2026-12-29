@@ -12,9 +12,9 @@ export async function executeWorkflowCommunicationSubscriptions({
   const outcomes = [];
   try {
     const { communication_subscription: selection } = normalizeWorkflowCommunicationConfig(config, entityType);
-    if (!database || !tenantId || !memberId) throw new Error('Workflow tenant and target member are required');
+    if (!database || !tenantId || !memberId) throw new Error('Workflow workspace and target member are required');
     const eligibility = await loadMemberCommunicationCategoryEligibility(database, { tenantId, memberId });
-    if (!eligibility) throw new Error('Target member was not found in the workflow tenant');
+    if (!eligibility) throw new Error('Target member was not found in the workflow workspace');
     const { member, allCategories, eligibleCategoryIds } = eligibility;
     if (!member.email?.trim()) throw new Error('Target member has no communication email');
     const { data: globalSuppressions, error: suppressionError } = await database
@@ -25,7 +25,7 @@ export async function executeWorkflowCommunicationSubscriptions({
       const outcome = { category_id: categoryId, is_subscribed: selection.is_subscribed };
       const category = allCategories.find(row => row.id === categoryId);
       if (!category) {
-        outcomes.push({ ...outcome, status: 'failed', reason: 'category_unavailable', error: 'Category is deleted, inactive, or outside the workflow tenant' });
+        outcomes.push({ ...outcome, status: 'failed', reason: 'category_unavailable', error: 'Category is deleted, inactive, or outside the workflow workspace' });
         continue;
       }
       if (category.system_key) {

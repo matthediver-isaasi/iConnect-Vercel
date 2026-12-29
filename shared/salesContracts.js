@@ -524,7 +524,7 @@ export function validateCatalogueBundle(value, { patch = false } = {}) {
     errors.push('taxOverride must be a provider VAT code or null');
   }
   if ('categoryId' in value && value.categoryId !== null && !UUID_RE.test(value.categoryId || '')) errors.push('categoryId must be a UUID or null');
-  if ('copySourceId' in value && !UUID_RE.test(value.copySourceId || '')) errors.push('copySourceId must identify a tenant bundle');
+  if ('copySourceId' in value && !UUID_RE.test(value.copySourceId || '')) errors.push('copySourceId must identify a workspace bundle');
   if ('billingGroups' in value) errors.push(...bundleBillingGroupErrors(value.billingGroups, value.items, value.sellingPriceMinor));
   if ((!patch || 'code' in value) && (typeof value.code !== 'string' || !CATALOGUE_CODE_RE.test(value.code))) errors.push('code must be a valid stable catalogue code');
   if ((!patch || 'name' in value) && (typeof value.name !== 'string' || !value.name.trim() || value.name.length > 255)) errors.push('name must be a non-empty string of at most 255 characters');

@@ -762,14 +762,14 @@ async function handleInstalmentGet(req, res, {
   }
 
   if (tenantContext?.tenantMismatch) {
-    return res.status(409).json({ error: 'Tenant context mismatch' });
+    return res.status(409).json({ error: 'Workspace context mismatch' });
   }
   const sessionMember = await getMember(req);
   const sessionTenantId = sessionMember?.tenant_id
     || sessionMember?.organization?.tenant_id
     || null;
   if (sessionTenantId && tenantId && sessionTenantId !== tenantId) {
-    return res.status(409).json({ error: 'Tenant context mismatch' });
+    return res.status(409).json({ error: 'Workspace context mismatch' });
   }
   const adminContext = sessionMember && !tenantContext?.tenantUserId
     ? {
@@ -974,7 +974,7 @@ export function createMemberMembershipHandler(dependencies = {}) {
     try {
       const tenantContext = await getContext(req);
       if (tenantContext?.tenantMismatch) {
-        return res.status(409).json({ error: 'Tenant context mismatch' });
+        return res.status(409).json({ error: 'Workspace context mismatch' });
       }
       if (!tenantContext?.tenantId) {
         return res.status(401).json({ error: 'Unauthorized' });
@@ -1162,14 +1162,14 @@ async function handleGet(req, res, tenantId, db = supabase, {
   // Resolve the session before querying `member` so a same-tenant memberId
   // cannot become an IDOR primitive.
   if (tenantContext?.tenantMismatch) {
-    return res.status(409).json({ error: 'Tenant context mismatch' });
+    return res.status(409).json({ error: 'Workspace context mismatch' });
   }
   const sessionMember = await getMember(req);
   const sessionTenantId = sessionMember?.tenant_id
     || sessionMember?.organization?.tenant_id
     || null;
   if (sessionTenantId && tenantId && sessionTenantId !== tenantId) {
-    return res.status(409).json({ error: 'Tenant context mismatch' });
+    return res.status(409).json({ error: 'Workspace context mismatch' });
   }
   const adminContext = sessionMember && !tenantContext?.tenantUserId
     ? {

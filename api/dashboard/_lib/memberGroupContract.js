@@ -52,7 +52,7 @@ export function validateMemberGroupConfig(config, customFields) {
     if (kind === 'custom') {
       if (metric === 'groups') fail('group counts cannot use member custom fields');
       if (!ref.fieldId) fail('custom field ID is required');
-      if (customFields && !customFields.some(f => f.id === ref.fieldId)) fail('custom field is unavailable for this tenant');
+      if (customFields && !customFields.some(f => f.id === ref.fieldId)) fail('custom field is unavailable for this workspace');
       return;
     }
     if (!GROUP_FIELDS.some(f => f.name === ref.field) || ref.field === 'membership_at') fail('unsupported field');

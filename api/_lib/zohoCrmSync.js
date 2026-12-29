@@ -1259,7 +1259,7 @@ export async function syncEntityToZohoCrm(tenantId, entityType, entityId, option
       return await writeLog({
         tenant_id: tenantId, entity_type: entityType, entity_id: entityId,
         zoho_module: mapping.zoho_module, status: 'failed', action, source,
-        error_message: 'Zoho CRM is not connected for this tenant'
+        error_message: 'Zoho CRM is not connected for this workspace'
       });
     }
 
@@ -2689,7 +2689,7 @@ export async function relinkOrganizationsToZoho(tenantId, options = {}) {
     .maybeSingle();
 
   if (!mapping) {
-    throw new Error('No organisation mapping configured for this tenant');
+    throw new Error('No organisation mapping configured for this workspace');
   }
   const zohoModule = mapping.zoho_module || 'Accounts';
   const uniqueKey = mapping.unique_key_field;
@@ -2996,7 +2996,7 @@ export async function remediatePicklistDashes(tenantId, options = {}) {
     .eq('entity_type', entityType)
     .maybeSingle();
   if (mappingErr) throw mappingErr;
-  if (!mapping) throw new Error(`No ${entityType} mapping configured for this tenant`);
+  if (!mapping) throw new Error(`No ${entityType} mapping configured for this workspace`);
 
   // Stamp is_picklist / is_multi_pick / _picklistOptions in-memory so
   // `applyMappingValueOutbound` below uses the metadata-aware canonicaliser.
@@ -4264,7 +4264,7 @@ export async function importEntityFromZoho(tenantId, entityType, options = {}) {
     .maybeSingle();
   if (mapErr) throw mapErr;
   if (!mapping) {
-    throw new Error(`No Zoho CRM sync mapping is configured for ${entityType} on this tenant`);
+    throw new Error(`No Zoho CRM sync mapping is configured for ${entityType} on this workspace`);
   }
   if (!mapping.zoho_module) {
     throw new Error('Mapping has no Zoho module configured');
@@ -4497,7 +4497,7 @@ export async function importSingleZohoRecord(tenantId, entityType, zohoRecordId,
     .maybeSingle();
   if (mapErr) throw mapErr;
   if (!mapping) {
-    throw new Error(`No Zoho CRM sync mapping is configured for ${entityType} on this tenant`);
+    throw new Error(`No Zoho CRM sync mapping is configured for ${entityType} on this workspace`);
   }
   if (!mapping.zoho_module) {
     throw new Error('Mapping has no Zoho module configured');
@@ -4595,7 +4595,7 @@ function isSuccessLog(log) {
  */
 export async function deleteEntityFromZohoCrm(tenantId, entityType, entityId, zohoCrmId, zohoCrmModule, options = {}) {
   if (!tenantId || !entityType || !zohoCrmId || !zohoCrmModule) {
-    return { success: false, error: 'Missing tenantId, entityType, zohoCrmId or zohoCrmModule' };
+    return { success: false, error: 'Missing workspace ID, entityType, zohoCrmId or zohoCrmModule' };
   }
   const source = options.source || 'reconcile-outbound';
   const action = options.action || 'delete';

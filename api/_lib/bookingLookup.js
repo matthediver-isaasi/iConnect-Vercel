@@ -12,7 +12,7 @@ export async function restoreProgramBookingEntitlement(booking, tenantId, db = s
   // Full booking lookups contain an explicit null for legacy rows. A projected
   // lookup may omit the field: in that case ask SQL rather than assume no owner.
   if (Object.hasOwn(booking, 'program_entitlement_transaction_id') && !booking.program_entitlement_transaction_id) return { handled: false };
-  if (!tenantId || (booking.tenant_id && booking.tenant_id !== tenantId)) throw new Error('Programme booking tenant mismatch');
+  if (!tenantId || (booking.tenant_id && booking.tenant_id !== tenantId)) throw new Error('Programme booking workspace mismatch');
   const { data, error } = await db.rpc('restore_program_booking_entitlement', {
     p_tenant_id: tenantId, p_booking_id: booking.id,
   });

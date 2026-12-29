@@ -184,7 +184,7 @@ export async function processPersistedStripeAddressMappings({
   const config = submission?.payment_meta?.stripe_address_mapping_config;
   if (!config) return { configured: false, applied: false };
   if (!submission?.id || String(submission.tenant_id) !== String(tenantId)) {
-    throw new StripeAddressMappingError('Stripe address mapping submission tenant mismatch', 'TENANT_MISMATCH', 403);
+    throw new StripeAddressMappingError('Stripe address mapping submission workspace mismatch', 'TENANT_MISMATCH', 403);
   }
   const mappings = normalizedMappings(config);
   // Empty mapping snapshots are equivalent to the feature being absent and

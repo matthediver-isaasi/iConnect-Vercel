@@ -84,9 +84,9 @@ export default async function handler(req, res) {
       subdomainProfile,
       subdomainProfileError,
       diagnosis: !subdomainTenant 
-        ? 'Could not determine tenant from subdomain'
+        ? 'Could not determine workspace from subdomain'
         : !subdomainProfile
-          ? `No availability profile found for tenant "${subdomainTenant.name}". You need to log into ${subdomainSlug}.iconn.app and save your availability settings there.`
+          ? `No availability profile found for workspace "${subdomainTenant.name}". You need to log into ${subdomainSlug}.iconn.app and save your availability settings there.`
           : 'Profile found - booking should work!'
     });
   } catch (err) {

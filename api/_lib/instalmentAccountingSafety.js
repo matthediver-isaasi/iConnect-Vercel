@@ -38,7 +38,7 @@ export function assertAccountingCustomerIdentity({ name, email, member = false }
 // Query the current tenant-owned identity even on linked-invoice payment retries.
 // Never revive an anonymised customer using an old purchaser/address snapshot.
 export async function resolveInstalmentCustomerIdentity({ agreement, db }) {
-  if (!agreement?.tenant_id) throw new Error('Instalment customer tenant is required');
+  if (!agreement?.tenant_id) throw new Error('Instalment customer workspace is required');
   const member = !!agreement.member_id;
   const table = member ? 'member' : 'organization';
   const id = member ? agreement.member_id : agreement.organization_id;
@@ -47,7 +47,7 @@ export async function resolveInstalmentCustomerIdentity({ agreement, db }) {
     .select(member ? 'first_name, last_name, email' : 'name, invoicing_email')
     .eq('id', id).eq('tenant_id', agreement.tenant_id).maybeSingle();
   if (error) throw new Error(`load ${table} failed: ${error.message}`);
-  if (!data) throw new Error(`Instalment ${table} identity not found in agreement tenant`);
+  if (!data) throw new Error(`Instalment ${table} identity not found in agreement workspace`);
   const name = member ? [data.first_name, data.last_name].filter(Boolean).join(' ') : data.name;
   const email = member ? data.email : data.invoicing_email;
   assertAccountingCustomerIdentity({ name, email, member });

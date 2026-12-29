@@ -101,7 +101,7 @@ export function createMemberCancellationProvider({
   if(!claim||claim.state!=='claimed'||!uuid.test(claim.id||'')||!uuid.test(claim.claim_token||'')
    ||claim.fingerprint!==prepared.fingerprint||claim.tenant_id!==authority.tenantId
    ||claim.member_id!==authority.memberId){
-   fail('An exclusive, tenant-bound cancellation claim is required.');
+   fail('An exclusive, workspace-bound cancellation claim is required.');
   }
   // This read is before the mutation. Failure here is not an unknown write.
   const before=await inspect(authority);

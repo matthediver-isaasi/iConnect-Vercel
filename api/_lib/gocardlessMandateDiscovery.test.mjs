@@ -169,7 +169,7 @@ test('rejects any credential loader that does not return this tenant account', a
       db, tenantId: TENANT,
       credentialsLoader: async () => ({ source: 'platform-env', tenantId: null, environment: 'sandbox' }),
     }),
-    /Tenant-specific GoCardless credentials are required/,
+    /Workspace-specific GoCardless credentials are required/,
   );
   assert.equal(db.state.batches.length, 0);
 });

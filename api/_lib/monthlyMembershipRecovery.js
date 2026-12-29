@@ -103,7 +103,7 @@ async function loadLocalEvidence(db, agreement) {
     .select('id,payment_provider,payment_reference,payment_meta')
     .eq('tenant_id', agreement.tenant_id).eq('id', formSubmissionId).maybeSingle();
   if (submissionError) throw new Error('Failed to verify originating form submission');
-  if (!submission) fail('Originating form submission does not belong to this tenant', 409, 'FORM_OWNERSHIP_MISMATCH');
+  if (!submission) fail('Originating form submission does not belong to this workspace', 409, 'FORM_OWNERSHIP_MISMATCH');
   const expectedProvider = agreement.provider === 'stripe'
     ? 'stripe_monthly_card' : 'gocardless_monthly_dd';
   const association = agreement.provider === 'stripe'
@@ -200,7 +200,7 @@ function verifyFormOwnership(agreement, metadata, { requireTenant = true } = {})
   if ((requireTenant && metadata?.tenant_id !== String(agreement.tenant_id))
       || metadata?.agreement_id !== String(agreement.id)
       || metadata?.form_submission_id !== submissionId) {
-    fail('Provider metadata does not belong to this tenant and agreement', 409, 'PROVIDER_OWNERSHIP_MISMATCH');
+    fail('Provider metadata does not belong to this workspace and agreement', 409, 'PROVIDER_OWNERSHIP_MISMATCH');
   }
 }
 
@@ -468,7 +468,7 @@ export function createMonthlyMembershipRecoveryService({
     );
     if (!replayBaseUrl) {
       fail(
-        'A trusted canonical tenant URL is required before monthly recovery can run',
+        'A trusted canonical workspace URL is required before monthly recovery can run',
         503,
         'TRUSTED_BASE_URL_UNAVAILABLE',
       );

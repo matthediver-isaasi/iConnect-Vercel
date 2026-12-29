@@ -23,7 +23,7 @@ const databaseFailures = new WeakMap();
 // independently of caller filters. Only query results, never builders/clients,
 // cross the promise boundary.
 export function readonlyTenantDatabase(database, tenantId, { memberId = null, organizationId = null } = {}) {
-  if (!database || !tenantId) throw new Error('Dry run database and tenant required');
+  if (!database || !tenantId) throw new Error('Dry run database and workspace required');
   const failures = [];
   const denyDatabase = name => {
     const error = new Error(`Dry run capability denied: ${String(name)}`);
@@ -172,7 +172,7 @@ export async function evaluateDryRunJob({ id, label, run }, context) {
       now: new Date(context.now),
       trace, effects: recordingEffects(operations),
       getGc: async tenantId => {
-        if (tenantId !== context.plan.tenant_id) throw new Error('Dry run provider tenant mismatch');
+        if (tenantId !== context.plan.tenant_id) throw new Error('Dry run provider workspace mismatch');
         return readonlyGocardless(await context.getGc(tenantId), { onEvidence: item => evidence.push(item) });
       },
     });

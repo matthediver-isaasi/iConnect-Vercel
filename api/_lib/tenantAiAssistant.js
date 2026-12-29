@@ -83,10 +83,10 @@ export function resolveMemberAiAssistant(tenantId, settings, persona = DEFAULT_P
 // Always read the tenant row fresh: disabling an assistant revokes ask and history
 // access immediately, including for non-member administrators previewing the portal.
 export async function loadTenantAiAssistant(tenantId, db = supabase) {
-  if (!db || !tenantId) throw new Error('Tenant settings unavailable');
+  if (!db || !tenantId) throw new Error('Workspace settings unavailable');
   const { data: tenant, error } = await db.from('tenant')
     .select('settings').eq('id', tenantId).single();
-  if (error || !tenant) throw new Error('Tenant settings unavailable');
+  if (error || !tenant) throw new Error('Workspace settings unavailable');
   return resolveMemberAiAssistant(tenantId, tenant.settings);
 }
 

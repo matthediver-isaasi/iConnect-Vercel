@@ -16,7 +16,7 @@ export function buildMemberDateTerm({ tenantId, memberId, field, value, startDat
   if (!tenantId || !memberId || !field?.id || field.tenant_id !== tenantId
       || field.entity_scope !== 'member' || field.field_type !== 'date'
       || field.is_active !== true || field.custom_object_id) {
-    throw new Error('Choose an active member date field belonging to this tenant.');
+    throw new Error('Choose an active member date field belonging to this workspace.');
   }
   const start = dateOnly(startDate);
   const end = dateOnly(value);

@@ -65,7 +65,7 @@ export async function resolveCampaignEventSponsors(db, campaign, tenantId) {
   const groups = groupEventSponsors(sponsors, assignments, categories);
   if (!groups.length) return '';
   const { data: tenant, error } = await db.from('tenant').select('slug,domain').eq('id', tenantId).maybeSingle();
-  if (error || !tenant?.slug) throw new Error('Event sponsors: the tenant public URL is unavailable.');
+  if (error || !tenant?.slug) throw new Error('Event sponsors: the workspace public URL is unavailable.');
   const base = getTenantTrustedBaseUrl(null, tenant);
   const content = groups.map(group => {
     const heading = group.name ? `<tr><td style="padding:12px 0;font-weight:bold;">${escape(group.name)}</td></tr>` : '';

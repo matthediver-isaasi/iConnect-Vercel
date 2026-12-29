@@ -37,7 +37,7 @@ test('strict LMIC loading rejects a country query failure instead of returning a
 
   await assert.rejects(
     loadTenantLmicCodes(supabase, 'tenant-1', { strict: true }),
-    /Failed to load tenant LMIC codes/
+    /Failed to load workspace LMIC codes/
   );
 });
 
@@ -77,6 +77,6 @@ test('strict LMIC loading rejects a seed-marker query failure', async () => {
 
   await assert.rejects(
     loadTenantLmicCodes(supabase, 'tenant-1', { strict: true }),
-    /Failed to confirm tenant LMIC seed state/
+    /Failed to confirm workspace LMIC seed state/
   );
 });

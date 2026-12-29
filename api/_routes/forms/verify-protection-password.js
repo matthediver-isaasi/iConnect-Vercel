@@ -25,7 +25,7 @@ export async function handleVerifyProtectionPassword(req, res, dependencies = {}
   }
   if (tenantCtx.tenantMismatch
     || (tenantCtx.effectiveTenantId && tenantCtx.effectiveTenantId !== tenantCtx.tenantId)) {
-    return res.status(409).json({ error: 'Your browser session has switched tenant.', code: 'TENANT_CONTEXT_CHANGED' });
+    return res.status(409).json({ error: 'Your browser session has switched workspace.', code: 'TENANT_CONTEXT_CHANGED' });
   }
   if (!(await checkAdmin(tenantCtx))) {
     return res.status(403).json({ error: 'Admin access required', code: 'ADMIN_ACCESS_REQUIRED' });

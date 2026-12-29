@@ -88,7 +88,7 @@ const GROUP_GET_COLS = [
 async function handler(req, res) {
   const tenantCtx = await getTenantContext(req);
   if (!tenantCtx.tenantId) {
-    return res.status(401).json({ error: 'Unauthorized - tenant required' });
+    return res.status(401).json({ error: 'Unauthorized - workspace required' });
   }
   if (!supabase) {
     return res.status(500).json({ error: 'Database not configured' });

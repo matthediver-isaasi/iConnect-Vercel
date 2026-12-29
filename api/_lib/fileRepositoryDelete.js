@@ -50,7 +50,7 @@ function urlTarget(value, tenantId, storageOrigin) {
 }
 
 export function resolveRepositoryStorageTarget(record, tenantId, storageOrigin) {
-  if (!tenantId || record.tenant_id !== tenantId) reject('File tenant ownership could not be verified.');
+  if (!tenantId || record.tenant_id !== tenantId) reject('File workspace ownership could not be verified.');
   const fromUrl = record.file_url ? urlTarget(record.file_url, tenantId, storageOrigin) : null;
   let target = fromUrl;
   if (record.storage_path || record.bucket) {
@@ -67,9 +67,9 @@ export async function deleteRepositoryFile({
   db, context, id, storageOrigin, hasFeatureAccess,
 }) {
   try {
-    if (context.tenantMismatch) throw new DeleteError(409, 'Tenant context changed. Reload this tab.');
+    if (context.tenantMismatch) throw new DeleteError(409, 'Workspace context changed. Reload this tab.');
     if (!context.isAuthenticated) throw new DeleteError(401, 'Authentication required');
-    if (!context.tenantId) throw new DeleteError(403, 'Tenant context required');
+    if (!context.tenantId) throw new DeleteError(403, 'Workspace context required');
     if (!context.tenantUserId && !(context.roleId && await hasFeatureAccess(
       context.roleId, 'content.files', context.memberExcludedFeatures,
     ))) throw new DeleteError(403, 'File management access required');

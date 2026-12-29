@@ -25,7 +25,7 @@ export default async function handler(req, res) {
   if (req.method !== 'POST') return res.status(405).json({ error: 'Method not allowed' });
 
   const tenantContext = await getTenantContext(req);
-  if (!tenantContext.tenantId) return res.status(401).json({ error: 'Unauthorized - tenant required' });
+  if (!tenantContext.tenantId) return res.status(401).json({ error: 'Unauthorized - workspace required' });
   const isAuthorized = await hasAdminAccess(tenantContext);
   if (!isAuthorized) return res.status(403).json({ error: 'Forbidden - requires admin access' });
 
@@ -50,9 +50,9 @@ export default async function handler(req, res) {
       .eq('id', tenantId)
       .single();
 
-    if (tenantError) throw new Error('Unable to load tenant email settings');
+    if (tenantError) throw new Error('Unable to load workspace email settings');
     const emailDomain = tenant?.settings?.email_domain?.domain;
-    if (!emailDomain) return res.status(400).json({ error: 'No email domain configured for this tenant' });
+    if (!emailDomain) return res.status(400).json({ error: 'No email domain configured for this workspace' });
 
     // Positive acceptance evidence only. This never invokes the sender or
     // releases uncertain submissions back to the queue.

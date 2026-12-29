@@ -239,7 +239,7 @@ test('tenant users bypass role rows while portal access fails closed without rol
     },
   });
   assert.equal(mismatch.res.statusCode, 409);
-  assert.equal(mismatch.res.body.error, 'Tenant context mismatch');
+  assert.equal(mismatch.res.body.error, 'Workspace context mismatch');
   assert.equal(mismatch.db.storageCalls.length, 0);
 });
 

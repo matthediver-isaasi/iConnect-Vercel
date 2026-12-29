@@ -42,7 +42,7 @@ export default async function handler(req, res) {
 
   const tenantId = sessionMember.tenant_id;
   if (!tenantId) {
-    return res.status(400).json({ error: 'Tenant context required' });
+    return res.status(400).json({ error: 'Workspace context required' });
   }
 
   const { data: tenantRoles, error: tenantRolesError } = await supabase
@@ -51,7 +51,7 @@ export default async function handler(req, res) {
     .eq('tenant_id', tenantId);
 
   if (tenantRolesError) {
-    return res.status(500).json({ error: 'Failed to load tenant roles' });
+    return res.status(500).json({ error: 'Failed to load workspace roles' });
   }
 
   const tenantRoleIds = new Set((tenantRoles || []).map(r => r.id));

@@ -76,7 +76,7 @@ export async function renderSecureDirectoryCarousel({
     const context = await timed('carousel_context', () => resolveTenantContext(req));
     if (context?.tenantMismatch || ((context?.tenantId || context?.tenantFromHost?.id)
       && (context.tenantId || context.tenantFromHost.id) !== tenantId)) {
-      return { error: 'Tenant context mismatch', status: 409 };
+      return { error: 'Workspace context mismatch', status: 409 };
     }
     // Discover a dynamic source once using the original scoped lookup. Member
     // sources keep their original path, with no snapshot RPC calls.

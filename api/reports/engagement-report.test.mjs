@@ -42,7 +42,7 @@ test('access requires an authenticated tenant and rejects tenant mismatches', as
   assert.deepEqual(await authorizeEngagementReport({
     ...memberContext, tenantMismatch: true,
   }, roleDb()), {
-    allowed: false, status: 409, error: 'Tenant context mismatch',
+    allowed: false, status: 409, error: 'Workspace context mismatch',
   });
 });
 

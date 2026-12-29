@@ -13,7 +13,7 @@ export function createAllocationValuesHandler(deps = {}) {
       const context = await (deps.getTenantContext || getTenantContext)(req);
       const actor = await requireSalesContext(context, req.method === 'POST'
         ? SALES_CAPABILITIES.MANAGE_ALLOCATIONS : SALES_CAPABILITIES.VIEW, deps);
-      if (!context.tenantUserId) throw new SalesHttpError(403, 'Only tenant administrators can assign ticket values');
+      if (!context.tenantUserId) throw new SalesHttpError(403, 'Only workspace administrators can assign ticket values');
       const id = req.method === 'GET' ? req.query?.id : req.body?.allocationId;
       if (!uuid(id)) throw new SalesHttpError(400, 'Valid allocation ID required');
       const allocation = await db.from('sales_commercial_allocation')

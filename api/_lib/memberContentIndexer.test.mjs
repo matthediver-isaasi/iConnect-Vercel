@@ -48,7 +48,7 @@ test('scoped deletion uses a zero-budget generation tombstone, never a raw chunk
 
 test('unscoped deletion cannot guess between tenants', async () => {
   const supabase = db({ rows: [{ tenant_id: 'a' }, { tenant_id: 'b' }] });
-  await assert.rejects(deleteMemberContentChunks('resource', 'gone', { supabase }), /unique tenant/);
+  await assert.rejects(deleteMemberContentChunks('resource', 'gone', { supabase }), /unique workspace/);
   assert.equal(supabase.calls.some(c=>c.name), false);
 });
 

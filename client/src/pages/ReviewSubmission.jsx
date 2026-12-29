@@ -1971,7 +1971,7 @@ export default function ReviewSubmissionPage() {
     } catch (error) {
       console.error('[ReviewSubmission] Error checking stage actions:', error);
       // Show error for auth/access issues but allow proceeding for other errors
-      if (error.message?.includes('Authentication') || error.message?.includes('Tenant')) {
+      if (error.message?.includes('Authentication') || error.message?.includes('Workspace')) {
         setIsProcessingStatusChange(false); // Release lock on error
         toast.error('Unable to change status: ' + error.message);
         return;

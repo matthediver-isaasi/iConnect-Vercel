@@ -7,7 +7,7 @@ export function createGroupResourcePinHandler({ db, getTenantContext, hasAdminAc
     try {
       const ctx = await getTenantContext(req);
       if (!ctx?.isAuthenticated) return res.status(401).json({ error: 'Authentication required' });
-      if (!ctx.tenantId || ctx.tenantMismatch) return res.status(403).json({ error: 'Tenant access required' });
+      if (!ctx.tenantId || ctx.tenantMismatch) return res.status(403).json({ error: 'Workspace access required' });
       const { id, is_group_pinned } = req.body || {};
       // The action cannot change ownership or global metadata in the same request.
       if (typeof id !== 'string' || !id || typeof is_group_pinned !== 'boolean' ||

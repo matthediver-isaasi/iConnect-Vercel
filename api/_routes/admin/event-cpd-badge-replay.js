@@ -15,7 +15,7 @@ export default async function handler(req, res) {
     return res.status(403).json({ error: 'Event administrator permission is required' });
   }
   const input = req.method === 'GET' ? req.query : req.body;
-  if(context.tenantMismatch) return res.status(409).json({error:'Tenant context changed. Reload this page.'});
+  if(context.tenantMismatch) return res.status(409).json({error:'Workspace context changed. Reload this page.'});
   if(input?.booking_id && context.roleId && !(await hasFeatureAccess(context.roleId,'events.event-report',context.memberExcludedFeatures))){
     return res.status(403).json({error:'Event Registration Report administrator permission is required'});
   }

@@ -112,7 +112,7 @@ export async function getGocardlessCredentials(tenantId, { db = supabase } = {})
  * an enabled credential set explicitly owned by this tenant.
  */
 export async function getTenantGocardlessCredentials(tenantId, { db = supabase } = {}) {
-  if (!tenantId) throw new Error('Tenant is required for GoCardless discovery');
+  if (!tenantId) throw new Error('Workspace is required for GoCardless discovery');
   if (!db) throw new Error('Database not configured');
   const { data: integration, error } = await db
     .from('tenant_integrations')
@@ -122,11 +122,11 @@ export async function getTenantGocardlessCredentials(tenantId, { db = supabase }
     .maybeSingle();
   if (error) throw new Error('Failed to fetch GoCardless credentials');
   if (!integration?.is_enabled || !integration.credentials) {
-    throw new Error('An enabled tenant-specific GoCardless connection is required');
+    throw new Error('An enabled workspace-specific GoCardless connection is required');
   }
   const creds = decryptCredentials(integration.credentials);
   if (!creds.access_token) {
-    throw new Error('An enabled tenant-specific GoCardless connection is required');
+    throw new Error('An enabled workspace-specific GoCardless connection is required');
   }
   return {
     source: 'tenant',

@@ -36,7 +36,7 @@ export function createHistoricalDdHandler(dependencies = {}) {
     if (!sessionMember && !context?.isAuthenticated) {
       return res.status(401).json({ error: 'Authentication required' });
     }
-    if (context?.tenantMismatch) return res.status(409).json({ error: 'Tenant context mismatch' });
+    if (context?.tenantMismatch) return res.status(409).json({ error: 'Workspace context mismatch' });
 
     const isSelf = String(sessionMember?.id || '') === String(requestedMemberId);
     let isAdmin = false;
@@ -61,9 +61,9 @@ export function createHistoricalDdHandler(dependencies = {}) {
     const tenantId = isSelf
       ? (sessionMember?.tenant_id || sessionMember?.organization?.tenant_id || context?.tenantId)
       : context.tenantId;
-    if (!tenantId) return res.status(403).json({ error: 'Tenant context required' });
+    if (!tenantId) return res.status(403).json({ error: 'Workspace context required' });
     if (isSelf && context?.tenantId && context.tenantId !== tenantId) {
-      return res.status(409).json({ error: 'Tenant context mismatch' });
+      return res.status(409).json({ error: 'Workspace context mismatch' });
     }
 
     let canAccessInvoices = isAdmin;

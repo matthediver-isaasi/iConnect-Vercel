@@ -30,7 +30,7 @@ export function createMemberAmendmentsHandler({
     try {
       const context = await getContext(req);
       if (!context?.isAuthenticated) return res.status(401).json({ error: 'Authentication required' });
-      if (context.tenantMismatch) return res.status(409).json({ error: 'Tenant context mismatch' });
+      if (context.tenantMismatch) return res.status(409).json({ error: 'Workspace context mismatch' });
       const action=req.method==='GET'?req.query?.action:req.body?.action;
       if(['member_change_availability','member_change_context','member_change_preview','member_change_submit','member_change_recover','member_change_withdraw'].includes(action)){
         if(!context.tenantId||!AMENDMENT_UUID.test(context.memberId||''))return res.status(403).json({error:'Sign in with your member account'});
@@ -62,7 +62,7 @@ export function createMemberAmendmentsHandler({
         }));
         return res.json(await cancellation.recover(actor,{id:input.id}));
       }
-      if (!context.tenantId || !await isAdmin(context)) return res.status(403).json({ error: 'Tenant admin access required' });
+      if (!context.tenantId || !await isAdmin(context)) return res.status(403).json({ error: 'Workspace admin access required' });
       // Tenant-account administrators without a member role follow the existing
       // monthly-finance gate; role-bearing accounts also need finance visibility.
       if ((!context.tenantUserId && !context.roleId)

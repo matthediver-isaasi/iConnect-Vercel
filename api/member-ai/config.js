@@ -12,7 +12,7 @@ async function handler(req, res) {
     const ctx = await getTenantContext(req);
     if (!ctx?.isAuthenticated) return res.status(401).json({ error: 'Authentication required' });
     if (ctx.tenantMismatch) return res.status(401).json({ error: 'Authentication required' });
-    if (!ctx.tenantId) return res.status(400).json({ error: 'Tenant context required' });
+    if (!ctx.tenantId) return res.status(400).json({ error: 'Workspace context required' });
     const config = await loadTenantAiAssistantConfig(ctx.tenantId);
     // Portal members need the public persona, not private tenant prompt instructions.
     // A tenantUserId in context alone is not authorization: verify the session now.

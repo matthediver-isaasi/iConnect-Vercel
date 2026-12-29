@@ -15,7 +15,7 @@ export async function resolveBadgeActor(supabase, tenantCtx) {
     return {
       type: 'tenant_user',
       id: tenantCtx.tenantUserId,
-      label: formatActorLabel(data, 'Tenant administrator'),
+      label: formatActorLabel(data, 'Workspace administrator'),
     };
   }
 

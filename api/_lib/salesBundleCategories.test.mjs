@@ -87,7 +87,7 @@ test('category resolution fails closed for foreign/missing categories', async ()
   const { db, rows } = fixture();
   rows.sales_catalogue_category[0].tenant_id = 'foreign';
   await assert.rejects(prepareQuoteDraft(db, 'tenant', {}, { currency: 'GBP',
-    lines: [{ kind: 'bundle', catalogueId: id(1), quantity: '1' }] }), /category was not found in this tenant/);
+    lines: [{ kind: 'bundle', catalogueId: id(1), quantity: '1' }] }), /category was not found in this workspace/);
 });
 
 test('fractional bundle quantities, multiple groups and instalments preserve discounted net and VAT for both providers', async () => {

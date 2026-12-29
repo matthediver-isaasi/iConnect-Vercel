@@ -320,7 +320,7 @@ async function enrichCampaignsBounded(campaigns) {
 
 export async function getCampaigns(tenantId, options = {}) {
   if (!supabase || !tenantId) {
-    return { success: false, error: 'Database not configured or missing tenant' };
+    return { success: false, error: 'Database not configured or missing workspace' };
   }
 
   try {
@@ -597,7 +597,7 @@ export async function resolveMemberCampaignTemplateContent({ templateId, tenantI
 
 export async function createCampaign(campaignData, tenantId, createdBy) {
   if (!supabase || !tenantId) {
-    return { success: false, error: 'Database not configured or missing tenant' };
+    return { success: false, error: 'Database not configured or missing workspace' };
   }
 
   try {
@@ -4505,7 +4505,7 @@ export async function checkCampaignBatchGate(campaignId, tenantId, campaign, pre
       .eq('id', currentCampaign.member_group_id).eq('tenant_id', tenantId).maybeSingle();
     if (groupError || !group?.is_active) {
       return { allowed: false, blocked: true, code: 'MEMBER_CAMPAIGN_AUTHORITY_CHANGED',
-        error: 'Campaign group is no longer active for this tenant.', campaign: currentCampaign };
+        error: 'Campaign group is no longer active for this workspace.', campaign: currentCampaign };
     }
     let template = null;
     if (currentCampaign.email_template_id) {
@@ -4514,7 +4514,7 @@ export async function checkCampaignBatchGate(campaignId, tenantId, campaign, pre
         .eq('id', currentCampaign.email_template_id).eq('tenant_id', tenantId).maybeSingle();
       if (error || !data) {
         return { allowed: false, blocked: true, code: 'MEMBER_CAMPAIGN_AUTHORITY_CHANGED',
-          error: 'Campaign template is no longer available for this tenant.', campaign: currentCampaign };
+          error: 'Campaign template is no longer available for this workspace.', campaign: currentCampaign };
       }
       template = data;
     }
@@ -4542,7 +4542,7 @@ export async function checkCampaignBatchGate(campaignId, tenantId, campaign, pre
           currentCampaign.from_email?.trim().toLowerCase() !== sender.fromEmail.trim().toLowerCase() ||
           campaign.from_email?.trim().toLowerCase() !== sender.fromEmail.trim().toLowerCase()) {
         return { allowed: false, blocked: true, code: 'MEMBER_CAMPAIGN_AUTHORITY_CHANGED',
-          error: sender.error || 'Group campaign sender no longer matches the tenant sender.',
+          error: sender.error || 'Group campaign sender no longer matches the workspace sender.',
           campaign: currentCampaign };
       }
     }

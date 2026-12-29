@@ -110,7 +110,7 @@ export default async function handler(req, res) {
           setting_key: HIDDEN_GROUP_FIELDS_KEY,
           setting_value: serialized,
           setting_type: 'json',
-          description: 'Per-tenant hidden dashboard grouping fields, keyed by source',
+          description: 'Per-workspace hidden dashboard grouping fields, keyed by source',
         });
         if (error) throw error;
       }

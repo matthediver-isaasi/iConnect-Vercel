@@ -6,7 +6,7 @@ async function primaryOrganisation(db, tenantId) {
   const { data, error } = await db.from('organization').select('id')
     .eq('tenant_id', tenantId).eq('is_primary', true).maybeSingle();
   if (error) throw error;
-  if (!data) throw new OpportunityHttpError(409, 'Set the tenant’s primary organisation before adding collaborators');
+  if (!data) throw new OpportunityHttpError(409, 'Set the workspace’s primary organisation before adding collaborators');
   return data.id;
 }
 
@@ -36,12 +36,12 @@ export async function collaboratorOptions(db, tenantId, access, offset = '0') {
 
 export async function validateCollaborator(db, tenantId, access, principal) {
   if (principal?.kind !== 'member' || !principal.id) {
-    throw new OpportunityHttpError(400, 'Choose a member of the tenant’s primary organisation');
+    throw new OpportunityHttpError(400, 'Choose a member of the workspace’s primary organisation');
   }
   const organisationId = await primaryOrganisation(db, tenantId);
   const { data, error } = await members(db, tenantId, organisationId).eq('id', principal.id).maybeSingle();
   if (error) throw error;
-  if (!data) throw new OpportunityHttpError(400, 'Collaborator must belong to the tenant’s primary organisation');
+  if (!data) throw new OpportunityHttpError(400, 'Collaborator must belong to the workspace’s primary organisation');
   if ((access.opportunity.owner_kind === 'member' && access.opportunity.owner_id === principal.id)
     || access.collaborators.some(row => row.principal_kind === 'member' && row.principal_id === principal.id)) {
     throw new OpportunityHttpError(409, 'This member is already an owner or collaborator');

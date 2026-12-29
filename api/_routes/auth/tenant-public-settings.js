@@ -39,6 +39,6 @@ export default async function handler(req, res) {
     });
   } catch (error) {
     console.error('[Tenant Public Settings] Error:', error);
-    return res.status(500).json({ error: 'Failed to fetch tenant settings' });
+    return res.status(500).json({ error: 'Failed to fetch workspace settings' });
   }
 }

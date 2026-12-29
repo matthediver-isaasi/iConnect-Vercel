@@ -23,7 +23,7 @@ async function one(db, table, tenantId, id, label) {
   const { data, error } = await db.from(table).select('*')
     .eq('tenant_id', tenantId).eq('id', id).maybeSingle();
   if (error) throw error;
-  if (!data) throw new SalesHttpError(400, `${label} was not found in this tenant`);
+  if (!data) throw new SalesHttpError(400, `${label} was not found in this workspace`);
   return data;
 }
 

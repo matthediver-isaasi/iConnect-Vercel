@@ -80,18 +80,18 @@ export function createHistoricalDdInvoiceHandler(dependencies = {}) {
       return res.status(401).json({ error: 'Authentication required' });
     }
     if (context?.tenantMismatch) {
-      return res.status(409).json({ error: 'Tenant context mismatch' });
+      return res.status(409).json({ error: 'Workspace context mismatch' });
     }
 
     const memberTenantId = sessionMember?.tenant_id
       || sessionMember?.organization?.tenant_id
       || null;
     if (memberTenantId && context?.tenantId && memberTenantId !== context.tenantId) {
-      return res.status(409).json({ error: 'Tenant context mismatch' });
+      return res.status(409).json({ error: 'Workspace context mismatch' });
     }
     const tenantId = memberTenantId || context?.tenantId;
     if (!tenantId) {
-      return res.status(403).json({ error: 'Tenant context required for invoice access' });
+      return res.status(403).json({ error: 'Workspace context required for invoice access' });
     }
 
     try {
@@ -210,7 +210,7 @@ export function createHistoricalDdInvoiceHandler(dependencies = {}) {
         console.error('[historical-dd-invoice] Xero PDF fetch failed:', error);
         if (isConnectionError(error)) {
           return res.status(503).json({
-            error: 'Xero connection is unavailable for this tenant',
+            error: 'Xero connection is unavailable for this workspace',
             code: 'XERO_CONNECTION_UNAVAILABLE',
           });
         }

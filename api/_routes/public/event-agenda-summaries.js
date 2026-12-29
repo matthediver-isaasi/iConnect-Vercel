@@ -30,7 +30,7 @@ export default async function handler(req, res) {
 
   try {
     const tenant = await resolveTenantFromRequest(req);
-    if (!tenant) return res.status(404).json({ error: 'Tenant not found' });
+    if (!tenant) return res.status(404).json({ error: 'Workspace not found' });
 
     // Is the viewer a member of this tenant? Failures resolve to anonymous.
     let isTenantMember = false;

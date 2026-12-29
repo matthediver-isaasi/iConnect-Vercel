@@ -11,7 +11,7 @@ export function createMembershipChangePolicyHandler({
     try {
       const context = await getContext(req);
       if (!context?.isAuthenticated) return res.status(401).json({ error: 'Authentication required' });
-      if (context.tenantMismatch) return res.status(409).json({ error: 'Tenant context mismatch' });
+      if (context.tenantMismatch) return res.status(409).json({ error: 'Workspace context mismatch' });
       if (!context.tenantId || !await isAdmin(context)) return res.status(403).json({ error: 'Administrator access required' });
       if (req.method === 'GET') return res.json(await readMembershipChangePolicy(db, context.tenantId));
       const actor = context.tenantUserId ? `tenant_user:${context.tenantUserId}` : context.memberId ? `member:${context.memberId}` : null;

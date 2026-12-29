@@ -67,7 +67,7 @@ async function handleCreate(req, res, tenantId) {
     return res.status(500).json({ error: 'Email validation failed' });
   }
   if (existingMember && existingMember.length > 0) {
-    return res.status(409).json({ error: 'This email already belongs to a member of this tenant' });
+    return res.status(409).json({ error: 'This email already belongs to a member of this workspace' });
   }
 
   // Guard 2: validate role_id belongs to this tenant
@@ -79,7 +79,7 @@ async function handleCreate(req, res, tenantId) {
     .maybeSingle();
 
   if (roleErr || !roleRow) {
-    return res.status(400).json({ error: 'Invalid role_id for this tenant' });
+    return res.status(400).json({ error: 'Invalid role_id for this workspace' });
   }
 
   // Create the member record
@@ -181,7 +181,7 @@ async function handleUpdate(req, res, tenantId) {
       return res.status(500).json({ error: 'Email validation failed' });
     }
     if (emailConflict && emailConflict.length > 0) {
-      return res.status(409).json({ error: 'This email already belongs to a member of this tenant' });
+      return res.status(409).json({ error: 'This email already belongs to a member of this workspace' });
     }
   }
 
@@ -194,7 +194,7 @@ async function handleUpdate(req, res, tenantId) {
       .eq('tenant_id', tenantId)
       .maybeSingle();
     if (roleErr || !roleRow) {
-      return res.status(400).json({ error: 'Invalid role_id for this tenant' });
+      return res.status(400).json({ error: 'Invalid role_id for this workspace' });
     }
   }
 

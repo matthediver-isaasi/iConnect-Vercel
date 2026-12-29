@@ -195,7 +195,7 @@ export async function handleSpeakerCertificate(req, res, deps = {}) {
   try {
     const context = await (deps.contextFor || getTenantContext)(req);
     if (!context?.tenantId || !context.isAuthenticated) return res.status(401).json({ error: 'Unauthorized' });
-    if (context.tenantMismatch) return res.status(409).json({ error: 'Tenant context changed. Reload this page.' });
+    if (context.tenantMismatch) return res.status(409).json({ error: 'Workspace context changed. Reload this page.' });
     if (!(await (deps.adminAccess || hasAdminAccess)(context))
       || (context.roleId && !(await (deps.featureAccess || hasFeatureAccess)(context.roleId, 'events.event-report', context.memberExcludedFeatures)))) {
       return res.status(403).json({ error: 'You do not have access to the Event Registration Report' });

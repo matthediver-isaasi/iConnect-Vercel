@@ -45,9 +45,9 @@ export function createSalesAllocationsHandler(dependencies = {}) {
       if (!db) throw new SalesHttpError(503, 'Database not configured');
       const [id, action] = pathParts(req);
       const context = await getContext(req);
-      if (context?.tenantMismatch) throw new SalesHttpError(409, 'Tenant context mismatch');
+      if (context?.tenantMismatch) throw new SalesHttpError(409, 'Workspace context mismatch');
       if (!context?.isAuthenticated) throw new SalesHttpError(401, 'Authentication required');
-      if (!context?.tenantId) throw new SalesHttpError(400, 'Tenant context not found');
+      if (!context?.tenantId) throw new SalesHttpError(400, 'Workspace context not found');
 
       // Tenant dashboard users retain the Sales RBAC contract. Organisation
       // members are deliberately a separate, grant-only surface: requiring

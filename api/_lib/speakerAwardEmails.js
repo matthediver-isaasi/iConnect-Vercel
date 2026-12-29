@@ -510,7 +510,7 @@ export async function resendSpeakerAwardNotificationEmail({
     .eq('id', tenantId)
     .maybeSingle();
   if (tenantError || !tenant) {
-    return { ok: false, status: 404, error: 'Tenant not found' };
+    return { ok: false, status: 404, error: 'Workspace not found' };
   }
   const baseUrl = getTenantBaseUrl(tenant);
   const { subject, recipients } = await buildNotifications(db, grant, event, baseUrl);

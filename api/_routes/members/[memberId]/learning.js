@@ -39,7 +39,7 @@ export async function handleMemberLearning(req, res, dependencies = {}) {
     return res.status(401).json({ error: 'Authentication required' });
   }
   if (context.tenantMismatch) {
-    return res.status(409).json({ error: 'Tenant context mismatch' });
+    return res.status(409).json({ error: 'Workspace context mismatch' });
   }
 
   const isSelf = Boolean(context.memberId && context.memberId === memberId);

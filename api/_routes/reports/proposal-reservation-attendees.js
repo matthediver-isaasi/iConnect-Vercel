@@ -169,7 +169,7 @@ export function createProposalReservationAttendeesHandler(dependencies = {}) {
       }
       const context = await getContext(req);
       if (!context?.tenantId || !context.isAuthenticated) throw new SalesHttpError(401, 'Unauthorized');
-      if (context.tenantMismatch) throw new SalesHttpError(409, 'Tenant context changed. Reload this page.');
+      if (context.tenantMismatch) throw new SalesHttpError(409, 'Workspace context changed. Reload this page.');
       // Same gate as the Event Registration Report that shows these reservations.
       if (!(await adminAccess(context)) || (context.roleId
         && !(await featureAccess(context.roleId, 'events.event-report', context.memberExcludedFeatures)))) {

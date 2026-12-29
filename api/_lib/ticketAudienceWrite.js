@@ -77,7 +77,7 @@ async function normalizeTicket({ db, tenantId, ticket, explicitMode }) {
     || (ticket.new_member_role_id != null && ticket.new_member_role_id !== '')) {
     invalid('Selected-members tickets cannot create member/contact records.');
   }
-  if (!tenantId || !UUID.test(tenantId) || !db) invalid('A valid tenant is required to select members.');
+  if (!tenantId || !UUID.test(tenantId) || !db) invalid('A valid workspace is required to select members.');
   // member.tenant_id is canonical. Do not accept IDs based on roles, email,
   // organization, tenant_user links, or a client-supplied member snapshot.
   const found = new Set();
@@ -89,7 +89,7 @@ async function normalizeTicket({ db, tenantId, ticket, explicitMode }) {
     for (const row of data) if (typeof row.id === 'string') found.add(row.id.toLowerCase());
   }
   if (ids.some(id => !found.has(id))) {
-    invalid('Every selected member must exist in this tenant.');
+    invalid('Every selected member must exist in this workspace.');
   }
   out.audience_mode = 'selected_members';
   out.selected_member_ids = ids;
@@ -113,10 +113,10 @@ export async function validateTicketAudienceWrite({ db, tenantId, entity, body, 
   if (!object(body)) invalid('Ticket write body must be an object.');
   const merged = { ...(existingRow || {}), ...body };
   if (existingRow?.tenant_id && existingRow.tenant_id !== tenantId) {
-    invalid('Ticket does not belong to this tenant.');
+    invalid('Ticket does not belong to this workspace.');
   }
   if (own(body, 'tenant_id') && body.tenant_id !== tenantId) {
-    invalid('Ticket tenant cannot be changed.');
+    invalid('Ticket workspace cannot be changed.');
   }
   if (name === 'complexeventticketclass') {
     if (existingRow) {
@@ -125,11 +125,11 @@ export async function validateTicketAudienceWrite({ db, tenantId, entity, body, 
       }
     } else {
       if (typeof body.complex_event_id !== 'string' || !UUID.test(body.complex_event_id) || !tenantId || !db) {
-        invalid('A valid tenant-owned complex_event_id is required.');
+        invalid('A valid workspace-owned complex_event_id is required.');
       }
       const { data, error } = await db.from('complex_event').select('id')
         .eq('tenant_id', tenantId).eq('id', body.complex_event_id).maybeSingle();
-      if (error || !data) invalid('The complex event must exist in this tenant.');
+      if (error || !data) invalid('The complex event must exist in this workspace.');
     }
     const normalized = await normalizeTicket({
       db, tenantId, ticket: merged,

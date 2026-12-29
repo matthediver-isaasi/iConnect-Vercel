@@ -191,7 +191,7 @@ export default async function handler(req, res) {
     }
 
     if (!tenantId) {
-      return res.status(400).json({ error: 'Unable to determine tenant context' });
+      return res.status(400).json({ error: 'Unable to determine workspace context' });
     }
 
     const result = await applyPublicCommunicationSubscription({

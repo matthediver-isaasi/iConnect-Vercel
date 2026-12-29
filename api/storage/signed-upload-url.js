@@ -193,7 +193,7 @@ export default async function handler(req, res) {
         if (!tenantId) {
           return res.status(400).json({ 
             error: 'Invalid form',
-            message: 'Could not determine tenant for this form submission'
+            message: 'Could not determine workspace for this form submission'
           });
         }
         

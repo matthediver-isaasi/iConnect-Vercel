@@ -86,7 +86,7 @@ export default async function handler(req, res) {
     console.log('[Booking] Tenant resolved:', tenant?.slug);
 
     if (!tenant) {
-      return res.status(404).json({ error: 'Tenant not found' });
+      return res.status(404).json({ error: 'Workspace not found' });
     }
     
     const tenantId = tenant.id;

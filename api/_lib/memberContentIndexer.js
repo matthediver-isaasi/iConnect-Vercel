@@ -572,7 +572,7 @@ export async function deleteMemberContentChunks(contentType, sourceId, { supabas
     const { data, error } = await supabase.from('member_content_source')
       .select('tenant_id').eq('content_type', contentType).eq('source_id', sourceId).limit(2);
     if (error) throw error;
-    if (data?.length !== 1) throw new Error('A unique tenant is required for knowledge deletion');
+    if (data?.length !== 1) throw new Error('A unique workspace is required for knowledge deletion');
     tenantId = data[0].tenant_id;
   }
   return deleteMemberContentGenerationTombstone({

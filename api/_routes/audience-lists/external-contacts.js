@@ -38,7 +38,7 @@ async function resolveActor(context) {
       .eq('tenant_id', context.tenantId)
       .maybeSingle();
     if (error) throw error;
-    if (!data) throw new Error('Authenticated tenant user could not be resolved');
+    if (!data) throw new Error('Authenticated workspace user could not be resolved');
     return {
       tenantUserId: data.id,
       memberId: null,

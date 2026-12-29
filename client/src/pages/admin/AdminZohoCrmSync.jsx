@@ -2372,7 +2372,7 @@ export default function AdminZohoCrmSync() {
                 <div>
                   <CardTitle className="flex items-center gap-2"><KeyRound className="h-4 w-4" /> Inbound Webhook</CardTitle>
                   <CardDescription>
-                    Configure these in Zoho CRM under Setup → Automation → Workflow Rules → Webhooks. The secret authenticates inbound calls and is unique per tenant.
+                    Configure these in Zoho CRM under Setup → Automation → Workflow Rules → Webhooks. The secret authenticates inbound calls and is unique per workspace.
                   </CardDescription>
                 </div>
                 <Button
@@ -2428,7 +2428,7 @@ export default function AdminZohoCrmSync() {
                     <div className="space-y-2 pt-3 border-t">
                       <Label className="text-xs uppercase text-muted-foreground">Handle deletes from Zoho</Label>
                       <p className="text-xs text-muted-foreground">
-                        Wire a Zoho CRM Workflow Rule (trigger: <em>Record Action → Delete</em>) or a Zoho Flow (<em>Record deleted</em> trigger) to POST <code>{`{ "module": "Contacts", "id": "<zoho id>" }`}</code> (or <code>{`{ "ids": [...] }`}</code>) to the URL below. The same per-tenant secret header authenticates the call. The action taken on the matching iConnect record is governed by the per-mapping <strong>deletion policy</strong> field above (defaults to <em>ignore</em>).
+                        Wire a Zoho CRM Workflow Rule (trigger: <em>Record Action → Delete</em>) or a Zoho Flow (<em>Record deleted</em> trigger) to POST <code>{`{ "module": "Contacts", "id": "<zoho id>" }`}</code> (or <code>{`{ "ids": [...] }`}</code>) to the URL below. The same per-workspace secret header authenticates the call. The action taken on the matching iConnect record is governed by the per-mapping <strong>deletion policy</strong> field above (defaults to <em>ignore</em>).
                       </p>
                       {Object.entries(webhookInfo.delete_example_urls).map(([mod, url]) => (
                         <div key={mod} className="flex items-center gap-2">

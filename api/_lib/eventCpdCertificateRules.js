@@ -35,13 +35,13 @@ export function validateCertificateConfig(config, ticketIds = [], activeTemplate
   const event = config.eventRule;
   if (event.email_template_id != null
     && (!UUID.test(event.email_template_id) || !activeEmailTemplateIds.includes(event.email_template_id))) {
-    throw new Error('Invalid email template: select an active Events email template in this tenant with a subject and body');
+    throw new Error('Invalid email template: select an active Events email template in this workspace with a subject and body');
   }
   const ids = new Set(ticketIds.map(String));
   const templates = new Set(activeTemplateIds.map(String));
   const validTemplate = (id, label) => {
     if (id !== null && (!UUID.test(String(id)) || !templates.has(String(id)))) {
-      throw new Error(`${label} template must be an active template in this tenant`);
+      throw new Error(`${label} template must be an active template in this workspace`);
     }
   };
   if (!['event', 'custom'].includes(event.date_mode)) throw new Error('Invalid event certificate date mode');

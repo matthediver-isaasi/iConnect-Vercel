@@ -69,7 +69,7 @@ export function createMemberAmendmentsService({ db, now = () => new Date(), sett
     .eq('tenant_id', tenantId).eq('id', id).maybeSingle());
   async function context(tenantId, memberId) {
     const member = await one('member', tenantId, memberId);
-    if (!member) throw new AmendmentError('Member not found in this tenant.', 404, 'member_not_found');
+    if (!member) throw new AmendmentError('Member not found in this workspace.', 404, 'member_not_found');
     const today = now().toISOString().slice(0, 10);
     const purchases = await rows('member_membership_history', tenantId, memberId);
     const candidates = purchases.filter((row) => row.status === 'active'

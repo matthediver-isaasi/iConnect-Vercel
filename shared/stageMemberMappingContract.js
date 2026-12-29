@@ -155,7 +155,7 @@ export function validateMemberMappingAction(action, {
     });
   }
   if (tenantId && action?.tenant_id !== tenantId) {
-    errors.push({ code: 'member_action_tenant_mismatch', message: 'Member action tenant does not match submission tenant' });
+    errors.push({ code: 'member_action_tenant_mismatch', message: 'Member action workspace does not match submission workspace' });
   }
   if (formId && action?.form_id !== formId) {
     errors.push({ code: 'member_action_form_mismatch', message: 'Member action form does not match submission form' });
@@ -314,7 +314,7 @@ export function validateStageFieldMapping(mapping, {
   }
   if (tenantId && preferenceField.tenant_id
     && String(preferenceField.tenant_id) !== String(tenantId)) {
-    return { ok: false, error: `Custom preference field is not owned by this tenant: ${targetField}` };
+    return { ok: false, error: `Custom preference field is not owned by this workspace: ${targetField}` };
   }
   if (preferenceField.entity_scope !== entity) {
     return { ok: false, error: `Custom preference field does not belong to ${entity}: ${targetField}` };

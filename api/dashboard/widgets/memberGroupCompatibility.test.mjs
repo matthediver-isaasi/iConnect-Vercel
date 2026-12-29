@@ -225,7 +225,7 @@ test('null tenant historical requests fail explicitly without reading global bas
   for (const field of ['joins', 'period_end_members']) {
     await assert.rejects(runMemberGroupWidgetConfig({
       ...config, measure: { aggregator: 'count', field },
-    }, null, forbiddenDb), /history is unavailable for a null tenant/);
+    }, null, forbiddenDb), /history is unavailable for a null workspace/);
   }
   const queries = [];
   const db = { from(table) {

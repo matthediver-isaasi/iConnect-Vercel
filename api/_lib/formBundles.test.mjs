@@ -25,7 +25,7 @@ test('configuration rejects nested, survey, multiple and ambiguous currency bund
   assert.match(bundleConfigurationError({ fields: [{ type: 'repeatable_rows', children: [form.fields[0]] }] }), /nested/);
   assert.match(bundleConfigurationError({ ...form, visibility_rules: [{ actions: [{ action_type: 'membership_structure' }] }] }), /membership/);
   await assert.rejects(validateBundleConfiguration(dbFor([{ ...row, currency: 'EUR' }]), form), /currency/);
-  await assert.rejects(validateBundleConfiguration(dbFor([]), form), /tenant/);
+  await assert.rejects(validateBundleConfiguration(dbFor([]), form), /workspace/);
 });
 test('stock policy is strictly boolean, defaults on, and does not bypass resolution', async () => {
   for (const policy of [undefined, true, false]) {

@@ -34,16 +34,16 @@ export default async function handler(req, res) {
     return errorPage(res, 'Authentication Error', `Failed to authenticate with QuickBooks: ${error}`);
   }
   if (!code) return res.status(400).json({ error: 'No authorization code provided' });
-  if (!appTenantId) return errorPage(res, 'Authentication Error', 'Missing tenant information in state parameter');
+  if (!appTenantId) return errorPage(res, 'Authentication Error', 'Missing workspace information in state parameter');
   if (!realmId) return errorPage(res, 'Authentication Error', 'Missing realmId (QuickBooks company id) from Intuit');
 
   try {
     const creds = await getQuickBooksCredentials(appTenantId);
     if (!creds || !creds.client_id || !creds.client_secret) {
-      return errorPage(res, 'Configuration Error', 'QuickBooks credentials not configured for this tenant');
+      return errorPage(res, 'Configuration Error', 'QuickBooks credentials not configured for this workspace');
     }
     if (!creds.is_enabled) {
-      return errorPage(res, 'Integration Disabled', 'QuickBooks integration is disabled for this tenant');
+      return errorPage(res, 'Integration Disabled', 'QuickBooks integration is disabled for this workspace');
     }
 
     const environment = stateEnv === 'sandbox' || stateEnv === 'production' ? stateEnv : creds.environment;

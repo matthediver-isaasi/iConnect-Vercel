@@ -78,7 +78,7 @@ export function buildStartQuote({ request, config, band, discounts = [], vatOver
     try { cache = JSON.parse(vatSetting?.setting_value || '{}'); } catch { /* fail closed below */ }
     const rates = cache?.rates?.filter(rate => rate.taxType === taxType) || [];
     if (!taxType || rates.length !== 1 || rates[0].effectiveRate == null
-        || !Number.isFinite(Number(rates[0].effectiveRate)) || Number(rates[0].effectiveRate) < 0 || Number(rates[0].effectiveRate) > 100) throw startError('VAT requires a unique authoritative saved tenant tax rate.');
+        || !Number.isFinite(Number(rates[0].effectiveRate)) || Number(rates[0].effectiveRate) < 0 || Number(rates[0].effectiveRate) > 100) throw startError('VAT requires a unique authoritative saved workspace tax rate.');
     vatRatePercent = Number(rates[0].effectiveRate);
   }
   let termEnd, membershipYear, windowStart, windowEnd;

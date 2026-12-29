@@ -31,7 +31,7 @@ export async function handleMemberEmailHistory(req, res, dependencies = {}) {
       return res.status(403).json({ error: 'Administrator access required' });
     }
     if (!req.headers?.['x-tenant-id'] || req.headers['x-tenant-id'] !== context.tenantId) {
-      return res.status(403).json({ error: 'Tenant context does not match' });
+      return res.status(403).json({ error: 'Workspace context does not match' });
     }
 
     const { memberId } = req.query;

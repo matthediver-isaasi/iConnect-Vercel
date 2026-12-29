@@ -41,7 +41,7 @@ export default async function handler(req, res) {
 
   const context = await getTenantContext(req);
   if (context?.tenantMismatch) {
-    return res.status(409).json({ error: 'Session tenant changed — please reload.' });
+    return res.status(409).json({ error: 'Session workspace changed — please reload.' });
   }
   if (!context?.isAuthenticated || !context?.tenantId) {
     return res.status(401).json({ error: 'Authentication required' });

@@ -82,11 +82,11 @@ async function loadMember(memberId, resolvedTenantId, res, req) {
     return null;
   }
   if (auth.via === 'admin' && auth.tenantId !== member.tenant_id) {
-    res.status(403).json({ error: 'Member does not belong to your tenant' });
+    res.status(403).json({ error: 'Member does not belong to your workspace' });
     return null;
   }
   if (resolvedTenantId && member.tenant_id !== resolvedTenantId) {
-    res.status(403).json({ error: 'Member does not belong to this tenant' });
+    res.status(403).json({ error: 'Member does not belong to this workspace' });
     return null;
   }
   if (member.organization_id && !hasFormPersonalPaymentOwner(req, member)) {
@@ -162,10 +162,10 @@ async function handleCancelUnfinishedSetup(req, res, resolvedTenantId) {
   if (!member?.id) return res.status(401).json({ error: 'Member authentication required' });
   const tenantId = member.tenant_id || member.organization?.tenant_id;
   if (context?.tenantMismatch || (tenantId && context?.tenantId && tenantId !== context.tenantId)) {
-    return res.status(409).json({ error: 'Tenant context mismatch' });
+    return res.status(409).json({ error: 'Workspace context mismatch' });
   }
   if (!tenantId || (resolvedTenantId && tenantId !== resolvedTenantId)) {
-    return res.status(403).json({ error: 'Member does not belong to this tenant' });
+    return res.status(403).json({ error: 'Member does not belong to this workspace' });
   }
   try {
     const result = await recoverInitialCheckout({

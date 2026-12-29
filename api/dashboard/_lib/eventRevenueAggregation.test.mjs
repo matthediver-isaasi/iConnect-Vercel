@@ -122,7 +122,7 @@ test('grouping event ids remains distinct and sums attendee allocations before c
 test('missing monetary, currency, event or scheduling evidence fails rather than presenting partial zero', async () => {
   await assert.rejects(run(config, clientFor({ booking: [{ id: 'b1', tenant_id: 'tenant-a', event_id: 'event-a', total_cost: null }] })), /invalid total_cost/);
   await assert.rejects(run(config, clientFor({ complex_event_booking: [{ id: 'c1', tenant_id: 'tenant-a', event_id: 'event-a', ticket_price: 1, currency: null }] })), /valid currency/);
-  await assert.rejects(run(config, clientFor({ event: [] })), /no tenant event/);
+  await assert.rejects(run(config, clientFor({ event: [] })), /no workspace event/);
   await assert.rejects(run({ ...config, timeBucket: { field: 'event_start_date', fieldKind: 'system', granularity: 'month' } },
     clientFor({ event: [{ id: 'event-a', tenant_id: 'tenant-a', status: 'tbc', pricing_config: { currency: 'GBP' } }] })), /unscheduled/);
   await assert.rejects(run(config, clientFor({ complex_event_session: new Error('session query failed') })), /session query failed/);

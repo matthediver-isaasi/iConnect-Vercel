@@ -65,7 +65,7 @@ export function validateFunnelGraph(graph) { return validateGraph(graph, false);
 export function validateFunnelBlock(graph) { return validateGraph(graph, true); }
 
 function validateGraph(graph, block) {
-  if (!graph || graph.version !== 1 || !identifier(graph.tenantId)) fail('Invalid graph version or tenant');
+  if (!graph || graph.version !== 1 || !identifier(graph.tenantId)) fail('Invalid graph version or workspace');
   if (block) {
     if (graph.kind !== 'block') fail('Invalid step block');
     if (['entryMode', 'reservationSeconds', 'invoiceMode'].some(field => graph[field] !== undefined)) {
@@ -106,7 +106,7 @@ function validateGraph(graph, block) {
       if (graph.entryMode === 'ticket_single' && node.type === 'source' && node.selectionMode !== 'single') {
         fail('Ticket-routed funnels require a single-choice source');
       }
-      if (!isEvent(node.event) || node.event.tenantId !== graph.tenantId) fail('Invalid or cross-tenant event');
+      if (!isEvent(node.event) || node.event.tenantId !== graph.tenantId) fail('Invalid or cross-workspace event');
       if (!Array.isArray(node.ticketIds) || !node.ticketIds.length || node.ticketIds.length > 100
         || node.ticketIds.some(id => !identifier(id)) || new Set(node.ticketIds).size !== node.ticketIds.length) {
         fail('Each purchase node requires distinct ticket IDs');

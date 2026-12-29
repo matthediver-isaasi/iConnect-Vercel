@@ -323,7 +323,7 @@ export default function OutlookConnection({ isAdmin = false, tone = 'light', var
                     </a>
                   </Button>
                 ) : (
-                  <p className="text-sm font-medium">Ask a tenant administrator to complete Teams organiser setup.</p>
+                  <p className="text-sm font-medium">Ask a workspace administrator to complete Teams organiser setup.</p>
                 )}
               </div>
             )}

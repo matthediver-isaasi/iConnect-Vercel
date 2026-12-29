@@ -96,7 +96,7 @@ export async function resolveMobileLearningViewer(req, {
   if (!tenantId || tenantId !== session.data.tenantId) {
     throw mobileLearningError(
       403,
-      'Invalid tenant context',
+      'Invalid workspace context',
       MOBILE_LEARNING_ERROR_CODES.ACCESS_FORBIDDEN,
     );
   }

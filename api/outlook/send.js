@@ -77,7 +77,7 @@ export async function handleOutlookSend(req, res, dependencies = {}) {
       || tenantId !== context.tenantId
       || tenantId !== session.tenantId
     ) {
-      return res.status(403).json({ error: 'Tenant context does not match' });
+      return res.status(403).json({ error: 'Workspace context does not match' });
     }
     if (typeof to !== 'string' || typeof subject !== 'string' || typeof body !== 'string') {
       return res.status(400).json({ error: 'to, subject, and body must be strings' });

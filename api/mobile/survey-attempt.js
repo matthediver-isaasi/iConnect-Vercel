@@ -10,7 +10,7 @@ async function handler(req, res, deps = {}) {
   if (req.method !== 'POST') return res.status(405).json({ error: 'Use POST.', code: 'METHOD_NOT_ALLOWED' });
   try {
     const tenant = deps.tenant || await resolveTenantFromRequest(req);
-    if (!tenant) return res.status(404).json({ error: 'Tenant not found.' });
+    if (!tenant) return res.status(404).json({ error: 'Workspace not found.' });
     const db = deps.db || createClient(process.env.SUPABASE_URL, process.env.SUPABASE_SERVICE_KEY);
     const member = await nativeSurveyPrincipal(req, tenant, { ...deps, db });
     const body = req.body || {};

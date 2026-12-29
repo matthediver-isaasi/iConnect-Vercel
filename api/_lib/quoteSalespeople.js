@@ -29,7 +29,7 @@ export async function quoteSalespersonOptions(db, tenantId, offset = '0', opport
   const { data: primary, error: primaryError } = await db.from('organization')
     .select('id').eq('tenant_id', tenantId).eq('is_primary', true).maybeSingle();
   if (primaryError) throw primaryError;
-  if (!primary) throw new SalesHttpError(409, 'Set the tenant’s primary organisation before selecting a salesperson');
+  if (!primary) throw new SalesHttpError(409, 'Set the workspace’s primary organisation before selecting a salesperson');
   const { data: items, error: memberError } = await db.from('member')
     .select('id,first_name,last_name,email').eq('tenant_id', tenantId).in('id', ids)
     .eq('organization_id', primary.id)
@@ -56,6 +56,6 @@ export async function quoteSalespersonSnapshot(db, tenantId, actor, draft, previ
   const { data, error } = await db.from('member').select('id,first_name,last_name,email')
     .eq('tenant_id', tenantId).eq('id', id).maybeSingle();
   if (error) throw error;
-  if (!data) throw new SalesHttpError(400, 'Salesperson was not found in this tenant');
+  if (!data) throw new SalesHttpError(400, 'Salesperson was not found in this workspace');
   return data;
 }

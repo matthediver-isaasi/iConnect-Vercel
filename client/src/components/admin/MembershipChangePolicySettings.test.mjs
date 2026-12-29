@@ -247,7 +247,7 @@ test('adminFetch still signals stale tenant context and blocks saving', async ()
       await select(container, 'membership-surplus', 'refund');
       await click(button(container, 'Save membership policy'));
       assert.equal(globalThis.__policyTenantChanged, true);
-      assert.match(container.querySelector('[role="alert"]').textContent, /tenant context has changed/);
+      assert.match(container.querySelector('[role="alert"]').textContent, /workspace context has changed/);
       assert.equal(button(container, 'Save membership policy').disabled, true);
     });
   } finally {
@@ -269,7 +269,7 @@ test('background cache updates do not erase in-progress edits or silently advanc
 test('no tenant means no request and no editable policy', async () => {
   await mount(() => { throw new Error('No tenant request allowed'); }, async ({ container, calls }) => {
     assert.equal(calls.length, 0);
-    assert.match(container.textContent, /Select a verified tenant/);
+    assert.match(container.textContent, /Select a verified workspace/);
     assert.equal(container.querySelector('#membership-surplus'), null);
   }, null);
 });

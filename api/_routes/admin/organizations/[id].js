@@ -128,7 +128,7 @@ export default async function handler(req, res) {
           .eq('id', updates.organization_group_id)
           .single();
         if (!targetGroup || targetGroup.tenant_id !== orgRow.tenant_id) {
-          return res.status(403).json({ error: 'Organisation group not found in this tenant' });
+          return res.status(403).json({ error: 'Organisation group not found in this workspace' });
         }
       }
     }

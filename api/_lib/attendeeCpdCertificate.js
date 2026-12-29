@@ -251,7 +251,7 @@ export async function resolveAttendeeCertificate(db, { tenantId, bookingId, book
   const template = emailOnly ? {} : saved?.template || await one(db, 'cpd_certificate_template', tenantId, policy.template_id);
   if (!emailOnly && !saved && (!template || template.status !== 'active' || template.source_bucket !== 'private-uploads'
     || !template.source_path?.startsWith(`${tenantId}/`))) {
-    return { ...base, reason: 'The active tenant-private certificate template is unavailable.' };
+    return { ...base, reason: 'The active workspace-private certificate template is unavailable.' };
   }
   const { data: fields, error } = emailOnly ? {data:[],error:null} : saved ? { data: saved.placeholders, error: null } : await db.from('cpd_certificate_placeholder').select('*')
     .eq('tenant_id', tenantId).eq('template_id', template.id)
@@ -358,7 +358,7 @@ export async function resolveAttendeeCertificate(db, { tenantId, bookingId, book
   if (usesSurveyList && validCertificateRecipient(recipient)) {
     const { data: tenant, error: tenantError } = await db.from('tenant').select('id,slug,domain')
       .eq('id', tenantId).maybeSingle();
-    if (tenantError || !tenant) throw tenantError || new Error('Certificate tenant unavailable');
+    if (tenantError || !tenant) throw tenantError || new Error('Certificate workspace unavailable');
     surveyList = await prepareCertificateSurveyLinks({
       db, tenant, eventType: eventType === 'simple' ? 'event' : 'complex_event',
       eventId: booking.event_id, bookingSource, bookingId, recipient, preview: true,

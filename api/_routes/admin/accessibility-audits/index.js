@@ -17,7 +17,7 @@ async function authorize(req, res) {
     return null;
   }
   if (!context.tenantId) {
-    res.status(400).json({ error: 'Tenant context not found' });
+    res.status(400).json({ error: 'Workspace context not found' });
     return null;
   }
   // Platform/admin (tenant_user) sessions bypass per-feature RBAC the same

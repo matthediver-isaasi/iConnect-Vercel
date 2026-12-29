@@ -116,7 +116,7 @@ export default async function handler(req, res) {
   if (tenantCtx.tenantMismatch
     || (tenantCtx.effectiveTenantId && tenantCtx.effectiveTenantId !== tenantCtx.tenantId)) {
     return res.status(409).json({
-      error: 'Your browser session has switched tenant.',
+      error: 'Your browser session has switched workspace.',
       code: 'TENANT_CONTEXT_CHANGED',
     });
   }
@@ -146,7 +146,7 @@ export default async function handler(req, res) {
   }
   const tenantId = tenantCtx.tenantId;
   if (!tenantId || tenantId === 'undefined') {
-    return res.status(400).json({ error: 'Invalid tenant context' });
+    return res.status(400).json({ error: 'Invalid workspace context' });
   }
 
   const { sourceFormId, targetFormId } = req.body || {};
@@ -168,8 +168,8 @@ export default async function handler(req, res) {
 
     const sourceForm = forms?.find(f => f.id === sourceFormId);
     const targetForm = forms?.find(f => f.id === targetFormId);
-    if (!sourceForm) return res.status(404).json({ error: 'Source form not found in this tenant' });
-    if (!targetForm) return res.status(404).json({ error: 'Target form not found in this tenant' });
+    if (!sourceForm) return res.status(404).json({ error: 'Source form not found in this workspace' });
+    if (!targetForm) return res.status(404).json({ error: 'Target form not found in this workspace' });
 
     const sourceFormFields = sourceForm.fields || [];
     const targetFormFields = targetForm.fields || [];

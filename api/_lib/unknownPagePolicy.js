@@ -144,7 +144,7 @@ export async function resolveUnknownPagePolicy(db, tenant, input, trail = []) {
   // at the decision point so disabling it works across server instances.
   const freshTenant = await rows(db.from('tenant').select('id, settings')
     .eq('id', tenant.id).eq('status', 'active'));
-  if (freshTenant.length !== 1) throw new Error('Tenant settings could not be resolved');
+  if (freshTenant.length !== 1) throw new Error('Workspace settings could not be resolved');
   return freshTenant[0].settings?.redirect_unknown_pages_to_homepage === true
     ? { found: true, route_outcome, target_url: '/', status_code: 302 }
     : { found: false, route_outcome };

@@ -22,7 +22,7 @@ async function forwardingOrganization(db, tenantId) {
     .eq('is_primary', true).limit(2);
   if (result.error) throw result.error;
   if (result.data?.length !== 1) {
-    throw problem('Forwarding requires one default organisation to be configured for this tenant.', 409);
+    throw problem('Forwarding requires one default organisation to be configured for this workspace.', 409);
   }
   return result.data[0].id;
 }
@@ -103,7 +103,7 @@ async function handler(req, res, overrides = {}) {
     const organizationId = await forwardingOrganization(db, tenantId);
     const member = await single(db,'member',tenantId,body.member_id,'id,first_name,last_name,email,status,organization_id');
     if (!member || member.organization_id !== organizationId || member.status !== 'active' || !/^[^\s<>@,;]+@[^\s<>@,;]+\.[^\s<>@,;]+$/.test(member.email || '')) {
-      throw problem('Select an active member of the tenant’s default organisation with a valid email address.');
+      throw problem('Select an active member of the workspace’s default organisation with a valid email address.');
     }
     if (prior.data && prior.data.recipient_email !== member.email) {
       throw problem('The recipient email has changed. The original request cannot be retried.',409);
@@ -161,7 +161,7 @@ async function handler(req, res, overrides = {}) {
 async function singleTenant(db,tenantId) {
   const r = await db.from('tenant').select('id,slug,domain').eq('id',tenantId).maybeSingle();
   if (r.error) throw r.error;
-  if (!r.data) throw problem('Tenant unavailable',404);
+  if (!r.data) throw problem('Workspace unavailable',404);
   return r.data;
 }
 

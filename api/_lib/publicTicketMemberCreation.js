@@ -53,7 +53,7 @@ export function assertPublicTicketRole(role, tenantId) {
       || role.is_admin === true || role.is_tenant_admin === true
       || role.requires_effective_from_date === true
       || role.requires_organization === true || role.max_members != null) {
-    fail('ROLE_NOT_PROVISIONABLE', 'Select a role from this tenant without administrator, organisation, capacity or effective-date requirements.');
+    fail('ROLE_NOT_PROVISIONABLE', 'Select a role from this workspace without administrator, organisation, capacity or effective-date requirements.');
   }
   return role.id;
 }
@@ -174,7 +174,7 @@ export function buildPublicTicketMemberSnapshot({ tenantId, purchaser, items, ro
 // The SQL function uses equality against trim/lower normalized emails, including inactive
 // and login-disabled records. No ILIKE wildcard or unrelated-tenant matching.
 export async function lookupPublicTicketMemberEmails(db, tenantId, emails) {
-  if (!tenantId) fail('TENANT_REQUIRED', 'Tenant context is required.');
+  if (!tenantId) fail('TENANT_REQUIRED', 'Workspace context is required.');
   const normalized = [...new Set(emails.map(normalizePublicTicketEmail))];
   if (!normalized.length || normalized.some(email => !email) || normalized.length > 101) {
     fail('INVALID_EMAILS', 'A bounded list of contact emails is required.');
@@ -209,7 +209,7 @@ export async function preflightPublicTicketMembers({
     fail('PUBLIC_ONLY_MEMBER', 'Members must sign in and choose a member ticket.', 409);
   }
   if (existing.size) {
-    fail('ATTENDEE_ALREADY_MEMBER', 'An attendee already has a record in this tenant. Choose a member ticket for that attendee.', 409);
+    fail('ATTENDEE_ALREADY_MEMBER', 'An attendee already has a record in this workspace. Choose a member ticket for that attendee.', 409);
   }
   return snapshot;
 }

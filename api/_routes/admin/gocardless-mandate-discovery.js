@@ -22,7 +22,7 @@ export default async function handler(req, res) {
     return res.status(405).json({ error: 'Method not allowed' });
   } catch (error) {
     const status = /already running/.test(error.message) ? 409
-      : /tenant-specific|connection is required/.test(error.message) ? 400 : 500;
+      : /workspace-specific|connection is required/.test(error.message) ? 400 : 500;
     return res.status(status).json({ error: error.message || 'Mandate discovery failed' });
   }
 }

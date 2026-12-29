@@ -62,7 +62,7 @@ export async function validateFormGroupInitialSelection({ db, tenantId, form }) 
   if (errors.length) return invalid();
   if (!selections.length) return { ok: true };
   if (!db || !tenantId) {
-    throw new Error('Tenant context is required to validate initial organisation group selections.');
+    throw new Error('Workspace context is required to validate initial organisation group selections.');
   }
 
   let groups;
@@ -76,7 +76,7 @@ export async function validateFormGroupInitialSelection({ db, tenantId, form }) 
   const allowed = new Set(groups.map(group => String(group.id).toLowerCase()));
   for (const selection of selections) {
     if (!allowed.has(selection.id)) {
-      errors.push(`${selection.path}.group_id must reference an organisation group in this tenant.`);
+      errors.push(`${selection.path}.group_id must reference an organisation group in this workspace.`);
     }
   }
   return errors.length ? invalid() : { ok: true };

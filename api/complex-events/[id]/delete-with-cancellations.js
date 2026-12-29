@@ -22,7 +22,7 @@ async function handler(req, res) {
   if (!ctx.isAuthenticated) return res.status(401).json({ error: 'Authentication required' });
 
   const tenantId = ctx.tenantId;
-  if (!tenantId) return res.status(400).json({ error: 'Tenant context required' });
+  if (!tenantId) return res.status(400).json({ error: 'Workspace context required' });
 
   const { id } = req.query;
   if (!id) return res.status(400).json({ error: 'Event id required' });

@@ -30,7 +30,7 @@ export async function handleMemberSelfHandle(req, res, dependencies = {}) {
     return res.status(401).json({ error: 'Authentication required' });
   }
   if (context.tenantMismatch) {
-    return res.status(409).json({ error: 'Tenant context mismatch' });
+    return res.status(409).json({ error: 'Workspace context mismatch' });
   }
   if (!context.memberId) {
     return res.status(403).json({ error: 'A member profile is required to manage a handle.' });

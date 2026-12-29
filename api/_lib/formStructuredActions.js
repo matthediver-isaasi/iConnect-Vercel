@@ -204,7 +204,7 @@ const RECORD_REFERENCE_TARGET_ADAPTERS = [
       const { data, error } = await db.from(TABLES[entityName(action)]).select('id')
         .eq('tenant_id', tenantId).eq('id', recordId).maybeSingle();
       if (error) throw error;
-      if (!data) throw new StructuredActionContractError('Record reference is unavailable or cross-tenant');
+      if (!data) throw new StructuredActionContractError('Record reference is unavailable or cross-workspace');
     },
     assertWritable() {},
   },
@@ -215,7 +215,7 @@ const RECORD_REFERENCE_TARGET_ADAPTERS = [
         .eq('tenant_id', tenantId).eq('custom_object_id', actionObjectId(action))
         .eq('id', recordId).is('archived_at', null).maybeSingle();
       if (error) throw error;
-      if (!data) throw new StructuredActionContractError('Record reference is unavailable, archived, or cross-tenant');
+      if (!data) throw new StructuredActionContractError('Record reference is unavailable, archived, or cross-workspace');
     },
     assertWritable({ action, preferenceFields, tenantId }) {
       for (const mapping of actionMappings(action).filter(mapping => mapping.target_type === 'custom')) {
@@ -1379,7 +1379,7 @@ export async function processPrimaryPipelineRelatedRecords({
           && definition[`${relatedSide}_kind`] === relatedDescriptor?.kind
           && String(definition[`${relatedSide}_custom_object_id`] || '')
             === String(relatedDescriptor?.customObjectId || '');
-        if (!compatible) throw new StructuredActionContractError('Related Records relationship is inactive, cross-tenant, or incompatible');
+        if (!compatible) throw new StructuredActionContractError('Related Records relationship is inactive, cross-workspace, or incompatible');
         if (includesNotListed) {
           if (relatedRecordNotListedPolicy(link) === 'skip') {
             outcomes.push({
@@ -2057,14 +2057,14 @@ async function loadCanonicalRecordLabel(db, tenantId, reference) {
     const { data, error } = await db.from('member').select('id, first_name, last_name, email')
       .eq('tenant_id', tenantId).eq('id', reference.recordId).maybeSingle();
     if (error) throw error;
-    if (!data) throw new StructuredActionContractError('Resolved Member label source is unavailable or cross-tenant');
+    if (!data) throw new StructuredActionContractError('Resolved Member label source is unavailable or cross-workspace');
     return [data.first_name, data.last_name].filter(Boolean).join(' ').trim() || data.email || data.id;
   }
   if (['organization', 'organization_group'].includes(reference.kind)) {
     const { data, error } = await db.from(TABLES[reference.kind]).select('id, name')
       .eq('tenant_id', tenantId).eq('id', reference.recordId).maybeSingle();
     if (error) throw error;
-    if (!data) throw new StructuredActionContractError('Resolved record label source is unavailable or cross-tenant');
+    if (!data) throw new StructuredActionContractError('Resolved record label source is unavailable or cross-workspace');
     return String(data.name || '').trim() || data.id;
   }
   if (reference.kind === 'custom_object') {
@@ -2082,7 +2082,7 @@ async function loadCanonicalRecordLabel(db, tenantId, reference) {
       .eq('id', reference.recordId).is('archived_at', null).maybeSingle();
     if (error) throw error;
     if (!definition || !field || String(field.custom_object_id) !== String(definition.id) || !data) {
-      throw new StructuredActionContractError('Resolved Custom Object label source is unavailable or cross-tenant');
+      throw new StructuredActionContractError('Resolved Custom Object label source is unavailable or cross-workspace');
     }
     const label = resolveCustomObjectDisplayValue({
       objectDefinition: definition,
@@ -2271,7 +2271,7 @@ async function reconcileImplicitPrimaryMemberOrganizationGroup({
   if (groupError) throw groupError;
   if (!group) {
     throw new StructuredActionContractError(
-      'The Organisation Group output is unavailable in this tenant',
+      'The Organisation Group output is unavailable in this workspace',
     );
   }
 
@@ -2665,7 +2665,7 @@ async function assertRelationshipEndpointExists(db, tenantId, descriptor, record
   }
   const { data, error } = await query.maybeSingle();
   if (error) throw error;
-  if (!data) throw new StructuredActionContractError('A relationship endpoint is unavailable, archived, or cross-tenant');
+  if (!data) throw new StructuredActionContractError('A relationship endpoint is unavailable, archived, or cross-workspace');
 }
 
 async function executeRelationshipInvocation(
@@ -2835,7 +2835,7 @@ async function executeInvocation(
     const id = payload.core[column];
     if (!id) continue;
     const { data, error } = await db.from(table).select('id').eq('tenant_id', tenantId).eq('id', id).maybeSingle();
-    if (error || !data) throw new StructuredActionContractError(`Mapped ${column} does not belong to this tenant`);
+    if (error || !data) throw new StructuredActionContractError(`Mapped ${column} does not belong to this workspace`);
   }
   const actionWithSelectedRecord = invocation.selectedRecordId
     ? { ...effectiveAction, target_record_id: invocation.selectedRecordId }
@@ -2945,7 +2945,7 @@ async function executeInvocation(
       const { data, error } = await db.from(TABLES[entity]).update(update)
         .eq('tenant_id', tenantId).eq('id', existing.id).select('*').maybeSingle();
       if (error) throw error;
-      if (!data) throw new Error('Tenant-scoped update matched no record');
+      if (!data) throw new Error('Workspace-scoped update matched no record');
       record = data;
     }
   } else {
@@ -3014,8 +3014,8 @@ export async function processPersistedStructuredActions({
     db.from('form').select('*').eq('id', formId).eq('tenant_id', tenantId).maybeSingle(),
     db.from('form_submission').select('*').eq('id', submissionId).eq('form_id', formId).eq('tenant_id', tenantId).maybeSingle(),
   ]);
-  if (formError || !form) throw new StructuredActionContractError('Persisted form was not found in the tenant');
-  if (submissionError || !submission) throw new StructuredActionContractError('Persisted submission was not found in the tenant');
+  if (formError || !form) throw new StructuredActionContractError('Persisted form was not found in the workspace');
+  if (submissionError || !submission) throw new StructuredActionContractError('Persisted submission was not found in the workspace');
   const contract = validateStructuredActionsContract(form.structured_actions, form.fields || []);
   if (!contract || contract.actions.length === 0) return null;
   const requiredPrimaryKinds = assertPrimaryPipelineEndpointsConfigured(contract, form);
@@ -3028,7 +3028,7 @@ export async function processPersistedStructuredActions({
     if (error) throw error;
     const active = new Set((objects || []).map(row => String(row.id)));
     const missing = objectIds.filter(id => !active.has(String(id)));
-    if (missing.length) throw new StructuredActionContractError('A structured action references an inactive or cross-tenant custom object', missing);
+    if (missing.length) throw new StructuredActionContractError('A structured action references an inactive or cross-workspace custom object', missing);
   }
   const relationshipIds = [...new Set(contract.actions.map(action => action.relationship_definition_id).filter(Boolean))];
   const relationshipDefinitionsById = new Map();
@@ -3051,7 +3051,7 @@ export async function processPersistedStructuredActions({
           && String(definition.target_custom_object_id || '') === String(target.customObjectId || '');
         if (!exact) {
           throw new StructuredActionContractError(
-            `Relationship ${action.relationship_definition_id} is inactive, cross-tenant, or incompatible with action ${action.id}`,
+            `Relationship ${action.relationship_definition_id} is inactive, cross-workspace, or incompatible with action ${action.id}`,
           );
         }
         continue;
@@ -3064,7 +3064,7 @@ export async function processPersistedStructuredActions({
       ].some(([endpointKind, endpointObjectId]) =>
         endpointKind === kind && (kind !== 'custom_object' || String(endpointObjectId) === String(objectId)));
       if (!compatible) {
-        throw new StructuredActionContractError(`Relationship ${action.relationship_definition_id} is inactive, cross-tenant, or incompatible with action ${action.id}`);
+        throw new StructuredActionContractError(`Relationship ${action.relationship_definition_id} is inactive, cross-workspace, or incompatible with action ${action.id}`);
       }
     }
   }

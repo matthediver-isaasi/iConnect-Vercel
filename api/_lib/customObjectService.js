@@ -578,8 +578,8 @@ export function createCustomObjectService({
 }) {
   const sharedReport = reportAuthority?.authority === SHARED_REPORT_AUTHORITY;
   if (!sharedReport && !context?.isAuthenticated) throw new CustomObjectHttpError(401, 'Authentication required');
-  if (context.tenantMismatch) throw new CustomObjectHttpError(409, 'Tenant context mismatch');
-  if (!context.tenantId) throw new CustomObjectHttpError(400, 'Tenant context not found');
+  if (context.tenantMismatch) throw new CustomObjectHttpError(409, 'Workspace context mismatch');
+  if (!context.tenantId) throw new CustomObjectHttpError(400, 'Workspace context not found');
   if (!db) throw new CustomObjectHttpError(503, 'Database unavailable');
 
   const tenantId = context.tenantId;
@@ -905,7 +905,7 @@ export function createCustomObjectService({
   async function chainedEndpointRows(endpoint_, ids) {
     const uniqueIds = [...new Set(ids.filter(Boolean))];
     if (endpoint_.kind !== 'custom_object' && !isAdmin) {
-      throw new CustomObjectHttpError(403, 'Tenant administrator access is required for relationships with core entities');
+      throw new CustomObjectHttpError(403, 'Workspace administrator access is required for relationships with core entities');
     }
     const table = {
       custom_object: 'custom_object_record',
@@ -1221,7 +1221,7 @@ export function createCustomObjectService({
       !isAdmin
       && [definition.source_kind, definition.target_kind].some((kind) => kind !== 'custom_object')
     ) {
-      throw new CustomObjectHttpError(403, 'Tenant administrator access is required for relationships with core entities');
+      throw new CustomObjectHttpError(403, 'Workspace administrator access is required for relationships with core entities');
     }
     for (const relatedObjectId of relationshipObjectIds(definition)) {
       if (allowArchivedObjects) await object(relatedObjectId);
@@ -2861,7 +2861,7 @@ export function createCustomObjectService({
     if (!isAdmin) {
       throw new CustomObjectHttpError(
         403,
-        'Tenant administrator access is required for relationship panel preferences',
+        'Workspace administrator access is required for relationship panel preferences',
       );
     }
     if (!currentActorReference) {
@@ -3137,7 +3137,7 @@ export function createCustomObjectService({
       throw new CustomObjectHttpError(400, 'kind, recordId, and definitionId are required');
     }
     if (!isAdmin) {
-      throw new CustomObjectHttpError(403, 'Tenant administrator access is required for relationships with core entities');
+      throw new CustomObjectHttpError(403, 'Workspace administrator access is required for relationships with core entities');
     }
     await endpoint(kind, recordId);
     const definition = await one('custom_object_relationship_definition', definitionId);
@@ -3633,7 +3633,7 @@ export function createCustomObjectService({
     requireCoreKind(kind);
     if (!recordId) throw new CustomObjectHttpError(400, 'kind and recordId are required');
     if (!isAdmin) {
-      throw new CustomObjectHttpError(403, 'Tenant administrator access is required for relationships with core entities');
+      throw new CustomObjectHttpError(403, 'Workspace administrator access is required for relationships with core entities');
     }
     await endpoint(kind, recordId);
     const { data, error } = await db.from('custom_object_relationship_definition').select('*')
@@ -4465,7 +4465,7 @@ export function createCustomObjectService({
     await activeObject(objectId);
     await requireCapability(objectId, 'view_records');
     if (!isAdmin) {
-      throw new CustomObjectHttpError(403, 'Tenant administrator access is required for reports containing core entities');
+      throw new CustomObjectHttpError(403, 'Workspace administrator access is required for reports containing core entities');
     }
     const output = [];
     for (let from = 0; ; from += 1000) {
@@ -4490,7 +4490,7 @@ export function createCustomObjectService({
         .some((key) => Object.hasOwn(column, key))) {
       throw new CustomObjectHttpError(400, 'Organization report columns require an unambiguous preference_field_id on an organization endpoint');
     }
-    if (!isAdmin && !sharedReport) throw new CustomObjectHttpError(403, 'Tenant administrator access is required for reports containing core entities');
+    if (!isAdmin && !sharedReport) throw new CustomObjectHttpError(403, 'Workspace administrator access is required for reports containing core entities');
     const { data: preferenceField, error } = await db.from('preference_field').select('*')
       .eq('tenant_id', tenantId).eq('entity_scope', 'organization')
       .eq('is_active', true).eq('id', column.preference_field_id).maybeSingle();
@@ -4605,7 +4605,7 @@ export function createCustomObjectService({
       } else if (!isAdmin && !sharedReport) {
         throw new CustomObjectHttpError(
           403,
-          'Tenant administrator access is required for reports containing core entities',
+          'Workspace administrator access is required for reports containing core entities',
         );
       }
     };
@@ -4924,7 +4924,7 @@ export function createCustomObjectService({
           await activeObject(next.customObjectId);
           await requireCapability(next.customObjectId, 'view_records');
         }
-        else if (!isAdmin && !sharedReport) throw new CustomObjectHttpError(403, 'Tenant administrator access is required for reports containing core entities');
+        else if (!isAdmin && !sharedReport) throw new CustomObjectHttpError(403, 'Workspace administrator access is required for reports containing core entities');
         definitionSeen.add(id); endpointSeen.add(endpointKey(next));
         resolved.push({ definition, fromSide, toSide, endpoint: next });
         current = next;

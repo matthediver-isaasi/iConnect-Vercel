@@ -48,7 +48,7 @@ export default async function handler(req, res) {
 
   const { data: tenant } = await supabase
     .from('tenant').select('id, name, plan_code, storage_used_bytes, settings').eq('id', tenantId).single();
-  if (!tenant) return res.status(404).json({ error: 'Tenant not found' });
+  if (!tenant) return res.status(404).json({ error: 'Workspace not found' });
 
   const loaded = await loadTenantPackage(supabase, tenantId);
   const plan = {

@@ -37,13 +37,13 @@ export async function saveFormOrganizationInvoicingAddress({
   const error = invoicingAddressError(address);
   if (error) throw Object.assign(new Error(error), { status: 400 });
   if (!tenantId || !organizationId || typeof authorize !== 'function') {
-    throw new Error('Organisation invoicing address write requires tenant, owner and mutation authorization');
+    throw new Error('Organisation invoicing address write requires workspace, owner and mutation authorization');
   }
   await authorize();
   const { data: owner, error: ownerError } = await db.from('organization')
     .select('id').eq('tenant_id', tenantId).eq('id', organizationId).maybeSingle();
   if (ownerError) throw ownerError;
-  if (!owner) throw new Error('Organisation invoicing address owner is unavailable in this tenant');
+  if (!owner) throw new Error('Organisation invoicing address owner is unavailable in this workspace');
   const { data, error: saveError } = await db.rpc('patch_private_invoicing_address', {
     p_tenant_id: tenantId, p_owner_type: 'organization', p_owner_id: organizationId, p_address: address,
   });

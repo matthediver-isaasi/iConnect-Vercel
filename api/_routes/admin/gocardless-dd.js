@@ -149,7 +149,7 @@ export async function handleDryRun(req, res, tenantId, {
     db: scopedReads, plan, agreement, ownerLabel, now: new Date(),
     getGc: tenant => getProvider(tenant, { db: scopedReads }),
     getStripeCredentials: (tenant, feature) => {
-      if (tenant !== tenantId) throw new Error('Dry run credential tenant mismatch');
+      if (tenant !== tenantId) throw new Error('Dry run credential workspace mismatch');
       return readStripeCredentials(scopedReads, tenant, feature, {
         encryptionKey: process.env.INTEGRATION_ENCRYPTION_KEY || process.env.SESSION_SECRET,
       });

@@ -16,7 +16,7 @@ export async function validateFormOwners({ db, tenantId, payload }) {
   const ids = [...new Set(payload.owners)];
   if (!ids.length) return null;
   const organizationId = await resolveFormOwnerOrganization(db, tenantId);
-  if (!organizationId) return 'Set a unique default organisation for this tenant before assigning form owners.';
+  if (!organizationId) return 'Set a unique default organisation for this workspace before assigning form owners.';
   // Bound each lookup without relying on the database's default row limit.
   for (let offset = 0; offset < ids.length; offset += 100) {
     const batch = ids.slice(offset, offset + 100);
@@ -26,7 +26,7 @@ export async function validateFormOwners({ db, tenantId, payload }) {
     if (error) throw error;
     const found = new Set((data || []).map(member => member.id.toLowerCase()));
     if (batch.some(id => !found.has(id.toLowerCase()))) {
-      return "Form owners must belong to this tenant's default organisation. Remove any other owners before saving.";
+      return "Form owners must belong to this workspace's default organisation. Remove any other owners before saving.";
     }
   }
   return null;

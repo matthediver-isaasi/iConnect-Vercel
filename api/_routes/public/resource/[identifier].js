@@ -40,7 +40,7 @@ export function createPublicResourceHandler({
 
     if (!tenant) {
       console.error('[Public Resource API] Tenant not found');
-      return res.status(404).json({ error: 'Tenant not found' });
+      return res.status(404).json({ error: 'Workspace not found' });
     }
 
     const isUUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(identifier);

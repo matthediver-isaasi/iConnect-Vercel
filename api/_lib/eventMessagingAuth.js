@@ -17,7 +17,7 @@ export async function messagingIdentity(req, deps) {
   const context = await (deps.readContext || getTenantContext)(req);
   if (!context?.isAuthenticated || context.tenantMismatch || !context.tenantId ||
       context.tenantId !== session.data.tenantId || !MESSAGE_UUID.test(context.tenantId)) {
-    throw messagingError(403, 'Invalid tenant context', 'EVENT_MESSAGING_FORBIDDEN');
+    throw messagingError(403, 'Invalid workspace context', 'EVENT_MESSAGING_FORBIDDEN');
   }
   const readMember = deps.readMember || getSessionMember;
   const readUser = deps.readUser || getSessionTenantUser;

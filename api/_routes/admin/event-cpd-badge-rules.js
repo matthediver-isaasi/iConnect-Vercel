@@ -92,7 +92,7 @@ export default async function handler(req, res) {
       if (!TRIGGERS.has(rule.trigger)) throw new Error("Each rule requires a valid trigger");
       const noAward = rule.no_award === true;
       if (rule.scope === "event" && noAward) throw new Error("The event-wide rule cannot be a no-award rule");
-      if (!noAward && !activeBadgeIds.has(rule.badge_id)) throw new Error("Each award rule must reference an active tenant badge");
+      if (!noAward && !activeBadgeIds.has(rule.badge_id)) throw new Error("Each award rule must reference an active workspace badge");
       const reference = rule.scope === "ticket" ? String(rule.ticket_class_id || rule.ticket_reference || "") : null;
       if (rule.scope === "ticket") {
         if (!reference || !validTicketIds.has(reference)) throw new Error("A ticket override references a ticket that does not belong to this event");

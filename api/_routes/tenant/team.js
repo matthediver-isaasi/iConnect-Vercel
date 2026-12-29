@@ -125,7 +125,7 @@ export default async function handler(req, res) {
   const tenantId = tenantUser._sessionTenantId || tenantUser.tenant_id;
 
   if (!tenantId) {
-    return res.status(400).json({ error: 'No tenant context' });
+    return res.status(400).json({ error: 'No workspace context' });
   }
   if (req.method !== 'GET' && !['owner', 'admin'].includes(tenantUser.role)) {
     return res.status(403).json({ error: 'Team management requires admin access' });

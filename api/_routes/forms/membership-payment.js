@@ -51,7 +51,7 @@ export default async function handler(req, res) {
     // boundary as the membership plan API before quoting OR creating payment.
     const memberId = req.method === 'GET' ? req.query?.memberId : req.body?.memberId;
     if (!resolvedTenantId) {
-      return res.status(403).json({ error: 'Tenant could not be verified' });
+      return res.status(403).json({ error: 'Workspace could not be verified' });
     }
     if (!memberId) return res.status(400).json({ error: 'memberId is required' });
     const access = await authorizeMemberAccess(req, memberId);
@@ -308,7 +308,7 @@ async function handleGet(req, res, resolvedTenantId) {
   }
 
   if (resolvedTenantId && member.tenant_id !== resolvedTenantId) {
-    return res.status(403).json({ error: 'Member does not belong to this tenant' });
+    return res.status(403).json({ error: 'Member does not belong to this workspace' });
   }
 
   const tenantId = member.tenant_id;
@@ -524,7 +524,7 @@ async function handlePost(req, res, resolvedTenantId) {
   }
 
   if (resolvedTenantId && member.tenant_id !== resolvedTenantId) {
-    return res.status(403).json({ error: 'Member does not belong to this tenant' });
+    return res.status(403).json({ error: 'Member does not belong to this workspace' });
   }
 
   const tenantId = member.tenant_id;

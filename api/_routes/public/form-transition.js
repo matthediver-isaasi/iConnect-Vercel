@@ -122,7 +122,7 @@ export default async function handler(req, res) {
   const supabase = createClient(supabaseUrl, supabaseServiceKey);
   try {
     const tenant = await resolveTenantFromRequest(req);
-    if (!tenant) return res.status(404).json({ error: 'Tenant not found' });
+    if (!tenant) return res.status(404).json({ error: 'Workspace not found' });
     const authContext = await getTenantContext(req);
     const isTenantAuthenticated = authContext?.isAuthenticated === true
       && String(authContext.tenantId || '') === String(tenant.id);

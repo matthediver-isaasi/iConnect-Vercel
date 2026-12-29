@@ -43,8 +43,8 @@ async function restrictRole({ db, plan, agreement, tierConfig, effects, now }) {
   const fallbackRole = roleResult.data;
   if (!fallbackRole || fallbackRole.is_tenant_admin) return attention(
     fallbackRole?.is_tenant_admin
-      ? 'Tenant administrator roles cannot be used as a recurring-payment fallback role.'
-      : 'The recurring-payment fallback role is missing or belongs to another tenant.',
+      ? 'Workspace administrator roles cannot be used as a recurring-payment fallback role.'
+      : 'The recurring-payment fallback role is missing or belongs to another workspace.',
     fallbackRole?.is_tenant_admin ? 'tenant-admin-fallback-role' : 'invalid-fallback-role');
   const memberId = agreement?.member_id || plan.member_id;
   const organizationId = agreement?.organization_id || plan.organization_id;

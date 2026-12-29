@@ -42,7 +42,7 @@ export default async function handler(req, res) {
 
     if (!tenant) {
       console.error('[Public Gallery API] Tenant not found');
-      return res.status(404).json({ error: 'Tenant not found' });
+      return res.status(404).json({ error: 'Workspace not found' });
     }
 
     const { data: gallery, error } = await supabase

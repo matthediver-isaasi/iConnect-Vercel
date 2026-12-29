@@ -14,7 +14,7 @@ export async function readHomepageSlug(db, tenantId) {
   if (settings.length > 1) throw new Error('Ambiguous homepage setting');
   if (settings.length) return settings[0].setting_value || '';
   const tenants = await rows(db.from('tenant').select('settings').eq('id', tenantId));
-  if (tenants.length !== 1) throw new Error('Homepage tenant unavailable');
+  if (tenants.length !== 1) throw new Error('Homepage workspace unavailable');
   return tenants[0].settings?.home_page_slug || '';
 }
 

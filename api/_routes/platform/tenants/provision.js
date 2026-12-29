@@ -81,11 +81,11 @@ export default async function handler(req, res) {
                 </a>
               </p>
               <p style="color: #666; font-size: 14px;">
-                After logging in, use the tenant switcher to access your new workspace.
+                After logging in, use the workspace switcher to access your new workspace.
               </p>
             </div>
           `,
-          text: `You have access to a new workspace!\n\nYou've been added as an owner of ${tenantName}. Login at: ${loginUrl} and use the tenant switcher to access your new workspace.`
+          text: `You have access to a new workspace!\n\nYou've been added as an owner of ${tenantName}. Login at: ${loginUrl} and use the workspace switcher to access your new workspace.`
         });
         console.log(`[Platform Provision] New tenant notification email sent to ${adminEmail}`);
       } catch (emailErr) {
@@ -104,7 +104,7 @@ export default async function handler(req, res) {
           email: adminEmail,
           existingAccount: true
         },
-        message: `Tenant created successfully. A notification email has been sent to ${adminEmail}.`
+        message: `Workspace created successfully. A notification email has been sent to ${adminEmail}.`
       });
     }
 
@@ -157,7 +157,7 @@ export default async function handler(req, res) {
         email: adminEmail,
         setupUrl: setupUrl
       },
-      message: `Tenant created successfully. A setup email has been sent to ${adminEmail}.`
+      message: `Workspace created successfully. A setup email has been sent to ${adminEmail}.`
     });
 
   } catch (error) {

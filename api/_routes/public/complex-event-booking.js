@@ -138,7 +138,7 @@ async function processBooking(req, res) {
 
   try {
     const tenant = await resolveTenantFromRequest(req);
-    if (!tenant) return res.status(404).json({ error: 'Tenant not found' });
+    if (!tenant) return res.status(404).json({ error: 'Workspace not found' });
 
     const {
       event_id: requestedEventId,
@@ -1364,7 +1364,7 @@ async function processBooking(req, res) {
             });
             await rollbackFinancialDeductions();
             await rollbackBookingsAndSeats();
-            return res.status(500).json({ error: 'Could not resolve tenant context for training fund transaction' });
+            return res.status(500).json({ error: 'Could not resolve workspace context for training fund transaction' });
           }
           const { error: tfTxError } = await supabase
             .from('training_fund_transaction')

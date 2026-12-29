@@ -228,7 +228,7 @@ export async function preflightApplicantTargets({
     const { data, error } = await query.limit(1);
     if (error) throw error;
     if (check.column === 'id' && !data?.length) {
-      throw new FormApplicantContinuationError(`The selected ${check.entity} is unavailable in this tenant.`);
+      throw new FormApplicantContinuationError(`The selected ${check.entity} is unavailable in this workspace.`);
     }
     for (const row of data || []) {
       const allowed = check.entity === 'organization'

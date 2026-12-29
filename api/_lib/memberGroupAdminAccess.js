@@ -17,7 +17,7 @@ import { getTenantContext, hasAdminAccess } from './tenantContext.js';
 export async function getCallerGroupManageAccess(req) {
   const tenantContext = await getTenantContext(req);
   if (!tenantContext.tenantId) {
-    return { error: 'Unauthorized - tenant required', status: 401, tenantContext };
+    return { error: 'Unauthorized - workspace required', status: 401, tenantContext };
   }
   if (!supabase) {
     return { error: 'Database not configured', status: 500, tenantContext };

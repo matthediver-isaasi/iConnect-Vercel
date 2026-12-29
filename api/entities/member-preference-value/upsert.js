@@ -25,7 +25,7 @@ export default async function handler(req, res) {
     const effectiveTenantId = tenantCtx.tenantId || tenantCtx.effectiveTenantId;
 
     if (!effectiveTenantId) {
-      return res.status(403).json({ error: 'Unable to verify tenant context' });
+      return res.status(403).json({ error: 'Unable to verify workspace context' });
     }
 
     const { data: member } = await supabase
@@ -35,7 +35,7 @@ export default async function handler(req, res) {
       .single();
 
     if (!member || member.tenant_id !== effectiveTenantId) {
-      return res.status(403).json({ error: 'Member does not belong to your tenant' });
+      return res.status(403).json({ error: 'Member does not belong to your workspace' });
     }
 
     if (member_id !== tenantCtx.memberId) {

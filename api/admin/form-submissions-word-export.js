@@ -217,7 +217,7 @@ async function handler(req, res) {
   if (!sessionMember) return res.status(401).json({ error: 'Not authenticated' });
 
   const tenantId = sessionMember.tenant_id;
-  if (!tenantId) return res.status(403).json({ error: 'Tenant context required' });
+  if (!tenantId) return res.status(403).json({ error: 'Workspace context required' });
 
   const roleId = sessionMember.role_id;
   if (roleId) {

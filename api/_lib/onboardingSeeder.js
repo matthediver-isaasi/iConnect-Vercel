@@ -228,7 +228,7 @@ async function findDefaultRoleId(tenantId) {
 }
 
 export async function runOnboardingSeeder(tenantId, payload = {}) {
-  if (!tenantId || !supabase) return { success: false, error: 'tenant or db missing' };
+  if (!tenantId || !supabase) return { success: false, error: 'workspace or db missing' };
 
   const branding = await applyBranding(tenantId, payload.branding);
   const tiers = await applyTiers(tenantId, payload.tiers);

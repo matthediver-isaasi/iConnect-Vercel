@@ -37,7 +37,7 @@ export default async function handler(req, res) {
     tenantId = req.body?.tenantId;
     zohoModule = req.body?.zohoModule || null;
     if (!tenantId || typeof tenantId !== 'string') {
-      return res.status(400).json({ error: 'tenantId required when calling with CRON_SECRET' });
+      return res.status(400).json({ error: 'Workspace ID required when calling with CRON_SECRET' });
     }
   } else {
     // Admin-session call — derive tenant from the session, accept an
@@ -51,7 +51,7 @@ export default async function handler(req, res) {
     if (!ctx?.isAuthenticated) return res.status(401).json({ error: 'Authentication required' });
     if (!(await hasAdminAccess(ctx))) return res.status(403).json({ error: 'Admin access required' });
     tenantId = ctx.tenantId;
-    if (!tenantId) return res.status(400).json({ error: 'Tenant context missing' });
+    if (!tenantId) return res.status(400).json({ error: 'Workspace context missing' });
     zohoModule = req.body?.zohoModule || null;
   }
 

@@ -434,16 +434,16 @@ async function validateTenantAccessReferences(db, tenantId, normalized) {
   if (coursesRes.error) throw coursesRes.error;
 
   if ((rolesRes.data || []).length !== roleIds.length) {
-    return { ok: false, status: 400, error: 'One or more selected membership classifications do not belong to this tenant' };
+    return { ok: false, status: 400, error: 'One or more selected membership classifications do not belong to this workspace' };
   }
   if ((groupsRes.data || []).length !== groupIds.length) {
-    return { ok: false, status: 400, error: 'One or more selected member groups do not belong to this tenant' };
+    return { ok: false, status: 400, error: 'One or more selected member groups do not belong to this workspace' };
   }
   if ((orgsRes.data || []).length !== orgIds.length) {
-    return { ok: false, status: 400, error: 'One or more selected organisations do not belong to this tenant' };
+    return { ok: false, status: 400, error: 'One or more selected organisations do not belong to this workspace' };
   }
   if ((coursesRes.data || []).length !== prereqIds.length) {
-    return { ok: false, status: 400, error: 'One or more selected prerequisite courses do not exist in this tenant' };
+    return { ok: false, status: 400, error: 'One or more selected prerequisite courses do not exist in this workspace' };
   }
 
   return { ok: true };
@@ -1822,7 +1822,7 @@ export async function adminEnrolLearners(
   const memberById = new Map((members || []).map((m) => [m.id, m]));
   const validTargetIds = targetIds.filter((id) => memberById.has(id));
   if (validTargetIds.length === 0) {
-    return { ok: false, status: 404, error: 'No matching learners found in this tenant.' };
+    return { ok: false, status: 404, error: 'No matching learners found in this workspace.' };
   }
 
   // Check existing enrolments so we don't overwrite completed enrolments

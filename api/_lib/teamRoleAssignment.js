@@ -32,7 +32,7 @@ export function validateRoleAssignmentPolicy({
       : { ok: false, status: 403, error: 'Your role is not permitted to remove a team member role' };
   }
   if (destinationRole.tenant_id !== targetMember.tenant_id) {
-    return { ok: false, status: 403, error: 'The selected role is not available in this tenant' };
+    return { ok: false, status: 403, error: 'The selected role is not available in this workspace' };
   }
   if (!privileged) {
     if (!tenantCtx?.roleId || !callerRole) {
@@ -42,7 +42,7 @@ export function validateRoleAssignmentPolicy({
       return { ok: false, status: 403, error: 'You can only change roles for members of your organisation' };
     }
     if (destinationRole.is_tenant_admin === true) {
-      return { ok: false, status: 403, error: 'Tenant administrator roles cannot be assigned from the Team page' };
+      return { ok: false, status: 403, error: 'Workspace administrator roles cannot be assigned from the Team page' };
     }
     if (!stringIds(callerRole.assignable_role_ids).includes(destinationRole.id)) {
       return { ok: false, status: 403, error: 'Your role is not permitted to assign the selected role' };
@@ -75,7 +75,7 @@ export async function validateAssignableRoleIds({ supabase, tenantId, roleIds })
     return {
       ok: false,
       status: 400,
-      error: 'Assignable roles must be non-administrator roles from the same tenant',
+      error: 'Assignable roles must be non-administrator roles from the same workspace',
     };
   }
   return { ok: true, roleIds: ids };

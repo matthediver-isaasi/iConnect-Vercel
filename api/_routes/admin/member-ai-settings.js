@@ -28,10 +28,10 @@ async function handleMemberAiSettings(req, res, { db, tenantContext, sessionTena
   const tenantUser = await sessionTenantUser(req);
   const userTenantId = tenantUser?._sessionTenantId || tenantUser?.tenant_id;
   if (!ctx?.isAuthenticated || !ctx.tenantId || !tenantUser || userTenantId !== ctx.tenantId) {
-    return res.status(403).json({ error: 'Tenant administrator access required.' });
+    return res.status(403).json({ error: 'Workspace administrator access required.' });
   }
   if (!['owner', 'admin', 'super_admin'].includes(tenantUser.role)) {
-    return res.status(403).json({ error: 'Tenant administrator access required.' });
+    return res.status(403).json({ error: 'Workspace administrator access required.' });
   }
   try {
     if (req.method === 'GET') {

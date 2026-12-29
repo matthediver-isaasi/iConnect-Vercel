@@ -198,7 +198,7 @@ function flag(value) {
 }
 
 export function resolvePublicationRows(records, { settings, members, externalWriters, briefs, canAssign = false } = {}) {
-  check(settings && Array.isArray(settings.categories) && Array.isArray(settings.stages), 'Complete tenant settings are required');
+  check(settings && Array.isArray(settings.categories) && Array.isArray(settings.stages), 'Complete workspace settings are required');
   check([members, externalWriters, briefs].every(Array.isArray), 'Complete members, externalWriters and briefs lookup arrays are required');
   check(Array.isArray(records) && records.length <= 100, 'Maximum 100 publication rows');
   const counts = new Map();

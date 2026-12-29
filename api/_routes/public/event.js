@@ -43,7 +43,7 @@ export default async function handler(req, res) {
     const tenant = await resolveTenantFromRequest(req);
 
     if (!tenant) {
-      return res.status(404).json({ error: 'Tenant not found' });
+      return res.status(404).json({ error: 'Workspace not found' });
     }
 
     let query = supabase

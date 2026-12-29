@@ -92,7 +92,7 @@ export async function handlePublicForm(req, res, dependencies = {}) {
 
     if (!tenant) {
       console.error('[Public Form API] Tenant not found');
-      return res.status(404).json({ error: 'Tenant not found' });
+      return res.status(404).json({ error: 'Workspace not found' });
     }
 
     const { data: form, error } = await supabase

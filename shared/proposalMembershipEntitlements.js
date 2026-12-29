@@ -41,7 +41,7 @@ export function freezeMembershipBenefit(schedule, tenantId) {
     || !UUID.test(schedule.id || '')
     || (schedule.structure_scope_type || 'organization') !== 'organization'
     || schedule.is_active === false || typeof schedule.name !== 'string' || !schedule.name.trim()) {
-    fail('Choose an active organisational membership schedule belonging to this tenant.');
+    fail('Choose an active organisational membership schedule belonging to this workspace.');
   }
   return { ...PROPOSAL_MEMBERSHIP_BENEFIT, scheduleId: schedule.id, scheduleName: schedule.name };
 }
@@ -116,7 +116,7 @@ export function previewProposalMembershipBenefit({
   minor(addonNetMinor, 'Add-on fee');
   minor(addonVatMinor, 'Add-on VAT');
   if (!UUID.test(tenantId || '') || !UUID.test(organisationId || '') || !UUID.test(scheduleId || '')) {
-    fail('A tenant, customer organisation and resolved schedule are required.');
+    fail('A workspace, customer organisation and resolved schedule are required.');
   }
   const eligible = Boolean(entitlement && !existingHistoryId
     && entitlement.tenant_id === tenantId && entitlement.organization_id === organisationId

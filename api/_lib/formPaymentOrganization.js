@@ -8,6 +8,6 @@ export async function resolveFormPaymentOrganization(db, tenantId, value) {
   if (typeof id !== 'string') throw new Error('Invalid organisation reference');
   const { data, error } = await db.from('organization').select('id')
     .eq('id', id).eq('tenant_id', tenantId).maybeSingle();
-  if (error || !data) throw new Error('Organisation not found or does not belong to this tenant');
+  if (error || !data) throw new Error('Organisation not found or does not belong to this workspace');
   return data.id;
 }

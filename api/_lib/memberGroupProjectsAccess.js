@@ -14,7 +14,7 @@ import { getTenantContext } from './tenantContext.js';
 export async function getCallerProjectsAccess(req) {
   const tenantContext = await getTenantContext(req);
   if (!tenantContext.tenantId) {
-    return { error: 'Unauthorized - tenant required', status: 401, tenantContext, memberId: null, identityId: null, groups: [] };
+    return { error: 'Unauthorized - workspace required', status: 401, tenantContext, memberId: null, identityId: null, groups: [] };
   }
   const memberId = tenantContext.memberId;
   if (!memberId) {

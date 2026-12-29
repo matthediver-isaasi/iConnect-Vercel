@@ -146,6 +146,6 @@ export default async function handler(req, res) {
     });
   } catch (error) {
     console.error('[Tenant List] Error:', error);
-    res.status(500).json({ success: false, error: 'Failed to list tenants' });
+    res.status(500).json({ success: false, error: 'Failed to list workspaces' });
   }
 }

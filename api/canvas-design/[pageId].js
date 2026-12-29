@@ -37,7 +37,7 @@ async function handler(req, res) {
     context = await getTenantContext(req);
   } catch (err) {
     console.error('[CanvasDesign] Failed to resolve tenant context:', err);
-    return res.status(500).json({ error: 'Failed to resolve tenant context' });
+    return res.status(500).json({ error: 'Failed to resolve workspace context' });
   }
 
   // Hard-fail: this endpoint is TENANT-scoped and never serves anonymous
@@ -45,7 +45,7 @@ async function handler(req, res) {
   // authoring data — public consumption happens through the public page
   // endpoint and the prerender, not through this CRUD surface.
   if (!context?.tenantId) {
-    return res.status(403).json({ error: 'Tenant context required' });
+    return res.status(403).json({ error: 'Workspace context required' });
   }
   if (!context.isAuthenticated) {
     return res.status(401).json({ error: 'Authentication required' });

@@ -369,7 +369,7 @@ async function handleGet(req, res) {
   }
 
   if (!tenantId) {
-    return res.status(400).json({ error: 'Could not determine tenant' });
+    return res.status(400).json({ error: 'Could not determine workspace' });
   }
 
   const { status: statusFilter } = req.query;

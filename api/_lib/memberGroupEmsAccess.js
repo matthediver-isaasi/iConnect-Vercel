@@ -19,7 +19,7 @@ import { getTenantContext } from './tenantContext.js';
 export async function getCallerEmsAccess(req) {
   const tenantContext = await getTenantContext(req);
   if (!tenantContext.tenantId) {
-    return { error: 'Unauthorized - tenant required', status: 401, tenantContext, memberId: null, groups: [] };
+    return { error: 'Unauthorized - workspace required', status: 401, tenantContext, memberId: null, groups: [] };
   }
   const memberId = tenantContext.memberId;
   if (!memberId) {
@@ -129,7 +129,7 @@ import { getTenantEmailConfig as _getTenantEmailConfig } from './tenantEmailServ
 export async function resolveMemberCampaignSender(tenantId, group, requestedFromName) {
   const tenantCfg = await _getTenantEmailConfig(tenantId);
   if (!tenantCfg || !tenantCfg.fromEmail) {
-    return { error: 'Your tenant has not configured a verified email domain. Ask an admin to set one up before sending group emails.' };
+    return { error: 'Your workspace has not configured a verified email domain. Ask an admin to set one up before sending group emails.' };
   }
   const fromName = (typeof requestedFromName === 'string' && requestedFromName.trim())
     ? requestedFromName.trim()
@@ -191,7 +191,7 @@ export async function validateStoredMemberCampaign(campaign, tenantId, group) {
   if (sender.error) return { error: sender.error, status: 400 };
   if (typeof campaign.from_email !== 'string' ||
       campaign.from_email.trim().toLowerCase() !== sender.fromEmail.trim().toLowerCase()) {
-    return { error: 'Campaign sender no longer matches the tenant sender. Edit the draft before sending.', status: 400 };
+    return { error: 'Campaign sender no longer matches the workspace sender. Edit the draft before sending.', status: 400 };
   }
   return { ok: true };
 }

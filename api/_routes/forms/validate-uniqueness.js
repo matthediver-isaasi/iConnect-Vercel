@@ -111,7 +111,7 @@ export default async function handler(req, res, {
     const tenantId = await resolveTenantIdFn(req, form_id);
     if (!tenantId) {
       console.error('[Form Uniqueness] SECURITY: Unable to resolve tenant context');
-      return res.status(403).json({ error: 'Unable to determine tenant context for uniqueness check' });
+      return res.status(403).json({ error: 'Unable to determine workspace context for uniqueness check' });
     }
     console.log(`[Form Uniqueness] Using tenant_id ${tenantId} for uniqueness checks`);
 

@@ -94,7 +94,7 @@ export function createPublicPageHandler({
     
     if (!tenant) {
       console.log('[Public Page Slug] Tenant not found');
-      return res.status(404).json({ error: 'Tenant not found' });
+      return res.status(404).json({ error: 'Workspace not found' });
     }
 
     // Task #2426: microsite scoping. With `?microsite=prefix` only pages

@@ -14,7 +14,7 @@ export function createPopupAdminHandler({ db = supabase, contextFor = getTenantC
     try {
       const context = await contextFor(req);
       if (!context.isAuthenticated) return res.status(401).json({ error: 'Sign in required' });
-      if (!context.tenantId || context.tenantMismatch) return res.status(403).json({ error: 'Tenant access required' });
+      if (!context.tenantId || context.tenantMismatch) return res.status(403).json({ error: 'Workspace access required' });
       const feature = req.method === 'GET' && !req.query?.id && !req.query?.preview ? 'site-builder.popups' : 'site-builder.popup-editor';
       if (!context.tenantUserId && !await featureAccess(context.roleId, feature, context.memberExcludedFeatures)) {
         return res.status(403).json({ error: 'Popup permission required' });

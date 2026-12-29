@@ -222,7 +222,7 @@ export async function recordSucceededMembershipPaymentIntent(
     return { status: 'invalid', detail: `PaymentIntent missing or not succeeded (status=${pi?.status})` };
   }
   if (!md.tenant_id || md.tenant_id !== tenantId) {
-    return { status: 'invalid', detail: `metadata.tenant_id (${md.tenant_id || 'none'}) does not match tenant ${tenantId}` };
+    return { status: 'invalid', detail: `metadata.tenant_id (${md.tenant_id || 'none'}) does not match workspace ${tenantId}` };
   }
   if (!md.membership_year || (!md.member_id && !md.organization_id)) {
     return { status: 'invalid', detail: 'PaymentIntent metadata is not a membership payment (needs membership_year + member_id|organization_id)' };
@@ -383,7 +383,7 @@ export async function recordSucceededMembershipPaymentIntent(
       .maybeSingle();
     if (!entity) {
       console.error(`[MEMBERSHIP-RECONCILE] UNMATCHED succeeded PI ${pi.id} (tenant ${tenantId}, ${entityCol}=${entityId}, year=${md.membership_year}): entity not found — admin attention required`);
-      return { status: 'unmatched', table, detail: `${entityTable} ${entityId} not found in tenant ${tenantId}; payment ${pi.id} is charged but unrecorded` };
+      return { status: 'unmatched', table, detail: `${entityTable} ${entityId} not found in workspace ${tenantId}; payment ${pi.id} is charged but unrecorded` };
     }
 
     const chargedAmount = pi.amount / 100;

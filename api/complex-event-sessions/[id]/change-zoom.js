@@ -103,7 +103,7 @@ async function handler(req, res) {
   const ctx = await getTenantContext(req);
   if (!ctx?.isAuthenticated) return res.status(401).json({ error: 'Not authenticated' });
   if (!await hasAdminAccess(ctx)) return res.status(403).json({ error: 'Admin access required' });
-  if (!ctx.tenantId) return res.status(403).json({ error: 'No tenant context' });
+  if (!ctx.tenantId) return res.status(403).json({ error: 'No workspace context' });
 
   const tenantId = ctx.tenantId;
   if (req.method === 'GET' && req.query.jobStatus === 'true') {
@@ -175,8 +175,8 @@ async function handler(req, res) {
     const newLocalWebinar = webinarLocalPk ? await loadLocalZoomRecord('zoom_webinar', webinarLocalPk, tenantId) : null;
     const newLocalMeeting = meetingLocalPk ? await loadLocalZoomRecord('zoom_meeting', meetingLocalPk, tenantId) : null;
 
-    if (webinarLocalPk && !newLocalWebinar) return res.status(400).json({ error: 'Selected Zoom webinar not found for this tenant' });
-    if (meetingLocalPk && !newLocalMeeting) return res.status(400).json({ error: 'Selected Zoom meeting not found for this tenant' });
+    if (webinarLocalPk && !newLocalWebinar) return res.status(400).json({ error: 'Selected Zoom webinar not found for this workspace' });
+    if (meetingLocalPk && !newLocalMeeting) return res.status(400).json({ error: 'Selected Zoom meeting not found for this workspace' });
 
     const newExternalWebinarId = externalZoomIdFromLocal('zoom_webinar', newLocalWebinar);
     const newExternalMeetingId = externalZoomIdFromLocal('zoom_meeting', newLocalMeeting);

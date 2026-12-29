@@ -55,7 +55,7 @@ export function createCustomObjectUploadUrlHandler({
         return jsonError(res, 401, 'Authentication required', 'You must be logged in to upload files');
       }
       if (context.tenantMismatch) {
-        return jsonError(res, 409, 'Tenant context mismatch');
+        return jsonError(res, 409, 'Workspace context mismatch');
       }
       const {
         customObjectId,

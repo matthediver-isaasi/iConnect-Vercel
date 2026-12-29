@@ -9,7 +9,7 @@ export default async function handler(req, res, deps = {}) {
     const context = await (deps.getTenantContext || getTenantContext)(req);
     if (!context || !await (deps.hasAdminAccess || hasAdminAccess)(context)) return res.status(403).json({ error: 'Administrator access required' });
     const tenantId = context.effectiveTenantId || context.tenantId;
-    if (!tenantId) return res.status(403).json({ error: 'Tenant context required' });
+    if (!tenantId) return res.status(403).json({ error: 'Workspace context required' });
     const db = deps.db || supabase;
     const formId = req.method === 'GET' ? req.query?.form_id : req.body?.form_id;
     const { data: form, error } = await db.from('form').select('*').eq('tenant_id', tenantId).eq('id', formId).maybeSingle();

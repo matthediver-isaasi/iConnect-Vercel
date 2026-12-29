@@ -11,7 +11,7 @@ export function createRenewalJourneyHandler({ db = supabase, getContext = getTen
     try {
       const context = await getContext(req);
       if (!context?.isAuthenticated) return res.status(401).json({ error: 'Sign in required' });
-      if (context.tenantMismatch) return res.status(409).json({ error: 'Tenant context mismatch' });
+      if (context.tenantMismatch) return res.status(409).json({ error: 'Workspace context mismatch' });
       if (!context.tenantId || !await isAdmin(context)) return res.status(403).json({ error: 'Administrator access required' });
       if (req.method === 'GET') {
         const settings = await (joining ? readJoiningJourney : readRenewalJourney)(db, context.tenantId);

@@ -195,7 +195,7 @@ export default async function handler(req, res, dependencies = {}) {
 
     if (!tenantData) {
       console.error('[Public Form Submission] Tenant not found');
-      return res.status(404).json({ error: 'Tenant not found' });
+      return res.status(404).json({ error: 'Workspace not found' });
     }
     if (req.body.native_contract !== undefined || req.body.expected_snapshot !== undefined) {
       try { return await submitNativeSurvey(req, res, { db: supabase, tenant: tenantData, ...dependencies }); }

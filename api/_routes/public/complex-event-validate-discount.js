@@ -13,7 +13,7 @@ export default async function handler(req, res) {
 
   try {
     const tenant = await resolveTenantFromRequest(req);
-    if (!tenant) return res.status(400).json({ error: 'Tenant not found' });
+    if (!tenant) return res.status(400).json({ error: 'Workspace not found' });
 
     const { event_id, ticket_class_id, discount_code } = req.body;
     if (!event_id || !ticket_class_id || !discount_code) {

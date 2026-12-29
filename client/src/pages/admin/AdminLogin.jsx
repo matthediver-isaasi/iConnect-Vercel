@@ -6,6 +6,20 @@ import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/com
 import { Label } from "@/components/ui/label";
 import { Loader2, Lock, Eye, EyeOff, Building2, ChevronRight, Check, ArrowLeft, Mail } from "lucide-react";
 import { SiGoogle } from "react-icons/si";
+import { ICONNECT_BRAND, ICONNECT_LOGO } from "@/lib/iconnectBrand";
+
+/** Every state of this screen wears the admin frame's iConnect branding, on any domain. */
+function LoginFrame({ children }) {
+  return (
+    <div className="flex min-h-screen flex-col items-center justify-center gap-6 bg-muted/40 p-4 text-foreground" style={ICONNECT_BRAND}>
+      <div className="flex items-center gap-2">
+        <img src={ICONNECT_LOGO} alt="" className="h-10 w-10" />
+        <span className="text-2xl font-bold">iConnect</span>
+      </div>
+      {children}
+    </div>
+  );
+}
 
 export default function AdminLogin() {
   const navigate = useNavigate();
@@ -37,7 +51,7 @@ export default function AdminLogin() {
     if (oauthError) {
       const errorMessages = {
         'oauth_denied': 'Google sign-in was cancelled',
-        'no_account': 'No tenant account found for this Google email. Please sign in with your email and password first.',
+        'no_account': 'No workspace account found for this Google email. Please sign in with your email and password first.',
         'account_inactive': 'This account is inactive. Please contact support.',
         'link_failed': 'Failed to link Google account. Please try again.',
         'callback_failed': 'Google sign-in failed. Please try again.',
@@ -183,7 +197,7 @@ export default function AdminLogin() {
         // Find the selected tenant from availableTenants to get the tenantUserId
         const selectedTenant = availableTenants.find(t => t.id === tenantId);
         if (!selectedTenant || !selectedTenant.tenantUserId) {
-          setError("Invalid tenant selection");
+          setError("Invalid workspace selection");
           setLoading(false);
           return;
         }
@@ -320,26 +334,26 @@ export default function AdminLogin() {
 
   if (checkingAuth) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-background">
-        <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />
-      </div>
+      <LoginFrame>
+        <Loader2 className="h-8 w-8 animate-spin text-primary" aria-label="Loading" />
+      </LoginFrame>
     );
   }
 
   // Setup password screen for invited users
   if (setupMode) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-slate-900 via-slate-800 to-slate-900 p-4">
-        <Card className="w-full max-w-md shadow-2xl border-slate-700 bg-slate-800/50 backdrop-blur">
+      <LoginFrame>
+        <Card className="w-full max-w-md">
           <CardHeader className="text-center space-y-4">
             <div className="mx-auto w-16 h-16 bg-primary/10 rounded-full flex items-center justify-center">
               <Lock className="h-8 w-8 text-primary" />
             </div>
             <div>
-              <CardTitle className="text-2xl font-bold text-white" data-testid="text-setup-title">
+              <CardTitle className="text-2xl font-bold" data-testid="text-setup-title">
                 Set Your Password
               </CardTitle>
-              <CardDescription className="text-slate-400" data-testid="text-setup-description">
+              <CardDescription data-testid="text-setup-description">
                 Create a password to complete your account setup
               </CardDescription>
             </div>
@@ -347,21 +361,21 @@ export default function AdminLogin() {
           <CardContent>
             <form onSubmit={handleSetPassword} className="space-y-4">
               <div className="space-y-2">
-                <Label htmlFor="setup-email" className="text-slate-200">Email</Label>
+                <Label htmlFor="setup-email">Email</Label>
                 <Input
                   id="setup-email"
                   type="email"
                   value={email}
                   disabled
-                  className="bg-slate-900/50 border-slate-600 text-slate-400"
+                  className="bg-muted"
                   data-testid="input-setup-email"
                 />
               </div>
 
               <div className="space-y-2">
-                <Label htmlFor="setup-password" className="text-slate-200">Password</Label>
+                <Label htmlFor="setup-password">Password</Label>
                 <div className="relative">
-                  <Lock className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-500" />
+                  <Lock className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
                   <Input
                     id="setup-password"
                     type={showPassword ? "text" : "password"}
@@ -369,13 +383,13 @@ export default function AdminLogin() {
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
                     required
-                    className="pl-10 pr-10 bg-slate-900/50 border-slate-600 text-white placeholder:text-slate-500"
+                    className="pl-10 pr-10"
                     data-testid="input-setup-password"
                   />
                   <button
                     type="button"
                     onClick={() => setShowPassword(!showPassword)}
-                    className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-500 hover:text-slate-300"
+                    className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
                   >
                     {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
                   </button>
@@ -383,9 +397,9 @@ export default function AdminLogin() {
               </div>
 
               <div className="space-y-2">
-                <Label htmlFor="confirm-password" className="text-slate-200">Confirm Password</Label>
+                <Label htmlFor="confirm-password">Confirm Password</Label>
                 <div className="relative">
-                  <Lock className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-500" />
+                  <Lock className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
                   <Input
                     id="confirm-password"
                     type={showPassword ? "text" : "password"}
@@ -393,7 +407,7 @@ export default function AdminLogin() {
                     value={confirmPassword}
                     onChange={(e) => setConfirmPassword(e.target.value)}
                     required
-                    className="pl-10 bg-slate-900/50 border-slate-600 text-white placeholder:text-slate-500"
+                    className="pl-10"
                     data-testid="input-confirm-password"
                   />
                 </div>
@@ -423,24 +437,24 @@ export default function AdminLogin() {
             </form>
           </CardContent>
         </Card>
-      </div>
+      </LoginFrame>
     );
   }
 
   // Tenant selection screen
   if (showTenantSelection && availableTenants.length > 0) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-slate-900 via-slate-800 to-slate-900 p-4">
-        <Card className="w-full max-w-md shadow-2xl border-slate-700 bg-slate-800/50 backdrop-blur">
+      <LoginFrame>
+        <Card className="w-full max-w-md">
           <CardHeader className="text-center space-y-4">
             <div className="mx-auto w-16 h-16 bg-primary/10 rounded-full flex items-center justify-center">
               <Building2 className="h-8 w-8 text-primary" />
             </div>
             <div>
-              <CardTitle className="text-2xl font-bold text-white" data-testid="text-select-workspace-title">
+              <CardTitle className="text-2xl font-bold" data-testid="text-select-workspace-title">
                 Select Workspace
               </CardTitle>
-              <CardDescription className="text-slate-400" data-testid="text-select-workspace-description">
+              <CardDescription data-testid="text-select-workspace-description">
                 Welcome back, {identity?.first_name || email}! Choose a workspace to continue.
               </CardDescription>
             </div>
@@ -457,7 +471,7 @@ export default function AdminLogin() {
                 key={tenant.id}
                 onClick={() => handleTenantSelect(tenant.id)}
                 disabled={loading}
-                className="w-full p-4 rounded-lg border border-slate-600 bg-slate-900/50 hover:bg-slate-700/50 hover:border-slate-500 transition-all flex items-center gap-4 text-left group disabled:opacity-50"
+                className="w-full p-4 rounded-lg border bg-card hover-elevate transition-all flex items-center gap-4 text-left group disabled:opacity-50"
                 data-testid={`button-select-tenant-${tenant.id}`}
               >
                 <div className="w-10 h-10 rounded-lg bg-primary/10 flex items-center justify-center flex-shrink-0">
@@ -469,21 +483,21 @@ export default function AdminLogin() {
                 </div>
                 <div className="flex-1 min-w-0">
                   <div className="flex items-center gap-2">
-                    <span className="font-medium text-white truncate">{tenant.name}</span>
+                    <span className="font-medium truncate">{tenant.name}</span>
                     {tenant.is_default && (
                       <span className="text-xs px-1.5 py-0.5 rounded bg-primary/20 text-primary">Default</span>
                     )}
                   </div>
-                  <span className="text-sm text-slate-400 capitalize">{tenant.role}</span>
+                  <span className="text-sm text-muted-foreground capitalize">{tenant.role}</span>
                 </div>
-                <ChevronRight className="h-5 w-5 text-slate-500 group-hover:text-slate-300 transition-colors" />
+                <ChevronRight className="h-5 w-5 text-muted-foreground group-hover:text-foreground transition-colors" />
               </button>
             ))}
 
             <div className="pt-4">
               <Button
                 variant="ghost"
-                className="w-full text-slate-400 hover:text-slate-200"
+                className="w-full text-muted-foreground"
                 onClick={() => {
                   setShowTenantSelection(false);
                   setAvailableTenants([]);
@@ -497,23 +511,23 @@ export default function AdminLogin() {
             </div>
           </CardContent>
         </Card>
-      </div>
+      </LoginFrame>
     );
   }
 
   if (forgotPasswordMode) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-slate-900 via-slate-800 to-slate-900 p-4">
-        <Card className="w-full max-w-md shadow-2xl border-slate-700 bg-slate-800/50 backdrop-blur">
+      <LoginFrame>
+        <Card className="w-full max-w-md">
           <CardHeader className="text-center space-y-4">
             <div className="mx-auto w-16 h-16 bg-primary/10 rounded-full flex items-center justify-center">
               <Mail className="h-8 w-8 text-primary" />
             </div>
             <div>
-              <CardTitle className="text-2xl font-bold text-white" data-testid="text-forgot-password-title">
+              <CardTitle className="text-2xl font-bold" data-testid="text-forgot-password-title">
                 Reset Password
               </CardTitle>
-              <CardDescription className="text-slate-400" data-testid="text-forgot-password-description">
+              <CardDescription data-testid="text-forgot-password-description">
                 Enter your email to receive a password reset link
               </CardDescription>
             </div>
@@ -521,7 +535,7 @@ export default function AdminLogin() {
           <CardContent>
             <form onSubmit={handleForgotPassword} className="space-y-4">
               <div className="space-y-2">
-                <Label htmlFor="reset-email" className="text-slate-200">Email</Label>
+                <Label htmlFor="reset-email">Email</Label>
                 <Input
                   id="reset-email"
                   type="email"
@@ -529,7 +543,6 @@ export default function AdminLogin() {
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
                   required
-                  className="bg-slate-900/50 border-slate-600 text-white placeholder:text-slate-500"
                   data-testid="input-reset-email"
                 />
               </div>
@@ -541,7 +554,7 @@ export default function AdminLogin() {
               )}
 
               {successMessage && (
-                <div className="p-3 rounded-md bg-green-500/10 border border-green-500/20 text-green-400 text-sm" data-testid="text-success">
+                <div className="p-3 rounded-md bg-green-500/10 border border-green-500/20 text-green-700 text-sm" data-testid="text-success">
                   {successMessage}
                 </div>
               )}
@@ -565,7 +578,7 @@ export default function AdminLogin() {
               <Button
                 type="button"
                 variant="ghost"
-                className="w-full text-slate-400 hover:text-slate-200"
+                className="w-full text-muted-foreground"
                 onClick={() => {
                   setForgotPasswordMode(false);
                   setError("");
@@ -579,30 +592,30 @@ export default function AdminLogin() {
             </form>
           </CardContent>
         </Card>
-      </div>
+      </LoginFrame>
     );
   }
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-slate-900 via-slate-800 to-slate-900 p-4">
-      <Card className="w-full max-w-md shadow-2xl border-slate-700 bg-slate-800/50 backdrop-blur">
+    <LoginFrame>
+      <Card className="w-full max-w-md">
         <CardHeader className="text-center space-y-4">
           <div className="mx-auto w-16 h-16 bg-primary/10 rounded-full flex items-center justify-center">
             <Building2 className="h-8 w-8 text-primary" />
           </div>
           <div>
-            <CardTitle className="text-2xl font-bold text-white" data-testid="text-admin-title">
-              Tenant Admin
+            <CardTitle className="text-2xl font-bold" data-testid="text-admin-title">
+              Admin login
             </CardTitle>
-            <CardDescription className="text-slate-400" data-testid="text-admin-description">
-              Sign in to manage your tenant settings
+            <CardDescription data-testid="text-admin-description">
+              Sign in to manage your workspace
             </CardDescription>
           </div>
         </CardHeader>
         <CardContent>
           <form onSubmit={handleLogin} className="space-y-4">
             <div className="space-y-2">
-              <Label htmlFor="email" className="text-slate-200">Email</Label>
+              <Label htmlFor="email">Email</Label>
               <Input
                 id="email"
                 type="email"
@@ -610,15 +623,14 @@ export default function AdminLogin() {
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 required
-                className="bg-slate-900/50 border-slate-600 text-white placeholder:text-slate-500"
                 data-testid="input-admin-email"
               />
             </div>
 
             <div className="space-y-2">
-              <Label htmlFor="password" className="text-slate-200">Password</Label>
+              <Label htmlFor="password">Password</Label>
               <div className="relative">
-                <Lock className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-500" />
+                <Lock className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
                 <Input
                   id="password"
                   type={showPassword ? "text" : "password"}
@@ -626,13 +638,13 @@ export default function AdminLogin() {
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   required
-                  className="pl-10 pr-10 bg-slate-900/50 border-slate-600 text-white placeholder:text-slate-500"
+                  className="pl-10 pr-10"
                   data-testid="input-admin-password"
                 />
                 <button
                   type="button"
                   onClick={() => setShowPassword(!showPassword)}
-                  className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-500 hover:text-slate-300"
+                  className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
                   data-testid="button-toggle-password"
                 >
                   {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
@@ -678,17 +690,17 @@ export default function AdminLogin() {
 
             <div className="relative my-4">
               <div className="absolute inset-0 flex items-center">
-                <span className="w-full border-t border-slate-600" />
+                <span className="w-full border-t" />
               </div>
               <div className="relative flex justify-center text-xs uppercase">
-                <span className="bg-slate-800 px-2 text-slate-400">Or continue with</span>
+                <span className="bg-card px-2 text-muted-foreground">Or continue with</span>
               </div>
             </div>
 
             <Button
               type="button"
               variant="outline"
-              className="w-full border-slate-600 text-slate-200 hover:bg-slate-700 hover:text-white"
+              className="w-full"
               onClick={() => {
                 window.location.href = '/api/tenant/auth/google';
               }}
@@ -702,7 +714,7 @@ export default function AdminLogin() {
           <div className="mt-6 text-center">
             <a 
               href="/login" 
-              className="text-sm text-slate-400 hover:text-slate-300 transition-colors"
+              className="text-sm text-muted-foreground hover:text-foreground transition-colors"
               data-testid="link-member-login"
             >
               Member portal login
@@ -710,6 +722,6 @@ export default function AdminLogin() {
           </div>
         </CardContent>
       </Card>
-    </div>
+    </LoginFrame>
   );
 }

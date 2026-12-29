@@ -370,7 +370,7 @@ export async function organizationsHandler(req, res, dependencies = {}) {
     }
 
     if (!tenantId) {
-      return res.status(400).json({ error: 'Invalid tenant context' });
+      return res.status(400).json({ error: 'Invalid workspace context' });
     }
 
     if (req.method === 'POST') {

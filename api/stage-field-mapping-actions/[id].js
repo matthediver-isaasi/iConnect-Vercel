@@ -45,7 +45,7 @@ export function createStageFieldMappingActionHandler(dependencies = {}) {
 
     const tenantId = tenantCtx.tenantId;
     const { id } = req.query || {};
-    if (!tenantId || tenantId === 'undefined') return res.status(400).json({ error: 'Invalid tenant context' });
+    if (!tenantId || tenantId === 'undefined') return res.status(400).json({ error: 'Invalid workspace context' });
     if (!id) return res.status(400).json({ error: 'ID is required' });
     if (!injectedSupabase && (!supabaseUrl || !supabaseServiceKey)) {
       return res.status(503).json({ error: 'Database not configured' });

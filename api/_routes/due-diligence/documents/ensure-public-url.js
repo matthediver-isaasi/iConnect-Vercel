@@ -75,7 +75,7 @@ export default async function handler(req, res) {
 
   const tenantCtx = await getTenantContext(req);
   if (!tenantCtx.tenantId) {
-    return res.status(403).json({ error: 'Tenant context required' });
+    return res.status(403).json({ error: 'Workspace context required' });
   }
 
   try {

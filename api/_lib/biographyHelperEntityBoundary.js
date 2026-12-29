@@ -9,7 +9,7 @@ export async function rejectGenericBiographyHelperWrite({ entity, id, req, res, 
   let protectedKey = containsKey(req.body);
   if (id && !protectedKey) {
     if (!context?.isAuthenticated || context.tenantMismatch || !context.tenantId) {
-      res.status(403).json({ error: 'Valid tenant authentication required.' });
+      res.status(403).json({ error: 'Valid workspace authentication required.' });
       return true;
     }
     const { data, error } = await db.from('system_settings').select('setting_key')

@@ -293,7 +293,7 @@ export function createTeamInviteHandler(deps = {}) {
         .update({ password_hash: passwordHash, failed_attempts: 0, locked_until: null })
         .eq('id', existingTenantCreds.id);
       if (credUpdErr) {
-        return await failSignup(`Failed to update tenant credentials: ${credUpdErr.message}`);
+        return await failSignup(`Failed to update workspace credentials: ${credUpdErr.message}`);
       }
     } else {
       const { data: newCred, error: credInsErr } = await supabase
@@ -302,7 +302,7 @@ export function createTeamInviteHandler(deps = {}) {
         .select('id')
         .maybeSingle();
       if (credInsErr || !newCred) {
-        return await failSignup(`Failed to create tenant credentials: ${credInsErr?.message}`);
+        return await failSignup(`Failed to create workspace credentials: ${credInsErr?.message}`);
       }
       created.tenantCredId = newCred.id;
     }
@@ -329,7 +329,7 @@ export function createTeamInviteHandler(deps = {}) {
         .select('id')
         .maybeSingle();
       if (membershipErr || !newMembership) {
-        return await failSignup(`Failed to create tenant membership: ${membershipErr?.message}`);
+        return await failSignup(`Failed to create workspace membership: ${membershipErr?.message}`);
       }
       created.membershipId = newMembership.id;
     }

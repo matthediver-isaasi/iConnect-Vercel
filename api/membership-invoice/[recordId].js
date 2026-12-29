@@ -272,7 +272,7 @@ export function createMembershipInvoiceHandler(dependencies = {}) {
     // of throwing. Never let that context (or a stale context supplied by a
     // caller) select a different tenant from the authenticated member.
     if (tenantContext?.tenantMismatch) {
-      return res.status(409).json({ error: 'Tenant context mismatch' });
+      return res.status(409).json({ error: 'Workspace context mismatch' });
     }
 
     const memberTenantId = sessionMember?.tenant_id
@@ -280,7 +280,7 @@ export function createMembershipInvoiceHandler(dependencies = {}) {
       || null;
     if (memberTenantId && tenantContext?.tenantId
         && memberTenantId !== tenantContext.tenantId) {
-      return res.status(409).json({ error: 'Tenant context mismatch' });
+      return res.status(409).json({ error: 'Workspace context mismatch' });
     }
 
     const query = req.query || {};
@@ -313,7 +313,7 @@ export function createMembershipInvoiceHandler(dependencies = {}) {
       // the member another tenant's role permissions or invoice scope.
       const appTenantId = memberTenantId || tenantContext?.tenantId;
       if (!appTenantId) {
-        return res.status(403).json({ error: 'Tenant context required for invoice access' });
+        return res.status(403).json({ error: 'Workspace context required for invoice access' });
       }
 
       const adminCheckContext = sessionMember && !tenantContext?.tenantUserId

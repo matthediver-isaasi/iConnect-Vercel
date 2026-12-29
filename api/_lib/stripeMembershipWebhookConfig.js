@@ -122,7 +122,7 @@ export async function classifyStripeMembershipEventTenant(event, {
     ? metadata.tenant_id.trim()
     : '';
   if (!eventTenantId) {
-    return { status: 'unknown', message: 'Stripe event has no tenant identity.' };
+    return { status: 'unknown', message: 'Stripe event has no workspace identity.' };
   }
   return eventTenantId === String(expectedTenantId)
     ? { status: 'own' }

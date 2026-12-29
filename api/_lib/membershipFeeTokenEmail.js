@@ -492,7 +492,7 @@ export async function prepareMembershipFeeToken({
     .select('name, slug, primary_color, logo_url')
     .eq('id', tenantId)
     .maybeSingle();
-  if (reminderQuote && (tenantError || !tenant)) return { success: false, error: 'Could not resolve payment-link tenant' };
+  if (reminderQuote && (tenantError || !tenant)) return { success: false, error: 'Could not resolve payment-link workspace' };
 
   const tenantSlug = tenant?.slug;
   const paymentUrl = tenantSlug

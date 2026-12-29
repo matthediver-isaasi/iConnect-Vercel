@@ -46,7 +46,7 @@ export async function storeGeneratedAsset({
   cost = null,
 }) {
   if (!supabase) throw new Error('Storage is not configured');
-  if (!tenantId || !buffer?.length) throw new Error('Missing tenant or image data');
+  if (!tenantId || !buffer?.length) throw new Error('Missing workspace or image data');
 
   const quota = await checkStorageQuota(tenantId, { fileSizeBytes: buffer.length });
   if (!quota.ok) {

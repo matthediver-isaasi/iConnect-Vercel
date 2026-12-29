@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Stripe Membership Payments — Tenant Administrator Guide</title>
+  <title>Stripe Membership Payments — Workspace Administrator Guide</title>
   <style>
     :root {
       --ink: #172033;
@@ -148,10 +148,10 @@
 <body>
 <main>
   <header>
-    <div class="eyebrow">Tenant administrator guide</div>
+    <div class="eyebrow">Workspace administrator guide</div>
     <h1>Stripe membership payments</h1>
     <p class="subtitle">How to offer annual card payments and fixed monthly card instalments, connect Stripe notifications, and deal safely with success, failure and cancellation.</p>
-    <p class="meta"><strong>Applies to:</strong> tenant administrators &nbsp;·&nbsp; <strong>Updated:</strong> 10 September 2026 &nbsp;·&nbsp; <strong>Print:</strong> use your browser’s Print command</p>
+    <p class="meta"><strong>Applies to:</strong> workspace administrators &nbsp;·&nbsp; <strong>Updated:</strong> 10 September 2026 &nbsp;·&nbsp; <strong>Print:</strong> use your browser’s Print command</p>
   </header>
 
   <div class="summary">
@@ -183,7 +183,7 @@
 
     <div class="callout warning">
       <strong>Important: Stripe test mode does not make Xero a test system.</strong>
-      If your tenant is connected to a real Xero organisation, a Stripe test payment can still cause a real invoice or payment entry there. Use a safe accounting connection and agreed test procedure, or disconnect accounting while testing if that is appropriate for your organisation.
+      If your workspace is connected to a real Xero organisation, a Stripe test payment can still cause a real invoice or payment entry there. Use a safe accounting connection and agreed test procedure, or disconnect accounting while testing if that is appropriate for your organisation.
     </div>
     <div class="callout">
       <strong>No status badge proves the whole journey.</strong>
@@ -199,7 +199,7 @@
     <ol class="steps">
       <li>Open <strong>Admin → Integrations → Stripe</strong>. Enter the live Stripe keys and, if you will test, the test keys. Set the <strong>Membership</strong> payment mode deliberately.</li>
       <li>Save the Stripe credentials and enable Stripe. Do not assume a general connection check has tested membership notifications.</li>
-      <li>Find the <strong>Membership payment notifications</strong> section. Copy the displayed server webhook URL; it is specific to your tenant. Do not remove or alter its tenant information.</li>
+      <li>Find the <strong>Membership payment notifications</strong> section. Copy the displayed server webhook URL; it is specific to your workspace. Do not remove or alter the information at the end of the address.</li>
     </ol>
 
     <h3>B. Create the test destination in Stripe</h3>
@@ -212,7 +212,7 @@
 
     <h3>C. Create the live destination separately</h3>
     <ol class="steps">
-      <li>Switch Stripe to live mode and create another account webhook destination, using the same displayed tenant URL and the same eight snapshot events.</li>
+      <li>Switch Stripe to live mode and create another account webhook destination, using the same displayed workspace URL and the same eight snapshot events.</li>
       <li>Copy the signing secret generated for this <em>live</em> destination into <strong>Live endpoint signing secret</strong>, then choose <strong>Save signing secrets</strong>.</li>
       <li>Never copy the test secret into the live field or vice versa. Every Stripe destination has its own signing secret, even when the URL is identical.</li>
     </ol>
@@ -392,7 +392,7 @@
     <ul class="checklist">
       <li>Correct organisation’s Stripe account confirmed.</li>
       <li>Live and test keys saved in the correct fields; Membership mode deliberately selected.</li>
-      <li>Separate test and live account destinations created using the tenant URL.</li>
+      <li>Separate test and live account destinations created using the workspace URL.</li>
       <li>Both destinations use snapshot events and all eight listed events.</li>
       <li>Each destination’s own signing secret saved in the matching test/live field.</li>
       <li>“Check configuration” reviewed without treating it as a delivery test.</li>
@@ -426,7 +426,7 @@
   </section>
 
   <footer>
-    This guide explains administrator-facing behaviour and safe operating practice. It does not confirm that any tenant’s live webhook is enabled, that its signing secret matches, or that a live payment has been tested end to end.
+    This guide explains administrator-facing behaviour and safe operating practice. It does not confirm that any workspace’s live webhook is enabled, that its signing secret matches, or that a live payment has been tested end to end.
   </footer>
 </main>
 </body>

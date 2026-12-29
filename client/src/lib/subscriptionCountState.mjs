@@ -25,7 +25,7 @@ export function invalidateSubscriberInputs(queryClient) {
 
 // Pin every page to the tenant that owns the query key, including after a switch.
 export async function fetchSubscriberEntity(entity, tenantId, signal, fetchImpl = fetch) {
-  if (!tenantId) throw new Error('Tenant context unavailable');
+  if (!tenantId) throw new Error('Workspace context unavailable');
   const records = [];
   for (let offset = 0; ; offset += 1000) {
     const params = new URLSearchParams({ sort: JSON.stringify({ id: 'asc' }), limit: '1000', offset: String(offset) });

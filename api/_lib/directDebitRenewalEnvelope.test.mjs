@@ -30,7 +30,7 @@ test('renewal envelope reports UTC threshold and protected pending/done/cursor u
     assert.match(stages[0].reason, reached ? /has reached/ : /has not reached/);
     assert.match(stages[0].reason, /already-done opportunity for today does not rerun/);
     assert.match(stages[0].reason, /pending opportunity can resume even before/);
-    assert.match(stages[0].reason, /previously discovered tenants/);
+    assert.match(stages[0].reason, /previously discovered workspaces/);
     assert.match(stages[0].reason, /annual expiry is a separate/);
     assert.deepEqual(stages[0].operations, []);
     assert.equal(reads.length, 4);

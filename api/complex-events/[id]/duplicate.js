@@ -71,7 +71,7 @@ async function handler(req, res) {
     denialError: 'You can only duplicate events for groups you administer',
   });
   if (!dupAuthz.ok) return res.status(dupAuthz.status || 403).json({ error: dupAuthz.error });
-  if (!ctx.tenantId) return res.status(403).json({ error: 'No tenant context' });
+  if (!ctx.tenantId) return res.status(403).json({ error: 'No workspace context' });
 
   const tenantId = ctx.tenantId;
   let newEventId = null;

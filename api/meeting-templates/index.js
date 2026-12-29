@@ -17,7 +17,7 @@ async function handler(req, res) {
   // Validate tenantId
   if (!tenantId || tenantId === 'undefined') {
     console.error('[meeting-templates] Invalid tenantId:', tenantId);
-    return res.status(400).json({ error: 'Invalid tenant context' });
+    return res.status(400).json({ error: 'Invalid workspace context' });
   }
 
   if (req.method === 'GET') {

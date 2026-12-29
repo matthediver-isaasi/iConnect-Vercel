@@ -26,7 +26,7 @@ export default async function handler(req, res) {
   try {
     const effectiveTenantId = tenantCtx.tenantId || tenantCtx.effectiveTenantId;
     if (!effectiveTenantId) {
-      return res.status(403).json({ error: 'Unable to verify tenant context' });
+      return res.status(403).json({ error: 'Unable to verify workspace context' });
     }
 
     // Writes require admin access (tenant users bypass inside hasAdminAccess).
@@ -43,7 +43,7 @@ export default async function handler(req, res) {
       .single();
 
     if (!group || group.tenant_id !== effectiveTenantId) {
-      return res.status(403).json({ error: 'Organisation group does not belong to your tenant' });
+      return res.status(403).json({ error: 'Organisation group does not belong to your workspace' });
     }
 
     // The field definition must belong to the caller's tenant and be
@@ -55,7 +55,7 @@ export default async function handler(req, res) {
       .single();
 
     if (!fieldDef || fieldDef.tenant_id !== effectiveTenantId || fieldDef.entity_scope !== 'organization_group') {
-      return res.status(403).json({ error: 'Invalid field for this tenant' });
+      return res.status(403).json({ error: 'Invalid field for this workspace' });
     }
 
     const { data, error } = await supabase

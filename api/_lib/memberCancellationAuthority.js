@@ -49,7 +49,7 @@ export function createMemberCancellationAuthority({
   const policySnapshot=await readMembershipChangePolicy(db,context.tenantId);
   const policy=policySnapshot.policy;
   const timing=selection.timing||policy.cancellationTiming;
-  if(timing!==policy.cancellationTiming)fail('Cancellation timing differs from the tenant policy. Refresh before approving.');
+  if(timing!==policy.cancellationTiming)fail('Cancellation timing differs from the workspace policy. Refresh before approving.');
   const effectiveDate=timing==='immediate'?today:source.membership_renewal_date;
   let agreement=null,plan=null,providerPrepared=null;
   if(source.billing_agreement_id){
