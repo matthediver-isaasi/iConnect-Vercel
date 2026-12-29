@@ -5,6 +5,7 @@ import { useLayoutContext } from '@/contexts/LayoutContext';
 import { Button } from '@/components/ui/button';
 import { publicClient } from '@/api/publicClient';
 import ResourceCard from './ResourceCard';
+import { useResourceShareSettings } from '@/hooks/useResourceShareSettings';
 
 // This component deliberately does not mount the library's list/preferences/
 // group/category queries. Authentication must be server-validated first.
@@ -48,6 +49,9 @@ export default function SingleResourcePage({ resourceId, onBrowse }) {
     refetchOnMount: 'always',
   });
 
+  // Only public resources can be shared, so only they need the setting.
+  const { enabledSocialIcons } = useResourceShareSettings({ enabled: !!resource?.is_public });
+
   // Abort in-flight reads and discard protected content on identity/ID changes,
   // logout, or leaving this view. Never reuse another member's cached response.
   useEffect(() => () => {
@@ -69,7 +73,8 @@ export default function SingleResourcePage({ resourceId, onBrowse }) {
       ) : resource ? (
         <div className="max-w-xl">
           <ResourceCard resource={resource} isAuthenticated={authenticated}
-            isLocked={!authenticated && !resource.is_public} />
+            isLocked={!authenticated && !resource.is_public}
+            enabledSocialIcons={enabledSocialIcons} />
         </div>
       ) : null}
     </main>

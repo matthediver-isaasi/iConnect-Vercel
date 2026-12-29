@@ -34,6 +34,7 @@ test.beforeAll(async () => {
               isAuthenticated={window.fixture.authenticated!==false}
               isLocked={!!window.fixture.locked}
               openInNewTab={window.fixture.openInNewTab}
+              enabledSocialIcons={window.fixture.enabledSocialIcons}
               onResourceView={id=>window.fixture.tracked.push(id)}/>
           : <Resources/>;}
         window.redraw = () => root.render(<QueryClientProvider client={client}>
@@ -272,4 +273,21 @@ test('video remains an in-page dialog and is tracked without external navigation
     .toHaveAttribute('src', 'https://www.youtube.com/embed/dQw4w9WgXcQ');
   expect(requests.navigations).toEqual([]);
   expect(await page.evaluate(() => window.fixture.tracked)).toEqual([id]);
+});
+
+test('tenant platforms load for a public single resource and open encoded share links', async ({ page }) => {
+  await mount(page, { guest: true, validated: false, resource: {
+    id, title: 'Fish & Chips', status: 'active', is_public: true, target_url: 'https://cdn.example/a b.pdf',
+  } });
+  await page.evaluate(() => {
+    window.fixture.publicApi.getResourceAuthorSettings = async () => ({ enabled_social_icons: ['reddit', 'whatsapp'] });
+    window.opened = [];
+    window.open = (url) => { window.opened.push(url); };
+  });
+  await page.getByRole('button', { name: 'Share resource' }).click();
+  await expect(page.getByRole('menuitem')).toHaveText(['Share on WhatsApp', 'Share on Reddit']);
+  await page.getByRole('menuitem', { name: 'Share on Reddit' }).click();
+  expect(await page.evaluate(() => window.opened)).toEqual([
+    'https://www.reddit.com/submit?url=https%3A%2F%2Fcdn.example%2Fa%20b.pdf&title=Fish%20%26%20Chips',
+  ]);
 });

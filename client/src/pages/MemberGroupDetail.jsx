@@ -94,6 +94,7 @@ import { parseEventTypes } from "@/lib/utils";
 import { fetchEventAttendeeCounts } from "@/lib/eventAttendeeCounts";
 import EventCard from "@/components/events/EventCard";
 import ResourceCard from "@/components/resources/ResourceCard";
+import { useResourceShareSettings } from "@/hooks/useResourceShareSettings";
 import { listAllResources } from "@/lib/listAllResources";
 import { groupPinnedResourcesFirst } from "../../../shared/resourcePinOrder.mjs";
 import { RESOURCE_READ_CACHE_KEYS } from "@/lib/resourceQueryOptions.mjs";
@@ -466,6 +467,7 @@ function AuthenticatedMemberGroupDetail() {
     allowGroupTermsOverride,
     defaultTermsOfReference,
   } = useMemberGroupSettings();
+  const { enabledSocialIcons } = useResourceShareSettings();
   const [accessChecked, setAccessChecked] = useState(false);
   const [confirmLeave, setConfirmLeave] = useState(false);
   const [showTerms, setShowTerms] = useState(false);
@@ -2986,6 +2988,7 @@ function AuthenticatedMemberGroupDetail() {
                           <ResourceCard
                             key={resource.id}
                             resource={resource}
+                            enabledSocialIcons={enabledSocialIcons}
                             isAuthenticated={isAuthenticated}
                             joinLocked={!canAccessGroupContent}
                             groupPinned={isOwnGroupResource && resource.is_group_pinned === true}

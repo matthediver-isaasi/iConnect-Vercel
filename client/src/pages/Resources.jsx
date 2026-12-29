@@ -10,6 +10,7 @@ import { Button } from "@/components/ui/button";
 import { FileQuestion, ChevronLeft, ChevronRight, SlidersHorizontal, Sparkles, Save, X, ArrowLeft, Link2 } from "lucide-react";
 import ResourceFilter from "../components/resources/ResourceFilter";
 import ResourceCard from "../components/resources/ResourceCard";
+import { useResourceShareSettings } from "@/hooks/useResourceShareSettings";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { toast } from "sonner";
 import { useMemberAccess } from "@/hooks/useMemberAccess";
@@ -344,32 +345,8 @@ function ResourceLibraryPage() {
     refetchOnWindowFocus: true
   });
 
-  // Fetch resource author settings for social icons configuration (authenticated only)
-  const { data: authResourceSettings } = useQuery({
-    queryKey: ['resourceAuthorSettings'],
-    queryFn: async () => {
-      const settings = await base44.entities.ResourceAuthorSettings.list();
-      return settings[0] || null;
-    },
-    enabled: isAuthenticated,
-    staleTime: 5 * 60 * 1000,
-  });
-
-  // Fetch resource author settings for public/guest users
-  const { data: publicResourceSettings } = useQuery({
-    queryKey: ['public-resource-author-settings'],
-    queryFn: async () => {
-      return publicClient.getResourceAuthorSettings();
-    },
-    enabled: authResolved && !isAuthenticated,
-    staleTime: 5 * 60 * 1000,
-  });
-
-  // Combine settings based on auth state
-  const resourceSettings = isAuthenticated ? authResourceSettings : publicResourceSettings;
-
-  // Get enabled social icons from settings, default to all enabled
-  const enabledSocialIcons = resourceSettings?.enabled_social_icons || ['x', 'linkedin', 'email'];
+  // Resource settings (share platforms, filtering) for members and guests
+  const { settings: resourceSettings, enabledSocialIcons } = useResourceShareSettings();
 
   // Task #3300: fetch per-resource view counts aggregated server-side.
   // (Fetching raw resource_view rows here hit PostgREST's 1000-row cap, so

@@ -97,6 +97,7 @@ import { ComplexEventProgramme } from '@/components/events/ComplexEventSchedule'
 import WallOfFameDisplay from '@/components/walloffame/WallOfFameDisplay';
 import { resolveWallOfFameHeadingLevel } from '@/lib/wallOfFameHeadings';
 import ResourceCard from '@/components/resources/ResourceCard';
+import { useResourceShareSettings } from '@/hooks/useResourceShareSettings';
 import WidgetCard from '@/components/dashboard/WidgetCard';
 import { canvasWidgetDiscoveryOptions } from '@/lib/canvasWidgetDiscovery';
 import { resolveResourceNewTab, TENANT_FORM_RESOURCE_TYPE } from '@/lib/resourcePresentation';
@@ -5437,6 +5438,7 @@ function filterResourcesByContent(data, c, categoriesData) {
 
 function ResourceListRender({ block, breakpoint, asEditor }) {
   const c = block.content || {};
+  const { enabledSocialIcons } = useResourceShareSettings();
   const cols = columnsForBreakpoint(c, breakpoint);
   const openLinksInNewTab = resolveNewTab(c, true);
   const layout = c.layout || 'grid';
@@ -5575,6 +5577,7 @@ function ResourceListRender({ block, breakpoint, asEditor }) {
             >
               <ResourceCard
                 resource={r}
+                enabledSocialIcons={enabledSocialIcons}
                 isLocked={!r.is_public && !isLoggedIn}
                 buttonStyles={buttonStyles}
                 openInNewTab={resolveResourceNewTab(r, openLinksInNewTab)}
@@ -5881,6 +5884,7 @@ function ResourceListInspector({ block, update }) {
 // text — authors add those with separate blocks, keeping the grid reusable.
 function ResourceShowcaseRender({ block, breakpoint, asEditor }) {
   const c = block.content || {};
+  const { enabledSocialIcons } = useResourceShareSettings();
   const cols = columnsForBreakpoint(c, breakpoint);
   const linkNewTab = resolveNewTab(c, true);
   // Saved blocks from before source modes existed must keep their established
@@ -6017,6 +6021,7 @@ function ResourceShowcaseRender({ block, breakpoint, asEditor }) {
                 >
                   <ResourceCard
                     resource={r}
+                    enabledSocialIcons={enabledSocialIcons}
                     isLocked={isLocked}
                     isAuthenticated={isLoggedIn}
                     buttonStyles={buttonStyles}

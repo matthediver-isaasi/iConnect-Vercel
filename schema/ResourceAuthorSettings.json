@@ -27,7 +27,14 @@
           "enum": [
             "x",
             "linkedin",
-            "email"
+            "facebook",
+            "whatsapp",
+            "threads",
+            "bluesky",
+            "telegram",
+            "reddit",
+            "email",
+            "copy"
           ]
         },
         "default": [

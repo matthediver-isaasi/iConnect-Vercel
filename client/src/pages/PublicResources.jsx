@@ -8,6 +8,7 @@ import ResourceFilter from "../components/resources/ResourceFilter";
 import ResourceCard from "../components/resources/ResourceCard";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useResourceRealtime } from "@/hooks/useResourceRealtime";
+import { useResourceShareSettings } from "@/hooks/useResourceShareSettings";
 import { useTenantBranding } from "@/contexts/TenantBrandingContext";
 import { resolveTenantButtonStyle, resolveTenantButtonStyleValues } from "@/lib/tenantButtonStyle";
 
@@ -26,6 +27,7 @@ export default function PublicResourcesPage() {
   const primaryButtonStyle = resolveTenantButtonStyleValues(resolveTenantButtonStyle(tenantBranding, 'primary'));
 
   useResourceRealtime(['public-resources']);
+  const { enabledSocialIcons } = useResourceShareSettings();
 
   const isLoggedIn = useMemo(() => {
     const storedMember = localStorage.getItem('agcas_member');
@@ -271,6 +273,7 @@ export default function PublicResourcesPage() {
                       resource={resource}
                       isLocked={!resource.is_public && !isLoggedIn}
                       buttonStyles={buttonStyles}
+                      enabledSocialIcons={enabledSocialIcons}
                     />
                   ))}
                 </div>
