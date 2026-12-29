@@ -46,6 +46,13 @@ export function parseJobPostingTerms(setting) {
   }
 }
 
+// An emptied rich-text editor still holds markup such as "<p><br></p>".
+export function isBlankRichText(html) {
+  const value = String(html ?? '');
+  if (/<(img|iframe|video)\b/i.test(value)) return false;
+  return value.replace(/<[^>]*>/g, '').replace(/&nbsp;/g, ' ').trim() === '';
+}
+
 export function resolveJobPostingSettings(settings = []) {
   const rows = Array.isArray(settings) ? settings : [];
   const byKey = new Map(rows.map((setting) => [setting?.setting_key, setting]));

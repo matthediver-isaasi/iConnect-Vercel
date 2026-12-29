@@ -4,6 +4,7 @@ import {
   DEFAULT_JOB_HOURS,
   DEFAULT_JOB_POSTING_PRICE,
   DEFAULT_JOB_TYPES,
+  isBlankRichText,
   resolveJobPostingSettings,
 } from './jobPostingSettings.js';
 
@@ -63,4 +64,13 @@ test('advertising terms preserve configured strings and reject malformed shapes'
   assert.deepEqual(resolveJobPostingSettings([
     { setting_key: 'job_posting_terms', setting_value: '{"title":{},"content":[]}' },
   ]).terms, { title: '', content: '' });
+});
+
+test('an empty rich-text editor counts as blank terms content', () => {
+  for (const value of ['', '   ', '<p><br></p>', '<h3> </h3><p>&nbsp;</p>', null]) {
+    assert.equal(isBlankRichText(value), true);
+  }
+  for (const value of ['<p>Terms</p>', 'Terms', '<p><img src="x"></p>']) {
+    assert.equal(isBlankRichText(value), false);
+  }
 });

@@ -11,60 +11,8 @@ import { toast } from "sonner";
 import { createPageUrl } from "@/utils";
 import { useMemberAccess } from "@/hooks/useMemberAccess";
 import { adminFetch } from "@/lib/adminFetch";
+import { isBlankRichText } from "@/lib/jobPostingSettings";
 import ReactQuill from 'react-quill';
-
-const defaultTermsContent = `<h3>1. Introduction</h3>
-<p>These Terms apply to all job advertisements placed on the Graduate Futures website ("Job Board").</p>
-<p>By submitting a vacancy, you agree to these Terms and the Privacy Policy.</p>
-
-<h3>2. Eligibility and Content</h3>
-<ul>
-<li>Graduate Futures will only publish job vacancies directly relevant to the higher education careers and employability sector.</li>
-<li>Graduate Futures reserves the right to edit or decline any advert that does not meet these criteria.</li>
-<li>The Client is responsible for ensuring that all job descriptions and information are true, accurate, and non-discriminatory.</li>
-<li>The Client agrees that all job advertisements submitted to the Graduate Futures Job Board comply with applicable UK employment legislation, including but not limited to the Equality Act 2010.</li>
-<li>All data submitted by the client must comply with the UK GDPR and Graduate Futures Privacy Policy.</li>
-</ul>
-
-<h3>3. Submission and Publication</h3>
-<ul>
-<li>Job adverts can be submitted online via the Graduate Futures Job Board.</li>
-<li>Publication is subject to Graduate Futures approval and full payment (where applicable).</li>
-<li>Graduate Futures aims to publish approved adverts within 24 hours.</li>
-</ul>
-
-<h3>4. Fees and Payment</h3>
-<ul>
-<li>Non-member adverts are subject to the published rate.</li>
-<li>Members may post vacancies in accordance with their membership benefits.</li>
-<li>Payment must be made by credit/debit card.</li>
-<li>All fees are payable in pounds sterling and exclusive of VAT.</li>
-</ul>
-
-<h3>5. Duration and Removal</h3>
-<ul>
-<li>Adverts will remain live on the website until the specified closing date, unless otherwise agreed.</li>
-<li>Graduate Futures reserves the right to remove adverts early if they breach these Terms or upon the Client's written request.</li>
-<li>Fees are non-refundable once an advert has gone live.</li>
-</ul>
-
-<h3>6. Refunds</h3>
-<p>Refunds may only be issued where an advert cannot be published due to Graduate Futures error or technical failure.</p>
-<p>Requests should be made in writing to info@graduatefutures.org.uk.</p>
-
-<h3>7. Liability</h3>
-<p>Graduate Futures accepts no responsibility for:</p>
-<ul>
-<li>Errors in content supplied by the Client;</li>
-<li>Failure of an advert to attract candidates; or</li>
-<li>Any indirect or consequential loss.</li>
-</ul>
-
-<h3>8. Contact</h3>
-<p>info@graduatefutures.org.uk</p>
-
-<h3>9. Right to amend</h3>
-<p>Graduate Futures reserves the right to amend these Terms at any time.</p>`;
 
 export default function JobBoardSettingsPage() {
   const { isFeatureExcluded, isAccessReady } = useMemberAccess();
@@ -74,8 +22,8 @@ export default function JobBoardSettingsPage() {
   const [hours, setHours] = useState(['Full-time', 'Part-time', 'Flexible']);
   const [newJobType, setNewJobType] = useState('');
   const [newHour, setNewHour] = useState('');
-  const [termsTitle, setTermsTitle] = useState('Graduate Futures Job Advertising Terms and Conditions');
-  const [termsContent, setTermsContent] = useState(defaultTermsContent);
+  const [termsTitle, setTermsTitle] = useState('');
+  const [termsContent, setTermsContent] = useState('');
   const [feedConfig, setFeedConfig] = useState({
     keywords: '', exclusions: '', category: '', location: '',
     max_days_old: 30, result_limit: 25
@@ -354,7 +302,7 @@ export default function JobBoardSettingsPage() {
       toast.error('Please enter a title for the terms');
       return;
     }
-    if (!termsContent.trim()) {
+    if (isBlankRichText(termsContent)) {
       toast.error('Please enter the terms content');
       return;
     }
@@ -613,7 +561,7 @@ export default function JobBoardSettingsPage() {
                   id="termsTitle"
                   value={termsTitle}
                   onChange={(e) => setTermsTitle(e.target.value)}
-                  placeholder="Terms and Conditions Title"
+                  placeholder="e.g. Job Advertising Terms and Conditions"
                 />
               </div>
 
@@ -624,6 +572,7 @@ export default function JobBoardSettingsPage() {
                     value={termsContent}
                     onChange={setTermsContent}
                     theme="snow"
+                    placeholder="Enter your job advertising terms..."
                     modules={{
                       toolbar: [
                         [{ 'header': [1, 2, 3, false] }],

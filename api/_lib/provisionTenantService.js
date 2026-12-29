@@ -368,6 +368,31 @@ async function seedHeaderControlElements(tenantId) {
   }
 }
 
+// New tenants start with blank job advertising terms. An existing value is never
+// overwritten, and a failure here must not abort signup.
+async function seedBlankJobPostingTerms(tenantId) {
+  try {
+    const { data: existing, error: lookupError } = await supabase
+      .from('system_settings')
+      .select('id')
+      .eq('tenant_id', tenantId)
+      .eq('setting_key', 'job_posting_terms')
+      .limit(1);
+    if (lookupError) throw lookupError;
+    if (existing?.length) return;
+
+    const { error } = await supabase.from('system_settings').insert({
+      tenant_id: tenantId,
+      setting_key: 'job_posting_terms',
+      setting_value: JSON.stringify({ title: '', content: '' }),
+      description: 'Terms and conditions for job postings'
+    });
+    if (error) throw error;
+  } catch (err) {
+    console.error('[Provision Tenant] Failed to seed blank job posting terms:', err.message);
+  }
+}
+
 export async function provisionTenant({
   tenantName,
   slug,
@@ -655,6 +680,7 @@ export async function provisionTenant({
     }
 
     await seedNavigationTemplates(tenant.id);
+    await seedBlankJobPostingTerms(tenant.id);
 
     let emailDomainResult = null;
     if (skipEmailDomainProvisioning) {

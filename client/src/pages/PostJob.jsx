@@ -74,7 +74,7 @@ function StripePaymentForm({ clientSecret, onSuccess, onCancel, amount }) {
           <strong>Amount to charge:</strong> £{amount.toFixed(2)}
         </p>
         <p className="text-xs text-slate-600 mt-1">
-          90-day job listing on the Graduate Futures Job Board
+          90-day job listing on the job board
         </p>
       </div>
 
@@ -1408,7 +1408,7 @@ export default function PostJobPage() {
         <DialogContent className="max-w-4xl max-h-[80vh] overflow-y-auto">
           <DialogHeader>
             <DialogTitle className="text-2xl">
-              {termsSettings?.title || 'Graduate Futures Job Advertising Terms and Conditions'}
+              {termsSettings?.title || 'Terms and Conditions'}
             </DialogTitle>
           </DialogHeader>
           
