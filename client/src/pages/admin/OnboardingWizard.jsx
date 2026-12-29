@@ -26,12 +26,14 @@ export default function OnboardingWizard() {
   const [error, setError] = useState("");
   // "opening" moves the finished admin into the application; "failed" offers ways in.
   const [handoff, setHandoff] = useState(null);
+  const [handoffError, setHandoffError] = useState("");
   const enterWorkspace = async () => {
     setHandoff("opening");
     try {
       await openWorkspace();
     } catch (err) {
       console.error("Could not open the workspace:", err);
+      setHandoffError(err.message);
       setHandoff("failed");
     }
   };
@@ -139,6 +141,7 @@ export default function OnboardingWizard() {
               <p className="text-sm text-muted-foreground">
                 We couldn't open it automatically. Your setup has been saved.
               </p>
+              {handoffError && <p className="text-sm text-muted-foreground" data-testid="text-workspace-error">{handoffError}</p>}
               <div className="flex flex-col gap-2">
                 <Button onClick={enterWorkspace} data-testid="button-open-workspace">Try again</Button>
                 <Button asChild variant="outline">

@@ -3,6 +3,9 @@ import crypto from 'crypto';
 import { getSessionTenantUser } from '../../_lib/session.js';
 import { supabase } from '../../_lib/database.js';
 
+const NO_MEMBER_RECORD_MESSAGE = 'Your account has no member record in this workspace, so there is no member portal to open yet. '
+  + 'An owner or admin can fix this on the Team screen in the admin area, using "Set up portal access".';
+
 export default async function handler(req, res) {
   if (req.method !== 'POST') {
     return res.status(405).json({ error: 'Method not allowed' });
@@ -98,6 +101,29 @@ export default async function handler(req, res) {
       }
     }
     
+    // Platform-admin and legacy admin sessions may carry no identity link (or
+    // another one), while Team set-up links the member to the workspace
+    // identity with the same email.
+    if (!memberId && tenantUser.email) {
+      const { data: identity, error: identityError } = await supabase
+        .from('tenant_identity')
+        .select('id')
+        .eq('email', tenantUser.email.trim().toLowerCase())
+        .maybeSingle();
+      if (identityError) throw identityError;
+      if (identity) {
+        const { data: membership, error: membershipError } = await supabase
+          .from('tenant_membership')
+          .select('member_id')
+          .eq('identity_id', identity.id)
+          .eq('tenant_id', tenantUser.tenant_id)
+          .eq('status', 'active')
+          .maybeSingle();
+        if (membershipError) throw membershipError;
+        memberId = membership?.member_id || null;
+      }
+    }
+
     // Final fallback: try to find a member by email match
     if (!memberId && tenantUser.email) {
       const { data: memberByEmail, error: memberByEmailError } = await supabase
@@ -107,7 +133,11 @@ export default async function handler(req, res) {
         .eq('tenant_id', tenantUser.tenant_id)
         .single();
       
-      if (memberByEmail?.id && memberByEmail.login_enabled && memberByEmail.status === 'active') {
+      if (memberByEmail?.id && (!memberByEmail.login_enabled || memberByEmail.status !== 'active')) {
+        return res.status(403).json({ error: 'Portal access is disabled for this account' });
+      }
+
+      if (memberByEmail?.id) {
         memberId = memberByEmail.id;
         console.log('[Portal Session] Found member_id via email match:', memberId);
         
@@ -124,10 +154,7 @@ export default async function handler(req, res) {
     }
 
     if (!memberId) {
-      return res.status(404).json({ 
-        error: 'No portal access configured',
-        message: 'Your SaaS account is not linked to a portal member account'
-      });
+      return res.status(404).json({ error: NO_MEMBER_RECORD_MESSAGE, code: 'NO_MEMBER_RECORD' });
     }
 
     const { data: member, error: memberError } = await supabase

@@ -37,7 +37,8 @@ function database({ identities = [], memberships = [], credentials = [], members
   const tables = {
     tenant_identity: identities, tenant_membership: memberships,
     tenant_membership_credentials: credentials, member: members, tenant_user: tenantUsers,
-    tenant: [{ id: 't1', name: 'Tenant', slug: 'tenant' }],
+    tenant: [{ id: 't1', name: 'Tenant', slug: 'tenant', status: 'active' }],
+    portal_sso_token: [], tenant_user_member_link: [],
     role: portalRoles.map(role => ({ ...role })), organization: organizations,
   };
   let sequence = 0;
@@ -550,4 +551,112 @@ test('the invitation link stays on the environment it was sent from', async () =
   await handler({ method: 'POST', body: { email: 'new@example.com' }, headers: { host: 'tenant.dev.iconn.app' } }, res);
   assert.match(emails[0].html, /https:\/\/tenant\.dev\.iconn\.app\/admin\/login/);
   assert.doesNotMatch(emails[0].html, /tenant\.iconn\.app/);
+});
+
+const teamMembership = { ...portalMembership, role: 'owner', membership_type: 'owner', member_id: null };
+const setUp = (db, body = {}, requesterRole) => request(db, 'POST', { action: 'setup_portal_access', membership_id: 'm1', ...body }, requesterRole);
+
+test('set-up creates a member record for an existing team member without mail or a team role change', async () => {
+  for (const [portal_role_id, expected] of [[undefined, 'super'], ['basic', 'basic']]) {
+    const db = database({ identities: [{ ...portalIdentity }], memberships: [{ ...teamMembership }] });
+    const result = await setUp(db, { portal_role_id });
+    assert.equal(result.code, 200);
+    assert.equal(result.body.warning, null);
+    assert.equal(result.emails.length, 0);
+    const [member] = db.tables.member;
+    assert.deepEqual([member.email, member.identity_id, member.role_id, member.organization_id],
+      [portalIdentity.email, 'i1', expected, 'org1']);
+    const [membership] = db.tables.tenant_membership;
+    assert.deepEqual([membership.member_id, membership.role, membership.membership_type], [member.id, 'owner', 'owner']);
+    assert.equal(db.writes.filter(w => w.table === 'tenant_identity').length, 0);
+  }
+});
+
+test('set-up links a matching member record, keeping its role and switched-off state', async () => {
+  const db = database({ identities: [{ ...portalIdentity }], memberships: [{ ...teamMembership }],
+    members: [{ id: 'imported', tenant_id: 't1', email: 'Member@Example.com', role_id: 'basic', login_enabled: false, status: 'active' }] });
+  const result = await setUp(db, { portal_role_id: 'super' });
+  assert.equal(result.code, 200);
+  assert.match(result.body.warning, /switched off/);
+  assert.equal(db.tables.member.length, 1);
+  assert.equal(db.tables.member[0].role_id, 'basic');
+  assert.equal(db.tables.member[0].login_enabled, false);
+  assert.equal(db.tables.tenant_membership[0].member_id, 'imported');
+});
+
+test('set-up never takes over a member record belonging to a different login', async () => {
+  const db = database({ identities: [{ ...portalIdentity }], memberships: [{ ...teamMembership }],
+    members: [{ id: 'theirs', tenant_id: 't1', email: portalIdentity.email, identity_id: 'someone-else', role_id: 'basic' }] });
+  const result = await setUp(db);
+  assert.equal(result.code, 409);
+  assert.match(result.body.error, /different login/);
+  assert.equal(db.writes.length, 0);
+});
+
+test('set-up is refused for non-admins, other workspaces, non-team, inactive and already linked rows', async () => {
+  for (const [membership, body, requesterRole, code] of [
+    [teamMembership, {}, 'viewer', 403],
+    [teamMembership, {}, 'billing', 403],
+    [teamMembership, {}, 'member', 403],
+    [{ ...teamMembership, tenant_id: 't2' }, {}, 'owner', 404],
+    [{ ...portalMembership, member_id: null }, {}, 'owner', 404],
+    [{ ...teamMembership, status: 'inactive' }, {}, 'admin', 409],
+    [{ ...teamMembership, member_id: 'portal1' }, {}, 'admin', 409],
+    [teamMembership, { portal_role_id: 'foreign' }, 'owner', 400],
+  ]) {
+    const db = database({ identities: [{ ...portalIdentity }], memberships: [{ ...membership }] });
+    assert.equal((await setUp(db, body, requesterRole)).code, code);
+    assert.equal(db.writes.length, 0);
+  }
+});
+
+async function openPortal(db, sessionData) {
+  const sessionSource = fs.readFileSync(new URL('../_lib/session.js', import.meta.url), 'utf8');
+  const start = sessionSource.indexOf('export async function getSessionTenantUser');
+  const sessionFn = sessionSource.slice(start, sessionSource.indexOf('/**\n * Invalidate all sessions', start))
+    .replace('export async function getSessionTenantUser', 'async function getSessionTenantUser');
+  const getTenantUser = sessionFunction('supabase', 'getSession', 'updateSession', 'tryPromoteMemberToTenantUser',
+    `${sessionDependencies}${sessionFn}; return getSessionTenantUser;`)(db.sb,
+    async () => ({ id: 'session1', data: sessionData }), async () => true, async () => null);
+  const portalSource = fs.readFileSync(new URL('../_routes/admin/portal-session.js', import.meta.url), 'utf8')
+    .replace(/^import .*;\n/gm, '').replace('export default async function handler', 'async function handler');
+  const handler = new Function('supabase', 'getSessionTenantUser', 'crypto', 'requestPlatformDomain',
+    `${portalSource}; return handler;`)(db.sb, getTenantUser, { randomBytes: () => Buffer.from('sso') }, requestPlatformDomain);
+  const res = { code: 200, status(code) { this.code = code; return this; }, json(body) { this.body = body; return this; } };
+  await handler({ method: 'POST', headers: { host: 'tenant.iconn.app' } }, res);
+  return res;
+}
+
+test('the portal explains a missing member record, then opens after set-up for normal and platform-admin sessions', async () => {
+  const legacyRow = { id: 'legacy1', identity_id: null, tenant_id: 't1', email: 'Member@Example.com', role: 'owner', status: 'active' };
+  const base = { tenantId: 't1', userType: 'tenant_user' };
+  for (const [name, sessionData, tenantUsers] of [
+    ['unified', { ...base, tenantUserId: 'i1', identityId: 'i1' }, []],
+    ['platform admin without identity', { ...base, tenantUserId: 'legacy1', membershipId: 'legacy1', identityId: null, isPlatformImpersonation: true }, [legacyRow]],
+    ['platform admin with another identity', { ...base, tenantUserId: 'legacy1', membershipId: 'legacy1', identityId: 'platform', isPlatformImpersonation: true }, [legacyRow]],
+    ['legacy admin', { tenantId: 't1', tenantUserId: 'legacy1' }, [legacyRow]],
+  ]) {
+    // A mixed-case record defeats the exact email match, so only the link can find it.
+    const db = database({ identities: [{ ...portalIdentity }], memberships: [{ ...teamMembership }],
+      tenantUsers: tenantUsers.map(row => ({ ...row })),
+      members: [{ id: 'portal1', tenant_id: 't1', email: 'Member@Example.com', login_enabled: true, status: 'active' }] });
+    const before = await openPortal(db, sessionData);
+    assert.equal(before.code, 404, name);
+    assert.equal(before.body.code, 'NO_MEMBER_RECORD');
+    assert.match(before.body.error, /no member record.*Team screen/);
+    assert.equal((await setUp(db)).code, 200);
+    const after = await openPortal(db, sessionData);
+    assert.equal(after.code, 200, name);
+    assert.match(after.body.redirectUrl, /portal-sso\?token=/);
+    assert.equal(db.tables.portal_sso_token[0].member_id, 'portal1');
+  }
+});
+
+test('a switched-off member record is reported as disabled, not missing', async () => {
+  const db = database({ tenantUsers: [{ id: 'legacy1', tenant_id: 't1', email: portalIdentity.email, role: 'owner', status: 'active' }],
+    members: [{ id: 'portal1', tenant_id: 't1', email: portalIdentity.email, login_enabled: false, status: 'active' }] });
+  const result = await openPortal(db, { tenantId: 't1', userType: 'tenant_user', tenantUserId: 'legacy1' });
+  assert.equal(result.code, 403);
+  assert.match(result.body.error, /disabled/);
+  assert.equal(db.tables.portal_sso_token.length, 0);
 });

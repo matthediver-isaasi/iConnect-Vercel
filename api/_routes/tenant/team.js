@@ -76,6 +76,33 @@ async function revokeTeamMembership(membership, tenantId, remove = false) {
   return { ...membership, status: 'inactive' };
 }
 
+/** Give an existing team member a member record. No invitation, no team role change. */
+async function setUpPortalAccess(res, tenantId, { membership_id, portal_role_id }) {
+  if (!membership_id) return res.status(400).json({ error: 'Membership ID is required' });
+  const { data: membership, error } = await supabase.from('tenant_membership')
+    .select('*').eq('id', membership_id).eq('tenant_id', tenantId).maybeSingle();
+  if (error) throw error;
+  if (!membership || !isTeamMembership(membership)) {
+    return res.status(404).json({ error: 'Team member not found' });
+  }
+  if (membership.status !== 'active') {
+    return res.status(409).json({ error: 'Team membership is not active' });
+  }
+  if (membership.member_id) {
+    return res.status(409).json({ error: 'This team member already has a member record. Refresh the team list.' });
+  }
+  const role = pickPortalRole(await listPortalRoles(supabase, tenantId), portal_role_id);
+  if (!role) return res.status(400).json({ error: 'Choose a portal role from your workspace' });
+  const { data: identity, error: identityError } = await supabase.from('tenant_identity')
+    .select('id, email, first_name, last_name').eq('id', membership.identity_id).maybeSingle();
+  if (identityError) throw identityError;
+  if (!identity?.email) return res.status(404).json({ error: 'Team member account not found' });
+
+  const { linked, warning } = await linkPortalMember(supabase, { tenantId, membership, identity, role });
+  if (!linked) return res.status(409).json({ error: warning });
+  return res.json({ success: true, warning });
+}
+
 export default async function handler(req, res) {
   res.setHeader('Access-Control-Allow-Credentials', 'true');
   res.setHeader('Access-Control-Allow-Origin', req.headers.origin || '*');
@@ -170,6 +197,10 @@ export default async function handler(req, res) {
     }
 
     if (req.method === 'POST') {
+      if (req.body.action === 'setup_portal_access') {
+        return await setUpPortalAccess(res, tenantId, req.body);
+      }
+
       const { email, first_name, last_name, role = 'admin', portal_role_id } = req.body;
 
       if (!email) {

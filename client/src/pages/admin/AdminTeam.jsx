@@ -57,6 +57,7 @@ export default function AdminTeam() {
   const [showEditDialog, setShowEditDialog] = useState(false);
   const [showDeleteDialog, setShowDeleteDialog] = useState(false);
   const [selectedMember, setSelectedMember] = useState(null);
+  const [portalSetup, setPortalSetup] = useState(null); // { member, roleId }
   const [newMember, setNewMember] = useState({ email: '', first_name: '', last_name: '', role: 'admin' });
 
   const { data: teamData, isLoading } = useQuery({
@@ -174,6 +175,30 @@ export default function AdminTeam() {
     }
   });
 
+  const setUpPortalMutation = useMutation({
+    mutationFn: async (data) => {
+      const response = await fetch('/api/tenant/team', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        body: JSON.stringify({ action: 'setup_portal_access', ...data })
+      });
+      const body = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(body.error || 'Failed to set up portal access');
+      return body;
+    },
+    onSuccess: (data) => {
+      setPortalSetup(null);
+      if (data.warning) toast.warning(data.warning, { duration: 10000 });
+      else toast.success('Portal access set up');
+    },
+    onError: (error) => {
+      toast.error(error.message);
+    },
+    // A refusal can mean the list is out of date, so refresh either way.
+    onSettled: () => queryClient.invalidateQueries({ queryKey: ['tenant-team'] })
+  });
+
   const handleAddMember = () => {
     if (!newMember.email) {
       toast.error('Email is required');
@@ -194,8 +219,9 @@ export default function AdminTeam() {
 
   const members = teamData?.members || [];
   const portalRoles = teamData?.portal_roles || [];
-  const portalRoleId = newMember.portal_role_id
-    || portalRoles.find((role) => role.name === 'Super Admin')?.id || '';
+  const defaultPortalRoleId = portalRoles.find((role) => role.name === 'Super Admin')?.id || '';
+  const portalRoleId = newMember.portal_role_id || defaultPortalRoleId;
+  const setupRoleId = portalSetup?.roleId || defaultPortalRoleId;
 
   if (isLoading) {
     return (
@@ -266,9 +292,21 @@ export default function AdminTeam() {
                           )}
                         </div>
                         <p className="text-sm text-muted-foreground truncate">{member.email}</p>
-                        <p className="text-xs text-muted-foreground" data-testid={`text-portal-role-${member.id}`}>
-                          {member.has_member_record ? `Portal role: ${member.portal_role || 'none'}` : 'No member record'}
-                        </p>
+                        <div className="flex flex-wrap items-center gap-x-2">
+                          <p className="text-xs text-muted-foreground" data-testid={`text-portal-role-${member.id}`}>
+                            {member.has_member_record ? `Portal role: ${member.portal_role || 'none'}` : 'No member record'}
+                          </p>
+                          {!member.has_member_record && member.status === 'active' && (
+                            <Button
+                              variant="link"
+                              className="h-auto p-0 text-xs"
+                              onClick={() => setPortalSetup({ member })}
+                              data-testid={`button-setup-portal-${member.id}`}
+                            >
+                              Set up portal access
+                            </Button>
+                          )}
+                        </div>
                         {member.last_login && (
                           <p className="text-xs text-muted-foreground">
                             Last active {formatDistanceToNow(new Date(member.last_login), { addSuffix: true })}
@@ -427,6 +465,44 @@ export default function AdminTeam() {
                 <UserPlus className="w-4 h-4 mr-2" />
               )}
               Add Member
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={!!portalSetup} onOpenChange={(open) => !open && setPortalSetup(null)}>
+        <DialogContent data-testid="dialog-setup-portal">
+          <DialogHeader>
+            <DialogTitle>Set up portal access</DialogTitle>
+            <DialogDescription>
+              Give {portalSetup?.member.email} a member record so they can open the member portal. No email is sent and their team role does not change.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-2 py-4">
+            <Label>Portal role</Label>
+            <Select value={setupRoleId} onValueChange={(roleId) => setPortalSetup({ ...portalSetup, roleId })}>
+              <SelectTrigger data-testid="select-setup-portal-role">
+                <SelectValue placeholder="Choose a role" />
+              </SelectTrigger>
+              <SelectContent>
+                {portalRoles.map((role) => <SelectItem key={role.id} value={role.id}>{role.name}</SelectItem>)}
+              </SelectContent>
+            </Select>
+            <p className="text-xs text-muted-foreground">
+              What they can do in the member portal. Someone already in your members keeps their current role.
+            </p>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setPortalSetup(null)} data-testid="button-cancel-setup-portal">
+              Cancel
+            </Button>
+            <Button
+              onClick={() => setUpPortalMutation.mutate({ membership_id: portalSetup.member.id, portal_role_id: setupRoleId || undefined })}
+              disabled={setUpPortalMutation.isPending}
+              data-testid="button-confirm-setup-portal"
+            >
+              {setUpPortalMutation.isPending && <Loader2 className="w-4 h-4 animate-spin mr-2" />}
+              Set up access
             </Button>
           </DialogFooter>
         </DialogContent>

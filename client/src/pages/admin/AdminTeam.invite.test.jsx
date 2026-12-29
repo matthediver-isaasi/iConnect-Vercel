@@ -130,3 +130,25 @@ test('already-added response shows the server error, keeps the form open, and do
     assert.match(byId('team-member-team-1').textContent, /Owner/);
   });
 });
+
+test('a team member with no member record, including yourself, can be given portal access', async () => {
+  let members = [{ ...existing, has_member_record: false }, { ...added, status: 'inactive', has_member_record: false }];
+  const portal_roles = [{ id: 'super', name: 'Super Admin' }];
+  await mounted(async (_url, options) => {
+    if (options.method === 'POST') {
+      members = [{ ...existing, has_member_record: true, portal_role: 'Super Admin' }];
+      return { ok: true, json: async () => ({ success: true, warning: 'Portal access is switched off on their member record.' }) };
+    }
+    return { ok: true, json: async () => ({ members, portal_roles }) };
+  }, async calls => {
+    assert.equal(byId('button-setup-portal-team-2'), null, 'not offered for inactive team members');
+    await click(byId('button-setup-portal-team-1'));
+    await click(byId('button-confirm-setup-portal'));
+    await settle();
+    const post = calls.find(call => call.options.method === 'POST');
+    assert.deepEqual(JSON.parse(post.options.body), { action: 'setup_portal_access', membership_id: 'team-1', portal_role_id: 'super' });
+    assert.match(document.body.textContent, /switched off on their member record/);
+    assert.match(byId('text-portal-role-team-1').textContent, /Super Admin/);
+    assert.equal(byId('button-setup-portal-team-1'), null);
+  });
+});

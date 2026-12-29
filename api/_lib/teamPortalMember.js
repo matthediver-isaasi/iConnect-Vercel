@@ -42,8 +42,9 @@ async function change(db, table, values, tenantId, id) {
 
 /**
  * Give a newly added team member their member record: the one they already
- * have (keeping its role), or a new one in the primary organisation. Returns a
- * warning, never throws: team access has already been granted.
+ * have (keeping its role), or a new one in the primary organisation. Never
+ * throws (team access has already been granted): returns whether the record was
+ * linked, plus any warning.
  */
 export async function linkPortalMember(db, { tenantId, membership, identity, firstName, lastName, role }) {
   try {
@@ -53,7 +54,7 @@ export async function linkPortalMember(db, { tenantId, membership, identity, fir
     let member = linked || await findMember(db, tenantId, { email });
     // A link already on the membership stands; an email match must not take over another login.
     if (!linked && member?.identity_id && member.identity_id !== identity.id) {
-      return { warning: 'Their member record belongs to a different login, so it was not changed or linked.' };
+      return { linked: false, warning: 'Their member record belongs to a different login, so it was not changed or linked.' };
     }
     if (member) {
       const missing = {};
@@ -79,9 +80,9 @@ export async function linkPortalMember(db, { tenantId, membership, identity, fir
       await change(db, 'tenant_membership', { member_id: member.id }, tenantId, membership.id);
     }
     const disabled = member.login_enabled === false || (member.status && member.status !== 'active');
-    return { warning: disabled ? 'Portal access is switched off on their member record.' : null };
+    return { linked: true, warning: disabled ? 'Portal access is switched off on their member record.' : null };
   } catch (error) {
     console.error('[Tenant Team] Member record error:', error.message || error);
-    return { warning: 'Their member record could not be set up. Check them in Members.' };
+    return { linked: false, warning: 'Their member record could not be set up. Check them in Members.' };
   }
 }
