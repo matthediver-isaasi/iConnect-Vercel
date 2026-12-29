@@ -1,5 +1,6 @@
 import { supabase } from '../../_lib/database.js';
 import { getSessionPlatformOwner } from '../../_lib/platformSession.js';
+import { neutraliseMenuLabel } from '../../_lib/navigationTemplateLabels.js';
 
 export default async function handler(req, res) {
   if (req.method !== 'POST') {
@@ -65,7 +66,7 @@ export default async function handler(req, res) {
       const { id, tenant_id, created_at, updated_at, parent_id, ...template } = menu;
       const parentTemplateKey = parent_id && menuIdToTemplateKey[parent_id] ? menuIdToTemplateKey[parent_id] : null;
       return {
-        ...template,
+        ...neutraliseMenuLabel(template),
         template_key: menuIdToTemplateKey[id],
         parent_template_key: parentTemplateKey
       };

@@ -8,6 +8,7 @@
  */
 
 import { createClient } from '@supabase/supabase-js';
+import { neutraliseMenuLabel } from '../api/_lib/navigationTemplateLabels.js';
 
 const supabaseUrl = process.env.DEV_SUPABASE_URL || process.env.SUPABASE_URL;
 const supabaseServiceKey = process.env.DEV_SUPABASE_SERVICE_KEY || process.env.SUPABASE_SERVICE_KEY;
@@ -86,7 +87,7 @@ async function seedNavigationTemplates() {
       const { id, tenant_id, created_at, updated_at, parent_id, ...template } = menu;
       const parentTemplateKey = parent_id && menuIdToTemplateKey[parent_id] ? menuIdToTemplateKey[parent_id] : null;
       return {
-        ...template,
+        ...neutraliseMenuLabel(template),
         template_key: menuIdToTemplateKey[id],
         parent_template_key: parentTemplateKey
       };

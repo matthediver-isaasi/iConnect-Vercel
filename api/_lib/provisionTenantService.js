@@ -4,6 +4,7 @@ import bcrypt from 'bcryptjs';
 import crypto from 'crypto';
 import { provisionEmailDomain } from './emailDomainService.js';
 import { normalizeHeaderToggles, resolveLoginPosition, buildHeaderControlInserts } from './headerControlSeed.js';
+import { neutraliseMenuLabel } from './navigationTemplateLabels.js';
 import { SALES_DEFAULT_ROLE_EXCLUSIONS } from '../../shared/salesContracts.js';
 
 
@@ -242,7 +243,7 @@ async function createRolesFromTemplates(tenantId) {
   return { adminRole, memberRole };
 }
 
-async function seedNavigationTemplates(tenantId) {
+export async function seedNavigationTemplates(tenantId) {
   const { data: navPref } = await supabase
     .from('platform_preferences')
     .select('value')
@@ -259,7 +260,7 @@ async function seedNavigationTemplates(tenantId) {
       const { template_key, parent_template_key, order_index, ...menuData } = menu;
       const { data: newMenu, error: menuError } = await supabase
         .from('portal_menu')
-        .insert({ ...menuData, tenant_id: tenantId, parent_id: null })
+        .insert({ ...neutraliseMenuLabel(menuData), tenant_id: tenantId, parent_id: null })
         .select('id')
         .single();
       
