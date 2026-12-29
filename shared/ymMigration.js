@@ -9,6 +9,12 @@ export const YM_SHORT_PATH = '/yourmembership-alternative';
 export const YM_SOURCE = 'YourMembership Migration';
 export const YM_TITLE = 'YourMembership Alternative | Move to iConnect';
 export const YM_DESCRIPTION = 'Discover a connected alternative to YourMembership. Explore integrated payments, member engagement, mobile apps and managed migration with iConnect from isaasi.';
+// The banner pointing to that page from the sales and Solutions pages.
+export const YM_BANNER = {
+  heading: 'Thinking of moving from YourMembership?',
+  text: 'See what a fresh start looks like, and how we’ll help you move.',
+  button: 'Move beyond YourMembership',
+};
 export const YM_INDEPENDENCE = 'iConnect is independent of YourMembership. The name is referenced for migration information.';
 
 // Public Mux playback ID of the migration film. The section stays hidden while empty.

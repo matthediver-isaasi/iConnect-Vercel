@@ -17,6 +17,7 @@ test('search engines get the sales page for the iconn.app front page only', asyn
   assert.match(home.body, /<h1>One platform\. A stronger member community\.<\/h1>/);
   assert.doesNotMatch(home.body, /£|\d+-day/);
   assert.match(home.body, /href="https:\/\/isaasi\.co\.uk\/signup"/);
+  assert.match(home.body, /<h2>Thinking of moving from YourMembership\?<\/h2><p>[^<]+<\/p><p><a href="https:\/\/isaasi\.co\.uk\/iconnect\/yourmembership-alternative">Move beyond YourMembership<\/a>/);
   for (const [host, path] of [['iconn.app', '/other'], ['unknown.iconn.app', '/'], ['example.org', '/']]) {
     assert.equal((await crawl(host, path)).code, 404, host + path);
   }

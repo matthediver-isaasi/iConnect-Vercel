@@ -15,6 +15,7 @@ import { scrollToSection, SectionLink, TrialCta } from "@/components/landing/sha
 import SiteHeader from "@/components/landing/SiteHeader";
 import SalesFooter from "@/components/landing/SalesFooter";
 import GetStarted from "@/components/landing/Partnership";
+import YmBanner from "@/components/landing/YmBanner";
 import aireScreen from "@/assets/aire-app.webp";
 import aireLogo from "@/assets/aire-logo.webp";
 
@@ -104,6 +105,9 @@ export default function SaasLanding() {
                 </li>
               ))}
             </ul>
+            <div className="mt-8" data-testid="banner-platform-ym">
+              <YmBanner headingId="platform-ym-title" testId="link-platform-ym" />
+            </div>
           </div>
         </section>
 
