@@ -1,5 +1,6 @@
 import { getSession } from '../../_lib/session.js';
 import { supabase } from '../../_lib/database.js';
+import { adminWorkspaceIds } from '../../_lib/adminWorkspaces.js';
 
 export default async function handler(req, res) {
   res.setHeader('Access-Control-Allow-Credentials', 'true');
@@ -128,7 +129,9 @@ export default async function handler(req, res) {
       });
     }
 
-    const allTenants = Array.from(tenantMap.values());
+    // The admin switcher offers only workspaces this person can administer.
+    const adminIds = isTenantUser ? await adminWorkspaceIds(supabase, identityId) : null;
+    const allTenants = Array.from(tenantMap.values()).filter((t) => !adminIds || adminIds.has(t.id));
     
     // Sort: is_default first, then by name
     allTenants.sort((a, b) => {

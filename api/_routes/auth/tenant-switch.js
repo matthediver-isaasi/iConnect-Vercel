@@ -1,5 +1,6 @@
 import { getSession, createSession } from '../../_lib/session.js';
 import { supabase } from '../../_lib/database.js';
+import { adminWorkspaceIds } from '../../_lib/adminWorkspaces.js';
 import {
   evaluateMemberPortalLoginGate,
   evaluateMemberOrganisationLoginAccess,
@@ -77,6 +78,11 @@ export default async function handler(req, res) {
       return res.status(400).json({ success: false, error: 'Workspace ID is required' });
     }
 
+    // An admin session must never be swapped for a workspace it cannot administer.
+    if (isTenantUser && !(await adminWorkspaceIds(supabase, identityId)).has(tenantId)) {
+      return res.status(403).json({ success: false, error: "You don't have admin access to this workspace." });
+    }
+
     // Primary approach: Look up tenant_user directly by identity_id
     // This is more reliable as it doesn't depend on tenant_membership schema
     const { data: tenantUser } = await supabase
@@ -141,7 +147,8 @@ export default async function handler(req, res) {
       .eq('id', membership.id);
 
     // Determine session type based on membership_type
-    const isOwnerMembership = membership.membership_type === 'owner' || membership.role === 'owner';
+    const isOwnerMembership = membership.membership_type === 'owner' || membership.role === 'owner'
+      || (isTenantUser && membership.role === 'admin');
     
     let sessionData;
     let responseData;
