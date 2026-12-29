@@ -10,6 +10,7 @@ import PlanCards from "@/components/admin/PlanCards";
 import BillingSection from "./BillingSection";
 import WorkshopCard from "@/components/admin/WorkshopCard";
 import LaunchPackages, { usePublicOffers } from "@/components/admin/LaunchPackages";
+import { ENQUIRY_EMAIL } from "@shared/salesSite.js";
 
 function fmt(n) {
   if (n === null || n === undefined) return "—";
@@ -128,7 +129,7 @@ export default function PlanUsage() {
             {!data.billing && request?.status === "declined" && (
               <Alert data-testid="alert-request-declined">
                 <AlertDescription>
-                  Your level request was not approved. <a href="mailto:hello@iconn.app" className="underline">Get in touch</a> to talk it through.
+                  Your level request was not approved. <a href={`mailto:${ENQUIRY_EMAIL}`} className="underline">Get in touch</a> to talk it through.
                 </AlertDescription>
               </Alert>
             )}
@@ -233,7 +234,7 @@ export default function PlanUsage() {
             )}
 
             <p className="text-xs text-muted-foreground text-center">
-              Need something else? <a href="mailto:hello@iconn.app" className="text-primary hover:underline">Get in touch</a>.
+              Need something else? <a href={`mailto:${ENQUIRY_EMAIL}`} className="text-primary hover:underline">Get in touch</a>.
             </p>
           </>
         )}

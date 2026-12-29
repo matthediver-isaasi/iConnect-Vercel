@@ -46,7 +46,7 @@ export const STEPS = [
 ];
 
 // Where to write if the workshop booking page cannot take requests.
-export const ENQUIRY_EMAIL = 'hello@iconn.app';
+export const ENQUIRY_EMAIL = 'hello@isaasi.co.uk';
 
 export const SELF_SERVICE = [
   'Create your workspace in minutes', 'Explore relevant sample content',
