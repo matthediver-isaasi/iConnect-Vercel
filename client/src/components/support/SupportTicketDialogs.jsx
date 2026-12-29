@@ -165,7 +165,7 @@ export function NewSupportTicketDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-2xl">
+      <DialogContent className="max-w-2xl max-h-[90dvh] grid-cols-1 overflow-y-auto">
         <DialogHeader>
           <DialogTitle>Create Support Ticket</DialogTitle>
         </DialogHeader>
@@ -246,12 +246,14 @@ export function NewSupportTicketDialog({
               <div className="space-y-2 mb-3">
                 {newTicket.attachments.map((url, index) => (
                   <div key={index} className="flex items-center gap-2 p-2 bg-slate-50 rounded border">
-                    <a href={url} target="_blank" rel="noopener noreferrer" className="text-sm text-blue-600 hover:underline flex-1 truncate">
+                    <a href={url} target="_blank" rel="noopener noreferrer" className="text-sm text-blue-600 hover:underline flex-1 min-w-0 truncate">
                       {url.split('/').pop()}
                     </a>
                     <Button
                       variant="ghost"
                       size="icon"
+                      className="shrink-0"
+                      aria-label="Remove attachment"
                       onClick={() => handleRemoveAttachment(index)}
                     >
                       <X className="w-3 h-3" />
@@ -412,12 +414,12 @@ export function ViewSupportTicketDialog({
 
   return (
     <Dialog open={!!ticket} onOpenChange={() => onClose()}>
-      <DialogContent className="max-w-4xl max-h-[90vh] overflow-y-auto">
+      <DialogContent className="max-w-4xl max-h-[90dvh] grid-cols-1 overflow-y-auto">
         {ticket && (
           <>
             <DialogHeader>
               <div className="flex items-start justify-between gap-4">
-                <div className="flex-1">
+                <div className="flex-1 min-w-0 break-words">
                   <div className="flex items-center gap-2 mb-2 flex-wrap">
                     {React.createElement(typeIcons[ticket.type], { className: "w-5 h-5 text-blue-600" })}
                     <Badge variant="outline">{typeLabels[ticket.type]}</Badge>
