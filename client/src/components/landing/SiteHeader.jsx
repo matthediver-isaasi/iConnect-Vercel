@@ -24,21 +24,28 @@ export const Brand = () => (
   </span>
 );
 
+/** Whether to link to the partnership. The sales page skips this: it has already loaded it. */
+export function usePublishedPartnership(skip) {
+  const [published, setPublished] = useState(false);
+
+  useEffect(() => {
+    if (skip) return;
+    fetch("/api/public/package-levels")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((json) => setPublished(Boolean(json?.launchPartnership)))
+      .catch(() => {});
+  }, [skip]);
+
+  return published;
+}
+
 /**
  * The one header for every page under /iconnect. The sales page passes
  * `onSalesPage` and what it already loaded; other pages link back to its sections.
  */
 export default function SiteHeader({ onSalesPage = false, partnership, action }) {
   const [open, setOpen] = useState(false);
-  const [published, setPublished] = useState(false);
-
-  useEffect(() => {
-    if (onSalesPage) return;
-    fetch("/api/public/package-levels")
-      .then((r) => (r.ok ? r.json() : null))
-      .then((json) => setPublished(Boolean(json?.launchPartnership)))
-      .catch(() => {});
-  }, [onSalesPage]);
+  const published = usePublishedPartnership(onSalesPage);
 
   const links = (className) => (
     <>

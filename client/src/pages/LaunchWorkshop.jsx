@@ -10,6 +10,7 @@ import { adminFetch } from "@/lib/adminFetch";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import WorkshopCalendar, { joined, thisMonth } from "@/components/landing/WorkshopCalendar";
 import SiteHeader from "@/components/landing/SiteHeader";
+import SalesFooter from "@/components/landing/SalesFooter";
 import { ICONNECT_BRAND } from "@/lib/iconnectBrand";
 import { trackSalesEvent } from "@/lib/salesEvents";
 import {
@@ -153,10 +154,10 @@ export default function LaunchWorkshop({ account }) {
   const hasDates = open.size > 0;
 
   return (
-    <div className={embedded ? "text-slate-900" : "min-h-screen bg-slate-50 text-slate-900"} style={ICONNECT_BRAND}>
+    <div className={embedded ? "text-slate-900" : "flex min-h-screen flex-col bg-slate-50 text-slate-900"} style={ICONNECT_BRAND}>
       {!embedded && <SiteHeader />}
 
-      <main className="mx-auto max-w-5xl px-4 py-8">
+      <main className="mx-auto w-full max-w-5xl flex-1 px-4 py-8">
         {reference ? <Success reference={reference} trial={trial} embedded={embedded} /> : problem ? (
           <div className={`mx-auto max-w-xl text-center ${card}`} role="alert">
             <h1 className="text-2xl font-bold">Let’s plan your launch together.</h1>
@@ -316,6 +317,7 @@ export default function LaunchWorkshop({ account }) {
           </>
         )}
       </main>
+      {!embedded && <SalesFooter />}
     </div>
   );
 }
