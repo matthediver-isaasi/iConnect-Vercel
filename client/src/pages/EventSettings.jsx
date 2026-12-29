@@ -1951,7 +1951,7 @@ export default function EventSettingsPage() {
                 <Label htmlFor="cancellation-deadline">
                   Cancellation Deadline (Hours Before Event)
                 </Label>
-                <div className="flex items-center gap-4">
+                <div className="flex items-center gap-4 max-md:w-full max-md:flex-wrap">
                   <Input
                     id="cancellation-deadline"
                     type="number"
@@ -2243,7 +2243,7 @@ export default function EventSettingsPage() {
               </div>
               
               {/* Default Xero Account Code */}
-              <div className="flex items-center justify-between pt-4 border-t border-slate-200">
+              <div className="flex items-center justify-between pt-4 border-t border-slate-200 max-md:flex-col max-md:items-start max-md:gap-3">
                 <div className="space-y-1">
                   <Label htmlFor="xero-account-code">
                     Default Xero Account Code
@@ -2253,7 +2253,7 @@ export default function EventSettingsPage() {
                     Check your Xero Chart of Accounts for valid codes.
                   </p>
                 </div>
-                <div className="flex items-center gap-4">
+                <div className="flex items-center gap-4 max-md:w-full max-md:flex-wrap">
                   <Input
                     id="xero-account-code"
                     type="text"
@@ -2267,7 +2267,7 @@ export default function EventSettingsPage() {
               </div>
               
               {/* Invoice Status (Draft vs Live) */}
-              <div className="flex items-center justify-between pt-4 border-t border-slate-200">
+              <div className="flex items-center justify-between pt-4 border-t border-slate-200 max-md:flex-col max-md:items-start max-md:gap-3">
                 <div className="space-y-1">
                   <Label htmlFor="xero-invoice-status">
                     Default Invoice Status
@@ -2276,7 +2276,7 @@ export default function EventSettingsPage() {
                     Choose whether invoices are created as Draft (for review before approval) or Live (approved and ready to send).
                   </p>
                 </div>
-                <div className="flex items-center gap-4">
+                <div className="flex items-center gap-4 max-md:w-full max-md:flex-wrap">
                   <div className="flex items-center gap-2">
                     <span className={`text-sm ${xeroInvoiceStatus === 'DRAFT' ? 'font-medium' : 'text-slate-500'}`}>Draft</span>
                     <Switch
@@ -2300,7 +2300,7 @@ export default function EventSettingsPage() {
               </div>
               
               {/* Stripe Bank Account Code */}
-              <div className="flex items-center justify-between pt-4 border-t border-slate-200">
+              <div className="flex items-center justify-between pt-4 border-t border-slate-200 max-md:flex-col max-md:items-start max-md:gap-3">
                 <div className="space-y-1">
                   <Label htmlFor="xero-stripe-bank-code">
                     Stripe Bank Account Code
@@ -2310,7 +2310,7 @@ export default function EventSettingsPage() {
                     Used when recording payments against invoices for Stripe transactions.
                   </p>
                 </div>
-                <div className="flex items-center gap-4">
+                <div className="flex items-center gap-4 max-md:w-full max-md:flex-wrap">
                   <Input
                     id="xero-stripe-bank-code"
                     type="text"
@@ -2324,7 +2324,7 @@ export default function EventSettingsPage() {
               </div>
 
               {/* PO Submission Notification Email */}
-              <div className="flex items-center justify-between pt-4 border-t border-slate-200">
+              <div className="flex items-center justify-between pt-4 border-t border-slate-200 max-md:flex-col max-md:items-start max-md:gap-3">
                 <div className="space-y-1">
                   <Label htmlFor="po-submission-notification-email">
                     PO submission notification email
@@ -2334,14 +2334,14 @@ export default function EventSettingsPage() {
                     Leave blank to disable PO submission notifications.
                   </p>
                 </div>
-                <div className="flex items-center gap-4">
+                <div className="flex items-center gap-4 max-md:w-full max-md:flex-wrap">
                   <Input
                     id="po-submission-notification-email"
                     type="email"
                     value={poSubmissionNotificationEmail}
                     onChange={(e) => setPoSubmissionNotificationEmail(e.target.value)}
                     placeholder="finance@example.com"
-                    className="w-64"
+                    className="w-64 max-md:w-full"
                     data-testid="input-po-notification-email"
                   />
                   <Button
@@ -2358,7 +2358,7 @@ export default function EventSettingsPage() {
               
               {/* Default VAT Rate Setting */}
               <div className="pt-4 border-t border-slate-200">
-                <div className="flex items-center justify-between">
+                <div className="flex items-center justify-between max-md:flex-col max-md:items-start max-md:gap-3">
                   <div className="space-y-1">
                     <Label htmlFor="default-vat-rate">
                       Default VAT Rate for Ticket Classes
@@ -2369,7 +2369,7 @@ export default function EventSettingsPage() {
                       Sync rates from your accounting package in Admin Setup if none are available.
                     </p>
                   </div>
-                  <div className="flex items-center gap-4">
+                  <div className="flex items-center gap-4 max-md:w-full max-md:flex-wrap">
                     <Select
                       value={defaultVatRate?.taxType || ""}
                       onValueChange={(value) => {
@@ -2395,7 +2395,7 @@ export default function EventSettingsPage() {
                         }
                       }}
                     >
-                      <SelectTrigger className="w-[220px]" data-testid="select-default-vat-rate">
+                      <SelectTrigger className="w-[220px] max-md:w-full" data-testid="select-default-vat-rate">
                         <SelectValue placeholder="Select VAT rate..." />
                       </SelectTrigger>
                       <SelectContent>
@@ -2453,7 +2453,7 @@ export default function EventSettingsPage() {
                 <Label htmlFor="summary-max-length">
                   Summary Maximum Character Length
                 </Label>
-                <div className="flex items-center gap-4">
+                <div className="flex items-center gap-4 max-md:w-full max-md:flex-wrap">
                   <Input
                     id="summary-max-length"
                     type="number"
@@ -2542,7 +2542,7 @@ export default function EventSettingsPage() {
                 <Label htmlFor="description-preview-lines">
                   Lines to Show Before "Show More"
                 </Label>
-                <div className="flex items-center gap-4">
+                <div className="flex items-center gap-4 max-md:w-full max-md:flex-wrap">
                   <Input
                     id="description-preview-lines"
                     type="number"
@@ -2583,7 +2583,7 @@ export default function EventSettingsPage() {
           </CardHeader>
           <CardContent className="pt-6">
             <div className="max-w-2xl space-y-4">
-              <div className="flex items-center justify-between p-4 bg-slate-50 rounded-lg border border-slate-200">
+              <div className="flex items-center justify-between p-4 bg-slate-50 rounded-lg border border-slate-200 max-md:flex-col max-md:items-start max-md:gap-3">
                 <div className="space-y-1">
                   <Label htmlFor="show-event-seats" className="font-medium">
                     Enable Seat Visibility
@@ -2592,7 +2592,7 @@ export default function EventSettingsPage() {
                     Master switch for seat counts. When OFF, seats are hidden everywhere. When ON, you can control visibility per event.
                   </p>
                 </div>
-                <div className="flex items-center gap-4">
+                <div className="flex items-center gap-4 max-md:w-full max-md:flex-wrap">
                   <Switch
                     id="show-event-seats"
                     checked={showEventSeats}
@@ -2664,7 +2664,7 @@ export default function EventSettingsPage() {
                 </div>
               </div>
 
-              <div className="flex items-center justify-between p-4 bg-slate-50 rounded-lg border border-slate-200">
+              <div className="flex items-center justify-between p-4 bg-slate-50 rounded-lg border border-slate-200 max-md:flex-col max-md:items-start max-md:gap-3">
                 <div className="space-y-1">
                   <Label htmlFor="event-card-title-clamp" className="font-medium">
                     Limit Event Title Lines
@@ -2673,7 +2673,7 @@ export default function EventSettingsPage() {
                     When ON, event titles on cards are limited to 2 lines. When OFF, the full title is displayed regardless of length.
                   </p>
                 </div>
-                <div className="flex items-center gap-4">
+                <div className="flex items-center gap-4 max-md:w-full max-md:flex-wrap">
                   <Switch
                     id="event-card-title-clamp"
                     checked={eventCardTitleClamp}
@@ -2692,7 +2692,7 @@ export default function EventSettingsPage() {
                 </div>
               </div>
               
-              <div className="flex items-center justify-between p-4 bg-slate-50 rounded-lg border border-slate-200">
+              <div className="flex items-center justify-between p-4 bg-slate-50 rounded-lg border border-slate-200 max-md:flex-col max-md:items-start max-md:gap-3">
                 <div className="space-y-1">
                   <Label htmlFor="show-event-card-prices" className="font-medium">
                     Show Ticket Prices on Cards
@@ -2701,7 +2701,7 @@ export default function EventSettingsPage() {
                     When ON, event cards display the cheapest ticket price (e.g., "Price from £10.00" or "Free to register").
                   </p>
                 </div>
-                <div className="flex items-center gap-4">
+                <div className="flex items-center gap-4 max-md:w-full max-md:flex-wrap">
                   <Switch
                     id="show-event-card-prices"
                     checked={showEventCardPrices}
@@ -2720,7 +2720,7 @@ export default function EventSettingsPage() {
                 </div>
               </div>
 
-              <div className="flex items-center justify-between gap-4 p-4 bg-slate-50 rounded-lg border border-slate-200">
+              <div className="flex items-center justify-between gap-4 p-4 bg-slate-50 rounded-lg border border-slate-200 max-md:flex-col max-md:items-start max-md:gap-3">
                 <div className="space-y-1">
                   <Label htmlFor="sponsors-placement" className="font-medium">
                     Sponsor Card Placement
@@ -2729,9 +2729,9 @@ export default function EventSettingsPage() {
                     Choose where the sponsors card appears on event detail pages (applies to both simple and session-based events).
                   </p>
                 </div>
-                <div className="flex items-center gap-4">
+                <div className="flex items-center gap-4 max-md:w-full max-md:flex-wrap">
                   <Select value={sponsorsPlacement} onValueChange={setSponsorsPlacement}>
-                    <SelectTrigger className="w-64" id="sponsors-placement" data-testid="select-sponsors-placement">
+                    <SelectTrigger className="w-64 max-md:w-full" id="sponsors-placement" data-testid="select-sponsors-placement">
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
@@ -3088,7 +3088,7 @@ export default function EventSettingsPage() {
           </CardHeader>
           <CardContent className="pt-6">
             <div className="max-w-2xl space-y-4">
-              <div className="flex items-center justify-between p-4 bg-slate-50 rounded-lg border border-slate-200">
+              <div className="flex items-center justify-between p-4 bg-slate-50 rounded-lg border border-slate-200 max-md:flex-col max-md:items-start max-md:gap-3">
                 <div className="space-y-1">
                   <Label htmlFor="use-24-hour-format" className="font-medium">
                     Use 24-Hour Time Format
@@ -3097,7 +3097,7 @@ export default function EventSettingsPage() {
                     When ON, times display in 24-hour format (e.g., 14:00). When OFF, times display in 12-hour format (e.g., 2:00 PM).
                   </p>
                 </div>
-                <div className="flex items-center gap-4">
+                <div className="flex items-center gap-4 max-md:w-full max-md:flex-wrap">
                   <Switch
                     id="use-24-hour-format"
                     checked={use24HourFormat}
