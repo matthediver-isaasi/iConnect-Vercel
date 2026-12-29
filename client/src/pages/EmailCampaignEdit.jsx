@@ -6,6 +6,8 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate, useParams } from "react-router-dom";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
+import { useIsMobile } from "@/hooks/use-mobile";
+import EmailBuilderPhoneNotice from "@/components/email-builder/EmailBuilderPhoneNotice";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -220,6 +222,7 @@ export default function EmailCampaignEdit() {
   const [testSending, setTestSending] = useState(false);
   const [editorTab, setEditorTab] = useState('html');
   const [showVisualEditor, setShowVisualEditor] = useState(false);
+  const isMobile = useIsMobile();
   const [contentReplacement, setContentReplacement] = useState(null);
   const hydratedCampaignId = useRef(null);
   const [showPreview, setShowPreview] = useState(false);
@@ -1985,6 +1988,7 @@ export default function EmailCampaignEdit() {
       {/* Full-screen Visual Email Editor Modal */}
       <Dialog open={showVisualEditor} onOpenChange={setShowVisualEditor}>
         <DialogContent className="max-w-[100vw] w-[100vw] h-[100vh] max-h-[100vh] p-0 gap-0 flex flex-col">
+          {isMobile ? <EmailBuilderPhoneNotice onBack={() => setShowVisualEditor(false)} /> : <>
           <div className="flex flex-col flex-1 min-h-0">
             <div className="flex items-center justify-between px-4 py-3 border-b bg-background">
               <div className="flex items-center gap-3">
@@ -2058,6 +2062,7 @@ export default function EmailCampaignEdit() {
               </Suspense>
             </div>
           </div>
+          </>}
         </DialogContent>
       </Dialog>
 

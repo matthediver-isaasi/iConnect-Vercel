@@ -3,6 +3,8 @@ import { useState, useEffect, useRef, lazy, Suspense } from "react";
 import { base44, getActiveTenantId, subscribeToActiveTenantId } from "@/api/base44Client";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
+import { useIsMobile } from "@/hooks/use-mobile";
+import EmailBuilderPhoneNotice from "@/components/email-builder/EmailBuilderPhoneNotice";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
@@ -314,6 +316,7 @@ export default function EmailTemplateManagement() {
   const [newPlaceholder, setNewPlaceholder] = useState('');
   const [editorMode, setEditorMode] = useState('html');
   const [showVisualEditor, setShowVisualEditor] = useState(false);
+  const isMobile = useIsMobile();
   const quillRef = useRef(null);
   
   // Email footer state
@@ -1493,6 +1496,7 @@ export default function EmailTemplateManagement() {
 
         <Dialog open={showVisualEditor} onOpenChange={setShowVisualEditor}>
           <DialogContent className="max-w-[95vw] w-[95vw] h-[90vh] max-h-[90vh] p-0 gap-0 flex flex-col">
+            {isMobile ? <EmailBuilderPhoneNotice onBack={() => setShowVisualEditor(false)} /> : <>
             <DialogHeader className="flex flex-row items-center justify-between px-4 py-3 border-b bg-background flex-shrink-0 space-y-0">
               <DialogTitle>Visual Email Builder</DialogTitle>
               <Button
@@ -1523,6 +1527,7 @@ export default function EmailTemplateManagement() {
                 />
               </Suspense>
             </div>
+            </>}
           </DialogContent>
         </Dialog>
 
