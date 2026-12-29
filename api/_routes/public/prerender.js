@@ -1144,7 +1144,7 @@ export async function renderCustomPage(supabaseClient, tenant, pageSlug, baseUrl
       .eq('tenant_id', tenant.id)
       .ilike('slug', escapedSlug)
       .eq('status', 'published')
-      .in('layout_type', ['public', 'hybrid']);
+      .in('layout_type', ['public', 'hybrid', 'public_no_chrome']);
     if (scoped) {
       q = microsite ? q.eq('microsite_id', microsite.id) : q.is('microsite_id', null);
     }
@@ -1605,7 +1605,7 @@ return async function handler(req, res) {
     }
 
     if (!pageData) {
-      const bareSlugMatch = requestPath.match(/^\/([a-zA-Z][a-zA-Z0-9-]+)$/);
+      const bareSlugMatch = requestPath.match(/^\/([a-zA-Z0-9][a-zA-Z0-9-]*)$/);
       if (bareSlugMatch) {
         pageData = await renderCustomPage(supabase, tenant, decodeURIComponent(bareSlugMatch[1]), baseUrl, { now });
       }
