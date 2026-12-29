@@ -113,12 +113,12 @@ export default function ProjectBoardsPage() {
 
   return (
     <div className="p-6 max-w-7xl mx-auto">
-      <div className="flex items-center justify-between mb-6">
+      <div className="flex items-center justify-between mb-6 max-lg:flex-wrap max-lg:gap-3">
         <div>
           <h1 className="text-2xl font-bold" data-testid="text-page-title">Project Boards</h1>
           <p className="text-muted-foreground">Manage your projects with Kanban-style boards</p>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2 max-lg:flex-wrap">
           <ProjectsSalesTasksLink />
           <Button
             variant="outline"

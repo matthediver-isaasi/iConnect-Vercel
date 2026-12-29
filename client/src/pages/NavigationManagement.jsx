@@ -1015,7 +1015,7 @@ export default function NavigationManagementPage() {
   return (
     <div className="min-h-screen p-4 md:p-8">
       <div className="max-w-6xl mx-auto">
-        <div className="flex items-center justify-between mb-8">
+        <div className="flex items-center justify-between mb-8 max-lg:flex-wrap max-lg:gap-3">
           <div>
             <h1 className="text-3xl md:text-4xl font-bold text-slate-900 mb-2">
               Navigation Management

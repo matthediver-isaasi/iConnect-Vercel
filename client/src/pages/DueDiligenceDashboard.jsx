@@ -1011,12 +1011,12 @@ export default function DueDiligenceDashboardPage() {
 
   return (
     <div className="p-6 space-y-6">
-      <div className="flex items-center justify-between gap-4">
+      <div className="flex items-center justify-between gap-4 max-lg:flex-wrap">
         <div>
           <h1 className="text-2xl font-bold">Due Diligence Dashboard</h1>
           <p className="text-muted-foreground">Review and manage form submissions</p>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2 max-lg:flex-wrap">
           <Button variant="outline" onClick={() => refetch()} data-testid="button-refresh">
             <RefreshCw className="w-4 h-4 mr-2" />
             Refresh

@@ -1636,7 +1636,7 @@ export default function MemberDetail() {
       <InvoicingAddressStatus address={memberAddress} />
       {linkedOrg && <InvoicingAddressStatus address={orgAddress} />}
       {/* Page Header */}
-      <div className="flex items-center justify-between">
+      <div className="flex items-center justify-between max-lg:flex-wrap max-lg:gap-3">
         <div className="flex items-center gap-4">
           <Link to={listPath} data-testid="link-back-to-members">
             <Button variant="ghost" size="icon">

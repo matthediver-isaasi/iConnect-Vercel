@@ -12975,7 +12975,7 @@ function FormBuilderEditor() {
         }}
       />
       <div className="max-w-5xl mx-auto">
-        <div className="flex items-center justify-between mb-8">
+        <div className="flex items-center justify-between mb-8 max-lg:flex-wrap max-lg:gap-3">
           <div>
             <Link to={createPageUrl('FormManagement')}>
               <Button variant="ghost" size="sm" className="mb-2">

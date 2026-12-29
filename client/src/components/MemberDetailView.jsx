@@ -1083,7 +1083,7 @@ export default function MemberDetailView({
   return (
     <div className="bg-slate-50">
       <header className="bg-white border-b border-slate-200 px-6 py-4 sticky top-0 z-10">
-        <div className="flex items-center justify-between">
+        <div className="flex items-center justify-between max-lg:flex-wrap max-lg:gap-3">
           <div className="flex items-center gap-4">
             {isNew ? (
               <Button variant="ghost" size="icon" onClick={onBack} data-testid="button-back-to-members">

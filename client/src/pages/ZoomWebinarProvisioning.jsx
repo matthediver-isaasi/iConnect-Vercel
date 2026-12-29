@@ -1031,7 +1031,7 @@ export default function ZoomWebinarProvisioning() {
   return (
     <div className="min-h-screen p-4 md:p-8">
       <div className="max-w-7xl mx-auto" data-testid="zoom-webinar-page">
-      <div className="flex items-center justify-between mb-6">
+      <div className="flex items-center justify-between mb-6 max-lg:flex-wrap max-lg:gap-3">
         <div>
           <h1 className="text-2xl font-bold text-slate-900" data-testid="text-page-title">Zoom Provisioning</h1>
           <p className="text-slate-600 mt-1">Create and manage Zoom webinars and meetings for events</p>

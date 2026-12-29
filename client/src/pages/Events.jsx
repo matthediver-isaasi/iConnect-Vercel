@@ -1431,11 +1431,11 @@ export default function EventsPage({
         {/* Header - hidden when custom banner is present */}
         {!hasBanner && (
           <div className="mb-8">
-            <div className="flex items-center justify-between mb-2">
+            <div className="flex items-center justify-between mb-2 max-lg:flex-wrap max-lg:gap-3">
               <h1 className="text-3xl md:text-4xl font-bold text-slate-900">
                 Events
               </h1>
-              <div className="flex items-center gap-2">
+              <div className="flex items-center gap-2 max-lg:flex-wrap">
                 {shouldShowTours && typeof handleStartTour === "function" && (
                   <TourButton onClick={handleStartTour} />
                 )}

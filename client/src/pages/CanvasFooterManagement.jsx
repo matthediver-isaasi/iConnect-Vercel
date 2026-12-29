@@ -71,12 +71,12 @@ export default function CanvasFooterManagement() {
   };
 
   return <div className="min-h-screen p-4 md:p-8 bg-slate-50">
-    <div className="flex items-center justify-between gap-3 mb-6">
+    <div className="flex items-center justify-between gap-3 mb-6 max-lg:flex-wrap">
       <div>
         <h1 className="text-3xl font-bold text-slate-900">Canvas footers</h1>
         <p className="text-slate-600">Design reusable responsive footers without creating a public page.</p>
       </div>
-      <div className="flex gap-2">
+      <div className="flex gap-2 max-lg:flex-wrap">
         <Button variant="outline" onClick={() => navigate(createPageUrl("IEditPageManagement"))}><FileEdit className="w-4 h-4 mr-2" />Pages</Button>
         <Button onClick={() => open("create")}><Plus className="w-4 h-4 mr-2" />New footer</Button>
       </div>

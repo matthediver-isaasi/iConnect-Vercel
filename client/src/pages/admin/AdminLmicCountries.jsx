@@ -176,7 +176,7 @@ export default function AdminLmicCountries() {
 
   return (
     <div className="container mx-auto p-6 space-y-6 max-w-4xl">
-      <div className="flex items-center justify-between gap-4">
+      <div className="flex items-center justify-between gap-4 max-lg:flex-wrap">
         <div className="flex items-center gap-3">
           <div>
             <h1 className="text-2xl font-semibold flex items-center gap-2">

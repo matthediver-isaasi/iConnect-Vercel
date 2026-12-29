@@ -369,7 +369,7 @@ export default function PortalNavigationManagementPage() {
   return (
     <div className="min-h-screen p-4 md:p-8">
       <div className="max-w-7xl mx-auto">
-        <div className="flex items-center justify-between mb-8">
+        <div className="flex items-center justify-between mb-8 max-lg:flex-wrap max-lg:gap-3">
           <div>
             <h1 className="text-3xl md:text-4xl font-bold text-slate-900 mb-2">
               Portal Navigation Management
@@ -378,7 +378,7 @@ export default function PortalNavigationManagementPage() {
               Manage and reorder portal sidebar menu items
             </p>
           </div>
-          <div className="flex gap-2">
+          <div className="flex gap-2 max-lg:flex-wrap">
             <Button
               variant={viewMode === 'hierarchy' ? 'default' : 'outline'}
               onClick={() => setViewMode('hierarchy')}

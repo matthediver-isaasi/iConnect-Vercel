@@ -977,7 +977,7 @@ export default function WorkflowManagementPage() {
 
   return (
     <div className="container mx-auto py-6 px-4 max-w-7xl">
-      <div className="flex items-center justify-between mb-6">
+      <div className="flex items-center justify-between mb-6 max-lg:flex-wrap max-lg:gap-3">
         <div className="flex items-center gap-3">
           <Zap className="h-8 w-8 text-primary" />
           <div>

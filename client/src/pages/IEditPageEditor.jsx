@@ -348,7 +348,7 @@ export default function IEditPageEditorPage() {
     <ScreenReaderProvider optimised={!!page.screen_reader_optimised}>
     <div className="min-h-screen bg-white flex flex-col">
       {/* Top Bar */}
-      <div className="bg-white border-b border-slate-200 px-6 py-4 flex items-center justify-between sticky top-0 z-10">
+      <div className="bg-white border-b border-slate-200 px-6 py-4 flex items-center justify-between sticky top-0 z-10 max-lg:flex-wrap max-lg:gap-3">
         <div className="flex items-center gap-4">
           <Button
             variant="ghost"
@@ -364,7 +364,7 @@ export default function IEditPageEditorPage() {
           </div>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2 max-lg:flex-wrap">
           <Button
             variant="outline"
             size="sm"

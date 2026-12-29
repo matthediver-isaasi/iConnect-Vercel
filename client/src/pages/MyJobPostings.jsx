@@ -251,7 +251,7 @@ export default function MyJobPostingsPage() {
     <div className="min-h-screen p-4 md:p-8">
       <div className="max-w-7xl mx-auto">
         <div className="mb-8">
-          <div className="flex items-center justify-between mb-2">
+          <div className="flex items-center justify-between mb-2 max-lg:flex-wrap max-lg:gap-3">
             <h1 className="text-3xl md:text-4xl font-bold text-slate-900">My Job Postings</h1>
             <Button
               onClick={() => window.location.href = createPageUrl('PostJob')}

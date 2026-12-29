@@ -1863,7 +1863,7 @@ export default function EventSettingsPage() {
       {!settingsReady && !settingsLoadFailed && <p role="status" className="mb-4 text-slate-600">Loading settings…</p>}
       {settingsReady && fetchingSettings && <p role="status" className="mb-4 text-slate-600">Refreshing saved settings… Your drafts are retained.</p>}
       <div className="max-w-7xl mx-auto">
-        <div className="flex items-center justify-between mb-8">
+        <div className="flex items-center justify-between mb-8 max-lg:flex-wrap max-lg:gap-3">
           <div>
             <h1 className="text-3xl md:text-4xl font-bold text-slate-900 mb-2">
               Event Settings

@@ -276,14 +276,14 @@ export default function SpeakerManagementPage() {
   return (
     <div className="min-h-screen p-8">
       <div className="max-w-6xl mx-auto">
-        <div className="flex items-center justify-between mb-8">
+        <div className="flex items-center justify-between mb-8 max-lg:flex-wrap max-lg:gap-3">
           <div>
             <h1 className="text-3xl font-bold text-slate-900 mb-2">{moduleNamePlural}</h1>
             <p className="text-slate-600">
               Manage {moduleNameSingular.toLowerCase()} profiles for event assignments
             </p>
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2 max-lg:flex-wrap">
             <Button
               variant="outline"
               onClick={() => setShowSettings(!showSettings)}

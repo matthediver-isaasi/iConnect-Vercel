@@ -217,7 +217,7 @@ export default function PageVisibilitySettings() {
 
   return (
     <div className={`container max-w-5xl mx-auto py-6 px-4 ${hasBanner ? "" : "pt-6"}`}>
-      <div className="flex items-center justify-between mb-6">
+      <div className="flex items-center justify-between mb-6 max-lg:flex-wrap max-lg:gap-3">
         <div>
           <h1 className="text-2xl font-bold text-slate-900">Page Visibility Settings</h1>
           <p className="text-slate-500 mt-1">

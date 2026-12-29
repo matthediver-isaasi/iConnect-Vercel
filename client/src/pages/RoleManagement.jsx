@@ -754,7 +754,7 @@ export default function RoleManagementPage() {
   return (
     <div className="min-h-screen p-4 md:p-8">
       <div className="max-w-7xl mx-auto">
-        <div className="flex items-center justify-between mb-8">
+        <div className="flex items-center justify-between mb-8 max-lg:flex-wrap max-lg:gap-3">
           <div>
             <h1 className="text-3xl md:text-4xl font-bold text-slate-900 mb-2">
               Role Management
@@ -763,7 +763,7 @@ export default function RoleManagementPage() {
               Define roles and control what features members can access
             </p>
           </div>
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-3 max-lg:flex-wrap">
             <Button variant="outline" disabled={isLoading || rolesRefreshing || !!rolesError || roles.length < 2}
               onClick={() => setShowCopySettings(true)} data-testid="button-copy-role-settings">
               <Copy className="w-4 h-4 mr-2" />Copy settings

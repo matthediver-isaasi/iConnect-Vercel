@@ -746,7 +746,7 @@ export default function TeamPage({ hasBanner }) {
           {/* Header - hidden when custom banner is present */}
           {!hasBanner && (
             <div className="mb-8">
-              <div className="flex items-center justify-between mb-2">
+              <div className="flex items-center justify-between mb-2 max-lg:flex-wrap max-lg:gap-3">
                 <div className="flex items-center gap-3">
                   <Users className="w-8 h-8 text-blue-600" />
                   <div>

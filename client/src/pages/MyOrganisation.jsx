@@ -991,7 +991,7 @@ export default function MyOrganisationPage() {
   return (
     <div className="min-h-screen p-4 md:p-8">
       <div className="max-w-4xl mx-auto">
-        <div className="mb-8 flex items-start justify-between gap-4">
+        <div className="mb-8 flex items-start justify-between gap-4 max-lg:flex-wrap">
           <div>
             <div className="flex items-center gap-3 mb-2">
               <Building2 className="w-8 h-8 text-blue-600" />

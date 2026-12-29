@@ -2381,7 +2381,7 @@ export default function ReportsDashboard() {
             </CardContent>
           </Card>
         )}
-        <div className="flex items-center justify-between">
+        <div className="flex items-center justify-between max-lg:flex-wrap max-lg:gap-3">
           <div className="flex items-center gap-3">
             <div className="p-2 rounded-lg bg-primary/10">
               <LayoutDashboard className="w-6 h-6 text-primary" />
@@ -2392,8 +2392,8 @@ export default function ReportsDashboard() {
             </div>
           </div>
 
-          <div className="flex items-center gap-3">
-            <div className="flex items-center gap-2">
+          <div className="flex items-center gap-3 max-lg:flex-wrap">
+            <div className="flex items-center gap-2 max-lg:flex-wrap">
               <Switch
                 id="demo-mode"
                 checked={demoMode}

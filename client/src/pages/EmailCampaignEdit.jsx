@@ -876,7 +876,7 @@ export default function EmailCampaignEdit() {
 
   return (
     <div className="container mx-auto py-6 max-w-5xl">
-      <div className="flex items-center justify-between mb-6">
+      <div className="flex items-center justify-between mb-6 max-lg:flex-wrap max-lg:gap-3">
         <div className="flex items-center gap-4">
           <Button 
             variant="ghost" 
@@ -896,7 +896,7 @@ export default function EmailCampaignEdit() {
           </div>
         </div>
         
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2 max-lg:flex-wrap">
           <Button
             variant="outline"
             onClick={() => {

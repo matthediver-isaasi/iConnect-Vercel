@@ -459,7 +459,7 @@ export default function BookingAgentsManagement() {
   return (
     <div className="min-h-screen p-4 md:p-8" data-testid="page-booking-agents">
       <div className="max-w-7xl mx-auto space-y-6">
-      <div className="flex items-center justify-between">
+      <div className="flex items-center justify-between max-lg:flex-wrap max-lg:gap-3">
         <div>
           <h1 className="text-2xl font-semibold">Booking Management</h1>
           <p className="text-muted-foreground">Manage booking agents and meeting types</p>

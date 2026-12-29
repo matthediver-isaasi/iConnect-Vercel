@@ -2388,7 +2388,7 @@ export default function ReviewSubmissionPage() {
           </div>
         </div>
       )}
-      <div className="flex items-center justify-between gap-4 bg-white/80 backdrop-blur-sm rounded-xl p-4 shadow-lg">
+      <div className="flex items-center justify-between gap-4 bg-white/80 backdrop-blur-sm rounded-xl p-4 shadow-lg max-lg:flex-wrap">
         <div className="flex items-center gap-4">
           <Button variant="outline" onClick={() => navigate('/DueDiligenceDashboard')} data-testid="button-back">
             <ArrowLeft className="w-4 h-4 mr-2" />
@@ -2407,7 +2407,7 @@ export default function ReviewSubmissionPage() {
           </div>
         </div>
         
-        <div className="flex items-end gap-3">
+        <div className="flex items-end gap-3 max-lg:flex-wrap">
           <Button
             variant="outline"
             size="icon"

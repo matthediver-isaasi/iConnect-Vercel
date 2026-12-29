@@ -1506,7 +1506,7 @@ export default function ButtonElementsPage() {
     <div className="min-h-screen p-4 md:p-8">
       <div className="max-w-6xl mx-auto">
         {/* Header */}
-        <div className="mb-8 flex items-start justify-between">
+        <div className="mb-8 flex items-start justify-between max-lg:flex-wrap max-lg:gap-3">
           <div>
             <h1 className="text-3xl md:text-4xl font-bold text-slate-900 mb-2">
               Button Style Creator
@@ -1515,7 +1515,7 @@ export default function ButtonElementsPage() {
               Define primary and secondary button styles for your portal. These styles can be used when configuring navigation buttons and other frontend elements.
             </p>
           </div>
-          <div className="flex gap-2">
+          <div className="flex gap-2 max-lg:flex-wrap">
             <Button
               variant="outline"
               onClick={handleReset}

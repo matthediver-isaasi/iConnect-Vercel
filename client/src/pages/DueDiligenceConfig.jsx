@@ -1171,7 +1171,7 @@ export default function DueDiligenceConfigPage() {
 
   return (
     <div className="p-6 max-w-6xl mx-auto space-y-6">
-      <div className="flex items-center justify-between gap-4">
+      <div className="flex items-center justify-between gap-4 max-lg:flex-wrap">
         <div className="flex items-center gap-4">
           <Button variant="ghost" size="icon" onClick={() => navigate('/DueDiligenceConfig')} data-testid="button-back">
             <ArrowLeft className="h-5 w-5" />

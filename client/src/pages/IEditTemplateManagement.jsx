@@ -212,7 +212,7 @@ export default function IEditTemplateManagementPage() {
     <div className="min-h-screen p-4 md:p-8">
       <div className="max-w-7xl mx-auto">
         {/* Header */}
-        <div className="flex items-center justify-between mb-8">
+        <div className="flex items-center justify-between mb-8 max-lg:flex-wrap max-lg:gap-3">
           <div>
             <h1 className="text-3xl md:text-4xl font-bold text-slate-900 mb-2">
               Element Templates
@@ -221,7 +221,7 @@ export default function IEditTemplateManagementPage() {
               Manage reusable element templates for the page editor
             </p>
           </div>
-          <div className="flex gap-2">
+          <div className="flex gap-2 max-lg:flex-wrap">
             {!hasVideoTemplate && (
               <Button 
                 onClick={() => seedVideoTemplateMutation.mutate()} 

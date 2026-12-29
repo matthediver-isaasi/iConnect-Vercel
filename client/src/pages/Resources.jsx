@@ -744,7 +744,7 @@ function ResourceLibraryPage() {
         {/* Header - hidden when custom banner is present */}
         {!hasBanner && (
           <div className="mb-8">
-            <div className="flex items-center justify-between">
+            <div className="flex items-center justify-between max-lg:flex-wrap max-lg:gap-3">
               <div>
                 <h1 className="text-3xl md:text-4xl font-bold text-slate-900 mb-2">
                   Resources
