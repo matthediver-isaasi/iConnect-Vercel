@@ -1,7 +1,7 @@
 import { SampleMark } from "@/components/common/useSampleRecords";
 import { useEffect, useMemo, useState } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { AlertTriangle, ChevronLeft, ChevronRight, Download, RefreshCw, Search } from "lucide-react";
+import { AlertTriangle, ChevronLeft, ChevronRight, Download, RefreshCw, Search, SlidersHorizontal } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -64,6 +64,7 @@ export default function MemberCommunicationStatusReport({ active }) {
   const [page, setPage] = useState(1);
   const [limit, setLimit] = useState(50);
   const [exportMessage, setExportMessage] = useState("");
+  const [filtersOpen, setFiltersOpen] = useState(false); // phones only
 
   const reportQuery = useQuery({
     queryKey: ["member-communication-status-report", filters, page, limit],
@@ -148,6 +149,8 @@ export default function MemberCommunicationStatusReport({ active }) {
     setPage(1);
   };
 
+  const activeFilterCount = Object.entries(filters).filter(([key, value]) => value !== DEFAULT_FILTERS[key]).length;
+
   if (!active) return null;
 
   return (
@@ -163,11 +166,16 @@ export default function MemberCommunicationStatusReport({ active }) {
         </Button>
       </div>
 
-      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-        {summaryCards.map(([label, value]) => <Card key={label} className="border-slate-200 shadow-none"><CardContent className="p-4"><p className="text-xs font-medium uppercase tracking-wide text-slate-500">{label}</p><p className="mt-1 text-2xl font-semibold text-slate-900">{Number(value).toLocaleString()}</p></CardContent></Card>)}
+      <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
+        {summaryCards.map(([label, value]) => <Card key={label} className="border-slate-200 shadow-none"><CardContent className="p-3 md:p-4"><p className="text-xs font-medium uppercase tracking-wide text-slate-500">{label}</p><p className="mt-1 text-2xl font-semibold text-slate-900">{Number(value).toLocaleString()}</p></CardContent></Card>)}
       </div>
 
-      <div className="rounded-lg border border-slate-200 bg-white p-4">
+      <Button variant="outline" className="w-full md:hidden" onClick={() => setFiltersOpen((open) => !open)} aria-expanded={filtersOpen} aria-controls="status-report-filters" data-testid="button-status-report-filters">
+        <SlidersHorizontal className="mr-2 h-4 w-4" />
+        Filters{activeFilterCount > 0 ? ` (${activeFilterCount})` : ""}
+      </Button>
+
+      <div id="status-report-filters" className={`rounded-lg border border-slate-200 bg-white p-4 md:block ${filtersOpen ? "" : "hidden"}`}>
         <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
           <div className="xl:col-span-2"><Label htmlFor="status-search">Search member</Label><div className="relative mt-1"><Search className="absolute left-3 top-2.5 h-4 w-4 text-slate-400" /><Input id="status-search" className="pl-9" value={filters.search} onChange={(event) => updateFilter("search", event.target.value)} placeholder="Name or email" /></div></div>
           <FilterSelect label="Organisation" value={filters.organizationId} onChange={(value) => updateFilter("organizationId", value)} items={organizations} placeholder="All organisations" />
