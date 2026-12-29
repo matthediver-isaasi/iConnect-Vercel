@@ -3409,14 +3409,28 @@ useEffect(() => {
                   </div>
                 </Link>
               )}
-              <Button 
-                variant="ghost" 
-                size="icon"
-                onClick={() => setMobileMenuOpen(true)}
-                data-testid="button-mobile-menu"
-              >
-                <Menu className="w-6 h-6" />
-              </Button>
+              <div className="flex shrink-0 items-center gap-1">
+                {/* On phones bookmarks live here: a floating tab covers page content. */}
+                {memberInfo && memberRole?.show_bookmarks !== false && (
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    onClick={() => setBookmarkDrawerOpen(true)}
+                    data-testid="button-bookmarks-mobile"
+                    aria-label="Open bookmarks"
+                  >
+                    <Bookmark className="w-5 h-5" />
+                  </Button>
+                )}
+                <Button 
+                  variant="ghost" 
+                  size="icon"
+                  onClick={() => setMobileMenuOpen(true)}
+                  data-testid="button-mobile-menu"
+                >
+                  <Menu className="w-6 h-6" />
+                </Button>
+              </div>
             </header>
 
             {/* Mobile Navigation Sheet */}
@@ -3843,7 +3857,7 @@ useEffect(() => {
             variant="default"
             size="icon"
             onClick={() => setBookmarkDrawerOpen(true)}
-            className="fixed right-0 top-24 z-40 !rounded-none"
+            className="fixed right-0 top-24 z-40 hidden !rounded-none md:inline-flex"
             data-testid="button-bookmarks-tab"
             aria-label="Open bookmarks"
           >
