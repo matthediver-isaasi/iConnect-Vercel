@@ -11,8 +11,7 @@
 - [Supabase realtime publication](supabase-realtime-publication.md) — publication membership required; service-role tables need an ids-only signal table + scoped JWT role.
 - [Membership structure scheduling](membership-tier-scheduling.md) — activation is separate from membership years and purchased commitments; verify intermediate versions before correcting overlaps.
 - [base44 new field needs a DB column](base44-new-field-migration.md) — adding a new property to an existing base44 entity requires a migration; the column-per-field table does not auto-create columns.
-- [Canvas rendering and layout](canvas-rendering-layout-index.md) — index of durable rules for V1/V2 geometry, reflow, block rendering, editor behavior, symbols, links, and footers.
-- [Canvas stacking order](canvas-stacking-order.md) — paint = z-index then array order; Layers drags rewrite z, reading-order moves must not.
+- [Canvas rendering and layout](canvas-rendering-layout-index.md) / [Canvas stacking order](canvas-stacking-order.md) — index of durable rules for V1/V2 geometry, reflow, block rendering, editor behavior, symbols, links, and footers.
 - [Testimonials compatibility](testimonials-carousel-compatibility.md) — legacy scroll rows require explicit pagination opt-in; preserve authored fixed frames.
 - [Canvas member personalisation](canvas-member-personalisation.md) — display-only TipTap tokens use a fresh viewer snapshot, never cached identity or design-wide replacement.
 - [Event operations](event-operations-index.md) — attendee flags, reminders, timing, deleted bookings, counts, CPD rewards, revenue and ticket releases.
@@ -39,8 +38,7 @@
 - [Help Center RBAC](help-center-rbac.md) / [AI Q&A retrieval](help-ai-qa-retrieval-boundary.md) — presentation-only feature markers; AI retrieval gates must mirror the DSL, fail-closed.
 - [Transactional inbox delivery](transactional-inbox-delivery.md) — source-aware inbox reads/writes; project mentions must share message state between the main and board inboxes.
 - [Canvas AI generation](canvas-ai-index.md) — source fidelity, editing proposals, style references, design-first gates, and retry carry-forward.
-- [Microsite path-prefix surfaces](microsite-prefix-surfaces.md) — rows with microsite_id serve only at /{prefix}/{slug}; page-by-slug, nav, branding, entityMeta, sitemap must all exclude them from the default site.
-- [Microsite branding](microsite-branding-overrides.md) / [typography scope](typography-microsite-scope.md) — overrides need whitelist+merge+SSR+editor; styles scope main-site OR one microsite.
+- [Microsite path-prefix surfaces](microsite-prefix-surfaces.md) / [Microsite branding](microsite-branding-overrides.md) / [typography scope](typography-microsite-scope.md) — rows with microsite_id serve only at /{prefix}/{slug}; page-by-slug, nav, branding, entityMeta, sitemap must all exclude them from the default site.
 - [Billing, import, and evidence topics](billing-import-evidence-index.md) — index of durable rules for CSV imports, accounting/Xero invoices, BNMS reconciliation, and private report recovery.
 - [Job posting payment legacy pitfalls](job-posting-payment-legacy.md) — non-member postings have NULL tenant_id; legacy admin-notify filter mass-emails the whole tenant, use is_admin roles + hard cap.
 - [Form and submission topics](form-submission-index.md) — focused index of form, submission, mapping, validation, and payment-entry rules.
@@ -197,4 +195,4 @@
 - [New portal routes](new-portal-route-registration.md) — a fixed route can shadow a tenant's public page; register slug reservation and feature catalogue.
 - [Contract signature evidence](contract-signature-evidence.md) — status/signer flags can read unsigned after signing; owner backlog policy for reminders and timeout notices.
 - [Storage bucket policies](private-storage-policy.md) — dashboard policies can open private or public buckets to anon writes; probe with the live anon key.
-- [/admin prefix routing](admin-prefix-routing.md) — portal pages named Admin* are captured by the admin route table and render blank.
+- [/admin prefix routing](admin-prefix-routing.md) — only whole /admin segments and named retired addresses reach the admin route table.

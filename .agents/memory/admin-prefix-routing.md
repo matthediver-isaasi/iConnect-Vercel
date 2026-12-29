@@ -1,7 +1,7 @@
 ---
 name: /admin prefix routing
-description: Why a portal page whose address starts with "admin" renders blank.
+description: Which addresses go to the workspace-admin route table rather than the portal.
 ---
-The app router sends every path starting with `/admin` (case-insensitive, no trailing slash required) to the workspace-admin route table. A portal page named `Admin...` registered only in the portal routes therefore renders blank.
+Only `/admin`, `/admin/...` and explicitly named retired addresses reach the workspace-admin route table; other addresses that merely start with "admin" belong to the portal.
 
-**How to apply:** do not name portal pages `Admin...`; a redirect or screen at such an address must be declared in the admin route table.
+**How to apply:** a route declared in the admin table outside `/admin/` must also be named in the admin-page test, or it never matches.

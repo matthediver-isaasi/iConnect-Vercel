@@ -493,7 +493,7 @@ import PublicSalesTicketRegistration from "./PublicSalesTicketRegistration";
 import PhotoGalleries from "./PhotoGalleries";
 
 import { RouteLoadingBoundary } from '@/components/routing/RouteLoadingBoundary';
-import { BrowserRouter as Router, Navigate, Route, Routes, useLocation, useParams, createRoutesFromChildren, matchRoutes } from 'react-router-dom';
+import { BrowserRouter as Router, Navigate, Route, Routes, useLocation, useParams, useSearchParams, createRoutesFromChildren, matchRoutes } from 'react-router-dom';
 import { LayoutProvider } from '@/contexts/LayoutContext';
 import { useLayoutContext, usePageLayoutDecision } from '@/contexts/LayoutContext';
 import { RouteLayoutProvider } from '@/contexts/RouteLayoutContext';
@@ -1538,8 +1538,6 @@ function PagesContent() {
                 
                 <Route path="/EmailCampaignEdit/:id" element={<EmailCampaignEdit />} />
                 
-                <Route path="/AdminMemberEdit" element={<AdminMemberEdit />} />
-                
                 <Route path="/MyOrganisation" element={<MyOrganisation />} />
                 
                 <Route path="/OrganisationPreferences" element={<OrganisationPreferences />} />
@@ -1693,12 +1691,20 @@ function StandaloneRoutes() {
     );
 }
 
+// The old member edit screen is retired; editing happens on the member record.
+function OldMemberEditAddress() {
+    const [searchParams] = useSearchParams();
+    const id = searchParams.get('id');
+    return <Navigate to={id ? `/members/${encodeURIComponent(id)}` : '/members'} replace />;
+}
+
 // Login and the setup wizard are full screen; every other page sits in AdminShell.
 function adminRoutes() {
     return (
         <>
-            {/* Retired page. It sits here because every /admin* address is routed to this table. */}
+            {/* Retired pages. isAdminPage names them so that they reach this table. */}
             <Route path="/AdminSetup" element={<Navigate to="/admin/settings" replace />} />
+            <Route path="/AdminMemberEdit" element={<OldMemberEditAddress />} />
             <Route element={<AdminFullScreen />}>
                 <Route path="/admin/login" element={<AdminLogin />} />
                 <Route path="/admin/setup-password" element={<AdminLogin />} />
@@ -1844,7 +1850,8 @@ function AppRoutes() {
     // Use window.location.search to reliably detect embed param (works even before routing)
     const hasEmbedParam = new URLSearchParams(window.location.search).get('embed') === 'true';
     
-    const isAdminPage = location.pathname.toLowerCase().startsWith('/admin');
+    // Whole segment only: a page such as /administration belongs to the portal.
+    const isAdminPage = /^\/(admin|adminsetup|adminmemberedit)(\/|$)/i.test(location.pathname);
     const isPlatformPage = location.pathname.toLowerCase().startsWith('/platform');
 
     // Event iframes need the same session owner as full pages, without chrome.
