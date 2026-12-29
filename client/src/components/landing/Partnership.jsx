@@ -10,11 +10,15 @@ const Tick = ({ children, className = "text-primary" }) => (
   <li className="flex items-start gap-2"><Check aria-hidden="true" className={`mt-0.5 h-4 w-4 shrink-0 ${className}`} />{children}</li>
 );
 
-export function WorkshopCta({ placement, className = "" }) {
+/** Opens a link beside the current page, so a part-filled form is not lost. */
+export const NEW_TAB = { target: "_blank", rel: "noopener" };
+
+export function WorkshopCta({ placement, className = "", newTab = false }) {
   return (
     <Button asChild size="lg" variant="outline" className={`bg-white text-primary ${className}`}>
-      <a href={WORKSHOP_PATH} data-testid={`link-workshop-${placement}`} onClick={() => trackSalesEvent("workshop_enquiry_click", { placement })}>
+      <a href={WORKSHOP_PATH} {...(newTab && NEW_TAB)} data-testid={`link-workshop-${placement}`} onClick={() => trackSalesEvent("workshop_enquiry_click", { placement })}>
         Request a discovery workshop
+        {newTab && <span className="sr-only"> (opens in a new tab)</span>}
       </a>
     </Button>
   );
@@ -70,6 +74,34 @@ export default function GetStarted({ partnership, trial, onExplore }) {
 }
 
 const fee = (pkg) => `${pkg.pricePresentation === "from" ? "From " : ""}${money(pkg.feeMinor, pkg.currency)}`;
+
+/** Annual-only packages wait for the annual view; without a billing switch there is nothing to select. */
+export const offeredPackages = (partnership, billing, interval) =>
+  (partnership?.packages || []).filter((p) => !billing || interval === "year" || !p.annualBillingEligible);
+
+/** Why the monthly view lacks packages, with the way to see them. */
+export function MonthlyPartnershipNote({ partnership, billing, interval, onShowAnnual }) {
+  if (!partnership || !billing || interval !== "month" || !partnership.packages.some((p) => p.annualBillingEligible)) return null;
+  return (
+    <p className="mt-4 rounded-lg border border-primary/20 bg-primary/5 p-3 text-sm" data-testid="text-partnership-monthly">
+      Want our team to run your implementation? The {partnership.name} is available
+      {annualOnly(partnership) ? " exclusively" : ""} with annual billing.{" "}
+      <button type="button" className="font-semibold text-primary underline" onClick={onShowAnnual} data-testid="button-show-annual">See annual pricing</button>
+    </p>
+  );
+}
+
+/** The small print under plan cards that show packages. */
+export function PackageNotes({ partnership, offered }) {
+  if (!offered.length) return null;
+  return (
+    <p className="mt-4 text-xs text-slate-500">
+      {annualOnly(partnership) && "Launch Partnership is available with annual billing only. "}
+      {offered.some((p) => p.pricePresentation === "from") && "Launch fees are indicative. "}
+      Project scope, timescales and payment terms are agreed before work begins.
+    </p>
+  );
+}
 
 /** The managed implementation shown at the foot of a plan card. */
 export function CardPackage({ pkg, open, onToggle }) {

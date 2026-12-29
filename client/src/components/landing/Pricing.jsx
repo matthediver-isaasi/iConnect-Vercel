@@ -5,7 +5,7 @@ import { money } from "@/components/packages/LevelCards";
 import { trackSalesEvent } from "@/lib/salesEvents";
 import { annualOnly, EVERY_PLAN } from "@shared/salesSite.js";
 import BespokeCard from "./BespokeCard";
-import { CardPackage, PackageDetails } from "./Partnership";
+import { CardPackage, MonthlyPartnershipNote, offeredPackages, PackageDetails, PackageNotes } from "./Partnership";
 import { scrollToSection, TrialCta } from "./shared";
 
 const TAGLINES = { starter: "Membership essentials", growth: "Deepen member engagement", enterprise: "Your complete platform" };
@@ -73,8 +73,7 @@ export default function Pricing({ plans, open, onOpenChange, interval, onInterva
   const { loaded, levels, billing, partnership } = plans;
   const bespoke = levels.length ? plans.bespoke : null;
   const [details, setDetails] = useState("");
-  // Without a billing switch there is nothing to select, so packages always show.
-  const offered = (partnership?.packages || []).filter((p) => !billing || interval === "year" || !p.annualBillingEligible);
+  const offered = offeredPackages(partnership, billing, interval);
   const shown = offered.find((p) => p.planCode === details);
   const count = levels.length ? levels[levels.length - 1].features.length : 0;
 
@@ -190,20 +189,8 @@ export default function Pricing({ plans, open, onOpenChange, interval, onInterva
         <div id="package-details">
           {shown && <PackageDetails partnership={partnership} pkg={shown} onClose={() => { setDetails(""); scrollToSection("pricing"); }} />}
         </div>
-        {!bespoke && partnership && billing && interval === "month" && partnership.packages.some((p) => p.annualBillingEligible) && (
-          <p className="mt-4 rounded-lg border border-primary/20 bg-primary/5 p-3 text-sm" data-testid="text-partnership-monthly">
-            Want our team to run your implementation? The {partnership.name} is available
-            {annualOnly(partnership) ? " exclusively" : ""} with annual billing.{" "}
-            <button type="button" className="font-semibold text-primary underline" onClick={() => onIntervalChange("year")} data-testid="button-show-annual">See annual pricing</button>
-          </p>
-        )}
-        {offered.length > 0 && (
-          <p className="mt-4 text-xs text-slate-500">
-            {annualOnly(partnership) && "Launch Partnership is available with annual billing only. "}
-            {offered.some((p) => p.pricePresentation === "from") && "Launch fees are indicative. "}
-            Project scope, timescales and payment terms are agreed before work begins.
-          </p>
-        )}
+        {!bespoke && <MonthlyPartnershipNote partnership={partnership} billing={billing} interval={interval} onShowAnnual={() => onIntervalChange("year")} />}
+        <PackageNotes partnership={partnership} offered={offered} />
         <p className="mt-4 text-xs text-slate-500">Included in every plan: {EVERY_PLAN.join(", ").toLowerCase()}.</p>
         <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
           {levels.length > 0 ? (

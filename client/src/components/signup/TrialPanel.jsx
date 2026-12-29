@@ -1,6 +1,8 @@
 import { CalendarDays, CheckCircle2, ChevronDown, LayoutTemplate, MessageCircle, Sparkles, Users } from "lucide-react";
 import { WORKSHOP_PATH } from "@shared/launchWorkshop.js";
 import { money } from "@/components/packages/LevelCards";
+import { NEW_TAB } from "@/components/landing/Partnership";
+import { trackSalesEvent } from "@/lib/salesEvents";
 
 // Each phrase is shown only if the trial plan, as set in platform admin, includes its feature.
 const BENEFITS = [
@@ -32,14 +34,20 @@ export function trialLimitText(billing) {
 }
 
 /** Beside the signup form: what the trial offers and a short view of the plans. */
-export default function TrialPanel({ loading, levels, billing, interval, open, onToggle, partnership }) {
+export default function TrialPanel({ loading, levels, billing, interval, open, onToggle, partnership, bespoke }) {
   const limits = trialLimitText(billing);
+  // An email link leaves the page in place, and a new tab for it would stay blank.
+  const beside = bespoke && !/^mailto:/i.test(bespoke.ctaUrl);
+  // Four cards wrap to two by two on a phone.
+  const columns = bespoke ? { 2: "grid-cols-2", 4: "grid-cols-2 sm:grid-cols-4" }[levels.length + 1] ?? "grid-cols-3" : "grid-cols-3";
   return (
     <div className="overflow-hidden rounded-xl border bg-card" data-testid="panel-trial">
       {partnership && (
         <p className="border-b px-5 py-3 text-sm sm:px-6">
           Want our team to help you launch?{" "}
-          <a href={WORKSHOP_PATH} className="font-semibold text-primary underline" data-testid="link-workshop-signup">Request a discovery workshop</a>
+          <a href={WORKSHOP_PATH} {...NEW_TAB} className="font-semibold text-primary underline" data-testid="link-workshop-signup">
+            Request a discovery workshop<span className="sr-only"> (opens in a new tab)</span>
+          </a>
         </p>
       )}
       <div className="bg-primary/5 p-5 sm:p-6">
@@ -99,7 +107,7 @@ export default function TrialPanel({ loading, levels, billing, interval, open, o
         <div className="border-t p-5 sm:p-6">
           <h2 className="text-lg font-bold">{billing ? "Plans after your trial" : "Plans"}</h2>
           {billing && <p className="text-sm text-muted-foreground">Choose a subscription any time before your trial ends.</p>}
-          <ul className="mt-4 grid grid-cols-3 gap-2 sm:gap-3">
+          <ul className={`mt-4 grid gap-2 sm:gap-3 ${columns}`}>
             {levels.map((level) => (
               <li key={level.code} className="rounded-lg border p-3" data-testid={`summary-plan-${level.code}`}>
                 <p className="text-sm font-semibold">{level.name}</p>
@@ -114,6 +122,17 @@ export default function TrialPanel({ loading, levels, billing, interval, open, o
                 </p>
               </li>
             ))}
+            {bespoke && (
+              <li className="flex min-w-0 flex-col break-words rounded-lg bg-[#2b1a33] p-3 text-white" data-testid="summary-bespoke">
+                <p className="text-sm font-semibold">{bespoke.name}</p>
+                <p className="mt-1 text-lg font-bold leading-tight">{bespoke.priceHeading}</p>
+                <a href={bespoke.ctaUrl} {...(beside && NEW_TAB)} className="mt-auto pt-2 text-xs font-semibold text-pink-300 underline"
+                  onClick={() => trackSalesEvent("bespoke_enquiry_click")} data-testid="link-bespoke-summary">
+                  {bespoke.ctaText}
+                  {beside && <span className="sr-only"> (opens in a new tab)</span>}
+                </a>
+              </li>
+            )}
           </ul>
           <div className="mt-4 flex flex-wrap items-center justify-between gap-2">
             <p className="text-xs text-muted-foreground">

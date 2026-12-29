@@ -1,7 +1,10 @@
-import { forwardRef } from "react";
+import { forwardRef, useEffect, useState } from "react";
 import { ArrowUp, Check, ChevronUp } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { money } from "@/components/packages/LevelCards";
+import BespokeCard from "@/components/landing/BespokeCard";
+import { CardPackage, MonthlyPartnershipNote, offeredPackages, PackageDetails, PackageNotes, WorkshopCta } from "@/components/landing/Partnership";
+import { scrollToSection } from "@/components/landing/shared";
 
 const limitName = ({ key, label }) => (key === "storage_mb" ? "Storage" : label);
 const limitValue = ({ key, value }) =>
@@ -9,8 +12,18 @@ const limitValue = ({ key, value }) =>
 
 /** The full comparison under the signup form. Informational: nothing is chosen here. */
 const PlanComparison = forwardRef(function PlanComparison(
-  { levels, billing, interval, onIntervalChange, onHide, onContinue }, headingRef,
+  { levels, billing, partnership, bespoke, interval, onIntervalChange, onHide, onContinue }, headingRef,
 ) {
+  const [details, setDetails] = useState("");
+  const offered = offeredPackages(partnership, billing, interval);
+  const shown = offered.find((p) => p.planCode === details);
+  const cards = levels.length + (bespoke ? 1 : 0);
+  const columns = cards === 4 ? "md:grid-cols-2 xl:grid-cols-4" : cards === 2 ? "md:grid-cols-2" : "md:grid-cols-3";
+
+  useEffect(() => {
+    if (shown) scrollToSection("package-details-title");
+  }, [shown?.planCode]);
+
   return (
     <section id="plan-comparison" className="mt-8 border-t pt-8" aria-labelledby="plan-comparison-title">
       <div className="flex flex-wrap items-end justify-between gap-4">
@@ -36,13 +49,14 @@ const PlanComparison = forwardRef(function PlanComparison(
         )}
       </div>
 
-      <div className={`mt-5 grid gap-4 ${levels.length === 2 ? "md:grid-cols-2" : "md:grid-cols-3"}`}>
+      <div className={`mt-5 grid gap-4 ${columns}`}>
         {levels.map((level, index) => {
           const previous = levels[index - 1];
           const has = new Set(previous?.features.map((f) => f.key));
           const price = billing && level.prices?.[interval];
+          const pkg = offered.find((p) => p.planCode === level.code);
           return (
-            <article key={level.code} className="rounded-xl border bg-card p-5" data-testid={`card-level-${level.code}`}>
+            <article key={level.code} className="flex flex-col rounded-xl border bg-card p-5" data-testid={`card-level-${level.code}`}>
               <div className="flex items-center justify-between gap-2">
                 <h3 className="text-xl font-bold">{level.name}</h3>
                 {billing?.trialPlanName === level.name && (
@@ -84,7 +98,7 @@ const PlanComparison = forwardRef(function PlanComparison(
               <p className="mt-3 text-sm font-semibold">
                 {previous ? `Everything in ${previous.name}, plus:` : `Included in ${level.name}`}
               </p>
-              <ul className="mt-2 space-y-1.5 text-sm">
+              <ul className="mt-2 flex-1 space-y-1.5 text-sm">
                 {level.features.filter((f) => !has.has(f.key)).map((feature) => (
                   <li key={feature.key} className="flex items-start gap-2">
                     <Check className="mt-0.5 h-4 w-4 shrink-0 text-primary" />
@@ -92,10 +106,21 @@ const PlanComparison = forwardRef(function PlanComparison(
                   </li>
                 ))}
               </ul>
+              {pkg && <CardPackage pkg={pkg} open={details === level.code} onToggle={() => setDetails(details === level.code ? "" : level.code)} />}
             </article>
           );
         })}
+        {bespoke && <BespokeCard offering={bespoke} newTab />}
       </div>
+
+      <div id="package-details">
+        {shown && (
+          <PackageDetails partnership={partnership} pkg={shown} action={<WorkshopCta placement="details" className="mt-4" newTab />}
+            onClose={() => { setDetails(""); scrollToSection("plan-comparison-title"); }} />
+        )}
+      </div>
+      <MonthlyPartnershipNote partnership={partnership} billing={billing} interval={interval} onShowAnnual={() => onIntervalChange("year")} />
+      <PackageNotes partnership={partnership} offered={offered} />
 
       <div className="mt-5 flex flex-wrap items-center justify-between gap-3">
         <button type="button" onClick={onHide} data-testid="button-hide-comparison"

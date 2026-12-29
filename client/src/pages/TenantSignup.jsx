@@ -91,7 +91,7 @@ export default function TenantSignup() {
     fetch("/api/public/package-levels")
       .then((r) => (r.ok ? r.json() : null))
       .catch(() => null)
-      .then((json) => setPlans({ loaded: true, levels: json?.levels || [], billing: json?.billing || null, partnership: json?.launchPartnership || null }));
+      .then((json) => setPlans({ loaded: true, levels: json?.levels || [], billing: json?.billing || null, partnership: json?.launchPartnership || null, bespoke: json?.bespoke || null }));
   }, []);
 
   useEffect(() => {
@@ -332,12 +332,12 @@ export default function TenantSignup() {
             <p className="text-center text-xs text-muted-foreground">Next, we’ll help personalise your workspace.</p>
           </form>
 
-          <TrialPanel partnership={plans.partnership} loading={!loaded} levels={levels} billing={billing} interval={interval} open={comparing}
+          <TrialPanel partnership={plans.partnership} bespoke={plans.bespoke} loading={!loaded} levels={levels} billing={billing} interval={interval} open={comparing}
             onToggle={() => setComparing((open) => !open)} />
         </div>
 
         {comparing && (
-          <PlanComparison ref={comparisonHeading} levels={levels} billing={billing} interval={interval}
+          <PlanComparison ref={comparisonHeading} partnership={plans.partnership} bespoke={plans.bespoke} levels={levels} billing={billing} interval={interval}
             onIntervalChange={setInterval} onHide={hideComparison} onContinue={() => scrollTo(formHeading.current)} />
         )}
       </main>
