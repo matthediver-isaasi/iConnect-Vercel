@@ -167,6 +167,11 @@ function PackageEditor({ pkg, planName, onSave, saving }) {
         <p className="text-xs text-muted-foreground">The workshop is always complimentary. No trial or subscription is needed to request one.</p>
       </fieldset>
 
+      <Field id={id('workshop-terms')} label="Workshop terms and conditions"
+        hint="Leave blank to use the general terms under Workshop settings. Start a heading with ## . {{venue_share}}, {{cancellation_days}} and {{cancellation_fee}} are filled in from the figures there.">
+        <Textarea id={id('workshop-terms')} data-testid={id('input-workshop-terms')} rows={10} maxLength={20000} value={draft.workshopTerms} onChange={(e) => set('workshopTerms', e.target.value)} />
+      </Field>
+
       <fieldset className="space-y-2">
         <legend className="font-medium">Payment stages</legend>
         <p className="text-xs text-muted-foreground">For information only. Nothing is invoiced or collected.</p>

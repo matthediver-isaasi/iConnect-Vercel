@@ -73,6 +73,8 @@ export default function LaunchWorkshop({ account }) {
   const [sending, setSending] = useState(false);
   const [reference, setReference] = useState("");
   const [showTerms, setShowTerms] = useState(false);
+  // A plan's "Request a discovery workshop" button names it in the link.
+  const [planCode, setPlanCode] = useState(() => new URLSearchParams(window.location.search).get("plan") || "");
   const [trial, setTrial] = useState(null);
   // The same key on a retry, so one request cannot be recorded twice.
   const submissionKey = useRef(crypto.randomUUID());
@@ -110,7 +112,7 @@ export default function LaunchWorkshop({ account }) {
     event.preventDefault();
     if (sendingRef.current) return;
     setMessage("");
-    const body = { ...form, preferredDate: day };
+    const body = { ...form, preferredDate: day, planCode: plan?.code || "" };
     const read = readRequest(body);
     const found = { ...read.errors };
     if (data.slots.length && !day) found.preferredDate = "Choose a preferred date from the calendar";
@@ -128,7 +130,7 @@ export default function LaunchWorkshop({ account }) {
       const response = await send(embedded ? "/api/admin/launch-workshop" : "/api/public/launch-workshop", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ ...body, submissionKey: submissionKey.current, termsVersion: data.termsVersion }),
+        body: JSON.stringify({ ...body, submissionKey: submissionKey.current, termsVersion: (plan || data).termsVersion }),
       });
       const result = await response.json().catch(() => ({}));
       if (!response.ok) {
@@ -152,6 +154,7 @@ export default function LaunchWorkshop({ account }) {
   const open = new Map((data?.slots || []).flatMap((slot) => daysBetween(slot.start, slot.end).map((d) => [d, slot])));
   const chosen = day ? open.get(day) : null;
   const hasDates = open.size > 0;
+  const plan = data?.plans?.find((p) => p.code === planCode);
 
   return (
     <div className={embedded ? "text-slate-900" : "flex min-h-screen flex-col bg-slate-50 text-slate-900"} style={ICONNECT_BRAND}>
@@ -272,6 +275,18 @@ export default function LaunchWorkshop({ account }) {
                   value={form.company_url} onChange={(e) => set("company_url", e.target.value)} />
 
                 <div className="mt-5 border-t pt-4">
+                  {data.plans?.length > 0 && (
+                    <div className="mb-4 space-y-1.5">
+                      <Label htmlFor="planCode">Which plan are you interested in?</Label>
+                      <select id="planCode" data-testid="select-planCode" value={plan?.code || ""}
+                        // Different terms have to be accepted afresh.
+                        onChange={(e) => { setPlanCode(e.target.value); set("acceptTerms", false); }}
+                        className="h-9 w-full rounded-md border border-input bg-background px-3 text-sm">
+                        <option value="">Not sure yet</option>
+                        {data.plans.map((p) => <option key={p.code} value={p.code}>{p.name}</option>)}
+                      </select>
+                    </div>
+                  )}
                   <div className="flex items-start gap-2">
                     <Checkbox id="acceptTerms" data-testid="checkbox-acceptTerms" className="mt-0.5" checked={form.acceptTerms}
                       onCheckedChange={(value) => set("acceptTerms", value === true)} />
@@ -301,10 +316,10 @@ export default function LaunchWorkshop({ account }) {
               <DialogContent className="flex max-h-[90vh] max-w-lg flex-col" style={ICONNECT_BRAND}>
                 <DialogHeader>
                   <DialogTitle>Workshop terms and conditions</DialogTitle>
-                  <DialogDescription>iConnect Launch Discovery Workshop</DialogDescription>
+                  <DialogDescription>iConnect Launch Discovery Workshop{plan && ` · ${plan.name}`}</DialogDescription>
                 </DialogHeader>
                 <div className="space-y-2 overflow-y-auto border-y py-3 text-sm" tabIndex={0} data-testid="text-terms">
-                  {termsBlocks(data.terms).map((block, index) => (block.heading
+                  {termsBlocks((plan || data).terms).map((block, index) => (block.heading
                     ? <h3 key={index} className="pt-2 font-bold">{block.heading}</h3>
                     : <p key={index} className="text-muted-foreground">{block.text}</p>))}
                 </div>

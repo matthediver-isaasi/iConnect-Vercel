@@ -13,10 +13,10 @@ const Tick = ({ children, className = "text-primary" }) => (
 /** Opens a link beside the current page, so a part-filled form is not lost. */
 export const NEW_TAB = { target: "_blank", rel: "noopener" };
 
-export function WorkshopCta({ placement, className = "", newTab = false }) {
+export function WorkshopCta({ placement, planCode, className = "", newTab = false }) {
   return (
     <Button asChild size="lg" variant="outline" className={`bg-white text-primary ${className}`}>
-      <a href={WORKSHOP_PATH} {...(newTab && NEW_TAB)} data-testid={`link-workshop-${placement}`} onClick={() => trackSalesEvent("workshop_enquiry_click", { placement })}>
+      <a href={planCode ? `${WORKSHOP_PATH}?plan=${planCode}` : WORKSHOP_PATH} {...(newTab && NEW_TAB)} data-testid={`link-workshop-${placement}`} onClick={() => trackSalesEvent("workshop_enquiry_click", { placement })}>
         Request a discovery workshop
         {newTab && <span className="sr-only"> (opens in a new tab)</span>}
       </a>
@@ -123,7 +123,7 @@ export function CardPackage({ pkg, open, onToggle }) {
   );
 }
 
-export function PackageDetails({ pkg, onClose, action = <WorkshopCta placement="details" className="mt-4" /> }) {
+export function PackageDetails({ pkg, onClose, action = <WorkshopCta placement="details" planCode={pkg.planCode} className="mt-4" /> }) {
   return (
     <div className="mt-4 rounded-xl border border-primary/30 p-5 md:p-6" data-testid="panel-package-details">
       <div className="flex items-start justify-between gap-3">

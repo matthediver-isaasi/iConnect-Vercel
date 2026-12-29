@@ -4,6 +4,7 @@ import {
   BOOKED_STATUSES, dateRange, durationLabel, LOCATIONS, longDateTime, OPEN_STATUSES, pounds, readRequest, renderTerms,
   cancellationNotice, settingsFromRow, STATUSES, validateSettings,
 } from '../../shared/launchWorkshop.js';
+import { loadPublicPartnership } from './launchPartnership.js';
 
 const NOT_INSTALLED = new Set(['42P01', 'PGRST202', 'PGRST205', '42883']);
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -31,16 +32,33 @@ const hash = (text) => createHash('sha256').update(text).digest('hex');
 const escape = (value) => String(value ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const paragraphs = (...lines) => lines.filter(Boolean).map((line) => `<p>${escape(line)}</p>`).join('');
 
+/** The published plans a request can name, each with its own terms or the general ones. */
+async function loadPlanTerms(db, settings) {
+  const partnership = await loadPublicPartnership(db);
+  if (!partnership) return [];
+  // Not loadPublicPartnership's output: the pricing feed has no need of the terms.
+  const { data, error } = await db.from('launch_partnership_package').select('*');
+  if (error) throw error;
+  const own = new Map((data || []).map((row) => [row.plan_code, String(row.workshop_terms || '').trim()]));
+  return partnership.packages.map((pkg) => {
+    const terms = renderTerms(own.get(pkg.planCode) || settings.terms, settings);
+    return { code: pkg.planCode, name: pkg.planName, ownTerms: Boolean(own.get(pkg.planCode)), terms, termsVersion: hash(terms) };
+  });
+}
+
 /** What anyone may see: wording, policy figures and open dates. Nothing about other requests. */
 export async function loadPublicWorkshop(db) {
   const settings = await readSettings(db);
   const slots = check(await db.rpc('launch_workshop_open_slots'));
   const terms = renderTerms(settings.terms, settings);
+  const plans = await loadPlanTerms(db, settings);
   return {
     title: settings.title,
     description: settings.description,
     terms,
     termsVersion: hash(terms),
+    // Visitors are only asked for a plan when it changes what they accept.
+    plans: plans.some((plan) => plan.ownTerms) ? plans.map(({ ownTerms, ...plan }) => plan) : [],
     venueShare: settings.venueShare,
     noticeDays: settings.noticeDays,
     feeMinor: settings.feeMinor,
@@ -117,7 +135,9 @@ export async function submitWorkshopRequest(db, body, { ip, adminBaseUrl, email,
   if (errors) throw Object.assign(new WorkshopError(Object.values(errors)[0]), { errors });
   if (!UUID.test(body.submissionKey || '')) throw new WorkshopError('Reload the page and try again.');
   const settings = await readSettings(db);
-  const terms = renderTerms(settings.terms, settings);
+  // An unknown or withdrawn plan gets the general terms, and the version check catches any difference.
+  const plan = body.planCode ? (await loadPlanTerms(db, settings)).find((p) => p.code === body.planCode) : null;
+  const terms = plan?.terms ?? renderTerms(settings.terms, settings);
   if (body.termsVersion !== hash(terms)) {
     throw new WorkshopError('The terms have been updated. Please read them again before sending your request.', 409, 'TERMS_CHANGED');
   }
@@ -150,6 +170,10 @@ export async function submitWorkshopRequest(db, body, { ip, adminBaseUrl, email,
     throw error;
   }
   if (result.replayed) return { reference: result.reference };
+  if (plan) {
+    const { error } = await db.from('launch_workshop_request').update({ plan_code: plan.code }).eq('id', result.id);
+    if (error) console.error('[launch-workshop] could not record the plan:', error.message);
+  }
 
   // The finish comes from the published event, not from the browser.
   const date = values.preferred_date ? dateRange(values.preferred_date, result.end_date) : 'No date chosen';

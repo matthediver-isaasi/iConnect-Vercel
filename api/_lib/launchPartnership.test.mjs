@@ -8,7 +8,7 @@ const stages = (...list) => list.map((percentage, i) => ({ name: `Stage ${i}`, m
 const pkg = (over = {}) => ({
   enabled: true, published: true, name: 'Core', feeMinor: 1800000, currency: 'gbp', pricePresentation: 'from',
   offeringName: 'Launch', shortDescription: 's', fullDescription: 'f', includedServices: ['PM'],
-  workshopName: 'W', workshopDescription: 'd', deliveryOptions: ['online'], durationDays: 30, durationType: 'calendar', workshopHalfDays: 1, annualBillingEligible: true, stages: stages(25, 75), ...over,
+  workshopName: 'W', workshopDescription: 'd', deliveryOptions: ['online'], workshopTerms: '', durationDays: 30, durationType: 'calendar', workshopHalfDays: 1, annualBillingEligible: true, stages: stages(25, 75), ...over,
 });
 
 test('stage amounts always add up to the fee and follow it', () => {

@@ -161,7 +161,8 @@ function RequestDetail({ request: r, data, save, saving }) {
     preferredDate: r.preferred_date || '',
     preferredEndDate: r.preferred_end_date || r.preferred_date || '',
     planCode: r.plan_code || '',
-    days: r.duration_half_days ? String(r.duration_half_days / 2) : String(r.preferred_date ? daysBetween(r.preferred_date, r.preferred_end_date || r.preferred_date).length : 1),
+    // The plan the visitor named on the booking page suggests its duration.
+    days: (r.duration_half_days || data.durations[r.plan_code]) ? String((r.duration_half_days || data.durations[r.plan_code]) / 2) : String(r.preferred_date ? daysBetween(r.preferred_date, r.preferred_end_date || r.preferred_date).length : 1),
     startDate: r.starts_at?.slice(0, 10) || r.preferred_date || '',
     startTime: r.starts_at?.slice(11, 16) || '09:30',
     endDate: r.ends_at?.slice(0, 10) || r.preferred_end_date || r.preferred_date || '',
@@ -405,7 +406,7 @@ function Settings({ settings, save, saving }) {
       {textField('title', 'Page title')}
       <Field id="setting-description" label="Page description"><Textarea id="setting-description" rows={3} value={draft.description} onChange={type('description')} /></Field>
       <Field id="setting-terms" label="Terms and conditions"
-        hint="Start a heading with ## . {{venue_share}}, {{cancellation_days}} and {{cancellation_fee}} are filled in from the figures below. Each request keeps the version it accepted.">
+        hint="Used unless a plan has its own under Offering and packages. Start a heading with ## . {{venue_share}}, {{cancellation_days}} and {{cancellation_fee}} are filled in from the figures below. Each request keeps the version it accepted.">
         <Textarea id="setting-terms" data-testid="input-setting-terms" rows={14} value={draft.terms} onChange={type('terms')} />
       </Field>
       <div className="grid gap-3 md:grid-cols-3">

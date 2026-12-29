@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { createHash } from 'node:crypto';
 import { readRequest, renderTerms, validateSettings } from '../../shared/launchWorkshop.js';
-import { loadWorkspaceWorkshop, manageWorkshop, submitWorkshopRequest } from './launchWorkshop.js';
+import { loadPublicWorkshop, loadWorkspaceWorkshop, manageWorkshop, submitWorkshopRequest } from './launchWorkshop.js';
 import { createPlatformWorkshopHandler } from '../_routes/platform/launch-workshops.js';
 
 const settings = {
@@ -67,6 +67,52 @@ test('retries, scripts, stale terms and taken dates send nothing', async () => {
   await assert.rejects(submitWorkshopRequest(fakeDb(null, { rpcError: { code: 'PT409', message: 'date_unavailable' } }), form, context(box.email)),
     { status: 409, code: 'DATE_UNAVAILABLE' });
   assert.equal(box.sent.length, 0);
+});
+
+/** A published Growth package with its own terms, and a Pro one without. */
+function planDb() {
+  const calls = [];
+  const row = (plan_code, workshop_terms) => ({
+    plan_code, workshop_terms, enabled: true, published: true, name: 'P', fee_minor: 100, currency: 'gbp', price_presentation: 'from',
+    duration_days: 30, duration_type: 'calendar', workshop_half_days: 1, annual_billing_eligible: true,
+    stages: [{ name: 'S', milestone: 'M', percentage: 100 }], offering_name: 'O', short_description: 's', full_description: 'f',
+    included_services: ['PM'], workshop_name: 'W', workshop_description: 'd', workshop_delivery_options: ['online'],
+  });
+  const tables = {
+    launch_workshop_settings: [settings],
+    launch_partnership: [{ id: true, enabled: true }],
+    launch_partnership_package: [row('growth', 'Growth share {{venue_share}}%'), row('enterprise', '')],
+    plan: [{ code: 'growth', name: 'Growth' }, { code: 'enterprise', name: 'Pro' }],
+    launch_workshop_request: [],
+  };
+  return {
+    calls, tables,
+    rpc: async (name, args) => { calls.push({ name, args }); return { data: name === 'launch_workshop_submit' ? { id, reference: 'WS-1' } : [] }; },
+    from: (table) => {
+      const q = {
+        select: () => q, eq: () => q, in: () => q, neq: () => q, limit: () => q,
+        update: (values) => { calls.push({ table, values }); return q; },
+        maybeSingle: async () => ({ data: tables[table][0] }),
+        then: (resolve) => resolve({ data: tables[table] }),
+      };
+      return q;
+    },
+  };
+}
+
+test('a plan with its own terms is shown, accepted and recorded with them', async () => {
+  const db = planDb(); const box = mailbox();
+  const page = await loadPublicWorkshop(db);
+  assert.deepEqual(page.plans.map((p) => [p.code, p.terms]), [['growth', 'Growth share 50%'], ['enterprise', terms]]);
+
+  // The general terms no longer satisfy a request for that plan.
+  await assert.rejects(submitWorkshopRequest(db, { ...form, planCode: 'growth' }, context(box.email)), { code: 'TERMS_CHANGED' });
+  await submitWorkshopRequest(db, { ...form, planCode: 'growth', termsVersion: page.plans[0].termsVersion }, context(box.email));
+  assert.equal(db.calls.find((c) => c.name === 'launch_workshop_submit').args.p_request.terms_text, 'Growth share 50%');
+  assert.deepEqual(db.calls.find((c) => c.values).values, { plan_code: 'growth' });
+
+  db.tables.launch_partnership_package[0].workshop_terms = '';
+  assert.deepEqual((await loadPublicWorkshop(db)).plans, []);
 });
 
 test('an organisation cannot book a second workshop', async () => {

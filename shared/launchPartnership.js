@@ -81,6 +81,7 @@ export function validatePackage(pkg) {
   if (tooLong(pkg.offeringName, 100) || tooLong(pkg.workshopName, 100)) return 'Offering and workshop names must be 100 characters or fewer';
   if (tooLong(pkg.shortDescription, 300)) return 'The short description must be 300 characters or fewer';
   if (tooLong(pkg.fullDescription, 5000) || tooLong(pkg.workshopDescription, 5000)) return 'Descriptions must be 5,000 characters or fewer';
+  if (tooLong(pkg.workshopTerms, 20000)) return 'The workshop terms must be 20,000 characters or fewer';
   const services = pkg.includedServices;
   if (!Array.isArray(services) || services.length > 30 || services.some((s) => !text(s) || s.length > 200)) {
     return 'List up to 30 included services, each between 1 and 200 characters';
@@ -121,6 +122,7 @@ export const packageFromRow = (row) => ({
   workshopName: row.workshop_name || '',
   workshopDescription: row.workshop_description || '',
   deliveryOptions: row.workshop_delivery_options || [],
+  workshopTerms: row.workshop_terms || '',
   feeMinor: row.fee_minor === null ? null : Number(row.fee_minor),
   currency: row.currency,
   pricePresentation: row.price_presentation,
@@ -142,6 +144,7 @@ export const packageToRow = (p) => ({
   workshop_name: p.workshopName.trim(),
   workshop_description: p.workshopDescription.trim(),
   workshop_delivery_options: DELIVERY_OPTIONS.map((d) => d.key).filter((key) => p.deliveryOptions.includes(key)),
+  workshop_terms: p.workshopTerms.trim(),
   fee_minor: p.feeMinor,
   currency: p.currency,
   price_presentation: p.pricePresentation,

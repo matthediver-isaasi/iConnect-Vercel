@@ -39,6 +39,11 @@ test('launch partnership migration', { timeout: 120000 }, async () => {
     for (const row of rows) assert.equal(validatePackage(packageFromRow(row)), '');
     assert.equal((await db.query('SELECT enabled FROM launch_partnership')).rows[0].enabled, false);
 
+    const terms = readFileSync(new URL('../../supabase/migrations/202801260001_launch_partnership_workshop_terms.sql', import.meta.url), 'utf8');
+    await db.query(terms);
+    await db.query(terms);
+    assert.equal((await db.query("SELECT count(*)::int AS n FROM launch_partnership_package WHERE workshop_terms = ''")).rows[0].n, 3);
+
     for (const role of ['anon', 'authenticated']) {
       await db.query(`SET ROLE ${role}`);
       await assert.rejects(db.query('SELECT * FROM launch_partnership_package'), /permission denied/);
