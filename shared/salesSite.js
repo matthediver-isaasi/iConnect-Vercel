@@ -89,7 +89,7 @@ export function partnershipFaqs(partnership) {
   return [
     { q: 'Can you migrate us from our existing membership system?', a: `Moving from your current systems is part of what the ${name} is for. What can be migrated, and how, is agreed with you before work begins.` },
     { q: 'Can you manage our entire implementation?', a: `Yes. With the ${name} we work alongside your team from discovery to go-live. Project scope and timescales are agreed with you before work begins.` },
-    { q: `What is included in the ${name}?`, a: `${includedServices.join('. ').replace(/\.\./g, '.')}.` },
+    ...(includedServices.length ? [{ q: `What is included in the ${name}?`, a: `${includedServices.join('. ').replace(/\.\./g, '.')}.` }] : []),
     { q: 'What happens during the complimentary discovery workshop?', a: WORKSHOP_ANSWER },
     { q: 'How are implementation fees paid?', a: 'The project fee is a one-off, separate from your subscription, and paid in stages linked to project milestones. The stages for each package are shown with its details under annual pricing. Payment terms are agreed before work begins.' },
   ];

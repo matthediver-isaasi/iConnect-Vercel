@@ -54,7 +54,7 @@ export default function LaunchPackages() {
       )}
       {selected && (
         <div id="package-details" className="rounded-xl bg-card">
-          <PackageDetails partnership={partnership} pkg={selected} onClose={() => setOpen("")}
+          <PackageDetails pkg={selected} onClose={() => setOpen("")}
             action={workshop.booking ? null : (
               <Button asChild variant="outline" className="mt-4"><Link to="/admin/launch-workshop">Book your free workshop</Link></Button>
             )} />

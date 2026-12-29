@@ -7,7 +7,8 @@ import { createPlatformPackagesHandler } from '../_routes/platform/packages.js';
 const stages = (...list) => list.map((percentage, i) => ({ name: `Stage ${i}`, milestone: 'When done', percentage }));
 const pkg = (over = {}) => ({
   enabled: true, published: true, name: 'Core', feeMinor: 1800000, currency: 'gbp', pricePresentation: 'from',
-  durationDays: 30, durationType: 'calendar', workshopHalfDays: 1, annualBillingEligible: true, stages: stages(25, 75), ...over,
+  offeringName: 'Launch', shortDescription: 's', fullDescription: 'f', includedServices: ['PM'],
+  workshopName: 'W', workshopDescription: 'd', deliveryOptions: ['online'], durationDays: 30, durationType: 'calendar', workshopHalfDays: 1, annualBillingEligible: true, stages: stages(25, 75), ...over,
 });
 
 test('stage amounts always add up to the fee and follow it', () => {
@@ -31,12 +32,11 @@ test('drafts may be incomplete but published packages may not', () => {
   assert.deepEqual(publicationGaps(pkg()), []);
 });
 
-const offeringRow = {
-  id: true, enabled: true, name: 'Launch', short_description: 's', full_description: 'f', included_services: ['PM'],
-  workshop_name: 'W', workshop_description: 'd', workshop_delivery_options: ['online'], revision: 1, updated_by_email: 'owner@example.test',
-};
+const offeringRow = { id: true, enabled: true, revision: 1, updated_by_email: 'owner@example.test' };
 const packageRow = (plan_code, over = {}) => ({
   plan_code, enabled: true, published: true, name: `${plan_code} package`, fee_minor: 1800000, currency: 'gbp', price_presentation: 'from',
+  offering_name: `${plan_code} offering`, short_description: 's', full_description: 'f', included_services: ['PM'],
+  workshop_name: 'W', workshop_description: 'd', workshop_delivery_options: ['online'],
   duration_days: 30, duration_type: 'working', workshop_half_days: 3, annual_billing_eligible: true, stages: stages(40, 60),
   revision: 1, updated_by_email: 'owner@example.test', ...over,
 });
@@ -85,6 +85,19 @@ test('only enabled, published and valid packages are public, without admin detai
   assert.equal(await loadPublicPartnership(fakeDb(off)), null);
   const disabled = tables(); disabled.launch_partnership_package[1].enabled = false;
   assert.equal(await loadPublicPartnership(fakeDb(disabled)), null);
+});
+
+test('each plan keeps its own wording; shared places promise only common services', async () => {
+  const data = tables();
+  data.launch_partnership_package = [
+    packageRow('growth', { included_services: ['PM', 'Training'], workshop_name: 'Growth workshop' }),
+    packageRow('starter'),
+  ];
+  const result = await loadPublicPartnership(fakeDb(data));
+  assert.equal(result.name, 'starter offering');
+  assert.deepEqual(result.includedServices, ['PM']);
+  assert.deepEqual(result.packages[1].includedServices, ['PM', 'Training']);
+  assert.equal(result.packages[1].workshop.name, 'Growth workshop');
 });
 
 test('before the database update, pricing still works and admin says so', async () => {

@@ -43,39 +43,20 @@ const tooLong = (value, max) => typeof value !== 'string' || value.length > max;
 const blankOr = (value, ok) => value === null || ok(value);
 const whole = (max) => (value) => Number.isInteger(value) && value > 0 && value <= max;
 
-/** What stops the shared offering being switched on. */
-export function offeringGaps(offering) {
-  const gaps = [];
-  if (!text(offering.name)) gaps.push('an offering name');
-  if (!text(offering.shortDescription)) gaps.push('a short description');
-  if (!text(offering.fullDescription)) gaps.push('a full description');
-  if (!offering.includedServices?.some(text)) gaps.push('at least one included service');
-  if (!text(offering.workshopName)) gaps.push('a workshop name');
-  if (!text(offering.workshopDescription)) gaps.push('a workshop description');
-  if (!offering.deliveryOptions?.length) gaps.push('a workshop delivery option');
-  return gaps;
-}
-
 /** A message when the offering cannot be saved, otherwise ''. */
-export function validateOffering(offering) {
-  if (typeof offering.enabled !== 'boolean') return 'Choose enabled or disabled';
-  if (tooLong(offering.name, 100) || tooLong(offering.workshopName, 100)) return 'Names must be 100 characters or fewer';
-  if (tooLong(offering.shortDescription, 300)) return 'The short description must be 300 characters or fewer';
-  if (tooLong(offering.fullDescription, 5000) || tooLong(offering.workshopDescription, 5000)) return 'Descriptions must be 5,000 characters or fewer';
-  const services = offering.includedServices;
-  if (!Array.isArray(services) || services.length > 30 || services.some((s) => !text(s) || s.length > 200)) {
-    return 'List up to 30 included services, each between 1 and 200 characters';
-  }
-  const known = new Set(DELIVERY_OPTIONS.map((o) => o.key));
-  if (!Array.isArray(offering.deliveryOptions) || offering.deliveryOptions.some((key) => !known.has(key))) return 'Choose valid delivery options';
-  const gaps = offering.enabled ? offeringGaps(offering) : [];
-  return gaps.length ? `Before enabling, add ${gaps.join(', ')}` : '';
-}
+export const validateOffering = (offering) => (typeof offering.enabled === 'boolean' ? '' : 'Choose enabled or disabled');
 
 /** What stops a plan's package being published. */
 export function publicationGaps(pkg) {
   const gaps = [];
   if (!text(pkg.name)) gaps.push('a package name');
+  if (!text(pkg.offeringName)) gaps.push('an offering name');
+  if (!text(pkg.shortDescription)) gaps.push('a short description');
+  if (!text(pkg.fullDescription)) gaps.push('a full description');
+  if (!pkg.includedServices?.some(text)) gaps.push('at least one included service');
+  if (!text(pkg.workshopName)) gaps.push('a workshop name');
+  if (!text(pkg.workshopDescription)) gaps.push('a workshop description');
+  if (!pkg.deliveryOptions?.length) gaps.push('a workshop delivery option');
   if (pkg.feeMinor === null) gaps.push('a project fee');
   if (pkg.durationDays === null) gaps.push('an implementation duration');
   if (pkg.workshopHalfDays === null) gaps.push('a workshop duration');
@@ -97,6 +78,15 @@ export function validatePackage(pkg) {
     return 'Choose the status and billing eligibility';
   }
   if (tooLong(pkg.name, 100)) return 'The package name must be 100 characters or fewer';
+  if (tooLong(pkg.offeringName, 100) || tooLong(pkg.workshopName, 100)) return 'Offering and workshop names must be 100 characters or fewer';
+  if (tooLong(pkg.shortDescription, 300)) return 'The short description must be 300 characters or fewer';
+  if (tooLong(pkg.fullDescription, 5000) || tooLong(pkg.workshopDescription, 5000)) return 'Descriptions must be 5,000 characters or fewer';
+  const services = pkg.includedServices;
+  if (!Array.isArray(services) || services.length > 30 || services.some((s) => !text(s) || s.length > 200)) {
+    return 'List up to 30 included services, each between 1 and 200 characters';
+  }
+  const known = new Set(DELIVERY_OPTIONS.map((o) => o.key));
+  if (!Array.isArray(pkg.deliveryOptions) || pkg.deliveryOptions.some((key) => !known.has(key))) return 'Choose valid delivery options';
   if (!blankOr(pkg.feeMinor, whole(MAX_FEE_MINOR))) return 'The project fee must be more than zero';
   if (!CURRENCIES.includes(pkg.currency)) return 'Choose a currency';
   if (!['fixed', 'from'].includes(pkg.pricePresentation)) return 'Choose a fixed or “from” price';
@@ -114,33 +104,23 @@ export function validatePackage(pkg) {
   return gaps.length ? `Before publishing, add ${gaps.join(', ')}` : '';
 }
 
-export const offeringFromRow = (row) => ({
-  enabled: row.enabled,
-  name: row.name,
-  shortDescription: row.short_description,
-  fullDescription: row.full_description,
-  includedServices: row.included_services || [],
-  workshopName: row.workshop_name,
-  workshopDescription: row.workshop_description,
-  deliveryOptions: row.workshop_delivery_options || [],
-});
+// The shared offering is only an on/off switch; wording belongs to each package.
+export const offeringFromRow = (row) => ({ enabled: row.enabled });
 
-export const offeringToRow = (o) => ({
-  enabled: o.enabled,
-  name: o.name.trim(),
-  short_description: o.shortDescription.trim(),
-  full_description: o.fullDescription.trim(),
-  included_services: o.includedServices.map((s) => s.trim()),
-  workshop_name: o.workshopName.trim(),
-  workshop_description: o.workshopDescription.trim(),
-  workshop_delivery_options: DELIVERY_OPTIONS.map((d) => d.key).filter((key) => o.deliveryOptions.includes(key)),
-});
+export const offeringToRow = (o) => ({ enabled: o.enabled });
 
 export const packageFromRow = (row) => ({
   planCode: row.plan_code,
   enabled: row.enabled,
   published: row.published,
   name: row.name,
+  offeringName: row.offering_name || '',
+  shortDescription: row.short_description || '',
+  fullDescription: row.full_description || '',
+  includedServices: row.included_services || [],
+  workshopName: row.workshop_name || '',
+  workshopDescription: row.workshop_description || '',
+  deliveryOptions: row.workshop_delivery_options || [],
   feeMinor: row.fee_minor === null ? null : Number(row.fee_minor),
   currency: row.currency,
   pricePresentation: row.price_presentation,
@@ -155,6 +135,13 @@ export const packageToRow = (p) => ({
   enabled: p.enabled,
   published: p.published,
   name: p.name.trim(),
+  offering_name: p.offeringName.trim(),
+  short_description: p.shortDescription.trim(),
+  full_description: p.fullDescription.trim(),
+  included_services: p.includedServices.map((s) => s.trim()),
+  workshop_name: p.workshopName.trim(),
+  workshop_description: p.workshopDescription.trim(),
+  workshop_delivery_options: DELIVERY_OPTIONS.map((d) => d.key).filter((key) => p.deliveryOptions.includes(key)),
   fee_minor: p.feeMinor,
   currency: p.currency,
   price_presentation: p.pricePresentation,

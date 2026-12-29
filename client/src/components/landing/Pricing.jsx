@@ -187,7 +187,7 @@ export default function Pricing({ plans, open, onOpenChange, interval, onInterva
         )}
 
         <div id="package-details">
-          {shown && <PackageDetails partnership={partnership} pkg={shown} onClose={() => { setDetails(""); scrollToSection("pricing"); }} />}
+          {shown && <PackageDetails pkg={shown} onClose={() => { setDetails(""); scrollToSection("pricing"); }} />}
         </div>
         {!bespoke && <MonthlyPartnershipNote partnership={partnership} billing={billing} interval={interval} onShowAnnual={() => onIntervalChange("year")} />}
         <PackageNotes partnership={partnership} offered={offered} />

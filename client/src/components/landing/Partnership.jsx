@@ -123,11 +123,12 @@ export function CardPackage({ pkg, open, onToggle }) {
   );
 }
 
-export function PackageDetails({ partnership, pkg, onClose, action = <WorkshopCta placement="details" className="mt-4" /> }) {
+export function PackageDetails({ pkg, onClose, action = <WorkshopCta placement="details" className="mt-4" /> }) {
   return (
     <div className="mt-4 rounded-xl border border-primary/30 p-5 md:p-6" data-testid="panel-package-details">
       <div className="flex items-start justify-between gap-3">
         <div>
+          <p className="text-sm font-bold text-primary">{pkg.offeringName}</p>
           <h3 id="package-details-title" tabIndex={-1} className="scroll-mt-20 text-2xl font-bold outline-none">{pkg.name}</h3>
           <p className="text-sm text-slate-600">
             {fee(pkg)} + VAT, one-off · {pkg.durationDays} {pkg.durationType} days target implementation
@@ -136,14 +137,15 @@ export function PackageDetails({ partnership, pkg, onClose, action = <WorkshopCt
         </div>
         <Button type="button" variant="outline" size="icon" aria-label="Close details" onClick={onClose}><X className="h-4 w-4" /></Button>
       </div>
-      <p className="mt-3 whitespace-pre-line text-sm text-slate-600">{partnership.fullDescription}</p>
+      <p className="mt-3 font-semibold">{pkg.shortDescription}</p>
+      <p className="mt-2 whitespace-pre-line text-sm text-slate-600">{pkg.fullDescription}</p>
       <div className="mt-5 grid gap-6 md:grid-cols-2">
         <div>
           <h4 className="font-bold">Included services</h4>
-          <ul className="mt-2 space-y-2 text-sm">{partnership.includedServices.map((item) => <Tick key={item}>{item}</Tick>)}</ul>
-          <h4 className="mt-5 font-bold">Complimentary {workshopLength(pkg.workshop.durationDays)} {partnership.workshop.name.toLowerCase()}</h4>
-          <p className="mt-1 whitespace-pre-line text-sm text-slate-600">{partnership.workshop.description}</p>
-          <p className="mt-1 text-sm text-slate-600">Held {deliveryText(partnership)}.</p>
+          <ul className="mt-2 space-y-2 text-sm">{pkg.includedServices.map((item) => <Tick key={item}>{item}</Tick>)}</ul>
+          <h4 className="mt-5 font-bold">Complimentary {workshopLength(pkg.workshop.durationDays)} {pkg.workshop.name.toLowerCase()}</h4>
+          <p className="mt-1 whitespace-pre-line text-sm text-slate-600">{pkg.workshop.description}</p>
+          <p className="mt-1 text-sm text-slate-600">Held {deliveryText(pkg)}.</p>
         </div>
         <div>
           <h4 className="font-bold">Staged payments</h4>

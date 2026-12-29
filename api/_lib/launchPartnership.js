@@ -1,6 +1,6 @@
 /** Reads and saves the Launch Partnership. It is information only: nothing here bills anyone. */
 import {
-  DELIVERY_OPTIONS, offeringFromRow, offeringGaps, offeringToRow, packageFromRow, packageToRow,
+  DELIVERY_OPTIONS, offeringFromRow, offeringToRow, packageFromRow, packageToRow,
   PARTNERSHIP_PLAN_CODES, publicationGaps, stageAmounts, validateOffering, validatePackage,
 } from '../../shared/launchPartnership.js';
 
@@ -58,9 +58,6 @@ export async function loadPublicPartnership(db) {
     if (!NOT_INSTALLED.has(error.code)) console.error('[launch-partnership]', error.message);
     return null;
   }
-  const offering = offeringFromRow(rows.offering);
-  if (offeringGaps(offering).length || validateOffering(offering)) return null;
-
   const packages = rows.packages.flatMap((row) => {
     const pkg = packageFromRow(row);
     const plan = plans.get(pkg.planCode);
@@ -71,6 +68,10 @@ export async function loadPublicPartnership(db) {
       planCode: pkg.planCode,
       planName: plan.name,
       name: pkg.name,
+      offeringName: pkg.offeringName,
+      shortDescription: pkg.shortDescription,
+      fullDescription: pkg.fullDescription,
+      includedServices: pkg.includedServices,
       available: true,
       feeMinor: pkg.feeMinor,
       currency: pkg.currency,
@@ -79,24 +80,27 @@ export async function loadPublicPartnership(db) {
       durationDays: pkg.durationDays,
       durationType: pkg.durationType,
       annualBillingEligible: pkg.annualBillingEligible,
-      workshop: { durationDays: pkg.workshopHalfDays / 2, complimentary: true },
+      workshop: {
+        name: pkg.workshopName,
+        description: pkg.workshopDescription,
+        complimentary: true,
+        durationDays: pkg.workshopHalfDays / 2,
+        deliveryOptions: DELIVERY_OPTIONS.filter((o) => pkg.deliveryOptions.includes(o.key)),
+      },
       paymentStages: pkg.stages.map((stage, i) => ({
         name: stage.name, milestone: stage.milestone, percentage: stage.percentage, amountMinor: amounts[i],
       })),
     }];
   });
   if (!packages.length) return null;
+  // Places that cover every plan use the lowest plan's wording, and promise only
+  // the services that every published plan includes.
+  const [first] = packages;
   return {
-    name: offering.name,
-    shortDescription: offering.shortDescription,
-    fullDescription: offering.fullDescription,
-    includedServices: offering.includedServices,
-    workshop: {
-      name: offering.workshopName,
-      description: offering.workshopDescription,
-      complimentary: true,
-      deliveryOptions: DELIVERY_OPTIONS.filter((o) => offering.deliveryOptions.includes(o.key)),
-    },
+    name: first.offeringName,
+    shortDescription: first.shortDescription,
+    includedServices: first.includedServices.filter((s) => packages.every((p) => p.includedServices.includes(s))),
+    workshop: first.workshop,
     packages,
   };
 }

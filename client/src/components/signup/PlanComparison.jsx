@@ -115,7 +115,7 @@ const PlanComparison = forwardRef(function PlanComparison(
 
       <div id="package-details">
         {shown && (
-          <PackageDetails partnership={partnership} pkg={shown} action={<WorkshopCta placement="details" className="mt-4" newTab />}
+          <PackageDetails pkg={shown} action={<WorkshopCta placement="details" className="mt-4" newTab />}
             onClose={() => { setDetails(""); scrollToSection("plan-comparison-title"); }} />
         )}
       </div>

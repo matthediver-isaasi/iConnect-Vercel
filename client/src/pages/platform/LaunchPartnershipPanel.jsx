@@ -46,49 +46,15 @@ function SaveRow({ problem, saving, onSave, testId, label }) {
 }
 
 function OfferingEditor({ offering, onSave, saving }) {
-  const [draft, setDraft] = useState({ ...offering, servicesText: offering.includedServices.join('\n') });
-  const set = (key) => (value) => setDraft((d) => ({ ...d, [key]: value }));
-  const type = (key) => (event) => set(key)(event.target.value);
-  const { servicesText, revision, ...rest } = draft;
-  const value = { ...rest, includedServices: servicesText.split('\n').map((s) => s.trim()).filter(Boolean) };
-
+  const [enabled, setEnabled] = useState(offering.enabled);
   return (
-    <div className="space-y-4">
-      <Tick id="partnership-enabled" label="Offer the Launch Partnership" checked={draft.enabled} onChange={set('enabled')} />
-      <div className="grid gap-3 md:grid-cols-2">
-        <Field id="partnership-name" label="Offering name">
-          <Input id="partnership-name" data-testid="input-partnership-name" maxLength={100} value={draft.name} onChange={type('name')} />
-        </Field>
-        <Field id="partnership-short" label="Short description">
-          <Input id="partnership-short" data-testid="input-partnership-short" maxLength={300} value={draft.shortDescription} onChange={type('shortDescription')} />
-        </Field>
-      </div>
-      <Field id="partnership-full" label="Full description">
-        <Textarea id="partnership-full" data-testid="input-partnership-full" rows={4} maxLength={5000} value={draft.fullDescription} onChange={type('fullDescription')} />
-      </Field>
-      <Field id="partnership-services" label="Included services" hint="One service per line, shown in this order.">
-        <Textarea id="partnership-services" data-testid="input-partnership-services" rows={7} value={servicesText} onChange={type('servicesText')} />
-      </Field>
-      <div className="grid gap-3 md:grid-cols-2">
-        <Field id="workshop-name" label="Discovery workshop name">
-          <Input id="workshop-name" data-testid="input-workshop-name" maxLength={100} value={draft.workshopName} onChange={type('workshopName')} />
-        </Field>
-        <Field id="workshop-description" label="Discovery workshop description">
-          <Textarea id="workshop-description" data-testid="input-workshop-description" rows={3} maxLength={5000} value={draft.workshopDescription} onChange={type('workshopDescription')} />
-        </Field>
-      </div>
-      <fieldset className="space-y-2">
-        <legend className="text-sm font-medium">Workshop delivery options</legend>
-        {DELIVERY_OPTIONS.map((option) => (
-          <Tick key={option.key} id={`delivery-${option.key}`} label={option.label} checked={draft.deliveryOptions.includes(option.key)}
-            onChange={(on) => set('deliveryOptions')(on
-              ? [...draft.deliveryOptions, option.key]
-              : draft.deliveryOptions.filter((key) => key !== option.key))} />
-        ))}
-        <p className="text-xs text-muted-foreground">The workshop is always complimentary. No trial or subscription is needed to request one.</p>
-      </fieldset>
-      <SaveRow label="Save offering" testId="button-save-partnership" saving={saving} problem={validateOffering(value)}
-        onSave={() => onSave({ action: 'save_partnership', revision, offering: value })} />
+    <div className="space-y-3">
+      <Tick id="partnership-enabled" label="Offer the Launch Partnership" checked={enabled} onChange={setEnabled} />
+      <p className="text-xs text-muted-foreground">
+        Each plan has its own wording and workshop details below. Where the website covers every plan at once, it uses the lowest published plan’s wording and only the services all published plans include.
+      </p>
+      <SaveRow label="Save" testId="button-save-partnership" saving={saving} problem=""
+        onSave={() => onSave({ action: 'save_partnership', revision: offering.revision, offering: { enabled } })} />
     </div>
   );
 }
@@ -99,6 +65,7 @@ const withKey = (stage) => ({ ...stage, key: ++stageKey });
 function PackageEditor({ pkg, planName, onSave, saving }) {
   const [draft, setDraft] = useState(() => ({
     ...pkg,
+    servicesText: pkg.includedServices.join('\n'),
     fee: fromNumber(pkg.feeMinor, 100),
     duration: fromNumber(pkg.durationDays),
     workshop: fromNumber(pkg.workshopHalfDays, 2),
@@ -112,9 +79,10 @@ function PackageEditor({ pkg, planName, onSave, saving }) {
     set('stages', stages);
   };
 
-  const { fee, duration, workshop, revision, planCode, ...rest } = draft;
+  const { fee, duration, workshop, servicesText, revision, planCode, ...rest } = draft;
   const value = {
     ...rest,
+    includedServices: servicesText.split('\n').map((s) => s.trim()).filter(Boolean),
     feeMinor: toNumber(fee, 100),
     durationDays: toNumber(duration),
     workshopHalfDays: toNumber(workshop, 2),
@@ -165,6 +133,39 @@ function PackageEditor({ pkg, planName, onSave, saving }) {
           </select>
         </Field>
       </div>
+
+      <div className="grid gap-3 md:grid-cols-2">
+        <Field id={id('offering-name')} label="Offering name">
+          <Input id={id('offering-name')} data-testid={id('input-offering-name')} maxLength={100} value={draft.offeringName} onChange={(e) => set('offeringName', e.target.value)} />
+        </Field>
+        <Field id={id('short')} label="Short description">
+          <Input id={id('short')} data-testid={id('input-short')} maxLength={300} value={draft.shortDescription} onChange={(e) => set('shortDescription', e.target.value)} />
+        </Field>
+      </div>
+      <Field id={id('full')} label="Full description">
+        <Textarea id={id('full')} data-testid={id('input-full')} rows={4} maxLength={5000} value={draft.fullDescription} onChange={(e) => set('fullDescription', e.target.value)} />
+      </Field>
+      <Field id={id('services')} label="Included services" hint="One service per line, shown in this order.">
+        <Textarea id={id('services')} data-testid={id('input-services')} rows={7} value={servicesText} onChange={(e) => set('servicesText', e.target.value)} />
+      </Field>
+      <div className="grid gap-3 md:grid-cols-2">
+        <Field id={id('workshop-name')} label="Discovery workshop name">
+          <Input id={id('workshop-name')} data-testid={id('input-workshop-name')} maxLength={100} value={draft.workshopName} onChange={(e) => set('workshopName', e.target.value)} />
+        </Field>
+        <Field id={id('workshop-description')} label="Discovery workshop description">
+          <Textarea id={id('workshop-description')} data-testid={id('input-workshop-description')} rows={3} maxLength={5000} value={draft.workshopDescription} onChange={(e) => set('workshopDescription', e.target.value)} />
+        </Field>
+      </div>
+      <fieldset className="space-y-2">
+        <legend className="text-sm font-medium">Workshop delivery options</legend>
+        {DELIVERY_OPTIONS.map((option) => (
+          <Tick key={option.key} id={id(`delivery-${option.key}`)} label={option.label} checked={draft.deliveryOptions.includes(option.key)}
+            onChange={(on) => set('deliveryOptions', on
+              ? [...draft.deliveryOptions, option.key]
+              : draft.deliveryOptions.filter((key) => key !== option.key))} />
+        ))}
+        <p className="text-xs text-muted-foreground">The workshop is always complimentary. No trial or subscription is needed to request one.</p>
+      </fieldset>
 
       <fieldset className="space-y-2">
         <legend className="font-medium">Payment stages</legend>

@@ -27,6 +27,11 @@ test('launch partnership migration', { timeout: 120000 }, async () => {
     await db.query('CREATE ROLE anon; CREATE ROLE authenticated; CREATE ROLE service_role BYPASSRLS;');
     await db.query(migration);
     await db.query(migration); // a second run changes nothing
+    const perPlan = readFileSync(new URL('../../supabase/migrations/202801250001_launch_partnership_per_plan.sql', import.meta.url), 'utf8');
+    await db.query(perPlan);
+    await db.query(perPlan);
+    const copied = (await db.query('SELECT offering_name, workshop_name, jsonb_array_length(included_services) AS services FROM launch_partnership_package')).rows;
+    assert.deepEqual(copied, Array(3).fill({ offering_name: 'iConnect Launch Partnership', workshop_name: 'Discovery workshop', services: 6 }));
 
     const rows = (await db.query('SELECT * FROM launch_partnership_package ORDER BY fee_minor')).rows;
     assert.deepEqual(rows.map((r) => [r.plan_code, Number(r.fee_minor), r.duration_days, r.published]),
