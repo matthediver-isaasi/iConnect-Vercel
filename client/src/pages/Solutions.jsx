@@ -146,7 +146,8 @@ export default function Solutions() {
               <Eyebrow>Consultancy before configuration</Eyebrow>
               <h2 className="mt-3 text-3xl font-bold tracking-tight">We start with understanding, not technology<Dot /></h2>
               <p className="mt-5 text-slate-600">Every successful transformation starts by understanding your organisation, your people and your ambitions.</p>
-              <p className="mt-3 text-slate-600">Only then do we recommend technology.</p>
+              <p className="mt-3 text-slate-600">That philosophy is at the heart of iConnect — a platform designed to adapt to the way you work, rather than dictate it.</p>
+              <p className="mt-3 text-slate-600">We combine consultancy, expertise and connected technology to deliver solutions that meet your needs today and evolve with you tomorrow.</p>
               <p className="mt-3 font-bold">That’s how we create lasting business change.</p>
             </div>
           </div>
