@@ -1746,9 +1746,9 @@ CREATE POLICY "Service role has full access to member_communication_preference"
       <div className="max-w-6xl mx-auto">
         <Card className="shadow-lg border-0">
           <CardHeader className="border-b border-slate-200 bg-white rounded-t-lg">
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-3">
-                <div className="p-2 bg-blue-100 rounded-lg">
+            <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+              <div className="flex min-w-0 items-center gap-3">
+                <div className="shrink-0 p-2 bg-blue-100 rounded-lg">
                   <Mail className="w-6 h-6 text-blue-600" />
                 </div>
                 <div>
@@ -1760,7 +1760,7 @@ CREATE POLICY "Service role has full access to member_communication_preference"
               </div>
               <Button 
                 onClick={openNewCategoryDialog}
-                className="bg-blue-600 hover:bg-blue-700"
+                className="w-full shrink-0 bg-blue-600 hover:bg-blue-700 sm:w-auto"
                 data-testid="button-add-category"
               >
                 <Plus className="w-4 h-4 mr-2" />
@@ -1804,7 +1804,7 @@ CREATE POLICY "Service role has full access to member_communication_preference"
               </TabsContent>
 
               <TabsContent value="lists">
-                <div className="mb-4 flex items-center justify-between gap-2">
+                <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
                   <div>
                     <h3 className="text-lg font-semibold text-slate-900" data-testid="text-lists-heading">Audience Lists</h3>
                     <p className="text-sm text-slate-500">Create and manage reusable audience lists for your email campaigns.</p>
@@ -1978,7 +1978,7 @@ CREATE POLICY "Service role has full access to member_communication_preference"
               <TabsContent value="categories">
             {/* Zoho Campaigns Integration Status */}
             {isZohoConnected && <div className="mb-6 p-4 border border-slate-200 rounded-lg bg-slate-50">
-              <div className="flex items-center justify-between">
+              <div className="flex flex-wrap items-center justify-between gap-3">
                 <div className="flex items-center gap-3">
                   <div className={`p-2 rounded-lg ${isZohoConnected ? 'bg-green-100' : 'bg-warning/10'}`}>
                     {isZohoConnected ? (
@@ -2081,14 +2081,14 @@ CREATE POLICY "Service role has full access to member_communication_preference"
                     >
                       <CardContent className="p-4">
                         <div className="flex items-start justify-between">
-                          <div className="flex-1">
+                          <div className="min-w-0 flex-1">
                             <div
-                              className="flex items-center gap-3 cursor-pointer select-none"
+                              className="flex flex-wrap items-center gap-3 cursor-pointer select-none"
                               onClick={() => toggleCategory(category.id)}
                               data-testid={`button-toggle-category-${category.id}`}
                             >
                               <ChevronDown className={`w-4 h-4 text-slate-400 transition-transform duration-200 ${expandedCategories[category.id] ? 'rotate-0' : '-rotate-90'}`} />
-                              <h3 className="text-lg font-semibold text-slate-900">
+                              <h3 className="text-lg font-semibold text-slate-900 min-w-0 max-w-[calc(100%-2rem)] break-words">
                                 {category.name}
                               </h3>
                               {isJobPostingsCategory(category) && (
