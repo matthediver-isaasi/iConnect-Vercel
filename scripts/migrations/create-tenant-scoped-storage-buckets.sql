@@ -57,21 +57,8 @@ $$ LANGUAGE plpgsql IMMUTABLE;
 --
 -- FOR 'private-uploads' BUCKET:
 -- -----------------------------
--- SELECT (Read): Authenticated users only
---   - Target roles: authenticated
---   - Policy expression: (bucket_id = 'private-uploads')
---
--- INSERT (Upload): Authenticated users only
---   - Target roles: authenticated
---   - Policy expression: (bucket_id = 'private-uploads')
---
--- UPDATE: Authenticated users only
---   - Target roles: authenticated
---   - Policy expression: (bucket_id = 'private-uploads')
---
--- DELETE: Authenticated users only
---   - Target roles: authenticated
---   - Policy expression: (bucket_id = 'private-uploads')
+-- Add NO policies. Only the server (service role) and the signed links it issues
+-- may reach this bucket; see 202801280001_private_uploads_service_only.sql.
 --
 --
 -- SECURITY NOTE:
@@ -81,7 +68,7 @@ $$ LANGUAGE plpgsql IMMUTABLE;
 -- - api/storage/secure-url.js - validates tenant access before generating signed URLs
 -- - api/storage/signed-upload-url.js - enforces tenant-scoped paths on uploads
 --
--- The dashboard policies provide an additional layer of protection.
+-- Do not add browser-role policies to private buckets: they bypass these checks.
 --
 -- =============================================================================
 -- FILE PATH STRUCTURE

@@ -18,7 +18,7 @@
 - [Event operations](event-operations-index.md) — attendee flags, reminders, timing, deleted bookings, counts, CPD rewards, revenue and ticket releases.
 - [Session category authority](session-category-assignment-authority.md) — limited editors’ replacement payloads cannot delete assignments withheld by category visibility.
 - [Member Group topics](member-group-index.md) — custom-field ownership, role naming, scoped lists, resource links, admin redaction and event access.
-- [PostgREST and pagination topics](postgrest-pagination-index.md) — index of durable rules for PostgREST caps, stable ranged pages, bounded exports, large filters, and exact totals.
+- [PostgREST and pagination topics](postgrest-pagination-index.md) — index of durable rules for PostgREST caps, stable ranged pages, bounded exports, large filters, and exact totals. [Literal `*` search](postgrest-literal-star-search.md) needs another operator.
 - [Membership invoice boundaries](membership-invoice-index.md) — duplicate prevention, override display, add-on lines and PO contracts.
 - [Background worker self-trigger](background-worker-self-trigger.md) — a self-re-triggering chunked worker needs a handoff bypass on its heartbeat lock, or the chain blocks itself and falls back to cron pace.
 - [Member-content reindex authority](member-content-reindex-operations.md) — CRON_SECRET fail-closed, service-only singleton/RPCs; [old guard pattern](reindex-concurrency-guard.md) is historical.
@@ -107,7 +107,6 @@
 - [Verification](browser-verification-index.md) / [registration](validation-registration-startup.md) — isolated vs live checks, browser contracts; keep Run application-only.
 - [Provider replay outcomes](provider-replay-outcomes.md) — webhook acknowledgement is not recovery success; conflicts and retryable child outcomes must remain visible.
 - [Payment return navigation](payment-return-navigation.md) — checkout departure/return must share browsing context; relay only to the initiating form instance and preserve ordinary encoded query values.
-- [PostgREST literal-star searches](postgrest-literal-star-search.md) — LIKE/ILIKE rewrites even escaped stars; literal-text search needs a different operator for that case.
 - [Optional preference metadata](preference-optional-metadata.md) — preserve supplied writability restrictions without assuming optional columns exist.
 - [Repeatable availability domain](repeatable-availability-domain.md) — whole-container emptiness excludes earlier answers but never sibling selections; complete successful results are required.
 - [Member index schema compatibility](member-index-schema-contract.md) — legacy uniqueness breaks generation staging; inspect publication contracts before repairing ON CONFLICT errors.
@@ -197,3 +196,4 @@
 - [Paid course access under package blocking](package-blocking-course-access.md) — settle before LMS goes live; only test courses existed when blocking was built.
 - [New portal routes](new-portal-route-registration.md) — a fixed route can shadow a tenant's public page; register slug reservation and feature catalogue.
 - [Contract signature evidence](contract-signature-evidence.md) — status/signer flags can read unsigned after signing; owner backlog policy for reminders and timeout notices.
+- [Private storage buckets](private-storage-policy.md) — dashboard policies can open a private bucket; server-only, probe with the live anon key.
