@@ -45,17 +45,6 @@ export default async function handler(req, res) {
       console.error('Error fetching portal_menu:', menuError.message);
     }
 
-    const { data: publicNavItems, error: publicNavError } = await supabase
-      .from('navigation_item')
-      .select('*')
-      .eq('tenant_id', gfiTenant.id)
-      .eq('is_active', true)
-      .order('id');
-
-    if (publicNavError) {
-      console.error('Error fetching navigation_item:', publicNavError.message);
-    }
-
     const menuIdToTemplateKey = {};
     (menus || []).forEach((menu) => {
       const templateKey = `menu_${menu.id}`;
@@ -92,22 +81,6 @@ export default async function handler(req, res) {
       };
     });
 
-    const publicNavItemIdToTemplateKey = {};
-    (publicNavItems || []).forEach((item) => {
-      const templateKey = `publicnav_${item.id}`;
-      publicNavItemIdToTemplateKey[item.id] = templateKey;
-    });
-
-    const publicNavigationTemplates = (publicNavItems || []).map((item) => {
-      const { id, tenant_id, created_at, updated_at, parent_id, ...template } = item;
-      const parentTemplateKey = parent_id && publicNavItemIdToTemplateKey[parent_id] ? publicNavItemIdToTemplateKey[parent_id] : null;
-      return {
-        ...template,
-        template_key: publicNavItemIdToTemplateKey[id],
-        parent_template_key: parentTemplateKey
-      };
-    });
-
     const { error: saveError } = await supabase
       .from('platform_preferences')
       .upsert({
@@ -115,11 +88,10 @@ export default async function handler(req, res) {
         value: {
           portal_navigation_items: portalNavigationTemplates,
           portal_menus: portalMenuTemplates,
-          navigation_items: publicNavigationTemplates,
           source_tenant: gfiTenant.slug,
           snapshot_date: new Date().toISOString()
         },
-        description: 'Default navigation configuration to provision for new tenants (snapshotted from GFI)',
+        description: 'Default portal navigation to provision for new tenants (snapshotted from GFI)',
         updated_at: new Date().toISOString()
       }, { onConflict: 'key' });
 
@@ -133,8 +105,7 @@ export default async function handler(req, res) {
       stats: {
         portal_navigation_items: portalNavigationTemplates.length,
         portal_menus: portalMenuTemplates.length,
-        portal_menus_with_parents: menusWithParents.length,
-        public_navigation_items: publicNavigationTemplates.length
+        portal_menus_with_parents: menusWithParents.length
       },
       snapshot_date: new Date().toISOString(),
       source_tenant: gfiTenant.slug

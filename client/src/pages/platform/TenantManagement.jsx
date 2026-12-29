@@ -67,7 +67,7 @@ export default function TenantManagement() {
         setNavTemplateStats(data.stats);
         toast({
           title: 'Templates Updated',
-          description: `Navigation templates reseeded: ${data.stats.portal_menus} menus, ${data.stats.public_navigation_items} public nav items`
+          description: `Navigation templates reseeded: ${data.stats.portal_menus} menus, ${data.stats.portal_navigation_items} portal nav items`
         });
       } else {
         toast({
@@ -140,7 +140,7 @@ export default function TenantManagement() {
             Tenant Provisioning Templates
           </CardTitle>
           <CardDescription>
-            Re-seed navigation templates from the GFI tenant to update what new tenants receive when provisioned.
+            Re-seed portal navigation templates from the GFI tenant to update what new tenants receive when provisioned. The public website menu is not affected.
           </CardDescription>
         </CardHeader>
         <CardContent>
@@ -148,7 +148,7 @@ export default function TenantManagement() {
             <div className="text-sm text-muted-foreground">
               {navTemplateStats ? (
                 <span>
-                  Last seeded: {navTemplateStats.portal_menus} menus ({navTemplateStats.portal_menus_with_parents} with parents), {navTemplateStats.public_navigation_items} public nav items
+                  Last seeded: {navTemplateStats.portal_menus} menus ({navTemplateStats.portal_menus_with_parents} with parents), {navTemplateStats.portal_navigation_items} portal nav items
                 </span>
               ) : (
                 <span>Click to reseed navigation templates from GFI tenant</span>

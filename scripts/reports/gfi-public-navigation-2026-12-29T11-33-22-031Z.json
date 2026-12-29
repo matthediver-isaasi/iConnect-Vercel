@@ -1,0 +1,1040 @@
+{
+  "project": "lvmzliemqnieeoruhkik",
+  "changes": [
+    {
+      "tenantId": "f62f74aa-08ba-4eef-8634-b57113d3e231",
+      "slug": "aesp",
+      "id": "914ad011-5f4f-4566-ab61-21412492bb2f",
+      "title": "Research",
+      "path": "/research",
+      "action": "hide",
+      "before": {
+        "is_active": true
+      },
+      "after": {
+        "is_active": false
+      },
+      "result": "applied"
+    },
+    {
+      "tenantId": "f62f74aa-08ba-4eef-8634-b57113d3e231",
+      "slug": "aesp",
+      "id": "8530e8e8-a7c6-4ad4-b744-d75bee4f8fcd",
+      "title": "Quality",
+      "path": "/quality",
+      "action": "hide",
+      "before": {
+        "is_active": true
+      },
+      "after": {
+        "is_active": false
+      },
+      "result": "applied"
+    },
+    {
+      "tenantId": "f62f74aa-08ba-4eef-8634-b57113d3e231",
+      "slug": "aesp",
+      "id": "ac9e4eee-eed1-4be1-9649-60efa8501cc0",
+      "title": "Join us",
+      "path": "/Membership",
+      "action": "hide",
+      "before": {
+        "is_active": true
+      },
+      "after": {
+        "is_active": false
+      },
+      "result": "applied"
+    },
+    {
+      "tenantId": "f62f74aa-08ba-4eef-8634-b57113d3e231",
+      "slug": "aesp",
+      "id": "47e7a812-44cb-47b0-81dd-b1d9a6c63bfa",
+      "title": "Membership",
+      "path": "/Membership",
+      "action": "hide",
+      "before": {
+        "is_active": true
+      },
+      "after": {
+        "is_active": false
+      },
+      "result": "applied"
+    },
+    {
+      "tenantId": "f62f74aa-08ba-4eef-8634-b57113d3e231",
+      "slug": "aesp",
+      "id": "49847ec0-3dde-4898-ace6-efef8984a5b7",
+      "title": "targetjobs Award",
+      "path": "/targetjobs-award-2026",
+      "action": "hide",
+      "before": {
+        "is_active": true
+      },
+      "after": {
+        "is_active": false
+      },
+      "result": "applied"
+    },
+    {
+      "tenantId": "f62f74aa-08ba-4eef-8634-b57113d3e231",
+      "slug": "aesp",
+      "id": "4f7a0d4e-fad2-4aa0-b27b-15af94f485e9",
+      "title": "Press information",
+      "path": "/media-centre",
+      "action": "hide",
+      "before": {
+        "is_active": true
+      },
+      "after": {
+        "is_active": false
+      },
+      "result": "applied"
+    },
+    {
+      "tenantId": "f62f74aa-08ba-4eef-8634-b57113d3e231",
+      "slug": "aesp",
+      "id": "5bd4f721-2557-40e1-a4ab-a7dca523dc42",
+      "title": "Academic Employability Awards",
+      "path": "/academic-employability-awards-2026",
+      "action": "hide",
+      "before": {
+        "is_active": true
+      },
+      "after": {
+        "is_active": false
+      },
+      "result": "applied"
+    },
+    {
+      "tenantId": "f62f74aa-08ba-4eef-8634-b57113d3e231",
+      "slug": "aesp",
+      "id": "718deeb5-bf50-4798-aa7f-acae523f7e61",
+      "title": "Blog",
+      "path": "/blogs",
+      "action": "hide",
+      "before": {
+        "is_active": true
+      },
+      "after": {
+        "is_active": false
+      },
+      "result": "applied"
+    },
+    {
+      "tenantId": "f62f74aa-08ba-4eef-8634-b57113d3e231",
+      "slug": "aesp",
+      "id": "7ade1dae-ef51-4233-bcd2-345b121be375",
+      "title": "Connect",
+      "path": "/connect-with-our-community",
+      "action": "hide",
+      "before": {
+        "is_active": true
+      },
+      "after": {
+        "is_active": false
+      },
+      "result": "applied"
+    },
+    {
+      "tenantId": "f62f74aa-08ba-4eef-8634-b57113d3e231",
+      "slug": "aesp",
+      "id": "bd2c7bf4-5147-4399-8d91-eedb3a17ad91",
+      "title": "People",
+      "path": "/people",
+      "action": "hide",
+      "before": {
+        "is_active": true
+      },
+      "after": {
+        "is_active": false
+      },
+      "result": "applied"
+    },
+    {
+      "tenantId": "f62f74aa-08ba-4eef-8634-b57113d3e231",
+      "slug": "aesp",
+      "id": "c0665891-180f-4494-a265-5b7f1fa6f52a",
+      "title": "About us",
+      "path": "/about-us",
+      "action": "hide",
+      "before": {
+        "is_active": true
+      },
+      "after": {
+        "is_active": false
+      },
+      "result": "applied"
+    },
+    {
+      "tenantId": "f62f74aa-08ba-4eef-8634-b57113d3e231",
+      "slug": "aesp",
+      "id": "e3306230-888e-4985-a1ee-60a1ccc3fa30",
+      "title": "Governance",
+      "path": "/governance",
+      "action": "hide",
+      "before": {
+        "is_active": true
+      },
+      "after": {
+        "is_active": false
+      },
+      "result": "applied"
+    },
+    {
+      "tenantId": "f62f74aa-08ba-4eef-8634-b57113d3e231",
+      "slug": "aesp",
+      "id": "aa6d3435-1a81-4d91-b20e-7c64e79e39bd",
+      "title": "About us",
+      "path": "/about-us",
+      "action": "hide",
+      "before": {
+        "is_active": true
+      },
+      "after": {
+        "is_active": false
+      },
+      "result": "applied"
+    },
+    {
+      "tenantId": "19ffa556-2225-427e-a0d9-8b015a0d7644",
+      "slug": "cockapoo-puppies",
+      "id": "5a55c03f-72e4-4b96-8a53-b90edc4b00f9",
+      "title": "Research",
+      "path": "/research",
+      "action": "hide",
+      "before": {
+        "is_active": true
+      },
+      "after": {
+        "is_active": false
+      },
+      "result": "applied"
+    },
+    {
+      "tenantId": "19ffa556-2225-427e-a0d9-8b015a0d7644",
+      "slug": "cockapoo-puppies",
+      "id": "7a6ecf95-6536-4eb0-8033-527bebf4aa37",
+      "title": "Press information",
+      "path": "/media-centre",
+      "action": "hide",
+      "before": {
+        "is_active": true
+      },
+      "after": {
+        "is_active": false
+      },
+      "result": "applied"
+    },
+    {
+      "tenantId": "19ffa556-2225-427e-a0d9-8b015a0d7644",
+      "slug": "cockapoo-puppies",
+      "id": "32b06c87-38e5-4f3a-9b34-4f7af54fe8d9",
+      "title": "targetjobs Award",
+      "path": "/targetjobs-award-2026",
+      "action": "hide",
+      "before": {
+        "is_active": true
+      },
+      "after": {
+        "is_active": false
+      },
+      "result": "applied"
+    },
+    {
+      "tenantId": "19ffa556-2225-427e-a0d9-8b015a0d7644",
+      "slug": "cockapoo-puppies",
+      "id": "43babd59-204a-4aa2-99a6-81e6e9d71ecc",
+      "title": "Connect",
+      "path": "/connect-with-our-community",
+      "action": "hide",
+      "before": {
+        "is_active": true
+      },
+      "after": {
+        "is_active": false
+      },
+      "result": "applied"
+    },
+    {
+      "tenantId": "19ffa556-2225-427e-a0d9-8b015a0d7644",
+      "slug": "cockapoo-puppies",
+      "id": "490be06f-8317-4fb1-b660-e7552970b5e0",
+      "title": "Blog",
+      "path": "/blogs",
+      "action": "hide",
+      "before": {
+        "is_active": true
+      },
+      "after": {
+        "is_active": false
+      },
+      "result": "applied"
+    },
+    {
+      "tenantId": "19ffa556-2225-427e-a0d9-8b015a0d7644",
+      "slug": "cockapoo-puppies",
+      "id": "4a3a7b9c-b7a7-4bff-816c-efb783e6a097",
+      "title": "About us",
+      "path": "/about-us",
+      "action": "hide",
+      "before": {
+        "is_active": true
+      },
+      "after": {
+        "is_active": false
+      },
+      "result": "applied"
+    },
+    {
+      "tenantId": "19ffa556-2225-427e-a0d9-8b015a0d7644",
+      "slug": "cockapoo-puppies",
+      "id": "550046d2-8e44-4650-8c94-6e6ffa305095",
+      "title": "Governance",
+      "path": "/governance",
+      "action": "hide",
+      "before": {
+        "is_active": true
+      },
+      "after": {
+        "is_active": false
+      },
+      "result": "applied"
+    },
+    {
+      "tenantId": "19ffa556-2225-427e-a0d9-8b015a0d7644",
+      "slug": "cockapoo-puppies",
+      "id": "8625ac30-8965-43bd-b86e-7a378fd96a84",
+      "title": "Quality",
+      "path": "/quality",
+      "action": "hide",
+      "before": {
+        "is_active": true
+      },
+      "after": {
+        "is_active": false
+      },
+      "result": "applied"
+    },
+    {
+      "tenantId": "19ffa556-2225-427e-a0d9-8b015a0d7644",
+      "slug": "cockapoo-puppies",
+      "id": "d069c9cb-e59c-43e1-a78c-236f40241485",
+      "title": "Academic Employability Awards",
+      "path": "/academic-employability-awards-2026",
+      "action": "hide",
+      "before": {
+        "is_active": true
+      },
+      "after": {
+        "is_active": false
+      },
+      "result": "applied"
+    },
+    {
+      "tenantId": "19ffa556-2225-427e-a0d9-8b015a0d7644",
+      "slug": "cockapoo-puppies",
+      "id": "a08aaf4f-f2bd-4348-a542-df3232530f76",
+      "title": "Contact",
+      "path": "/contact-us",
+      "action": "hide",
+      "before": {
+        "is_active": true
+      },
+      "after": {
+        "is_active": false
+      },
+      "result": "applied"
+    },
+    {
+      "tenantId": "19ffa556-2225-427e-a0d9-8b015a0d7644",
+      "slug": "cockapoo-puppies",
+      "id": "ac0775f9-8aa8-4301-b924-85a523701ff3",
+      "title": "Join us",
+      "path": "/Membership",
+      "action": "hide",
+      "before": {
+        "is_active": true
+      },
+      "after": {
+        "is_active": false
+      },
+      "result": "applied"
+    },
+    {
+      "tenantId": "19ffa556-2225-427e-a0d9-8b015a0d7644",
+      "slug": "cockapoo-puppies",
+      "id": "bbe1e78f-9ce0-4701-9b3d-ddfb02628983",
+      "title": "People",
+      "path": "/people",
+      "action": "hide",
+      "before": {
+        "is_active": true
+      },
+      "after": {
+        "is_active": false
+      },
+      "result": "applied"
+    },
+    {
+      "tenantId": "19ffa556-2225-427e-a0d9-8b015a0d7644",
+      "slug": "cockapoo-puppies",
+      "id": "c7064117-cd1d-4d8b-8ca5-6e4cd19f5823",
+      "title": "About us",
+      "path": "/about-us",
+      "action": "hide",
+      "before": {
+        "is_active": true
+      },
+      "after": {
+        "is_active": false
+      },
+      "result": "applied"
+    },
+    {
+      "tenantId": "19ffa556-2225-427e-a0d9-8b015a0d7644",
+      "slug": "cockapoo-puppies",
+      "id": "d3ef5b97-a589-43b2-89fd-3df2317a1693",
+      "title": "Membership",
+      "path": "/Membership",
+      "action": "hide",
+      "before": {
+        "is_active": true
+      },
+      "after": {
+        "is_active": false
+      },
+      "result": "applied"
+    },
+    {
+      "tenantId": "ffde35e5-c692-476b-900e-c3ad323e4b32",
+      "slug": "isaasi",
+      "id": "25319c3d-3508-4af1-b887-0e122463723a",
+      "title": "Research",
+      "path": "/research",
+      "action": "hide",
+      "before": {
+        "is_active": true
+      },
+      "after": {
+        "is_active": false
+      },
+      "result": "applied"
+    },
+    {
+      "tenantId": "ffde35e5-c692-476b-900e-c3ad323e4b32",
+      "slug": "isaasi",
+      "id": "69ff13d0-7f78-4b56-937a-cd6c3dd04ada",
+      "title": "Press information",
+      "path": "/media-centre",
+      "action": "hide",
+      "before": {
+        "is_active": true
+      },
+      "after": {
+        "is_active": false
+      },
+      "result": "applied"
+    },
+    {
+      "tenantId": "ffde35e5-c692-476b-900e-c3ad323e4b32",
+      "slug": "isaasi",
+      "id": "2343a980-5e4c-4cde-a4d6-70b681736926",
+      "title": "About us",
+      "path": "/about-us",
+      "action": "hide",
+      "before": {
+        "is_active": true
+      },
+      "after": {
+        "is_active": false
+      },
+      "result": "applied"
+    },
+    {
+      "tenantId": "ffde35e5-c692-476b-900e-c3ad323e4b32",
+      "slug": "isaasi",
+      "id": "5002f5d5-7f50-4d5f-91d8-1d10aaaa1f6b",
+      "title": "People",
+      "path": "/people",
+      "action": "hide",
+      "before": {
+        "is_active": true
+      },
+      "after": {
+        "is_active": false
+      },
+      "result": "applied"
+    },
+    {
+      "tenantId": "ffde35e5-c692-476b-900e-c3ad323e4b32",
+      "slug": "isaasi",
+      "id": "662cfd5d-da45-4a16-a86a-f4810600a4bd",
+      "title": "Academic Employability Awards",
+      "path": "/academic-employability-awards-2026",
+      "action": "hide",
+      "before": {
+        "is_active": true
+      },
+      "after": {
+        "is_active": false
+      },
+      "result": "applied"
+    },
+    {
+      "tenantId": "ffde35e5-c692-476b-900e-c3ad323e4b32",
+      "slug": "isaasi",
+      "id": "86fb0ba5-0c31-42b0-b3ee-9c6f518f3bb1",
+      "title": "Quality",
+      "path": "/quality",
+      "action": "hide",
+      "before": {
+        "is_active": true
+      },
+      "after": {
+        "is_active": false
+      },
+      "result": "applied"
+    },
+    {
+      "tenantId": "ffde35e5-c692-476b-900e-c3ad323e4b32",
+      "slug": "isaasi",
+      "id": "d73a50c0-ab74-4897-ba5f-79e573de0511",
+      "title": "Join us",
+      "path": "/Membership",
+      "action": "hide",
+      "before": {
+        "is_active": true
+      },
+      "after": {
+        "is_active": false
+      },
+      "result": "applied"
+    },
+    {
+      "tenantId": "ffde35e5-c692-476b-900e-c3ad323e4b32",
+      "slug": "isaasi",
+      "id": "7224b134-7042-4549-a113-228b540851fd",
+      "title": "Membership",
+      "path": "/Membership",
+      "action": "hide",
+      "before": {
+        "is_active": true
+      },
+      "after": {
+        "is_active": false
+      },
+      "result": "applied"
+    },
+    {
+      "tenantId": "ffde35e5-c692-476b-900e-c3ad323e4b32",
+      "slug": "isaasi",
+      "id": "d2580e88-2e64-4e5e-88e1-d5837d5ea4bf",
+      "title": "Governance",
+      "path": "/governance",
+      "action": "hide",
+      "before": {
+        "is_active": true
+      },
+      "after": {
+        "is_active": false
+      },
+      "result": "applied"
+    },
+    {
+      "tenantId": "ffde35e5-c692-476b-900e-c3ad323e4b32",
+      "slug": "isaasi",
+      "id": "9aa2091f-94d4-4509-81a2-6bc2a188e8f9",
+      "title": "About us",
+      "path": "/about-us",
+      "action": "hide",
+      "before": {
+        "is_active": true
+      },
+      "after": {
+        "is_active": false
+      },
+      "result": "applied"
+    },
+    {
+      "tenantId": "ffde35e5-c692-476b-900e-c3ad323e4b32",
+      "slug": "isaasi",
+      "id": "9c599d38-772e-4074-8170-8f5d9f1ac914",
+      "title": "Contact",
+      "path": "/contact-us",
+      "action": "hide",
+      "before": {
+        "is_active": true
+      },
+      "after": {
+        "is_active": false
+      },
+      "result": "applied"
+    },
+    {
+      "tenantId": "ffde35e5-c692-476b-900e-c3ad323e4b32",
+      "slug": "isaasi",
+      "id": "b76988b5-2dff-466f-8fe3-0ed4da397cde",
+      "title": "targetjobs Award",
+      "path": "/targetjobs-award-2026",
+      "action": "hide",
+      "before": {
+        "is_active": true
+      },
+      "after": {
+        "is_active": false
+      },
+      "result": "applied"
+    },
+    {
+      "tenantId": "ffde35e5-c692-476b-900e-c3ad323e4b32",
+      "slug": "isaasi",
+      "id": "f3ccb9e8-2d0e-42e4-997f-fd2a22865d0e",
+      "title": "Connect",
+      "path": "/connect-with-our-community",
+      "action": "hide",
+      "before": {
+        "is_active": true
+      },
+      "after": {
+        "is_active": false
+      },
+      "result": "applied"
+    },
+    {
+      "tenantId": "ffde35e5-c692-476b-900e-c3ad323e4b32",
+      "slug": "isaasi",
+      "id": "e8d603d9-c162-4bef-9805-d8696db9ddae",
+      "title": "Blog",
+      "path": "/blogs",
+      "action": "hide",
+      "before": {
+        "is_active": true
+      },
+      "after": {
+        "is_active": false
+      },
+      "result": "applied"
+    },
+    {
+      "tenantId": "7b62f539-9e17-4ccb-a322-f9736fff3ed7",
+      "slug": "mts",
+      "id": "024b991f-0e46-4c89-991e-cad2d2b925dc",
+      "title": "Quality",
+      "path": "/quality",
+      "action": "hide",
+      "before": {
+        "is_active": true
+      },
+      "after": {
+        "is_active": false
+      },
+      "result": "applied"
+    },
+    {
+      "tenantId": "7b62f539-9e17-4ccb-a322-f9736fff3ed7",
+      "slug": "mts",
+      "id": "0e91c78e-7613-411a-b7eb-2a453f5b523a",
+      "title": "People",
+      "path": "/people",
+      "action": "hide",
+      "before": {
+        "is_active": true
+      },
+      "after": {
+        "is_active": false
+      },
+      "result": "applied"
+    },
+    {
+      "tenantId": "7b62f539-9e17-4ccb-a322-f9736fff3ed7",
+      "slug": "mts",
+      "id": "ffcf8034-9a9c-4dcc-acba-5fad14ba8630",
+      "title": "Join us",
+      "path": "/Membership",
+      "action": "hide",
+      "before": {
+        "is_active": true
+      },
+      "after": {
+        "is_active": false
+      },
+      "result": "applied"
+    },
+    {
+      "tenantId": "7b62f539-9e17-4ccb-a322-f9736fff3ed7",
+      "slug": "mts",
+      "id": "3785f0a0-836b-496e-95da-81fd58130322",
+      "title": "Membership",
+      "path": "/Membership",
+      "action": "hide",
+      "before": {
+        "is_active": true
+      },
+      "after": {
+        "is_active": false
+      },
+      "result": "applied"
+    },
+    {
+      "tenantId": "7b62f539-9e17-4ccb-a322-f9736fff3ed7",
+      "slug": "mts",
+      "id": "45b32ac0-d14c-4062-9972-3686297ff91f",
+      "title": "Connect",
+      "path": "/connect-with-our-community",
+      "action": "hide",
+      "before": {
+        "is_active": true
+      },
+      "after": {
+        "is_active": false
+      },
+      "result": "applied"
+    },
+    {
+      "tenantId": "7b62f539-9e17-4ccb-a322-f9736fff3ed7",
+      "slug": "mts",
+      "id": "627e393a-ef36-4d84-baed-3eed78790b85",
+      "title": "Governance",
+      "path": "/governance",
+      "action": "hide",
+      "before": {
+        "is_active": true
+      },
+      "after": {
+        "is_active": false
+      },
+      "result": "applied"
+    },
+    {
+      "tenantId": "7b62f539-9e17-4ccb-a322-f9736fff3ed7",
+      "slug": "mts",
+      "id": "ba9ec6ab-c613-48a7-96c9-5bd16c67968c",
+      "title": "About us",
+      "path": "/about-us",
+      "action": "hide",
+      "before": {
+        "is_active": true
+      },
+      "after": {
+        "is_active": false
+      },
+      "result": "applied"
+    },
+    {
+      "tenantId": "7b62f539-9e17-4ccb-a322-f9736fff3ed7",
+      "slug": "mts",
+      "id": "60528a99-85b3-4cda-bdb3-d76307deb554",
+      "title": "About us",
+      "path": "/about-us",
+      "action": "hide",
+      "before": {
+        "is_active": true
+      },
+      "after": {
+        "is_active": false
+      },
+      "result": "applied"
+    },
+    {
+      "tenantId": "7b62f539-9e17-4ccb-a322-f9736fff3ed7",
+      "slug": "mts",
+      "id": "8eea22e3-a392-4573-9d28-5807ad776a81",
+      "title": "Press information",
+      "path": "/media-centre",
+      "action": "hide",
+      "before": {
+        "is_active": true
+      },
+      "after": {
+        "is_active": false
+      },
+      "result": "applied"
+    },
+    {
+      "tenantId": "7b62f539-9e17-4ccb-a322-f9736fff3ed7",
+      "slug": "mts",
+      "id": "88d5ac22-48e6-4dd7-91fe-9b38b1415742",
+      "title": "Academic Employability Awards",
+      "path": "/academic-employability-awards-2026",
+      "action": "hide",
+      "before": {
+        "is_active": true
+      },
+      "after": {
+        "is_active": false
+      },
+      "result": "applied"
+    },
+    {
+      "tenantId": "7b62f539-9e17-4ccb-a322-f9736fff3ed7",
+      "slug": "mts",
+      "id": "ba1c107c-8da6-4877-a4ee-165a05273d17",
+      "title": "targetjobs Award",
+      "path": "/targetjobs-award-2026",
+      "action": "hide",
+      "before": {
+        "is_active": true
+      },
+      "after": {
+        "is_active": false
+      },
+      "result": "applied"
+    },
+    {
+      "tenantId": "7b62f539-9e17-4ccb-a322-f9736fff3ed7",
+      "slug": "mts",
+      "id": "7a2d9af2-5c3e-49a8-9041-00dc05da05d1",
+      "title": "Research",
+      "path": "/research",
+      "action": "hide",
+      "before": {
+        "is_active": true
+      },
+      "after": {
+        "is_active": false
+      },
+      "result": "applied"
+    },
+    {
+      "tenantId": "7b62f539-9e17-4ccb-a322-f9736fff3ed7",
+      "slug": "mts",
+      "id": "8cb63d34-0c85-4553-b4f9-37de4f1e49a3",
+      "title": "Contact",
+      "path": "/contact-us",
+      "action": "hide",
+      "before": {
+        "is_active": true
+      },
+      "after": {
+        "is_active": false
+      },
+      "result": "applied"
+    },
+    {
+      "tenantId": "7b62f539-9e17-4ccb-a322-f9736fff3ed7",
+      "slug": "mts",
+      "id": "983ec180-aab9-4fd0-af3d-ab8dc6ffa0d1",
+      "title": "Blog",
+      "path": "/blogs",
+      "action": "hide",
+      "before": {
+        "is_active": true
+      },
+      "after": {
+        "is_active": false
+      },
+      "result": "applied"
+    },
+    {
+      "tenantId": "8289fff7-65b2-4809-8235-0dcde71393ad",
+      "slug": "selfserve4",
+      "id": "25bfd506-667c-4e85-bf87-66edf488ebb3",
+      "title": "People",
+      "path": "/people",
+      "action": "hide",
+      "before": {
+        "is_active": true
+      },
+      "after": {
+        "is_active": false
+      },
+      "result": "applied"
+    },
+    {
+      "tenantId": "8289fff7-65b2-4809-8235-0dcde71393ad",
+      "slug": "selfserve4",
+      "id": "40c4c7d8-d4ac-4620-802b-060d692244c8",
+      "title": "Governance",
+      "path": "/governance",
+      "action": "hide",
+      "before": {
+        "is_active": true
+      },
+      "after": {
+        "is_active": false
+      },
+      "result": "applied"
+    },
+    {
+      "tenantId": "8289fff7-65b2-4809-8235-0dcde71393ad",
+      "slug": "selfserve4",
+      "id": "4df3c093-1867-4aff-a161-f21073130486",
+      "title": "Contact",
+      "path": "/contact-us",
+      "action": "hide",
+      "before": {
+        "is_active": true
+      },
+      "after": {
+        "is_active": false
+      },
+      "result": "applied"
+    },
+    {
+      "tenantId": "8289fff7-65b2-4809-8235-0dcde71393ad",
+      "slug": "selfserve4",
+      "id": "59973643-4d0d-4045-9bb4-892f9728e6a5",
+      "title": "Connect",
+      "path": "/connect-with-our-community",
+      "action": "hide",
+      "before": {
+        "is_active": true
+      },
+      "after": {
+        "is_active": false
+      },
+      "result": "applied"
+    },
+    {
+      "tenantId": "8289fff7-65b2-4809-8235-0dcde71393ad",
+      "slug": "selfserve4",
+      "id": "6ab7f1e3-753c-41ea-989c-6070a23c86e7",
+      "title": "Quality",
+      "path": "/quality",
+      "action": "hide",
+      "before": {
+        "is_active": true
+      },
+      "after": {
+        "is_active": false
+      },
+      "result": "applied"
+    },
+    {
+      "tenantId": "8289fff7-65b2-4809-8235-0dcde71393ad",
+      "slug": "selfserve4",
+      "id": "c1201a87-46af-4aee-b4a4-bb9fd589a10b",
+      "title": "About us",
+      "path": "/about-us",
+      "action": "hide",
+      "before": {
+        "is_active": true
+      },
+      "after": {
+        "is_active": false
+      },
+      "result": "applied"
+    },
+    {
+      "tenantId": "8289fff7-65b2-4809-8235-0dcde71393ad",
+      "slug": "selfserve4",
+      "id": "6ae1f5f3-8dfb-40d0-abf6-80dfbbcf9a05",
+      "title": "About us",
+      "path": "/about-us",
+      "action": "hide",
+      "before": {
+        "is_active": true
+      },
+      "after": {
+        "is_active": false
+      },
+      "result": "applied"
+    },
+    {
+      "tenantId": "8289fff7-65b2-4809-8235-0dcde71393ad",
+      "slug": "selfserve4",
+      "id": "70efffd0-02a1-4acc-b6f4-caead44b3e38",
+      "title": "Press information",
+      "path": "/media-centre",
+      "action": "hide",
+      "before": {
+        "is_active": true
+      },
+      "after": {
+        "is_active": false
+      },
+      "result": "applied"
+    },
+    {
+      "tenantId": "8289fff7-65b2-4809-8235-0dcde71393ad",
+      "slug": "selfserve4",
+      "id": "9da3e3bb-d56f-4574-ba2e-635618288f7c",
+      "title": "targetjobs Award",
+      "path": "/targetjobs-award-2026",
+      "action": "hide",
+      "before": {
+        "is_active": true
+      },
+      "after": {
+        "is_active": false
+      },
+      "result": "applied"
+    },
+    {
+      "tenantId": "8289fff7-65b2-4809-8235-0dcde71393ad",
+      "slug": "selfserve4",
+      "id": "f329b01b-ff9f-42cf-b764-de0edc453e9d",
+      "title": "Academic Employability Awards",
+      "path": "/academic-employability-awards-2026",
+      "action": "hide",
+      "before": {
+        "is_active": true
+      },
+      "after": {
+        "is_active": false
+      },
+      "result": "applied"
+    },
+    {
+      "tenantId": "8289fff7-65b2-4809-8235-0dcde71393ad",
+      "slug": "selfserve4",
+      "id": "7e488ac0-7680-44d9-8e40-e67429e6df41",
+      "title": "Join us",
+      "path": "/Membership",
+      "action": "hide",
+      "before": {
+        "is_active": true
+      },
+      "after": {
+        "is_active": false
+      },
+      "result": "applied"
+    },
+    {
+      "tenantId": "8289fff7-65b2-4809-8235-0dcde71393ad",
+      "slug": "selfserve4",
+      "id": "cc756f06-8a04-4b21-81d6-42edff255e1d",
+      "title": "Research",
+      "path": "/research",
+      "action": "hide",
+      "before": {
+        "is_active": true
+      },
+      "after": {
+        "is_active": false
+      },
+      "result": "applied"
+    },
+    {
+      "tenantId": "8289fff7-65b2-4809-8235-0dcde71393ad",
+      "slug": "selfserve4",
+      "id": "d001cbf7-53f3-42e0-88fa-fb7542949993",
+      "title": "Membership",
+      "path": "/Membership",
+      "action": "hide",
+      "before": {
+        "is_active": true
+      },
+      "after": {
+        "is_active": false
+      },
+      "result": "applied"
+    },
+    {
+      "tenantId": "8289fff7-65b2-4809-8235-0dcde71393ad",
+      "slug": "selfserve4",
+      "id": "f38d534c-0e28-4f55-85ae-2a7c5fa1946d",
+      "title": "Blog",
+      "path": "/blogs",
+      "action": "hide",
+      "before": {
+        "is_active": true
+      },
+      "after": {
+        "is_active": false
+      },
+      "result": "applied"
+    }
+  ]
+}

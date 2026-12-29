@@ -3,6 +3,7 @@
  * 
  * This script snapshots the portal navigation items and menus from the GFI tenant
  * and stores them as templates in platform_preferences for use when provisioning new tenants.
+ * The public website menu is not captured: see api/_lib/defaultPublicNavigation.js.
  * 
  * Usage: node scripts/seed-navigation-templates.js
  */
@@ -61,19 +62,6 @@ async function seedNavigationTemplates() {
       console.log(`Found ${menus?.length || 0} active portal menus`);
     }
 
-    const { data: publicNavItems, error: publicNavError } = await supabase
-      .from('navigation_item')
-      .select('*')
-      .eq('tenant_id', gfiTenant.id)
-      .eq('is_active', true)
-      .order('id');
-
-    if (publicNavError) {
-      console.error('Error fetching navigation_item:', publicNavError.message);
-    } else {
-      console.log(`Found ${publicNavItems?.length || 0} active public navigation items`);
-    }
-
     // Build menu ID to template_key mapping (using stable IDs)
     const menuIdToTemplateKey = {};
     (menus || []).forEach((menu) => {
@@ -122,28 +110,6 @@ async function seedNavigationTemplates() {
       };
     });
 
-    // Public navigation items
-    const publicNavItemIdToTemplateKey = {};
-    (publicNavItems || []).forEach((item) => {
-      const templateKey = `publicnav_${item.id}`;
-      publicNavItemIdToTemplateKey[item.id] = templateKey;
-    });
-
-    const publicNavigationTemplates = (publicNavItems || []).map((item) => {
-      const { id, tenant_id, created_at, updated_at, parent_id, ...template } = item;
-      const parentTemplateKey = parent_id && publicNavItemIdToTemplateKey[parent_id] ? publicNavItemIdToTemplateKey[parent_id] : null;
-      return {
-        ...template,
-        template_key: publicNavItemIdToTemplateKey[id],
-        parent_template_key: parentTemplateKey
-      };
-    });
-
-    console.log('\nPublic navigation parent-child relationships:');
-    publicNavigationTemplates.filter(t => t.parent_template_key).forEach(t => {
-      console.log(`  ${t.template_key} (${t.label || t.name}) -> parent: ${t.parent_template_key}`);
-    });
-
     const { error: saveError } = await supabase
       .from('platform_preferences')
       .upsert({
@@ -151,11 +117,10 @@ async function seedNavigationTemplates() {
         value: {
           portal_navigation_items: portalNavigationTemplates,
           portal_menus: portalMenuTemplates,
-          navigation_items: publicNavigationTemplates,
           source_tenant: gfiTenant.slug,
           snapshot_date: new Date().toISOString()
         },
-        description: 'Default navigation configuration to provision for new tenants (snapshotted from GFI)',
+        description: 'Default portal navigation to provision for new tenants (snapshotted from GFI)',
         updated_at: new Date().toISOString()
       }, { onConflict: 'key' });
 
@@ -167,7 +132,6 @@ async function seedNavigationTemplates() {
     console.log('\nSuccessfully saved navigation templates to platform_preferences:');
     console.log(`  - ${portalNavigationTemplates.length} portal navigation items`);
     console.log(`  - ${portalMenuTemplates.length} portal menus (${menusWithParents.length} with parents)`);
-    console.log(`  - ${publicNavigationTemplates.length} public navigation items`);
 
   } catch (err) {
     console.error('Unexpected error:', err);

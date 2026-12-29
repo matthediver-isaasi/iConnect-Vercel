@@ -5,6 +5,7 @@ import crypto from 'crypto';
 import { provisionEmailDomain } from './emailDomainService.js';
 import { normalizeHeaderToggles, resolveLoginPosition, buildHeaderControlInserts } from './headerControlSeed.js';
 import { neutraliseMenuLabel } from './navigationTemplateLabels.js';
+import { buildDefaultPublicNavigation } from './defaultPublicNavigation.js';
 import { SALES_DEFAULT_ROLE_EXCLUSIONS } from '../../shared/salesContracts.js';
 
 
@@ -250,9 +251,9 @@ export async function seedNavigationTemplates(tenantId) {
     .eq('key', 'default_navigation_templates')
     .single();
 
-  if (!navPref?.value) return;
-
-  const { portal_navigation_items, portal_menus, navigation_items } = navPref.value;
+  // Only the portal (signed-in) menu comes from the stored template. Any public
+  // links saved in it are ignored in favour of the platform's neutral list.
+  const { portal_navigation_items, portal_menus } = navPref?.value || {};
   const templateKeyToMenuId = {};
 
   if (portal_menus?.length > 0) {
@@ -313,31 +314,12 @@ export async function seedNavigationTemplates(tenantId) {
     console.log(`[Provision Tenant] Created ${Object.keys(navTemplateKeyToNewId).length} portal navigation items`);
   }
 
-  const publicNavTemplateKeyToNewId = {};
-  if (navigation_items?.length > 0) {
-    for (const item of navigation_items) {
-      const { parent_template_key, template_key, order_index, ...navData } = item;
-      const { data: newItem, error: publicNavError } = await supabase
-        .from('navigation_item')
-        .insert({ ...navData, tenant_id: tenantId, parent_id: null })
-        .select('id')
-        .single();
-      
-      if (!publicNavError && template_key) {
-        publicNavTemplateKeyToNewId[template_key] = newItem.id;
-      }
-    }
-
-    for (const item of navigation_items) {
-      if (item.parent_template_key && item.template_key) {
-        const newItemId = publicNavTemplateKeyToNewId[item.template_key];
-        const newParentId = publicNavTemplateKeyToNewId[item.parent_template_key];
-        if (newItemId && newParentId) {
-          await supabase.from('navigation_item').update({ parent_id: newParentId }).eq('id', newItemId);
-        }
-      }
-    }
-    console.log(`[Provision Tenant] Created ${Object.keys(publicNavTemplateKeyToNewId).length} public navigation items`);
+  const publicLinks = buildDefaultPublicNavigation(tenantId);
+  const { error: publicNavError } = await supabase.from('navigation_item').insert(publicLinks);
+  if (publicNavError) {
+    console.error('[Provision Tenant] Failed to seed public navigation:', publicNavError.message);
+  } else {
+    console.log(`[Provision Tenant] Created ${publicLinks.length} public navigation items`);
   }
 
   await seedHeaderControlElements(tenantId);
