@@ -190,7 +190,7 @@ export default function SupportPage() {
         <div className="flex items-center justify-between mb-8 flex-wrap gap-4">
           <div>
             <h1 className="text-3xl md:text-4xl font-bold text-slate-900 mb-2">Support</h1>
-            <p className="text-slate-600">Submit bug reports, feature requests, or ask questions</p>
+            <p className="text-slate-600">Need a helping hand? Contact our team for assistance, guidance or general enquiries.</p>
           </div>
           <div className="flex items-center gap-3">
             {tickets.length > 0 && (
