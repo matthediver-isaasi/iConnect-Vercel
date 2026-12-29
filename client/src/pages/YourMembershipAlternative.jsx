@@ -3,7 +3,7 @@ import { BarChart3, Check, Search, Smartphone, User, Wallet } from "lucide-react
 import MuxPlayer from "@mux/mux-player-react";
 import { Button } from "@/components/ui/button";
 import DemoForm from "@/components/landing/DemoForm";
-import PlatformFooterDetails from "@/components/landing/PlatformFooterDetails";
+import SalesFooter from "@/components/landing/SalesFooter";
 import SiteHeader from "@/components/landing/SiteHeader";
 import { scrollToSection, SectionLink } from "@/components/landing/shared";
 import { ICONNECT_BRAND } from "@/lib/iconnectBrand";
@@ -204,10 +204,8 @@ export default function YourMembershipAlternative() {
           </div>
         </section>
       </main>
-      <footer className="mx-auto max-w-6xl px-4 py-6">
-        <p className="text-sm text-slate-500">{YM_INDEPENDENCE}</p>
-        <PlatformFooterDetails className="mt-4 border-t pt-4" />
-      </footer>
+      <p className="mx-auto max-w-6xl px-4 py-6 text-sm text-slate-500">{YM_INDEPENDENCE}</p>
+      <SalesFooter partnership={partnership} />
     </div>
   );
 }

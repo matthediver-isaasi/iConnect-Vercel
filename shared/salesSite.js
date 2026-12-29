@@ -10,6 +10,12 @@ export const HERO_TEXT = 'Bring membership, websites, events, communications and
 
 export const AUDIENCES = ['Professional bodies', 'Trade associations', 'Learned societies', 'Charities & non-profits'];
 
+// The platform overview, on the front page and on its own page.
+export const PLATFORM_PATH = '/iconnect/platform';
+export const PLATFORM_TITLE = 'Platform | iConnect';
+export const PLATFORM_HEADING = 'Everything you do. Better connected.';
+export const PLATFORM_INTRO = 'Everything shares the same member records, so you can start with what you need and add more as you grow.';
+
 export const FUNCTIONS = [
   { key: 'membership', title: 'Membership and renewals', text: 'Join, renew and pay online, by card or Direct Debit. Members renew with less effort, and your team spends far less time chasing payments.' },
   { key: 'directories', title: 'Member directories', text: 'Searchable directories of members and organisations. Members find and connect with each other, and you control what is shown.' },

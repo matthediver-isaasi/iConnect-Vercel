@@ -4,12 +4,14 @@ import { Menu, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { ICONNECT_LOGO } from "@/lib/iconnectBrand";
 import { SectionLink, TrialCta } from "@/components/landing/shared";
+import { PLATFORM_PATH } from "@shared/salesSite.js";
 
-const NAV = [["platform", "Platform"], ["launch-partnership", "Launch Partnership"], ["case-studies", "Case studies"], ["pricing", "Pricing"], ["faqs", "FAQs"]];
+// The header menu and the footer's quick links are both this list.
+const NAV = [["solutions", "Solutions"], ["platform", "Platform"], ["launch-partnership", "Launch Partnership"], ["case-studies", "Case studies"], ["pricing", "Pricing"], ["faqs", "FAQs"]];
 // The partnership link only exists once something is published in platform admin.
 export const navFor = (partnership) => NAV.filter(([id]) => partnership || id !== "launch-partnership");
-// Sections of the sales page, apart from Pricing, which has its own page.
-const PAGES = { pricing: "/iconnect/pricing", "case-studies": "/iconnect/case-studies" };
+// Links with their own page. The rest are sections of the front page.
+const PAGES = { solutions: "/iconnect/solutions", platform: PLATFORM_PATH, pricing: "/iconnect/pricing", "case-studies": "/iconnect/case-studies" };
 
 export function NavItem({ id, label, onSalesPage, className, onNavigate }) {
   const testId = `link-nav-${id}`;
@@ -49,7 +51,6 @@ export default function SiteHeader({ onSalesPage = false, partnership, action })
 
   const links = (className) => (
     <>
-      <a href="/iconnect/solutions" className={className} data-testid="link-nav-solutions">Solutions</a>
       {navFor(onSalesPage ? partnership : published).map(([id, label]) => (
         <NavItem key={id} id={id} label={label} onSalesPage={onSalesPage} className={className} onNavigate={() => setOpen(false)} />
       ))}

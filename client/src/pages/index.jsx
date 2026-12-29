@@ -461,6 +461,7 @@ import LaunchWorkshop from "./LaunchWorkshop";
 import BespokeEnquiry from "./BespokeEnquiry";
 import Solutions from "./Solutions";
 import SalesPricing from "./SalesPricing";
+import SalesPlatform from "./SalesPlatform";
 import CaseStudies from "./CaseStudies";
 import BookDemo from "./BookDemo";
 import YourMembershipAlternative from "./YourMembershipAlternative";
@@ -1766,6 +1767,7 @@ function SaasRoutes() {
             <Route path="/iconnect/case-studies/:slug" element={<CaseStudies />} />
             <Route path="/case-studies/*" element={<OldAddress from="/case-studies" to="/iconnect/case-studies" />} />
             <Route path="/iconnect/book-demo" element={<BookDemo />} />
+            <Route path="/iconnect/platform" element={<SalesPlatform />} />
             <Route path="/iconnect/pricing" element={<SalesPricing />} />
             <Route path="/iconnect/solutions" element={<Solutions />} />
             <Route path="/iconnect/signature" element={<BespokeEnquiry />} />

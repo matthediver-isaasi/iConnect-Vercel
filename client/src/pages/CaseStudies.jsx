@@ -5,7 +5,7 @@ import MuxPlayer from "@mux/mux-player-react";
 import { ArrowLeft, Download, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import PlatformFooterDetails from "@/components/landing/PlatformFooterDetails";
+import SalesFooter from "@/components/landing/SalesFooter";
 import SiteHeader from "@/components/landing/SiteHeader";
 import { ICONNECT_BRAND } from "@/lib/iconnectBrand";
 import { trackSalesEvent } from "@/lib/salesEvents";
@@ -156,7 +156,7 @@ export default function CaseStudies() {
           <Button asChild size="lg"><a href={DEMO_PATH} data-testid="link-case-study-demo" onClick={() => trackSalesEvent("demo_cta_click", { placement: "case-studies" })}>Book your iConnect demo</a></Button>
         </section>
       </main>
-      <footer className="mx-auto max-w-6xl px-4 py-6"><PlatformFooterDetails className="border-t pt-4" /></footer>
+      <SalesFooter />
     </div>
   );
 }
