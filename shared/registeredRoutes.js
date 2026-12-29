@@ -22,7 +22,7 @@ const extra = `
 /admin/login /admin/setup-password /admin/dashboard /admin/settings /admin/branding
 /admin/lmic-countries /admin/domains /admin/team /admin/email-logs /admin/scheduled-tasks
 /admin/integrations /admin/zoho-crm-sync /admin/onboarding /admin/plan-usage /admin/organisation-details
-/admin/ai-design-studio /admin /platform/setup /platform/login /platform/admin /platform
+/admin/ai-design-studio /admin/help /admin/help/:slug /admin/support /admin/support/:ticketId /admin /platform/setup /platform/login /platform/admin /platform
 /sales /sales/dashboard /sales/pipeline /sales/opportunities /sales/opportunities/:id
 /sales/quotes /sales/quotes/:id /sales/catalogue /sales/products /sales/bundles
 /sales/tasks /sales/reports /sales/settings /sales/allocations/:allocationId

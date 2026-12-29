@@ -455,6 +455,10 @@ const AdminTeam = lazy(() => import("./admin/AdminTeam"));
 const AdminEmailLogs = lazy(() => import("./admin/AdminEmailLogs"));
 const AdminScheduledTasks = lazy(() => import("./admin/AdminScheduledTasks"));
 const AdminIntegrations = lazy(() => import("./admin/AdminIntegrations"));
+const AdminHelp = lazy(() => import("./admin/AdminHelp"));
+const AdminHelpArticle = lazy(() => import("./admin/AdminHelpArticle"));
+const AdminSupport = lazy(() => import("./admin/AdminSupport"));
+const AdminSupportTicket = lazy(() => import("./admin/AdminSupportTicket"));
 const AdminZohoCrmSync = lazy(() => import("./admin/AdminZohoCrmSync"));
 import SaasLanding from "./admin/SaasLanding";
 import LaunchWorkshop from "./LaunchWorkshop";
@@ -1719,6 +1723,10 @@ function adminRoutes() {
                 <Route path="/admin/launch-workshop" element={<AdminLaunchWorkshop />} />
                 <Route path="/admin/organisation-details" element={<OrganisationDetails />} />
                 <Route path="/admin/ai-design-studio" element={<AiDesignStudio />} />
+                <Route path="/admin/help" element={<AdminHelp />} />
+                <Route path="/admin/help/:slug" element={<AdminHelpArticle />} />
+                <Route path="/admin/support" element={<AdminSupport />} />
+                <Route path="/admin/support/:ticketId" element={<AdminSupportTicket />} />
                 <Route path="/admin" element={<AdminDashboard />} />
             </Route>
         </>

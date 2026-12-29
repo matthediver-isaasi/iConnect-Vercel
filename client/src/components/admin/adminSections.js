@@ -1,4 +1,4 @@
-import { Building2, Palette, Globe, Settings, Users, BarChart3, Plug, Mail, Clock, Earth } from "lucide-react";
+import { Building2, Palette, Globe, Settings, Users, BarChart3, Plug, Mail, Clock, Earth, BookOpen, LifeBuoy } from "lucide-react";
 
 // Billing lives inside Plan & usage.
 export const ADMIN_SECTIONS = [
@@ -25,6 +25,13 @@ export const ADMIN_SECTIONS = [
       { title: "Email logs", description: "Delivery and statistics", icon: Mail, href: "/admin/email-logs" },
       { title: "Scheduled tasks", description: "History of automated tasks", icon: Clock, href: "/admin/scheduled-tasks" },
       { title: "LMIC country list", description: "Low and middle income countries for dashboard filters", icon: Earth, href: "/admin/lmic-countries" },
+    ],
+  },
+  {
+    title: "Help and support",
+    items: [
+      { title: "Help Center", description: "Guides and answers", icon: BookOpen, href: "/admin/help" },
+      { title: "Support", description: "Raise and follow requests to the isaasi team", icon: LifeBuoy, href: "/admin/support" },
     ],
   },
 ];

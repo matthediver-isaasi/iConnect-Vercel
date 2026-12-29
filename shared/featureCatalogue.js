@@ -353,6 +353,7 @@ export const SCREENS = {
     /ResetPassword /reset-password /auth/reset-password
     /admin /admin/dashboard /admin/settings /admin/branding /admin/domains /DomainSettings
     /domain-settings /admin/team /admin/onboarding /admin/plan-usage /admin/launch-workshop /admin/organisation-details /admin/email-logs
+    /admin/help /admin/help/:slug /admin/support /admin/support/:ticketId
     /admin/scheduled-tasks /admin/lmic-countries
     /workspace-guide
     /Dashboard /about-me /AboutMe /Preferences /MyOrganisation /Inbox /email-preferences

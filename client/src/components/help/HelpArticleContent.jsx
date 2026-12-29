@@ -34,7 +34,8 @@ const FEATURE_OPEN_RE = /^\{\{\s*feature\s*:\s*([^}]*)\}\}$/i;
 const FEATURE_CLOSE_RE = /^\{\{\s*\/\s*feature\s*\}\}$/i;
 const INLINE_FORMAT_RE = /\[([^\]]+)\]\((\/help\/[a-z0-9-]+)\)|\*\*([^*]+)\*\*/gi;
 
-function renderInlineText(text) {
+// Article bodies link to each other as /help/<slug>; /admin keeps them inside itself.
+function renderInlineText(text, basePath) {
   const parts = [];
   let cursor = 0;
   let match;
@@ -48,7 +49,7 @@ function renderInlineText(text) {
       parts.push(
         <a
           key={`${match.index}-${match[2]}`}
-          href={match[2]}
+          href={basePath + match[2].slice("/help".length)}
           className="font-medium text-primary underline underline-offset-4 hover:text-primary/80"
         >
           {match[1]}
@@ -102,7 +103,7 @@ function ScreenshotBlock({ label, url }) {
   );
 }
 
-export default function HelpArticleContent({ body, canAccessFeature }) {
+export default function HelpArticleContent({ body, canAccessFeature, basePath = "/help" }) {
   const source = typeof body === "string" ? body : "";
   const lines = source.replace(/\r\n/g, "\n").split("\n");
 
@@ -225,26 +226,26 @@ export default function HelpArticleContent({ body, canAccessFeature }) {
           case "h1":
             return (
               <h2 key={i} className="text-2xl font-semibold tracking-tight">
-                {renderInlineText(block.text)}
+                {renderInlineText(block.text, basePath)}
               </h2>
             );
           case "h2":
             return (
               <h3 key={i} className="text-xl font-semibold tracking-tight">
-                {renderInlineText(block.text)}
+                {renderInlineText(block.text, basePath)}
               </h3>
             );
           case "h3":
             return (
               <h4 key={i} className="text-lg font-semibold tracking-tight">
-                {renderInlineText(block.text)}
+                {renderInlineText(block.text, basePath)}
               </h4>
             );
           case "ul":
             return (
               <ul key={i} className="list-disc space-y-1 pl-6">
                 {block.items.map((item, j) => (
-                  <li key={j}>{renderInlineText(item)}</li>
+                  <li key={j}>{renderInlineText(item, basePath)}</li>
                 ))}
               </ul>
             );
@@ -254,7 +255,7 @@ export default function HelpArticleContent({ body, canAccessFeature }) {
           default:
             return (
               <p key={i} className="leading-relaxed text-foreground">
-                {renderInlineText(block.text)}
+                {renderInlineText(block.text, basePath)}
               </p>
             );
         }

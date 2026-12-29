@@ -19,12 +19,16 @@ import h14 from '../_routes/platform/preferences.js';
 import h15 from '../_routes/platform/role-templates.js';
 import h16 from '../_routes/platform/seed-navigation-templates.js';
 import h17 from '../_routes/platform/setup.js';
-import h18 from '../_routes/platform/tenants/index.js';
-import h19 from '../_routes/platform/tenants/delete.js';
-import h20 from '../_routes/platform/tenants/impersonate.js';
-import h21 from '../_routes/platform/tenants/provision.js';
-import h22 from '../_routes/platform/video-usage/index.js';
-import h23 from '../_routes/platform/video-usage/[tenantId].js';
+import h18 from '../_routes/platform/support/index.js';
+import h19 from '../_routes/platform/support/attachment.js';
+import h20 from '../_routes/platform/support/upload.js';
+import h21 from '../_routes/platform/support/[ticketId].js';
+import h22 from '../_routes/platform/tenants/index.js';
+import h23 from '../_routes/platform/tenants/delete.js';
+import h24 from '../_routes/platform/tenants/impersonate.js';
+import h25 from '../_routes/platform/tenants/provision.js';
+import h26 from '../_routes/platform/video-usage/index.js';
+import h27 from '../_routes/platform/video-usage/[tenantId].js';
 
 export const routes = [
   { pattern: [{"static":"auth"},{"static":"login"}], handler: h0 },
@@ -45,12 +49,16 @@ export const routes = [
   { pattern: [{"static":"role-templates"}], handler: h15 },
   { pattern: [{"static":"seed-navigation-templates"}], handler: h16 },
   { pattern: [{"static":"setup"}], handler: h17 },
-  { pattern: [{"static":"tenants"}], handler: h18 },
-  { pattern: [{"static":"tenants"},{"static":"delete"}], handler: h19 },
-  { pattern: [{"static":"tenants"},{"static":"impersonate"}], handler: h20 },
-  { pattern: [{"static":"tenants"},{"static":"provision"}], handler: h21 },
-  { pattern: [{"static":"video-usage"}], handler: h22 },
-  { pattern: [{"static":"video-usage"},{"param":"tenantId"}], handler: h23 },
+  { pattern: [{"static":"support"}], handler: h18 },
+  { pattern: [{"static":"support"},{"static":"attachment"}], handler: h19 },
+  { pattern: [{"static":"support"},{"static":"upload"}], handler: h20 },
+  { pattern: [{"static":"support"},{"param":"ticketId"}], handler: h21 },
+  { pattern: [{"static":"tenants"}], handler: h22 },
+  { pattern: [{"static":"tenants"},{"static":"delete"}], handler: h23 },
+  { pattern: [{"static":"tenants"},{"static":"impersonate"}], handler: h24 },
+  { pattern: [{"static":"tenants"},{"static":"provision"}], handler: h25 },
+  { pattern: [{"static":"video-usage"}], handler: h26 },
+  { pattern: [{"static":"video-usage"},{"param":"tenantId"}], handler: h27 },
 ];
 
 export function matchRoute(segments) {

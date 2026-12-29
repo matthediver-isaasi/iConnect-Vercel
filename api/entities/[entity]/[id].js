@@ -812,7 +812,8 @@ async function handler(req, res, dependencies = {}) {
       }
     } else if (!platformOwner) {
       const _session = await getSession(req);
-      const isLoggedIn = !!(_session?.data?.memberId || _session?.data?.identityId);
+      // tenantUserId covers /admin sign-ins that carry no member or identity id.
+      const isLoggedIn = !!(_session?.data?.memberId || _session?.data?.identityId || tenantCtx.tenantUserId);
       if (!isLoggedIn) {
         return res.status(401).json({ error: 'Authentication required' });
       }

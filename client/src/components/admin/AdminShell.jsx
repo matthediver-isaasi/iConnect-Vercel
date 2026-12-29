@@ -22,6 +22,7 @@ import { BillingNotice } from "@/components/PackageScreenGate";
 import { usePackageAccess } from "@/hooks/usePackageAccess";
 import { openWorkspace } from "@/lib/openWorkspace";
 import { ADMIN_SECTIONS } from "./adminSections";
+import { ADMIN_RETURN_KEY } from "@/hooks/useAdminSignIn";
 import PlatformFooterDetails from "@/components/landing/PlatformFooterDetails";
 
 const linkClass = ({ isActive }) => `flex items-center gap-3 rounded-lg px-3 py-2 text-sm ${
@@ -99,6 +100,12 @@ export default function AdminShell() {
         setTenant(data.tenant);
         setActiveTenantId(data.tenant?.id);
         fetchAvailableTenants();
+        // Signing in lands on the dashboard; go on to the page a link asked for.
+        const returnTo = sessionStorage.getItem(ADMIN_RETURN_KEY);
+        sessionStorage.removeItem(ADMIN_RETURN_KEY);
+        if (returnTo?.startsWith('/admin/') && /^\/admin\/dashboard\/?$/i.test(window.location.pathname)) {
+          navigate(returnTo, { replace: true });
+        }
       } catch (err) {
         console.log('Failed to load admin header:', err);
       }

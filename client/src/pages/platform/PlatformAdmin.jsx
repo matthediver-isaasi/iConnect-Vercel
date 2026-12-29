@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react';
+import { useQuery } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -16,12 +17,24 @@ import DemoTenants from './DemoTenants';
 import VideoUsageManagement from './VideoUsageManagement';
 import PackageManagement from './PackageManagement';
 import CaseStudiesPanel from './CaseStudiesPanel';
+import SupportPanel from './SupportPanel';
+import { Badge } from '@/components/ui/badge';
+import { platformCall } from '@/components/platformSupport/api';
 
 export default function PlatformAdmin() {
   const navigate = useNavigate();
   const { toast } = useToast();
   const [owner, setOwner] = useState(null);
   const [loading, setLoading] = useState(true);
+  const { data: supportCount } = useQuery({
+    queryKey: ['platform-support-queue', 'awaiting'],
+    queryFn: () => platformCall('/api/platform/support?countOnly=1'),
+    enabled: Boolean(owner),
+    refetchInterval: 60000,
+  });
+  // Links in emails open a workshop or a support request directly.
+  const linkedTab = /[?&]workshop=/.test(window.location.search) ? 'packages'
+    : /[?&]ticket=/.test(window.location.search) ? 'support' : 'tenants';
 
   useEffect(() => {
     checkSession();
@@ -35,8 +48,8 @@ export default function PlatformAdmin() {
       const data = await response.json();
 
       if (!data.authenticated) {
-        // Signing in drops the address, so keep the linked workshop request.
-        if (window.location.search.includes('workshop=')) sessionStorage.setItem('platform-return', window.location.search);
+        // Signing in drops the address, so keep the linked request.
+        if (/[?&](workshop|ticket)=/.test(window.location.search)) sessionStorage.setItem('platform-return', window.location.search);
         navigate('/platform/login');
         return;
       }
@@ -99,8 +112,8 @@ export default function PlatformAdmin() {
       </header>
 
       <main className="container mx-auto px-4 py-8">
-        <Tabs defaultValue={window.location.search.includes('workshop=') ? 'packages' : 'tenants'} className="space-y-6">
-          <TabsList>
+        <Tabs defaultValue={linkedTab} className="space-y-6">
+          <TabsList className="h-auto flex-wrap justify-start">
             <TabsTrigger value="tenants" data-testid="tab-tenants">
               <Building2 className="w-4 h-4 mr-2" />
               Tenants
@@ -140,6 +153,13 @@ export default function PlatformAdmin() {
             <TabsTrigger value="help" data-testid="tab-help">
               <LifeBuoy className="w-4 h-4 mr-2" />
               Help Center
+            </TabsTrigger>
+            <TabsTrigger value="support" data-testid="tab-support">
+              <LifeBuoy className="w-4 h-4 mr-2" />
+              Support
+              {supportCount?.awaiting > 0 && (
+                <Badge className="ml-2" data-testid="badge-support-awaiting">{supportCount.awaiting}</Badge>
+              )}
             </TabsTrigger>
           </TabsList>
 
@@ -188,6 +208,10 @@ export default function PlatformAdmin() {
 
           <TabsContent value="settings">
             <TenantProvisioning />
+          </TabsContent>
+
+          <TabsContent value="support">
+            <SupportPanel />
           </TabsContent>
 
           <TabsContent value="help" className="space-y-6">

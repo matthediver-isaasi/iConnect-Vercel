@@ -12,7 +12,7 @@
 
 import OpenAI from 'openai';
 import { supabase } from '../_lib/database.js';
-import { getSessionMember } from '../_lib/session.js';
+import { getSessionMember, getSessionTenantUser } from '../_lib/session.js';
 import { getTenantContext } from '../_lib/tenantContext.js';
 import {
   resolveMemberExclusions,
@@ -82,7 +82,11 @@ export default async function handler(req, res) {
     // Members carry role + per-member exclusions. Tenant/admin users (no member
     // record) see all help content, matching the article editor preview.
     let exclusions = [];
-    const member = await getSessionMember(req);
+    // The /admin Help Center shows everything, even when the same session also
+    // carries a portal member whose role would hide sections. The claim is only
+    // honoured for a verified administrator.
+    const adminSurface = req.body?.surface === 'admin' && Boolean(await getSessionTenantUser(req));
+    const member = adminSurface ? null : await getSessionMember(req);
     if (member) {
       exclusions = await resolveMemberExclusions(
         {
