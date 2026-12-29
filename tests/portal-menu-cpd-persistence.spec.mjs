@@ -50,6 +50,8 @@ const portalLinksMock = `
   export const getPortalMenuLinkType = item =>
     item?.link_type === "external" ? "external" : "internal";
   export const getCustomObjectIdFromPortalListUrl = () => null;
+  export const isRetiredDestination = () => false;
+  export const RETIRED_DESTINATION_ERROR = "";
   export const getCustomObjectPortalRoleAccessId = id => "custom_object." + id + ".view";
   export const loadViewableCustomObjectPortalDestinations = async () => [];
   export const validatePortalMenuDestination = item => ({

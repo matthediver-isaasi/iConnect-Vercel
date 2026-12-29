@@ -69,7 +69,7 @@ async function handler(req, res) {
       if (taxRatesResponse.status === 401) {
         return res.status(401).json({
           success: false,
-          error: "Xero session expired. Please re-authenticate with Xero in Admin Setup.",
+          error: "Xero session expired. Please re-authenticate with Xero in Workspace settings (Admin > Settings).",
           details: errorText,
         });
       }

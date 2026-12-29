@@ -149,7 +149,7 @@ export const PERMISSIONS = {
     admin.preference-settings admin.roleaccessconfigmanagement
     crm.organisations crm.organisations.fund crm.organisation-groups
     crm.members crm.members.password_reset crm.members.masquerade
-    system.admin-setup system.role-access-config system.portal-navigation system.mobile-navigation
+    system.role-access-config system.portal-navigation system.mobile-navigation
     system.portal-menu system.tours system.team-invite system.team-settings system.dashboard
     system.lmic-countries dashboard.view dashboard.shared-widgets.manage dashboard.personal-widgets.manage
     membership.my-organisation membership.organisation-preferences

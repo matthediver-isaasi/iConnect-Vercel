@@ -197,3 +197,4 @@
 - [New portal routes](new-portal-route-registration.md) — a fixed route can shadow a tenant's public page; register slug reservation and feature catalogue.
 - [Contract signature evidence](contract-signature-evidence.md) — status/signer flags can read unsigned after signing; owner backlog policy for reminders and timeout notices.
 - [Storage bucket policies](private-storage-policy.md) — dashboard policies can open private or public buckets to anon writes; probe with the live anon key.
+- [/admin prefix routing](admin-prefix-routing.md) — portal pages named Admin* are captured by the admin route table and render blank.

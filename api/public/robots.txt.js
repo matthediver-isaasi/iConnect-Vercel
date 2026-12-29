@@ -122,7 +122,6 @@ Allow: /
 Disallow: /admin/
 Disallow: /api/
 Disallow: /RoleManagement
-Disallow: /AdminSetup
 Disallow: /FormSubmissions
 Disallow: /DataExport
 

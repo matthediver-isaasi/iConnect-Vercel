@@ -4409,7 +4409,7 @@ export default function EditEvent() {
                           </Select>
                           {availableVatRates.length === 0 && (
                             <p className="text-xs text-warning">
-                              No tax rates available. Sync rates from your accounting package in Admin Setup.
+                              No tax rates available. Sync rates from your accounting package in Workspace settings (Admin > Settings).
                             </p>
                           )}
                           {ticket.vat_rate_key && (

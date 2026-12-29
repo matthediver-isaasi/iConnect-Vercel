@@ -5,6 +5,7 @@ import crypto from 'crypto';
 import { provisionEmailDomain } from './emailDomainService.js';
 import { normalizeHeaderToggles, resolveLoginPosition, buildHeaderControlInserts } from './headerControlSeed.js';
 import { neutraliseMenuLabel } from './navigationTemplateLabels.js';
+import { withoutRetiredDestinations } from '../../shared/portalMenuLinks.js';
 import { buildDefaultPublicNavigation } from './defaultPublicNavigation.js';
 import { SALES_DEFAULT_ROLE_EXCLUSIONS } from '../../shared/salesContracts.js';
 
@@ -253,10 +254,11 @@ export async function seedNavigationTemplates(tenantId) {
 
   // Only the portal (signed-in) menu comes from the stored template. Any public
   // links saved in it are ignored in favour of the platform's neutral list.
-  const { portal_navigation_items, portal_menus } = navPref?.value || {};
+  const portal_navigation_items = withoutRetiredDestinations(navPref?.value?.portal_navigation_items);
+  const portal_menus = withoutRetiredDestinations(navPref?.value?.portal_menus);
   const templateKeyToMenuId = {};
 
-  if (portal_menus?.length > 0) {
+  if (portal_menus.length > 0) {
     for (const menu of portal_menus) {
       const { template_key, parent_template_key, order_index, ...menuData } = menu;
       const { data: newMenu, error: menuError } = await supabase
@@ -283,7 +285,7 @@ export async function seedNavigationTemplates(tenantId) {
   }
 
   const navTemplateKeyToNewId = {};
-  if (portal_navigation_items?.length > 0) {
+  if (portal_navigation_items.length > 0) {
     for (const item of portal_navigation_items) {
       const { menu_template_key, parent_template_key, template_key, order_index, ...navData } = item;
       const { data: newItem, error: navItemError } = await supabase

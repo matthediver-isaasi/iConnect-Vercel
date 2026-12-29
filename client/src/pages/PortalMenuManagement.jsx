@@ -41,6 +41,8 @@ import {
   customObjectReportDestination,
   PORTAL_MENU_LINK_TYPES,
   validatePortalMenuDestination,
+  isRetiredDestination,
+  RETIRED_DESTINATION_ERROR,
 } from "@/lib/portalMenuLinks";
 import { usePackageAccess } from "@/hooks/usePackageAccess";
 import { groupPortalPages, isOutsidePlan } from "@/lib/portalMenuPlan";
@@ -97,7 +99,6 @@ const PAGE_DEFAULT_FEATURES = {
 // deliberately absent: a menu link to them would open nothing.
 const builtInPages = [
   { value: "NMCMembershipReport", label: "NMC Membership Report" },
-  { value: "AdminSetup", label: "Admin Setup" },
   { value: "Articles", label: "Articles" },
   { value: "ArticlesSettings", label: "Articles Settings" },
   { value: "ArticleEditor", label: "Article Editor" },
@@ -581,6 +582,10 @@ export default function PortalMenuManagementPage() {
 
     const linkType = getPortalMenuLinkType(editingItem);
     let url = editingItem.url?.trim() || "";
+    if (isRetiredDestination(url)) {
+      toast.error(RETIRED_DESTINATION_ERROR);
+      return;
+    }
     if (linkType === PORTAL_MENU_LINK_TYPES.EXTERNAL) {
       const hasChildren = editingItem.id
         ? menuItems.some(item => item.parent_id === editingItem.id)

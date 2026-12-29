@@ -615,3 +615,11 @@ test("survey-reports exclusion hides nav regardless of identifier variant", () =
     );
   }
 });
+
+test("stored exclusions of the retired Admin Setup permission are ignored safely", () => {
+  const stored = ["system.admin-setup", "page_AdminSetup", "page_admin_AdminSetup"];
+  assert.ok(!validResourceIds.has("system.admin-setup"));
+  assert.equal(isResourceExcluded(stored, "system.role-access-config"), false);
+  assert.equal(isResourceExcluded(stored, "system"), false);
+  assert.equal(isResourceVisible("system.portal-menu", stored), true);
+});

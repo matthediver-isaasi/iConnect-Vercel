@@ -332,7 +332,6 @@ export default function RoleManagementPage() {
     DataExport: "Data Export",
     SiteMap: "Site Map",
     SupportManagement: "Support Management",
-    AdminSetup: "Admin Setup",
     PostJob: "Post Job",
     JobDetails: "Job Details",
     JobPostSuccess: "Job Post Success",
@@ -368,8 +367,8 @@ export default function RoleManagementPage() {
       'UnpackedInternationalEmployability'];
     if (memberPages.includes(pageName)) return 'Member Pages';
     
-    // System pages (auth, setup)
-    const systemPages = ['Login', 'AdminSetup'];
+    // System pages (auth)
+    const systemPages = ['Login'];
     if (systemPages.includes(pageName)) return 'System Pages';
     
     // Everything else is admin

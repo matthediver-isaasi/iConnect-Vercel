@@ -4,7 +4,9 @@ import {
   getCustomObjectIdFromPortalRoleAccessId,
   getCustomObjectPortalListUrl,
   getCustomObjectPortalRoleAccessId,
+  isRetiredDestination,
   PORTAL_MENU_LINK_TYPES,
+  RETIRED_DESTINATION_ERROR,
   validateExternalHttpUrl,
 } from '../../../shared/portalMenuLinks.js';
 
@@ -14,7 +16,9 @@ export {
   getCustomObjectIdFromPortalRoleAccessId,
   getCustomObjectPortalListUrl,
   getCustomObjectPortalRoleAccessId,
+  isRetiredDestination,
   PORTAL_MENU_LINK_TYPES,
+  RETIRED_DESTINATION_ERROR,
 };
 
 export function getPortalMenuLinkType(item) {
@@ -28,6 +32,9 @@ export function validateExternalPortalUrl(value) {
 }
 
 export function validatePortalMenuDestination(item, { hasChildren = false } = {}) {
+  if (isRetiredDestination(item?.url)) {
+    return { isValid: false, error: RETIRED_DESTINATION_ERROR, url: '' };
+  }
   if (getPortalMenuLinkType(item) !== PORTAL_MENU_LINK_TYPES.EXTERNAL) {
     return { isValid: true, error: '', url: typeof item?.url === 'string' ? item.url.trim() : '' };
   }

@@ -85,6 +85,28 @@ export function validateExternalHttpUrl(value) {
   return { isValid: true, error: '', url: parsed.href };
 }
 
+// Pages that have been removed. Menu and navigation links to them are refused.
+const RETIRED_DESTINATION_PATTERN = /^\/*adminsetup\/*(?:[?#].*)?$/i;
+const MENU_LINK_ENTITIES = ['portalmenu', 'portalnavigationitem', 'navigationitem'];
+
+export const RETIRED_DESTINATION_ERROR =
+  'Admin Setup has been retired and cannot be linked to. Its settings are now in Workspace settings (/admin/settings).';
+
+export function isRetiredDestination(url) {
+  return typeof url === 'string' && RETIRED_DESTINATION_PATTERN.test(url.trim());
+}
+
+/** Error for a write of one record or a list to a menu or navigation entity, else ''. */
+export function getRetiredMenuLinkError(entityName, records) {
+  if (!MENU_LINK_ENTITIES.includes(entityName)) return '';
+  return [records].flat().some((record) => isRetiredDestination(record?.url))
+    ? RETIRED_DESTINATION_ERROR : '';
+}
+
+export function withoutRetiredDestinations(items) {
+  return (items || []).filter((item) => !isRetiredDestination(item?.url));
+}
+
 export function validatePortalMenuRecord(record) {
   const suppliedType = record?.link_type;
   if (suppliedType != null
@@ -102,6 +124,9 @@ export function validatePortalMenuRecord(record) {
   const linkType = suppliedType === PORTAL_MENU_LINK_TYPES.EXTERNAL
     ? PORTAL_MENU_LINK_TYPES.EXTERNAL
     : PORTAL_MENU_LINK_TYPES.INTERNAL;
+  if (isRetiredDestination(record?.url)) {
+    return { isValid: false, error: RETIRED_DESTINATION_ERROR, linkType, openInNewTab: false, url: '' };
+  }
   if (linkType === PORTAL_MENU_LINK_TYPES.EXTERNAL) {
     const validation = validateExternalHttpUrl(record?.url);
     return {

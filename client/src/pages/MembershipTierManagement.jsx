@@ -3124,7 +3124,7 @@ export default function MembershipTierManagement() {
                 <p className="text-sm text-muted-foreground">
                   Select a synced accounting tax rate, including for zero-rated or exempt membership.
                   {!config.flat_vat_rate && ' No accounting tax rate is configured; review this before invoicing.'}
-                  {availableVatRates.length === 0 && ' Sync tax rates from your accounting package in Admin Setup.'}
+                  {availableVatRates.length === 0 && ' Sync tax rates from your accounting package in Workspace settings (Admin > Settings).'}
                 </p>
               </div>
             )}

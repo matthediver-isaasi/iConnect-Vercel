@@ -91,7 +91,7 @@ import { anonymizeMember } from '../../_lib/memberAnonymize.js';
 import { checkMemberDeletionBilling } from '../../_lib/memberDeletionBillingSafety.js';
 import { withoutEnhancedSurveyAnswers } from '../../_lib/surveyCompletionOutputs.js';
 import { isReservedPageSlug, reservedPageSlugMessage } from '../../../shared/memberAliases.js';
-import { validatePortalMenuRecord } from '../../../shared/portalMenuLinks.js';
+import { getRetiredMenuLinkError, validatePortalMenuRecord } from '../../../shared/portalMenuLinks.js';
 import { hasManagedJobProvenance, stripManagedJobProvenance } from '../../_lib/jobFeedOwnership.js';
 import { normalizeMemberOnlyFields } from '../../../shared/canvasMemberOnly.js';
 import {
@@ -1441,6 +1441,8 @@ async function handler(req, res, dependencies = {}) {
       const sanitizedBody = Array.isArray(genericSanitizedBody)
         ? genericSanitizedBody
         : { ...genericSanitizedBody };
+      const retiredLinkError = getRetiredMenuLinkError(entityNormalized, sanitizedBody);
+      if (retiredLinkError) return res.status(400).json({ error: retiredLinkError });
       const trainingAgendaLines = sanitizedBody.training_agenda_lines;
       delete sanitizedBody.training_agenda_lines;
       if (trainingAgendaLines !== undefined && (entityNormalized !== 'event' || !Array.isArray(trainingAgendaLines)

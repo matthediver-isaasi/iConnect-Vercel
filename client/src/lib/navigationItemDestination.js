@@ -1,3 +1,5 @@
+import { isRetiredDestination, RETIRED_DESTINATION_ERROR } from '../../../shared/portalMenuLinks.js';
+
 export const NO_NAVIGATION_PAGE_VALUE = '_none';
 
 export function canBePageLessParentMenu(item) {
@@ -21,6 +23,8 @@ export function getNavigationPageUrl(selectValue) {
 }
 
 export function getNavigationDestinationError(item) {
+  if (isRetiredDestination(item?.url)) return RETIRED_DESTINATION_ERROR;
+
   if (
     item?.link_type === 'content_block' ||
     item?.link_type === 'form_modal' ||

@@ -76,7 +76,7 @@ import { isCategoryRestricted, hasSubcategoryRestrictions, filterCategoriesForVi
 import { sendSubmissionEmailsGuarded } from '../../_lib/formSubmissionEmails.js';
 import { getTrustedBaseUrlForTenant } from '../../_lib/publicBaseUrl.js';
 import { isReservedPageSlug, reservedPageSlugMessage } from '../../../shared/memberAliases.js';
-import { validatePortalMenuRecord } from '../../../shared/portalMenuLinks.js';
+import { getRetiredMenuLinkError, validatePortalMenuRecord } from '../../../shared/portalMenuLinks.js';
 import { normalizeMemberOnlyFields } from '../../../shared/canvasMemberOnly.js';
 import { hasManagedJobProvenance, stripManagedJobProvenance } from '../../_lib/jobFeedOwnership.js';
 import {
@@ -1706,6 +1706,8 @@ async function handler(req, res) {
       const sanitizedBody = Array.isArray(genericSanitizedBody)
         ? genericSanitizedBody
         : { ...genericSanitizedBody };
+      const retiredLinkError = getRetiredMenuLinkError(entityNorm, sanitizedBody);
+      if (retiredLinkError) return res.status(400).json({ error: retiredLinkError });
       if (entityNorm === 'event' || entityNorm === 'complexevent') {
         const displayModeError = validateEventDisplayModePayload(sanitizedBody);
         if (displayModeError) return res.status(422).json(displayModeError);

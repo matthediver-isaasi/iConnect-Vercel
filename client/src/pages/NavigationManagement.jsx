@@ -218,7 +218,6 @@ function SortableFooterItem({ item, onEdit, onDelete }) {
 
 // All available pages for navigation (matching PortalMenuManagement)
 const hardcodedPublicPages = [
-  { name: "AdminSetup", label: "Admin Setup" },
   { name: "Articles", label: "Articles" },
   { name: "ArticlesSettings", label: "Articles Settings" },
   { name: "ArticleEditor", label: "Article Editor" },

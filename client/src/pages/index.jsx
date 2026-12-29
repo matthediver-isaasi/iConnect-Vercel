@@ -21,8 +21,6 @@ import HomePageRedirect from "./HomePageRedirect";
 
 import Home from "./Home";
 
-const AdminSetup = lazy(() => import("./AdminSetup"));
-
 import EventDetails from "./EventDetails";
 import EventReservation from "./EventReservation";
 
@@ -567,8 +565,6 @@ const PAGES = {
     Events: Events,
     
     Home: Home,
-    
-    AdminSetup: AdminSetup,
     
     EventDetails: EventDetails,
     EventReservation: EventReservation,
@@ -1144,8 +1140,6 @@ function PagesContent() {
                 <Route path="/Home" element={<HomePageRedirect />} />
                 <Route path="/home" element={<HomePageRedirect />} />
                 
-                <Route path="/AdminSetup" element={<AdminSetup />} />
-                
                 <Route path="/EventDetails" element={<EventDetails />} />
                 <Route path="/EventReservation" element={<EventReservation />} />
                 <Route path="/events/:eventSlug" element={<EventDetails />} />
@@ -1703,6 +1697,8 @@ function StandaloneRoutes() {
 function adminRoutes() {
     return (
         <>
+            {/* Retired page. It sits here because every /admin* address is routed to this table. */}
+            <Route path="/AdminSetup" element={<Navigate to="/admin/settings" replace />} />
             <Route element={<AdminFullScreen />}>
                 <Route path="/admin/login" element={<AdminLogin />} />
                 <Route path="/admin/setup-password" element={<AdminLogin />} />

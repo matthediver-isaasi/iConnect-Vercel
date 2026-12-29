@@ -1042,10 +1042,6 @@ export const ROLE_ACCESS_MAP: Module[] = [
     icon: "Settings",
     pages: [
       {
-        id: "system.admin-setup",
-        label: "Admin Setup"
-      },
-      {
         id: "system.role-access-config",
         label: "Role Access Configuration"
       },
@@ -1517,8 +1513,6 @@ export const LEGACY_TO_NEW_MAPPING: Record<string, string> = {
   "page_CRMMembers": "crm.members",
   "page_organisations": "crm.organisations",
   "page_members": "crm.members",
-  "page_AdminSetup": "system.admin-setup",
-  "page_admin_AdminSetup": "system.admin-setup",
   "page_RoleAccessConfigManagement": "system.role-access-config",
   "page_admin_RoleAccessConfigManagement": "system.role-access-config",
   "page_DueDiligenceDashboard": "forms.due-diligence-dashboard",

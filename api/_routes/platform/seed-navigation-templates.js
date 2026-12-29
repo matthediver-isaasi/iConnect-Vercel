@@ -1,6 +1,7 @@
 import { supabase } from '../../_lib/database.js';
 import { getSessionPlatformOwner } from '../../_lib/platformSession.js';
 import { neutraliseMenuLabel } from '../../_lib/navigationTemplateLabels.js';
+import { withoutRetiredDestinations } from '../../../shared/portalMenuLinks.js';
 
 export default async function handler(req, res) {
   if (req.method !== 'POST') {
@@ -23,7 +24,7 @@ export default async function handler(req, res) {
       return res.status(404).json({ error: 'GFI tenant not found' });
     }
 
-    const { data: navItems, error: navError } = await supabase
+    const { data: navRows, error: navError } = await supabase
       .from('portal_navigation_item')
       .select('*')
       .eq('tenant_id', gfiTenant.id)
@@ -34,7 +35,7 @@ export default async function handler(req, res) {
       console.error('Error fetching portal_navigation_item:', navError.message);
     }
 
-    const { data: menus, error: menuError } = await supabase
+    const { data: menuRows, error: menuError } = await supabase
       .from('portal_menu')
       .select('*')
       .eq('tenant_id', gfiTenant.id)
@@ -44,6 +45,9 @@ export default async function handler(req, res) {
     if (menuError) {
       console.error('Error fetching portal_menu:', menuError.message);
     }
+
+    const navItems = withoutRetiredDestinations(navRows);
+    const menus = withoutRetiredDestinations(menuRows);
 
     const menuIdToTemplateKey = {};
     (menus || []).forEach((menu) => {

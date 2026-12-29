@@ -2366,7 +2366,7 @@ export default function EventSettingsPage() {
                     <p className="text-xs text-slate-500">
                       This VAT rate will be automatically applied to new ticket classes when creating events.
                       Select a synced accounting tax rate, including for zero-rated or exempt tickets.
-                      Sync rates from your accounting package in Admin Setup if none are available.
+                      Sync rates from your accounting package in Workspace settings (Admin > Settings) if none are available.
                     </p>
                   </div>
                   <div className="flex items-center gap-4 max-md:w-full max-md:flex-wrap">

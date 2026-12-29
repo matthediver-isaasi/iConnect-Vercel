@@ -140,7 +140,7 @@ const PORTAL_MENU = [
   {
     id: "menu-admin-ready",
     title: "Permitted administration",
-    url: "AdminSetup",
+    url: "EventSettings",
     feature_id: "fixture.admin.ready",
     section: "admin",
     icon: "Settings",

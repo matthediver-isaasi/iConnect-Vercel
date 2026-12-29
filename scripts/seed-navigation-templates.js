@@ -10,6 +10,7 @@
 
 import { createClient } from '@supabase/supabase-js';
 import { neutraliseMenuLabel } from '../api/_lib/navigationTemplateLabels.js';
+import { withoutRetiredDestinations } from '../shared/portalMenuLinks.js';
 
 const supabaseUrl = process.env.DEV_SUPABASE_URL || process.env.SUPABASE_URL;
 const supabaseServiceKey = process.env.DEV_SUPABASE_SERVICE_KEY || process.env.SUPABASE_SERVICE_KEY;
@@ -36,7 +37,7 @@ async function seedNavigationTemplates() {
 
     console.log(`Found GFI tenant: ${gfiTenant.name} (${gfiTenant.id})`);
 
-    const { data: navItems, error: navError } = await supabase
+    const { data: navRows, error: navError } = await supabase
       .from('portal_navigation_item')
       .select('*')
       .eq('tenant_id', gfiTenant.id)
@@ -46,10 +47,10 @@ async function seedNavigationTemplates() {
     if (navError) {
       console.error('Error fetching portal_navigation_item:', navError.message);
     } else {
-      console.log(`Found ${navItems?.length || 0} active portal navigation items`);
+      console.log(`Found ${navRows?.length || 0} active portal navigation items`);
     }
 
-    const { data: menus, error: menuError } = await supabase
+    const { data: menuRows, error: menuError } = await supabase
       .from('portal_menu')
       .select('*')
       .eq('tenant_id', gfiTenant.id)
@@ -59,8 +60,11 @@ async function seedNavigationTemplates() {
     if (menuError) {
       console.error('Error fetching portal_menu:', menuError.message);
     } else {
-      console.log(`Found ${menus?.length || 0} active portal menus`);
+      console.log(`Found ${menuRows?.length || 0} active portal menus`);
     }
+
+    const navItems = withoutRetiredDestinations(navRows);
+    const menus = withoutRetiredDestinations(menuRows);
 
     // Build menu ID to template_key mapping (using stable IDs)
     const menuIdToTemplateKey = {};
