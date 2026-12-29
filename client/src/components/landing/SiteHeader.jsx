@@ -4,14 +4,14 @@ import { Menu, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { ICONNECT_LOGO } from "@/lib/iconnectBrand";
 import { SectionLink, TrialCta } from "@/components/landing/shared";
-import { PLATFORM_PATH } from "@shared/salesSite.js";
+import { PARTNERSHIP_PATH, PLATFORM_PATH } from "@shared/salesSite.js";
 
 // The header menu and the footer's quick links are both this list.
 const NAV = [["solutions", "Solutions"], ["platform", "Platform"], ["launch-partnership", "Launch Partnership"], ["case-studies", "Case studies"], ["pricing", "Pricing"], ["faqs", "FAQs"]];
 // The partnership link only exists once something is published in platform admin.
 export const navFor = (partnership) => NAV.filter(([id]) => partnership || id !== "launch-partnership");
 // Links with their own page. The rest are sections of the front page.
-const PAGES = { solutions: "/iconnect/solutions", platform: PLATFORM_PATH, pricing: "/iconnect/pricing", "case-studies": "/iconnect/case-studies" };
+const PAGES = { solutions: "/iconnect/solutions", platform: PLATFORM_PATH, "launch-partnership": PARTNERSHIP_PATH, pricing: "/iconnect/pricing", "case-studies": "/iconnect/case-studies" };
 
 export function NavItem({ id, label, onSalesPage, className, onNavigate }) {
   const testId = `link-nav-${id}`;

@@ -10,6 +10,10 @@ export const HERO_TEXT = 'Bring membership, websites, events, communications and
 
 export const AUDIENCES = ['Professional bodies', 'Trade associations', 'Learned societies', 'Charities & non-profits'];
 
+// The Launch Partnership, on the front page and on its own page.
+export const PARTNERSHIP_PATH = '/iconnect/launch-partnership';
+export const PARTNERSHIP_TITLE = 'Launch Partnership | iConnect';
+
 // The platform overview, on the front page and on its own page.
 export const PLATFORM_PATH = '/iconnect/platform';
 export const PLATFORM_TITLE = 'Platform | iConnect';

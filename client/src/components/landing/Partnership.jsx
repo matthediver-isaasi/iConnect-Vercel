@@ -28,11 +28,12 @@ export function WorkshopCta({ placement, planCode, className = "", newTab = fals
 }
 
 /** "Get started your way": on your own, or with our team. */
-export default function GetStarted({ partnership, trial, onExplore }) {
+export default function GetStarted({ partnership, trial, onExplore, asPage = false }) {
+  const Heading = asPage ? "h1" : "h2";
   return (
     <section id="launch-partnership" tabIndex={-1} className="scroll-mt-16 py-16 outline-none" aria-labelledby="start-title">
       <div className="mx-auto max-w-6xl px-4">
-        <h2 id="start-title" className="text-3xl font-bold tracking-tight md:text-4xl">Get started your way.</h2>
+        <Heading id="start-title" className="text-3xl font-bold tracking-tight md:text-4xl">Get started your way.</Heading>
         <p className="mt-2 text-slate-600">A workspace built around your organisation. Set it up independently, or bring our experienced team into your project.</p>
         <div className="mt-8 grid gap-4 md:grid-cols-2">
           <article className="flex flex-col rounded-xl border p-6">

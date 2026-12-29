@@ -6,13 +6,13 @@ import {
 import { Button } from "@/components/ui/button";
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
 import { ICONNECT_BRAND } from "@/lib/iconnectBrand";
-import { AIRE, AUDIENCES, faqs, HERO_TEXT, PLATFORM_PATH, SALES_DESCRIPTION, SALES_TITLE, STEPS } from "@shared/salesSite.js";
+import { AIRE, AUDIENCES, faqs, HERO_TEXT, PARTNERSHIP_PATH, PLATFORM_PATH, SALES_DESCRIPTION, SALES_TITLE, STEPS } from "@shared/salesSite.js";
 import { trialLimitText } from "@/components/signup/TrialPanel";
 import MuxPlayer from "@mux/mux-player-react";
 import PlatformOverview from "@/components/landing/PlatformOverview";
 import TrialBanner from "@/components/landing/TrialBanner";
 import { usePlans } from "@/components/landing/usePlans";
-import { scrollToSection, SectionLink, TrialCta } from "@/components/landing/shared";
+import { scrollToSection, TrialCta } from "@/components/landing/shared";
 import SiteHeader from "@/components/landing/SiteHeader";
 import SalesFooter from "@/components/landing/SalesFooter";
 import GetStarted from "@/components/landing/Partnership";
@@ -32,9 +32,9 @@ export default function SaasLanding() {
     document.querySelector('meta[name="description"]')?.setAttribute("content", SALES_DESCRIPTION);
   }, []);
 
-  // Pricing and Platform have their own pages; keep links to the old sections working.
+  // Pricing, Platform and Launch Partnership have their own pages; keep links to the old sections working.
   useEffect(() => {
-    const moved = { "#pricing": "/iconnect/pricing", "#platform": PLATFORM_PATH }[window.location.hash];
+    const moved = { "#pricing": "/iconnect/pricing", "#platform": PLATFORM_PATH, "#launch-partnership": PARTNERSHIP_PATH }[window.location.hash];
     if (moved) navigate(moved, { replace: true });
   }, [navigate]);
 
@@ -61,7 +61,7 @@ export default function SaasLanding() {
               {/* Holds its place until we know which of the two it is. */}
               <Button asChild size="lg" variant="outline" className={loaded ? "" : "invisible"}>
                 {partnership
-                  ? <SectionLink to="launch-partnership" testId="link-launch-team">Launch with our team</SectionLink>
+                  ? <a href={PARTNERSHIP_PATH} data-testid="link-launch-team">Launch with our team</a>
                   : <a href={PLATFORM_PATH} data-testid="link-explore">Explore the platform</a>}
               </Button>
             </div>

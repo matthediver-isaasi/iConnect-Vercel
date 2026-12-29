@@ -180,7 +180,7 @@ export default function YourMembershipAlternative() {
             <p className="mt-8 text-sm text-slate-600">
               For managed implementation, see our{" "}
               {partnership
-                ? <a className="font-semibold text-primary underline" href="/iconnect#launch-partnership">Launch Partnership</a>
+                ? <a className="font-semibold text-primary underline" href="/iconnect/launch-partnership">Launch Partnership</a>
                 : <span className="font-semibold">Launch Partnership</span>}
               . For more complex requirements, see{" "}
               <a className="font-semibold text-primary underline" href="/iconnect/signature">iConnect Signature</a>.

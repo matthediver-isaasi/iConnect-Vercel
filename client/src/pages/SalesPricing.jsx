@@ -5,6 +5,7 @@ import SiteHeader from "@/components/landing/SiteHeader";
 import SalesFooter from "@/components/landing/SalesFooter";
 import { usePlans } from "@/components/landing/usePlans";
 import { ICONNECT_BRAND } from "@/lib/iconnectBrand";
+import { PARTNERSHIP_PATH } from "@shared/salesSite.js";
 
 export default function SalesPricing() {
   const plans = usePlans();
@@ -19,7 +20,7 @@ export default function SalesPricing() {
       <SiteHeader />
       <main className="flex-1">
         <Pricing plans={plans} open={comparing} onOpenChange={setComparing} interval={interval} onIntervalChange={setInterval}
-          onExplorePartnership={() => navigate("/iconnect#launch-partnership")} />
+          onExplorePartnership={() => navigate(PARTNERSHIP_PATH)} />
       </main>
       <SalesFooter partnership={plans.partnership} />
     </div>
