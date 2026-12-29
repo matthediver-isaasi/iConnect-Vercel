@@ -664,9 +664,9 @@ export default function PortalMenuManagementPage() {
     const isExpanded = expandedItems[item.id];
 
     return (
-      <SortablePortalMenuItem key={item.id} item={item} disabled={orderRecovering} className={isChild ? 'ml-8' : ''}>
+      <SortablePortalMenuItem key={item.id} item={item} disabled={orderRecovering} className={isChild ? 'sm:ml-8' : ''}>
         {handle => <>
-        <div className="flex items-center gap-2 p-3 bg-white border border-slate-200 rounded-lg hover:border-blue-400 transition-colors mb-2">
+        <div className="flex flex-wrap sm:flex-nowrap items-center gap-1.5 p-2 sm:gap-2 sm:p-3 bg-white border border-slate-200 rounded-lg hover:border-blue-400 transition-colors mb-2">
           {handle}
           {hasChildren && (
             <button
@@ -676,14 +676,14 @@ export default function PortalMenuManagementPage() {
               {isExpanded ? <ChevronDown className="w-4 h-4" /> : <ChevronRight className="w-4 h-4" />}
             </button>
           )}
-          {!hasChildren && <div className="w-6" />}
+          {!hasChildren && <div className={isChild ? 'hidden sm:block w-6' : 'w-6'} />}
 
-          <IconComponent className="w-4 h-4 text-slate-600" />
+          <IconComponent className="w-4 h-4 max-sm:shrink-0 text-slate-600" />
           
           <div className="flex-1 min-w-0">
-            <div className="font-medium text-slate-900">{item.title}</div>
-             <div className="flex items-center gap-2 text-xs text-slate-500">
-               <span className="truncate">{item.url || '(parent menu)'}</span>
+            <div className="font-medium text-slate-900 max-sm:break-words">{item.title}</div>
+             <div className="flex flex-wrap sm:flex-nowrap items-center gap-2 text-xs text-slate-500">
+               <span className="min-w-0 truncate">{item.url || '(parent menu)'}</span>
                {getPortalMenuLinkType(item) !== PORTAL_MENU_LINK_TYPES.EXTERNAL
                  && !ieditPages.some(page => page.value === item.url) && isOutsidePlan(item.url, isLocked) && (
                  <Badge variant="outline" className="shrink-0 text-[10px] px-1.5 py-0 border-amber-300 bg-amber-50 text-amber-800"
@@ -701,7 +701,7 @@ export default function PortalMenuManagementPage() {
             <Badge variant="outline" className="text-xs">{item.children.length}</Badge>
           )}
 
-          <div className="flex items-center gap-1">
+          <div className="flex w-full justify-end items-center gap-1 sm:w-auto">
             <Button
               variant="ghost"
               size="sm"
@@ -756,7 +756,7 @@ export default function PortalMenuManagementPage() {
         </div>
 
         {hasChildren && isExpanded && (
-          <div className="ml-8 space-y-2 mb-2">
+          <div className="ml-4 sm:ml-8 space-y-2 mb-2">
             <SortableContext items={item.children.map(child => child.id)} strategy={verticalListSortingStrategy}>
             {item.children.map(child => renderMenuItem(child, section, true))}
             </SortableContext>
@@ -812,11 +812,11 @@ export default function PortalMenuManagementPage() {
           }) });
         }}
           onDragEnd={({ active, over }) => { if (over && active.id !== over.id) moveItem(active.id, over.id); }}>
-        <div className="grid md:grid-cols-2 gap-6">
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
           {/* User Navigation */}
           <Card>
             <CardHeader className="border-b border-slate-200">
-              <div className="flex items-center justify-between">
+              <div className="flex items-center justify-between max-sm:flex-wrap max-sm:gap-3">
                 <CardTitle className="flex items-center gap-2">
                   <Users className="w-5 h-5 text-blue-600" />
                   User Navigation
@@ -832,7 +832,7 @@ export default function PortalMenuManagementPage() {
                 </Button>
               </div>
             </CardHeader>
-            <CardContent className="p-4">
+            <CardContent className="p-2 sm:p-4">
               {userMenu.length === 0 ? (
                 <div className="text-center py-12 text-slate-500">
                   No menu items yet
@@ -850,7 +850,7 @@ export default function PortalMenuManagementPage() {
           {/* Admin Navigation */}
           <Card>
             <CardHeader className="border-b border-slate-200">
-              <div className="flex items-center justify-between">
+              <div className="flex items-center justify-between max-sm:flex-wrap max-sm:gap-3">
                 <CardTitle className="flex items-center gap-2">
                   <Shield className="w-5 h-5 text-warning" />
                   Admin Navigation
@@ -866,7 +866,7 @@ export default function PortalMenuManagementPage() {
                 </Button>
               </div>
             </CardHeader>
-            <CardContent className="p-4">
+            <CardContent className="p-2 sm:p-4">
               {adminMenu.length === 0 ? (
                 <div className="text-center py-12 text-slate-500">
                   No menu items yet
@@ -885,7 +885,7 @@ export default function PortalMenuManagementPage() {
 
         {/* Edit/Create Dialog */}
         <Dialog open={showDialog} onOpenChange={setShowDialog}>
-          <DialogContent className="max-w-lg">
+          <DialogContent className="max-w-lg grid-cols-1 max-h-[90dvh] overflow-y-auto max-sm:w-[calc(100%-2rem)] max-sm:rounded-lg">
             <DialogHeader>
               <DialogTitle>
                 {editingItem?.id ? 'Edit Menu Item' : 'Create Menu Item'}
@@ -950,7 +950,7 @@ export default function PortalMenuManagementPage() {
                           <PopoverContent className="w-[var(--radix-popover-trigger-width)] p-0" align="start">
                             <Command>
                               <CommandInput placeholder="Search pages..." data-testid="input-portal-page-search" />
-                              <CommandList>
+                              <CommandList className="max-h-[min(300px,35dvh)]">
                                 <CommandEmpty>No page found.</CommandEmpty>
                                 {pageGroups.map(group => (
                                   <CommandGroup key={group.label} heading={group.label}>
@@ -959,7 +959,7 @@ export default function PortalMenuManagementPage() {
                                         onSelect={() => { selectPage(page.value); setPageSelectOpen(false); }}
                                         data-testid={`option-portal-page-${page.value}`}>
                                         <Check className={cn("mr-2 h-4 w-4 shrink-0", selected === page ? "opacity-100" : "opacity-0")} />
-                                        <div className="flex flex-col">
+                                        <div className="flex min-w-0 flex-col break-words">
                                           <span>{page.label}</span>
                                           {page.value !== "_none" && (
                                             <span className="text-xs text-muted-foreground">/{page.value.replace(/^\/+/, "")}</span>
@@ -999,7 +999,7 @@ export default function PortalMenuManagementPage() {
                           })}
                         >
                           <SelectTrigger><SelectValue placeholder="All reports" /></SelectTrigger>
-                          <SelectContent>
+                          <SelectContent className="max-w-[calc(100vw-2rem)]">
                             <SelectItem value="_all">All reports (Reports tab)</SelectItem>
                             {reportDestination.reportId && !(reportOptionsQuery.data || []).some(report => report.id === reportDestination.reportId) && (
                               <SelectItem value={reportDestination.reportId} disabled>
@@ -1086,7 +1086,7 @@ export default function PortalMenuManagementPage() {
                   <p className="text-sm text-slate-600">Controlled by this report's View permission under Saved report access in Role Management. Data Studio access is not required. CSV downloads use the report's separate Download CSV permission.</p>
                 </div> : <div className="space-y-2">
                   <Label>Role Access ID (for permissions)</Label>
-                  <Popover open={roleAccessOpen} onOpenChange={setRoleAccessOpen}>
+                  <Popover modal open={roleAccessOpen} onOpenChange={setRoleAccessOpen}>
                     <PopoverTrigger asChild>
                       <Button
                         variant="outline"
@@ -1103,13 +1103,13 @@ export default function PortalMenuManagementPage() {
                         <ChevronsUpDown className="ml-2 h-4 w-4 shrink-0 opacity-50" />
                       </Button>
                     </PopoverTrigger>
-                    <PopoverContent className="w-[400px] p-0" align="start">
+                    <PopoverContent className="w-[400px] max-w-[calc(100vw-2rem)] p-0" align="start" collisionPadding={16}>
                       <Command shouldFilter={true}>
                         <CommandInput 
                           placeholder="Search permissions..." 
                           data-testid="input-role-access-search"
                         />
-                        <ScrollArea className="h-[300px]">
+                        <ScrollArea className="h-[min(300px,35dvh)]">
                           <CommandList className="max-h-none">
                             <CommandEmpty>No permission found.</CommandEmpty>
                             <CommandGroup>
@@ -1163,7 +1163,7 @@ export default function PortalMenuManagementPage() {
                     Select a Role Access ID to link this menu item to the permissions system. 
                     When blocked in Role Management, this item will be hidden.
                     {editingItem.feature_id && (
-                      <span className="block mt-1 font-medium text-blue-600">
+                      <span className="block mt-1 font-medium text-blue-600 break-all">
                         Current: {editingItem.feature_id}
                       </span>
                     )}
@@ -1180,7 +1180,7 @@ export default function PortalMenuManagementPage() {
               </div>
             )}
 
-            <DialogFooter>
+            <DialogFooter className="gap-2 sm:gap-0">
               <Button variant="outline" onClick={() => setShowDialog(false)}>
                 Cancel
               </Button>
