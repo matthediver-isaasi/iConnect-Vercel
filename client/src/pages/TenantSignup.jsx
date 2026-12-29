@@ -79,7 +79,7 @@ export default function TenantSignup() {
   // The last answer, kept with the address it was about so a stale one is never shown.
   const [slugCheck, setSlugCheck] = useState({ slug: "", available: null });
   const [plans, setPlans] = useState({ loaded: false, levels: [], billing: null });
-  const [interval, setInterval] = useState("month");
+  const [interval, setInterval] = useState("year");
   const [comparing, setComparing] = useState(false);
   const formHeading = useRef(null);
   const comparisonHeading = useRef(null);

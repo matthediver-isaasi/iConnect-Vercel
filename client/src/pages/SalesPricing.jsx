@@ -9,7 +9,7 @@ import { ICONNECT_BRAND } from "@/lib/iconnectBrand";
 export default function SalesPricing() {
   const plans = usePlans();
   const navigate = useNavigate();
-  const [interval, setInterval] = useState(() => (new URLSearchParams(window.location.search).get("billing") === "year" ? "year" : "month"));
+  const [interval, setInterval] = useState(() => (new URLSearchParams(window.location.search).get("billing") === "month" ? "month" : "year"));
   const [comparing, setComparing] = useState(() => window.location.hash === "#compare");
 
   useEffect(() => { document.title = "Pricing | iConnect"; }, []);

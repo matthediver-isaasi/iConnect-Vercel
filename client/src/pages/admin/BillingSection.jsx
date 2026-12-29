@@ -25,7 +25,7 @@ function status(billing, planName, levelName) {
 /** Subscribing, changing and cancelling, once billing is on. */
 export default function BillingSection({ billing, levels, planName, onChanged, offers }) {
   const sub = billing.subscription;
-  const [interval, setInterval] = useState(sub?.interval || "month");
+  const [interval, setInterval] = useState(sub?.interval || "year");
   const [busy, setBusy] = useState("");
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
