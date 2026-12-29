@@ -25,7 +25,8 @@ export const UPLOAD_TYPES = {
   DOCUMENT: 'document',       // Documents (private)
   UPLOAD: 'upload',           // Generic uploads
   FORUM: 'forum',             // Forum post images
-  GALLERY_PHOTO: 'gallery-photo' // Photo gallery images (tenant-configurable cap)
+  GALLERY_PHOTO: 'gallery-photo', // Photo gallery images (tenant-configurable cap)
+  IMAGE: 'image'              // Profile photos, organisation logos and badges (public)
 };
 
 /**
@@ -142,6 +143,19 @@ export async function uploadFileWithProgress(file, options = {}) {
  */
 export async function uploadFile(file, options = {}) {
   return uploadFileWithProgress(file, options);
+}
+
+/**
+ * Upload an image shown on public pages (profile photo, logo, badge) through a
+ * server-issued link and return its public URL. Browser keys cannot write to
+ * storage directly.
+ *
+ * @param {File} file - The image to upload
+ * @returns {Promise<string>} Public URL
+ */
+export async function uploadPublicImage(file) {
+  const { file_url } = await uploadFileWithProgress(file, { type: UPLOAD_TYPES.IMAGE, isPrivate: false });
+  return file_url;
 }
 
 /**

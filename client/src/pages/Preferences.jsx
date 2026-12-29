@@ -5,6 +5,7 @@ import BiographyHelperText from "@/components/BiographyHelperText";
 import MemberAffiliations from "@/components/MemberAffiliations";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/api/supabaseClient"; // or your actual client path
+import { uploadPublicImage } from "@/lib/tenantUpload";
 import { base44 } from "@/api/base44Client";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -230,27 +231,6 @@ function CountryMultiSelectField({ fieldId, selectedValues, availableCountries, 
       )}
     </div>
   );
-}
-
-// --- Helper: upload to Supabase Storage and return public URL ---
-async function uploadImageToSupabase(file, bucket, folderPrefix = "") {
-  const fileExt = file.name.split(".").pop();
-  const fileName = `${folderPrefix ? `${folderPrefix}/` : ""}${Date.now()}-${Math
-    .random()
-    .toString(36)
-    .slice(2)}.${fileExt}`;
-
-  const { data, error } = await supabase.storage
-    .from(bucket)
-    .upload(fileName, file);
-
-  if (error) throw error;
-
-  const { data: publicData } = supabase.storage
-    .from(bucket)
-    .getPublicUrl(fileName);
-
-  return publicData.publicUrl;
 }
 
 const SECTION_FEATURES = {
@@ -1326,12 +1306,7 @@ export default function PreferencesPage() {
 
     setIsUploadingPhoto(true);
     try {
-      const folder = currentUser?.id || "member";
-      const publicUrl = await uploadImageToSupabase(
-        file,
-        "member-photos",
-        folder
-      );
+      const publicUrl = await uploadPublicImage(file);
       if (memberRecord?.id) {
         const submitted = { profile_photo_url: publicUrl };
         const { data, error } = await supabase

@@ -2,6 +2,7 @@ import { useState, useEffect, useMemo } from "react";
 import { useSearchParams, useNavigate } from "react-router-dom";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/api/supabaseClient";
+import { uploadPublicImage } from "@/lib/tenantUpload";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -44,26 +45,6 @@ import WorkflowConfirmationModal, { DryRunSimulationModal } from "@/components/W
 import { useWorkflowConfirmation } from "@/hooks/useWorkflowConfirmation";
 import { fetchAdminMemberCommunicationPreferences } from "@/lib/memberCommunicationPreferences";
 import { invalidateSubscriberInputs } from "@/lib/subscriptionCountState.mjs";
-
-async function uploadImageToSupabase(file, bucket, folderPrefix = "") {
-  const fileExt = file.name.split(".").pop();
-  const fileName = `${folderPrefix ? `${folderPrefix}/` : ""}${Date.now()}-${Math
-    .random()
-    .toString(36)
-    .slice(2)}.${fileExt}`;
-
-  const { data, error } = await supabase.storage
-    .from(bucket)
-    .upload(fileName, file);
-
-  if (error) throw error;
-
-  const { data: publicData } = supabase.storage
-    .from(bucket)
-    .getPublicUrl(fileName);
-
-  return publicData.publicUrl;
-}
 
 export default function AdminMemberEdit() {
   const { hasBanner } = useLayoutContext();
@@ -398,8 +379,7 @@ export default function AdminMemberEdit() {
 
     setIsUploadingPhoto(true);
     try {
-      const folder = memberRecord?.id || "member";
-      const publicUrl = await uploadImageToSupabase(file, "member-photos", folder);
+      const publicUrl = await uploadPublicImage(file);
       setProfilePhotoUrl(publicUrl);
       setHasUnsavedProfile(true);
       toast.success("Photo uploaded successfully");
@@ -426,8 +406,7 @@ export default function AdminMemberEdit() {
 
     setIsUploadingOrgLogo(true);
     try {
-      const folder = organizationInfo?.id || "organization";
-      const publicUrl = await uploadImageToSupabase(file, "organization-logos", folder);
+      const publicUrl = await uploadPublicImage(file);
       setOrganizationLogoUrl(publicUrl);
       setHasUnsavedOrgLogo(true);
       toast.success("Logo uploaded successfully");

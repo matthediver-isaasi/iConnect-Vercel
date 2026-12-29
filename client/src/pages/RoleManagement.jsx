@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from "react";
 import { usePortalNavigationScope, readNavigationRows } from "@/hooks/usePortalNavigation";
 import { base44 } from "@/api/base44Client";
-import { supabase } from "@/api/supabaseClient";
+import { uploadPublicImage } from "@/lib/tenantUpload";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -32,27 +32,6 @@ import { publishRoleSettingsCopy, subscribeRoleSettingsCopy } from "@/lib/roleSe
 import { useTenantBranding } from "@/contexts/TenantBrandingContext";
 import { filterNmcRoleAccessMap } from "@/lib/nmcRoleAccessVisibility.mjs";
 import { BNMS_TENANT_ID, isNmcReportDestination } from "@/lib/nmcMembershipReport.mjs";
-
-// Helper: upload to Supabase Storage and return public URL
-async function uploadImageToSupabase(file, bucket, folderPrefix = "") {
-  const fileExt = file.name.split(".").pop();
-  const fileName = `${folderPrefix ? `${folderPrefix}/` : ""}${Date.now()}-${Math
-    .random()
-    .toString(36)
-    .slice(2)}.${fileExt}`;
-
-  const { data, error } = await supabase.storage
-    .from(bucket)
-    .upload(fileName, file);
-
-  if (error) throw error;
-
-  const { data: publicData } = supabase.storage
-    .from(bucket)
-    .getPublicUrl(fileName);
-
-  return publicData.publicUrl;
-}
 
 export default function RoleManagementPage() {
   const navigationScope = usePortalNavigationScope();
@@ -1177,7 +1156,7 @@ export default function RoleManagementPage() {
                           
                           setIsUploadingBadge(true);
                           try {
-                            const url = await uploadImageToSupabase(file, "images", "role-badges");
+                            const url = await uploadPublicImage(file);
                             setEditingRole({ ...editingRole, badge_image_url: url });
                             toast.success("Badge uploaded successfully");
                           } catch (error) {

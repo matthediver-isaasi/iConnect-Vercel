@@ -7,3 +7,5 @@ Private buckets get no browser-role permissive policy, plus a restrictive one ex
 **Why:** private-uploads was marked private, yet dashboard-made policies granted public read, write and delete; the code assumed they were an extra layer of protection. The owner approved closing it.
 
 **How to apply:** Check pg_policies, not just the bucket's public flag. Probe only with synthetic objects. The live anon key is in the public web bundle; the workspace VITE_SUPABASE_ANON_KEY belongs to the legacy database, so a probe with it proves nothing about live.
+
+Public buckets need the same check: "public" only means readable, yet dashboard-made policies let the anon key add, overwrite and delete. Signed upload links bypass policies, so browser uploads never need one. When closing a bucket the live app still writes to directly, apply the upload block only after the new code is published.

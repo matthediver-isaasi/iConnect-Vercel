@@ -1,7 +1,7 @@
 import { useState, useEffect } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { base44 } from "@/api/base44Client";
-import { supabase } from "@/api/supabaseClient";
+import { uploadPublicImage } from "@/lib/tenantUpload";
 import { useMemberAccess } from "@/hooks/useMemberAccess";
 import { createPageUrl } from "@/utils";
 import { Button } from "@/components/ui/button";
@@ -30,22 +30,6 @@ import { Plus, Pencil, Trash2, Loader2, Upload, Award, X } from "lucide-react";
  * Gated by the `admin.badges` RBAC key. Separate from role badge_image_url
  * (Role Management) and the about-me membership badge display.
  */
-
-// Upload to Supabase Storage and return the public URL (same pattern as the
-// role badge upload in RoleManagement.jsx).
-async function uploadImageToSupabase(file, bucket, folderPrefix = "") {
-  const fileExt = file.name.split(".").pop();
-  const fileName = `${folderPrefix ? `${folderPrefix}/` : ""}${Date.now()}-${Math
-    .random()
-    .toString(36)
-    .slice(2)}.${fileExt}`;
-
-  const { error } = await supabase.storage.from(bucket).upload(fileName, file);
-  if (error) throw error;
-
-  const { data: publicData } = supabase.storage.from(bucket).getPublicUrl(fileName);
-  return publicData.publicUrl;
-}
 
 const EMPTY_FORM = { name: "", description: "", image_url: "", is_active: true };
 
@@ -158,7 +142,7 @@ export default function BadgeManagement() {
     }
     setIsUploading(true);
     try {
-      const url = await uploadImageToSupabase(file, "images", "library-badges");
+      const url = await uploadPublicImage(file);
       setForm((f) => ({ ...f, image_url: url }));
       toast.success("Image uploaded");
     } catch (error) {

@@ -196,4 +196,4 @@
 - [Paid course access under package blocking](package-blocking-course-access.md) — settle before LMS goes live; only test courses existed when blocking was built.
 - [New portal routes](new-portal-route-registration.md) — a fixed route can shadow a tenant's public page; register slug reservation and feature catalogue.
 - [Contract signature evidence](contract-signature-evidence.md) — status/signer flags can read unsigned after signing; owner backlog policy for reminders and timeout notices.
-- [Private storage buckets](private-storage-policy.md) — dashboard policies can open a private bucket; server-only, probe with the live anon key.
+- [Storage bucket policies](private-storage-policy.md) — dashboard policies can open private or public buckets to anon writes; probe with the live anon key.
