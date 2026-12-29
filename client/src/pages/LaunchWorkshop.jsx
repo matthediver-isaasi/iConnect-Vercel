@@ -171,7 +171,7 @@ export default function LaunchWorkshop({ account }) {
           <>
             <p className="text-sm font-bold text-primary">iConnect Launch Partnership</p>
             <h1 className="mt-2 text-3xl font-bold tracking-tight sm:text-4xl" data-testid="text-workshop-title">{data.title}</h1>
-            <p className="mt-3 max-w-3xl text-slate-600">{data.description}</p>
+            <p className="mt-3 text-slate-600">{data.description}</p>
             <p className="mt-2 text-sm font-semibold text-slate-600">No software subscription or trial is required to request a workshop.</p>
 
             <div className="mt-6 grid items-start gap-4 lg:grid-cols-[5fr_8fr]">

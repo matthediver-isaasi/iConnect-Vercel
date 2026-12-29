@@ -91,7 +91,7 @@ export default function SaasLanding() {
         <section id="platform" tabIndex={-1} className="scroll-mt-16 bg-slate-50 py-16 outline-none" aria-labelledby="platform-title">
           <div className="mx-auto max-w-6xl px-4">
             <h2 id="platform-title" className="text-3xl font-bold tracking-tight md:text-4xl">Everything you do. Better connected.</h2>
-            <p className="mt-2 max-w-3xl text-slate-600">
+            <p className="mt-2 text-slate-600">
               Everything shares the same member records, so you can start with what you need and add more as you grow.
               What’s included depends on your plan. <a href="/iconnect/pricing#compare" className="font-semibold text-primary underline" data-testid="link-compare-plans">Compare plans</a>
             </p>

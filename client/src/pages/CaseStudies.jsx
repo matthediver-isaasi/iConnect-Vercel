@@ -135,7 +135,7 @@ export default function CaseStudies() {
         {slug ? (
           <a href={CASE_STUDIES_PATH} className="mb-6 inline-flex items-center gap-2 text-sm font-semibold text-primary"><ArrowLeft className="h-4 w-4" />All case studies</a>
         ) : (
-          <div className="mb-8 max-w-3xl">
+          <div className="mb-8">
             <p className="text-sm font-bold text-primary">Case studies</p>
             <h1 className="mt-2 text-4xl font-bold tracking-tight">Real organisations. Real impact.</h1>
             <p className="mt-3 text-slate-600">{CASE_STUDIES_DESCRIPTION}</p>
