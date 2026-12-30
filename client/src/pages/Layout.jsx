@@ -2895,6 +2895,8 @@ useEffect(() => {
   const filterNavTree = (items) => items.flatMap((item) => {
     // Members never see unavailable areas; administrators see them and get the locked screen.
     if (!packageAccess.isAdmin && !item.isExternal && packageAccess.isLocked(item.url)) return [];
+    // An add-on: without it, administrators do not see the entry either.
+    if (!item.isExternal && packageAccess.isLocked(item.url) === 'event-funnels') return [];
     if (item.url === createPageUrl("EventsMessaging")) return eventMessagingAvailable ? [item] : [];
     if (!canDiscoverReportDestination(item)) return [];
     if (!item.subItems) return [item];

@@ -104,6 +104,7 @@ const GRAPHICS = {
   "advanced-crm": <Box className="flex items-end justify-around gap-2 pt-3">{[35, 55, 45, 75, 65, 90].map((height, i) => <div key={i} className="w-5 rounded-t bg-primary" style={{ height: `${height * 0.7}px`, opacity: 0.4 + i * 0.12 }} />)}</Box>,
   publications: <Flow steps={["Brief", "Draft", "Publish"]} />,
   "ai-tools": <><Chat lines={["How do I renew?", "Here’s how, step by step"]} /><p className="mt-1.5 flex items-center gap-1 text-slate-500"><Check className="h-3.5 w-3.5 text-primary" />Answers from your content</p></>,
+  "event-funnels": <><Flow steps={["Ticket", "Add-on", "Checkout"]} /><div className="mt-2"><Rows rows={[["Pre-event workshop", "Added"]]} /></div></>,
 };
 
 export default function FunctionGraphic({ name }) {

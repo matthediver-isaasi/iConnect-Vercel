@@ -61,6 +61,7 @@ Which member and conference app screens are released and can be advertised? The 
 | 24 | Advanced CRM and custom records | – | – | ✓ | — | — |
 | 25 | Publications and external writers | – | – | ✓ | News, Resources and Blogs | Email sending (Mailgun) |
 | 26 | AI search and reports | – | – | ✓ | — | AI model use |
+| 27 | Event Funnels | – | – | ✓ | Standard Events | Email sending (Mailgun); Payment provider fees (Stripe, GoCardless) |
 
 ## Shared items
 
@@ -73,6 +74,8 @@ Which member and conference app screens are released and can be advertised? The 
 | Event Check-In permission | Also controls Events Messaging (/EventsMessaging), which the agreed list puts in the Mobile Conference App. Stage 3 checks the Mobile Conference App package for messaging, leaving role permissions as they are. |
 | Event Registration Report permission | Also controls the Complimentary Membership Report, which belongs to Membership. |
 | About Me page | Always included. Its groups, badges, awards, booking and directory sections each follow their own feature. |
+| Event Funnels screen (/EventFunnels) | Uses the create-event permission, which belongs to Standard Events. The package decides whether the screen, its Event Settings section and the event Funnel tab appear. |
+| Event funnel checkouts already started | Payment, status, cancellation, invoices, refunds and recovery stay available without the package. New funnel journeys and purchases do not. |
 | Session surveys | Need both Surveys and Enhanced Events. Multi-Day events take event-wide surveys only. |
 | Personal agenda in the conference app | Applies to Multi-Session events, so needs Mobile Conference App and Enhanced Events. |
 | Event-linked groups in the conference app | Forum, connections and one-to-one chat work with the Mobile Conference App alone, without opening the wider Member Groups area. |
@@ -96,7 +99,7 @@ Member and organisation records, member portal and standard member mobile app, r
 
 - Screens: `/AdminSetup`, `/login`, `/auth/login`, `/admin/login`, `/admin/setup-password`, `/ResetPassword`, `/reset-password`, `/auth/reset-password`, `/admin`, `/admin/dashboard`, `/admin/settings`, `/admin/branding`, `/admin/domains`, `/DomainSettings`, `/domain-settings`, `/admin/team`, `/admin/onboarding`, `/admin/plan-usage`, `/admin/launch-workshop`, `/admin/organisation-details`, `/admin/email-logs`, `/admin/help`, `/admin/help/:slug`, `/admin/support`, `/admin/support/:ticketId`, `/admin/scheduled-tasks`, `/admin/lmic-countries`, `/admin/payment-attention`, `/workspace-guide`, `/Dashboard`, `/about-me`, `/AboutMe`, `/Preferences`, `/MyOrganisation`, `/Inbox`, `/email-preferences`, `/Support`, `/Help`, `/help/:slug`, `/search`, `/:micrositePrefix/search`, `/team-invite/:token`, `/guest-approval/:token`, `/Balances`, `/History`, `/Team`, `/organisations`, `/organisations/:id`, `/OrganisationGroups`, `/OrganisationGroups/:id`, `/AdminMemberEdit`, `/TeamMemberManagement`, `/TeamSettings`, `/TeamInviteSettings`, `/TeamEngagementReport`, `/RoleManagement`, `/RoleAccessConfigManagement`, `/MemberRoleAssignment`, `/MemberRoleReport`, `/PreferenceSettings`, `/MemberPreferences`, `/OrganisationPreferences`, `/CustomFieldsAdmin`, `/MemberHandleManagement`, `/EmailTemplateManagement`, `/EmailPlaceholders`, `/PortalMenuManagement`, `/PortalNavigationManagement`, `/MobileNavigationManagement`, `/TourManagement`, `/SupportManagement`, `/ImportManager`, `/DataExport`, `/FileManagement`, `/ReportsDashboard`, `/DiscountCodeManagement`, `/VoucherManagement`, `/TrainingFundManagement`, `/PendingPurchaseOrdersReport`, `/PublicInvoicePoReport`, `/MonthlyFinanceReport`, `/StripePayoutReport`
 - Permissions: `organisation`, `organisation.my-organisation`, `organisation.field-permissions`, `user.about-me`, `user.about-me.edit-profile`, `user.about-me.change-password`, `user.about-me.communication-preferences`, `user.about-me.additional-info`, `user.about-me.engagement-stats`, `user.about-me.professional-biography`, `user.about-me.outlook`, `events.event-details.use-vouchers`, `events.event-details.use-training-fund`, `events.pending-purchase-orders`, `events.discount-codes`, `events.public-invoice-po-report`, `commerce.buy-tickets.use-vouchers`, `commerce.buy-tickets.use-training-fund`, `commerce.balances`, `commerce.balances.training-fund-card`, `commerce.balances.training-vouchers-card`, `commerce.balances.program-tickets-card`, `commerce.balances.vouchers-list`, `commerce.balances.buy-funds`, `commerce.balances.availability`, `commerce.history`, `commerce.history.access-invoices`, `commerce.voucher-management`, `commerce.monthly-finance-report`, `commerce.stripe-payout-report`, `commerce.training-fund-management`, `membership.team`, `membership.team.invite-member`, `membership.team.login-access-toggle`, `membership.team.edit-member`, `membership.team.view-inactive-accounts`, `membership.member-field-permissions`, `membership.members-list`, `membership.organisations-list`, `membership.team-engagement`, `content.files`, `support.help`, `support.docs`, `support.management`, `communication.inbox`, `communication.email-templates`, `communication.email-placeholders`, `communication.preferences`, `communication.preferences.edit-biography`, `communication.preference-settings`, `admin.role-management`, `admin.member-role-assignment`, `admin.member-role-assignment.edit-members`, `admin.team-member-management`, `admin.member-handle-management`, `admin.custom-fields`, `admin.data-export`, `admin.preference-settings`, `admin.roleaccessconfigmanagement`, `crm.organisations`, `crm.organisations.fund`, `crm.organisation-groups`, `crm.members`, `crm.members.password_reset`, `crm.members.masquerade`, `system.role-access-config`, `system.portal-navigation`, `system.mobile-navigation`, `system.portal-menu`, `system.tours`, `system.team-invite`, `system.team-settings`, `system.dashboard`, `system.lmic-countries`, `dashboard.view`, `dashboard.shared-widgets.manage`, `dashboard.personal-widgets.manage`, `membership.my-organisation`, `membership.organisation-preferences`
-- Scheduled jobs and webhooks: `backup-database-to-r2`, `backup-storage-to-r2`, `recompute-tenant-storage`, `refresh-dashboard-widgets`, `run-import-jobs`, `support-auto-close`, `mobile-push-notifications`, `reindex-member-content`, `billing-trials`, `reindex-help-articles`, `sync-outlook-emails`, `sync-mailgun-campaign-events`, `close-voucher-month`, `process-voucher-expiries`, `reconcile-training-fund-purchases`, `reconcile-booking-credits`, `recover-booking-credit-invoices`, `reconcile-accounting-requests`, `send-po-reminders`, `payment-attention-digest`, `webhook:mailgun`, `webhook:stripe-plan`
+- Scheduled jobs and webhooks: `backup-database-to-r2`, `backup-storage-to-r2`, `recompute-tenant-storage`, `refresh-dashboard-widgets`, `run-import-jobs`, `support-auto-close`, `mobile-push-notifications`, `reindex-member-content`, `billing-trials`, `reindex-help-articles`, `sync-outlook-emails`, `sync-mailgun-campaign-events`, `close-voucher-month`, `process-voucher-expiries`, `reconcile-training-fund-purchases`, `reconcile-booking-credits`, `recover-booking-credit-invoices`, `reconcile-accounting-requests`, `send-po-reminders`, `payment-attention-digest`, `provision-sample-content`, `webhook:mailgun`, `webhook:stripe-plan`
 - Mobile app areas: `about_me`, `inbox`
 
 ### 1. Membership joining, renewals and payments (from Core)
@@ -164,11 +167,11 @@ Project boards, lists, cards, labels and attachments. Does not require Sales.
 
 ### 8. Standard Events (from Core)
 
-Single-session events, ticketing, bookings, waiting lists, cancellations, funnels, reminders and event reports.
+Single-session events, ticketing, bookings, waiting lists, cancellations, reminders and event reports.
 
-- Screens: `/CreateEvent`, `/EditEvent`, `/EventSettings`, `/EventFunnels`, `/EventRegistrationReport`, `/EventBudgetReport`, `/CancellationRequests`, `/TicketSalesAnalytics`, `/events/:eventSlug`, `/EventDetails`, `/PublicEvents`, `/embed/event/:identifier`, `/EventReservation`, `/BuyProgramTickets`, `/group-booking/:token`, `/submit-po/:token`, `/waitingList`, `/waiting-list-removal/:token`, `/MyTickets`, `/MyBookings`, `/Bookings`, `/Events`
+- Screens: `/CreateEvent`, `/EditEvent`, `/EventSettings`, `/EventRegistrationReport`, `/EventBudgetReport`, `/CancellationRequests`, `/TicketSalesAnalytics`, `/events/:eventSlug`, `/EventDetails`, `/PublicEvents`, `/embed/event/:identifier`, `/EventReservation`, `/BuyProgramTickets`, `/group-booking/:token`, `/submit-po/:token`, `/waitingList`, `/waiting-list-removal/:token`, `/MyTickets`, `/MyBookings`, `/Bookings`, `/Events`
 - Permissions: `user.my-bookings`, `events.browse-events`, `events.browse-events.search-filters`, `events.browse-events.create`, `events.browse-events.view-attendees`, `events.browse-events.toggle-drafts`, `events.event-details`, `events.event-details.self-registration`, `events.event-details.add-colleagues`, `events.event-details.register-external`, `events.event-details.available-seats`, `events.my-tickets`, `events.event-settings`, `events.ticket-analytics`, `events.event-report`, `events.event-budget-report`, `commerce.bookings`, `commerce.bookings.access-invoices`, `commerce.event-cancellations`, `commerce.buy-tickets`
-- Scheduled jobs and webhooks: `event-funnel-recovery`, `event-funnel-reversals`, `reconcile-event-invoices`, `reconcile-public-ticket-members`, `send-event-reminders`
+- Scheduled jobs and webhooks: `reconcile-event-invoices`, `reconcile-public-ticket-members`, `send-event-reminders`
 - Mobile app areas: `events`
 
 ### 9. Accounting and Zoom integrations (from Core)
@@ -331,6 +334,15 @@ AI reports, AI page design and the member AI assistant. Usage limits apply (not 
 - Screens: `/AIReports`, `/admin/ai-design-studio`
 - Permissions: `site-builder.ai-generate`, `site-builder.ai-approve`, `admin.ai-reports`, `admin.ai-design-studio`, `support.member-ai`
 - Scheduled jobs and webhooks: —
+- Mobile app areas: —
+
+### 27. Event Funnels (from Pro)
+
+Funnel designer and library: connected event and ticket offers, optional add-ons, one checkout, and funnel links on events. Without it, events take normal bookings.
+
+- Screens: `/EventFunnels`
+- Permissions: —
+- Scheduled jobs and webhooks: `event-funnel-recovery`, `event-funnel-reversals`
 - Mobile app areas: —
 
 ## Deliberately not assigned

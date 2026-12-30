@@ -47,6 +47,7 @@ export const FUNCTIONS = [
   { key: 'advanced-crm', title: 'Custom records and reports', text: 'Record what is unique to your organisation and report on engagement. Spot who needs attention and act on it.' },
   { key: 'publications', title: 'Publications and writers', text: 'Brief external and guest writers and manage their contributions. Members enjoy more voices, with less editorial chasing.' },
   { key: 'ai-tools', title: 'AI search and reports', text: 'Ask questions in plain English, draft pages and help members find answers. Everyone gets to information faster. Usage limits apply.' },
+  { key: 'event-funnels', title: 'Event Funnels', text: 'Offer related events and optional add-ons as guests book, then take it all through one checkout. Attendees get more from each visit, and you grow event income.' },
 ];
 
 export const STEPS = [

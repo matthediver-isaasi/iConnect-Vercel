@@ -7,7 +7,7 @@ const uuid=n=>`00000000-0000-4000-8000-${String(n).padStart(12,'0')}`;
 function fixture() {
   const calls=[],id=uuid(3),order={id:uuid(4),state:'payable',payment_method:'card',currency:'GBP',payable_minor:500,
     snapshot:{invoiceMode:'per_event',privateBinding:'must-not-leak'}};
-  const options={db:{rpc:async name=>({data:name==='event_funnel_consume_limit'?true:{version:1,purchasing:false}})},
+  const options={entitled:async()=>true,db:{rpc:async name=>({data:name==='event_funnel_consume_limit'?true:{version:1,purchasing:false}})},
     resolveTenant:async()=>({id:uuid(1)}),loadViewer:async()=>({tenantId:uuid(1),memberId:uuid(2)}),
     checkout:{readOrder:async()=>null,summary:async()=>({payableMinor:500}),prepare:async()=>order},
     paymentFor:async()=>({store:{readOwned:async(owner,orderId)=>{

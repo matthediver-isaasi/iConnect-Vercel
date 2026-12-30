@@ -28,7 +28,7 @@ test('a feature without its requirement is inactive, including chains', () => {
 
 test('full access has everything and no limits', () => {
   const access = computeEffectiveAccess({ code: 'unlimited', is_full_access: true, features: [], quotas: { members: 1 } });
-  assert.equal(access.features.length, 27);
+  assert.equal(access.features.length, 28);
   assert.equal(access.limits.members, null);
 });
 

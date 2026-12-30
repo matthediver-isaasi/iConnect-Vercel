@@ -15,6 +15,7 @@ import { isTicketVisibleToUser } from './complexEventPricing.js';
 import { isPrivateTicket } from '../../shared/ticketAudience.js';
 import { suppressImmediateSchedule } from '../../shared/eventTiming.js';
 import { createFunnelSelectionResolver } from './eventFunnelCommercial.js';
+import { funnelEntitled, requireFunnelPackage } from './eventFunnelPackage.js';
 
 const uuid = value => typeof value === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value);
 const fail = (message, code, status = 400) => { throw new FunnelJourneyError(message, code, status); };
@@ -153,6 +154,7 @@ export async function loadFunnelOffer(db, owner, snapshot, nodeId) {
 }
 
 export function createFunnelPublicHandler(action, { db, resolveTenant, loadViewer, loadOffer = loadFunnelOffer,
+  entitled = funnelEntitled,
   resolveSelection = createFunnelSelectionResolver({ db }) }) {
   const service = createEventFunnelJourneyService({ db, resolveSelection });
   return async (req, res) => {
@@ -172,12 +174,16 @@ export function createFunnelPublicHandler(action, { db, resolveTenant, loadViewe
       if (action === 'offer') {
         if (!uuid(input.sessionId) || typeof input.nodeId !== 'string') fail('Invalid offer.', 'INVALID_REQUEST');
         const owner = await requireFunnelOwner({ req, res, db, resolveTenant, loadViewer, sessionId: input.sessionId });
+        await requireFunnelPackage(entitled, owner.tenantId);
         return res.status(200).json(await loadOffer(db, owner, await service.read(owner), input.nodeId));
       }
       if (!uuid(input.eventId) || !['simple', 'complex'].includes(input.eventKind)) fail('Invalid event.', 'INVALID_REQUEST');
       const tenant = await resolveTenant(req);
       if (!uuid(tenant?.id)) fail('Event not found.', 'EVENT_NOT_FOUND', 404);
       if (action === 'entry') {
+        // An answer, not a refusal: the booking page stops normal booking when
+        // this check errors.
+        if (!await entitled(tenant.id)) return res.status(200).json({ active: false, outcome: 'normal', reason: 'disabled' });
         const entry = await findFunnelEntry(db, tenant.id, input.eventKind, input.eventId);
         if (entry.active !== true || entry.routing !== 'ticket' || entry.versionId) return res.status(200).json(entry);
         return res.status(200).json({ ...entry,
@@ -189,6 +195,7 @@ export function createFunnelPublicHandler(action, { db, resolveTenant, loadViewe
           || ticket.quantity < 1 || ticket.quantity > 10000)
         || new Set(input.tickets.map(ticket => ticket.id)).size !== input.tickets.length) fail('Choose valid tickets.', 'INVALID_SELECTION');
       await requireFunnelTenant({ req, res, db, resolveTenant: async () => tenant });
+      await requireFunnelPackage(entitled, tenant.id);
       if (input.previousSessionId && !uuid(input.previousSessionId)) fail('Invalid source change.', 'INVALID_SELECTION');
       const previousOwner = input.previousSessionId
         ? await requireFunnelOwner({ req, res, db, resolveTenant, loadViewer, sessionId: input.previousSessionId }) : null;

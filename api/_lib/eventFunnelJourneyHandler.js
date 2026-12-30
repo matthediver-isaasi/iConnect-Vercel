@@ -2,6 +2,7 @@ import { createHash, randomBytes } from 'node:crypto';
 import { createEventFunnelJourneyService } from './eventFunnelJourney.js';
 import { FunnelJourneyError, funnelSourceLine } from '../../shared/eventFunnelJourney.mjs';
 import { FunnelGraphError } from '../../shared/eventFunnelGraph.mjs';
+import { funnelEntitled, requireFunnelPackage } from './eventFunnelPackage.js';
 
 const uuid = value => typeof value === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value);
 const digest = value => createHash('sha256').update(value).digest('hex');
@@ -100,7 +101,8 @@ export async function requireFunnelOwner({ req, res, db, resolveTenant, loadView
  * discovery, eligibility/pricing and provider recovery must be wired before
  * the separate start boundary can issue a capability and create a session.
  */
-export function createEventFunnelJourneyHandler({ db, resolveTenant, loadViewer, resolveSelection, validateLines }) {
+export function createEventFunnelJourneyHandler({ db, resolveTenant, loadViewer, resolveSelection, validateLines,
+  entitled = funnelEntitled }) {
   const service = createEventFunnelJourneyService({ db, resolveSelection, validateLines });
   return async function handler(req, res) {
     for (const [key, value] of Object.entries({
@@ -122,6 +124,7 @@ export function createEventFunnelJourneyHandler({ db, resolveTenant, loadViewer,
       // The owner confirmed leaving checkout: give the places back now rather
       // than when the timer runs out. Refused once payment has started.
       if (body.action === 'release') return res.status(200).json(await service.release(owner));
+      await requireFunnelPackage(entitled, owner.tenantId);
       if (body.action === 'change') return res.status(200).json(publicFunnelSnapshot(await service.change(owner, body.command)));
       const snapshot = await service.read(owner);
       const node = snapshot.graph.nodes.find(n => n.id === body.nodeId);

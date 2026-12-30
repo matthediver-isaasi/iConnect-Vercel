@@ -64,7 +64,7 @@ export const FEATURES = [
     'Project boards, lists, cards, labels and attachments. Does not require Sales.',
     { costs: [COST.storage] }),
   feature(8, 'standard-events', 'Standard Events', 'core',
-    'Single-session events, ticketing, bookings, waiting lists, cancellations, funnels, reminders and event reports.',
+    'Single-session events, ticketing, bookings, waiting lists, cancellations, reminders and event reports.',
     { costs: [COST.email, COST.payments] }),
   feature(9, 'integrations', 'Accounting and Zoom integrations', 'core',
     'Accounting connections and Zoom (and Teams) meeting and webinar provisioning and attendance.',
@@ -116,6 +116,9 @@ export const FEATURES = [
   feature(26, 'ai-tools', 'AI search and reports', 'pro',
     'AI reports, AI page design and the member AI assistant. Usage limits apply (not yet set).',
     { costs: [COST.ai] }),
+  feature(27, 'event-funnels', 'Event Funnels', 'pro',
+    'Funnel designer and library: connected event and ticket offers, optional add-ons, one checkout, and funnel links on events. Without it, events take normal bookings.',
+    { requires: ['standard-events'], costs: [COST.email, COST.payments] }),
 ];
 
 /**
@@ -403,7 +406,7 @@ export const SCREENS = {
   surveys: words(`/SurveyReports /survey/:token`),
   'project-boards': words(`/ProjectBoards /ProjectBoard/:id`),
   'standard-events': words(`
-    /CreateEvent /EditEvent /EventSettings /EventFunnels /EventRegistrationReport /EventBudgetReport
+    /CreateEvent /EditEvent /EventSettings /EventRegistrationReport /EventBudgetReport
     /CancellationRequests /TicketSalesAnalytics /events/:eventSlug /EventDetails /PublicEvents
     /embed/event/:identifier /EventReservation /BuyProgramTickets /group-booking/:token
     /submit-po/:token /waitingList /waiting-list-removal/:token /MyTickets /MyBookings /Bookings /Events
@@ -459,6 +462,7 @@ export const SCREENS = {
     /CustomObjectsAdmin/:objectId/records/:recordId/edit /OrganisationEngagementReport
     /internal-reports/:objectId/:reportId /shared-reports/:token
   `),
+  'event-funnels': words(`/EventFunnels`),
   publications: words(`
     /BriefManagement /BriefSettings /BriefDetail /ExternalWriters /external-writers
     /GuestWriterManagement
@@ -495,7 +499,7 @@ export const JOBS = {
     reindex-help-articles sync-outlook-emails sync-mailgun-campaign-events close-voucher-month
     process-voucher-expiries reconcile-training-fund-purchases reconcile-booking-credits
     recover-booking-credit-invoices reconcile-accounting-requests send-po-reminders
-    payment-attention-digest
+    payment-attention-digest provision-sample-content
     webhook:mailgun webhook:stripe-plan
   `),
   membership: words(`
@@ -511,8 +515,7 @@ export const JOBS = {
   surveys: words(`native-survey-receipts`),
   'project-boards': words(`cleanup-project-activity-uploads`),
   'standard-events': words(`
-    event-funnel-recovery event-funnel-reversals reconcile-event-invoices
-    reconcile-public-ticket-members send-event-reminders
+    reconcile-event-invoices reconcile-public-ticket-members send-event-reminders
   `),
   integrations: words(`
     process-zoom-registrations zoom:attendance-auto-sync teams:attendance-auto-sync
@@ -528,6 +531,8 @@ export const JOBS = {
   'learning-cpd': words(`lms-drip-notifications webhook:mux`),
   'awards-judging': words(`awards`),
   sales: words(`sales-invoice-schedule`),
+  // These finish money and bookings already committed, so they run whatever the package.
+  'event-funnels': words(`event-funnel-recovery event-funnel-reversals`),
 };
 
 export const EXCLUDED_JOBS = {
@@ -570,6 +575,8 @@ export const SHARED_ITEMS = [
   ['Event Check-In permission', 'Also controls Events Messaging (/EventsMessaging), which the agreed list puts in the Mobile Conference App. Stage 3 checks the Mobile Conference App package for messaging, leaving role permissions as they are.'],
   ['Event Registration Report permission', 'Also controls the Complimentary Membership Report, which belongs to Membership.'],
   ['About Me page', 'Always included. Its groups, badges, awards, booking and directory sections each follow their own feature.'],
+  ['Event Funnels screen (/EventFunnels)', 'Uses the create-event permission, which belongs to Standard Events. The package decides whether the screen, its Event Settings section and the event Funnel tab appear.'],
+  ['Event funnel checkouts already started', 'Payment, status, cancellation, invoices, refunds and recovery stay available without the package. New funnel journeys and purchases do not.'],
   ['Session surveys', 'Need both Surveys and Enhanced Events. Multi-Day events take event-wide surveys only.'],
   ['Personal agenda in the conference app', 'Applies to Multi-Session events, so needs Mobile Conference App and Enhanced Events.'],
   ['Event-linked groups in the conference app', 'Forum, connections and one-to-one chat work with the Mobile Conference App alone, without opening the wider Member Groups area.'],

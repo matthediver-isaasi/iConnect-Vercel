@@ -48,7 +48,7 @@ function fixture({ guest=false, viewer={tenantId:tenant,memberId:member}, limit=
     assert.fail(`Unexpected RPC ${name}`);
   }};
   let viewerCalls=0;
-  const handler=createEventFunnelJourneyHandler({
+  const handler=createEventFunnelJourneyHandler({entitled:async()=>true,
     db,resolveTenant:async()=>({id:tenant}),loadViewer:async()=>{viewerCalls++;return viewer;},resolveSelection,
   });
   const invoke=async(body={action:'read',sessionId:id},headers={},method='POST')=>{
@@ -160,7 +160,7 @@ test('unexpected failures are logged and classified without leaking details; ses
   const logged=[];const original=console.error;console.error=(...args)=>logged.push(args);
   try {
     const boom=Object.assign(new TypeError('Cannot read properties of undefined (attendee sharon@example.test)'),{});
-    const h=createEventFunnelJourneyHandler({db:{rpc:async name=>name==='event_funnel_consume_limit'?{data:true}:(()=>{throw boom;})()},
+    const h=createEventFunnelJourneyHandler({entitled:async()=>true,db:{rpc:async name=>name==='event_funnel_consume_limit'?{data:true}:(()=>{throw boom;})()},
       resolveTenant:async()=>({id:'00000000-0000-4000-8000-000000000001'}),loadViewer:async()=>({tenantId:'00000000-0000-4000-8000-000000000001',memberId:'00000000-0000-4000-8000-000000000002'})});
     const res={headers:{},setHeader(k,v){this.headers[k]=v;},status(n){this.code=n;return this;},json(v){this.body=v;return this;}};
     await h({method:'POST',body:{action:'read',sessionId:'00000000-0000-4000-8000-000000000003'},headers:{host:'example.test','content-type':'application/json'},socket:{remoteAddress:'127.0.0.1'}},res);
@@ -171,7 +171,7 @@ test('unexpected failures are logged and classified without leaking details; ses
     assert.equal(JSON.stringify(res.body).includes('sharon'),false);
 
     const session=Object.assign(new Error('Session verification is temporarily unavailable.'),{code:'SESSION_UNAVAILABLE'});
-    const timed=createEventFunnelJourneyHandler({db:{rpc:async()=>({data:true})},resolveTenant:async()=>({id:'00000000-0000-4000-8000-000000000001'}),
+    const timed=createEventFunnelJourneyHandler({entitled:async()=>true,db:{rpc:async()=>({data:true})},resolveTenant:async()=>({id:'00000000-0000-4000-8000-000000000001'}),
       loadViewer:async()=>{throw session;}});
     const res2={headers:{},setHeader(){},status(n){this.code=n;return this;},json(v){this.body=v;return this;}};
     await timed({method:'POST',body:{action:'read',sessionId:'00000000-0000-4000-8000-000000000003'},headers:{host:'example.test','content-type':'application/json'},socket:{remoteAddress:'127.0.0.1'}},res2);

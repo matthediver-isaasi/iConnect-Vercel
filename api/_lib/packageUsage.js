@@ -30,6 +30,7 @@ export const USAGE_SIGNALS = [
   signal('surveys', 'Active surveys', 'form', (q) => q.eq('is_active', true).is('archived_at', null).eq('form_type', 'survey')),
   signal('project-boards', 'Project boards', 'project_board', is('is_archived', false)),
   signal('standard-events', 'Upcoming published events', 'event', (q, now) => notSample(upcoming(q, now))),
+  signal('event-funnels', 'Saved event funnels', 'event_funnel_definition', unset('archived_at')),
   signal('integrations', 'Scheduled Zoom meetings', 'zoom_meeting', (q, now) => q.eq('status', 'scheduled').gte('start_time', now)),
   signal('integrations', 'Scheduled Zoom webinars', 'zoom_webinar', (q, now) => q.eq('status', 'scheduled').gte('start_time', now)),
   signal('integrations', 'Accounting connection', 'tenant_accounting_settings', oneOf('active_provider', ['xero', 'quickbooks'])),

@@ -15,3 +15,4 @@ description: Pointers to event funnel purchase policy, release gating and event_
 - [Complex multi-ticket policy](event-funnel-duplicate-attendee.md) — distinct day/track tickets may share an attendee; preserve booking identity and separate live recovery approval.
 - [Step and checkout loading](event-funnel-loading-policy.md) — reveal complete steps once; dim during booking, never while waiting on invoices.
 - [Event deletion with shared checkouts](event-funnel-event-deletion.md) — one allocation-aware op per checkout, pending reusable requests, guard-allowed detach, admins only.
+- [Funnel package gate](event-funnel-package-gate.md) — app and database guard must agree; commitments stay open.

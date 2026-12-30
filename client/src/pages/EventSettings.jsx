@@ -23,6 +23,7 @@ import { createPageUrl } from "@/utils";
 import { DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { useMemberAccess } from "@/hooks/useMemberAccess";
+import { usePackageAccess } from "@/hooks/usePackageAccess";
 import { AGENDA_ITEM_TYPES_SETTING_KEY, parseAgendaItemTypes, AGENDA_TYPE_BEHAVIOUR_OPTIONS, inferAgendaTypeBehaviour } from "@/hooks/useAgendaItemTypes";
 import { INTERNAL_EVENT_TYPES_SETTING_KEY, parseInternalEventTypes } from "@/lib/internalEventTypes";
 import { resolveEventPaymentPolicy } from "../../../shared/eventPaymentPolicy.js";
@@ -38,6 +39,7 @@ export default function EventSettingsPage() {
   const writeGeneration = useRef(0);
   const [settingsReady, setSettingsReady] = useState(false);
   const { isAdmin, isFeatureExcluded, isAccessReady } = useMemberAccess();
+  const { lacks } = usePackageAccess();
   const [accessChecked, setAccessChecked] = useState(false);
   const [cancellationDeadlineHours, setCancellationDeadlineHours] = useState(24);
   const [allowTicketTransfer, setAllowTicketTransfer] = useState(true);
@@ -1882,7 +1884,7 @@ export default function EventSettingsPage() {
           </Button>
         </div>
 
-        <EventFunnelSettings />
+        {!lacks('event-funnels') && <EventFunnelSettings />}
         {/* Configuration Section */}
         <Card className="border-slate-200 shadow-sm mb-8">
           <CardHeader className="border-b border-slate-200">

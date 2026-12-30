@@ -28,6 +28,7 @@ const disposablePostgresSuites = new Set([
   'attendee-badges',
   'complex-event-ticket-identity',
   'event-funnel-order-review-holds',
+  'event-funnel-package',
 ]);
 const [suite, ...extra] = process.argv.slice(2);
 if (!Object.hasOwn(suites, suite) || extra.length) {

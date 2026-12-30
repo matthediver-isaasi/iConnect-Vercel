@@ -35,6 +35,7 @@ function fixture({ normal = false, replay = false, lookupError = false, eligibil
     },
   };
   const handler = createFunnelPublicHandler('start', {
+    entitled: async () => true,
     db, resolveTenant: async () => ({ id: tenant }),
     // A newly signed-in viewer must not take over an old guest journey.
     loadViewer: async () => ({ tenantId: tenant, memberId: uuid(99) }),

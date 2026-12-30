@@ -2260,7 +2260,8 @@ export default function EditEvent() {
     if (isDonationGloballyEnabled) visibleTabs.add('donations');
     if (!isGroupLimited) visibleTabs.add('budget');
     if (eventId && currentTenant?.slug) visibleTabs.add('sharing');
-    if (eventId && !isGroupLimited) visibleTabs.add('funnel');
+    const showFunnel = Boolean(eventId) && !isGroupLimited && !lacks('event-funnels');
+    if (showFunnel) visibleTabs.add('funnel');
     const effectiveTab = visibleTabs.has(activeTab) ? activeTab : 'details';
 
     return (
@@ -2368,7 +2369,7 @@ export default function EditEvent() {
               {!isGroupLimited && (
                 <TabsTrigger value="budget" data-testid="button-tab-budget">Budget</TabsTrigger>
               )}
-              {eventId && !isGroupLimited && (
+              {showFunnel && (
                 <TabsTrigger value="funnel" data-testid="button-tab-funnel">Funnel</TabsTrigger>
               )}
               {eventId && currentTenant?.slug && (
@@ -5209,7 +5210,7 @@ export default function EditEvent() {
           )}
           </TabsContent>
 
-          {eventId && !isGroupLimited && (
+          {showFunnel && (
             <TabsContent value="funnel" className={TAB_PANEL_CLASS}>
               <EventFunnelLinkTab eventId={eventId} eventKind="simple" />
             </TabsContent>

@@ -38,7 +38,7 @@ function fixture({ guest = true, readiness = { data: { version: 1, purchasing: t
   const invoke = async (action, input = action === 'entry' ? { eventId, eventKind: 'simple' }
     : { eventId, eventKind: 'simple', requestId: uuid(50), tickets: [{ id: 'A', quantity: 2 }], answers: {} },
     headers = {}, method = action === 'entry' ? 'GET' : 'POST') => {
-    const handler = createFunnelPublicHandler(action, { db, resolveTenant: async () => ({ id: tenant }),
+    const handler = createFunnelPublicHandler(action, { entitled: async () => true, db, resolveTenant: async () => ({ id: tenant }),
       loadViewer: async () => guest ? null : { memberId, tenantId: tenant },
       resolveSelection: async ({ tickets }) => ({ lines: tickets.map(ticket => ({ ticketId: ticket.id, priceSnapshot: { version: 1, unitMinor: 0 } })), answers: {} }) });
     const response = { headers: {}, setHeader(key, value) { this.headers[key] = value; },
@@ -161,7 +161,7 @@ function catalogueFixture({ kind = 'simple', pricing = { ticket_classes: [{ id: 
 test('ticket-routed entry works with direct routing-table reads denied', async () => {
   for (const kind of ['simple', 'complex']) {
     const f = catalogueFixture({ kind });
-    const handler = createFunnelPublicHandler('entry', { db: f.db, resolveTenant: async () => ({ id: tenant }),
+    const handler = createFunnelPublicHandler('entry', { entitled: async () => true, db: f.db, resolveTenant: async () => ({ id: tenant }),
       loadViewer: async () => null });
     const res = { headers: {}, setHeader(k, v) { this.headers[k] = v; },
       status(code) { this.code = code; return this; }, json(body) { this.body = body; return this; } };

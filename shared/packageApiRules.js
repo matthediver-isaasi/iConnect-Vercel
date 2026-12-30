@@ -28,6 +28,10 @@ const COMMITMENT_RULES = rule(ALWAYS,
     'membership/(?:dd-self-service|mandate-replacement|historical-invoice|historical-invoices|historical-dd|historical-dd-invoice|monthly-recovery|direct-debit|member-history|payment-plan)',
     'admin/(?:dd-cancellation-requests|gocardless-dd|gocardless-mandate-discovery|stripe-membership-webhooks|event-invoice-diagnose|event-invoice-retry|event-funnel-invoice-issues|membership-invoice-retry|membership-payment-reconcile|form-invoice-settlement|pending-scheduled-jobs)',
     'admin/members/[^/]+/gocardless-mandate', 'event-funnels/(?:reversals|invoices)',
+    // The booking page asks "is there a funnel?" (answered "no" without the
+    // package), and existing orders must still be read, paid, checked and
+    // cancelled. The handlers refuse new purchases themselves.
+    'event-funnels/(?:entry|journey|checkout)',
     'xero/(?:callback|disconnect)', 'quickbooks/(?:callback|disconnect)',
     // Zoho sync is to be retired and is not sold.
     'zoho-crm', 'zoho-campaigns', 'admin/zoho-crm-sync', 'stage-zoho-crm-actions');
@@ -73,7 +77,8 @@ export const API_RULES = [
   ...rule('learning-cpd', 'lms', 'videos', 'cpd-certificate-templates', 'mobile/learning',
     'admin/(?:event-cpd-[^/]+|manual-cpd-awards|member-cpd-points)',
     'members/[^/]+/(?:cpd-certificate|cpd-points|learning)'),
-  ...rule('standard-events', 'events', 'event-emails', 'event-funnels', 'booking/list-unused', 'event-invoice-address',
+  ...rule('event-funnels', 'event-funnels'),
+  ...rule('standard-events', 'events', 'event-emails', 'booking/list-unused', 'event-invoice-address',
     'member/event-waiting-list', 'mobile/events', 'admin/(?:events|event-registration-communication|event-registration-member|event-waiting-list|public-ticket-members|public-invoice-po-billing)',
     'public/(?:event|events|event-agenda|event-agenda-summaries|event-click|event-registration-associations|event-registration-consent|event-sponsors|event-waiting-list|check-event-slug)',
     'reports/(?:event-budget-report|event-budget-report-cost-lines|event-registration-report|event-speakers)',
