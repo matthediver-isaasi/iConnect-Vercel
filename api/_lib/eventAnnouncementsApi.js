@@ -10,6 +10,7 @@ import {
 import { runAnnouncementPush } from './eventAnnouncementPush.js';
 import { assertMobileDestinationEnabled } from './mobileNavigation.js';
 import { checkStorageQuota } from './planQuota.js';
+import { isSampleSubject } from './sampleGuard.js';
 
 const APNS_HEX_TOKEN = /^[0-9a-fA-F]{64,200}$/;
 const PUBLISH_DISPATCH_BUDGET_MS = 5000;
@@ -193,6 +194,9 @@ export function createAnnouncementsHandler({ mobile = false, ...defaults } = {})
           throw announcementError(503, 'Announcement media attachments are not enabled yet.', 'ANNOUNCEMENTS_NOT_READY');
         }
         const payload = { ...base, ...fields, applicationId: pushReady ? config.applicationId : '' };
+        if (input.action === 'publish' && await isSampleSubject(deps.db, { eventId: fields.eventId })) {
+          throw announcementError(409, 'This is a sample event, so announcements are not sent.', 'SAMPLE_RECORD');
+        }
         if (input.action === 'publish') {
           // Resolve an uncertain committed send before testing preview expiry/readiness.
           const retained = await announcementRpc(deps.db, 'replay', identity, payload);

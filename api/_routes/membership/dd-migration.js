@@ -31,6 +31,7 @@ import {
   MIGRATION_INVITE_INVALID_MESSAGES,
 } from '../../_lib/gocardlessDdMigration.js';
 import { STATUS } from '../../_lib/gocardlessState.js';
+import { isSampleOwner } from '../../_lib/sampleGuard.js';
 
 export default async function handler(req, res) {
   if (!supabase) return res.status(503).json({ error: 'Database not configured' });
@@ -128,6 +129,7 @@ async function handlePost(req, res) {
 
   // --- accept ---------------------------------------------------------
   const tenantId = invite.tenant_id;
+  if (await isSampleOwner(supabase, { memberId: invite.member_id, organizationId: invite.organization_id })) return res.status(409).json({ error: 'This is sample content, so no payment can be set up.' });
   const creds = await getGocardlessCredentials(tenantId);
   if (!creds?.accessToken) {
     return res.status(400).json({ error: 'Direct Debit is not available for this organisation' });

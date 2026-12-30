@@ -21,6 +21,7 @@ import {
 import { validateWorkflowOrganizationMembershipSimulation } from './workflowMembershipSimulation.js';
 import { workflowRollingCommitment, hasRollingMonthlyArrangement } from './rollingFeeCommitment.js';
 import { issueWorkflowApplicantContinuationLinks } from './workflowApplicantContinuation.js';
+import { isSampleWorkflowSubject } from './sampleGuard.js';
 import { isWorkflowCommunicationConfig } from '../../shared/workflowCommunicationSubscriptions.js';
 import { executeWorkflowCommunicationSubscriptions } from './workflowCommunicationSubscriptions.js';
 
@@ -1049,6 +1050,12 @@ export async function executeWorkflowActions(workflow, entityType, entityId, ent
   }
 
   const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+  if (await isSampleWorkflowSubject(supabase, entityType, entityId, entityData)) {
+    return (workflow.actions || []).map((action) => ({
+      action_type: action.type, status: 'skipped', error: 'Sample content: no workflow actions run',
+    }));
+  }
 
   for (const action of (workflow.actions || [])) {
     // A guest attendance booking can receive communications, but it has no

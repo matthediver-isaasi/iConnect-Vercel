@@ -57,6 +57,7 @@ serviceSource = serviceSource
   .replace("'./transactionalPreferences.js'", JSON.stringify(resolverUrl))
   .replace("'./transactionalInbox.js'", JSON.stringify(moduleUrl('export async function recordTransactionalInboxMessage() {}')))
   .replace("'./emailFooterLayout.js'", JSON.stringify(footerLayoutUrl))
+  .replace("'./sampleGuard.js'", JSON.stringify(new URL('./sampleGuard.js', import.meta.url).href))
   .replace("'./campaignEmailComposition.js'", JSON.stringify(campaignCompositionUrl))
   .replace('const MAILGUN_API_KEY = process.env.MAILGUN_API_KEY;', "const MAILGUN_API_KEY = 'fixture-only';");
 const serviceUrl = moduleUrl(serviceSource);
@@ -67,6 +68,7 @@ tenantServiceSource = tenantServiceSource
   .replace("'form-data'", JSON.stringify(moduleUrl('export default class FormData {}')))
   .replace("'./database.js'", JSON.stringify(dbUrl))
   .replace("'./emailService.js'", JSON.stringify(serviceUrl))
+  .replace("'./sampleGuard.js'", JSON.stringify(new URL('./sampleGuard.js', import.meta.url).href))
   .replace("'./trialLimits.js'", JSON.stringify(trialLimitsUrl))
   .replace("'./transactionalPreferences.js'", JSON.stringify(resolverUrl))
   .replace("'./transactionalInbox.js'", JSON.stringify(moduleUrl('export async function recordTransactionalInboxMessage() {}')));
@@ -141,18 +143,23 @@ test('configured footer resolves after insertion and derived text preserves sign
   assert.doesNotMatch(payload.html + payload.text, /\{\{/);
 });
 
+// The sample recipient guard asks only about is_sample rows; that is not a
+// preference lookup.
+const preferenceMemberLookups = () => state.queries.some(q => q.table === 'member'
+  && !q.filters.some(([key]) => key === 'is_sample'));
+
 test('already rendered external links remain untouched and campaign opt-out preserves payload and headers', async () => {
   let opts = setup();
   const rendered = '<a href="https://external.example/preferences?token=existing">Preferences</a>';
   let payload = await deliver({ ...opts, html: rendered });
   assert.equal(payload.html, rendered);
-  assert.equal(state.queries.some(q => q.table === 'member'), false);
+  assert.equal(preferenceMemberLookups(), false);
   opts = setup();
   payload = await deliver({ ...opts, html: '{{unsubscribe_link}}', text: 'original', resolveTransactionalPreferences: false, unsubscribeUrl: 'https://campaign.example/unsubscribe', enableTracking: true });
   assert.equal(payload.html, '{{unsubscribe_link}}');
   assert.equal(payload.text, 'original');
   assert.match(payload['h:List-Unsubscribe'], /https:\/\/campaign.example\/unsubscribe/);
-  assert.equal(state.queries.some(q => q.table === 'member'), false);
+  assert.equal(preferenceMemberLookups(), false);
 });
 
 test('independent tenant transport resolves template and explicit footer without loading configured footer', async () => {
@@ -205,7 +212,7 @@ test('independent tenant transport preserves existing footer and already-rendere
   const result = await sendTenantEmail({ ...opts, html, footer, mailgunClient: tenantTransport });
   assert.equal(result.success, true);
   assert.equal(state.payloads[0].html, html + footer);
-  assert.equal(state.queries.some(q => q.table === 'member'), false);
+  assert.equal(preferenceMemberLookups(), false);
 });
 
 test('final transports never sign aliases inside raw-text, RCDATA, foreign or inert HTML contexts', async () => {

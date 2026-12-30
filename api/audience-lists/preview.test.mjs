@@ -224,6 +224,7 @@ function useServiceFixture(db) {
     dependency(name, args) {
       if (name === 'resolveCustomObjectConditions') return null;
       if (name === 'isActiveCommunicationMember') return true;
+      if (name === 'sampleAddresses') return new Set();
       if (name === 'buildEmailCaseInsensitiveOr') return args[0].map(email => `email.ilike.${email}`).join(',');
       throw new Error(`Unexpected dependency: ${name}`);
     },

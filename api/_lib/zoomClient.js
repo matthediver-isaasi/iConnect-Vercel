@@ -2,6 +2,7 @@ import { supabase } from './database.js';
 import { getSessionMember, getSessionTenantUser } from './session.js';
 import crypto from 'crypto';
 import { readZoomRegistration, listZoomRegistrations, registerWithZoom } from './zoomRegistration.js';
+import { isSampleZoomSession, sampleAddresses } from './sampleGuard.js';
 import {
   isWebinarsPlusWebinar,
   listZoomWebinarsPlusTickets,
@@ -271,7 +272,13 @@ export async function cancelZoomRegistrant(tenantId, zoomWebinarId, email, webin
   }
 }
 
+const SAMPLE_REGISTRATION = { success: false, skipped: true, outcome: 'skipped', error: 'Sample content: not registered with Zoom' };
+const isSampleRegistration = async (tenantId, column, sessionId, attendee) =>
+  (await sampleAddresses(supabase, tenantId, [attendee?.email])).size > 0
+  || isSampleZoomSession(supabase, tenantId, column, sessionId);
+
 export async function registerZoomWebinarAttendee(tenantId, webinar, attendee) {
+  if (await isSampleRegistration(tenantId, 'zoom_webinar_id', webinar?.id, attendee)) return { ...SAMPLE_REGISTRATION };
   if (isWebinarsPlusWebinar(webinar)) {
     try {
       if (!webinar?.zoom_events_event_id) return { success: false, outcome: 'failed', error: 'Webinars Plus event not synced with Zoom' };
@@ -367,6 +374,7 @@ export async function cancelZoomMeetingRegistrant(tenantId, zoomMeetingId, email
 }
 
 export async function registerZoomMeetingAttendee(tenantId, meeting, attendee) {
+  if (await isSampleRegistration(tenantId, 'zoom_meeting_id', meeting?.id, attendee)) return { ...SAMPLE_REGISTRATION };
   return registerVerifiedAttendee(tenantId, 'meetings', meeting.zoom_meeting_id, attendee);
 }
 

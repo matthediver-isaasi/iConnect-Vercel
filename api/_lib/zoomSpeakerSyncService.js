@@ -3,6 +3,7 @@ import { supabase } from './database.js';
 import { getZoomAccessTokenForTenant } from './zoomClient.js';
 import { reconcileZoomSpeakers, resolveCreatedZoomPanelist } from './zoomSpeakerSync.js';
 import { withSpeakerRolloutOperation } from './speakerRolloutControl.js';
+import { isSampleZoomSession } from './sampleGuard.js';
 
 // Link persistence must not be reported as failed when Zoom is unavailable.
 export async function syncAttachedWebinarSpeakers(tenantId, webinarId) {
@@ -40,6 +41,10 @@ async function runZoomSpeakerSyncImpl({ tenantId = null, webinarId = null, db = 
   };
   if (!(await packageGate.allows(job.tenant_id, ['speakers-sponsors', 'integrations'], { db }))) {
     await checkpoint({ status: 'attention', error: 'Speaker synchronisation is not included in your package.' });
+    return true;
+  }
+  if (await isSampleZoomSession(db, job.tenant_id, 'zoom_webinar_id', job.webinar_id)) {
+    await checkpoint({ status: 'attention', error: 'Sample event: speakers are not sent to Zoom.' });
     return true;
   }
   let token;

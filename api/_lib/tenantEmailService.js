@@ -5,6 +5,7 @@ import { isAmbiguousDeliveryFailure } from './emailService.js';
 import { recordTransactionalInboxMessage } from './transactionalInbox.js';
 import { resolveTransactionalPreferenceTokens } from './transactionalPreferences.js';
 import { claimTrialEmails, definitelyRejected } from './trialLimits.js';
+import { SAMPLE_SUPPRESSED, withoutSampleRecipients } from './sampleGuard.js';
 
 const MAILGUN_API_KEY = process.env.MAILGUN_API_KEY;
 const MAILGUN_REGION = process.env.MAILGUN_REGION || 'eu';
@@ -111,6 +112,10 @@ export async function sendTenantEmail({
       ambiguousEffect: false,
     };
   }
+
+  const recipients = await withoutSampleRecipients(injectedMailgunClient ? null : supabase, tenantId, { to, cc, bcc });
+  if (recipients.suppressed) return { ...SAMPLE_SUPPRESSED, ambiguousEffect: false };
+  ({ to, cc, bcc } = recipients);
 
   // Get tenant-specific email configuration
   const tenantConfig = await getTenantEmailConfig(tenantId);

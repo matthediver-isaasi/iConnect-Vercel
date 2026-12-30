@@ -1,4 +1,5 @@
 import { supabase } from './database.js';
+import { SampleRecordError, assertNotSampleContact, isSeededSampleAddress } from './sampleGuard.js';
 import { applyInvoiceLineNote } from './invoiceLineNote.js';
 import { getQuickBooksCredentials, getIntuitEndpoints } from './quickbooksCredentials.js';
 import { resolveMembershipInvoiceReference } from './membershipInvoiceReference.js';
@@ -354,6 +355,7 @@ function parseAddressLinesQbo(addressText) {
 // ---------------------------------------------------------------------------
 
 export async function findOrCreateQuickBooksCustomer(appTenantId, contactInfo, connection = null) {
+  if (isSeededSampleAddress(contactInfo?.email || contactInfo?.invoicingEmail)) throw new SampleRecordError('sent to accounting');
   const info =
     typeof contactInfo === 'string'
       ? { name: contactInfo, email: null, address: null }
@@ -461,6 +463,7 @@ export async function findQuickBooksSalesCustomers(appTenantId, { name }, depend
 }
 
 export async function createQuickBooksSalesCustomer(appTenantId, customer, dependencies = {}) {
+  await assertNotSampleContact(dependencies.supabase || supabase, appTenantId, { name: customer?.name, email: customer?.email });
   const connection = await (dependencies.getValidQuickBooksAccessToken || getValidQuickBooksAccessToken)(appTenantId);
   return findOrCreateQuickBooksCustomer(appTenantId, customer, { ...connection, transport: dependencies });
 }
@@ -734,6 +737,9 @@ export async function createQuickBooksMembershipInvoice({
     throw new Error('Unpaid authorised invoice requires an idempotency key and no payment instructions');
   }
 
+  // As elsewhere, an injected provider (tests) does no lookup unless given a database.
+  await assertNotSampleContact(dependencies.supabase || (dependencies.getValidQuickBooksAccessToken ? null : supabase),
+    appTenantId, { name: organizationName, email: invoicingEmail });
   const tokenResolver = dependencies.getValidQuickBooksAccessToken || getValidQuickBooksAccessToken;
   const customerResolver = dependencies.findOrCreateQuickBooksCustomer || findOrCreateQuickBooksCustomer;
   const transport = formAccountingTransport({

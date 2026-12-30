@@ -51,6 +51,7 @@ import {
   createInvitation,
   revokeInvitationsForAgreement,
 } from '../../_lib/gocardlessDdInvitations.js';
+import { isSampleOwner } from '../../_lib/sampleGuard.js';
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -242,6 +243,7 @@ async function handleStart(req, res, resolvedTenantId) {
   if (!ctx) return;
   const { member, org } = ctx;
   const tenantId = member.tenant_id;
+  if (await isSampleOwner(supabase, { organizationId: org.id })) return res.status(409).json({ error: 'This is sample content, so no payment can be set up.' });
 
   const creds = await getGocardlessCredentials(tenantId);
   if (!creds?.accessToken) {

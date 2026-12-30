@@ -152,6 +152,7 @@ export async function prepareUnifiedBookingContract({ db, tenantId, source, even
   const event = await db.from(source === 'booking' ? 'event' : 'complex_event').select('*')
     .eq('id', eventId).eq('tenant_id', tenantId).maybeSingle();
   if (event.error || !event.data) fail('Event not found', 404);
+  if (event.data.is_sample) fail('This is a sample event, so no payment can be taken.', 409);
   const customer = await resolveUnifiedBookingCustomer({ db, tenantId, requestId, memberId, purchaser, selection });
   const originalBooker = customer.originalBooker;
   let accounting;

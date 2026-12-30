@@ -41,6 +41,7 @@ import {
   monthlySnapshotCommitment, simulateMonthlySuccessor,
   reserveRollingMonthlyRenewal, completeRollingMonthlySetup, sendRollingMonthlyNotice,
 } from './rollingMonthlyRenewal.js';
+import { assertNotSampleOwner } from './sampleGuard.js';
 
 const STATUS = { PAYMENT_SETUP_REQUIRED: 'payment_setup_required', MANDATE_PENDING: 'mandate_pending' };
 function buildIdempotencyKey(...parts) {
@@ -164,6 +165,7 @@ async function memberCancelledAgreement(db, tenantId, memberId, agreementId) {
 }
 
 async function executeAutoRenewal({ tenantId, memberId, organizationId, previousAgreement, renewalRow, deps = {} }) {
+  await assertNotSampleOwner(deps.db || supabase, { memberId, organizationId });
   const d = defaultDeps(deps);
   const db = d.db;
   const ownerId = organizationId || memberId;

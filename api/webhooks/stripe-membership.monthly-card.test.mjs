@@ -45,6 +45,8 @@ const TABLES = [
   'member_membership_history',
   'membership_payment_status_history',
   'payment_webhook_events',
+  // Read by the sample-content check before an automatic renewal.
+  'member',
 ];
 const clone = (value) => structuredClone(value);
 

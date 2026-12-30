@@ -45,6 +45,7 @@ import { RenewalSwitchError } from '../../_lib/renewalPaymentSwitch.js';
 import { STATUS } from '../../_lib/gocardlessState.js';
 import { authorizeMemberAccess } from './payment-plan.js';
 import { hasFormPersonalPaymentOwner } from '../../_lib/formPersonalPaymentAuthority.js';
+import { isSampleOwner } from '../../_lib/sampleGuard.js';
 
 export default async function handler(req, res) {
   if (!supabase) return res.status(503).json({ error: 'Database not configured' });
@@ -199,6 +200,7 @@ async function handlePost(req, res, resolvedTenantId) {
   const member = await loadMember(memberId, resolvedTenantId, res, req);
   if (!member) return;
   const tenantId = member.tenant_id;
+  if (await isSampleOwner(supabase, { memberId: member.id })) return res.status(409).json({ error: 'This is sample content, so no payment can be set up.' });
 
   const creds = await getGocardlessCredentials(tenantId);
   if (!creds?.accessToken) {

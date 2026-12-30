@@ -6,6 +6,7 @@ import {
   registerAttendeeForAuthority,
 } from '../_lib/eventZoomRegistration.js';
 import { sendConfirmationEmailsFromTemplate } from '../_lib/eventConfirmationEmail.js';
+import { isSampleSubject, sampleAddresses } from '../_lib/sampleGuard.js';
 
 export default async function handler(req, res) {
   if (!['GET', 'POST'].includes(req.method)) return res.status(405).json({ error: 'Method not allowed' });
@@ -42,6 +43,10 @@ export default async function handler(req, res) {
           return data;
         },
         async register(job, booking) {
+          if (await isSampleSubject(supabase, { eventId: job.target.eventId })
+            || (await sampleAddresses(supabase, job.tenant_id, [booking.attendee_email])).size) {
+            throw new Error('Sample content is not registered with Zoom');
+          }
           const isMeeting = job.target.kind === 'meetings';
           const { data, error } = await supabase.from(isMeeting ? 'zoom_meeting' : 'zoom_webinar')
             .select('*').eq('id', job.target.localId).eq('tenant_id', job.tenant_id).single();

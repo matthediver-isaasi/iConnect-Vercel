@@ -13,6 +13,7 @@ import { renderFollowUp } from '../_lib/eventFollowUpRendering.js';
 import { loadAttendeeMemberFieldValues, applyMemberFieldPlaceholders } from '../_lib/eventEmailMemberFields.js';
 import { addBookingIdToFormLinks, loadBookingFormLinkContext } from '../_lib/eventEmailFormLinks.js';
 import {loadScheduledReminderBooking,reminderRecipientStillEligible} from '../_lib/scheduledReminderBooking.js';
+import { isSampleSubject } from '../_lib/sampleGuard.js';
 
 // Marks a row a worker has claimed but not finished. A row still carrying it
 // may be mid-send (or crashed mid-send) and must never be re-queued.
@@ -371,6 +372,10 @@ export async function processScheduledEventEmail(scheduledEmail, { source = null
         return { outcome: 'failed', reason: 'Event not found' };
       }
       event = regularEvent;
+    }
+    if (await isSampleSubject(supabase, { eventId: event.id })) {
+      await markAsCancelled(scheduledEmail.id, 'Sample content: nothing is sent');
+      return { outcome: 'skipped', skipped: { id: scheduledEmail.id, reason: 'Sample event' } };
     }
 
     let zoomJoinUrl = null;

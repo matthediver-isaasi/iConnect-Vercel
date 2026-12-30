@@ -125,7 +125,7 @@ test('funnel confirmation snapshot carries the booking ID on booking-form links'
   const end = source.indexOf('\n}', start) + 2;
   const db = { from: () => { const q = { select: () => q, eq: () => q, in: () => q,
     single: async () => ({ data: { id: 'event', tenant_id: 'tenant', is_online: true, is_complex: false } }) }; return q; } };
-  const dependencies = { supabase: db, sendEmail: async () => ({ success: true }),
+  const dependencies = { supabase: db, isSampleSubject: async () => false, sendEmail: async () => ({ success: true }),
     fetchTrainingAgendaData: async () => null, personaliseEmailZoomTargets: async () => {},
     createEventEmailZoomResolver: () => ({}), buildSessionScheduleHtml: () => '', buildIcsAttachment: () => null,
     buildInboxDelivery: async () => ({}), resolveEventEmailSurvey: async (_db, c) => c,

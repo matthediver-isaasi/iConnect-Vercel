@@ -64,6 +64,7 @@ import crypto from 'crypto';
 import { resolveSpeakerAudience, validateSpeakerAudienceSegments } from './eventSpeakerAudience.js';
 import { resolveEventSurveyAudience, audienceRows } from './eventSurveyAudience.js';
 import { getMemberEmsAccess, requireGroupAccess, resolveMemberCampaignSender, validateStoredMemberCampaign } from './memberGroupEmsAccess.js';
+import { sampleAddresses } from './sampleGuard.js';
 
 const APP_DOMAIN = process.env.APP_DOMAIN || 'iconn.app';
 const BATCH_SIZE = 100;
@@ -3023,6 +3024,10 @@ export async function getTargetRecipients(campaign, tenantId, countOnly = false,
     const lifecycleExcluded=uniqueRecipients.filter(row=>lifecycleSuppressed.has(row.email.trim().toLowerCase())).length;
     for(let index=uniqueRecipients.length-1;index>=0;index--){
       if(lifecycleSuppressed.has(uniqueRecipients[index].email.trim().toLowerCase()))uniqueRecipients.splice(index,1);
+    }
+    const sampled=await sampleAddresses(supabase,tenantId,uniqueRecipients.map(row=>row.email));
+    for(let index=uniqueRecipients.length-1;index>=0;index--){
+      if(sampled.has(uniqueRecipients[index].email.trim().toLowerCase()))uniqueRecipients.splice(index,1);
     }
     emailEligible=uniqueRecipients.filter(row=>!row.inbox_only).length;
     const stats = {

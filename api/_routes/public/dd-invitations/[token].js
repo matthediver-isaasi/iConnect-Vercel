@@ -28,6 +28,7 @@ import {
   attachMonthlyConsentFlow,
 } from '../../../_lib/gocardlessDirectDebit.js';
 import { resolveSavedCollectionPolicy } from '../../../../shared/gocardlessCollectionPolicy.js';
+import { isSampleOwner } from '../../../_lib/sampleGuard.js';
 
 export default async function handler(req, res) {
   if (!supabase) return res.status(503).json({ error: 'Database not configured' });
@@ -111,6 +112,7 @@ async function handlePost(req, res, invitation, agreement) {
     return res.status(400).json({ error: 'You must confirm you are authorised to set up Direct Debits on this account' });
   }
 
+  if (await isSampleOwner(supabase, { memberId: agreement.member_id, organizationId: agreement.organization_id })) return res.status(409).json({ error: 'This is sample content, so no payment can be set up.' });
   const tenantId = agreement.tenant_id;
   const creds = await getGocardlessCredentials(tenantId);
   if (!creds?.accessToken) {

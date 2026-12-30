@@ -23,6 +23,7 @@ import { gocardlessForTenant, buildIdempotencyKey } from '../../_lib/gocardless.
 import { applyStatusTransition, STATUS } from '../../_lib/gocardlessState.js';
 import { retryPaymentSafely } from '../../_lib/gocardlessAutoRetry.js';
 import { authorizeMemberAccess } from './payment-plan.js';
+import { isSampleOwner } from '../../_lib/sampleGuard.js';
 
 export default async function handler(req, res) {
   if (!supabase) return res.status(503).json({ error: 'Database not configured' });
@@ -48,6 +49,7 @@ export default async function handler(req, res) {
     if (resolvedTenantId && member.tenant_id !== resolvedTenantId) {
       return res.status(403).json({ error: 'Member does not belong to this workspace' });
     }
+    if (req.method !== 'GET' && await isSampleOwner(supabase, { memberId: member.id })) return res.status(409).json({ error: 'This is sample content, so no payment can be set up.' });
 
     const ctx = await loadPlanContext(member);
     if (req.method === 'GET') return handleGet(res, ctx);

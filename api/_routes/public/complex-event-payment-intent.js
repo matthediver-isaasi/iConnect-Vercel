@@ -34,6 +34,7 @@ import {
   normalizeRequestedVoucherIds,
   loadBookingVouchers,
 } from '../../_lib/complexEventCreditQuote.js';
+import { isSampleSubject } from '../../_lib/sampleGuard.js';
 
 export default async function handler(req, res) {
   if (req.method === 'POST' && req.body?.booking_contract_version != null && ![1,2].includes(req.body.booking_contract_version)) {
@@ -100,6 +101,9 @@ export default async function handler(req, res) {
       .single();
 
     if (eventError || !event) return res.status(404).json({ error: 'Event not found' });
+    if (await isSampleSubject(supabase, { complexEventId: event.id })) {
+      return res.status(409).json({ error: 'This is a sample event, so no payment can be taken.' });
+    }
     if (event.waiting_list_enabled) return res.status(409).json({ error: 'This event accepts waiting list entries only. No payment is required.' });
 
     try {

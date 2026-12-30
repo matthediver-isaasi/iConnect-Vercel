@@ -25,6 +25,7 @@ import * as gocardless from './gocardless.js';
 import { buildIdempotencyKey } from './gocardless.js';
 import { applyStatusTransition, STATUS } from './gocardlessState.js';
 import { resolveStructureCollectionPolicy, resolveSavedCollectionPolicy } from '../../shared/gocardlessCollectionPolicy.js';
+import { assertNotSampleOwner } from './sampleGuard.js';
 
 export const FIRST_COLLECTION_RULES = ['earliest', 'nominated_day', 'anniversary'];
 export const ACTIVATION_RULES = ['mandate', 'first_payment', 'manual'];
@@ -176,6 +177,7 @@ export async function isAgreementMandateActive(agreement, { gc } = {}) {
 }
 
 export async function claimMonthlyConsentAgreement({ db = supabase, agreementInsert }) {
+  await assertNotSampleOwner(db, { memberId: agreementInsert?.member_id, organizationId: agreementInsert?.organization_id });
   const { data, error } = await db
     .from('membership_billing_agreements')
     .insert(agreementInsert)

@@ -8,6 +8,7 @@ import { discoverMembershipVouchers, persistMembershipVoucherQuote, resolveMembe
 import { loadMembershipVoucherSettlement, reserveMembershipVoucherSettlement, startMembershipVoucherPayment, completeMembershipVoucherSettlement, releaseMembershipVoucherSettlement, claimMembershipFeePayment, createGuardedPortalMembershipIntent } from '../../../_lib/membershipVoucherSettlement.js';
 import { loadFormVoucherAuthority, formVoucherMonthlySnapshot } from '../../../_lib/formMembershipVouchers.js';
 import { loadJoiningVoucherAuthority } from '../../../_lib/formJoiningVouchers.js';
+import { isSampleOwner } from '../../../_lib/sampleGuard.js';
 
 // Reminder quotes are consent-time snapshots, not a request to reprice at
 // checkout. Rolling tokens already carry the richer commitment snapshot.
@@ -148,6 +149,9 @@ return async function handler(req, res) {
     const joiningVoucher = await loadJoiningVoucherAuthority(supabase, feeToken);
     const formVoucherMode = joiningVoucher?.paymentMode || (formVoucherElection && feeToken.cost_breakdown.formVoucher.paymentMode);
     const isMemberToken = !!feeToken.member_id;
+    if (req.method === 'POST' && await isSampleOwner(supabase, { memberId: feeToken.member_id, organizationId: feeToken.organization_id })) {
+      return res.status(409).json({ error: 'This is sample content, so no payment can be taken.' });
+    }
     const { resolveFeeTokenInvoiceReference } = await import('../../../_lib/feeTokenInvoiceReference.js');
     if (isMemberToken && feeToken.history_record_id) {
       const { data: historicalPayment, error: historicalPaymentError } = await supabase

@@ -66,6 +66,7 @@ export default async function handler(req, res) {
     }
 
     const campaign = teamMember.fundraising_campaign;
+    if (campaign?.is_sample) return res.status(409).json({ error: 'This is a sample campaign, so no payment can be taken.' });
 
     if (!campaign || campaign.status !== 'active') {
       return res.status(400).json({ error: 'This campaign is not currently accepting donations' });

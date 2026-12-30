@@ -1,3 +1,4 @@
+import { sampleAddresses } from './sampleGuard.js';
 import { supabase } from './database.js';
 import { getSessionMember, getSessionTenantUser } from './session.js';
 import crypto from 'crypto';
@@ -301,6 +302,7 @@ export async function getZohoCampaignsLists(tenantId) {
 
 export async function addSubscriberToList(tenantId, listKey, subscriber) {
   try {
+    if ((await sampleAddresses(supabase, tenantId, [subscriber.email])).size) return { success: true, skipped: true, sample: true };
     const contactInfo = JSON.stringify({
       'Contact Email': subscriber.email,
       'First Name': subscriber.first_name || '',

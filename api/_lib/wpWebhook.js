@@ -1,9 +1,11 @@
 import { supabase } from './database.js';
+import { isSampleRecord } from './sampleGuard.js';
 
 export async function dispatchWpWebhook(tenantId, event, articleId) {
   if (!tenantId) return;
 
   try {
+    if (await isSampleRecord(supabase, 'blog_post', articleId)) return;
     const { data: settings } = await supabase
       .from('system_settings')
       .select('setting_key, setting_value')

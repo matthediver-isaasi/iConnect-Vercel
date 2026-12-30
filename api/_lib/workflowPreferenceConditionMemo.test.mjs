@@ -26,6 +26,7 @@ function fixture(workflows, initialValues, onUpdate = () => {}) {
       update(value) { update = value; return chain; },
       insert(value) { insert = value; return chain; },
       async maybeSingle() {
+        if (table === 'organization') return { data: { is_sample: false }, error: null };
         if (table === 'preference_field') return { data: { field_type: 'text' }, error: null };
         if (table === 'organization_preference_value') {
           return { data: { id: filters.field_id, value: values[filters.field_id] }, error: null };

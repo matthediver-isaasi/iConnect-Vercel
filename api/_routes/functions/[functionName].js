@@ -73,6 +73,7 @@ import {
   hashAllocationInviteToken,
   resolveAllocationInvitation,
 } from '../../_lib/allocationInvitation.js';
+import { SampleRecordError } from '../../_lib/sampleGuard.js';
 
 // Helper: Get Stripe client for a tenant
 async function getStripeClient(tenantId, feature) {
@@ -764,10 +765,11 @@ const functionHandlers = {
       if (!eventId) throw new Error('event_id is required');
       let { data: event, error: eventError } = await supabase
         .from('event')
-        .select('id, tenant_id, pricing_config, start_date, waiting_list_enabled')
+        .select('id, tenant_id, pricing_config, start_date, waiting_list_enabled, is_sample')
         .eq('id', eventId)
         .eq('tenant_id', tenantId)
         .maybeSingle();
+      if (event?.is_sample) throw new SampleRecordError('charged');
       let donationBookingTable = 'booking';
       if (!eventError && !event && metadata?.payment_type === 'donation') {
         const complexResult = await supabase.from('complex_event')
@@ -2146,6 +2148,7 @@ const functionHandlers = {
       console.error('[createOneOffEventBooking] Event query error:', eventError);
       return { success: false, error: 'Event not found' };
     }
+    if (event.is_sample && Number(totalCost) > 0) return { success: false, error: 'This is a sample event, so no payment can be taken.' };
 
     // Completed payments stay idempotent even if a ticket is rescheduled later.
     if (event.waiting_list_enabled) return { success: false, error: 'This event accepts waiting list entries only. No payment is required.' };

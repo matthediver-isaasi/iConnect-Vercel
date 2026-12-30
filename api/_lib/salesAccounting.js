@@ -8,6 +8,7 @@ import {
   getAccountingProvider, getAccountingProviderByName, getActiveAccountingProvider, PROVIDER_NONE,
 } from './accountingProvider.js';
 import { SalesHttpError } from './salesAccess.js';
+import { isSampleRecord } from './sampleGuard.js';
 import { prepareSalesAccountingEnvelope, productAccountingQueueEnabled } from './accountingProductProducer.js';
 import {
   resumeAccountingSource, resolveAccountingQueueBinding, submitPreparedAccountingRequest, submitUnpreparedAccountingRequest,
@@ -267,6 +268,9 @@ export async function releaseCustomerMappingClaim(db, tenantId, mappingClaim) {
 async function resolveCustomer(db, provider, tenantId, actor, customer, command) {
   if (!customer.organisationId || !customer.name) {
     throw new SalesHttpError(422, 'Accepted quote has no valid organisation snapshot');
+  }
+  if (await isSampleRecord(db, 'organization', customer.organisationId)) {
+    throw new SalesHttpError(409, 'This is sample content, so nothing is sent to accounting.');
   }
   const { data: mappingClaimData, error: mappingClaimError } = await db.rpc('claim_sales_accounting_customer_mapping', {
     p_tenant_id: tenantId, p_organisation_id: customer.organisationId,

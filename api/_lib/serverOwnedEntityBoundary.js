@@ -42,7 +42,14 @@ const SERVER_OWNED_ENTITY_NAMES = new Set([
 
 const GENERIC_SERVER_OWNED_FIELDS = new Map([
   ['form', new Set(['current_set_enabled', 'current_set_configuration'])],
-  ['event', new Set(['speaker_scope_ready','speaker_scope_attempted_at','speaker_awards_granted_at','speaker_recognition_processed_at','speaker_award_attempted_at','speaker_award_lifecycle_version'])],
+  // is_sample is set only by seeding: an edit never makes a sample record genuine.
+  ['member', new Set(['is_sample'])],
+  ['organization', new Set(['is_sample'])],
+  ['blogpost', new Set(['is_sample'])],
+  ['resource', new Set(['is_sample'])],
+  ['fundraisingcampaign', new Set(['is_sample'])],
+  ['ieditpage', new Set(['is_sample'])],
+  ['event', new Set(['is_sample','speaker_scope_ready','speaker_scope_attempted_at','speaker_awards_granted_at','speaker_recognition_processed_at','speaker_award_attempted_at','speaker_award_lifecycle_version'])],
   ['complexevent', new Set(['speaker_awards_granted_at','speaker_recognition_processed_at','speaker_award_attempted_at','speaker_award_lifecycle_version'])],
   ['eventagendaitem', new Set(['speaker_awards_error','speaker_awards_granted_at','speaker_recognition_processed_at','speaker_award_lifecycle_version'])],
   ['formsubmission', new Set(['legacy_application_scope','awards_binding_id','awards_applicant_member_id','awards_amendment_application_id'])],

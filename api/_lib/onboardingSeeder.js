@@ -20,6 +20,7 @@
 import { supabase } from './database.js';
 import { getPersonaPack } from './personaSeedPacks.js';
 import { snapshotSamples } from './sampleContent.js';
+import { registerSamples } from './sampleRegister.js';
 export { removeSampleContent } from './sampleContent.js';
 
 const VALID_INTEGRATION_TYPES = new Set([
@@ -112,6 +113,19 @@ async function alreadySeededSample(tenantId) {
     .eq('tenant_id', tenantId)
     .eq('is_sample', true);
   return (count || 0) > 0;
+}
+
+// The flags already mark these rows, so a register failure must not stop setup.
+async function listInRegister(tenantId, summary, snapshot) {
+  const records = [
+    ['organization', [summary.organization]], ['member', summary.members], ['event', summary.events],
+    ['resource', summary.resources], ['blog_post', summary.blog_posts],
+  ].flatMap(([table, rows]) => rows.filter(Boolean).map((row) => ({ table, id: row.id, snapshot: snapshot?.[row.id] })));
+  try {
+    await registerSamples(supabase, tenantId, { records });
+  } catch (error) {
+    logFailure('register', error);
+  }
 }
 
 async function seedSampleContent(tenantId, persona, defaultRoleId) {
@@ -218,7 +232,9 @@ async function seedSampleContent(tenantId, persona, defaultRoleId) {
     if (post) summary.blog_posts.push(post);
   }
 
-  return { skipped: false, summary, snapshot: await snapshotSamples(supabase, tenantId) };
+  const snapshot = await snapshotSamples(supabase, tenantId);
+  await listInRegister(tenantId, summary, snapshot);
+  return { skipped: false, summary, snapshot };
 }
 
 async function findDefaultRoleId(tenantId) {

@@ -13,6 +13,7 @@ import { createEventEmailZoomResolver, personaliseEmailZoomTargets } from './eve
 import { addBookingIdToFormLinks, loadBookingFormLinkContext } from './eventEmailFormLinks.js';
 import { selectWithTicketDays, loadSessionJunctions } from './complexTicketScope.js';
 import { buildSessionTrackLinks, coveredSessions } from '../../shared/complexTicketSessionScope.js';
+import { isSampleSubject } from './sampleGuard.js';
 
 export function parseCcField(cc) {
   if (!cc || typeof cc !== 'string') return [];
@@ -45,6 +46,7 @@ export async function sendConfirmationEmailsFromTemplate(eventId, booking, atten
   const results = [];
 
   try {
+    if (await isSampleSubject(supabase, { eventId })) return results;
     const { data: confirmationEmails, error: emailsError } = deliveryOptions.emailConfigs
       ? { data: deliveryOptions.emailConfigs, error: null } : await supabase
       .from('event_email')

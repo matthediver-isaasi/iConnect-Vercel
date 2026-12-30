@@ -57,7 +57,9 @@ for (const provider of ['xero', 'quickbooks']) {
             netMinor: 1000, taxMinor: 200, grossMinor: 1200, discountBps: 0,
             taxRateBps: 2000, taxCode: 'TAX', itemId: 'item', accountCode: '200' }] } },
     } };
-    const db = { from() { throw new Error('Live settings read forbidden'); },
+    // The only live read allowed is the sample-content check on the customer.
+    const notSample = { select: () => notSample, eq: () => notSample, maybeSingle: async () => ({ data: { is_sample: false } }) };
+    const db = { from(table) { if (table === 'organization') return notSample; throw new Error('Live settings read forbidden'); },
       async rpc(name) {
         assert.equal(name, 'claim_sales_accounting_customer_mapping');
         return { data: { state: 'mapped', customerId: 'customer' } };

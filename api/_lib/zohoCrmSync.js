@@ -11,6 +11,7 @@ import {
   getZohoCrmModuleFieldTypes,
   getZohoCrmModuleFields
 } from './zohoCrmClient.js';
+import { isSampleRecord } from './sampleGuard.js';
 import { normalizeTargetEntity } from '../../shared/stageMemberMappingContract.js';
 
 /**
@@ -1241,6 +1242,8 @@ export async function syncEntityToZohoCrm(tenantId, entityType, entityId, option
       .maybeSingle();
     if (mappingErr) throw mappingErr;
     if (!mapping || !mapping.is_enabled) return null;
+    // Sample records never reach the CRM.
+    if (await isSampleRecord(supabase, ENTITY_TABLE[entityType], entityId)) return null;
 
     // Self-heal `is_multi_pick` / `is_rich_text` flags on legacy mapping
     // rows that pre-date the per-row stamping introduced in #424. Without

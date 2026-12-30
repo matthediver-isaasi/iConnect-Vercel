@@ -15,6 +15,7 @@ import {
   campaignPreferenceFallback,
   resolveCampaignPreferenceTokens,
 } from './campaignEmailComposition.js';
+import { SAMPLE_SUPPRESSED, sampleAddresses, withoutSampleRecipients } from './sampleGuard.js';
 
 const MAILGUN_API_KEY = process.env.MAILGUN_API_KEY;
 const APP_DOMAIN = process.env.APP_DOMAIN || 'iconn.app';
@@ -274,6 +275,11 @@ export async function deliverMailgunMessage(client, domain, messageData) {
   return client.messages.create(domain, messageData);
 }
 
+// As with trial limits, an injected provider client (tests) does no lookup unless
+// given one; the reserved sample domain is refused either way.
+const sampleDatabase = (dependencies) => (dependencies.sampleDb !== undefined ? dependencies.sampleDb
+  : dependencies.client ? null : supabase);
+
 // An injected provider client never reaches the platform's Mailgun account.
 const trialClaim = (dependencies) => dependencies.claimTrialEmails
   || (dependencies.client ? async () => ({ ok: true, release: async () => {} }) : claimTrialEmails);
@@ -303,6 +309,9 @@ export async function sendPreparedCampaignBatch(campaignId, messages, deadline, 
   try {
     const client = dependencies.client || getMailgunClient(5000);
     if (!client) return { success: false, notSubmitted: true };
+    // A batch with a sample recipient is handed to individual sends, which drop it.
+    if ((await sampleAddresses(sampleDatabase(dependencies), dependencies.tenantId,
+      [envelope.messageData.to].flat())).size) return { success: false, notSubmitted: true, incompatible: true };
     trial = await trialClaim(dependencies)(dependencies.tenantId, envelope.messageData);
     if (!trial.ok) return { success: false, error: trial.error };
     await beforeMailgunSubmission(dependencies, envelope.messageData);
@@ -377,6 +386,10 @@ export async function sendEmail({ to, subject, html, text, from, replyTo, cc, bc
       error: 'Failed to initialize Mailgun client',
     };
   }
+
+  const recipients = await withoutSampleRecipients(sampleDatabase(dependencies), tenantId, { to, cc, bcc });
+  if (recipients.suppressed) return { ...SAMPLE_SUPPRESSED };
+  ({ to, cc, bcc } = recipients);
 
   // Log tenantId for debugging email domain resolution
   console.log(`[Email Service] tenantId provided: ${tenantId || 'none'}${systemEmail ? ' (systemEmail=true, forcing platform domain)' : ''}`);

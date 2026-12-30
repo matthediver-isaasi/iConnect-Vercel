@@ -33,6 +33,7 @@ import { runMembershipRenewals } from '../_lib/membershipRenewalRunner.js';
 import { renewalRows } from '../_lib/membershipRenewalBudget.js';
 import { selectScheduledActivations, runScheduledActivation } from '../_lib/directDebitOwnerPipeline.js';
 import { annualOwnerRenewalRows, runAnnualOwnerRow } from '../_lib/annualOwnerRenewalPipeline.js';
+import { isSampleOwner } from '../_lib/sampleGuard.js';
 
 export function buildCronRollingFields(simResult, eligibility, addonTotals = { subtotal: 0, vat: 0, total: 0 }) {
   if (simResult.config?.start_mode !== 'immediate') return {};
@@ -183,6 +184,11 @@ async function processAnnualOwnerRows(tenantId, scope, results) {
     { control: results.__renewalControl, results, missingSchema: true });
   for await (const setting of rows) {
     try {
+      // Sample members and organisations are never renewed or invoiced.
+      if (await isSampleOwner(supabase, scope === 'member' ? { memberId: setting[column] } : { organizationId: setting[column] })) {
+        results.skipped++;
+        continue;
+      }
       await runAnnualOwnerRow({ db: supabase, tenantId, scope, setting, now,
         simulator: { simulateMembershipForOrg, simulateMembershipForMember },
         effects: annualOwnerEffects(results),

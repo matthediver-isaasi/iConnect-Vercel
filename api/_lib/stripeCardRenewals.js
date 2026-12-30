@@ -49,6 +49,7 @@ import {
   reserveRollingMonthlyRenewal, completeRollingMonthlySetup, assertMonthlyCollectionsWithinTerm, assertTrustedMonthlyTerm,
   sendRollingMonthlyNotice,
 } from './rollingMonthlyRenewal.js';
+import { assertNotSampleOwner } from './sampleGuard.js';
 
 // ---------------------------------------------------------------------------
 // Card renewal lifecycle emails (card-flavoured twins of the DD renewal set;
@@ -328,6 +329,7 @@ export async function findReusableCardPaymentMethod({ stripe, previousAgreement 
  * admins; plain skips (year not rolled over etc.) return renewed:false only.
  */
 export async function executeCardAutoRenewal({ tenantId, memberId, previousAgreement, renewalRow, deps = {} }) {
+  await assertNotSampleOwner(deps.db || supabase, { memberId, organizationId: previousAgreement?.organization_id });
   const d = defaultDeps(deps);
   const db = d.db;
 

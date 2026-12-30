@@ -123,7 +123,7 @@ const source = readFileSync(new URL('./membershipFeeTokenEmail.js', import.meta.
   .replace(/^import .*;\r?$/gm, '').replace(/export async function /g, 'async function ')
   .replace("await import('./rollingFeeCommitment.js')", 'await deps()');
 const load = new Function('crypto', 'defaultSupabase', 'sendTenantEmail', 'buildInboxDelivery', 'resolveTierRecipients', 'deps',
-  'invoiceReferenceColumns', 'resolveFeeTokenInvoiceReference',
+  'invoiceReferenceColumns', 'resolveFeeTokenInvoiceReference', 'isSampleOwner',
   `${source}\nreturn {prepareMembershipFeeToken,sendMembershipFeeTokenEmail};`);
 test('preparation emits no email; ordinary Email Fees still sends its original template', async () => {
   let sends = 0;
@@ -133,7 +133,7 @@ test('preparation emits no email; ordinary Email Fees still sends its original t
       eq() { return q; }, maybeSingle() { return Promise.resolve({ data: { name: 'Fixture', slug: 'fixture' } }); } }; return q; } };
   const helpers = load(crypto, client, async ({ html }) => { sends++; assert.match(html, /membership-fees\/fixture/); return { success: true }; },
     async () => ({}), async () => ({ recipients: [] }), async () => ({ snapshotRollingFeeQuote: async (_, o) => o.costBreakdown }),
-    invoiceReferenceColumns, resolveFeeTokenInvoiceReference);
+    invoiceReferenceColumns, resolveFeeTokenInvoiceReference, async () => false);
   const options = { client, tenantId: 'tenant', memberId: 'member', organizationName: 'Member',
     membershipYear: '2026', finalCost: 120, currency: 'GBP', recipientEmails: ['fixture@example.test'], costBreakdown: {} };
   assert.equal((await helpers.prepareMembershipFeeToken(options)).success, true);

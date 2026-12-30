@@ -234,7 +234,9 @@ export default async function handler(req, res) {
   const sampleContentPresent = sampleMembers > 0
     || (await tableCount(tenantId, 'event', q => q.eq('is_sample', true))) > 0
     || (await tableCount(tenantId, 'resource', q => q.eq('is_sample', true))) > 0
-    || (await tableCount(tenantId, 'blog_post', q => q.eq('is_sample', true))) > 0;
+    || (await tableCount(tenantId, 'blog_post', q => q.eq('is_sample', true))) > 0
+    || (await tableCount(tenantId, 'organization', q => q.eq('is_sample', true))) > 0
+    || (await tableCount(tenantId, 'sample_register', q => q.eq('kind', 'asset'))) > 0;
 
   const steps = items.map((item) => ({
     ...item,

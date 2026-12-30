@@ -511,7 +511,7 @@ export function buildMemberContentLink(contentType, item) {
  * <= now check so scheduled posts index ahead of time without re-surfacing.
  */
 export function isIndexable(contentType, item) {
-  if (!item) return false;
+  if (!item || item.is_sample === true) return false;
   switch (contentType) {
     case 'iedit_page':
       return isIndexableIEditPage(item);

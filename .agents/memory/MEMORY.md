@@ -42,7 +42,7 @@
 - [Billing, import, and evidence topics](billing-import-evidence-index.md) — index of durable rules for CSV imports, accounting/Xero invoices, BNMS reconciliation, and private report recovery.
 - [Job posting payment legacy pitfalls](job-posting-payment-legacy.md) — non-member postings have NULL tenant_id; legacy admin-notify filter mass-emails the whole tenant, use is_admin roles + hard cap.
 - [Form and submission topics](form-submission-index.md) — focused index of form, submission, mapping, validation, and payment-entry rules.
-- [Survey response deletion](survey-response-deletion.md) / [anonymous alerts](anonymous-form-alert-policy.md) — deletion keeps invitations closed; redacted alerts only.
+- [Survey response deletion](survey-response-deletion.md) / [anonymous alerts](anonymous-form-alert-policy.md) — deletion keeps invitations closed; redacted alerts only. Also [Survey score CSV contract](survey-score-csv-contract.md) — preserve historical raw scores; reject coercion-only answers without applying current survey ranges.
 - [Country name resolution & LMIC surfaces](country-name-resolution.md) — stored countries include WB-style names; always resolve via resolveCountryToIso2 (+aliases); LMIC needs element-level pruning on measure AND group-by paths.
 - [Booking billing country defaults](booking-billing-country-policy.md) — standard and funnel booking drafts default missing countries to UK; saved values and shared blank defaults remain unchanged.
 - [Membership payment topics](membership-payment-topics.md) — payment reconciliation, settlement, card plans, direct debit, arrears, and activation.
@@ -127,12 +127,11 @@
 - [Deferred card Checkout timing](deferred-card-checkout.md) — trial minimum lead time needs an anchor alternative; provider trial semantics never imply free membership access.
 - [Synthetic renewal fixture authority](synthetic-renewal-fixture-authority.md) — BNMS counterfactual terms are fixture-only approval; reserved emails do not suppress transactional provider calls.
 - [Website first-content paths](website-critical-path.md) — metadata remount reuse differs from page authority; compare matched builds and separate dispatch from real-content timing.
-- [Survey score CSV contract](survey-score-csv-contract.md) — preserve historical raw scores; reject coercion-only answers without applying current survey ranges.
 - [About-me Job Title](about-me-job-title.md) — never show a placeholder in the Job Title input. [Homepage canonical authority](homepage-canonical-authority.md): explicit clearing beats legacy fallback; no cached permanent aliases.
 - [Crawler semantic content](crawler-semantic-content.md) — unstyled crawler responses must retain complete public content and semantic headings, not flattened excerpts.
 - [Public bookmark loops](public-bookmark-query-loop.md) / [branding](public-branding-freshness.md) — guest 401s can blank carousels; fresh authority across serverless readers.
 - [Membership amendment policy](membership-amendment-policy.md) — approved mid-term changes cover collection, credit and refund, preserving purchase evidence and expiry by default.
-- [Badge instructions lifecycle](badge-instructions-lifecycle.md) — removal retains private guidance; failed deletion requires recoverable, fenced storage disposal.
+- [Badge instructions lifecycle](badge-instructions-lifecycle.md) — removal retains private guidance; failed deletion requires recoverable, fenced storage disposal. Also [Badge renderer rasterising](badge-renderer-rasterising.md) — mm SVGs get density twice in libvips; PNG text uses bundled outlines, never system fonts.
 - [Individual training funds](individual-training-fund-terminology.md) — member-owned vouchers, not legacy organisation funds; valid for all membership renewal types.
 - [Member payment wording](member-payment-wording.md) — simplify copy without inventing dates, membership types, mandate reuse or renewal promises. [About-me Job Title](about-me-job-title.md): no placeholder.
 - [Team directory dates](team-directory-date-policy.md) / [activity chronology](member-activity-chronology.md) — join = record creation; historical invoices order by occurrence, not import.
@@ -174,7 +173,6 @@
 - [Members can register others](event-register-others-policy.md) — per-event self-only booking for members; default allowed; reject via compensation path after card payment.
 - [role table optional columns](role-optional-columns.md) — live role has no requires_organization; never select it by name, missing means not required.
 - [Check-in iOS](checkin-ios-release-authority.md) / [Expo](mobile-expo-subproject.md) / [event selection](checkin-event-selection-policy.md) — unlisted-only; mobile-only pnpm project; today-first search.
-- [Badge renderer rasterising](badge-renderer-rasterising.md) — mm SVGs get density twice in libvips; PNG text uses bundled outlines, never system fonts.
 - [Complex ticket session scope](complex-ticket-session-scope.md) — one shared tracks-AND-days rule; admission uses current coverage, public matches by track ID.
 - [Print Hub service](print-hub-service.md) / [protocol](print-station-protocol.md) — renderer drift and isolated socket tests; realtime is wake-up only.
 - [News slug duplicates](news-slug-duplicates.md) / [private events](private-event-listing.md) — filter visibility before slug pick; unlisted events stay in Canvas widgets.
@@ -197,3 +195,4 @@
 - [Email tracking certificates](email-tracking-certificates.md) — https tracking needs an explicit certificate request; some domain keys get 401 on it.
 - [Public status page scope](public-status-page-policy.md) — customer services only; a red membership reconciliation heartbeat may be record-only stages.
 - [Payment review cases and admin selection](payment-review-and-admin-roles.md) — only named, saved cases skip run failure; never pick administrators by membership role.
+- [Sample content safety](sample-content-safety.md) — nothing outbound for samples; "Keep this" stays sample; new referencing tables need removal rules.

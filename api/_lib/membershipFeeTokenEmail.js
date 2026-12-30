@@ -5,6 +5,7 @@ import { isPreferencePlaceholder } from './transactionalPreferences.js';
 import { buildInboxDelivery } from './transactionalInbox.js';
 import { resolveTierRecipients } from './membershipRecipientResolver.js';
 import { invoiceReferenceColumns, resolveFeeTokenInvoiceReference } from './feeTokenInvoiceReference.js';
+import { isSampleOwner } from './sampleGuard.js';
 
 /**
  * Substitute the fee-link email placeholders documented under the
@@ -214,6 +215,9 @@ export async function prepareMembershipFeeToken({
     return { success: false, error: 'organizationId or memberId is required' };
   }
   try {
+    if (await isSampleOwner(client, { memberId, organizationId })) {
+      return { success: false, code: 'SAMPLE_RECORD', error: 'This is sample content, so no payment request is created.' };
+    }
     invoiceReference = await resolveFeeTokenInvoiceReference(client, {
       tenant_id: tenantId, member_id: memberId, organization_id: organizationId,
       membership_year: membershipYear, history_record_id: historyRecordId,

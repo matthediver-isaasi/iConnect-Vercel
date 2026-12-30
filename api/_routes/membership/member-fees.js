@@ -14,6 +14,7 @@ import {
 } from '../../_lib/zeroDueMembership.js';
 import { resolveEntityAnnualRenewalEligibility, annualRecordSchedule } from '../../_lib/annualRenewalPolicy.js';
 import formMembershipPaymentHandler from '../forms/membership-payment.js';
+import { isSampleOwner } from '../../_lib/sampleGuard.js';
 
 // All portal upfront payments use the same durable quote/reservation and
 // callback recorder as form payments. Scope on confirm comes from that quote,
@@ -56,6 +57,10 @@ export default async function handler(req, res) {
     const tenantId = member.tenant_id;
     const organizationId = member.organization_id;
     const isMemberScoped = !organizationId;
+    if (req.method === 'POST' && (await isSampleOwner(supabase, { memberId: member.id })
+      || await isSampleOwner(supabase, { organizationId }))) {
+      return res.status(409).json({ error: 'This is sample content, so no payment can be requested.' });
+    }
     if (req.method === 'POST' && ['create_payment', 'confirm_payment'].includes(req.body?.action)) {
       return handlePortalUpfrontPayment(req, res, member);
     }

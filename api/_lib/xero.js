@@ -1,6 +1,7 @@
 import { supabase } from './database.js';
 import { applyInvoiceLineNote } from './invoiceLineNote.js';
 import { xeroRateLimitedFetch, xeroRateLimitedFetch as fetch } from './xeroRateLimit.js';
+import { SampleRecordError, assertNotSampleContact, isSeededSampleAddress } from './sampleGuard.js';
 import { membershipProjectTracking } from '../../shared/membershipProjectCode.js';
 import { getXeroCredentials } from './xeroCredentials.js';
 import { resolveMembershipInvoiceReference } from './membershipInvoiceReference.js';
@@ -261,6 +262,8 @@ export function xeroContactInvoiceAddress(info) {
 }
 
 export async function findOrCreateXeroContact(accessToken, xeroTenantId, contactInfo, transportOptions = null) {
+  const contactEmail = contactInfo?.email || contactInfo?.invoicingEmail;
+  if (isSeededSampleAddress(contactEmail)) throw new SampleRecordError('sent to accounting');
   const info = typeof contactInfo === 'string'
     ? { name: contactInfo, email: null, isOrganization: true, address: null }
     : contactInfo;
@@ -375,6 +378,7 @@ export async function findXeroSalesCustomers(appTenantId, { name }, dependencies
 }
 
 export async function createXeroSalesCustomer(appTenantId, customer, dependencies = {}) {
+  await assertNotSampleContact(dependencies.supabase || supabase, appTenantId, { name: customer?.name, email: customer?.email });
   const { accessToken, tenantId } = await (dependencies.getValidXeroAccessToken || getValidXeroAccessToken)(appTenantId);
   return findOrCreateXeroContact(accessToken, tenantId, customer, dependencies);
 }
@@ -717,6 +721,8 @@ export async function createXeroMembershipInvoice({
     throw new Error('Unpaid authorised invoice requires an idempotency key and no payment instructions');
   }
 
+  await assertNotSampleContact(dependencies.getValidXeroAccessToken && !dependencies.supabase ? null : database,
+    appTenantId, { name: organizationName, email: invoicingEmail, organizationId });
   const tokenResolver = dependencies.getValidXeroAccessToken || getValidXeroAccessToken;
   let contactResolver = dependencies.findOrCreateXeroContact || findOrCreateXeroContact;
   const transport = formAccountingTransport({

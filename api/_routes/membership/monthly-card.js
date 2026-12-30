@@ -24,6 +24,7 @@ import { STATUS } from '../../_lib/gocardlessState.js';
 import { deferredCardCheckoutOptions } from '../../_lib/stripeDeferredCardTerms.js';
 import { authorizeMemberAccess } from './payment-plan.js';
 import { hasFormPersonalPaymentOwner } from '../../_lib/formPersonalPaymentAuthority.js';
+import { isSampleOwner } from '../../_lib/sampleGuard.js';
 
 const OPEN_AGREEMENT_STATUSES = [
   STATUS.PAYMENT_SETUP_REQUIRED,
@@ -176,6 +177,7 @@ async function handlePost(req, res, resolvedTenantId) {
   const member = await loadMember(memberId, resolvedTenantId, res, req);
   if (!member) return;
   const tenantId = member.tenant_id;
+  if (await isSampleOwner(supabase, { memberId: member.id })) return res.status(409).json({ error: 'This is sample content, so no payment can be set up.' });
   if (action === 'confirm') {
     const { data: agreement, error } = await supabase.from('membership_billing_agreements')
       .select('*').eq('tenant_id', tenantId).eq('member_id', member.id).eq('provider', 'stripe')

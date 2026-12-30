@@ -23,7 +23,7 @@ export default async function handler(req, res) {
 
   const { data: events, error: eventsErr } = await supabase
     .from('event')
-    .select('id, title, start_date, end_date, location, is_online, online_meeting_url, member_group_id, tenant_id')
+    .select('id, title, start_date, end_date, location, is_online, online_meeting_url, member_group_id, tenant_id, is_sample')
     .not('member_group_id', 'is', null)
     .gte('start_date', now.toISOString())
     .lte('start_date', horizon.toISOString());
@@ -41,6 +41,7 @@ export default async function handler(req, res) {
   let processed = 0;
 
   for (const ev of events) {
+    if (ev.is_sample) continue;
     if (!(await packageGate.allows(ev.tenant_id, 'member-groups'))) continue;
     processed++;
     const { data: rsvps } = await supabase
