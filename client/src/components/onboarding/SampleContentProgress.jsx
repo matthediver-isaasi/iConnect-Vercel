@@ -69,6 +69,11 @@ export default function SampleContentProgress({ initialJob, onContinue }) {
           {job?.total ? `${job.done} of ${job.total} done` : "Getting ready"}
         </p>
       )}
+      {!failure && (
+        <p className="text-sm text-muted-foreground" data-testid="text-sample-estimate">
+          This usually takes 1 to 2 minutes. Please keep this page open.
+        </p>
+      )}
     </div>
   );
 }
