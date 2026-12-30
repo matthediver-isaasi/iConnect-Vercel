@@ -452,6 +452,7 @@ const AdminDomains = lazy(() => import("./admin/AdminDomains"));
 const AdminTeam = lazy(() => import("./admin/AdminTeam"));
 const AdminEmailLogs = lazy(() => import("./admin/AdminEmailLogs"));
 const AdminScheduledTasks = lazy(() => import("./admin/AdminScheduledTasks"));
+const AdminPaymentAttention = lazy(() => import("./admin/AdminPaymentAttention"));
 const AdminIntegrations = lazy(() => import("./admin/AdminIntegrations"));
 const AdminHelp = lazy(() => import("./admin/AdminHelp"));
 const AdminHelpArticle = lazy(() => import("./admin/AdminHelpArticle"));
@@ -1720,6 +1721,7 @@ function adminRoutes() {
                 <Route path="/admin/team" element={<AdminTeam />} />
                 <Route path="/admin/email-logs" element={<AdminEmailLogs />} />
                 <Route path="/admin/scheduled-tasks" element={<AdminScheduledTasks />} />
+                <Route path="/admin/payment-attention" element={<AdminPaymentAttention />} />
                 <Route path="/admin/integrations" element={<AdminIntegrations />} />
                 <Route path="/admin/zoho-crm-sync" element={<AdminZohoCrmSync />} />
                 <Route path="/admin/plan-usage" element={<PlanUsage />} />

@@ -8,6 +8,7 @@ import {
   resolveDynamicCollectionPrice as resolvePrice, processDynamicCollection,
   selectDynamicCollections, runDynamicCollection, withoutDynamicCollectionHolds,
 } from './directDebitDynamicPipeline.js';
+import { isDynamicOwnerReview } from './reconciliationReview.js';
 
 export { DYNAMIC_RESERVATIONS, isDynamicAgreement, dynamicCollectionDate };
 export const resolveDynamicCollectionPrice = (agreement, intendedDate, { db = supabase } = {}) =>
@@ -242,7 +243,7 @@ export async function reconcileDynamicCollectionPlan({ db = supabase, plan,
 }
 
 export async function reconcileDynamicCollections({ db = supabase, clientForTenant = gocardlessForTenant, now = () => new Date(), limit = 100, budgetMs = 45000, clock = Date.now } = {}) {
-  const result = { processed: 0, blocked: 0, skipped: 0, errors: 0, details: [] };
+  const result = { processed: 0, blocked: 0, skipped: 0, review: 0, newReview: 0, errors: 0, details: [] };
   if (budgetMs <= 0) return result;
   const started = clock();
   const plans = checked(await selectDynamicCollections(db, now(), limit), 'Load due dynamic plans');
@@ -256,6 +257,13 @@ export async function reconcileDynamicCollections({ db = supabase, clientForTena
     if (elapsed >= budgetMs || (attempted > 0 && budgetMs - elapsed < 30000)) break;
     attempted++;
     const { outcome, failed, errors } = await reconcileDynamicCollectionPlan({ db, plan, clientForTenant, now });
+    // Only a refusal that was also saved on the plan counts as awaiting review.
+    if (errors.length === 1 && errors[0].stage === 'dynamic-collection' && isDynamicOwnerReview(errors[0].error)) {
+      result.review++;
+      if (!isDynamicOwnerReview(plan.dynamic_collection_error)) result.newReview++;
+      result.details.push({ tenant_id: plan.tenant_id, plan: plan.id, review: true, reason: errors[0].error });
+      continue;
+    }
     if (failed) result.blocked++;
     else if (outcome?.submitted) result.processed++;
     else result.skipped++;

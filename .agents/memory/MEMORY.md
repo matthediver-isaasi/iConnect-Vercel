@@ -116,8 +116,7 @@
 - [Vite lazy import ordering](vite-lazy-import-order.md) — development transforms can expose a lazy declaration TDZ that production builds miss.
 - [Unknown-page fallback authority](unknown-page-fallback.md) — missing routes require independent evidence; renderer gaps, access states and stale tenant settings must not decide redirects.
 - [Storage object absence](storage-object-absence.md) — SDK info errors may drop NoSuchKey; distinguish object absence from provider failure and public cache behavior.
-- [Select native hydration](select-native-hydration.md) — late Radix options can emit empty changes that erase saved selections; sentinel-based clearing must ignore these.
-- [Async query builders](async-query-builder-return.md) / [unchecked inserts](unchecked-supabase-inserts.md) — wrap builders across awaits; always check {error}.
+- [Async query builders](async-query-builder-return.md) / [unchecked inserts](unchecked-supabase-inserts.md) — wrap builders across awaits; always check {error}. [Select hydration](select-native-hydration.md): late Radix options emit empty changes; ignore.
 - [Private uploads and checkpoints](private-upload-checkpoints.md) — automatic checkpoints can track uploads before ignore rules; verify the index and inherited shared history separately.
 - [Widget cache authority](widget-cache-authority.md) — stale/overdue is not active work; unchanged results require request-correlated publication evidence, not old success/pending flags.
 - [Canvas widget discovery sharing](canvas-widget-discovery-sharing.md) — deduplicate auth-scoped metadata discovery without sharing per-card result or refresh state.
@@ -135,7 +134,7 @@
 - [Membership amendment policy](membership-amendment-policy.md) — approved mid-term changes cover collection, credit and refund, preserving purchase evidence and expiry by default.
 - [Badge instructions lifecycle](badge-instructions-lifecycle.md) — removal retains private guidance; failed deletion requires recoverable, fenced storage disposal.
 - [Individual training funds](individual-training-fund-terminology.md) — member-owned vouchers, not legacy organisation funds; valid for all membership renewal types.
-- [Member payment wording](member-payment-wording.md) — simplify copy without inventing dates, membership types, mandate reuse or renewal promises.
+- [Member payment wording](member-payment-wording.md) — simplify copy without inventing dates, membership types, mandate reuse or renewal promises. [About-me Job Title](about-me-job-title.md): no placeholder.
 - [Team directory dates](team-directory-date-policy.md) / [activity chronology](member-activity-chronology.md) — join = record creation; historical invoices order by occurrence, not import.
 - [Guest registration associations](guest-registration-association-policy.md) — explicit direct group selection never implies an organisation or changes historical registration details.
 - [Stripe payout reporting policy](stripe-payout-report-policy.md) — BNMS reconciliation is read-only; historical matching claims require evidence, and multiple invoice links never imply allocations.
@@ -197,3 +196,4 @@
 - [/admin prefix routing](admin-prefix-routing.md) — only whole /admin segments and named retired addresses reach the admin route table.
 - [Email tracking certificates](email-tracking-certificates.md) — https tracking needs an explicit certificate request; some domain keys get 401 on it.
 - [Public status page scope](public-status-page-policy.md) — customer services only; a red membership reconciliation heartbeat may be record-only stages.
+- [Payment review cases and admin selection](payment-review-and-admin-roles.md) — only named, saved cases skip run failure; never pick administrators by membership role.

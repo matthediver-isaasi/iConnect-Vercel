@@ -29,6 +29,33 @@ Heartbeat delivery is best effort. URL timeouts and non-2xx responses are
 logged and swallowed, so Better Stack cannot change the cron job's response,
 retry policy, schedule, or business result.
 
+## Payment records awaiting review
+
+The GoCardless and Stripe card-plan reconciliations do not report a failed run
+for these known cases, which only a person can resolve. Each is counted as
+`review` in `scheduled_task_log.details`, shown to workspace administrators at
+`/admin/payment-attention`, and summarised to them by email each day
+(`/api/cron/payment-attention-digest`, `30 7 * * *`; counts only).
+
+| Case | Where it is recorded | Clears when |
+|---|---|---|
+| Dynamic collection refused because the owner is paused, cancelled or missing | plan `dynamic_collection_error` | the owner is resumed |
+| Paid restart whose dates overlap another arrangement | plan `needs_attention` | the restart reservation is settled |
+| Expired card Checkout that did not come from a form | agreement `needs_attention` (not retried) | released by support |
+| Instalment invoice blocked by a Xero contact name collision | invoice `accounting_sync_error` (still retried) | the contact is fixed in Xero |
+
+Everything else still sends `/fail`, including a crash, a failed flag write, and
+more than five records newly flagged in one run. A GoCardless run whose only
+errors are HTTP 500/502/503/504 responses sends **no** heartbeat: the next clean
+run keeps the monitor up, and a continuing outage misses the grace period. Keep
+the GoCardless monitor's grace at 15 minutes.
+
+The list includes older `needs_attention` flags, but only while the record is
+still unresolved: setup flags only while the setup is pending, and blocked
+collections only while the plan is live and not stopped.
+Recipients are the administration team only (team memberships and active team
+users). A list of more than 20 recipients sends nothing and counts an error.
+
 ## Ten-monitor setup matrix
 
 The expected cadences and grace periods below are monitor setup recommendations,

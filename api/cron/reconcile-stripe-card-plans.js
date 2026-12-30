@@ -33,6 +33,9 @@ import { getTrustedBaseUrlForTenant } from '../_lib/publicBaseUrl.js';
 import { releaseExpiredFormMonthlyCardCheckout } from '../_lib/formMonthlyCardCheckout.js';
 import { createHeartbeatReporter, HEARTBEAT_ENV_VARS } from '../_lib/heartbeat.js';
 import { executePostGraceCollection, accrueFailedMonthlyPeriod } from '../_lib/monthlyArrearsCollection.js';
+import {
+  recordReview, enforceReviewLimit, isXeroIdentityReview, EXPIRED_CHECKOUT_REVIEW_REASON,
+} from '../_lib/reconciliationReview.js';
 
 const CHECKOUT_PENDING_STALE_HOURS = 6;
 const PLAN_STALE_DAYS = 2;
@@ -95,7 +98,7 @@ export default async function handler(req, res) {
   baseUrlCache.clear(); // fresh base URLs each run
 
   const startTime = Date.now();
-  const results = { repaired: 0, flagged: 0, skipped: 0, errors: 0, details: [] };
+  const results = { repaired: 0, flagged: 0, skipped: 0, review: 0, newReview: 0, errors: 0, details: [] };
 
   try {
     await reconcileFormConflictCompensations(results);
@@ -108,6 +111,7 @@ export default async function handler(req, res) {
     results.errors++;
     results.details.push({ error: err.message });
   }
+  enforceReviewLimit(results);
 
   const duration = Date.now() - startTime;
   try {
@@ -124,7 +128,7 @@ export default async function handler(req, res) {
     console.error('[cron/reconcile-stripe-card-plans] failed to log run:', logErr.message);
   }
 
-  console.log(`[cron/reconcile-stripe-card-plans] done in ${duration}ms: repaired=${results.repaired} flagged=${results.flagged} errors=${results.errors}`);
+  console.log(`[cron/reconcile-stripe-card-plans] done in ${duration}ms: repaired=${results.repaired} flagged=${results.flagged} review=${results.review} errors=${results.errors}`);
   await reportHeartbeat(results.errors === 0);
   return res.status(200).json({ ok: true, duration_ms: duration, ...results });
 }
@@ -164,12 +168,13 @@ export async function reconcilePostGraceCatchUps(results, {
   }
 }
 
-async function flagAttention(table, id, reason) {
-  const { error } = await supabase
+async function flagAttention(table, id, reason, db = supabase) {
+  const { error } = await db
     .from(table)
     .update({ needs_attention: true, attention_reason: reason, updated_at: new Date().toISOString() })
     .eq('id', id);
   if (error) console.error(`[cron/reconcile-stripe-card-plans] failed to flag ${table}#${id}: ${error.message}`);
+  return !error;
 }
 
 // One trusted base-URL fetch per tenant per run (caches alongside creds).
@@ -319,6 +324,14 @@ export async function retryFailedInstalmentInvoices(results, {
     return;
   }
 
+  // A contact-identity refusal is saved on the row and retried every run, so it
+  // succeeds by itself once someone fixes the contact in Xero.
+  const awaitReview = async (row, reason) => {
+    await markInstalmentRetryFailed(db, row, reason, staleCutoff);
+    recordReview(results, { newlyFlagged: !isXeroIdentityReview(row.accounting_sync_error),
+      instalmentInvoice: row.id, reason });
+  };
+
   for (const row of rows || []) {
     try {
       const { data: agreement } = await db
@@ -360,6 +373,8 @@ export async function retryFailedInstalmentInvoices(results, {
       if (outcome.status === 'posted') {
         results.repaired++;
         results.details.push({ instalmentInvoice: row.id, repaired: 'per-instalment invoice posted on retry' });
+      } else if (outcome.status === 'failed' && isXeroIdentityReview(outcome.reason)) {
+        await awaitReview(row, outcome.reason);
       } else if (['failed', 'invoice_unpaid'].includes(outcome.status)) {
         results.errors++;
         results.details.push({ instalmentInvoice: row.id, error: `retry ${outcome.status}: ${outcome.reason}` });
@@ -369,6 +384,10 @@ export async function retryFailedInstalmentInvoices(results, {
           accountingStatus: outcome.status, reason: outcome.reason });
       }
     } catch (err) {
+      if (isXeroIdentityReview(err.message)) {
+        try { await awaitReview(row, err.message); continue; }
+        catch (markErr) { results.details.push({ instalmentInvoice: row.id, warning: markErr.message }); }
+      }
       results.errors++;
       results.details.push({ instalmentInvoice: row.id, error: err.message });
       try {
@@ -382,8 +401,16 @@ export async function retryFailedInstalmentInvoices(results, {
 }
 
 // Group 1 — agreements stuck pending checkout.
-async function reconcileStaleCheckouts(results) {
-  const { data: rows, error } = await supabase
+export async function reconcileStaleCheckouts(results, {
+  db = supabase,
+  getClients = async (tenantId) => stripeClients(await credsFor(tenantId)),
+  tolerateModes = withModeTolerance,
+  replay = replayEvent,
+  transition = applyStatusTransition,
+  release = resetExpiredFormCheckout,
+  flag = (table, id, reason) => flagAttention(table, id, reason, db),
+} = {}) {
+  const { data: rows, error } = await db
     .from('membership_billing_agreements')
     .select('*')
     .eq('provider', 'stripe')
@@ -397,16 +424,15 @@ async function reconcileStaleCheckouts(results) {
 
   for (const agreement of rows || []) {
     try {
-      const creds = await credsFor(agreement.tenant_id);
-      const clients = stripeClients(creds);
+      const clients = await getClients(agreement.tenant_id);
       if (clients.length === 0) { results.skipped++; continue; }
-      const { client, result: session } = await withModeTolerance(clients, (c) =>
+      const { client, result: session } = await tolerateModes(clients, (c) =>
         c.checkout.sessions.retrieve(agreement.stripe_checkout_session_id));
       if (!session) { results.skipped++; continue; }
 
       if (session.status === 'complete') {
         // Missed webhook — replay the checkout completion through the processor.
-        const outcome = await replayEvent(agreement.tenant_id, {
+        const outcome = await replay(agreement.tenant_id, {
           id: `reconcile-checkout-${session.id}`,
           type: 'checkout.session.completed',
           data: { object: { ...session, metadata: { ...(session.metadata || {}), kind: CARD_PLAN_KIND, agreement_id: agreement.id } } },
@@ -414,7 +440,7 @@ async function reconcileStaleCheckouts(results) {
         results.repaired++;
         results.details.push({ agreement: agreement.id, repaired: outcome.detail });
       } else if (session.status === 'expired') {
-        const outcome = await applyStatusTransition({
+        const outcome = await transition({
           entityType: 'billing_agreement',
           entityId: agreement.id,
           toStatus: STATUS.PAYMENT_SETUP_REQUIRED,
@@ -424,7 +450,16 @@ async function reconcileStaleCheckouts(results) {
         // payment_setup_required -> payment_setup_required is intentionally a
         // no-op transition, but the expired provider link still must be
         // cleared so the next attempt creates a fresh Checkout.
-        await resetExpiredFormCheckout(agreement);
+        // Only a form checkout has an automatic release. Portal and
+        // admin-started setups keep their records for someone to review.
+        if (!agreement.metadata?.form_submission_id) {
+          if (!await flag('membership_billing_agreements', agreement.id, EXPIRED_CHECKOUT_REVIEW_REASON)) {
+            throw new Error('expired Checkout could not be flagged for review');
+          }
+          recordReview(results, { newlyFlagged: true, agreement: agreement.id, reason: EXPIRED_CHECKOUT_REVIEW_REASON });
+          continue;
+        }
+        await release(agreement);
         results.repaired++;
         if (!outcome.applied && outcome.skippedReason !== 'no-change') {
           results.details.push({ agreement: agreement.id, warning: outcome.skippedReason });
@@ -433,7 +468,7 @@ async function reconcileStaleCheckouts(results) {
         // Still open after the stale window — the member may just be slow;
         // flag only after a much longer window (2 days).
         if (new Date(agreement.updated_at) < new Date(agoIso(2 * 86_400_000))) {
-          await flagAttention('membership_billing_agreements', agreement.id,
+          await flag('membership_billing_agreements', agreement.id,
             `Checkout session ${agreement.stripe_checkout_session_id} still '${session.status}' after 2+ days`);
           results.flagged++;
         } else {

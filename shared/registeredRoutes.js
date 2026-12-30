@@ -20,7 +20,7 @@ const extra = `
 /signup /register /signup-verify /embed/alternative-signer /fundraiser/login
 /fundraiser/dashboard /campaigns /email-preferences /CaseStudyUpload
 /admin/login /admin/setup-password /admin/dashboard /admin/settings /admin/branding
-/admin/lmic-countries /admin/domains /admin/team /admin/email-logs /admin/scheduled-tasks
+/admin/lmic-countries /admin/domains /admin/team /admin/email-logs /admin/scheduled-tasks /admin/payment-attention
 /admin/integrations /admin/zoho-crm-sync /admin/onboarding /admin/plan-usage /admin/organisation-details
 /admin/ai-design-studio /admin/help /admin/help/:slug /admin/support /admin/support/:ticketId /admin /platform/setup /platform/login /platform/admin /platform
 /sales /sales/dashboard /sales/pipeline /sales/opportunities /sales/opportunities/:id

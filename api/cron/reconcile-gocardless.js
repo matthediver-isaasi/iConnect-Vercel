@@ -13,6 +13,10 @@ import { recoverInitialCheckout } from '../_lib/formInitialCheckoutRecovery.js';
 import {
   reconciliationSelection, reconciliationStages, markReconciliationFresh,
 } from '../_lib/directDebitReconciliationPipeline.js';
+import {
+  recordReview, enforceReviewLimit, onlyTransientGoCardlessErrors, isPostGraceOverlap,
+  flagPostGracePlan, clearResolvedPostGraceFlags, POST_GRACE_REVIEW_REASON,
+} from '../_lib/reconciliationReview.js';
 
 const MAX_ROWS_PER_GROUP = 100;
 // This cron alone has a 300s deployment allowance. Leave 30s for audit and
@@ -112,6 +116,13 @@ async function runLiveStage(results, stage, {
           try { await markReconciliationFresh(ctx, row); }
           catch (freshnessError) { results.details.push({ payment: row.id, error: freshnessError.message }); }
         }
+        if (stage.scope === 'payment' && row.plan_id && isPostGraceOverlap(cause.message)) {
+          try {
+            const { planId, newlyFlagged } = await flagPostGracePlan(db, row);
+            recordReview(results, { newlyFlagged, payment: row.id, plan: planId, reason: POST_GRACE_REVIEW_REASON });
+            continue;
+          } catch (flagError) { results.details.push({ payment: row.id, warning: flagError.message }); }
+        }
         results.errors++;
         results.details.push({ [stage.scope]: row.id, error: cause.message });
       }
@@ -145,6 +156,8 @@ export async function runReconciliationPhases(results, {
       results.repaired += dynamic.processed;
       results.flagged += dynamic.blocked;
       results.skipped += dynamic.skipped || 0;
+      results.review = (results.review || 0) + (dynamic.review || 0);
+      results.newReview = (results.newReview || 0) + (dynamic.newReview || 0);
       results.errors += dynamic.errors || 0;
       results.details.push(...(dynamic.details || []));
     }],
@@ -172,7 +185,7 @@ async function executeReconciliation(_req, res) {
   }
   clientCache.clear();
   const startTime = Date.now();
-  const results = { repaired: 0, flagged: 0, skipped: 0, errors: 0, details: [] };
+  const results = { repaired: 0, flagged: 0, skipped: 0, review: 0, newReview: 0, errors: 0, details: [] };
   try {
     const { reconcileMandateReplacements } = await import('../_lib/gocardlessMandateReplacement.js');
     const replacement = await reconcileMandateReplacements({ db: supabase, clientForTenant: gcFor, limit: 1 });
@@ -183,6 +196,12 @@ async function executeReconciliation(_req, res) {
     results.details.push({ stage: 'mandate-replacement', error: 'Handover requires reconciliation' });
   }
   await runReconciliationPhases(results, { deadline: startTime + RECONCILIATION_WORK_BUDGET_MS });
+  try { await clearResolvedPostGraceFlags(supabase); }
+  catch (error) {
+    results.errors++;
+    results.details.push({ stage: 'review-clearance', error: error.message });
+  }
+  enforceReviewLimit(results);
   const duration = Date.now() - startTime;
   try {
     const { error } = await supabase.from('scheduled_task_log').insert({
@@ -192,7 +211,9 @@ async function executeReconciliation(_req, res) {
     });
     if (error) console.error('[cron/reconcile-gocardless] failed to log run:', error.message);
   } catch (error) { console.error('[cron/reconcile-gocardless] failed to log run:', error.message); }
-  await reportHeartbeat(results.errors === 0);
+  // A temporary GoCardless 5xx sends nothing: the next clean run keeps the
+  // monitor up, and a persistent outage still misses its grace window.
+  if (!onlyTransientGoCardlessErrors(results)) await reportHeartbeat(results.errors === 0);
   return res.status(200).json({ ok: results.errors === 0, duration_ms: duration, ...results });
 }
 

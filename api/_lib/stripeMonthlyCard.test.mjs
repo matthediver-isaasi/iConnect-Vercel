@@ -2276,7 +2276,7 @@ test('reconcile cron: expired checkout cleanup runs EVEN WHEN applyStatusTransit
   );
   assert.ok(expiredBranch.length > 0, 'located the expired-session branch');
 
-  const resetIdx = expiredBranch.indexOf('await resetExpiredFormCheckout(agreement);');
+  const resetIdx = expiredBranch.indexOf('await release(agreement);');
   const appliedGuardIdx = expiredBranch.indexOf('!outcome.applied');
   assert.ok(resetIdx >= 0, 'expired branch calls resetExpiredFormCheckout');
   assert.ok(appliedGuardIdx < 0 || resetIdx < appliedGuardIdx,
@@ -2294,7 +2294,8 @@ test('reconcile cron: expired checkout cleanup delegates to the transactional RP
   // delete/link-scrub is gone and replaced by the single RPC call.
   assert.match(cronSource, /session\.status === ['"]expired['"]/);
   assert.match(cronSource, /toStatus:\s*STATUS\.PAYMENT_SETUP_REQUIRED/);
-  assert.match(cronSource, /await resetExpiredFormCheckout\(agreement\);/);
+  assert.match(cronSource, /release = resetExpiredFormCheckout,/);
+  assert.match(cronSource, /await release\(agreement\);/);
 
   // resetExpiredFormCheckout is now a thin wrapper over the RPC helper, keyed
   // by the agreement id AND the exact Checkout session id.
