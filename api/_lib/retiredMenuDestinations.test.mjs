@@ -39,15 +39,10 @@ test('menu and navigation writes are refused, including lists', () => {
   }
 });
 
-test('template capture and provisioning drop retired entries only', () => {
+test('the retired-destination filter drops retired entries only', () => {
   assert.deepEqual(withoutRetiredDestinations([{ url: 'AdminSetup' }, { url: 'Events' }, { url: '' }]),
     [{ url: 'Events' }, { url: '' }]);
   assert.deepEqual(withoutRetiredDestinations(undefined), []);
-  for (const file of [
-    'api/_routes/platform/seed-navigation-templates.js',
-    'scripts/seed-navigation-templates.js',
-    'api/_lib/provisionTenantService.js',
-  ]) assert.match(readFileSync(file, 'utf8'), /withoutRetiredDestinations\(/, file);
   for (const file of ['api/entities/[entity]/index.js', 'api/entities/[entity]/[id].js']) {
     assert.match(readFileSync(file, 'utf8'), /getRetiredMenuLinkError\(entityNorm/, file);
   }

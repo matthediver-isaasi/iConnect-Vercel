@@ -18,7 +18,6 @@ import h13 from '../_routes/platform/member-content-reindex.js';
 import h14 from '../_routes/platform/packages.js';
 import h15 from '../_routes/platform/preferences.js';
 import h16 from '../_routes/platform/role-templates.js';
-import h17 from '../_routes/platform/seed-navigation-templates.js';
 import h18 from '../_routes/platform/setup.js';
 import h19 from '../_routes/platform/support/index.js';
 import h20 from '../_routes/platform/support/attachment.js';
@@ -49,7 +48,6 @@ export const routes = [
   { pattern: [{"static":"packages"}], handler: h14 },
   { pattern: [{"static":"preferences"}], handler: h15 },
   { pattern: [{"static":"role-templates"}], handler: h16 },
-  { pattern: [{"static":"seed-navigation-templates"}], handler: h17 },
   { pattern: [{"static":"setup"}], handler: h18 },
   { pattern: [{"static":"support"}], handler: h19 },
   { pattern: [{"static":"support"},{"static":"attachment"}], handler: h20 },

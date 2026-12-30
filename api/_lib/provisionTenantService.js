@@ -4,8 +4,7 @@ import bcrypt from 'bcryptjs';
 import crypto from 'crypto';
 import { provisionEmailDomain } from './emailDomainService.js';
 import { normalizeHeaderToggles, resolveLoginPosition, buildHeaderControlInserts } from './headerControlSeed.js';
-import { neutraliseMenuLabel } from './navigationTemplateLabels.js';
-import { withoutRetiredDestinations } from '../../shared/portalMenuLinks.js';
+import { ADMIN_MENU_PERMISSIONS, buildDefaultPortalMenu } from '../../shared/defaultPortalMenu.js';
 import { buildDefaultPublicNavigation } from './defaultPublicNavigation.js';
 import { SALES_DEFAULT_ROLE_EXCLUSIONS } from '../../shared/salesContracts.js';
 
@@ -169,7 +168,7 @@ async function createRolesFromTemplates(tenantId) {
     ? memberExcludedBase
     : [...memberExcludedBase, PENDING_PO_KEY];
   const memberExcluded = [
-    ...new Set([...memberExcludedWithPendingPo, ...SALES_DEFAULT_ROLE_EXCLUSIONS]),
+    ...new Set([...memberExcludedWithPendingPo, ...SALES_DEFAULT_ROLE_EXCLUSIONS, ...ADMIN_MENU_PERMISSIONS]),
   ];
   const superAdminExcluded = (superAdminTemplate?.excluded_features || [])
     .filter(key => key !== PENDING_PO_KEY);
@@ -246,75 +245,21 @@ async function createRolesFromTemplates(tenantId) {
 }
 
 export async function seedNavigationTemplates(tenantId) {
-  const { data: navPref } = await supabase
-    .from('platform_preferences')
-    .select('value')
-    .eq('key', 'default_navigation_templates')
-    .single();
-
-  // Only the portal (signed-in) menu comes from the stored template. Any public
-  // links saved in it are ignored in favour of the platform's neutral list.
-  const portal_navigation_items = withoutRetiredDestinations(navPref?.value?.portal_navigation_items);
-  const portal_menus = withoutRetiredDestinations(navPref?.value?.portal_menus);
-  const templateKeyToMenuId = {};
-
-  if (portal_menus.length > 0) {
-    for (const menu of portal_menus) {
-      const { template_key, parent_template_key, order_index, ...menuData } = menu;
-      const { data: newMenu, error: menuError } = await supabase
-        .from('portal_menu')
-        .insert({ ...neutraliseMenuLabel(menuData), tenant_id: tenantId, parent_id: null })
-        .select('id')
-        .single();
-      
-      if (!menuError && template_key) {
-        templateKeyToMenuId[template_key] = newMenu.id;
-      }
+  let created = 0;
+  for (const { children, ...menu } of buildDefaultPortalMenu(tenantId)) {
+    const { data: parent, error } = await supabase.from('portal_menu').insert(menu).select('id').single();
+    if (error) {
+      console.error(`[Provision Tenant] Portal menu "${menu.title}" was not created:`, error.message);
+      continue;
     }
-
-    for (const menu of portal_menus) {
-      if (menu.parent_template_key && menu.template_key) {
-        const newMenuId = templateKeyToMenuId[menu.template_key];
-        const newParentId = templateKeyToMenuId[menu.parent_template_key];
-        if (newMenuId && newParentId) {
-          await supabase.from('portal_menu').update({ parent_id: newParentId }).eq('id', newMenuId);
-        }
-      }
-    }
-    console.log(`[Provision Tenant] Created ${Object.keys(templateKeyToMenuId).length} portal menus`);
+    created += 1;
+    if (!children.length) continue;
+    const { error: childError } = await supabase.from('portal_menu')
+      .insert(children.map((child) => ({ ...child, parent_id: parent.id })));
+    if (childError) console.error(`[Provision Tenant] Links under "${menu.title}" were not created:`, childError.message);
+    else created += children.length;
   }
-
-  const navTemplateKeyToNewId = {};
-  if (portal_navigation_items.length > 0) {
-    for (const item of portal_navigation_items) {
-      const { menu_template_key, parent_template_key, template_key, order_index, ...navData } = item;
-      const { data: newItem, error: navItemError } = await supabase
-        .from('portal_navigation_item')
-        .insert({
-          ...navData,
-          tenant_id: tenantId,
-          menu_id: menu_template_key ? templateKeyToMenuId[menu_template_key] : null,
-          parent_id: null
-        })
-        .select('id')
-        .single();
-      
-      if (!navItemError && template_key) {
-        navTemplateKeyToNewId[template_key] = newItem.id;
-      }
-    }
-
-    for (const item of portal_navigation_items) {
-      if (item.parent_template_key && item.template_key) {
-        const newItemId = navTemplateKeyToNewId[item.template_key];
-        const newParentId = navTemplateKeyToNewId[item.parent_template_key];
-        if (newItemId && newParentId) {
-          await supabase.from('portal_navigation_item').update({ parent_id: newParentId }).eq('id', newItemId);
-        }
-      }
-    }
-    console.log(`[Provision Tenant] Created ${Object.keys(navTemplateKeyToNewId).length} portal navigation items`);
-  }
+  console.log(`[Provision Tenant] Created ${created} portal menus`);
 
   const publicLinks = buildDefaultPublicNavigation(tenantId);
   const { error: publicNavError } = await supabase.from('navigation_item').insert(publicLinks);

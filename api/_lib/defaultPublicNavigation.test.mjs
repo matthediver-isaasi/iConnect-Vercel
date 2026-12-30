@@ -1,5 +1,6 @@
 import test, { mock } from 'node:test';
 import assert from 'node:assert/strict';
+import { buildDefaultPortalMenu } from '../../shared/defaultPortalMenu.js';
 import { resolveRouteOutcome } from './unknownPagePolicy.js';
 import { buildDefaultPublicNavigation } from './defaultPublicNavigation.js';
 import {
@@ -9,6 +10,8 @@ import {
 
 let template;
 let inserted = [];
+let portal = [];
+let ids = 0;
 
 function from(table) {
   const query = {
@@ -18,9 +21,10 @@ function from(table) {
     maybeSingle: async () => ({ data: null }),
     single: async () => (table === 'platform_preferences'
       ? { data: template ? { value: template } : null }
-      : { data: { id: 'new-id' } }),
+      : { data: { id: table === 'portal_menu' ? ids : 'new-id' } }),
     insert: (rows) => {
       if (table === 'navigation_item') inserted.push(...[rows].flat());
+      if (table === 'portal_menu') portal.push(...[rows].flat().map((row) => ({ ...row, id: row.parent_id ? null : (ids += 1) })));
       return query;
     },
     update: () => query,
@@ -55,6 +59,17 @@ for (const [name, value] of [['an old GFI-filled template', oldTemplate], ['no s
     assert.ok(inserted.every((row) => row.tenant_id === 'tenant-1'));
   });
 }
+
+test('the signed-in menu is the platform one, whatever template is stored', async () => {
+  template = { portal_menus: [{ title: 'Old copy', url: 'Old', section: 'user', template_key: 'm' }] };
+  portal = [];
+  await seedNavigationTemplates('tenant-1');
+  const expected = buildDefaultPortalMenu('tenant-1');
+  assert.equal(portal.length, expected.reduce((sum, row) => sum + 1 + row.children.length, 0));
+  assert.ok(portal.every((row) => row.tenant_id === 'tenant-1' && !('children' in row) && row.title !== 'Old copy'));
+  const parents = new Set(portal.filter((row) => !row.parent_id).map((row) => row.id));
+  assert.ok(portal.every((row) => !row.parent_id || parents.has(row.parent_id)));
+});
 
 test('every neutral link works for a tenant with no content', async () => {
   const empty = { from: () => {
