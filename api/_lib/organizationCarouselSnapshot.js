@@ -5,7 +5,8 @@ const TABLES = {
   dynamic_directory: ['id', 'tenant_id', 'slug', 'entity_type', 'is_active', 'allowed_role_ids', 'public_carousel_enabled', 'filter_expression', 'filter_field_id', 'filter_value'],
   system_settings: ['id', 'tenant_id', 'setting_key', 'setting_value'],
   preference_field: ['id', 'tenant_id', 'entity_scope', 'is_active', 'name', 'field_type'],
-  organization: ['id', 'tenant_id', 'name', 'logo_url'],
+  // directory_name may be absent until the snapshot function returns it.
+  organization: ['id', 'tenant_id', 'name', 'directory_name', 'logo_url'],
   organization_preference_value: ['id', 'organization_id', 'field_id', 'value'],
 };
 const ROW_LIMITS = { dynamic_directory: 2, system_settings: 100, preference_field: 10000, organization: 100000, organization_preference_value: 100000 };

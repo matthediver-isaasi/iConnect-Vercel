@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { createOrganizationSnapshotAdapter, loadOrganizationCarouselSnapshot } from './organizationCarouselSnapshot.js';
 
 function snapshot() {
@@ -72,4 +73,15 @@ test('only explicit missing snapshot function errors permit fallback', async () 
     await assert.rejects(loadOrganizationCarouselSnapshot({ rpc: async () => ({ data: null, error }) }, args), /Unable to read/);
   }
   await assert.rejects(loadOrganizationCarouselSnapshot({ rpc: async () => ({ data: null, error: null }) }, args), /Invalid/);
+});
+
+test('the carousel organisation columns are readable, with or without a directory name', async () => {
+  const route = readFileSync(new URL('../_routes/public/dynamic-directory.js', import.meta.url), 'utf8');
+  const selection = route.match(/CAROUSEL_ORGANIZATION_SELECT = '([^']+)'/)[1];
+  const input = snapshot();
+  input.organization[1].directory_name = 'Shown name';
+  const db = createOrganizationSnapshotAdapter(input, 'tenant');
+  const { data } = await db.from('organization').select(selection).order('id', { ascending: true }).limit(2);
+  assert.equal(data[0].directory_name, undefined);
+  assert.equal(data[1].directory_name, 'Shown name');
 });
