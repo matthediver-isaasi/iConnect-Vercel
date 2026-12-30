@@ -8,6 +8,7 @@
       "includeFiles": "shared/badgeRenderer/**"
     },
     "api/cron/event-announcements.js": { "maxDuration": 60 },
+    "api/cron/provision-sample-content.js": { "maxDuration": 60 },
     "api/cron/mobile-push-notifications.js": { "maxDuration": 60 },
     "api/email-campaigns/process-scheduled.js": { "maxDuration": 300 },
     "api/event-emails/[eventId]/resend.js": { "maxDuration": 300 },
@@ -92,6 +93,7 @@
     }
   },
   "crons": [
+    { "path": "/api/cron/provision-sample-content", "schedule": "*/2 * * * *" },
     { "path": "/api/cron/billing-trials", "schedule": "23 8 * * *" },
     { "path": "/api/cron/native-survey-receipts", "schedule": "17 3 * * *" },
     { "path": "/api/cron/event-announcements", "schedule": "* * * * *" },

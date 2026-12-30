@@ -1,0 +1,325 @@
+/**
+ * Copies library content into a workspace as a resumable, batched job.
+ *
+ * Every record id is derived from the workspace and its source, and inserts
+ * ignore existing ids, so retrying or interrupting never creates duplicates.
+ * Records are written straight to their tables: no workflows, emails or
+ * provider calls run. Everything created is listed in the sample register.
+ */
+import { randomUUID } from 'node:crypto';
+import { getTenantPortalUrl } from './provisionTenantService.js';
+import { loadTenantPackage } from './packageAccess.js';
+import { BUCKET as LIBRARY_BUCKET, allItems } from './industryLibrary.js';
+import { FILE_BUCKET, buildOperations, selectItems, validTimezone } from './libraryPlan.js';
+import { ABSENT } from './sampleGuard.js';
+import { readRegister, registerSamples } from './sampleRegister.js';
+import { snapshotOf } from './sampleContent.js';
+import { normalizePersona } from '../../shared/onboardingOptions.js';
+import { itemAssetIds } from '../../shared/industryContent.js';
+
+export const JOB_TABLE = 'sample_provision_job';
+/** Used when the chosen industry has nothing to give. */
+export const GENERAL_LIBRARIES = ['general_membership', 'other'];
+const LEASE_MS = 60000;
+const ROWS_PER_STEP = 50;
+const FILES_PER_STEP = 3;
+const MAX_AUTOMATIC_ATTEMPTS = 3;
+const FAILED = 'Some sample content could not be created.';
+
+const must = ({ data, error }) => {
+  if (error) throw new Error(error.message);
+  return data;
+};
+/** Null when the database update has not been installed. */
+const optional = ({ data, error }) => {
+  if (!error) return data ?? [];
+  if (ABSENT.has(error.code)) return null;
+  throw new Error(error.message);
+};
+
+/** What a browser may see of a job: no file locations or library identifiers. */
+export function publicJob(job) {
+  if (!job) return null;
+  return {
+    status: job.status,
+    done: job.status === 'complete' ? job.total : job.position,
+    total: job.total,
+    industryName: job.industry_name,
+    summary: job.summary || {},
+    skipped: (job.skipped || []).map(({ type, title, reason }) => ({ type, title, reason })),
+    error: job.status === 'failed' ? job.error : null,
+  };
+}
+
+export async function loadJob(db, tenantId) {
+  const rows = optional(await db.from(JOB_TABLE).select('*').eq('tenant_id', tenantId).limit(1));
+  return rows?.[0] || null;
+}
+
+async function loadAssets(db, items) {
+  const ids = [...new Set(items.flatMap((item) => itemAssetIds(item.type, item.content)))];
+  const assets = [];
+  for (let from = 0; from < ids.length; from += 100) {
+    assets.push(...must(await db.from('industry_content_asset')
+      .select('id, storage_path, content_type').in('id', ids.slice(from, from + 100))));
+  }
+  return assets;
+}
+
+/**
+ * The library a workspace would be given: its industry's, else the general one,
+ * else null. `allowInactive` lets a test run use an industry not yet public.
+ */
+export async function findLibrary(db, { industryCode, plan, override = null, allowInactive = false }) {
+  const chosen = normalizePersona(industryCode);
+  for (const code of [...new Set([chosen, ...GENERAL_LIBRARIES].filter(Boolean))]) {
+    const found = optional(await db.from('industry').select('*').eq('code', code).limit(1));
+    if (found === null) return null;
+    const industry = found[0];
+    if (!industry || (!industry.active && !(allowInactive && code === chosen))) continue;
+    let items;
+    try {
+      items = await allItems(db, industry.id);
+    } catch (error) {
+      if (error.code === 'LIBRARY_NOT_INSTALLED') return null;
+      throw error;
+    }
+    const assets = await loadAssets(db, items);
+    const selection = selectItems(items, { plan, override, assetIds: assets.map((asset) => asset.id) });
+    if (selection.eligible.size) return { industry, items, assets, selection };
+  }
+  return null;
+}
+
+async function memberTerms(db, tenantId) {
+  const rows = must(await db.from('system_settings').select('setting_value')
+    .eq('tenant_id', tenantId).eq('setting_key', 'member_display_name').limit(1));
+  let value = rows?.[0]?.setting_value;
+  if (typeof value === 'string') {
+    try { value = JSON.parse(value); } catch { value = { plural: value, singular: value.replace(/s$/i, '') }; }
+  }
+  return { memberSingular: value?.singular || 'Member', memberPlural: value?.plural || 'Members' };
+}
+
+async function personalisation(db, tenant, industry, now) {
+  return {
+    organisationName: tenant.name,
+    industryName: industry.name,
+    storyName: industry.story_profile?.organisationName,
+    website: tenant.domain ? `https://${tenant.domain}` : getTenantPortalUrl(tenant.slug),
+    timezone: validTimezone(tenant.settings?.timezone),
+    now,
+    ...await memberTerms(db, tenant.id),
+  };
+}
+
+/**
+ * Decide what to copy and record it. Returns `{ available: false }` when there
+ * is no library to use, so the caller keeps to the built-in sample packs.
+ * Calling again returns the job already made.
+ */
+export async function createProvisionJob(db, tenantId, { industryCode, allowInactive = false, testRun = false, now = new Date() } = {}) {
+  if (optional(await db.from(JOB_TABLE).select('tenant_id').limit(1)) === null) return { available: false };
+  const existing = await loadJob(db, tenantId);
+  if (existing) return { available: true, job: publicJob(existing) };
+  // Without the register, records in tables with no sample flag could not be removed.
+  if (!(await readRegister(db, tenantId)).available) return { available: false };
+
+  const { plan, override } = await loadTenantPackage(db, tenantId);
+  // Before the package update a plan names no features, so nothing can be judged.
+  if (!plan.features && !plan.is_full_access) return { available: false };
+  const library = await findLibrary(db, { industryCode, plan, override, allowInactive });
+  if (!library) return { available: false };
+
+  const tenant = must(await db.from('tenant').select('*').eq('id', tenantId).single());
+  const role = must(await db.from('role').select('id').eq('tenant_id', tenantId).eq('is_default', true).limit(1));
+  const pages = must(await db.from('i_edit_page').select('slug').eq('tenant_id', tenantId).limit(1000));
+  const { operations, summary } = buildOperations(library.selection, {
+    tenantId,
+    roleId: role?.[0]?.id,
+    context: await personalisation(db, tenant, library.industry, now),
+    assets: library.assets,
+    takenSlugs: (pages || []).map((page) => page.slug),
+    publicUrl: (path) => db.storage.from(FILE_BUCKET).getPublicUrl(path).data.publicUrl,
+  });
+  const skipped = [...library.selection.skipped, ...library.selection.droppedLinks]
+    .map(({ type, title, reason }) => ({ type, title, reason }));
+  must(await db.from(JOB_TABLE).upsert({
+    tenant_id: tenantId, status: 'pending', industry_code: library.industry.code, industry_name: library.industry.name,
+    plan_code: plan.code, test_run: testRun, operations, position: 0, total: operations.length, skipped, summary,
+  }, { onConflict: 'tenant_id', ignoreDuplicates: true }));
+  return { available: true, job: publicJob(await loadJob(db, tenantId)) };
+}
+
+const addBytes = async (db, tenantId, delta) => {
+  const { error } = await db.rpc('increment_tenant_storage_bytes', { p_tenant_id: tenantId, p_delta: delta });
+  if (error) console.warn('[libraryProvisioner] could not count storage:', error.message);
+};
+
+async function copyFile(db, tenantId, file, { checkStorage }) {
+  const unavailable = (reason) => ({ type: 'file', title: file.path.split('/').pop(), reason, path: file.path });
+  const source = await db.storage.from(LIBRARY_BUCKET).download(file.source);
+  if (source.error) {
+    if (/not.?found/i.test(source.error.message || '') || String(source.error.statusCode) === '404') {
+      return unavailable('The library file is missing');
+    }
+    throw new Error(source.error.message || 'A file could not be read');
+  }
+  const body = Buffer.from(await source.data.arrayBuffer());
+  const quota = await checkStorage(tenantId, { fileSizeBytes: body.length });
+  if (!quota.ok) return unavailable('The storage limit was reached');
+  // Listed first, so a file can never exist without being removable.
+  await registerSamples(db, tenantId, { assets: [{ bucket: FILE_BUCKET, path: file.path, bytes: body.length }] });
+  const { error } = await db.storage.from(FILE_BUCKET).upload(file.path, body, { contentType: file.contentType, upsert: false });
+  if (!error) await addBytes(db, tenantId, body.length);
+  else if (!/exists|duplicate/i.test(`${error.message} ${error.error}`) && String(error.statusCode) !== '409') {
+    throw new Error(error.message || 'A file could not be copied');
+  }
+  return null;
+}
+
+/** Take out the address of a file that could not be copied. */
+function withoutFiles(row, urls) {
+  if (!urls.length) return row;
+  return Object.fromEntries(Object.entries(row).map(([key, value]) => {
+    if (urls.includes(value)) return [key, null];
+    if (!value || typeof value !== 'object') return [key, value];
+    let text = JSON.stringify(value);
+    for (const url of urls) text = text.split(url).join('');
+    return [key, JSON.parse(text)];
+  }));
+}
+
+/** List rows that exist, with their stored values so later edits are noticed. */
+async function register(db, tenantId, table, ids) {
+  const stored = must(await db.from(table).select('*').in('id', ids));
+  await registerSamples(db, tenantId, {
+    records: (stored || []).map((row) => ({ table, id: row.id, snapshot: snapshotOf(table, row) })),
+  });
+}
+
+async function writeRows(db, tenantId, table, operations, failedFiles) {
+  const skipped = [];
+  const urls = failedFiles.map((path) => db.storage.from(FILE_BUCKET).getPublicUrl(path).data.publicUrl);
+  const rows = [];
+  for (const operation of operations) {
+    if (operation.requires && failedFiles.includes(operation.requires)) {
+      skipped.push({ type: table, title: operation.label, reason: 'Its file could not be copied' });
+    } else rows.push(withoutFiles(operation.row, urls));
+  }
+  if (rows.length) {
+    must(await db.from(table).upsert(rows, { onConflict: 'id', ignoreDuplicates: true }));
+    await register(db, tenantId, table, rows.map((row) => row.id));
+  }
+  return skipped;
+}
+
+/** The next operations that can be done together. */
+function nextStep(operations, position) {
+  const first = operations[position];
+  const size = first.kind === 'asset' ? FILES_PER_STEP : ROWS_PER_STEP;
+  const step = [];
+  for (let i = position; i < operations.length && step.length < size; i += 1) {
+    if (operations[i].kind !== first.kind || operations[i].table !== first.table) break;
+    step.push(operations[i]);
+  }
+  return step;
+}
+
+const defaultStorageCheck = async (tenantId, size) => (await import('./planQuota.js')).checkStorageQuota(tenantId, size);
+
+/**
+ * Do as much of the job as fits in `budgetMs`. Safe to call repeatedly and from
+ * two places at once: only the holder of the lease works.
+ */
+export async function runProvisionJob(db, tenantId, { budgetMs = 6000, clock = Date.now, checkStorage = defaultStorageCheck } = {}) {
+  const started = clock();
+  const token = randomUUID();
+  const iso = (ms) => new Date(ms).toISOString();
+  const claimed = optional(await db.from(JOB_TABLE)
+    .update({ status: 'running', lease_token: token, lease_until: iso(started + LEASE_MS), updated_at: iso(started) })
+    .eq('tenant_id', tenantId).in('status', ['pending', 'running'])
+    .or(`lease_until.is.null,lease_until.lt.${iso(started)}`).select('*'));
+  if (!claimed?.length) return publicJob(await loadJob(db, tenantId));
+
+  const job = claimed[0];
+  let { position } = job;
+  const skipped = [...(job.skipped || [])];
+  const save = async (values) => must(await db.from(JOB_TABLE)
+    .update({ ...values, updated_at: iso(clock()) })
+    .eq('tenant_id', tenantId).eq('lease_token', token).eq('status', 'running').select('tenant_id'))?.length > 0;
+  const release = { lease_token: null, lease_until: null };
+  try {
+    while (position < job.operations.length) {
+      const step = nextStep(job.operations, position);
+      const found = [];
+      if (step[0].kind === 'asset') {
+        for (const file of step) found.push(await copyFile(db, tenantId, file, { checkStorage }));
+      } else {
+        const failedFiles = skipped.map((entry) => entry.path).filter(Boolean);
+        found.push(...await writeRows(db, tenantId, step[0].table, step, failedFiles));
+      }
+      for (const entry of found.filter(Boolean)) {
+        if (!skipped.some((s) => s.title === entry.title && s.reason === entry.reason)) skipped.push(entry);
+      }
+      position += step.length;
+      // Cancelled, or another worker took over: stop without writing further.
+      if (!await save({ position, skipped, lease_until: iso(clock() + LEASE_MS) })) return publicJob(await loadJob(db, tenantId));
+      if (clock() - started >= budgetMs) break;
+    }
+    await save(position >= job.operations.length
+      ? { status: 'complete', operations: [], error: null, ...release }
+      : release);
+  } catch (error) {
+    console.error(`[libraryProvisioner] step ${position} failed:`, error.message);
+    await save({ status: 'failed', error: FAILED, attempts: (job.attempts || 0) + 1, ...release });
+  }
+  return publicJob(await loadJob(db, tenantId));
+}
+
+/** Let a failed job carry on from where it stopped. */
+export async function retryProvisionJob(db, tenantId) {
+  optional(await db.from(JOB_TABLE).update({ status: 'pending', error: null, attempts: 0, updated_at: new Date().toISOString() })
+    .eq('tenant_id', tenantId).eq('status', 'failed'));
+  return publicJob(await loadJob(db, tenantId));
+}
+
+/**
+ * Stop an unfinished job before sample content is removed. Returns `busy` while
+ * a worker still holds it.
+ */
+export async function cancelProvisionJob(db, tenantId, { now = Date.now() } = {}) {
+  const job = await loadJob(db, tenantId);
+  if (!job || job.status === 'complete') return { busy: false };
+  if (job.lease_until && new Date(job.lease_until).getTime() > now) return { busy: true };
+  // A step interrupted between writing and listing leaves records to list now.
+  if (job.status !== 'cancelled' && job.operations?.[job.position]?.kind === 'row') {
+    const step = nextStep(job.operations, job.position);
+    await register(db, tenantId, step[0].table, step.map((operation) => operation.row.id));
+  }
+  must(await db.from(JOB_TABLE).update({
+    status: 'cancelled', operations: [], lease_token: null, lease_until: null, updated_at: new Date(now).toISOString(),
+  }).eq('tenant_id', tenantId));
+  return { busy: false };
+}
+
+/** For the scheduled sweep: finish jobs whose browser went away. */
+export async function runPendingProvisionJobs(db, { budgetMs = 45000, clock = Date.now, ...options } = {}) {
+  const started = clock();
+  // Exhausted failures are left out here, or enough of them would fill every run.
+  const jobs = optional(await db.from(JOB_TABLE).select('tenant_id, status')
+    .in('status', ['pending', 'running', 'failed']).or(`status.neq.failed,attempts.lt.${MAX_AUTOMATIC_ATTEMPTS}`)
+    .order('updated_at').limit(20));
+  const results = { jobs: 0, completed: 0, failed: 0 };
+  for (const job of jobs || []) {
+    if (clock() - started >= budgetMs) break;
+    if (job.status === 'failed') {
+      must(await db.from(JOB_TABLE).update({ status: 'pending' }).eq('tenant_id', job.tenant_id).eq('status', 'failed'));
+    }
+    const outcome = await runProvisionJob(db, job.tenant_id, { ...options, clock, budgetMs: budgetMs - (clock() - started) });
+    results.jobs += 1;
+    if (outcome?.status === 'complete') results.completed += 1;
+    if (outcome?.status === 'failed') results.failed += 1;
+  }
+  return results;
+}

@@ -12,6 +12,7 @@ import { supabase } from '../../_lib/database.js';
 import { getTenantContext, hasAdminAccess } from '../../_lib/tenantContext.js';
 import { removeSampleContent, listSampleContent, SAMPLE_TYPES } from '../../_lib/sampleContent.js';
 import { setSampleKept } from '../../_lib/sampleRegister.js';
+import { cancelProvisionJob } from '../../_lib/libraryProvisioner.js';
 
 export default async function handler(req, res) {
   if (!['GET', 'PATCH', 'DELETE', 'POST'].includes(req.method)) {
@@ -34,6 +35,10 @@ export default async function handler(req, res) {
       if (outcome === 'not_found') return res.status(404).json({ error: 'That sample item no longer exists.' });
       if (outcome === 'unavailable') return res.status(503).json({ error: '"Keep this" is not available on this installation yet.' });
       return res.status(200).json({ success: true, kept });
+    }
+    // Stop any copy still running, so nothing arrives after removal.
+    if ((await cancelProvisionJob(supabase, ctx.tenantId)).busy) {
+      return res.status(409).json({ error: 'Sample content is still being created. Please try again in a minute.' });
     }
     return res.status(200).json(await removeSampleContent(ctx.tenantId));
   } catch (error) {

@@ -20,6 +20,7 @@ import { hasDetails } from '../../../shared/organisationDetails.js';
 import { isOffered, offeredPriorities } from '../../../shared/onboardingOptions.js';
 import { getSession } from '../../_lib/session.js';
 import { OPTIONAL_STEPS, isNotNeeded, setupProgress } from '../../../shared/setupSteps.js';
+import { sampleExclusion } from '../../_lib/sampleRegister.js';
 import { GUIDE_MARKER, GuideError, loadGuide, previewOptions, updateGuide } from '../../_lib/gettingStarted.js';
 
 async function handleGuide(req, res, ctx) {
@@ -63,9 +64,10 @@ async function saveNotNeeded(req, res, tenantId) {
 }
 
 async function tableCount(tenantId, table, extraFilter) {
+  const withoutSamples = await sampleExclusion(supabase, tenantId, table);
   let q = supabase.from(table).select('id', { count: 'exact', head: true }).eq('tenant_id', tenantId);
   if (extraFilter) q = extraFilter(q);
-  const { count } = await q;
+  const { count } = await withoutSamples(q);
   return count || 0;
 }
 

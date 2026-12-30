@@ -1,11 +1,12 @@
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
+import { Switch } from "@/components/ui/switch";
 import { Check, CheckCircle2, Sparkles } from "lucide-react";
 import { ONBOARDING_PERSONAS, normalizePersona } from "@shared/onboardingOptions.js";
 import { industryIcon } from "@/components/industryIcons";
 import StepLayout, { ChoiceCard, PanelNote } from "./StepLayout";
 
 /** Setup step 1: what kind of organisation this is. Only chooses the sample content. */
-export default function OrganisationStep({ value, onChange, industries = ONBOARDING_PERSONAS }) {
+export default function OrganisationStep({ value, onChange, industries = ONBOARDING_PERSONAS, sampleContent = true, onSampleContentChange }) {
   const code = normalizePersona(value);
   const chosen = industries.find((p) => p.code === code);
   const Chosen = chosen && industryIcon(chosen);
@@ -21,6 +22,13 @@ export default function OrganisationStep({ value, onChange, industries = ONBOARD
       ) : (
         <p className="rounded-lg border border-dashed p-3 text-sm text-muted-foreground">Nothing chosen yet</p>
       )}
+      <div className="mt-3 flex items-start justify-between gap-3 rounded-lg border p-3">
+        <label htmlFor="sample-content" className="text-sm">
+          <span className="block font-semibold">Add sample content</span>
+          <span className="text-muted-foreground">Examples to explore, which you can remove at any time.</span>
+        </label>
+        <Switch id="sample-content" checked={sampleContent} onCheckedChange={onSampleContentChange} data-testid="switch-sample-content" />
+      </div>
       <p className="mt-3 text-sm text-muted-foreground">
         Next, choose what you&rsquo;d like to achieve first and we&rsquo;ll personalise your Getting started checklist.
       </p>

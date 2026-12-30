@@ -24,7 +24,7 @@ export async function readRegister(db, tenantId) {
 export async function registerSamples(db, tenantId, { records = [], assets = [] } = {}) {
   const entries = [
     ...records.map(({ table, id, snapshot }) => ({ tenant_id: tenantId, kind: 'record', source: table, ref: String(id), snapshot: snapshot || null })),
-    ...assets.map(({ bucket, path }) => ({ tenant_id: tenantId, kind: 'asset', source: bucket, ref: path, snapshot: null })),
+    ...assets.map(({ bucket, path, bytes }) => ({ tenant_id: tenantId, kind: 'asset', source: bucket, ref: path, snapshot: bytes ? { bytes } : null })),
   ];
   if (!entries.length) return true;
   const { error } = await db.from(SAMPLE_REGISTER)
@@ -34,6 +34,29 @@ export async function registerSamples(db, tenantId, { records = [], assets = [] 
     throw error;
   }
   return true;
+}
+
+/** Seeded ids of one table, for tables that have no is_sample column. */
+export async function registeredIds(db, tenantId, table) {
+  const { data, error } = await db.from(SAMPLE_REGISTER).select('ref')
+    .eq('tenant_id', tenantId).eq('kind', 'record').eq('source', table).limit(1000);
+  if (error) {
+    if (ABSENT.has(error.code)) return [];
+    throw error;
+  }
+  return (data || []).map((row) => row.ref);
+}
+
+/** Tables a library copy writes that cannot carry an is_sample flag. */
+export const UNFLAGGED_SAMPLE_TABLES = new Set(['membership_tier_config', 'i_edit_page', 'news_post', 'booking']);
+
+/**
+ * A filter that keeps sample records from looking like the organisation's own
+ * work. Returns a function, never a query, so nothing runs early.
+ */
+export async function sampleExclusion(db, tenantId, table) {
+  const ids = UNFLAGGED_SAMPLE_TABLES.has(table) ? await registeredIds(db, tenantId, table) : [];
+  return (query) => (ids.length ? query.not('id', 'in', `(${ids.join(',')})`) : query);
 }
 
 export async function forgetSample(db, tenantId, kind, source, ref) {

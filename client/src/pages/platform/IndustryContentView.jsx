@@ -11,6 +11,7 @@ import { CONTENT_MODULES, CONTENT_TYPES, contentType, levelName, planBlock } fro
 import { ContentItemEditor, ContentItemPreview } from './IndustryContentItem';
 import { GenerateDialog, GenerationRun, StoryProfileDialog, useGenerationRun } from './IndustryGeneration';
 import { formatDate, getLibrary, postLibrary } from './industryLibraryApi';
+import IndustryProvisionPreview from './IndustryProvisionPreview';
 
 const count = (list) => `${list.length} ${list.length === 1 ? 'item' : 'items'}, ${list.filter((i) => i.status === 'active').length} active`;
 const SELECT = 'h-9 rounded-md border border-input bg-background px-2 text-sm';
@@ -42,6 +43,7 @@ export default function IndustryContentView({ industry, onBack }) {
   const [report, setReport] = useState(null);
   const [generating, setGenerating] = useState(null);
   const [profiling, setProfiling] = useState(false);
+  const [provisioning, setProvisioning] = useState(false);
 
   const load = useCallback(() => getLibrary({ industry: industry.id })
     .then((json) => {
@@ -102,6 +104,7 @@ export default function IndustryContentView({ industry, onBack }) {
             <Button onClick={() => setGenerating({})} disabled={!data} data-testid="button-generate-library"><Sparkles className="mr-2 h-4 w-4" />Generate library</Button>
             <Button variant="outline" onClick={() => setProfiling(true)} disabled={!data} data-testid="button-story-profile">Story profile</Button>
             <Button variant="outline" onClick={checkReferences} disabled={busy || !data} data-testid="button-check-references"><SearchCheck className="mr-2 h-4 w-4" />Check references</Button>
+            <Button variant="outline" onClick={() => setProvisioning(true)} disabled={!data} data-testid="button-preview-provisioning"><Eye className="mr-2 h-4 w-4" />Preview and test</Button>
             <Button variant="outline" onClick={showHistory} disabled={busy || !data}><History className="mr-2 h-4 w-4" />History</Button>
           </div>
         </div>
@@ -216,6 +219,7 @@ export default function IndustryContentView({ industry, onBack }) {
             onStarted={(job) => { setGenerating(null); generation.drive(job); }}
             onEditProfile={() => { setGenerating(null); setProfiling(true); }} />
         )}
+      {provisioning && data && <IndustryProvisionPreview industry={industry} plans={data.plans} onClose={() => setProvisioning(false)} />}
         {profiling && <StoryProfileDialog industry={data.industry} onClose={() => setProfiling(false)} onSaved={() => { setProfiling(false); load(); }} />}
         {previewing && <ContentItemPreview item={previewing} items={items} assets={data.assets} onClose={() => setPreviewing(null)} />}
         {deleting && (

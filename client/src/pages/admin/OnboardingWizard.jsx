@@ -8,6 +8,7 @@ import PriorityStep from "@/components/onboarding/PriorityStep";
 import ConnectionsStep from "@/components/onboarding/ConnectionsStep";
 import BrandingStep from "@/components/onboarding/BrandingStep";
 import DomainStep from "@/components/onboarding/DomainStep";
+import SampleContentProgress from "@/components/onboarding/SampleContentProgress";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Loader2, CheckCircle2, ArrowLeft, ArrowRight } from "lucide-react";
 import { ONBOARDING_INTEGRATIONS, filterOnboarding, isOffered, offeredPriorities } from "@shared/onboardingOptions.js";
@@ -28,6 +29,8 @@ export default function OnboardingWizard() {
   // "opening" moves the finished admin into the application; "failed" offers ways in.
   const [handoff, setHandoff] = useState(null);
   const [handoffError, setHandoffError] = useState("");
+  // Sample content still being created after setup was saved.
+  const [sample, setSample] = useState(null);
   const enterWorkspace = async () => {
     setHandoff("opening");
     try {
@@ -38,8 +41,13 @@ export default function OnboardingWizard() {
       setHandoff("failed");
     }
   };
+  const leaveSetup = async (guided) => {
+    if (guided) await enterWorkspace();
+    else navigate("/admin/dashboard");
+  };
   const [data, setData] = useState({
     persona: "",
+    sample_content: true,
     priorities: [],
     integration_intent: {},
     branding: { primary_color: "#2563eb", tagline: "", logo_url: "" },
@@ -60,8 +68,10 @@ export default function OnboardingWizard() {
         if (json?.tenant) {
           setTenant(json.tenant);
           if (json.tenant.onboarding_status === "complete") {
-            if (json.tenant.onboarding_data?.getting_started) await enterWorkspace();
-            else navigate("/admin/dashboard");
+            const guided = Boolean(json.tenant.onboarding_data?.getting_started);
+            if (json.sample_job && !["complete", "cancelled"].includes(json.sample_job.status)) {
+              setSample({ job: json.sample_job, guided });
+            } else await leaveSetup(guided);
             return;
           }
           if (json.tenant.onboarding_data && Object.keys(json.tenant.onboarding_data).length) {
@@ -118,14 +128,26 @@ export default function OnboardingWizard() {
         setError(json.error || "Failed to finish setup.");
         return;
       }
-      if (json.guided) await enterWorkspace();
-      else navigate("/admin/dashboard");
+      const job = json.seed?.sample_content?.job;
+      if (job && job.status !== "complete") setSample({ job, guided: json.guided });
+      else await leaveSetup(json.guided);
     } catch (err) {
       setError("Network error. Please try again.");
     } finally {
       setSubmitting(false);
     }
   };
+
+  if (sample && !handoff) {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-muted/40 p-4 text-foreground" style={ICONNECT_BRAND}>
+        <div className="w-full max-w-md space-y-4 rounded-xl border bg-card p-6 text-center">
+          <img src={ICONNECT_LOGO} alt="iConnect" className="mx-auto h-12 w-12" />
+          <SampleContentProgress initialJob={sample.job} onContinue={() => leaveSetup(sample.guided)} />
+        </div>
+      </div>
+    );
+  }
 
   if (handoff) {
     return (
@@ -179,7 +201,8 @@ export default function OnboardingWizard() {
   );
   // Steps by position; the domain step is last and may be left out.
   const stepBody = [
-    <OrganisationStep industries={industries} value={data.persona} onChange={(persona) => { setError(""); setData(d => ({ ...d, persona })); }} />,
+    <OrganisationStep industries={industries} value={data.persona} onChange={(persona) => { setError(""); setData(d => ({ ...d, persona })); }}
+      sampleContent={data.sample_content !== false} onSampleContentChange={(sample_content) => setData(d => ({ ...d, sample_content }))} />,
     <PriorityStep access={access} value={data.priorities} onChange={(priorities) => setData(d => ({ ...d, priorities }))} />,
     <ConnectionsStep integrations={integrations} intent={data.integration_intent} onChange={setIntents} />,
     <BrandingStep branding={data.branding} name={tenant?.name} onChange={(patch) => setData(d => ({ ...d, branding: { ...d.branding, ...patch } }))} />,

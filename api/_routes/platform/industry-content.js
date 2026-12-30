@@ -5,7 +5,8 @@
  * GET ?industry=id&view=preflight  -> unresolved references (&plan=code)
  * GET ?industry=id&view=audit      -> recent changes
  * GET ?industry=id&view=jobs       -> recent AI generation runs
- * POST { action, ... }             -> see ACTIONS and GENERATION_ACTIONS
+ * GET ?industry=id&view=provision&plan=code -> what a new workspace would receive
+ * POST { action, ... }             -> see ACTIONS, GENERATION_ACTIONS and PROVISION_ACTIONS
  */
 import { supabase } from '../../_lib/database.js';
 import { getSessionPlatformOwner } from '../../_lib/platformSession.js';
@@ -14,8 +15,9 @@ import {
 } from '../../_lib/industryLibrary.js';
 import { createIndustryAi } from '../../_lib/industryAi.js';
 import { GENERATION_ACTIONS, listJobs } from '../../_lib/industryGeneration.js';
+import { PROVISION_ACTIONS, previewProvision } from '../../_lib/libraryPreview.js';
 
-const ALL_ACTIONS = { ...ACTIONS, ...GENERATION_ACTIONS };
+const ALL_ACTIONS = { ...ACTIONS, ...GENERATION_ACTIONS, ...PROVISION_ACTIONS };
 
 export function createIndustryContentHandler({ db = supabase, getOwner = getSessionPlatformOwner, getAi = createIndustryAi } = {}) {
   return async function handler(req, res) {
@@ -29,6 +31,7 @@ export function createIndustryContentHandler({ db = supabase, getOwner = getSess
         if (industry === undefined) return res.status(200).json({ industries: await listIndustries(db) });
         if (view === 'preflight') return res.status(200).json(await runPreflight(db, industry, plan));
         if (view === 'audit') return res.status(200).json({ entries: await loadAudit(db, industry) });
+        if (view === 'provision') return res.status(200).json(await previewProvision(db, industry, plan));
         if (view === 'jobs') return res.status(200).json({ jobs: await listJobs(db, industry) });
         return res.status(200).json(await loadIndustryContent(db, industry));
       }

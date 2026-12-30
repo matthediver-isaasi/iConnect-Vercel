@@ -13,6 +13,7 @@
  *   - integration_intent: { stripe, xero, quickbooks, zoom, ... -> 'connect_now'|'maybe_later'|'not_needed' }
  *   - custom_domain:      { intent: 'will_use'|'maybe_later'|'not_needed', domain?: string }
  *   - persona:            one of PERSONAS codes
+ *   - sample_content:     false to start with an empty workspace
  *
  * Returns a summary describing what was seeded.
  */
@@ -21,6 +22,7 @@ import { supabase } from './database.js';
 import { getPersonaPack } from './personaSeedPacks.js';
 import { snapshotSamples } from './sampleContent.js';
 import { registerSamples } from './sampleRegister.js';
+import { createProvisionJob, loadJob, publicJob } from './libraryProvisioner.js';
 export { removeSampleContent } from './sampleContent.js';
 
 const VALID_INTEGRATION_TYPES = new Set([
@@ -129,9 +131,16 @@ async function listInRegister(tenantId, summary, snapshot) {
 }
 
 async function seedSampleContent(tenantId, persona, defaultRoleId) {
+  const started = await loadJob(supabase, tenantId);
+  if (started) return { skipped: false, library: true, job: publicJob(started) };
   if (await alreadySeededSample(tenantId)) {
     return { skipped: true, reason: 'sample content already present' };
   }
+
+  // The industry's approved library, copied in the background. The built-in
+  // packs remain for installations and industries without one.
+  const library = await createProvisionJob(supabase, tenantId, { industryCode: persona });
+  if (library.available) return { skipped: false, library: true, job: library.job };
 
   const pack = getPersonaPack(persona);
   const summary = { organization: null, members: [], events: [], resources: [], blog_posts: [] };
@@ -252,7 +261,9 @@ export async function runOnboardingSeeder(tenantId, payload = {}) {
   const customDomain = await applyCustomDomainIntent(tenantId, payload.custom_domain);
 
   const defaultRoleId = await findDefaultRoleId(tenantId);
-  const sample = await seedSampleContent(tenantId, payload.persona, defaultRoleId);
+  const sample = payload.sample_content === false
+    ? { skipped: true, reason: 'not requested' }
+    : await seedSampleContent(tenantId, payload.persona, defaultRoleId);
 
   return {
     success: true,

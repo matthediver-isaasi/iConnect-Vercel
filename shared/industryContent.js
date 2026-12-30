@@ -202,10 +202,10 @@ const planRank = (plan) => rank(PLAN_LEVEL[plan.code] || (plan.is_full_access ? 
  * Why an item cannot go to a workspace on `plan` (a `plan` row), or null. What
  * the plan includes comes from the package configuration, never from here.
  */
-export function planBlock(item, plan) {
+export function planBlock(item, plan, override = null) {
   const definition = contentType(item.type);
   if (!definition) return 'Unknown content type';
-  if (!computeEffectiveAccess(plan).features.includes(definition.feature)) {
+  if (!computeEffectiveAccess(plan, override).features.includes(definition.feature)) {
     return `${featureName(definition.feature)} is not in the ${plan.name} package`;
   }
   if (item.min_level && rank(item.min_level) > planRank(plan)) return `Set to ${levelName(item.min_level)} and above`;
@@ -251,6 +251,11 @@ export function preflight(items, { assetIds, plan = null } = {}) {
   }
   return issues;
 }
+
+/** What authors may write into any text; filled in for each workspace. */
+export const PLACEHOLDERS_HELP = 'Text can use {{organisation_name}}, {{industry}}, {{website}}, {{year}} (or {{year+1}}), '
+  + '{{member}}, {{members}}, {{Member}}, {{Members}} and {{date}} (or {{date+30}}, {{date-7}}). '
+  + 'The story profile’s organisation name is replaced with the workspace’s own name.';
 
 /** A stored industry code. Saved on workspaces, so it never changes afterwards. */
 export const industryCode = (name) => String(name || '').normalize('NFKD').toLowerCase()

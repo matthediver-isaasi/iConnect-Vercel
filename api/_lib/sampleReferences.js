@@ -9,7 +9,41 @@
  */
 const at = (column, tables) => tables.split(' ').map((table) => [table, column]);
 
+/** Profile values written by setup: they belong to a sample member or organisation. */
+export const SAMPLE_VALUE_TABLES = {
+  member_preference_value: { owner: 'member', column: 'member_id' },
+  organization_preference_value: { owner: 'organization', column: 'organization_id' },
+};
+
 export const SAMPLE_REFERENCES = {
+  // Event funnel tables are left out: a sample registration never takes payment.
+  booking: {
+    blocking: at('booking_id', 'attendance_current_outcome attendance_manual_match attendance_outcome_revision attendance_outcome_transition attendance_participant_match attendee_cpd_certificate_delivery booking_cancellation_request booking_credit_verification booking_transfer_request campaign_survey_delivery certificate_survey_entitlement complex_event_booking_checkin complex_event_session_checkin event_cpd_badge_award_attempt event_cpd_badge_outbox event_cpd_points_award_attempt event_cpd_points_outbox event_cpd_points_reprocessing_item event_email_delivery member_badge member_cpd_effective_ledger member_cpd_points_ledger outstanding_registration_award_hold outstanding_registration_cpd_release registrant_survey_delivery sales_allocation_ticket_value sales_commercial_allocation_booking sales_commercial_allocation_invitation sales_purchaser_slot scheduled_email survey_invitation_delivery training_fund_transaction voucher_booking_credit_share voucher_booking_refund zoom_confirmation_delivery'),
+    owned: [],
+  },
+  news_post: {
+    blocking: [
+      ...at('source_record_id', 'custom_object_relationship'),
+      ...at('target_record_id', 'custom_object_relationship'),
+    ],
+    owned: [],
+  },
+  i_edit_page: {
+    blocking: at('page_id', 'cms_popup_page i_edit_page_element'),
+    owned: at('page_id', 'canvas_page_audit_run canvas_page_version'),
+  },
+  membership_tier_config: {
+    blocking: at('config_id', 'member_membership_history member_membership_override membership_arrears_role_action membership_expiry_action membership_expiry_policy_assignment membership_payment_grace_exit membership_post_grace_renewal membership_tier_band membership_tier_discount membership_tier_reminder membership_tier_vat_override organisation_membership_history organisation_membership_override'),
+    owned: [],
+  },
+  preference_field: {
+    blocking: [
+      ...at('field_id', 'custom_object_field_role_permission member_preference_value membership_tier_config membership_tier_discount membership_tier_vat_override organization_group_preference_value organization_preference_value'),
+      ...at('structure_field_id', 'membership_tier_config'),
+      ...at('term_end_field_id', 'membership_tier_config'),
+    ],
+    owned: [],
+  },
   member: {
     blocking: [
       ...at('actor_id', 'member_cpd_merge'),

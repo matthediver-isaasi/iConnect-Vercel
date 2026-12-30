@@ -4,6 +4,8 @@
  *   GET    → current onboarding state for the caller's tenant
  *   PATCH  → merge partial wizard state into tenant.onboarding_data
  *   POST   → finish: run the seeder, mark onboarding_status='complete'
+ *            { action: 'run_sample_content' | 'retry_sample_content' } does the
+ *            next batch of the sample content copy
  *
  * Tenant context is required (hard-fail otherwise) — strict tenant isolation.
  */
@@ -18,6 +20,30 @@ import { loadTenantBilling } from '../../_lib/billing.js';
 import { filterOnboarding } from '../../../shared/onboardingOptions.js';
 import { GUIDE_MARKER } from '../../_lib/gettingStarted.js';
 import { SNAPSHOT_KEY } from '../../_lib/sampleContent.js';
+import { loadJob, publicJob, retryProvisionJob, runProvisionJob } from '../../_lib/libraryProvisioner.js';
+
+/** Null when there is no copy job, or it cannot be read. */
+async function sampleJob(tenantId) {
+  try {
+    return publicJob(await loadJob(supabase, tenantId));
+  } catch (error) {
+    console.warn('[onboarding] could not read the sample content job:', error.message);
+    return null;
+  }
+}
+
+async function handleSampleContent(res, tenantId, action) {
+  if (!['run_sample_content', 'retry_sample_content'].includes(action)) {
+    return res.status(400).json({ error: 'Unknown action' });
+  }
+  try {
+    if (action === 'retry_sample_content') await retryProvisionJob(supabase, tenantId);
+    return res.status(200).json({ job: await runProvisionJob(supabase, tenantId) });
+  } catch (error) {
+    console.error('[onboarding] sample content step failed:', error.message);
+    return res.status(503).json({ error: 'Sample content could not be created just now. Please try again.' });
+  }
+}
 
 /** Onboarding data only the server may write. */
 const withoutServerKeys = ({ [GUIDE_MARKER]: _guide, [SNAPSHOT_KEY]: _samples, ...rest }) => rest;
@@ -94,7 +120,7 @@ export default async function handler(req, res) {
     const tenant = await loadTenant(tenantId);
     if (!tenant) return res.status(404).json({ error: 'Workspace not found' });
     const industries = await loadWizardIndustries(supabase, tenant.onboarding_data?.persona);
-    return res.status(200).json({ tenant, access: await loadAccess(tenantId), industries });
+    return res.status(200).json({ tenant, access: await loadAccess(tenantId), industries, sample_job: await sampleJob(tenantId) });
   }
 
   if (req.method === 'PATCH') {
@@ -113,6 +139,8 @@ export default async function handler(req, res) {
     return res.status(200).json({ ok: true, onboarding_data: merged });
   }
 
+  if (req.method === 'POST' && req.body?.action) return handleSampleContent(res, tenantId, req.body.action);
+
   if (req.method === 'POST') {
     const tenant = await loadTenant(tenantId);
     if (!tenant) return res.status(404).json({ error: 'Workspace not found' });
@@ -130,7 +158,13 @@ export default async function handler(req, res) {
       return res.status(400).json({ error: 'Invalid persona' });
     }
 
-    const seedResult = await runOnboardingSeeder(tenantId, payload);
+    let seedResult;
+    try {
+      seedResult = await runOnboardingSeeder(tenantId, payload);
+    } catch (error) {
+      console.error('[onboarding] setup content failed:', error.message);
+      return res.status(503).json({ error: 'We could not start your sample content. Please try again, or switch sample content off.' });
+    }
 
     const completedAt = new Date().toISOString();
     const guided = tenant.onboarding_status === 'pending';

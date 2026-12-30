@@ -10,7 +10,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
 import { Textarea } from '@/components/ui/textarea';
-import { CONTENT_TYPES, MIN_LEVELS, blankContent, contentType, levelName, readItem } from '@shared/industryContent.js';
+import { CONTENT_TYPES, MIN_LEVELS, PLACEHOLDERS_HELP, blankContent, contentType, levelName, readItem } from '@shared/industryContent.js';
 import { postLibrary, uploadAsset } from './industryLibraryApi';
 
 const SELECT = 'h-9 w-full rounded-md border border-input bg-background px-2 text-sm';
@@ -131,7 +131,7 @@ export function ContentItemEditor({ industryId, item, items, assets, onClose, on
         <form onSubmit={save} className="space-y-4" noValidate data-testid="content-item-editor">
           <DialogHeader>
             <DialogTitle>{item.id ? 'Edit' : 'Add'} {typeLabel(item.type).toLowerCase()}</DialogTitle>
-            <DialogDescription>Sample content only. Use fictional people and organisations.</DialogDescription>
+            <DialogDescription>Sample content only. Use fictional people and organisations. {PLACEHOLDERS_HELP}</DialogDescription>
           </DialogHeader>
           {definition && !definition.titleFrom && (
             <div className="space-y-1">

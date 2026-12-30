@@ -12,3 +12,8 @@ description: Rules for seeded sample records — outbound blocking, "Keep this",
 - A new outbound path calls the shared sample guard. A new table that references a sample type must be added to the removal reference list, or a database cascade can delete genuine rows unreported.
 - Block seeded addresses only by their exact tenant-tagged shape. A blanket block on the reserved `.invalid` domain breaks test fixtures and the deliberately reserved renewal test members.
 - Some event/funnel tables are RPC-only for service_role; reference checks on them go through a narrow SECURITY DEFINER function, so a plain select failing with permission denied is expected.
+
+**Library copies:**
+- Copied records take ids derived from workspace plus source, never random ones, so a retried batch cannot duplicate.
+- A seeded table without an `is_sample` column must be in the register, have a removal rule, and be excluded from "have they done this yet" counts.
+- Seeded profile values belong to their owner; a changed or genuine value keeps the field and structure it points at.

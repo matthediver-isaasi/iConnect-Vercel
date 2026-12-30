@@ -9,6 +9,7 @@ import { loadTenantPackage } from './packageAccess.js';
 import { computeEffectiveAccess } from '../../shared/packageAccess.js';
 import { isResourceExcluded } from './roleVisibility.js';
 import { guidePriorities } from '../../shared/onboardingOptions.js';
+import { sampleExclusion } from './sampleRegister.js';
 
 export const GUIDE_MARKER = 'getting_started';
 const TASK_TABLE = 'tenant_getting_started_task';
@@ -37,7 +38,8 @@ async function hasRecord(db, tenantId, check) {
   let query = db.from(check.table).select('id', { count: 'exact', head: true }).eq('tenant_id', tenantId);
   if (check.match) query = query.match(check.match);
   if (check.notNull) query = query.not(check.notNull, 'is', null);
-  const { count, error } = await query;
+  const withoutSamples = await sampleExclusion(db, tenantId, check.table);
+  const { count, error } = await withoutSamples(query);
   if (error) console.warn(`[gettingStarted] could not check ${check.table}:`, error.message);
   return !error && count > 0;
 }
