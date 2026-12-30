@@ -208,8 +208,9 @@ test('only addresses that belong solely to sample records are blocked', async ()
   });
   const blocked = await sampleAddresses(db, TENANT, [
     'Ann <edited@real.test>', 'shared@real.test', 'desk@real.test', 'jordan.example+0123abcd@example.invalid', 'fixture@example.invalid',
+    'priya.aldercombe@sample.example.com',
   ]);
-  assert.deepEqual([...blocked].sort(), ['desk@real.test', 'edited@real.test', 'jordan.example+0123abcd@example.invalid']);
+  assert.deepEqual([...blocked].sort(), ['desk@real.test', 'edited@real.test', 'jordan.example+0123abcd@example.invalid', 'priya.aldercombe@sample.example.com']);
   await assert.rejects(assertNotSampleContact(db, TENANT, { name: 'Sample Org' }), { code: 'SAMPLE_RECORD' });
   await assertNotSampleContact(db, TENANT, { name: 'Real Org', email: 'shared@real.test' });
 });

@@ -162,7 +162,7 @@ for (const [plan, resources] of [['growth', 1], ['enterprise', 2]]) {
     const [organisation] = db.rows('organization');
     const priya = db.rows('member').find((m) => m.first_name === 'Priya');
     assert.equal(priya.organization_id, organisation.id);
-    assert.match(priya.email, /\+[0-9a-f]{8}@example\.invalid$/);
+    assert.match(priya.email, /@sample\.example\.com$/);
     const value = db.rows('member_preference_value').find((v) => v.member_id === priya.id);
     const tier = db.rows('membership_tier_config').find((t) => t.name === value.value);
     assert.equal(tier.structure_field_id, value.field_id);

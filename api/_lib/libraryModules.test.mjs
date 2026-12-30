@@ -124,7 +124,7 @@ for (const plan of ['growth', 'enterprise']) {
     assert.ok(db.rows('email_campaign').every((row) => !row.scheduled_at));
     for (const row of [...db.rows('email_campaign_recipient'), ...db.rows('form_submission').map((s) => ({ email: s.submitted_by_email })),
       ...db.rows('fundraising_donation').map((d) => ({ email: d.donor_email })), ...db.rows('fundraising_team_member')]) {
-      assert.match(row.email, /@example\.invalid$/);
+      assert.match(row.email, /@sample\.example\.com$/);
     }
     assert.ok(db.rows('fundraising_donation').every((row) => !row.stripe_payment_intent_id));
     assert.equal(db.rows('fundraising_donation').length, 1);

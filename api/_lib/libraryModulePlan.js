@@ -6,6 +6,7 @@
  * Silent mode, donations carry no payment reference and no address can receive
  * mail. Removal rules are in sampleModules.js.
  */
+import { sampleAddress } from './sampleGuard.js';
 import { randomBytes } from 'node:crypto';
 import { addDays, format } from 'date-fns';
 
@@ -51,14 +52,14 @@ const amount = (value) => {
 export function addModuleRows(kit) {
   const {
     tenantId, context, of, has, id, add, at, today, urlOf, hex, slugify,
-    members, organisationIds, tag, adminId, stages: existingStages, skip, groupName,
+    members, organisationIds, adminId, stages: existingStages, skip, groupName,
   } = kit;
   const day = (days) => format(addDays(today, days), 'yyyy-MM-dd');
   const ago = (days, time = '10:00') => at(-days, time).toISOString();
   const people = [...members.values()];
   const person = (index) => (people.length ? people[index % people.length] : null);
   const fullName = (member) => `${member.first_name} ${member.last_name}`;
-  const address = (name) => `${slugify(name).replace(/-/g, '.')}+${tag}@example.invalid`;
+  const address = (name) => sampleAddress(slugify(name).replace(/-/g, '.'));
 
   const templates = new Map();
   for (const item of of('email_template')) {

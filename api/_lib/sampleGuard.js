@@ -8,8 +8,12 @@
  * Callers pass their own database: this module reaches none itself, so it is
  * safe inside read-only preview code.
  */
-/** The shape of a seeded sample address: a tenant tag on an undeliverable domain. */
-export const SEEDED_SAMPLE_ADDRESS = /\+[0-9a-f]{8}@example\.invalid$/i;
+/**
+ * The shape of a seeded sample address: a domain reserved for examples, so it
+ * can never receive mail. Workspaces seeded earlier hold the tagged form.
+ */
+export const SEEDED_SAMPLE_ADDRESS = /(@sample\.example\.com|\+[0-9a-f]{8}@example\.invalid)$/i;
+export const sampleAddress = (localPart) => `${localPart}@sample.example.com`;
 
 /** Tables that carry an is_sample column; everything else uses the register. */
 export const SAMPLE_FLAG_TABLES = new Set([

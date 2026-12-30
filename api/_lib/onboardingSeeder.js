@@ -18,6 +18,7 @@
  * Returns a summary describing what was seeded.
  */
 
+import { sampleAddress } from './sampleGuard.js';
 import { supabase } from './database.js';
 import { getPersonaPack } from './personaSeedPacks.js';
 import { snapshotSamples } from './sampleContent.js';
@@ -165,7 +166,7 @@ async function seedSampleContent(tenantId, persona, defaultRoleId) {
     // Sample members linked to the sample org
     if (org && Array.isArray(pack.members)) {
       for (const m of pack.members) {
-        const email = `${m.email_suffix}+${tenantId.slice(0, 8)}@example.invalid`;
+        const email = sampleAddress(m.email_suffix);
         const insert = {
           tenant_id: tenantId,
           organization_id: org.id,

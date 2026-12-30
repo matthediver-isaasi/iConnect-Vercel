@@ -12,6 +12,7 @@ import { computeEffectiveAccess } from '../../shared/packageAccess.js';
 import { buildNeutralFlowDesign } from './canvasLayoutEngine.js';
 import { MODULE_TABLES, moduleBuilders } from './libraryPlanModules.js';
 import { MODULE_ORDER, addModuleRows } from './libraryModulePlan.js';
+import { sampleAddress } from './sampleGuard.js';
 
 export const DEFAULT_TIMEZONE = 'Europe/London';
 export const FILE_BUCKET = 'public-assets';
@@ -254,17 +255,20 @@ export function buildOperations(selection, {
     }, { label: item.title });
   }
 
-  const tag = tenantId.replace(/[^0-9a-f]/gi, '').slice(0, 8).toLowerCase().padEnd(8, '0');
   const members = new Map();
+  const addresses = new Map();
   const values = [];
-  of('member').forEach((item, index) => {
+  of('member').forEach((item) => {
     const { content } = item;
     const type = typeByKey.get(content.membershipType);
     const organizationId = has('organisation', content.organisation) ? organisationIds.get(content.organisation) : null;
+    // Namesakes are numbered: addresses are unique within a workspace.
+    const name = `${slugify(content.firstName)}.${slugify(content.lastName)}`;
+    addresses.set(name, (addresses.get(name) || 0) + 1);
     const member = add('member', {
       id: id('member', item.key), tenant_id: tenantId, organization_id: organizationId,
       first_name: content.firstName, last_name: content.lastName,
-      email: `${slugify(content.firstName)}.${slugify(content.lastName)}.${index + 1}+${tag}@example.invalid`,
+      email: sampleAddress(addresses.get(name) > 1 ? `${name}${addresses.get(name)}` : name),
       job_title: content.jobTitle || null, biography: content.biography || null,
       profile_photo_url: urlOf(content.photo), role_id: roleId || null, status: 'active', is_sample: true,
       created_on: at(-(30 + (number(item.key) % 700)), '09:00').toISOString(),
@@ -392,7 +396,7 @@ export function buildOperations(selection, {
     .map((name) => String(name).toLowerCase()));
   addModuleRows({
     groupName: (name) => unique(groupNames, name, (n) => ` (${n})`),
-    tenantId, context, of, has, id, add, at, today, urlOf, hex, slugify, members, organisationIds, tag, adminId, stages, skip,
+    tenantId, context, of, has, id, add, at, today, urlOf, hex, slugify, members, organisationIds, adminId, stages, skip,
   });
 
   const ORDER = ['preference_field', 'membership_tier_config', 'organization', 'member', 'organization_preference_value',

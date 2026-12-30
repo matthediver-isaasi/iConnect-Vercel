@@ -7,7 +7,7 @@
  */
 import { supabase } from './database.js';
 import { getPersonaPack } from './personaSeedPacks.js';
-import { ABSENT, SAMPLE_FLAG_TABLES } from './sampleGuard.js';
+import { ABSENT, SAMPLE_FLAG_TABLES, sampleAddress } from './sampleGuard.js';
 import { forgetSample, readRegister } from './sampleRegister.js';
 import { SAMPLE_PARTS, SAMPLE_REFERENCES } from './sampleReferences.js';
 import { MODULE_SAMPLE_TYPES, SAMPLE_PART_TABLES, inspectParts } from './sampleModules.js';
@@ -184,7 +184,8 @@ function packValues(table, row, pack) {
   }
   if (table === 'member') {
     const seeded = pack.members.find((m) => m.first_name === row.first_name && m.last_name === row.last_name
-      && row.email?.startsWith(`${m.email_suffix}+`) && row.email.endsWith('@example.invalid'));
+      && (row.email === sampleAddress(m.email_suffix)
+        || (row.email?.startsWith(`${m.email_suffix}+`) && row.email.endsWith('@example.invalid'))));
     return seeded ? { job_title: null, mobile: null, biography: null } : null;
   }
   const list = { event: pack.events, blog_post: pack.blog_posts, resource: pack.resources }[table];
