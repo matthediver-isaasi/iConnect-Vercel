@@ -142,6 +142,7 @@ export function ContentItemEditor({ industryId, item, items, assets, onClose, on
           {definition?.fields.map((field) => (
             <div key={field.key} className="space-y-1">
               <Label htmlFor={`item-${field.key}`}>{field.label}{field.required ? ' *' : ''}</Label>
+              {field.hint && <p className="text-xs text-muted-foreground">{field.hint}</p>}
               <Field field={field} value={draft.content[field.key]} onChange={(value) => setContent(field.key, value)}
                 candidates={items.filter((i) => i.id !== item.id && acceptsType(field, i.type))}
                 asset={files.find((a) => a.id === draft.content[field.key])}

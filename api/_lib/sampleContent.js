@@ -10,6 +10,7 @@ import { getPersonaPack } from './personaSeedPacks.js';
 import { ABSENT, SAMPLE_FLAG_TABLES } from './sampleGuard.js';
 import { forgetSample, readRegister } from './sampleRegister.js';
 import { SAMPLE_PARTS, SAMPLE_REFERENCES } from './sampleReferences.js';
+import { MODULE_SAMPLE_TYPES, SAMPLE_PART_TABLES, inspectParts } from './sampleModules.js';
 
 export const SNAPSHOT_KEY = 'sample_snapshot';
 
@@ -20,6 +21,7 @@ export const SNAPSHOT_KEY = 'sample_snapshot';
  * one of these (`SAMPLE_PARTS`) are removed with it.
  */
 export const SAMPLE_TYPES = {
+  ...MODULE_SAMPLE_TYPES,
   event: {
     order: 10, ...SAMPLE_REFERENCES.event,
     listed: [['resource', 'linked_events']],
@@ -111,18 +113,21 @@ export const SAMPLE_TYPES = {
 const FILE_REFERRERS = ['tenant', 'file_repository', 'event', 'event_email', 'event_sponsor', 'blog_post', 'news_post',
   'resource', 'organization', 'member', 'i_edit_page', 'i_edit_page_element', 'iedit_page', 'system_settings',
   'email_template', 'email_campaign', 'speaker', 'event_sponsor', 'complex_event', 'complex_event_session',
-  'lms_course', 'lms_lesson_block', 'member_group'];
+  'lms_course', 'lms_lesson_block', 'member_group', 'form', 'job_posting', 'fundraising_campaign', 'offline_award'];
 
 const typesInOrder = () => Object.keys(SAMPLE_TYPES).sort((a, b) => SAMPLE_TYPES[a].order - SAMPLE_TYPES[b].order);
 const normalise = (value) => (value === null || value === undefined ? '' : JSON.stringify(value));
 const pick = (table, row) => Object.fromEntries(SAMPLE_TYPES[table].editable.map((field) => [field, row[field] ?? null]));
-const nameOf = (row) => row.title || row.label || row.name || row.full_name || `${row.first_name || ''} ${row.last_name || ''}`.trim() || row.email
+const nameOf = (row) => row.title || row.label || row.name || row.full_name || row.role_title || row.quote_number
+  || `${row.first_name || ''} ${row.last_name || ''}`.trim() || row.email
   || (row.attendee_email && `${row.attendee_first_name || ''} ${row.attendee_last_name || ''}: ${row.event_name || 'registration'}`) || 'Sample record';
 const words = (table) => table.replace(/^i_?edit_/, 'page_').replaceAll('_', ' ');
 
 /** What to remember about a seeded row, to tell later whether it was edited. */
 export function snapshotOf(table, row, owner = null) {
   if (SAMPLE_PARTS[table]) return { ...compared(table, row), ...(owner ? { owner } : {}) };
+  const part = SAMPLE_PART_TABLES.get(table);
+  if (part) return Object.fromEntries(part.editable.map((field) => [field, row[field] ?? null]));
   return SAMPLE_TYPES[table] ? pick(table, row) : null;
 }
 const compared = (table, row) => Object.fromEntries(SAMPLE_PARTS[table].compare.map((field) => [field, row[field] ?? null]));
@@ -190,9 +195,12 @@ function packValues(table, row, pack) {
   return { description: seeded.description, target_url: 'https://example.com', resource_type: 'external_link', image_url: null };
 }
 
+const differs = (row, expected) => Object.entries(expected)
+  .some(([field, value]) => normalise(row[field]) !== normalise(value));
+
 function isEdited(table, row, expected) {
   if (!SAMPLE_TYPES[table].editable) return false;
-  return !expected || Object.entries(expected).some(([field, value]) => normalise(row[field]) !== normalise(value));
+  return !expected || differs(row, expected);
 }
 
 /** Run `work` over `items`, a few at a time. */
@@ -345,6 +353,31 @@ async function removeOwned(db, table, id, seeded) {
   });
 }
 
+/** Seeded child rows, deepest first. A failure leaves the parent delete to report it. */
+async function removeParts(db, deletions, removed) {
+  for (const { table, ids } of deletions) {
+    for (let i = 0; i < ids.length; i += 100) {
+      const batch = ids.slice(i, i + 100);
+      const { error } = await db.from(table).delete().in('id', batch);
+      if (error) console.warn(`[sampleContent] could not clear ${table}:`, error.message);
+      else removed.push(...batch.map((id) => [table, id]));
+    }
+  }
+}
+
+/** Parts that went with their parent, or were deleted by hand, leave the register. */
+async function forgetMissingParts(db, tenantId, records) {
+  for (const table of SAMPLE_PART_TABLES.keys()) {
+    const ids = records.filter((row) => row.source === table).map((row) => row.ref);
+    for (let i = 0; i < ids.length; i += 100) {
+      const batch = ids.slice(i, i + 100);
+      const present = new Set((await allRows(() => db.from(table).select('id').in('id', batch).order('id')))
+        .map((row) => String(row.id)));
+      for (const id of batch.filter((ref) => !present.has(ref))) await forgetSample(db, tenantId, 'record', table, id);
+    }
+  }
+}
+
 async function removeFromSearch(db, table, id, tenantId) {
   if (!SAMPLE_TYPES[table].indexed) return;
   try {
@@ -455,10 +488,13 @@ export async function removeSampleContent(tenantId, { db = supabase } = {}) {
   const plan = [];
   const kept = [];
   const { seeded, gone } = await loadSeededParts(db, records);
+  // Rows that go with a record being removed, by table.
+  const going = new Map();
+  const partIds = [];
   // Seeded parts never keep their owner; they keep other records only while the owner stays.
   const skipFor = (table) => (source) => {
     const rule = SAMPLE_PARTS[source];
-    if (!rule) return [];
+    if (!rule) return going.get(source) || [];
     const parts = seeded.get(source) || [];
     return (table === rule.root ? parts : parts.filter((row) => removing.get(rule.root)?.has(row.owner)))
       .map((row) => row.id);
@@ -472,19 +508,23 @@ export async function removeSampleContent(tenantId, { db = supabase } = {}) {
     const changed = await partsInUse(db, table, rows.map((row) => row.id), seeded, records);
     const staying = new Map();
     const leaving = new Map();
+    const insides = new Map();
     for (const row of rows) {
       const listed = entry.get(`${table}:${row.id}`);
       const also = await SAMPLE_TYPES[table].usedBy?.(db, row, skip);
-      const used = also ? new Set([...(links.get(row.id) || []), also]) : links.get(row.id);
+      const inside = await inspectParts(db, SAMPLE_TYPES[table], row, entry, differs);
+      const extra = [...(also ? [also] : []), ...[...inside.genuine].map(words)];
+      const used = extra.length ? new Set([...(links.get(row.id) || []), ...extra]) : links.get(row.id);
       const expected = listed?.snapshot || snapshot?.[row.id] || (SAMPLE_TYPES[table].editable && packValues(table, row, pack));
       const reason = listed?.kept ? 'you chose to keep it'
         // Deleting a linked record would delete it in the CRM too.
         : row.zoho_crm_id || row.zoho_organization_id ? 'linked to a CRM record'
         : used ? `in use by your workspace data (${[...used].sort().join(', ')})`
-          : isEdited(table, row, expected) ? 'edited since it was created'
+          : inside.edited || isEdited(table, row, expected) ? 'edited since it was created'
             : [...(changed.get(row.id) || [])].sort()[0] || null;
       if (reason) staying.set(row.id, { row, reason });
       else leaving.set(row.id, row);
+      insides.set(row.id, inside);
     }
     // A record that stays keeps the records of its own kind that it needs.
     const [source, from, to] = SAMPLE_TYPES[table].requires || [];
@@ -503,19 +543,27 @@ export async function removeSampleContent(tenantId, { db = supabase } = {}) {
     for (const row of leaving.values()) {
       if (!removing.has(table)) removing.set(table, new Set());
       removing.get(table).add(row.id);
-      plan.push({ table, row });
+      const { deletions, present: inside } = insides.get(row.id);
+      plan.push({ table, row, deletions });
+      for (const [source, ids] of inside) going.set(source, [...(going.get(source) || []), ...ids]);
     }
   }
   // Never delete something this code has no dependency rules for.
-  for (const listed of records.filter((row) => !SAMPLE_TYPES[row.source] && !SAMPLE_PARTS[row.source])) {
+  for (const listed of records.filter((row) => !SAMPLE_TYPES[row.source] && !SAMPLE_PARTS[row.source]
+    && !SAMPLE_PART_TABLES.has(row.source))) {
     kept.push({ type: listed.source, id: listed.ref, name: words(listed.source), reason: 'cannot be removed automatically' });
   }
 
   const removed = Object.fromEntries(typesInOrder().map((table) => [table, 0]));
-  for (const { table, row } of plan) {
+  for (const { table, row, deletions } of plan) {
     await removeOwned(db, table, row.id, seeded);
-    let query = db.from(table).delete({ count: 'exact' }).eq('id', row.id).eq('tenant_id', tenantId);
-    if (SAMPLE_FLAG_TABLES.has(table)) query = query.eq('is_sample', true);
+    await removeParts(db, deletions, partIds);
+    let query;
+    if (SAMPLE_TYPES[table].remove) query = SAMPLE_TYPES[table].remove(db, row, tenantId);
+    else {
+      query = db.from(table).delete({ count: 'exact' }).eq('id', row.id).eq('tenant_id', tenantId);
+      if (SAMPLE_FLAG_TABLES.has(table)) query = query.eq('is_sample', true);
+    }
     const { count, error } = await query;
     if (error) {
       console.error(`[sampleContent] could not remove ${table}:`, error.message);
@@ -534,6 +582,9 @@ export async function removeSampleContent(tenantId, { db = supabase } = {}) {
   for (const [table, id] of gone) await forgetSample(db, tenantId, 'record', table, id);
   // Parts deleted with their owners, by us or by the database.
   for (const [source, id] of (await loadSeededParts(db, records)).gone) await forgetSample(db, tenantId, 'record', source, id);
+
+  for (const [table, id] of partIds) await forgetSample(db, tenantId, 'record', table, id);
+  await forgetMissingParts(db, tenantId, records);
 
   const files = await removeFiles(db, tenantId, assets, kept);
   if (files) removed.file = files;

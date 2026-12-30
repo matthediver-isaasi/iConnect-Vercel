@@ -113,6 +113,21 @@ test('owner authoring works end to end for every content type', async () => {
   await save('group_role', { group: group.library_key, member: member.library_key, role: 'Chair', leadership: 'yes' });
   const discussion = await save('discussion', { group: group.library_key, author: member.library_key, body: 'b', postedDaysAgo: 3 });
   await save('discussion_reply', { discussion: discussion.library_key, author: member.library_key, body: 'b', daysAfter: 1 });
+  const form = await save('form', { purpose: 'general_enquiry', description: 'd', questions: 'q' });
+  await save('survey', { introduction: 'd', questions: 'q' });
+  const template = await save('email_template', { subject: 's', body: '<p>b</p>' });
+  await save('email_campaign', { kind: 'newsletter', subject: 's', body: '<p>b</p>', state: 'draft', sentDaysAgo: 1 });
+  await save('workflow', { journey: 'welcome', description: 'd', template: template.library_key });
+  await save('recognition_award', { description: 'd' });
+  await save('publication_author', { firstName: 'Ada', lastName: 'Writer' });
+  await save('publication', { summary: 's', category: 'News', stage: 'new', dueInDays: 1 });
+  await save('fundraising', { description: 'd', state: 'active' });
+  await save('job', { description: '<p>d</p>', company: 'c', location: 'l', jobType: 'Contract', closesInDays: 9 });
+  await save('volunteering', { description: 'd', hoursPerMonth: 2, positions: 1, closesInDays: 9 });
+  const deal = await save('sales_opportunity', { organisation: org.library_key, description: 'd', stage: 'lead', closesInDays: 9 });
+  await save('proposal', { opportunity: deal.library_key, items: 'a | 1 | 2' });
+  await save('project_board', { description: 'd', lists: 'To do: a' });
+  await save('due_diligence', { form: form.library_key, checks: 'c' });
 
   assert.equal((await post({ action: 'save_item', industryId, item: { type: 'organisation', title: 'x', content: { logo: document.id } } })).status, 400, 'a document is not a logo');
   assert.deepEqual((await get({ industry: industryId, view: 'preflight' })).body.issues, []);

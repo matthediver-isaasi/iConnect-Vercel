@@ -17,6 +17,7 @@
  */
 
 import { supabase } from './database.js';
+import { sampleExclusion } from './sampleRegister.js';
 import { getTenantStorageBytes } from './tenantStorageUsage.js';
 import { effectiveQuotas, loadTenantPackage } from './packageAccess.js';
 import { loadTrialLimits } from './trialLimits.js';
@@ -122,11 +123,13 @@ export async function checkEventQuota(tenantId, { addingCount = 1 } = {}) {
  */
 async function countEmailsSentThisMonth(tenantId) {
   // email_campaign has tenant_id, email_campaign_recipient links via campaign_id.
-  const { data: campaigns } = await supabase
+  // Sample campaigns show a send that never happened, so they use no allowance.
+  const withoutSamples = await sampleExclusion(supabase, tenantId, 'email_campaign');
+  const { data: campaigns } = await withoutSamples(supabase
     .from('email_campaign')
     .select('id')
     .eq('tenant_id', tenantId)
-    .gte('sent_at', monthStartIso());
+    .gte('sent_at', monthStartIso()));
 
   const ids = (campaigns || []).map((c) => c.id);
   if (ids.length === 0) return 0;

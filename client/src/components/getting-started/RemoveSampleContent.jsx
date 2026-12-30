@@ -8,7 +8,13 @@ import {
 } from "@/components/ui/alert-dialog";
 import { readJson } from "@/hooks/useGettingStarted";
 
-const TYPES = { event: "Event", blog_post: "Article", resource: "Resource", member: "Member", organization: "Organisation", file: "File", speaker: "Speaker", event_sponsor: "Sponsor", complex_event: "Conference", lms_course: "Course", member_group: "Member group" };
+const TYPES = { event: "Event", blog_post: "Article", resource: "Resource", member: "Member", organization: "Organisation", file: "File", speaker: "Speaker", event_sponsor: "Sponsor", complex_event: "Conference", lms_course: "Course", member_group: "Member group",
+  form: "Form or survey", email_template: "Email template", email_campaign: "Newsletter or campaign",
+  workflow: "Workflow", offline_award: "Recognition award", external_writer: "Publication author",
+  article_brief: "Publication brief", fundraising_campaign: "Fundraising campaign", job_posting: "Job vacancy",
+  vacancy: "Volunteer opportunity", opportunity: "Sales opportunity", opportunity_stage: "Pipeline stage",
+  sales_quote: "Proposal", project_board: "Project board",
+};
 const ENDPOINT = "/api/admin/sample-content";
 
 export default function RemoveSampleContent({ present }) {

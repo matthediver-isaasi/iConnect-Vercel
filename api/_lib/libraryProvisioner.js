@@ -156,7 +156,15 @@ export async function createProvisionJob(db, tenantId, { industryCode, allowInac
   const role = must(await db.from('role').select('*').eq('tenant_id', tenantId).eq('is_default', true).limit(1));
   const groups = optional(await db.from('member_group').select('name').eq('tenant_id', tenantId).limit(1000));
   const pages = must(await db.from('i_edit_page').select('slug').eq('tenant_id', tenantId).limit(1000));
+  // The sign-in identity, not tenant_user.id: projects compare it with the session,
+  // and Sales accepts an active owner's identity (migration 202701240001).
+  const owner = optional(await db.from('tenant_membership').select('identity_id')
+    .eq('tenant_id', tenantId).eq('role', 'owner').eq('status', 'active').order('created_at').limit(1));
+  const stages = optional(await db.from('opportunity_stage').select('id, position, is_won, is_lost, is_active')
+    .eq('tenant_id', tenantId).order('position').limit(100));
   const { operations, summary, notes } = buildOperations(library.selection, {
+    adminId: owner?.[0]?.identity_id || null,
+    stages: stages || [],
     tenantId,
     roleId: role?.[0]?.id,
     context: await personalisation(db, tenant, library.industry, now),

@@ -8,6 +8,7 @@
  */
 import { PACKAGE_LEVELS } from './featureCatalogue.js';
 import { computeEffectiveAccess, featureName } from './packageAccess.js';
+import { MODULE_GROUPS, moduleTypes } from './industryModules.js';
 
 export const INDUSTRY_ICONS = [
   'Landmark', 'Briefcase', 'FlaskConical', 'Heart', 'GraduationCap', 'Award', 'Users', 'MessageCircle',
@@ -20,6 +21,7 @@ export const CONTENT_MODULES = [
   { key: 'events', label: 'Events and conferences' },
   { key: 'learning', label: 'Learning and CPD' },
   { key: 'community', label: 'Community' },
+  ...MODULE_GROUPS,
 ];
 
 const text = (key, label, extra = {}) => ({ key, label, kind: 'text', max: 200, ...extra });
@@ -221,6 +223,7 @@ export const CONTENT_TYPES = [
     long('body', 'Reply', { required: true, max: 5000 }),
     whole('daysAfter', 'Days after the discussion started', 0, 365, { required: true, initial: 1 }),
   ]),
+  ...moduleTypes({ text, long, rich, whole, money, choice, ref, refList, image, type }),
 ];
 
 const byKey = new Map(CONTENT_TYPES.map((t) => [t.key, t]));

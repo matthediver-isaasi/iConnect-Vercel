@@ -11,6 +11,7 @@ import { acceptsType, contentType, planBlock } from '../../shared/industryConten
 import { computeEffectiveAccess } from '../../shared/packageAccess.js';
 import { buildNeutralFlowDesign } from './canvasLayoutEngine.js';
 import { MODULE_TABLES, moduleBuilders } from './libraryPlanModules.js';
+import { MODULE_ORDER, addModuleRows } from './libraryModulePlan.js';
 
 export const DEFAULT_TIMEZONE = 'Europe/London';
 export const FILE_BUCKET = 'public-assets';
@@ -110,7 +111,7 @@ export function selectItems(items, { plan, override = null, assetIds, unavailabl
 }
 
 /** Fill placeholders and swap the story's organisation name for the workspace's. */
-export function personalise(text, context, { html = false } = {}) {
+export function personalise(text, context, { html = false, keepUnknown = false } = {}) {
   if (typeof text !== 'string' || !text) return text;
   const safe = html ? escapeHtml : (value) => String(value);
   const today = parseISO(formatInTimeZone(context.now, context.timezone, 'yyyy-MM-dd'));
@@ -135,7 +136,8 @@ export function personalise(text, context, { html = false } = {}) {
     if (name === 'year') return String(today.getFullYear() + offset);
     if (name === 'date') return format(addDays(today, offset), 'd MMMM yyyy', { locale: enGB });
     const word = Object.hasOwn(words, name) ? words[name] : words[name.toLowerCase()];
-    return word === undefined ? '' : safe(word);
+    // Email fields keep the merge fields filled in when a message is sent.
+    return word === undefined ? (keepUnknown ? whole : '') : safe(word);
   });
 }
 
@@ -144,7 +146,7 @@ function personaliseContent(item, context) {
   for (const field of contentType(item.type).fields) {
     const value = item.content?.[field.key];
     content[field.key] = ['text', 'textarea', 'richtext'].includes(field.kind) && !['slug', 'url'].includes(field.key)
-      ? personalise(value, context, { html: field.kind === 'richtext' }) : value;
+      ? personalise(value, context, { html: field.kind === 'richtext', keepUnknown: field.mergeFields }) : value;
   }
   const title = contentType(item.type).titleFrom
     ? contentType(item.type).titleFrom.map((key) => content[key]).join(' ')
@@ -177,6 +179,7 @@ function pageDesign({ headline, subheadline, image, body }) {
  */
 export function buildOperations(selection, {
   tenantId, roleId, context, assets, publicUrl, takenSlugs = [], takenGroupNames = [], maxMemberGroups = null,
+  adminId = null, stages = [],
 }) {
   const items = [...selection.eligible.values()].map((item) => personaliseContent(item, context));
   const of = (type) => items.filter((item) => item.type === type);
@@ -383,12 +386,23 @@ export function buildOperations(selection, {
   modules.learning();
   modules.community();
 
+  const unbuilt = new Set();
+  const skip = (item, reason) => { unbuilt.add(item.key); note(item.type, item.title, reason); };
+  const groupNames = new Set([...takenGroupNames, ...rows.filter((op) => op.table === 'member_group').map((op) => op.row.name)]
+    .map((name) => String(name).toLowerCase()));
+  addModuleRows({
+    groupName: (name) => unique(groupNames, name, (n) => ` (${n})`),
+    tenantId, context, of, has, id, add, at, today, urlOf, hex, slugify, members, organisationIds, tag, adminId, stages, skip,
+  });
+
   const ORDER = ['preference_field', 'membership_tier_config', 'organization', 'member', 'organization_preference_value',
-    'member_preference_value', 'resource', 'news_post', 'blog_post', 'i_edit_page', ...MODULE_TABLES];
+    'member_preference_value', 'resource', 'news_post', 'blog_post', 'i_edit_page', ...MODULE_TABLES, ...MODULE_ORDER];
   rows.sort((a, b) => ORDER.indexOf(a.table) - ORDER.indexOf(b.table));
 
   const summary = {};
-  for (const item of items) summary[item.type] = (summary[item.type] || 0) + 1;
+  for (const item of items) {
+    if (!unbuilt.has(item.key)) summary[item.type] = (summary[item.type] || 0) + 1;
+  }
   // Count what was created, including the simulated history.
   for (const [type, ...tables] of [['registration', 'booking', 'complex_event_booking'], ['course_record', 'lms_enrolment']]) {
     const total = rows.filter((operation) => tables.includes(operation.table)).length;

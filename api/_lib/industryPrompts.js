@@ -38,7 +38,7 @@ function context({ industry, items, guidance }) {
 function fieldSpec(field, items, selfKey) {
   const required = field.required ? ', required'
     : field.requiredWhen ? `, required when ${field.requiredWhen[0]} is "${field.requiredWhen[1]}"` : '';
-  const head = `- "${field.key}" (${field.label}${required}):`;
+  const head = `- "${field.key}" (${field.label}${required}):${field.hint ? ` ${field.hint}` : ''}`;
   if (field.kind === 'number') return `${head} ${field.integer ? 'whole number' : 'number'} from ${field.min} to ${field.max}`;
   if (field.kind === 'select') return `${head} one of ${field.options.map(([v, label]) => `"${v}" (${label})`).join(', ')}`;
   if (field.kind === 'richtext') return `${head} HTML using only p, h2, h3, ul, ol, li, strong and em; a few short paragraphs, under 4000 characters`;
